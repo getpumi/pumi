@@ -174,8 +174,9 @@ const taskHeader = "<!--\nSPDX-License-Identifier: Apache-2.0\nSPDX-FileCopyrigh
 // the loader refuses an unknown or repeated step, and checks the last
 // transition of each trigger and the triggers a state must declare under
 // each archive step. A check may name no output message (decision 0278);
-// the narratives and the coverage report are only for an agent run, and a
-// task is either a check's or another state's (decisions 0297 and 0298).
+// the narratives, the coverage report, the planning output and the handoff
+// document are only for an agent run, and a task is either a check's or
+// another state's (decisions 0297 and 0298).
 // It also refuses what the machine could not run: a state with no entry, a
 // transition with no trigger, an invocation with no role or kind, a
 // harness with no model role or another kind of component with one, a
@@ -394,6 +395,9 @@ func (l *loader) checkOutputAndInputs(state string, inv *workflowv1alpha1.Invoke
 	}
 	if inv.GetPlanningOutput() {
 		l.problem("state %q starts a %s and sets planning_output, which only an agent run gets (decision 0332)", state, kindName(inv.GetKind()))
+	}
+	if inv.GetHandoff() {
+		l.problem("state %q starts a %s and sets handoff, which only an agent run gets (decision 0322)", state, kindName(inv.GetKind()))
 	}
 }
 

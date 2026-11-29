@@ -68,6 +68,39 @@ message PlanChanges {
   Changes value = 3 [(role) = ROLE_VALUE];
 }
 
+// RefinementCheck is refinement.check: whether the check of a refinement
+// plan's narratives passed the epic, and whether it sent the epic back with a
+// send-back that holds (decisions 0317, 0322 and 0323). The check is a model's
+// judgment, so the fact records its model.
+message RefinementCheck {
+  option (fact) = {
+    name: "refinement.check"
+    cedar_type: "Record"
+    producer: "refinement check verdict"
+    source: SOURCE_MODEL
+  };
+
+  // Verdict is what the verdict of the check comes to.
+  message Verdict {
+    // The check passed the epic: a pass verdict with no findings.
+    bool pass = 1;
+    // The check sent the epic back and every finding holds: a kind, quotes
+    // that the handoff document has in the part each names, and what a plan
+    // could not do.
+    bool send_back = 2;
+    // The model role of the check, so that the fact records its model as
+    // every model-judged fact does (decision 0137).
+    repeated string models = 3;
+  }
+
+  // The refinement plan.
+  string plan = 1 [(role) = ROLE_KEY];
+  // The check's invocation.
+  string invocation = 2 [(role) = ROLE_KEY];
+  // The verdict.
+  Verdict value = 3 [(role) = ROLE_VALUE];
+}
+
 // AmbiguityOpinions is ambiguity.opinions: the two independent opinions on a
 // question.
 message AmbiguityOpinions {

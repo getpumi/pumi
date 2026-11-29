@@ -72,7 +72,7 @@ type Projection struct {
 func All() []Projection {
 	all := []Projection{
 		attempts(), overrides(), warningsOpen(), approvedBy(), usage(), questionsOpen(), specValid(), narrativesValid(),
-		planReview(), planChanges(),
+		planReview(), planChanges(), refinementCheck(),
 	}
 	slices.SortFunc(all, func(a, b Projection) int { return strings.Compare(a.Fact, b.Fact) })
 	return all
@@ -618,6 +618,154 @@ func planChanges() Projection {
 			return &factsv1alpha1.PlanChanges{Plan: keys.Plan, Invocation: keys.Invocation, Value: changesOf(out, planning, doc.GetModelRole())}, nil
 		},
 	}
+}
+
+// refinementCheck projects refinement.check: what the refinement check output
+// of the named invocation of the plan comes to (decisions 0322 and 0323).
+//
+// pass is true for a pass verdict with no findings; the notes do not count
+// against it (requirement NCK-003). send_back is true for a send-back verdict
+// with at least one finding in which every finding names its kind, quotes at
+// least one part, says what a plan could not do, and whose every quote names
+// a part that the plan's handoff document has, with the sub-narrative's title
+// for a part of a sub-narrative, and is found in that part word for word apart
+// from white space (requirements NCK-002 and NCK-007). Any other verdict
+// leaves both false, so that the plan escalates (requirement NCK-008).
+// models holds the model role of the invocation. The fact is missing when no
+// invocation is named and when the invocation is not a refinement check of
+// the plan with a result.
+func refinementCheck() Projection {
+	return Projection{
+		Fact:  "refinement.check",
+		Types: invocationTypes,
+		Project: func(keys Keys, evs []*cloudeventsv1.CloudEvent) (proto.Message, error) {
+			var out workflowv1alpha1.RefinementCheckOutput
+			doc, ok, err := outputOf(keys, evs, &out, "refinement check output")
+			if err != nil || !ok {
+				return nil, err
+			}
+			handoff, err := handoffOf(keys.Plan, evs)
+			if err != nil {
+				return nil, err
+			}
+			verdict := &factsv1alpha1.RefinementCheck_Verdict{Models: []string{doc.GetModelRole()}}
+			switch out.GetVerdict() {
+			case workflowv1alpha1.RefinementCheckOutput_VERDICT_PASS:
+				verdict.Pass = len(out.GetFindings()) == 0
+			case workflowv1alpha1.RefinementCheckOutput_VERDICT_SEND_BACK:
+				verdict.SendBack = sendBackHolds(&out, handoff)
+			case workflowv1alpha1.RefinementCheckOutput_VERDICT_UNSPECIFIED:
+			}
+			return &factsv1alpha1.RefinementCheck{Plan: keys.Plan, Invocation: keys.Invocation, Value: verdict}, nil
+		},
+	}
+}
+
+// handoffOf returns the handoff document that the plan.added of plan keeps,
+// or nil when the plan has none.
+func handoffOf(plan string, evs []*cloudeventsv1.CloudEvent) (*eventsv1alpha1.PlanAdded_Handoff, error) {
+	var found *eventsv1alpha1.PlanAdded_Handoff
+	err := each(evs, events.TypePlanAdded, func(a *eventsv1alpha1.PlanAdded) {
+		if a.GetPlan() == plan && found == nil {
+			found = a.GetHandoff()
+		}
+	})
+	return found, err
+}
+
+// sendBackHolds reports whether the send-back of out holds against the
+// handoff document: it has at least one finding, and every finding holds.
+func sendBackHolds(out *workflowv1alpha1.RefinementCheckOutput, handoff *eventsv1alpha1.PlanAdded_Handoff) bool {
+	if handoff == nil || len(out.GetFindings()) == 0 {
+		return false
+	}
+	for _, f := range out.GetFindings() {
+		if !findingHolds(f, handoff) {
+			return false
+		}
+	}
+	return true
+}
+
+// findingHolds reports whether the finding names its kind, quotes at least
+// one part that the handoff document has, and says what a plan could not do.
+func findingHolds(f *workflowv1alpha1.RefinementCheckOutput_Finding, handoff *eventsv1alpha1.PlanAdded_Handoff) bool {
+	if f.GetKind() == workflowv1alpha1.RefinementCheckOutput_Finding_KIND_UNSPECIFIED ||
+		len(f.GetQuotes()) == 0 || strings.TrimSpace(f.GetPlanCouldNot()) == "" {
+		return false
+	}
+	for _, q := range f.GetQuotes() {
+		if !quoteHolds(q, handoff) {
+			return false
+		}
+	}
+	return true
+}
+
+// quoteHolds reports whether the quote's text is not empty and is found,
+// word for word apart from white space, in the part of the handoff document
+// that the quote names.
+func quoteHolds(q *workflowv1alpha1.RefinementCheckOutput_Quote, handoff *eventsv1alpha1.PlanAdded_Handoff) bool {
+	words := strings.Fields(q.GetText())
+	if len(words) == 0 {
+		return false
+	}
+	var parts []string
+	switch q.GetPart() {
+	case workflowv1alpha1.RefinementCheckOutput_Quote_PART_EPIC_NARRATIVE:
+		parts = []string{handoff.GetEpicNarrative()}
+	case workflowv1alpha1.RefinementCheckOutput_Quote_PART_BACKGROUND:
+		parts = []string{handoff.GetBackground()}
+	case workflowv1alpha1.RefinementCheckOutput_Quote_PART_SUB_NARRATIVE,
+		workflowv1alpha1.RefinementCheckOutput_Quote_PART_DONE_WHEN,
+		workflowv1alpha1.RefinementCheckOutput_Quote_PART_INTENDED_DIFFERENCE:
+		parts = subNarrativeParts(q, handoff)
+	case workflowv1alpha1.RefinementCheckOutput_Quote_PART_UNSPECIFIED:
+	}
+	for _, p := range parts {
+		if containsWords(strings.Fields(p), words) {
+			return true
+		}
+	}
+	return false
+}
+
+// subNarrativeParts returns the text of the part that q names, of each
+// sub-narrative of the handoff document whose title is the one q names.
+func subNarrativeParts(q *workflowv1alpha1.RefinementCheckOutput_Quote, handoff *eventsv1alpha1.PlanAdded_Handoff) []string {
+	title := strings.Join(strings.Fields(q.GetSubNarrative()), " ")
+	if title == "" {
+		return nil
+	}
+	var parts []string
+	for _, s := range handoff.GetSubNarratives() {
+		if strings.Join(strings.Fields(s.GetTitle()), " ") != title {
+			continue
+		}
+		switch q.GetPart() {
+		case workflowv1alpha1.RefinementCheckOutput_Quote_PART_SUB_NARRATIVE:
+			parts = append(parts, s.GetNarrative())
+		case workflowv1alpha1.RefinementCheckOutput_Quote_PART_DONE_WHEN:
+			parts = append(parts, s.GetDoneWhen())
+		case workflowv1alpha1.RefinementCheckOutput_Quote_PART_INTENDED_DIFFERENCE:
+			parts = append(parts, s.GetIntendedDifference())
+		case workflowv1alpha1.RefinementCheckOutput_Quote_PART_UNSPECIFIED,
+			workflowv1alpha1.RefinementCheckOutput_Quote_PART_EPIC_NARRATIVE,
+			workflowv1alpha1.RefinementCheckOutput_Quote_PART_BACKGROUND:
+		}
+	}
+	return parts
+}
+
+// containsWords reports whether words, which is not empty, is a run of
+// consecutive words of text.
+func containsWords(text, words []string) bool {
+	for i := 0; i+len(words) <= len(text); i++ {
+		if slices.Equal(text[i:i+len(words)], words) {
+			return true
+		}
+	}
+	return false
 }
 
 // changesOf returns the changes of planning that review does not agree with

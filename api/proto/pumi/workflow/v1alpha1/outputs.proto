@@ -113,6 +113,79 @@ message PlanReviewOutput {
   repeated Agreement agreements = 3;
 }
 
+// RefinementCheckOutput is the structured output of the check of a refinement
+// plan (decisions 0317, 0322 and 0323): the verdict on the handed-over epic's
+// narratives, the findings of a send-back with their evidence, and the notes
+// for planning. The refinement.check fact is projected from it.
+message RefinementCheckOutput {
+  // Verdict is the verdict on the epic.
+  enum Verdict {
+    VERDICT_UNSPECIFIED = 0;
+    // The sub-narratives belong to the epic narrative and together tell all
+    // of it.
+    VERDICT_PASS = 1;
+    // The epic goes back to the people who groomed it.
+    VERDICT_SEND_BACK = 2;
+  }
+
+  // Quote is a quoted part of the handoff document.
+  message Quote {
+    // Part is the part of the handoff document that a quote is from.
+    enum Part {
+      PART_UNSPECIFIED = 0;
+      // The epic narrative.
+      PART_EPIC_NARRATIVE = 1;
+      // The background.
+      PART_BACKGROUND = 2;
+      // The narrative of a sub-narrative.
+      PART_SUB_NARRATIVE = 3;
+      // The rough definition of done of a sub-narrative.
+      PART_DONE_WHEN = 4;
+      // The Intended difference: paragraph of a sub-narrative.
+      PART_INTENDED_DIFFERENCE = 5;
+    }
+
+    // The part that the quote is from.
+    Part part = 1;
+    // The title of the sub-narrative, for a part of a sub-narrative; empty
+    // for the epic narrative and the background.
+    string sub_narrative = 2;
+    // The quoted text, word for word apart from white space.
+    string text = 3;
+  }
+
+  // Finding is one reason to send the epic back, with its evidence.
+  message Finding {
+    // Kind is the reason (decision 0322).
+    enum Kind {
+      KIND_UNSPECIFIED = 0;
+      // A sub-narrative contradicts the epic narrative.
+      KIND_CONTRADICTION = 1;
+      // No sub-narrative serves a part of the epic narrative's purpose.
+      KIND_GAP = 2;
+      // A sub-narrative serves a goal that the epic narrative does not have.
+      KIND_OUTSIDE_GOAL = 3;
+    }
+
+    // The reason.
+    Kind kind = 1;
+    // The parts of the handoff document that the finding quotes.
+    repeated Quote quotes = 2;
+    // What a plan could not do because of the quoted parts.
+    string plan_could_not = 3;
+  }
+
+  // The verdict.
+  Verdict verdict = 1;
+  // The reason for the verdict.
+  string reason = 2;
+  // The findings of a send-back. A pass has none.
+  repeated Finding findings = 3;
+  // Everything else the check noticed, for the planning of the epic's plans.
+  // The notes never change the verdict (requirement NCK-003).
+  repeated string notes = 4;
+}
+
 // SecondOpinion is the structured output of the second opinion stage of the
 // first workflow (decision 0171): an independent answer to each open
 // question of the planning output.

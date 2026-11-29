@@ -1,0 +1,63 @@
+{
+  "$defs": {
+    "pumi.facts.v1alpha1.RefinementCheck.Verdict.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Verdict is what the verdict of the check comes to.",
+      "patternProperties": {
+        "^(send_back)$": {
+          "default": false,
+          "description": "The check sent the epic back and every finding holds: a kind, quotes\n that the handoff document has in the part each names, and what a plan\n could not do.",
+          "type": "boolean"
+        }
+      },
+      "properties": {
+        "models": {
+          "description": "The model role of the check, so that the fact records its model as\n every model-judged fact does (decision 0137).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "pass": {
+          "default": false,
+          "description": "The check passed the epic: a pass verdict with no findings.",
+          "type": "boolean"
+        },
+        "sendBack": {
+          "default": false,
+          "description": "The check sent the epic back and every finding holds: a kind, quotes\n that the handoff document has in the part each names, and what a plan\n could not do.",
+          "type": "boolean"
+        }
+      },
+      "title": "Verdict",
+      "type": "object"
+    },
+    "pumi.facts.v1alpha1.RefinementCheck.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "RefinementCheck is refinement.check: whether the check of a refinement\n plan's narratives passed the epic, and whether it sent the epic back with a\n send-back that holds (decisions 0317, 0322 and 0323). The check is a model's\n judgment, so the fact records its model.",
+      "properties": {
+        "invocation": {
+          "default": "",
+          "description": "The check's invocation.",
+          "type": "string"
+        },
+        "plan": {
+          "default": "",
+          "description": "The refinement plan.",
+          "type": "string"
+        },
+        "value": {
+          "$ref": "#/$defs/pumi.facts.v1alpha1.RefinementCheck.Verdict.jsonschema.json",
+          "description": "The verdict."
+        }
+      },
+      "title": "Refinement Check",
+      "type": "object"
+    }
+  },
+  "$id": "pumi.facts.v1alpha1.RefinementCheck.jsonschema.bundle.json",
+  "$ref": "#/$defs/pumi.facts.v1alpha1.RefinementCheck.jsonschema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

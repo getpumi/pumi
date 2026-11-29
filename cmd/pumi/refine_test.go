@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"getpumi.dev/pumi/api/events"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
@@ -180,8 +181,13 @@ func TestARefinementPlanWaitsAndTakesNoSlot(t *testing.T) {
 	c.waitEvent(r, events.TypeInvocationStarted)
 	c.must("refine", "--track", "epic", writeEpic(t, "epic.md", completeEpic))
 	// The parallelism setting is 1 and a1 runs, yet the refinement plan
-	// starts in its waiting state.
-	c.waitState(r, "refine-epic", "refining")
+	// starts its check: the kernel requests the check's invocation at once.
+	// The embedded runner runs one invocation at a time, so the check waits
+	// for a1's to end before it is claimed.
+	c.waitRequested(r, "refine-epic/1")
+	if row := c.status("--config", c.config)["refine-epic"]; row.state != "check" {
+		t.Errorf("pumi status shows refine-epic in %q, want check", row.state)
+	}
 	if row := c.status("--config", c.config)["a1"]; row.state != "implementing" {
 		t.Errorf("pumi status shows a1 in %q, want it still implementing", row.state)
 	}
@@ -189,6 +195,23 @@ func TestARefinementPlanWaitsAndTakesNoSlot(t *testing.T) {
 	c.waitState(r, "refine-epic", "sent-back")
 	if row := c.status("--config", c.config)["a1"]; row.state != "implementing" {
 		t.Errorf("pumi status shows a1 in %q after the cancel of the refinement plan, want it still implementing", row.state)
+	}
+}
+
+// waitRequested waits until the clone's log requests the invocation.
+func (c *commandClone) waitRequested(r *running, invocation string) {
+	c.t.Helper()
+	deadline := time.Now().Add(commandWait)
+	for {
+		for _, e := range ofType(c.log(), events.TypeInvocationRequested) {
+			if dataOf(c.t, e, &eventsv1alpha1.InvocationRequested{}).GetInvocation() == invocation {
+				return
+			}
+		}
+		if time.Now().After(deadline) {
+			c.t.Fatalf("the log does not request %s after %s; the output of pumi run:\n%s", invocation, commandWait, r.out.String())
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
 }
 

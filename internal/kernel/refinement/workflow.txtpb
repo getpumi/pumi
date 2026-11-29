@@ -5,16 +5,28 @@
 # runs in place of the workflow of the configuration (decisions 0317, 0319
 # and 0337). It is built into the release and pinned with the kernel version,
 # as the first workflow is (decision 0166); the schema is
-# pumi.workflow.v1alpha1.Workflow (decisions 0167 and 0168).
+# pumi.workflow.v1alpha1.Workflow (decisions 0167 and 0168). The task text of
+# its check is the file check-epic.md beside this file, as the first
+# workflow's task texts are.
 #
-# Until the later plans of epic E15 (E15.3 and E15.4) add its other states, it
-# holds a waiting initial state and two final states, neither of which merges.
-# It has no door state: pumi refine refuses an incomplete handoff document
-# before it appends anything, which is the refinement plan's door check
-# (decision 0337).
+# Until the later plan of epic E15 (E15.4) adds its other states, it holds the
+# check of the narratives, a waiting state and two final states, neither of
+# which merges. It has no door state: pumi refine refuses an incomplete
+# handoff document before it appends anything, which is the refinement plan's
+# door check (decision 0337). The plan starts as soon as it is added and holds
+# no slot of the parallelism setting, also while its check runs (decisions
+# 0338 and 0339).
+#
+# For a trigger, the kernel asks the control plane about each transition of
+# that trigger in the order listed here and fires the first one allowed. The
+# last transition of each trigger is guarded by escalate or cancel, which are
+# always allowed unless an invariant forbids it, so a plan always has a move
+# (decisions 0169 and 0177). A check in doubt or that failed runs again as a
+# new invocation, on retry, which the attempts and the hard caps guard;
+# otherwise it escalates (decisions 0191 and 0235).
 name: "refinement"
 version: "1"
-initial: "refining"
+initial: "check"
 
 # The superstate that holds every state of a refinement plan that is not
 # finished. A cancel.requested for the plan goes to sent-back from any of
@@ -29,7 +41,103 @@ states {
   }
 }
 
-# Refining (initial): wait for a person. On approval.recorded: to refined on
+# 1. Check (initial, gate role, decisions 0322 and 0323): an agent on the
+# refinement-checker model role reads the handoff document that pumi refine
+# kept in the log, as the kernel gives it in the task, and returns a verdict,
+# the findings of a send-back with their evidence, and notes for planning. To
+# refining on the refinementCheck gate, which needs a pass verdict with no
+# findings; otherwise to sent-back on sendBack, which needs a send-back with
+# at least one finding, each with its kind, quotes that the document has in the
+# part each names, and what a plan could not do; otherwise escalate. There is
+# no retry on a result: a verdict that does not hold goes to a person, who can
+# answer, which runs the check again, or cancel the plan.
+states {
+  name: "check"
+  parent: "active"
+  gate: "refinementCheck"
+  invoke {
+    role: ROLE_GATE
+    kind: KIND_HARNESS
+    model_role: "refinement-checker"
+    task: "check-epic"
+    output_message: "pumi.workflow.v1alpha1.RefinementCheckOutput"
+    handoff: true
+  }
+  transitions {
+    trigger { result {} }
+    target: "refining"
+    action: "refinementCheck"
+  }
+  transitions {
+    trigger { result {} }
+    target: "sent-back"
+    action: "sendBack"
+  }
+  transitions {
+    trigger { result {} }
+    target: "check-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "check"
+    action: "retry"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "check-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { cap_reached {} }
+    target: "check-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "check"
+    action: "retry"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "check-escalated"
+    action: "escalate"
+  }
+}
+
+# Check, escalated: wait for a person (decision 0170). An override goes on to
+# refining, decided again by the refinementCheck gate, which now reads the
+# override. An answer goes back to check, decided by resume, which reads the
+# usage and the hard caps; the check runs again as a new invocation, and the
+# answer goes into its input. Each trigger ends in escalate, so a denied
+# decision keeps the plan here.
+states {
+  name: "check-escalated"
+  parent: "active"
+  wait {}
+  transitions {
+    trigger { event: "dev.getpumi.override.recorded" }
+    target: "refining"
+    action: "refinementCheck"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.override.recorded" }
+    target: "check-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "check"
+    action: "resume"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "check-escalated"
+    action: "escalate"
+  }
+}
+
+# 2. Refining: wait for a person. On approval.recorded: to refined on
 # advance; otherwise escalate. The approval transition is there only so that
 # refined can be reached; E15.4 replaces it with the person's confirmation of
 # the order of the plans.
@@ -55,8 +163,9 @@ states {
   final { merged: false }
 }
 
-# Sent back: final. The epic went back to the people who groomed it, or a
-# person cancelled the refinement plan. It does not merge.
+# Sent back: final. The epic went back to the people who groomed it, because
+# its check sent it back, or a person cancelled the refinement plan. It does
+# not merge.
 states {
   name: "sent-back"
   final { merged: false }

@@ -36,6 +36,15 @@ namespace Pumi {
     models: Set<String>,
   };
 
+  // What the check of a refinement plan's narratives came to: whether it
+  // passed the epic, whether it sent the epic back with a send-back that
+  // holds, and the model of the check (decisions 0317 and 0322).
+  type RefinementCheck = {
+    models: Set<String>,
+    pass: Bool,
+    sendBack: Bool,
+  };
+
   // One opinion of the ambiguity escalation, with its model.
   type Opinion = {
     answer: String,
@@ -123,6 +132,25 @@ namespace Pumi {
       planChanges: PlanChanges,
       planReview: Counts,
       reviewers: Long,
+      usage: Usage,
+      usageBudget: Usage,
+      warningsCap: Long,
+      warningsOpen: Long,
+    },
+  };
+
+  // The refinement check gate: the check of a refinement plan's narratives
+  // passed the epic. refinementCheck is optional so that a person's override
+  // still decides when the check gave no fact.
+  action refinementCheck appliesTo {
+    principal: [Kernel],
+    resource: [Plan],
+    context: {
+      attempts: Long,
+      hardCaps: Usage,
+      maxAttempts: Long,
+      overrides: Set<String>,
+      refinementCheck?: RefinementCheck,
       usage: Usage,
       usageBudget: Usage,
       warningsCap: Long,
@@ -329,6 +357,18 @@ namespace Pumi {
     context: {
       hardCaps: Usage,
       usage: Usage,
+    },
+  };
+
+  // Sending an epic back to the people who groomed it: the refinement plan
+  // ends as sent back when its check sent the epic back with a send-back that
+  // holds (decision 0322). It spends nothing, as a cancel does, so it reads
+  // no usage, and its fact is required, so a missing fact denies it.
+  action sendBack appliesTo {
+    principal: [Kernel],
+    resource: [Plan],
+    context: {
+      refinementCheck: RefinementCheck,
     },
   };
 

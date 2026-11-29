@@ -18,6 +18,7 @@ import (
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
 	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 )
 
 // waiting is the state that pumi status shows for a plan that has not
@@ -44,6 +45,11 @@ type plan struct {
 	// whose output is a planning output.
 	inputTree string
 	planning  map[string]bool
+	// checks are the invocations of the plan whose output is a refinement
+	// check output, and check the result of the last of them, or nil
+	// (requirement NCK-005).
+	checks map[string]bool
+	check  *checkResult
 	// changes are the changes of the plan's last planning output to its
 	// rough definition of done and its background (decision 0326).
 	changes []change
@@ -120,6 +126,7 @@ func readEvent(e *cloudeventsv1.CloudEvent, order *[]*plan, byName map[string]*p
 		}
 	case *eventsv1alpha1.InvocationResult:
 		if p, ok := byInvocation[d.GetInvocation()]; ok {
+			p.readCheckResult(d)
 			return p.readResult(d)
 		}
 	case *eventsv1alpha1.EscalationRaised:
@@ -145,6 +152,7 @@ func (p *plan) readRequest(d *eventsv1alpha1.InvocationRequested) error {
 		p.planning = map[string]bool{}
 	}
 	p.planning[d.GetInvocation()] = doc.GetOutputMessage() == planningOutputName
+	p.readCheckRequest(d, doc.GetOutputMessage())
 	return nil
 }
 
@@ -173,8 +181,8 @@ func stateOf(p *plan, initial string) string {
 		return p.state
 	case p.refinement:
 		// A refinement plan has no dependencies and takes no slot, so it
-		// starts as soon as it is added, in a state that invokes nothing
-		// (decision 0338).
+		// starts as soon as it is added, in the initial state of the
+		// refinement workflow, its check (decision 0338).
 		return initial
 	case !p.requested:
 		return waiting
@@ -183,8 +191,10 @@ func stateOf(p *plan, initial string) string {
 }
 
 // status writes each plan's track, state and open escalation, one plan to
-// a line in the order the plans were added, and then each model role that
-// is on its fallback (decision 0246).
+// a line in the order the plans were added, the approval request of each plan
+// that awaits approval, what the last check of each refinement plan reported
+// (requirement NCK-005), and then each model role that is on its fallback
+// (decision 0246).
 func status(ctx context.Context, s *Session, _ []string, w io.Writer) error {
 	plans, _, err := readPlans(ctx, s)
 	if err != nil {
@@ -211,8 +221,20 @@ func status(ctx context.Context, s *Session, _ []string, w io.Writer) error {
 	if err := tw.Flush(); err != nil {
 		return err
 	}
+	writeRequestsAndChecks(w, plans, wf.GetWorkflow(), initial)
+	switched, err := switchedRoles(ctx, s)
+	if err != nil {
+		return err
+	}
+	return writeSwitchedRoles(w, switched)
+}
+
+// writeRequestsAndChecks writes the approval request of each plan that
+// waits in a state of wf with the merge approval gate, and then what the
+// last check of each refinement plan reported (requirement NCK-005).
+func writeRequestsAndChecks(w io.Writer, plans []*plan, wf *workflowv1alpha1.Workflow, initial string) {
 	approval := map[string]bool{}
-	for _, st := range wf.GetWorkflow().GetStates() {
+	for _, st := range wf.GetStates() {
 		if st.GetGate() == mergeApprovalGate {
 			approval[st.GetName()] = true
 		}
@@ -222,11 +244,11 @@ func status(ctx context.Context, s *Session, _ []string, w io.Writer) error {
 			writeApprovalRequest(w, p)
 		}
 	}
-	switched, err := switchedRoles(ctx, s)
-	if err != nil {
-		return err
+	for _, p := range plans {
+		if p.refinement && p.check != nil {
+			writeRefinementCheck(w, p)
+		}
 	}
-	return writeSwitchedRoles(w, switched)
 }
 
 // writeApprovalRequest writes the approval request of a plan that waits for

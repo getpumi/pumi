@@ -70,7 +70,8 @@ func circuitModels(t *testing.T, mode string, noFallback bool) string {
 	}
 	return adapterEntry(t, testAdapterName, "/proc/self/exe", mode) + ` ` +
 		adapterEntry(t, fallbackAdapterName, "/proc/self/exe", mode) + ` ` +
-		fmt.Sprintf(`roles { key: "implementer" value { adapter: %q model: %q %s } }`, testAdapterName, testModel, fallback) +
+		fmt.Sprintf(`roles { key: "implementer" value { adapter: %q model: %q %s } } `, testAdapterName, testModel, fallback) +
+		fmt.Sprintf(`roles { key: "refinement-checker" value { adapter: %q model: %q %s } }`, testAdapterName, testModel, fallback) +
 		` check_adapter: "` + testAdapterName + `"`
 }
 

@@ -46,6 +46,7 @@ forbid (
     [Pumi::Action::"door",
      Pumi::Action::"spec",
      Pumi::Action::"planReview",
+     Pumi::Action::"refinementCheck",
      Pumi::Action::"ambiguity",
      Pumi::Action::"scope",
      Pumi::Action::"budgets",

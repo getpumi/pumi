@@ -15,6 +15,7 @@ import (
 
 	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
+	"getpumi.dev/pumi/internal/kernel/refinement"
 	"getpumi.dev/pumi/internal/kernel/workflow"
 )
 
@@ -281,5 +282,29 @@ func TestTheOwnAdaptersMatchTheirHashes(t *testing.T) {
 		} else {
 			t.Logf("%s at %s has the SHA-256 of the configuration", p.name, p.path)
 		}
+	}
+}
+
+// TestTheOwnConfigurationServesTheRefinementWorkflow: the configuration of
+// Pumi's own runs names a model role for each invocation of the built-in
+// refinement workflow, with refinement-checker on claude-opus-5-5 on
+// claude-code, and a max_attempts for each of its gates (decisions 0310 and
+// 0340).
+//
+// Verifies: NCK-006
+func TestTheOwnConfigurationServesTheRefinementWorkflow(t *testing.T) {
+	cfg, err := readConfig(ownConfig)
+	if err != nil {
+		t.Fatalf("readConfig = %v, want the file read", err)
+	}
+	wf, err := refinement.Load()
+	if err != nil {
+		t.Fatalf("refinement.Load = %v", err)
+	}
+	checkAttempts(t, cfg, wf)
+	checkOwnRoles(t, cfg, wf)
+	r := cfg.file.GetModels().GetRoles()["refinement-checker"]
+	if r.GetAdapter() != "claude-code" || r.GetModel() != "claude-opus-5-5" {
+		t.Errorf("the model role refinement-checker is %v, want claude-opus-5-5 on claude-code (decision 0340)", r)
 	}
 }

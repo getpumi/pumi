@@ -155,6 +155,73 @@ func (x *PlanChanges) GetValue() *PlanChanges_Changes {
 	return nil
 }
 
+// RefinementCheck is refinement.check: whether the check of a refinement
+// plan's narratives passed the epic, and whether it sent the epic back with a
+// send-back that holds (decisions 0317, 0322 and 0323). The check is a model's
+// judgment, so the fact records its model.
+type RefinementCheck struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The refinement plan.
+	Plan string `protobuf:"bytes,1,opt,name=plan,proto3" json:"plan,omitempty"`
+	// The check's invocation.
+	Invocation string `protobuf:"bytes,2,opt,name=invocation,proto3" json:"invocation,omitempty"`
+	// The verdict.
+	Value         *RefinementCheck_Verdict `protobuf:"bytes,3,opt,name=value,proto3" json:"value,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RefinementCheck) Reset() {
+	*x = RefinementCheck{}
+	mi := &file_pumi_facts_v1alpha1_review_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RefinementCheck) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RefinementCheck) ProtoMessage() {}
+
+func (x *RefinementCheck) ProtoReflect() protoreflect.Message {
+	mi := &file_pumi_facts_v1alpha1_review_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RefinementCheck.ProtoReflect.Descriptor instead.
+func (*RefinementCheck) Descriptor() ([]byte, []int) {
+	return file_pumi_facts_v1alpha1_review_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *RefinementCheck) GetPlan() string {
+	if x != nil {
+		return x.Plan
+	}
+	return ""
+}
+
+func (x *RefinementCheck) GetInvocation() string {
+	if x != nil {
+		return x.Invocation
+	}
+	return ""
+}
+
+func (x *RefinementCheck) GetValue() *RefinementCheck_Verdict {
+	if x != nil {
+		return x.Value
+	}
+	return nil
+}
+
 // AmbiguityOpinions is ambiguity.opinions: the two independent opinions on a
 // question.
 type AmbiguityOpinions struct {
@@ -171,7 +238,7 @@ type AmbiguityOpinions struct {
 
 func (x *AmbiguityOpinions) Reset() {
 	*x = AmbiguityOpinions{}
-	mi := &file_pumi_facts_v1alpha1_review_proto_msgTypes[2]
+	mi := &file_pumi_facts_v1alpha1_review_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -183,7 +250,7 @@ func (x *AmbiguityOpinions) String() string {
 func (*AmbiguityOpinions) ProtoMessage() {}
 
 func (x *AmbiguityOpinions) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_facts_v1alpha1_review_proto_msgTypes[2]
+	mi := &file_pumi_facts_v1alpha1_review_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -196,7 +263,7 @@ func (x *AmbiguityOpinions) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AmbiguityOpinions.ProtoReflect.Descriptor instead.
 func (*AmbiguityOpinions) Descriptor() ([]byte, []int) {
-	return file_pumi_facts_v1alpha1_review_proto_rawDescGZIP(), []int{2}
+	return file_pumi_facts_v1alpha1_review_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *AmbiguityOpinions) GetPlan() string {
@@ -236,7 +303,7 @@ type ConformanceAudit struct {
 
 func (x *ConformanceAudit) Reset() {
 	*x = ConformanceAudit{}
-	mi := &file_pumi_facts_v1alpha1_review_proto_msgTypes[3]
+	mi := &file_pumi_facts_v1alpha1_review_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -248,7 +315,7 @@ func (x *ConformanceAudit) String() string {
 func (*ConformanceAudit) ProtoMessage() {}
 
 func (x *ConformanceAudit) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_facts_v1alpha1_review_proto_msgTypes[3]
+	mi := &file_pumi_facts_v1alpha1_review_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -261,7 +328,7 @@ func (x *ConformanceAudit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConformanceAudit.ProtoReflect.Descriptor instead.
 func (*ConformanceAudit) Descriptor() ([]byte, []int) {
-	return file_pumi_facts_v1alpha1_review_proto_rawDescGZIP(), []int{3}
+	return file_pumi_facts_v1alpha1_review_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ConformanceAudit) GetPlan() string {
@@ -301,7 +368,7 @@ type PlanReview_Counts struct {
 
 func (x *PlanReview_Counts) Reset() {
 	*x = PlanReview_Counts{}
-	mi := &file_pumi_facts_v1alpha1_review_proto_msgTypes[4]
+	mi := &file_pumi_facts_v1alpha1_review_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -313,7 +380,7 @@ func (x *PlanReview_Counts) String() string {
 func (*PlanReview_Counts) ProtoMessage() {}
 
 func (x *PlanReview_Counts) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_facts_v1alpha1_review_proto_msgTypes[4]
+	mi := &file_pumi_facts_v1alpha1_review_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -368,7 +435,7 @@ type PlanChanges_Changes struct {
 
 func (x *PlanChanges_Changes) Reset() {
 	*x = PlanChanges_Changes{}
-	mi := &file_pumi_facts_v1alpha1_review_proto_msgTypes[5]
+	mi := &file_pumi_facts_v1alpha1_review_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -380,7 +447,7 @@ func (x *PlanChanges_Changes) String() string {
 func (*PlanChanges_Changes) ProtoMessage() {}
 
 func (x *PlanChanges_Changes) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_facts_v1alpha1_review_proto_msgTypes[5]
+	mi := &file_pumi_facts_v1alpha1_review_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -417,6 +484,73 @@ func (x *PlanChanges_Changes) GetModels() []string {
 	return nil
 }
 
+// Verdict is what the verdict of the check comes to.
+type RefinementCheck_Verdict struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The check passed the epic: a pass verdict with no findings.
+	Pass bool `protobuf:"varint,1,opt,name=pass,proto3" json:"pass,omitempty"`
+	// The check sent the epic back and every finding holds: a kind, quotes
+	// that the handoff document has in the part each names, and what a plan
+	// could not do.
+	SendBack bool `protobuf:"varint,2,opt,name=send_back,json=sendBack,proto3" json:"send_back,omitempty"`
+	// The model role of the check, so that the fact records its model as
+	// every model-judged fact does (decision 0137).
+	Models        []string `protobuf:"bytes,3,rep,name=models,proto3" json:"models,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RefinementCheck_Verdict) Reset() {
+	*x = RefinementCheck_Verdict{}
+	mi := &file_pumi_facts_v1alpha1_review_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RefinementCheck_Verdict) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RefinementCheck_Verdict) ProtoMessage() {}
+
+func (x *RefinementCheck_Verdict) ProtoReflect() protoreflect.Message {
+	mi := &file_pumi_facts_v1alpha1_review_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RefinementCheck_Verdict.ProtoReflect.Descriptor instead.
+func (*RefinementCheck_Verdict) Descriptor() ([]byte, []int) {
+	return file_pumi_facts_v1alpha1_review_proto_rawDescGZIP(), []int{2, 0}
+}
+
+func (x *RefinementCheck_Verdict) GetPass() bool {
+	if x != nil {
+		return x.Pass
+	}
+	return false
+}
+
+func (x *RefinementCheck_Verdict) GetSendBack() bool {
+	if x != nil {
+		return x.SendBack
+	}
+	return false
+}
+
+func (x *RefinementCheck_Verdict) GetModels() []string {
+	if x != nil {
+		return x.Models
+	}
+	return nil
+}
+
 // Opinion is one opinion.
 type AmbiguityOpinions_Opinion struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -430,7 +564,7 @@ type AmbiguityOpinions_Opinion struct {
 
 func (x *AmbiguityOpinions_Opinion) Reset() {
 	*x = AmbiguityOpinions_Opinion{}
-	mi := &file_pumi_facts_v1alpha1_review_proto_msgTypes[6]
+	mi := &file_pumi_facts_v1alpha1_review_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -442,7 +576,7 @@ func (x *AmbiguityOpinions_Opinion) String() string {
 func (*AmbiguityOpinions_Opinion) ProtoMessage() {}
 
 func (x *AmbiguityOpinions_Opinion) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_facts_v1alpha1_review_proto_msgTypes[6]
+	mi := &file_pumi_facts_v1alpha1_review_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -455,7 +589,7 @@ func (x *AmbiguityOpinions_Opinion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AmbiguityOpinions_Opinion.ProtoReflect.Descriptor instead.
 func (*AmbiguityOpinions_Opinion) Descriptor() ([]byte, []int) {
-	return file_pumi_facts_v1alpha1_review_proto_rawDescGZIP(), []int{2, 0}
+	return file_pumi_facts_v1alpha1_review_proto_rawDescGZIP(), []int{3, 0}
 }
 
 func (x *AmbiguityOpinions_Opinion) GetAnswer() string {
@@ -485,7 +619,7 @@ type AmbiguityOpinions_Opinions struct {
 
 func (x *AmbiguityOpinions_Opinions) Reset() {
 	*x = AmbiguityOpinions_Opinions{}
-	mi := &file_pumi_facts_v1alpha1_review_proto_msgTypes[7]
+	mi := &file_pumi_facts_v1alpha1_review_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -497,7 +631,7 @@ func (x *AmbiguityOpinions_Opinions) String() string {
 func (*AmbiguityOpinions_Opinions) ProtoMessage() {}
 
 func (x *AmbiguityOpinions_Opinions) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_facts_v1alpha1_review_proto_msgTypes[7]
+	mi := &file_pumi_facts_v1alpha1_review_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -510,7 +644,7 @@ func (x *AmbiguityOpinions_Opinions) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AmbiguityOpinions_Opinions.ProtoReflect.Descriptor instead.
 func (*AmbiguityOpinions_Opinions) Descriptor() ([]byte, []int) {
-	return file_pumi_facts_v1alpha1_review_proto_rawDescGZIP(), []int{2, 1}
+	return file_pumi_facts_v1alpha1_review_proto_rawDescGZIP(), []int{3, 1}
 }
 
 func (x *AmbiguityOpinions_Opinions) GetFirst() *AmbiguityOpinions_Opinion {
@@ -543,7 +677,7 @@ type ConformanceAudit_Counts struct {
 
 func (x *ConformanceAudit_Counts) Reset() {
 	*x = ConformanceAudit_Counts{}
-	mi := &file_pumi_facts_v1alpha1_review_proto_msgTypes[8]
+	mi := &file_pumi_facts_v1alpha1_review_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -555,7 +689,7 @@ func (x *ConformanceAudit_Counts) String() string {
 func (*ConformanceAudit_Counts) ProtoMessage() {}
 
 func (x *ConformanceAudit_Counts) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_facts_v1alpha1_review_proto_msgTypes[8]
+	mi := &file_pumi_facts_v1alpha1_review_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -568,7 +702,7 @@ func (x *ConformanceAudit_Counts) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConformanceAudit_Counts.ProtoReflect.Descriptor instead.
 func (*ConformanceAudit_Counts) Descriptor() ([]byte, []int) {
-	return file_pumi_facts_v1alpha1_review_proto_rawDescGZIP(), []int{3, 0}
+	return file_pumi_facts_v1alpha1_review_proto_rawDescGZIP(), []int{4, 0}
 }
 
 func (x *ConformanceAudit_Counts) GetPass() int64 {
@@ -617,7 +751,18 @@ const file_pumi_facts_v1alpha1_review_proto_rawDesc = "" +
 	"\tdisagreed\x18\x01 \x03(\tR\tdisagreed\x12\x1c\n" +
 	"\tdecisions\x18\x02 \x03(\tR\tdecisions\x12\x16\n" +
 	"\x06models\x18\x03 \x03(\tR\x06models:4\x82\xb5\x180\n" +
-	"\fplan.changes\x12\x06Record\x1a\x16plan review agreements \x02\"\xae\x03\n" +
+	"\fplan.changes\x12\x06Record\x1a\x16plan review agreements \x02\"\xab\x02\n" +
+	"\x0fRefinementCheck\x12\x18\n" +
+	"\x04plan\x18\x01 \x01(\tB\x04\x88\xb5\x18\x01R\x04plan\x12$\n" +
+	"\n" +
+	"invocation\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\n" +
+	"invocation\x12H\n" +
+	"\x05value\x18\x03 \x01(\v2,.pumi.facts.v1alpha1.RefinementCheck.VerdictB\x04\x88\xb5\x18\x02R\x05value\x1aR\n" +
+	"\aVerdict\x12\x12\n" +
+	"\x04pass\x18\x01 \x01(\bR\x04pass\x12\x1b\n" +
+	"\tsend_back\x18\x02 \x01(\bR\bsendBack\x12\x16\n" +
+	"\x06models\x18\x03 \x03(\tR\x06models::\x82\xb5\x186\n" +
+	"\x10refinement.check\x12\x06Record\x1a\x18refinement check verdict \x02\"\xae\x03\n" +
 	"\x11AmbiguityOpinions\x12\x18\n" +
 	"\x04plan\x18\x01 \x01(\tB\x04\x88\xb5\x18\x01R\x04plan\x12 \n" +
 	"\bquestion\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\bquestion\x12K\n" +
@@ -652,30 +797,33 @@ func file_pumi_facts_v1alpha1_review_proto_rawDescGZIP() []byte {
 	return file_pumi_facts_v1alpha1_review_proto_rawDescData
 }
 
-var file_pumi_facts_v1alpha1_review_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_pumi_facts_v1alpha1_review_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_pumi_facts_v1alpha1_review_proto_goTypes = []any{
 	(*PlanReview)(nil),                 // 0: pumi.facts.v1alpha1.PlanReview
 	(*PlanChanges)(nil),                // 1: pumi.facts.v1alpha1.PlanChanges
-	(*AmbiguityOpinions)(nil),          // 2: pumi.facts.v1alpha1.AmbiguityOpinions
-	(*ConformanceAudit)(nil),           // 3: pumi.facts.v1alpha1.ConformanceAudit
-	(*PlanReview_Counts)(nil),          // 4: pumi.facts.v1alpha1.PlanReview.Counts
-	(*PlanChanges_Changes)(nil),        // 5: pumi.facts.v1alpha1.PlanChanges.Changes
-	(*AmbiguityOpinions_Opinion)(nil),  // 6: pumi.facts.v1alpha1.AmbiguityOpinions.Opinion
-	(*AmbiguityOpinions_Opinions)(nil), // 7: pumi.facts.v1alpha1.AmbiguityOpinions.Opinions
-	(*ConformanceAudit_Counts)(nil),    // 8: pumi.facts.v1alpha1.ConformanceAudit.Counts
+	(*RefinementCheck)(nil),            // 2: pumi.facts.v1alpha1.RefinementCheck
+	(*AmbiguityOpinions)(nil),          // 3: pumi.facts.v1alpha1.AmbiguityOpinions
+	(*ConformanceAudit)(nil),           // 4: pumi.facts.v1alpha1.ConformanceAudit
+	(*PlanReview_Counts)(nil),          // 5: pumi.facts.v1alpha1.PlanReview.Counts
+	(*PlanChanges_Changes)(nil),        // 6: pumi.facts.v1alpha1.PlanChanges.Changes
+	(*RefinementCheck_Verdict)(nil),    // 7: pumi.facts.v1alpha1.RefinementCheck.Verdict
+	(*AmbiguityOpinions_Opinion)(nil),  // 8: pumi.facts.v1alpha1.AmbiguityOpinions.Opinion
+	(*AmbiguityOpinions_Opinions)(nil), // 9: pumi.facts.v1alpha1.AmbiguityOpinions.Opinions
+	(*ConformanceAudit_Counts)(nil),    // 10: pumi.facts.v1alpha1.ConformanceAudit.Counts
 }
 var file_pumi_facts_v1alpha1_review_proto_depIdxs = []int32{
-	4, // 0: pumi.facts.v1alpha1.PlanReview.value:type_name -> pumi.facts.v1alpha1.PlanReview.Counts
-	5, // 1: pumi.facts.v1alpha1.PlanChanges.value:type_name -> pumi.facts.v1alpha1.PlanChanges.Changes
-	7, // 2: pumi.facts.v1alpha1.AmbiguityOpinions.value:type_name -> pumi.facts.v1alpha1.AmbiguityOpinions.Opinions
-	8, // 3: pumi.facts.v1alpha1.ConformanceAudit.value:type_name -> pumi.facts.v1alpha1.ConformanceAudit.Counts
-	6, // 4: pumi.facts.v1alpha1.AmbiguityOpinions.Opinions.first:type_name -> pumi.facts.v1alpha1.AmbiguityOpinions.Opinion
-	6, // 5: pumi.facts.v1alpha1.AmbiguityOpinions.Opinions.second:type_name -> pumi.facts.v1alpha1.AmbiguityOpinions.Opinion
-	6, // [6:6] is the sub-list for method output_type
-	6, // [6:6] is the sub-list for method input_type
-	6, // [6:6] is the sub-list for extension type_name
-	6, // [6:6] is the sub-list for extension extendee
-	0, // [0:6] is the sub-list for field type_name
+	5,  // 0: pumi.facts.v1alpha1.PlanReview.value:type_name -> pumi.facts.v1alpha1.PlanReview.Counts
+	6,  // 1: pumi.facts.v1alpha1.PlanChanges.value:type_name -> pumi.facts.v1alpha1.PlanChanges.Changes
+	7,  // 2: pumi.facts.v1alpha1.RefinementCheck.value:type_name -> pumi.facts.v1alpha1.RefinementCheck.Verdict
+	9,  // 3: pumi.facts.v1alpha1.AmbiguityOpinions.value:type_name -> pumi.facts.v1alpha1.AmbiguityOpinions.Opinions
+	10, // 4: pumi.facts.v1alpha1.ConformanceAudit.value:type_name -> pumi.facts.v1alpha1.ConformanceAudit.Counts
+	8,  // 5: pumi.facts.v1alpha1.AmbiguityOpinions.Opinions.first:type_name -> pumi.facts.v1alpha1.AmbiguityOpinions.Opinion
+	8,  // 6: pumi.facts.v1alpha1.AmbiguityOpinions.Opinions.second:type_name -> pumi.facts.v1alpha1.AmbiguityOpinions.Opinion
+	7,  // [7:7] is the sub-list for method output_type
+	7,  // [7:7] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_pumi_facts_v1alpha1_review_proto_init() }
@@ -690,7 +838,7 @@ func file_pumi_facts_v1alpha1_review_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pumi_facts_v1alpha1_review_proto_rawDesc), len(file_pumi_facts_v1alpha1_review_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   9,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

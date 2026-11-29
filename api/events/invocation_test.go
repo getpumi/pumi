@@ -11,25 +11,25 @@ import (
 	"google.golang.org/protobuf/types/known/anypb"
 
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
-	runnerv1 "getpumi.dev/pumi/api/gen/pumi/runner/v1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
 )
 
 // document returns an invocation document that Validate accepts.
-func document() *runnerv1.Invocation {
-	return &runnerv1.Invocation{
+func document() *runnerv1alpha1.Invocation {
+	return &runnerv1alpha1.Invocation{
 		Invocation:     "invocation-1",
 		IdempotencyKey: "key-1",
-		Component:      &harnessv1.Component{Kind: harnessv1.Component_KIND_CHECK, Name: "tests", Version: "1"},
-		Input:          &harnessv1.Input{Repo: "repo", Tree: "tree-1"},
-		Role:           harnessv1.Role_ROLE_GATE,
+		Component:      &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_CHECK, Name: "tests", Version: "1"},
+		Input:          &harnessv1alpha1.Input{Repo: "repo", Tree: "tree-1"},
+		Role:           harnessv1alpha1.Role_ROLE_GATE,
 	}
 }
 
 // requested returns an invocation.requested event whose data is data,
 // which Validate has not checked.
-func requested(t *testing.T, data *eventsv1.InvocationRequested) *cloudeventsv1.CloudEvent {
+func requested(t *testing.T, data *eventsv1alpha1.InvocationRequested) *cloudeventsv1.CloudEvent {
 	t.Helper()
 	packed, err := anypb.New(data)
 	if err != nil {
@@ -70,18 +70,18 @@ func TestInvocationRequestedCarriesItsDocument(t *testing.T) {
 func TestInvocationRequestedRefusesABadDocument(t *testing.T) {
 	tests := []struct {
 		name   string
-		change func(*eventsv1.InvocationRequested)
+		change func(*eventsv1alpha1.InvocationRequested)
 		want   string
 	}{
-		{"no document", func(d *eventsv1.InvocationRequested) { d.Document = nil }, "document"},
-		{"another hash", func(d *eventsv1.InvocationRequested) { d.DocumentHash = HashOf([]byte("other")) }, "hash"},
-		{"a document that does not parse", func(d *eventsv1.InvocationRequested) {
+		{"no document", func(d *eventsv1alpha1.InvocationRequested) { d.Document = nil }, "document"},
+		{"another hash", func(d *eventsv1alpha1.InvocationRequested) { d.DocumentHash = HashOf([]byte("other")) }, "hash"},
+		{"a document that does not parse", func(d *eventsv1alpha1.InvocationRequested) {
 			d.Document = []byte{0xff, 0xff}
 			d.DocumentHash = HashOf(d.Document)
 		}, "document"},
-		{"another invocation", func(d *eventsv1.InvocationRequested) { d.Invocation = "invocation-2" }, "invocation-2"},
-		{"another idempotency key", func(d *eventsv1.InvocationRequested) { d.IdempotencyKey = "key-2" }, "key-2"},
-		{"no plan", func(d *eventsv1.InvocationRequested) { d.Plan = "" }, "plan"},
+		{"another invocation", func(d *eventsv1alpha1.InvocationRequested) { d.Invocation = "invocation-2" }, "invocation-2"},
+		{"another idempotency key", func(d *eventsv1alpha1.InvocationRequested) { d.IdempotencyKey = "key-2" }, "key-2"},
+		{"no plan", func(d *eventsv1alpha1.InvocationRequested) { d.Plan = "" }, "plan"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -99,12 +99,12 @@ func TestInvocationRequestedRefusesABadDocument(t *testing.T) {
 }
 
 func TestInvocationRequestedRefusesAnIncompleteDocument(t *testing.T) {
-	for name, change := range map[string]func(*runnerv1.Invocation){
-		"no invocation":        func(d *runnerv1.Invocation) { d.Invocation = "" },
-		"no role":              func(d *runnerv1.Invocation) { d.Role = harnessv1.Role_ROLE_UNSPECIFIED },
-		"no kind of component": func(d *runnerv1.Invocation) { d.Component.Kind = harnessv1.Component_KIND_UNSPECIFIED },
-		"no component":         func(d *runnerv1.Invocation) { d.Component = nil },
-		"no idempotency key":   func(d *runnerv1.Invocation) { d.IdempotencyKey = "" },
+	for name, change := range map[string]func(*runnerv1alpha1.Invocation){
+		"no invocation":        func(d *runnerv1alpha1.Invocation) { d.Invocation = "" },
+		"no role":              func(d *runnerv1alpha1.Invocation) { d.Role = harnessv1alpha1.Role_ROLE_UNSPECIFIED },
+		"no kind of component": func(d *runnerv1alpha1.Invocation) { d.Component.Kind = harnessv1alpha1.Component_KIND_UNSPECIFIED },
+		"no component":         func(d *runnerv1alpha1.Invocation) { d.Component = nil },
+		"no idempotency key":   func(d *runnerv1alpha1.Invocation) { d.IdempotencyKey = "" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			doc := document()
@@ -116,7 +116,7 @@ func TestInvocationRequestedRefusesAnIncompleteDocument(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			data := &eventsv1.InvocationRequested{
+			data := &eventsv1alpha1.InvocationRequested{
 				Invocation: doc.GetInvocation(), IdempotencyKey: doc.GetIdempotencyKey(), Document: raw, DocumentHash: HashOf(raw),
 				Plan: "plan-1",
 			}

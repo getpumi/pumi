@@ -21,7 +21,7 @@ import (
 	"sync"
 	"time"
 
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 )
 
 // InvocationHeader is the header in which a harness sends the invocation
@@ -226,7 +226,7 @@ func (g *Gateway) KeepsSignIn(adapter string) bool { return g.cfg.APIKeys[adapte
 // or zero cost sets no cap of that kind; its seconds are the runner's.
 // The gateway writes each fallback and retry of the invocation's calls to
 // log, the invocation's log, when it is not nil (decision 0233).
-func (g *Gateway) Open(invocation, adapter string, budget *harnessv1.Usage, log io.Writer) (string, error) {
+func (g *Gateway) Open(invocation, adapter string, budget *harnessv1alpha1.Usage, log io.Writer) (string, error) {
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
 		return "", fmt.Errorf("gateway: making a token: %w", err)

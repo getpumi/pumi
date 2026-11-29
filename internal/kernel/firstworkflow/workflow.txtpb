@@ -3,7 +3,7 @@
 
 # The first workflow, from spec to merge (decision 0171), as a first draft to
 # tune once it runs. It is built into the release and pinned with the kernel
-# version (decision 0166); the schema is pumi.workflow.v1.Workflow (decisions
+# version (decision 0166); the schema is pumi.workflow.v1alpha1.Workflow (decisions
 # 0167 and 0168).
 #
 # For a trigger, the kernel asks the control plane about each transition of
@@ -72,7 +72,7 @@ states {
     kind: KIND_CHECK
     component: "spec"
     task: "validate-spec"
-    output_message: "pumi.workflow.v1.SpecCheckOutput"
+    output_message: "pumi.workflow.v1alpha1.SpecCheckOutput"
   }
   transitions {
     trigger { result {} }
@@ -145,7 +145,7 @@ states {
     kind: KIND_HARNESS
     model_role: "planner"
     task: "plan"
-    output_message: "pumi.workflow.v1.PlanningOutput"
+    output_message: "pumi.workflow.v1alpha1.PlanningOutput"
   }
   transitions {
     trigger { result {} }
@@ -222,7 +222,7 @@ states {
     kind: KIND_HARNESS
     model_role: "second-opinion"
     task: "answer-questions"
-    output_message: "pumi.workflow.v1.SecondOpinion"
+    output_message: "pumi.workflow.v1alpha1.SecondOpinion"
     narratives: true
   }
   transitions {
@@ -307,7 +307,7 @@ states {
     kind: KIND_HARNESS
     model_role: "plan-reviewer"
     task: "review-plan"
-    output_message: "pumi.events.v1.VerdictRecorded"
+    output_message: "pumi.events.v1alpha1.VerdictRecorded"
     narratives: true
   }
   transitions {
@@ -396,7 +396,7 @@ states {
     kind: KIND_HARNESS
     model_role: "implementer"
     task: "implement"
-    output_message: "pumi.workflow.v1.ImplementationOutput"
+    output_message: "pumi.workflow.v1alpha1.ImplementationOutput"
   }
   transitions {
     trigger { result {} }
@@ -545,7 +545,7 @@ states {
     kind: KIND_CHECK
     component: "checks"
     task: "run-checks"
-    output_message: "pumi.workflow.v1.CheckingOutput"
+    output_message: "pumi.workflow.v1alpha1.CheckingOutput"
   }
   transitions {
     trigger { result {} }
@@ -839,7 +839,7 @@ states {
     kind: KIND_CHECK
     component: "spec"
     task: "report-coverage"
-    output_message: "pumi.workflow.v1.CoverageReport"
+    output_message: "pumi.workflow.v1alpha1.CoverageReport"
   }
   transitions {
     trigger { result {} }
@@ -902,7 +902,7 @@ states {
     kind: KIND_HARNESS
     model_role: "auditor"
     task: "audit-conformance"
-    output_message: "pumi.events.v1.VerdictRecorded"
+    output_message: "pumi.events.v1alpha1.VerdictRecorded"
     narratives: true
     coverage: true
   }
@@ -1007,7 +1007,7 @@ states {
     kind: KIND_CHECK
     component: "checks"
     task: "run-checks"
-    output_message: "pumi.workflow.v1.CheckingOutput"
+    output_message: "pumi.workflow.v1alpha1.CheckingOutput"
   }
   transitions {
     trigger { result {} }
@@ -1398,7 +1398,7 @@ states {
     role: ROLE_AGENT
     kind: KIND_EXTERNAL_ACTION
     task: "merge"
-    output_message: "pumi.events.v1.MergePerformed"
+    output_message: "pumi.events.v1alpha1.MergePerformed"
   }
   transitions {
     trigger { result {} }

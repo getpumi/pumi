@@ -8,8 +8,8 @@ import (
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	controlplanev1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
+	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 )
 
 // warningReviewed returns a dev.getpumi.warning.reviewed event about
@@ -17,7 +17,7 @@ import (
 // the control plane writes nothing beside it.
 func warningReviewed(t *testing.T, plan string) *cloudeventsv1.CloudEvent {
 	t.Helper()
-	return build(t, &eventsv1.WarningReviewed{Warning: "w", Person: "someone"}, plan)
+	return build(t, &eventsv1alpha1.WarningReviewed{Warning: "w", Person: "someone"}, plan)
 }
 
 // mixedLog appends seven events of three types about three plans:
@@ -37,7 +37,7 @@ func mixedLog(t *testing.T, c Clients) {
 // filterCase is a filter and the positions of mixedLog that it selects.
 type filterCase struct {
 	name  string
-	req   *controlplanev1.QueryRequest
+	req   *controlplanev1alpha1.QueryRequest
 	wants []uint64
 }
 
@@ -45,31 +45,31 @@ type filterCase struct {
 func filterCases() []filterCase {
 	transition := []string{events.TypeTransitionFired}
 	return []filterCase{
-		{"no filter", &controlplanev1.QueryRequest{}, span(1, 7)},
-		{"a subject", &controlplanev1.QueryRequest{Filter: &controlplanev1.Filter{Subject: "a"}}, []uint64{1, 3, 5, 7}},
-		{"one type", &controlplanev1.QueryRequest{Filter: &controlplanev1.Filter{Types: transition}}, []uint64{3, 4, 5}},
+		{"no filter", &controlplanev1alpha1.QueryRequest{}, span(1, 7)},
+		{"a subject", &controlplanev1alpha1.QueryRequest{Filter: &controlplanev1alpha1.Filter{Subject: "a"}}, []uint64{1, 3, 5, 7}},
+		{"one type", &controlplanev1alpha1.QueryRequest{Filter: &controlplanev1alpha1.Filter{Types: transition}}, []uint64{3, 4, 5}},
 		{
 			"two types",
-			&controlplanev1.QueryRequest{Filter: &controlplanev1.Filter{
+			&controlplanev1alpha1.QueryRequest{Filter: &controlplanev1alpha1.Filter{
 				Types: []string{events.TypeWarningReviewed, events.TypePlanAdded},
 			}},
 			[]uint64{1, 2, 6, 7},
 		},
 		{
 			"a subject and a type",
-			&controlplanev1.QueryRequest{Filter: &controlplanev1.Filter{Subject: "a", Types: transition}},
+			&controlplanev1alpha1.QueryRequest{Filter: &controlplanev1alpha1.Filter{Subject: "a", Types: transition}},
 			[]uint64{3, 5},
 		},
-		{"after", &controlplanev1.QueryRequest{After: 4}, []uint64{5, 6, 7}},
-		{"a subject after", &controlplanev1.QueryRequest{Filter: &controlplanev1.Filter{Subject: "a"}, After: 3}, []uint64{5, 7}},
-		{"a type after", &controlplanev1.QueryRequest{Filter: &controlplanev1.Filter{Types: transition}, After: 3}, []uint64{4, 5}},
-		{"a subject with no events", &controlplanev1.QueryRequest{Filter: &controlplanev1.Filter{Subject: "z"}}, []uint64{}},
+		{"after", &controlplanev1alpha1.QueryRequest{After: 4}, []uint64{5, 6, 7}},
+		{"a subject after", &controlplanev1alpha1.QueryRequest{Filter: &controlplanev1alpha1.Filter{Subject: "a"}, After: 3}, []uint64{5, 7}},
+		{"a type after", &controlplanev1alpha1.QueryRequest{Filter: &controlplanev1alpha1.Filter{Types: transition}, After: 3}, []uint64{4, 5}},
+		{"a subject with no events", &controlplanev1alpha1.QueryRequest{Filter: &controlplanev1alpha1.Filter{Subject: "z"}}, []uint64{}},
 		{
 			"a type with no events",
-			&controlplanev1.QueryRequest{Filter: &controlplanev1.Filter{Types: []string{events.TypeMergePerformed}}},
+			&controlplanev1alpha1.QueryRequest{Filter: &controlplanev1alpha1.Filter{Types: []string{events.TypeMergePerformed}}},
 			[]uint64{},
 		},
-		{"after the head", &controlplanev1.QueryRequest{After: 7}, []uint64{}},
+		{"after the head", &controlplanev1alpha1.QueryRequest{After: 7}, []uint64{}},
 	}
 }
 
@@ -78,13 +78,13 @@ func filterCases() []filterCase {
 func queryFilters(t *testing.T, c Clients) {
 	mixedLog(t, c)
 	cases := append(filterCases(),
-		filterCase{"a limit", &controlplanev1.QueryRequest{Limit: 2}, []uint64{1, 2}},
+		filterCase{"a limit", &controlplanev1alpha1.QueryRequest{Limit: 2}, []uint64{1, 2}},
 		filterCase{
 			"a type, after and a limit",
-			&controlplanev1.QueryRequest{Filter: &controlplanev1.Filter{Types: []string{events.TypeTransitionFired}}, After: 3, Limit: 1},
+			&controlplanev1alpha1.QueryRequest{Filter: &controlplanev1alpha1.Filter{Types: []string{events.TypeTransitionFired}}, After: 3, Limit: 1},
 			[]uint64{4},
 		},
-		filterCase{"a limit above the count", &controlplanev1.QueryRequest{After: 5, Limit: 10}, []uint64{6, 7}},
+		filterCase{"a limit above the count", &controlplanev1alpha1.QueryRequest{After: 5, Limit: 10}, []uint64{6, 7}},
 	)
 	for _, tt := range cases {
 		for _, caller := range []Caller{Kernel, Person} {
@@ -102,7 +102,7 @@ func queryFilters(t *testing.T, c Clients) {
 			}
 		}
 	}
-	empty, err := c(Kernel).Query(t.Context(), &controlplanev1.QueryRequest{After: 100})
+	empty, err := c(Kernel).Query(t.Context(), &controlplanev1alpha1.QueryRequest{After: 100})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +123,7 @@ func queryReadsPages(t *testing.T, c Clients) {
 	var pages [][]uint64
 	after := uint64(0)
 	for range 6 {
-		got, h := query(t, c, &controlplanev1.QueryRequest{Filter: &controlplanev1.Filter{Subject: "a"}, After: after, Limit: 3})
+		got, h := query(t, c, &controlplanev1alpha1.QueryRequest{Filter: &controlplanev1alpha1.Filter{Subject: "a"}, After: after, Limit: 3})
 		if h != 10 {
 			t.Fatalf("the head is %d, want 10", h)
 		}

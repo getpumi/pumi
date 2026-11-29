@@ -9,8 +9,8 @@ import (
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 )
 
 // failedSettings are the settings of the cases in which an agent run
@@ -27,8 +27,8 @@ func reportFailedOf(invocation string) step {
 		if !ok {
 			p.t.Fatalf("the seed reports %s, which the runner did not claim", invocation)
 		}
-		result := &eventsv1.InvocationResult{Invocation: invocation, Usage: underCaps}
-		p.report(result, eventsv1.InvocationFinished_OUTCOME_FAILED, c.GetLeaseNumber())
+		result := &eventsv1alpha1.InvocationResult{Invocation: invocation, Usage: underCaps}
+		p.report(result, eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, c.GetLeaseNumber())
 	}
 }
 
@@ -41,24 +41,24 @@ func reportFailedWithRefusalsOf(invocation string) step {
 		if !ok {
 			p.t.Fatalf("the seed reports %s, which the runner did not claim", invocation)
 		}
-		result := &eventsv1.InvocationResult{Invocation: invocation, Usage: underCaps, Refusals: []*harnessv1.Refusal{
-			{Tool: harnessv1.Capabilities_TOOL_KIND_EDIT, Asked: &harnessv1.Refusal_Path{Path: "README.md"}},
-			{Tool: harnessv1.Capabilities_TOOL_KIND_RUN_COMMANDS, Asked: &harnessv1.Refusal_Command{Command: "GOFLAGS=-x go test ./..."}},
-			{Tool: harnessv1.Capabilities_TOOL_KIND_WEB, Asked: &harnessv1.Refusal_Host{Host: "example.com"}},
+		result := &eventsv1alpha1.InvocationResult{Invocation: invocation, Usage: underCaps, Refusals: []*harnessv1alpha1.Refusal{
+			{Tool: harnessv1alpha1.Capabilities_TOOL_KIND_EDIT, Asked: &harnessv1alpha1.Refusal_Path{Path: "README.md"}},
+			{Tool: harnessv1alpha1.Capabilities_TOOL_KIND_RUN_COMMANDS, Asked: &harnessv1alpha1.Refusal_Command{Command: "GOFLAGS=-x go test ./..."}},
+			{Tool: harnessv1alpha1.Capabilities_TOOL_KIND_WEB, Asked: &harnessv1alpha1.Refusal_Host{Host: "example.com"}},
 		}}
-		p.report(result, eventsv1.InvocationFinished_OUTCOME_FAILED, c.GetLeaseNumber())
+		p.report(result, eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, c.GetLeaseNumber())
 	}
 }
 
 // lastFired returns the data of the kernel's last transition.fired of the
 // case's plan in evs.
-func lastFired(t *testing.T, evs []*cloudeventsv1.CloudEvent) *eventsv1.TransitionFired {
+func lastFired(t *testing.T, evs []*cloudeventsv1.CloudEvent) *eventsv1alpha1.TransitionFired {
 	t.Helper()
 	fired := kernelEvents(evs, events.TypeTransitionFired, casePlan)
 	if len(fired) == 0 {
 		t.Fatal("the kernel fired no transition")
 	}
-	return dataOf(t, fired[len(fired)-1], &eventsv1.TransitionFired{})
+	return dataOf(t, fired[len(fired)-1], &eventsv1alpha1.TransitionFired{})
 }
 
 // TestAFailedAgentRunRunsAgain: the runner reports the agent run as
@@ -78,7 +78,7 @@ func TestAFailedAgentRunRunsAgain(t *testing.T) {
 	if len(requested) != 2 {
 		t.Fatalf("the kernel requested %d invocations, want 2", len(requested))
 	}
-	if inv := dataOf(t, requested[1], &eventsv1.InvocationRequested{}).GetInvocation(); inv != "plan-a/2" {
+	if inv := dataOf(t, requested[1], &eventsv1alpha1.InvocationRequested{}).GetInvocation(); inv != "plan-a/2" {
 		t.Errorf("the second invocation is %q, want plan-a/2", inv)
 	}
 }
@@ -99,7 +99,7 @@ func TestAFailedAgentRunWhoseRetryIsDeniedEscalates(t *testing.T) {
 	if len(raised) != 1 {
 		t.Fatalf("the kernel raised %d escalations, want 1", len(raised))
 	}
-	if q := dataOf(t, raised[0], &eventsv1.EscalationRaised{}).GetQuestion(); !strings.Contains(q, "plan-a/2") || !strings.Contains(q, "failed") || !strings.Contains(q, "retry denied") {
+	if q := dataOf(t, raised[0], &eventsv1alpha1.EscalationRaised{}).GetQuestion(); !strings.Contains(q, "plan-a/2") || !strings.Contains(q, "failed") || !strings.Contains(q, "retry denied") {
 		t.Errorf("the question %q does not say that plan-a/2 failed and that retry was denied", q)
 	}
 }
@@ -115,7 +115,7 @@ func TestTheReasonOfAnEscalationNamesTheRefusals(t *testing.T) {
 	if len(raised) != 1 {
 		t.Fatalf("the kernel raised %d escalations, want 1", len(raised))
 	}
-	if q := dataOf(t, raised[0], &eventsv1.EscalationRaised{}).GetQuestion(); strings.Contains(q, "refused") {
+	if q := dataOf(t, raised[0], &eventsv1alpha1.EscalationRaised{}).GetQuestion(); strings.Contains(q, "refused") {
 		t.Errorf("the question %q names refusals, but plan-a/2 had none", q)
 	}
 
@@ -125,7 +125,7 @@ func TestTheReasonOfAnEscalationNamesTheRefusals(t *testing.T) {
 	if len(raised) != 1 {
 		t.Fatalf("the kernel raised %d escalations, want 1", len(raised))
 	}
-	q := dataOf(t, raised[0], &eventsv1.EscalationRaised{}).GetQuestion()
+	q := dataOf(t, raised[0], &eventsv1alpha1.EscalationRaised{}).GetQuestion()
 	want := "The harness refused: editing the path README.md; running the command GOFLAGS=-x go test ./...; using the web at the host example.com (decision 0249)."
 	if !strings.Contains(q, "plan-a/2") || !strings.Contains(q, want) {
 		t.Errorf("the question %q does not name the refusals of plan-a/2 as %q", q, want)

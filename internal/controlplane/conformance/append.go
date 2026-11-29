@@ -12,8 +12,8 @@ import (
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	controlplanev1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
+	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 )
 
 // appendAssignsDensePositionsInOrder: positions count from 1 in the order
@@ -27,7 +27,7 @@ func appendAssignsDensePositionsInOrder(t *testing.T, c Clients) {
 	sent := []*cloudeventsv1.CloudEvent{transitionFired(t, "plan-b"), transitionFired(t, "plan-a"), escalationRaised(t, "plan-c")}
 	equal(t, "the positions of the third append", mustAppend(t, c, Kernel, sent), []uint64{4, 5, 6})
 
-	res, err := c(Kernel).Query(t.Context(), &controlplanev1.QueryRequest{After: 3})
+	res, err := c(Kernel).Query(t.Context(), &controlplanev1alpha1.QueryRequest{After: 3})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func appendWritesTenantAndPrevhash(t *testing.T, c Clients) {
 	mustAppend(t, c, Kernel, []*cloudeventsv1.CloudEvent{escalationRaised(t, "plan-a"), noTenant})
 	mustAppend(t, c, Kernel, []*cloudeventsv1.CloudEvent{transitionFired(t, "plan-a")})
 
-	res, err := c(Person).Query(t.Context(), &controlplanev1.QueryRequest{})
+	res, err := c(Person).Query(t.Context(), &controlplanev1alpha1.QueryRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,20 +88,20 @@ func appendChecksSubjectVersions(t *testing.T, c Clients) {
 	mustAppend(t, c, Kernel, []*cloudeventsv1.CloudEvent{escalationRaised(t, "plan-b")}, noEvents("plan-b"), atVersion("plan-a", 1))
 	mustAppend(t, c, Kernel, []*cloudeventsv1.CloudEvent{transitionFired(t, "plan-a")}, atVersion("plan-a", 1))
 
-	for name, cond := range map[string]*controlplanev1.Condition{
+	for name, cond := range map[string]*controlplanev1alpha1.Condition{
 		"an old version":                     atVersion("plan-a", 1),
 		"a version after the current one":    atVersion("plan-a", 3),
 		"no events of a subject with events": noEvents("plan-a"),
 	} {
-		_, err := c(Kernel).Append(t.Context(), &controlplanev1.AppendRequest{
-			Events: []*cloudeventsv1.CloudEvent{transitionFired(t, "plan-a")}, Conditions: []*controlplanev1.Condition{cond},
+		_, err := c(Kernel).Append(t.Context(), &controlplanev1alpha1.AppendRequest{
+			Events: []*cloudeventsv1.CloudEvent{transitionFired(t, "plan-a")}, Conditions: []*controlplanev1alpha1.Condition{cond},
 		})
 		if got := conflict(t, err); len(got) != 1 || got["plan-a"] != 2 {
 			t.Fatalf("the conflict of %s is %v, want plan-a at version 2", name, got)
 		}
 	}
-	_, err := c(Kernel).Append(t.Context(), &controlplanev1.AppendRequest{
-		Events: []*cloudeventsv1.CloudEvent{escalationRaised(t, "plan-c")}, Conditions: []*controlplanev1.Condition{atVersion("plan-c", 1)},
+	_, err := c(Kernel).Append(t.Context(), &controlplanev1alpha1.AppendRequest{
+		Events: []*cloudeventsv1.CloudEvent{escalationRaised(t, "plan-c")}, Conditions: []*controlplanev1alpha1.Condition{atVersion("plan-c", 1)},
 	})
 	if got := conflict(t, err); len(got) != 1 || got["plan-c"] != 0 {
 		t.Fatalf("the conflict of a version of a subject with no events is %v, want plan-c at version 0", got)
@@ -115,9 +115,9 @@ func appendChecksSubjectVersions(t *testing.T, c Clients) {
 // whose condition failed, and only those.
 func appendConflictNamesEveryFailedSubject(t *testing.T, c Clients) {
 	mustAppend(t, c, Kernel, []*cloudeventsv1.CloudEvent{escalationRaised(t, "plan-a"), escalationRaised(t, "plan-b"), escalationRaised(t, "plan-c")})
-	_, err := c(Kernel).Append(t.Context(), &controlplanev1.AppendRequest{
+	_, err := c(Kernel).Append(t.Context(), &controlplanev1alpha1.AppendRequest{
 		Events: []*cloudeventsv1.CloudEvent{transitionFired(t, "plan-a")},
-		Conditions: []*controlplanev1.Condition{
+		Conditions: []*controlplanev1alpha1.Condition{
 			noEvents("plan-a"), atVersion("plan-b", 1), atVersion("plan-c", 2), noEvents("plan-d"),
 		},
 	})
@@ -131,14 +131,14 @@ func appendConflictNamesEveryFailedSubject(t *testing.T, c Clients) {
 // events or none (decision 0153).
 func batchWhoseSecondConditionFailsWritesNothing(t *testing.T, c Clients) {
 	mustAppend(t, c, Kernel, []*cloudeventsv1.CloudEvent{escalationRaised(t, "plan-a")})
-	_, err := c(Kernel).Append(t.Context(), &controlplanev1.AppendRequest{
+	_, err := c(Kernel).Append(t.Context(), &controlplanev1alpha1.AppendRequest{
 		Events:     []*cloudeventsv1.CloudEvent{transitionFired(t, "plan-a"), escalationRaised(t, "plan-b")},
-		Conditions: []*controlplanev1.Condition{atVersion("plan-a", 1), atVersion("plan-b", 4)},
+		Conditions: []*controlplanev1alpha1.Condition{atVersion("plan-a", 1), atVersion("plan-b", 4)},
 	})
 	if got := conflict(t, err); len(got) != 1 || got["plan-b"] != 0 {
 		t.Fatalf("the conflict is %v, want plan-b at version 0", got)
 	}
-	positions, h := query(t, c, &controlplanev1.QueryRequest{})
+	positions, h := query(t, c, &controlplanev1alpha1.QueryRequest{})
 	equal(t, "the positions after the failed append", positions, []uint64{1})
 	if h != 1 {
 		t.Fatalf("the head is %d, want 1", h)
@@ -165,8 +165,8 @@ func twoAppendsRacingOnOneVersion(t *testing.T, c Clients) {
 	for i := range racers {
 		wg.Go(func() {
 			<-start
-			_, errs[i] = c(Kernel).Append(t.Context(), &controlplanev1.AppendRequest{
-				Events: batches[i], Conditions: []*controlplanev1.Condition{atVersion("plan-a", 1)},
+			_, errs[i] = c(Kernel).Append(t.Context(), &controlplanev1alpha1.AppendRequest{
+				Events: batches[i], Conditions: []*controlplanev1alpha1.Condition{atVersion("plan-a", 1)},
 			})
 		})
 	}
@@ -185,7 +185,7 @@ func twoAppendsRacingOnOneVersion(t *testing.T, c Clients) {
 	if won != 1 {
 		t.Fatalf("%d of %d racing appends succeeded, want exactly 1", won, racers)
 	}
-	positions, _ := query(t, c, &controlplanev1.QueryRequest{Filter: &controlplanev1.Filter{Subject: "plan-a"}})
+	positions, _ := query(t, c, &controlplanev1alpha1.QueryRequest{Filter: &controlplanev1alpha1.Filter{Subject: "plan-a"}})
 	equal(t, "the positions of plan-a", positions, []uint64{1, 2, 3})
 }
 
@@ -197,20 +197,20 @@ func appendRefusesAnInvalidRequest(t *testing.T, c Clients) {
 	unknownType.Type = events.TypePrefix + "plan.unknown"
 	noID := escalationRaised(t, "plan-a")
 	noID.Id = ""
-	cases := map[string]*controlplanev1.AppendRequest{
+	cases := map[string]*controlplanev1alpha1.AppendRequest{
 		"no events":           {},
 		"an unknown type":     {Events: []*cloudeventsv1.CloudEvent{escalationRaised(t, "plan-a"), unknownType}},
 		"an event with no id": {Events: []*cloudeventsv1.CloudEvent{noID}},
 		"a nil event":         {Events: []*cloudeventsv1.CloudEvent{escalationRaised(t, "plan-a"), nil}},
 		"a condition with no subject": {
-			Events: []*cloudeventsv1.CloudEvent{escalationRaised(t, "plan-a")}, Conditions: []*controlplanev1.Condition{noEvents("")},
+			Events: []*cloudeventsv1.CloudEvent{escalationRaised(t, "plan-a")}, Conditions: []*controlplanev1alpha1.Condition{noEvents("")},
 		},
 		"a condition with no expected version": {
 			Events:     []*cloudeventsv1.CloudEvent{escalationRaised(t, "plan-a")},
-			Conditions: []*controlplanev1.Condition{{Subject: "plan-a"}},
+			Conditions: []*controlplanev1alpha1.Condition{{Subject: "plan-a"}},
 		},
 		"a condition at version 0": {
-			Events: []*cloudeventsv1.CloudEvent{escalationRaised(t, "plan-a")}, Conditions: []*controlplanev1.Condition{atVersion("plan-a", 0)},
+			Events: []*cloudeventsv1.CloudEvent{escalationRaised(t, "plan-a")}, Conditions: []*controlplanev1alpha1.Condition{atVersion("plan-a", 0)},
 		},
 	}
 	for name, req := range cases {
@@ -255,13 +255,13 @@ func appendFollowsTheTable(t *testing.T, c Clients) {
 }
 
 // eventsExcept returns the events of the log whose type is not typ.
-func eventsExcept(t *testing.T, c Clients, typ string) []*controlplanev1.Entry {
+func eventsExcept(t *testing.T, c Clients, typ string) []*controlplanev1alpha1.Entry {
 	t.Helper()
-	res, err := c(Kernel).Query(t.Context(), &controlplanev1.QueryRequest{})
+	res, err := c(Kernel).Query(t.Context(), &controlplanev1alpha1.QueryRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := []*controlplanev1.Entry{}
+	out := []*controlplanev1alpha1.Entry{}
 	for _, e := range res.GetEvents() {
 		if e.GetEvent().GetType() != typ {
 			out = append(out, e)
@@ -275,7 +275,7 @@ func eventsExcept(t *testing.T, c Clients, typ string) []*controlplanev1.Entry {
 // it does not, and reports whether it was written.
 func appendOfType(t *testing.T, c Clients, caller Caller, typ string) bool {
 	t.Helper()
-	_, err := c(caller).Append(t.Context(), &controlplanev1.AppendRequest{Events: []*cloudeventsv1.CloudEvent{ofType(t, typ)}})
+	_, err := c(caller).Append(t.Context(), &controlplanev1alpha1.AppendRequest{Events: []*cloudeventsv1.CloudEvent{ofType(t, typ)}})
 	a, ok := appenderOf[caller]
 	if caller == Kernel && typ == events.TypeInvocationFinished {
 		// The kernel finishes only an invocation in doubt, with the outcome
@@ -308,17 +308,17 @@ func ofType(t *testing.T, typ string) *cloudeventsv1.CloudEvent {
 		t.Fatal(err)
 	}
 	data = proto.Clone(data)
-	if a, ok := data.(*eventsv1.PlanAdded); ok {
+	if a, ok := data.(*eventsv1alpha1.PlanAdded); ok {
 		a.Plan, a.Track = "subject-of-"+typ, "main"
 	}
-	if o, ok := data.(*eventsv1.OverrideRecorded); ok {
+	if o, ok := data.(*eventsv1alpha1.OverrideRecorded); ok {
 		o.Reason = "the conformance suite"
 		o.Plan = "plan-of-" + typ
 	}
-	if s, ok := data.(*eventsv1.ModelRoleSwitched); ok {
+	if s, ok := data.(*eventsv1alpha1.ModelRoleSwitched); ok {
 		// A person switches a model role back (decision 0246).
 		s.Role, s.Adapter, s.Model, s.SwitchedBy = "frontier", "claude-code", "claude-fable-5-2", "the conformance suite"
-		s.Limit = &eventsv1.ModelRoleSwitched_Limit{Adapter: "claude-code", Model: "claude-fable-5-2"}
+		s.Limit = &eventsv1alpha1.ModelRoleSwitched_Limit{Adapter: "claude-code", Model: "claude-fable-5-2"}
 	}
 	if typ == events.TypeInvocationRequested {
 		// A request carries a valid document (decision 0165).
@@ -332,11 +332,11 @@ func ofType(t *testing.T, typ string) *cloudeventsv1.CloudEvent {
 // batchWithARefusedTypeWritesNothing: an append whose events include one
 // type the caller may not append writes none of them.
 func batchWithARefusedTypeWritesNothing(t *testing.T, c Clients) {
-	_, err := c(Kernel).Append(t.Context(), &controlplanev1.AppendRequest{
+	_, err := c(Kernel).Append(t.Context(), &controlplanev1alpha1.AppendRequest{
 		Events: []*cloudeventsv1.CloudEvent{escalationRaised(t, "plan-a"), ofType(t, events.TypeApprovalRecorded)},
 	})
 	wantCode(t, err, connect.CodePermissionDenied)
-	_, err = c(Person).Append(t.Context(), &controlplanev1.AppendRequest{
+	_, err = c(Person).Append(t.Context(), &controlplanev1alpha1.AppendRequest{
 		Events: []*cloudeventsv1.CloudEvent{ofType(t, events.TypeApprovalRecorded), ofType(t, events.TypeLeaseGranted)},
 	})
 	wantCode(t, err, connect.CodePermissionDenied)
@@ -349,13 +349,13 @@ func batchWithARefusedTypeWritesNothing(t *testing.T, c Clients) {
 // (decision 0152), so each verb of ControlPlaneService refuses it.
 func runnerMayNotCallControlPlaneService(t *testing.T, c Clients) {
 	mustAppend(t, c, Kernel, []*cloudeventsv1.CloudEvent{escalationRaised(t, "plan-a")})
-	_, err := c(Runner).Append(t.Context(), &controlplanev1.AppendRequest{
+	_, err := c(Runner).Append(t.Context(), &controlplanev1alpha1.AppendRequest{
 		Events: []*cloudeventsv1.CloudEvent{ofType(t, events.TypeInvocationStarted)},
 	})
 	wantCode(t, err, connect.CodePermissionDenied)
-	_, err = c(Runner).Query(t.Context(), &controlplanev1.QueryRequest{})
+	_, err = c(Runner).Query(t.Context(), &controlplanev1alpha1.QueryRequest{})
 	wantCode(t, err, connect.CodePermissionDenied)
-	stream, err := c(Runner).Subscribe(t.Context(), &controlplanev1.SubscribeRequest{})
+	stream, err := c(Runner).Subscribe(t.Context(), &controlplanev1alpha1.SubscribeRequest{})
 	if err == nil {
 		_, err = stream.Receive()
 		_ = stream.Close()
@@ -367,7 +367,7 @@ func runnerMayNotCallControlPlaneService(t *testing.T, c Clients) {
 // depending on dependsOn.
 func addedTo(t *testing.T, plan, track string, dependsOn ...string) *cloudeventsv1.CloudEvent {
 	t.Helper()
-	return build(t, &eventsv1.PlanAdded{Plan: plan, Track: track, DependsOn: dependsOn}, plan)
+	return build(t, &eventsv1alpha1.PlanAdded{Plan: plan, Track: track, DependsOn: dependsOn}, plan)
 }
 
 // appendChecksAddedPlans: a plan.added names a plan and a track and has
@@ -387,12 +387,12 @@ func appendChecksAddedPlans(t *testing.T, c Clients) {
 	other := addedTo(t, "a4", "a")
 	other.Attributes["subject"] = stringValue("a5")
 	invalid := map[string][]*cloudeventsv1.CloudEvent{
-		"no plan":                        {build(t, &eventsv1.PlanAdded{Track: "a"}, "")},
+		"no plan":                        {build(t, &eventsv1alpha1.PlanAdded{Track: "a"}, "")},
 		"no track":                       {addedTo(t, "a4", "")},
 		"a subject that is not the plan": {other},
 	}
 	for name, evs := range invalid {
-		_, err := c(Person).Append(t.Context(), &controlplanev1.AppendRequest{Events: evs})
+		_, err := c(Person).Append(t.Context(), &controlplanev1alpha1.AppendRequest{Events: evs})
 		if connect.CodeOf(err) != connect.CodeInvalidArgument {
 			t.Errorf("a plan.added with %s: %v, want the code invalid_argument", name, err)
 		}
@@ -407,7 +407,7 @@ func appendChecksAddedPlans(t *testing.T, c Clients) {
 		"a refused plan after a good one": {addedTo(t, "c2", "c"), addedTo(t, "a4", "a", "z")},
 	}
 	for name, evs := range refused {
-		_, err := c(Person).Append(t.Context(), &controlplanev1.AppendRequest{Events: evs})
+		_, err := c(Person).Append(t.Context(), &controlplanev1alpha1.AppendRequest{Events: evs})
 		if connect.CodeOf(err) != connect.CodeFailedPrecondition {
 			t.Errorf("a plan.added with %s: %v, want the code failed_precondition", name, err)
 		}

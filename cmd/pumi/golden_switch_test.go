@@ -8,7 +8,7 @@ import (
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
 )
 
@@ -26,21 +26,21 @@ const (
 // when the provider's limit stopped the run on the role's own adapter and
 // it ran the fallback (decision 0246). A failed invocation's result holds
 // only the usage.
-func reportSwitchedOf(invocation string, outcome eventsv1.InvocationFinished_Outcome) step {
+func reportSwitchedOf(invocation string, outcome eventsv1alpha1.InvocationFinished_Outcome) step {
 	return func(p *pumi) {
 		c, ok := p.claims[invocation]
 		if !ok {
 			p.t.Fatalf("the seed reports %s, which the runner did not claim", invocation)
 		}
-		switched, err := events.New(&eventsv1.ModelRoleSwitched{
+		switched, err := events.New(&eventsv1alpha1.ModelRoleSwitched{
 			Role: "implementer", Adapter: caseFallbackAdapter, Model: caseFallbackModel, Invocation: invocation,
-			Limit: &eventsv1.ModelRoleSwitched_Limit{Adapter: caseAdapter, Model: caseModel},
+			Limit: &eventsv1alpha1.ModelRoleSwitched_Limit{Adapter: caseAdapter, Model: caseModel},
 		}, events.Attributes{ID: invocation + "/model-role-switched", Source: "/runner", Subject: "implementer", Tenant: embeddedlog.Tenant})
 		if err != nil {
 			p.t.Fatal(err)
 		}
-		result := &eventsv1.InvocationResult{Invocation: invocation, Usage: underCaps}
-		if outcome == eventsv1.InvocationFinished_OUTCOME_SUCCEEDED {
+		result := &eventsv1alpha1.InvocationResult{Invocation: invocation, Usage: underCaps}
+		if outcome == eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
 			result.Tree, result.Output = "tree-1", `{"summary":"Implemented the plan."}`
 		}
 		p.report(result, outcome, c.GetLeaseNumber(), switched)
@@ -51,9 +51,9 @@ func reportSwitchedOf(invocation string, outcome eventsv1.InvocationFinished_Out
 // model that the limit stopped (decision 0246).
 func resetStep(role string) step {
 	return func(p *pumi) {
-		e, err := events.New(&eventsv1.ModelRoleSwitched{
+		e, err := events.New(&eventsv1alpha1.ModelRoleSwitched{
 			Role: role, Adapter: caseAdapter, Model: caseModel, SwitchedBy: personName,
-			Limit: &eventsv1.ModelRoleSwitched_Limit{Adapter: caseAdapter, Model: caseModel},
+			Limit: &eventsv1alpha1.ModelRoleSwitched_Limit{Adapter: caseAdapter, Model: caseModel},
 		}, events.Attributes{ID: "reset-" + role, Source: personSource, Subject: role, Tenant: embeddedlog.Tenant})
 		if err != nil {
 			p.t.Fatal(err)
@@ -84,7 +84,7 @@ func switchedClaims(t *testing.T, p *pumi, invocations ...string) map[string]boo
 // (decisions 0235 and 0246).
 func TestAFallbackSwitchesTheRoleForTheNextRun(t *testing.T) {
 	p := cancelPumi(t, "spike", failedSettings)
-	p.doSteps(addPlanA, claimStep, reportSwitchedOf("plan-a/1", eventsv1.InvocationFinished_OUTCOME_FAILED), claimStep)
+	p.doSteps(addPlanA, claimStep, reportSwitchedOf("plan-a/1", eventsv1alpha1.InvocationFinished_OUTCOME_FAILED), claimStep)
 	if got := switchedClaims(t, p, "plan-a/1", "plan-a/2"); got["plan-a/1"] || !got["plan-a/2"] {
 		t.Errorf("the claims say the role is switched: %v, want only for plan-a/2", got)
 	}

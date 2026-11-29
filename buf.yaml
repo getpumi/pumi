@@ -26,3 +26,14 @@ breaking:
   # (decision 0041).
   use:
     - FILE
+  # The v1 packages were renamed to v1alpha1 (decision 0335), which deletes
+  # every file of the schema at origin/main. The deleted directories are
+  # ignored only until that commit is on main.
+  ignore:
+    - api/proto/pumi/config/v1
+    - api/proto/pumi/controlplane/v1
+    - api/proto/pumi/events/v1
+    - api/proto/pumi/facts/v1
+    - api/proto/pumi/harness/v1
+    - api/proto/pumi/runner/v1
+    - api/proto/pumi/workflow/v1

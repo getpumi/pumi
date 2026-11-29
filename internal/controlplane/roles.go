@@ -8,9 +8,9 @@ import (
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
-	runnerv1 "getpumi.dev/pumi/api/gen/pumi/runner/v1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
 	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
 )
 
@@ -19,9 +19,9 @@ import (
 // switched it to its fallback, which names the invocation that a limit
 // stopped, and not back, which names the person (decision 0246). A check
 // and an external action name no model role.
-func (s *Service) roleSwitched(doc *runnerv1.Invocation) (bool, error) {
+func (s *Service) roleSwitched(doc *runnerv1alpha1.Invocation) (bool, error) {
 	role := doc.GetModelRole()
-	if doc.GetComponent().GetKind() != harnessv1.Component_KIND_AGENT_RUN || role == "" {
+	if doc.GetComponent().GetKind() != harnessv1alpha1.Component_KIND_AGENT_RUN || role == "" {
 		return false, nil
 	}
 	found, _, err := s.log.Read(embeddedlog.Filter{Types: []string{events.TypeModelRoleSwitched}})
@@ -30,7 +30,7 @@ func (s *Service) roleSwitched(doc *runnerv1.Invocation) (bool, error) {
 	}
 	switched := false
 	for _, e := range found {
-		var d eventsv1.ModelRoleSwitched
+		var d eventsv1alpha1.ModelRoleSwitched
 		if e.Event.GetProtoData().UnmarshalTo(&d) != nil || d.GetRole() != role {
 			continue
 		}
@@ -47,11 +47,11 @@ func (s *Service) roleSwitched(doc *runnerv1.Invocation) (bool, error) {
 // fallback, and names the invocation and no person; doc is nil for a
 // person's append, which switches the role back, names the person and no
 // invocation.
-func checkSwitch(i int, e *cloudeventsv1.CloudEvent, doc *runnerv1.Invocation) error {
+func checkSwitch(i int, e *cloudeventsv1.CloudEvent, doc *runnerv1alpha1.Invocation) error {
 	if e.GetType() != events.TypeModelRoleSwitched {
 		return nil
 	}
-	var d eventsv1.ModelRoleSwitched
+	var d eventsv1alpha1.ModelRoleSwitched
 	if err := e.GetProtoData().UnmarshalTo(&d); err != nil {
 		return connect.Errorf(connect.CodeInvalidArgument, "event %d: %v", i+1, err)
 	}

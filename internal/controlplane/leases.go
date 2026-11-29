@@ -16,9 +16,9 @@ import (
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	controlplanev1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
-	runnerv1 "getpumi.dev/pumi/api/gen/pumi/runner/v1"
+	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
 	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
 )
 
@@ -52,7 +52,7 @@ type runs struct {
 	// docsMu guards docs, open and docsAfter.
 	docsMu sync.Mutex
 	// docs are the invocation documents by invocation.
-	docs map[string]*runnerv1.Invocation
+	docs map[string]*runnerv1alpha1.Invocation
 	// open are the invocations that have not finished, in the order of
 	// their requests.
 	open []string
@@ -70,7 +70,7 @@ type runs struct {
 func newRuns(cfg Config) *runs {
 	r := &runs{
 		clock: cfg.Clock, leaseTimeout: cfg.LeaseTimeout, claimWait: cfg.ClaimWait,
-		docs: map[string]*runnerv1.Invocation{}, leases: map[string]*lease{}, output: map[string][]byte{},
+		docs: map[string]*runnerv1alpha1.Invocation{}, leases: map[string]*lease{}, output: map[string][]byte{},
 	}
 	if r.clock == nil {
 		r.clock = systemClock{}
@@ -89,7 +89,7 @@ func newRuns(cfg Config) *runs {
 // whether the invocation finished, and the number of leases granted.
 type invocationState struct {
 	version  uint64
-	grant    *eventsv1.LeaseGranted
+	grant    *eventsv1alpha1.LeaseGranted
 	grants   int64
 	ended    bool
 	finished bool
@@ -127,7 +127,7 @@ func (s *Service) state(invocation string) (invocationState, error) {
 func (st *invocationState) apply(e *cloudeventsv1.CloudEvent) {
 	switch e.GetType() {
 	case events.TypeLeaseGranted:
-		g := &eventsv1.LeaseGranted{}
+		g := &eventsv1alpha1.LeaseGranted{}
 		if e.GetProtoData().UnmarshalTo(g) == nil {
 			st.grant, st.ended = g, false
 			st.grants++
@@ -154,7 +154,7 @@ func (s *Service) refreshDocuments() error {
 		return err
 	}
 	for _, e := range found {
-		data := &eventsv1.InvocationRequested{}
+		data := &eventsv1alpha1.InvocationRequested{}
 		if e.Event.GetProtoData().UnmarshalTo(data) != nil {
 			continue
 		}
@@ -174,14 +174,14 @@ func (s *Service) refreshDocuments() error {
 
 // openInvocations returns the invocations that have not finished, in the
 // order of their requests, with their documents.
-func (s *Service) openInvocations() ([]*runnerv1.Invocation, error) {
+func (s *Service) openInvocations() ([]*runnerv1alpha1.Invocation, error) {
 	if err := s.refreshDocuments(); err != nil {
 		return nil, err
 	}
 	r := s.runs
 	r.docsMu.Lock()
 	defer r.docsMu.Unlock()
-	out := make([]*runnerv1.Invocation, 0, len(r.open))
+	out := make([]*runnerv1alpha1.Invocation, 0, len(r.open))
 	for _, inv := range r.open {
 		out = append(out, r.docs[inv])
 	}
@@ -198,7 +198,7 @@ func (s *Service) closeInvocation(invocation string) {
 
 // document returns the document of invocation, or nil when the log has no
 // request of it.
-func (s *Service) document(invocation string) (*runnerv1.Invocation, error) {
+func (s *Service) document(invocation string) (*runnerv1alpha1.Invocation, error) {
 	if err := s.refreshDocuments(); err != nil {
 		return nil, err
 	}
@@ -225,13 +225,13 @@ func event(data proto.Message, src, subject, cause string) (*cloudeventsv1.Cloud
 
 // atVersion returns the condition that subject is at version, or has no
 // events when version is 0 (decision 0153).
-func atVersion(subject string, version uint64) *controlplanev1.Condition {
+func atVersion(subject string, version uint64) *controlplanev1alpha1.Condition {
 	if version == 0 {
-		return &controlplanev1.Condition{
-			Subject: subject, Expected: &controlplanev1.Condition_NoEvents_{NoEvents: &controlplanev1.Condition_NoEvents{}},
+		return &controlplanev1alpha1.Condition{
+			Subject: subject, Expected: &controlplanev1alpha1.Condition_NoEvents_{NoEvents: &controlplanev1alpha1.Condition_NoEvents{}},
 		}
 	}
-	return &controlplanev1.Condition{Subject: subject, Expected: &controlplanev1.Condition_Version{Version: version}}
+	return &controlplanev1alpha1.Condition{Subject: subject, Expected: &controlplanev1alpha1.Condition_Version{Version: version}}
 }
 
 // isConflict reports whether err is the error of an append whose
@@ -245,22 +245,22 @@ func isConflict(err error) bool {
 // held by holder, when the invocation is still at the state st, and starts
 // the lease's timer. It returns false, with no error, when the append's
 // condition failed because the invocation changed.
-func (s *Service) grant(doc *runnerv1.Invocation, holder string, st invocationState) (*runnerv1.ClaimResponse, bool, error) {
+func (s *Service) grant(doc *runnerv1alpha1.Invocation, holder string, st invocationState) (*runnerv1alpha1.ClaimResponse, bool, error) {
 	inv := doc.GetInvocation()
 	number := st.grants + 1
 	timeout := s.runs.leaseTimeout
-	granted, err := event(&eventsv1.LeaseGranted{
+	granted, err := event(&eventsv1alpha1.LeaseGranted{
 		Lease: inv, Holder: holder, Number: number, Timeout: durationpb.New(timeout),
 	}, source, inv, "")
 	if err != nil {
 		return nil, false, err
 	}
-	started, err := event(&eventsv1.InvocationStarted{Invocation: inv, Runner: holder, LeaseNumber: number},
+	started, err := event(&eventsv1alpha1.InvocationStarted{Invocation: inv, Runner: holder, LeaseNumber: number},
 		runnerSource, inv, granted.GetId())
 	if err != nil {
 		return nil, false, err
 	}
-	condition := []*controlplanev1.Condition{atVersion(inv, st.version)}
+	condition := []*controlplanev1alpha1.Condition{atVersion(inv, st.version)}
 	_, err = s.log.Append([]*cloudeventsv1.CloudEvent{granted, started},
 		func(version func(string) uint64) error { return conflicts(condition, version) })
 	if isConflict(err) {
@@ -270,7 +270,7 @@ func (s *Service) grant(doc *runnerv1.Invocation, holder string, st invocationSt
 		return nil, false, err
 	}
 	s.startLease(inv, &lease{number: number, holder: holder, timeout: timeout})
-	return &runnerv1.ClaimResponse{Invocation: doc, LeaseNumber: number, LeaseTimeout: durationpb.New(timeout)}, true, nil
+	return &runnerv1alpha1.ClaimResponse{Invocation: doc, LeaseNumber: number, LeaseTimeout: durationpb.New(timeout)}, true, nil
 }
 
 // startLease keeps l as the current lease of invocation and sets the timer
@@ -366,11 +366,11 @@ func (s *Service) expire(invocation string, number int64) {
 		if err != nil || !st.holds(number, l.holder) {
 			break
 		}
-		e, err := event(&eventsv1.LeaseExpired{Lease: invocation, Number: number}, source, invocation, "")
+		e, err := event(&eventsv1alpha1.LeaseExpired{Lease: invocation, Number: number}, source, invocation, "")
 		if err != nil {
 			break
 		}
-		condition := []*controlplanev1.Condition{atVersion(invocation, st.version)}
+		condition := []*controlplanev1alpha1.Condition{atVersion(invocation, st.version)}
 		_, err = s.log.Append([]*cloudeventsv1.CloudEvent{e},
 			func(version func(string) uint64) error { return conflicts(condition, version) })
 		if !isConflict(err) {

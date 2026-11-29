@@ -8,13 +8,13 @@ import (
 	"testing"
 
 	"getpumi.dev/pumi/api/events"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 )
 
 // capBudget is the budget of the cases in which an agent run reaches its
 // wall-time limit.
-var capBudget = &harnessv1.Usage{Tokens: 200_000, CostMicrodollars: 3_000_000, Seconds: 1_200}
+var capBudget = &harnessv1alpha1.Usage{Tokens: 200_000, CostMicrodollars: 3_000_000, Seconds: 1_200}
 
 // reportCapReachedOf reports the claimed invocation with the outcome cap
 // reached, as the runner does after it stopped the harness at the wall-time
@@ -28,10 +28,10 @@ func reportCapReachedOf(invocation string) step {
 			p.t.Fatalf("the seed reports %s, which the runner did not claim", invocation)
 		}
 		b := c.GetInvocation().GetBudget()
-		result := &eventsv1.InvocationResult{Invocation: invocation, Usage: &eventsv1.InvocationResult_Usage{
+		result := &eventsv1alpha1.InvocationResult{Invocation: invocation, Usage: &eventsv1alpha1.InvocationResult_Usage{
 			Tokens: b.GetTokens(), CostMicrodollars: b.GetCostMicrodollars(), Seconds: b.GetSeconds(),
 		}}
-		p.report(result, eventsv1.InvocationFinished_OUTCOME_CAP_REACHED, c.GetLeaseNumber())
+		p.report(result, eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED, c.GetLeaseNumber())
 	}
 }
 
@@ -55,7 +55,7 @@ func checkCapEscalation(t *testing.T, report step, want string) {
 	if len(fired) == 0 {
 		t.Fatal("the kernel fired no transition after the report")
 	}
-	last := dataOf(t, fired[len(fired)-1], &eventsv1.TransitionFired{})
+	last := dataOf(t, fired[len(fired)-1], &eventsv1alpha1.TransitionFired{})
 	if last.GetToState() != "implementing-escalated" || last.GetTrigger() != "cap-reached" {
 		t.Errorf("the last transition is %v, want one to implementing-escalated on cap-reached", last)
 	}
@@ -63,7 +63,7 @@ func checkCapEscalation(t *testing.T, report step, want string) {
 	if len(raised) != 1 {
 		t.Fatalf("the kernel raised %d escalations, want 1", len(raised))
 	}
-	if q := dataOf(t, raised[0], &eventsv1.EscalationRaised{}).GetQuestion(); !strings.Contains(q, want) {
+	if q := dataOf(t, raised[0], &eventsv1alpha1.EscalationRaised{}).GetQuestion(); !strings.Contains(q, want) {
 		t.Errorf("the question %q does not hold %q", q, want)
 	}
 }
@@ -85,10 +85,10 @@ func reportTokenCapOf(invocation string) step {
 			p.t.Fatalf("the seed reports %s, which the runner did not claim", invocation)
 		}
 		b := c.GetInvocation().GetBudget()
-		result := &eventsv1.InvocationResult{Invocation: invocation, Usage: &eventsv1.InvocationResult_Usage{
+		result := &eventsv1alpha1.InvocationResult{Invocation: invocation, Usage: &eventsv1alpha1.InvocationResult_Usage{
 			Tokens: b.GetTokens() + tokenCapOvershoot, CostMicrodollars: b.GetCostMicrodollars() / 2, Seconds: b.GetSeconds() / 4,
 		}}
-		p.report(result, eventsv1.InvocationFinished_OUTCOME_CAP_REACHED, c.GetLeaseNumber())
+		p.report(result, eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED, c.GetLeaseNumber())
 	}
 }
 

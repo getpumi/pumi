@@ -11,9 +11,9 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
-	runnerv1 "getpumi.dev/pumi/api/gen/pumi/runner/v1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
 )
 
 // HashOf returns sha256: and the hex SHA-256 of b, the form of
@@ -30,7 +30,7 @@ var errNoPlan = errors.New("the invocation request names no plan (decision 0175)
 // for plan that carries doc, the invocation document, as its binary
 // protobuf, with its hash (decisions 0165 and 0175). It refuses a request
 // that Validate would refuse.
-func InvocationRequested(plan string, doc *runnerv1.Invocation) (*eventsv1.InvocationRequested, error) {
+func InvocationRequested(plan string, doc *runnerv1alpha1.Invocation) (*eventsv1alpha1.InvocationRequested, error) {
 	if plan == "" {
 		return nil, errNoPlan
 	}
@@ -41,7 +41,7 @@ func InvocationRequested(plan string, doc *runnerv1.Invocation) (*eventsv1.Invoc
 	if err != nil {
 		return nil, fmt.Errorf("encoding the invocation document: %w", err)
 	}
-	return &eventsv1.InvocationRequested{
+	return &eventsv1alpha1.InvocationRequested{
 		Invocation:     doc.GetInvocation(),
 		IdempotencyKey: doc.GetIdempotencyKey(),
 		DocumentHash:   HashOf(raw),
@@ -55,7 +55,7 @@ func InvocationRequested(plan string, doc *runnerv1.Invocation) (*eventsv1.Invoc
 // document that does not parse, that names no invocation, idempotency key,
 // role or kind of component, and a document whose invocation or
 // idempotency key is not the data's.
-func Document(data *eventsv1.InvocationRequested) (*runnerv1.Invocation, error) {
+func Document(data *eventsv1alpha1.InvocationRequested) (*runnerv1alpha1.Invocation, error) {
 	if len(data.GetDocument()) == 0 {
 		return nil, errors.New("the invocation request carries no document (decision 0165)")
 	}
@@ -63,9 +63,9 @@ func Document(data *eventsv1.InvocationRequested) (*runnerv1.Invocation, error) 
 		return nil, fmt.Errorf("the invocation document's hash is %s, not the document_hash %q (decision 0165)",
 			got, data.GetDocumentHash())
 	}
-	doc := &runnerv1.Invocation{}
+	doc := &runnerv1alpha1.Invocation{}
 	if err := proto.Unmarshal(data.GetDocument(), doc); err != nil {
-		return nil, fmt.Errorf("the invocation document does not parse as pumi.runner.v1.Invocation: %w", err)
+		return nil, fmt.Errorf("the invocation document does not parse as pumi.runner.v1alpha1.Invocation: %w", err)
 	}
 	if err := checkDocument(doc); err != nil {
 		return nil, err
@@ -85,15 +85,15 @@ func Document(data *eventsv1.InvocationRequested) (*runnerv1.Invocation, error) 
 // key, role or kind of component, which the control plane needs to match
 // the invocation with a runner and to apply the append table (decision
 // 0156).
-func checkDocument(doc *runnerv1.Invocation) error {
+func checkDocument(doc *runnerv1alpha1.Invocation) error {
 	switch {
 	case doc.GetInvocation() == "":
 		return errors.New("the invocation document names no invocation")
 	case doc.GetIdempotencyKey() == "":
 		return errors.New("the invocation document has no idempotency key")
-	case doc.GetRole() == harnessv1.Role_ROLE_UNSPECIFIED:
+	case doc.GetRole() == harnessv1alpha1.Role_ROLE_UNSPECIFIED:
 		return errors.New("the invocation document names no role")
-	case doc.GetComponent().GetKind() == harnessv1.Component_KIND_UNSPECIFIED:
+	case doc.GetComponent().GetKind() == harnessv1alpha1.Component_KIND_UNSPECIFIED:
 		return errors.New("the invocation document names no kind of component")
 	}
 	return nil

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	workflowv1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1"
+	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/encoding/prototext"
 	"google.golang.org/protobuf/proto"
@@ -36,14 +36,14 @@ func oneofFieldNames(o protoreflect.OneofDescriptor) []string {
 }
 
 func TestWorkflowHasANameAVersionAnInitialStateAndStates(t *testing.T) {
-	wf := (&workflowv1.Workflow{}).ProtoReflect().Descriptor()
-	if got, want := string(wf.FullName()), "pumi.workflow.v1.Workflow"; got != want {
+	wf := (&workflowv1alpha1.Workflow{}).ProtoReflect().Descriptor()
+	if got, want := string(wf.FullName()), "pumi.workflow.v1alpha1.Workflow"; got != want {
 		t.Errorf("the workflow message is %s, want %s (decision 0167)", got, want)
 	}
 	if got, want := fieldNames(wf), []string{"initial", "name", "states", "version"}; !slices.Equal(got, want) {
 		t.Errorf("Workflow has %q, want %q (decision 0168)", got, want)
 	}
-	if states := fieldOf(t, wf, "states"); !states.IsList() || states.Message().FullName() != "pumi.workflow.v1.State" {
+	if states := fieldOf(t, wf, "states"); !states.IsList() || states.Message().FullName() != "pumi.workflow.v1alpha1.State" {
 		t.Errorf("Workflow.states is not a list of State")
 	}
 	for _, name := range []string{"name", "version", "initial"} {
@@ -54,7 +54,7 @@ func TestWorkflowHasANameAVersionAnInitialStateAndStates(t *testing.T) {
 }
 
 func TestAStateHasANameAParentAGateAnEntryAndOrderedTransitions(t *testing.T) {
-	st := (&workflowv1.State{}).ProtoReflect().Descriptor()
+	st := (&workflowv1alpha1.State{}).ProtoReflect().Descriptor()
 	want := []string{"final", "gate", "invoke", "name", "parent", "transitions", "wait"}
 	if got := fieldNames(st); !slices.Equal(got, want) {
 		t.Errorf("State has %q, want %q (decision 0168)", got, want)
@@ -68,13 +68,13 @@ func TestAStateHasANameAParentAGateAnEntryAndOrderedTransitions(t *testing.T) {
 	if got, want := oneofFieldNames(entry), []string{"final", "invoke", "wait"}; !slices.Equal(got, want) || entry.IsSynthetic() {
 		t.Errorf("State's entry is one of %q, want exactly one of %q (decision 0168)", got, want)
 	}
-	if tr := fieldOf(t, st, "transitions"); !tr.IsList() || tr.Message().FullName() != "pumi.workflow.v1.Transition" {
+	if tr := fieldOf(t, st, "transitions"); !tr.IsList() || tr.Message().FullName() != "pumi.workflow.v1alpha1.Transition" {
 		t.Errorf("State.transitions is not a list of Transition, which keeps the file's order (decision 0169)")
 	}
 }
 
 func TestAnInvokeEntryNamesTheRoleTheKindTheTaskTheOutputMessageTheModelRoleTheComponentReturnsTreeAndItsInputs(t *testing.T) {
-	inv := (&workflowv1.Invoke{}).ProtoReflect().Descriptor()
+	inv := (&workflowv1alpha1.Invoke{}).ProtoReflect().Descriptor()
 	if got, want := fieldNames(inv), []string{"component", "coverage", "kind", "model_role", "narratives", "output_message", "returns_tree", "role", "task"}; !slices.Equal(got, want) {
 		t.Fatalf("Invoke has %q, want %q (decisions 0168, 0233, 0272, 0282 and 0298)", got, want)
 	}
@@ -97,7 +97,7 @@ func TestAnInvokeEntryNamesTheRoleTheKindTheTaskTheOutputMessageTheModelRoleTheC
 }
 
 func TestWaitCarriesNothing(t *testing.T) {
-	if md := (&workflowv1.Wait{}).ProtoReflect().Descriptor(); md.Fields().Len() != 0 {
+	if md := (&workflowv1alpha1.Wait{}).ProtoReflect().Descriptor(); md.Fields().Len() != 0 {
 		t.Errorf("%s has %d fields, want none", md.FullName(), md.Fields().Len())
 	}
 }
@@ -105,7 +105,7 @@ func TestWaitCarriesNothing(t *testing.T) {
 // TestFinalCarriesMerged: a final state says only whether the plan has
 // merged in it (decision 0197).
 func TestFinalCarriesMerged(t *testing.T) {
-	md := (&workflowv1.Final{}).ProtoReflect().Descriptor()
+	md := (&workflowv1alpha1.Final{}).ProtoReflect().Descriptor()
 	if got, want := fieldNames(md), []string{"merged"}; !slices.Equal(got, want) {
 		t.Fatalf("Final has %q, want %q", got, want)
 	}
@@ -115,14 +115,14 @@ func TestFinalCarriesMerged(t *testing.T) {
 }
 
 func TestATransitionHasATriggerATargetAnActionAndTheArchiveStepsItHoldsUnder(t *testing.T) {
-	tr := (&workflowv1.Transition{}).ProtoReflect().Descriptor()
+	tr := (&workflowv1alpha1.Transition{}).ProtoReflect().Descriptor()
 	if got, want := fieldNames(tr), []string{"action", "archive_steps", "target", "trigger"}; !slices.Equal(got, want) {
 		t.Fatalf("Transition has %q, want %q (decisions 0168 and 0296)", got, want)
 	}
-	if f := fieldOf(t, tr, "archive_steps"); !f.IsList() || f.Enum() == nil || f.Enum().FullName() != "pumi.config.v1.Project.ArchiveStep" {
+	if f := fieldOf(t, tr, "archive_steps"); !f.IsList() || f.Enum() == nil || f.Enum().FullName() != "pumi.config.v1alpha1.Project.ArchiveStep" {
 		t.Errorf("Transition.archive_steps is not a list of the project's archive steps (decision 0296)")
 	}
-	if f := fieldOf(t, tr, "trigger"); f.Message() == nil || f.Message().FullName() != "pumi.workflow.v1.Trigger" {
+	if f := fieldOf(t, tr, "trigger"); f.Message() == nil || f.Message().FullName() != "pumi.workflow.v1alpha1.Trigger" {
 		t.Errorf("Transition.trigger is not a Trigger")
 	}
 	for _, name := range []string{"target", "action"} {
@@ -133,7 +133,7 @@ func TestATransitionHasATriggerATargetAnActionAndTheArchiveStepsItHoldsUnder(t *
 }
 
 func TestATriggerIsExactlyOneOfResultEnteredInDoubtCapReachedFailedOrAnEventType(t *testing.T) {
-	trig := (&workflowv1.Trigger{}).ProtoReflect().Descriptor()
+	trig := (&workflowv1alpha1.Trigger{}).ProtoReflect().Descriptor()
 	kind := oneofOf(t, trig, "kind")
 	if got, want := oneofFieldNames(kind), []string{"cap_reached", "entered", "event", "failed", "in_doubt", "result"}; !slices.Equal(got, want) || kind.IsSynthetic() {
 		t.Fatalf("Trigger is one of %q, want exactly one of %q (decisions 0170, 0200, 0203 and 0235)", got, want)
@@ -168,7 +168,7 @@ states {
     role: ROLE_AGENT
     kind: KIND_HARNESS
     task: "plan"
-    output_message: "pumi.workflow.v1.PlanningOutput"
+    output_message: "pumi.workflow.v1alpha1.PlanningOutput"
   }
   transitions {
     trigger { result {} }
@@ -199,7 +199,7 @@ states {
 `
 
 func TestTheSampleWorkflowParsesFromTextFormat(t *testing.T) {
-	var wf workflowv1.Workflow
+	var wf workflowv1alpha1.Workflow
 	if err := prototext.Unmarshal([]byte(sampleWorkflow), &wf); err != nil {
 		t.Fatal(err)
 	}
@@ -207,7 +207,7 @@ func TestTheSampleWorkflowParsesFromTextFormat(t *testing.T) {
 		t.Fatalf("the sample has %d states, want 4", got)
 	}
 	planning := wf.GetStates()[1]
-	if planning.GetInvoke().GetOutputMessage() != "pumi.workflow.v1.PlanningOutput" || planning.GetParent() != "active" {
+	if planning.GetInvoke().GetOutputMessage() != "pumi.workflow.v1alpha1.PlanningOutput" || planning.GetParent() != "active" {
 		t.Errorf("planning parsed as %v", planning)
 	}
 	review := wf.GetStates()[2]
@@ -217,9 +217,9 @@ func TestTheSampleWorkflowParsesFromTextFormat(t *testing.T) {
 	triggers := []string{}
 	for _, tr := range review.GetTransitions() {
 		switch k := tr.GetTrigger().GetKind().(type) {
-		case *workflowv1.Trigger_Entered:
+		case *workflowv1alpha1.Trigger_Entered:
 			triggers = append(triggers, "entered")
-		case *workflowv1.Trigger_Event:
+		case *workflowv1alpha1.Trigger_Event:
 			triggers = append(triggers, k.Event)
 		default:
 			triggers = append(triggers, "other")
@@ -238,7 +238,7 @@ func TestTextFormatRefusesTwoEntriesOrTwoTriggerKinds(t *testing.T) {
 		"entry":   `states { name: "s" wait {} final {} }`,
 		"trigger": `states { name: "s" wait {} transitions { trigger { result {} entered {} } target: "s" action: "advance" } }`,
 	} {
-		var wf workflowv1.Workflow
+		var wf workflowv1alpha1.Workflow
 		err := prototext.Unmarshal([]byte(text), &wf)
 		if err == nil || !strings.Contains(err.Error(), "oneof") {
 			t.Errorf("two kinds of %s: got error %v, want one about the oneof", name, err)
@@ -247,7 +247,7 @@ func TestTextFormatRefusesTwoEntriesOrTwoTriggerKinds(t *testing.T) {
 }
 
 func TestThePlanningOutputHasDeclaredPathsAndOpenQuestionsWithAnswers(t *testing.T) {
-	out := (&workflowv1.PlanningOutput{}).ProtoReflect().Descriptor()
+	out := (&workflowv1alpha1.PlanningOutput{}).ProtoReflect().Descriptor()
 	if got, want := fieldNames(out), []string{"declared_paths", "no_test", "plan", "questions"}; !slices.Equal(got, want) {
 		t.Fatalf("PlanningOutput has %q, want %q (decisions 0171 and 0295)", got, want)
 	}
@@ -271,7 +271,7 @@ func TestThePlanningOutputHasDeclaredPathsAndOpenQuestionsWithAnswers(t *testing
 }
 
 func TestTheSecondOpinionAnswersEachQuestion(t *testing.T) {
-	out := (&workflowv1.SecondOpinion{}).ProtoReflect().Descriptor()
+	out := (&workflowv1alpha1.SecondOpinion{}).ProtoReflect().Descriptor()
 	if got, want := fieldNames(out), []string{"answers"}; !slices.Equal(got, want) {
 		t.Fatalf("SecondOpinion has %q, want %q (decision 0171)", got, want)
 	}
@@ -286,13 +286,13 @@ func TestTheSecondOpinionAnswersEachQuestion(t *testing.T) {
 
 func TestTheOutputMessagesRoundTripThroughProtojson(t *testing.T) {
 	for _, m := range []proto.Message{
-		&workflowv1.PlanningOutput{
+		&workflowv1alpha1.PlanningOutput{
 			Plan:          "Add the loader.",
 			DeclaredPaths: []string{"internal/kernel/workflow/**"},
-			Questions:     []*workflowv1.PlanningOutput_Question{{Id: "q1", Text: "Which order?", AgentAnswer: "File order."}},
-			NoTest:        []*workflowv1.PlanningOutput_NoTest{{RequirementId: "WFL-001", Reason: "The golden cases show it."}},
+			Questions:     []*workflowv1alpha1.PlanningOutput_Question{{Id: "q1", Text: "Which order?", AgentAnswer: "File order."}},
+			NoTest:        []*workflowv1alpha1.PlanningOutput_NoTest{{RequirementId: "WFL-001", Reason: "The golden cases show it."}},
 		},
-		&workflowv1.SecondOpinion{Answers: []*workflowv1.SecondOpinion_Answer{{QuestionId: "q1", Answer: "File order."}}},
+		&workflowv1alpha1.SecondOpinion{Answers: []*workflowv1alpha1.SecondOpinion_Answer{{QuestionId: "q1", Answer: "File order."}}},
 	} {
 		roundTrip(t, m)
 	}

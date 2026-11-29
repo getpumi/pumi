@@ -18,8 +18,8 @@ import (
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	configv1 "getpumi.dev/pumi/api/gen/pumi/config/v1"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
+	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	"getpumi.dev/pumi/internal/controlplane"
 	"getpumi.dev/pumi/internal/kernel"
 )
@@ -133,10 +133,10 @@ func shownConfig(t *testing.T, run shownRun) string {
 	}
 	base := shownBase(run)
 	base.Input.Tree = ""
-	cfg := &configv1.Config{
+	cfg := &configv1alpha1.Config{
 		Workflow: wf, Trunk: "main", Base: base,
-		Project: &configv1.Project{Name: "scale-wholesale"},
-		Settings: &configv1.Settings{
+		Project: &configv1alpha1.Project{Name: "scale-wholesale"},
+		Settings: &configv1alpha1.Settings{
 			Parallelism: 1,
 			MaxAttempts: map[string]int64{"in-doubt": 1},
 		},
@@ -268,7 +268,7 @@ func (s *shownCommands) entered(plan, state string) func(e *cloudeventsv1.CloudE
 		if e.GetType() != events.TypeTransitionFired {
 			return false
 		}
-		tf := dataOf(s.t, e, &eventsv1.TransitionFired{})
+		tf := dataOf(s.t, e, &eventsv1alpha1.TransitionFired{})
 		return tf.GetPlan() == plan && tf.GetToState() == state
 	}
 }
@@ -383,7 +383,7 @@ func checkRecovered(t *testing.T, evs []*cloudeventsv1.CloudEvent) {
 		t.Errorf("the run again %s/2 has %d leases, want 1", shownKilledPlan, n)
 	}
 	finished := ofType(again, events.TypeInvocationFinished)
-	if len(finished) != 1 || dataOf(t, finished[0], &eventsv1.InvocationFinished{}).GetOutcome() != eventsv1.InvocationFinished_OUTCOME_SUCCEEDED {
+	if len(finished) != 1 || dataOf(t, finished[0], &eventsv1alpha1.InvocationFinished{}).GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
 		t.Errorf("the run again %s/2 did not finish once as succeeded: %v", shownKilledPlan, finished)
 	}
 	if has(evs, events.TypeEscalationRaised) {
@@ -402,7 +402,7 @@ func checkCancelledRun(t *testing.T, evs []*cloudeventsv1.CloudEvent) {
 	}
 	var byPerson, byKernel bool
 	for _, e := range ofType(evs, events.TypeCancelRequested) {
-		c := dataOf(t, e, &eventsv1.CancelRequested{})
+		c := dataOf(t, e, &eventsv1alpha1.CancelRequested{})
 		switch {
 		case c.GetPlan() == shownCancelledPlan && c.GetInvocation() == "" && c.GetRequestedBy() == shownPerson:
 			byPerson = true
@@ -414,7 +414,7 @@ func checkCancelledRun(t *testing.T, evs []*cloudeventsv1.CloudEvent) {
 		t.Errorf("the log has the person's cancel.requested %v and the kernel's for the invocation %v, want both", byPerson, byKernel)
 	}
 	finished := ofType(ofTypesFor(evs, shownCancelledPlan+"/1"), events.TypeInvocationFinished)
-	if len(finished) != 1 || dataOf(t, finished[0], &eventsv1.InvocationFinished{}).GetOutcome() != eventsv1.InvocationFinished_OUTCOME_CANCELLED {
+	if len(finished) != 1 || dataOf(t, finished[0], &eventsv1alpha1.InvocationFinished{}).GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED {
 		t.Errorf("the cancelled run did not finish once as cancelled: %v", finished)
 	}
 }
@@ -427,7 +427,7 @@ func showChange(t *testing.T, run shownRun, evs []*cloudeventsv1.CloudEvent, inv
 	if len(results) != 1 {
 		t.Fatalf("the invocation %s has %d results, want 1", invocation, len(results))
 	}
-	result := dataOf(t, results[0], &eventsv1.InvocationResult{})
+	result := dataOf(t, results[0], &eventsv1alpha1.InvocationResult{})
 	if result.GetTree() == "" {
 		t.Logf("the result of %s has no tree, so the agent changed nothing", invocation)
 		return

@@ -1,0 +1,894 @@
+{
+  "$defs": {
+    "pumi.config.v1alpha1.Adapter.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Adapter is a harness adapter (decision 0245).",
+      "patternProperties": {
+        "^(api_key_env)$": {
+          "default": "",
+          "description": "The name of the environment variable that holds the provider's API\n key, such as ANTHROPIC_API_KEY: required in the API key mode, and\n refused in the sign-in mode. pumi run reads the key from it, which\n must not be empty.",
+          "type": "string"
+        },
+        "^(credential_mode)$": {
+          "anyOf": [
+            {
+              "pattern": "^CREDENTIAL_MODE_UNSPECIFIED$",
+              "type": "string"
+            },
+            {
+              "enum": [
+                "CREDENTIAL_MODE_API_KEY",
+                "CREDENTIAL_MODE_SIGN_IN"
+              ],
+              "type": "string"
+            },
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            }
+          ],
+          "default": 0,
+          "description": "The credential mode.",
+          "title": "Credential Mode"
+        },
+        "^(read_paths)$": {
+          "description": "Absolute paths outside the workspace that the commands of the adapter's\n harness may read, such as a toolchain or a module cache. The runner\n passes them in each invocation; pumi refuses a path that is not\n absolute (decision 0269).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "properties": {
+        "apiKeyEnv": {
+          "default": "",
+          "description": "The name of the environment variable that holds the provider's API\n key, such as ANTHROPIC_API_KEY: required in the API key mode, and\n refused in the sign-in mode. pumi run reads the key from it, which\n must not be empty.",
+          "type": "string"
+        },
+        "credentialMode": {
+          "anyOf": [
+            {
+              "pattern": "^CREDENTIAL_MODE_UNSPECIFIED$",
+              "type": "string"
+            },
+            {
+              "enum": [
+                "CREDENTIAL_MODE_API_KEY",
+                "CREDENTIAL_MODE_SIGN_IN"
+              ],
+              "type": "string"
+            },
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            }
+          ],
+          "default": 0,
+          "description": "The credential mode.",
+          "title": "Credential Mode"
+        },
+        "executable": {
+          "default": "",
+          "description": "The executable, relative to the directory of the configuration file\n or absolute (decision 0158).",
+          "type": "string"
+        },
+        "readPaths": {
+          "description": "Absolute paths outside the workspace that the commands of the adapter's\n harness may read, such as a toolchain or a module cache. The runner\n passes them in each invocation; pumi refuses a path that is not\n absolute (decision 0269).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "sha256": {
+          "default": "",
+          "description": "The SHA-256 of the executable, in lowercase hexadecimal. The runner\n refuses to start an executable whose SHA-256 differs.",
+          "type": "string"
+        }
+      },
+      "title": "Adapter",
+      "type": "object"
+    },
+    "pumi.config.v1alpha1.Check.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Check is a check program (decision 0272). The runner starts it with the\n process contract of the harness adapters, with no gateway and no model:\n one pumi.harness.v1alpha1.Invocation line on standard input and a\n pumi.harness.v1alpha1.Result on standard output, whose output is the check's\n output message (decisions 0158 to 0160).",
+      "properties": {
+        "executable": {
+          "default": "",
+          "description": "The executable, relative to the directory of the configuration file\n or absolute.",
+          "type": "string"
+        },
+        "sha256": {
+          "default": "",
+          "description": "The SHA-256 of the executable, in lowercase hexadecimal. The runner\n refuses to start an executable whose SHA-256 differs (decision 0245).",
+          "type": "string"
+        }
+      },
+      "title": "Check",
+      "type": "object"
+    },
+    "pumi.config.v1alpha1.Config.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Config is the configuration file.",
+      "patternProperties": {
+        "^(hard_caps)$": {
+          "$ref": "#/$defs/pumi.harness.v1alpha1.Usage.jsonschema.json",
+          "description": "The project's hard caps (decision 0147). When it is not set, pumi uses\n the default hard caps of its release."
+        }
+      },
+      "properties": {
+        "adapter": {
+          "default": "",
+          "description": "Replaced by models (decision 0245). pumi refuses a file that sets it.",
+          "type": "string"
+        },
+        "base": {
+          "$ref": "#/$defs/pumi.runner.v1alpha1.Invocation.jsonschema.json",
+          "description": "The base of each invocation document: the component's name and version,\n the repository, the capabilities and the budget. The kernel sets the\n rest, and the input tree from the trunk (decision 0165)."
+        },
+        "checks": {
+          "additionalProperties": {
+            "$ref": "#/$defs/pumi.config.v1alpha1.Check.jsonschema.json"
+          },
+          "description": "The check programs, by the component name of the check, such as\n \"spec\" (decision 0272). Each check that the workflow starts needs one;\n a program for a check that the workflow does not start is accepted, so\n that adopters can name their own checks.",
+          "propertyNames": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "gateway": {
+          "$ref": "#/$defs/pumi.config.v1alpha1.Gateway.jsonschema.json",
+          "description": "Replaced by models (decision 0245): the API key variables are on the\n adapters, and the model roles are models.roles. pumi refuses a file\n that sets it."
+        },
+        "hardCaps": {
+          "$ref": "#/$defs/pumi.harness.v1alpha1.Usage.jsonschema.json",
+          "description": "The project's hard caps (decision 0147). When it is not set, pumi uses\n the default hard caps of its release."
+        },
+        "models": {
+          "$ref": "#/$defs/pumi.config.v1alpha1.Models.jsonschema.json",
+          "description": "The model configuration: the adapters, the model roles and the adapter\n of the external actions (decisions 0245, 0253 and 0272). It is apart\n from the profile settings."
+        },
+        "project": {
+          "$ref": "#/$defs/pumi.config.v1alpha1.Project.jsonschema.json",
+          "description": "The project that the plans are in."
+        },
+        "settings": {
+          "$ref": "#/$defs/pumi.config.v1alpha1.Settings.jsonschema.json",
+          "description": "The profile settings."
+        },
+        "trunk": {
+          "default": "",
+          "description": "The trunk branch, such as main. Each plan starts from its tree at the\n time the plan starts (decision 0209).",
+          "type": "string"
+        },
+        "workflow": {
+          "default": "",
+          "description": "The workflow file that the plans run on, relative to the directory of\n the configuration file or absolute (decision 0167).",
+          "type": "string"
+        }
+      },
+      "title": "Config",
+      "type": "object"
+    },
+    "pumi.config.v1alpha1.Fallback.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Fallback is the adapter and model that a model role falls back to\n (decision 0246).",
+      "properties": {
+        "adapter": {
+          "default": "",
+          "description": "The adapter.",
+          "type": "string"
+        },
+        "model": {
+          "default": "",
+          "description": "The model.",
+          "type": "string"
+        }
+      },
+      "title": "Fallback",
+      "type": "object"
+    },
+    "pumi.config.v1alpha1.Gateway.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Gateway was the model gateway section, replaced by models (decision\n 0245).",
+      "patternProperties": {
+        "^(api_key_env)$": {
+          "default": "",
+          "description": "The name of the environment variable that holds the provider's API\n key, such as ANTHROPIC_API_KEY. When it is set, pumi run reads the key\n from that variable, which must not be empty, and the gateway sends the\n key on every call. When it is not set, the harness keeps its own\n sign-in, and the gateway forwards the credential that the harness\n sends (decision 0225).",
+          "type": "string"
+        },
+        "^(model_roles)$": {
+          "additionalProperties": {
+            "$ref": "#/$defs/pumi.config.v1alpha1.ModelRole.jsonschema.json"
+          },
+          "description": "The model roles, by name, such as \"frontier\". Each model role that the\n workflow names must be here. A call that names a role goes to the\n role's model, and once to its fallback model when the provider answers\n with a usage or rate limit (decision 0233).",
+          "propertyNames": {
+            "type": "string"
+          },
+          "type": "object"
+        }
+      },
+      "properties": {
+        "apiKeyEnv": {
+          "default": "",
+          "description": "The name of the environment variable that holds the provider's API\n key, such as ANTHROPIC_API_KEY. When it is set, pumi run reads the key\n from that variable, which must not be empty, and the gateway sends the\n key on every call. When it is not set, the harness keeps its own\n sign-in, and the gateway forwards the credential that the harness\n sends (decision 0225).",
+          "type": "string"
+        },
+        "modelRoles": {
+          "additionalProperties": {
+            "$ref": "#/$defs/pumi.config.v1alpha1.ModelRole.jsonschema.json"
+          },
+          "description": "The model roles, by name, such as \"frontier\". Each model role that the\n workflow names must be here. A call that names a role goes to the\n role's model, and once to its fallback model when the provider answers\n with a usage or rate limit (decision 0233).",
+          "propertyNames": {
+            "type": "string"
+          },
+          "type": "object"
+        }
+      },
+      "title": "Gateway",
+      "type": "object"
+    },
+    "pumi.config.v1alpha1.ModelRole.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "ModelRole is the model and the fallback model of a model role (decision\n 0233). Both must be in the gateway's price table, which lists only\n models of Anthropic's Messages API, and they must differ.",
+      "properties": {
+        "fallback": {
+          "default": "",
+          "description": "The fallback model, such as claude-sonnet-5-5.",
+          "type": "string"
+        },
+        "model": {
+          "default": "",
+          "description": "The model, such as claude-opus-5-5.",
+          "type": "string"
+        }
+      },
+      "title": "Model Role",
+      "type": "object"
+    },
+    "pumi.config.v1alpha1.Models.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Models is the model configuration (decision 0245): which adapter and\n model serve each model role, and their fallbacks.",
+      "patternProperties": {
+        "^(check_adapter)$": {
+          "default": "",
+          "description": "The adapter that runs every external action, which names no model role\n (decision 0253), until epic E11 brings the forge adapter. Checks do not\n run on it: each runs as the program that checks names (decision 0272).",
+          "type": "string"
+        },
+        "^(default_role)$": {
+          "$ref": "#/$defs/pumi.config.v1alpha1.Role.jsonschema.json",
+          "description": "The default role: the adapter, model and fallback of each model role\n that the workflow names and roles does not list. pumi refuses a\n workflow that names a role which roles does not list when this is not\n set (decision 0257). The circuit breaker keeps the state of each such\n role by its own name (decision 0264)."
+        }
+      },
+      "properties": {
+        "adapters": {
+          "additionalProperties": {
+            "$ref": "#/$defs/pumi.config.v1alpha1.Adapter.jsonschema.json"
+          },
+          "description": "The adapters by name, such as \"claude-code\" and \"codex\".",
+          "propertyNames": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "checkAdapter": {
+          "default": "",
+          "description": "The adapter that runs every external action, which names no model role\n (decision 0253), until epic E11 brings the forge adapter. Checks do not\n run on it: each runs as the program that checks names (decision 0272).",
+          "type": "string"
+        },
+        "defaultRole": {
+          "$ref": "#/$defs/pumi.config.v1alpha1.Role.jsonschema.json",
+          "description": "The default role: the adapter, model and fallback of each model role\n that the workflow names and roles does not list. pumi refuses a\n workflow that names a role which roles does not list when this is not\n set (decision 0257). The circuit breaker keeps the state of each such\n role by its own name (decision 0264)."
+        },
+        "roles": {
+          "additionalProperties": {
+            "$ref": "#/$defs/pumi.config.v1alpha1.Role.jsonschema.json"
+          },
+          "description": "The model roles by name, such as \"implementer\". A model role that the\n workflow names and that is not here uses default_role (decision 0257).",
+          "propertyNames": {
+            "type": "string"
+          },
+          "type": "object"
+        }
+      },
+      "title": "Models",
+      "type": "object"
+    },
+    "pumi.config.v1alpha1.Project.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Project is the project of the Cedar resource Plan (decision 0141), and the\n project section that the kernel adds to the task of every agent run\n (decision 0250). It is apart from the model configuration.",
+      "patternProperties": {
+        "^(archive_step)$": {
+          "anyOf": [
+            {
+              "pattern": "^ARCHIVE_STEP_UNSPECIFIED$",
+              "type": "string"
+            },
+            {
+              "enum": [
+                "ARCHIVE_STEP_AFTER_IMPLEMENTING",
+                "ARCHIVE_STEP_AFTER_CONFORMANCE",
+                "ARCHIVE_STEP_OFF"
+              ],
+              "type": "string"
+            },
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            }
+          ],
+          "default": 0,
+          "description": "Where the change is archived.",
+          "title": "Archive Step"
+        },
+        "^(check_commands)$": {
+          "description": "The commands that run the project's checks, such as make test.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "^(convention_files)$": {
+          "description": "The files that hold the project's conventions, such as AGENTS.md,\n relative to the root of the repository. The task names a file that the\n input tree does not hold as missing.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "^(protected_paths)$": {
+          "description": "The project's protected path patterns.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "properties": {
+        "archiveStep": {
+          "anyOf": [
+            {
+              "pattern": "^ARCHIVE_STEP_UNSPECIFIED$",
+              "type": "string"
+            },
+            {
+              "enum": [
+                "ARCHIVE_STEP_AFTER_IMPLEMENTING",
+                "ARCHIVE_STEP_AFTER_CONFORMANCE",
+                "ARCHIVE_STEP_OFF"
+              ],
+              "type": "string"
+            },
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            }
+          ],
+          "default": 0,
+          "description": "Where the change is archived.",
+          "title": "Archive Step"
+        },
+        "checkCommands": {
+          "description": "The commands that run the project's checks, such as make test.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "conventionFiles": {
+          "description": "The files that hold the project's conventions, such as AGENTS.md,\n relative to the root of the repository. The task names a file that the\n input tree does not hold as missing.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "name": {
+          "default": "",
+          "description": "The project's name.",
+          "type": "string"
+        },
+        "protectedPaths": {
+          "description": "The project's protected path patterns.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "title": "Project",
+      "type": "object"
+    },
+    "pumi.config.v1alpha1.Role.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Role is the adapter and model of a model role, and its fallback\n (decisions 0233, 0245 and 0246).",
+      "properties": {
+        "adapter": {
+          "default": "",
+          "description": "The adapter that runs the role's agent runs.",
+          "type": "string"
+        },
+        "fallback": {
+          "$ref": "#/$defs/pumi.config.v1alpha1.Fallback.jsonschema.json",
+          "description": "The fallback, which may be on another adapter; none when not set.\n When it is on the same adapter, the model gateway also sends a call\n once to its model when the provider answers with a usage or rate limit\n (decision 0233). When it is on another adapter, the runner starts that\n adapter once when the provider's limit stops a run of the role, and the\n role stays on its fallback until pumi role reset switches it back\n (decision 0246)."
+        },
+        "model": {
+          "default": "",
+          "description": "The model, such as claude-opus-5-5.",
+          "type": "string"
+        }
+      },
+      "title": "Role",
+      "type": "object"
+    },
+    "pumi.config.v1alpha1.Settings.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Settings are the profile settings that pumi reads from the file\n (decisions 0189 and 0201).",
+      "patternProperties": {
+        "^(max_attempts)$": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              }
+            ]
+          },
+          "description": "maxAttempts by gate, by the gate's Cedar action such as planReview, and\n by \"in-doubt\" for the retry of an invocation in doubt from a state with\n no gate (decision 0044).",
+          "propertyNames": {
+            "type": "string"
+          },
+          "type": "object"
+        }
+      },
+      "properties": {
+        "maxAttempts": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              }
+            ]
+          },
+          "description": "maxAttempts by gate, by the gate's Cedar action such as planReview, and\n by \"in-doubt\" for the retry of an invocation in doubt from a state with\n no gate (decision 0044).",
+          "propertyNames": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "parallelism": {
+          "anyOf": [
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "How many plans run at once across all tracks; 0 counts as 1."
+        }
+      },
+      "title": "Settings",
+      "type": "object"
+    },
+    "pumi.harness.v1alpha1.Capabilities.Network.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Network is the network access of a run.",
+      "properties": {
+        "access": {
+          "anyOf": [
+            {
+              "pattern": "^ACCESS_UNSPECIFIED$",
+              "type": "string"
+            },
+            {
+              "enum": [
+                "ACCESS_NONE",
+                "ACCESS_GATEWAY",
+                "ACCESS_HOSTS"
+              ],
+              "type": "string"
+            },
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            }
+          ],
+          "default": 0,
+          "description": "The access.",
+          "title": "Access"
+        },
+        "hosts": {
+          "description": "The hosts, when the access is ACCESS_HOSTS.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "title": "Network",
+      "type": "object"
+    },
+    "pumi.harness.v1alpha1.Capabilities.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Capabilities is the capability list of an invocation (decision 0159),\n neutral between harnesses. What the list leaves out, the run may not do.",
+      "patternProperties": {
+        "^(write_paths)$": {
+          "description": "The paths the run may write, as globs relative to the workspace. A file\n written outside them fails the invocation.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "properties": {
+        "commands": {
+          "description": "The commands the run may run, as prefixes such as \"go test\". An entry\n may begin with one or more NAME=value assignments, such as\n \"GOWORK=off go test\", and then allows that command with exactly those\n assignments: the entry \"go test\" does not allow \"GOWORK=off go test\",\n and no entry allows an assignment it does not name. Each adapter\n translates an entry as written (decision 0248).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "network": {
+          "$ref": "#/$defs/pumi.harness.v1alpha1.Capabilities.Network.jsonschema.json",
+          "description": "The network access."
+        },
+        "tools": {
+          "description": "The kinds of tool the run may use.",
+          "items": {
+            "anyOf": [
+              {
+                "enum": [
+                  "TOOL_KIND_UNSPECIFIED",
+                  "TOOL_KIND_READ",
+                  "TOOL_KIND_EDIT",
+                  "TOOL_KIND_RUN_COMMANDS",
+                  "TOOL_KIND_WEB"
+                ],
+                "type": "string"
+              },
+              {
+                "maximum": 2147483647,
+                "minimum": -2147483648,
+                "type": "integer"
+              }
+            ],
+            "title": "Tool Kind"
+          },
+          "type": "array"
+        },
+        "writePaths": {
+          "description": "The paths the run may write, as globs relative to the workspace. A file\n written outside them fails the invocation.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "title": "Capabilities",
+      "type": "object"
+    },
+    "pumi.harness.v1alpha1.Component.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Component is the component that an invocation runs, with its name and\n version (decision 0024).",
+      "properties": {
+        "kind": {
+          "anyOf": [
+            {
+              "pattern": "^KIND_UNSPECIFIED$",
+              "type": "string"
+            },
+            {
+              "enum": [
+                "KIND_CHECK",
+                "KIND_EXTERNAL_ACTION",
+                "KIND_AGENT_RUN"
+              ],
+              "type": "string"
+            },
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            }
+          ],
+          "default": 0,
+          "description": "The kind.",
+          "title": "Kind"
+        },
+        "name": {
+          "default": "",
+          "description": "The name.",
+          "type": "string"
+        },
+        "version": {
+          "default": "",
+          "description": "The version.",
+          "type": "string"
+        }
+      },
+      "title": "Component",
+      "type": "object"
+    },
+    "pumi.harness.v1alpha1.Input.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Input is the input of an invocation (decision 0024).",
+      "patternProperties": {
+        "^(base_tree)$": {
+          "default": "",
+          "description": "The plan's base tree: the trunk's tree when the plan started (decision\n 0209), or empty when the wiring gives no trunk. The runner puts its\n objects in the workspace's .git, with the ref refs/pumi/base pointing\n at it, so that a check such as the archive step can read the base\n (decision 0285).",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "baseTree": {
+          "default": "",
+          "description": "The plan's base tree: the trunk's tree when the plan started (decision\n 0209), or empty when the wiring gives no trunk. The runner puts its\n objects in the workspace's .git, with the ref refs/pumi/base pointing\n at it, so that a check such as the archive step can read the base\n (decision 0285).",
+          "type": "string"
+        },
+        "repo": {
+          "default": "",
+          "description": "The repository.",
+          "type": "string"
+        },
+        "task": {
+          "default": "",
+          "description": "The task, such as the prompt of an agent run.",
+          "type": "string"
+        },
+        "tree": {
+          "default": "",
+          "description": "The tree hash.",
+          "type": "string"
+        }
+      },
+      "title": "Input",
+      "type": "object"
+    },
+    "pumi.harness.v1alpha1.Usage.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Usage is an amount of usage: of a budget, or what a run used (decision\n 0136).",
+      "patternProperties": {
+        "^(cost_microdollars)$": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The cost in microdollars."
+        }
+      },
+      "properties": {
+        "costMicrodollars": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The cost in microdollars."
+        },
+        "seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The wall time in seconds."
+        },
+        "tokens": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The tokens."
+        }
+      },
+      "title": "Usage",
+      "type": "object"
+    },
+    "pumi.runner.v1alpha1.Invocation.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Invocation is the invocation document: a self-contained record of one\n invocation, with credential handles but never secrets (decision 0024).\n The kernel writes it, and invocation.requested records its hash. The\n runner derives the harness invocation (pumi.harness.v1alpha1.Invocation) from it\n (decision 0158).",
+      "patternProperties": {
+        "^(base_commit)$": {
+          "default": "",
+          "description": "The trunk's commit when the plan started, whose tree is the input's\n base_tree (decisions 0313 and 0316), or empty when the wiring gives no\n trunk. It stays in the runner's document: the harness invocation that\n an adapter reads does not carry it. pumi branch writes the plan's last\n tree as a commit with this parent (decision 0314).",
+          "type": "string"
+        },
+        "^(credential_handles)$": {
+          "description": "The credential handles, which the runner exchanges with the credentials\n broker for tokens valid for this invocation only.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "^(idempotency_key)$": {
+          "default": "",
+          "description": "The idempotency key (decision 0019).",
+          "type": "string"
+        },
+        "^(image_digest)$": {
+          "default": "",
+          "description": "The environment, as the digest of a devcontainer image. The invocation\n runs in a fresh container from it.",
+          "type": "string"
+        },
+        "^(model_role)$": {
+          "default": "",
+          "description": "The model role of an agent run, from the workflow state that started\n it (decision 0233).",
+          "type": "string"
+        },
+        "^(output_message)$": {
+          "default": "",
+          "description": "The output schema: the full name of a protobuf message in the api\n module (decision 0160).",
+          "type": "string"
+        },
+        "^(returns_tree)$": {
+          "default": false,
+          "description": "Whether the result of a check carries the workspace's tree, from the\n workflow state that started it; the runner drops the file changes of a\n check without it (decision 0282).",
+          "type": "boolean"
+        }
+      },
+      "properties": {
+        "baseCommit": {
+          "default": "",
+          "description": "The trunk's commit when the plan started, whose tree is the input's\n base_tree (decisions 0313 and 0316), or empty when the wiring gives no\n trunk. It stays in the runner's document: the harness invocation that\n an adapter reads does not carry it. pumi branch writes the plan's last\n tree as a commit with this parent (decision 0314).",
+          "type": "string"
+        },
+        "budget": {
+          "$ref": "#/$defs/pumi.harness.v1alpha1.Usage.jsonschema.json",
+          "description": "The budget in tokens, money and wall time. The runner stops the\n invocation at the hard limits even when it loses its connection\n (decision 0035)."
+        },
+        "capabilities": {
+          "$ref": "#/$defs/pumi.harness.v1alpha1.Capabilities.jsonschema.json",
+          "description": "The capabilities, with the allowed paths (decision 0159)."
+        },
+        "component": {
+          "$ref": "#/$defs/pumi.harness.v1alpha1.Component.jsonschema.json",
+          "description": "The kind of component, with its name and version."
+        },
+        "credentialHandles": {
+          "description": "The credential handles, which the runner exchanges with the credentials\n broker for tokens valid for this invocation only.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "idempotencyKey": {
+          "default": "",
+          "description": "The idempotency key (decision 0019).",
+          "type": "string"
+        },
+        "imageDigest": {
+          "default": "",
+          "description": "The environment, as the digest of a devcontainer image. The invocation\n runs in a fresh container from it.",
+          "type": "string"
+        },
+        "input": {
+          "$ref": "#/$defs/pumi.harness.v1alpha1.Input.jsonschema.json",
+          "description": "The input: the repository and tree hash, and the task."
+        },
+        "invocation": {
+          "default": "",
+          "description": "The invocation.",
+          "type": "string"
+        },
+        "isolation": {
+          "anyOf": [
+            {
+              "pattern": "^ISOLATION_UNSPECIFIED$",
+              "type": "string"
+            },
+            {
+              "enum": [
+                "ISOLATION_CONTAINER",
+                "ISOLATION_MICRO_VM"
+              ],
+              "type": "string"
+            },
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            }
+          ],
+          "default": 0,
+          "description": "The isolation level.",
+          "title": "Isolation"
+        },
+        "modelRole": {
+          "default": "",
+          "description": "The model role of an agent run, from the workflow state that started\n it (decision 0233).",
+          "type": "string"
+        },
+        "outputMessage": {
+          "default": "",
+          "description": "The output schema: the full name of a protobuf message in the api\n module (decision 0160).",
+          "type": "string"
+        },
+        "returnsTree": {
+          "default": false,
+          "description": "Whether the result of a check carries the workspace's tree, from the\n workflow state that started it; the runner drops the file changes of a\n check without it (decision 0282).",
+          "type": "boolean"
+        },
+        "role": {
+          "anyOf": [
+            {
+              "pattern": "^ROLE_UNSPECIFIED$",
+              "type": "string"
+            },
+            {
+              "enum": [
+                "ROLE_GATE",
+                "ROLE_AGENT"
+              ],
+              "type": "string"
+            },
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            }
+          ],
+          "default": 0,
+          "description": "The role.",
+          "title": "Role"
+        }
+      },
+      "title": "Invocation",
+      "type": "object"
+    }
+  },
+  "$id": "pumi.config.v1alpha1.Config.jsonschema.bundle.json",
+  "$ref": "#/$defs/pumi.config.v1alpha1.Config.jsonschema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

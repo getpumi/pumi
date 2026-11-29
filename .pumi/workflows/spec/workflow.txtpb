@@ -36,7 +36,7 @@ states {
     kind: KIND_CHECK
     component: "spec"
     task: "validate-spec"
-    output_message: "pumi.workflow.v1.SpecCheckOutput"
+    output_message: "pumi.workflow.v1alpha1.SpecCheckOutput"
   }
   transitions {
     trigger { result {} }

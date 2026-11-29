@@ -6,12 +6,11 @@ package facts
 import (
 	"fmt"
 	"maps"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
-	factsv1 "getpumi.dev/pumi/api/gen/pumi/facts/v1"
+	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protodesc"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -24,25 +23,25 @@ import (
 var want = map[string]struct {
 	cedarType string
 	keys      []string
-	source    factsv1.Source
+	source    factsv1alpha1.Source
 }{
-	"verify.passed":      {"Bool", []string{"tree", "gate_version"}, factsv1.Source_SOURCE_MACHINE},
-	"paths.protected":    {"Set<String>", []string{"base_tree", "head_tree"}, factsv1.Source_SOURCE_MACHINE},
-	"paths.outside":      {"Set<String>", []string{"plan", "base_tree", "head_tree"}, factsv1.Source_SOURCE_MACHINE},
-	"spec.valid":         {"Bool", []string{"tree", "spec_adapter_version"}, factsv1.Source_SOURCE_MACHINE},
-	"plan.review":        {"Record", []string{"plan", "tree"}, factsv1.Source_SOURCE_MODEL},
-	"ambiguity.opinions": {"Record", []string{"plan", "question"}, factsv1.Source_SOURCE_MODEL},
-	"budgets.breached":   {"Set<String>", []string{"tree", "metrics_adapter_version"}, factsv1.Source_SOURCE_MACHINE},
-	"conformance.audit":  {"Record", []string{"plan", "tree"}, factsv1.Source_SOURCE_MODEL},
-	"approved.by":        {"Set<String>", []string{"tree"}, factsv1.Source_SOURCE_PERSON},
-	"dco.signed":         {"Bool", []string{"head_commit"}, factsv1.Source_SOURCE_MACHINE},
-	"attempts":           {"Long", []string{"plan", "gate"}, factsv1.Source_SOURCE_MACHINE},
-	"warnings.open":      {"Long", []string{"project"}, factsv1.Source_SOURCE_MACHINE},
-	"usage":              {"Record", []string{"invocation", "plan"}, factsv1.Source_SOURCE_MACHINE},
-	"head.state":         {"Record", []string{"change"}, factsv1.Source_SOURCE_MACHINE},
-	"outside.checks":     {"Set<String>", []string{"head_commit"}, factsv1.Source_SOURCE_MACHINE},
-	"overrides":          {"Set<String>", []string{"plan", "tree"}, factsv1.Source_SOURCE_PERSON},
-	"questions.open":     {"Long", []string{"plan", "invocation"}, factsv1.Source_SOURCE_MACHINE},
+	"verify.passed":      {"Bool", []string{"tree", "gate_version"}, factsv1alpha1.Source_SOURCE_MACHINE},
+	"paths.protected":    {"Set<String>", []string{"base_tree", "head_tree"}, factsv1alpha1.Source_SOURCE_MACHINE},
+	"paths.outside":      {"Set<String>", []string{"plan", "base_tree", "head_tree"}, factsv1alpha1.Source_SOURCE_MACHINE},
+	"spec.valid":         {"Bool", []string{"tree", "spec_adapter_version"}, factsv1alpha1.Source_SOURCE_MACHINE},
+	"plan.review":        {"Record", []string{"plan", "tree"}, factsv1alpha1.Source_SOURCE_MODEL},
+	"ambiguity.opinions": {"Record", []string{"plan", "question"}, factsv1alpha1.Source_SOURCE_MODEL},
+	"budgets.breached":   {"Set<String>", []string{"tree", "metrics_adapter_version"}, factsv1alpha1.Source_SOURCE_MACHINE},
+	"conformance.audit":  {"Record", []string{"plan", "tree"}, factsv1alpha1.Source_SOURCE_MODEL},
+	"approved.by":        {"Set<String>", []string{"tree"}, factsv1alpha1.Source_SOURCE_PERSON},
+	"dco.signed":         {"Bool", []string{"head_commit"}, factsv1alpha1.Source_SOURCE_MACHINE},
+	"attempts":           {"Long", []string{"plan", "gate"}, factsv1alpha1.Source_SOURCE_MACHINE},
+	"warnings.open":      {"Long", []string{"project"}, factsv1alpha1.Source_SOURCE_MACHINE},
+	"usage":              {"Record", []string{"invocation", "plan"}, factsv1alpha1.Source_SOURCE_MACHINE},
+	"head.state":         {"Record", []string{"change"}, factsv1alpha1.Source_SOURCE_MACHINE},
+	"outside.checks":     {"Set<String>", []string{"head_commit"}, factsv1alpha1.Source_SOURCE_MACHINE},
+	"overrides":          {"Set<String>", []string{"plan", "tree"}, factsv1alpha1.Source_SOURCE_PERSON},
+	"questions.open":     {"Long", []string{"plan", "invocation"}, factsv1alpha1.Source_SOURCE_MACHINE},
 }
 
 func TestCatalogIsTheV1Catalog(t *testing.T) {
@@ -94,7 +93,7 @@ func TestQuestionsOpenIsProducedFromTheInvocationResult(t *testing.T) {
 }
 
 // TestEveryMessageIsAFact checks that every top-level message of the
-// pumi.facts.v1 package other than FactOptions is in the catalog, so a
+// pumi.facts.v1alpha1 package other than FactOptions is in the catalog, so a
 // message cannot be added without a fact option.
 func TestEveryMessageIsAFact(t *testing.T) {
 	catalog, err := Catalog()
@@ -105,7 +104,7 @@ func TestEveryMessageIsAFact(t *testing.T) {
 	for _, f := range catalog {
 		inCatalog[f.Message.FullName()] = true
 	}
-	protoregistry.GlobalFiles.RangeFilesByPackage("pumi.facts.v1", func(fd protoreflect.FileDescriptor) bool {
+	protoregistry.GlobalFiles.RangeFilesByPackage("pumi.facts.v1alpha1", func(fd protoreflect.FileDescriptor) bool {
 		for i := range fd.Messages().Len() {
 			m := fd.Messages().Get(i)
 			if m.Name() != "FactOptions" && !inCatalog[m.FullName()] {
@@ -124,7 +123,7 @@ func TestModelFactsRecordTheirModels(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, f := range catalog {
-		if f.Source != factsv1.Source_SOURCE_MODEL {
+		if f.Source != factsv1alpha1.Source_SOURCE_MODEL {
 			continue
 		}
 		value := f.Message.Fields().ByName(protoreflect.Name(f.Value))
@@ -157,8 +156,9 @@ func namesModelsIn(md protoreflect.MessageDescriptor, seen map[protoreflect.Full
 }
 
 func TestCatalogVersionAndBudget(t *testing.T) {
-	if !regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`).MatchString(CatalogVersion) {
-		t.Errorf("CatalogVersion = %q, want a semantic version", CatalogVersion)
+	// A prerelease version 0.y.z until Pumi is stable, from 0.1.0 (decision 0334).
+	if CatalogVersion != "0.1.0" {
+		t.Errorf("CatalogVersion = %q, want 0.1.0", CatalogVersion)
 	}
 	// The budget of decision 0017.
 	if Budget != 20 {
@@ -167,31 +167,31 @@ func TestCatalogVersionAndBudget(t *testing.T) {
 }
 
 // field is a field of a synthetic fact message. A message field has the type
-// typeName, or pumi.facts.v1.FactOptions when typeName is empty. An optional
+// typeName, or pumi.facts.v1alpha1.FactOptions when typeName is empty. An optional
 // field has explicit presence.
 type field struct {
 	name     string
 	typ      descriptorpb.FieldDescriptorProto_Type
 	repeated bool
-	role     factsv1.Role
+	role     factsv1alpha1.Role
 	typeName string
 	optional bool
 }
 
 // synthetic builds a message named name in its own file of package
 // pumi.facts.test, with the fact option opts, or none when opts is nil.
-func synthetic(t *testing.T, name string, opts *factsv1.FactOptions, fields ...field) protoreflect.MessageDescriptor {
+func synthetic(t *testing.T, name string, opts *factsv1alpha1.FactOptions, fields ...field) protoreflect.MessageDescriptor {
 	t.Helper()
 	return syntheticWith(t, name, opts, nil, fields...)
 }
 
 // syntheticWith is synthetic with the nested messages nested.
-func syntheticWith(t *testing.T, name string, opts *factsv1.FactOptions, nested []*descriptorpb.DescriptorProto, fields ...field) protoreflect.MessageDescriptor {
+func syntheticWith(t *testing.T, name string, opts *factsv1alpha1.FactOptions, nested []*descriptorpb.DescriptorProto, fields ...field) protoreflect.MessageDescriptor {
 	t.Helper()
 	msg := &descriptorpb.DescriptorProto{Name: proto.String(name), NestedType: nested}
 	if opts != nil {
 		msg.Options = &descriptorpb.MessageOptions{}
-		proto.SetExtension(msg.Options, factsv1.E_Fact, opts)
+		proto.SetExtension(msg.Options, factsv1alpha1.E_Fact, opts)
 	}
 	var number int32
 	for _, f := range fields {
@@ -201,7 +201,7 @@ func syntheticWith(t *testing.T, name string, opts *factsv1.FactOptions, nested 
 	file := &descriptorpb.FileDescriptorProto{
 		Name:        proto.String("pumi/facts/test/" + strings.ToLower(name) + ".proto"),
 		Package:     proto.String("pumi.facts.test"),
-		Dependency:  []string{"pumi/facts/v1/options.proto"},
+		Dependency:  []string{"pumi/facts/v1alpha1/options.proto"},
 		MessageType: []*descriptorpb.DescriptorProto{msg},
 		Syntax:      proto.String("proto3"),
 	}
@@ -227,7 +227,7 @@ func fieldProto(msg *descriptorpb.DescriptorProto, number int32, f field) *descr
 		JsonName: proto.String(f.name),
 	}
 	if f.typ == descriptorpb.FieldDescriptorProto_TYPE_MESSAGE {
-		fdp.TypeName = proto.String(".pumi.facts.v1.FactOptions")
+		fdp.TypeName = proto.String(".pumi.facts.v1alpha1.FactOptions")
 		if f.typeName != "" {
 			fdp.TypeName = proto.String(f.typeName)
 		}
@@ -241,9 +241,9 @@ func fieldProto(msg *descriptorpb.DescriptorProto, number int32, f field) *descr
 		fdp.OneofIndex = proto.Int32(index)
 		msg.OneofDecl = append(msg.OneofDecl, &descriptorpb.OneofDescriptorProto{Name: proto.String("_" + f.name)})
 	}
-	if f.role != factsv1.Role_ROLE_UNSPECIFIED {
+	if f.role != factsv1alpha1.Role_ROLE_UNSPECIFIED {
 		fdp.Options = &descriptorpb.FieldOptions{}
-		proto.SetExtension(fdp.Options, factsv1.E_Role, f.role)
+		proto.SetExtension(fdp.Options, factsv1alpha1.E_Role, f.role)
 	}
 	return fdp
 }
@@ -253,13 +253,13 @@ var (
 	tBool   = descriptorpb.FieldDescriptorProto_TYPE_BOOL
 	tInt64  = descriptorpb.FieldDescriptorProto_TYPE_INT64
 	tMsg    = descriptorpb.FieldDescriptorProto_TYPE_MESSAGE
-	key     = factsv1.Role_ROLE_KEY
-	val     = factsv1.Role_ROLE_VALUE
+	key     = factsv1alpha1.Role_ROLE_KEY
+	val     = factsv1alpha1.Role_ROLE_VALUE
 )
 
 // opts returns fact options for a valid Bool fact from a machine.
-func opts() *factsv1.FactOptions {
-	return &factsv1.FactOptions{Name: "test.fact", CedarType: "Bool", Producer: "a test", Source: factsv1.Source_SOURCE_MACHINE}
+func opts() *factsv1alpha1.FactOptions {
+	return &factsv1alpha1.FactOptions{Name: "test.fact", CedarType: "Bool", Producer: "a test", Source: factsv1alpha1.Source_SOURCE_MACHINE}
 }
 
 func TestDescribeReadsAFact(t *testing.T) {
@@ -269,13 +269,13 @@ func TestDescribeReadsAFact(t *testing.T) {
 		t.Fatal(err)
 	}
 	if f.Name != "test.fact" || f.CedarType != "Bool" || f.Producer != "a test" ||
-		f.Source != factsv1.Source_SOURCE_MACHINE || !slices.Equal(f.Keys, []string{"tree"}) || f.Value != "value" {
+		f.Source != factsv1alpha1.Source_SOURCE_MACHINE || !slices.Equal(f.Keys, []string{"tree"}) || f.Value != "value" {
 		t.Errorf("Describe() = %+v", f)
 	}
 }
 
 func TestDescribeRefuses(t *testing.T) {
-	with := func(change func(*factsv1.FactOptions)) *factsv1.FactOptions {
+	with := func(change func(*factsv1alpha1.FactOptions)) *factsv1alpha1.FactOptions {
 		o := opts()
 		change(o)
 		return o
@@ -284,26 +284,26 @@ func TestDescribeRefuses(t *testing.T) {
 	boolValue := field{"value", tBool, false, val, "", false}
 	tests := []struct {
 		name   string
-		opts   *factsv1.FactOptions
+		opts   *factsv1alpha1.FactOptions
 		fields []field
 		want   string
 	}{
 		{"NoOption", nil, []field{keyField, boolValue}, "no fact option"},
-		{"NoName", with(func(o *factsv1.FactOptions) { o.Name = "" }), []field{keyField, boolValue}, "no name"},
-		{"NoProducer", with(func(o *factsv1.FactOptions) { o.Producer = "" }), []field{keyField, boolValue}, "no producer"},
-		{"NoSource", with(func(o *factsv1.FactOptions) { o.Source = factsv1.Source_SOURCE_UNSPECIFIED }), []field{keyField, boolValue}, "no source"},
+		{"NoName", with(func(o *factsv1alpha1.FactOptions) { o.Name = "" }), []field{keyField, boolValue}, "no name"},
+		{"NoProducer", with(func(o *factsv1alpha1.FactOptions) { o.Producer = "" }), []field{keyField, boolValue}, "no producer"},
+		{"NoSource", with(func(o *factsv1alpha1.FactOptions) { o.Source = factsv1alpha1.Source_SOURCE_UNSPECIFIED }), []field{keyField, boolValue}, "no source"},
 		{"NoKey", opts(), []field{boolValue}, "no key"},
 		{"NoValue", opts(), []field{keyField}, "one value"},
 		{"TwoValues", opts(), []field{keyField, boolValue, {"other", tBool, false, val, "", false}}, "one value"},
-		{"FieldWithoutRole", opts(), []field{keyField, boolValue, {"extra", tString, false, factsv1.Role_ROLE_UNSPECIFIED, "", false}}, "extra"},
+		{"FieldWithoutRole", opts(), []field{keyField, boolValue, {"extra", tString, false, factsv1alpha1.Role_ROLE_UNSPECIFIED, "", false}}, "extra"},
 		{"RepeatedKey", opts(), []field{{"trees", tString, true, key, "", false}, boolValue}, "trees"},
 		{"BoolNotBool", opts(), []field{keyField, {"value", tInt64, false, val, "", false}}, "Bool"},
-		{"LongNotLong", with(func(o *factsv1.FactOptions) { o.CedarType = "Long" }), []field{keyField, boolValue}, "Long"},
-		{"SetNotRepeated", with(func(o *factsv1.FactOptions) { o.CedarType = "Set<String>" }), []field{keyField, {"value", tString, false, val, "", false}}, "Set<String>"},
-		{"RecordNotMessage", with(func(o *factsv1.FactOptions) { o.CedarType = "Record" }), []field{keyField, boolValue}, "Record"},
-		{"RecordRepeated", with(func(o *factsv1.FactOptions) { o.CedarType = "Record" }), []field{keyField, {"value", tMsg, true, val, "", false}}, "Record"},
-		{"UnknownCedarType", with(func(o *factsv1.FactOptions) { o.CedarType = "Decimal" }), []field{keyField, boolValue}, "Decimal"},
-		{"UnknownRole", opts(), []field{keyField, boolValue, {name: "extra", typ: tString, role: factsv1.Role(3)}}, "extra"},
+		{"LongNotLong", with(func(o *factsv1alpha1.FactOptions) { o.CedarType = "Long" }), []field{keyField, boolValue}, "Long"},
+		{"SetNotRepeated", with(func(o *factsv1alpha1.FactOptions) { o.CedarType = "Set<String>" }), []field{keyField, {"value", tString, false, val, "", false}}, "Set<String>"},
+		{"RecordNotMessage", with(func(o *factsv1alpha1.FactOptions) { o.CedarType = "Record" }), []field{keyField, boolValue}, "Record"},
+		{"RecordRepeated", with(func(o *factsv1alpha1.FactOptions) { o.CedarType = "Record" }), []field{keyField, {"value", tMsg, true, val, "", false}}, "Record"},
+		{"UnknownCedarType", with(func(o *factsv1alpha1.FactOptions) { o.CedarType = "Decimal" }), []field{keyField, boolValue}, "Decimal"},
+		{"UnknownRole", opts(), []field{keyField, boolValue, {name: "extra", typ: tString, role: factsv1alpha1.Role(3)}}, "extra"},
 		{"OptionalKey", opts(), []field{{name: "tree", typ: tString, role: key, optional: true}, boolValue}, "tree"},
 		// A record whose field is an enum: FactOptions has the enum source.
 		{"RecordWithEnum", record(), []field{keyField, {"value", tMsg, false, val, "", false}}, "source"},
@@ -328,7 +328,7 @@ func refuses(t *testing.T, md protoreflect.MessageDescriptor, want string) {
 }
 
 // record returns fact options for a valid Record fact from a machine.
-func record() *factsv1.FactOptions {
+func record() *factsv1alpha1.FactOptions {
 	o := opts()
 	o.CedarType = "Record"
 	return o

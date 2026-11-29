@@ -9,7 +9,7 @@ import (
 	"time"
 
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	controlplanev1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1"
+	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
 )
 
 // receiveTimeout is how long the suite waits for an event that a stream
@@ -23,14 +23,14 @@ const quietTime = 100 * time.Millisecond
 // subscription is an open Subscribe stream whose messages a goroutine
 // receives.
 type subscription struct {
-	entries chan *controlplanev1.Entry
+	entries chan *controlplanev1alpha1.Entry
 	err     chan error
 	stop    func()
 }
 
 // subscribe opens a Subscribe stream as caller and stops it when the test
 // ends.
-func subscribe(t *testing.T, c Clients, caller Caller, req *controlplanev1.SubscribeRequest) *subscription {
+func subscribe(t *testing.T, c Clients, caller Caller, req *controlplanev1alpha1.SubscribeRequest) *subscription {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	stream, err := c(caller).Subscribe(ctx, req)
@@ -38,7 +38,7 @@ func subscribe(t *testing.T, c Clients, caller Caller, req *controlplanev1.Subsc
 		cancel()
 		t.Fatalf("Subscribe(%v) as %s: %v", req, caller, err)
 	}
-	s := &subscription{entries: make(chan *controlplanev1.Entry), err: make(chan error, 1)}
+	s := &subscription{entries: make(chan *controlplanev1alpha1.Entry), err: make(chan error, 1)}
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -66,7 +66,7 @@ func subscribe(t *testing.T, c Clients, caller Caller, req *controlplanev1.Subsc
 
 // next returns the next entry of s, and fails the test if none arrives in
 // time or the stream ends.
-func (s *subscription) next(t *testing.T) *controlplanev1.Entry {
+func (s *subscription) next(t *testing.T) *controlplanev1alpha1.Entry {
 	t.Helper()
 	select {
 	case e := <-s.entries:
@@ -124,7 +124,7 @@ func log(t *testing.T, c Clients, caller Caller, written map[uint64]string, evs 
 func subscribeCatchesUpThenFollows(t *testing.T, c Clients) {
 	written := map[uint64]string{}
 	log(t, c, Kernel, written, escalationRaised(t, "a"), transitionFired(t, "a"), escalationRaised(t, "b"))
-	s := subscribe(t, c, Kernel, &controlplanev1.SubscribeRequest{})
+	s := subscribe(t, c, Kernel, &controlplanev1alpha1.SubscribeRequest{})
 	equal(t, "the events the stream caught up with", s.receive(t, 3, written), []uint64{1, 2, 3})
 	s.quiet(t)
 	log(t, c, Kernel, written, transitionFired(t, "b"))
@@ -133,7 +133,7 @@ func subscribeCatchesUpThenFollows(t *testing.T, c Clients) {
 	equal(t, "the next new events", s.receive(t, 2, written), []uint64{5, 6})
 	s.quiet(t)
 
-	empty := subscribe(t, c, Person, &controlplanev1.SubscribeRequest{After: 6})
+	empty := subscribe(t, c, Person, &controlplanev1alpha1.SubscribeRequest{After: 6})
 	empty.quiet(t)
 	log(t, c, Kernel, written, transitionFired(t, "a"))
 	equal(t, "the event after the head", empty.receive(t, 1, written), []uint64{7})
@@ -146,12 +146,12 @@ func subscribeCatchesUpThenFollows(t *testing.T, c Clients) {
 func subscribeResumesAfterAPosition(t *testing.T, c Clients) {
 	written := map[uint64]string{}
 	log(t, c, Kernel, written, escalationRaised(t, "a"), escalationRaised(t, "b"), escalationRaised(t, "c"), escalationRaised(t, "d"), escalationRaised(t, "e"))
-	first := subscribe(t, c, Kernel, &controlplanev1.SubscribeRequest{})
+	first := subscribe(t, c, Kernel, &controlplanev1alpha1.SubscribeRequest{})
 	equal(t, "the events before the stream ended", first.receive(t, 2, written), []uint64{1, 2})
 	first.stop()
 
 	log(t, c, Kernel, written, transitionFired(t, "a"))
-	again := subscribe(t, c, Kernel, &controlplanev1.SubscribeRequest{After: 2})
+	again := subscribe(t, c, Kernel, &controlplanev1alpha1.SubscribeRequest{After: 2})
 	equal(t, "the events after resuming", again.receive(t, 4, written), []uint64{3, 4, 5, 6})
 	again.quiet(t)
 	log(t, c, Kernel, written, transitionFired(t, "b"))
@@ -162,7 +162,7 @@ func subscribeResumesAfterAPosition(t *testing.T, c Clients) {
 // in the log and for new ones.
 func subscribeFilters(t *testing.T, c Clients) {
 	mixedLog(t, c)
-	res, err := c(Kernel).Query(t.Context(), &controlplanev1.QueryRequest{})
+	res, err := c(Kernel).Query(t.Context(), &controlplanev1alpha1.QueryRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +173,7 @@ func subscribeFilters(t *testing.T, c Clients) {
 	streams := []*subscription{}
 	cases := filterCases()
 	for _, tt := range cases {
-		s := subscribe(t, c, Kernel, &controlplanev1.SubscribeRequest{Filter: tt.req.GetFilter(), After: tt.req.GetAfter()})
+		s := subscribe(t, c, Kernel, &controlplanev1alpha1.SubscribeRequest{Filter: tt.req.GetFilter(), After: tt.req.GetAfter()})
 		equal(t, "Subscribe with "+tt.name, s.receive(t, len(tt.wants), written), tt.wants)
 		streams = append(streams, s)
 	}
@@ -215,9 +215,9 @@ func subscribeCatchesUpWithALongLog(t *testing.T, c Clients) {
 		}
 		log(t, c, Kernel, written, batch...)
 	}
-	s := subscribe(t, c, Kernel, &controlplanev1.SubscribeRequest{})
+	s := subscribe(t, c, Kernel, &controlplanev1alpha1.SubscribeRequest{})
 	equal(t, "the events of the long log", s.receive(t, longLog, written), span(1, longLog))
-	odd := subscribe(t, c, Person, &controlplanev1.SubscribeRequest{Filter: &controlplanev1.Filter{Subject: "a"}, After: 1})
+	odd := subscribe(t, c, Person, &controlplanev1alpha1.SubscribeRequest{Filter: &controlplanev1alpha1.Filter{Subject: "a"}, After: 1})
 	equal(t, "the events of the long log after 1", odd.receive(t, longLog-1, written), span(2, longLog))
 	log(t, c, Kernel, written, escalationRaised(t, "b"))
 	equal(t, "the next event", s.receive(t, 1, written), []uint64{longLog + 1})

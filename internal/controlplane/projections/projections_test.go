@@ -15,11 +15,11 @@ import (
 	"getpumi.dev/pumi/api/events"
 	"getpumi.dev/pumi/api/facts"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
-	factsv1 "getpumi.dev/pumi/api/gen/pumi/facts/v1"
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
-	runnerv1 "getpumi.dev/pumi/api/gen/pumi/runner/v1"
-	workflowv1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
+	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 	"getpumi.dev/pumi/internal/controlplane/projections"
 )
 
@@ -36,7 +36,7 @@ func event(t *testing.T, n int, data proto.Message) *cloudeventsv1.CloudEvent {
 // fired returns a transition.fired event into the gate of plan.
 func fired(t *testing.T, n int, plan, gate string) *cloudeventsv1.CloudEvent {
 	t.Helper()
-	return event(t, n, &eventsv1.TransitionFired{Plan: plan, FromState: "a", ToState: "b", Trigger: "t", Gate: gate})
+	return event(t, n, &eventsv1alpha1.TransitionFired{Plan: plan, FromState: "a", ToState: "b", Trigger: "t", Gate: gate})
 }
 
 // byFact returns the registered projection of the fact name.
@@ -75,15 +75,15 @@ func TestAttemptsCountsTheTransitionsIntoTheGateOfThePlan(t *testing.T) {
 		fired(t, 1, "plan-a", "dco"),
 		fired(t, 2, "plan-a", "spec"),
 		fired(t, 3, "plan-b", "dco"),
-		event(t, 4, &eventsv1.PlanAdded{Plan: "plan-a", Track: "main"}),
+		event(t, 4, &eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"}),
 		fired(t, 5, "plan-a", "dco"),
 		fired(t, 6, "plan-a", ""),
 	}
-	want := &factsv1.Attempts{Plan: "plan-a", Gate: "dco", Value: 2}
+	want := &factsv1alpha1.Attempts{Plan: "plan-a", Gate: "dco", Value: 2}
 	if got := project(t, p, keys, log); !proto.Equal(got, want) {
 		t.Fatalf("attempts = %v, want %v", got, want)
 	}
-	if got := project(t, p, projections.Keys{Plan: "plan-a", Gate: "scope"}, log); !proto.Equal(got, &factsv1.Attempts{Plan: "plan-a", Gate: "scope"}) {
+	if got := project(t, p, projections.Keys{Plan: "plan-a", Gate: "scope"}, log); !proto.Equal(got, &factsv1alpha1.Attempts{Plan: "plan-a", Gate: "scope"}) {
 		t.Fatalf("attempts of an added plan that never entered the gate = %v, want 0 (decision 0174)", got)
 	}
 	if got := project(t, p, projections.Keys{Plan: "plan-b", Gate: "dco"}, log); got != nil {
@@ -97,13 +97,13 @@ func TestAttemptsCountsTheTransitionsIntoTheGateOfThePlan(t *testing.T) {
 // added returns a plan.added event of plan.
 func added(t *testing.T, n int, plan string) *cloudeventsv1.CloudEvent {
 	t.Helper()
-	return event(t, n, &eventsv1.PlanAdded{Plan: plan, Track: "main"})
+	return event(t, n, &eventsv1alpha1.PlanAdded{Plan: plan, Track: "main"})
 }
 
 // override returns an override.recorded event of gate for plan and tree.
 func override(t *testing.T, n int, plan, tree, gate string) *cloudeventsv1.CloudEvent {
 	t.Helper()
-	return event(t, n, &eventsv1.OverrideRecorded{Person: "someone", Decision: "d", Gate: gate, Tree: tree, Reason: "r", Plan: plan})
+	return event(t, n, &eventsv1alpha1.OverrideRecorded{Person: "someone", Decision: "d", Gate: gate, Tree: tree, Reason: "r", Plan: plan})
 }
 
 func TestOverridesAreTheGatesOverriddenForThePlanAndTree(t *testing.T) {
@@ -116,11 +116,11 @@ func TestOverridesAreTheGatesOverriddenForThePlanAndTree(t *testing.T) {
 		override(t, 5, "plan-b", "tree-1", "spec"),
 		override(t, 6, "plan-a", "tree-1", "scope"),
 	}
-	want := &factsv1.Overrides{Plan: "plan-a", Tree: "tree-1", Value: []string{"dco", "scope"}}
+	want := &factsv1alpha1.Overrides{Plan: "plan-a", Tree: "tree-1", Value: []string{"dco", "scope"}}
 	if got := project(t, p, projections.Keys{Plan: "plan-a", HeadTree: "tree-1"}, log); !proto.Equal(got, want) {
 		t.Fatalf("overrides = %v, want %v", got, want)
 	}
-	if got := project(t, p, projections.Keys{Plan: "plan-a", HeadTree: "tree-3"}, log); !proto.Equal(got, &factsv1.Overrides{Plan: "plan-a", Tree: "tree-3"}) {
+	if got := project(t, p, projections.Keys{Plan: "plan-a", HeadTree: "tree-3"}, log); !proto.Equal(got, &factsv1alpha1.Overrides{Plan: "plan-a", Tree: "tree-3"}) {
 		t.Fatalf("overrides of a tree with none = %v, want the empty set (decision 0174)", got)
 	}
 	if got := project(t, p, projections.Keys{Plan: "plan-b", HeadTree: "tree-1"}, log); got != nil {
@@ -134,7 +134,7 @@ func TestOverridesAreTheGatesOverriddenForThePlanAndTree(t *testing.T) {
 // warning returns a warning.raised event with the id w, in project.
 func warning(t *testing.T, w, project string) *cloudeventsv1.CloudEvent {
 	t.Helper()
-	e, err := events.New(&eventsv1.WarningRaised{Gate: "budgets", Tree: "tree-1", Message: "m", Project: project},
+	e, err := events.New(&eventsv1alpha1.WarningRaised{Gate: "budgets", Tree: "tree-1", Message: "m", Project: project},
 		events.Attributes{ID: w, Source: "/test", Tenant: "local"})
 	if err != nil {
 		t.Fatal(err)
@@ -149,15 +149,15 @@ func TestWarningsOpenAreTheRaisedWarningsOfTheProjectNotReviewed(t *testing.T) {
 		warning(t, "w2", "project-a"),
 		warning(t, "w3", "project-b"),
 		warning(t, "w4", "project-a"),
-		event(t, 5, &eventsv1.WarningReviewed{Warning: "w2", Person: "someone"}),
-		event(t, 6, &eventsv1.WarningReviewed{Warning: "w2", Person: "someone else"}),
-		event(t, 7, &eventsv1.WarningReviewed{Warning: "w3", Person: "someone"}),
+		event(t, 5, &eventsv1alpha1.WarningReviewed{Warning: "w2", Person: "someone"}),
+		event(t, 6, &eventsv1alpha1.WarningReviewed{Warning: "w2", Person: "someone else"}),
+		event(t, 7, &eventsv1alpha1.WarningReviewed{Warning: "w3", Person: "someone"}),
 	}
-	want := &factsv1.WarningsOpen{Project: "project-a", Value: 2}
+	want := &factsv1alpha1.WarningsOpen{Project: "project-a", Value: 2}
 	if got := project(t, p, projections.Keys{Project: "project-a", Head: 7}, log); !proto.Equal(got, want) {
 		t.Fatalf("warnings.open = %v, want %v", got, want)
 	}
-	if got := project(t, p, projections.Keys{Project: "project-c", Head: 1}, nil); !proto.Equal(got, &factsv1.WarningsOpen{Project: "project-c"}) {
+	if got := project(t, p, projections.Keys{Project: "project-c", Head: 1}, nil); !proto.Equal(got, &factsv1alpha1.WarningsOpen{Project: "project-c"}) {
 		t.Fatalf("warnings.open of a project whose log has events but no warnings = %v, want 0 (decision 0174)", got)
 	}
 	if got := project(t, p, projections.Keys{Project: "project-c"}, nil); got != nil {
@@ -169,14 +169,14 @@ func TestWarningsOpenAreTheRaisedWarningsOfTheProjectNotReviewed(t *testing.T) {
 }
 
 // approval returns an approval.recorded event of person for tree.
-func approval(t *testing.T, n int, person, tree string, answer eventsv1.ApprovalRecorded_Answer) *cloudeventsv1.CloudEvent {
+func approval(t *testing.T, n int, person, tree string, answer eventsv1alpha1.ApprovalRecorded_Answer) *cloudeventsv1.CloudEvent {
 	t.Helper()
-	return event(t, n, &eventsv1.ApprovalRecorded{Person: person, Tree: tree, Answer: answer})
+	return event(t, n, &eventsv1alpha1.ApprovalRecorded{Person: person, Tree: tree, Answer: answer})
 }
 
 func TestApprovedByAreThePeopleWhoseLastAnswerForTheTreeApproved(t *testing.T) {
 	p := byFact(t, "approved.by")
-	yes, no := eventsv1.ApprovalRecorded_ANSWER_APPROVED, eventsv1.ApprovalRecorded_ANSWER_REJECTED
+	yes, no := eventsv1alpha1.ApprovalRecorded_ANSWER_APPROVED, eventsv1alpha1.ApprovalRecorded_ANSWER_REJECTED
 	log := []*cloudeventsv1.CloudEvent{
 		added(t, 1, "plan-a"),
 		approval(t, 2, "carol", "tree-1", yes),
@@ -187,11 +187,11 @@ func TestApprovedByAreThePeopleWhoseLastAnswerForTheTreeApproved(t *testing.T) {
 		approval(t, 7, "erin", "tree-1", no),
 		approval(t, 8, "alice", "tree-1", yes),
 	}
-	want := &factsv1.ApprovedBy{Tree: "tree-1", Value: []string{"alice", "carol"}}
+	want := &factsv1alpha1.ApprovedBy{Tree: "tree-1", Value: []string{"alice", "carol"}}
 	if got := project(t, p, projections.Keys{Plan: "plan-a", HeadTree: "tree-1"}, log); !proto.Equal(got, want) {
 		t.Fatalf("approved.by = %v, want %v", got, want)
 	}
-	if got := project(t, p, projections.Keys{Plan: "plan-a", HeadTree: "tree-3"}, log); !proto.Equal(got, &factsv1.ApprovedBy{Tree: "tree-3"}) {
+	if got := project(t, p, projections.Keys{Plan: "plan-a", HeadTree: "tree-3"}, log); !proto.Equal(got, &factsv1alpha1.ApprovedBy{Tree: "tree-3"}) {
 		t.Fatalf("approved.by of a tree nobody approved = %v, want the empty set (decision 0174)", got)
 	}
 	if got := project(t, p, projections.Keys{Plan: "plan-b", HeadTree: "tree-1"}, log); got != nil {
@@ -206,9 +206,9 @@ func TestApprovedByAreThePeopleWhoseLastAnswerForTheTreeApproved(t *testing.T) {
 // whose document names output as its output message.
 func requested(t *testing.T, n int, plan, invocation, output string) *cloudeventsv1.CloudEvent {
 	t.Helper()
-	data, err := events.InvocationRequested(plan, &runnerv1.Invocation{
-		Invocation: invocation, IdempotencyKey: "key-" + invocation, Role: harnessv1.Role_ROLE_AGENT,
-		Component:     &harnessv1.Component{Kind: harnessv1.Component_KIND_AGENT_RUN, Name: "agent", Version: "1"},
+	data, err := events.InvocationRequested(plan, &runnerv1alpha1.Invocation{
+		Invocation: invocation, IdempotencyKey: "key-" + invocation, Role: harnessv1alpha1.Role_ROLE_AGENT,
+		Component:     &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_AGENT_RUN, Name: "agent", Version: "1"},
 		OutputMessage: output,
 	})
 	if err != nil {
@@ -219,9 +219,9 @@ func requested(t *testing.T, n int, plan, invocation, output string) *cloudevent
 
 // result returns an invocation.result event of invocation with usage and
 // the structured output out, written as its protojson when it is set.
-func result(t *testing.T, n int, invocation string, usage *eventsv1.InvocationResult_Usage, out proto.Message) *cloudeventsv1.CloudEvent {
+func result(t *testing.T, n int, invocation string, usage *eventsv1alpha1.InvocationResult_Usage, out proto.Message) *cloudeventsv1.CloudEvent {
 	t.Helper()
-	data := &eventsv1.InvocationResult{Invocation: invocation, Usage: usage}
+	data := &eventsv1alpha1.InvocationResult{Invocation: invocation, Usage: usage}
 	if out != nil {
 		raw, err := protojson.Marshal(out)
 		if err != nil {
@@ -233,7 +233,7 @@ func result(t *testing.T, n int, invocation string, usage *eventsv1.InvocationRe
 }
 
 // planning is the output message of a planning invocation.
-const planning = "pumi.workflow.v1.PlanningOutput"
+const planning = "pumi.workflow.v1alpha1.PlanningOutput"
 
 func TestUsageIsWhatTheNamedInvocationOfThePlanUsed(t *testing.T) {
 	p := byFact(t, "usage")
@@ -243,14 +243,14 @@ func TestUsageIsWhatTheNamedInvocationOfThePlanUsed(t *testing.T) {
 		requested(t, 3, "plan-a", "inv-1", planning),
 		requested(t, 4, "plan-b", "inv-2", planning),
 		requested(t, 5, "plan-a", "inv-3", planning),
-		result(t, 6, "inv-1", &eventsv1.InvocationResult_Usage{Tokens: 10, CostMicrodollars: 20, Seconds: 30}, nil),
-		result(t, 7, "inv-2", &eventsv1.InvocationResult_Usage{Tokens: 1, CostMicrodollars: 2, Seconds: 3}, nil),
+		result(t, 6, "inv-1", &eventsv1alpha1.InvocationResult_Usage{Tokens: 10, CostMicrodollars: 20, Seconds: 30}, nil),
+		result(t, 7, "inv-2", &eventsv1alpha1.InvocationResult_Usage{Tokens: 1, CostMicrodollars: 2, Seconds: 3}, nil),
 	}
-	want := &factsv1.Usage{Invocation: "inv-1", Plan: "plan-a", Value: &factsv1.Usage_Totals{Tokens: 10, CostMicrodollars: 20, Seconds: 30}}
+	want := &factsv1alpha1.Usage{Invocation: "inv-1", Plan: "plan-a", Value: &factsv1alpha1.Usage_Totals{Tokens: 10, CostMicrodollars: 20, Seconds: 30}}
 	if got := project(t, p, projections.Keys{Plan: "plan-a", Invocation: "inv-1"}, log); !proto.Equal(got, want) {
 		t.Fatalf("usage = %v, want %v", got, want)
 	}
-	zero := &factsv1.Usage{Plan: "plan-a", Value: &factsv1.Usage_Totals{}}
+	zero := &factsv1alpha1.Usage{Plan: "plan-a", Value: &factsv1alpha1.Usage_Totals{}}
 	if got := project(t, p, projections.Keys{Plan: "plan-a"}, log); !proto.Equal(got, zero) {
 		t.Fatalf("usage of an added plan with no invocation named = %v, want zeros (decision 0175)", got)
 	}
@@ -268,11 +268,11 @@ func TestUsageIsWhatTheNamedInvocationOfThePlanUsed(t *testing.T) {
 
 // requestedWithBudget returns an invocation.requested event of invocation
 // for plan-a whose document has budget.
-func requestedWithBudget(t *testing.T, n int, invocation string, budget *harnessv1.Usage) *cloudeventsv1.CloudEvent {
+func requestedWithBudget(t *testing.T, n int, invocation string, budget *harnessv1alpha1.Usage) *cloudeventsv1.CloudEvent {
 	t.Helper()
-	data, err := events.InvocationRequested("plan-a", &runnerv1.Invocation{
-		Invocation: invocation, IdempotencyKey: invocation, Role: harnessv1.Role_ROLE_AGENT,
-		Component: &harnessv1.Component{Kind: harnessv1.Component_KIND_AGENT_RUN, Name: "agent", Version: "1"},
+	data, err := events.InvocationRequested("plan-a", &runnerv1alpha1.Invocation{
+		Invocation: invocation, IdempotencyKey: invocation, Role: harnessv1alpha1.Role_ROLE_AGENT,
+		Component: &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_AGENT_RUN, Name: "agent", Version: "1"},
 		Budget:    budget,
 	})
 	if err != nil {
@@ -283,7 +283,7 @@ func requestedWithBudget(t *testing.T, n int, invocation string, budget *harness
 
 func TestUsageOfAnInvocationInDoubtIsItsWholeBudget(t *testing.T) {
 	p := byFact(t, "usage")
-	budget := &harnessv1.Usage{Tokens: 500, CostMicrodollars: 600, Seconds: 700}
+	budget := &harnessv1alpha1.Usage{Tokens: 500, CostMicrodollars: 600, Seconds: 700}
 	log := []*cloudeventsv1.CloudEvent{
 		added(t, 1, "plan-a"),
 		requestedWithBudget(t, 2, "expired", budget),
@@ -291,18 +291,18 @@ func TestUsageOfAnInvocationInDoubtIsItsWholeBudget(t *testing.T) {
 		requestedWithBudget(t, 4, "current", budget),
 		requestedWithBudget(t, 5, "unclaimed", budget),
 		requestedWithBudget(t, 6, "granted-again", budget),
-		event(t, 7, &eventsv1.LeaseGranted{Lease: "expired", Number: 1}),
-		event(t, 8, &eventsv1.LeaseExpired{Lease: "expired", Number: 1}),
-		event(t, 9, &eventsv1.LeaseGranted{Lease: "released", Number: 1}),
-		event(t, 10, &eventsv1.LeaseReleased{Lease: "released", Number: 1}),
-		event(t, 11, &eventsv1.LeaseGranted{Lease: "current", Number: 1}),
-		event(t, 12, &eventsv1.LeaseGranted{Lease: "granted-again", Number: 1}),
-		event(t, 13, &eventsv1.LeaseExpired{Lease: "granted-again", Number: 1}),
-		event(t, 14, &eventsv1.LeaseGranted{Lease: "granted-again", Number: 2}),
+		event(t, 7, &eventsv1alpha1.LeaseGranted{Lease: "expired", Number: 1}),
+		event(t, 8, &eventsv1alpha1.LeaseExpired{Lease: "expired", Number: 1}),
+		event(t, 9, &eventsv1alpha1.LeaseGranted{Lease: "released", Number: 1}),
+		event(t, 10, &eventsv1alpha1.LeaseReleased{Lease: "released", Number: 1}),
+		event(t, 11, &eventsv1alpha1.LeaseGranted{Lease: "current", Number: 1}),
+		event(t, 12, &eventsv1alpha1.LeaseGranted{Lease: "granted-again", Number: 1}),
+		event(t, 13, &eventsv1alpha1.LeaseExpired{Lease: "granted-again", Number: 1}),
+		event(t, 14, &eventsv1alpha1.LeaseGranted{Lease: "granted-again", Number: 2}),
 	}
-	whole := &factsv1.Usage_Totals{Tokens: 500, CostMicrodollars: 600, Seconds: 700}
+	whole := &factsv1alpha1.Usage_Totals{Tokens: 500, CostMicrodollars: 600, Seconds: 700}
 	for _, inv := range []string{"expired", "released"} {
-		want := &factsv1.Usage{Invocation: inv, Plan: "plan-a", Value: whole}
+		want := &factsv1alpha1.Usage{Invocation: inv, Plan: "plan-a", Value: whole}
 		if got := project(t, p, projections.Keys{Plan: "plan-a", Invocation: inv}, log); !proto.Equal(got, want) {
 			t.Errorf("usage of the invocation %s, whose last lease ended with no result, = %v, want its budget %v (decision 0191)", inv, got, want)
 		}
@@ -316,7 +316,7 @@ func TestUsageOfAnInvocationInDoubtIsItsWholeBudget(t *testing.T) {
 
 func TestQuestionsOpenCountsTheQuestionsOfThePlanningOutput(t *testing.T) {
 	p := byFact(t, "questions.open")
-	two := &workflowv1.PlanningOutput{Plan: "p", Questions: []*workflowv1.PlanningOutput_Question{
+	two := &workflowv1alpha1.PlanningOutput{Plan: "p", Questions: []*workflowv1alpha1.PlanningOutput_Question{
 		{Id: "q1", Text: "a?", AgentAnswer: "a"}, {Id: "q2", Text: "b?", AgentAnswer: "b"},
 	}}
 	log := []*cloudeventsv1.CloudEvent{
@@ -325,14 +325,14 @@ func TestQuestionsOpenCountsTheQuestionsOfThePlanningOutput(t *testing.T) {
 		requested(t, 3, "plan-a", "inv-1", planning),
 		requested(t, 4, "plan-b", "inv-2", planning),
 		requested(t, 5, "plan-a", "inv-3", planning),
-		requested(t, 6, "plan-a", "inv-4", "pumi.workflow.v1.SecondOpinion"),
+		requested(t, 6, "plan-a", "inv-4", "pumi.workflow.v1alpha1.SecondOpinion"),
 		requested(t, 7, "plan-a", "inv-5", planning),
 		result(t, 8, "inv-1", nil, two),
 		result(t, 9, "inv-2", nil, two),
-		result(t, 10, "inv-4", nil, &workflowv1.SecondOpinion{}),
-		result(t, 11, "inv-5", nil, &workflowv1.PlanningOutput{Plan: "p"}),
+		result(t, 10, "inv-4", nil, &workflowv1alpha1.SecondOpinion{}),
+		result(t, 11, "inv-5", nil, &workflowv1alpha1.PlanningOutput{Plan: "p"}),
 	}
-	want := &factsv1.QuestionsOpen{Plan: "plan-a", Invocation: "inv-1", Value: 2}
+	want := &factsv1alpha1.QuestionsOpen{Plan: "plan-a", Invocation: "inv-1", Value: 2}
 	if got := project(t, p, projections.Keys{Plan: "plan-a", Invocation: "inv-1"}, log); !proto.Equal(got, want) {
 		t.Fatalf("questions.open = %v, want %v", got, want)
 	}
@@ -342,7 +342,7 @@ func TestQuestionsOpenCountsTheQuestionsOfThePlanningOutput(t *testing.T) {
 		"an invocation with another output":       {Plan: "plan-a", Invocation: "inv-4"},
 		"a planning output with no open question": {Plan: "plan-a", Invocation: "inv-5"},
 	} {
-		zero := &factsv1.QuestionsOpen{Plan: "plan-a", Invocation: keys.Invocation}
+		zero := &factsv1alpha1.QuestionsOpen{Plan: "plan-a", Invocation: keys.Invocation}
 		if got := project(t, p, keys, log); !proto.Equal(got, zero) {
 			t.Errorf("questions.open with %s = %v, want 0 (decision 0174)", name, got)
 		}
@@ -360,7 +360,7 @@ func TestQuestionsOpenCountsTheQuestionsOfThePlanningOutput(t *testing.T) {
 
 func TestQuestionsOpenOfAnOutputThatDoesNotParseIsAnError(t *testing.T) {
 	p := byFact(t, "questions.open")
-	bad := event(t, 3, &eventsv1.InvocationResult{Invocation: "inv-1", Output: "{not json"})
+	bad := event(t, 3, &eventsv1alpha1.InvocationResult{Invocation: "inv-1", Output: "{not json"})
 	log := []*cloudeventsv1.CloudEvent{added(t, 1, "plan-a"), requested(t, 2, "plan-a", "inv-1", planning), bad}
 	if got, err := p.Project(projections.Keys{Plan: "plan-a", Invocation: "inv-1"}, log); err == nil {
 		t.Fatalf("questions.open of an output that does not parse = %v, want an error", got)
@@ -368,13 +368,13 @@ func TestQuestionsOpenOfAnOutputThatDoesNotParseIsAnError(t *testing.T) {
 }
 
 // specCheck is the output message of the spec check.
-const specCheck = "pumi.workflow.v1.SpecCheckOutput"
+const specCheck = "pumi.workflow.v1alpha1.SpecCheckOutput"
 
 // specOutput returns a spec check's output whose spec.valid is value for
 // tree-1.
-func specOutput(value bool) *workflowv1.SpecCheckOutput {
-	return &workflowv1.SpecCheckOutput{
-		SpecValid:       &factsv1.SpecValid{Tree: "tree-1", SpecAdapterVersion: "adapter-openspec v1, openspec 2.2.0", Value: value},
+func specOutput(value bool) *workflowv1alpha1.SpecCheckOutput {
+	return &workflowv1alpha1.SpecCheckOutput{
+		SpecValid:       &factsv1alpha1.SpecValid{Tree: "tree-1", SpecAdapterVersion: "adapter-openspec v1, openspec 2.2.0", Value: value},
 		ChangeNarrative: "A narrative.",
 	}
 }
@@ -400,9 +400,9 @@ func TestSpecValidIsTheSpecCheckOutputOfTheNamedInvocation(t *testing.T) {
 		result(t, 11, "inv-1", nil, specOutput(true)),
 		result(t, 12, "inv-2", nil, specOutput(false)),
 		result(t, 13, "inv-3", nil, specOutput(true)),
-		result(t, 14, "inv-5", nil, &workflowv1.PlanningOutput{Plan: "p"}),
-		result(t, 15, "inv-6", nil, &workflowv1.SpecCheckOutput{ChangeNarrative: "No fact."}),
-		event(t, 16, &eventsv1.InvocationResult{Invocation: "inv-7", Output: "{not json"}),
+		result(t, 14, "inv-5", nil, &workflowv1alpha1.PlanningOutput{Plan: "p"}),
+		result(t, 15, "inv-6", nil, &workflowv1alpha1.SpecCheckOutput{ChangeNarrative: "No fact."}),
+		event(t, 16, &eventsv1alpha1.InvocationResult{Invocation: "inv-7", Output: "{not json"}),
 		result(t, 17, "inv-8", nil, nil),
 	}
 	for inv, want := range map[string]bool{"inv-1": true, "inv-2": false} {
@@ -518,22 +518,22 @@ var samples = map[string]func(t *testing.T) ([]*cloudeventsv1.CloudEvent, projec
 	},
 	"approved.by": func(t *testing.T) ([]*cloudeventsv1.CloudEvent, projections.Keys) {
 		return []*cloudeventsv1.CloudEvent{
-			added(t, 1, "p"), approval(t, 2, "someone", "t", eventsv1.ApprovalRecorded_ANSWER_APPROVED),
+			added(t, 1, "p"), approval(t, 2, "someone", "t", eventsv1alpha1.ApprovalRecorded_ANSWER_APPROVED),
 		}, projections.Keys{Plan: "p", HeadTree: "t"}
 	},
 	"usage": func(t *testing.T) ([]*cloudeventsv1.CloudEvent, projections.Keys) {
 		return []*cloudeventsv1.CloudEvent{
-			added(t, 1, "p"), requested(t, 2, "p", "i", planning), result(t, 3, "i", &eventsv1.InvocationResult_Usage{Tokens: 1}, nil),
+			added(t, 1, "p"), requested(t, 2, "p", "i", planning), result(t, 3, "i", &eventsv1alpha1.InvocationResult_Usage{Tokens: 1}, nil),
 		}, projections.Keys{Plan: "p", Invocation: "i"}
 	},
 	"questions.open": func(t *testing.T) ([]*cloudeventsv1.CloudEvent, projections.Keys) {
-		out := &workflowv1.PlanningOutput{Questions: []*workflowv1.PlanningOutput_Question{{Id: "q", Text: "?"}}}
+		out := &workflowv1alpha1.PlanningOutput{Questions: []*workflowv1alpha1.PlanningOutput_Question{{Id: "q", Text: "?"}}}
 		return []*cloudeventsv1.CloudEvent{
 			added(t, 1, "p"), requested(t, 2, "p", "i", planning), result(t, 3, "i", nil, out),
 		}, projections.Keys{Plan: "p", Invocation: "i"}
 	},
 	"spec.valid": func(t *testing.T) ([]*cloudeventsv1.CloudEvent, projections.Keys) {
-		out := &workflowv1.SpecCheckOutput{SpecValid: &factsv1.SpecValid{Tree: "t", SpecAdapterVersion: "v", Value: true}}
+		out := &workflowv1alpha1.SpecCheckOutput{SpecValid: &factsv1alpha1.SpecValid{Tree: "t", SpecAdapterVersion: "v", Value: true}}
 		return []*cloudeventsv1.CloudEvent{
 			added(t, 1, "p"), requested(t, 2, "p", "i", specCheck), result(t, 3, "i", nil, out),
 		}, projections.Keys{Plan: "p", Invocation: "i", HeadTree: "t"}

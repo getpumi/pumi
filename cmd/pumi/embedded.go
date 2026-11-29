@@ -14,9 +14,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	controlplanev1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1"
-	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1/controlplanev1connect"
-	"getpumi.dev/pumi/api/gen/pumi/runner/v1/runnerv1connect"
+	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
+	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
+	"getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1/runnerv1alpha1connect"
 	"getpumi.dev/pumi/internal/cli"
 	"getpumi.dev/pumi/internal/controlplane"
 	"getpumi.dev/pumi/internal/controlplane/blobstore"
@@ -79,12 +79,12 @@ func connectPerson(ctx context.Context, dir, configPath string) (*cli.Session, e
 		return nil, err
 	}
 	conn := controlplane.SocketClient(filepath.Join(logDir, socketName))
-	client := controlplanev1connect.NewControlPlaneServiceClient(conn)
-	_, err = client.Query(ctx, &controlplanev1.QueryRequest{Limit: 1})
+	client := controlplanev1alpha1connect.NewControlPlaneServiceClient(conn)
+	_, err = client.Query(ctx, &controlplanev1alpha1.QueryRequest{Limit: 1})
 	switch {
 	case err == nil:
 		return &cli.Session{
-			Client: client, View: controlplanev1connect.NewViewServiceClient(conn), Person: id.Principal,
+			Client: client, View: controlplanev1alpha1connect.NewViewServiceClient(conn), Person: id.Principal,
 			Close: func() error { return nil },
 		}, nil
 	case !controlplane.NotServed(err):
@@ -120,7 +120,7 @@ func openPerson(ctx context.Context, dir string, cfg *config, id controlplane.Id
 		return nil, err
 	}
 	return &cli.Session{
-		Client: controlplanev1connect.NewControlPlaneServiceClient(conn), View: controlplanev1connect.NewViewServiceClient(conn),
+		Client: controlplanev1alpha1connect.NewControlPlaneServiceClient(conn), View: controlplanev1alpha1connect.NewViewServiceClient(conn),
 		Person: id.Principal, Close: closeAll,
 	}, nil
 }
@@ -271,7 +271,7 @@ func runAll(cancel context.CancelFunc, parts []func() error) error {
 
 // newClients returns the kernel's and the runner's clients of the control
 // plane on svc, in-process.
-func newClients(svc *controlplane.Service) (controlplanev1connect.ControlPlaneServiceClient, runnerv1connect.RunnerServiceClient, error) {
+func newClients(svc *controlplane.Service) (controlplanev1alpha1connect.ControlPlaneServiceClient, runnerv1alpha1connect.RunnerServiceClient, error) {
 	k, err := svc.Client(controlplane.Identity{Caller: controlplane.CallerKernel, Principal: kernelPrincipal, Tenant: embeddedlog.Tenant})
 	if err != nil {
 		return nil, nil, err
@@ -283,7 +283,7 @@ func newClients(svc *controlplane.Service) (controlplanev1connect.ControlPlaneSe
 	if err != nil {
 		return nil, nil, err
 	}
-	return controlplanev1connect.NewControlPlaneServiceClient(k), runnerv1connect.NewRunnerServiceClient(r), nil
+	return controlplanev1alpha1connect.NewControlPlaneServiceClient(k), runnerv1alpha1connect.NewRunnerServiceClient(r), nil
 }
 
 // trunkHead returns the commit and tree of the branch trunk of the clone

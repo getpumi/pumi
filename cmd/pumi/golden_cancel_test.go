@@ -10,8 +10,8 @@ import (
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
-	runnerv1 "getpumi.dev/pumi/api/gen/pumi/runner/v1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
 	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
 	"getpumi.dev/pumi/internal/kernel"
 	"getpumi.dev/pumi/internal/kernel/workflow"
@@ -21,7 +21,7 @@ import (
 // the plan and no invocation (decision 0192).
 func cancelStep(plan string) step {
 	return func(p *pumi) {
-		e, err := events.New(&eventsv1.CancelRequested{Plan: plan, RequestedBy: personName},
+		e, err := events.New(&eventsv1alpha1.CancelRequested{Plan: plan, RequestedBy: personName},
 			events.Attributes{ID: "cancel-" + plan, Source: personSource, Subject: plan, Tenant: embeddedlog.Tenant})
 		if err != nil {
 			p.t.Fatal(err)
@@ -39,8 +39,8 @@ func reportCancelledOf(invocation string) step {
 		if !ok {
 			p.t.Fatalf("the seed reports %s, which the runner did not claim", invocation)
 		}
-		result := &eventsv1.InvocationResult{Invocation: invocation, Usage: underCaps, Tree: "tree-0"}
-		p.report(result, eventsv1.InvocationFinished_OUTCOME_CANCELLED, c.GetLeaseNumber())
+		result := &eventsv1alpha1.InvocationResult{Invocation: invocation, Usage: underCaps, Tree: "tree-0"}
+		p.report(result, eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED, c.GetLeaseNumber())
 	}
 }
 
@@ -94,7 +94,7 @@ func checkCancelled(t *testing.T, evs []*cloudeventsv1.CloudEvent, plan string) 
 		t.Fatalf("the kernel fired no transition of %s after the cancel", plan)
 	}
 	last := fired[len(fired)-1]
-	if to := dataOf(t, last, &eventsv1.TransitionFired{}).GetToState(); to != "cancelled" {
+	if to := dataOf(t, last, &eventsv1alpha1.TransitionFired{}).GetToState(); to != "cancelled" {
 		t.Errorf("the last transition of %s goes to %s, want cancelled", plan, to)
 	}
 	if cause := last.GetAttributes()[events.ExtensionCause].GetCeString(); cause != "cancel-"+plan {
@@ -104,11 +104,11 @@ func checkCancelled(t *testing.T, evs []*cloudeventsv1.CloudEvent, plan string) 
 
 // invocationCancels returns the invocations that the kernel's
 // cancel.requested events about plan name.
-func invocationCancels(t *testing.T, evs []*cloudeventsv1.CloudEvent, plan string) []*eventsv1.CancelRequested {
+func invocationCancels(t *testing.T, evs []*cloudeventsv1.CloudEvent, plan string) []*eventsv1alpha1.CancelRequested {
 	t.Helper()
-	var out []*eventsv1.CancelRequested
+	var out []*eventsv1alpha1.CancelRequested
 	for _, e := range kernelEvents(evs, events.TypeCancelRequested, plan) {
-		out = append(out, dataOf(t, e, &eventsv1.CancelRequested{}))
+		out = append(out, dataOf(t, e, &eventsv1alpha1.CancelRequested{}))
 	}
 	return out
 }
@@ -131,7 +131,7 @@ func TestAPersonCancelsARunningPlan(t *testing.T) {
 		t.Errorf("the kernel's cancel request is %v, want one for plan-a/1 of %s requested by %s", c, casePlan, personName)
 	}
 	claim := p.claims["plan-a/1"]
-	hb, err := p.runner.Heartbeat(t.Context(), &runnerv1.HeartbeatRequest{Invocation: "plan-a/1", LeaseNumber: claim.GetLeaseNumber()})
+	hb, err := p.runner.Heartbeat(t.Context(), &runnerv1alpha1.HeartbeatRequest{Invocation: "plan-a/1", LeaseNumber: claim.GetLeaseNumber()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +199,7 @@ func TestAPersonCancelsAnEscalatedPlan(t *testing.T) {
 	evs := p.events()
 	checkCancelled(t, evs, casePlan)
 	fired := kernelEvents(evs, events.TypeTransitionFired, casePlan)
-	if from := dataOf(t, fired[len(fired)-1], &eventsv1.TransitionFired{}).GetFromState(); from != "implementing-escalated" {
+	if from := dataOf(t, fired[len(fired)-1], &eventsv1alpha1.TransitionFired{}).GetFromState(); from != "implementing-escalated" {
 		t.Errorf("the plan was cancelled from %s, want implementing-escalated", from)
 	}
 	if got := invocationCancels(t, evs, casePlan); len(got) != 0 {

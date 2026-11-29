@@ -12,11 +12,11 @@ import (
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	controlplanev1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1"
-	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1/controlplanev1connect"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
-	runnerv1 "getpumi.dev/pumi/api/gen/pumi/runner/v1"
+	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
+	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
 )
 
 // The tests of pumi branch read a log that a fake control plane holds, and
@@ -25,17 +25,17 @@ import (
 // fakeLog is a control plane whose Query returns its events. It has no
 // other method.
 type fakeLog struct {
-	controlplanev1connect.ControlPlaneServiceClient
+	controlplanev1alpha1connect.ControlPlaneServiceClient
 	t       *testing.T
-	entries []*controlplanev1.Entry
+	entries []*controlplanev1alpha1.Entry
 }
 
-func (f *fakeLog) Query(_ context.Context, req *controlplanev1.QueryRequest) (*controlplanev1.QueryResponse, error) {
+func (f *fakeLog) Query(_ context.Context, req *controlplanev1alpha1.QueryRequest) (*controlplanev1alpha1.QueryResponse, error) {
 	types := map[string]bool{}
 	for _, typ := range req.GetFilter().GetTypes() {
 		types[typ] = true
 	}
-	res := &controlplanev1.QueryResponse{}
+	res := &controlplanev1alpha1.QueryResponse{}
 	for _, e := range f.entries {
 		if e.GetPosition() > req.GetAfter() && (len(types) == 0 || types[e.GetEvent().GetType()]) {
 			res.Events = append(res.Events, e)
@@ -50,7 +50,7 @@ func (f *fakeLog) add(e *cloudeventsv1.CloudEvent, err error) {
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	f.entries = append(f.entries, &controlplanev1.Entry{Position: uint64(len(f.entries) + 1), Event: e})
+	f.entries = append(f.entries, &controlplanev1alpha1.Entry{Position: uint64(len(f.entries) + 1), Event: e})
 }
 
 // next returns the attributes of the log's next event.
@@ -60,12 +60,12 @@ func (f *fakeLog) next() events.Attributes {
 
 // requested returns the invocation.requested of the invocation inv of plan,
 // with the base tree and commit of the plan.
-func requested(t *testing.T, plan, inv, baseTree, baseCommit string) *eventsv1.InvocationRequested {
+func requested(t *testing.T, plan, inv, baseTree, baseCommit string) *eventsv1alpha1.InvocationRequested {
 	t.Helper()
-	req, err := events.InvocationRequested(plan, &runnerv1.Invocation{
-		Invocation: inv, IdempotencyKey: inv, Role: harnessv1.Role_ROLE_AGENT,
-		Component: &harnessv1.Component{Kind: harnessv1.Component_KIND_AGENT_RUN},
-		Input:     &harnessv1.Input{Tree: baseTree, BaseTree: baseTree}, BaseCommit: baseCommit,
+	req, err := events.InvocationRequested(plan, &runnerv1alpha1.Invocation{
+		Invocation: inv, IdempotencyKey: inv, Role: harnessv1alpha1.Role_ROLE_AGENT,
+		Component: &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_AGENT_RUN},
+		Input:     &harnessv1alpha1.Input{Tree: baseTree, BaseTree: baseTree}, BaseCommit: baseCommit,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -97,16 +97,16 @@ func branchRun(t *testing.T, log *fakeLog, args ...string) (*Branch, string, err
 // tree, as a check does.
 func planLog(t *testing.T, baseCommit string) *fakeLog {
 	t.Helper()
-	ok, failed := eventsv1.InvocationFinished_OUTCOME_SUCCEEDED, eventsv1.InvocationFinished_OUTCOME_FAILED
+	ok, failed := eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED, eventsv1alpha1.InvocationFinished_OUTCOME_FAILED
 	f := &fakeLog{t: t}
-	f.add(events.New(&eventsv1.PlanAdded{Plan: "p", Track: "t"}, f.next()))
+	f.add(events.New(&eventsv1alpha1.PlanAdded{Plan: "p", Track: "t"}, f.next()))
 	for _, inv := range []struct {
 		name, tree string
-		outcome    eventsv1.InvocationFinished_Outcome
+		outcome    eventsv1alpha1.InvocationFinished_Outcome
 	}{{"p/1", "tree-1", ok}, {"p/2", "tree-2", failed}, {"p/3", "", ok}} {
 		f.add(events.New(requested(t, "p", inv.name, "tree-0", baseCommit), f.next()))
-		f.add(events.New(&eventsv1.InvocationResult{Invocation: inv.name, Tree: inv.tree}, f.next()))
-		f.add(events.New(&eventsv1.InvocationFinished{Invocation: inv.name, Outcome: inv.outcome}, f.next()))
+		f.add(events.New(&eventsv1alpha1.InvocationResult{Invocation: inv.name, Tree: inv.tree}, f.next()))
+		f.add(events.New(&eventsv1alpha1.InvocationFinished{Invocation: inv.name, Outcome: inv.outcome}, f.next()))
 	}
 	return f
 }
@@ -116,10 +116,10 @@ func planLog(t *testing.T, baseCommit string) *fakeLog {
 func oneRun(t *testing.T, tree, baseCommit string) *fakeLog {
 	t.Helper()
 	f := &fakeLog{t: t}
-	f.add(events.New(&eventsv1.PlanAdded{Plan: "q", Track: "t"}, f.next()))
+	f.add(events.New(&eventsv1alpha1.PlanAdded{Plan: "q", Track: "t"}, f.next()))
 	f.add(events.New(requested(t, "q", "q/1", "tree-0", baseCommit), f.next()))
-	f.add(events.New(&eventsv1.InvocationResult{Invocation: "q/1", Tree: tree}, f.next()))
-	f.add(events.New(&eventsv1.InvocationFinished{Invocation: "q/1", Outcome: eventsv1.InvocationFinished_OUTCOME_SUCCEEDED}, f.next()))
+	f.add(events.New(&eventsv1alpha1.InvocationResult{Invocation: "q/1", Tree: tree}, f.next()))
+	f.add(events.New(&eventsv1alpha1.InvocationFinished{Invocation: "q/1", Outcome: eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED}, f.next()))
 	return f
 }
 

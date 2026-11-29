@@ -14,9 +14,9 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	configv1 "getpumi.dev/pumi/api/gen/pumi/config/v1"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
-	workflowv1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1"
+	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 )
 
 // Project is the project section of the configuration (decision 0250).
@@ -32,7 +32,7 @@ type Project struct {
 	// (decision 0278). The plan moves only on the workflow's transitions
 	// that hold under it, and ARCHIVE_STEP_UNSPECIFIED counts as after
 	// implementing (decision 0296).
-	ArchiveStep configv1.Project_ArchiveStep
+	ArchiveStep configv1alpha1.Project_ArchiveStep
 }
 
 // The output messages whose content the kernel keeps for the tasks: the
@@ -40,9 +40,9 @@ type Project struct {
 // spec check's narratives and the coverage report (decisions 0250, 0279,
 // 0280 and 0295).
 var (
-	planningOutput  = (&workflowv1.PlanningOutput{}).ProtoReflect().Descriptor().FullName()
-	specCheckOutput = (&workflowv1.SpecCheckOutput{}).ProtoReflect().Descriptor().FullName()
-	coverageReport  = (&workflowv1.CoverageReport{}).ProtoReflect().Descriptor().FullName()
+	planningOutput  = (&workflowv1alpha1.PlanningOutput{}).ProtoReflect().Descriptor().FullName()
+	specCheckOutput = (&workflowv1alpha1.SpecCheckOutput{}).ProtoReflect().Descriptor().FullName()
+	coverageReport  = (&workflowv1alpha1.CoverageReport{}).ProtoReflect().Descriptor().FullName()
 )
 
 // followOutput keeps what the tasks need of the output of res, when res is
@@ -52,7 +52,7 @@ var (
 // output (decisions 0171 and 0295), the narratives of the spec check,
 // which a person's change to a narrative runs again (decision 0279), and
 // the coverage report (decision 0294).
-func (k *kernel) followOutput(res *eventsv1.InvocationResult) error {
+func (k *kernel) followOutput(res *eventsv1alpha1.InvocationResult) error {
 	r, ok := k.invocations[res.GetInvocation()]
 	doc := k.documents[res.GetInvocation()]
 	if !ok || doc == nil || res.GetOutput() == "" {
@@ -66,19 +66,19 @@ func (k *kernel) followOutput(res *eventsv1.InvocationResult) error {
 	}
 	switch protoreflect.FullName(doc.GetOutputMessage()) {
 	case planningOutput:
-		var out workflowv1.PlanningOutput
+		var out workflowv1alpha1.PlanningOutput
 		if err := parse(&out, "planning output"); err != nil {
 			return err
 		}
 		r.declared, r.noTest, r.planned = out.GetDeclaredPaths(), out.GetNoTest(), true
 	case specCheckOutput:
-		var out workflowv1.SpecCheckOutput
+		var out workflowv1alpha1.SpecCheckOutput
 		if err := parse(&out, "spec check's output"); err != nil {
 			return err
 		}
 		r.narratives = &out
 	case coverageReport:
-		var out workflowv1.CoverageReport
+		var out workflowv1alpha1.CoverageReport
 		if err := parse(&out, "coverage report"); err != nil {
 			return err
 		}

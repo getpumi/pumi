@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
-	runnerv1 "getpumi.dev/pumi/api/gen/pumi/runner/v1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
 )
 
 // errBlobStore is the error of the failing blob store.
@@ -50,7 +50,7 @@ func TestACredentialSplitAcrossTwoBatchesIsMasked(t *testing.T) {
 	var out syncBuffer
 	f.cfg.Output = &out
 	report := f.runOne(t)
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_SUCCEEDED {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
 		t.Fatalf("the outcome is %v, want succeeded; the log is\n%s", report.GetOutcome(), f.service.log())
 	}
 	half := testToken[:len(testToken)/2]
@@ -78,12 +78,12 @@ func TestTheFullLogIsStored(t *testing.T) {
 	for _, tc := range []struct {
 		mode    string
 		limit   int64
-		outcome eventsv1.InvocationFinished_Outcome
+		outcome eventsv1alpha1.InvocationFinished_Outcome
 	}{
-		{"success", 0, eventsv1.InvocationFinished_OUTCOME_SUCCEEDED},
-		{"failed", 0, eventsv1.InvocationFinished_OUTCOME_FAILED},
-		{"not json", 0, eventsv1.InvocationFinished_OUTCOME_FAILED},
-		{"stop", 1, eventsv1.InvocationFinished_OUTCOME_CAP_REACHED},
+		{"success", 0, eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED},
+		{"failed", 0, eventsv1alpha1.InvocationFinished_OUTCOME_FAILED},
+		{"not json", 0, eventsv1alpha1.InvocationFinished_OUTCOME_FAILED},
+		{"stop", 1, eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED},
 	} {
 		t.Run(tc.mode, func(t *testing.T) {
 			f := newFixture(t, tc.mode)
@@ -101,7 +101,7 @@ func TestTheFullLogIsStored(t *testing.T) {
 
 // checkStoredLog fails the test unless the blob store holds the masked log
 // that the runner sent, under the hash that the report records.
-func (f *fixture) checkStoredLog(t *testing.T, report *runnerv1.ReportRequest) {
+func (f *fixture) checkStoredLog(t *testing.T, report *runnerv1alpha1.ReportRequest) {
 	t.Helper()
 	log := f.service.log()
 	hash := report.GetResult().GetLogBlobHash()
@@ -136,7 +136,7 @@ func TestAFailedLogUploadKeepsTheOutcome(t *testing.T) {
 	f := newFixture(t, "unchanged")
 	f.blobs.err = errBlobStore
 	report := f.runOne(t)
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_SUCCEEDED || report.GetResult().GetLogBlobHash() != "" {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED || report.GetResult().GetLogBlobHash() != "" {
 		t.Errorf("the outcome is %v with the log blob hash %q, want succeeded with none",
 			report.GetOutcome(), report.GetResult().GetLogBlobHash())
 	}

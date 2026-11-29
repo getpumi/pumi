@@ -15,11 +15,11 @@ import (
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	controlplanev1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
-	runnerv1 "getpumi.dev/pumi/api/gen/pumi/runner/v1"
-	"getpumi.dev/pumi/api/gen/pumi/runner/v1/runnerv1connect"
+	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
+	"getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1/runnerv1alpha1connect"
 )
 
 // The roles that a runner's identity may name: the roles of the
@@ -32,19 +32,19 @@ const (
 )
 
 // roleOf gives the name of each role of the invocation document.
-var roleOf = map[harnessv1.Role]string{
-	harnessv1.Role_ROLE_GATE:  RoleGate,
-	harnessv1.Role_ROLE_AGENT: RoleAgent,
+var roleOf = map[harnessv1alpha1.Role]string{
+	harnessv1alpha1.Role_ROLE_GATE:  RoleGate,
+	harnessv1alpha1.Role_ROLE_AGENT: RoleAgent,
 }
 
 // supportedVersions are the versions of the runner protocol that the
 // control plane supports, the latest two minor versions (decision 0041),
-// newest first.
-var supportedVersions = []*runnerv1.ProtocolVersion{{Major: 1, Minor: 0}}
+// newest first. Until Pumi is stable the major version is 0 (decision 0334).
+var supportedVersions = []*runnerv1alpha1.ProtocolVersion{{Major: 0, Minor: 1}}
 
 // runnerHandler serves RunnerService to the callers with one identity.
 type runnerHandler struct {
-	runnerv1connect.UnimplementedRunnerServiceHandler
+	runnerv1alpha1connect.UnimplementedRunnerServiceHandler
 
 	svc *Service
 	id  Identity
@@ -77,12 +77,12 @@ func (h *runnerHandler) refuseOthers() error {
 
 // chooseVersion returns the newest protocol version that the request and
 // the control plane both support.
-func chooseVersion(requested []*runnerv1.ProtocolVersion) (*runnerv1.ProtocolVersion, error) {
+func chooseVersion(requested []*runnerv1alpha1.ProtocolVersion) (*runnerv1alpha1.ProtocolVersion, error) {
 	if len(requested) == 0 {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "the claim names no protocol version")
 	}
 	for _, v := range supportedVersions {
-		if slices.ContainsFunc(requested, func(r *runnerv1.ProtocolVersion) bool { return proto.Equal(r, v) }) {
+		if slices.ContainsFunc(requested, func(r *runnerv1alpha1.ProtocolVersion) bool { return proto.Equal(r, v) }) {
 			return proto.CloneOf(v), nil
 		}
 	}
@@ -95,7 +95,7 @@ func chooseVersion(requested []*runnerv1.ProtocolVersion) (*runnerv1.ProtocolVer
 // by appending lease.granted and invocation.started on the condition that
 // the invocation is still at the version it read (decision 0153). It
 // returns no invocation when none was ready before the wait ended.
-func (h *runnerHandler) Claim(ctx context.Context, req *runnerv1.ClaimRequest) (*runnerv1.ClaimResponse, error) {
+func (h *runnerHandler) Claim(ctx context.Context, req *runnerv1alpha1.ClaimRequest) (*runnerv1alpha1.ClaimResponse, error) {
 	if err := h.refuseOthers(); err != nil {
 		return nil, err
 	}
@@ -122,7 +122,7 @@ func (h *runnerHandler) Claim(ctx context.Context, req *runnerv1.ClaimRequest) (
 				return nil, connect.NewError(connect.CodeCanceled, "the claim was cancelled").WithCause(err)
 			}
 			if wait.Err() != nil {
-				return &runnerv1.ClaimResponse{ProtocolVersion: version}, nil
+				return &runnerv1alpha1.ClaimResponse{ProtocolVersion: version}, nil
 			}
 			return nil, logError(err)
 		}
@@ -133,7 +133,7 @@ func (h *runnerHandler) Claim(ctx context.Context, req *runnerv1.ClaimRequest) (
 // runner may claim, and returns nil when there is none. The response says
 // whether the model role of an agent run is on its fallback (decision
 // 0246).
-func (s *Service) claim(id Identity) (*runnerv1.ClaimResponse, error) {
+func (s *Service) claim(id Identity) (*runnerv1alpha1.ClaimResponse, error) {
 	open, err := s.openInvocations()
 	if err != nil {
 		return nil, logError(err)
@@ -161,7 +161,7 @@ func (s *Service) claim(id Identity) (*runnerv1.ClaimResponse, error) {
 // reading its state again when another append changed it first. A runner
 // may claim an invocation that has not finished and has no current lease,
 // and an invocation that is not a check only when it has had no lease.
-func (s *Service) claimOne(doc *runnerv1.Invocation, holder string) (*runnerv1.ClaimResponse, error) {
+func (s *Service) claimOne(doc *runnerv1alpha1.Invocation, holder string) (*runnerv1alpha1.ClaimResponse, error) {
 	for {
 		st, err := s.state(doc.GetInvocation())
 		if err != nil {
@@ -189,14 +189,14 @@ func (s *Service) claimOne(doc *runnerv1.Invocation, holder string) (*runnerv1.C
 // run, so it is granted only once, and the kernel recovers it: it runs an
 // agent run again as a new invocation, and asks an external action's
 // adapter whether the action happened (decisions 0191 and 0202).
-func idempotent(doc *runnerv1.Invocation) bool {
-	return doc.GetComponent().GetKind() == harnessv1.Component_KIND_CHECK
+func idempotent(doc *runnerv1alpha1.Invocation) bool {
+	return doc.GetComponent().GetKind() == harnessv1alpha1.Component_KIND_CHECK
 }
 
 // Heartbeat renews the runner's lease of the invocation and returns the
 // lease timeout and the invocation's cancel request, if one was appended
 // (decision 0035). A lease that is not current is aborted.
-func (h *runnerHandler) Heartbeat(_ context.Context, req *runnerv1.HeartbeatRequest) (*runnerv1.HeartbeatResponse, error) {
+func (h *runnerHandler) Heartbeat(_ context.Context, req *runnerv1alpha1.HeartbeatRequest) (*runnerv1alpha1.HeartbeatResponse, error) {
 	if err := h.refuseOthers(); err != nil {
 		return nil, err
 	}
@@ -211,33 +211,33 @@ func (h *runnerHandler) Heartbeat(_ context.Context, req *runnerv1.HeartbeatRequ
 	if err != nil {
 		return nil, err
 	}
-	return &runnerv1.HeartbeatResponse{Cancel: cancel, LeaseTimeout: durationpb.New(timeout)}, nil
+	return &runnerv1alpha1.HeartbeatResponse{Cancel: cancel, LeaseTimeout: durationpb.New(timeout)}, nil
 }
 
 // cancelOf returns the first cancel request in the log that names
 // invocation, or that names the invocation's plan and no invocation, which
 // cancels the plan's invocations (decisions 0170 and 0175), or nil when
 // there is none.
-func (s *Service) cancelOf(invocation string) (*runnerv1.HeartbeatResponse_Cancel, error) {
-	found, _, err := s.log.Read(filter(&controlplanev1.Filter{Types: []string{events.TypeInvocationRequested, events.TypeCancelRequested}}, 0, 0))
+func (s *Service) cancelOf(invocation string) (*runnerv1alpha1.HeartbeatResponse_Cancel, error) {
+	found, _, err := s.log.Read(filter(&controlplanev1alpha1.Filter{Types: []string{events.TypeInvocationRequested, events.TypeCancelRequested}}, 0, 0))
 	if err != nil {
 		return nil, logError(err)
 	}
 	plan := ""
 	for _, e := range found {
-		r := &eventsv1.InvocationRequested{}
+		r := &eventsv1alpha1.InvocationRequested{}
 		if e.Event.GetType() == events.TypeInvocationRequested && e.Event.GetProtoData().UnmarshalTo(r) == nil && r.GetInvocation() == invocation {
 			plan = r.GetPlan()
 			break
 		}
 	}
 	for _, e := range found {
-		c := &eventsv1.CancelRequested{}
+		c := &eventsv1alpha1.CancelRequested{}
 		if e.Event.GetType() != events.TypeCancelRequested || e.Event.GetProtoData().UnmarshalTo(c) != nil {
 			continue
 		}
 		if c.GetInvocation() == invocation || (c.GetInvocation() == "" && plan != "" && c.GetPlan() == plan) {
-			return &runnerv1.HeartbeatResponse_Cancel{RequestedBy: c.GetRequestedBy()}, nil
+			return &runnerv1alpha1.HeartbeatResponse_Cancel{RequestedBy: c.GetRequestedBy()}, nil
 		}
 	}
 	return nil, nil
@@ -246,7 +246,7 @@ func (s *Service) cancelOf(invocation string) (*runnerv1.HeartbeatResponse_Cance
 // SendLog keeps a batch of the invocation's log output with its recent
 // output, outside the event log (decisions 0034 and 0163). A lease that is
 // not current is aborted, and the batch is dropped.
-func (h *runnerHandler) SendLog(_ context.Context, req *runnerv1.SendLogRequest) (*runnerv1.SendLogResponse, error) {
+func (h *runnerHandler) SendLog(_ context.Context, req *runnerv1alpha1.SendLogRequest) (*runnerv1alpha1.SendLogResponse, error) {
 	if err := h.refuseOthers(); err != nil {
 		return nil, err
 	}
@@ -256,19 +256,19 @@ func (h *runnerHandler) SendLog(_ context.Context, req *runnerv1.SendLogRequest)
 	if err := h.svc.keepOutput(req.GetInvocation(), req.GetLeaseNumber(), req.GetOutput()); err != nil {
 		return nil, err
 	}
-	return &runnerv1.SendLogResponse{}, nil
+	return &runnerv1alpha1.SendLogResponse{}, nil
 }
 
 // reportOf returns the appender of the table of decision 0156 for a report
 // of doc's invocation, and the role of the runner's Cedar principal: an
 // external action reports as one, whatever its role, and every other
 // invocation reports in its role.
-func reportOf(doc *runnerv1.Invocation) (events.Appender, string) {
+func reportOf(doc *runnerv1alpha1.Invocation) (events.Appender, string) {
 	role := roleOf[doc.GetRole()]
 	switch {
-	case doc.GetComponent().GetKind() == harnessv1.Component_KIND_EXTERNAL_ACTION:
+	case doc.GetComponent().GetKind() == harnessv1alpha1.Component_KIND_EXTERNAL_ACTION:
 		return events.AppenderRunnerReportExternalAction, role
-	case doc.GetRole() == harnessv1.Role_ROLE_GATE:
+	case doc.GetRole() == harnessv1alpha1.Role_ROLE_GATE:
 		return events.AppenderRunnerReportGateRole, role
 	}
 	return events.AppenderRunnerReportAgentRole, role
@@ -276,11 +276,11 @@ func reportOf(doc *runnerv1.Invocation) (events.Appender, string) {
 
 // reportedOutcomes are the outcomes that a runner reports. The kernel
 // resolves an invocation on recovery, not a runner.
-var reportedOutcomes = []eventsv1.InvocationFinished_Outcome{
-	eventsv1.InvocationFinished_OUTCOME_SUCCEEDED,
-	eventsv1.InvocationFinished_OUTCOME_FAILED,
-	eventsv1.InvocationFinished_OUTCOME_CANCELLED,
-	eventsv1.InvocationFinished_OUTCOME_CAP_REACHED,
+var reportedOutcomes = []eventsv1alpha1.InvocationFinished_Outcome{
+	eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED,
+	eventsv1alpha1.InvocationFinished_OUTCOME_FAILED,
+	eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED,
+	eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED,
 }
 
 // Report appends invocation.result, the events the invocation's kind and
@@ -288,7 +288,7 @@ var reportedOutcomes = []eventsv1.InvocationFinished_Outcome{
 // the runner's lease is current, and ends the lease (decisions 0035 and
 // 0156). A verdict is decided with writeVerdict before it is written. A
 // lease that is not current is aborted, and nothing is written.
-func (h *runnerHandler) Report(ctx context.Context, req *runnerv1.ReportRequest) (*runnerv1.ReportResponse, error) {
+func (h *runnerHandler) Report(ctx context.Context, req *runnerv1alpha1.ReportRequest) (*runnerv1alpha1.ReportResponse, error) {
 	if err := h.refuseOthers(); err != nil {
 		return nil, err
 	}
@@ -308,7 +308,7 @@ func (h *runnerHandler) Report(ctx context.Context, req *runnerv1.ReportRequest)
 	}
 	p := principal{caller: CallerRunner, id: h.id.Principal, role: role}
 	for {
-		positions, err := h.svc.appendAs(ctx, p, evs, []*controlplanev1.Condition{atVersion(inv, st.version)})
+		positions, err := h.svc.appendAs(ctx, p, evs, []*controlplanev1alpha1.Condition{atVersion(inv, st.version)})
 		if connect.CodeOf(err) == connect.CodeAborted {
 			if st, err = h.svc.current(inv, number, h.id.Principal); err != nil {
 				return nil, err
@@ -320,7 +320,7 @@ func (h *runnerHandler) Report(ctx context.Context, req *runnerv1.ReportRequest)
 		}
 		h.svc.endLease(inv, number)
 		h.svc.closeInvocation(inv)
-		return &runnerv1.ReportResponse{Positions: positions}, nil
+		return &runnerv1alpha1.ReportResponse{Positions: positions}, nil
 	}
 }
 
@@ -331,14 +331,14 @@ func (h *runnerHandler) Report(ctx context.Context, req *runnerv1.ReportRequest)
 // is not a valid Pumi event or that names another invocation and a switch
 // of a model role that checkSwitch refuses, with invalid argument, and an
 // event that appender may not append, with permission denied.
-func (h *runnerHandler) reported(req *runnerv1.ReportRequest, doc *runnerv1.Invocation, appender events.Appender, st invocationState) ([]*cloudeventsv1.CloudEvent, error) {
+func (h *runnerHandler) reported(req *runnerv1alpha1.ReportRequest, doc *runnerv1alpha1.Invocation, appender events.Appender, st invocationState) ([]*cloudeventsv1.CloudEvent, error) {
 	inv := req.GetInvocation()
 	if !slices.Contains(reportedOutcomes, req.GetOutcome()) {
 		return nil, connect.Errorf(connect.CodeInvalidArgument, "the report has the outcome %v, which a runner does not report", req.GetOutcome())
 	}
 	result := proto.CloneOf(req.GetResult())
 	if result == nil {
-		result = &eventsv1.InvocationResult{}
+		result = &eventsv1alpha1.InvocationResult{}
 	}
 	if result.GetInvocation() != "" && result.GetInvocation() != inv {
 		return nil, connect.Errorf(connect.CodeInvalidArgument, "the report of %q carries the result of %q", inv, result.GetInvocation())
@@ -359,11 +359,11 @@ func (h *runnerHandler) reported(req *runnerv1.ReportRequest, doc *runnerv1.Invo
 		}
 		evs = append(evs, e)
 	}
-	finished, err := event(&eventsv1.InvocationFinished{Invocation: inv, Outcome: req.GetOutcome()}, runnerSource, inv, first.GetId())
+	finished, err := event(&eventsv1alpha1.InvocationFinished{Invocation: inv, Outcome: req.GetOutcome()}, runnerSource, inv, first.GetId())
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, "the end of the invocation could not be written").WithCause(err)
 	}
-	released, err := event(&eventsv1.LeaseReleased{Lease: inv, Number: req.GetLeaseNumber()}, source, inv, finished.GetId())
+	released, err := event(&eventsv1alpha1.LeaseReleased{Lease: inv, Number: req.GetLeaseNumber()}, source, inv, finished.GetId())
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, "the release of the lease could not be written").WithCause(err)
 	}

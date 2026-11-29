@@ -8,21 +8,21 @@ import (
 	"strings"
 	"testing"
 
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
-	runnerv1 "getpumi.dev/pumi/api/gen/pumi/runner/v1"
-	"getpumi.dev/pumi/api/gen/pumi/runner/v1/runnerv1connect"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
+	"getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1/runnerv1alpha1connect"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 // runnerService is the descriptor of RunnerService.
 func runnerService(t *testing.T) protoreflect.ServiceDescriptor {
 	t.Helper()
-	svc := runnerv1.File_pumi_runner_v1_runner_proto.Services().ByName("RunnerService")
+	svc := runnerv1alpha1.File_pumi_runner_v1alpha1_runner_proto.Services().ByName("RunnerService")
 	if svc == nil {
-		t.Fatal("pumi.runner.v1 has no RunnerService")
+		t.Fatal("pumi.runner.v1alpha1 has no RunnerService")
 	}
-	if got, want := string(svc.FullName()), runnerv1connect.RunnerServiceName; got != want {
+	if got, want := string(svc.FullName()), runnerv1alpha1connect.RunnerServiceName; got != want {
 		t.Fatalf("the service is %s, but the Connect code serves %s", got, want)
 	}
 	return svc
@@ -91,7 +91,7 @@ func TestClaimStatesTheProtocolVersions(t *testing.T) {
 	if fieldOf(t, out, "protocol_version").Message() != versions.Message() {
 		t.Error("ClaimResponse.protocol_version is not a ProtocolVersion")
 	}
-	if fieldOf(t, out, "invocation").Message().FullName() != "pumi.runner.v1.Invocation" {
+	if fieldOf(t, out, "invocation").Message().FullName() != "pumi.runner.v1alpha1.Invocation" {
 		t.Error("ClaimResponse.invocation is not the invocation document")
 	}
 	if fieldOf(t, out, "lease_number").Kind() != protoreflect.Int64Kind {
@@ -119,7 +119,7 @@ func TestReportCarriesTheLeaseNumberAndTheResult(t *testing.T) {
 		t.Error("ReportRequest.lease_number is not an int64 (decision 0035)")
 	}
 	fieldOf(t, in, "invocation")
-	if got := fieldOf(t, in, "result").Message(); got != (&eventsv1.InvocationResult{}).ProtoReflect().Descriptor() {
+	if got := fieldOf(t, in, "result").Message(); got != (&eventsv1alpha1.InvocationResult{}).ProtoReflect().Descriptor() {
 		t.Errorf("ReportRequest.result is %v, want the data of invocation.result", got.FullName())
 	}
 	result := fieldOf(t, in, "result").Message()
@@ -128,7 +128,7 @@ func TestReportCarriesTheLeaseNumberAndTheResult(t *testing.T) {
 			t.Errorf("InvocationResult.%s is not a string (decision 0162)", name)
 		}
 	}
-	if got := fieldOf(t, in, "outcome").Enum(); got != eventsv1.InvocationFinished_OUTCOME_UNSPECIFIED.Descriptor() {
+	if got := fieldOf(t, in, "outcome").Enum(); got != eventsv1alpha1.InvocationFinished_OUTCOME_UNSPECIFIED.Descriptor() {
 		t.Errorf("ReportRequest.outcome is %v, want the outcome of invocation.finished", got.FullName())
 	}
 	if f := fieldOf(t, in, "events"); !f.IsList() || f.Message().FullName() != "io.cloudevents.v1.CloudEvent" {
@@ -137,10 +137,10 @@ func TestReportCarriesTheLeaseNumberAndTheResult(t *testing.T) {
 }
 
 func TestTheInvocationResultCarriesTheRefusals(t *testing.T) {
-	result := (&eventsv1.InvocationResult{}).ProtoReflect().Descriptor()
+	result := (&eventsv1alpha1.InvocationResult{}).ProtoReflect().Descriptor()
 	f := fieldOf(t, result, "refusals")
-	if !f.IsList() || f.Message() != (&harnessv1.Refusal{}).ProtoReflect().Descriptor() {
-		t.Error("InvocationResult.refusals is not a list of pumi.harness.v1.Refusal (decision 0249)")
+	if !f.IsList() || f.Message() != (&harnessv1alpha1.Refusal{}).ProtoReflect().Descriptor() {
+		t.Error("InvocationResult.refusals is not a list of pumi.harness.v1alpha1.Refusal (decision 0249)")
 	}
 }
 
@@ -162,7 +162,7 @@ func TestSendLogCarriesTheLeaseNumberAndTheOutput(t *testing.T) {
 }
 
 func TestTheInvocationDocumentHasEveryFieldOf0024(t *testing.T) {
-	doc := (&runnerv1.Invocation{}).ProtoReflect().Descriptor()
+	doc := (&runnerv1alpha1.Invocation{}).ProtoReflect().Descriptor()
 	want := []string{
 		"base_commit", "budget", "capabilities", "component", "credential_handles", "idempotency_key",
 		"image_digest", "input", "invocation", "isolation", "model_role", "output_message", "returns_tree", "role",
@@ -190,7 +190,7 @@ func TestTheInvocationDocumentHasEveryFieldOf0024(t *testing.T) {
 	if f := fieldOf(t, doc, "credential_handles"); !f.IsList() || f.Kind() != protoreflect.StringKind {
 		t.Error("credential_handles is not a list of strings")
 	}
-	if fieldOf(t, doc, "capabilities").Message() != (&harnessv1.Capabilities{}).ProtoReflect().Descriptor() {
-		t.Error("the document's capabilities are not the capability list of pumi.harness.v1 (decision 0159)")
+	if fieldOf(t, doc, "capabilities").Message() != (&harnessv1alpha1.Capabilities{}).ProtoReflect().Descriptor() {
+		t.Error("the document's capabilities are not the capability list of pumi.harness.v1alpha1 (decision 0159)")
 	}
 }

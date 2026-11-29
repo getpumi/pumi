@@ -15,8 +15,8 @@ import (
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	controlplanev1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
+	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 )
 
 // waiting is the state that pumi status shows for a plan that has not
@@ -39,7 +39,7 @@ type plan struct {
 
 // readPlans returns the plans of the log, in the order they were added.
 func readPlans(ctx context.Context, s *Session) ([]*plan, map[string]*plan, error) {
-	res, err := s.Client.Query(ctx, &controlplanev1.QueryRequest{Filter: &controlplanev1.Filter{Types: []string{
+	res, err := s.Client.Query(ctx, &controlplanev1alpha1.QueryRequest{Filter: &controlplanev1alpha1.Filter{Types: []string{
 		events.TypePlanAdded, events.TypeTransitionFired, events.TypeInvocationRequested,
 		events.TypeEscalationRaised, events.TypeEscalationResolved,
 	}}})
@@ -72,25 +72,25 @@ func readEvent(e *cloudeventsv1.CloudEvent, order *[]*plan, byName map[string]*p
 		return fmt.Errorf("the data of the event %s: %w", e.GetId(), err)
 	}
 	switch d := data.(type) {
-	case *eventsv1.PlanAdded:
+	case *eventsv1alpha1.PlanAdded:
 		if _, ok := byName[d.GetPlan()]; !ok {
 			p := &plan{name: d.GetPlan(), track: d.GetTrack()}
 			byName[p.name] = p
 			*order = append(*order, p)
 		}
-	case *eventsv1.TransitionFired:
+	case *eventsv1alpha1.TransitionFired:
 		if p, ok := byName[d.GetPlan()]; ok {
 			p.state = d.GetToState()
 		}
-	case *eventsv1.InvocationRequested:
+	case *eventsv1alpha1.InvocationRequested:
 		if p, ok := byName[d.GetPlan()]; ok {
 			p.requested = true
 		}
-	case *eventsv1.EscalationRaised:
+	case *eventsv1alpha1.EscalationRaised:
 		if p, ok := byName[d.GetPlan()]; ok {
 			p.escalation, p.question = e.GetId(), d.GetQuestion()
 		}
-	case *eventsv1.EscalationResolved:
+	case *eventsv1alpha1.EscalationResolved:
 		resolved[d.GetEscalation()] = true
 	}
 	return nil
@@ -117,7 +117,7 @@ func status(ctx context.Context, s *Session, _ []string, w io.Writer) error {
 	if err != nil {
 		return err
 	}
-	wf, err := s.View.GetWorkflow(ctx, &controlplanev1.GetWorkflowRequest{})
+	wf, err := s.View.GetWorkflow(ctx, &controlplanev1alpha1.GetWorkflowRequest{})
 	if err != nil {
 		return fmt.Errorf("cannot read the workflow: %w", err)
 	}
@@ -155,7 +155,7 @@ func appendAsPerson(ctx context.Context, s *Session, e *cloudeventsv1.CloudEvent
 	if err != nil {
 		return err
 	}
-	_, err = s.Client.Append(ctx, &controlplanev1.AppendRequest{Events: []*cloudeventsv1.CloudEvent{e}})
+	_, err = s.Client.Append(ctx, &controlplanev1alpha1.AppendRequest{Events: []*cloudeventsv1.CloudEvent{e}})
 	return err
 }
 
@@ -194,7 +194,7 @@ func (a *addFlags) add(ctx context.Context, s *Session, args []string, w io.Writ
 		return fmt.Errorf("--track names no track")
 	}
 	name := args[0]
-	e, err := events.New(&eventsv1.PlanAdded{Plan: name, Track: a.track, DependsOn: a.dependsOn}, attributes(s, name))
+	e, err := events.New(&eventsv1alpha1.PlanAdded{Plan: name, Track: a.track, DependsOn: a.dependsOn}, attributes(s, name))
 	if err = appendAsPerson(ctx, s, e, err); err != nil {
 		return err
 	}
@@ -215,7 +215,7 @@ func cancelPlan(ctx context.Context, s *Session, args []string, w io.Writer) err
 	if _, ok := byName[name]; !ok {
 		return fmt.Errorf("the log has no plan %s", name)
 	}
-	e, err := events.New(&eventsv1.CancelRequested{Plan: name, RequestedBy: s.Person}, attributes(s, name))
+	e, err := events.New(&eventsv1alpha1.CancelRequested{Plan: name, RequestedBy: s.Person}, attributes(s, name))
 	if err = appendAsPerson(ctx, s, e, err); err != nil {
 		return err
 	}
@@ -238,7 +238,7 @@ func answer(ctx context.Context, s *Session, args []string, w io.Writer) error {
 	case p.escalation == "":
 		return fmt.Errorf("the plan %s has no open escalation", name)
 	}
-	data := &eventsv1.EscalationResolved{Escalation: p.escalation, Person: s.Person, Answer: text}
+	data := &eventsv1alpha1.EscalationResolved{Escalation: p.escalation, Person: s.Person, Answer: text}
 	e, err := events.New(data, attributes(s, name))
 	if err = appendAsPerson(ctx, s, e, err); err != nil {
 		return err
@@ -251,12 +251,12 @@ func answer(ctx context.Context, s *Session, args []string, w io.Writer) error {
 // it runs, with a note to notes that it is not the whole log, or else its
 // stored full log (decision 0232), or a line that says it has none yet.
 func printLog(ctx context.Context, s *Session, invocation string, w, notes io.Writer) error {
-	stream, err := s.View.ReadLog(ctx, &controlplanev1.ReadLogRequest{Invocation: invocation})
+	stream, err := s.View.ReadLog(ctx, &controlplanev1alpha1.ReadLogRequest{Invocation: invocation})
 	if err != nil {
 		return err
 	}
 	defer func() { _ = stream.Close() }()
-	source, written := controlplanev1.ReadLogResponse_SOURCE_UNSPECIFIED, 0
+	source, written := controlplanev1alpha1.ReadLogResponse_SOURCE_UNSPECIFIED, 0
 	for {
 		res, err := stream.Receive()
 		if errors.Is(err, io.EOF) {
@@ -269,7 +269,7 @@ func printLog(ctx context.Context, s *Session, invocation string, w, notes io.Wr
 			source = res.GetSource()
 			continue
 		}
-		if written == 0 && res.GetSource() == controlplanev1.ReadLogResponse_SOURCE_RECENT {
+		if written == 0 && res.GetSource() == controlplanev1alpha1.ReadLogResponse_SOURCE_RECENT {
 			_, _ = fmt.Fprintf(notes, "The invocation %s is running; this is its recent output.\n", invocation)
 		}
 		source = res.GetSource()
@@ -282,9 +282,9 @@ func printLog(ctx context.Context, s *Session, invocation string, w, notes io.Wr
 	switch {
 	case written > 0:
 		return nil
-	case source == controlplanev1.ReadLogResponse_SOURCE_RECENT:
+	case source == controlplanev1alpha1.ReadLogResponse_SOURCE_RECENT:
 		_, err = fmt.Fprintf(w, "The invocation %s is running and has sent no output yet.\n", invocation)
-	case source == controlplanev1.ReadLogResponse_SOURCE_STORED:
+	case source == controlplanev1alpha1.ReadLogResponse_SOURCE_STORED:
 		_, err = fmt.Fprintf(w, "The stored log of the invocation %s is empty.\n", invocation)
 	default:
 		_, err = fmt.Fprintf(w, "The invocation %s has no log yet.\n", invocation)

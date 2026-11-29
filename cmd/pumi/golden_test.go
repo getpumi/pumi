@@ -18,13 +18,13 @@ import (
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	configv1 "getpumi.dev/pumi/api/gen/pumi/config/v1"
-	controlplanev1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1"
-	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1/controlplanev1connect"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
-	runnerv1 "getpumi.dev/pumi/api/gen/pumi/runner/v1"
-	"getpumi.dev/pumi/api/gen/pumi/runner/v1/runnerv1connect"
+	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
+	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
+	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
+	"getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1/runnerv1alpha1connect"
 	"getpumi.dev/pumi/api/policy"
 	"getpumi.dev/pumi/internal/controlplane"
 	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
@@ -86,10 +86,10 @@ const (
 
 // base is the part of each invocation document that the wiring of the
 // cases sets (decision 0165).
-func base(s caseSettings) *runnerv1.Invocation {
-	return &runnerv1.Invocation{
-		Component: &harnessv1.Component{Name: "scripted", Version: "1"},
-		Input:     &harnessv1.Input{Repo: "case", Tree: "tree-0"},
+func base(s caseSettings) *runnerv1alpha1.Invocation {
+	return &runnerv1alpha1.Invocation{
+		Component: &harnessv1alpha1.Component{Name: "scripted", Version: "1"},
+		Input:     &harnessv1alpha1.Input{Repo: "case", Tree: "tree-0"},
 		Budget:    s.Budget,
 	}
 }
@@ -105,27 +105,27 @@ type caseSettings struct {
 	MaxAttempts map[string]int64 `json:"maxAttempts"`
 	// Budget is the budget of each invocation document, which is what a
 	// lost run counts as having spent (decision 0191).
-	Budget *harnessv1.Usage `json:"budget"`
+	Budget *harnessv1alpha1.Usage `json:"budget"`
 	// ActionHappened is the fake answer of the adapter of an external
 	// action in doubt to whether the action happened (decision 0202).
 	ActionHappened bool `json:"actionHappened"`
 	// ArchiveStep is the project's archive step, by its name in
-	// pumi.config.v1.Project.ArchiveStep, or empty for after implementing
+	// pumi.config.v1alpha1.Project.ArchiveStep, or empty for after implementing
 	// (decisions 0278 and 0296).
 	ArchiveStep string `json:"archiveStep"`
 }
 
 // archiveStep returns the project's archive step of the settings s.
-func (s caseSettings) archiveStep(t *testing.T) configv1.Project_ArchiveStep {
+func (s caseSettings) archiveStep(t *testing.T) configv1alpha1.Project_ArchiveStep {
 	t.Helper()
 	if s.ArchiveStep == "" {
-		return configv1.Project_ARCHIVE_STEP_UNSPECIFIED
+		return configv1alpha1.Project_ARCHIVE_STEP_UNSPECIFIED
 	}
-	v, ok := configv1.Project_ArchiveStep_value[s.ArchiveStep]
+	v, ok := configv1alpha1.Project_ArchiveStep_value[s.ArchiveStep]
 	if !ok {
 		t.Fatalf("settings.json: the archive step %q is unknown", s.ArchiveStep)
 	}
-	return configv1.Project_ArchiveStep(v)
+	return configv1alpha1.Project_ArchiveStep(v)
 }
 
 // readSettings returns the settings of the case in dir, from its
@@ -168,10 +168,10 @@ type pumi struct {
 	clock *fakeClock
 
 	log          *embeddedlog.Log
-	reader       controlplanev1connect.ControlPlaneServiceClient
-	kernelClient controlplanev1connect.ControlPlaneServiceClient
-	runner       runnerv1connect.RunnerServiceClient
-	person       controlplanev1connect.ControlPlaneServiceClient
+	reader       controlplanev1alpha1connect.ControlPlaneServiceClient
+	kernelClient controlplanev1alpha1connect.ControlPlaneServiceClient
+	runner       runnerv1alpha1connect.RunnerServiceClient
+	person       controlplanev1alpha1connect.ControlPlaneServiceClient
 
 	stopKernel context.CancelFunc
 	done       chan error
@@ -181,7 +181,7 @@ type pumi struct {
 	// writes are the positions at which a write to the log ended.
 	writes []uint64
 	// claims are the Claim responses by invocation.
-	claims map[string]*runnerv1.ClaimResponse
+	claims map[string]*runnerv1alpha1.ClaimResponse
 	// trunk, when set, is the kernel's Trunk (decision 0209).
 	trunk func(context.Context) (kernel.TrunkHead, error)
 }
@@ -227,7 +227,7 @@ func logFiles(clone string) (string, string) {
 // head file.
 func newPumi(t *testing.T, wf *workflow.Workflow, s caseSettings, lines [][]byte, n uint64) *pumi {
 	t.Helper()
-	p := &pumi{t: t, clone: newClone(t), wf: wf, settings: s, clock: newFakeClock(), claims: map[string]*runnerv1.ClaimResponse{}}
+	p := &pumi{t: t, clone: newClone(t), wf: wf, settings: s, clock: newFakeClock(), claims: map[string]*runnerv1alpha1.ClaimResponse{}}
 	if n > 0 {
 		logPath, headPath := logFiles(p.clone)
 		if err := os.MkdirAll(filepath.Dir(logPath), 0o750); err != nil {
@@ -268,12 +268,12 @@ func (p *pumi) startPlane() {
 	if err != nil {
 		p.t.Fatal(err)
 	}
-	dial := func(id controlplane.Identity) controlplanev1connect.ControlPlaneServiceClient {
+	dial := func(id controlplane.Identity) controlplanev1alpha1connect.ControlPlaneServiceClient {
 		c, err := svc.Client(id)
 		if err != nil {
 			p.t.Fatal(err)
 		}
-		return controlplanev1connect.NewControlPlaneServiceClient(c)
+		return controlplanev1alpha1connect.NewControlPlaneServiceClient(c)
 	}
 	runner, err := svc.Client(controlplane.Identity{
 		Caller: controlplane.CallerRunner, Principal: runnerName, Roles: []string{controlplane.RoleAgent, controlplane.RoleGate},
@@ -282,7 +282,7 @@ func (p *pumi) startPlane() {
 	if err != nil {
 		p.t.Fatal(err)
 	}
-	p.runner = runnerv1connect.NewRunnerServiceClient(runner)
+	p.runner = runnerv1alpha1connect.NewRunnerServiceClient(runner)
 	p.person = dial(controlplane.Identity{
 		Caller: controlplane.CallerPerson, Principal: personName, Roles: []string{"maintainer"}, Tenant: embeddedlog.Tenant,
 	})
@@ -300,7 +300,7 @@ func (p *pumi) startKernel() {
 	cfg := kernel.Config{
 		Client: p.kernelClient, Workflow: p.wf, Base: base(p.settings),
 		Parallelism: planeConfig(p.settings).Settings.Parallelism,
-		Resolve: func(context.Context, *runnerv1.Invocation) (bool, error) {
+		Resolve: func(context.Context, *runnerv1alpha1.Invocation) (bool, error) {
 			return p.settings.ActionHappened, nil
 		},
 		Idle: func(head uint64) {
@@ -351,7 +351,7 @@ func (p *pumi) restart() {
 // head returns the head of the log.
 func (p *pumi) head() uint64 {
 	p.t.Helper()
-	res, err := p.reader.Query(p.t.Context(), &controlplanev1.QueryRequest{After: 0, Limit: 1})
+	res, err := p.reader.Query(p.t.Context(), &controlplanev1alpha1.QueryRequest{After: 0, Limit: 1})
 	if err != nil {
 		p.t.Fatal(err)
 	}
@@ -361,7 +361,7 @@ func (p *pumi) head() uint64 {
 // events returns every event of the log, in order.
 func (p *pumi) events() []*cloudeventsv1.CloudEvent {
 	p.t.Helper()
-	res, err := p.reader.Query(p.t.Context(), &controlplanev1.QueryRequest{})
+	res, err := p.reader.Query(p.t.Context(), &controlplanev1alpha1.QueryRequest{})
 	if err != nil {
 		p.t.Fatal(err)
 	}
@@ -403,7 +403,7 @@ func (p *pumi) claim() {
 	p.t.Helper()
 	ctx, cancel := context.WithTimeout(p.t.Context(), idleTimeout)
 	defer cancel()
-	res, err := p.runner.Claim(ctx, &runnerv1.ClaimRequest{ProtocolVersions: []*runnerv1.ProtocolVersion{{Major: 1}}})
+	res, err := p.runner.Claim(ctx, &runnerv1alpha1.ClaimRequest{ProtocolVersions: []*runnerv1alpha1.ProtocolVersion{{Major: 0, Minor: 1}}})
 	if err != nil || res.GetInvocation() == nil {
 		p.t.Fatalf("the scripted runner's Claim = %v, %v; want an invocation", res, err)
 	}
@@ -414,9 +414,9 @@ func (p *pumi) claim() {
 // report reports the result of its invocation with the outcome and the
 // events evs, under the lease number of the lease the log granted last
 // for it.
-func (p *pumi) report(result *eventsv1.InvocationResult, outcome eventsv1.InvocationFinished_Outcome, number int64, evs ...*cloudeventsv1.CloudEvent) {
+func (p *pumi) report(result *eventsv1alpha1.InvocationResult, outcome eventsv1alpha1.InvocationFinished_Outcome, number int64, evs ...*cloudeventsv1.CloudEvent) {
 	p.t.Helper()
-	res, err := p.runner.Report(p.t.Context(), &runnerv1.ReportRequest{
+	res, err := p.runner.Report(p.t.Context(), &runnerv1alpha1.ReportRequest{
 		Invocation: result.GetInvocation(), LeaseNumber: number, Result: result, Outcome: outcome, Events: evs,
 	})
 	if err != nil {
@@ -436,7 +436,7 @@ func (p *pumi) expire() {
 // appendAsPerson appends e as the person.
 func (p *pumi) appendAsPerson(e *cloudeventsv1.CloudEvent) {
 	p.t.Helper()
-	res, err := p.person.Append(p.t.Context(), &controlplanev1.AppendRequest{Events: []*cloudeventsv1.CloudEvent{e}})
+	res, err := p.person.Append(p.t.Context(), &controlplanev1alpha1.AppendRequest{Events: []*cloudeventsv1.CloudEvent{e}})
 	if err != nil {
 		p.t.Fatalf("the person's append of %s: %v", e.GetType(), err)
 	}

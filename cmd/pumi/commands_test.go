@@ -23,8 +23,8 @@ import (
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 )
 
 // The tests of the pumi commands run them in this process, on a temporary
@@ -102,7 +102,7 @@ func testAdapter(mode string) int {
 		fmt.Fprintln(os.Stderr, testAdapterPrefix+"no invocation:", err)
 		return 9
 	}
-	inv := &harnessv1.Invocation{}
+	inv := &harnessv1alpha1.Invocation{}
 	if err := protojson.Unmarshal([]byte(line), inv); err != nil {
 		fmt.Fprintln(os.Stderr, testAdapterPrefix+"the invocation does not parse:", err)
 		return 9
@@ -111,7 +111,7 @@ func testAdapter(mode string) int {
 	if mode == adapterStopsAtALimit {
 		return stopsAtALimit(inv)
 	}
-	usage := &harnessv1.Usage{Tokens: 10, CostMicrodollars: 20, Seconds: 1}
+	usage := &harnessv1alpha1.Usage{Tokens: 10, CostMicrodollars: 20, Seconds: 1}
 	var files []string
 	// closed is closed when the runner closes standard input, which only
 	// the mode adapterCallsUntilRefused watches while it calls.
@@ -151,8 +151,8 @@ func testAdapter(mode string) int {
 		fmt.Fprintln(os.Stderr, testAdapterPrefix+"no mode", mode)
 		return 9
 	}
-	out, err := protojson.Marshal(&harnessv1.Line{Kind: &harnessv1.Line_Result{Result: &harnessv1.Result{
-		Status: harnessv1.Result_STATUS_COMPLETED, Output: `{"summary":"Implemented the plan."}`, Usage: usage, OutputFiles: files,
+	out, err := protojson.Marshal(&harnessv1alpha1.Line{Kind: &harnessv1alpha1.Line_Result{Result: &harnessv1alpha1.Result{
+		Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: `{"summary":"Implemented the plan."}`, Usage: usage, OutputFiles: files,
 	}}})
 	if err != nil {
 		panic(err)
@@ -498,7 +498,7 @@ func TestRunStoresTheOutputFilesInTheBlobStore(t *testing.T) {
 	if len(results) != 1 {
 		t.Fatalf("the log has %d invocation.result events, want 1", len(results))
 	}
-	result := dataOf(t, results[0], &eventsv1.InvocationResult{})
+	result := dataOf(t, results[0], &eventsv1alpha1.InvocationResult{})
 	sum := sha256.Sum256([]byte(outputFileContent))
 	name := hex.EncodeToString(sum[:])
 	files := result.GetOutputFiles()
@@ -551,14 +551,14 @@ func TestCancelARunningPlan(t *testing.T) {
 	}
 	c.must("cancel", "a1")
 	c.waitState(r, "a1", "cancelled")
-	finished := dataOf(t, c.waitEvent(r, events.TypeInvocationFinished), &eventsv1.InvocationFinished{})
-	if finished.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_CANCELLED {
+	finished := dataOf(t, c.waitEvent(r, events.TypeInvocationFinished), &eventsv1alpha1.InvocationFinished{})
+	if finished.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED {
 		t.Errorf("the invocation finished with %v, want cancelled", finished.GetOutcome())
 	}
-	var asked *eventsv1.CancelRequested
+	var asked *eventsv1alpha1.CancelRequested
 	for _, e := range ofType(c.log(), events.TypeCancelRequested) {
 		if e.GetSource() == "/person/"+testPerson {
-			asked = dataOf(t, e, &eventsv1.CancelRequested{})
+			asked = dataOf(t, e, &eventsv1alpha1.CancelRequested{})
 		}
 	}
 	if asked.GetPlan() != "a1" || asked.GetRequestedBy() != testPerson {
@@ -590,13 +590,13 @@ func TestAnswerAnEscalation(t *testing.T) {
 	c.must("add", "--track", "main", "plan-a")
 	row := c.waitState(r, "plan-a", "implementing-escalated")
 	raised := c.waitEvent(r, events.TypeEscalationRaised)
-	question := dataOf(t, raised, &eventsv1.EscalationRaised{}).GetQuestion()
+	question := dataOf(t, raised, &eventsv1alpha1.EscalationRaised{}).GetQuestion()
 	if row.escalation != strings.Join(strings.Fields(question), " ") {
 		t.Errorf("pumi status shows the escalation %q, want its question %q", row.escalation, question)
 	}
 	c.must("answer", "plan-a", "Go", "on.")
-	resolved := dataOf(t, c.waitEvent(r, events.TypeEscalationResolved), &eventsv1.EscalationResolved{})
-	want := &eventsv1.EscalationResolved{Escalation: raised.GetId(), Person: testPerson, Answer: "Go on."}
+	resolved := dataOf(t, c.waitEvent(r, events.TypeEscalationResolved), &eventsv1alpha1.EscalationResolved{})
+	want := &eventsv1alpha1.EscalationResolved{Escalation: raised.GetId(), Person: testPerson, Answer: "Go on."}
 	if resolved.GetEscalation() != want.GetEscalation() || resolved.GetPerson() != want.GetPerson() || resolved.GetAnswer() != want.GetAnswer() {
 		t.Errorf("the escalation.resolved is %v, want %v", resolved, want)
 	}

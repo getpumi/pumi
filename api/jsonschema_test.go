@@ -13,13 +13,13 @@ import (
 	"testing"
 
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	configv1 "getpumi.dev/pumi/api/gen/pumi/config/v1"
-	controlplanev1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
-	factsv1 "getpumi.dev/pumi/api/gen/pumi/facts/v1"
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
-	runnerv1 "getpumi.dev/pumi/api/gen/pumi/runner/v1"
-	workflowv1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1"
+	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
+	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
+	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
 )
@@ -32,13 +32,13 @@ const jsonSchemaDir = "gen/jsonschema"
 // package, from which the generator writes JSON Schemas.
 var schemaFiles = []protoreflect.FileDescriptor{
 	cloudeventsv1.File_io_cloudevents_v1_cloudevents_proto,
-	configv1.File_pumi_config_v1_config_proto,
-	controlplanev1.File_pumi_controlplane_v1_controlplane_proto,
-	eventsv1.File_pumi_events_v1_invocations_proto,
-	factsv1.File_pumi_facts_v1_code_proto,
-	harnessv1.File_pumi_harness_v1_harness_proto,
-	runnerv1.File_pumi_runner_v1_runner_proto,
-	workflowv1.File_pumi_workflow_v1_workflow_proto,
+	configv1alpha1.File_pumi_config_v1alpha1_config_proto,
+	controlplanev1alpha1.File_pumi_controlplane_v1alpha1_controlplane_proto,
+	eventsv1alpha1.File_pumi_events_v1alpha1_invocations_proto,
+	factsv1alpha1.File_pumi_facts_v1alpha1_code_proto,
+	harnessv1alpha1.File_pumi_harness_v1alpha1_harness_proto,
+	runnerv1alpha1.File_pumi_runner_v1alpha1_runner_proto,
+	workflowv1alpha1.File_pumi_workflow_v1alpha1_workflow_proto,
 }
 
 // topLevelMessages returns the full names of the top-level messages of every

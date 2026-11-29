@@ -11,8 +11,8 @@ import (
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	controlplanev1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
+	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 )
 
 // planTrees is what the log says of a plan's trees, for pumi branch.
@@ -50,21 +50,21 @@ func (r *treeReader) read(e *cloudeventsv1.CloudEvent) error {
 		return fmt.Errorf("the data of the event %s: %w", e.GetId(), err)
 	}
 	switch d := data.(type) {
-	case *eventsv1.PlanAdded:
+	case *eventsv1alpha1.PlanAdded:
 		if d.GetPlan() == r.name && !r.added {
 			r.added, r.track = true, d.GetTrack()
 		}
-	case *eventsv1.InvocationRequested:
+	case *eventsv1alpha1.InvocationRequested:
 		return r.request(e, d)
-	case *eventsv1.InvocationResult:
+	case *eventsv1alpha1.InvocationResult:
 		if r.ours[d.GetInvocation()] && d.GetTree() != "" {
 			r.trees[d.GetInvocation()] = d.GetTree()
 		}
-	case *eventsv1.InvocationFinished:
+	case *eventsv1alpha1.InvocationFinished:
 		// Only a result whose invocation succeeded moves the plan's tree
 		// (decision 0315).
 		tree, ok := r.trees[d.GetInvocation()]
-		if ok && d.GetOutcome() == eventsv1.InvocationFinished_OUTCOME_SUCCEEDED {
+		if ok && d.GetOutcome() == eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
 			r.tree, r.invocation = tree, d.GetInvocation()
 		}
 	}
@@ -73,7 +73,7 @@ func (r *treeReader) read(e *cloudeventsv1.CloudEvent) error {
 
 // request reads the invocation.requested e, whose data is d: the plan's
 // first holds its base commit (decision 0313).
-func (r *treeReader) request(e *cloudeventsv1.CloudEvent, d *eventsv1.InvocationRequested) error {
+func (r *treeReader) request(e *cloudeventsv1.CloudEvent, d *eventsv1alpha1.InvocationRequested) error {
 	if d.GetPlan() != r.name {
 		return nil
 	}
@@ -93,7 +93,7 @@ func (r *treeReader) request(e *cloudeventsv1.CloudEvent, d *eventsv1.Invocation
 // readTrees returns what the log says of the trees of the plan name, and
 // whether the log adds it.
 func readTrees(ctx context.Context, s *Session, name string) (planTrees, bool, error) {
-	res, err := s.Client.Query(ctx, &controlplanev1.QueryRequest{Filter: &controlplanev1.Filter{Types: []string{
+	res, err := s.Client.Query(ctx, &controlplanev1alpha1.QueryRequest{Filter: &controlplanev1alpha1.Filter{Types: []string{
 		events.TypePlanAdded, events.TypeInvocationRequested, events.TypeInvocationResult, events.TypeInvocationFinished,
 	}}})
 	if err != nil {

@@ -8,19 +8,19 @@ import (
 	"strings"
 	"testing"
 
-	controlplanev1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1"
-	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1/controlplanev1connect"
+	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
+	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 // controlPlaneService is the descriptor of ControlPlaneService.
 func controlPlaneService(t *testing.T) protoreflect.ServiceDescriptor {
 	t.Helper()
-	svc := controlplanev1.File_pumi_controlplane_v1_controlplane_proto.Services().ByName("ControlPlaneService")
+	svc := controlplanev1alpha1.File_pumi_controlplane_v1alpha1_controlplane_proto.Services().ByName("ControlPlaneService")
 	if svc == nil {
-		t.Fatal("pumi.controlplane.v1 has no ControlPlaneService")
+		t.Fatal("pumi.controlplane.v1alpha1 has no ControlPlaneService")
 	}
-	if got, want := string(svc.FullName()), controlplanev1connect.ControlPlaneServiceName; got != want {
+	if got, want := string(svc.FullName()), controlplanev1alpha1connect.ControlPlaneServiceName; got != want {
 		t.Fatalf("the service is %s, but the Connect code serves %s", got, want)
 	}
 	return svc
@@ -81,7 +81,7 @@ func TestDecideTakesNoFactValues(t *testing.T) {
 	keys := []string{}
 	fieldsOf(in, string(in.Name()), map[protoreflect.FullName]bool{}, func(path string, f protoreflect.FieldDescriptor) {
 		if m := f.Message(); m != nil {
-			if pkg := m.ParentFile().Package(); pkg == "pumi.facts.v1" || pkg == "pumi.events.v1" || pkg == "google.protobuf" {
+			if pkg := m.ParentFile().Package(); pkg == "pumi.facts.v1alpha1" || pkg == "pumi.events.v1alpha1" || pkg == "google.protobuf" {
 				t.Errorf("%s is a %s, which could carry fact values (decision 0155)", path, m.FullName())
 			}
 			return
@@ -103,10 +103,10 @@ func TestDecideTakesNoFactValues(t *testing.T) {
 	}
 }
 
-// field returns the field name of the message name in pumi.controlplane.v1.
+// field returns the field name of the message name in pumi.controlplane.v1alpha1.
 func field(t *testing.T, message, name string) protoreflect.FieldDescriptor {
 	t.Helper()
-	msgs := controlplanev1.File_pumi_controlplane_v1_controlplane_proto.Messages()
+	msgs := controlplanev1alpha1.File_pumi_controlplane_v1alpha1_controlplane_proto.Messages()
 	var msg protoreflect.MessageDescriptor
 	for _, part := range strings.Split(message, ".") {
 		if msg == nil {
@@ -115,7 +115,7 @@ func field(t *testing.T, message, name string) protoreflect.FieldDescriptor {
 			msg = msg.Messages().ByName(protoreflect.Name(part))
 		}
 		if msg == nil {
-			t.Fatalf("pumi.controlplane.v1 has no message %s", message)
+			t.Fatalf("pumi.controlplane.v1alpha1 has no message %s", message)
 		}
 	}
 	f := msg.Fields().ByName(protoreflect.Name(name))

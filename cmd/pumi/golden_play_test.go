@@ -22,7 +22,7 @@ import (
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	"getpumi.dev/pumi/api/policy"
 	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
 	"getpumi.dev/pumi/internal/kernel/firstworkflow"
@@ -300,7 +300,7 @@ func (p *pumi) play(want []*cloudeventsv1.CloudEvent, running bool) {
 		case next.GetType() == events.TypeLeaseExpired:
 			p.expire()
 		case next.GetType() == events.TypeInvocationResult:
-			result := dataOf(p.t, next, &eventsv1.InvocationResult{})
+			result := dataOf(p.t, next, &eventsv1alpha1.InvocationResult{})
 			p.report(result, outcomeAfter(p.t, want, m, result.GetInvocation()), leaseNumber(p.t, want, m, result.GetInvocation()),
 				reportedAfter(p.t, want, m, got)...)
 		case strings.HasPrefix(next.GetSource(), personSource):
@@ -337,17 +337,17 @@ func permissionOfPerson(want []*cloudeventsv1.CloudEvent, at int) *cloudeventsv1
 
 // outcomeAfter returns the outcome of the invocation.finished of
 // invocation that follows line at of want.
-func outcomeAfter(t *testing.T, want []*cloudeventsv1.CloudEvent, at int, invocation string) eventsv1.InvocationFinished_Outcome {
+func outcomeAfter(t *testing.T, want []*cloudeventsv1.CloudEvent, at int, invocation string) eventsv1alpha1.InvocationFinished_Outcome {
 	t.Helper()
 	for _, e := range want[at:] {
 		if e.GetType() == events.TypeInvocationFinished {
-			if f := dataOf(t, e, &eventsv1.InvocationFinished{}); f.GetInvocation() == invocation {
+			if f := dataOf(t, e, &eventsv1alpha1.InvocationFinished{}); f.GetInvocation() == invocation {
 				return f.GetOutcome()
 			}
 		}
 	}
 	t.Fatalf("the case has no invocation.finished of %s after line %d", invocation, at+1)
-	return eventsv1.InvocationFinished_OUTCOME_UNSPECIFIED
+	return eventsv1alpha1.InvocationFinished_OUTCOME_UNSPECIFIED
 }
 
 // reportedAfter returns the events that the runner reports with the
@@ -372,7 +372,7 @@ func leaseNumber(t *testing.T, want []*cloudeventsv1.CloudEvent, at int, invocat
 	t.Helper()
 	for i := at - 1; i >= 0; i-- {
 		if want[i].GetType() == events.TypeLeaseGranted {
-			if g := dataOf(t, want[i], &eventsv1.LeaseGranted{}); g.GetLease() == invocation {
+			if g := dataOf(t, want[i], &eventsv1alpha1.LeaseGranted{}); g.GetLease() == invocation {
 				return g.GetNumber()
 			}
 		}
@@ -416,8 +416,8 @@ type step func(p *pumi)
 // The usage that the scripted runner reports: under the hard caps, and over
 // the cost cap.
 var (
-	underCaps = &eventsv1.InvocationResult_Usage{Tokens: 120_000, CostMicrodollars: 1_500_000, Seconds: 600}
-	overCaps  = &eventsv1.InvocationResult_Usage{
+	underCaps = &eventsv1alpha1.InvocationResult_Usage{Tokens: 120_000, CostMicrodollars: 1_500_000, Seconds: 600}
+	overCaps  = &eventsv1alpha1.InvocationResult_Usage{
 		Tokens: 4_000_000, CostMicrodollars: policy.DefaultHardCaps().CostMicrodollars + 1, Seconds: 7_200,
 	}
 )
@@ -429,7 +429,7 @@ func claimStep(p *pumi) { p.claim() }
 func expireStep(p *pumi) { p.expire() }
 
 // reportStep reports the last claimed invocation as succeeded, with usage.
-func reportStep(usage *eventsv1.InvocationResult_Usage) step {
+func reportStep(usage *eventsv1alpha1.InvocationResult_Usage) step {
 	return func(p *pumi) {
 		last := ""
 		for inv := range p.claims {
@@ -443,16 +443,16 @@ func reportStep(usage *eventsv1.InvocationResult_Usage) step {
 }
 
 // reportOf reports the claimed invocation as succeeded, with usage.
-func reportOf(invocation string, usage *eventsv1.InvocationResult_Usage) step {
+func reportOf(invocation string, usage *eventsv1alpha1.InvocationResult_Usage) step {
 	return func(p *pumi) {
 		c, ok := p.claims[invocation]
 		if !ok {
 			p.t.Fatalf("the seed reports %s, which the runner did not claim", invocation)
 		}
-		result := &eventsv1.InvocationResult{
+		result := &eventsv1alpha1.InvocationResult{
 			Invocation: invocation, Usage: usage, Tree: "tree-1", Output: `{"summary":"Implemented the plan."}`,
 		}
-		p.report(result, eventsv1.InvocationFinished_OUTCOME_SUCCEEDED, c.GetLeaseNumber())
+		p.report(result, eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED, c.GetLeaseNumber())
 	}
 }
 
@@ -465,12 +465,12 @@ func reportTreeOf(invocation string) step {
 		if !ok {
 			p.t.Fatalf("the seed reports %s, which the runner did not claim", invocation)
 		}
-		p.report(&eventsv1.InvocationResult{Invocation: invocation, Usage: underCaps, Tree: "tree-2"}, eventsv1.InvocationFinished_OUTCOME_SUCCEEDED, c.GetLeaseNumber())
+		p.report(&eventsv1alpha1.InvocationResult{Invocation: invocation, Usage: underCaps, Tree: "tree-2"}, eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED, c.GetLeaseNumber())
 	}
 }
 
 // The outputs of the spec check, as the OpenSpec adapter writes them
-// (pumi.workflow.v1.SpecCheckOutput): spec.valid for the plan's tree, true
+// (pumi.workflow.v1alpha1.SpecCheckOutput): spec.valid for the plan's tree, true
 // and false, none, and for another tree.
 const (
 	specValidOutput     = `{"specValid":{"tree":"tree-0","specAdapterVersion":"adapter-openspec v0.1.0, openspec 2.2.0","value":true},"changeNarrative":"A narrative."}`
@@ -492,7 +492,7 @@ func reportSpec(output string) step {
 		if !ok {
 			p.t.Fatalf("the seed reports %s, which the runner did not claim", invocation)
 		}
-		p.report(&eventsv1.InvocationResult{Invocation: invocation, Usage: underCaps, Output: output}, eventsv1.InvocationFinished_OUTCOME_SUCCEEDED, c.GetLeaseNumber())
+		p.report(&eventsv1alpha1.InvocationResult{Invocation: invocation, Usage: underCaps, Output: output}, eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED, c.GetLeaseNumber())
 	}
 }
 
@@ -500,7 +500,7 @@ func reportSpec(output string) step {
 // (decisions 0196 and 0198).
 func addStep(plan, track string, dependsOn ...string) step {
 	return func(p *pumi) {
-		e, err := events.New(&eventsv1.PlanAdded{Plan: plan, Track: track, DependsOn: dependsOn},
+		e, err := events.New(&eventsv1alpha1.PlanAdded{Plan: plan, Track: track, DependsOn: dependsOn},
 			events.Attributes{ID: "add-" + plan, Source: personSource, Subject: plan, Tenant: embeddedlog.Tenant})
 		if err != nil {
 			p.t.Fatal(err)
@@ -528,7 +528,7 @@ func answerStep(answer string) step {
 		if escalation == "" {
 			p.t.Fatal("the seed answers before any escalation")
 		}
-		e, err := events.New(&eventsv1.EscalationResolved{Escalation: escalation, Person: personName, Answer: answer},
+		e, err := events.New(&eventsv1alpha1.EscalationResolved{Escalation: escalation, Person: personName, Answer: answer},
 			events.Attributes{ID: "answer-1", Source: personSource, Subject: casePlan, Tenant: embeddedlog.Tenant})
 		if err != nil {
 			p.t.Fatal(err)
@@ -620,13 +620,13 @@ var seeds = map[string][]step{
 	// adapter; the runner falls back to the role's fallback on another
 	// adapter, reports that run's success with the switch, and the plan
 	// goes to done. The person then switches the role back (decision 0246).
-	"spike/role-falls-back": {addPlanA, claimStep, reportSwitchedOf("plan-a/1", eventsv1.InvocationFinished_OUTCOME_SUCCEEDED), resetStep("implementer")},
+	"spike/role-falls-back": {addPlanA, claimStep, reportSwitchedOf("plan-a/1", eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED), resetStep("implementer")},
 	// The limit stops the fallback's run too, so plan-a/1 fails with the
 	// switch; it runs again as plan-a/2, on the fallback at once with no
 	// second switch, and fails again, and the plan escalates on failed
 	// (decisions 0235 and 0246).
 	"spike/fallback-limited": {
-		addPlanA, claimStep, reportSwitchedOf("plan-a/1", eventsv1.InvocationFinished_OUTCOME_FAILED), claimStep, reportFailedOf("plan-a/2"),
+		addPlanA, claimStep, reportSwitchedOf("plan-a/1", eventsv1alpha1.InvocationFinished_OUTCOME_FAILED), claimStep, reportFailedOf("plan-a/2"),
 	},
 	// With parallelism 1, b1 waits while a1 runs; the person cancels b1,
 	// and b1 does not start when a1 has merged.

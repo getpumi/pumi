@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"getpumi.dev/pumi/api/events"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -22,7 +22,7 @@ func TestACheckNamesItsComponent(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var data eventsv1.InvocationRequested
+		var data eventsv1alpha1.InvocationRequested
 		if err := unpack(req, &data); err != nil {
 			t.Fatal(err)
 		}
@@ -51,7 +51,7 @@ func TestACheckThatReturnsATreeSaysSo(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var data eventsv1.InvocationRequested
+		var data eventsv1alpha1.InvocationRequested
 		if err := unpack(req, &data); err != nil {
 			t.Fatal(err)
 		}

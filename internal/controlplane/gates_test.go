@@ -7,8 +7,8 @@ import (
 	"slices"
 	"testing"
 
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
-	factsv1 "getpumi.dev/pumi/api/gen/pumi/facts/v1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
 	"getpumi.dev/pumi/api/policy"
 	"getpumi.dev/pumi/internal/controlplane/projections"
 )
@@ -42,13 +42,13 @@ func TestTheSpecGateIsDecidedByItsPolicy(t *testing.T) {
 			}
 			s.decider = d
 			for _, p := range []projections.Projection{
-				fixed("spec.valid", &factsv1.SpecValid{Tree: "tree-1", SpecAdapterVersion: "v", Value: tt.valid}),
-				fixed("overrides", &factsv1.Overrides{Plan: "plan-a", Tree: "tree-1", Value: tt.overrides}),
-				fixed("usage", &factsv1.Usage{Invocation: "i", Plan: "plan-a", Value: &factsv1.Usage_Totals{Tokens: tt.usage}}),
+				fixed("spec.valid", &factsv1alpha1.SpecValid{Tree: "tree-1", SpecAdapterVersion: "v", Value: tt.valid}),
+				fixed("overrides", &factsv1alpha1.Overrides{Plan: "plan-a", Tree: "tree-1", Value: tt.overrides}),
+				fixed("usage", &factsv1alpha1.Usage{Invocation: "i", Plan: "plan-a", Value: &factsv1alpha1.Usage_Totals{Tokens: tt.usage}}),
 			} {
 				s.projections[p.Fact] = p
 			}
-			write(t, s, "plan-a", &eventsv1.PlanAdded{Plan: "plan-a", Track: "main"})
+			write(t, s, "plan-a", &eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"})
 			got, data := decideAsKernel(t, s, question{action: "spec", plan: "plan-a", keys: projections.Keys{Invocation: "i", HeadTree: "tree-1"}})
 			if got.Allow != tt.allow || !slices.Equal(data.GetDeterminingPolicies(), tt.policies) {
 				t.Errorf("allow %v by %q (reasons %q), want %v by %q", got.Allow, data.GetDeterminingPolicies(), got.Reasons, tt.allow, tt.policies)

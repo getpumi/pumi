@@ -13,11 +13,11 @@ import (
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	controlplanev1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
-	runnerv1 "getpumi.dev/pumi/api/gen/pumi/runner/v1"
-	"getpumi.dev/pumi/api/gen/pumi/runner/v1/runnerv1connect"
+	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
+	"getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1/runnerv1alpha1connect"
 )
 
 // runnerTests are the cases of RunnerService (decisions 0024, 0035, 0152,
@@ -43,34 +43,35 @@ var runnerTests = []struct {
 	{"TheKernelFinishesOnlyAnInvocationInDoubt", theKernelFinishesOnlyAnInvocationInDoubt},
 }
 
-// version1 is the protocol version that the suite's runners support.
-var version1 = []*runnerv1.ProtocolVersion{{Major: 1, Minor: 0}}
+// version01 is the protocol version that the suite's runners support, major 0
+// and minor 1 (decision 0334).
+var version01 = []*runnerv1alpha1.ProtocolVersion{{Major: 0, Minor: 1}}
 
 // plan is the plan of the suite's invocations.
 const plan = "plan-a"
 
 // document returns the invocation document of invocation in role, of a
 // check in the gate role and an agent run in the agent role.
-func document(invocation string, role Role) *runnerv1.Invocation {
-	doc := &runnerv1.Invocation{
+func document(invocation string, role Role) *runnerv1alpha1.Invocation {
+	doc := &runnerv1alpha1.Invocation{
 		Invocation:     invocation,
 		IdempotencyKey: "key-of-" + invocation,
-		Component:      &harnessv1.Component{Kind: harnessv1.Component_KIND_CHECK, Name: "tests", Version: "1"},
-		Input:          &harnessv1.Input{Repo: "repo", Tree: "tree-1", Task: "run the tests"},
-		Role:           harnessv1.Role_ROLE_GATE,
+		Component:      &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_CHECK, Name: "tests", Version: "1"},
+		Input:          &harnessv1alpha1.Input{Repo: "repo", Tree: "tree-1", Task: "run the tests"},
+		Role:           harnessv1alpha1.Role_ROLE_GATE,
 		ImageDigest:    "sha256:image",
-		Budget:         &harnessv1.Usage{Tokens: 1000, CostMicrodollars: 1000, Seconds: 60},
+		Budget:         &harnessv1alpha1.Usage{Tokens: 1000, CostMicrodollars: 1000, Seconds: 60},
 	}
 	if role == Agent {
-		doc.Component = &harnessv1.Component{Kind: harnessv1.Component_KIND_AGENT_RUN, Name: "agent", Version: "1"}
-		doc.Role = harnessv1.Role_ROLE_AGENT
+		doc.Component = &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_AGENT_RUN, Name: "agent", Version: "1"}
+		doc.Role = harnessv1alpha1.Role_ROLE_AGENT
 	}
 	return doc
 }
 
 // request has the kernel append invocation.requested for doc, about the
 // suite's plan, and returns doc.
-func request(t *testing.T, p Plane, doc *runnerv1.Invocation) *runnerv1.Invocation {
+func request(t *testing.T, p Plane, doc *runnerv1alpha1.Invocation) *runnerv1alpha1.Invocation {
 	t.Helper()
 	data, err := events.InvocationRequested(plan, doc)
 	if err != nil {
@@ -82,9 +83,9 @@ func request(t *testing.T, p Plane, doc *runnerv1.Invocation) *runnerv1.Invocati
 
 // claim has r claim an invocation, which must be ready, and returns the
 // response.
-func claim(t *testing.T, r runnerv1connect.RunnerServiceClient) *runnerv1.ClaimResponse {
+func claim(t *testing.T, r runnerv1alpha1connect.RunnerServiceClient) *runnerv1alpha1.ClaimResponse {
 	t.Helper()
-	res, err := r.Claim(t.Context(), &runnerv1.ClaimRequest{ProtocolVersions: version1})
+	res, err := r.Claim(t.Context(), &runnerv1alpha1.ClaimRequest{ProtocolVersions: version01})
 	if err != nil {
 		t.Fatalf("Claim: %v", err)
 	}
@@ -110,7 +111,7 @@ func wantInvocationEvents(t *testing.T, p Plane, want ...string) {
 // subjectEvents returns the events about subject, in log order.
 func subjectEvents(t *testing.T, p Plane, subject string) []*cloudeventsv1.CloudEvent {
 	t.Helper()
-	res, err := p.Clients(Kernel).Query(t.Context(), &controlplanev1.QueryRequest{Filter: &controlplanev1.Filter{Subject: subject}})
+	res, err := p.Clients(Kernel).Query(t.Context(), &controlplanev1alpha1.QueryRequest{Filter: &controlplanev1alpha1.Filter{Subject: subject}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +125,7 @@ func subjectEvents(t *testing.T, p Plane, subject string) []*cloudeventsv1.Cloud
 // typeCount returns the number of events of typ in the log.
 func typeCount(t *testing.T, p Plane, typ string) int {
 	t.Helper()
-	res, err := p.Clients(Kernel).Query(t.Context(), &controlplanev1.QueryRequest{Filter: &controlplanev1.Filter{Types: []string{typ}}})
+	res, err := p.Clients(Kernel).Query(t.Context(), &controlplanev1alpha1.QueryRequest{Filter: &controlplanev1alpha1.Filter{Types: []string{typ}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,17 +157,17 @@ func claimGrantsALeaseAndStartsTheInvocation(t *testing.T, p Plane) {
 	if res.GetLeaseTimeout().AsDuration() <= 0 {
 		t.Errorf("the lease timeout is %v, want a positive duration", res.GetLeaseTimeout().AsDuration())
 	}
-	if v := res.GetProtocolVersion(); v.GetMajor() != 1 || v.GetMinor() != 0 {
-		t.Errorf("the protocol version is %v, want 1.0", v)
+	if v := res.GetProtocolVersion(); v.GetMajor() != 0 || v.GetMinor() != 1 {
+		t.Errorf("the protocol version is %v, want 0.1", v)
 	}
 	evs := subjectEvents(t, p, "invocation-1")
 	wantInvocationEvents(t, p, events.TypeLeaseGranted, events.TypeInvocationStarted)
-	granted := dataOf(t, evs[0], &eventsv1.LeaseGranted{})
+	granted := dataOf(t, evs[0], &eventsv1alpha1.LeaseGranted{})
 	if granted.GetLease() != "invocation-1" || granted.GetHolder() != "runner-a" || granted.GetNumber() != 1 ||
 		granted.GetTimeout().AsDuration() != res.GetLeaseTimeout().AsDuration() {
 		t.Errorf("lease.granted is %v, want the lease of invocation-1, number 1, held by runner-a", granted)
 	}
-	started := dataOf(t, evs[1], &eventsv1.InvocationStarted{})
+	started := dataOf(t, evs[1], &eventsv1alpha1.InvocationStarted{})
 	if started.GetInvocation() != "invocation-1" || started.GetRunner() != "runner-a" || started.GetLeaseNumber() != 1 {
 		t.Errorf("invocation.started is %v, want invocation-1 started by runner-a under lease 1", started)
 	}
@@ -179,14 +180,14 @@ func twoRunnersClaimingOneInvocation(t *testing.T, p Plane) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	type claimed struct {
-		res *runnerv1.ClaimResponse
+		res *runnerv1alpha1.ClaimResponse
 		err error
 	}
 	results := make(chan claimed, 2)
 	for _, name := range []string{"runner-a", "runner-b"} {
 		r := p.Runner(name, Gate)
 		go func() {
-			res, err := r.Claim(ctx, &runnerv1.ClaimRequest{ProtocolVersions: version1})
+			res, err := r.Claim(ctx, &runnerv1alpha1.ClaimRequest{ProtocolVersions: version01})
 			results <- claimed{res, err}
 		}()
 	}
@@ -224,9 +225,9 @@ func claimTakesOnlyTheRunnersRoles(t *testing.T, p Plane) {
 func claimRefusesProtocolVersionsItDoesNotSupport(t *testing.T, p Plane) {
 	request(t, p, document("invocation-1", Gate))
 	r := p.Runner("runner-a", Gate)
-	_, err := r.Claim(t.Context(), &runnerv1.ClaimRequest{})
+	_, err := r.Claim(t.Context(), &runnerv1alpha1.ClaimRequest{})
 	wantCode(t, err, connect.CodeInvalidArgument)
-	_, err = r.Claim(t.Context(), &runnerv1.ClaimRequest{ProtocolVersions: []*runnerv1.ProtocolVersion{{Major: 2}}})
+	_, err = r.Claim(t.Context(), &runnerv1alpha1.ClaimRequest{ProtocolVersions: []*runnerv1alpha1.ProtocolVersion{{Major: 1}, {Major: 0}}})
 	wantCode(t, err, connect.CodeFailedPrecondition)
 	if n := typeCount(t, p, events.TypeInvocationStarted); n != 0 {
 		t.Fatalf("the log holds %d invocation.started events after the refused claims, want none", n)
@@ -238,9 +239,9 @@ func claimRefusesProtocolVersionsItDoesNotSupport(t *testing.T, p Plane) {
 func onlyARunnerCallsRunnerService(t *testing.T, p Plane) {
 	request(t, p, document("invocation-1", Gate))
 	for _, caller := range []Caller{Kernel, Person} {
-		_, err := p.RunnerServiceAs(caller).Claim(t.Context(), &runnerv1.ClaimRequest{ProtocolVersions: version1})
+		_, err := p.RunnerServiceAs(caller).Claim(t.Context(), &runnerv1alpha1.ClaimRequest{ProtocolVersions: version01})
 		wantCode(t, err, connect.CodePermissionDenied)
-		_, err = p.RunnerServiceAs(caller).Heartbeat(t.Context(), &runnerv1.HeartbeatRequest{Invocation: "invocation-1", LeaseNumber: 1})
+		_, err = p.RunnerServiceAs(caller).Heartbeat(t.Context(), &runnerv1alpha1.HeartbeatRequest{Invocation: "invocation-1", LeaseNumber: 1})
 		wantCode(t, err, connect.CodePermissionDenied)
 	}
 	if n := typeCount(t, p, events.TypeInvocationStarted); n != 0 {
@@ -249,9 +250,9 @@ func onlyARunnerCallsRunnerService(t *testing.T, p Plane) {
 }
 
 // heartbeat sends a heartbeat for res's invocation and lease with r.
-func heartbeat(t *testing.T, r runnerv1connect.RunnerServiceClient, res *runnerv1.ClaimResponse) (*runnerv1.HeartbeatResponse, error) {
+func heartbeat(t *testing.T, r runnerv1alpha1connect.RunnerServiceClient, res *runnerv1alpha1.ClaimResponse) (*runnerv1alpha1.HeartbeatResponse, error) {
 	t.Helper()
-	return r.Heartbeat(t.Context(), &runnerv1.HeartbeatRequest{
+	return r.Heartbeat(t.Context(), &runnerv1alpha1.HeartbeatRequest{
 		Invocation: res.GetInvocation().GetInvocation(), LeaseNumber: res.GetLeaseNumber(),
 	})
 }
@@ -297,7 +298,7 @@ func heartbeatReturnsACancel(t *testing.T, p Plane) {
 		t.Fatalf("the heartbeat carries the cancel %v before any was requested", hb.GetCancel())
 	}
 	mustAppend(t, p.Clients, Person, []*cloudeventsv1.CloudEvent{
-		build(t, &eventsv1.CancelRequested{Invocation: "invocation-1", RequestedBy: "someone"}, plan),
+		build(t, &eventsv1alpha1.CancelRequested{Invocation: "invocation-1", RequestedBy: "someone"}, plan),
 	})
 	hb, err = heartbeat(t, r, res)
 	if err != nil {
@@ -322,9 +323,9 @@ func aPlanCancelReachesThePlansInvocations(t *testing.T, p Plane) {
 	r := p.Runner("runner-a", Gate)
 	first, second := claim(t, r), claim(t, r)
 	mustAppend(t, p.Clients, Person, []*cloudeventsv1.CloudEvent{
-		build(t, &eventsv1.CancelRequested{Plan: plan, RequestedBy: "someone"}, plan),
+		build(t, &eventsv1alpha1.CancelRequested{Plan: plan, RequestedBy: "someone"}, plan),
 	})
-	for _, res := range []*runnerv1.ClaimResponse{first, second} {
+	for _, res := range []*runnerv1alpha1.ClaimResponse{first, second} {
 		hb, err := heartbeat(t, r, res)
 		if err != nil {
 			t.Fatalf("Heartbeat: %v", err)
@@ -341,7 +342,7 @@ func aPlanCancelReachesThePlansInvocations(t *testing.T, p Plane) {
 
 // expire claims invocation as name, lets the lease expire and returns the
 // response of the claim.
-func expire(t *testing.T, p Plane, name, invocation string) *runnerv1.ClaimResponse {
+func expire(t *testing.T, p Plane, name, invocation string) *runnerv1alpha1.ClaimResponse {
 	t.Helper()
 	request(t, p, document(invocation, Gate))
 	res := claim(t, p.Runner(name, Gate))
@@ -356,7 +357,7 @@ func anExpiredLeaseIsReclaimed(t *testing.T, p Plane) {
 	expire(t, p, "runner-a", "invocation-1")
 	evs := subjectEvents(t, p, "invocation-1")
 	wantInvocationEvents(t, p, events.TypeLeaseGranted, events.TypeInvocationStarted, events.TypeLeaseExpired)
-	if expired := dataOf(t, evs[2], &eventsv1.LeaseExpired{}); expired.GetLease() != "invocation-1" || expired.GetNumber() != 1 {
+	if expired := dataOf(t, evs[2], &eventsv1alpha1.LeaseExpired{}); expired.GetLease() != "invocation-1" || expired.GetNumber() != 1 {
 		t.Errorf("lease.expired is %v, want lease 1 of invocation-1", expired)
 	}
 	res := claim(t, p.Runner("runner-b", Gate))
@@ -370,16 +371,16 @@ func anExpiredLeaseIsReclaimed(t *testing.T, p Plane) {
 
 // report returns a report of res's invocation with outcome succeeded and
 // the events evs.
-func report(res *runnerv1.ClaimResponse, evs ...*cloudeventsv1.CloudEvent) *runnerv1.ReportRequest {
+func report(res *runnerv1alpha1.ClaimResponse, evs ...*cloudeventsv1.CloudEvent) *runnerv1alpha1.ReportRequest {
 	invocation := res.GetInvocation().GetInvocation()
-	return &runnerv1.ReportRequest{
+	return &runnerv1alpha1.ReportRequest{
 		Invocation:  invocation,
 		LeaseNumber: res.GetLeaseNumber(),
-		Result: &eventsv1.InvocationResult{
-			Invocation: invocation, LogBlobHash: "sha256:log", Usage: &eventsv1.InvocationResult_Usage{Tokens: 10, Seconds: 2},
+		Result: &eventsv1alpha1.InvocationResult{
+			Invocation: invocation, LogBlobHash: "sha256:log", Usage: &eventsv1alpha1.InvocationResult_Usage{Tokens: 10, Seconds: 2},
 		},
 		Events:  evs,
-		Outcome: eventsv1.InvocationFinished_OUTCOME_SUCCEEDED,
+		Outcome: eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED,
 	}
 }
 
@@ -411,8 +412,8 @@ func aLateReportWithAnOldLeaseNumberIsRefused(t *testing.T, p Plane) {
 // verdict returns a verdict.recorded event of invocation about the plan.
 func verdict(t *testing.T, invocation string) *cloudeventsv1.CloudEvent {
 	t.Helper()
-	return build(t, &eventsv1.VerdictRecorded{
-		Gate: "tests", GateVersion: "1", Tree: "tree-1", Verdict: eventsv1.VerdictRecorded_VERDICT_PASS,
+	return build(t, &eventsv1alpha1.VerdictRecorded{
+		Gate: "tests", GateVersion: "1", Tree: "tree-1", Verdict: eventsv1alpha1.VerdictRecorded_VERDICT_PASS,
 		Plan: plan, Invocation: invocation,
 	}, plan)
 }
@@ -446,12 +447,12 @@ func reportWritesTheResultTheEventsAndTheEnd(t *testing.T, p Plane) {
 		t.Errorf("the verdict written has the id %q, want %q", got, v.GetId())
 	}
 	d, e := decisionAt(t, p.Clients, out.GetPositions()[0]-1)
-	checkRecorded(t, d, e, eventsv1.DecisionMade_OUTCOME_ALLOW)
+	checkRecorded(t, d, e, eventsv1alpha1.DecisionMade_OUTCOME_ALLOW)
 	if got := e.GetAttributes()[events.ExtensionCause].GetCeString(); got != v.GetId() {
 		t.Errorf("the decision before the report has the cause %q, want the verdict %q", got, v.GetId())
 	}
-	finished := dataOf(t, at(t, p.Clients, out.GetPositions()[2]), &eventsv1.InvocationFinished{})
-	if finished.GetInvocation() != "invocation-1" || finished.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_SUCCEEDED {
+	finished := dataOf(t, at(t, p.Clients, out.GetPositions()[2]), &eventsv1alpha1.InvocationFinished{})
+	if finished.GetInvocation() != "invocation-1" || finished.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
 		t.Errorf("invocation.finished is %v, want invocation-1 succeeded", finished)
 	}
 	_, err = heartbeat(t, r, res)
@@ -489,13 +490,13 @@ func reportRefusesAnInvalidReport(t *testing.T, p Plane) {
 	r := p.Runner("runner-a", Gate)
 	res := claim(t, r)
 	noOutcome := report(res)
-	noOutcome.Outcome = eventsv1.InvocationFinished_OUTCOME_UNSPECIFIED
+	noOutcome.Outcome = eventsv1alpha1.InvocationFinished_OUTCOME_UNSPECIFIED
 	otherResult := report(res)
 	otherResult.Result.Invocation = "invocation-2"
-	merge := build(t, &eventsv1.MergePerformed{Commit: "c"}, plan)
+	merge := build(t, &eventsv1alpha1.MergePerformed{Commit: "c"}, plan)
 	for _, tt := range []struct {
 		name string
-		req  *runnerv1.ReportRequest
+		req  *runnerv1alpha1.ReportRequest
 		code connect.Code
 	}{
 		{"no outcome", noOutcome, connect.CodeInvalidArgument},
@@ -520,8 +521,8 @@ func aLogBatchWithAnOldLeaseNumberIsRefused(t *testing.T, p Plane) {
 	request(t, p, document("invocation-1", Gate))
 	a := p.Runner("runner-a", Gate)
 	old := claim(t, a)
-	batch := func(r runnerv1connect.RunnerServiceClient, res *runnerv1.ClaimResponse) error {
-		_, err := r.SendLog(t.Context(), &runnerv1.SendLogRequest{
+	batch := func(r runnerv1alpha1connect.RunnerServiceClient, res *runnerv1alpha1.ClaimResponse) error {
+		_, err := r.SendLog(t.Context(), &runnerv1alpha1.SendLogRequest{
 			Invocation: "invocation-1", LeaseNumber: res.GetLeaseNumber(), Output: []byte("line\n"),
 		})
 		return err
@@ -540,10 +541,10 @@ func aLogBatchWithAnOldLeaseNumberIsRefused(t *testing.T, p Plane) {
 
 // finishAsKernel has the kernel append invocation.finished of invocation
 // with outcome.
-func finishAsKernel(t *testing.T, p Plane, invocation string, outcome eventsv1.InvocationFinished_Outcome) error {
+func finishAsKernel(t *testing.T, p Plane, invocation string, outcome eventsv1alpha1.InvocationFinished_Outcome) error {
 	t.Helper()
-	e := build(t, &eventsv1.InvocationFinished{Invocation: invocation, Outcome: outcome}, invocation)
-	_, err := p.Clients(Kernel).Append(t.Context(), &controlplanev1.AppendRequest{Events: []*cloudeventsv1.CloudEvent{e}})
+	e := build(t, &eventsv1alpha1.InvocationFinished{Invocation: invocation, Outcome: outcome}, invocation)
+	_, err := p.Clients(Kernel).Append(t.Context(), &controlplanev1alpha1.AppendRequest{Events: []*cloudeventsv1.CloudEvent{e}})
 	return err
 }
 
@@ -554,9 +555,9 @@ func finishAsKernel(t *testing.T, p Plane, invocation string, outcome eventsv1.I
 // (decisions 0199 and 0202). An external action is granted once, so no
 // runner reports it after its lease ended.
 func theKernelFinishesOnlyAnInvocationInDoubt(t *testing.T, p Plane) {
-	action := func(invocation string) *runnerv1.Invocation {
+	action := func(invocation string) *runnerv1alpha1.Invocation {
 		doc := document(invocation, Gate)
-		doc.Component = &harnessv1.Component{Kind: harnessv1.Component_KIND_EXTERNAL_ACTION, Name: "forge", Version: "1"}
+		doc.Component = &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_EXTERNAL_ACTION, Name: "forge", Version: "1"}
 		return doc
 	}
 	r := p.Runner("runner-a", Gate)
@@ -566,14 +567,14 @@ func theKernelFinishesOnlyAnInvocationInDoubt(t *testing.T, p Plane) {
 	request(t, p, action("current"))
 	claim(t, r)
 	request(t, p, action("unclaimed"))
-	recovered := eventsv1.InvocationFinished_OUTCOME_RESOLVED_ON_RECOVERY
+	recovered := eventsv1alpha1.InvocationFinished_OUTCOME_RESOLVED_ON_RECOVERY
 	for _, tt := range []struct {
 		name       string
 		invocation string
-		outcome    eventsv1.InvocationFinished_Outcome
+		outcome    eventsv1alpha1.InvocationFinished_Outcome
 		code       connect.Code
 	}{
-		{"another outcome", "invocation-1", eventsv1.InvocationFinished_OUTCOME_SUCCEEDED, connect.CodeInvalidArgument},
+		{"another outcome", "invocation-1", eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED, connect.CodeInvalidArgument},
 		{"a current lease", "current", recovered, connect.CodeFailedPrecondition},
 		{"no lease", "unclaimed", recovered, connect.CodeFailedPrecondition},
 		{"no request", "never-requested", recovered, connect.CodeFailedPrecondition},

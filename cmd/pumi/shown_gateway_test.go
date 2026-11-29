@@ -20,8 +20,8 @@ import (
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	configv1 "getpumi.dev/pumi/api/gen/pumi/config/v1"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
+	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 )
 
 // The shown runs through the model gateway (decision 0236,
@@ -125,7 +125,7 @@ func (h shownHarness) tokenIn(environ []byte) (gatewayToken, bool) {
 // the checks. Its read paths are Go's root and module cache, so that a
 // harness that runs commands in a sandbox can run the plan's go test
 // commands (decision 0269).
-func shownModels(ctx context.Context, path string) (*configv1.Models, error) {
+func shownModels(ctx context.Context, path string) (*configv1alpha1.Models, error) {
 	h, err := shownHarnessOf()
 	if err != nil {
 		return nil, err
@@ -138,18 +138,18 @@ func shownModels(ctx context.Context, path string) (*configv1.Models, error) {
 	if err != nil {
 		return nil, fmt.Errorf("go env GOROOT GOMODCACHE: %w", err)
 	}
-	a := &configv1.Adapter{
-		Executable: path, Sha256: hash, CredentialMode: configv1.Adapter_CREDENTIAL_MODE_SIGN_IN,
+	a := &configv1alpha1.Adapter{
+		Executable: path, Sha256: hash, CredentialMode: configv1alpha1.Adapter_CREDENTIAL_MODE_SIGN_IN,
 		ReadPaths: strings.Fields(string(goEnv)),
 	}
 	if key := os.Getenv(envProviderVariable); key != "" {
-		a.CredentialMode, a.ApiKeyEnv = configv1.Adapter_CREDENTIAL_MODE_API_KEY, key
+		a.CredentialMode, a.ApiKeyEnv = configv1alpha1.Adapter_CREDENTIAL_MODE_API_KEY, key
 	}
-	return &configv1.Models{
-		Adapters: map[string]*configv1.Adapter{h.name: a},
-		Roles: map[string]*configv1.Role{shownRole: {
+	return &configv1alpha1.Models{
+		Adapters: map[string]*configv1alpha1.Adapter{h.name: a},
+		Roles: map[string]*configv1alpha1.Role{shownRole: {
 			Adapter: h.name, Model: h.model,
-			Fallback: &configv1.Fallback{Adapter: h.name, Model: h.fallback},
+			Fallback: &configv1alpha1.Fallback{Adapter: h.name, Model: h.fallback},
 		}},
 		CheckAdapter: h.name,
 	}, nil
@@ -283,7 +283,7 @@ func noToken(t *testing.T, what, text string, tok gatewayToken) {
 func (s *shownCommands) writeCappedConfig() {
 	s.t.Helper()
 	top := filepath.Dir(s.run.Repository)
-	cfg := &configv1.Config{}
+	cfg := &configv1alpha1.Config{}
 	if err := prototext.Unmarshal(readFile(s.t, top, "pumi.txtpb"), cfg); err != nil {
 		s.t.Fatal(err)
 	}
@@ -406,24 +406,24 @@ func countedLog(ctx context.Context, plan string, second bool) *exec.Cmd {
 }
 
 // resultOf returns the one invocation.result of invocation in evs.
-func resultOf(t *testing.T, evs []*cloudeventsv1.CloudEvent, invocation string) *eventsv1.InvocationResult {
+func resultOf(t *testing.T, evs []*cloudeventsv1.CloudEvent, invocation string) *eventsv1alpha1.InvocationResult {
 	t.Helper()
 	results := ofType(ofTypesFor(evs, invocation), events.TypeInvocationResult)
 	if len(results) != 1 {
 		t.Fatalf("the invocation %s has %d results, want 1", invocation, len(results))
 	}
-	return dataOf(t, results[0], &eventsv1.InvocationResult{})
+	return dataOf(t, results[0], &eventsv1alpha1.InvocationResult{})
 }
 
 // outcomeOf returns the outcome of the one invocation.finished of
 // invocation in evs.
-func outcomeOf(t *testing.T, evs []*cloudeventsv1.CloudEvent, invocation string) eventsv1.InvocationFinished_Outcome {
+func outcomeOf(t *testing.T, evs []*cloudeventsv1.CloudEvent, invocation string) eventsv1alpha1.InvocationFinished_Outcome {
 	t.Helper()
 	finished := ofType(ofTypesFor(evs, invocation), events.TypeInvocationFinished)
 	if len(finished) != 1 {
 		t.Fatalf("the invocation %s finished %d times, want once", invocation, len(finished))
 	}
-	return dataOf(t, finished[0], &eventsv1.InvocationFinished{}).GetOutcome()
+	return dataOf(t, finished[0], &eventsv1alpha1.InvocationFinished{}).GetOutcome()
 }
 
 // checkCounted checks plan, the first plan: its invocation succeeded with
@@ -435,7 +435,7 @@ func checkCounted(t *testing.T, evs []*cloudeventsv1.CloudEvent, plan string) {
 	if got, want := strings.Join(planFired(t, evs, plan), ", "), "implementing -result-> done"; got != want {
 		t.Errorf("the transitions of %s are %s, want %s", plan, got, want)
 	}
-	if o := outcomeOf(t, evs, inv); o != eventsv1.InvocationFinished_OUTCOME_SUCCEEDED {
+	if o := outcomeOf(t, evs, inv); o != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
 		t.Errorf("%s finished as %v, want succeeded", inv, o)
 	}
 	u := resultOf(t, evs, inv).GetUsage()
@@ -454,7 +454,7 @@ func checkCapped(t *testing.T, evs []*cloudeventsv1.CloudEvent, plan string) {
 	if got, want := strings.Join(planFired(t, evs, plan), ", "), "implementing -cap-reached-> implementing-escalated"; got != want {
 		t.Errorf("the transitions of %s are %s, want %s", plan, got, want)
 	}
-	if o := outcomeOf(t, evs, inv); o != eventsv1.InvocationFinished_OUTCOME_CAP_REACHED {
+	if o := outcomeOf(t, evs, inv); o != eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED {
 		t.Errorf("%s finished as %v, want cap reached", inv, o)
 	}
 	u := resultOf(t, evs, inv).GetUsage()

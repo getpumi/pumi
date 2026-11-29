@@ -14,7 +14,7 @@ import (
 	"testing"
 
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -108,11 +108,11 @@ func constantValue(t *testing.T, name string, expr ast.Expr) string {
 }
 
 // dataMessages returns the full names of the top-level messages of the
-// pumi.events.v1 package other than Basis, sorted.
+// pumi.events.v1alpha1 package other than Basis, sorted.
 func dataMessages(t *testing.T) []string {
 	t.Helper()
 	names := []string{}
-	protoregistry.GlobalFiles.RangeFilesByPackage("pumi.events.v1", func(fd protoreflect.FileDescriptor) bool {
+	protoregistry.GlobalFiles.RangeFilesByPackage("pumi.events.v1alpha1", func(fd protoreflect.FileDescriptor) bool {
 		for i := range fd.Messages().Len() {
 			if m := fd.Messages().Get(i); m.Name() != "Basis" {
 				names = append(names, string(m.FullName()))
@@ -121,7 +121,7 @@ func dataMessages(t *testing.T) []string {
 		return true
 	})
 	if len(names) == 0 {
-		t.Fatal("no messages registered for package pumi.events.v1")
+		t.Fatal("no messages registered for package pumi.events.v1alpha1")
 	}
 	slices.Sort(names)
 	return names
@@ -149,7 +149,7 @@ func TestEveryTypeHasDataAndEveryDataHasAType(t *testing.T) {
 	}
 	slices.Sort(mapped)
 	if want := dataMessages(t); !slices.Equal(mapped, want) {
-		t.Errorf("messages of the types = %q, want the data messages of pumi.events.v1 = %q", mapped, want)
+		t.Errorf("messages of the types = %q, want the data messages of pumi.events.v1alpha1 = %q", mapped, want)
 	}
 }
 
@@ -166,8 +166,9 @@ func TestExtensionNames(t *testing.T) {
 			t.Errorf("extension name %q is not 1 to 20 lower-case letters and digits", name)
 		}
 	}
-	if SchemaVersion == "" {
-		t.Error("SchemaVersion is empty")
+	// A prerelease version 0.y.z until Pumi is stable, from 0.1.0 (decision 0334).
+	if SchemaVersion != "0.1.0" {
+		t.Errorf("SchemaVersion = %q, want 0.1.0", SchemaVersion)
 	}
 }
 
@@ -197,7 +198,7 @@ func stringAttribute(t *testing.T, e *cloudeventsv1.CloudEvent, name string) str
 }
 
 func TestNewBuildsTheEnvelope(t *testing.T) {
-	data := &eventsv1.PlanAdded{Plan: "plan-1", Track: "main"}
+	data := &eventsv1alpha1.PlanAdded{Plan: "plan-1", Track: "main"}
 	e, err := New(data, attrs())
 	if err != nil {
 		t.Fatal(err)
@@ -216,7 +217,7 @@ func TestNewBuildsTheEnvelope(t *testing.T) {
 			t.Errorf("attribute %q = %q, want %q", name, got, want)
 		}
 	}
-	got := &eventsv1.PlanAdded{}
+	got := &eventsv1alpha1.PlanAdded{}
 	if err := e.GetProtoData().UnmarshalTo(got); err != nil {
 		t.Fatal(err)
 	}
@@ -228,7 +229,7 @@ func TestNewBuildsTheEnvelope(t *testing.T) {
 func TestNewLeavesOutEmptyOptionalAttributes(t *testing.T) {
 	a := attrs()
 	a.Subject, a.Cause, a.PrevHash = "", "", ""
-	e, err := New(&eventsv1.TrunkUnattested{Commit: "c"}, a)
+	e, err := New(&eventsv1alpha1.TrunkUnattested{Commit: "c"}, a)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -246,12 +247,12 @@ func TestNewRefuses(t *testing.T) {
 		attrs func(*Attributes)
 		want  string
 	}{
-		{"no tenant", &eventsv1.PlanAdded{}, func(a *Attributes) { a.Tenant = "" }, "tenant"},
-		{"no id", &eventsv1.PlanAdded{}, func(a *Attributes) { a.ID = "" }, "id"},
-		{"no source", &eventsv1.PlanAdded{}, func(a *Attributes) { a.Source = "" }, "source"},
-		{"bad prevhash", &eventsv1.PlanAdded{}, func(a *Attributes) { a.PrevHash = "sha256:AB" }, "prevhash"},
+		{"no tenant", &eventsv1alpha1.PlanAdded{}, func(a *Attributes) { a.Tenant = "" }, "tenant"},
+		{"no id", &eventsv1alpha1.PlanAdded{}, func(a *Attributes) { a.ID = "" }, "id"},
+		{"no source", &eventsv1alpha1.PlanAdded{}, func(a *Attributes) { a.Source = "" }, "source"},
+		{"bad prevhash", &eventsv1alpha1.PlanAdded{}, func(a *Attributes) { a.PrevHash = "sha256:AB" }, "prevhash"},
 		{"no data", nil, func(*Attributes) {}, "data"},
-		{"not event data", &eventsv1.Basis{}, func(*Attributes) {}, "pumi.events.v1.Basis"},
+		{"not event data", &eventsv1alpha1.Basis{}, func(*Attributes) {}, "pumi.events.v1alpha1.Basis"},
 		{"other message", durationpb.New(0), func(*Attributes) {}, "google.protobuf.Duration"},
 	}
 	for _, tt := range tests {
@@ -272,7 +273,7 @@ func TestNewRefuses(t *testing.T) {
 // valid returns a valid envelope of plan.added.
 func valid(t *testing.T) *cloudeventsv1.CloudEvent {
 	t.Helper()
-	e, err := New(&eventsv1.PlanAdded{Plan: "plan-1"}, attrs())
+	e, err := New(&eventsv1alpha1.PlanAdded{Plan: "plan-1"}, attrs())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -280,7 +281,7 @@ func valid(t *testing.T) *cloudeventsv1.CloudEvent {
 }
 
 func TestValidateRefuses(t *testing.T) {
-	other, err := anypb.New(&eventsv1.TrunkUnattested{})
+	other, err := anypb.New(&eventsv1alpha1.TrunkUnattested{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -308,15 +309,20 @@ func TestValidateRefuses(t *testing.T) {
 		{"misspelled extension", func(e *cloudeventsv1.CloudEvent) { e.Attributes["PrevHash"] = str("x") }, "PrevHash"},
 		{"schemaversion not a version", func(e *cloudeventsv1.CloudEvent) { e.Attributes[ExtensionSchemaVersion] = str("banana") }, "schemaversion"},
 		{"schemaversion of another major version", func(e *cloudeventsv1.CloudEvent) {
-			e.Attributes[ExtensionSchemaVersion] = str("2.0.0")
+			e.Attributes[ExtensionSchemaVersion] = str("1.1.0")
+		}, "schemaversion"},
+		// Under major version 0 a breaking change raises the minor version
+		// (decision 0334).
+		{"schemaversion of another minor version under major 0", func(e *cloudeventsv1.CloudEvent) {
+			e.Attributes[ExtensionSchemaVersion] = str("0.2.0")
 		}, "schemaversion"},
 		{"data type URL of another host", func(e *cloudeventsv1.CloudEvent) {
-			e.GetProtoData().TypeUrl = "example.com/pumi.events.v1.PlanAdded"
+			e.GetProtoData().TypeUrl = "example.com/pumi.events.v1alpha1.PlanAdded"
 		}, "type URL"},
 		{"corrupt data", func(e *cloudeventsv1.CloudEvent) { e.GetProtoData().Value = []byte{0xff, 0xff} }, "data"},
 		{"override without a reason", func(e *cloudeventsv1.CloudEvent) {
 			e.Type = TypeOverrideRecorded
-			data, err := anypb.New(&eventsv1.OverrideRecorded{Person: "p", Plan: "plan-1", Gate: "g", Tree: "t"})
+			data, err := anypb.New(&eventsv1alpha1.OverrideRecorded{Person: "p", Plan: "plan-1", Gate: "g", Tree: "t"})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -327,7 +333,7 @@ func TestValidateRefuses(t *testing.T) {
 		}, "protobuf data"},
 		{"data of another type", func(e *cloudeventsv1.CloudEvent) {
 			e.Data = &cloudeventsv1.CloudEvent_ProtoData{ProtoData: other}
-		}, "pumi.events.v1.TrunkUnattested"},
+		}, "pumi.events.v1alpha1.TrunkUnattested"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -354,8 +360,9 @@ func TestValidatePassesAValidEnvelope(t *testing.T) {
 }
 
 // TestValidatePassesOptionalCloudEventsAttributes checks that the optional
-// attributes of the CloudEvents specification are accepted, and a later minor
-// version of the schema.
+// attributes of the CloudEvents specification are accepted, and a later patch
+// version of the schema, which under major version 0 is the only later
+// version that does not break (decision 0334).
 func TestValidatePassesOptionalCloudEventsAttributes(t *testing.T) {
 	e := valid(t)
 	e.Attributes["time"] = &cloudeventsv1.CloudEvent_CloudEventAttributeValue{
@@ -363,7 +370,7 @@ func TestValidatePassesOptionalCloudEventsAttributes(t *testing.T) {
 	}
 	e.Attributes["datacontenttype"] = str("application/protobuf")
 	e.Attributes["dataschema"] = str("https://getpumi.dev/schema")
-	e.Attributes[ExtensionSchemaVersion] = str("1.4.0")
+	e.Attributes[ExtensionSchemaVersion] = str("0.1.4")
 	if err := Validate(e); err != nil {
 		t.Errorf("Validate() = %v", err)
 	}
@@ -442,7 +449,7 @@ func TestRoundTrips(t *testing.T) {
 				t.Fatal(err)
 			}
 			fill(t, data.ProtoReflect())
-			if r, ok := data.(*eventsv1.InvocationRequested); ok {
+			if r, ok := data.(*eventsv1alpha1.InvocationRequested); ok {
 				// The document must match the other fields (decision 0165).
 				filled, err := InvocationRequested("plan-1", document())
 				if err != nil {
@@ -511,5 +518,30 @@ func checkRoundTrip(t *testing.T, format string, want *cloudeventsv1.CloudEvent,
 func str(s string) *cloudeventsv1.CloudEvent_CloudEventAttributeValue {
 	return &cloudeventsv1.CloudEvent_CloudEventAttributeValue{
 		Attr: &cloudeventsv1.CloudEvent_CloudEventAttributeValue_CeString{CeString: s},
+	}
+}
+
+// TestCompatibleVersions checks which schema versions a reader of a version
+// accepts: the same major version, and under major version 0 the same minor
+// version (decision 0334).
+func TestCompatibleVersions(t *testing.T) {
+	tests := []struct {
+		v, current string
+		want       bool
+	}{
+		{"0.1.0", "0.1.0", true},
+		{"0.1.7", "0.1.0", true},
+		{"0.2.0", "0.1.0", false},
+		{"1.1.0", "0.1.0", false},
+		{"1.0.0", "1.2.0", true},
+		{"1.4.3", "1.2.0", true},
+		{"2.0.0", "1.2.0", false},
+		{"0.2.0", "1.2.0", false},
+		{"1.0", "1.2.0", false},
+	}
+	for _, tt := range tests {
+		if got := compatible(tt.v, tt.current); got != tt.want {
+			t.Errorf("compatible(%q, %q) = %v, want %v", tt.v, tt.current, got, tt.want)
+		}
 	}
 }

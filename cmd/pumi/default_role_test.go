@@ -13,7 +13,7 @@ import (
 	"testing"
 
 	"getpumi.dev/pumi/api/events"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	"getpumi.dev/pumi/internal/kernel/firstworkflow"
 	"getpumi.dev/pumi/internal/runner"
 )
@@ -121,7 +121,7 @@ func rolesModels(t *testing.T, extra string) string {
 
 // makersOf returns the maker of each invocation.result of evs, by
 // invocation.
-func makersOf(t *testing.T, evs []*eventsv1.InvocationResult) map[string]string {
+func makersOf(t *testing.T, evs []*eventsv1alpha1.InvocationResult) map[string]string {
 	t.Helper()
 	out := map[string]string{}
 	for _, r := range evs {
@@ -132,11 +132,11 @@ func makersOf(t *testing.T, evs []*eventsv1.InvocationResult) map[string]string 
 
 // results returns the data of the invocation.result events of the
 // clone's log.
-func (c *commandClone) results() []*eventsv1.InvocationResult {
+func (c *commandClone) results() []*eventsv1alpha1.InvocationResult {
 	c.t.Helper()
-	var out []*eventsv1.InvocationResult
+	var out []*eventsv1alpha1.InvocationResult
 	for _, e := range ofType(c.log(), events.TypeInvocationResult) {
-		out = append(out, dataOf(c.t, e, &eventsv1.InvocationResult{}))
+		out = append(out, dataOf(c.t, e, &eventsv1alpha1.InvocationResult{}))
 	}
 	return out
 }

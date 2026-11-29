@@ -11,20 +11,20 @@ import (
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
 )
 
 // addedPlans returns the data of each plan.added of evs, by its index in
 // evs. It refuses, with invalid argument, a plan.added that names no plan
 // or no track, or whose subject is not the plan.
-func addedPlans(evs []*cloudeventsv1.CloudEvent) (map[int]*eventsv1.PlanAdded, error) {
-	out := map[int]*eventsv1.PlanAdded{}
+func addedPlans(evs []*cloudeventsv1.CloudEvent) (map[int]*eventsv1alpha1.PlanAdded, error) {
+	out := map[int]*eventsv1alpha1.PlanAdded{}
 	for i, e := range evs {
 		if e.GetType() != events.TypePlanAdded {
 			continue
 		}
-		var a eventsv1.PlanAdded
+		var a eventsv1alpha1.PlanAdded
 		if err := e.GetProtoData().UnmarshalTo(&a); err != nil {
 			return nil, connect.Errorf(connect.CodeInvalidArgument, "event %d of the append: %v", i+1, err)
 		}
@@ -48,7 +48,7 @@ func addedPlans(evs []*cloudeventsv1.CloudEvent) (map[int]*eventsv1.PlanAdded, e
 // plan which the log as of at or an earlier event of the append already
 // adds, or that depends on a plan that neither adds earlier in the same
 // track (decision 0196).
-func (s *Service) checkAdded(at uint64, added map[int]*eventsv1.PlanAdded, n int) error {
+func (s *Service) checkAdded(at uint64, added map[int]*eventsv1alpha1.PlanAdded, n int) error {
 	trackOf, err := s.tracksAt(at)
 	if err != nil {
 		return err
@@ -77,7 +77,7 @@ func (s *Service) tracksAt(at uint64) (map[string]string, error) {
 		if e.Position > at {
 			break
 		}
-		var a eventsv1.PlanAdded
+		var a eventsv1alpha1.PlanAdded
 		if err := e.Event.GetProtoData().UnmarshalTo(&a); err != nil {
 			return nil, logError(err)
 		}
@@ -91,7 +91,7 @@ func (s *Service) tracksAt(at uint64) (map[string]string, error) {
 // checkPlanAdded refuses a, event i of an append, when trackOf, the tracks
 // of the plans added before it, has its plan or lacks a plan it depends on
 // in its track.
-func checkPlanAdded(i int, a *eventsv1.PlanAdded, trackOf map[string]string) error {
+func checkPlanAdded(i int, a *eventsv1alpha1.PlanAdded, trackOf map[string]string) error {
 	if _, dup := trackOf[a.GetPlan()]; dup {
 		return connect.Errorf(connect.CodeFailedPrecondition, "event %d of the append: the plan %s was already added",
 			i+1, a.GetPlan())
@@ -112,8 +112,8 @@ func checkPlanAdded(i int, a *eventsv1.PlanAdded, trackOf map[string]string) err
 // refuses, with invalid argument, one with any outcome but resolved on
 // recovery, one that names no invocation, and one whose subject is not
 // the invocation.
-func recoveredBy(p principal, evs []*cloudeventsv1.CloudEvent) (map[int]*eventsv1.InvocationFinished, error) {
-	out := map[int]*eventsv1.InvocationFinished{}
+func recoveredBy(p principal, evs []*cloudeventsv1.CloudEvent) (map[int]*eventsv1alpha1.InvocationFinished, error) {
+	out := map[int]*eventsv1alpha1.InvocationFinished{}
 	if p.caller != CallerKernel {
 		return out, nil
 	}
@@ -121,12 +121,12 @@ func recoveredBy(p principal, evs []*cloudeventsv1.CloudEvent) (map[int]*eventsv
 		if e.GetType() != events.TypeInvocationFinished {
 			continue
 		}
-		var f eventsv1.InvocationFinished
+		var f eventsv1alpha1.InvocationFinished
 		if err := e.GetProtoData().UnmarshalTo(&f); err != nil {
 			return nil, connect.Errorf(connect.CodeInvalidArgument, "event %d of the append: %v", i+1, err)
 		}
 		switch {
-		case f.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_RESOLVED_ON_RECOVERY:
+		case f.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_RESOLVED_ON_RECOVERY:
 			return nil, connect.Errorf(connect.CodeInvalidArgument,
 				"event %d of the append: the kernel finishes an invocation only with the outcome resolved on recovery, not %s (decision 0202)",
 				i+1, f.GetOutcome())
@@ -147,7 +147,7 @@ func recoveredBy(p principal, evs []*cloudeventsv1.CloudEvent) (map[int]*eventsv
 // 0199). Its state is read from the log, and the append is written only
 // while the head is where the caller took it, so a change after the read
 // moves the head and the check runs again.
-func (s *Service) checkRecovered(recovered map[int]*eventsv1.InvocationFinished) error {
+func (s *Service) checkRecovered(recovered map[int]*eventsv1alpha1.InvocationFinished) error {
 	for _, i := range slices.Sorted(maps.Keys(recovered)) {
 		inv := recovered[i].GetInvocation()
 		doc, err := s.document(inv)

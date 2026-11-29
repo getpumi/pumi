@@ -10,7 +10,7 @@ import (
 	"sync"
 	"testing"
 
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	"getpumi.dev/pumi/internal/kernel"
 	"getpumi.dev/pumi/internal/kernel/workflow"
 )
@@ -205,8 +205,8 @@ func TestAFailedResultsTreeIsNotThePlansTree(t *testing.T) {
 	addStep("a1", "a")(p)
 	p.waitIdle()
 	p.claim()
-	p.report(&eventsv1.InvocationResult{Invocation: "a1/1", Usage: underCaps, Tree: "tree-failed"},
-		eventsv1.InvocationFinished_OUTCOME_FAILED, p.claims["a1/1"].GetLeaseNumber())
+	p.report(&eventsv1alpha1.InvocationResult{Invocation: "a1/1", Usage: underCaps, Tree: "tree-failed"},
+		eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, p.claims["a1/1"].GetLeaseNumber())
 	p.waitIdle()
 	p.claim()
 	if got := p.treeOf("a1/2"); got != "trunk-1" {

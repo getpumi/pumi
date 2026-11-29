@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 )
 
 // The tests of the sign-in path, where the harness talks to the provider
@@ -38,7 +38,7 @@ const (
 
 // testPrice is the test price table: it lists every model but
 // unlistedModel.
-func testPrice(u *harnessv1.UsageFigure) (int64, bool) {
+func testPrice(u *harnessv1alpha1.UsageFigure) (int64, bool) {
 	if u.GetModel() == unlistedModel {
 		return 0, false
 	}
@@ -79,7 +79,7 @@ func TestASignInRunStartsNoGateway(t *testing.T) {
 				f.cfg.Gateway = nil
 			}
 			report := f.runOne(t)
-			if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_SUCCEEDED {
+			if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
 				t.Errorf("the outcome is %v, want succeeded; the log is\n%s", report.GetOutcome(), f.service.log())
 			}
 			inv := sentInvocation(t, f.service.log())
@@ -101,7 +101,7 @@ func TestASignInRunUnderItsCapIsTheRunnersCount(t *testing.T) {
 	f := newFixture(t, "figures")
 	f.signIn()
 	report := f.runOne(t)
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_SUCCEEDED {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
 		t.Errorf("the outcome is %v, want succeeded; the log is\n%s", report.GetOutcome(), f.service.log())
 	}
 	u := report.GetResult().GetUsage()
@@ -119,7 +119,7 @@ func TestASignInRunUnderItsCapIsTheRunnersCount(t *testing.T) {
 // cost cap, the runner closes the adapter's standard input and reports
 // cap reached, with the runner's count (decision 0241).
 func TestASignInRunIsStoppedAtItsCap(t *testing.T) {
-	for name, budget := range map[string]*harnessv1.Usage{
+	for name, budget := range map[string]*harnessv1alpha1.Usage{
 		"tokens": {Tokens: 5 * oneFigureTokens},
 		"cost":   {CostMicrodollars: microdollars(5 * figurePicodollars)},
 	} {
@@ -129,13 +129,13 @@ func TestASignInRunIsStoppedAtItsCap(t *testing.T) {
 
 // checkStoppedAtCap runs an adapter that passes figures until it is
 // stopped, with budget, and checks that the runner stopped it at the cap.
-func checkStoppedAtCap(t *testing.T, budget *harnessv1.Usage) {
+func checkStoppedAtCap(t *testing.T, budget *harnessv1alpha1.Usage) {
 	t.Helper()
 	f := newFixture(t, "figures until stopped")
 	f.signIn()
 	f.doc.Budget = budget
 	report := f.runOne(t)
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_CAP_REACHED {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED {
 		t.Errorf("the outcome is %v, want cap reached; the log is\n%s", report.GetOutcome(), f.service.log())
 	}
 	log := f.service.log()
@@ -161,12 +161,12 @@ func checkStoppedAtCap(t *testing.T, budget *harnessv1.Usage) {
 func TestASignInRunWithoutFiguresIsCheckedWhenItEnds(t *testing.T) {
 	for _, c := range []struct {
 		name    string
-		budget  *harnessv1.Usage
-		outcome eventsv1.InvocationFinished_Outcome
+		budget  *harnessv1alpha1.Usage
+		outcome eventsv1alpha1.InvocationFinished_Outcome
 	}{
-		{"under its cap", &harnessv1.Usage{Tokens: 50_000, CostMicrodollars: 70_000}, eventsv1.InvocationFinished_OUTCOME_SUCCEEDED},
-		{"past its token cap", &harnessv1.Usage{Tokens: 5}, eventsv1.InvocationFinished_OUTCOME_CAP_REACHED},
-		{"past its cost cap", &harnessv1.Usage{CostMicrodollars: 19}, eventsv1.InvocationFinished_OUTCOME_CAP_REACHED},
+		{"under its cap", &harnessv1alpha1.Usage{Tokens: 50_000, CostMicrodollars: 70_000}, eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED},
+		{"past its token cap", &harnessv1alpha1.Usage{Tokens: 5}, eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED},
+		{"past its cost cap", &harnessv1alpha1.Usage{CostMicrodollars: 19}, eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED},
 	} {
 		t.Run(c.name, func(t *testing.T) { checkEndOfRun(t, c.budget, c.outcome) })
 	}
@@ -174,7 +174,7 @@ func TestASignInRunWithoutFiguresIsCheckedWhenItEnds(t *testing.T) {
 
 // checkEndOfRun runs an adapter that passes no figures, with budget, and
 // checks the usage and that the outcome is want.
-func checkEndOfRun(t *testing.T, budget *harnessv1.Usage, want eventsv1.InvocationFinished_Outcome) {
+func checkEndOfRun(t *testing.T, budget *harnessv1alpha1.Usage, want eventsv1alpha1.InvocationFinished_Outcome) {
 	t.Helper()
 	f := newFixture(t, "success")
 	f.signIn()
@@ -191,7 +191,7 @@ func checkEndOfRun(t *testing.T, budget *harnessv1.Usage, want eventsv1.Invocati
 		t.Errorf("the log does not hold %q; it is\n%s", note, log)
 	}
 	reached := strings.Contains(log, runnerPrefix+"the usage of plan-1/1 reached its token or cost cap when the run ended")
-	if reached != (want == eventsv1.InvocationFinished_OUTCOME_CAP_REACHED) {
+	if reached != (want == eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED) {
 		t.Errorf("the log says the cap was reached: %v; the log is\n%s", reached, log)
 	}
 	// The cap does not hide the work: the tree is in the result.
@@ -207,7 +207,7 @@ func TestAFigureOfAnUnlistedModelFailsASignInRun(t *testing.T) {
 	f := newFixture(t, "unlisted figure")
 	f.signIn()
 	report := f.runOne(t)
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_FAILED {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED {
 		t.Errorf("the outcome is %v, want failed; the log is\n%s", report.GetOutcome(), f.service.log())
 	}
 	if want := "the list-price table does not list the model \"" + unlistedModel + "\""; !strings.Contains(f.service.log(), want) {
@@ -225,7 +225,7 @@ func TestTheConfinementCheckHoldsOnTheSignInPath(t *testing.T) {
 	f := newFixture(t, "outside")
 	f.signIn()
 	report := f.runOne(t)
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_FAILED || report.GetResult().GetTree() != "" {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED || report.GetResult().GetTree() != "" {
 		t.Errorf("the outcome is %v with the tree %q, want failed with none", report.GetOutcome(), report.GetResult().GetTree())
 	}
 	if !strings.Contains(f.service.log(), "outside the allowed paths") {
@@ -244,7 +244,7 @@ func TestASignInRunIsRefused(t *testing.T) {
 		reason string
 	}{
 		{"with no network access", func(f *fixture) {
-			f.service.claim.Invocation.Capabilities.Network.Access = harnessv1.Capabilities_Network_ACCESS_NONE
+			f.service.claim.Invocation.Capabilities.Network.Access = harnessv1alpha1.Capabilities_Network_ACCESS_NONE
 		}, "ACCESS_NONE"},
 		{"with no model for its role", func(f *fixture) { f.cfg.Models = nil }, "0254"},
 	} {
@@ -253,7 +253,7 @@ func TestASignInRunIsRefused(t *testing.T) {
 			f.signIn()
 			c.setup(f)
 			report := f.runOne(t)
-			if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_FAILED || !strings.Contains(f.service.log(), c.reason) {
+			if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED || !strings.Contains(f.service.log(), c.reason) {
 				t.Errorf("the outcome is %v, want failed with %q in the log; the log is\n%s", report.GetOutcome(), c.reason, f.service.log())
 			}
 			f.checkNotStarted(t)

@@ -3,7 +3,7 @@
 
 package gateway
 
-import harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
+import harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 
 // PricesVersion is the version of the list-price table (decision 0229). A
 // change to a price changes it, by pull request.
@@ -223,7 +223,7 @@ func Price(model string) (Model, bool) {
 // gateway prices the same call (decisions 0229, 0239 and 0241), and
 // whether the table lists its model; a figure of a model it does not list
 // costs nothing.
-func FigureCost(u *harnessv1.UsageFigure) (int64, bool) {
+func FigureCost(u *harnessv1alpha1.UsageFigure) (int64, bool) {
 	m, ok := Price(u.GetModel())
 	if !ok {
 		return 0, false

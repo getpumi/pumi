@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"getpumi.dev/pumi/api/events"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 )
 
 // projectText is a project section, in text format, with a convention file
@@ -63,7 +63,7 @@ func TestRunAddsTheProjectSectionToTheTask(t *testing.T) {
 	if len(requested) != 1 {
 		t.Fatalf("the log has %d invocation.requested events, want 1", len(requested))
 	}
-	doc, err := events.Document(dataOf(t, requested[0], &eventsv1.InvocationRequested{}))
+	doc, err := events.Document(dataOf(t, requested[0], &eventsv1alpha1.InvocationRequested{}))
 	if err != nil {
 		t.Fatal(err)
 	}

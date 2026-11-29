@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: The Pumi Authors
 
-// Package events names Pumi's v1 event types and builds and checks their
+// Package events names Pumi's v1alpha1 event types and builds and checks their
 // CloudEvents envelopes (decisions 0132 to 0135). The data of each type is a
-// message in getpumi.dev/pumi/api/gen/pumi/events/v1, and the envelope is the
+// message in getpumi.dev/pumi/api/gen/pumi/events/v1alpha1, and the envelope is the
 // CloudEvent message of the CloudEvents protobuf format.
 package events
 
@@ -15,7 +15,7 @@ import (
 	"slices"
 
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/known/anypb"
@@ -23,8 +23,9 @@ import (
 
 // SchemaVersion is the version of the event schema that this package writes
 // in the schemaversion extension. The event schema is versioned apart from
-// the fact catalog and the runner protocol (decision 0041).
-const SchemaVersion = "1.0.0"
+// the fact catalog and the runner protocol (decision 0041). Until Pumi is
+// stable it is a version 0.y.z, from 0.1.0 (decision 0334).
+const SchemaVersion = "0.1.0"
 
 // SpecVersion is the version of the CloudEvents specification of the
 // envelope.
@@ -33,7 +34,7 @@ const SpecVersion = "1.0"
 // TypePrefix starts every Pumi event type (decision 0133).
 const TypePrefix = "dev.getpumi."
 
-// The v1 event types (decisions 0135 and 0246). Each is written as TypePrefix and a
+// The v1alpha1 event types (decisions 0135 and 0246). Each is written as TypePrefix and a
 // name, which a test reads.
 const (
 	TypePlanAdded           = TypePrefix + "plan.added"
@@ -80,28 +81,28 @@ const subject = "subject"
 
 // dataOf gives the data message of each type.
 var dataOf = map[string]proto.Message{
-	TypePlanAdded:           &eventsv1.PlanAdded{},
-	TypeTransitionFired:     &eventsv1.TransitionFired{},
-	TypeDecisionMade:        &eventsv1.DecisionMade{},
-	TypeLeaseGranted:        &eventsv1.LeaseGranted{},
-	TypeLeaseReleased:       &eventsv1.LeaseReleased{},
-	TypeLeaseExpired:        &eventsv1.LeaseExpired{},
-	TypeInvocationRequested: &eventsv1.InvocationRequested{},
-	TypeInvocationStarted:   &eventsv1.InvocationStarted{},
-	TypeInvocationResult:    &eventsv1.InvocationResult{},
-	TypeInvocationFinished:  &eventsv1.InvocationFinished{},
-	TypeCancelRequested:     &eventsv1.CancelRequested{},
-	TypeVerdictRecorded:     &eventsv1.VerdictRecorded{},
-	TypeWarningRaised:       &eventsv1.WarningRaised{},
-	TypeWarningReviewed:     &eventsv1.WarningReviewed{},
-	TypeApprovalRecorded:    &eventsv1.ApprovalRecorded{},
-	TypeEscalationRaised:    &eventsv1.EscalationRaised{},
-	TypeEscalationResolved:  &eventsv1.EscalationResolved{},
-	TypeOverrideRecorded:    &eventsv1.OverrideRecorded{},
-	TypeMergePerformed:      &eventsv1.MergePerformed{},
-	TypeTrunkUnattested:     &eventsv1.TrunkUnattested{},
-	TypeCheckIngested:       &eventsv1.CheckIngested{},
-	TypeModelRoleSwitched:   &eventsv1.ModelRoleSwitched{},
+	TypePlanAdded:           &eventsv1alpha1.PlanAdded{},
+	TypeTransitionFired:     &eventsv1alpha1.TransitionFired{},
+	TypeDecisionMade:        &eventsv1alpha1.DecisionMade{},
+	TypeLeaseGranted:        &eventsv1alpha1.LeaseGranted{},
+	TypeLeaseReleased:       &eventsv1alpha1.LeaseReleased{},
+	TypeLeaseExpired:        &eventsv1alpha1.LeaseExpired{},
+	TypeInvocationRequested: &eventsv1alpha1.InvocationRequested{},
+	TypeInvocationStarted:   &eventsv1alpha1.InvocationStarted{},
+	TypeInvocationResult:    &eventsv1alpha1.InvocationResult{},
+	TypeInvocationFinished:  &eventsv1alpha1.InvocationFinished{},
+	TypeCancelRequested:     &eventsv1alpha1.CancelRequested{},
+	TypeVerdictRecorded:     &eventsv1alpha1.VerdictRecorded{},
+	TypeWarningRaised:       &eventsv1alpha1.WarningRaised{},
+	TypeWarningReviewed:     &eventsv1alpha1.WarningReviewed{},
+	TypeApprovalRecorded:    &eventsv1alpha1.ApprovalRecorded{},
+	TypeEscalationRaised:    &eventsv1alpha1.EscalationRaised{},
+	TypeEscalationResolved:  &eventsv1alpha1.EscalationResolved{},
+	TypeOverrideRecorded:    &eventsv1alpha1.OverrideRecorded{},
+	TypeMergePerformed:      &eventsv1alpha1.MergePerformed{},
+	TypeTrunkUnattested:     &eventsv1alpha1.TrunkUnattested{},
+	TypeCheckIngested:       &eventsv1alpha1.CheckIngested{},
+	TypeModelRoleSwitched:   &eventsv1alpha1.ModelRoleSwitched{},
 }
 
 // typeOf gives the type of each data message, by its full name.
@@ -267,7 +268,7 @@ var dataRules = map[string]func(proto.Message) error{
 	// An invocation request carries its document, which matches its hash
 	// (decision 0165), and names its plan (decision 0175).
 	TypeInvocationRequested: func(m proto.Message) error {
-		if r, ok := m.(*eventsv1.InvocationRequested); ok {
+		if r, ok := m.(*eventsv1alpha1.InvocationRequested); ok {
 			if r.GetPlan() == "" {
 				return errNoPlan
 			}
@@ -278,7 +279,7 @@ var dataRules = map[string]func(proto.Message) error{
 	},
 	// An override needs a reason (decision 0139).
 	TypeOverrideRecorded: func(m proto.Message) error {
-		if o, ok := m.(*eventsv1.OverrideRecorded); ok && o.GetReason() == "" {
+		if o, ok := m.(*eventsv1alpha1.OverrideRecorded); ok && o.GetReason() == "" {
 			return errors.New("the override has no reason (decision 0139)")
 		}
 		return nil
@@ -294,13 +295,13 @@ var stringAttributes = []string{subject, ExtensionTenant, ExtensionSchemaVersion
 var otherAttributes = []string{"time", "datacontenttype", "dataschema"}
 
 // schemaVersion is the form of the schemaversion extension: a semantic
-// version with its major version first.
-var schemaVersion = regexp.MustCompile(`^([0-9]+)\.[0-9]+\.[0-9]+$`)
+// version, with its major and its minor version first.
+var schemaVersion = regexp.MustCompile(`^(([0-9]+)\.[0-9]+)\.[0-9]+$`)
 
 // validateAttributes checks the attributes: no attribute other than those of
 // stringAttributes and otherAttributes, tenant and schemaversion present,
 // each attribute of stringAttributes that is present a non-empty string,
-// schemaversion of the major version of SchemaVersion, and prevhash
+// schemaversion compatible with SchemaVersion, and prevhash
 // sha256:<hex>.
 func validateAttributes(attrs map[string]*cloudeventsv1.CloudEvent_CloudEventAttributeValue) error {
 	for name := range attrs {
@@ -337,11 +338,25 @@ func validateString(name, value string) error {
 			return fmt.Errorf("the prevhash attribute %q is not sha256:<64 lower-case hex digits>", value)
 		}
 	case ExtensionSchemaVersion:
-		got := schemaVersion.FindStringSubmatch(value)
-		want := schemaVersion.FindStringSubmatch(SchemaVersion)
-		if got == nil || got[1] != want[1] {
-			return fmt.Errorf("the schemaversion attribute %q is not a version %s.x.y of the event schema", value, want[1])
+		if !compatible(value, SchemaVersion) {
+			return fmt.Errorf("the schemaversion attribute %q is not a version of the event schema compatible with %s", value, SchemaVersion)
 		}
 	}
 	return nil
+}
+
+// compatible reports whether a reader of the schema version current can read
+// the schema version v: a version of the same major version, and under major
+// version 0, where a breaking change raises the minor version, of the same
+// minor version too (decision 0334).
+func compatible(v, current string) bool {
+	got := schemaVersion.FindStringSubmatch(v)
+	want := schemaVersion.FindStringSubmatch(current)
+	if got == nil {
+		return false
+	}
+	if want[2] == "0" {
+		return got[1] == want[1]
+	}
+	return got[2] == want[2]
 }

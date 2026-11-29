@@ -23,13 +23,13 @@ import (
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	configv1 "getpumi.dev/pumi/api/gen/pumi/config/v1"
-	controlplanev1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1"
-	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1/controlplanev1connect"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
-	runnerv1 "getpumi.dev/pumi/api/gen/pumi/runner/v1"
-	"getpumi.dev/pumi/api/gen/pumi/runner/v1/runnerv1connect"
+	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
+	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
+	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
+	"getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1/runnerv1alpha1connect"
 	"getpumi.dev/pumi/api/policy"
 	"getpumi.dev/pumi/internal/controlplane"
 	"getpumi.dev/pumi/internal/controlplane/blobstore"
@@ -250,24 +250,24 @@ func writeFile(t *testing.T, dir, name, content string) {
 // budget. The run may read, edit the plan's paths and run Go's tests;
 // claude reaches the model through the gateway, and the network access
 // names no host for the web tools (decision 0226).
-func shownBase(run shownRun) *runnerv1.Invocation {
+func shownBase(run shownRun) *runnerv1alpha1.Invocation {
 	// shownSetup has refused a harness that PUMI_SHOWN_HARNESS does not
 	// name correctly.
 	h, _ := shownHarnessOf()
-	return &runnerv1.Invocation{
-		Component: &harnessv1.Component{Name: h.binary, Version: "0"},
-		Input:     &harnessv1.Input{Repo: "scale-wholesale", Tree: run.Tree},
-		Capabilities: &harnessv1.Capabilities{
+	return &runnerv1alpha1.Invocation{
+		Component: &harnessv1alpha1.Component{Name: h.binary, Version: "0"},
+		Input:     &harnessv1alpha1.Input{Repo: "scale-wholesale", Tree: run.Tree},
+		Capabilities: &harnessv1alpha1.Capabilities{
 			WritePaths: run.Paths,
 			Commands:   []string{"go -C tools/regime test", "go test"},
-			Network:    &harnessv1.Capabilities_Network{Access: harnessv1.Capabilities_Network_ACCESS_GATEWAY},
-			Tools: []harnessv1.Capabilities_ToolKind{
-				harnessv1.Capabilities_TOOL_KIND_READ,
-				harnessv1.Capabilities_TOOL_KIND_EDIT,
-				harnessv1.Capabilities_TOOL_KIND_RUN_COMMANDS,
+			Network:    &harnessv1alpha1.Capabilities_Network{Access: harnessv1alpha1.Capabilities_Network_ACCESS_GATEWAY},
+			Tools: []harnessv1alpha1.Capabilities_ToolKind{
+				harnessv1alpha1.Capabilities_TOOL_KIND_READ,
+				harnessv1alpha1.Capabilities_TOOL_KIND_EDIT,
+				harnessv1alpha1.Capabilities_TOOL_KIND_RUN_COMMANDS,
 			},
 		},
-		Budget: &harnessv1.Usage{CostMicrodollars: 5_000_000, Seconds: 20 * 60},
+		Budget: &harnessv1alpha1.Usage{CostMicrodollars: 5_000_000, Seconds: 20 * 60},
 	}
 }
 
@@ -302,7 +302,7 @@ func embedded(ctx context.Context, run shownRun, idle func(head uint64)) error {
 	if err != nil {
 		return err
 	}
-	person := controlplanev1connect.NewControlPlaneServiceClient(personConn)
+	person := controlplanev1alpha1connect.NewControlPlaneServiceClient(personConn)
 	if err := addShownPlan(ctx, person, run.Plan); err != nil {
 		return err
 	}
@@ -317,14 +317,14 @@ func embedded(ctx context.Context, run shownRun, idle func(head uint64)) error {
 		return err
 	}
 	defer closeRunner()
-	rcfg.Service = runnerv1connect.NewRunnerServiceClient(runnerConn)
+	rcfg.Service = runnerv1alpha1connect.NewRunnerServiceClient(runnerConn)
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	ran := make(chan error, 1)
 	go func() { ran <- runner.Run(ctx, rcfg) }()
 	final := false
 	err = kernel.Run(ctx, kernel.Config{
-		Client:   controlplanev1connect.NewControlPlaneServiceClient(kernelConn),
+		Client:   controlplanev1alpha1connect.NewControlPlaneServiceClient(kernelConn),
 		Workflow: wf, Base: shownBase(run),
 		Idle: func(head uint64) {
 			if idle != nil {
@@ -360,7 +360,7 @@ func shownRunner(ctx context.Context, run shownRun, dir string) (runner.Config, 
 		_ = blobs.Close()
 		return runner.Config{}, nil, err
 	}
-	file := &config{file: &configv1.Config{Models: models}}
+	file := &config{file: &configv1alpha1.Config{Models: models}}
 	h, err := shownHarnessOf()
 	if err != nil {
 		_ = blobs.Close()
@@ -386,30 +386,30 @@ func shownRunner(ctx context.Context, run shownRun, dir string) (runner.Config, 
 
 // addShownPlan appends the plan.added of plan as the person, unless the log
 // has it.
-func addShownPlan(ctx context.Context, person controlplanev1connect.ControlPlaneServiceClient, plan string) error {
-	res, err := person.Query(ctx, &controlplanev1.QueryRequest{Filter: &controlplanev1.Filter{Subject: plan, Types: []string{events.TypePlanAdded}}})
+func addShownPlan(ctx context.Context, person controlplanev1alpha1connect.ControlPlaneServiceClient, plan string) error {
+	res, err := person.Query(ctx, &controlplanev1alpha1.QueryRequest{Filter: &controlplanev1alpha1.Filter{Subject: plan, Types: []string{events.TypePlanAdded}}})
 	if err != nil || len(res.GetEvents()) > 0 {
 		return err
 	}
-	e, err := events.New(&eventsv1.PlanAdded{Plan: plan, Track: caseTrack},
+	e, err := events.New(&eventsv1alpha1.PlanAdded{Plan: plan, Track: caseTrack},
 		events.Attributes{ID: "add-" + plan, Source: personSource, Subject: plan, Tenant: embeddedlog.Tenant})
 	if err != nil {
 		return err
 	}
-	_, err = person.Append(ctx, &controlplanev1.AppendRequest{Events: []*cloudeventsv1.CloudEvent{e}})
+	_, err = person.Append(ctx, &controlplanev1alpha1.AppendRequest{Events: []*cloudeventsv1.CloudEvent{e}})
 	return err
 }
 
 // isFinal reports whether the last transition.fired of plan in the log
 // enters a final state of wf.
-func isFinal(ctx context.Context, reader controlplanev1connect.ControlPlaneServiceClient, wf *workflow.Workflow, plan string) bool {
-	res, err := reader.Query(ctx, &controlplanev1.QueryRequest{
-		Filter: &controlplanev1.Filter{Subject: plan, Types: []string{events.TypeTransitionFired}},
+func isFinal(ctx context.Context, reader controlplanev1alpha1connect.ControlPlaneServiceClient, wf *workflow.Workflow, plan string) bool {
+	res, err := reader.Query(ctx, &controlplanev1alpha1.QueryRequest{
+		Filter: &controlplanev1alpha1.Filter{Subject: plan, Types: []string{events.TypeTransitionFired}},
 	})
 	if err != nil || len(res.GetEvents()) == 0 {
 		return false
 	}
-	var tf eventsv1.TransitionFired
+	var tf eventsv1alpha1.TransitionFired
 	if err := res.GetEvents()[len(res.GetEvents())-1].GetEvent().GetProtoData().UnmarshalTo(&tf); err != nil {
 		return false
 	}
@@ -463,12 +463,12 @@ func showLog(t *testing.T, name string, run shownRun) {
 }
 
 // firedIn returns the data of each transition.fired in evs.
-func firedIn(t *testing.T, evs []*cloudeventsv1.CloudEvent) []*eventsv1.TransitionFired {
+func firedIn(t *testing.T, evs []*cloudeventsv1.CloudEvent) []*eventsv1alpha1.TransitionFired {
 	t.Helper()
-	var out []*eventsv1.TransitionFired
+	var out []*eventsv1alpha1.TransitionFired
 	for _, e := range evs {
 		if e.GetType() == events.TypeTransitionFired {
-			out = append(out, dataOf(t, e, &eventsv1.TransitionFired{}))
+			out = append(out, dataOf(t, e, &eventsv1alpha1.TransitionFired{}))
 		}
 	}
 	return out
@@ -491,10 +491,10 @@ func TestShownRunReachesTheFinalState(t *testing.T) {
 	if len(fired) == 0 || fired[len(fired)-1].GetToState() != "done" {
 		t.Fatalf("the plan's last transition is %v, want one to done", fired)
 	}
-	var result *eventsv1.InvocationResult
+	var result *eventsv1alpha1.InvocationResult
 	for _, e := range evs {
 		if e.GetType() == events.TypeInvocationResult {
-			result = dataOf(t, e, &eventsv1.InvocationResult{})
+			result = dataOf(t, e, &eventsv1alpha1.InvocationResult{})
 		}
 	}
 	if result == nil {

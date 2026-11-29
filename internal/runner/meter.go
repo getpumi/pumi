@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"sync"
 
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 )
 
 // picodollarsPerMicrodollar converts a cost in microdollars, as budgets
@@ -19,7 +19,7 @@ const picodollarsPerMicrodollar = 1_000_000
 // its tokens or cost reach the budget, or when a figure cannot be priced
 // (decision 0241). It is safe for concurrent use.
 type meter struct {
-	price func(*harnessv1.UsageFigure) (int64, bool)
+	price func(*harnessv1alpha1.UsageFigure) (int64, bool)
 	// budgetTokens and budgetPicodollars are the caps; zero sets none.
 	budgetTokens, budgetPicodollars int64
 
@@ -36,7 +36,7 @@ type meter struct {
 }
 
 // newMeter returns a meter for the budget that prices with price.
-func newMeter(budget *harnessv1.Usage, price func(*harnessv1.UsageFigure) (int64, bool)) *meter {
+func newMeter(budget *harnessv1alpha1.Usage, price func(*harnessv1alpha1.UsageFigure) (int64, bool)) *meter {
 	return &meter{
 		price:             price,
 		budgetTokens:      budget.GetTokens(),
@@ -47,12 +47,12 @@ func newMeter(budget *harnessv1.Usage, price func(*harnessv1.UsageFigure) (int64
 
 // figureTokens returns the tokens of every kind of the figure, which count
 // toward the token cap (decision 0227).
-func figureTokens(u *harnessv1.UsageFigure) int64 {
+func figureTokens(u *harnessv1alpha1.UsageFigure) int64 {
 	return u.GetInputTokens() + u.GetFiveMinuteCacheWriteTokens() + u.GetOneHourCacheWriteTokens() + u.GetCacheReadTokens() + u.GetOutputTokens()
 }
 
 // add counts one figure.
-func (m *meter) add(u *harnessv1.UsageFigure) {
+func (m *meter) add(u *harnessv1alpha1.UsageFigure) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.figures++
@@ -93,7 +93,7 @@ type counted struct {
 // count returns the run's usage: the count of the figures, or, when the
 // adapter passed none, the usage of its result res, which may be nil. The
 // caps are checked on either (decision 0241).
-func (m *meter) count(res *harnessv1.Result) counted {
+func (m *meter) count(res *harnessv1alpha1.Result) counted {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	tokens, picodollars := m.tokens, m.picodollars

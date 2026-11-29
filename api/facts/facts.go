@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: The Pumi Authors
 
-// Package facts reads Pumi's v1 fact catalog from the schema in
-// getpumi.dev/pumi/api/gen/pumi/facts/v1 (decisions 0136 and 0137). Each fact
+// Package facts reads Pumi's v1alpha1 fact catalog from the schema in
+// getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1 (decisions 0136 and 0137). Each fact
 // is a message whose fact option gives its name, Cedar type, producer and
 // source, and whose fields are marked as the fact's key or its value.
 package facts
@@ -14,23 +14,24 @@ import (
 	"slices"
 	"strings"
 
-	factsv1 "getpumi.dev/pumi/api/gen/pumi/facts/v1"
+	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
 )
 
 // CatalogVersion is the version of the fact catalog. It is versioned apart
-// from the event schema and the runner protocol (decision 0041).
-const CatalogVersion = "1.0.0"
+// from the event schema and the runner protocol (decision 0041). Until Pumi is
+// stable it is a version 0.y.z, from 0.1.0 (decision 0334).
+const CatalogVersion = "0.1.0"
 
-// Budget is the most facts the v1 catalog may hold (decision 0017).
+// Budget is the most facts the v1alpha1 catalog may hold (decision 0017).
 const Budget = 20
 
 // pkg is the protobuf package of the catalog, and options the message in it
 // that is not a fact.
 const (
-	pkg     = "pumi.facts.v1"
+	pkg     = "pumi.facts.v1alpha1"
 	options = "FactOptions"
 )
 
@@ -48,7 +49,7 @@ type Fact struct {
 	// Producer is what produces the fact.
 	Producer string
 	// Source is where the fact comes from.
-	Source factsv1.Source
+	Source factsv1alpha1.Source
 	// Keys are the names of the key fields, in field order.
 	Keys []string
 	// Value is the name of the value field.
@@ -57,7 +58,7 @@ type Fact struct {
 	Message protoreflect.MessageDescriptor
 }
 
-// Catalog returns the facts of the pumi.facts.v1 package, sorted by name. It
+// Catalog returns the facts of the pumi.facts.v1alpha1 package, sorted by name. It
 // fails when a message of the package other than FactOptions is not a valid
 // fact, when two facts share a name or a Cedar context name, or when there
 // are more than Budget.
@@ -120,8 +121,8 @@ func FromMessages(mds []protoreflect.MessageDescriptor) ([]Fact, error) {
 // without explicit presence, when there is no key field or not exactly one
 // value field, or when the value field does not have the option's Cedar type.
 func Describe(md protoreflect.MessageDescriptor) (Fact, error) {
-	opts, ok := proto.GetExtension(md.Options(), factsv1.E_Fact).(*factsv1.FactOptions)
-	if !ok || opts == nil || !proto.HasExtension(md.Options(), factsv1.E_Fact) {
+	opts, ok := proto.GetExtension(md.Options(), factsv1alpha1.E_Fact).(*factsv1alpha1.FactOptions)
+	if !ok || opts == nil || !proto.HasExtension(md.Options(), factsv1alpha1.E_Fact) {
 		return Fact{}, fmt.Errorf("%s has no fact option", md.FullName())
 	}
 	switch {
@@ -131,7 +132,7 @@ func Describe(md protoreflect.MessageDescriptor) (Fact, error) {
 		return Fact{}, fmt.Errorf("%s: the fact name %q is not dot-separated parts that make a Cedar identifier", md.FullName(), opts.GetName())
 	case opts.GetProducer() == "":
 		return Fact{}, fmt.Errorf("%s: the fact has no producer", md.FullName())
-	case opts.GetSource() == factsv1.Source_SOURCE_UNSPECIFIED:
+	case opts.GetSource() == factsv1alpha1.Source_SOURCE_UNSPECIFIED:
 		return Fact{}, fmt.Errorf("%s: the fact has no source", md.FullName())
 	}
 	f := Fact{
@@ -157,16 +158,16 @@ func fields(md protoreflect.MessageDescriptor, f *Fact) (protoreflect.FieldDescr
 	var values []protoreflect.FieldDescriptor
 	for i := range md.Fields().Len() {
 		fd := md.Fields().Get(i)
-		role, _ := proto.GetExtension(fd.Options(), factsv1.E_Role).(factsv1.Role)
+		role, _ := proto.GetExtension(fd.Options(), factsv1alpha1.E_Role).(factsv1alpha1.Role)
 		switch role {
-		case factsv1.Role_ROLE_KEY:
+		case factsv1alpha1.Role_ROLE_KEY:
 			if fd.Kind() != protoreflect.StringKind || fd.IsList() || fd.HasPresence() {
 				return nil, fmt.Errorf("%s: the key field %s is not a single string without explicit presence", md.FullName(), fd.Name())
 			}
 			f.Keys = append(f.Keys, string(fd.Name()))
-		case factsv1.Role_ROLE_VALUE:
+		case factsv1alpha1.Role_ROLE_VALUE:
 			values = append(values, fd)
-		case factsv1.Role_ROLE_UNSPECIFIED:
+		case factsv1alpha1.Role_ROLE_UNSPECIFIED:
 			return nil, fmt.Errorf("%s: the field %s has no role", md.FullName(), fd.Name())
 		default:
 			return nil, fmt.Errorf("%s: the field %s has the role %d, which is not key or value", md.FullName(), fd.Name(), role)

@@ -12,8 +12,8 @@ import (
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	controlplanev1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
+	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
 	"getpumi.dev/pumi/internal/controlplane/projections"
 )
@@ -69,15 +69,15 @@ func permissionsOf(evs []*cloudeventsv1.CloudEvent) ([]permission, error) {
 // an override always name one.
 func keysOf(data proto.Message, plan *string) projections.Keys {
 	switch d := data.(type) {
-	case *eventsv1.VerdictRecorded:
+	case *eventsv1alpha1.VerdictRecorded:
 		*plan = d.GetPlan()
 		return projections.Keys{HeadTree: d.GetTree(), Invocation: d.GetInvocation()}
-	case *eventsv1.OverrideRecorded:
+	case *eventsv1alpha1.OverrideRecorded:
 		*plan = d.GetPlan()
 		return projections.Keys{HeadTree: d.GetTree()}
-	case *eventsv1.ApprovalRecorded:
+	case *eventsv1alpha1.ApprovalRecorded:
 		return projections.Keys{HeadTree: d.GetTree()}
-	case *eventsv1.CancelRequested:
+	case *eventsv1alpha1.CancelRequested:
 		if d.GetPlan() != "" {
 			*plan = d.GetPlan()
 		}
@@ -98,7 +98,7 @@ func keysOf(data proto.Message, plan *string) projections.Keys {
 // same head (decision 0196), and so is an invocation.finished of the kernel
 // (decision 0202). It returns the positions of evs.
 func (s *Service) appendAs(ctx context.Context, p principal, evs []*cloudeventsv1.CloudEvent,
-	conditions []*controlplanev1.Condition,
+	conditions []*controlplanev1alpha1.Condition,
 ) ([]uint64, error) {
 	perms, err := permissionsOf(evs)
 	if err != nil {
@@ -133,8 +133,8 @@ func (s *Service) appendAs(ctx context.Context, p principal, evs []*cloudeventsv
 // against the log as of its head: the plan.added events, and the
 // invocation.finished events of the kernel, by their index in the append.
 type checked struct {
-	added     map[int]*eventsv1.PlanAdded
-	recovered map[int]*eventsv1.InvocationFinished
+	added     map[int]*eventsv1alpha1.PlanAdded
+	recovered map[int]*eventsv1alpha1.InvocationFinished
 }
 
 // appendAtHead checks c and decides perms with the log as of its head, and

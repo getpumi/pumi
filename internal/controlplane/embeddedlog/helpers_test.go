@@ -13,7 +13,7 @@ import (
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 )
 
 // newClone creates a git repository with one commit in a temporary
@@ -77,7 +77,7 @@ func closeLog(t *testing.T, l *Log) {
 // planAdded returns a dev.getpumi.plan.added event with id and subject.
 func planAdded(t *testing.T, id, subject string) *cloudeventsv1.CloudEvent {
 	t.Helper()
-	e, err := events.New(&eventsv1.PlanAdded{Plan: subject, Track: "main"},
+	e, err := events.New(&eventsv1alpha1.PlanAdded{Plan: subject, Track: "main"},
 		events.Attributes{ID: id, Source: "/kernel", Subject: subject, Tenant: "set by the caller"})
 	if err != nil {
 		t.Fatal(err)
@@ -89,7 +89,7 @@ func planAdded(t *testing.T, id, subject string) *cloudeventsv1.CloudEvent {
 // subject.
 func leaseGranted(t *testing.T, id, subject string) *cloudeventsv1.CloudEvent {
 	t.Helper()
-	e, err := events.New(&eventsv1.LeaseGranted{Lease: subject, Holder: "runner", Number: 1},
+	e, err := events.New(&eventsv1alpha1.LeaseGranted{Lease: subject, Holder: "runner", Number: 1},
 		events.Attributes{ID: id, Source: "/controlplane", Subject: subject, Tenant: "set by the caller"})
 	if err != nil {
 		t.Fatal(err)

@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"getpumi.dev/pumi/api/events"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	"getpumi.dev/pumi/internal/gateway"
 )
 
@@ -57,7 +57,7 @@ func TestASignInRunAtItsCostCapEscalates(t *testing.T) {
 	c.waitState(r, "a1", "implementing-escalated")
 	r.stop(t)
 	finished := ofType(c.log(), events.TypeInvocationFinished)
-	if len(finished) != 1 || dataOf(t, finished[0], &eventsv1.InvocationFinished{}).GetOutcome() != eventsv1.InvocationFinished_OUTCOME_CAP_REACHED {
+	if len(finished) != 1 || dataOf(t, finished[0], &eventsv1alpha1.InvocationFinished{}).GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED {
 		t.Fatalf("the log has the invocation.finished events %v, want one with the outcome cap reached", finished)
 	}
 	// $1 for each call: the fifth reaches the $5 of the budget.

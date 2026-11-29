@@ -20,10 +20,10 @@ import (
 	"getpumi.dev/pumi/api"
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
-	runnerv1 "getpumi.dev/pumi/api/gen/pumi/runner/v1"
-	"getpumi.dev/pumi/api/gen/pumi/runner/v1/runnerv1connect"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
+	"getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1/runnerv1alpha1connect"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
@@ -44,15 +44,15 @@ const (
 const runnerPrefix = "pumi runner: "
 
 // protocolVersions are the versions of the runner protocol that the runner
-// supports.
-var protocolVersions = []*runnerv1.ProtocolVersion{{Major: 1, Minor: 0}}
+// supports. Until Pumi is stable the major version is 0 (decision 0334).
+var protocolVersions = []*runnerv1alpha1.ProtocolVersion{{Major: 0, Minor: 1}}
 
 // Config is what the wiring gives the in-process runner, which runs one
 // harness adapter (decision 0180).
 type Config struct {
 	// Service is the client of RunnerService, through which the runner
 	// claims invocations and reports their results (decision 0152).
-	Service runnerv1connect.RunnerServiceClient
+	Service runnerv1alpha1connect.RunnerServiceClient
 	// Adapters are the harness adapters by name (decision 0245). The
 	// runner starts one of them once for each invocation (decision 0158):
 	// the adapter of the model role of an agent run, and CheckAdapter for
@@ -81,7 +81,7 @@ type Config struct {
 	// passes with the gateway's list-price table, in picodollars, and
 	// reports whether the table lists its model (decision 0241). The runner
 	// refuses an adapter in the sign-in mode without it.
-	Price func(*harnessv1.UsageFigure) (picodollars int64, listed bool)
+	Price func(*harnessv1alpha1.UsageFigure) (picodollars int64, listed bool)
 	// Remote is set when the runner runs in remote mode, which refuses an
 	// adapter in the sign-in mode (decision 0240).
 	Remote bool
@@ -174,7 +174,7 @@ type Gateway interface {
 	// and returns a random token that is valid for it until Close. The
 	// gateway writes each fallback and retry of the invocation's calls to
 	// log, the invocation's log (decision 0233).
-	Open(invocation, adapter string, budget *harnessv1.Usage, log io.Writer) (string, error)
+	Open(invocation, adapter string, budget *harnessv1alpha1.Usage, log io.Writer) (string, error)
 	// Totals returns the usage that the gateway counted for the token's
 	// invocation.
 	Totals(token string) (GatewayTotals, error)
@@ -399,7 +399,7 @@ func RunOne(ctx context.Context, cfg Config) (bool, error) {
 	// The lease is counted from before the claim, so that the runner never
 	// takes it to end later than the control plane does (decision 0205).
 	claimed := time.Now()
-	claim, err := cfg.Service.Claim(ctx, &runnerv1.ClaimRequest{ProtocolVersions: protocolVersions})
+	claim, err := cfg.Service.Claim(ctx, &runnerv1alpha1.ClaimRequest{ProtocolVersions: protocolVersions})
 	if err != nil {
 		return false, fmt.Errorf("runner: the claim: %w", err)
 	}
@@ -419,10 +419,10 @@ func RunOne(ctx context.Context, cfg Config) (bool, error) {
 type run struct {
 	cfg   Config
 	repo  repository
-	claim *runnerv1.ClaimResponse
+	claim *runnerv1alpha1.ClaimResponse
 	// claimed is when the runner asked for the claim.
 	claimed time.Time
-	doc     *runnerv1.Invocation
+	doc     *runnerv1alpha1.Invocation
 	log     *logBuffer
 	// token is the invocation's gateway token while it is open.
 	token string
@@ -435,7 +435,7 @@ type run struct {
 	// budget is what the current run of an adapter may use: the
 	// document's budget, or what the first run left for the run of the
 	// fallback (decision 0246).
-	budget *harnessv1.Usage
+	budget *harnessv1alpha1.Usage
 	// onFallback is set while the invocation runs on its model role's
 	// fallback on another adapter (decision 0246).
 	onFallback bool
@@ -454,10 +454,10 @@ func (r *run) do(ctx context.Context) error {
 	r.budget = r.doc.GetBudget()
 	role := r.doc.GetModelRole()
 	fallback, hasFallback := r.cfg.Fallbacks[role]
-	hasFallback = hasFallback && r.doc.GetComponent().GetKind() == harnessv1.Component_KIND_AGENT_RUN
+	hasFallback = hasFallback && r.doc.GetComponent().GetKind() == harnessv1alpha1.Component_KIND_AGENT_RUN
 	if r.claim.GetModelRoleSwitched() {
 		if !hasFallback {
-			return r.report(ctx, &eventsv1.InvocationResult{Invocation: r.doc.GetInvocation()}, eventsv1.InvocationFinished_OUTCOME_FAILED,
+			return r.report(ctx, &eventsv1alpha1.InvocationResult{Invocation: r.doc.GetInvocation()}, eventsv1alpha1.InvocationFinished_OUTCOME_FAILED,
 				fmt.Errorf("the log says that the model role %q is on its fallback, but the configuration gives it no fallback on another adapter; the runner does not switch the role back by itself, and a person does with pumi role reset %s (decision 0246)", role, role))
 		}
 		r.onFallback = true
@@ -473,7 +473,7 @@ func (r *run) do(ctx context.Context) error {
 	}
 	switched, err := r.switchEvent(fallback)
 	if err != nil {
-		return r.report(ctx, first.result, eventsv1.InvocationFinished_OUTCOME_FAILED, err)
+		return r.report(ctx, first.result, eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, err)
 	}
 	left, ok := remaining(r.budget, first.result.GetUsage())
 	if !ok {
@@ -494,8 +494,8 @@ func (r *run) do(ctx context.Context) error {
 
 // attempt is how one run of an adapter for the invocation ended.
 type attempt struct {
-	result  *eventsv1.InvocationResult
-	outcome eventsv1.InvocationFinished_Outcome
+	result  *eventsv1alpha1.InvocationResult
+	outcome eventsv1alpha1.InvocationFinished_Outcome
 	// problem is the reason the invocation failed, when it did.
 	problem error
 	// ended is the error that ends the invocation without a report.
@@ -509,7 +509,7 @@ type attempt struct {
 // attempt runs the adapter once in a new directory, which it removes
 // after, and judges how it ended.
 func (r *run) attempt(ctx context.Context) attempt {
-	result := &eventsv1.InvocationResult{Invocation: r.doc.GetInvocation(), Maker: r.maker()}
+	result := &eventsv1alpha1.InvocationResult{Invocation: r.doc.GetInvocation(), Maker: r.maker()}
 	r.adapter, r.meter = "", nil
 	dir, err := os.MkdirTemp(r.cfg.WorkDir, "invocation-")
 	if err != nil {
@@ -528,15 +528,15 @@ func (r *run) attempt(ctx context.Context) attempt {
 		// that ends the invocation without a report (decision 0182).
 		return attempt{ended: ctx.Err()}
 	case err != nil:
-		return attempt{result: result, outcome: eventsv1.InvocationFinished_OUTCOME_FAILED, problem: err}
+		return attempt{result: result, outcome: eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, problem: err}
 	case ex.ended != nil:
 		return attempt{ended: ex.ended}
 	case gerr != nil:
-		return attempt{result: result, outcome: eventsv1.InvocationFinished_OUTCOME_FAILED, problem: gerr}
+		return attempt{result: result, outcome: eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, problem: gerr}
 	}
 	outcome, err := r.judge(ctx, ex, mt, work, index, totals, result)
-	limited := ex.result.GetStatus() == harnessv1.Result_STATUS_LIMITED && ex.waitErr == nil && ex.readErr == nil &&
-		!ex.cancelled && !ex.capped && outcome == eventsv1.InvocationFinished_OUTCOME_FAILED
+	limited := ex.result.GetStatus() == harnessv1alpha1.Result_STATUS_LIMITED && ex.waitErr == nil && ex.readErr == nil &&
+		!ex.cancelled && !ex.capped && outcome == eventsv1alpha1.InvocationFinished_OUTCOME_FAILED
 	return attempt{result: result, outcome: outcome, problem: err, limited: limited}
 }
 
@@ -548,7 +548,7 @@ func (r *run) attempt(ctx context.Context) attempt {
 // adapter, is to a model of the same API, which is of the same maker in
 // the price table.
 func (r *run) maker() string {
-	if r.cfg.Maker == nil || r.doc.GetComponent().GetKind() != harnessv1.Component_KIND_AGENT_RUN {
+	if r.cfg.Maker == nil || r.doc.GetComponent().GetKind() != harnessv1alpha1.Component_KIND_AGENT_RUN {
 		return ""
 	}
 	role := r.doc.GetModelRole()
@@ -564,9 +564,9 @@ func (r *run) maker() string {
 // control plane sets the tenant from the runner's identity.
 func (r *run) switchEvent(fallback Fallback) (*cloudeventsv1.CloudEvent, error) {
 	role := r.doc.GetModelRole()
-	e, err := events.New(&eventsv1.ModelRoleSwitched{
+	e, err := events.New(&eventsv1alpha1.ModelRoleSwitched{
 		Role: role, Adapter: fallback.Adapter, Model: fallback.Model, Invocation: r.doc.GetInvocation(),
-		Limit: &eventsv1.ModelRoleSwitched_Limit{Adapter: r.adapter, Model: r.cfg.Models[role].Model},
+		Limit: &eventsv1alpha1.ModelRoleSwitched_Limit{Adapter: r.adapter, Model: r.cfg.Models[role].Model},
 	}, events.Attributes{
 		ID: r.doc.GetInvocation() + "/model-role-switched", Source: switchSource, Subject: role, Tenant: switchTenant,
 	})
@@ -586,8 +586,8 @@ const (
 
 // remaining returns what budget leaves after used, and false when used
 // reached any of its caps. A cap of zero sets none and stays zero.
-func remaining(budget *harnessv1.Usage, used *eventsv1.InvocationResult_Usage) (*harnessv1.Usage, bool) {
-	left := &harnessv1.Usage{}
+func remaining(budget *harnessv1alpha1.Usage, used *eventsv1alpha1.InvocationResult_Usage) (*harnessv1alpha1.Usage, bool) {
+	left := &harnessv1alpha1.Usage{}
 	ok := true
 	less := func(limit, spent int64) int64 {
 		if limit <= 0 {
@@ -605,8 +605,8 @@ func remaining(budget *harnessv1.Usage, used *eventsv1.InvocationResult_Usage) (
 }
 
 // addUsage returns the sum of a and b.
-func addUsage(a, b *eventsv1.InvocationResult_Usage) *eventsv1.InvocationResult_Usage {
-	return &eventsv1.InvocationResult_Usage{
+func addUsage(a, b *eventsv1alpha1.InvocationResult_Usage) *eventsv1alpha1.InvocationResult_Usage {
+	return &eventsv1alpha1.InvocationResult_Usage{
 		Tokens:           a.GetTokens() + b.GetTokens(),
 		CostMicrodollars: a.GetCostMicrodollars() + b.GetCostMicrodollars(),
 		Seconds:          a.GetSeconds() + b.GetSeconds(),
@@ -620,11 +620,11 @@ func addUsage(a, b *eventsv1.InvocationResult_Usage) *eventsv1.InvocationResult_
 // the provider directly and whose usage figures the runner counts instead
 // (decisions 0240 and 0241), and for any other kind of invocation, which
 // makes no model calls. It refuses an agent run that checkAgentRun refuses.
-func (r *run) openGateway(adapter Adapter) (*harnessv1.Gateway, error) {
+func (r *run) openGateway(adapter Adapter) (*harnessv1alpha1.Gateway, error) {
 	if err := checkAgentRun(r.doc, adapter.SignIn, r.cfg.Gateway != nil && !adapter.SignIn); err != nil {
 		return nil, err
 	}
-	if r.doc.GetComponent().GetKind() != harnessv1.Component_KIND_AGENT_RUN {
+	if r.doc.GetComponent().GetKind() != harnessv1alpha1.Component_KIND_AGENT_RUN {
 		return nil, nil
 	}
 	if adapter.SignIn {
@@ -637,7 +637,7 @@ func (r *run) openGateway(adapter Adapter) (*harnessv1.Gateway, error) {
 	}
 	r.token = token
 	r.log.mask(token)
-	return &harnessv1.Gateway{BaseUrl: r.cfg.Gateway.URL(), Token: token, KeepsSignIn: r.cfg.Gateway.KeepsSignIn(r.adapter)}, nil
+	return &harnessv1alpha1.Gateway{BaseUrl: r.cfg.Gateway.URL(), Token: token, KeepsSignIn: r.cfg.Gateway.KeepsSignIn(r.adapter)}, nil
 }
 
 // closeGateway reads the totals of the open token and closes it. It
@@ -714,7 +714,7 @@ func (r *run) pickAdapter() (Adapter, error) {
 	name, what := r.cfg.CheckAdapter, "adapter"
 	var a Adapter
 	switch r.doc.GetComponent().GetKind() {
-	case harnessv1.Component_KIND_AGENT_RUN:
+	case harnessv1alpha1.Component_KIND_AGENT_RUN:
 		var ok bool
 		if name, ok = r.cfg.Roles[r.doc.GetModelRole()]; !ok {
 			return Adapter{}, fmt.Errorf("the model role %q of the agent run has no adapter (decision 0245)", r.doc.GetModelRole())
@@ -723,7 +723,7 @@ func (r *run) pickAdapter() (Adapter, error) {
 			name = r.cfg.Fallbacks[r.doc.GetModelRole()].Adapter
 		}
 		a = r.cfg.Adapters[name]
-	case harnessv1.Component_KIND_CHECK:
+	case harnessv1alpha1.Component_KIND_CHECK:
 		name, what = r.doc.GetComponent().GetName(), "check program"
 		c, ok := r.cfg.Checks[name]
 		if !ok {
@@ -732,7 +732,7 @@ func (r *run) pickAdapter() (Adapter, error) {
 		// A check program gets no gateway, no model and no read paths
 		// (decision 0272).
 		a = Adapter{Path: c.Path, SHA256: c.SHA256}
-	case harnessv1.Component_KIND_EXTERNAL_ACTION, harnessv1.Component_KIND_UNSPECIFIED:
+	case harnessv1alpha1.Component_KIND_EXTERNAL_ACTION, harnessv1alpha1.Component_KIND_UNSPECIFIED:
 		a = r.cfg.Adapters[name]
 	}
 	got, err := hashFile(a.Path)
@@ -778,7 +778,7 @@ func hashFile(path string) (string, error) {
 // result, sends the remaining log and reports the result with the outcome
 // and the events evs (decisions 0034 and 0232). When the log cannot be stored, the result has
 // no log hash, the log sent says why, and the outcome stands.
-func (r *run) report(ctx context.Context, result *eventsv1.InvocationResult, outcome eventsv1.InvocationFinished_Outcome, problem error, evs ...*cloudeventsv1.CloudEvent) error {
+func (r *run) report(ctx context.Context, result *eventsv1alpha1.InvocationResult, outcome eventsv1alpha1.InvocationFinished_Outcome, problem error, evs ...*cloudeventsv1.CloudEvent) error {
 	if problem != nil {
 		r.log.note("the invocation %s failed: %v", r.doc.GetInvocation(), problem)
 	}
@@ -792,7 +792,7 @@ func (r *run) report(ctx context.Context, result *eventsv1.InvocationResult, out
 	if err := r.sendLog(ctx); err != nil {
 		return err
 	}
-	_, err = r.cfg.Service.Report(ctx, &runnerv1.ReportRequest{
+	_, err = r.cfg.Service.Report(ctx, &runnerv1alpha1.ReportRequest{
 		Invocation: r.doc.GetInvocation(), LeaseNumber: r.claim.GetLeaseNumber(), Result: result, Outcome: outcome, Events: evs,
 	})
 	if err != nil {
@@ -807,7 +807,7 @@ func (r *run) sendLog(ctx context.Context) error {
 	if len(out) == 0 {
 		return nil
 	}
-	_, err := r.cfg.Service.SendLog(ctx, &runnerv1.SendLogRequest{
+	_, err := r.cfg.Service.SendLog(ctx, &runnerv1alpha1.SendLogRequest{
 		Invocation: r.doc.GetInvocation(), LeaseNumber: r.claim.GetLeaseNumber(), Output: out,
 	})
 	if err != nil {

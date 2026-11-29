@@ -8,7 +8,7 @@ import (
 
 	"github.com/cedar-policy/cedar-go"
 
-	workflowv1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1"
+	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 	"getpumi.dev/pumi/api/policy"
 	"getpumi.dev/pumi/internal/controlplane/blobstore"
 )
@@ -41,7 +41,7 @@ type Config struct {
 	Blobs blobstore.Store
 	// Workflow is the definition of the workflow that the kernel runs,
 	// which GetWorkflow returns, or nil.
-	Workflow *workflowv1.Workflow
+	Workflow *workflowv1alpha1.Workflow
 }
 
 // DefaultLeaseTimeout is the lease timeout when the wiring sets none.

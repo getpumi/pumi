@@ -259,16 +259,23 @@ func runnerGateway(m *modelGateway) runner.Gateway {
 	return m
 }
 
-// resolveRoles gives each model role that the workflow names and the
+// resolveRoles gives each model role that the workflows name and the
 // configuration file does not list the file's default role, as a role of
 // its own name, so that the gateway, the runner and the circuit breaker
 // treat it as any other role (decisions 0257 and 0264). It refuses a
 // workflow that names such a role when the file has no default role
-// (decisions 0233 and 0257).
-func resolveRoles(cfg *config, wf *workflow.Workflow) error {
+// (decisions 0233 and 0257). The workflows are the workflow of the file and
+// the refinement workflow, whose check runs on the model role
+// refinement-checker.
+func resolveRoles(cfg *config, wfs ...*workflow.Workflow) error {
 	m := cfg.file.GetModels()
+	var names []string
+	for _, wf := range wfs {
+		names = append(names, wf.ModelRoles()...)
+	}
+	slices.Sort(names)
 	var missing []string
-	for _, r := range wf.ModelRoles() {
+	for _, r := range slices.Compact(names) {
 		if _, ok := m.GetRoles()[r]; ok {
 			continue
 		}
@@ -282,7 +289,7 @@ func resolveRoles(cfg *config, wf *workflow.Workflow) error {
 		m.Roles[r] = proto.CloneOf(m.GetDefaultRole())
 	}
 	if len(missing) > 0 {
-		return fmt.Errorf("the workflow names the model roles %s, which models.roles of the configuration file does not list, and the file sets no models.default_role for them (decision 0257)", strings.Join(missing, ", "))
+		return fmt.Errorf("the workflows name the model roles %s, which models.roles of the configuration file does not list, and the file sets no models.default_role for them (decision 0257)", strings.Join(missing, ", "))
 	}
 	return nil
 }

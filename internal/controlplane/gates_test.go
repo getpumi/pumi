@@ -112,6 +112,85 @@ func TestTheDoorGateIsDecidedByItsPolicy(t *testing.T) {
 	}
 }
 
+// TestTheRefinementCheckGateIsDecidedByItsPolicy: with no policy of the
+// wiring, the refinementCheck gate allows a check that passed the epic, or a
+// person's override also when the check gave no fact, and denies otherwise,
+// and over a hard cap (decisions 0322 and 0323).
+//
+// Verifies: NCK-007, NCK-008
+func TestTheRefinementCheckGateIsDecidedByItsPolicy(t *testing.T) {
+	tests := []struct {
+		name      string
+		fact      *factsv1alpha1.RefinementCheck_Verdict
+		overrides []string
+		usage     int64
+		allow     bool
+		policies  []string
+	}{
+		{"a pass", &factsv1alpha1.RefinementCheck_Verdict{Pass: true}, nil, 10, true, []string{"gate.refinementCheck"}},
+		{"a send-back that holds", &factsv1alpha1.RefinementCheck_Verdict{SendBack: true}, nil, 10, false, nil},
+		{"a verdict that does not hold", &factsv1alpha1.RefinementCheck_Verdict{}, nil, 10, false, nil},
+		{"a verdict that does not hold, overridden", &factsv1alpha1.RefinementCheck_Verdict{}, []string{"refinementCheck"}, 10, true, []string{"gate.refinementCheck.override"}},
+		{"no fact", nil, nil, 10, false, nil},
+		{"no fact, overridden", nil, []string{"refinementCheck"}, 10, true, []string{"gate.refinementCheck.override"}},
+		{"no fact, another gate overridden", nil, []string{"planReview"}, 10, false, nil},
+		{"a pass over the token cap", &factsv1alpha1.RefinementCheck_Verdict{Pass: true}, nil, policy.DefaultHardCaps().Tokens + 1, false, []string{"invariant.caps"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fixedFacts := []projections.Projection{
+				fixed("overrides", &factsv1alpha1.Overrides{Plan: "plan-a", Tree: "tree-1", Value: tt.overrides}),
+				fixed("usage", &factsv1alpha1.Usage{Invocation: "i", Plan: "plan-a", Value: &factsv1alpha1.Usage_Totals{Tokens: tt.usage}}),
+			}
+			if tt.fact != nil {
+				tt.fact.Models = []string{"refinement-checker"}
+				fixedFacts = append(fixedFacts, fixed("refinement.check", &factsv1alpha1.RefinementCheck{Plan: "plan-a", Invocation: "i", Value: tt.fact}))
+			}
+			s := gateService(t, fixedFacts...)
+			write(t, s, "plan-a", &eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"})
+			got, data := decideAsKernel(t, s, question{action: "refinementCheck", plan: "plan-a", keys: projections.Keys{Invocation: "i", HeadTree: "tree-1"}})
+			if got.Allow != tt.allow || !slices.Equal(data.GetDeterminingPolicies(), tt.policies) {
+				t.Errorf("allow %v by %q (reasons %q), want %v by %q", got.Allow, data.GetDeterminingPolicies(), got.Reasons, tt.allow, tt.policies)
+			}
+		})
+	}
+}
+
+// TestSendBackIsAllowedOnlyForASendBackThatHolds: the sendBack action allows
+// only a send-back that holds, denies a pass, a verdict that does not hold
+// and a missing fact, and reads no usage, so a hard cap does not stop it, as
+// it does not stop a cancel (decisions 0164 and 0322).
+//
+// Verifies: NCK-005, NCK-007
+func TestSendBackIsAllowedOnlyForASendBackThatHolds(t *testing.T) {
+	tests := []struct {
+		name     string
+		fact     *factsv1alpha1.RefinementCheck_Verdict
+		allow    bool
+		policies []string
+	}{
+		{"a send-back that holds", &factsv1alpha1.RefinementCheck_Verdict{SendBack: true}, true, []string{"gate.refinementCheck.sendBack"}},
+		{"a pass", &factsv1alpha1.RefinementCheck_Verdict{Pass: true}, false, nil},
+		{"a verdict that does not hold", &factsv1alpha1.RefinementCheck_Verdict{}, false, nil},
+		{"no fact", nil, false, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var fixedFacts []projections.Projection
+			if tt.fact != nil {
+				tt.fact.Models = []string{"refinement-checker"}
+				fixedFacts = append(fixedFacts, fixed("refinement.check", &factsv1alpha1.RefinementCheck{Plan: "plan-a", Invocation: "i", Value: tt.fact}))
+			}
+			s := gateService(t, fixedFacts...)
+			write(t, s, "plan-a", &eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"})
+			got, data := decideAsKernel(t, s, question{action: "sendBack", plan: "plan-a", keys: projections.Keys{Invocation: "i", HeadTree: "tree-1"}})
+			if got.Allow != tt.allow || !slices.Equal(data.GetDeterminingPolicies(), tt.policies) {
+				t.Errorf("allow %v by %q (reasons %q), want %v by %q", got.Allow, data.GetDeterminingPolicies(), got.Reasons, tt.allow, tt.policies)
+			}
+		})
+	}
+}
+
 // reviewFacts returns fixed projections of plan.review and plan.changes for
 // the plan review invocation i of plan-a.
 func reviewFacts(pass, fail int64, disagreed, decisions []string) []projections.Projection {

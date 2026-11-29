@@ -1,0 +1,162 @@
+{
+  "$defs": {
+    "pumi.workflow.v1alpha1.RefinementCheckOutput.Finding.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Finding is one reason to send the epic back, with its evidence.",
+      "patternProperties": {
+        "^(plan_could_not)$": {
+          "default": "",
+          "description": "What a plan could not do because of the quoted parts.",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "kind": {
+          "anyOf": [
+            {
+              "pattern": "^KIND_UNSPECIFIED$",
+              "type": "string"
+            },
+            {
+              "enum": [
+                "KIND_CONTRADICTION",
+                "KIND_GAP",
+                "KIND_OUTSIDE_GOAL"
+              ],
+              "type": "string"
+            },
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            }
+          ],
+          "default": 0,
+          "description": "The reason.",
+          "title": "Kind"
+        },
+        "planCouldNot": {
+          "default": "",
+          "description": "What a plan could not do because of the quoted parts.",
+          "type": "string"
+        },
+        "quotes": {
+          "description": "The parts of the handoff document that the finding quotes.",
+          "items": {
+            "$ref": "#/$defs/pumi.workflow.v1alpha1.RefinementCheckOutput.Quote.jsonschema.json"
+          },
+          "type": "array"
+        }
+      },
+      "title": "Finding",
+      "type": "object"
+    },
+    "pumi.workflow.v1alpha1.RefinementCheckOutput.Quote.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Quote is a quoted part of the handoff document.",
+      "patternProperties": {
+        "^(sub_narrative)$": {
+          "default": "",
+          "description": "The title of the sub-narrative, for a part of a sub-narrative; empty\n for the epic narrative and the background.",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "part": {
+          "anyOf": [
+            {
+              "pattern": "^PART_UNSPECIFIED$",
+              "type": "string"
+            },
+            {
+              "enum": [
+                "PART_EPIC_NARRATIVE",
+                "PART_BACKGROUND",
+                "PART_SUB_NARRATIVE",
+                "PART_DONE_WHEN",
+                "PART_INTENDED_DIFFERENCE"
+              ],
+              "type": "string"
+            },
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            }
+          ],
+          "default": 0,
+          "description": "The part that the quote is from.",
+          "title": "Part"
+        },
+        "subNarrative": {
+          "default": "",
+          "description": "The title of the sub-narrative, for a part of a sub-narrative; empty\n for the epic narrative and the background.",
+          "type": "string"
+        },
+        "text": {
+          "default": "",
+          "description": "The quoted text, word for word apart from white space.",
+          "type": "string"
+        }
+      },
+      "title": "Quote",
+      "type": "object"
+    },
+    "pumi.workflow.v1alpha1.RefinementCheckOutput.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "RefinementCheckOutput is the structured output of the check of a refinement\n plan (decisions 0317, 0322 and 0323): the verdict on the handed-over epic's\n narratives, the findings of a send-back with their evidence, and the notes\n for planning. The refinement.check fact is projected from it.",
+      "properties": {
+        "findings": {
+          "description": "The findings of a send-back. A pass has none.",
+          "items": {
+            "$ref": "#/$defs/pumi.workflow.v1alpha1.RefinementCheckOutput.Finding.jsonschema.json"
+          },
+          "type": "array"
+        },
+        "notes": {
+          "description": "Everything else the check noticed, for the planning of the epic's plans.\n The notes never change the verdict (requirement NCK-003).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "reason": {
+          "default": "",
+          "description": "The reason for the verdict.",
+          "type": "string"
+        },
+        "verdict": {
+          "anyOf": [
+            {
+              "pattern": "^VERDICT_UNSPECIFIED$",
+              "type": "string"
+            },
+            {
+              "enum": [
+                "VERDICT_PASS",
+                "VERDICT_SEND_BACK"
+              ],
+              "type": "string"
+            },
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            }
+          ],
+          "default": 0,
+          "description": "The verdict.",
+          "title": "Verdict"
+        }
+      },
+      "title": "Refinement Check Output",
+      "type": "object"
+    }
+  },
+  "$id": "pumi.workflow.v1alpha1.RefinementCheckOutput.jsonschema.bundle.json",
+  "$ref": "#/$defs/pumi.workflow.v1alpha1.RefinementCheckOutput.jsonschema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

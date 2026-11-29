@@ -248,6 +248,32 @@ func (r *planRun) planningOutputSection() string {
 	return b.String()
 }
 
+// handoffSection returns the section of the task of an agent run that asks for
+// the handoff document (decisions 0317 and 0322): the epic narrative, the
+// background and each sub-narrative by title, with its narrative, its rough
+// definition of done and its Intended difference: paragraph, or none. It holds
+// nothing else of the document, so that an extra section of the document does
+// not reach the model (requirement NCK-006). The kernel gives the parts in the
+// task text, so that no field of a message that the runner passes to the
+// adapters carries them.
+func (r *planRun) handoffSection() string {
+	var b strings.Builder
+	b.WriteString("## The handoff document\n")
+	if r.handoff == nil {
+		b.WriteString("\n- none yet: the plan has no handoff document\n")
+		return b.String()
+	}
+	quote(&b, "The epic narrative:", r.handoff.GetEpicNarrative())
+	quote(&b, "The background:", r.handoff.GetBackground())
+	for _, s := range r.handoff.GetSubNarratives() {
+		b.WriteString("\n### Sub-narrative: " + strings.Join(strings.Fields(s.GetTitle()), " ") + "\n")
+		quote(&b, "Its narrative:", s.GetNarrative())
+		quote(&b, "Its rough definition of done (its `Done when:` paragraph):", s.GetDoneWhen())
+		quote(&b, "Its `Intended difference:` paragraph, or none:", s.GetIntendedDifference())
+	}
+	return b.String()
+}
+
 // describeChange returns one line about the change c of a planning output:
 // its id, the part it changes, what it is, why, and the recorded decision it
 // is to. An unspecified part reads as the background (decision 0326).

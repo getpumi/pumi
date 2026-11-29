@@ -738,4 +738,179 @@ var samples = map[string]func(t *testing.T) ([]*cloudeventsv1.CloudEvent, projec
 			added(t, 1, "p"), reviewRequested(t, 2, "p", "i", planReviewMessage), result(t, 3, "i", nil, out),
 		}, projections.Keys{Plan: "p", Invocation: "i"}
 	},
+	"refinement.check": func(t *testing.T) ([]*cloudeventsv1.CloudEvent, projections.Keys) {
+		out := &workflowv1alpha1.RefinementCheckOutput{Verdict: workflowv1alpha1.RefinementCheckOutput_VERDICT_PASS}
+		return []*cloudeventsv1.CloudEvent{
+			refinementAdded(t, 1, "p"), checkRequested(t, 2, "p", "i", refinementMessage), result(t, 3, "i", nil, out),
+		}, projections.Keys{Plan: "p", Invocation: "i"}
+	},
+}
+
+// refinementMessage is the output message of the check of a refinement plan.
+const refinementMessage = "pumi.workflow.v1alpha1.RefinementCheckOutput"
+
+// refinementAdded returns a plan.added event of the refinement plan, with a
+// handoff document whose epic narrative and sub-narratives span lines.
+func refinementAdded(t *testing.T, n int, plan string) *cloudeventsv1.CloudEvent {
+	t.Helper()
+	return event(t, n, &eventsv1alpha1.PlanAdded{Plan: plan, Track: "main", Handoff: &eventsv1alpha1.PlanAdded_Handoff{
+		Document:      "the whole document, with an extra section that no quote may use",
+		EpicNarrative: "A person confirms the order\nbefore any plan starts.",
+		Background:    "The plans share one track.",
+		SubNarratives: []*eventsv1alpha1.PlanAdded_SubNarrative{
+			{Title: "Start plans", Narrative: "Plans start without waiting for a person.", DoneWhen: "A plan starts at once.", IntendedDifference: "Starting is quick."},
+			{Title: "Order plans", Narrative: "Plans run in order.", DoneWhen: "The order is kept."},
+		},
+	}})
+}
+
+// checkRequested returns an invocation.requested event of invocation for
+// plan, as requested does, for the model role refinement-checker in the gate
+// role.
+func checkRequested(t *testing.T, n int, plan, invocation, output string) *cloudeventsv1.CloudEvent {
+	t.Helper()
+	data, err := events.InvocationRequested(plan, &runnerv1alpha1.Invocation{
+		Invocation: invocation, IdempotencyKey: "key-" + invocation, Role: harnessv1alpha1.Role_ROLE_GATE,
+		Component:     &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_AGENT_RUN, Name: "agent", Version: "1"},
+		OutputMessage: output, ModelRole: "refinement-checker",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return event(t, n, data)
+}
+
+// sendBack returns a send-back output with the findings.
+func sendBack(findings ...*workflowv1alpha1.RefinementCheckOutput_Finding) *workflowv1alpha1.RefinementCheckOutput {
+	return &workflowv1alpha1.RefinementCheckOutput{Verdict: workflowv1alpha1.RefinementCheckOutput_VERDICT_SEND_BACK, Reason: "r", Findings: findings}
+}
+
+// finding returns a finding of kind with the quotes and what a plan could not
+// do.
+func finding(kind workflowv1alpha1.RefinementCheckOutput_Finding_Kind, couldNot string, quotes ...*workflowv1alpha1.RefinementCheckOutput_Quote) *workflowv1alpha1.RefinementCheckOutput_Finding {
+	return &workflowv1alpha1.RefinementCheckOutput_Finding{Kind: kind, Quotes: quotes, PlanCouldNot: couldNot}
+}
+
+// outcome is what a check output comes to: a pass, a send-back that holds, or
+// neither.
+type outcome struct{ Pass, SendBack bool }
+
+// quote returns a quote of part, from the sub-narrative with the title sub.
+func quote(part workflowv1alpha1.RefinementCheckOutput_Quote_Part, sub, text string) *workflowv1alpha1.RefinementCheckOutput_Quote {
+	return &workflowv1alpha1.RefinementCheckOutput_Quote{Part: part, SubNarrative: sub, Text: text}
+}
+
+// TestRefinementCheckIsWhatTheCheckOutputComesToAgainstTheHandoffDocument:
+// refinement.check is a pass for a pass verdict with no findings, a send-back
+// for a send-back verdict with findings that hold, and neither for any other
+// output, so that the plan escalates (requirements NCK-002, NCK-003, NCK-007
+// and NCK-008).
+//
+// Verifies: NCK-002, NCK-003, NCK-007, NCK-008
+func TestRefinementCheckIsWhatTheCheckOutputComesToAgainstTheHandoffDocument(t *testing.T) {
+	const (
+		contradiction = workflowv1alpha1.RefinementCheckOutput_Finding_KIND_CONTRADICTION
+		gap           = workflowv1alpha1.RefinementCheckOutput_Finding_KIND_GAP
+		outside       = workflowv1alpha1.RefinementCheckOutput_Finding_KIND_OUTSIDE_GOAL
+		epic          = workflowv1alpha1.RefinementCheckOutput_Quote_PART_EPIC_NARRATIVE
+		background    = workflowv1alpha1.RefinementCheckOutput_Quote_PART_BACKGROUND
+		sub           = workflowv1alpha1.RefinementCheckOutput_Quote_PART_SUB_NARRATIVE
+		doneWhen      = workflowv1alpha1.RefinementCheckOutput_Quote_PART_DONE_WHEN
+		intended      = workflowv1alpha1.RefinementCheckOutput_Quote_PART_INTENDED_DIFFERENCE
+	)
+	holds := finding(contradiction, "Decide whether a plan waits for a person.",
+		quote(epic, "", "A person confirms the order before any plan starts."),
+		quote(sub, "Start plans", "Plans start without waiting for a person."))
+	tests := []struct {
+		name string
+		out  *workflowv1alpha1.RefinementCheckOutput
+		want outcome
+	}{
+		{"a pass", &workflowv1alpha1.RefinementCheckOutput{Verdict: workflowv1alpha1.RefinementCheckOutput_VERDICT_PASS}, outcome{Pass: true}},
+		{"a pass with notes", &workflowv1alpha1.RefinementCheckOutput{Verdict: workflowv1alpha1.RefinementCheckOutput_VERDICT_PASS, Notes: []string{"n"}}, outcome{Pass: true}},
+		{"a pass with a finding", &workflowv1alpha1.RefinementCheckOutput{Verdict: workflowv1alpha1.RefinementCheckOutput_VERDICT_PASS, Findings: []*workflowv1alpha1.RefinementCheckOutput_Finding{holds}}, outcome{}},
+		{"no verdict", &workflowv1alpha1.RefinementCheckOutput{Findings: []*workflowv1alpha1.RefinementCheckOutput_Finding{holds}}, outcome{}},
+		{"a send-back with no finding", sendBack(), outcome{}},
+		{"a contradiction", sendBack(holds), outcome{SendBack: true}},
+		{"a gap", sendBack(finding(gap, "Plan the part that nothing serves.", quote(epic, "", "The plans share one track."))), outcome{}},
+		{"a gap quoting the background", sendBack(finding(gap, "Plan the part that nothing serves.", quote(background, "", "The plans share one track."))), outcome{SendBack: true}},
+		{"a goal outside the epic", sendBack(finding(outside, "Know what the epic wants.", quote(doneWhen, "Start plans", "A plan starts at once."))), outcome{SendBack: true}},
+		{"a quote of the intended difference", sendBack(finding(contradiction, "Tell it apart.", quote(intended, "Start plans", "Starting is quick."))), outcome{SendBack: true}},
+		{"a quote that the document does not hold", sendBack(finding(contradiction, "x", quote(epic, "", "No plan starts."))), outcome{}},
+		{"a quote that names the wrong part", sendBack(finding(contradiction, "x", quote(epic, "", "The plans share one track."))), outcome{}},
+		{"a quote with other white space", sendBack(finding(contradiction, "x", quote(epic, "", "A  person confirms\tthe order\n\nbefore any plan starts."))), outcome{SendBack: true}},
+		{"a quote that cuts a word", sendBack(finding(contradiction, "x", quote(epic, "", "person confirms the ord"))), outcome{}},
+		{"a quote of the extra section", sendBack(finding(contradiction, "x", quote(epic, "", "an extra section that no quote may use"))), outcome{}},
+		{"an unknown sub-narrative title", sendBack(finding(contradiction, "x", quote(sub, "Stop plans", "Plans run in order."))), outcome{}},
+		{"the title of another sub-narrative", sendBack(finding(contradiction, "x", quote(sub, "Order plans", "Plans start without waiting for a person."))), outcome{}},
+		{"a sub-narrative part with no title", sendBack(finding(contradiction, "x", quote(sub, "", "Plans run in order."))), outcome{}},
+		{"an intended difference that the sub-narrative has none of", sendBack(finding(contradiction, "x", quote(intended, "Order plans", "Starting is quick."))), outcome{}},
+		{"a quote with no part", sendBack(finding(contradiction, "x", quote(0, "", "The plans share one track."))), outcome{}},
+		{"an empty quote", sendBack(finding(contradiction, "x", quote(epic, "", " \n "))), outcome{}},
+		{"a finding with no quote", sendBack(finding(contradiction, "x")), outcome{}},
+		{"a finding with no kind", sendBack(finding(0, "x", quote(epic, "", "A person confirms the order"))), outcome{}},
+		{"a finding that says nothing about what a plan could not do", sendBack(finding(contradiction, " ", quote(epic, "", "A person confirms the order"))), outcome{}},
+		{"one finding that holds and one that does not", sendBack(holds, finding(contradiction, "x", quote(epic, "", "No plan starts."))), outcome{}},
+	}
+	p := byFact(t, "refinement.check")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			log := []*cloudeventsv1.CloudEvent{
+				refinementAdded(t, 1, "plan-a"), checkRequested(t, 2, "plan-a", "inv-1", refinementMessage), result(t, 3, "inv-1", nil, tt.out),
+			}
+			want := &factsv1alpha1.RefinementCheck{Plan: "plan-a", Invocation: "inv-1", Value: &factsv1alpha1.RefinementCheck_Verdict{
+				Pass: tt.want.Pass, SendBack: tt.want.SendBack, Models: []string{"refinement-checker"},
+			}}
+			if got := project(t, p, projections.Keys{Plan: "plan-a", Invocation: "inv-1"}, log); !proto.Equal(got, want) {
+				t.Errorf("refinement.check = %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+// TestRefinementCheckIsMissingWhenTheInvocationIsNotTheChecksOfThePlan:
+// refinement.check is missing when no invocation is named, when it is not a
+// refinement check of the plan with a result, and when its output does not
+// parse, so the gate denies (decision 0143).
+//
+// Verifies: NCK-008
+func TestRefinementCheckIsMissingWhenTheInvocationIsNotTheChecksOfThePlan(t *testing.T) {
+	p := byFact(t, "refinement.check")
+	pass := &workflowv1alpha1.RefinementCheckOutput{Verdict: workflowv1alpha1.RefinementCheckOutput_VERDICT_PASS}
+	log := []*cloudeventsv1.CloudEvent{
+		refinementAdded(t, 1, "plan-a"),
+		refinementAdded(t, 2, "plan-b"),
+		checkRequested(t, 3, "plan-a", "inv-1", refinementMessage),
+		checkRequested(t, 4, "plan-b", "inv-2", refinementMessage),
+		checkRequested(t, 5, "plan-a", "inv-3", refinementMessage),
+		checkRequested(t, 6, "plan-a", "inv-4", planReviewMessage),
+		event(t, 7, &eventsv1alpha1.InvocationResult{Invocation: "inv-5", Output: "not json"}),
+		checkRequested(t, 8, "plan-a", "inv-5", refinementMessage),
+		result(t, 9, "inv-1", nil, pass),
+		result(t, 10, "inv-2", nil, pass),
+		result(t, 11, "inv-4", nil, review(workflowv1alpha1.PlanReviewOutput_VERDICT_PASS, nil)),
+	}
+	for name, keys := range map[string]projections.Keys{
+		"no invocation named":                {Plan: "plan-a"},
+		"another plan's invocation":          {Plan: "plan-a", Invocation: "inv-2"},
+		"an invocation with no result yet":   {Plan: "plan-a", Invocation: "inv-3"},
+		"an invocation with another output":  {Plan: "plan-a", Invocation: "inv-4"},
+		"an output that does not parse":      {Plan: "plan-a", Invocation: "inv-5"},
+		"an invocation that was never asked": {Plan: "plan-a", Invocation: "inv-9"},
+		"a plan that was never added":        {Plan: "plan-c", Invocation: "inv-1"},
+	} {
+		if got, _ := p.Project(keys, log); got != nil {
+			t.Errorf("refinement.check with %s = %v, want no fact", name, got)
+		}
+	}
+	// A plan that has no handoff document has no send-back that holds.
+	plain := []*cloudeventsv1.CloudEvent{
+		added(t, 1, "plan-a"), checkRequested(t, 2, "plan-a", "inv-1", refinementMessage),
+		result(t, 3, "inv-1", nil, sendBack(finding(workflowv1alpha1.RefinementCheckOutput_Finding_KIND_GAP, "x",
+			quote(workflowv1alpha1.RefinementCheckOutput_Quote_PART_EPIC_NARRATIVE, "", "x")))),
+	}
+	got := project(t, p, projections.Keys{Plan: "plan-a", Invocation: "inv-1"}, plain)
+	if v, ok := got.(*factsv1alpha1.RefinementCheck); !ok || v.GetValue().GetSendBack() || v.GetValue().GetPass() {
+		t.Errorf("refinement.check of a plan with no handoff document = %v, want neither pass nor send-back", got)
+	}
 }

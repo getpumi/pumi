@@ -70,7 +70,8 @@ Commands:
   status [--config <file>]             show each plan's track, state and open escalation,
                                        and each model role on its fallback; for a plan that
                                        awaits approval, its approval request with the
-                                       changes it made to its definition of done and background
+                                       changes it made to its definition of done and background;
+                                       for a refinement plan, what its check reported
   add [--config <file>] --track <track> [--depends-on <plan>]... <plan>
                                        add a plan to a track
   refine [--config <file>] [--track <track>] <file>

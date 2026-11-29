@@ -64,12 +64,24 @@ The check SHALL run as an agent invocation in the gate role under the model role
 - **WHEN** a person hands over a complete document that has a section of its own, and the refinement plan starts
 - **THEN** the plan's first invocation asks for the model role `refinement-checker` in the gate role, and its task holds the epic narrative, the background and each sub-narrative with its parts, and not the text of the extra section
 
+#### Scenario: A configuration with no model for the check
+- **WHEN** a person runs `pumi run` with a configuration that neither lists the model role `refinement-checker` nor sets a default role
+- **THEN** the command refuses the configuration and names the model role `refinement-checker` in its reason
+
 ### Requirement: [NCK-007] A send-back that holds
-The refinement plan SHALL end as sent back only for a send-back verdict that has at least one finding, in which every finding names its kind, quotes at least one part that the handoff document holds, word for word apart from white space, and says what a plan could not do.
+The refinement plan SHALL end as sent back only for a send-back verdict that has at least one finding, in which every finding names its kind, quotes at least one part of the handoff document, each quote naming the part it is from and found in that part word for word apart from white space, and says what a plan could not do.
 
 #### Scenario: A finding that quotes what the document does not hold
 - **WHEN** the check sends an epic back with a finding whose quote is not in the handoff document
 - **THEN** the refinement plan does not end, and it waits for a person with an open escalation
+
+#### Scenario: A quote that names the wrong part
+- **WHEN** the check sends an epic back with a finding that quotes the background but names the epic narrative as the part it is from
+- **THEN** the refinement plan does not end, and it waits for a person with an open escalation
+
+#### Scenario: A quote with other white space
+- **WHEN** the check sends an epic back with a contradiction whose quote is a sentence of the epic narrative with its line breaks replaced by spaces, and says what a plan could not do
+- **THEN** the refinement plan ends as sent back
 
 ### Requirement: [NCK-008] A verdict that does not hold
 The refinement plan SHALL pass the check only for a pass verdict with no findings, or when a person overrides the check. Any other verdict that NCK-007 does not take as a send-back SHALL escalate the refinement plan to a person, who can answer, which runs the check again, or cancel the plan.
@@ -77,3 +89,15 @@ The refinement plan SHALL pass the check only for a pass verdict with no finding
 #### Scenario: No verdict
 - **WHEN** the check reports neither a pass nor a send-back
 - **THEN** the refinement plan does not end, and it waits for a person with an open escalation
+
+#### Scenario: A pass with a finding
+- **WHEN** the check reports a pass verdict that holds a finding
+- **THEN** the refinement plan does not go to `refining`, and it waits for a person with an open escalation
+
+#### Scenario: A person answers
+- **WHEN** the refinement plan waits for a person with an open escalation from its check, and the person answers it
+- **THEN** the check runs again as a new invocation of the plan
+
+#### Scenario: A person overrides the check
+- **WHEN** the refinement plan waits for a person with an open escalation from its check, and the person overrides the check
+- **THEN** the refinement plan goes to `refining`

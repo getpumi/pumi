@@ -923,5 +923,248 @@
     "decision": "deny",
     "reason": [],
     "num_errors": 0
+  },
+  {
+    "name": "the refinement check gate allows a check that passed the epic",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"refinementCheck\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 0,
+        "hardCaps": {
+          "tokens": 5000000,
+          "costMicrodollars": 50000000,
+          "seconds": 14400
+        },
+        "maxAttempts": 1,
+        "overrides": [],
+        "refinementCheck": {
+          "pass": true,
+          "sendBack": false,
+          "models": [
+            "refinement-checker"
+          ]
+        },
+        "usage": {
+          "tokens": 1000,
+          "costMicrodollars": 2000,
+          "seconds": 60
+        },
+        "usageBudget": {
+          "tokens": 1000000,
+          "costMicrodollars": 10000000,
+          "seconds": 3600
+        },
+        "warningsCap": 10,
+        "warningsOpen": 0
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "allow",
+    "reason": [
+      "gate.refinementCheck"
+    ],
+    "num_errors": 0
+  },
+  {
+    "name": "the refinement check gate denies a check that sent the epic back",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"refinementCheck\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 0,
+        "hardCaps": {
+          "tokens": 5000000,
+          "costMicrodollars": 50000000,
+          "seconds": 14400
+        },
+        "maxAttempts": 1,
+        "overrides": [],
+        "refinementCheck": {
+          "pass": false,
+          "sendBack": true,
+          "models": [
+            "refinement-checker"
+          ]
+        },
+        "usage": {
+          "tokens": 1000,
+          "costMicrodollars": 2000,
+          "seconds": 60
+        },
+        "usageBudget": {
+          "tokens": 1000000,
+          "costMicrodollars": 10000000,
+          "seconds": 3600
+        },
+        "warningsCap": 10,
+        "warningsOpen": 0
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": [],
+    "num_errors": 0
+  },
+  {
+    "name": "the refinement check gate denies when the check gave no fact",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"refinementCheck\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 0,
+        "hardCaps": {
+          "tokens": 5000000,
+          "costMicrodollars": 50000000,
+          "seconds": 14400
+        },
+        "maxAttempts": 1,
+        "overrides": [],
+        "usage": {
+          "tokens": 1000,
+          "costMicrodollars": 2000,
+          "seconds": 60
+        },
+        "usageBudget": {
+          "tokens": 1000000,
+          "costMicrodollars": 10000000,
+          "seconds": 3600
+        },
+        "warningsCap": 10,
+        "warningsOpen": 0
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": [],
+    "num_errors": 0
+  },
+  {
+    "name": "the refinement check gate allows when a person overrode it and the check gave no fact",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"refinementCheck\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 0,
+        "hardCaps": {
+          "tokens": 5000000,
+          "costMicrodollars": 50000000,
+          "seconds": 14400
+        },
+        "maxAttempts": 1,
+        "overrides": [
+          "refinementCheck"
+        ],
+        "usage": {
+          "tokens": 1000,
+          "costMicrodollars": 2000,
+          "seconds": 60
+        },
+        "usageBudget": {
+          "tokens": 1000000,
+          "costMicrodollars": 10000000,
+          "seconds": 3600
+        },
+        "warningsCap": 10,
+        "warningsOpen": 0
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "allow",
+    "reason": [
+      "gate.refinementCheck.override"
+    ],
+    "num_errors": 0
+  },
+  {
+    "name": "the refinement check gate denies a check that passed the epic over a hard cap",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"refinementCheck\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 0,
+        "hardCaps": {
+          "tokens": 5000000,
+          "costMicrodollars": 50000000,
+          "seconds": 14400
+        },
+        "maxAttempts": 1,
+        "overrides": [],
+        "refinementCheck": {
+          "pass": true,
+          "sendBack": false,
+          "models": [
+            "refinement-checker"
+          ]
+        },
+        "usage": {
+          "tokens": 5000001,
+          "costMicrodollars": 2000,
+          "seconds": 60
+        },
+        "usageBudget": {
+          "tokens": 1000000,
+          "costMicrodollars": 10000000,
+          "seconds": 3600
+        },
+        "warningsCap": 10,
+        "warningsOpen": 0
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": [
+      "invariant.caps"
+    ],
+    "num_errors": 0
+  },
+  {
+    "name": "sendBack allows a send-back that holds",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"sendBack\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "refinementCheck": {
+          "pass": false,
+          "sendBack": true,
+          "models": [
+            "refinement-checker"
+          ]
+        }
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "allow",
+    "reason": [
+      "gate.refinementCheck.sendBack"
+    ],
+    "num_errors": 0
+  },
+  {
+    "name": "sendBack denies a check that passed the epic",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"sendBack\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "refinementCheck": {
+          "pass": true,
+          "sendBack": false,
+          "models": [
+            "refinement-checker"
+          ]
+        }
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": [],
+    "num_errors": 0
   }
 ]

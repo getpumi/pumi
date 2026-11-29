@@ -23,9 +23,9 @@ import (
 // CatalogVersion is the version of the fact catalog. It is versioned apart
 // from the event schema and the runner protocol (decision 0041). Until Pumi is
 // stable it is a version 0.y.z, from 0.1.0, and a change that breaks nothing,
-// such as adding the facts narratives.valid and plan.changes, raises z
-// (decisions 0334 and 0335).
-const CatalogVersion = "0.1.1"
+// such as adding the facts narratives.valid and plan.changes, or the fact
+// refinement.check, raises z (decisions 0334 and 0335).
+const CatalogVersion = "0.1.2"
 
 // Budget is the most facts the v1alpha1 catalog may hold (decision 0017).
 const Budget = 20

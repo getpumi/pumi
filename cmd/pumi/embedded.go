@@ -158,9 +158,10 @@ func newPlane(log *embeddedlog.Log, blobs blobstore.Store, cfg *config) (*contro
 // the gateway when their adapter is in the API key mode, and otherwise talk
 // to the provider directly while the runner counts their usage (decisions
 // 0240 and 0241), whose output goes to out and whose output files go to the
-// local blob store beside the log (decision 0232). It refuses a workflow
-// that names a model role which the file neither lists nor gives a default
-// role for, and gives each such role the default (decisions 0233 and 0257),
+// local blob store beside the log (decision 0232). It refuses a workflow, or
+// the refinement workflow, that names a model role which the file neither
+// lists nor gives a default role for, such as refinement-checker, and gives
+// each such role the default (decisions 0233 and 0257),
 // refuses a workflow that starts a check with no program (decision 0272),
 // and records the maker of each agent run's model (decision 0261). It
 // stops when any of them fails.
@@ -173,14 +174,14 @@ func runEmbedded(ctx context.Context, dir, configPath string, out io.Writer) err
 	if err != nil {
 		return err
 	}
-	if err := resolveRoles(cfg, wf); err != nil {
+	refinementWf, err := refinement.Load()
+	if err != nil {
+		return err
+	}
+	if err := resolveRoles(cfg, wf, refinementWf); err != nil {
 		return err
 	}
 	if err := checkPrograms(cfg, wf); err != nil {
-		return err
-	}
-	refinementWf, err := refinement.Load()
-	if err != nil {
 		return err
 	}
 	id, err := person(ctx, dir)

@@ -74,6 +74,11 @@
           "description": "Whether the kernel adds the coverage report of the plan's change, with\n the plan's reasons for having no test, to the task of an agent run\n (decisions 0280, 0295 and 0298). Only a state that starts a harness may\n set it.",
           "type": "boolean"
         },
+        "handoff": {
+          "default": false,
+          "description": "Whether the kernel adds the parts of the handoff document that the\n refinement plan's plan.added keeps to the task of an agent run: the epic\n narrative, the background and each sub-narrative with its parts, and\n nothing else of the document (decisions 0317 and 0322). Only a state that\n starts a harness may set it.",
+          "type": "boolean"
+        },
         "kind": {
           "anyOf": [
             {

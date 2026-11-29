@@ -64,7 +64,7 @@ func TestSchemaHasTheEntitiesOf0141(t *testing.T) {
 }
 
 // gates are the actions of 0141 for the gates.
-var gates = []string{"ambiguity", "budgets", "conformance", "dco", "door", "mergeApproval", "outsideChecks", "planReview", "scope", "spec"}
+var gates = []string{"ambiguity", "budgets", "conformance", "dco", "door", "mergeApproval", "outsideChecks", "planReview", "refinementCheck", "scope", "spec"}
 
 func TestSchemaHasTheActionsOf0141(t *testing.T) {
 	r := resolvedSchema(t)
@@ -164,11 +164,12 @@ func TestEveryContextAttributeIsAFactOrASetting(t *testing.T) {
 	}
 }
 
-// optionalFacts are the facts whose context attribute may be optional, and
-// only in the context of retry: the plan review and its agreements, which a
-// retry reads only when the plan's last invocation is a plan review
-// (decision 0333).
-var optionalFacts = map[string]bool{"planReview": true, "planChanges": true}
+// optionalFacts are the facts whose context attribute may be optional: the
+// plan review and its agreements, which a retry reads only when the plan's
+// last invocation is a plan review (decision 0333), and the refinement check,
+// which the refinementCheck gate reads optionally so that a person's override
+// still decides when the check gave no fact (decision 0322).
+var optionalFacts = map[string]bool{"planReview": true, "planChanges": true, "refinementCheck": true}
 
 // checkAttribute returns what is wrong with the context attribute name, or
 // nothing when it is a required fact or setting of the right type.
@@ -198,7 +199,7 @@ var permissions = []string{"approve", "cancel", "override", "writeVerdict"}
 
 // workflowActions are the actions of 0169 and 0171 that the workflow's
 // transitions name besides the gates.
-var workflowActions = []string{"advance", "ask", "escalate", "resume", "retry"}
+var workflowActions = []string{"advance", "ask", "escalate", "resume", "retry", "sendBack"}
 
 func TestTheWorkflowActionsReadWhatTheirDecisionsSay(t *testing.T) {
 	// retry reads the attempts and the gate's maxAttempts, the usage and the
@@ -212,6 +213,10 @@ func TestTheWorkflowActionsReadWhatTheirDecisionsSay(t *testing.T) {
 		"advance":  "{hardCaps: " + usage + ", usage: " + usage + "}",
 		"resume":   "{hardCaps: " + usage + ", usage: " + usage + "}",
 		"ask":      "{questionsOpen: Long}",
+		// sendBack reads the refinement check alone: ending a plan spends
+		// nothing, as a cancel does, and a missing fact denies it (decision
+		// 0322).
+		"sendBack": "{refinementCheck: {models: Set<String>, pass: Bool, sendBack: Bool}}",
 	}
 	r := resolvedSchema(t)
 	ctxs := contexts(t)

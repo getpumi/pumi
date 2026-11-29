@@ -76,13 +76,16 @@ func TestAStateHasANameAParentAGateAnEntryAndOrderedTransitions(t *testing.T) {
 
 func TestAnInvokeEntryNamesTheRoleTheKindTheTaskTheOutputMessageTheModelRoleTheComponentReturnsTreeAndItsInputs(t *testing.T) {
 	inv := (&workflowv1alpha1.Invoke{}).ProtoReflect().Descriptor()
-	if got, want := fieldNames(inv), []string{"component", "coverage", "kind", "model_role", "narratives", "output_message", "planning_output", "returns_tree", "role", "task"}; !slices.Equal(got, want) {
-		t.Fatalf("Invoke has %q, want %q (decisions 0168, 0233, 0272, 0282, 0298 and 0332)", got, want)
+	if got, want := fieldNames(inv), []string{"component", "coverage", "handoff", "kind", "model_role", "narratives", "output_message", "planning_output", "returns_tree", "role", "task"}; !slices.Equal(got, want) {
+		t.Fatalf("Invoke has %q, want %q (decisions 0168, 0233, 0272, 0282, 0298, 0317 and 0332)", got, want)
 	}
 	if f := fieldOf(t, inv, "planning_output"); f.Number() != 10 {
 		t.Errorf("Invoke.planning_output is field %d, want 10 (decision 0332)", f.Number())
 	}
-	for _, name := range []string{"narratives", "coverage", "planning_output"} {
+	if f := fieldOf(t, inv, "handoff"); f.Number() != 11 {
+		t.Errorf("Invoke.handoff is field %d, want 11 (decision 0317)", f.Number())
+	}
+	for _, name := range []string{"narratives", "coverage", "planning_output", "handoff"} {
 		if f := fieldOf(t, inv, name); f.Kind() != protoreflect.BoolKind || f.IsList() {
 			t.Errorf("Invoke.%s is not a bool", name)
 		}
@@ -321,6 +324,19 @@ func TestTheOutputMessagesRoundTripThroughProtojson(t *testing.T) {
 			NarrativesValid:      &factsv1alpha1.NarrativesValid{Tree: "t1", SpecAdapterVersion: "1", Value: true},
 			ChangeNarrative:      "A plan starts from a story.",
 			CapabilityNarratives: map[string]string{"plan-requirements": "A plan writes its requirements."},
+		},
+		&workflowv1alpha1.RefinementCheckOutput{
+			Verdict: workflowv1alpha1.RefinementCheckOutput_VERDICT_SEND_BACK,
+			Reason:  "A sub-narrative contradicts the epic narrative.",
+			Findings: []*workflowv1alpha1.RefinementCheckOutput_Finding{{
+				Kind: workflowv1alpha1.RefinementCheckOutput_Finding_KIND_CONTRADICTION,
+				Quotes: []*workflowv1alpha1.RefinementCheckOutput_Quote{
+					{Part: workflowv1alpha1.RefinementCheckOutput_Quote_PART_EPIC_NARRATIVE, Text: "A person confirms the order."},
+					{Part: workflowv1alpha1.RefinementCheckOutput_Quote_PART_SUB_NARRATIVE, SubNarrative: "Start plans", Text: "Plans start at once."},
+				},
+				PlanCouldNot: "Decide whether a plan waits for a person.",
+			}},
+			Notes: []string{"The term track is not defined."},
 		},
 	} {
 		roundTrip(t, m)

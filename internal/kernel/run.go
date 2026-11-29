@@ -162,6 +162,10 @@ type planRun struct {
 	wf         *workflow.Workflow
 	states     map[string]*workflowv1alpha1.State
 	refinement bool
+	// handoff is the handoff document that a refinement plan's plan.added
+	// keeps, whose parts the tasks of its agent runs get when the state asks
+	// for them (decisions 0317 and 0322), or nil for another plan.
+	handoff *eventsv1alpha1.PlanAdded_Handoff
 
 	// plan, track and dependsOn are what its plan.added says, and added
 	// is the id of that event.
@@ -356,6 +360,7 @@ func (k *kernel) newPlan(a *eventsv1alpha1.PlanAdded, id string) (*planRun, erro
 			return nil, fmt.Errorf("the plan %s has a handoff document and the kernel has no refinement workflow (decision 0337)", a.GetPlan())
 		}
 		r.refinement, r.wf, r.states = true, k.cfg.Refinement, k.refinementStates
+		r.handoff = a.GetHandoff()
 	}
 	r.state = r.wf.Definition().GetInitial()
 	// The plan moves only on the transitions that hold under the project's
@@ -1117,8 +1122,9 @@ func (r *planRun) request(ctx context.Context, state string, inv *workflowv1alph
 
 // agentTask returns the task of an agent run that the state starts with
 // inv, on the input tree tree: the task text, the project section and,
-// when the state asks for them, the narratives and the coverage report
-// (decisions 0250 and 0298).
+// when the state asks for them, the narratives, the coverage report, the
+// planning output and the parts of the handoff document (decisions 0250,
+// 0298, 0332 and 0322).
 func (r *planRun) agentTask(ctx context.Context, task string, inv *workflowv1alpha1.Invoke, tree string) (string, error) {
 	section, err := r.projectSection(ctx, tree)
 	if err != nil {
@@ -1132,6 +1138,9 @@ func (r *planRun) agentTask(ctx context.Context, task string, inv *workflowv1alp
 	}
 	if inv.GetPlanningOutput() {
 		section += "\n" + r.planningOutputSection()
+	}
+	if inv.GetHandoff() {
+		section += "\n" + r.handoffSection()
 	}
 	// A planning invocation after the spec gate failed the change gets the
 	// gate's findings (decision 0331).

@@ -55,7 +55,15 @@ const (
 	// adapterWritesAFile writes writtenFileContent to writtenFilePath, so
 	// that its result carries a tree.
 	adapterWritesAFile = "writes a file"
+	// adapterReportsOutput completes with the structured output that the
+	// variable testAdapterOutput holds, in place of the implementation
+	// output of the other modes.
+	adapterReportsOutput = "reports output"
 )
+
+// testAdapterOutput is the variable that holds the structured output of the
+// mode adapterReportsOutput, as protojson.
+const testAdapterOutput = "PUMI_TEST_ADAPTER_OUTPUT"
 
 // The file of the mode adapterWritesAFile, under a path that a test clone
 // made with withWritePaths lets the run write.
@@ -113,6 +121,7 @@ func testAdapter(mode string) int {
 	}
 	usage := &harnessv1alpha1.Usage{Tokens: 10, CostMicrodollars: 20, Seconds: 1}
 	var files []string
+	output := `{"summary":"Implemented the plan."}`
 	// closed is closed when the runner closes standard input, which only
 	// the mode adapterCallsUntilRefused watches while it calls.
 	closed := make(chan struct{})
@@ -127,6 +136,8 @@ func testAdapter(mode string) int {
 	}
 	switch mode {
 	case adapterSucceeds, adapterCallsUntilRefused:
+	case adapterReportsOutput:
+		output = os.Getenv(testAdapterOutput)
 	case adapterReportsAFile:
 		if err := os.MkdirAll(filepath.Dir(outputFilePath), 0o750); err != nil {
 			panic(err)
@@ -152,7 +163,7 @@ func testAdapter(mode string) int {
 		return 9
 	}
 	out, err := protojson.Marshal(&harnessv1alpha1.Line{Kind: &harnessv1alpha1.Line_Result{Result: &harnessv1alpha1.Result{
-		Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: `{"summary":"Implemented the plan."}`, Usage: usage, OutputFiles: files,
+		Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: output, Usage: usage, OutputFiles: files,
 	}}})
 	if err != nil {
 		panic(err)
@@ -245,11 +256,12 @@ func testModels(t *testing.T, mode string) string {
 	return adapterEntry(t, testAdapterName, "/proc/self/exe", mode) + ` ` + testRole(testAdapterName) + ` check_adapter: "` + testAdapterName + `"`
 }
 
-// testRole returns the role entry of a model configuration, in text
-// format, that runs implementer on testModel of adapter, falling back to
-// testFallback on the same adapter.
+// testRole returns the role entries of a model configuration, in text
+// format, that run implementer and the refinement workflow's refinement-checker
+// on testModel of adapter, falling back to testFallback on the same adapter.
 func testRole(adapter string) string {
-	return fmt.Sprintf(`roles { key: "implementer" value { adapter: %q model: %q fallback { adapter: %q model: %q } } }`, adapter, testModel, adapter, testFallback)
+	return fmt.Sprintf(`roles { key: "implementer" value { adapter: %q model: %q fallback { adapter: %q model: %q } } } `, adapter, testModel, adapter, testFallback) +
+		fmt.Sprintf(`roles { key: "refinement-checker" value { adapter: %q model: %q fallback { adapter: %q model: %q } } }`, adapter, testModel, adapter, testFallback)
 }
 
 // newCommandCloneWith returns the clone of newCommandClone with models,
@@ -282,6 +294,7 @@ project { name: "case" }
 settings {
   parallelism: 1
   max_attempts { key: "in-doubt" value: 1 }
+  max_attempts { key: "refinementCheck" value: 2 }
 }
 models { %s }
 `, wf, models))

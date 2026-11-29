@@ -15,6 +15,7 @@ import (
 	"getpumi.dev/pumi/api/events"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	"getpumi.dev/pumi/internal/kernel/firstworkflow"
+	"getpumi.dev/pumi/internal/kernel/refinement"
 	"getpumi.dev/pumi/internal/runner"
 )
 
@@ -106,6 +107,50 @@ func TestARoleThatIsNotListedWithNoDefaultIsRefused(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), `"implementer"`) {
 		t.Errorf("the error %q names implementer, which the configuration lists", err)
+	}
+}
+
+// TestTheDefaultServesTheRefinementCheckerAndWithNoneItIsRefused: the model
+// role refinement-checker of the refinement workflow is served by the default
+// role as any other role, and a configuration with neither it nor a default
+// role is refused with an error that names it (decision 0257).
+//
+// Verifies: NCK-006
+func TestTheDefaultServesTheRefinementCheckerAndWithNoneItIsRefused(t *testing.T) {
+	wf, err := firstworkflow.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rwf, err := refinement.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := readConfig(writeTestConfig(t, models(signedIn, keyed, defaultOnClaude, checks)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := resolveRoles(cfg, wf, rwf); err != nil {
+		t.Fatalf("resolveRoles = %v, want the default to serve refinement-checker", err)
+	}
+	if got := cfg.roleAdapters()["refinement-checker"]; got != "claude-code" || roleModels(cfg)["refinement-checker"].Model != "claude-opus-5-5" {
+		t.Errorf("refinement-checker is on %q with %+v, want the default, claude-opus-5-5 on claude-code", got, roleModels(cfg)["refinement-checker"])
+	}
+
+	listed := `roles { key: "implementer" value { adapter: "claude-code" model: "claude-opus-5-5" } } ` +
+		`roles { key: "plan-reviewer" value { adapter: "claude-code" model: "claude-opus-5-5" } } ` +
+		`roles { key: "planner" value { adapter: "claude-code" model: "claude-opus-5-5" } } ` +
+		`roles { key: "second-opinion" value { adapter: "claude-code" model: "claude-opus-5-5" } } ` +
+		`roles { key: "auditor" value { adapter: "claude-code" model: "claude-opus-5-5" } }`
+	cfg, err = readConfig(writeTestConfig(t, models(signedIn, keyed, listed, checks)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = resolveRoles(cfg, wf, rwf)
+	if err == nil || !strings.Contains(err.Error(), `"refinement-checker"`) || !strings.Contains(err.Error(), "default_role") {
+		t.Errorf("resolveRoles = %v, want an error that names refinement-checker and the default role", err)
+	}
+	if err := resolveRoles(cfg, wf); err != nil {
+		t.Errorf("resolveRoles for the first workflow alone = %v, want it served by the listed roles", err)
 	}
 }
 

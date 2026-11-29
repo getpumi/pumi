@@ -115,6 +115,12 @@ message Invoke {
   // (decisions 0326 and 0332). Only a state that starts a harness may set
   // it.
   bool planning_output = 10;
+  // Whether the kernel adds the parts of the handoff document that the
+  // refinement plan's plan.added keeps to the task of an agent run: the epic
+  // narrative, the background and each sub-narrative with its parts, and
+  // nothing else of the document (decisions 0317 and 0322). Only a state that
+  // starts a harness may set it.
+  bool handoff = 11;
 }
 
 // Wait is an entry that starts nothing: the state waits for an event.

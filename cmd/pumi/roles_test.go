@@ -66,15 +66,26 @@ func TestALimitedCallFallsBackAndTheLogSaysSo(t *testing.T) {
 }
 
 // TestRunRefusesAModelRoleTheConfigurationDoesNotMap: pumi run does not
-// start when the workflow names a model role that the model configuration
-// does not map, or when it maps a role to a model that the price table
-// does not list (decision 0233).
+// start when the workflow, or the refinement workflow, names a model role
+// that the model configuration does not map, or when it maps a role to a model
+// that the price table does not list (decision 0233).
+//
+// Verifies: NCK-006
 func TestRunRefusesAModelRoleTheConfigurationDoesNotMap(t *testing.T) {
 	adapter := adapterEntry(t, testAdapterName, "/proc/self/exe", signInMode) + ` check_adapter: "` + testAdapterName + `"`
 	for name, tc := range map[string]struct{ models, want string }{
 		"no roles":       {adapter, `"implementer"`},
 		"another role":   {adapter + ` roles { key: "fast" value { adapter: "test" model: "claude-haiku-5-5" } }`, `"implementer"`},
-		"unlisted model": {adapter + ` roles { key: "implementer" value { adapter: "test" model: "claude-unknown" } }`, `"claude-unknown"`},
+		"unlisted model": {
+			adapter + ` roles { key: "implementer" value { adapter: "test" model: "claude-unknown" } } ` +
+				`roles { key: "refinement-checker" value { adapter: "test" model: "claude-opus-5-5" } }`, `"claude-unknown"`,
+		},
+		// The refinement workflow's check runs on the model role
+		// refinement-checker, which a configuration maps as any other role
+		// (requirement NCK-006).
+		"no refinement-checker": {
+			adapter + ` roles { key: "implementer" value { adapter: "test" model: "claude-opus-5-5" } }`, `"refinement-checker"`,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			c := newCommandCloneWith(t, "tracks", adapterSucceeds, tc.models)

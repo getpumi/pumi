@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: The Pumi Authors
+
+# The refinement workflow, which the refinement plan of a handed-over epic
+# runs in place of the workflow of the configuration (decisions 0317, 0319
+# and 0337). It is built into the release and pinned with the kernel version,
+# as the first workflow is (decision 0166); the schema is
+# pumi.workflow.v1alpha1.Workflow (decisions 0167 and 0168).
+#
+# Until the later plans of epic E15 (E15.3 and E15.4) add its other states, it
+# holds a waiting initial state and two final states, neither of which merges.
+# It has no door state: pumi refine refuses an incomplete handoff document
+# before it appends anything, which is the refinement plan's door check
+# (decision 0337).
+name: "refinement"
+version: "1"
+initial: "refining"
+
+# The superstate that holds every state of a refinement plan that is not
+# finished. A cancel.requested for the plan goes to sent-back from any of
+# them, guarded by cancel.
+states {
+  name: "active"
+  wait {}
+  transitions {
+    trigger { event: "dev.getpumi.cancel.requested" }
+    target: "sent-back"
+    action: "cancel"
+  }
+}
+
+# Refining (initial): wait for a person. On approval.recorded: to refined on
+# advance; otherwise escalate. The approval transition is there only so that
+# refined can be reached; E15.4 replaces it with the person's confirmation of
+# the order of the plans.
+states {
+  name: "refining"
+  parent: "active"
+  wait {}
+  transitions {
+    trigger { event: "dev.getpumi.approval.recorded" }
+    target: "refined"
+    action: "advance"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.approval.recorded" }
+    target: "refining"
+    action: "escalate"
+  }
+}
+
+# Refined: final. The epic's plans are ready. It does not merge.
+states {
+  name: "refined"
+  final { merged: false }
+}
+
+# Sent back: final. The epic went back to the people who groomed it, or a
+# person cancelled the refinement plan. It does not merge.
+states {
+  name: "sent-back"
+  final { merged: false }
+}

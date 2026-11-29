@@ -115,5 +115,9 @@ func (h *viewHandler) GetWorkflow(_ context.Context, _ *controlplanev1alpha1.Get
 	if h.svc.cfg.Workflow == nil {
 		return nil, connect.NewError(connect.CodeNotFound, "the wiring gives the control plane no workflow")
 	}
-	return &controlplanev1alpha1.GetWorkflowResponse{Workflow: proto.CloneOf(h.svc.cfg.Workflow)}, nil
+	res := &controlplanev1alpha1.GetWorkflowResponse{Workflow: proto.CloneOf(h.svc.cfg.Workflow)}
+	if h.svc.cfg.RefinementWorkflow != nil {
+		res.RefinementWorkflow = proto.CloneOf(h.svc.cfg.RefinementWorkflow)
+	}
+	return res, nil
 }

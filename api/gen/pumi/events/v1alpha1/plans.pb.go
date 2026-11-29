@@ -137,7 +137,12 @@ type PlanAdded struct {
 	// The plans this one depends on: plans added earlier in the same track.
 	// The plan starts only when each of them has merged (decisions 0196 and
 	// 0197).
-	DependsOn     []string `protobuf:"bytes,4,rep,name=depends_on,json=dependsOn,proto3" json:"depends_on,omitempty"`
+	DependsOn []string `protobuf:"bytes,4,rep,name=depends_on,json=dependsOn,proto3" json:"depends_on,omitempty"`
+	// The handoff document of a groomed epic, as Markdown, or empty. A plan
+	// added with a handoff document is the refinement plan of its track: it
+	// keeps the document in the log and runs the refinement workflow, not
+	// the workflow of the configuration (decisions 0317, 0319 and 0337).
+	Handoff       string `protobuf:"bytes,5,opt,name=handoff,proto3" json:"handoff,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -198,6 +203,13 @@ func (x *PlanAdded) GetDependsOn() []string {
 		return x.DependsOn
 	}
 	return nil
+}
+
+func (x *PlanAdded) GetHandoff() string {
+	if x != nil {
+		return x.Handoff
+	}
+	return ""
 }
 
 // TransitionFired is the data of dev.getpumi.transition.fired: the workflow
@@ -389,14 +401,15 @@ var File_pumi_events_v1alpha1_plans_proto protoreflect.FileDescriptor
 
 const file_pumi_events_v1alpha1_plans_proto_rawDesc = "" +
 	"\n" +
-	" pumi/events/v1alpha1/plans.proto\x12\x14pumi.events.v1alpha1\x1a pumi/events/v1alpha1/basis.proto\"s\n" +
+	" pumi/events/v1alpha1/plans.proto\x12\x14pumi.events.v1alpha1\x1a pumi/events/v1alpha1/basis.proto\"\x8d\x01\n" +
 	"\tPlanAdded\x12\x12\n" +
 	"\x04plan\x18\x01 \x01(\tR\x04plan\x12\x14\n" +
 	"\x05track\x18\x02 \x01(\tR\x05track\x12\x1d\n" +
 	"\n" +
 	"split_from\x18\x03 \x01(\tR\tsplitFrom\x12\x1d\n" +
 	"\n" +
-	"depends_on\x18\x04 \x03(\tR\tdependsOn\"\xa9\x01\n" +
+	"depends_on\x18\x04 \x03(\tR\tdependsOn\x12\x18\n" +
+	"\ahandoff\x18\x05 \x01(\tR\ahandoff\"\xa9\x01\n" +
 	"\x0fTransitionFired\x12\x12\n" +
 	"\x04plan\x18\x01 \x01(\tR\x04plan\x12\x1d\n" +
 	"\n" +

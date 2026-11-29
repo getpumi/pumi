@@ -20,6 +20,11 @@ message PlanAdded {
   // The plan starts only when each of them has merged (decisions 0196 and
   // 0197).
   repeated string depends_on = 4;
+  // The handoff document of a groomed epic, as Markdown, or empty. A plan
+  // added with a handoff document is the refinement plan of its track: it
+  // keeps the document in the log and runs the refinement workflow, not
+  // the workflow of the configuration (decisions 0317, 0319 and 0337).
+  string handoff = 5;
 }
 
 // TransitionFired is the data of dev.getpumi.transition.fired: the workflow

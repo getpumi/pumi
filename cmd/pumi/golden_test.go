@@ -29,6 +29,7 @@ import (
 	"getpumi.dev/pumi/internal/controlplane"
 	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
 	"getpumi.dev/pumi/internal/kernel"
+	"getpumi.dev/pumi/internal/kernel/refinement"
 	"getpumi.dev/pumi/internal/kernel/workflow"
 )
 
@@ -297,8 +298,12 @@ func (p *pumi) startKernel() {
 	p.stopKernel = cancel
 	p.done = make(chan error, 1)
 	p.idle = make(chan uint64, 64)
+	refinementWf, err := refinement.Load()
+	if err != nil {
+		p.t.Fatal(err)
+	}
 	cfg := kernel.Config{
-		Client: p.kernelClient, Workflow: p.wf, Base: base(p.settings),
+		Client: p.kernelClient, Workflow: p.wf, Refinement: refinementWf, Base: base(p.settings),
 		Parallelism: planeConfig(p.settings).Settings.Parallelism,
 		Resolve: func(context.Context, *runnerv1alpha1.Invocation) (bool, error) {
 			return p.settings.ActionHappened, nil

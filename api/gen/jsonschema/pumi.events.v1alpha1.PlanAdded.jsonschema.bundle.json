@@ -26,6 +26,11 @@
           },
           "type": "array"
         },
+        "handoff": {
+          "default": "",
+          "description": "The handoff document of a groomed epic, as Markdown, or empty. A plan\n added with a handoff document is the refinement plan of its track: it\n keeps the document in the log and runs the refinement workflow, not\n the workflow of the configuration (decisions 0317, 0319 and 0337).",
+          "type": "string"
+        },
         "plan": {
           "default": "",
           "description": "The plan.",

@@ -1,14 +1,12 @@
-<!--
-SPDX-License-Identifier: Apache-2.0
-SPDX-FileCopyrightText: The Pumi Authors
--->
+# epic-handoff Specification
+
 ## Purpose
 
 People groom an epic outside Pumi and hand it over as one document. Pumi accepts only a complete document, keeps it, and starts the epic's track with its refinement, so the story the people agreed on is what Pumi works from.
 
 Agreed by Michael on 2026-11-28.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: [HND-001] The handoff document
 The handoff document SHALL be a Markdown file with a `## Epic narrative` section, a `## Background` section and a `## Sub-narratives` section, which holds one `### <title>` heading for each sub-narrative with its narrative, a `Done when:` paragraph and, where a person marks a difference from the epic narrative as intended, an `Intended difference:` paragraph. Other sections SHALL be kept and ignored.
@@ -27,6 +25,10 @@ The handoff document SHALL be a Markdown file with a `## Epic narrative` section
 #### Scenario: A document with no background
 - **WHEN** a person runs `pumi refine` on a document that has no `## Background` section
 - **THEN** the command refuses it, names the background in the reason, and the log is unchanged
+
+#### Scenario: A document with no sub-narratives
+- **WHEN** a person runs `pumi refine` on a document whose `## Sub-narratives` section holds no `### <title>` heading
+- **THEN** the command refuses it, names the sub-narratives in the reason, and the log is unchanged
 
 ### Requirement: [HND-003] A complete document starts a track
 For a complete document, `pumi refine` SHALL keep the document in the log, as a person, and add a new track whose first plan is the refinement plan, which runs the refinement workflow. The track SHALL be the one that `--track` names, or else the file's base name without `.md`, and the plan SHALL be `refine-<track>`. A track that already has a plan SHALL be refused, with nothing appended. It SHALL commit nothing to the repository.

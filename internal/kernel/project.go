@@ -67,7 +67,7 @@ func (r *planRun) fixedPaths() []string {
 // 0328).
 func (k *kernel) followReview(tf *eventsv1alpha1.TransitionFired) {
 	r, ok := k.plans[tf.GetPlan()]
-	if !ok {
+	if !ok || r.refinement {
 		return
 	}
 	for _, t := range k.cfg.Workflow.Transitions() {

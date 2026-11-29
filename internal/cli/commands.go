@@ -28,6 +28,9 @@ const waiting = "waiting"
 // plan is what the log says of one plan, for pumi status.
 type plan struct {
 	name, track string
+	// refinement is whether a handoff document added the plan, which then
+	// runs the refinement workflow (decision 0337).
+	refinement bool
 	// state is the state the plan's last transition.fired entered, or
 	// empty.
 	state string
@@ -102,7 +105,7 @@ func readEvent(e *cloudeventsv1.CloudEvent, order *[]*plan, byName map[string]*p
 	switch d := data.(type) {
 	case *eventsv1alpha1.PlanAdded:
 		if _, ok := byName[d.GetPlan()]; !ok {
-			p := &plan{name: d.GetPlan(), track: d.GetTrack()}
+			p := &plan{name: d.GetPlan(), track: d.GetTrack(), refinement: d.GetHandoff() != ""}
 			byName[p.name] = p
 			*order = append(*order, p)
 		}
@@ -168,6 +171,11 @@ func stateOf(p *plan, initial string) string {
 	switch {
 	case p.state != "":
 		return p.state
+	case p.refinement:
+		// A refinement plan has no dependencies and takes no slot, so it
+		// starts as soon as it is added, in a state that invokes nothing
+		// (decision 0338).
+		return initial
 	case !p.requested:
 		return waiting
 	}
@@ -187,10 +195,18 @@ func status(ctx context.Context, s *Session, _ []string, w io.Writer) error {
 		return fmt.Errorf("cannot read the workflow: %w", err)
 	}
 	initial := wf.GetWorkflow().GetInitial()
+	// A refinement plan starts in the initial state of the refinement
+	// workflow, which is not the workflow's (decision 0337).
+	initialOf := func(p *plan) string {
+		if p.refinement {
+			return wf.GetRefinementWorkflow().GetInitial()
+		}
+		return initial
+	}
 	tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
 	_, _ = fmt.Fprintln(tw, "PLAN\tTRACK\tSTATE\tESCALATION")
 	for _, p := range plans {
-		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", p.name, p.track, stateOf(p, initial), oneLine(p.question))
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", p.name, p.track, stateOf(p, initialOf(p)), oneLine(p.question))
 	}
 	if err := tw.Flush(); err != nil {
 		return err
@@ -202,7 +218,7 @@ func status(ctx context.Context, s *Session, _ []string, w io.Writer) error {
 		}
 	}
 	for _, p := range plans {
-		if approval[stateOf(p, initial)] {
+		if !p.refinement && approval[stateOf(p, initial)] {
 			writeApprovalRequest(w, p)
 		}
 	}

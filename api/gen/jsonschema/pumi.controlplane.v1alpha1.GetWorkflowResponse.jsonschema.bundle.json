@@ -4,7 +4,17 @@
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
       "description": "GetWorkflowResponse is the response of GetWorkflow.",
+      "patternProperties": {
+        "^(refinement_workflow)$": {
+          "$ref": "#/$defs/pumi.workflow.v1alpha1.Workflow.jsonschema.json",
+          "description": "The definition of the refinement workflow, which a refinement plan\n runs in place of the workflow (decision 0337), or unset when the\n wiring gives none."
+        }
+      },
       "properties": {
+        "refinementWorkflow": {
+          "$ref": "#/$defs/pumi.workflow.v1alpha1.Workflow.jsonschema.json",
+          "description": "The definition of the refinement workflow, which a refinement plan\n runs in place of the workflow (decision 0337), or unset when the\n wiring gives none."
+        },
         "workflow": {
           "$ref": "#/$defs/pumi.workflow.v1alpha1.Workflow.jsonschema.json",
           "description": "The workflow's definition."

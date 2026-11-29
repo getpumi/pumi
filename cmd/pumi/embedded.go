@@ -23,6 +23,7 @@ import (
 	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
 	"getpumi.dev/pumi/internal/gateway"
 	"getpumi.dev/pumi/internal/kernel"
+	"getpumi.dev/pumi/internal/kernel/refinement"
 	"getpumi.dev/pumi/internal/runner"
 )
 
@@ -136,6 +137,11 @@ func newPlane(log *embeddedlog.Log, blobs blobstore.Store, cfg *config) (*contro
 	plane := cfg.plane()
 	plane.Blobs = blobs
 	plane.Workflow = wf.Definition()
+	refinementWf, err := refinement.Load()
+	if err != nil {
+		return nil, err
+	}
+	plane.RefinementWorkflow = refinementWf.Definition()
 	return controlplane.New(log, plane)
 }
 
@@ -171,6 +177,10 @@ func runEmbedded(ctx context.Context, dir, configPath string, out io.Writer) err
 		return err
 	}
 	if err := checkPrograms(cfg, wf); err != nil {
+		return err
+	}
+	refinementWf, err := refinement.Load()
+	if err != nil {
 		return err
 	}
 	id, err := person(ctx, dir)
@@ -237,7 +247,7 @@ func runEmbedded(ctx context.Context, dir, configPath string, out io.Writer) err
 		},
 		func() error {
 			return kernel.Run(ctx, kernel.Config{
-				Client: kernelClient, Workflow: wf, Base: cfg.file.GetBase(),
+				Client: kernelClient, Workflow: wf, Refinement: refinementWf, Base: cfg.file.GetBase(),
 				Parallelism: cfg.plane().Settings.Parallelism,
 				Trunk:       func(ctx context.Context) (kernel.TrunkHead, error) { return trunkHead(ctx, dir, cfg.file.GetTrunk()) },
 				Project:     cfg.project(),

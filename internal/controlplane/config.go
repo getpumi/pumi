@@ -42,6 +42,10 @@ type Config struct {
 	// Workflow is the definition of the workflow that the kernel runs,
 	// which GetWorkflow returns, or nil.
 	Workflow *workflowv1alpha1.Workflow
+	// RefinementWorkflow is the definition of the refinement workflow,
+	// which a refinement plan runs and GetWorkflow returns beside the
+	// workflow (decision 0337), or nil.
+	RefinementWorkflow *workflowv1alpha1.Workflow
 }
 
 // DefaultLeaseTimeout is the lease timeout when the wiring sets none.

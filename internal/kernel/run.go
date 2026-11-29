@@ -45,6 +45,10 @@ type Config struct {
 	Client controlplanev1alpha1connect.ControlPlaneServiceClient
 	// Workflow is the workflow the plans run on.
 	Workflow *workflow.Workflow
+	// Refinement is the refinement workflow, which a plan added with a
+	// handoff document runs in place of Workflow (decision 0337). It is
+	// required only when the log has such a plan.
+	Refinement *workflow.Workflow
 	// Base is the part of each invocation document that the wiring sets,
 	// such as the component's name and version, the repository and its
 	// tree, the image, the capabilities and the budget. The kernel sets the
@@ -103,6 +107,9 @@ type decision struct {
 type kernel struct {
 	cfg    Config
 	states map[string]*workflowv1alpha1.State
+	// refinementStates are the states of the refinement workflow, or nil
+	// when the wiring gives none (decision 0337).
+	refinementStates map[string]*workflowv1alpha1.State
 
 	// plans holds the plans that the log adds, by name, and order the same
 	// plans in the order they were added.
@@ -149,6 +156,12 @@ type kernel struct {
 type planRun struct {
 	k *kernel
 	m *workflow.Machine
+	// wf is the workflow the plan runs and states its states by name: the
+	// kernel's, or the refinement workflow's when refinement is true, for
+	// a plan that a handoff document added (decision 0337).
+	wf         *workflow.Workflow
+	states     map[string]*workflowv1alpha1.State
+	refinement bool
 
 	// plan, track and dependsOn are what its plan.added says, and added
 	// is the id of that event.
@@ -317,23 +330,41 @@ func newKernel(cfg Config) (*kernel, error) {
 	for _, s := range cfg.Workflow.Definition().GetStates() {
 		k.states[s.GetName()] = s
 	}
+	if cfg.Refinement != nil {
+		k.refinementStates = map[string]*workflowv1alpha1.State{}
+		for _, s := range cfg.Refinement.Definition().GetStates() {
+			k.refinementStates[s.GetName()] = s
+		}
+	}
 	return k, nil
 }
 
 // newPlan returns the run of the plan that a's plan.added, the event id,
 // adds, in the workflow's initial state.
-func (k *kernel) newPlan(a *eventsv1alpha1.PlanAdded, id string) *planRun {
+//
+// A plan.added with a handoff document adds a refinement plan, which runs
+// the refinement workflow in place of the workflow (decision 0337). It
+// returns an error when the wiring gives the kernel no refinement
+// workflow.
+func (k *kernel) newPlan(a *eventsv1alpha1.PlanAdded, id string) (*planRun, error) {
 	r := &planRun{
 		k: k, plan: a.GetPlan(), track: a.GetTrack(), dependsOn: a.GetDependsOn(), added: id,
-		state: k.cfg.Workflow.Definition().GetInitial(),
+		wf: k.cfg.Workflow, states: k.states,
 	}
+	if a.GetHandoff() != nil {
+		if k.cfg.Refinement == nil {
+			return nil, fmt.Errorf("the plan %s has a handoff document and the kernel has no refinement workflow (decision 0337)", a.GetPlan())
+		}
+		r.refinement, r.wf, r.states = true, k.cfg.Refinement, k.refinementStates
+	}
+	r.state = r.wf.Definition().GetInitial()
 	// The plan moves only on the transitions that hold under the project's
 	// archive step (decision 0296).
-	r.m = k.cfg.Workflow.NewMachine(k.cfg.Project.ArchiveStep,
+	r.m = r.wf.NewMachine(k.cfg.Project.ArchiveStep,
 		func(context.Context) (string, error) { return r.state, nil },
 		func(_ context.Context, s string) error { r.state = s; return nil },
 	)
-	return r
+	return r, nil
 }
 
 // streamError returns the error that ends the run when the stream of
@@ -378,19 +409,19 @@ func (k *kernel) wrote(position uint64) {
 
 // final reports whether the plan is in a final state.
 func (r *planRun) final() bool {
-	return r.k.states[r.state].GetFinal() != nil
+	return r.states[r.state].GetFinal() != nil
 }
 
 // merged reports whether the plan is in a final state that has merged
 // (decision 0197).
 func (r *planRun) merged() bool {
-	return r.k.states[r.state].GetFinal().GetMerged()
+	return r.states[r.state].GetFinal().GetMerged()
 }
 
 // running reports whether the plan holds a slot: it started and is not
-// final (decision 0189).
+// final (decision 0189). A refinement plan holds none (decision 0338).
 func (r *planRun) running() bool {
-	return r.started && !r.final()
+	return r.started && !r.final() && !r.refinement
 }
 
 // start handles the events of the log up to its head, known, which it
@@ -568,7 +599,10 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 			return err
 		}
 		if _, ok := k.plans[a.GetPlan()]; !ok && a.GetPlan() != "" {
-			r := k.newPlan(&a, e.GetId())
+			r, err := k.newPlan(&a, e.GetId())
+			if err != nil {
+				return err
+			}
 			k.plans[r.plan] = r
 			k.order = append(k.order, r)
 		}
@@ -740,10 +774,12 @@ func (k *kernel) enteredBy(e *cloudeventsv1.CloudEvent) *planRun {
 func (k *kernel) schedule(ctx context.Context) error {
 	limit := max(k.cfg.Parallelism, 1)
 	for _, r := range k.order {
-		if k.runningCount() >= limit {
-			return nil
-		}
 		if r.started || r.final() || !k.mergedAll(r.dependsOn) {
+			continue
+		}
+		// A refinement plan starts as soon as it is added and holds no
+		// slot (decision 0338).
+		if !r.refinement && k.runningCount() >= limit {
 			continue
 		}
 		if err := r.begin(ctx); err != nil {
@@ -784,7 +820,7 @@ func (r *planRun) begin(ctx context.Context) error {
 	if err := r.readTrunk(ctx); err != nil {
 		return err
 	}
-	initial := r.k.states[r.state]
+	initial := r.states[r.state]
 	if inv, ok := initial.GetEntry().(*workflowv1alpha1.State_Invoke); ok && !r.k.requestedBy[r.added] {
 		req, err := r.request(ctx, r.state, inv.Invoke, r.added)
 		if err != nil {
@@ -908,7 +944,7 @@ func (r *planRun) decide(ctx context.Context, action, cause string) (decision, e
 func (r *planRun) transition(ctx context.Context, e *cloudeventsv1.CloudEvent, trigger string, t workflow.Transition,
 	d decision, denied []string,
 ) error {
-	target := r.k.states[t.Target]
+	target := r.states[t.Target]
 	tf, err := r.event(&eventsv1alpha1.TransitionFired{
 		Plan: r.plan, FromState: r.state, ToState: t.Target, Trigger: trigger, Decision: d.id, Gate: target.GetGate(),
 	}, e.GetId())
@@ -1019,7 +1055,7 @@ func (r *planRun) reason(trigger string, denied []string) string {
 // alone, and a check its task id, which names the check program's
 // operation (decision 0297).
 func (r *planRun) request(ctx context.Context, state string, inv *workflowv1alpha1.Invoke, cause string) (*cloudeventsv1.CloudEvent, error) {
-	task, ok := r.k.cfg.Workflow.Task(inv.GetTask())
+	task, ok := r.wf.Task(inv.GetTask())
 	if !ok {
 		return nil, fmt.Errorf("the state %s names the task %q, which the workflow does not have", state, inv.GetTask())
 	}
@@ -1168,7 +1204,7 @@ func (r *planRun) recoverInDoubt(ctx context.Context) error {
 	if !r.started || inv == "" || k.finished[inv] || k.resolved[inv] || !k.ended[inv] {
 		return nil
 	}
-	invoke, ok := k.states[r.state].GetEntry().(*workflowv1alpha1.State_Invoke)
+	invoke, ok := r.states[r.state].GetEntry().(*workflowv1alpha1.State_Invoke)
 	if !ok {
 		return nil
 	}

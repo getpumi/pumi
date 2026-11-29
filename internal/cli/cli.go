@@ -73,6 +73,11 @@ Commands:
                                        changes it made to its definition of done and background
   add [--config <file>] --track <track> [--depends-on <plan>]... <plan>
                                        add a plan to a track
+  refine [--config <file>] [--track <track>] <file>
+                                       hand over a groomed epic: refuse a document that
+                                       is missing a part, otherwise add a new track with
+                                       the refinement plan refine-<track>; the track is
+                                       the file's base name without .md by default
   cancel [--config <file>] <plan>      cancel a plan
   answer [--config <file>] <plan> <answer>...
                                        answer a plan's open escalation
@@ -132,6 +137,10 @@ var commands = map[string]func(ctx context.Context, name string, args []string, 
 	"add": func(ctx context.Context, name string, args []string, env Env) error {
 		var a addFlags
 		return personCommand(1, a.define, a.add)(ctx, name, args, env)
+	},
+	"refine": func(ctx context.Context, name string, args []string, env Env) error {
+		var f refineFlags
+		return personCommand(1, f.define, f.refine)(ctx, name, args, env)
 	},
 	"cancel": personCommand(1, nil, cancelPlan),
 	"answer": personCommand(-2, nil, answer),

@@ -57,4 +57,8 @@ message GetWorkflowRequest {}
 message GetWorkflowResponse {
   // The workflow's definition.
   pumi.workflow.v1alpha1.Workflow workflow = 1;
+  // The definition of the refinement workflow, which a refinement plan
+  // runs in place of the workflow (decision 0337), or unset when the
+  // wiring gives none.
+  pumi.workflow.v1alpha1.Workflow refinement_workflow = 2;
 }

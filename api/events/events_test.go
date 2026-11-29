@@ -438,6 +438,40 @@ func messageValue(t *testing.T, m protoreflect.Message, fd protoreflect.FieldDes
 	return msg
 }
 
+// fitRules changes the filled data of the types whose data rules a filled
+// message breaks.
+func fitRules(t *testing.T, data proto.Message) {
+	t.Helper()
+	switch d := data.(type) {
+	case *eventsv1alpha1.InvocationRequested:
+		// The document must match the other fields (decision 0165).
+		filled, err := InvocationRequested("plan-1", document())
+		if err != nil {
+			t.Fatal(err)
+		}
+		proto.Reset(d)
+		proto.Merge(d, filled)
+	case *eventsv1alpha1.PlanAdded:
+		splitPlanAdded(t, d)
+	}
+}
+
+// splitPlanAdded round-trips a without its handoff document and then
+// leaves out its dependencies, because a refinement plan depends on no plan
+// (decision 0337), so that the two round-trip apart.
+func splitPlanAdded(t *testing.T, a *eventsv1alpha1.PlanAdded) {
+	t.Helper()
+	other := proto.CloneOf(a)
+	other.Handoff = nil
+	e, err := New(other, attrs())
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkRoundTrip(t, "protojson", e, other, fromJSON(t, e))
+	checkRoundTrip(t, "protobuf", e, other, fromBinary(t, e))
+	a.DependsOn = nil
+}
+
 // TestRoundTrips writes an envelope of every type, with every field of its
 // data set, in protojson, as the embedded log stores it, and in the
 // CloudEvents protobuf format, reads it back and checks that nothing changed.
@@ -449,15 +483,7 @@ func TestRoundTrips(t *testing.T) {
 				t.Fatal(err)
 			}
 			fill(t, data.ProtoReflect())
-			if r, ok := data.(*eventsv1alpha1.InvocationRequested); ok {
-				// The document must match the other fields (decision 0165).
-				filled, err := InvocationRequested("plan-1", document())
-				if err != nil {
-					t.Fatal(err)
-				}
-				proto.Reset(r)
-				proto.Merge(r, filled)
-			}
+			fitRules(t, data)
 			e, err := New(data, attrs())
 			if err != nil {
 				t.Fatal(err)
@@ -543,5 +569,62 @@ func TestCompatibleVersions(t *testing.T) {
 		if got := compatible(tt.v, tt.current); got != tt.want {
 			t.Errorf("compatible(%q, %q) = %v, want %v", tt.v, tt.current, got, tt.want)
 		}
+	}
+}
+
+// completeHandoff returns a handoff document with every part (decision
+// 0323).
+func completeHandoff() *eventsv1alpha1.PlanAdded_Handoff {
+	return &eventsv1alpha1.PlanAdded_Handoff{
+		Document: "## Epic narrative\n\nE.\n", EpicNarrative: "E.", Background: "B.",
+		SubNarratives: []*eventsv1alpha1.PlanAdded_SubNarrative{
+			{Title: "One", Narrative: "N1.", DoneWhen: "D1."},
+			{Title: "Two", Narrative: "N2.", DoneWhen: "D2.", IntendedDifference: "I2."},
+		},
+	}
+}
+
+func TestNewPassesACompleteHandoff(t *testing.T) {
+	if _, err := New(&eventsv1alpha1.PlanAdded{Plan: "refine-e", Track: "e", Handoff: completeHandoff()}, attrs()); err != nil {
+		t.Errorf("New() = %v", err)
+	}
+}
+
+// A refinement plan's plan.added holds a complete handoff document and
+// depends on no plan, from any client (decisions 0323 and 0337).
+func TestNewRefusesAnIncompleteHandoff(t *testing.T) {
+	tests := []struct {
+		name   string
+		change func(*eventsv1alpha1.PlanAdded)
+		want   string
+	}{
+		{"no document", func(a *eventsv1alpha1.PlanAdded) { a.Handoff.Document = "" }, "document"},
+		{"no epic narrative", func(a *eventsv1alpha1.PlanAdded) { a.Handoff.EpicNarrative = "" }, "epic narrative"},
+		{"no background", func(a *eventsv1alpha1.PlanAdded) { a.Handoff.Background = "" }, "background"},
+		{"no sub-narrative", func(a *eventsv1alpha1.PlanAdded) { a.Handoff.SubNarratives = nil }, "sub-narrative"},
+		{"a sub-narrative with no title", func(a *eventsv1alpha1.PlanAdded) { a.Handoff.SubNarratives[0].Title = "" }, "title"},
+		{"a sub-narrative with no narrative", func(a *eventsv1alpha1.PlanAdded) {
+			a.Handoff.SubNarratives[1].Narrative = ""
+		}, `"Two"`},
+		{"a sub-narrative with no rough definition of done", func(a *eventsv1alpha1.PlanAdded) {
+			a.Handoff.SubNarratives[0].DoneWhen = ""
+		}, `"One"`},
+		{"two sub-narratives with one title", func(a *eventsv1alpha1.PlanAdded) {
+			a.Handoff.SubNarratives[1].Title = "One"
+		}, `"One"`},
+		{"a dependency", func(a *eventsv1alpha1.PlanAdded) { a.DependsOn = []string{"a1"} }, "depends"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			a := &eventsv1alpha1.PlanAdded{Plan: "refine-e", Track: "e", Handoff: completeHandoff()}
+			tt.change(a)
+			e, err := New(a, attrs())
+			if err == nil {
+				t.Fatalf("New() = %v, want an error", e)
+			}
+			if !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("New() error = %q, want it to name %q", err, tt.want)
+			}
+		})
 	}
 }

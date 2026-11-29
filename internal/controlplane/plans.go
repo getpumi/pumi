@@ -96,6 +96,15 @@ func checkPlanAdded(i int, a *eventsv1alpha1.PlanAdded, trackOf map[string]strin
 		return connect.Errorf(connect.CodeFailedPrecondition, "event %d of the append: the plan %s was already added",
 			i+1, a.GetPlan())
 	}
+	if a.GetHandoff() != nil {
+		for _, track := range trackOf {
+			if track == a.GetTrack() {
+				return connect.Errorf(connect.CodeFailedPrecondition,
+					"event %d of the append: the track %s already has a plan, and a handoff document starts a new track (decision 0337)",
+					i+1, a.GetTrack())
+			}
+		}
+	}
 	for _, d := range a.GetDependsOn() {
 		if track, ok := trackOf[d]; !ok || track != a.GetTrack() {
 			return connect.Errorf(connect.CodeFailedPrecondition,

@@ -220,9 +220,13 @@ func (*GetWorkflowRequest) Descriptor() ([]byte, []int) {
 type GetWorkflowResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The workflow's definition.
-	Workflow      *v1alpha1.Workflow `protobuf:"bytes,1,opt,name=workflow,proto3" json:"workflow,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Workflow *v1alpha1.Workflow `protobuf:"bytes,1,opt,name=workflow,proto3" json:"workflow,omitempty"`
+	// The definition of the refinement workflow, which a refinement plan
+	// runs in place of the workflow (decision 0337), or unset when the
+	// wiring gives none.
+	RefinementWorkflow *v1alpha1.Workflow `protobuf:"bytes,2,opt,name=refinement_workflow,json=refinementWorkflow,proto3" json:"refinement_workflow,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *GetWorkflowResponse) Reset() {
@@ -262,6 +266,13 @@ func (x *GetWorkflowResponse) GetWorkflow() *v1alpha1.Workflow {
 	return nil
 }
 
+func (x *GetWorkflowResponse) GetRefinementWorkflow() *v1alpha1.Workflow {
+	if x != nil {
+		return x.RefinementWorkflow
+	}
+	return nil
+}
+
 var File_pumi_controlplane_v1alpha1_view_proto protoreflect.FileDescriptor
 
 const file_pumi_controlplane_v1alpha1_view_proto_rawDesc = "" +
@@ -278,9 +289,10 @@ const file_pumi_controlplane_v1alpha1_view_proto_rawDesc = "" +
 	"\x12SOURCE_UNSPECIFIED\x10\x00\x12\x11\n" +
 	"\rSOURCE_RECENT\x10\x01\x12\x11\n" +
 	"\rSOURCE_STORED\x10\x02\"\x14\n" +
-	"\x12GetWorkflowRequest\"S\n" +
+	"\x12GetWorkflowRequest\"\xa6\x01\n" +
 	"\x13GetWorkflowResponse\x12<\n" +
-	"\bworkflow\x18\x01 \x01(\v2 .pumi.workflow.v1alpha1.WorkflowR\bworkflow2\xe3\x01\n" +
+	"\bworkflow\x18\x01 \x01(\v2 .pumi.workflow.v1alpha1.WorkflowR\bworkflow\x12Q\n" +
+	"\x13refinement_workflow\x18\x02 \x01(\v2 .pumi.workflow.v1alpha1.WorkflowR\x12refinementWorkflow2\xe3\x01\n" +
 	"\vViewService\x12d\n" +
 	"\aReadLog\x12*.pumi.controlplane.v1alpha1.ReadLogRequest\x1a+.pumi.controlplane.v1alpha1.ReadLogResponse0\x01\x12n\n" +
 	"\vGetWorkflow\x12..pumi.controlplane.v1alpha1.GetWorkflowRequest\x1a/.pumi.controlplane.v1alpha1.GetWorkflowResponseB\xff\x01\n" +
@@ -311,15 +323,16 @@ var file_pumi_controlplane_v1alpha1_view_proto_goTypes = []any{
 var file_pumi_controlplane_v1alpha1_view_proto_depIdxs = []int32{
 	0, // 0: pumi.controlplane.v1alpha1.ReadLogResponse.source:type_name -> pumi.controlplane.v1alpha1.ReadLogResponse.Source
 	5, // 1: pumi.controlplane.v1alpha1.GetWorkflowResponse.workflow:type_name -> pumi.workflow.v1alpha1.Workflow
-	1, // 2: pumi.controlplane.v1alpha1.ViewService.ReadLog:input_type -> pumi.controlplane.v1alpha1.ReadLogRequest
-	3, // 3: pumi.controlplane.v1alpha1.ViewService.GetWorkflow:input_type -> pumi.controlplane.v1alpha1.GetWorkflowRequest
-	2, // 4: pumi.controlplane.v1alpha1.ViewService.ReadLog:output_type -> pumi.controlplane.v1alpha1.ReadLogResponse
-	4, // 5: pumi.controlplane.v1alpha1.ViewService.GetWorkflow:output_type -> pumi.controlplane.v1alpha1.GetWorkflowResponse
-	4, // [4:6] is the sub-list for method output_type
-	2, // [2:4] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	5, // 2: pumi.controlplane.v1alpha1.GetWorkflowResponse.refinement_workflow:type_name -> pumi.workflow.v1alpha1.Workflow
+	1, // 3: pumi.controlplane.v1alpha1.ViewService.ReadLog:input_type -> pumi.controlplane.v1alpha1.ReadLogRequest
+	3, // 4: pumi.controlplane.v1alpha1.ViewService.GetWorkflow:input_type -> pumi.controlplane.v1alpha1.GetWorkflowRequest
+	2, // 5: pumi.controlplane.v1alpha1.ViewService.ReadLog:output_type -> pumi.controlplane.v1alpha1.ReadLogResponse
+	4, // 6: pumi.controlplane.v1alpha1.ViewService.GetWorkflow:output_type -> pumi.controlplane.v1alpha1.GetWorkflowResponse
+	5, // [5:7] is the sub-list for method output_type
+	3, // [3:5] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_pumi_controlplane_v1alpha1_view_proto_init() }

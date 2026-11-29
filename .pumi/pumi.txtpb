@@ -75,6 +75,7 @@ settings {
   max_attempts { key: "door" value: 2 }
   max_attempts { key: "spec" value: 2 }
   max_attempts { key: "planReview" value: 2 }
+  max_attempts { key: "refinementCheck" value: 2 }
   max_attempts { key: "in-doubt" value: 2 }
 }
 
@@ -98,6 +99,12 @@ models {
   }
   roles {
     key: "plan-reviewer"
+    value { adapter: "claude-code" model: "claude-opus-5-5" }
+  }
+  # Refinement's check on Opus (decision 0340), which the built-in
+  # refinement workflow asks for.
+  roles {
+    key: "refinement-checker"
     value { adapter: "claude-code" model: "claude-opus-5-5" }
   }
   roles {

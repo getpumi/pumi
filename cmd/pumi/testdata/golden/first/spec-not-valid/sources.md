@@ -4,6 +4,6 @@ SPDX-FileCopyrightText: The Pumi Authors
 -->
 # spec-not-valid
 
-The OpenSpec adapter reports `spec.valid` false, as it does for each kind of invalid change in getpumi/adapter-openspec's `TestEachFindingMakesTheSpecInvalid`: the spec gate denies, and the plan escalates to spec-escalated, for a person to fix the spec. The findings are in the check's log (decision 0277).
+The spec gate runs after planning, and the OpenSpec adapter reports `spec.valid` false for tree-1 with a finding: the spec gate denies, the retry is allowed, and the plan goes back to planning, whose task lists the gate's findings (decisions 0318 and 0331).
 
-Regime sources, in `WalkingDisaster/scale-wholesale` at `9842f55`: openspec PEX-037.1, PEX-037.3, PEX-037.4, PEX-078.2, PEX-078.3, PEX-078.5, PEX-079.2, PEX-079.4, PEX-079.7 and CIP-021.2; the regime's lint fails each such change.
+Requirement PRQ-002, scenario "Planning wrote requirements that fail the gate", of the change plans-write-their-requirements. Regime sources, in `WalkingDisaster/scale-wholesale` at `9842f55`: openspec PEX-037.1, PEX-037.3, PEX-037.4, PEX-078.2, PEX-078.3, PEX-078.5, PEX-079.2, PEX-079.4, PEX-079.7 and CIP-021.2; the regime's lint fails each such change.

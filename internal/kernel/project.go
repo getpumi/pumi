@@ -122,7 +122,12 @@ func (k *kernel) followOutput(res *eventsv1alpha1.InvocationResult) error {
 			return err
 		}
 		r.narratives = &out
-		r.specFailed, r.findings = !out.GetSpecValid().GetValue(), out.GetFindings()
+		// The gate denies a spec.valid that is false, missing or for another
+		// tree than the check's (decision 0300), so the next planning task
+		// gets the findings in each case.
+		v := out.GetSpecValid()
+		r.specFailed = !v.GetValue() || v.GetTree() != doc.GetInput().GetTree()
+		r.findings = out.GetFindings()
 	case narrativesCheckOutput:
 		var out workflowv1alpha1.NarrativesCheckOutput
 		if err := parse(&out, "narratives check's output"); err != nil {

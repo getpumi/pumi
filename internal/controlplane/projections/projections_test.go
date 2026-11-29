@@ -488,14 +488,14 @@ func TestNarrativesValidIsTheNarrativesCheckOutputOfTheNamedInvocation(t *testin
 // planReviewMessage is the output message of plan review.
 const planReviewMessage = "pumi.workflow.v1alpha1.PlanReviewOutput"
 
-// requestedAs returns an invocation.requested event of invocation for plan,
-// as requested does, for the model role role.
-func requestedAs(t *testing.T, n int, plan, invocation, output, role string) *cloudeventsv1.CloudEvent {
+// reviewRequested returns an invocation.requested event of invocation for
+// plan, as requested does, for the model role plan-reviewer.
+func reviewRequested(t *testing.T, n int, plan, invocation, output string) *cloudeventsv1.CloudEvent {
 	t.Helper()
 	data, err := events.InvocationRequested(plan, &runnerv1alpha1.Invocation{
 		Invocation: invocation, IdempotencyKey: "key-" + invocation, Role: harnessv1alpha1.Role_ROLE_GATE,
 		Component:     &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_AGENT_RUN, Name: "agent", Version: "1"},
-		OutputMessage: output, ModelRole: role,
+		OutputMessage: output, ModelRole: "plan-reviewer",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -522,11 +522,11 @@ func TestPlanReviewCountsTheVerdictOfTheNamedInvocation(t *testing.T) {
 	log := []*cloudeventsv1.CloudEvent{
 		added(t, 1, "plan-a"),
 		added(t, 2, "plan-b"),
-		requestedAs(t, 3, "plan-a", "inv-1", planReviewMessage, "plan-reviewer"),
-		requestedAs(t, 4, "plan-a", "inv-2", planReviewMessage, "plan-reviewer"),
-		requestedAs(t, 5, "plan-a", "inv-3", planReviewMessage, "plan-reviewer"),
-		requestedAs(t, 6, "plan-b", "inv-4", planReviewMessage, "plan-reviewer"),
-		requestedAs(t, 7, "plan-a", "inv-5", planReviewMessage, "plan-reviewer"),
+		reviewRequested(t, 3, "plan-a", "inv-1", planReviewMessage),
+		reviewRequested(t, 4, "plan-a", "inv-2", planReviewMessage),
+		reviewRequested(t, 5, "plan-a", "inv-3", planReviewMessage),
+		reviewRequested(t, 6, "plan-b", "inv-4", planReviewMessage),
+		reviewRequested(t, 7, "plan-a", "inv-5", planReviewMessage),
 		requested(t, 8, "plan-a", "inv-6", planning),
 		result(t, 9, "inv-1", nil, review(workflowv1alpha1.PlanReviewOutput_VERDICT_PASS, nil)),
 		result(t, 10, "inv-2", nil, review(workflowv1alpha1.PlanReviewOutput_VERDICT_FAIL, nil)),
@@ -576,14 +576,14 @@ func TestPlanChangesAreTheChangesPlanReviewDidNotAgreeWith(t *testing.T) {
 		result(t, 5, "inv-2", nil, &workflowv1alpha1.PlanningOutput{Changes: []*workflowv1alpha1.PlanningOutput_Change{
 			change("c1", ""), change("c2", ""), change("c3", "0277"), change("c4", " 0277 "), change("c5", "0101"),
 		}}),
-		requestedAs(t, 6, "plan-a", "inv-3", planReviewMessage, "plan-reviewer"),
+		reviewRequested(t, 6, "plan-a", "inv-3", planReviewMessage),
 		result(t, 7, "inv-3", nil, review(workflowv1alpha1.PlanReviewOutput_VERDICT_PASS, map[string]bool{"c1": true, "c3": true, "c4": false}, "c1", "c3", "c4")),
 		requested(t, 8, "plan-a", "inv-4", planning),
 		result(t, 9, "inv-4", nil, &workflowv1alpha1.PlanningOutput{}),
-		requestedAs(t, 10, "plan-a", "inv-5", planReviewMessage, "plan-reviewer"),
+		reviewRequested(t, 10, "plan-a", "inv-5", planReviewMessage),
 		result(t, 11, "inv-5", nil, review(workflowv1alpha1.PlanReviewOutput_VERDICT_PASS, nil)),
-		requestedAs(t, 12, "plan-a", "inv-6", planReviewMessage, "plan-reviewer"),
-		requestedAs(t, 13, "plan-a", "inv-7", specCheck, "plan-reviewer"),
+		reviewRequested(t, 12, "plan-a", "inv-6", planReviewMessage),
+		reviewRequested(t, 13, "plan-a", "inv-7", specCheck),
 	}
 	log = append(log, result(t, 14, "inv-7", nil, specOutput(true)))
 	// The first review answered the second planning output's changes: c1 and
@@ -729,13 +729,13 @@ var samples = map[string]func(t *testing.T) ([]*cloudeventsv1.CloudEvent, projec
 	"plan.review": func(t *testing.T) ([]*cloudeventsv1.CloudEvent, projections.Keys) {
 		out := &workflowv1alpha1.PlanReviewOutput{Verdict: workflowv1alpha1.PlanReviewOutput_VERDICT_PASS}
 		return []*cloudeventsv1.CloudEvent{
-			added(t, 1, "p"), requestedAs(t, 2, "p", "i", planReviewMessage, "plan-reviewer"), result(t, 3, "i", nil, out),
+			added(t, 1, "p"), reviewRequested(t, 2, "p", "i", planReviewMessage), result(t, 3, "i", nil, out),
 		}, projections.Keys{Plan: "p", Invocation: "i", HeadTree: "t"}
 	},
 	"plan.changes": func(t *testing.T) ([]*cloudeventsv1.CloudEvent, projections.Keys) {
 		out := &workflowv1alpha1.PlanReviewOutput{Verdict: workflowv1alpha1.PlanReviewOutput_VERDICT_PASS}
 		return []*cloudeventsv1.CloudEvent{
-			added(t, 1, "p"), requestedAs(t, 2, "p", "i", planReviewMessage, "plan-reviewer"), result(t, 3, "i", nil, out),
+			added(t, 1, "p"), reviewRequested(t, 2, "p", "i", planReviewMessage), result(t, 3, "i", nil, out),
 		}, projections.Keys{Plan: "p", Invocation: "i"}
 	},
 }

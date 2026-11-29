@@ -34,7 +34,7 @@
     "pumi.workflow.v1alpha1.PlanReviewOutput.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
-      "description": "PlanReviewOutput is the structured output of the plan review stage of the\n first workflow (decision 0331): the verdict on the plan, with its reason,\n and whether plan review agrees with each change that the planning output\n lists. The plan.review and plan.changes facts are projected from it.",
+      "description": "PlanReviewOutput is the structured output of the plan review stage of the\n first workflow (decisions 0326 and 0333): the verdict on the plan, with its\n reason, and whether plan review agrees with each change that the planning\n output lists. The plan.review and plan.changes facts are projected from it.",
       "properties": {
         "agreements": {
           "description": "The answer on each listed change. A change with no agreement, or one\n whose agrees is false, counts as one plan review does not agree with.",

@@ -223,9 +223,9 @@ func (x *PlanningOutput) GetChanges() []*PlanningOutput_Change {
 }
 
 // PlanReviewOutput is the structured output of the plan review stage of the
-// first workflow (decision 0331): the verdict on the plan, with its reason,
-// and whether plan review agrees with each change that the planning output
-// lists. The plan.review and plan.changes facts are projected from it.
+// first workflow (decisions 0326 and 0333): the verdict on the plan, with its
+// reason, and whether plan review agrees with each change that the planning
+// output lists. The plan.review and plan.changes facts are projected from it.
 type PlanReviewOutput struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The verdict.

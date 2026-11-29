@@ -56,10 +56,11 @@ type change struct {
 }
 
 // planningOutputName is the full name of the output message of planning, and
-// awaitingApproval the state in which a plan waits for a person's approval.
+// mergeApprovalGate the gate of the state in which a plan waits for a
+// person's approval, whatever the workflow names that state.
 const (
 	planningOutputName = "pumi.workflow.v1alpha1.PlanningOutput"
-	awaitingApproval   = "awaiting-approval"
+	mergeApprovalGate  = "mergeApproval"
 )
 
 // readPlans returns the plans of the log, in the order they were added.
@@ -111,27 +112,12 @@ func readEvent(e *cloudeventsv1.CloudEvent, order *[]*plan, byName map[string]*p
 		}
 	case *eventsv1alpha1.InvocationRequested:
 		if p, ok := byName[d.GetPlan()]; ok {
-			p.requested = true
 			byInvocation[d.GetInvocation()] = p
-			doc, err := events.Document(d)
-			if err != nil {
-				return err
-			}
-			p.inputTree = doc.GetInput().GetTree()
-			if p.planning == nil {
-				p.planning = map[string]bool{}
-			}
-			p.planning[d.GetInvocation()] = doc.GetOutputMessage() == planningOutputName
+			return p.readRequest(d)
 		}
 	case *eventsv1alpha1.InvocationResult:
-		if p, ok := byInvocation[d.GetInvocation()]; ok && p.planning[d.GetInvocation()] && d.GetOutput() != "" {
-			var out struct {
-				Changes []change `json:"changes"`
-			}
-			if err := json.Unmarshal([]byte(d.GetOutput()), &out); err != nil {
-				return fmt.Errorf("the planning output of %s does not parse: %w", d.GetInvocation(), err)
-			}
-			p.changes = out.Changes
+		if p, ok := byInvocation[d.GetInvocation()]; ok {
+			return p.readResult(d)
 		}
 	case *eventsv1alpha1.EscalationRaised:
 		if p, ok := byName[d.GetPlan()]; ok {
@@ -140,6 +126,38 @@ func readEvent(e *cloudeventsv1.CloudEvent, order *[]*plan, byName map[string]*p
 	case *eventsv1alpha1.EscalationResolved:
 		resolved[d.GetEscalation()] = true
 	}
+	return nil
+}
+
+// readRequest notes that the plan has an invocation, the input tree of its
+// last, and whether the invocation is a planning invocation.
+func (p *plan) readRequest(d *eventsv1alpha1.InvocationRequested) error {
+	p.requested = true
+	doc, err := events.Document(d)
+	if err != nil {
+		return err
+	}
+	p.inputTree = doc.GetInput().GetTree()
+	if p.planning == nil {
+		p.planning = map[string]bool{}
+	}
+	p.planning[d.GetInvocation()] = doc.GetOutputMessage() == planningOutputName
+	return nil
+}
+
+// readResult keeps the changes of the result d of one of the plan's
+// planning invocations, which replace those of an earlier one.
+func (p *plan) readResult(d *eventsv1alpha1.InvocationResult) error {
+	if !p.planning[d.GetInvocation()] || d.GetOutput() == "" {
+		return nil
+	}
+	var out struct {
+		Changes []change `json:"changes"`
+	}
+	if err := json.Unmarshal([]byte(d.GetOutput()), &out); err != nil {
+		return fmt.Errorf("the planning output of %s does not parse: %w", d.GetInvocation(), err)
+	}
+	p.changes = out.Changes
 	return nil
 }
 
@@ -177,8 +195,14 @@ func status(ctx context.Context, s *Session, _ []string, w io.Writer) error {
 	if err := tw.Flush(); err != nil {
 		return err
 	}
+	approval := map[string]bool{}
+	for _, st := range wf.GetWorkflow().GetStates() {
+		if st.GetGate() == mergeApprovalGate {
+			approval[st.GetName()] = true
+		}
+	}
 	for _, p := range plans {
-		if stateOf(p, initial) == awaitingApproval {
+		if approval[stateOf(p, initial)] {
 			writeApprovalRequest(w, p)
 		}
 	}

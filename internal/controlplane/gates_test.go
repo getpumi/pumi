@@ -56,3 +56,148 @@ func TestTheSpecGateIsDecidedByItsPolicy(t *testing.T) {
 		})
 	}
 }
+
+// gateService returns a service whose decider loads no policy of the
+// wiring, only the invariants, the core policies and the gate policies, with
+// the projections of facts fixed.
+func gateService(t *testing.T, fixedFacts ...projections.Projection) *Service {
+	t.Helper()
+	s := testService(t)
+	s.cfg.Policies = nil
+	d, err := NewDecider(policy.Schema, policyFiles(s.cfg)...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.decider = d
+	for _, p := range fixedFacts {
+		s.projections[p.Fact] = p
+	}
+	return s
+}
+
+// TestTheDoorGateIsDecidedByItsPolicy: with no policy of the wiring, the
+// door gate allows when narratives.valid is true or the door gate is
+// overridden for the tree, and denies otherwise, and over a hard cap
+// (decisions 0318 and 0327).
+//
+// Verifies: PRQ-001
+func TestTheDoorGateIsDecidedByItsPolicy(t *testing.T) {
+	tests := []struct {
+		name      string
+		valid     bool
+		overrides []string
+		usage     int64
+		allow     bool
+		policies  []string
+	}{
+		{"valid narratives", true, nil, 10, true, []string{"gate.door"}},
+		{"narratives that are not valid", false, nil, 10, false, nil},
+		{"narratives that are not valid, overridden", false, []string{"door"}, 10, true, []string{"gate.door"}},
+		{"narratives that are not valid, the spec gate overridden", false, []string{"spec"}, 10, false, nil},
+		{"valid narratives over the token cap", true, nil, policy.DefaultHardCaps().Tokens + 1, false, []string{"invariant.caps"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := gateService(t,
+				fixed("narratives.valid", &factsv1alpha1.NarrativesValid{Tree: "tree-1", SpecAdapterVersion: "v", Value: tt.valid}),
+				fixed("overrides", &factsv1alpha1.Overrides{Plan: "plan-a", Tree: "tree-1", Value: tt.overrides}),
+				fixed("usage", &factsv1alpha1.Usage{Invocation: "i", Plan: "plan-a", Value: &factsv1alpha1.Usage_Totals{Tokens: tt.usage}}),
+			)
+			write(t, s, "plan-a", &eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"})
+			got, data := decideAsKernel(t, s, question{action: "door", plan: "plan-a", keys: projections.Keys{Invocation: "i", HeadTree: "tree-1"}})
+			if got.Allow != tt.allow || !slices.Equal(data.GetDeterminingPolicies(), tt.policies) {
+				t.Errorf("allow %v by %q (reasons %q), want %v by %q", got.Allow, data.GetDeterminingPolicies(), got.Reasons, tt.allow, tt.policies)
+			}
+		})
+	}
+}
+
+// reviewFacts returns fixed projections of plan.review and plan.changes for
+// the plan review invocation i of plan-a.
+func reviewFacts(pass, fail int64, disagreed, decisions []string) []projections.Projection {
+	return []projections.Projection{
+		fixed("plan.review", &factsv1alpha1.PlanReview{Plan: "plan-a", Tree: "tree-1", Value: &factsv1alpha1.PlanReview_Counts{
+			Pass: pass, Fail: fail, Models: []string{"plan-reviewer"},
+		}}),
+		fixed("plan.changes", &factsv1alpha1.PlanChanges{Plan: "plan-a", Invocation: "i", Value: &factsv1alpha1.PlanChanges_Changes{
+			Disagreed: disagreed, Decisions: decisions, Models: []string{"plan-reviewer"},
+		}}),
+	}
+}
+
+// TestThePlanReviewGateIsDecidedByItsPolicy: with no policy of the wiring,
+// the planReview gate allows a passing review with none failing that agrees
+// with every listed change when no change is to a recorded decision, or a
+// person's override, and denies otherwise (decisions 0326 and 0333).
+//
+// Verifies: PRQ-003, PRQ-004, PRQ-005
+func TestThePlanReviewGateIsDecidedByItsPolicy(t *testing.T) {
+	tests := []struct {
+		name                 string
+		pass, fail           int64
+		disagreed, decisions []string
+		overrides            []string
+		allow                bool
+		policies             []string
+	}{
+		{"a passing review that agrees with every change", 1, 0, nil, nil, nil, true, []string{"gate.planReview"}},
+		{"a passing review that does not agree with a change", 1, 0, []string{"c1"}, nil, nil, false, nil},
+		{"a passing review that agrees with a change to a recorded decision", 1, 0, nil, []string{"0277"}, nil, false, nil},
+		{"a failing review", 0, 1, nil, nil, nil, false, nil},
+		{"a review with no verdict", 0, 0, nil, nil, nil, false, nil},
+		{"a disagreement that a person overrode", 1, 0, []string{"c1"}, []string{"0277"}, []string{"planReview"}, true, []string{"gate.planReview.override"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := gateService(t, append(reviewFacts(tt.pass, tt.fail, tt.disagreed, tt.decisions),
+				fixed("overrides", &factsv1alpha1.Overrides{Plan: "plan-a", Tree: "tree-1", Value: tt.overrides}),
+				fixed("usage", &factsv1alpha1.Usage{Invocation: "i", Plan: "plan-a", Value: &factsv1alpha1.Usage_Totals{Tokens: 10}}),
+			)...)
+			write(t, s, "plan-a", &eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"})
+			got, data := decideAsKernel(t, s, question{action: "planReview", plan: "plan-a", keys: projections.Keys{Invocation: "i", HeadTree: "tree-1"}})
+			if got.Allow != tt.allow || !slices.Equal(data.GetDeterminingPolicies(), tt.policies) {
+				t.Errorf("allow %v by %q (reasons %q), want %v by %q", got.Allow, data.GetDeterminingPolicies(), got.Reasons, tt.allow, tt.policies)
+			}
+		})
+	}
+}
+
+// TestARetryAfterPlanReviewIsForbiddenUnlessTheReviewFailed: a plan whose
+// plan review failed it goes back to planning, while a review that did not
+// fail it, or a change to a recorded decision, sends it to a person, and a
+// retry with no plan review is not affected (decisions 0326 and 0333).
+//
+// Verifies: PRQ-003, PRQ-004, PRQ-005
+func TestARetryAfterPlanReviewIsForbiddenUnlessTheReviewFailed(t *testing.T) {
+	tests := []struct {
+		name                 string
+		review               bool
+		pass, fail           int64
+		disagreed, decisions []string
+		allow                bool
+		policies             []string
+	}{
+		{"a failing review", true, 0, 1, []string{"c1"}, nil, true, []string{"core.workflow-actions"}},
+		{"a passing review that does not agree with a change", true, 1, 0, []string{"c1"}, nil, false, []string{"gate.planReview.retry"}},
+		{"a review with no verdict", true, 0, 0, nil, nil, false, []string{"gate.planReview.retry"}},
+		{"a failing review with a change to a recorded decision", true, 0, 1, nil, []string{"0277"}, false, []string{"gate.planReview.retry-decision"}},
+		{"no plan review", false, 0, 0, nil, nil, true, []string{"core.workflow-actions"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var review []projections.Projection
+			if tt.review {
+				review = reviewFacts(tt.pass, tt.fail, tt.disagreed, tt.decisions)
+			}
+			s := gateService(t, review...)
+			s.cfg.Settings.MaxAttempts = map[string]int64{"planReview": 3}
+			usageFact(s)
+			write(t, s, "plan-a", &eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"},
+				&eventsv1alpha1.TransitionFired{Plan: "plan-a", FromState: "planning", ToState: "plan-review", Trigger: "t", Gate: "planReview"})
+			got, data := decideAsKernel(t, s, question{action: "retry", plan: "plan-a", keys: projections.Keys{Invocation: "i", HeadTree: "tree-1"}})
+			if got.Allow != tt.allow || !slices.Equal(data.GetDeterminingPolicies(), tt.policies) {
+				t.Errorf("allow %v by %q (reasons %q), want %v by %q", got.Allow, data.GetDeterminingPolicies(), got.Reasons, tt.allow, tt.policies)
+			}
+		})
+	}
+}

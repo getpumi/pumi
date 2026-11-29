@@ -183,5 +183,745 @@
       "invariant.caps"
     ],
     "num_errors": 0
+  },
+  {
+    "name": "the door gate allows narratives that are valid",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"door\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 0,
+        "hardCaps": {
+          "tokens": 5000000,
+          "costMicrodollars": 50000000,
+          "seconds": 14400
+        },
+        "maxAttempts": 1,
+        "overrides": [],
+        "usage": {
+          "tokens": 1000,
+          "costMicrodollars": 2000,
+          "seconds": 60
+        },
+        "usageBudget": {
+          "tokens": 1000000,
+          "costMicrodollars": 10000000,
+          "seconds": 3600
+        },
+        "warningsCap": 10,
+        "warningsOpen": 0,
+        "narrativesValid": true
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "allow",
+    "reason": [
+      "gate.door"
+    ],
+    "num_errors": 0
+  },
+  {
+    "name": "the door gate denies narratives that are not valid",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"door\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 0,
+        "hardCaps": {
+          "tokens": 5000000,
+          "costMicrodollars": 50000000,
+          "seconds": 14400
+        },
+        "maxAttempts": 1,
+        "overrides": [],
+        "usage": {
+          "tokens": 1000,
+          "costMicrodollars": 2000,
+          "seconds": 60
+        },
+        "usageBudget": {
+          "tokens": 1000000,
+          "costMicrodollars": 10000000,
+          "seconds": 3600
+        },
+        "warningsCap": 10,
+        "warningsOpen": 0,
+        "narrativesValid": false
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": [],
+    "num_errors": 0
+  },
+  {
+    "name": "the door gate allows narratives that are not valid when a person overrode it",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"door\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 0,
+        "hardCaps": {
+          "tokens": 5000000,
+          "costMicrodollars": 50000000,
+          "seconds": 14400
+        },
+        "maxAttempts": 1,
+        "overrides": [
+          "door"
+        ],
+        "usage": {
+          "tokens": 1000,
+          "costMicrodollars": 2000,
+          "seconds": 60
+        },
+        "usageBudget": {
+          "tokens": 1000000,
+          "costMicrodollars": 10000000,
+          "seconds": 3600
+        },
+        "warningsCap": 10,
+        "warningsOpen": 0,
+        "narrativesValid": false
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "allow",
+    "reason": [
+      "gate.door"
+    ],
+    "num_errors": 0
+  },
+  {
+    "name": "an override of the spec gate does not pass the door gate",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"door\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 0,
+        "hardCaps": {
+          "tokens": 5000000,
+          "costMicrodollars": 50000000,
+          "seconds": 14400
+        },
+        "maxAttempts": 1,
+        "overrides": [
+          "spec"
+        ],
+        "usage": {
+          "tokens": 1000,
+          "costMicrodollars": 2000,
+          "seconds": 60
+        },
+        "usageBudget": {
+          "tokens": 1000000,
+          "costMicrodollars": 10000000,
+          "seconds": 3600
+        },
+        "warningsCap": 10,
+        "warningsOpen": 0,
+        "narrativesValid": false
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": [],
+    "num_errors": 0
+  },
+  {
+    "name": "the hard caps forbid the door gate over the token cap",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"door\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 0,
+        "hardCaps": {
+          "tokens": 5000000,
+          "costMicrodollars": 50000000,
+          "seconds": 14400
+        },
+        "maxAttempts": 1,
+        "overrides": [],
+        "usage": {
+          "tokens": 5000001,
+          "costMicrodollars": 2000,
+          "seconds": 60
+        },
+        "usageBudget": {
+          "tokens": 1000000,
+          "costMicrodollars": 10000000,
+          "seconds": 3600
+        },
+        "warningsCap": 10,
+        "warningsOpen": 0,
+        "narrativesValid": true
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": [
+      "invariant.caps"
+    ],
+    "num_errors": 0
+  },
+  {
+    "name": "the plan review gate allows a passing review that agrees with every change",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"planReview\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 0,
+        "hardCaps": {
+          "tokens": 5000000,
+          "costMicrodollars": 50000000,
+          "seconds": 14400
+        },
+        "maxAttempts": 1,
+        "overrides": [],
+        "usage": {
+          "tokens": 1000,
+          "costMicrodollars": 2000,
+          "seconds": 60
+        },
+        "usageBudget": {
+          "tokens": 1000000,
+          "costMicrodollars": 10000000,
+          "seconds": 3600
+        },
+        "warningsCap": 10,
+        "warningsOpen": 0,
+        "planReview": {
+          "pass": 1,
+          "fail": 0,
+          "models": [
+            "plan-reviewer"
+          ]
+        },
+        "planChanges": {
+          "disagreed": [],
+          "decisions": [],
+          "models": [
+            "plan-reviewer"
+          ]
+        },
+        "reviewers": 0
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "allow",
+    "reason": [
+      "gate.planReview"
+    ],
+    "num_errors": 0
+  },
+  {
+    "name": "the plan review gate denies a review that does not agree with a change",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"planReview\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 0,
+        "hardCaps": {
+          "tokens": 5000000,
+          "costMicrodollars": 50000000,
+          "seconds": 14400
+        },
+        "maxAttempts": 1,
+        "overrides": [],
+        "usage": {
+          "tokens": 1000,
+          "costMicrodollars": 2000,
+          "seconds": 60
+        },
+        "usageBudget": {
+          "tokens": 1000000,
+          "costMicrodollars": 10000000,
+          "seconds": 3600
+        },
+        "warningsCap": 10,
+        "warningsOpen": 0,
+        "planReview": {
+          "pass": 1,
+          "fail": 0,
+          "models": [
+            "plan-reviewer"
+          ]
+        },
+        "planChanges": {
+          "disagreed": [
+            "c1"
+          ],
+          "decisions": [],
+          "models": [
+            "plan-reviewer"
+          ]
+        },
+        "reviewers": 0
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": [],
+    "num_errors": 0
+  },
+  {
+    "name": "the plan review gate denies a change to a recorded decision, also when plan review agrees",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"planReview\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 0,
+        "hardCaps": {
+          "tokens": 5000000,
+          "costMicrodollars": 50000000,
+          "seconds": 14400
+        },
+        "maxAttempts": 1,
+        "overrides": [],
+        "usage": {
+          "tokens": 1000,
+          "costMicrodollars": 2000,
+          "seconds": 60
+        },
+        "usageBudget": {
+          "tokens": 1000000,
+          "costMicrodollars": 10000000,
+          "seconds": 3600
+        },
+        "warningsCap": 10,
+        "warningsOpen": 0,
+        "planReview": {
+          "pass": 1,
+          "fail": 0,
+          "models": [
+            "plan-reviewer"
+          ]
+        },
+        "planChanges": {
+          "disagreed": [],
+          "decisions": [
+            "0277"
+          ],
+          "models": [
+            "plan-reviewer"
+          ]
+        },
+        "reviewers": 0
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": [],
+    "num_errors": 0
+  },
+  {
+    "name": "the plan review gate denies a review with no verdict",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"planReview\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 0,
+        "hardCaps": {
+          "tokens": 5000000,
+          "costMicrodollars": 50000000,
+          "seconds": 14400
+        },
+        "maxAttempts": 1,
+        "overrides": [],
+        "usage": {
+          "tokens": 1000,
+          "costMicrodollars": 2000,
+          "seconds": 60
+        },
+        "usageBudget": {
+          "tokens": 1000000,
+          "costMicrodollars": 10000000,
+          "seconds": 3600
+        },
+        "warningsCap": 10,
+        "warningsOpen": 0,
+        "planReview": {
+          "pass": 0,
+          "fail": 0,
+          "models": [
+            "plan-reviewer"
+          ]
+        },
+        "planChanges": {
+          "disagreed": [],
+          "decisions": [],
+          "models": [
+            "plan-reviewer"
+          ]
+        },
+        "reviewers": 0
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": [],
+    "num_errors": 0
+  },
+  {
+    "name": "the plan review gate denies a failing review",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"planReview\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 0,
+        "hardCaps": {
+          "tokens": 5000000,
+          "costMicrodollars": 50000000,
+          "seconds": 14400
+        },
+        "maxAttempts": 1,
+        "overrides": [],
+        "usage": {
+          "tokens": 1000,
+          "costMicrodollars": 2000,
+          "seconds": 60
+        },
+        "usageBudget": {
+          "tokens": 1000000,
+          "costMicrodollars": 10000000,
+          "seconds": 3600
+        },
+        "warningsCap": 10,
+        "warningsOpen": 0,
+        "planReview": {
+          "pass": 0,
+          "fail": 1,
+          "models": [
+            "plan-reviewer"
+          ]
+        },
+        "planChanges": {
+          "disagreed": [],
+          "decisions": [],
+          "models": [
+            "plan-reviewer"
+          ]
+        },
+        "reviewers": 0
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": [],
+    "num_errors": 0
+  },
+  {
+    "name": "the plan review gate denies fewer passing reviews than the reviewers setting",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"planReview\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 0,
+        "hardCaps": {
+          "tokens": 5000000,
+          "costMicrodollars": 50000000,
+          "seconds": 14400
+        },
+        "maxAttempts": 1,
+        "overrides": [],
+        "usage": {
+          "tokens": 1000,
+          "costMicrodollars": 2000,
+          "seconds": 60
+        },
+        "usageBudget": {
+          "tokens": 1000000,
+          "costMicrodollars": 10000000,
+          "seconds": 3600
+        },
+        "warningsCap": 10,
+        "warningsOpen": 0,
+        "planReview": {
+          "pass": 1,
+          "fail": 0,
+          "models": [
+            "plan-reviewer"
+          ]
+        },
+        "planChanges": {
+          "disagreed": [],
+          "decisions": [],
+          "models": [
+            "plan-reviewer"
+          ]
+        },
+        "reviewers": 2
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": [],
+    "num_errors": 0
+  },
+  {
+    "name": "the plan review gate allows a disagreement when a person overrode it",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"planReview\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 0,
+        "hardCaps": {
+          "tokens": 5000000,
+          "costMicrodollars": 50000000,
+          "seconds": 14400
+        },
+        "maxAttempts": 1,
+        "overrides": [
+          "planReview"
+        ],
+        "usage": {
+          "tokens": 1000,
+          "costMicrodollars": 2000,
+          "seconds": 60
+        },
+        "usageBudget": {
+          "tokens": 1000000,
+          "costMicrodollars": 10000000,
+          "seconds": 3600
+        },
+        "warningsCap": 10,
+        "warningsOpen": 0,
+        "planReview": {
+          "pass": 1,
+          "fail": 0,
+          "models": [
+            "plan-reviewer"
+          ]
+        },
+        "planChanges": {
+          "disagreed": [
+            "c1"
+          ],
+          "decisions": [
+            "0277"
+          ],
+          "models": [
+            "plan-reviewer"
+          ]
+        },
+        "reviewers": 0
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "allow",
+    "reason": [
+      "gate.planReview.override"
+    ],
+    "num_errors": 0
+  },
+  {
+    "name": "a review that passed the plan is not retried",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"retry\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 2,
+        "maxAttempts": 3,
+        "usage": {
+          "tokens": 1000,
+          "costMicrodollars": 2000,
+          "seconds": 60
+        },
+        "hardCaps": {
+          "tokens": 5000000,
+          "costMicrodollars": 50000000,
+          "seconds": 14400
+        },
+        "planReview": {
+          "pass": 1,
+          "fail": 0,
+          "models": [
+            "plan-reviewer"
+          ]
+        },
+        "planChanges": {
+          "disagreed": [
+            "c1"
+          ],
+          "decisions": [],
+          "models": [
+            "plan-reviewer"
+          ]
+        }
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": [
+      "gate.planReview.retry"
+    ],
+    "num_errors": 0
+  },
+  {
+    "name": "a review with no verdict is not retried",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"retry\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 2,
+        "maxAttempts": 3,
+        "usage": {
+          "tokens": 1000,
+          "costMicrodollars": 2000,
+          "seconds": 60
+        },
+        "hardCaps": {
+          "tokens": 5000000,
+          "costMicrodollars": 50000000,
+          "seconds": 14400
+        },
+        "planReview": {
+          "pass": 0,
+          "fail": 0,
+          "models": [
+            "plan-reviewer"
+          ]
+        },
+        "planChanges": {
+          "disagreed": [],
+          "decisions": [],
+          "models": [
+            "plan-reviewer"
+          ]
+        }
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": [
+      "gate.planReview.retry"
+    ],
+    "num_errors": 0
+  },
+  {
+    "name": "a failing review with a change to a recorded decision is not retried",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"retry\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 2,
+        "maxAttempts": 3,
+        "usage": {
+          "tokens": 1000,
+          "costMicrodollars": 2000,
+          "seconds": 60
+        },
+        "hardCaps": {
+          "tokens": 5000000,
+          "costMicrodollars": 50000000,
+          "seconds": 14400
+        },
+        "planReview": {
+          "pass": 0,
+          "fail": 1,
+          "models": [
+            "plan-reviewer"
+          ]
+        },
+        "planChanges": {
+          "disagreed": [],
+          "decisions": [
+            "0277"
+          ],
+          "models": [
+            "plan-reviewer"
+          ]
+        }
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": [
+      "gate.planReview.retry-decision"
+    ],
+    "num_errors": 0
+  },
+  {
+    "name": "no plan review policy forbids the retry of a failing review",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"retry\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 2,
+        "maxAttempts": 3,
+        "usage": {
+          "tokens": 1000,
+          "costMicrodollars": 2000,
+          "seconds": 60
+        },
+        "hardCaps": {
+          "tokens": 5000000,
+          "costMicrodollars": 50000000,
+          "seconds": 14400
+        },
+        "planReview": {
+          "pass": 0,
+          "fail": 1,
+          "models": [
+            "plan-reviewer"
+          ]
+        },
+        "planChanges": {
+          "disagreed": [
+            "c1"
+          ],
+          "decisions": [],
+          "models": [
+            "plan-reviewer"
+          ]
+        }
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": [],
+    "num_errors": 0
+  },
+  {
+    "name": "no plan review policy forbids a retry without a plan review",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"retry\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 2,
+        "maxAttempts": 3,
+        "usage": {
+          "tokens": 1000,
+          "costMicrodollars": 2000,
+          "seconds": 60
+        },
+        "hardCaps": {
+          "tokens": 5000000,
+          "costMicrodollars": 50000000,
+          "seconds": 14400
+        }
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": [],
+    "num_errors": 0
   }
 ]

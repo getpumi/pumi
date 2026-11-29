@@ -81,7 +81,4 @@ forbid (
   action == Pumi::Action::"retry",
   resource
 )
-when
-{
-  context has planChanges && !context.planChanges.decisions.isEmpty()
-};
+when { context has planChanges && !context.planChanges.decisions.isEmpty() };

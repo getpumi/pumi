@@ -34,7 +34,7 @@
     "pumi.workflow.v1alpha1.SpecCheckOutput.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
-      "description": "SpecCheckOutput is the structured output of the spec check of the first\n workflow (decisions 0277 and 0279): spec.valid and the narratives of the\n plan's change and of the capabilities it touches, which the kernel adds\n to the tasks of the second opinion, plan review and the conformance\n audit. Its spec_valid is the spec.valid fact, which the state reported as\n its whole output before (decision 0272). The check's findings go to its\n log, not here (decision 0277).",
+      "description": "SpecCheckOutput is the structured output of the spec check of the first\n workflow (decisions 0277 and 0279): spec.valid and the narratives of the\n plan's change and of the capabilities it touches, which the kernel adds\n to the tasks of the second opinion, plan review and the conformance\n audit. Its spec_valid is the spec.valid fact, which the state reported as\n its whole output before (decision 0272). The check's findings go to its\n log (decision 0277) and, when spec_valid is false, also to findings\n (decision 0331), which the kernel can read and the log of a check it\n cannot.",
       "patternProperties": {
         "^(capability_narratives)$": {
           "additionalProperties": {
@@ -71,6 +71,13 @@
           "default": "",
           "description": "The narrative of the plan's change (decision 0271).",
           "type": "string"
+        },
+        "findings": {
+          "description": "The findings of the check when spec_valid is false, one each, which the\n kernel adds to the next planning invocation's task (decision 0331). An\n adapter that does not fill it leaves it empty.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         },
         "specValid": {
           "$ref": "#/$defs/pumi.facts.v1alpha1.SpecValid.jsonschema.json",

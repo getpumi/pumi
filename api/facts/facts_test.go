@@ -42,6 +42,8 @@ var want = map[string]struct {
 	"outside.checks":     {"Set<String>", []string{"head_commit"}, factsv1alpha1.Source_SOURCE_MACHINE},
 	"overrides":          {"Set<String>", []string{"plan", "tree"}, factsv1alpha1.Source_SOURCE_PERSON},
 	"questions.open":     {"Long", []string{"plan", "invocation"}, factsv1alpha1.Source_SOURCE_MACHINE},
+	"narratives.valid":   {"Bool", []string{"tree", "spec_adapter_version"}, factsv1alpha1.Source_SOURCE_MACHINE},
+	"plan.changes":       {"Record", []string{"plan", "invocation"}, factsv1alpha1.Source_SOURCE_MODEL},
 }
 
 func TestCatalogIsTheV1Catalog(t *testing.T) {
@@ -65,10 +67,11 @@ func TestCatalogIsTheV1Catalog(t *testing.T) {
 			t.Errorf("%s: producer %q, value field %q", f.Name, f.Producer, f.Value)
 		}
 	}
-	// The 16 facts of decision 0136 and questions.open (decision 0171),
-	// within the budget of 20 (decision 0017).
-	if len(names) != 17 || len(names) != len(want) || len(names) > Budget {
-		t.Errorf("the catalog has %d facts %q, want the 17 of decisions 0136 and 0171", len(names), names)
+	// The 16 facts of decision 0136, questions.open (decision 0171),
+	// narratives.valid and plan.changes (decisions 0327 and 0333), within the
+	// budget of 20 (decision 0017).
+	if len(names) != 19 || len(names) != len(want) || len(names) > Budget {
+		t.Errorf("the catalog has %d facts %q, want the 19 of decisions 0136, 0171, 0327 and 0333", len(names), names)
 	}
 	if !slices.IsSorted(names) {
 		t.Errorf("Catalog() is not sorted by name: %q", names)
@@ -156,9 +159,10 @@ func namesModelsIn(md protoreflect.MessageDescriptor, seen map[protoreflect.Full
 }
 
 func TestCatalogVersionAndBudget(t *testing.T) {
-	// A prerelease version 0.y.z until Pumi is stable, from 0.1.0 (decision 0334).
-	if CatalogVersion != "0.1.0" {
-		t.Errorf("CatalogVersion = %q, want 0.1.0", CatalogVersion)
+	// A prerelease version 0.y.z until Pumi is stable, from 0.1.0, with z
+	// raised by the two facts that break nothing (decisions 0334 and 0335).
+	if CatalogVersion != "0.1.1" {
+		t.Errorf("CatalogVersion = %q, want 0.1.1", CatalogVersion)
 	}
 	// The budget of decision 0017.
 	if Budget != 20 {

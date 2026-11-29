@@ -68,7 +68,9 @@ const usage = `Usage: pumi <command> [flags] [arguments]
 Commands:
   run --config <file>                  run the clone's plans until stopped
   status [--config <file>]             show each plan's track, state and open escalation,
-                                       and each model role on its fallback
+                                       and each model role on its fallback; for a plan that
+                                       awaits approval, its approval request with the
+                                       changes it made to its definition of done and background
   add [--config <file>] --track <track> [--depends-on <plan>]... <plan>
                                        add a plan to a track
   cancel [--config <file>] <plan>      cancel a plan

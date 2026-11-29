@@ -26,6 +26,7 @@ import (
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
+	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 )
 
@@ -69,7 +70,10 @@ type Projection struct {
 
 // All returns the registered projections, sorted by fact.
 func All() []Projection {
-	all := []Projection{attempts(), overrides(), warningsOpen(), approvedBy(), usage(), questionsOpen(), specValid()}
+	all := []Projection{
+		attempts(), overrides(), warningsOpen(), approvedBy(), usage(), questionsOpen(), specValid(), narrativesValid(),
+		planReview(), planChanges(),
+	}
 	slices.SortFunc(all, func(a, b Projection) int { return strings.Compare(a.Fact, b.Fact) })
 	return all
 }
@@ -494,4 +498,199 @@ func specValid() Projection {
 			return v, nil
 		},
 	}
+}
+
+// narrativesCheckOutput is the output message of the door check, whose
+// narratives_valid is narratives.valid.
+var narrativesCheckOutput = (&workflowv1alpha1.NarrativesCheckOutput{}).ProtoReflect().Descriptor().FullName()
+
+// narrativesValid projects narratives.valid: the narratives_valid of the
+// narratives check output of the named invocation of the plan, which the
+// spec adapter reports as a check program (decisions 0318 and 0327), when it
+// is for the head tree. As spec.valid, it is missing, so the door gate
+// denies, when no invocation or head tree is named, when the invocation is
+// not the plan's or has no result, when its output is not a narratives check
+// output or does not parse, and when the output holds no narratives_valid or
+// holds one for another tree or with no spec adapter version.
+func narrativesValid() Projection {
+	return Projection{
+		Fact:  "narratives.valid",
+		Types: invocationTypes,
+		Project: func(keys Keys, evs []*cloudeventsv1.CloudEvent) (proto.Message, error) {
+			if keys.Invocation == "" || keys.HeadTree == "" {
+				return nil, nil
+			}
+			req, res, ok, err := ofPlan(keys.Plan, keys.Invocation, evs)
+			if err != nil || !ok || res == nil {
+				return nil, err
+			}
+			doc, err := events.Document(req)
+			if err != nil {
+				return nil, err
+			}
+			if protoreflect.FullName(doc.GetOutputMessage()) != narrativesCheckOutput {
+				return nil, nil
+			}
+			var out workflowv1alpha1.NarrativesCheckOutput
+			if err := protojson.Unmarshal([]byte(res.GetOutput()), &out); err != nil {
+				return nil, fmt.Errorf("the invocation %s: the narratives check output does not parse: %w", keys.Invocation, err)
+			}
+			v := out.GetNarrativesValid()
+			if v == nil || v.GetTree() != keys.HeadTree || v.GetSpecAdapterVersion() == "" {
+				return nil, nil
+			}
+			return v, nil
+		},
+	}
+}
+
+// planReviewOutput is the output message of the plan review, which
+// plan.review and plan.changes are projected from.
+var planReviewOutput = (&workflowv1alpha1.PlanReviewOutput{}).ProtoReflect().Descriptor().FullName()
+
+// reviewOf returns the plan review output of the named invocation of the
+// plan, and the document of its request, when the invocation is the plan's,
+// has a result and its output message is the plan review output. It returns
+// nil otherwise, so that a fact projected from it is missing (decision
+// 0143); an output that does not parse is an error.
+func reviewOf(keys Keys, evs []*cloudeventsv1.CloudEvent) (*workflowv1alpha1.PlanReviewOutput, *runnerv1alpha1.Invocation, error) {
+	if keys.Invocation == "" {
+		return nil, nil, nil
+	}
+	req, res, ok, err := ofPlan(keys.Plan, keys.Invocation, evs)
+	if err != nil || !ok || res == nil {
+		return nil, nil, err
+	}
+	doc, err := events.Document(req)
+	if err != nil {
+		return nil, nil, err
+	}
+	if protoreflect.FullName(doc.GetOutputMessage()) != planReviewOutput {
+		return nil, nil, nil
+	}
+	var out workflowv1alpha1.PlanReviewOutput
+	if err := protojson.Unmarshal([]byte(res.GetOutput()), &out); err != nil {
+		return nil, nil, fmt.Errorf("the invocation %s: the plan review output does not parse: %w", keys.Invocation, err)
+	}
+	return &out, doc, nil
+}
+
+// planReview projects plan.review: the verdict of the plan review output of
+// the named invocation of the plan, counted for the head tree (decisions
+// 0137 and 0333). A pass is 1 passing verdict and a fail 1 failing one; a
+// verdict that is neither counts as neither, so the planReview gate denies
+// and a retry that reads the fact is forbidden. models holds the model role
+// of the invocation. It is missing when no invocation or head tree is named
+// and when the invocation is not a plan review of the plan with a result.
+func planReview() Projection {
+	return Projection{
+		Fact:  "plan.review",
+		Types: invocationTypes,
+		Project: func(keys Keys, evs []*cloudeventsv1.CloudEvent) (proto.Message, error) {
+			if keys.HeadTree == "" {
+				return nil, nil
+			}
+			out, doc, err := reviewOf(keys, evs)
+			if err != nil || out == nil {
+				return nil, err
+			}
+			counts := &factsv1alpha1.PlanReview_Counts{Models: []string{doc.GetModelRole()}}
+			switch out.GetVerdict() {
+			case workflowv1alpha1.PlanReviewOutput_VERDICT_PASS:
+				counts.Pass = 1
+			case workflowv1alpha1.PlanReviewOutput_VERDICT_FAIL:
+				counts.Fail = 1
+			case workflowv1alpha1.PlanReviewOutput_VERDICT_UNSPECIFIED:
+			}
+			return &factsv1alpha1.PlanReview{Plan: keys.Plan, Tree: keys.HeadTree, Value: counts}, nil
+		},
+	}
+}
+
+// planChanges projects plan.changes for the named plan review invocation
+// (decisions 0326 and 0333): the ids of the changes of the plan's last
+// planning output before that invocation, which its plan review output gives
+// no agreement with agrees true, sorted, and the numbers of the recorded
+// decisions that the changes are to, sorted. A plan with no planning output
+// has no changes. It is missing when the invocation is not a plan review of
+// the plan with a result.
+func planChanges() Projection {
+	return Projection{
+		Fact:  "plan.changes",
+		Types: invocationTypes,
+		Project: func(keys Keys, evs []*cloudeventsv1.CloudEvent) (proto.Message, error) {
+			out, doc, err := reviewOf(keys, evs)
+			if err != nil || out == nil {
+				return nil, err
+			}
+			planning, err := lastPlanningBefore(keys, evs)
+			if err != nil {
+				return nil, err
+			}
+			agreed := map[string]bool{}
+			for _, a := range out.GetAgreements() {
+				if a.GetAgrees() {
+					agreed[a.GetChangeId()] = true
+				}
+			}
+			value := &factsv1alpha1.PlanChanges_Changes{
+				Disagreed: []string{}, Decisions: []string{}, Models: []string{doc.GetModelRole()},
+			}
+			for _, c := range planning.GetChanges() {
+				if !agreed[c.GetId()] {
+					value.Disagreed = append(value.Disagreed, c.GetId())
+				}
+				if d := strings.TrimSpace(c.GetDecision()); d != "" {
+					value.Decisions = append(value.Decisions, d)
+				}
+			}
+			slices.Sort(value.Disagreed)
+			value.Disagreed = slices.Compact(value.Disagreed)
+			slices.Sort(value.Decisions)
+			value.Decisions = slices.Compact(value.Decisions)
+			return &factsv1alpha1.PlanChanges{Plan: keys.Plan, Invocation: keys.Invocation, Value: value}, nil
+		},
+	}
+}
+
+// lastPlanningBefore returns the planning output of the last invocation of
+// the plan that has one and a result before the request of the invocation
+// of keys, in log order, or nil when there is none.
+func lastPlanningBefore(keys Keys, evs []*cloudeventsv1.CloudEvent) (*workflowv1alpha1.PlanningOutput, error) {
+	isPlanning := map[string]bool{}
+	var last *workflowv1alpha1.PlanningOutput
+	for _, e := range evs {
+		switch e.GetType() {
+		case events.TypeInvocationRequested:
+			var req eventsv1alpha1.InvocationRequested
+			if err := data(e, &req); err != nil {
+				return nil, err
+			}
+			if req.GetPlan() != keys.Plan {
+				continue
+			}
+			if req.GetInvocation() == keys.Invocation {
+				return last, nil
+			}
+			doc, err := events.Document(&req)
+			if err != nil {
+				return nil, err
+			}
+			isPlanning[req.GetInvocation()] = protoreflect.FullName(doc.GetOutputMessage()) == planningOutput
+		case events.TypeInvocationResult:
+			var res eventsv1alpha1.InvocationResult
+			if err := data(e, &res); err != nil {
+				return nil, err
+			}
+			if !isPlanning[res.GetInvocation()] || res.GetOutput() == "" {
+				continue
+			}
+			var out workflowv1alpha1.PlanningOutput
+			if err := protojson.Unmarshal([]byte(res.GetOutput()), &out); err != nil {
+				return nil, fmt.Errorf("the invocation %s: the planning output does not parse: %w", res.GetInvocation(), err)
+			}
+			last = &out
+		}
+	}
+	return last, nil
 }

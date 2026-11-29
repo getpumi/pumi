@@ -42,6 +42,11 @@
           "description": "The full name of the protobuf message in the api module that the\n invocation's structured output must be, such as\n pumi.workflow.v1alpha1.PlanningOutput (decision 0160).",
           "type": "string"
         },
+        "^(planning_output)$": {
+          "default": false,
+          "description": "Whether the kernel adds the planning output of the plan, its declared\n paths and the list of its changes with their ids, to the task of an\n agent run, as plan review needs them to answer for each change\n (decisions 0326 and 0332). Only a state that starts a harness may set\n it.",
+          "type": "boolean"
+        },
         "^(returns_tree)$": {
           "default": false,
           "description": "Whether the result of a check carries the workspace's tree, as the\n archive step's does (decisions 0278 and 0282). The runner drops the\n file changes of a check without it. Only a state that starts a check\n may set it.",
@@ -97,6 +102,11 @@
           "default": "",
           "description": "The full name of the protobuf message in the api module that the\n invocation's structured output must be, such as\n pumi.workflow.v1alpha1.PlanningOutput (decision 0160).",
           "type": "string"
+        },
+        "planningOutput": {
+          "default": false,
+          "description": "Whether the kernel adds the planning output of the plan, its declared\n paths and the list of its changes with their ids, to the task of an\n agent run, as plan review needs them to answer for each change\n (decisions 0326 and 0332). Only a state that starts a harness may set\n it.",
+          "type": "boolean"
         },
         "returnsTree": {
           "default": false,

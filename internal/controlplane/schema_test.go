@@ -64,7 +64,7 @@ func TestSchemaHasTheEntitiesOf0141(t *testing.T) {
 }
 
 // gates are the actions of 0141 for the gates.
-var gates = []string{"ambiguity", "budgets", "conformance", "dco", "mergeApproval", "outsideChecks", "planReview", "scope", "spec"}
+var gates = []string{"ambiguity", "budgets", "conformance", "dco", "door", "mergeApproval", "outsideChecks", "planReview", "scope", "spec"}
 
 func TestSchemaHasTheActionsOf0141(t *testing.T) {
 	r := resolvedSchema(t)
@@ -164,11 +164,17 @@ func TestEveryContextAttributeIsAFactOrASetting(t *testing.T) {
 	}
 }
 
+// optionalFacts are the facts whose context attribute may be optional, and
+// only in the context of retry: the plan review and its agreements, which a
+// retry reads only when the plan's last invocation is a plan review
+// (decision 0333).
+var optionalFacts = map[string]bool{"planReview": true, "planChanges": true}
+
 // checkAttribute returns what is wrong with the context attribute name, or
 // nothing when it is a required fact or setting of the right type.
 func checkAttribute(name string, attr resolved.Attribute, byAttribute map[string]facts.Fact, settings map[string]policy.Setting) string {
 	got := typeOf(attr.Type)
-	if attr.Optional {
+	if attr.Optional && !optionalFacts[name] {
 		return "the context attribute " + name + " is optional, so a request without it would still validate"
 	}
 	if f, ok := byAttribute[name]; ok {
@@ -200,7 +206,8 @@ func TestTheWorkflowActionsReadWhatTheirDecisionsSay(t *testing.T) {
 	// and the hard caps; ask reads questions.open (decisions 0169 and 0171).
 	usage := "{costMicrodollars: Long, seconds: Long, tokens: Long}"
 	want := map[string]string{
-		"retry":    "{attempts: Long, hardCaps: " + usage + ", maxAttempts: Long, usage: " + usage + "}",
+		"retry": "{attempts: Long, hardCaps: " + usage + ", maxAttempts: Long, planChanges?: {decisions: Set<String>, disagreed: Set<String>, models: Set<String>}, " +
+			"planReview?: {fail: Long, models: Set<String>, pass: Long}, usage: " + usage + "}",
 		"escalate": "{}",
 		"advance":  "{hardCaps: " + usage + ", usage: " + usage + "}",
 		"resume":   "{hardCaps: " + usage + ", usage: " + usage + "}",

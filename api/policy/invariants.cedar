@@ -43,7 +43,8 @@ unless
 forbid (
   principal,
   action in
-    [Pumi::Action::"spec",
+    [Pumi::Action::"door",
+     Pumi::Action::"spec",
      Pumi::Action::"planReview",
      Pumi::Action::"ambiguity",
      Pumi::Action::"scope",

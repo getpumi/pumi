@@ -40,10 +40,54 @@ type Project struct {
 // spec check's narratives and the coverage report (decisions 0250, 0279,
 // 0280 and 0295).
 var (
-	planningOutput  = (&workflowv1alpha1.PlanningOutput{}).ProtoReflect().Descriptor().FullName()
-	specCheckOutput = (&workflowv1alpha1.SpecCheckOutput{}).ProtoReflect().Descriptor().FullName()
-	coverageReport  = (&workflowv1alpha1.CoverageReport{}).ProtoReflect().Descriptor().FullName()
+	planningOutput        = (&workflowv1alpha1.PlanningOutput{}).ProtoReflect().Descriptor().FullName()
+	specCheckOutput       = (&workflowv1alpha1.SpecCheckOutput{}).ProtoReflect().Descriptor().FullName()
+	narrativesCheckOutput = (&workflowv1alpha1.NarrativesCheckOutput{}).ProtoReflect().Descriptor().FullName()
+	coverageReport        = (&workflowv1alpha1.CoverageReport{}).ProtoReflect().Descriptor().FullName()
 )
+
+// planReviewAction is the Cedar action of the transitions that a plan fires
+// when plan review lets it go on to implementing (decision 0328).
+const planReviewAction = "planReview"
+
+// fixedPaths returns the path patterns that an agent run of the plan may not
+// write once plan review has passed the plan: the requirements of the plan's
+// change, in the spec deltas under openspec/changes/<plan>/specs/ (decision
+// 0328). It returns none before that.
+func (r *planRun) fixedPaths() []string {
+	if !r.reviewed {
+		return nil
+	}
+	return []string{"openspec/changes/" + r.plan + "/specs/**"}
+}
+
+// followReview records that the plan fired a planReview transition, which
+// the kernel finds by the transition's from-state, trigger and to-state in
+// the workflow, so that it also finds one fired before a restart (decision
+// 0328).
+func (k *kernel) followReview(tf *eventsv1alpha1.TransitionFired) {
+	r, ok := k.plans[tf.GetPlan()]
+	if !ok {
+		return
+	}
+	for _, t := range k.cfg.Workflow.Transitions() {
+		if t.Action == planReviewAction && t.Target == tf.GetToState() && string(t.Trigger) == tf.GetTrigger() && k.inState(tf.GetFromState(), t.State) {
+			r.reviewed = true
+			return
+		}
+	}
+}
+
+// inState reports whether the plan's state is declared, or one of its
+// superstates is.
+func (k *kernel) inState(state, declared string) bool {
+	for at := state; at != ""; at = k.states[at].GetParent() {
+		if at == declared {
+			return true
+		}
+	}
+	return false
+}
 
 // followOutput keeps what the tasks need of the output of res, when res is
 // the result of a plan's invocation whose document names one of the output
@@ -71,12 +115,20 @@ func (k *kernel) followOutput(res *eventsv1alpha1.InvocationResult) error {
 			return err
 		}
 		r.declared, r.noTest, r.planned = out.GetDeclaredPaths(), out.GetNoTest(), true
+		r.planText, r.changes = out.GetPlan(), out.GetChanges()
 	case specCheckOutput:
 		var out workflowv1alpha1.SpecCheckOutput
 		if err := parse(&out, "spec check's output"); err != nil {
 			return err
 		}
 		r.narratives = &out
+		r.specFailed, r.findings = !out.GetSpecValid().GetValue(), out.GetFindings()
+	case narrativesCheckOutput:
+		var out workflowv1alpha1.NarrativesCheckOutput
+		if err := parse(&out, "narratives check's output"); err != nil {
+			return err
+		}
+		r.doorNarratives = &out
 	case coverageReport:
 		var out workflowv1alpha1.CoverageReport
 		if err := parse(&out, "coverage report"); err != nil {
@@ -121,20 +173,90 @@ func (r *planRun) projectSection(ctx context.Context, tree string) (string, erro
 // narrativesSection returns the section of the task of an agent run that
 // asks for the narratives (decisions 0271, 0279 and 0298): the narrative of
 // the plan's change and those of the capabilities it touches, by name,
-// from the spec check's last result, each as a quotation.
+// each as a quotation.
+//
+// The narratives come from the plan's last narratives check, the door, so
+// that an agent's edit of a Purpose while planning does not change what plan
+// review and the audit treat as the final authority (decision 0333). A plan
+// with no door check output, as on a workflow with no door state, takes them
+// from the last spec check.
 func (r *planRun) narrativesSection() string {
 	var b strings.Builder
 	b.WriteString("## The narratives\n\nThe narrative is the final authority when the spec can be read more than one way.\n")
-	if r.narratives == nil {
+	var change string
+	var caps map[string]string
+	switch {
+	case r.doorNarratives != nil:
+		change, caps = r.doorNarratives.GetChangeNarrative(), r.doorNarratives.GetCapabilityNarratives()
+	case r.narratives != nil:
+		change, caps = r.narratives.GetChangeNarrative(), r.narratives.GetCapabilityNarratives()
+	default:
 		b.WriteString("\n- none yet: the spec check has not given them\n")
 		return b.String()
 	}
-	quote(&b, "The narrative of the plan's change:", r.narratives.GetChangeNarrative())
-	caps := r.narratives.GetCapabilityNarratives()
+	quote(&b, "The narrative of the plan's change:", change)
 	for _, name := range slices.Sorted(maps.Keys(caps)) {
 		quote(&b, "The narrative of the capability `"+name+"`:", caps[name])
 	}
 	return b.String()
+}
+
+// findingsSection returns the section of the task of a planning invocation
+// after the spec gate failed the change as planning left it (decision 0318):
+// each finding of the spec check's last result, or none given (decision
+// 0331).
+func (r *planRun) findingsSection() string {
+	var b strings.Builder
+	b.WriteString("## The spec gate's findings\n")
+	items := make([]string, 0, len(r.findings))
+	for _, f := range r.findings {
+		if f = strings.Join(strings.Fields(f), " "); f != "" {
+			items = append(items, f)
+		}
+	}
+	if len(items) == 0 {
+		items = []string{"none given"}
+	}
+	list(&b, "The spec gate failed the change as the last planning left it. Fix each finding in the change, then report the plan again:", items)
+	return b.String()
+}
+
+// planningOutputSection returns the section of the task of an agent run that
+// asks for the planning output (decisions 0326 and 0332): the plan, the
+// declared paths and each change of the plan's last planning output, with its
+// id, the part it changes, what and why, and the recorded decision it is to,
+// or none.
+func (r *planRun) planningOutputSection() string {
+	var b strings.Builder
+	b.WriteString("## The planning output\n")
+	if !r.planned {
+		b.WriteString("\n- none yet: the plan has no planning output\n")
+		return b.String()
+	}
+	quote(&b, "The plan:", r.planText)
+	list(&b, "The declared paths:", quoted(r.declared))
+	items := make([]string, 0, len(r.changes))
+	for _, c := range r.changes {
+		items = append(items, describeChange(c))
+	}
+	list(&b, "The plan's changes to its rough definition of done and to its background, each to be answered by its id:", items)
+	return b.String()
+}
+
+// describeChange returns one line about the change c of a planning output:
+// its id, the part it changes, what it is, why, and the recorded decision it
+// is to. An unspecified part reads as the background (decision 0326).
+func describeChange(c *workflowv1alpha1.PlanningOutput_Change) string {
+	part := "background"
+	if c.GetPart() == workflowv1alpha1.PlanningOutput_Change_PART_DEFINITION_OF_DONE {
+		part = "definition of done"
+	}
+	decision := "not to a recorded decision"
+	if d := strings.TrimSpace(c.GetDecision()); d != "" {
+		decision = "to the recorded decision " + d
+	}
+	return "`" + c.GetId() + "`: " + part + ": " + strings.Join(strings.Fields(c.GetChange()), " ") +
+		"; reason: " + strings.Join(strings.Fields(c.GetReason()), " ") + "; " + decision
 }
 
 // quote writes text as a quotation with its lead-in to b.

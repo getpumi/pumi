@@ -27,6 +27,15 @@ namespace Pumi {
     pass: Long,
   };
 
+  // The listed changes of a plan that its plan review did not agree with, by
+  // id, and the recorded decisions the changes are to, with the plan
+  // review's model (decisions 0326 and 0333).
+  type PlanChanges = {
+    decisions: Set<String>,
+    disagreed: Set<String>,
+    models: Set<String>,
+  };
+
   // One opinion of the ambiguity escalation, with its model.
   type Opinion = {
     answer: String,
@@ -65,6 +74,24 @@ namespace Pumi {
   // attempts and their limit, its usage, budget and the hard caps, and the
   // open warnings and their cap.
 
+  // The door gate: the plan's change exists and its narratives are well
+  // formed (decisions 0318 and 0327).
+  action door appliesTo {
+    principal: [Kernel],
+    resource: [Plan],
+    context: {
+      attempts: Long,
+      hardCaps: Usage,
+      maxAttempts: Long,
+      narrativesValid: Bool,
+      overrides: Set<String>,
+      usage: Usage,
+      usageBudget: Usage,
+      warningsCap: Long,
+      warningsOpen: Long,
+    },
+  };
+
   // The spec gate: the spec is valid.
   action spec appliesTo {
     principal: [Kernel],
@@ -83,7 +110,8 @@ namespace Pumi {
   };
 
   // Plan review: enough independent passing verdicts and no failing one
-  // (decisions 0137 and 0138).
+  // (decisions 0137 and 0138), and its agreement with every listed change
+  // of the plan, none of them to a recorded decision (decision 0326).
   action planReview appliesTo {
     principal: [Kernel],
     resource: [Plan],
@@ -92,6 +120,7 @@ namespace Pumi {
       hardCaps: Usage,
       maxAttempts: Long,
       overrides: Set<String>,
+      planChanges: PlanChanges,
       planReview: Counts,
       reviewers: Long,
       usage: Usage,
@@ -256,7 +285,11 @@ namespace Pumi {
   // Retrying a gate: back to its work state, while the gate has attempts
   // left. attempts and maxAttempts are those of the gate that the request's
   // keys name. A retry spends money, so it reads the usage and the hard
-  // caps (decision 0169).
+  // caps (decision 0169). planReview and planChanges are optional and are
+  // given only when the plan's last invocation is a plan review with a
+  // result, so that the policy that sends a review that did not fail, or a
+  // change to a recorded decision, to a person instead of back to planning
+  // can read them (decision 0333).
   action retry appliesTo {
     principal: [Kernel],
     resource: [Plan],
@@ -264,6 +297,8 @@ namespace Pumi {
       attempts: Long,
       hardCaps: Usage,
       maxAttempts: Long,
+      planChanges?: PlanChanges,
+      planReview?: Counts,
       usage: Usage,
     },
   };

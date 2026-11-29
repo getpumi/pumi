@@ -164,11 +164,14 @@ func TestSendLogCarriesTheLeaseNumberAndTheOutput(t *testing.T) {
 func TestTheInvocationDocumentHasEveryFieldOf0024(t *testing.T) {
 	doc := (&runnerv1alpha1.Invocation{}).ProtoReflect().Descriptor()
 	want := []string{
-		"base_commit", "budget", "capabilities", "component", "credential_handles", "idempotency_key",
-		"image_digest", "input", "invocation", "isolation", "model_role", "output_message", "returns_tree", "role",
+		"base_commit", "budget", "capabilities", "component", "credential_handles", "fixed_paths",
+		"idempotency_key", "image_digest", "input", "invocation", "isolation", "model_role", "output_message", "returns_tree", "role",
 	}
 	if got := fieldNames(doc); !slices.Equal(got, want) {
-		t.Errorf("the invocation document has %q, want %q (decisions 0024, 0233, 0282 and 0316)", got, want)
+		t.Errorf("the invocation document has %q, want %q (decisions 0024, 0233, 0282, 0316 and 0328)", got, want)
+	}
+	if f := fieldOf(t, doc, "fixed_paths"); !f.IsList() || f.Kind() != protoreflect.StringKind || f.Number() != 15 {
+		t.Errorf("Invocation.fixed_paths is not a list of strings with the number 15 (decision 0328)")
 	}
 	component := fieldOf(t, doc, "component").Message()
 	if got := fieldNames(component); !slices.Equal(got, []string{"kind", "name", "version"}) {

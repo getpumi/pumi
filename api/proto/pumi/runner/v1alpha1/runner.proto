@@ -141,6 +141,14 @@ message Invocation {
   // an adapter reads does not carry it. pumi branch writes the plan's last
   // tree as a commit with this parent (decision 0314).
   string base_commit = 14;
+  // The path patterns, relative to the root of the repository, that the
+  // invocation may not write: once plan review has passed a plan, the
+  // requirements of its change (decision 0328). The runner fails an agent
+  // run whose changed paths match one, as it fails a write outside the
+  // allowed paths (decision 0159). It stays in the runner's document, as
+  // base_commit does, because the harness adapters reject unknown fields. A
+  // check never gets it.
+  repeated string fixed_paths = 15;
 }
 
 // HeartbeatRequest is the request of Heartbeat.

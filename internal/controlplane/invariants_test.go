@@ -157,8 +157,8 @@ func forbiddenReads(t *testing.T) map[string]string {
 
 func TestNoInvariantReadsAModelFactOrOverrides(t *testing.T) {
 	forbidden := forbiddenReads(t)
-	if len(forbidden) != 4 {
-		t.Errorf("forbidden reads = %v, want overrides and the three model-judgment facts", slices.Sorted(maps.Keys(forbidden)))
+	if len(forbidden) != 5 {
+		t.Errorf("forbidden reads = %v, want overrides and the four model-judgment facts", slices.Sorted(maps.Keys(forbidden)))
 	}
 	for id, p := range policySet(t, "invariants.cedar", policy.Invariants).All() {
 		reads, other := contextReads(t, p)

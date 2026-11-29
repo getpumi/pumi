@@ -1,0 +1,60 @@
+{
+  "$defs": {
+    "pumi.facts.v1alpha1.PlanChanges.Changes.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Changes are the listed changes by what the gate decides on.",
+      "properties": {
+        "decisions": {
+          "description": "The numbers of the recorded decisions that the changes are to.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "disagreed": {
+          "description": "The ids of the changes that plan review did not agree with: it said\n it does not, or it gave no agreement for them.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "models": {
+          "description": "The model of the plan review whose agreements these are, so that the\n fact records its model as every model-judged fact does (decision\n 0137).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "title": "Changes",
+      "type": "object"
+    },
+    "pumi.facts.v1alpha1.PlanChanges.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "PlanChanges is plan.changes: the listed changes of the plan's planning\n output that plan review did not agree with, and those that are to a\n recorded decision (decisions 0326 and 0333).",
+      "properties": {
+        "invocation": {
+          "default": "",
+          "description": "The plan review invocation.",
+          "type": "string"
+        },
+        "plan": {
+          "default": "",
+          "description": "The plan.",
+          "type": "string"
+        },
+        "value": {
+          "$ref": "#/$defs/pumi.facts.v1alpha1.PlanChanges.Changes.jsonschema.json",
+          "description": "The changes."
+        }
+      },
+      "title": "Plan Changes",
+      "type": "object"
+    }
+  },
+  "$id": "pumi.facts.v1alpha1.PlanChanges.jsonschema.bundle.json",
+  "$ref": "#/$defs/pumi.facts.v1alpha1.PlanChanges.jsonschema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

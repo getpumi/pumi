@@ -4,13 +4,11 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 
-	"google.golang.org/protobuf/encoding/protojson"
-
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 )
 
 // refinementCheckName is the full name of the output message of the check of
@@ -23,8 +21,33 @@ type checkResult struct {
 	// invocation is the check's invocation.
 	invocation string
 	// out is the check's output, or nil when it does not parse; err says why.
-	out *workflowv1alpha1.RefinementCheckOutput
+	out *checkOutput
 	err error
+}
+
+// checkOutput is the output of a refinement check,
+// pumi.workflow.v1alpha1.RefinementCheckOutput, as protojson writes it. The
+// CLI reads it with encoding/json, as it reads a planning output's changes,
+// because its component allowlist has no third-party module (decision 0064).
+type checkOutput struct {
+	Verdict  string         `json:"verdict"`
+	Reason   string         `json:"reason"`
+	Findings []checkFinding `json:"findings"`
+	Notes    []string       `json:"notes"`
+}
+
+// checkFinding is one finding of a refinement check.
+type checkFinding struct {
+	Kind         string       `json:"kind"`
+	Quotes       []checkQuote `json:"quotes"`
+	PlanCouldNot string       `json:"planCouldNot"`
+}
+
+// checkQuote is one quote of a finding.
+type checkQuote struct {
+	Part         string `json:"part"`
+	SubNarrative string `json:"subNarrative"`
+	Text         string `json:"text"`
 }
 
 // readCheckRequest notes that the invocation d of the plan is a refinement
@@ -49,8 +72,8 @@ func (p *plan) readCheckResult(d *eventsv1alpha1.InvocationResult) {
 		return
 	}
 	res := &checkResult{invocation: d.GetInvocation()}
-	out := &workflowv1alpha1.RefinementCheckOutput{}
-	if err := protojson.Unmarshal([]byte(d.GetOutput()), out); err != nil {
+	out := &checkOutput{}
+	if err := json.Unmarshal([]byte(d.GetOutput()), out); err != nil {
 		res.err = err
 	} else {
 		res.out = out
@@ -71,29 +94,28 @@ func writeRefinementCheck(w io.Writer, p *plan) {
 		return
 	}
 	verdict := "none"
-	switch res.out.GetVerdict() {
-	case workflowv1alpha1.RefinementCheckOutput_VERDICT_PASS:
+	switch res.out.Verdict {
+	case "VERDICT_PASS":
 		verdict = "pass"
-	case workflowv1alpha1.RefinementCheckOutput_VERDICT_SEND_BACK:
+	case "VERDICT_SEND_BACK":
 		verdict = "send back"
-	case workflowv1alpha1.RefinementCheckOutput_VERDICT_UNSPECIFIED:
 	}
-	_, _ = fmt.Fprintf(w, "Verdict: %s\nReason: %s\nFindings:\n", verdict, orNone(oneLine(res.out.GetReason())))
-	if len(res.out.GetFindings()) == 0 {
+	_, _ = fmt.Fprintf(w, "Verdict: %s\nReason: %s\nFindings:\n", verdict, orNone(oneLine(res.out.Reason)))
+	if len(res.out.Findings) == 0 {
 		_, _ = fmt.Fprintln(w, "- none")
 	}
-	for _, f := range res.out.GetFindings() {
-		_, _ = fmt.Fprintf(w, "- %s\n", kindName(f.GetKind()))
-		for _, q := range f.GetQuotes() {
-			_, _ = fmt.Fprintf(w, "  Quote (%s): %q\n", partName(q), oneLine(q.GetText()))
+	for _, f := range res.out.Findings {
+		_, _ = fmt.Fprintf(w, "- %s\n", kindName(f.Kind))
+		for _, q := range f.Quotes {
+			_, _ = fmt.Fprintf(w, "  Quote (%s): %q\n", partName(q), oneLine(q.Text))
 		}
-		_, _ = fmt.Fprintf(w, "  A plan could not: %s\n", orNone(oneLine(f.GetPlanCouldNot())))
+		_, _ = fmt.Fprintf(w, "  A plan could not: %s\n", orNone(oneLine(f.PlanCouldNot)))
 	}
 	_, _ = fmt.Fprintln(w, "Notes for planning:")
-	if len(res.out.GetNotes()) == 0 {
+	if len(res.out.Notes) == 0 {
 		_, _ = fmt.Fprintln(w, "- none")
 	}
-	for _, n := range res.out.GetNotes() {
+	for _, n := range res.out.Notes {
 		_, _ = fmt.Fprintf(w, "- %s\n", oneLine(n))
 	}
 }
@@ -107,35 +129,33 @@ func orNone(text string) string {
 }
 
 // kindName returns the words for the kind of a finding.
-func kindName(k workflowv1alpha1.RefinementCheckOutput_Finding_Kind) string {
+func kindName(k string) string {
 	switch k {
-	case workflowv1alpha1.RefinementCheckOutput_Finding_KIND_CONTRADICTION:
+	case "KIND_CONTRADICTION":
 		return "contradiction"
-	case workflowv1alpha1.RefinementCheckOutput_Finding_KIND_GAP:
+	case "KIND_GAP":
 		return "gap"
-	case workflowv1alpha1.RefinementCheckOutput_Finding_KIND_OUTSIDE_GOAL:
+	case "KIND_OUTSIDE_GOAL":
 		return "goal outside the epic"
-	case workflowv1alpha1.RefinementCheckOutput_Finding_KIND_UNSPECIFIED:
 	}
 	return "no kind"
 }
 
 // partName returns where the quote q is from: the epic narrative, the
 // background, or a part of a sub-narrative with its title.
-func partName(q *workflowv1alpha1.RefinementCheckOutput_Quote) string {
-	title := oneLine(q.GetSubNarrative())
-	switch q.GetPart() {
-	case workflowv1alpha1.RefinementCheckOutput_Quote_PART_EPIC_NARRATIVE:
+func partName(q checkQuote) string {
+	title := oneLine(q.SubNarrative)
+	switch q.Part {
+	case "PART_EPIC_NARRATIVE":
 		return "the epic narrative"
-	case workflowv1alpha1.RefinementCheckOutput_Quote_PART_BACKGROUND:
+	case "PART_BACKGROUND":
 		return "the background"
-	case workflowv1alpha1.RefinementCheckOutput_Quote_PART_SUB_NARRATIVE:
+	case "PART_SUB_NARRATIVE":
 		return fmt.Sprintf("the narrative of the sub-narrative %q", title)
-	case workflowv1alpha1.RefinementCheckOutput_Quote_PART_DONE_WHEN:
+	case "PART_DONE_WHEN":
 		return fmt.Sprintf("the rough definition of done of the sub-narrative %q", title)
-	case workflowv1alpha1.RefinementCheckOutput_Quote_PART_INTENDED_DIFFERENCE:
+	case "PART_INTENDED_DIFFERENCE":
 		return fmt.Sprintf("the intended difference of the sub-narrative %q", title)
-	case workflowv1alpha1.RefinementCheckOutput_Quote_PART_UNSPECIFIED:
 	}
 	return "no part"
 }

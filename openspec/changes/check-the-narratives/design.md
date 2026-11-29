@@ -20,7 +20,7 @@ This run changes the code of getpumi/pumi only: `api/`, `internal/`, `cmd/` and 
 
 The planner chooses the shapes, names and numbers of fields, messages, enums, event types, files and commands itself, within the decisions this file names. It asks a question only when the narrative or a recorded decision leaves the behavior open or conflicts with the work, and it records its other choices in the plan for plan review to judge.
 
-These questions were put to Michael on 2026-11-29 before planning. Plan with the answers below and do not ask them again.
+These questions were put to Michael on 2026-11-29, Q1 and Q2 before planning and Q3 and Q4 by the first planning pass. He chose the answers below, and decisions 0339 to 0341 in getpumi/design record them (design pull request #139). Plan with them and do not ask them again.
 
 ### Q1
 

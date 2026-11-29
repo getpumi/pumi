@@ -14,8 +14,8 @@
 # which merges. It has no door state: pumi refine refuses an incomplete
 # handoff document before it appends anything, which is the refinement plan's
 # door check (decision 0337). The plan starts as soon as it is added and holds
-# no slot of the parallelism setting, also while its check runs (decision
-# 0338).
+# no slot of the parallelism setting, also while its check runs (decisions
+# 0338 and 0339).
 #
 # For a trigger, the kernel asks the control plane about each transition of
 # that trigger in the order listed here and fires the first one allowed. The

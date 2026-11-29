@@ -72,7 +72,7 @@ func TestRefinementWorkflowStartsInTheCheckOfTheNarratives(t *testing.T) {
 
 // Verifies: HND-004, NCK-008
 func TestRefinementWorkflowEndsInRefinedOrSentBackAndMergesNeither(t *testing.T) {
-	def, byName := states(t)
+	def, _ := states(t)
 	finals := map[string]bool{}
 	for _, s := range def.GetStates() {
 		if s.GetName() == "door" {
@@ -88,6 +88,11 @@ func TestRefinementWorkflowEndsInRefinedOrSentBackAndMergesNeither(t *testing.T)
 	if len(finals) != 2 || !finals["refined"] || !finals["sent-back"] {
 		t.Fatalf("final states = %v, want refined and sent-back", finals)
 	}
+}
+
+// Verifies: HND-004
+func TestOnlyTheCheckInvokesAndRefiningWaitsForAPerson(t *testing.T) {
+	_, byName := states(t)
 	// Only the check invokes. The waiting state refining goes to refined on
 	// a person's approval.
 	for name, s := range byName {

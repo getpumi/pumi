@@ -74,8 +74,8 @@ func TestALimitedCallFallsBackAndTheLogSaysSo(t *testing.T) {
 func TestRunRefusesAModelRoleTheConfigurationDoesNotMap(t *testing.T) {
 	adapter := adapterEntry(t, testAdapterName, "/proc/self/exe", signInMode) + ` check_adapter: "` + testAdapterName + `"`
 	for name, tc := range map[string]struct{ models, want string }{
-		"no roles":       {adapter, `"implementer"`},
-		"another role":   {adapter + ` roles { key: "fast" value { adapter: "test" model: "claude-haiku-5-5" } }`, `"implementer"`},
+		"no roles":     {adapter, `"implementer"`},
+		"another role": {adapter + ` roles { key: "fast" value { adapter: "test" model: "claude-haiku-5-5" } }`, `"implementer"`},
 		"unlisted model": {
 			adapter + ` roles { key: "implementer" value { adapter: "test" model: "claude-unknown" } } ` +
 				`roles { key: "refinement-checker" value { adapter: "test" model: "claude-opus-5-5" } }`, `"claude-unknown"`,

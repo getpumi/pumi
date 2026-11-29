@@ -573,6 +573,41 @@ func refineStep(track string) step {
 	}
 }
 
+// The outputs of the refinement check (pumi.workflow.v1alpha1.RefinementCheckOutput)
+// of the epic of refineStep: a pass with a note, a send-back whose quotes
+// the document holds, a send-back with a quote that it does not hold, and
+// no verdict (requirements NCK-002, NCK-003, NCK-007 and NCK-008).
+const (
+	checkAcceptOutput   = `{"verdict":"VERDICT_PASS","reason":"Each piece belongs.","notes":["D. is hard to test."]}`
+	checkSendBackOutput = `{"verdict":"VERDICT_SEND_BACK","reason":"Two parts cannot both hold.","findings":[{"kind":"KIND_CONTRADICTION",` +
+		`"quotes":[{"part":"PART_EPIC_NARRATIVE","text":"E."},{"part":"PART_SUB_NARRATIVE","subNarrative":"One","text":"N."}],` +
+		`"planCouldNot":"A plan could not serve both."}]}`
+	checkNotInDocumentOutput = `{"verdict":"VERDICT_SEND_BACK","findings":[{"kind":"KIND_GAP",` +
+		`"quotes":[{"part":"PART_EPIC_NARRATIVE","text":"Not in the document."}],"planCouldNot":"No plan serves it."}]}`
+	checkNoVerdictOutput = `{"reason":"No verdict."}`
+)
+
+// answerPlanStep answers the last escalation of plan as the person.
+func answerPlanStep(plan, answer string) step {
+	return func(p *pumi) {
+		escalation := ""
+		for _, e := range p.events() {
+			if e.GetType() == events.TypeEscalationRaised {
+				escalation = e.GetId()
+			}
+		}
+		if escalation == "" {
+			p.t.Fatal("the seed answers before any escalation")
+		}
+		e, err := events.New(&eventsv1alpha1.EscalationResolved{Escalation: escalation, Person: personName, Answer: answer},
+			events.Attributes{ID: "answer-" + plan, Source: personSource, Subject: plan, Tenant: embeddedlog.Tenant})
+		if err != nil {
+			p.t.Fatal(err)
+		}
+		p.appendAsPerson(e)
+	}
+}
+
 // addPlanA adds the plan of the cases that run one plan.
 var addPlanA = addStep(casePlan, caseTrack)
 
@@ -751,13 +786,31 @@ var seeds = map[string][]step{
 	// person (decisions 0326 and 0333).
 	"first/plan-review-decision": append(throughPlanning(planningOutputADecision),
 		reportOutputOf(casePlan+"/3", plannedSpecValid, ""), claimStep, reportOutputOf(casePlan+"/4", reviewAgrees, "")),
-	// A refinement plan waits in refining, and the person's cancel ends it
-	// as sent-back, which does not merge (decision 0337).
+	// A person cancels a refinement plan while its check is requested, and
+	// the kernel moves it to sent-back, which does not merge (decisions
+	// 0319 and 0337).
 	"tracks/refinement-cancelled": {refineStep("e"), cancelStep("refine-e")},
-	// With parallelism 1, a refinement plan holds no slot, so a1, added
-	// after it, starts at once and merges while the refinement plan waits
-	// (decision 0338).
-	"tracks/refinement-takes-no-slot": {refineStep("e"), addStep("a1", "a"), claimStep, reportOf("a1/1", underCaps)},
+	// With parallelism 1, a refinement plan holds no slot, also while its
+	// check runs, so a1, added after it, starts at once and merges while the
+	// check runs (decision 0338, requirement HND-004).
+	"tracks/refinement-takes-no-slot": {refineStep("e"), addStep("a1", "a"), claimStep, claimStep, reportOf("a1/1", underCaps)},
+	// The check passes the epic with a note, and the plan waits in refining
+	// (requirements HND-004 and NCK-003).
+	"tracks/refinement-passes": {refineStep("p"), claimStep, reportOutputOf("refine-p/1", checkAcceptOutput, "")},
+	// The check sends the epic back with a finding whose quotes the
+	// document holds, and the plan ends in sent-back (NCK-005, NCK-007).
+	"tracks/refinement-sent-back": {refineStep("e"), claimStep, reportOutputOf("refine-e/1", checkSendBackOutput, "")},
+	// A send-back with a quote that the document does not hold does not end
+	// the plan: it waits for a person (NCK-007).
+	"tracks/refinement-quote-not-in-document": {refineStep("e"), claimStep, reportOutputOf("refine-e/1", checkNotInDocumentOutput, "")},
+	// A check with no verdict escalates (NCK-008).
+	"tracks/refinement-no-verdict": {refineStep("e"), claimStep, reportOutputOf("refine-e/1", checkNoVerdictOutput, "")},
+	// The person answers the escalation, the check runs again as
+	// refine-e/2, and it passes (NCK-008).
+	"tracks/refinement-answered": {
+		refineStep("e"), claimStep, reportOutputOf("refine-e/1", checkNoVerdictOutput, ""),
+		answerPlanStep("refine-e", "Check again."), claimStep, reportOutputOf("refine-e/2", checkAcceptOutput, ""),
+	},
 	"tracks/cancel-while-waiting": {
 		addStep("a1", "a"), addStep("b1", "b"), cancelStep("b1"), claimStep, reportOf("a1/1", underCaps),
 	},

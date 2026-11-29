@@ -18,6 +18,7 @@ import (
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
 	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 )
 
 // waiting is the state that pumi status shows for a plan that has not
@@ -220,8 +221,20 @@ func status(ctx context.Context, s *Session, _ []string, w io.Writer) error {
 	if err := tw.Flush(); err != nil {
 		return err
 	}
+	writeRequestsAndChecks(w, plans, wf.GetWorkflow(), initial)
+	switched, err := switchedRoles(ctx, s)
+	if err != nil {
+		return err
+	}
+	return writeSwitchedRoles(w, switched)
+}
+
+// writeRequestsAndChecks writes the approval request of each plan that
+// waits in a state of wf with the merge approval gate, and then what the
+// last check of each refinement plan reported (requirement NCK-005).
+func writeRequestsAndChecks(w io.Writer, plans []*plan, wf *workflowv1alpha1.Workflow, initial string) {
 	approval := map[string]bool{}
-	for _, st := range wf.GetWorkflow().GetStates() {
+	for _, st := range wf.GetStates() {
 		if st.GetGate() == mergeApprovalGate {
 			approval[st.GetName()] = true
 		}
@@ -236,11 +249,6 @@ func status(ctx context.Context, s *Session, _ []string, w io.Writer) error {
 			writeRefinementCheck(w, p)
 		}
 	}
-	switched, err := switchedRoles(ctx, s)
-	if err != nil {
-		return err
-	}
-	return writeSwitchedRoles(w, switched)
 }
 
 // writeApprovalRequest writes the approval request of a plan that waits for

@@ -1,1 +1,1 @@
-{"parallelism": 1}
+{"parallelism": 1, "maxAttempts": {"refinementCheck": 2}}

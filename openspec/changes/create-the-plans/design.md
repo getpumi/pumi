@@ -22,8 +22,36 @@ This run changes the code of getpumi/pumi only: `api/`, `internal/`, `cmd/` and 
 
 The planner chooses the shapes, names and numbers of fields, messages, enums, event types, files and internal details itself, within the decisions this file names. It asks a question only when the narrative or a recorded decision leaves the behavior open or conflicts with the work, or for a name that people use, such as a command, a flag or a model role, and it records its other choices in the plan for plan review to judge.
 
-None yet.
+These questions were put to Michael on 2026-11-29 by the first planning pass. The answers below are the ones recommended to him; plan with them and do not ask them again.
+
+### Q1 (the planner's q1)
+
+What are the name and form of the command with which a person confirms or changes the proposed order?
+
+Answer: `pumi confirm [--config <file>] [--depends-on <plan>=[<plan>,...]]... <refinement plan>`. Each `--depends-on` replaces one proposed plan's dependencies, and `<plan>=` with nothing after it removes them all. A plan that no flag names keeps its proposed dependencies. The command records the approval and adds the plans in one append, and `pumi status` prints the command under the proposal.
+
+### Q2 (the planner's q2)
+
+Which model role runs the agent that writes the changes and proposes the order?
+
+Answer: the existing `planner` role.
+
+### Q3 (the planner's q3)
+
+Should a plan's base tree be the trunk's tree with the change folder?
+
+Answer: Yes. The base tree is the trunk's tree with the change folder, and the base commit stays the trunk's commit. A new decision record changes decision 0320 for this.
+
+### Q4 (the planner's q4)
+
+What does a person do when the written changes or the proposed order cannot be confirmed?
+
+Answer: as the planner proposed: `pumi confirm` refuses it with the reason and appends nothing (PLN-007); the person can cancel the refinement plan and hand the epic over again, and an answer in `confirming-escalated` runs the writer again. No separate reject command.
 
 ## The requirements
 
 The spec delta's requirements and scenarios were written by hand in the refinement of E15 and agreed by Michael. Planning completes them where the work needs it (decision 0304), and lists each change it made.
+
+## The planner's changes to the definition of done
+
+The first planning pass completed the spec deltas: PLN-001 to PLN-005 as changed, PLN-006 and PLN-007, and the MODIFIED HND-004 of `epic-handoff` (its changes c1 to c6). They are on the trunk. Check them and keep them unless they are wrong, and list them as your changes.

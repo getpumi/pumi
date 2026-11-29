@@ -324,7 +324,15 @@ type Invocation struct {
 	// trunk. It stays in the runner's document: the harness invocation that
 	// an adapter reads does not carry it. pumi branch writes the plan's last
 	// tree as a commit with this parent (decision 0314).
-	BaseCommit    string `protobuf:"bytes,14,opt,name=base_commit,json=baseCommit,proto3" json:"base_commit,omitempty"`
+	BaseCommit string `protobuf:"bytes,14,opt,name=base_commit,json=baseCommit,proto3" json:"base_commit,omitempty"`
+	// The path patterns, relative to the root of the repository, that the
+	// invocation may not write: once plan review has passed a plan, the
+	// requirements of its change (decision 0328). The runner fails an agent
+	// run whose changed paths match one, as it fails a write outside the
+	// allowed paths (decision 0159). It stays in the runner's document, as
+	// base_commit does, because the harness adapters reject unknown fields. A
+	// check never gets it.
+	FixedPaths    []string `protobuf:"bytes,15,rep,name=fixed_paths,json=fixedPaths,proto3" json:"fixed_paths,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -455,6 +463,13 @@ func (x *Invocation) GetBaseCommit() string {
 		return x.BaseCommit
 	}
 	return ""
+}
+
+func (x *Invocation) GetFixedPaths() []string {
+	if x != nil {
+		return x.FixedPaths
+	}
+	return nil
 }
 
 // HeartbeatRequest is the request of Heartbeat.
@@ -867,7 +882,7 @@ const file_pumi_runner_v1alpha1_runner_proto_rawDesc = "" +
 	"invocation\x12!\n" +
 	"\flease_number\x18\x03 \x01(\x03R\vleaseNumber\x12>\n" +
 	"\rlease_timeout\x18\x04 \x01(\v2\x19.google.protobuf.DurationR\fleaseTimeout\x12.\n" +
-	"\x13model_role_switched\x18\x05 \x01(\bR\x11modelRoleSwitched\"\xf8\x05\n" +
+	"\x13model_role_switched\x18\x05 \x01(\bR\x11modelRoleSwitched\"\x99\x06\n" +
 	"\n" +
 	"Invocation\x12\x1e\n" +
 	"\n" +
@@ -888,7 +903,9 @@ const file_pumi_runner_v1alpha1_runner_proto_rawDesc = "" +
 	"model_role\x18\f \x01(\tR\tmodelRole\x12!\n" +
 	"\freturns_tree\x18\r \x01(\bR\vreturnsTree\x12\x1f\n" +
 	"\vbase_commit\x18\x0e \x01(\tR\n" +
-	"baseCommit\"W\n" +
+	"baseCommit\x12\x1f\n" +
+	"\vfixed_paths\x18\x0f \x03(\tR\n" +
+	"fixedPaths\"W\n" +
 	"\tIsolation\x12\x19\n" +
 	"\x15ISOLATION_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13ISOLATION_CONTAINER\x10\x01\x12\x16\n" +

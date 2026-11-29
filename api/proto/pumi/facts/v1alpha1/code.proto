@@ -79,6 +79,25 @@ message SpecValid {
   bool value = 3 [(role) = ROLE_VALUE];
 }
 
+// NarrativesValid is narratives.valid: whether the spec adapter accepts the
+// narratives of the tree's change, the door check of the first workflow
+// (decisions 0318 and 0327).
+message NarrativesValid {
+  option (fact) = {
+    name: "narratives.valid"
+    cedar_type: "Bool"
+    producer: "spec adapter"
+    source: SOURCE_MACHINE
+  };
+
+  // The tree.
+  string tree = 1 [(role) = ROLE_KEY];
+  // The version of the spec adapter.
+  string spec_adapter_version = 2 [(role) = ROLE_KEY];
+  // Whether the change and its narratives exist and are well formed.
+  bool value = 3 [(role) = ROLE_VALUE];
+}
+
 // BudgetsBreached is budgets.breached: the names of the metrics over the
 // profile's thresholds.
 message BudgetsBreached {

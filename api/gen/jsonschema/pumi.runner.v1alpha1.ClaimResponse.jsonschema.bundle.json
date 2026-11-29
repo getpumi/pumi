@@ -332,6 +332,13 @@
           },
           "type": "array"
         },
+        "^(fixed_paths)$": {
+          "description": "The path patterns, relative to the root of the repository, that the\n invocation may not write: once plan review has passed a plan, the\n requirements of its change (decision 0328). The runner fails an agent\n run whose changed paths match one, as it fails a write outside the\n allowed paths (decision 0159). It stays in the runner's document, as\n base_commit does, because the harness adapters reject unknown fields. A\n check never gets it.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "^(idempotency_key)$": {
           "default": "",
           "description": "The idempotency key (decision 0019).",
@@ -378,6 +385,13 @@
         },
         "credentialHandles": {
           "description": "The credential handles, which the runner exchanges with the credentials\n broker for tokens valid for this invocation only.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "fixedPaths": {
+          "description": "The path patterns, relative to the root of the repository, that the\n invocation may not write: once plan review has passed a plan, the\n requirements of its change (decision 0328). The runner fails an agent\n run whose changed paths match one, as it fails a write outside the\n allowed paths (decision 0159). It stays in the runner's document, as\n base_commit does, because the harness adapters reject unknown fields. A\n check never gets it.",
           "items": {
             "type": "string"
           },

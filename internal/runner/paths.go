@@ -79,6 +79,21 @@ func match(glob, p []string) (bool, error) {
 	return match(glob[1:], p[1:])
 }
 
+// within returns the paths that one of the globs matches, in their order.
+func within(paths, globs []string) ([]string, error) {
+	in := []string{}
+	for _, p := range paths {
+		ok, err := allowed(p, globs)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			in = append(in, p)
+		}
+	}
+	return in, nil
+}
+
 // outside returns the paths that none of the globs allows, in their order.
 func outside(paths, globs []string) ([]string, error) {
 	out := []string{}

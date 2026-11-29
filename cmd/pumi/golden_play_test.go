@@ -469,16 +469,6 @@ func reportTreeOf(invocation string) step {
 	}
 }
 
-// The outputs of the spec check, as the OpenSpec adapter writes them
-// (pumi.workflow.v1alpha1.SpecCheckOutput): spec.valid for the plan's tree, true
-// and false, none, and for another tree.
-const (
-	specValidOutput     = `{"specValid":{"tree":"tree-0","specAdapterVersion":"adapter-openspec v0.1.0, openspec 2.2.0","value":true},"changeNarrative":"A narrative."}`
-	specNotValidOutput  = `{"specValid":{"tree":"tree-0","specAdapterVersion":"adapter-openspec v0.1.0, openspec 2.2.0"},"changeNarrative":"A narrative."}`
-	specNoFactOutput    = `{"changeNarrative":"A narrative."}`
-	specOtherTreeOutput = `{"specValid":{"tree":"tree-9","specAdapterVersion":"adapter-openspec v0.1.0, openspec 2.2.0","value":true},"changeNarrative":"A narrative."}`
-)
-
 // firstWorkflowCases is the directory of goldenDir whose cases run on the
 // first workflow.
 const firstWorkflowCases = "first"
@@ -493,6 +483,60 @@ func reportSpec(output string) step {
 			p.t.Fatalf("the seed reports %s, which the runner did not claim", invocation)
 		}
 		p.report(&eventsv1alpha1.InvocationResult{Invocation: invocation, Usage: underCaps, Output: output}, eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED, c.GetLeaseNumber())
+	}
+}
+
+// The outputs of the door check, as the OpenSpec adapter writes them
+// (pumi.workflow.v1alpha1.NarrativesCheckOutput): narratives.valid for the
+// plan's tree, true and false, none, and for another tree (decisions 0318
+// and 0327).
+const (
+	doorValidOutput     = `{"narrativesValid":{"tree":"tree-0","specAdapterVersion":"adapter-openspec v0.1.0, openspec 2.2.0","value":true},"changeNarrative":"A narrative."}`
+	doorNotValidOutput  = `{"narrativesValid":{"tree":"tree-0","specAdapterVersion":"adapter-openspec v0.1.0, openspec 2.2.0"}}`
+	doorNoFactOutput    = `{"changeNarrative":"A narrative."}`
+	doorOtherTreeOutput = `{"narrativesValid":{"tree":"tree-9","specAdapterVersion":"adapter-openspec v0.1.0, openspec 2.2.0","value":true},"changeNarrative":"A narrative."}`
+)
+
+// The outputs of planning, which leaves the tree tree-1, and of the spec
+// check of the change as planning left it: spec.valid for tree-1, true and
+// false with findings, none, and for another tree (decisions 0318 and 0331).
+const (
+	planningOutputNoChange  = `{"plan":"Build it.","declaredPaths":["internal/**"]}`
+	planningOutputAChange   = `{"plan":"Build it.","declaredPaths":["internal/**"],"changes":[{"id":"c1","part":"PART_DEFINITION_OF_DONE","change":"Also cover B.","reason":"B is needed."}]}`
+	planningOutputADecision = `{"plan":"Build it.","declaredPaths":["internal/**"],"changes":[{"id":"c1","part":"PART_BACKGROUND","change":"Keep the findings in the log only.","reason":"It is simpler.","decision":"0331"}]}`
+	plannedSpecValid        = `{"specValid":{"tree":"tree-1","specAdapterVersion":"adapter-openspec v0.1.0, openspec 2.2.0","value":true},"changeNarrative":"Edited while planning."}`
+	plannedSpecNotValid     = `{"specValid":{"tree":"tree-1","specAdapterVersion":"adapter-openspec v0.1.0, openspec 2.2.0"},"findings":["plan-requirements/spec.md: the requirement PRQ-001 has no scenario"]}`
+	plannedSpecNoFact       = `{"changeNarrative":"A narrative."}`
+	plannedSpecOtherTree    = `{"specValid":{"tree":"tree-9","specAdapterVersion":"adapter-openspec v0.1.0, openspec 2.2.0","value":true}}`
+)
+
+// The outputs of plan review (pumi.workflow.v1alpha1.PlanReviewOutput): a
+// pass that agrees with the change c1, and a pass with no agreement
+// (decisions 0326 and 0333).
+const (
+	reviewAgrees      = `{"verdict":"VERDICT_PASS","reason":"The plan serves the narrative.","agreements":[{"changeId":"c1","agrees":true,"reason":"B is in the narrative."}]}`
+	reviewNoAgreement = `{"verdict":"VERDICT_PASS","reason":"The plan serves the narrative."}`
+)
+
+// reportOutputOf reports the claimed invocation as succeeded with output and
+// the result tree tree, none when it is empty.
+func reportOutputOf(invocation, output, tree string) step {
+	return func(p *pumi) {
+		c, ok := p.claims[invocation]
+		if !ok {
+			p.t.Fatalf("the seed reports %s, which the runner did not claim", invocation)
+		}
+		p.report(&eventsv1alpha1.InvocationResult{Invocation: invocation, Usage: underCaps, Output: output, Tree: tree}, eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED, c.GetLeaseNumber())
+	}
+}
+
+// throughPlanning are the steps of the first workflow's plan up to its spec
+// check: the door check passes, and planning reports planningOutput with
+// the tree tree-1.
+func throughPlanning(planningOutput string) []step {
+	return []step{
+		addPlanA, claimStep, reportOutputOf(casePlan+"/1", doorValidOutput, ""),
+		claimStep, reportOutputOf(casePlan+"/2", planningOutput, "tree-1"), claimStep,
 	}
 }
 
@@ -644,20 +688,49 @@ var seeds = map[string][]step{
 	},
 	// The archive step is off: no state archives.
 	"archive/off": {addPlanA, claimStep, reportOf("plan-a/1", underCaps), claimStep, reportOf("plan-a/2", underCaps)},
-	// The spec adapter reports the change valid for the plan's tree: the
-	// spec gate allows, and the plan goes on to planning (decisions 0272,
-	// 0277 and 0299).
-	"first/spec-valid": {addPlanA, claimStep, reportSpec(specValidOutput)},
+	// The spec adapter reports the narratives of the change valid for the
+	// plan's tree: the door gate allows, and the plan goes on to planning
+	// (decisions 0318 and 0327).
+	"first/door-valid": {addPlanA, claimStep, reportSpec(doorValidOutput)},
+	// The spec adapter reports the narratives not valid: the door gate
+	// denies, and the plan escalates, for a person to fix the change.
+	"first/door-not-valid": {addPlanA, claimStep, reportSpec(doorNotValidOutput)},
+	// The output holds no narratives.valid: the fact cannot be read, so the
+	// gate denies (decision 0143).
+	"first/door-fact-missing": {addPlanA, claimStep, reportSpec(doorNoFactOutput)},
+	// narratives.valid is for another tree than the one the check ran on,
+	// so the gate denies (decision 0300).
+	"first/door-other-tree": {addPlanA, claimStep, reportSpec(doorOtherTreeOutput)},
+	// The spec adapter reports the change as planning left it valid: the
+	// spec gate allows, and the plan goes on to plan review, whose task holds
+	// the door's narratives and the planning output (decisions 0318, 0332
+	// and 0333).
+	"first/spec-valid": append(throughPlanning(planningOutputNoChange), reportOutputOf(casePlan+"/3", plannedSpecValid, "")),
 	// The spec adapter reports the change not valid: the spec gate denies,
-	// and the plan escalates, for a person to fix the spec.
-	"first/spec-not-valid": {addPlanA, claimStep, reportSpec(specNotValidOutput)},
-	// The output holds the narratives but no spec.valid: the fact cannot be
-	// read, so the gate denies (decision 0143, openspec PEX-059).
-	"first/spec-fact-missing": {addPlanA, claimStep, reportSpec(specNoFactOutput)},
-	// spec.valid is for another tree than the one the check ran on: it is
-	// not the fact of the decision's tree, so the gate denies (decision
-	// 0300).
-	"first/spec-other-tree": {addPlanA, claimStep, reportSpec(specOtherTreeOutput)},
+	// and the plan goes back to planning, whose task holds the findings
+	// (decisions 0318 and 0331).
+	"first/spec-not-valid": append(throughPlanning(planningOutputNoChange), reportOutputOf(casePlan+"/3", plannedSpecNotValid, "")),
+	// The output holds no spec.valid: the gate denies (decision 0143), and
+	// the plan goes back to planning.
+	"first/spec-fact-missing": append(throughPlanning(planningOutputNoChange), reportOutputOf(casePlan+"/3", plannedSpecNoFact, "")),
+	// spec.valid is for another tree: the gate denies (decision 0300), and
+	// the plan goes back to planning.
+	"first/spec-other-tree": append(throughPlanning(planningOutputNoChange), reportOutputOf(casePlan+"/3", plannedSpecOtherTree, "")),
+	// Plan review passes the plan and agrees with its change: the plan goes
+	// on to implementing, whose document fixes the requirements (decisions
+	// 0326 and 0328).
+	"first/plan-review-passes": append(throughPlanning(planningOutputAChange),
+		reportOutputOf(casePlan+"/3", plannedSpecValid, ""), claimStep, reportOutputOf(casePlan+"/4", reviewAgrees, "")),
+	// Plan review passes the plan but gives no agreement with its change:
+	// the gate denies, the retry is forbidden, and the plan waits for a
+	// person (decisions 0326 and 0333).
+	"first/plan-review-disagrees": append(throughPlanning(planningOutputAChange),
+		reportOutputOf(casePlan+"/3", plannedSpecValid, ""), claimStep, reportOutputOf(casePlan+"/4", reviewNoAgreement, "")),
+	// The plan's change is to a recorded decision: plan review agrees, but
+	// the gate denies, the retry is forbidden, and the plan waits for a
+	// person (decisions 0326 and 0333).
+	"first/plan-review-decision": append(throughPlanning(planningOutputADecision),
+		reportOutputOf(casePlan+"/3", plannedSpecValid, ""), claimStep, reportOutputOf(casePlan+"/4", reviewAgrees, "")),
 	"tracks/cancel-while-waiting": {
 		addStep("a1", "a"), addStep("b1", "b"), cancelStep("b1"), claimStep, reportOf("a1/1", underCaps),
 	},

@@ -392,6 +392,9 @@ func (l *loader) checkOutputAndInputs(state string, inv *workflowv1alpha1.Invoke
 	if inv.GetCoverage() {
 		l.problem("state %q starts a %s and sets coverage, which only an agent run gets (decision 0298)", state, kindName(inv.GetKind()))
 	}
+	if inv.GetPlanningOutput() {
+		l.problem("state %q starts a %s and sets planning_output, which only an agent run gets (decision 0332)", state, kindName(inv.GetKind()))
+	}
 }
 
 // kindName names a kind of component in a problem.

@@ -1,0 +1,82 @@
+{
+  "$defs": {
+    "pumi.workflow.v1alpha1.PlanReviewOutput.Agreement.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Agreement is plan review's answer on one listed change.",
+      "patternProperties": {
+        "^(change_id)$": {
+          "default": "",
+          "description": "The id of the change in the planning output.",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "agrees": {
+          "default": false,
+          "description": "Whether plan review agrees with the change.",
+          "type": "boolean"
+        },
+        "changeId": {
+          "default": "",
+          "description": "The id of the change in the planning output.",
+          "type": "string"
+        },
+        "reason": {
+          "default": "",
+          "description": "Why.",
+          "type": "string"
+        }
+      },
+      "title": "Agreement",
+      "type": "object"
+    },
+    "pumi.workflow.v1alpha1.PlanReviewOutput.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "PlanReviewOutput is the structured output of the plan review stage of the\n first workflow (decisions 0326 and 0333): the verdict on the plan, with its\n reason, and whether plan review agrees with each change that the planning\n output lists. The plan.review and plan.changes facts are projected from it.",
+      "properties": {
+        "agreements": {
+          "description": "The answer on each listed change. A change with no agreement, or one\n whose agrees is false, counts as one plan review does not agree with.",
+          "items": {
+            "$ref": "#/$defs/pumi.workflow.v1alpha1.PlanReviewOutput.Agreement.jsonschema.json"
+          },
+          "type": "array"
+        },
+        "reason": {
+          "default": "",
+          "description": "The reason for the verdict.",
+          "type": "string"
+        },
+        "verdict": {
+          "anyOf": [
+            {
+              "pattern": "^VERDICT_UNSPECIFIED$",
+              "type": "string"
+            },
+            {
+              "enum": [
+                "VERDICT_PASS",
+                "VERDICT_FAIL"
+              ],
+              "type": "string"
+            },
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            }
+          ],
+          "default": 0,
+          "description": "The verdict.",
+          "title": "Verdict"
+        }
+      },
+      "title": "Plan Review Output",
+      "type": "object"
+    }
+  },
+  "$id": "pumi.workflow.v1alpha1.PlanReviewOutput.jsonschema.bundle.json",
+  "$ref": "#/$defs/pumi.workflow.v1alpha1.PlanReviewOutput.jsonschema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

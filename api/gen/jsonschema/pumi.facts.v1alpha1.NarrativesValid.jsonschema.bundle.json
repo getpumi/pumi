@@ -1,0 +1,38 @@
+{
+  "$defs": {
+    "pumi.facts.v1alpha1.NarrativesValid.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "NarrativesValid is narratives.valid: whether the spec adapter accepts the\n narratives of the tree's change, the door check of the first workflow\n (decisions 0318 and 0327).",
+      "patternProperties": {
+        "^(spec_adapter_version)$": {
+          "default": "",
+          "description": "The version of the spec adapter.",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "specAdapterVersion": {
+          "default": "",
+          "description": "The version of the spec adapter.",
+          "type": "string"
+        },
+        "tree": {
+          "default": "",
+          "description": "The tree.",
+          "type": "string"
+        },
+        "value": {
+          "default": false,
+          "description": "Whether the change and its narratives exist and are well formed.",
+          "type": "boolean"
+        }
+      },
+      "title": "Narratives Valid",
+      "type": "object"
+    }
+  },
+  "$id": "pumi.facts.v1alpha1.NarrativesValid.jsonschema.bundle.json",
+  "$ref": "#/$defs/pumi.facts.v1alpha1.NarrativesValid.jsonschema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

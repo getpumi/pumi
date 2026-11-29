@@ -188,6 +188,23 @@ type planRun struct {
 	// (decisions 0279 and 0294).
 	narratives *workflowv1alpha1.SpecCheckOutput
 	coverage   *workflowv1alpha1.CoverageReport
+	// doorNarratives is the output of the plan's last door check, which the
+	// narratives come from when there is one (decision 0333).
+	doorNarratives *workflowv1alpha1.NarrativesCheckOutput
+	// specFailed is whether the plan's last spec check reported spec.valid
+	// false, and findings its findings, which the next planning invocation's
+	// task lists (decision 0331).
+	specFailed bool
+	findings   []string
+	// planText is the plan of the plan's last planning output, and changes
+	// its list of changes to the rough definition of done and the
+	// background (decision 0326).
+	planText string
+	changes  []*workflowv1alpha1.PlanningOutput_Change
+	// reviewed is whether the plan has fired a planReview transition, after
+	// which an agent run of the plan may not write the requirements of its
+	// change (decision 0328).
+	reviewed bool
 }
 
 // TrunkHead is the head of the trunk branch: its commit and the commit's
@@ -603,6 +620,14 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 		}
 		return k.followOutput(&res)
 	},
+	events.TypeTransitionFired: func(k *kernel, e *cloudeventsv1.CloudEvent) error {
+		var tf eventsv1alpha1.TransitionFired
+		if err := unpack(e, &tf); err != nil {
+			return err
+		}
+		k.followReview(&tf)
+		return nil
+	},
 	events.TypeLeaseGranted: func(k *kernel, e *cloudeventsv1.CloudEvent) error {
 		var g eventsv1alpha1.LeaseGranted
 		if err := unpack(e, &g); err != nil {
@@ -890,6 +915,11 @@ func (r *planRun) transition(ctx context.Context, e *cloudeventsv1.CloudEvent, t
 	if err != nil {
 		return err
 	}
+	// The invocation that this transition requests is the first that may not
+	// write the requirements (decision 0328).
+	if t.Action == planReviewAction {
+		r.reviewed = true
+	}
 	evs := []*cloudeventsv1.CloudEvent{tf}
 	if inv, ok := target.GetEntry().(*workflowv1alpha1.State_Invoke); ok {
 		req, err := r.request(ctx, t.Target, inv.Invoke, tf.GetId())
@@ -1028,7 +1058,12 @@ func (r *planRun) request(ctx context.Context, state string, inv *workflowv1alph
 	// commit its trunk commit, the parent of pumi branch (decision 0313).
 	doc.Input.BaseTree, doc.BaseCommit = r.tree, r.commit
 	doc.Input.Task = task
+	// An agent run may not write the requirements of the change once plan
+	// review has passed the plan, and a check never gets the field (decision
+	// 0328).
+	doc.FixedPaths = nil
 	if inv.GetKind() == workflowv1alpha1.Invoke_KIND_HARNESS {
+		doc.FixedPaths = r.fixedPaths()
 		text, err := r.agentTask(ctx, task, inv, doc.GetInput().GetTree())
 		if err != nil {
 			return nil, fmt.Errorf("the invocation of the state %s: %w", state, err)
@@ -1058,6 +1093,14 @@ func (r *planRun) agentTask(ctx context.Context, task string, inv *workflowv1alp
 	}
 	if inv.GetCoverage() {
 		section += "\n" + r.coverageSection()
+	}
+	if inv.GetPlanningOutput() {
+		section += "\n" + r.planningOutputSection()
+	}
+	// A planning invocation after the spec gate failed the change gets the
+	// gate's findings (decision 0331).
+	if inv.GetOutputMessage() == string(planningOutput) && r.specFailed {
+		section += "\n" + r.findingsSection()
 	}
 	if !strings.HasSuffix(task, "\n") {
 		task += "\n"

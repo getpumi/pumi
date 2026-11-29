@@ -127,6 +127,7 @@ func TestTheLoaderRefuses(t *testing.T) {
 		{"cap-reached-missing-under-an-archive-step", []string{`state "planning"`, `no transition on "cap-reached"`, "ARCHIVE_STEP_AFTER_IMPLEMENTING", "ARCHIVE_STEP_AFTER_CONFORMANCE"}},
 		{"narratives-on-check", []string{`state "review"`, "check", "narratives", "only an agent run", "0298"}},
 		{"coverage-on-check", []string{`state "review"`, "check", "coverage", "only an agent run", "0298"}},
+		{"planning-output-on-check", []string{`state "review"`, "check", "planning_output", "only an agent run", "0332"}},
 		{"check-task-of-an-agent-run", []string{`state "review"`, `task "plan"`, "not a check", "0297"}},
 	}
 	for _, tt := range tests {
@@ -149,8 +150,8 @@ func TestEveryFixtureIsTested(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(names) != 41 {
-		t.Errorf("testdata has %d workflow fixtures, want the two valid ones and 39 refusals: %q", len(names), names)
+	if len(names) != 42 {
+		t.Errorf("testdata has %d workflow fixtures, want the two valid ones and 40 refusals: %q", len(names), names)
 	}
 }
 

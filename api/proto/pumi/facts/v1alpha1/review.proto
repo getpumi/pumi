@@ -36,6 +36,38 @@ message PlanReview {
   Counts value = 3 [(role) = ROLE_VALUE];
 }
 
+// PlanChanges is plan.changes: the listed changes of the plan's planning
+// output that plan review did not agree with, and those that are to a
+// recorded decision (decisions 0326 and 0333).
+message PlanChanges {
+  option (fact) = {
+    name: "plan.changes"
+    cedar_type: "Record"
+    producer: "plan review agreements"
+    source: SOURCE_MODEL
+  };
+
+  // Changes are the listed changes by what the gate decides on.
+  message Changes {
+    // The ids of the changes that plan review did not agree with: it said
+    // it does not, or it gave no agreement for them.
+    repeated string disagreed = 1;
+    // The numbers of the recorded decisions that the changes are to.
+    repeated string decisions = 2;
+    // The model of the plan review whose agreements these are, so that the
+    // fact records its model as every model-judged fact does (decision
+    // 0137).
+    repeated string models = 3;
+  }
+
+  // The plan.
+  string plan = 1 [(role) = ROLE_KEY];
+  // The plan review invocation.
+  string invocation = 2 [(role) = ROLE_KEY];
+  // The changes.
+  Changes value = 3 [(role) = ROLE_VALUE];
+}
+
 // AmbiguityOpinions is ambiguity.opinions: the two independent opinions on a
 // question.
 message AmbiguityOpinions {

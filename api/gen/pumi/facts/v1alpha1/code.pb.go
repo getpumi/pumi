@@ -291,6 +291,72 @@ func (x *SpecValid) GetValue() bool {
 	return false
 }
 
+// NarrativesValid is narratives.valid: whether the spec adapter accepts the
+// narratives of the tree's change, the door check of the first workflow
+// (decisions 0318 and 0327).
+type NarrativesValid struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The tree.
+	Tree string `protobuf:"bytes,1,opt,name=tree,proto3" json:"tree,omitempty"`
+	// The version of the spec adapter.
+	SpecAdapterVersion string `protobuf:"bytes,2,opt,name=spec_adapter_version,json=specAdapterVersion,proto3" json:"spec_adapter_version,omitempty"`
+	// Whether the change and its narratives exist and are well formed.
+	Value         bool `protobuf:"varint,3,opt,name=value,proto3" json:"value,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NarrativesValid) Reset() {
+	*x = NarrativesValid{}
+	mi := &file_pumi_facts_v1alpha1_code_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NarrativesValid) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NarrativesValid) ProtoMessage() {}
+
+func (x *NarrativesValid) ProtoReflect() protoreflect.Message {
+	mi := &file_pumi_facts_v1alpha1_code_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NarrativesValid.ProtoReflect.Descriptor instead.
+func (*NarrativesValid) Descriptor() ([]byte, []int) {
+	return file_pumi_facts_v1alpha1_code_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *NarrativesValid) GetTree() string {
+	if x != nil {
+		return x.Tree
+	}
+	return ""
+}
+
+func (x *NarrativesValid) GetSpecAdapterVersion() string {
+	if x != nil {
+		return x.SpecAdapterVersion
+	}
+	return ""
+}
+
+func (x *NarrativesValid) GetValue() bool {
+	if x != nil {
+		return x.Value
+	}
+	return false
+}
+
 // BudgetsBreached is budgets.breached: the names of the metrics over the
 // profile's thresholds.
 type BudgetsBreached struct {
@@ -307,7 +373,7 @@ type BudgetsBreached struct {
 
 func (x *BudgetsBreached) Reset() {
 	*x = BudgetsBreached{}
-	mi := &file_pumi_facts_v1alpha1_code_proto_msgTypes[4]
+	mi := &file_pumi_facts_v1alpha1_code_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -319,7 +385,7 @@ func (x *BudgetsBreached) String() string {
 func (*BudgetsBreached) ProtoMessage() {}
 
 func (x *BudgetsBreached) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_facts_v1alpha1_code_proto_msgTypes[4]
+	mi := &file_pumi_facts_v1alpha1_code_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -332,7 +398,7 @@ func (x *BudgetsBreached) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BudgetsBreached.ProtoReflect.Descriptor instead.
 func (*BudgetsBreached) Descriptor() ([]byte, []int) {
-	return file_pumi_facts_v1alpha1_code_proto_rawDescGZIP(), []int{4}
+	return file_pumi_facts_v1alpha1_code_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *BudgetsBreached) GetTree() string {
@@ -370,7 +436,7 @@ type DcoSigned struct {
 
 func (x *DcoSigned) Reset() {
 	*x = DcoSigned{}
-	mi := &file_pumi_facts_v1alpha1_code_proto_msgTypes[5]
+	mi := &file_pumi_facts_v1alpha1_code_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -382,7 +448,7 @@ func (x *DcoSigned) String() string {
 func (*DcoSigned) ProtoMessage() {}
 
 func (x *DcoSigned) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_facts_v1alpha1_code_proto_msgTypes[5]
+	mi := &file_pumi_facts_v1alpha1_code_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -395,7 +461,7 @@ func (x *DcoSigned) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DcoSigned.ProtoReflect.Descriptor instead.
 func (*DcoSigned) Descriptor() ([]byte, []int) {
-	return file_pumi_facts_v1alpha1_code_proto_rawDescGZIP(), []int{5}
+	return file_pumi_facts_v1alpha1_code_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *DcoSigned) GetHeadCommit() string {
@@ -440,7 +506,12 @@ const file_pumi_facts_v1alpha1_code_proto_rawDesc = "" +
 	"\x14spec_adapter_version\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\x12specAdapterVersion\x12\x1a\n" +
 	"\x05value\x18\x03 \x01(\bB\x04\x88\xb5\x18\x02R\x05value:&\x82\xb5\x18\"\n" +
 	"\n" +
-	"spec.valid\x12\x04Bool\x1a\fspec adapter \x01\"\xbb\x01\n" +
+	"spec.valid\x12\x04Bool\x1a\fspec adapter \x01\"\xad\x01\n" +
+	"\x0fNarrativesValid\x12\x18\n" +
+	"\x04tree\x18\x01 \x01(\tB\x04\x88\xb5\x18\x01R\x04tree\x126\n" +
+	"\x14spec_adapter_version\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\x12specAdapterVersion\x12\x1a\n" +
+	"\x05value\x18\x03 \x01(\bB\x04\x88\xb5\x18\x02R\x05value:,\x82\xb5\x18(\n" +
+	"\x10narratives.valid\x12\x04Bool\x1a\fspec adapter \x01\"\xbb\x01\n" +
 	"\x0fBudgetsBreached\x12\x18\n" +
 	"\x04tree\x18\x01 \x01(\tB\x04\x88\xb5\x18\x01R\x04tree\x12<\n" +
 	"\x17metrics_adapter_version\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\x15metricsAdapterVersion\x12\x1a\n" +
@@ -466,14 +537,15 @@ func file_pumi_facts_v1alpha1_code_proto_rawDescGZIP() []byte {
 	return file_pumi_facts_v1alpha1_code_proto_rawDescData
 }
 
-var file_pumi_facts_v1alpha1_code_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_pumi_facts_v1alpha1_code_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_pumi_facts_v1alpha1_code_proto_goTypes = []any{
 	(*VerifyPassed)(nil),    // 0: pumi.facts.v1alpha1.VerifyPassed
 	(*PathsProtected)(nil),  // 1: pumi.facts.v1alpha1.PathsProtected
 	(*PathsOutside)(nil),    // 2: pumi.facts.v1alpha1.PathsOutside
 	(*SpecValid)(nil),       // 3: pumi.facts.v1alpha1.SpecValid
-	(*BudgetsBreached)(nil), // 4: pumi.facts.v1alpha1.BudgetsBreached
-	(*DcoSigned)(nil),       // 5: pumi.facts.v1alpha1.DcoSigned
+	(*NarrativesValid)(nil), // 4: pumi.facts.v1alpha1.NarrativesValid
+	(*BudgetsBreached)(nil), // 5: pumi.facts.v1alpha1.BudgetsBreached
+	(*DcoSigned)(nil),       // 6: pumi.facts.v1alpha1.DcoSigned
 }
 var file_pumi_facts_v1alpha1_code_proto_depIdxs = []int32{
 	0, // [0:0] is the sub-list for method output_type
@@ -495,7 +567,7 @@ func file_pumi_facts_v1alpha1_code_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pumi_facts_v1alpha1_code_proto_rawDesc), len(file_pumi_facts_v1alpha1_code_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   6,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

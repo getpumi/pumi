@@ -109,6 +109,12 @@ message Invoke {
   // (decisions 0280, 0295 and 0298). Only a state that starts a harness may
   // set it.
   bool coverage = 9;
+  // Whether the kernel adds the planning output of the plan, its declared
+  // paths and the list of its changes with their ids, to the task of an
+  // agent run, as plan review needs them to answer for each change
+  // (decisions 0326 and 0332). Only a state that starts a harness may set
+  // it.
+  bool planning_output = 10;
 }
 
 // Wait is an entry that starts nothing: the state waits for an event.

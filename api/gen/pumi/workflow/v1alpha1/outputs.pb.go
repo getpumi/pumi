@@ -25,6 +25,110 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// Part is the part of the plan that a change changes.
+type PlanningOutput_Change_Part int32
+
+const (
+	PlanningOutput_Change_PART_UNSPECIFIED PlanningOutput_Change_Part = 0
+	// The plan's rough definition of done.
+	PlanningOutput_Change_PART_DEFINITION_OF_DONE PlanningOutput_Change_Part = 1
+	// The plan's background.
+	PlanningOutput_Change_PART_BACKGROUND PlanningOutput_Change_Part = 2
+)
+
+// Enum value maps for PlanningOutput_Change_Part.
+var (
+	PlanningOutput_Change_Part_name = map[int32]string{
+		0: "PART_UNSPECIFIED",
+		1: "PART_DEFINITION_OF_DONE",
+		2: "PART_BACKGROUND",
+	}
+	PlanningOutput_Change_Part_value = map[string]int32{
+		"PART_UNSPECIFIED":        0,
+		"PART_DEFINITION_OF_DONE": 1,
+		"PART_BACKGROUND":         2,
+	}
+)
+
+func (x PlanningOutput_Change_Part) Enum() *PlanningOutput_Change_Part {
+	p := new(PlanningOutput_Change_Part)
+	*p = x
+	return p
+}
+
+func (x PlanningOutput_Change_Part) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (PlanningOutput_Change_Part) Descriptor() protoreflect.EnumDescriptor {
+	return file_pumi_workflow_v1alpha1_outputs_proto_enumTypes[0].Descriptor()
+}
+
+func (PlanningOutput_Change_Part) Type() protoreflect.EnumType {
+	return &file_pumi_workflow_v1alpha1_outputs_proto_enumTypes[0]
+}
+
+func (x PlanningOutput_Change_Part) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use PlanningOutput_Change_Part.Descriptor instead.
+func (PlanningOutput_Change_Part) EnumDescriptor() ([]byte, []int) {
+	return file_pumi_workflow_v1alpha1_outputs_proto_rawDescGZIP(), []int{0, 2, 0}
+}
+
+// Verdict is the verdict on the plan.
+type PlanReviewOutput_Verdict int32
+
+const (
+	PlanReviewOutput_VERDICT_UNSPECIFIED PlanReviewOutput_Verdict = 0
+	// The plan passes review.
+	PlanReviewOutput_VERDICT_PASS PlanReviewOutput_Verdict = 1
+	// The plan fails review.
+	PlanReviewOutput_VERDICT_FAIL PlanReviewOutput_Verdict = 2
+)
+
+// Enum value maps for PlanReviewOutput_Verdict.
+var (
+	PlanReviewOutput_Verdict_name = map[int32]string{
+		0: "VERDICT_UNSPECIFIED",
+		1: "VERDICT_PASS",
+		2: "VERDICT_FAIL",
+	}
+	PlanReviewOutput_Verdict_value = map[string]int32{
+		"VERDICT_UNSPECIFIED": 0,
+		"VERDICT_PASS":        1,
+		"VERDICT_FAIL":        2,
+	}
+)
+
+func (x PlanReviewOutput_Verdict) Enum() *PlanReviewOutput_Verdict {
+	p := new(PlanReviewOutput_Verdict)
+	*p = x
+	return p
+}
+
+func (x PlanReviewOutput_Verdict) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (PlanReviewOutput_Verdict) Descriptor() protoreflect.EnumDescriptor {
+	return file_pumi_workflow_v1alpha1_outputs_proto_enumTypes[1].Descriptor()
+}
+
+func (PlanReviewOutput_Verdict) Type() protoreflect.EnumType {
+	return &file_pumi_workflow_v1alpha1_outputs_proto_enumTypes[1]
+}
+
+func (x PlanReviewOutput_Verdict) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use PlanReviewOutput_Verdict.Descriptor instead.
+func (PlanReviewOutput_Verdict) EnumDescriptor() ([]byte, []int) {
+	return file_pumi_workflow_v1alpha1_outputs_proto_rawDescGZIP(), []int{1, 0}
+}
+
 // PlanningOutput is the structured output of the planning stage of the first
 // workflow (decision 0171): the plan, the paths it will change, and any open
 // questions, each with the agent's own answer. The questions.open fact is
@@ -43,7 +147,12 @@ type PlanningOutput struct {
 	// The requirements that the plan gives no test, each with the reason.
 	// The kernel adds the reasons to the coverage report before the
 	// conformance audit, which judges each of them (decision 0295).
-	NoTest        []*PlanningOutput_NoTest `protobuf:"bytes,4,rep,name=no_test,json=noTest,proto3" json:"no_test,omitempty"`
+	NoTest []*PlanningOutput_NoTest `protobuf:"bytes,4,rep,name=no_test,json=noTest,proto3" json:"no_test,omitempty"`
+	// The plan's changes to its rough definition of done and to its
+	// background, each listed once. A change goes on only when plan review
+	// agrees with it, and the list is shown to the person at the plan's
+	// approval (decisions 0304, 0321 and 0326).
+	Changes       []*PlanningOutput_Change `protobuf:"bytes,5,rep,name=changes,proto3" json:"changes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -106,6 +215,81 @@ func (x *PlanningOutput) GetNoTest() []*PlanningOutput_NoTest {
 	return nil
 }
 
+func (x *PlanningOutput) GetChanges() []*PlanningOutput_Change {
+	if x != nil {
+		return x.Changes
+	}
+	return nil
+}
+
+// PlanReviewOutput is the structured output of the plan review stage of the
+// first workflow (decisions 0326 and 0333): the verdict on the plan, with its
+// reason, and whether plan review agrees with each change that the planning
+// output lists. The plan.review and plan.changes facts are projected from it.
+type PlanReviewOutput struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The verdict.
+	Verdict PlanReviewOutput_Verdict `protobuf:"varint,1,opt,name=verdict,proto3,enum=pumi.workflow.v1alpha1.PlanReviewOutput_Verdict" json:"verdict,omitempty"`
+	// The reason for the verdict.
+	Reason string `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
+	// The answer on each listed change. A change with no agreement, or one
+	// whose agrees is false, counts as one plan review does not agree with.
+	Agreements    []*PlanReviewOutput_Agreement `protobuf:"bytes,3,rep,name=agreements,proto3" json:"agreements,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PlanReviewOutput) Reset() {
+	*x = PlanReviewOutput{}
+	mi := &file_pumi_workflow_v1alpha1_outputs_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PlanReviewOutput) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PlanReviewOutput) ProtoMessage() {}
+
+func (x *PlanReviewOutput) ProtoReflect() protoreflect.Message {
+	mi := &file_pumi_workflow_v1alpha1_outputs_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PlanReviewOutput.ProtoReflect.Descriptor instead.
+func (*PlanReviewOutput) Descriptor() ([]byte, []int) {
+	return file_pumi_workflow_v1alpha1_outputs_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *PlanReviewOutput) GetVerdict() PlanReviewOutput_Verdict {
+	if x != nil {
+		return x.Verdict
+	}
+	return PlanReviewOutput_VERDICT_UNSPECIFIED
+}
+
+func (x *PlanReviewOutput) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *PlanReviewOutput) GetAgreements() []*PlanReviewOutput_Agreement {
+	if x != nil {
+		return x.Agreements
+	}
+	return nil
+}
+
 // SecondOpinion is the structured output of the second opinion stage of the
 // first workflow (decision 0171): an independent answer to each open
 // question of the planning output.
@@ -119,7 +303,7 @@ type SecondOpinion struct {
 
 func (x *SecondOpinion) Reset() {
 	*x = SecondOpinion{}
-	mi := &file_pumi_workflow_v1alpha1_outputs_proto_msgTypes[1]
+	mi := &file_pumi_workflow_v1alpha1_outputs_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -131,7 +315,7 @@ func (x *SecondOpinion) String() string {
 func (*SecondOpinion) ProtoMessage() {}
 
 func (x *SecondOpinion) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_workflow_v1alpha1_outputs_proto_msgTypes[1]
+	mi := &file_pumi_workflow_v1alpha1_outputs_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -144,7 +328,7 @@ func (x *SecondOpinion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SecondOpinion.ProtoReflect.Descriptor instead.
 func (*SecondOpinion) Descriptor() ([]byte, []int) {
-	return file_pumi_workflow_v1alpha1_outputs_proto_rawDescGZIP(), []int{1}
+	return file_pumi_workflow_v1alpha1_outputs_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *SecondOpinion) GetAnswers() []*SecondOpinion_Answer {
@@ -169,7 +353,7 @@ type ImplementationOutput struct {
 
 func (x *ImplementationOutput) Reset() {
 	*x = ImplementationOutput{}
-	mi := &file_pumi_workflow_v1alpha1_outputs_proto_msgTypes[2]
+	mi := &file_pumi_workflow_v1alpha1_outputs_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -181,7 +365,7 @@ func (x *ImplementationOutput) String() string {
 func (*ImplementationOutput) ProtoMessage() {}
 
 func (x *ImplementationOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_workflow_v1alpha1_outputs_proto_msgTypes[2]
+	mi := &file_pumi_workflow_v1alpha1_outputs_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -194,7 +378,7 @@ func (x *ImplementationOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImplementationOutput.ProtoReflect.Descriptor instead.
 func (*ImplementationOutput) Descriptor() ([]byte, []int) {
-	return file_pumi_workflow_v1alpha1_outputs_proto_rawDescGZIP(), []int{2}
+	return file_pumi_workflow_v1alpha1_outputs_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *ImplementationOutput) GetSummary() string {
@@ -226,7 +410,7 @@ type CheckingOutput struct {
 
 func (x *CheckingOutput) Reset() {
 	*x = CheckingOutput{}
-	mi := &file_pumi_workflow_v1alpha1_outputs_proto_msgTypes[3]
+	mi := &file_pumi_workflow_v1alpha1_outputs_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -238,7 +422,7 @@ func (x *CheckingOutput) String() string {
 func (*CheckingOutput) ProtoMessage() {}
 
 func (x *CheckingOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_workflow_v1alpha1_outputs_proto_msgTypes[3]
+	mi := &file_pumi_workflow_v1alpha1_outputs_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -251,7 +435,7 @@ func (x *CheckingOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckingOutput.ProtoReflect.Descriptor instead.
 func (*CheckingOutput) Descriptor() ([]byte, []int) {
-	return file_pumi_workflow_v1alpha1_outputs_proto_rawDescGZIP(), []int{3}
+	return file_pumi_workflow_v1alpha1_outputs_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *CheckingOutput) GetVerifyPassed() *v1alpha1.VerifyPassed {
@@ -295,7 +479,9 @@ func (x *CheckingOutput) GetDcoSigned() *v1alpha1.DcoSigned {
 // to the tasks of the second opinion, plan review and the conformance
 // audit. Its spec_valid is the spec.valid fact, which the state reported as
 // its whole output before (decision 0272). The check's findings go to its
-// log, not here (decision 0277).
+// log (decision 0277) and, when spec_valid is false, also to findings
+// (decision 0331), which the kernel can read and the log of a check it
+// cannot.
 type SpecCheckOutput struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// spec.valid.
@@ -305,13 +491,17 @@ type SpecCheckOutput struct {
 	// The narratives of the capabilities that the change touches, by the
 	// capability's name.
 	CapabilityNarratives map[string]string `protobuf:"bytes,3,rep,name=capability_narratives,json=capabilityNarratives,proto3" json:"capability_narratives,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// The findings of the check when spec_valid is false, one each, which the
+	// kernel adds to the next planning invocation's task (decision 0331). An
+	// adapter that does not fill it leaves it empty.
+	Findings      []string `protobuf:"bytes,4,rep,name=findings,proto3" json:"findings,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SpecCheckOutput) Reset() {
 	*x = SpecCheckOutput{}
-	mi := &file_pumi_workflow_v1alpha1_outputs_proto_msgTypes[4]
+	mi := &file_pumi_workflow_v1alpha1_outputs_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -323,7 +513,7 @@ func (x *SpecCheckOutput) String() string {
 func (*SpecCheckOutput) ProtoMessage() {}
 
 func (x *SpecCheckOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_workflow_v1alpha1_outputs_proto_msgTypes[4]
+	mi := &file_pumi_workflow_v1alpha1_outputs_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -336,7 +526,7 @@ func (x *SpecCheckOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SpecCheckOutput.ProtoReflect.Descriptor instead.
 func (*SpecCheckOutput) Descriptor() ([]byte, []int) {
-	return file_pumi_workflow_v1alpha1_outputs_proto_rawDescGZIP(), []int{4}
+	return file_pumi_workflow_v1alpha1_outputs_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *SpecCheckOutput) GetSpecValid() *v1alpha1.SpecValid {
@@ -360,6 +550,82 @@ func (x *SpecCheckOutput) GetCapabilityNarratives() map[string]string {
 	return nil
 }
 
+func (x *SpecCheckOutput) GetFindings() []string {
+	if x != nil {
+		return x.Findings
+	}
+	return nil
+}
+
+// NarrativesCheckOutput is the structured output of the door check of the
+// first workflow (decisions 0318 and 0327): narratives.valid and the
+// narratives of the plan's change and of the capabilities it touches, which
+// the kernel adds to the tasks of the invocations that ask for them. Its
+// narratives_valid is the narratives.valid fact.
+type NarrativesCheckOutput struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// narratives.valid.
+	NarrativesValid *v1alpha1.NarrativesValid `protobuf:"bytes,1,opt,name=narratives_valid,json=narrativesValid,proto3" json:"narratives_valid,omitempty"`
+	// The narrative of the plan's change (decision 0271).
+	ChangeNarrative string `protobuf:"bytes,2,opt,name=change_narrative,json=changeNarrative,proto3" json:"change_narrative,omitempty"`
+	// The narratives of the capabilities that the change touches, by the
+	// capability's name.
+	CapabilityNarratives map[string]string `protobuf:"bytes,3,rep,name=capability_narratives,json=capabilityNarratives,proto3" json:"capability_narratives,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
+}
+
+func (x *NarrativesCheckOutput) Reset() {
+	*x = NarrativesCheckOutput{}
+	mi := &file_pumi_workflow_v1alpha1_outputs_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NarrativesCheckOutput) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NarrativesCheckOutput) ProtoMessage() {}
+
+func (x *NarrativesCheckOutput) ProtoReflect() protoreflect.Message {
+	mi := &file_pumi_workflow_v1alpha1_outputs_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NarrativesCheckOutput.ProtoReflect.Descriptor instead.
+func (*NarrativesCheckOutput) Descriptor() ([]byte, []int) {
+	return file_pumi_workflow_v1alpha1_outputs_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *NarrativesCheckOutput) GetNarrativesValid() *v1alpha1.NarrativesValid {
+	if x != nil {
+		return x.NarrativesValid
+	}
+	return nil
+}
+
+func (x *NarrativesCheckOutput) GetChangeNarrative() string {
+	if x != nil {
+		return x.ChangeNarrative
+	}
+	return ""
+}
+
+func (x *NarrativesCheckOutput) GetCapabilityNarratives() map[string]string {
+	if x != nil {
+		return x.CapabilityNarratives
+	}
+	return nil
+}
+
 // CoverageReport is the coverage of the requirements of the plan's change
 // (decision 0280), which the kernel adds to the task of the conformance
 // audit. It is not a fact.
@@ -374,7 +640,7 @@ type CoverageReport struct {
 
 func (x *CoverageReport) Reset() {
 	*x = CoverageReport{}
-	mi := &file_pumi_workflow_v1alpha1_outputs_proto_msgTypes[5]
+	mi := &file_pumi_workflow_v1alpha1_outputs_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -386,7 +652,7 @@ func (x *CoverageReport) String() string {
 func (*CoverageReport) ProtoMessage() {}
 
 func (x *CoverageReport) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_workflow_v1alpha1_outputs_proto_msgTypes[5]
+	mi := &file_pumi_workflow_v1alpha1_outputs_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -399,7 +665,7 @@ func (x *CoverageReport) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CoverageReport.ProtoReflect.Descriptor instead.
 func (*CoverageReport) Descriptor() ([]byte, []int) {
-	return file_pumi_workflow_v1alpha1_outputs_proto_rawDescGZIP(), []int{5}
+	return file_pumi_workflow_v1alpha1_outputs_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *CoverageReport) GetRequirements() []*CoverageReport_Requirement {
@@ -425,7 +691,7 @@ type PlanningOutput_Question struct {
 
 func (x *PlanningOutput_Question) Reset() {
 	*x = PlanningOutput_Question{}
-	mi := &file_pumi_workflow_v1alpha1_outputs_proto_msgTypes[6]
+	mi := &file_pumi_workflow_v1alpha1_outputs_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -437,7 +703,7 @@ func (x *PlanningOutput_Question) String() string {
 func (*PlanningOutput_Question) ProtoMessage() {}
 
 func (x *PlanningOutput_Question) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_workflow_v1alpha1_outputs_proto_msgTypes[6]
+	mi := &file_pumi_workflow_v1alpha1_outputs_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -488,7 +754,7 @@ type PlanningOutput_NoTest struct {
 
 func (x *PlanningOutput_NoTest) Reset() {
 	*x = PlanningOutput_NoTest{}
-	mi := &file_pumi_workflow_v1alpha1_outputs_proto_msgTypes[7]
+	mi := &file_pumi_workflow_v1alpha1_outputs_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -500,7 +766,7 @@ func (x *PlanningOutput_NoTest) String() string {
 func (*PlanningOutput_NoTest) ProtoMessage() {}
 
 func (x *PlanningOutput_NoTest) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_workflow_v1alpha1_outputs_proto_msgTypes[7]
+	mi := &file_pumi_workflow_v1alpha1_outputs_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -530,6 +796,157 @@ func (x *PlanningOutput_NoTest) GetReason() string {
 	return ""
 }
 
+// Change is one change that the plan made to its rough definition of done
+// or to its background (decisions 0304, 0321 and 0326). Plan review says
+// whether it agrees with each, by its id.
+type PlanningOutput_Change struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The id of the change, unique in the output, by which plan review's
+	// agreements name it.
+	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// The part that the change changes. The kernel treats an unspecified
+	// part as the background, and plan review judges the change.
+	Part PlanningOutput_Change_Part `protobuf:"varint,2,opt,name=part,proto3,enum=pumi.workflow.v1alpha1.PlanningOutput_Change_Part" json:"part,omitempty"`
+	// What the change is.
+	Change string `protobuf:"bytes,3,opt,name=change,proto3" json:"change,omitempty"`
+	// Why the plan makes it.
+	Reason string `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
+	// The number of the decision, such as 0277, when the change is to a
+	// decision that a person already made (decision 0326); empty otherwise.
+	Decision      string `protobuf:"bytes,5,opt,name=decision,proto3" json:"decision,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PlanningOutput_Change) Reset() {
+	*x = PlanningOutput_Change{}
+	mi := &file_pumi_workflow_v1alpha1_outputs_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PlanningOutput_Change) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PlanningOutput_Change) ProtoMessage() {}
+
+func (x *PlanningOutput_Change) ProtoReflect() protoreflect.Message {
+	mi := &file_pumi_workflow_v1alpha1_outputs_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PlanningOutput_Change.ProtoReflect.Descriptor instead.
+func (*PlanningOutput_Change) Descriptor() ([]byte, []int) {
+	return file_pumi_workflow_v1alpha1_outputs_proto_rawDescGZIP(), []int{0, 2}
+}
+
+func (x *PlanningOutput_Change) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *PlanningOutput_Change) GetPart() PlanningOutput_Change_Part {
+	if x != nil {
+		return x.Part
+	}
+	return PlanningOutput_Change_PART_UNSPECIFIED
+}
+
+func (x *PlanningOutput_Change) GetChange() string {
+	if x != nil {
+		return x.Change
+	}
+	return ""
+}
+
+func (x *PlanningOutput_Change) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *PlanningOutput_Change) GetDecision() string {
+	if x != nil {
+		return x.Decision
+	}
+	return ""
+}
+
+// Agreement is plan review's answer on one listed change.
+type PlanReviewOutput_Agreement struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The id of the change in the planning output.
+	ChangeId string `protobuf:"bytes,1,opt,name=change_id,json=changeId,proto3" json:"change_id,omitempty"`
+	// Whether plan review agrees with the change.
+	Agrees bool `protobuf:"varint,2,opt,name=agrees,proto3" json:"agrees,omitempty"`
+	// Why.
+	Reason        string `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PlanReviewOutput_Agreement) Reset() {
+	*x = PlanReviewOutput_Agreement{}
+	mi := &file_pumi_workflow_v1alpha1_outputs_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PlanReviewOutput_Agreement) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PlanReviewOutput_Agreement) ProtoMessage() {}
+
+func (x *PlanReviewOutput_Agreement) ProtoReflect() protoreflect.Message {
+	mi := &file_pumi_workflow_v1alpha1_outputs_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PlanReviewOutput_Agreement.ProtoReflect.Descriptor instead.
+func (*PlanReviewOutput_Agreement) Descriptor() ([]byte, []int) {
+	return file_pumi_workflow_v1alpha1_outputs_proto_rawDescGZIP(), []int{1, 0}
+}
+
+func (x *PlanReviewOutput_Agreement) GetChangeId() string {
+	if x != nil {
+		return x.ChangeId
+	}
+	return ""
+}
+
+func (x *PlanReviewOutput_Agreement) GetAgrees() bool {
+	if x != nil {
+		return x.Agrees
+	}
+	return false
+}
+
+func (x *PlanReviewOutput_Agreement) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
 // Answer is the answer to one question.
 type SecondOpinion_Answer struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -543,7 +960,7 @@ type SecondOpinion_Answer struct {
 
 func (x *SecondOpinion_Answer) Reset() {
 	*x = SecondOpinion_Answer{}
-	mi := &file_pumi_workflow_v1alpha1_outputs_proto_msgTypes[8]
+	mi := &file_pumi_workflow_v1alpha1_outputs_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -555,7 +972,7 @@ func (x *SecondOpinion_Answer) String() string {
 func (*SecondOpinion_Answer) ProtoMessage() {}
 
 func (x *SecondOpinion_Answer) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_workflow_v1alpha1_outputs_proto_msgTypes[8]
+	mi := &file_pumi_workflow_v1alpha1_outputs_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -568,7 +985,7 @@ func (x *SecondOpinion_Answer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SecondOpinion_Answer.ProtoReflect.Descriptor instead.
 func (*SecondOpinion_Answer) Descriptor() ([]byte, []int) {
-	return file_pumi_workflow_v1alpha1_outputs_proto_rawDescGZIP(), []int{1, 0}
+	return file_pumi_workflow_v1alpha1_outputs_proto_rawDescGZIP(), []int{2, 0}
 }
 
 func (x *SecondOpinion_Answer) GetQuestionId() string {
@@ -602,7 +1019,7 @@ type CoverageReport_Requirement struct {
 
 func (x *CoverageReport_Requirement) Reset() {
 	*x = CoverageReport_Requirement{}
-	mi := &file_pumi_workflow_v1alpha1_outputs_proto_msgTypes[10]
+	mi := &file_pumi_workflow_v1alpha1_outputs_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -614,7 +1031,7 @@ func (x *CoverageReport_Requirement) String() string {
 func (*CoverageReport_Requirement) ProtoMessage() {}
 
 func (x *CoverageReport_Requirement) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_workflow_v1alpha1_outputs_proto_msgTypes[10]
+	mi := &file_pumi_workflow_v1alpha1_outputs_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -627,7 +1044,7 @@ func (x *CoverageReport_Requirement) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CoverageReport_Requirement.ProtoReflect.Descriptor instead.
 func (*CoverageReport_Requirement) Descriptor() ([]byte, []int) {
-	return file_pumi_workflow_v1alpha1_outputs_proto_rawDescGZIP(), []int{5, 0}
+	return file_pumi_workflow_v1alpha1_outputs_proto_rawDescGZIP(), []int{7, 0}
 }
 
 func (x *CoverageReport_Requirement) GetId() string {
@@ -655,19 +1072,44 @@ var File_pumi_workflow_v1alpha1_outputs_proto protoreflect.FileDescriptor
 
 const file_pumi_workflow_v1alpha1_outputs_proto_rawDesc = "" +
 	"\n" +
-	"$pumi/workflow/v1alpha1/outputs.proto\x12\x16pumi.workflow.v1alpha1\x1a\x1epumi/facts/v1alpha1/code.proto\"\xfe\x02\n" +
+	"$pumi/workflow/v1alpha1/outputs.proto\x12\x16pumi.workflow.v1alpha1\x1a\x1epumi/facts/v1alpha1/code.proto\"\xc6\x05\n" +
 	"\x0ePlanningOutput\x12\x12\n" +
 	"\x04plan\x18\x01 \x01(\tR\x04plan\x12%\n" +
 	"\x0edeclared_paths\x18\x02 \x03(\tR\rdeclaredPaths\x12M\n" +
 	"\tquestions\x18\x03 \x03(\v2/.pumi.workflow.v1alpha1.PlanningOutput.QuestionR\tquestions\x12F\n" +
-	"\ano_test\x18\x04 \x03(\v2-.pumi.workflow.v1alpha1.PlanningOutput.NoTestR\x06noTest\x1aQ\n" +
+	"\ano_test\x18\x04 \x03(\v2-.pumi.workflow.v1alpha1.PlanningOutput.NoTestR\x06noTest\x12G\n" +
+	"\achanges\x18\x05 \x03(\v2-.pumi.workflow.v1alpha1.PlanningOutput.ChangeR\achanges\x1aQ\n" +
 	"\bQuestion\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12!\n" +
 	"\fagent_answer\x18\x03 \x01(\tR\vagentAnswer\x1aG\n" +
 	"\x06NoTest\x12%\n" +
 	"\x0erequirement_id\x18\x01 \x01(\tR\rrequirementId\x12\x16\n" +
-	"\x06reason\x18\x02 \x01(\tR\x06reason\"\x9a\x01\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\x1a\xfc\x01\n" +
+	"\x06Change\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12F\n" +
+	"\x04part\x18\x02 \x01(\x0e22.pumi.workflow.v1alpha1.PlanningOutput.Change.PartR\x04part\x12\x16\n" +
+	"\x06change\x18\x03 \x01(\tR\x06change\x12\x16\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason\x12\x1a\n" +
+	"\bdecision\x18\x05 \x01(\tR\bdecision\"N\n" +
+	"\x04Part\x12\x14\n" +
+	"\x10PART_UNSPECIFIED\x10\x00\x12\x1b\n" +
+	"\x17PART_DEFINITION_OF_DONE\x10\x01\x12\x13\n" +
+	"\x0fPART_BACKGROUND\x10\x02\"\xec\x02\n" +
+	"\x10PlanReviewOutput\x12J\n" +
+	"\averdict\x18\x01 \x01(\x0e20.pumi.workflow.v1alpha1.PlanReviewOutput.VerdictR\averdict\x12\x16\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\x12R\n" +
+	"\n" +
+	"agreements\x18\x03 \x03(\v22.pumi.workflow.v1alpha1.PlanReviewOutput.AgreementR\n" +
+	"agreements\x1aX\n" +
+	"\tAgreement\x12\x1b\n" +
+	"\tchange_id\x18\x01 \x01(\tR\bchangeId\x12\x16\n" +
+	"\x06agrees\x18\x02 \x01(\bR\x06agrees\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\"F\n" +
+	"\aVerdict\x12\x17\n" +
+	"\x13VERDICT_UNSPECIFIED\x10\x00\x12\x10\n" +
+	"\fVERDICT_PASS\x10\x01\x12\x10\n" +
+	"\fVERDICT_FAIL\x10\x02\"\x9a\x01\n" +
 	"\rSecondOpinion\x12F\n" +
 	"\aanswers\x18\x01 \x03(\v2,.pumi.workflow.v1alpha1.SecondOpinion.AnswerR\aanswers\x1aA\n" +
 	"\x06Answer\x12\x1f\n" +
@@ -682,12 +1124,20 @@ const file_pumi_workflow_v1alpha1_outputs_proto_rawDesc = "" +
 	"\rpaths_outside\x18\x03 \x01(\v2!.pumi.facts.v1alpha1.PathsOutsideR\fpathsOutside\x12O\n" +
 	"\x10budgets_breached\x18\x04 \x01(\v2$.pumi.facts.v1alpha1.BudgetsBreachedR\x0fbudgetsBreached\x12=\n" +
 	"\n" +
-	"dco_signed\x18\x05 \x01(\v2\x1e.pumi.facts.v1alpha1.DcoSignedR\tdcoSigned\"\xbc\x02\n" +
+	"dco_signed\x18\x05 \x01(\v2\x1e.pumi.facts.v1alpha1.DcoSignedR\tdcoSigned\"\xd8\x02\n" +
 	"\x0fSpecCheckOutput\x12=\n" +
 	"\n" +
 	"spec_valid\x18\x01 \x01(\v2\x1e.pumi.facts.v1alpha1.SpecValidR\tspecValid\x12)\n" +
 	"\x10change_narrative\x18\x02 \x01(\tR\x0fchangeNarrative\x12v\n" +
-	"\x15capability_narratives\x18\x03 \x03(\v2A.pumi.workflow.v1alpha1.SpecCheckOutput.CapabilityNarrativesEntryR\x14capabilityNarratives\x1aG\n" +
+	"\x15capability_narratives\x18\x03 \x03(\v2A.pumi.workflow.v1alpha1.SpecCheckOutput.CapabilityNarrativesEntryR\x14capabilityNarratives\x12\x1a\n" +
+	"\bfindings\x18\x04 \x03(\tR\bfindings\x1aG\n" +
+	"\x19CapabilityNarrativesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xda\x02\n" +
+	"\x15NarrativesCheckOutput\x12O\n" +
+	"\x10narratives_valid\x18\x01 \x01(\v2$.pumi.facts.v1alpha1.NarrativesValidR\x0fnarrativesValid\x12)\n" +
+	"\x10change_narrative\x18\x02 \x01(\tR\x0fchangeNarrative\x12|\n" +
+	"\x15capability_narratives\x18\x03 \x03(\v2G.pumi.workflow.v1alpha1.NarrativesCheckOutput.CapabilityNarrativesEntryR\x14capabilityNarratives\x1aG\n" +
 	"\x19CapabilityNarrativesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xcc\x01\n" +
@@ -712,43 +1162,58 @@ func file_pumi_workflow_v1alpha1_outputs_proto_rawDescGZIP() []byte {
 	return file_pumi_workflow_v1alpha1_outputs_proto_rawDescData
 }
 
-var file_pumi_workflow_v1alpha1_outputs_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_pumi_workflow_v1alpha1_outputs_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
+var file_pumi_workflow_v1alpha1_outputs_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
 var file_pumi_workflow_v1alpha1_outputs_proto_goTypes = []any{
-	(*PlanningOutput)(nil),             // 0: pumi.workflow.v1alpha1.PlanningOutput
-	(*SecondOpinion)(nil),              // 1: pumi.workflow.v1alpha1.SecondOpinion
-	(*ImplementationOutput)(nil),       // 2: pumi.workflow.v1alpha1.ImplementationOutput
-	(*CheckingOutput)(nil),             // 3: pumi.workflow.v1alpha1.CheckingOutput
-	(*SpecCheckOutput)(nil),            // 4: pumi.workflow.v1alpha1.SpecCheckOutput
-	(*CoverageReport)(nil),             // 5: pumi.workflow.v1alpha1.CoverageReport
-	(*PlanningOutput_Question)(nil),    // 6: pumi.workflow.v1alpha1.PlanningOutput.Question
-	(*PlanningOutput_NoTest)(nil),      // 7: pumi.workflow.v1alpha1.PlanningOutput.NoTest
-	(*SecondOpinion_Answer)(nil),       // 8: pumi.workflow.v1alpha1.SecondOpinion.Answer
-	nil,                                // 9: pumi.workflow.v1alpha1.SpecCheckOutput.CapabilityNarrativesEntry
-	(*CoverageReport_Requirement)(nil), // 10: pumi.workflow.v1alpha1.CoverageReport.Requirement
-	(*v1alpha1.VerifyPassed)(nil),      // 11: pumi.facts.v1alpha1.VerifyPassed
-	(*v1alpha1.PathsProtected)(nil),    // 12: pumi.facts.v1alpha1.PathsProtected
-	(*v1alpha1.PathsOutside)(nil),      // 13: pumi.facts.v1alpha1.PathsOutside
-	(*v1alpha1.BudgetsBreached)(nil),   // 14: pumi.facts.v1alpha1.BudgetsBreached
-	(*v1alpha1.DcoSigned)(nil),         // 15: pumi.facts.v1alpha1.DcoSigned
-	(*v1alpha1.SpecValid)(nil),         // 16: pumi.facts.v1alpha1.SpecValid
+	(PlanningOutput_Change_Part)(0),    // 0: pumi.workflow.v1alpha1.PlanningOutput.Change.Part
+	(PlanReviewOutput_Verdict)(0),      // 1: pumi.workflow.v1alpha1.PlanReviewOutput.Verdict
+	(*PlanningOutput)(nil),             // 2: pumi.workflow.v1alpha1.PlanningOutput
+	(*PlanReviewOutput)(nil),           // 3: pumi.workflow.v1alpha1.PlanReviewOutput
+	(*SecondOpinion)(nil),              // 4: pumi.workflow.v1alpha1.SecondOpinion
+	(*ImplementationOutput)(nil),       // 5: pumi.workflow.v1alpha1.ImplementationOutput
+	(*CheckingOutput)(nil),             // 6: pumi.workflow.v1alpha1.CheckingOutput
+	(*SpecCheckOutput)(nil),            // 7: pumi.workflow.v1alpha1.SpecCheckOutput
+	(*NarrativesCheckOutput)(nil),      // 8: pumi.workflow.v1alpha1.NarrativesCheckOutput
+	(*CoverageReport)(nil),             // 9: pumi.workflow.v1alpha1.CoverageReport
+	(*PlanningOutput_Question)(nil),    // 10: pumi.workflow.v1alpha1.PlanningOutput.Question
+	(*PlanningOutput_NoTest)(nil),      // 11: pumi.workflow.v1alpha1.PlanningOutput.NoTest
+	(*PlanningOutput_Change)(nil),      // 12: pumi.workflow.v1alpha1.PlanningOutput.Change
+	(*PlanReviewOutput_Agreement)(nil), // 13: pumi.workflow.v1alpha1.PlanReviewOutput.Agreement
+	(*SecondOpinion_Answer)(nil),       // 14: pumi.workflow.v1alpha1.SecondOpinion.Answer
+	nil,                                // 15: pumi.workflow.v1alpha1.SpecCheckOutput.CapabilityNarrativesEntry
+	nil,                                // 16: pumi.workflow.v1alpha1.NarrativesCheckOutput.CapabilityNarrativesEntry
+	(*CoverageReport_Requirement)(nil), // 17: pumi.workflow.v1alpha1.CoverageReport.Requirement
+	(*v1alpha1.VerifyPassed)(nil),      // 18: pumi.facts.v1alpha1.VerifyPassed
+	(*v1alpha1.PathsProtected)(nil),    // 19: pumi.facts.v1alpha1.PathsProtected
+	(*v1alpha1.PathsOutside)(nil),      // 20: pumi.facts.v1alpha1.PathsOutside
+	(*v1alpha1.BudgetsBreached)(nil),   // 21: pumi.facts.v1alpha1.BudgetsBreached
+	(*v1alpha1.DcoSigned)(nil),         // 22: pumi.facts.v1alpha1.DcoSigned
+	(*v1alpha1.SpecValid)(nil),         // 23: pumi.facts.v1alpha1.SpecValid
+	(*v1alpha1.NarrativesValid)(nil),   // 24: pumi.facts.v1alpha1.NarrativesValid
 }
 var file_pumi_workflow_v1alpha1_outputs_proto_depIdxs = []int32{
-	6,  // 0: pumi.workflow.v1alpha1.PlanningOutput.questions:type_name -> pumi.workflow.v1alpha1.PlanningOutput.Question
-	7,  // 1: pumi.workflow.v1alpha1.PlanningOutput.no_test:type_name -> pumi.workflow.v1alpha1.PlanningOutput.NoTest
-	8,  // 2: pumi.workflow.v1alpha1.SecondOpinion.answers:type_name -> pumi.workflow.v1alpha1.SecondOpinion.Answer
-	11, // 3: pumi.workflow.v1alpha1.CheckingOutput.verify_passed:type_name -> pumi.facts.v1alpha1.VerifyPassed
-	12, // 4: pumi.workflow.v1alpha1.CheckingOutput.paths_protected:type_name -> pumi.facts.v1alpha1.PathsProtected
-	13, // 5: pumi.workflow.v1alpha1.CheckingOutput.paths_outside:type_name -> pumi.facts.v1alpha1.PathsOutside
-	14, // 6: pumi.workflow.v1alpha1.CheckingOutput.budgets_breached:type_name -> pumi.facts.v1alpha1.BudgetsBreached
-	15, // 7: pumi.workflow.v1alpha1.CheckingOutput.dco_signed:type_name -> pumi.facts.v1alpha1.DcoSigned
-	16, // 8: pumi.workflow.v1alpha1.SpecCheckOutput.spec_valid:type_name -> pumi.facts.v1alpha1.SpecValid
-	9,  // 9: pumi.workflow.v1alpha1.SpecCheckOutput.capability_narratives:type_name -> pumi.workflow.v1alpha1.SpecCheckOutput.CapabilityNarrativesEntry
-	10, // 10: pumi.workflow.v1alpha1.CoverageReport.requirements:type_name -> pumi.workflow.v1alpha1.CoverageReport.Requirement
-	11, // [11:11] is the sub-list for method output_type
-	11, // [11:11] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	10, // 0: pumi.workflow.v1alpha1.PlanningOutput.questions:type_name -> pumi.workflow.v1alpha1.PlanningOutput.Question
+	11, // 1: pumi.workflow.v1alpha1.PlanningOutput.no_test:type_name -> pumi.workflow.v1alpha1.PlanningOutput.NoTest
+	12, // 2: pumi.workflow.v1alpha1.PlanningOutput.changes:type_name -> pumi.workflow.v1alpha1.PlanningOutput.Change
+	1,  // 3: pumi.workflow.v1alpha1.PlanReviewOutput.verdict:type_name -> pumi.workflow.v1alpha1.PlanReviewOutput.Verdict
+	13, // 4: pumi.workflow.v1alpha1.PlanReviewOutput.agreements:type_name -> pumi.workflow.v1alpha1.PlanReviewOutput.Agreement
+	14, // 5: pumi.workflow.v1alpha1.SecondOpinion.answers:type_name -> pumi.workflow.v1alpha1.SecondOpinion.Answer
+	18, // 6: pumi.workflow.v1alpha1.CheckingOutput.verify_passed:type_name -> pumi.facts.v1alpha1.VerifyPassed
+	19, // 7: pumi.workflow.v1alpha1.CheckingOutput.paths_protected:type_name -> pumi.facts.v1alpha1.PathsProtected
+	20, // 8: pumi.workflow.v1alpha1.CheckingOutput.paths_outside:type_name -> pumi.facts.v1alpha1.PathsOutside
+	21, // 9: pumi.workflow.v1alpha1.CheckingOutput.budgets_breached:type_name -> pumi.facts.v1alpha1.BudgetsBreached
+	22, // 10: pumi.workflow.v1alpha1.CheckingOutput.dco_signed:type_name -> pumi.facts.v1alpha1.DcoSigned
+	23, // 11: pumi.workflow.v1alpha1.SpecCheckOutput.spec_valid:type_name -> pumi.facts.v1alpha1.SpecValid
+	15, // 12: pumi.workflow.v1alpha1.SpecCheckOutput.capability_narratives:type_name -> pumi.workflow.v1alpha1.SpecCheckOutput.CapabilityNarrativesEntry
+	24, // 13: pumi.workflow.v1alpha1.NarrativesCheckOutput.narratives_valid:type_name -> pumi.facts.v1alpha1.NarrativesValid
+	16, // 14: pumi.workflow.v1alpha1.NarrativesCheckOutput.capability_narratives:type_name -> pumi.workflow.v1alpha1.NarrativesCheckOutput.CapabilityNarrativesEntry
+	17, // 15: pumi.workflow.v1alpha1.CoverageReport.requirements:type_name -> pumi.workflow.v1alpha1.CoverageReport.Requirement
+	0,  // 16: pumi.workflow.v1alpha1.PlanningOutput.Change.part:type_name -> pumi.workflow.v1alpha1.PlanningOutput.Change.Part
+	17, // [17:17] is the sub-list for method output_type
+	17, // [17:17] is the sub-list for method input_type
+	17, // [17:17] is the sub-list for extension type_name
+	17, // [17:17] is the sub-list for extension extendee
+	0,  // [0:17] is the sub-list for field type_name
 }
 
 func init() { file_pumi_workflow_v1alpha1_outputs_proto_init() }
@@ -761,13 +1226,14 @@ func file_pumi_workflow_v1alpha1_outputs_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pumi_workflow_v1alpha1_outputs_proto_rawDesc), len(file_pumi_workflow_v1alpha1_outputs_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   11,
+			NumEnums:      2,
+			NumMessages:   16,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
 		GoTypes:           file_pumi_workflow_v1alpha1_outputs_proto_goTypes,
 		DependencyIndexes: file_pumi_workflow_v1alpha1_outputs_proto_depIdxs,
+		EnumInfos:         file_pumi_workflow_v1alpha1_outputs_proto_enumTypes,
 		MessageInfos:      file_pumi_workflow_v1alpha1_outputs_proto_msgTypes,
 	}.Build()
 	File_pumi_workflow_v1alpha1_outputs_proto = out.File

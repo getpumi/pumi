@@ -180,7 +180,7 @@ func checkAgentTasks(t *testing.T, r *planRun, states map[string]*workflowv1alph
 		}
 		text := taskText(t, r.k.cfg.Workflow, inv.GetTask())
 		got := taskOf(t, req)
-		for _, heading := range []string{"\n## The narratives\n", "\n## The coverage report\n"} {
+		for _, heading := range []string{"\n## The narratives\n", "\n## The coverage report\n", "\n## The planning output\n"} {
 			if i := strings.Index(got, heading); i >= 0 {
 				got = got[:i]
 			}
@@ -418,7 +418,7 @@ func TestALaterSpecCheckReplacesTheNarratives(t *testing.T) {
 	result(t, k, r, "spec", `{"specValid":{"value":true},"changeNarrative":"Old.","capabilityNarratives":{"a":"Old a."}}`)
 	result(t, k, r, "spec", `{"specValid":{"value":true},"changeNarrative":"New."}`)
 	got := taskOfState(t, k, r, "plan-review")
-	if !strings.HasSuffix(got, "The narrative of the plan's change:\n\n> New.\n") || strings.Contains(got, "> Old") {
+	if !strings.Contains(got, "The narrative of the plan's change:\n\n> New.\n") || strings.Contains(got, "> Old") {
 		t.Errorf("the task after a second spec check =\n%s\nwant only the new narrative", got)
 	}
 }
@@ -475,7 +475,7 @@ func TestTheCoverageReportReachesTheAuditWithThePlansReasons(t *testing.T) {
 // (decisions 0284 and 0297).
 func TestACheckGetsItsTaskIDAsItsTask(t *testing.T) {
 	k, r := firstWorkflowKernel(t, testProject, treeFiles{"AGENTS.md": true, "docs/style.md": true})
-	for state, want := range map[string]string{"spec": "validate-spec", "report-coverage": "report-coverage", "archiving": "archive-change", "checking": "run-checks"} {
+	for state, want := range map[string]string{"door": "check-narratives", "spec": "validate-spec", "report-coverage": "report-coverage", "archiving": "archive-change", "checking": "run-checks"} {
 		if got := taskOfState(t, k, r, state); got != want {
 			t.Errorf("the task of %s = %q, want %q", state, got, want)
 		}

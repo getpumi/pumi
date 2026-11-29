@@ -4,6 +4,6 @@ SPDX-FileCopyrightText: The Pumi Authors
 -->
 # spec-fact-missing
 
-The spec check's output holds the narratives but no `spec.valid`. The fact cannot be read, so it is missing from the decision's context and the spec gate denies (decision 0143); the plan escalates.
+The spec check after planning gives no `spec.valid`: the fact cannot be read, so the spec gate denies (decision 0143, openspec PEX-059), and the plan goes back to planning, whose task says that the gate gave no findings (decisions 0318 and 0331).
 
-Regime sources, in `WalkingDisaster/scale-wholesale` at `9842f55`: openspec PEX-059: a fact that cannot be read stops the work instead of being read as a pass.
+Requirement PRQ-002 of the change plans-write-their-requirements.

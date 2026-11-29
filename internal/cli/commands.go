@@ -6,6 +6,7 @@ package cli
 import (
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -35,13 +36,38 @@ type plan struct {
 	// escalation is the id of the plan's open escalation.raised, and
 	// question its question.
 	escalation, question string
+	// inputTree is the input tree of the plan's last invocation, which is the
+	// tree that its approval is for, and planning the invocations of the plan
+	// whose output is a planning output.
+	inputTree string
+	planning  map[string]bool
+	// changes are the changes of the plan's last planning output to its
+	// rough definition of done and its background (decision 0326).
+	changes []change
 }
+
+// change is one change of a planning output, as protojson writes it.
+type change struct {
+	ID       string `json:"id"`
+	Part     string `json:"part"`
+	Change   string `json:"change"`
+	Reason   string `json:"reason"`
+	Decision string `json:"decision"`
+}
+
+// planningOutputName is the full name of the output message of planning, and
+// mergeApprovalGate the gate of the state in which a plan waits for a
+// person's approval, whatever the workflow names that state.
+const (
+	planningOutputName = "pumi.workflow.v1alpha1.PlanningOutput"
+	mergeApprovalGate  = "mergeApproval"
+)
 
 // readPlans returns the plans of the log, in the order they were added.
 func readPlans(ctx context.Context, s *Session) ([]*plan, map[string]*plan, error) {
 	res, err := s.Client.Query(ctx, &controlplanev1alpha1.QueryRequest{Filter: &controlplanev1alpha1.Filter{Types: []string{
 		events.TypePlanAdded, events.TypeTransitionFired, events.TypeInvocationRequested,
-		events.TypeEscalationRaised, events.TypeEscalationResolved,
+		events.TypeEscalationRaised, events.TypeEscalationResolved, events.TypeInvocationResult,
 	}}})
 	if err != nil {
 		return nil, nil, fmt.Errorf("cannot read the log: %w", err)
@@ -49,8 +75,9 @@ func readPlans(ctx context.Context, s *Session) ([]*plan, map[string]*plan, erro
 	var order []*plan
 	byName := map[string]*plan{}
 	resolved := map[string]bool{}
+	byInvocation := map[string]*plan{}
 	for _, entry := range res.GetEvents() {
-		if err := readEvent(entry.GetEvent(), &order, byName, resolved); err != nil {
+		if err := readEvent(entry.GetEvent(), &order, byName, resolved, byInvocation); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -62,8 +89,9 @@ func readPlans(ctx context.Context, s *Session) ([]*plan, map[string]*plan, erro
 	return order, byName, nil
 }
 
-// readEvent adds what e says of a plan.
-func readEvent(e *cloudeventsv1.CloudEvent, order *[]*plan, byName map[string]*plan, resolved map[string]bool) error {
+// readEvent adds what e says of a plan. byInvocation holds the plan of each
+// invocation that the log requested.
+func readEvent(e *cloudeventsv1.CloudEvent, order *[]*plan, byName map[string]*plan, resolved map[string]bool, byInvocation map[string]*plan) error {
 	data, err := events.Data(e.GetType())
 	if err != nil {
 		return err
@@ -84,7 +112,12 @@ func readEvent(e *cloudeventsv1.CloudEvent, order *[]*plan, byName map[string]*p
 		}
 	case *eventsv1alpha1.InvocationRequested:
 		if p, ok := byName[d.GetPlan()]; ok {
-			p.requested = true
+			byInvocation[d.GetInvocation()] = p
+			return p.readRequest(d)
+		}
+	case *eventsv1alpha1.InvocationResult:
+		if p, ok := byInvocation[d.GetInvocation()]; ok {
+			return p.readResult(d)
 		}
 	case *eventsv1alpha1.EscalationRaised:
 		if p, ok := byName[d.GetPlan()]; ok {
@@ -93,6 +126,38 @@ func readEvent(e *cloudeventsv1.CloudEvent, order *[]*plan, byName map[string]*p
 	case *eventsv1alpha1.EscalationResolved:
 		resolved[d.GetEscalation()] = true
 	}
+	return nil
+}
+
+// readRequest notes that the plan has an invocation, the input tree of its
+// last, and whether the invocation is a planning invocation.
+func (p *plan) readRequest(d *eventsv1alpha1.InvocationRequested) error {
+	p.requested = true
+	doc, err := events.Document(d)
+	if err != nil {
+		return err
+	}
+	p.inputTree = doc.GetInput().GetTree()
+	if p.planning == nil {
+		p.planning = map[string]bool{}
+	}
+	p.planning[d.GetInvocation()] = doc.GetOutputMessage() == planningOutputName
+	return nil
+}
+
+// readResult keeps the changes of the result d of one of the plan's
+// planning invocations, which replace those of an earlier one.
+func (p *plan) readResult(d *eventsv1alpha1.InvocationResult) error {
+	if !p.planning[d.GetInvocation()] || d.GetOutput() == "" {
+		return nil
+	}
+	var out struct {
+		Changes []change `json:"changes"`
+	}
+	if err := json.Unmarshal([]byte(d.GetOutput()), &out); err != nil {
+		return fmt.Errorf("the planning output of %s does not parse: %w", d.GetInvocation(), err)
+	}
+	p.changes = out.Changes
 	return nil
 }
 
@@ -130,11 +195,46 @@ func status(ctx context.Context, s *Session, _ []string, w io.Writer) error {
 	if err := tw.Flush(); err != nil {
 		return err
 	}
+	approval := map[string]bool{}
+	for _, st := range wf.GetWorkflow().GetStates() {
+		if st.GetGate() == mergeApprovalGate {
+			approval[st.GetName()] = true
+		}
+	}
+	for _, p := range plans {
+		if approval[stateOf(p, initial)] {
+			writeApprovalRequest(w, p)
+		}
+	}
 	switched, err := switchedRoles(ctx, s)
 	if err != nil {
 		return err
 	}
 	return writeSwitchedRoles(w, switched)
+}
+
+// writeApprovalRequest writes the approval request of a plan that waits for
+// a person's approval (decisions 0321 and 0326): the tree to approve, which
+// is the input tree of the plan's last invocation, and the changes that the
+// plan made to its rough definition of done and its background, from its last
+// planning output, each with the part it changes, what and why and the
+// recorded decision it is to, or none.
+func writeApprovalRequest(w io.Writer, p *plan) {
+	_, _ = fmt.Fprintf(w, "\nApproval request: %s\nTree to approve: %s\nChanges to the definition of done and the background:\n", p.name, p.inputTree)
+	if len(p.changes) == 0 {
+		_, _ = fmt.Fprintln(w, "- none")
+		return
+	}
+	for _, c := range p.changes {
+		part, decision := "background", "none"
+		if c.Part == "PART_DEFINITION_OF_DONE" {
+			part = "definition of done"
+		}
+		if d := strings.TrimSpace(c.Decision); d != "" {
+			decision = d
+		}
+		_, _ = fmt.Fprintf(w, "- %s: %s\n  Reason: %s\n  Decision: %s\n", part, oneLine(c.Change), oneLine(c.Reason), decision)
+	}
 }
 
 // oneLine returns text with its white space, newlines included, joined to

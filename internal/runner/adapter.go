@@ -574,6 +574,19 @@ func (r *run) resultingTree(ctx context.Context, work, index string) (string, er
 	if len(out) > 0 {
 		return "", fmt.Errorf("the adapter wrote %q, outside the allowed paths %q (decision 0159)", out, globs)
 	}
+	// Once plan review has passed the plan, no agent run writes the
+	// requirements of its change; a check, such as the archive step, is not
+	// affected (decision 0328).
+	if r.doc.GetComponent().GetKind() != harnessv1alpha1.Component_KIND_CHECK {
+		fixed := r.doc.GetFixedPaths()
+		hit, err := within(paths, fixed)
+		if err != nil {
+			return "", err
+		}
+		if len(hit) > 0 {
+			return "", fmt.Errorf("the adapter wrote %q, which plan review fixed with the paths %q (decision 0328)", hit, fixed)
+		}
+	}
 	if tree == input {
 		return "", nil
 	}

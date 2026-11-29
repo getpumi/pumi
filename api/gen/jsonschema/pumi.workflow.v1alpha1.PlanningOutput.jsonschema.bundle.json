@@ -1,5 +1,57 @@
 {
   "$defs": {
+    "pumi.workflow.v1alpha1.PlanningOutput.Change.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Change is one change that the plan made to its rough definition of done\n or to its background (decisions 0304, 0321 and 0326). Plan review says\n whether it agrees with each, by its id.",
+      "properties": {
+        "change": {
+          "default": "",
+          "description": "What the change is.",
+          "type": "string"
+        },
+        "decision": {
+          "default": "",
+          "description": "The number of the decision, such as 0277, when the change is to a\n decision that a person already made (decision 0326); empty otherwise.",
+          "type": "string"
+        },
+        "id": {
+          "default": "",
+          "description": "The id of the change, unique in the output, by which plan review's\n agreements name it.",
+          "type": "string"
+        },
+        "part": {
+          "anyOf": [
+            {
+              "pattern": "^PART_UNSPECIFIED$",
+              "type": "string"
+            },
+            {
+              "enum": [
+                "PART_DEFINITION_OF_DONE",
+                "PART_BACKGROUND"
+              ],
+              "type": "string"
+            },
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            }
+          ],
+          "default": 0,
+          "description": "The part that the change changes. The kernel treats an unspecified\n part as the background, and plan review judges the change.",
+          "title": "Part"
+        },
+        "reason": {
+          "default": "",
+          "description": "Why the plan makes it.",
+          "type": "string"
+        }
+      },
+      "title": "Change",
+      "type": "object"
+    },
     "pumi.workflow.v1alpha1.PlanningOutput.NoTest.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
@@ -78,6 +130,13 @@
         }
       },
       "properties": {
+        "changes": {
+          "description": "The plan's changes to its rough definition of done and to its\n background, each listed once. A change goes on only when plan review\n agrees with it, and the list is shown to the person at the plan's\n approval (decisions 0304, 0321 and 0326).",
+          "items": {
+            "$ref": "#/$defs/pumi.workflow.v1alpha1.PlanningOutput.Change.jsonschema.json"
+          },
+          "type": "array"
+        },
         "declaredPaths": {
           "description": "The paths the plan will change, as patterns relative to the root of the\n repository. The scope gate reads the changed paths outside them\n (paths.outside, decision 0136).",
           "items": {

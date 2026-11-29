@@ -38,16 +38,20 @@ func load(t *testing.T) *workflow.Workflow {
 // stages are the states of decision 0171, in order, without the superstate
 // and the escalated states.
 var stages = []string{
-	"spec", "planning", "second-opinion", "plan-review", "implementing", "archiving", "checking",
+	"door", "planning", "spec", "second-opinion", "plan-review", "implementing", "archiving", "checking",
 	"scope", "budgets", "dco", "outside-checks", "report-coverage", "conformance-audit",
 	"archived-checking", "archived-scope", "archived-budgets", "archived-dco", "archived-outside-checks",
 	"awaiting-approval", "ready-to-merge", "merging", "merged", "cancelled",
 }
 
+// TestTheLoaderReadsTheEmbeddedWorkflow also checks that the first state is
+// the door (decisions 0318 and 0327).
+//
+// Verifies: PRQ-001
 func TestTheLoaderReadsTheEmbeddedWorkflow(t *testing.T) {
 	def := load(t).Definition()
-	if def.GetName() != "spec-to-merge" || def.GetVersion() != "1" || def.GetInitial() != "spec" {
-		t.Errorf("the workflow is %q version %q from %q, want spec-to-merge version 1 from spec", def.GetName(), def.GetVersion(), def.GetInitial())
+	if def.GetName() != "spec-to-merge" || def.GetVersion() != "1" || def.GetInitial() != "door" {
+		t.Errorf("the workflow is %q version %q from %q, want spec-to-merge version 1 from door", def.GetName(), def.GetVersion(), def.GetInitial())
 	}
 	names := []string{}
 	for _, s := range def.GetStates() {
@@ -148,8 +152,8 @@ func TestEveryGateHasAnEscalatedState(t *testing.T) {
 			t.Errorf("the gate state %q has no escalate transition to %q", s.GetName(), esc.GetName())
 		}
 	}
-	if gates != 14 {
-		t.Errorf("the workflow has %d gate states, want 14", gates)
+	if gates != 15 {
+		t.Errorf("the workflow has %d gate states, want 15", gates)
 	}
 }
 
@@ -225,7 +229,7 @@ var (
 	cancel    = workflow.Event(events.TypeCancelRequested)
 	ingested  = workflow.Event(events.TypeCheckIngested)
 	allPassed = []string{
-		"spec:spec", "planning:advance", "plan-review:planReview", "implementing:advance",
+		"door:door", "planning:advance", "spec:spec", "plan-review:planReview", "implementing:advance",
 	}
 )
 
@@ -304,8 +308,9 @@ func TestWalks(t *testing.T) {
 			name:    "every gate passes, archiving after implementing",
 			archive: configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING,
 			steps: []step{
-				{result, []string{"spec:spec"}},
+				{result, []string{"door:door"}},
 				{result, []string{"planning:advance"}},
+				{result, []string{"spec:spec"}},
 				{result, []string{"plan-review:planReview"}},
 				{result, []string{"implementing:advance"}},
 				{result, []string{"archiving:advance"}},
@@ -316,7 +321,7 @@ func TestWalks(t *testing.T) {
 				{result, []string{"merging:advance"}},
 			},
 			want: []string{
-				"spec", "planning", "plan-review", "implementing", "archiving", "checking",
+				"door", "planning", "spec", "plan-review", "implementing", "archiving", "checking",
 				"scope", "budgets", "dco", "outside-checks", "report-coverage", "conformance-audit",
 				"awaiting-approval", "ready-to-merge", "merging", "merged",
 			},
@@ -389,13 +394,52 @@ func TestWalks(t *testing.T) {
 		{
 			name: "plan review retries to planning",
 			steps: []step{
-				{result, []string{"spec:spec"}},
+				{result, []string{"door:door"}},
 				{result, []string{"planning:advance"}},
+				{result, []string{"spec:spec"}},
 				{result, []string{"plan-review:retry"}},
 				{result, []string{"planning:advance"}},
+				{result, []string{"spec:spec"}},
 				{result, []string{"plan-review:planReview"}},
 			},
-			want: []string{"spec", "planning", "plan-review", "planning", "plan-review", "implementing"},
+			want: []string{"door", "planning", "spec", "plan-review", "planning", "spec", "plan-review", "implementing"},
+		},
+		{
+			name: "a spec that fails after planning goes back to planning",
+			from: "spec",
+			steps: []step{
+				{result, []string{"spec:retry"}},
+				{result, []string{"planning:advance"}},
+				{result, []string{"spec:spec"}},
+			},
+			want: []string{"spec", "planning", "spec", "plan-review"},
+		},
+		{
+			name: "a spec with no attempts left escalates, and the answer goes back to planning",
+			from: "spec",
+			steps: []step{
+				{result, nil},
+				{resolved, []string{"spec-escalated:resume"}},
+			},
+			want: []string{"spec", "spec-escalated", "planning"},
+		},
+		{
+			name: "an override of the spec goes on to plan review",
+			from: "spec",
+			steps: []step{
+				{result, nil},
+				{override, []string{"spec-escalated:spec"}},
+			},
+			want: []string{"spec", "spec-escalated", "plan-review"},
+		},
+		{
+			name: "a door that fails escalates, and an override goes on to planning",
+			from: "door",
+			steps: []step{
+				{result, nil},
+				{override, []string{"door-escalated:door"}},
+			},
+			want: []string{"door", "door-escalated", "planning"},
 		},
 		{
 			name: "an escalation and an override that goes on",
@@ -423,16 +467,16 @@ func TestWalks(t *testing.T) {
 				{resolved, []string{"plan-review-escalated:resume"}},
 				{result, []string{"planning:advance"}},
 			},
-			want: []string{"plan-review", "plan-review-escalated", "planning", "plan-review"},
+			want: []string{"plan-review", "plan-review-escalated", "planning", "spec"},
 		},
 		{
-			name: "the spec escalates, and the person's fix is checked again",
+			name: "the door escalates, and the person's fix is checked again",
 			steps: []step{
 				{result, nil},
-				{resolved, []string{"spec-escalated:resume"}},
-				{result, []string{"spec:spec"}},
+				{resolved, []string{"door-escalated:resume"}},
+				{result, []string{"door:door"}},
 			},
-			want: []string{"spec", "spec-escalated", "spec", "planning"},
+			want: []string{"door", "door-escalated", "door", "planning"},
 		},
 		{
 			name: "a second opinion that agrees",
@@ -442,7 +486,7 @@ func TestWalks(t *testing.T) {
 				{result, []string{"second-opinion:ambiguity"}},
 				{result, []string{"planning:advance"}},
 			},
-			want: []string{"planning", "second-opinion", "planning", "plan-review"},
+			want: []string{"planning", "second-opinion", "planning", "spec"},
 		},
 		{
 			name: "a second opinion that escalates",
@@ -516,7 +560,7 @@ func TestWalks(t *testing.T) {
 				{result, allPassed},
 				{cancel, nil},
 			},
-			want: []string{"spec", "planning", "plan-review", "cancelled"},
+			want: []string{"door", "planning", "spec", "cancelled"},
 		},
 	}
 	w := load(t)
@@ -524,7 +568,7 @@ func TestWalks(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			from := tt.from
 			if from == "" {
-				from = "spec"
+				from = "door"
 			}
 			if got := walk(t, w, tt.archive, from, tt.steps); !slices.Equal(got, tt.want) {
 				t.Errorf("visited %q, want %q", got, tt.want)
@@ -580,8 +624,8 @@ func TestAFailedInvocationRunsAgainThenEscalates(t *testing.T) {
 			t.Errorf("the transitions of %q on failed are %q, want %q", name, got, want)
 		}
 	}
-	if n != 11 {
-		t.Errorf("%d states start an invocation, want 11", n)
+	if n != 12 {
+		t.Errorf("%d states start an invocation, want 12", n)
 	}
 }
 
@@ -641,22 +685,72 @@ func TestEachAgentStateHasAModelRoleOfItsOwn(t *testing.T) {
 	}
 }
 
-// TestTheChecksNameTheirComponents: the spec state runs the spec check
-// program, whose output holds spec.valid and the narratives, and the
-// checking state runs the program of the checks (decisions 0272 and 0279).
+// TestTheChecksNameTheirComponents: the door and the spec state run the spec
+// check program, whose output holds narratives.valid or spec.valid and the
+// narratives, and the checking state runs the program of the checks
+// (decisions 0272, 0279 and 0327).
+//
+// Verifies: PRQ-001
 func TestTheChecksNameTheirComponents(t *testing.T) {
 	w := load(t)
 	if got := w.Checks(); !slices.Equal(got, []string{"checks", "spec"}) {
 		t.Errorf("Checks() = %q, want [checks spec]", got)
 	}
+	want := map[string]string{
+		"door": "pumi.workflow.v1alpha1.NarrativesCheckOutput",
+		"spec": "pumi.workflow.v1alpha1.SpecCheckOutput",
+	}
 	for _, s := range w.Definition().GetStates() {
-		if s.GetName() != "spec" {
+		out, ok := want[s.GetName()]
+		if !ok {
 			continue
 		}
 		inv := s.GetInvoke()
-		if inv.GetComponent() != "spec" || inv.GetOutputMessage() != "pumi.workflow.v1alpha1.SpecCheckOutput" {
-			t.Errorf("the spec state runs %q with the output %q, want spec with pumi.workflow.v1alpha1.SpecCheckOutput", inv.GetComponent(), inv.GetOutputMessage())
+		if inv.GetComponent() != "spec" || inv.GetOutputMessage() != out {
+			t.Errorf("the %s state runs %q with the output %q, want spec with %s", s.GetName(), inv.GetComponent(), inv.GetOutputMessage(), out)
 		}
+		delete(want, s.GetName())
+	}
+	if len(want) > 0 {
+		t.Errorf("the workflow has no state %v", slices.Sorted(maps.Keys(want)))
+	}
+}
+
+// TestThePlanningOutputGoesToTheSpecGateAndPlanReviewAnswersForTheChanges:
+// planning advances to the spec gate, whose failure goes back to planning,
+// and plan review answers with the plan review output, and asks the kernel
+// for the planning output so that it can answer for each change (decisions
+// 0318, 0326 and 0332).
+//
+// Verifies: PRQ-002
+// Verifies: PRQ-003
+// Verifies: PRQ-004
+func TestThePlanningOutputGoesToTheSpecGateAndPlanReviewAnswersForTheChanges(t *testing.T) {
+	byName := map[string]*workflowv1alpha1.State{}
+	for _, s := range load(t).Definition().GetStates() {
+		byName[s.GetName()] = s
+	}
+	advance := ""
+	for _, tr := range byName["planning"].GetTransitions() {
+		if tr.GetAction() == "advance" {
+			advance = tr.GetTarget()
+		}
+	}
+	if advance != "spec" {
+		t.Errorf("planning advances to %q, want the spec gate", advance)
+	}
+	retry := ""
+	for _, tr := range byName["spec"].GetTransitions() {
+		if tr.GetAction() == "retry" && tr.GetTrigger().GetResult() != nil {
+			retry = tr.GetTarget()
+		}
+	}
+	if retry != "planning" {
+		t.Errorf("a spec that fails goes back to %q, want planning", retry)
+	}
+	review := byName["plan-review"].GetInvoke()
+	if review.GetOutputMessage() != "pumi.workflow.v1alpha1.PlanReviewOutput" || !review.GetPlanningOutput() || !review.GetNarratives() {
+		t.Errorf("plan review's invocation is %v, want the plan review output with the planning output and the narratives", review)
 	}
 }
 
@@ -668,6 +762,7 @@ func TestTheChecksNameTheirComponents(t *testing.T) {
 // archived tree with the checks program.
 func TestTheArchiveAndCoverageStatesRunTheSpecCheckProgram(t *testing.T) {
 	want := map[string]string{
+		"door":              "spec check-narratives pumi.workflow.v1alpha1.NarrativesCheckOutput false",
 		"spec":              "spec validate-spec pumi.workflow.v1alpha1.SpecCheckOutput false",
 		"archiving":         "spec archive-change  true",
 		"checking":          "checks run-checks pumi.workflow.v1alpha1.CheckingOutput false",

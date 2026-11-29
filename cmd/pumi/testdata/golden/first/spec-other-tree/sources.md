@@ -4,6 +4,6 @@ SPDX-FileCopyrightText: The Pumi Authors
 -->
 # spec-other-tree
 
-The spec check's output holds `spec.valid` true for another tree than the plan's input tree, which the kernel names as the decision's head tree (decision 0300). It is not the fact of that tree, so it is missing and the spec gate denies; the plan escalates.
+`spec.valid` is for another tree than tree-1, the one the check ran on: it is not the fact of the decision's tree, so the spec gate denies (decision 0300), and the plan goes back to planning (decision 0318).
 
-Regime sources, in `WalkingDisaster/scale-wholesale` at `9842f55`: openspec PEX-059: a fact that cannot be read stops the work instead of being read as a pass.
+Requirement PRQ-002 of the change plans-write-their-requirements.

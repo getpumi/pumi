@@ -430,6 +430,188 @@ func TestSpecValidIsTheSpecCheckOutputOfTheNamedInvocation(t *testing.T) {
 	}
 }
 
+// narrativesCheck is the output message of the door check.
+const narrativesCheck = "pumi.workflow.v1alpha1.NarrativesCheckOutput"
+
+// narrativesOutput returns a door check's output whose narratives.valid is
+// value for tree-1.
+func narrativesOutput(value bool) *workflowv1alpha1.NarrativesCheckOutput {
+	return &workflowv1alpha1.NarrativesCheckOutput{
+		NarrativesValid: &factsv1alpha1.NarrativesValid{Tree: "tree-1", SpecAdapterVersion: "adapter-openspec v1", Value: value},
+		ChangeNarrative: "A narrative.",
+	}
+}
+
+// TestNarrativesValidIsTheNarrativesCheckOutputOfTheNamedInvocation:
+// narratives.valid is the narratives_valid of the narratives check output of
+// the named invocation of the plan, for the head tree, as spec.valid is the
+// spec check's (decisions 0318, 0327 and 0300).
+func TestNarrativesValidIsTheNarrativesCheckOutputOfTheNamedInvocation(t *testing.T) {
+	p := byFact(t, "narratives.valid")
+	log := []*cloudeventsv1.CloudEvent{
+		added(t, 1, "plan-a"),
+		added(t, 2, "plan-b"),
+		requested(t, 3, "plan-a", "inv-1", narrativesCheck),
+		requested(t, 4, "plan-a", "inv-2", narrativesCheck),
+		requested(t, 5, "plan-b", "inv-3", narrativesCheck),
+		requested(t, 6, "plan-a", "inv-4", narrativesCheck),
+		requested(t, 7, "plan-a", "inv-5", specCheck),
+		requested(t, 8, "plan-a", "inv-6", narrativesCheck),
+		result(t, 9, "inv-1", nil, narrativesOutput(true)),
+		result(t, 10, "inv-2", nil, narrativesOutput(false)),
+		result(t, 11, "inv-3", nil, narrativesOutput(true)),
+		result(t, 12, "inv-5", nil, specOutput(true)),
+		result(t, 13, "inv-6", nil, &workflowv1alpha1.NarrativesCheckOutput{ChangeNarrative: "No fact."}),
+	}
+	for inv, want := range map[string]bool{"inv-1": true, "inv-2": false} {
+		got := project(t, p, projections.Keys{Plan: "plan-a", Invocation: inv, HeadTree: "tree-1"}, log)
+		if wantFact := narrativesOutput(want).GetNarrativesValid(); !proto.Equal(got, wantFact) {
+			t.Errorf("narratives.valid of %s = %v, want %v", inv, got, wantFact)
+		}
+	}
+	for name, keys := range map[string]projections.Keys{
+		"no invocation named":                {Plan: "plan-a", HeadTree: "tree-1"},
+		"no head tree":                       {Plan: "plan-a", Invocation: "inv-1"},
+		"another tree":                       {Plan: "plan-a", Invocation: "inv-1", HeadTree: "tree-2"},
+		"another plan's invocation":          {Plan: "plan-a", Invocation: "inv-3", HeadTree: "tree-1"},
+		"an invocation with no result yet":   {Plan: "plan-a", Invocation: "inv-4", HeadTree: "tree-1"},
+		"a spec check's output":              {Plan: "plan-a", Invocation: "inv-5", HeadTree: "tree-1"},
+		"an output with no narratives.valid": {Plan: "plan-a", Invocation: "inv-6", HeadTree: "tree-1"},
+		"an invocation that was never asked": {Plan: "plan-a", Invocation: "inv-9", HeadTree: "tree-1"},
+	} {
+		if got, _ := p.Project(keys, log); got != nil {
+			t.Errorf("narratives.valid with %s = %v, want no fact", name, got)
+		}
+	}
+}
+
+// planReviewMessage is the output message of plan review.
+const planReviewMessage = "pumi.workflow.v1alpha1.PlanReviewOutput"
+
+// reviewRequested returns an invocation.requested event of invocation for
+// plan, as requested does, for the model role plan-reviewer.
+func reviewRequested(t *testing.T, n int, plan, invocation, output string) *cloudeventsv1.CloudEvent {
+	t.Helper()
+	data, err := events.InvocationRequested(plan, &runnerv1alpha1.Invocation{
+		Invocation: invocation, IdempotencyKey: "key-" + invocation, Role: harnessv1alpha1.Role_ROLE_GATE,
+		Component:     &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_AGENT_RUN, Name: "agent", Version: "1"},
+		OutputMessage: output, ModelRole: "plan-reviewer",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return event(t, n, data)
+}
+
+// review returns a plan review output with the verdict and the agreements of
+// the changes by id, in order.
+func review(verdict workflowv1alpha1.PlanReviewOutput_Verdict, agreed map[string]bool, ids ...string) *workflowv1alpha1.PlanReviewOutput {
+	out := &workflowv1alpha1.PlanReviewOutput{Verdict: verdict}
+	for _, id := range ids {
+		out.Agreements = append(out.Agreements, &workflowv1alpha1.PlanReviewOutput_Agreement{ChangeId: id, Agrees: agreed[id]})
+	}
+	return out
+}
+
+// TestPlanReviewCountsTheVerdictOfTheNamedInvocation: plan.review is the
+// verdict of the plan review output of the named invocation of the plan, for
+// the head tree (decision 0333): a pass is one passing verdict, a fail one
+// failing verdict, and an unspecified verdict counts as neither.
+func TestPlanReviewCountsTheVerdictOfTheNamedInvocation(t *testing.T) {
+	p := byFact(t, "plan.review")
+	log := []*cloudeventsv1.CloudEvent{
+		added(t, 1, "plan-a"),
+		added(t, 2, "plan-b"),
+		reviewRequested(t, 3, "plan-a", "inv-1", planReviewMessage),
+		reviewRequested(t, 4, "plan-a", "inv-2", planReviewMessage),
+		reviewRequested(t, 5, "plan-a", "inv-3", planReviewMessage),
+		reviewRequested(t, 6, "plan-b", "inv-4", planReviewMessage),
+		reviewRequested(t, 7, "plan-a", "inv-5", planReviewMessage),
+		requested(t, 8, "plan-a", "inv-6", planning),
+		result(t, 9, "inv-1", nil, review(workflowv1alpha1.PlanReviewOutput_VERDICT_PASS, nil)),
+		result(t, 10, "inv-2", nil, review(workflowv1alpha1.PlanReviewOutput_VERDICT_FAIL, nil)),
+		result(t, 11, "inv-3", nil, review(workflowv1alpha1.PlanReviewOutput_VERDICT_UNSPECIFIED, nil)),
+		result(t, 12, "inv-4", nil, review(workflowv1alpha1.PlanReviewOutput_VERDICT_PASS, nil)),
+		result(t, 14, "inv-6", nil, &workflowv1alpha1.PlanningOutput{Plan: "p"}),
+	}
+	for inv, want := range map[string]*factsv1alpha1.PlanReview_Counts{
+		"inv-1": {Pass: 1, Models: []string{"plan-reviewer"}},
+		"inv-2": {Fail: 1, Models: []string{"plan-reviewer"}},
+		"inv-3": {Models: []string{"plan-reviewer"}},
+	} {
+		wantFact := &factsv1alpha1.PlanReview{Plan: "plan-a", Tree: "tree-1", Value: want}
+		if got := project(t, p, projections.Keys{Plan: "plan-a", Invocation: inv, HeadTree: "tree-1"}, log); !proto.Equal(got, wantFact) {
+			t.Errorf("plan.review of %s = %v, want %v", inv, got, wantFact)
+		}
+	}
+	for name, keys := range map[string]projections.Keys{
+		"no invocation named":                {Plan: "plan-a", HeadTree: "tree-1"},
+		"no head tree":                       {Plan: "plan-a", Invocation: "inv-1"},
+		"another plan's invocation":          {Plan: "plan-a", Invocation: "inv-4", HeadTree: "tree-1"},
+		"an invocation with no result yet":   {Plan: "plan-a", Invocation: "inv-5", HeadTree: "tree-1"},
+		"an invocation with another output":  {Plan: "plan-a", Invocation: "inv-6", HeadTree: "tree-1"},
+		"an invocation that was never asked": {Plan: "plan-a", Invocation: "inv-9", HeadTree: "tree-1"},
+		"a plan that was never added":        {Plan: "plan-c", Invocation: "inv-1", HeadTree: "tree-1"},
+	} {
+		if got, _ := p.Project(keys, log); got != nil {
+			t.Errorf("plan.review with %s = %v, want no fact", name, got)
+		}
+	}
+}
+
+// TestPlanChangesAreTheChangesPlanReviewDidNotAgreeWith: plan.changes lists
+// the ids of the changes of the plan's last planning output before the plan
+// review that it gave no agreement with agrees true, and the recorded
+// decisions the changes are to (decisions 0326 and 0333).
+func TestPlanChangesAreTheChangesPlanReviewDidNotAgreeWith(t *testing.T) {
+	p := byFact(t, "plan.changes")
+	change := func(id, decision string) *workflowv1alpha1.PlanningOutput_Change {
+		return &workflowv1alpha1.PlanningOutput_Change{Id: id, Part: workflowv1alpha1.PlanningOutput_Change_PART_BACKGROUND, Change: "c", Reason: "r", Decision: decision}
+	}
+	log := []*cloudeventsv1.CloudEvent{
+		added(t, 1, "plan-a"),
+		requested(t, 2, "plan-a", "inv-1", planning),
+		result(t, 3, "inv-1", nil, &workflowv1alpha1.PlanningOutput{Changes: []*workflowv1alpha1.PlanningOutput_Change{change("old", "0100")}}),
+		requested(t, 4, "plan-a", "inv-2", planning),
+		result(t, 5, "inv-2", nil, &workflowv1alpha1.PlanningOutput{Changes: []*workflowv1alpha1.PlanningOutput_Change{
+			change("c1", ""), change("c2", ""), change("c3", "0277"), change("c4", " 0277 "), change("c5", "0101"),
+		}}),
+		reviewRequested(t, 6, "plan-a", "inv-3", planReviewMessage),
+		result(t, 7, "inv-3", nil, review(workflowv1alpha1.PlanReviewOutput_VERDICT_PASS, map[string]bool{"c1": true, "c3": true, "c4": false}, "c1", "c3", "c4")),
+		requested(t, 8, "plan-a", "inv-4", planning),
+		result(t, 9, "inv-4", nil, &workflowv1alpha1.PlanningOutput{}),
+		reviewRequested(t, 10, "plan-a", "inv-5", planReviewMessage),
+		result(t, 11, "inv-5", nil, review(workflowv1alpha1.PlanReviewOutput_VERDICT_PASS, nil)),
+		reviewRequested(t, 12, "plan-a", "inv-6", planReviewMessage),
+		reviewRequested(t, 13, "plan-a", "inv-7", specCheck),
+	}
+	log = append(log, result(t, 14, "inv-7", nil, specOutput(true)))
+	// The first review answered the second planning output's changes: c1 and
+	// c3 agreed, c4 not, and c2 and c5 were not answered. The second review
+	// came after a planning output with none.
+	want := map[string]*factsv1alpha1.PlanChanges_Changes{
+		"inv-3": {Disagreed: []string{"c2", "c4", "c5"}, Decisions: []string{"0101", "0277"}, Models: []string{"plan-reviewer"}},
+		"inv-5": {Disagreed: []string{}, Decisions: []string{}, Models: []string{"plan-reviewer"}},
+	}
+	for inv, value := range want {
+		wantFact := &factsv1alpha1.PlanChanges{Plan: "plan-a", Invocation: inv, Value: value}
+		if got := project(t, p, projections.Keys{Plan: "plan-a", Invocation: inv, HeadTree: "tree-1"}, log); !proto.Equal(got, wantFact) {
+			t.Errorf("plan.changes of %s = %v, want %v", inv, got, wantFact)
+		}
+	}
+	for name, keys := range map[string]projections.Keys{
+		"no invocation named":                {Plan: "plan-a"},
+		"an invocation with no result yet":   {Plan: "plan-a", Invocation: "inv-6"},
+		"an invocation with another output":  {Plan: "plan-a", Invocation: "inv-7"},
+		"an invocation that was never asked": {Plan: "plan-a", Invocation: "inv-9"},
+		"a plan that was never added":        {Plan: "plan-c", Invocation: "inv-3"},
+	} {
+		if got, _ := p.Project(keys, log); got != nil {
+			t.Errorf("plan.changes with %s = %v, want no fact", name, got)
+		}
+	}
+}
+
 func TestEveryProjectionKeepsTheContract(t *testing.T) {
 	catalog, err := facts.Catalog()
 	if err != nil {
@@ -537,5 +719,23 @@ var samples = map[string]func(t *testing.T) ([]*cloudeventsv1.CloudEvent, projec
 		return []*cloudeventsv1.CloudEvent{
 			added(t, 1, "p"), requested(t, 2, "p", "i", specCheck), result(t, 3, "i", nil, out),
 		}, projections.Keys{Plan: "p", Invocation: "i", HeadTree: "t"}
+	},
+	"narratives.valid": func(t *testing.T) ([]*cloudeventsv1.CloudEvent, projections.Keys) {
+		out := &workflowv1alpha1.NarrativesCheckOutput{NarrativesValid: &factsv1alpha1.NarrativesValid{Tree: "t", SpecAdapterVersion: "v", Value: true}}
+		return []*cloudeventsv1.CloudEvent{
+			added(t, 1, "p"), requested(t, 2, "p", "i", narrativesCheck), result(t, 3, "i", nil, out),
+		}, projections.Keys{Plan: "p", Invocation: "i", HeadTree: "t"}
+	},
+	"plan.review": func(t *testing.T) ([]*cloudeventsv1.CloudEvent, projections.Keys) {
+		out := &workflowv1alpha1.PlanReviewOutput{Verdict: workflowv1alpha1.PlanReviewOutput_VERDICT_PASS}
+		return []*cloudeventsv1.CloudEvent{
+			added(t, 1, "p"), reviewRequested(t, 2, "p", "i", planReviewMessage), result(t, 3, "i", nil, out),
+		}, projections.Keys{Plan: "p", Invocation: "i", HeadTree: "t"}
+	},
+	"plan.changes": func(t *testing.T) ([]*cloudeventsv1.CloudEvent, projections.Keys) {
+		out := &workflowv1alpha1.PlanReviewOutput{Verdict: workflowv1alpha1.PlanReviewOutput_VERDICT_PASS}
+		return []*cloudeventsv1.CloudEvent{
+			added(t, 1, "p"), reviewRequested(t, 2, "p", "i", planReviewMessage), result(t, 3, "i", nil, out),
+		}, projections.Keys{Plan: "p", Invocation: "i"}
 	},
 }

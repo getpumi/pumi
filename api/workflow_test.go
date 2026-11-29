@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/encoding/prototext"
@@ -75,10 +76,13 @@ func TestAStateHasANameAParentAGateAnEntryAndOrderedTransitions(t *testing.T) {
 
 func TestAnInvokeEntryNamesTheRoleTheKindTheTaskTheOutputMessageTheModelRoleTheComponentReturnsTreeAndItsInputs(t *testing.T) {
 	inv := (&workflowv1alpha1.Invoke{}).ProtoReflect().Descriptor()
-	if got, want := fieldNames(inv), []string{"component", "coverage", "kind", "model_role", "narratives", "output_message", "returns_tree", "role", "task"}; !slices.Equal(got, want) {
-		t.Fatalf("Invoke has %q, want %q (decisions 0168, 0233, 0272, 0282 and 0298)", got, want)
+	if got, want := fieldNames(inv), []string{"component", "coverage", "kind", "model_role", "narratives", "output_message", "planning_output", "returns_tree", "role", "task"}; !slices.Equal(got, want) {
+		t.Fatalf("Invoke has %q, want %q (decisions 0168, 0233, 0272, 0282, 0298 and 0332)", got, want)
 	}
-	for _, name := range []string{"narratives", "coverage"} {
+	if f := fieldOf(t, inv, "planning_output"); f.Number() != 10 {
+		t.Errorf("Invoke.planning_output is field %d, want 10 (decision 0332)", f.Number())
+	}
+	for _, name := range []string{"narratives", "coverage", "planning_output"} {
 		if f := fieldOf(t, inv, name); f.Kind() != protoreflect.BoolKind || f.IsList() {
 			t.Errorf("Invoke.%s is not a bool", name)
 		}
@@ -248,8 +252,18 @@ func TestTextFormatRefusesTwoEntriesOrTwoTriggerKinds(t *testing.T) {
 
 func TestThePlanningOutputHasDeclaredPathsAndOpenQuestionsWithAnswers(t *testing.T) {
 	out := (&workflowv1alpha1.PlanningOutput{}).ProtoReflect().Descriptor()
-	if got, want := fieldNames(out), []string{"declared_paths", "no_test", "plan", "questions"}; !slices.Equal(got, want) {
-		t.Fatalf("PlanningOutput has %q, want %q (decisions 0171 and 0295)", got, want)
+	if got, want := fieldNames(out), []string{"changes", "declared_paths", "no_test", "plan", "questions"}; !slices.Equal(got, want) {
+		t.Fatalf("PlanningOutput has %q, want %q (decisions 0171, 0295 and 0326)", got, want)
+	}
+	c := fieldOf(t, out, "changes")
+	if !c.IsList() || c.Message() == nil {
+		t.Fatalf("PlanningOutput.changes is not a list of messages")
+	}
+	if got, want := fieldNames(c.Message()), []string{"change", "decision", "id", "part", "reason"}; !slices.Equal(got, want) {
+		t.Errorf("a change has %q, want %q: its id, the part it changes, what and why, and the recorded decision it is to (decision 0326)", got, want)
+	}
+	if got, want := valueNames(fieldOf(t, c.Message(), "part").Enum()), []string{"PART_UNSPECIFIED", "PART_DEFINITION_OF_DONE", "PART_BACKGROUND"}; !slices.Equal(got, want) {
+		t.Errorf("Change.Part is %q, want %q", got, want)
 	}
 	n := fieldOf(t, out, "no_test")
 	if !n.IsList() || n.Message() == nil {
@@ -291,8 +305,23 @@ func TestTheOutputMessagesRoundTripThroughProtojson(t *testing.T) {
 			DeclaredPaths: []string{"internal/kernel/workflow/**"},
 			Questions:     []*workflowv1alpha1.PlanningOutput_Question{{Id: "q1", Text: "Which order?", AgentAnswer: "File order."}},
 			NoTest:        []*workflowv1alpha1.PlanningOutput_NoTest{{RequirementId: "WFL-001", Reason: "The golden cases show it."}},
+			Changes: []*workflowv1alpha1.PlanningOutput_Change{
+				{Id: "c1", Part: workflowv1alpha1.PlanningOutput_Change_PART_BACKGROUND, Change: "Name the loader.", Reason: "It is unclear.", Decision: "0277"},
+			},
 		},
 		&workflowv1alpha1.SecondOpinion{Answers: []*workflowv1alpha1.SecondOpinion_Answer{{QuestionId: "q1", Answer: "File order."}}},
+		&workflowv1alpha1.PlanReviewOutput{
+			Verdict: workflowv1alpha1.PlanReviewOutput_VERDICT_PASS,
+			Reason:  "The requirements serve the narrative.",
+			Agreements: []*workflowv1alpha1.PlanReviewOutput_Agreement{
+				{ChangeId: "c1", Agrees: true, Reason: "It follows the narrative."},
+			},
+		},
+		&workflowv1alpha1.NarrativesCheckOutput{
+			NarrativesValid:      &factsv1alpha1.NarrativesValid{Tree: "t1", SpecAdapterVersion: "1", Value: true},
+			ChangeNarrative:      "A plan starts from a story.",
+			CapabilityNarratives: map[string]string{"plan-requirements": "A plan writes its requirements."},
+		},
 	} {
 		roundTrip(t, m)
 	}

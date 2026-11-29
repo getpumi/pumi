@@ -13,16 +13,18 @@ digraph {
 	legend [shape=none, label="🔄 Reentry\l"];
 
 	init [label="", shape=point];
-	init -> spec;
+	init -> door;
 
 	active [label="active"];
 	subgraph cluster_active {
 		label="Substates of\nactive";
 		style="dashed";
-		spec [label="spec"];
-		"spec-escalated" [label="spec-escalated"];
+		door [label="door"];
+		"door-escalated" [label="door-escalated"];
 		planning [label="planning"];
 		"planning-escalated" [label="planning-escalated"];
+		spec [label="spec"];
+		"spec-escalated" [label="spec-escalated"];
 		"second-opinion" [label="second-opinion"];
 		"second-opinion-escalated" [label="second-opinion-escalated"];
 		"plan-review" [label="plan-review"];
@@ -131,6 +133,12 @@ digraph {
 	"dco-escalated" -> "dco-escalated" [label="🔄 escalation.resolved / escalate\l🔄 override.recorded / escalate\l"];
 	"dco-escalated" -> implementing [label="escalation.resolved / resume"];
 	"dco-escalated" -> "outside-checks" [label="override.recorded / dco"];
+	door -> "door-escalated" [label="cap-reached / escalate\lfailed / escalate\lresult / escalate\l"];
+	door -> door [label="🔄 failed / retry"];
+	door -> planning [label="result / door"];
+	"door-escalated" -> "door-escalated" [label="🔄 escalation.resolved / escalate\l🔄 override.recorded / escalate\l"];
+	"door-escalated" -> door [label="escalation.resolved / resume"];
+	"door-escalated" -> planning [label="override.recorded / door"];
 	implementing -> "implementing-escalated" [label="cap-reached / escalate\lfailed / escalate\lin-doubt / escalate\lresult / escalate\l"];
 	implementing -> implementing [label="🔄 failed / retry\l🔄 in-doubt / retry\l"];
 	implementing -> checking [label="result / advance [after_conformance, off]"];
@@ -156,7 +164,7 @@ digraph {
 	"plan-review-escalated" -> implementing [label="override.recorded / planReview"];
 	planning -> "planning-escalated" [label="cap-reached / escalate\lfailed / escalate\lin-doubt / escalate\lresult / escalate\l"];
 	planning -> planning [label="🔄 failed / retry\l🔄 in-doubt / retry\l"];
-	planning -> "plan-review" [label="result / advance"];
+	planning -> spec [label="result / advance"];
 	planning -> "second-opinion" [label="result / ask"];
 	"planning-escalated" -> "planning-escalated" [label="🔄 escalation.resolved / escalate"];
 	"planning-escalated" -> planning [label="escalation.resolved / resume"];
@@ -184,8 +192,9 @@ digraph {
 	"second-opinion-escalated" -> planning [label="escalation.resolved / resume\loverride.recorded / ambiguity\l"];
 	spec -> "spec-escalated" [label="cap-reached / escalate\lfailed / escalate\lresult / escalate\l"];
 	spec -> spec [label="🔄 failed / retry"];
-	spec -> planning [label="result / spec"];
+	spec -> planning [label="result / retry"];
+	spec -> "plan-review" [label="result / spec"];
 	"spec-escalated" -> "spec-escalated" [label="🔄 escalation.resolved / escalate\l🔄 override.recorded / escalate\l"];
-	"spec-escalated" -> spec [label="escalation.resolved / resume"];
-	"spec-escalated" -> planning [label="override.recorded / spec"];
+	"spec-escalated" -> planning [label="escalation.resolved / resume"];
+	"spec-escalated" -> "plan-review" [label="override.recorded / spec"];
 }

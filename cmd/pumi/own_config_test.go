@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
+	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 	"getpumi.dev/pumi/internal/kernel/workflow"
 )
 
@@ -80,7 +81,8 @@ func TestTheOwnWorkflowsLoad(t *testing.T) {
 	}{
 		{ownSpecWorkflow, []string{"spec", "spec-escalated", "done", "cancelled"}},
 		{ownBuildWorkflow, []string{
-			"spec", "spec-escalated", "planning", "planning-escalated", "implementing", "implementing-escalated",
+			"door", "door-escalated", "planning", "planning-escalated", "spec", "spec-escalated",
+			"plan-review", "plan-review-escalated", "implementing", "implementing-escalated",
 			"archiving", "archiving-escalated", "done", "cancelled",
 		}},
 	}
@@ -102,7 +104,104 @@ func TestTheOwnWorkflowsLoad(t *testing.T) {
 				t.Errorf("checkPrograms = %v, want a program for each check", err)
 			}
 			checkAttempts(t, cfg, wf)
+			checkOwnRoles(t, cfg, wf)
 		})
+	}
+}
+
+// checkOwnRoles fails the test unless the configuration names each model
+// role that an invocation of wf asks for.
+func checkOwnRoles(t *testing.T, cfg *config, wf *workflow.Workflow) {
+	t.Helper()
+	for _, s := range wf.Definition().GetStates() {
+		if r := s.GetInvoke().GetModelRole(); r != "" && cfg.file.GetModels().GetRoles()[r] == nil {
+			t.Errorf("the state %s asks for the model role %s, which the configuration does not name", s.GetName(), r)
+		}
+	}
+}
+
+// TestTheOwnBuildWorkflowPlansTheRequirements: Pumi's own build workflow
+// starts at the door check, runs the spec gate after planning, back to
+// planning when it fails, and has plan review answer on the plan with the
+// planning output and the narratives, as the first workflow does
+// (decisions 0318, 0326 and 0327).
+//
+// Verifies: PRQ-001, PRQ-002, PRQ-004
+func TestTheOwnBuildWorkflowPlansTheRequirements(t *testing.T) {
+	cfg, err := readConfig(ownConfig)
+	if err != nil {
+		t.Fatalf("readConfig = %v, want the file read", err)
+	}
+	p := filepath.Join(cfg.dir, ownBuildWorkflow)
+	wf, err := workflow.Load(os.DirFS(filepath.Dir(p)), filepath.Base(p))
+	if err != nil {
+		t.Fatalf("workflow.Load = %v, want the workflow loaded", err)
+	}
+	def := wf.Definition()
+	if def.GetInitial() != "door" {
+		t.Errorf("the initial state is %q, want door", def.GetInitial())
+	}
+	states := map[string]*workflowv1alpha1.State{}
+	for _, s := range def.GetStates() {
+		states[s.GetName()] = s
+	}
+	door := states["door"]
+	if door.GetGate() != "door" || door.GetInvoke().GetTask() != "check-narratives" ||
+		door.GetInvoke().GetOutputMessage() != "pumi.workflow.v1alpha1.NarrativesCheckOutput" {
+		t.Errorf("the door state is %v, want the gate door and the task check-narratives", door)
+	}
+	if got := targets(states["planning"], "advance"); !slices.Equal(got, []string{"spec"}) {
+		t.Errorf("planning advances to %q, want spec", got)
+	}
+	if got := targets(states["spec"], "spec"); !slices.Equal(got, []string{"plan-review"}) {
+		t.Errorf("the spec gate goes to %q, want plan-review", got)
+	}
+	if got := targets(states["spec"], "retry"); !slices.Contains(got, "planning") {
+		t.Errorf("the spec state retries to %q, want planning among them", got)
+	}
+	review := states["plan-review"]
+	inv := review.GetInvoke()
+	if review.GetGate() != "planReview" || inv.GetModelRole() != "plan-reviewer" || inv.GetTask() != "review-plan" ||
+		inv.GetOutputMessage() != "pumi.workflow.v1alpha1.PlanReviewOutput" || !inv.GetNarratives() || !inv.GetPlanningOutput() {
+		t.Errorf("the plan-review state is %v, want the planReview gate, the plan-reviewer, the planning output and the narratives", review)
+	}
+	if got := targets(review, "planReview"); !slices.Equal(got, []string{"implementing"}) {
+		t.Errorf("the planReview gate goes to %q, want implementing", got)
+	}
+	if got := targets(review, "retry"); !slices.Contains(got, "planning") {
+		t.Errorf("plan review retries to %q, want planning among them", got)
+	}
+	r := cfg.file.GetModels().GetRoles()["plan-reviewer"]
+	if r.GetAdapter() != "claude-code" || r.GetModel() != "claude-opus-5-5" {
+		t.Errorf("the model role plan-reviewer is %v, want claude-opus-5-5 on claude-code (decision 0329)", r)
+	}
+}
+
+// targets returns the targets of the transitions of s whose action is
+// action, in order.
+func targets(s *workflowv1alpha1.State, action string) []string {
+	var got []string
+	for _, tr := range s.GetTransitions() {
+		if tr.GetAction() == action {
+			got = append(got, tr.GetTarget())
+		}
+	}
+	return got
+}
+
+// TestTheOwnBudgetsAreThoseOfDecision0330: an invocation of Pumi's own
+// runs may spend 20 million tokens, and a plan 100 million, with the cost
+// and the time unchanged (decision 0330).
+func TestTheOwnBudgetsAreThoseOfDecision0330(t *testing.T) {
+	cfg, err := readConfig(ownConfig)
+	if err != nil {
+		t.Fatalf("readConfig = %v, want the file read", err)
+	}
+	if got := cfg.file.GetBase().GetBudget().GetTokens(); got != 20_000_000 {
+		t.Errorf("the invocation budget is %d tokens, want 20000000", got)
+	}
+	if got := cfg.file.GetHardCaps().GetTokens(); got != 100_000_000 {
+		t.Errorf("the hard cap is %d tokens, want 100000000", got)
 	}
 }
 

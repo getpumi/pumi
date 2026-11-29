@@ -4,11 +4,14 @@ SPDX-FileCopyrightText: The Pumi Authors
 -->
 Write the plan for the OpenSpec change of this plan. Read the proposal, the spec deltas, the design and tasks.md of the change, and the project's own specs and conventions given in the input.
 
+The change may hold only its narratives and a rough definition of done. When the requirements and scenarios of the change are missing or incomplete, write them in the spec deltas under `openspec/changes/<plan>/specs/`, from the narrative and the rough definition of done: each requirement with an ID and at least one scenario. The full spec gate runs on the change as you leave it. When the input has a section "The spec gate's findings", the gate failed the change as the last planning left it: fix each finding in the change. After plan review passes the plan, no agent may write the requirements again, so make them complete now.
+
 Report:
 
 - the plan, as Markdown: what you will change and in what order;
 - the declared paths: the patterns of every path the change will touch, relative to the root of the repository. A change to a path outside them fails the scope gate;
 - the open questions: anything the change leaves ambiguous that changes what you would build. Give each your own answer. Do not ask about what you can find out from the repository;
-- the requirements with no test: each requirement that the change adds or modifies and that no test of the change will verify, by its ID, with the reason and how it is verified instead. Every other such requirement needs a test with a `Verifies:` line that names its ID.
+- the requirements with no test: each requirement that the change adds or modifies and that no test of the change will verify, by its ID, with the reason and how it is verified instead. Every other such requirement needs a test with a `Verifies:` line that names its ID;
+- the changes: each change you made to the change's rough definition of done and to its background, with an id that is unique in your output, the part it changes (the definition of done or the background), what the change is and why. When a change is to a decision that a person already made, give the decision's number. List none when you changed neither. A change goes on only when plan review agrees with it, and a change to a decision that a person made waits for a person.
 
 If the input holds answers from a second opinion or from a person, use them and do not ask those questions again.

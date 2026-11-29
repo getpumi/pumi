@@ -48,10 +48,16 @@ What does a person do when the written changes or the proposed order cannot be c
 
 Answer: as the planner proposed: `pumi confirm` refuses it with the reason and appends nothing (PLN-007); the person can cancel the refinement plan and hand the epic over again, and an answer in `confirming-escalated` runs the writer again. No separate reject command.
 
+### Q5 (the second planning pass's q2)
+
+How does a plan reach `confirming-escalated`?
+
+Answer: the planner's own answer, a detail of the workflow: it is where the writing escalates on its way to `confirming`, when the writer is in doubt, fails after its retries or reaches a cap, and an answer there goes back to `refining` on resume. Nothing in `confirming` escalates; a person who cannot confirm the proposal cancels the refinement plan and hands the epic over again.
+
 ## The requirements
 
 The spec delta's requirements and scenarios were written by hand in the refinement of E15 and agreed by Michael. Planning completes them where the work needs it (decision 0304), and lists each change it made.
 
 ## The planner's changes to the definition of done
 
-The first planning pass completed the spec deltas: PLN-001 to PLN-005 as changed, PLN-006 and PLN-007, and the MODIFIED HND-004 of `epic-handoff` (its changes c1 to c6). They are on the trunk. Check them and keep them unless they are wrong, and list them as your changes.
+The first planning pass completed the spec deltas: PLN-001 to PLN-005 as changed, PLN-006 and PLN-007, and the MODIFIED HND-004 of `epic-handoff` (its changes c1 to c6). The second planning pass could not write the files, because the harness refused its edits, so it gave the split of HND-004, PLN-001 and PLN-007 that the spec gate asked for as text, and the thread wrote it to the deltas: PLN-001 is split into PLN-001, PLN-008 and PLN-009; PLN-007 into PLN-007, PLN-010, PLN-011 and PLN-012; and HND-005 is added beside HND-004. OpenSpec refuses a MODIFIED requirement that drops a scenario of the living one, so HND-004 keeps the no-slot rule and its scenario, and HND-005 holds only the missing door state. They are on the trunk, and `openspec validate --strict` passes. Check them and keep them unless they are wrong, and list them as your changes.

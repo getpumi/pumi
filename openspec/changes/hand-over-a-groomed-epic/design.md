@@ -42,3 +42,19 @@ Answer: No. A refinement plan starts as soon as it is added and does not count a
 What names the new track and the refinement plan?
 
 Answer: `pumi refine [--track <track>] <file>`. The track defaults to the file's base name without `.md`, and the plan is `refine-<track>`. The control plane refuses a track that already has a plan, so the track is always new (decision 0337).
+
+### Q-schema-version
+
+Should the event schema version (api/events SchemaVersion, 0.1.0) be raised, given that plan.added gets new fields?
+
+Answer: No. The fields are additive, and under decision 0334 only a breaking change raises the minor version under 0.y.z. Keep 0.1.0.
+
+### Q-dependents
+
+Should the control plane refuse a plain plan that depends_on a refinement plan, since a refinement plan never merges?
+
+Answer: No, not in this change. E15.4 decides how the epic's other plans join the track and what they depend on.
+
+## The requirements
+
+The spec delta's requirements and scenarios were completed by an earlier planning pass of this plan, from the answers above, and are on the trunk. Check them and keep them unless they are wrong.

@@ -37,3 +37,19 @@ Answer: A model role of its own, `refinement-checker`, which the configuration m
 ## The requirements
 
 The spec delta's requirements and scenarios were written by hand in the refinement of E15 and agreed by Michael. Planning completes them where the work needs it (decision 0304), and lists each change it made.
+
+### Q3 (the planner's q1-last-fact)
+
+The check's verdict needs a fact that a gate reads. The catalog holds 19 facts and the budget of decision 0017 is 20. Should the check add a new fact, or reuse an existing one such as plan.review?
+
+Answer: Add `refinement.check`, keyed by plan and invocation. The catalog is then at its budget of 20; E15.4's confirmation of the order of the plans is a person's approval, which approved.by already gives.
+
+### Q4 (the planner's q2-role-resolution)
+
+Should `pumi run` refuse a configuration that neither lists the refinement workflow's model role `refinement-checker` nor sets a default role?
+
+Answer: Yes. Resolve the refinement workflow's roles in the same way as the first workflow's (decision 0257). The thread adds the role, and `max_attempts` for the check's gate, to `.pumi/pumi.txtpb` in a commit of its own in the same pull request, so that Pumi's own runs keep working.
+
+## The planner's changes to the definition of done
+
+An earlier planning pass of this plan completed the spec deltas: an added scenario under NCK-002, a scenario under NCK-005 for `pumi status`, NCK-006 to NCK-008 and the MODIFIED HND-004; the thread shortened HND-004 and split NCK-007 into NCK-007 and NCK-008, because strict validation refuses a requirement text over 500 characters. They are on the trunk. Check them and keep them unless they are wrong, and list them as your changes.

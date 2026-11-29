@@ -28,6 +28,10 @@ The check SHALL send an epic back only for a contradiction, a gap in the epic na
 - **WHEN** no sub-narrative serves a part of the epic narrative's purpose
 - **THEN** the check sends the epic back with a finding that quotes that part
 
+#### Scenario: A goal outside the epic
+- **WHEN** a sub-narrative serves a goal that the epic narrative does not have
+- **THEN** the check sends the epic back with a finding that quotes that sub-narrative
+
 ### Requirement: [NCK-003] Notes for planning
 The check SHALL report everything else it notices as notes for planning, and the notes SHALL NOT change its verdict.
 
@@ -48,3 +52,28 @@ When the check sends an epic back, the refinement plan SHALL end in the final st
 #### Scenario: An epic is sent back
 - **WHEN** the check sends an epic back
 - **THEN** the refinement plan ends as sent back, no other plan is added, and a person can read the findings
+
+#### Scenario: A person reads the findings
+- **WHEN** the check of a refinement plan has reported its verdict and a person runs `pumi status`
+- **THEN** the output shows the verdict and, for each finding, its kind, each part it quotes with where the part is from, and what a plan could not do, followed by the notes for planning
+
+### Requirement: [NCK-006] What the check reads
+The check SHALL run as an agent invocation in the gate role under the model role `refinement-checker`, which the configuration maps to a model like any other model role. Its task SHALL hold, from the handoff document that the log keeps, the epic narrative, the background and each sub-narrative with its title, its narrative, its rough definition of done and its `Intended difference:` paragraph or none, and SHALL NOT hold the document's other sections.
+
+#### Scenario: The check's invocation
+- **WHEN** a person hands over a complete document that has a section of its own, and the refinement plan starts
+- **THEN** the plan's first invocation asks for the model role `refinement-checker` in the gate role, and its task holds the epic narrative, the background and each sub-narrative with its parts, and not the text of the extra section
+
+### Requirement: [NCK-007] A send-back that holds
+The refinement plan SHALL end as sent back only for a send-back verdict that has at least one finding, in which every finding names its kind, quotes at least one part that the handoff document holds, word for word apart from white space, and says what a plan could not do.
+
+#### Scenario: A finding that quotes what the document does not hold
+- **WHEN** the check sends an epic back with a finding whose quote is not in the handoff document
+- **THEN** the refinement plan does not end, and it waits for a person with an open escalation
+
+### Requirement: [NCK-008] A verdict that does not hold
+The refinement plan SHALL pass the check only for a pass verdict with no findings, or when a person overrides the check. Any other verdict that NCK-007 does not take as a send-back SHALL escalate the refinement plan to a person, who can answer, which runs the check again, or cancel the plan.
+
+#### Scenario: No verdict
+- **WHEN** the check reports neither a pass nor a send-back
+- **THEN** the refinement plan does not end, and it waits for a person with an open escalation

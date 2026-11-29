@@ -14,8 +14,8 @@ import (
 	"sync"
 	"testing"
 
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -44,7 +44,7 @@ type fakeGateway struct {
 	// opened are the invocations opened, with their budgets, and open the
 	// tokens not closed.
 	opened  []string
-	budgets []*harnessv1.Usage
+	budgets []*harnessv1alpha1.Usage
 	open    map[string]bool
 	// read is whether Totals was called while the token was open.
 	read bool
@@ -59,7 +59,7 @@ func (g *fakeGateway) URL() string { return fakeGatewayURL }
 
 func (g *fakeGateway) KeepsSignIn(adapter string) bool { return g.keepsSignIn || g.signIn[adapter] }
 
-func (g *fakeGateway) Open(invocation, adapter string, budget *harnessv1.Usage, log io.Writer) (string, error) {
+func (g *fakeGateway) Open(invocation, adapter string, budget *harnessv1alpha1.Usage, log io.Writer) (string, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.openErr != nil {
@@ -187,7 +187,7 @@ func TestAGatewayCapIsCapReached(t *testing.T) {
 			f := newFixture(t, mode)
 			f.gateway.totals.CapReached = true
 			report := f.runOne(t)
-			if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_CAP_REACHED {
+			if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED {
 				t.Errorf("the outcome is %v, want cap reached; the log is\n%s", report.GetOutcome(), f.service.log())
 			}
 			if u := report.GetResult().GetUsage(); u.GetTokens() != gatewayTokens || u.GetCostMicrodollars() != gatewayCost {
@@ -207,7 +207,7 @@ func TestACancelOutranksAGatewayCap(t *testing.T) {
 	f.gateway.totals.CapReached = true
 	f.cancelOnceWritten("pid")
 	report := f.runOne(t)
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_CANCELLED {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED {
 		t.Errorf("the outcome is %v, want cancelled; the log is\n%s", report.GetOutcome(), f.service.log())
 	}
 }
@@ -223,7 +223,7 @@ func TestAnAgentRunIsRefused(t *testing.T) {
 	}{
 		{"with no gateway", func(f *fixture) { f.cfg.Gateway = nil }, "no model gateway"},
 		{"with no network access", func(f *fixture) {
-			f.service.claim.Invocation.Capabilities.Network.Access = harnessv1.Capabilities_Network_ACCESS_NONE
+			f.service.claim.Invocation.Capabilities.Network.Access = harnessv1alpha1.Capabilities_Network_ACCESS_NONE
 		}, "ACCESS_NONE"},
 		{"with unspecified network access", func(f *fixture) { f.service.claim.Invocation.Capabilities.Network = nil }, "ACCESS_UNSPECIFIED"},
 		{"when the gateway cannot open it", func(f *fixture) { f.gateway.openErr = errors.New("the gateway is closed") }, "the gateway is closed"},
@@ -232,7 +232,7 @@ func TestAnAgentRunIsRefused(t *testing.T) {
 			f := newFixture(t, "success")
 			c.setup(f)
 			report := f.runOne(t)
-			if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_FAILED {
+			if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED {
 				t.Errorf("the outcome is %v, want failed", report.GetOutcome())
 			}
 			if log := f.service.log(); !strings.Contains(log, c.reason) {
@@ -250,10 +250,10 @@ func TestAnAgentRunIsRefused(t *testing.T) {
 // runner opens no gateway for it; its usage is the measured wall time.
 func TestACheckRunsWithoutTheGateway(t *testing.T) {
 	f, _ := newCheckFixture(t, "success")
-	f.service.claim.Invocation.OutputMessage = "pumi.workflow.v1.ImplementationOutput"
+	f.service.claim.Invocation.OutputMessage = "pumi.workflow.v1alpha1.ImplementationOutput"
 	f.cfg.Gateway = nil
 	report := f.runOne(t)
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_SUCCEEDED {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
 		t.Errorf("the outcome is %v, want succeeded; the log is\n%s", report.GetOutcome(), f.service.log())
 	}
 	if inv := sentInvocation(t, f.service.log()); inv.Gateway != nil {

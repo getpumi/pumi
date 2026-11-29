@@ -5,7 +5,7 @@
 // that the kernel runs a plan on (decisions 0018 and 0166 to 0170).
 //
 // Load reads a workflow in protobuf text format into
-// pumi.workflow.v1.Workflow, reads the text file of each task it names and
+// pumi.workflow.v1alpha1.Workflow, reads the text file of each task it names and
 // refuses a file that breaks a rule of decision 0168 or 0169. A Machine
 // lists a state's transitions for a trigger and fires one of them by its
 // index. It never decides and never calls the control plane: the kernel
@@ -26,13 +26,13 @@ import (
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	configv1 "getpumi.dev/pumi/api/gen/pumi/config/v1"
-	controlplanev1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
-	factsv1 "getpumi.dev/pumi/api/gen/pumi/facts/v1"
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
-	runnerv1 "getpumi.dev/pumi/api/gen/pumi/runner/v1"
-	workflowv1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1"
+	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
+	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
+	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 	"getpumi.dev/pumi/api/policy"
 	"google.golang.org/protobuf/encoding/prototext"
 	"google.golang.org/protobuf/proto"
@@ -86,21 +86,21 @@ type Transition struct {
 	// ArchiveSteps are the archive steps of the project under which the
 	// transition holds, or none when it holds under every archive step
 	// (decision 0296).
-	ArchiveSteps []configv1.Project_ArchiveStep
+	ArchiveSteps []configv1alpha1.Project_ArchiveStep
 }
 
 // ArchiveSteps are the archive steps of a project (decision 0278). A
 // project that sets none archives after implementing.
-var ArchiveSteps = []configv1.Project_ArchiveStep{
-	configv1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING,
-	configv1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE,
-	configv1.Project_ARCHIVE_STEP_OFF,
+var ArchiveSteps = []configv1alpha1.Project_ArchiveStep{
+	configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING,
+	configv1alpha1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE,
+	configv1alpha1.Project_ARCHIVE_STEP_OFF,
 }
 
 // stepOf returns step, or after implementing for the unspecified step.
-func stepOf(step configv1.Project_ArchiveStep) configv1.Project_ArchiveStep {
-	if step == configv1.Project_ARCHIVE_STEP_UNSPECIFIED {
-		return configv1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING
+func stepOf(step configv1alpha1.Project_ArchiveStep) configv1alpha1.Project_ArchiveStep {
+	if step == configv1alpha1.Project_ARCHIVE_STEP_UNSPECIFIED {
+		return configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING
 	}
 	return step
 }
@@ -108,15 +108,15 @@ func stepOf(step configv1.Project_ArchiveStep) configv1.Project_ArchiveStep {
 // Holds reports whether the transition holds under the project's archive
 // step step, where the unspecified step is after implementing (decision
 // 0296).
-func (t Transition) Holds(step configv1.Project_ArchiveStep) bool {
+func (t Transition) Holds(step configv1alpha1.Project_ArchiveStep) bool {
 	return len(t.ArchiveSteps) == 0 || slices.Contains(t.ArchiveSteps, stepOf(step))
 }
 
 // Workflow is a loaded workflow.
 type Workflow struct {
-	def *workflowv1.Workflow
+	def *workflowv1alpha1.Workflow
 	// states are the states by name.
-	states map[string]*workflowv1.State
+	states map[string]*workflowv1alpha1.State
 	// transitions are every transition, in file order.
 	transitions []Transition
 	// own are the indexes of the transitions each state declares.
@@ -130,26 +130,26 @@ type Workflow struct {
 // file of api/proto.
 var apiFiles = []protoreflect.FileDescriptor{
 	cloudeventsv1.File_io_cloudevents_v1_cloudevents_proto,
-	configv1.File_pumi_config_v1_config_proto,
-	controlplanev1.File_pumi_controlplane_v1_controlplane_proto,
-	controlplanev1.File_pumi_controlplane_v1_view_proto,
-	eventsv1.File_pumi_events_v1_basis_proto,
-	eventsv1.File_pumi_events_v1_forge_proto,
-	eventsv1.File_pumi_events_v1_gates_proto,
-	eventsv1.File_pumi_events_v1_invocations_proto,
-	eventsv1.File_pumi_events_v1_leases_proto,
-	eventsv1.File_pumi_events_v1_models_proto,
-	eventsv1.File_pumi_events_v1_people_proto,
-	eventsv1.File_pumi_events_v1_plans_proto,
-	factsv1.File_pumi_facts_v1_code_proto,
-	factsv1.File_pumi_facts_v1_forge_proto,
-	factsv1.File_pumi_facts_v1_options_proto,
-	factsv1.File_pumi_facts_v1_review_proto,
-	factsv1.File_pumi_facts_v1_workflow_proto,
-	harnessv1.File_pumi_harness_v1_harness_proto,
-	runnerv1.File_pumi_runner_v1_runner_proto,
-	workflowv1.File_pumi_workflow_v1_outputs_proto,
-	workflowv1.File_pumi_workflow_v1_workflow_proto,
+	configv1alpha1.File_pumi_config_v1alpha1_config_proto,
+	controlplanev1alpha1.File_pumi_controlplane_v1alpha1_controlplane_proto,
+	controlplanev1alpha1.File_pumi_controlplane_v1alpha1_view_proto,
+	eventsv1alpha1.File_pumi_events_v1alpha1_basis_proto,
+	eventsv1alpha1.File_pumi_events_v1alpha1_forge_proto,
+	eventsv1alpha1.File_pumi_events_v1alpha1_gates_proto,
+	eventsv1alpha1.File_pumi_events_v1alpha1_invocations_proto,
+	eventsv1alpha1.File_pumi_events_v1alpha1_leases_proto,
+	eventsv1alpha1.File_pumi_events_v1alpha1_models_proto,
+	eventsv1alpha1.File_pumi_events_v1alpha1_people_proto,
+	eventsv1alpha1.File_pumi_events_v1alpha1_plans_proto,
+	factsv1alpha1.File_pumi_facts_v1alpha1_code_proto,
+	factsv1alpha1.File_pumi_facts_v1alpha1_forge_proto,
+	factsv1alpha1.File_pumi_facts_v1alpha1_options_proto,
+	factsv1alpha1.File_pumi_facts_v1alpha1_review_proto,
+	factsv1alpha1.File_pumi_facts_v1alpha1_workflow_proto,
+	harnessv1alpha1.File_pumi_harness_v1alpha1_harness_proto,
+	runnerv1alpha1.File_pumi_runner_v1alpha1_runner_proto,
+	workflowv1alpha1.File_pumi_workflow_v1alpha1_outputs_proto,
+	workflowv1alpha1.File_pumi_workflow_v1alpha1_workflow_proto,
 }
 
 // taskID is the form of a task id, which is also the base name of its text
@@ -191,13 +191,13 @@ func Load(fsys fs.FS, name string) (*Workflow, error) {
 	if err != nil {
 		return nil, fmt.Errorf("cannot read the workflow: %w", err)
 	}
-	def := &workflowv1.Workflow{}
+	def := &workflowv1alpha1.Workflow{}
 	if err := prototext.Unmarshal(src, def); err != nil {
 		return nil, fmt.Errorf("cannot parse the workflow %s: %w", name, err)
 	}
 	l := &loader{fsys: fsys, dir: path.Dir(name), def: def, checkTasks: map[string]string{}, textTasks: map[string]string{}, w: &Workflow{
 		def:    def,
-		states: map[string]*workflowv1.State{},
+		states: map[string]*workflowv1alpha1.State{},
 		own:    map[string][]int{},
 		tasks:  map[string]string{},
 	}}
@@ -209,7 +209,7 @@ func Load(fsys fs.FS, name string) (*Workflow, error) {
 }
 
 // Definition returns a copy of the workflow as the file declares it.
-func (w *Workflow) Definition() *workflowv1.Workflow {
+func (w *Workflow) Definition() *workflowv1alpha1.Workflow {
 	return proto.CloneOf(w.def)
 }
 
@@ -228,7 +228,7 @@ func (w *Workflow) Transitions() []Transition {
 type loader struct {
 	fsys     fs.FS
 	dir      string
-	def      *workflowv1.Workflow
+	def      *workflowv1alpha1.Workflow
 	w        *Workflow
 	problems []error
 	// children are the substates of each state.
@@ -328,18 +328,18 @@ func (l *loader) checkParents() bool {
 
 // checkEntry checks what s does on entry, and reads the text of the task
 // of an invocation.
-func (l *loader) checkEntry(s *workflowv1.State) {
+func (l *loader) checkEntry(s *workflowv1alpha1.State) {
 	name := s.GetName()
 	_, super := l.children[name]
 	switch e := s.GetEntry().(type) {
 	case nil:
 		l.problem("state %q has no entry: it must invoke, wait or be final", name)
-	case *workflowv1.State_Wait:
-	case *workflowv1.State_Final:
+	case *workflowv1alpha1.State_Wait:
+	case *workflowv1alpha1.State_Final:
 		if super {
 			l.problem("state %q is a superstate and final; a superstate only waits", name)
 		}
-	case *workflowv1.State_Invoke:
+	case *workflowv1alpha1.State_Invoke:
 		if super {
 			l.problem("state %q is a superstate and starts an invocation; a superstate only waits", name)
 		}
@@ -348,21 +348,21 @@ func (l *loader) checkEntry(s *workflowv1.State) {
 }
 
 // checkInvoke checks the invocation that state starts.
-func (l *loader) checkInvoke(state string, inv *workflowv1.Invoke) {
-	if inv.GetRole() == workflowv1.Invoke_ROLE_UNSPECIFIED {
+func (l *loader) checkInvoke(state string, inv *workflowv1alpha1.Invoke) {
+	if inv.GetRole() == workflowv1alpha1.Invoke_ROLE_UNSPECIFIED {
 		l.problem("state %q starts an invocation with no role", state)
 	}
-	if inv.GetKind() == workflowv1.Invoke_KIND_UNSPECIFIED {
+	if inv.GetKind() == workflowv1alpha1.Invoke_KIND_UNSPECIFIED {
 		l.problem("state %q starts an invocation with no kind", state)
 	}
 	l.checkOutputAndInputs(state, inv)
-	switch harness := inv.GetKind() == workflowv1.Invoke_KIND_HARNESS; {
+	switch harness := inv.GetKind() == workflowv1alpha1.Invoke_KIND_HARNESS; {
 	case harness && inv.GetModelRole() == "":
 		l.problem("state %q starts a harness and names no model role (decision 0233)", state)
 	case !harness && inv.GetModelRole() != "":
 		l.problem("state %q starts a %s and names the model role %q, which only an agent run has (decision 0233)", state, kindName(inv.GetKind()), inv.GetModelRole())
 	}
-	switch check := inv.GetKind() == workflowv1.Invoke_KIND_CHECK; {
+	switch check := inv.GetKind() == workflowv1alpha1.Invoke_KIND_CHECK; {
 	case check && inv.GetComponent() == "":
 		l.problem("state %q starts a check and names no component, by which the configuration names its program (decision 0272)", state)
 	case !check && inv.GetComponent() != "":
@@ -370,7 +370,7 @@ func (l *loader) checkInvoke(state string, inv *workflowv1.Invoke) {
 	case !check && inv.GetReturnsTree():
 		l.problem("state %q starts a %s and sets returns_tree, which only a check sets (decision 0282)", state, kindName(inv.GetKind()))
 	}
-	l.readTask(state, inv.GetTask(), inv.GetKind() == workflowv1.Invoke_KIND_CHECK)
+	l.readTask(state, inv.GetTask(), inv.GetKind() == workflowv1alpha1.Invoke_KIND_CHECK)
 }
 
 // checkOutputAndInputs checks the output message of the invocation that
@@ -378,12 +378,12 @@ func (l *loader) checkInvoke(state string, inv *workflowv1.Invoke) {
 // result carries the workspace's tree and no output (decision 0278), and
 // the narratives and the coverage report, which only an agent run gets
 // (decision 0298).
-func (l *loader) checkOutputAndInputs(state string, inv *workflowv1.Invoke) {
-	check := inv.GetKind() == workflowv1.Invoke_KIND_CHECK
+func (l *loader) checkOutputAndInputs(state string, inv *workflowv1alpha1.Invoke) {
+	check := inv.GetKind() == workflowv1alpha1.Invoke_KIND_CHECK
 	if (!check || inv.GetOutputMessage() != "") && !hasMessage(inv.GetOutputMessage()) {
 		l.problem("state %q expects the output message %q, which the api module does not have", state, inv.GetOutputMessage())
 	}
-	if inv.GetKind() == workflowv1.Invoke_KIND_HARNESS {
+	if inv.GetKind() == workflowv1alpha1.Invoke_KIND_HARNESS {
 		return
 	}
 	if inv.GetNarratives() {
@@ -395,15 +395,15 @@ func (l *loader) checkOutputAndInputs(state string, inv *workflowv1.Invoke) {
 }
 
 // kindName names a kind of component in a problem.
-func kindName(k workflowv1.Invoke_Kind) string {
+func kindName(k workflowv1alpha1.Invoke_Kind) string {
 	switch k {
-	case workflowv1.Invoke_KIND_HARNESS:
+	case workflowv1alpha1.Invoke_KIND_HARNESS:
 		return "harness"
-	case workflowv1.Invoke_KIND_CHECK:
+	case workflowv1alpha1.Invoke_KIND_CHECK:
 		return "check"
-	case workflowv1.Invoke_KIND_EXTERNAL_ACTION:
+	case workflowv1alpha1.Invoke_KIND_EXTERNAL_ACTION:
 		return "external action"
-	case workflowv1.Invoke_KIND_UNSPECIFIED:
+	case workflowv1alpha1.Invoke_KIND_UNSPECIFIED:
 		return "component of no kind"
 	}
 	return k.String()
@@ -475,19 +475,19 @@ func (l *loader) readTask(state, task string, check bool) {
 
 // triggerOf returns the trigger of tr, or an error for one that is not
 // result, entered, in doubt, cap reached, failed or an event type.
-func triggerOf(tr *workflowv1.Trigger) (Trigger, error) {
+func triggerOf(tr *workflowv1alpha1.Trigger) (Trigger, error) {
 	switch k := tr.GetKind().(type) {
-	case *workflowv1.Trigger_Result:
+	case *workflowv1alpha1.Trigger_Result:
 		return Result, nil
-	case *workflowv1.Trigger_Entered:
+	case *workflowv1alpha1.Trigger_Entered:
 		return Entered, nil
-	case *workflowv1.Trigger_InDoubt:
+	case *workflowv1alpha1.Trigger_InDoubt:
 		return InDoubt, nil
-	case *workflowv1.Trigger_CapReached:
+	case *workflowv1alpha1.Trigger_CapReached:
 		return CapReached, nil
-	case *workflowv1.Trigger_Failed:
+	case *workflowv1alpha1.Trigger_Failed:
 		return Failed, nil
-	case *workflowv1.Trigger_Event:
+	case *workflowv1alpha1.Trigger_Event:
 		if !slices.Contains(events.Types(), k.Event) {
 			return "", fmt.Errorf("has the unknown trigger %q, which is not result, entered, in-doubt, cap-reached, failed or an event type", k.Event)
 		}
@@ -499,20 +499,20 @@ func triggerOf(tr *workflowv1.Trigger) (Trigger, error) {
 
 // checkTransitions checks the transitions of s and adds them to the
 // workflow.
-func (l *loader) checkTransitions(s *workflowv1.State) {
+func (l *loader) checkTransitions(s *workflowv1alpha1.State) {
 	name := s.GetName()
-	_, final := s.GetEntry().(*workflowv1.State_Final)
-	inv, invokes := s.GetEntry().(*workflowv1.State_Invoke)
+	_, final := s.GetEntry().(*workflowv1alpha1.State_Final)
+	inv, invokes := s.GetEntry().(*workflowv1alpha1.State_Invoke)
 	switch {
 	case final && len(s.GetTransitions()) > 0:
 		l.problem("state %q is final and has transitions", name)
 	case !final && len(s.GetTransitions()) == 0:
 		l.problem("state %q is not final and has no transitions", name)
 	}
-	check := invokes && inv.Invoke.GetKind() == workflowv1.Invoke_KIND_CHECK
+	check := invokes && inv.Invoke.GetKind() == workflowv1alpha1.Invoke_KIND_CHECK
 	// last holds, under each archive step, the index of the last transition
 	// of each trigger that holds under it (decision 0296).
-	last := map[configv1.Project_ArchiveStep]map[Trigger]int{}
+	last := map[configv1alpha1.Project_ArchiveStep]map[Trigger]int{}
 	for _, step := range ArchiveSteps {
 		last[step] = map[Trigger]int{}
 	}
@@ -542,7 +542,7 @@ func (l *loader) checkTransitions(s *workflowv1.State) {
 
 // markLast records the transition tr, at index i of its state, as the
 // last of its trigger under each archive step it holds under.
-func markLast(last map[configv1.Project_ArchiveStep]map[Trigger]int, tr Transition, i int) {
+func markLast(last map[configv1alpha1.Project_ArchiveStep]map[Trigger]int, tr Transition, i int) {
 	if tr.Trigger == "" {
 		return
 	}
@@ -556,7 +556,7 @@ func markLast(last map[configv1.Project_ArchiveStep]map[Trigger]int, tr Transiti
 // checkLast records a problem under step for each trigger of s whose last
 // transition under step, at the index that last holds, is not always
 // allowed (decision 0169).
-func checkLast(problems *stepProblems, step configv1.Project_ArchiveStep, s *workflowv1.State, last map[Trigger]int) {
+func checkLast(problems *stepProblems, step configv1alpha1.Project_ArchiveStep, s *workflowv1alpha1.State, last map[Trigger]int) {
 	always := policy.AlwaysAllowed()
 	for _, i := range slices.Sorted(maps.Values(last)) {
 		t := s.GetTransitions()[i]
@@ -572,13 +572,13 @@ func checkLast(problems *stepProblems, step configv1.Project_ArchiveStep, s *wor
 // holds, in the order they are first found.
 type stepProblems struct {
 	order []string
-	steps map[string][]configv1.Project_ArchiveStep
+	steps map[string][]configv1alpha1.Project_ArchiveStep
 }
 
 // add records the problem p under step.
-func (p *stepProblems) add(step configv1.Project_ArchiveStep, problem string) {
+func (p *stepProblems) add(step configv1alpha1.Project_ArchiveStep, problem string) {
 	if p.steps == nil {
-		p.steps = map[string][]configv1.Project_ArchiveStep{}
+		p.steps = map[string][]configv1alpha1.Project_ArchiveStep{}
 	}
 	if _, ok := p.steps[problem]; !ok {
 		p.order = append(p.order, problem)
@@ -606,7 +606,7 @@ func (p *stepProblems) report(l *loader) {
 // checkArchiveSteps checks the archive steps that the transition t, which
 // at names, lists, and returns them: each a known step other than the
 // unspecified one, and each once (decision 0296).
-func (l *loader) checkArchiveSteps(at string, t *workflowv1.Transition) []configv1.Project_ArchiveStep {
+func (l *loader) checkArchiveSteps(at string, t *workflowv1alpha1.Transition) []configv1alpha1.Project_ArchiveStep {
 	steps := t.GetArchiveSteps()
 	for i, step := range steps {
 		switch {
@@ -624,7 +624,7 @@ func (l *loader) checkArchiveSteps(at string, t *workflowv1.Transition) []config
 // in_doubt for an agent run or an external action (decision 0200), and
 // cap_reached and failed for any invocation (decisions 0203 and 0235). last
 // holds the triggers of its transitions.
-func (l *loader) checkRequired(p *stepProblems, step configv1.Project_ArchiveStep, name string, check bool, last map[Trigger]int) {
+func (l *loader) checkRequired(p *stepProblems, step configv1alpha1.Project_ArchiveStep, name string, check bool, last map[Trigger]int) {
 	if _, ok := last[InDoubt]; !check && !ok {
 		p.add(step, fmt.Sprintf("state %q starts an agent run or an external action and has no transition on %q; its invocation may be in doubt (decision 0200)", name, InDoubt))
 	}
@@ -639,7 +639,7 @@ func (l *loader) checkRequired(p *stepProblems, step configv1.Project_ArchiveSte
 // checkTransition checks the transition t, which at names, of a state
 // that starts an invocation when invokes is true, and returns its trigger,
 // or "" when it has none that is known.
-func (l *loader) checkTransition(at string, t *workflowv1.Transition, invokes bool) Trigger {
+func (l *loader) checkTransition(at string, t *workflowv1alpha1.Transition, invokes bool) Trigger {
 	trig, err := triggerOf(t.GetTrigger())
 	if err != nil {
 		l.problem("%s %w", at, err)

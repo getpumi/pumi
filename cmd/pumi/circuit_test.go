@@ -16,8 +16,8 @@ import (
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 )
 
 // The tests of the circuit breaker: a model role whose run the provider's
@@ -36,21 +36,21 @@ const fallbackAdapterName = "test-fallback"
 
 // stopsAtALimit acts as the test adapter in the mode adapterStopsAtALimit
 // and returns its exit status.
-func stopsAtALimit(inv *harnessv1.Invocation) int {
+func stopsAtALimit(inv *harnessv1alpha1.Invocation) int {
 	status, err := callModel(inv, testOutputTokens)
-	result := &harnessv1.Result{Status: harnessv1.Result_STATUS_COMPLETED, Output: `{"summary":"Implemented the plan."}`}
+	result := &harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: `{"summary":"Implemented the plan."}`}
 	switch {
 	case err != nil:
 		fmt.Fprintln(os.Stderr, testAdapterPrefix+"the call failed:", err)
 		return 9
 	case status == http.StatusTooManyRequests:
 		fmt.Fprintln(os.Stderr, testAdapterPrefix+"the provider's limit stopped the run")
-		result = &harnessv1.Result{Status: harnessv1.Result_STATUS_LIMITED}
+		result = &harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_LIMITED}
 	case status != http.StatusOK:
 		fmt.Fprintf(os.Stderr, "%sthe model call gave %d\n", testAdapterPrefix, status)
 		return 9
 	}
-	out, err := protojson.Marshal(&harnessv1.Line{Kind: &harnessv1.Line_Result{Result: result}})
+	out, err := protojson.Marshal(&harnessv1alpha1.Line{Kind: &harnessv1alpha1.Line_Result{Result: result}})
 	if err != nil {
 		panic(err)
 	}
@@ -86,11 +86,11 @@ func newCircuitClone(t *testing.T, noFallback bool, limited ...string) *commandC
 }
 
 // switchesOf returns the data of the model_role.switched events of evs.
-func switchesOf(t *testing.T, evs []*cloudeventsv1.CloudEvent) []*eventsv1.ModelRoleSwitched {
+func switchesOf(t *testing.T, evs []*cloudeventsv1.CloudEvent) []*eventsv1alpha1.ModelRoleSwitched {
 	t.Helper()
-	var out []*eventsv1.ModelRoleSwitched
+	var out []*eventsv1alpha1.ModelRoleSwitched
 	for _, e := range ofType(evs, events.TypeModelRoleSwitched) {
-		s := &eventsv1.ModelRoleSwitched{}
+		s := &eventsv1alpha1.ModelRoleSwitched{}
 		if err := e.GetProtoData().UnmarshalTo(s); err != nil {
 			t.Fatal(err)
 		}
@@ -101,23 +101,23 @@ func switchesOf(t *testing.T, evs []*cloudeventsv1.CloudEvent) []*eventsv1.Model
 
 // switchedByA1 is the switch of implementer to its fallback that the limit
 // on the run of a1/1 caused.
-var switchedByA1 = &eventsv1.ModelRoleSwitched{
+var switchedByA1 = &eventsv1alpha1.ModelRoleSwitched{
 	Role: "implementer", Adapter: fallbackAdapterName, Model: testFallback, Invocation: "a1/1",
-	Limit: &eventsv1.ModelRoleSwitched_Limit{Adapter: testAdapterName, Model: testModel},
+	Limit: &eventsv1alpha1.ModelRoleSwitched_Limit{Adapter: testAdapterName, Model: testModel},
 }
 
 // switchedBack is the person's switch of implementer back to the adapter test.
-var switchedBack = &eventsv1.ModelRoleSwitched{
+var switchedBack = &eventsv1alpha1.ModelRoleSwitched{
 	Role: "implementer", Adapter: testAdapterName, Model: testModel, SwitchedBy: testPerson,
-	Limit: &eventsv1.ModelRoleSwitched_Limit{Adapter: testAdapterName, Model: testModel},
+	Limit: &eventsv1alpha1.ModelRoleSwitched_Limit{Adapter: testAdapterName, Model: testModel},
 }
 
 // checkSwitches fails the test unless the switches of the clone's log are
 // want.
-func (c *commandClone) checkSwitches(want ...*eventsv1.ModelRoleSwitched) {
+func (c *commandClone) checkSwitches(want ...*eventsv1alpha1.ModelRoleSwitched) {
 	c.t.Helper()
 	got := switchesOf(c.t, c.log())
-	if !slices.EqualFunc(got, want, func(a, b *eventsv1.ModelRoleSwitched) bool { return proto.Equal(a, b) }) {
+	if !slices.EqualFunc(got, want, func(a, b *eventsv1alpha1.ModelRoleSwitched) bool { return proto.Equal(a, b) }) {
 		c.t.Errorf("the log's switches are %v, want %v", got, want)
 	}
 }
@@ -194,7 +194,7 @@ func TestALimitOnTheFallbackFails(t *testing.T) {
 	c.checkCalls(0, testModel, testFallback, testFallback)
 	c.checkSwitches(switchedByA1)
 	for _, e := range ofType(c.log(), events.TypeInvocationFinished) {
-		if f := dataOf(t, e, &eventsv1.InvocationFinished{}); f.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_FAILED {
+		if f := dataOf(t, e, &eventsv1alpha1.InvocationFinished{}); f.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED {
 			t.Errorf("%s finished %v, want failed", f.GetInvocation(), f.GetOutcome())
 		}
 	}
@@ -245,9 +245,9 @@ func TestALimitOnOneRoleThatUsesTheDefaultSwitchesOnlyThatRole(t *testing.T) {
 	c.must("add", "--track", "a", "a1")
 	c.waitState(r, "a1", "merged")
 	c.checkCalls(0, testModel, testFallback, testModel, testModel)
-	reviewer := &eventsv1.ModelRoleSwitched{
+	reviewer := &eventsv1alpha1.ModelRoleSwitched{
 		Role: "plan-reviewer", Adapter: fallbackAdapterName, Model: testFallback, Invocation: "a1/1",
-		Limit: &eventsv1.ModelRoleSwitched_Limit{Adapter: testAdapterName, Model: testModel},
+		Limit: &eventsv1alpha1.ModelRoleSwitched_Limit{Adapter: testAdapterName, Model: testModel},
 	}
 	c.checkSwitches(reviewer)
 	r.stop(t)
@@ -256,9 +256,9 @@ func TestALimitOnOneRoleThatUsesTheDefaultSwitchesOnlyThatRole(t *testing.T) {
 		t.Error("pumi role reset implementer succeeded, want it refused: implementer is not on its fallback")
 	}
 	c.must("role", "reset", "--config", c.config, "plan-reviewer")
-	back := &eventsv1.ModelRoleSwitched{
+	back := &eventsv1alpha1.ModelRoleSwitched{
 		Role: "plan-reviewer", Adapter: testAdapterName, Model: testModel, SwitchedBy: testPerson,
-		Limit: &eventsv1.ModelRoleSwitched_Limit{Adapter: testAdapterName, Model: testModel},
+		Limit: &eventsv1alpha1.ModelRoleSwitched_Limit{Adapter: testAdapterName, Model: testModel},
 	}
 	c.checkSwitches(reviewer, back)
 }

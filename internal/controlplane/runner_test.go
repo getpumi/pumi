@@ -13,11 +13,11 @@ import (
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	controlplanev1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1"
-	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1/controlplanev1connect"
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
-	runnerv1 "getpumi.dev/pumi/api/gen/pumi/runner/v1"
-	"getpumi.dev/pumi/api/gen/pumi/runner/v1/runnerv1connect"
+	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
+	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
+	"getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1/runnerv1alpha1connect"
 	"getpumi.dev/pumi/internal/controlplane"
 	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
 )
@@ -27,8 +27,8 @@ import (
 type plane struct {
 	svc    *controlplane.Service
 	clock  *fakeClock
-	kernel controlplanev1connect.ControlPlaneServiceClient
-	runner runnerv1connect.RunnerServiceClient
+	kernel controlplanev1alpha1connect.ControlPlaneServiceClient
+	runner runnerv1alpha1connect.RunnerServiceClient
 }
 
 // newPlane returns an embedded control plane on log with a fake clock.
@@ -50,8 +50,8 @@ func newPlane(t *testing.T, log *embeddedlog.Log) plane {
 	}
 	return plane{
 		svc: svc, clock: clock,
-		kernel: controlplanev1connect.NewControlPlaneServiceClient(dial(identity(controlplane.CallerKernel))),
-		runner: runnerv1connect.NewRunnerServiceClient(dial(identity(controlplane.CallerRunner))),
+		kernel: controlplanev1alpha1connect.NewControlPlaneServiceClient(dial(identity(controlplane.CallerKernel))),
+		runner: runnerv1alpha1connect.NewRunnerServiceClient(dial(identity(controlplane.CallerRunner))),
 	}
 }
 
@@ -59,15 +59,15 @@ func newPlane(t *testing.T, log *embeddedlog.Log) plane {
 // invocation.
 func (p plane) requestCheck(t *testing.T, invocation string) {
 	t.Helper()
-	p.request(t, invocation, &harnessv1.Component{Kind: harnessv1.Component_KIND_CHECK, Name: "tests", Version: "1"})
+	p.request(t, invocation, &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_CHECK, Name: "tests", Version: "1"})
 }
 
 // request has the kernel request an invocation of component in the gate
 // role named invocation.
-func (p plane) request(t *testing.T, invocation string, component *harnessv1.Component) {
+func (p plane) request(t *testing.T, invocation string, component *harnessv1alpha1.Component) {
 	t.Helper()
-	data, err := events.InvocationRequested("plan-a", &runnerv1.Invocation{
-		Invocation: invocation, IdempotencyKey: "key-" + invocation, Role: harnessv1.Role_ROLE_GATE, Component: component,
+	data, err := events.InvocationRequested("plan-a", &runnerv1alpha1.Invocation{
+		Invocation: invocation, IdempotencyKey: "key-" + invocation, Role: harnessv1alpha1.Role_ROLE_GATE, Component: component,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -76,15 +76,15 @@ func (p plane) request(t *testing.T, invocation string, component *harnessv1.Com
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.kernel.Append(t.Context(), &controlplanev1.AppendRequest{Events: []*cloudeventsv1.CloudEvent{e}}); err != nil {
+	if _, err := p.kernel.Append(t.Context(), &controlplanev1alpha1.AppendRequest{Events: []*cloudeventsv1.CloudEvent{e}}); err != nil {
 		t.Fatal(err)
 	}
 }
 
 // claim claims an invocation that is ready.
-func (p plane) claim(t *testing.T) *runnerv1.ClaimResponse {
+func (p plane) claim(t *testing.T) *runnerv1alpha1.ClaimResponse {
 	t.Helper()
-	res, err := p.runner.Claim(t.Context(), &runnerv1.ClaimRequest{ProtocolVersions: []*runnerv1.ProtocolVersion{{Major: 1}}})
+	res, err := p.runner.Claim(t.Context(), &runnerv1alpha1.ClaimRequest{ProtocolVersions: []*runnerv1alpha1.ProtocolVersion{{Major: 0, Minor: 1}}})
 	if err != nil || res.GetInvocation() == nil {
 		t.Fatalf("Claim = %v, %v; want an invocation", res, err)
 	}
@@ -94,7 +94,7 @@ func (p plane) claim(t *testing.T) *runnerv1.ClaimResponse {
 // head returns the head of the log.
 func (p plane) head(t *testing.T) uint64 {
 	t.Helper()
-	res, err := p.kernel.Query(t.Context(), &controlplanev1.QueryRequest{})
+	res, err := p.kernel.Query(t.Context(), &controlplanev1alpha1.QueryRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +116,7 @@ func openLogIn(t *testing.T, dir string) *embeddedlog.Log {
 // count returns the number of events of typ in the log.
 func (p plane) count(t *testing.T, typ string) int {
 	t.Helper()
-	res, err := p.kernel.Query(t.Context(), &controlplanev1.QueryRequest{Filter: &controlplanev1.Filter{Types: []string{typ}}})
+	res, err := p.kernel.Query(t.Context(), &controlplanev1alpha1.QueryRequest{Filter: &controlplanev1alpha1.Filter{Types: []string{typ}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,18 +129,18 @@ func (p plane) count(t *testing.T, typ string) int {
 func TestClaimReturnsNoInvocationWhenTheWaitEnds(t *testing.T) {
 	p := newPlane(t, openLog(t))
 	type claimed struct {
-		res *runnerv1.ClaimResponse
+		res *runnerv1alpha1.ClaimResponse
 		err error
 	}
 	done := make(chan claimed, 1)
 	go func() {
-		res, err := p.runner.Claim(t.Context(), &runnerv1.ClaimRequest{ProtocolVersions: []*runnerv1.ProtocolVersion{{Major: 1}}})
+		res, err := p.runner.Claim(t.Context(), &runnerv1alpha1.ClaimRequest{ProtocolVersions: []*runnerv1alpha1.ProtocolVersion{{Major: 0, Minor: 1}}})
 		done <- claimed{res, err}
 	}()
 	<-p.clock.added
 	p.clock.Advance(controlplane.DefaultClaimWait)
 	got := <-done
-	if got.err != nil || got.res.GetInvocation() != nil || got.res.GetProtocolVersion().GetMajor() != 1 {
+	if got.err != nil || got.res.GetInvocation() != nil || got.res.GetProtocolVersion().GetMinor() != 1 {
 		t.Fatalf("Claim = %v, %v; want no invocation and the protocol version 1.0", got.res, got.err)
 	}
 }
@@ -154,7 +154,7 @@ func TestSendLogKeepsTheRecentOutputOfARunningInvocation(t *testing.T) {
 	res := p.claim(t)
 	head := p.head(t)
 	for _, line := range []string{"first\n", "second\n"} {
-		if _, err := p.runner.SendLog(t.Context(), &runnerv1.SendLogRequest{
+		if _, err := p.runner.SendLog(t.Context(), &runnerv1alpha1.SendLogRequest{
 			Invocation: "invocation-1", LeaseNumber: res.GetLeaseNumber(), Output: []byte(line),
 		}); err != nil {
 			t.Fatal(err)
@@ -167,7 +167,7 @@ func TestSendLogKeepsTheRecentOutputOfARunningInvocation(t *testing.T) {
 		t.Errorf("the log has %d events after the batches, want %d: the output stays out of it", n, head)
 	}
 	big := bytes.Repeat([]byte("x"), 1<<20)
-	if _, err := p.runner.SendLog(t.Context(), &runnerv1.SendLogRequest{
+	if _, err := p.runner.SendLog(t.Context(), &runnerv1alpha1.SendLogRequest{
 		Invocation: "invocation-1", LeaseNumber: res.GetLeaseNumber(), Output: append(big, '\n'),
 	}); err != nil {
 		t.Fatal(err)
@@ -232,13 +232,13 @@ func TestServerRefusesARunnerWithoutItsRoles(t *testing.T) {
 // external action whether the action happened (decision 0191). A check is
 // claimed again, as TestALeaseInTheLogExpiresAfterARestart shows.
 func TestAnAgentRunOrExternalActionIsNotClaimedAgainAfterItsLeaseExpires(t *testing.T) {
-	for name, kind := range map[string]harnessv1.Component_Kind{
-		"agent run":       harnessv1.Component_KIND_AGENT_RUN,
-		"external action": harnessv1.Component_KIND_EXTERNAL_ACTION,
+	for name, kind := range map[string]harnessv1alpha1.Component_Kind{
+		"agent run":       harnessv1alpha1.Component_KIND_AGENT_RUN,
+		"external action": harnessv1alpha1.Component_KIND_EXTERNAL_ACTION,
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := newPlane(t, openLog(t))
-			p.request(t, "invocation-1", &harnessv1.Component{Kind: kind, Name: "component", Version: "1"})
+			p.request(t, "invocation-1", &harnessv1alpha1.Component{Kind: kind, Name: "component", Version: "1"})
 			res := p.claim(t)
 			p.clock.Advance(res.GetLeaseTimeout().AsDuration())
 			if n := p.count(t, events.TypeLeaseExpired); n != 1 {
@@ -248,12 +248,12 @@ func TestAnAgentRunOrExternalActionIsNotClaimedAgainAfterItsLeaseExpires(t *test
 				<-p.clock.added
 			}
 			type claimed struct {
-				res *runnerv1.ClaimResponse
+				res *runnerv1alpha1.ClaimResponse
 				err error
 			}
 			done := make(chan claimed, 1)
 			go func() {
-				res, err := p.runner.Claim(t.Context(), &runnerv1.ClaimRequest{ProtocolVersions: []*runnerv1.ProtocolVersion{{Major: 1}}})
+				res, err := p.runner.Claim(t.Context(), &runnerv1alpha1.ClaimRequest{ProtocolVersions: []*runnerv1alpha1.ProtocolVersion{{Major: 0, Minor: 1}}})
 				done <- claimed{res, err}
 			}()
 			<-p.clock.added

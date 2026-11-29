@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -19,7 +19,7 @@ const usageNote = runnerPrefix + "the adapter passed the usage of a call"
 func TestALimitedRunFailsWithTheLimitAsItsReason(t *testing.T) {
 	f := newFixture(t, "limited")
 	report := f.runOne(t)
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_FAILED {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED {
 		t.Errorf("the outcome is %v, want failed; the log is\n%s", report.GetOutcome(), f.service.log())
 	}
 	if want := "the provider's usage or rate limit stopped the run"; !strings.Contains(f.service.log(), want) {
@@ -33,7 +33,7 @@ func TestALimitedRunFailsWithTheLimitAsItsReason(t *testing.T) {
 func TestTheRefusalsGoIntoTheResult(t *testing.T) {
 	f := newFixture(t, "refusals")
 	report := f.runOne(t)
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_SUCCEEDED {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
 		t.Errorf("the outcome is %v, want succeeded; the log is\n%s", report.GetOutcome(), f.service.log())
 	}
 	if got := report.GetResult().GetRefusals(); !refusalsEqual(got) {
@@ -58,7 +58,7 @@ func TestUsageFiguresAreReadBeforeTheResult(t *testing.T) {
 	// limit, and the outcome is then cap reached.
 	f.doc.Budget.Seconds = 20
 	report := f.runOne(t)
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_CANCELLED {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED {
 		t.Errorf("the outcome is %v, want cancelled; the log is\n%s", report.GetOutcome(), f.service.log())
 	}
 	want := usageNote + " to claude-sonnet-5-5: 3 input, 5 five-minute cache write, 7 one-hour cache write, 11 cache read and 13 output tokens, 2 web searches, speed fast, inference geography us"
@@ -71,7 +71,7 @@ func TestUsageFiguresAreReadBeforeTheResult(t *testing.T) {
 }
 
 // refusalsEqual reports whether got are the fake adapter's refusals.
-func refusalsEqual(got []*harnessv1.Refusal) bool {
+func refusalsEqual(got []*harnessv1alpha1.Refusal) bool {
 	want := testRefusals()
 	if len(got) != len(want) {
 		return false

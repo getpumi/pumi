@@ -1,0 +1,115 @@
+{
+  "$defs": {
+    "pumi.workflow.v1alpha1.Invoke.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Invoke is an entry that starts an invocation (decision 0168).",
+      "patternProperties": {
+        "^(model_role)$": {
+          "default": "",
+          "description": "The model role of an agent run, such as \"implementer\", which the\n configuration maps to a model and a fallback model at the model\n gateway. A state that starts a harness names one; a state that starts\n a check or an external action names none (decision 0233).",
+          "type": "string"
+        },
+        "^(output_message)$": {
+          "default": "",
+          "description": "The full name of the protobuf message in the api module that the\n invocation's structured output must be, such as\n pumi.workflow.v1alpha1.PlanningOutput (decision 0160).",
+          "type": "string"
+        },
+        "^(returns_tree)$": {
+          "default": false,
+          "description": "Whether the result of a check carries the workspace's tree, as the\n archive step's does (decisions 0278 and 0282). The runner drops the\n file changes of a check without it. Only a state that starts a check\n may set it.",
+          "type": "boolean"
+        }
+      },
+      "properties": {
+        "component": {
+          "default": "",
+          "description": "The component name of a check, such as \"spec\", by which the\n configuration names the check's program (decision 0272). A state that\n starts a check names one; a state that starts a harness or an external\n action names none.",
+          "type": "string"
+        },
+        "coverage": {
+          "default": false,
+          "description": "Whether the kernel adds the coverage report of the plan's change, with\n the plan's reasons for having no test, to the task of an agent run\n (decisions 0280, 0295 and 0298). Only a state that starts a harness may\n set it.",
+          "type": "boolean"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "pattern": "^KIND_UNSPECIFIED$",
+              "type": "string"
+            },
+            {
+              "enum": [
+                "KIND_HARNESS",
+                "KIND_CHECK",
+                "KIND_EXTERNAL_ACTION"
+              ],
+              "type": "string"
+            },
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            }
+          ],
+          "default": 0,
+          "description": "The kind of component.",
+          "title": "Kind"
+        },
+        "modelRole": {
+          "default": "",
+          "description": "The model role of an agent run, such as \"implementer\", which the\n configuration maps to a model and a fallback model at the model\n gateway. A state that starts a harness names one; a state that starts\n a check or an external action names none (decision 0233).",
+          "type": "string"
+        },
+        "narratives": {
+          "default": false,
+          "description": "Whether the kernel adds the narratives of the plan's change and of the\n capabilities it touches, from the spec check's result, to the task of\n an agent run (decisions 0271, 0279 and 0298). Only a state that starts\n a harness may set it.",
+          "type": "boolean"
+        },
+        "outputMessage": {
+          "default": "",
+          "description": "The full name of the protobuf message in the api module that the\n invocation's structured output must be, such as\n pumi.workflow.v1alpha1.PlanningOutput (decision 0160).",
+          "type": "string"
+        },
+        "returnsTree": {
+          "default": false,
+          "description": "Whether the result of a check carries the workspace's tree, as the\n archive step's does (decisions 0278 and 0282). The runner drops the\n file changes of a check without it. Only a state that starts a check\n may set it.",
+          "type": "boolean"
+        },
+        "role": {
+          "anyOf": [
+            {
+              "pattern": "^ROLE_UNSPECIFIED$",
+              "type": "string"
+            },
+            {
+              "enum": [
+                "ROLE_AGENT",
+                "ROLE_GATE"
+              ],
+              "type": "string"
+            },
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            }
+          ],
+          "default": 0,
+          "description": "The role.",
+          "title": "Role"
+        },
+        "task": {
+          "default": "",
+          "description": "The id of the task, such as \"plan\" or \"review-plan\". The task's text is\n its own file beside the workflow file.",
+          "type": "string"
+        }
+      },
+      "title": "Invoke",
+      "type": "object"
+    }
+  },
+  "$id": "pumi.workflow.v1alpha1.Invoke.jsonschema.bundle.json",
+  "$ref": "#/$defs/pumi.workflow.v1alpha1.Invoke.jsonschema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

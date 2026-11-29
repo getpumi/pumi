@@ -9,8 +9,8 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"getpumi.dev/pumi/api/events"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
-	runnerv1 "getpumi.dev/pumi/api/gen/pumi/runner/v1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
 )
 
 // TestTheInvocationDocumentCarriesTheStatesModelRole: the spike's
@@ -24,8 +24,8 @@ func TestTheInvocationDocumentCarriesTheStatesModelRole(t *testing.T) {
 	if len(requested) != 1 {
 		t.Fatalf("the kernel requested %d invocations, want 1", len(requested))
 	}
-	doc := &runnerv1.Invocation{}
-	if err := proto.Unmarshal(dataOf(t, requested[0], &eventsv1.InvocationRequested{}).GetDocument(), doc); err != nil {
+	doc := &runnerv1alpha1.Invocation{}
+	if err := proto.Unmarshal(dataOf(t, requested[0], &eventsv1alpha1.InvocationRequested{}).GetDocument(), doc); err != nil {
 		t.Fatal(err)
 	}
 	if got := doc.GetModelRole(); got != "implementer" {

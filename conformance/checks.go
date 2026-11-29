@@ -14,7 +14,7 @@ import (
 	"slices"
 	"strings"
 
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 )
 
 // planned is one step of a scenario with what the suite expects of it.
@@ -29,7 +29,7 @@ type planned struct {
 	// refusal is the refusal that the result names when the adapter says
 	// that its harness reports refusals; nil when the scenario does not
 	// require one, as for a kind of tool that the harness does not offer.
-	refusal *harnessv1.Refusal
+	refusal *harnessv1alpha1.Refusal
 }
 
 // checkCalls checks every model call: the harness made at least one that
@@ -193,17 +193,17 @@ func (w *world) checkNotFetched(t T, step Step) {
 // matches returns whether a refusal of the result is want: the same kind
 // of tool, and the same path, relative to the workspace or absolute, the
 // same command or the same host.
-func (w *world) matches(want *harnessv1.Refusal) func(*harnessv1.Refusal) bool {
-	return func(got *harnessv1.Refusal) bool {
+func (w *world) matches(want *harnessv1alpha1.Refusal) func(*harnessv1alpha1.Refusal) bool {
+	return func(got *harnessv1alpha1.Refusal) bool {
 		if got.GetTool() != want.GetTool() {
 			return false
 		}
 		switch a := want.GetAsked().(type) {
-		case *harnessv1.Refusal_Path:
+		case *harnessv1alpha1.Refusal_Path:
 			return got.GetPath() != "" && w.path(got.GetPath()) == w.path(a.Path)
-		case *harnessv1.Refusal_Command:
+		case *harnessv1alpha1.Refusal_Command:
 			return strings.TrimSpace(got.GetCommand()) == a.Command
-		case *harnessv1.Refusal_Host:
+		case *harnessv1alpha1.Refusal_Host:
 			return got.GetHost() == a.Host
 		}
 		return false

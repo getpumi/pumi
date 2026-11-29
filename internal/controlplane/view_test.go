@@ -14,12 +14,12 @@ import (
 	"connectrpc.com/connect/v2/connectinprocess"
 	"google.golang.org/protobuf/proto"
 
-	controlplanev1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1"
-	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1/controlplanev1connect"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
-	runnerv1 "getpumi.dev/pumi/api/gen/pumi/runner/v1"
-	"getpumi.dev/pumi/api/gen/pumi/runner/v1/runnerv1connect"
-	workflowv1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1"
+	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
+	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
+	"getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1/runnerv1alpha1connect"
+	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 	"getpumi.dev/pumi/internal/controlplane"
 	"getpumi.dev/pumi/internal/controlplane/blobstore"
 	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
@@ -31,11 +31,11 @@ type viewPlane struct {
 	plane
 
 	blobs  *blobstore.Local
-	person controlplanev1connect.ViewServiceClient
+	person controlplanev1alpha1connect.ViewServiceClient
 }
 
 // testWorkflow is the workflow that the wiring of newViewPlane gives.
-var testWorkflow = &workflowv1.Workflow{Name: "test", Version: "1", Initial: "implementing"}
+var testWorkflow = &workflowv1alpha1.Workflow{Name: "test", Version: "1", Initial: "implementing"}
 
 // newViewPlane returns a viewPlane on a new log.
 func newViewPlane(t *testing.T) viewPlane {
@@ -58,11 +58,11 @@ func newViewPlane(t *testing.T) viewPlane {
 	return viewPlane{
 		plane: plane{
 			svc: svc, clock: clock,
-			kernel: controlplanev1connect.NewControlPlaneServiceClient(viewDial(t, svc, controlplane.CallerKernel)),
-			runner: runnerv1connect.NewRunnerServiceClient(viewDial(t, svc, controlplane.CallerRunner)),
+			kernel: controlplanev1alpha1connect.NewControlPlaneServiceClient(viewDial(t, svc, controlplane.CallerKernel)),
+			runner: runnerv1alpha1connect.NewRunnerServiceClient(viewDial(t, svc, controlplane.CallerRunner)),
 		},
 		blobs:  blobs,
-		person: controlplanev1connect.NewViewServiceClient(viewDial(t, svc, controlplane.CallerPerson)),
+		person: controlplanev1alpha1connect.NewViewServiceClient(viewDial(t, svc, controlplane.CallerPerson)),
 	}
 }
 
@@ -79,13 +79,13 @@ func viewDial(t *testing.T, svc *controlplane.Service, caller controlplane.Calle
 
 // readLog calls ReadLog for invocation and returns the chunks' sources and
 // their joined output.
-func (p viewPlane) readLog(t *testing.T, invocation string) ([]controlplanev1.ReadLogResponse_Source, []byte, error) {
+func (p viewPlane) readLog(t *testing.T, invocation string) ([]controlplanev1alpha1.ReadLogResponse_Source, []byte, error) {
 	t.Helper()
-	stream, err := p.person.ReadLog(t.Context(), &controlplanev1.ReadLogRequest{Invocation: invocation})
+	stream, err := p.person.ReadLog(t.Context(), &controlplanev1alpha1.ReadLogRequest{Invocation: invocation})
 	if err != nil {
 		return nil, nil, err
 	}
-	var sources []controlplanev1.ReadLogResponse_Source
+	var sources []controlplanev1alpha1.ReadLogResponse_Source
 	var out []byte
 	defer func() { _ = stream.Close() }()
 	for {
@@ -131,12 +131,12 @@ func TestReadLogSendsTheRecentOutputOfARunningInvocation(t *testing.T) {
 	p.requestCheck(t, "invocation-1")
 	res := p.claim(t)
 	sources, out, err := p.readLog(t, "invocation-1")
-	if err != nil || len(sources) != 1 || sources[0] != controlplanev1.ReadLogResponse_SOURCE_RECENT || len(out) != 0 {
+	if err != nil || len(sources) != 1 || sources[0] != controlplanev1alpha1.ReadLogResponse_SOURCE_RECENT || len(out) != 0 {
 		t.Fatalf("ReadLog of a running invocation with no output = %v, %q, %v; want one empty recent chunk", sources, out, err)
 	}
 	big := append(bytes.Repeat([]byte("x"), 200_000), '\n')
 	for _, batch := range [][]byte{[]byte("first\n"), big} {
-		if _, err := p.runner.SendLog(t.Context(), &runnerv1.SendLogRequest{
+		if _, err := p.runner.SendLog(t.Context(), &runnerv1alpha1.SendLogRequest{
 			Invocation: "invocation-1", LeaseNumber: res.GetLeaseNumber(), Output: batch,
 		}); err != nil {
 			t.Fatal(err)
@@ -153,7 +153,7 @@ func TestReadLogSendsTheRecentOutputOfARunningInvocation(t *testing.T) {
 		t.Errorf("ReadLog sent %d bytes in %d chunks, want them split into chunks", len(out), len(sources))
 	}
 	for _, s := range sources {
-		if s != controlplanev1.ReadLogResponse_SOURCE_RECENT {
+		if s != controlplanev1alpha1.ReadLogResponse_SOURCE_RECENT {
 			t.Errorf("a chunk is marked %v, want recent", s)
 		}
 	}
@@ -171,10 +171,10 @@ func TestReadLogSendsTheStoredLogOfAnInvocationThatReported(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.runner.Report(t.Context(), &runnerv1.ReportRequest{
+	if _, err := p.runner.Report(t.Context(), &runnerv1alpha1.ReportRequest{
 		Invocation: "invocation-1", LeaseNumber: res.GetLeaseNumber(),
-		Result:  &eventsv1.InvocationResult{Invocation: "invocation-1", LogBlobHash: hash},
-		Outcome: eventsv1.InvocationFinished_OUTCOME_FAILED,
+		Result:  &eventsv1alpha1.InvocationResult{Invocation: "invocation-1", LogBlobHash: hash},
+		Outcome: eventsv1alpha1.InvocationFinished_OUTCOME_FAILED,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +189,7 @@ func TestReadLogSendsTheStoredLogOfAnInvocationThatReported(t *testing.T) {
 		t.Errorf("ReadLog sent the stored log in %d chunks, want it split into chunks", len(sources))
 	}
 	for _, s := range sources {
-		if s != controlplanev1.ReadLogResponse_SOURCE_STORED {
+		if s != controlplanev1alpha1.ReadLogResponse_SOURCE_STORED {
 			t.Errorf("a chunk is marked %v, want stored", s)
 		}
 	}
@@ -202,10 +202,10 @@ func TestReadLogOfAStoredLogTheBlobStoreDoesNotHoldFails(t *testing.T) {
 	p.requestCheck(t, "invocation-2")
 	res := p.claim(t)
 	missing := "sha256:" + strings.Repeat("0", 64)
-	if _, err := p.runner.Report(t.Context(), &runnerv1.ReportRequest{
+	if _, err := p.runner.Report(t.Context(), &runnerv1alpha1.ReportRequest{
 		Invocation: "invocation-2", LeaseNumber: res.GetLeaseNumber(),
-		Result:  &eventsv1.InvocationResult{Invocation: "invocation-2", LogBlobHash: missing},
-		Outcome: eventsv1.InvocationFinished_OUTCOME_FAILED,
+		Result:  &eventsv1alpha1.InvocationResult{Invocation: "invocation-2", LogBlobHash: missing},
+		Outcome: eventsv1alpha1.InvocationFinished_OUTCOME_FAILED,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +218,7 @@ func TestReadLogOfAStoredLogTheBlobStoreDoesNotHoldFails(t *testing.T) {
 // workflow that the kernel runs, as the wiring gives it.
 func TestGetWorkflowReturnsTheWorkflowOfTheWiring(t *testing.T) {
 	p := newViewPlane(t)
-	res, err := p.person.GetWorkflow(t.Context(), &controlplanev1.GetWorkflowRequest{})
+	res, err := p.person.GetWorkflow(t.Context(), &controlplanev1alpha1.GetWorkflowRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,8 +231,8 @@ func TestGetWorkflowReturnsTheWorkflowOfTheWiring(t *testing.T) {
 // has none to return.
 func TestGetWorkflowWithNoWorkflowIsNotFound(t *testing.T) {
 	svc := newService(t)
-	client := controlplanev1connect.NewViewServiceClient(viewDial(t, svc, controlplane.CallerPerson))
-	_, err := client.GetWorkflow(t.Context(), &controlplanev1.GetWorkflowRequest{})
+	client := controlplanev1alpha1connect.NewViewServiceClient(viewDial(t, svc, controlplane.CallerPerson))
+	_, err := client.GetWorkflow(t.Context(), &controlplanev1alpha1.GetWorkflowRequest{})
 	if connect.CodeOf(err) != connect.CodeNotFound {
 		t.Errorf("GetWorkflow with no workflow = %v, want the code not found", err)
 	}
@@ -242,8 +242,8 @@ func TestGetWorkflowWithNoWorkflowIsNotFound(t *testing.T) {
 // (decision 0152).
 func TestViewServiceRefusesARunner(t *testing.T) {
 	p := newViewPlane(t)
-	runner := controlplanev1connect.NewViewServiceClient(viewDial(t, p.svc, controlplane.CallerRunner))
-	_, err := runner.GetWorkflow(t.Context(), &controlplanev1.GetWorkflowRequest{})
+	runner := controlplanev1alpha1connect.NewViewServiceClient(viewDial(t, p.svc, controlplane.CallerRunner))
+	_, err := runner.GetWorkflow(t.Context(), &controlplanev1alpha1.GetWorkflowRequest{})
 	if connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Errorf("a runner's GetWorkflow = %v, want the code permission denied", err)
 	}

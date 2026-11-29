@@ -12,9 +12,9 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"getpumi.dev/pumi/api/events"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
-	runnerv1 "getpumi.dev/pumi/api/gen/pumi/runner/v1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
 )
 
 // The tests of the fallback of a model role to another adapter, which is
@@ -59,12 +59,12 @@ func startedPaths(log string) []string {
 
 // sentInvocations returns the harness invocations that the fake adapter
 // logged, in order.
-func sentInvocations(t *testing.T, log string) []*harnessv1.Invocation {
+func sentInvocations(t *testing.T, log string) []*harnessv1alpha1.Invocation {
 	t.Helper()
-	var out []*harnessv1.Invocation
+	var out []*harnessv1alpha1.Invocation
 	for line := range strings.Lines(log) {
 		if rest, ok := strings.CutPrefix(line, fakeAdapterPrefix+"invocation "); ok {
-			inv := &harnessv1.Invocation{}
+			inv := &harnessv1alpha1.Invocation{}
 			if err := protojson.Unmarshal([]byte(rest), inv); err != nil {
 				t.Fatal(err)
 			}
@@ -75,9 +75,9 @@ func sentInvocations(t *testing.T, log string) []*harnessv1.Invocation {
 }
 
 // switches returns the model_role.switched events of the report.
-func switches(t *testing.T, report *runnerv1.ReportRequest) []*eventsv1.ModelRoleSwitched {
+func switches(t *testing.T, report *runnerv1alpha1.ReportRequest) []*eventsv1alpha1.ModelRoleSwitched {
 	t.Helper()
-	var out []*eventsv1.ModelRoleSwitched
+	var out []*eventsv1alpha1.ModelRoleSwitched
 	for _, e := range report.GetEvents() {
 		if e.GetType() != events.TypeModelRoleSwitched {
 			t.Errorf("the report carries a %s, want only model_role.switched", e.GetType())
@@ -86,7 +86,7 @@ func switches(t *testing.T, report *runnerv1.ReportRequest) []*eventsv1.ModelRol
 		if err := events.Validate(e); err != nil {
 			t.Errorf("the switch is not a valid event: %v", err)
 		}
-		s := &eventsv1.ModelRoleSwitched{}
+		s := &eventsv1alpha1.ModelRoleSwitched{}
 		if err := e.GetProtoData().UnmarshalTo(s); err != nil {
 			t.Fatal(err)
 		}
@@ -97,14 +97,14 @@ func switches(t *testing.T, report *runnerv1.ReportRequest) []*eventsv1.ModelRol
 
 // wantSwitch is the switch of the fixture's model role to its fallback
 // after the limit stopped the run of plan-1/1 on the role's own adapter.
-var wantSwitch = &eventsv1.ModelRoleSwitched{
+var wantSwitch = &eventsv1alpha1.ModelRoleSwitched{
 	Role: "frontier", Adapter: fallbackAdapterName, Model: fallbackModel, Invocation: "plan-1/1",
-	Limit: &eventsv1.ModelRoleSwitched_Limit{Adapter: fakeAdapterName, Model: roleModel},
+	Limit: &eventsv1alpha1.ModelRoleSwitched_Limit{Adapter: fakeAdapterName, Model: roleModel},
 }
 
 // checkOneSwitch fails the test unless the report carries exactly the
 // switch wantSwitch.
-func checkOneSwitch(t *testing.T, report *runnerv1.ReportRequest) {
+func checkOneSwitch(t *testing.T, report *runnerv1alpha1.ReportRequest) {
 	t.Helper()
 	got := switches(t, report)
 	if len(got) != 1 || !proto.Equal(got[0], wantSwitch) {
@@ -123,7 +123,7 @@ func TestALimitSwitchesTheRoleToItsFallback(t *testing.T) {
 	fallback := f.withFallback(t, false)
 	report := f.runOne(t)
 	log := f.service.log()
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_SUCCEEDED {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
 		t.Fatalf("the outcome is %v, want succeeded; the log is\n%s", report.GetOutcome(), log)
 	}
 	checkOneSwitch(t, report)
@@ -142,7 +142,7 @@ func TestALimitSwitchesTheRoleToItsFallback(t *testing.T) {
 	if u := report.GetResult().GetUsage(); u.GetTokens() != 2*gatewayTokens || u.GetCostMicrodollars() != 2*gatewayCost {
 		t.Errorf("the usage is %v, want both runs' totals, %d tokens and %d microdollars", u, 2*gatewayTokens, 2*gatewayCost)
 	}
-	left := &harnessv1.Usage{Tokens: 50_000 - gatewayTokens, CostMicrodollars: 70_000 - gatewayCost}
+	left := &harnessv1alpha1.Usage{Tokens: 50_000 - gatewayTokens, CostMicrodollars: 70_000 - gatewayCost}
 	f.gateway.mu.Lock()
 	budgets := f.gateway.budgets
 	f.gateway.mu.Unlock()
@@ -162,7 +162,7 @@ func TestASignInFallbackGetsTheFallbacksModel(t *testing.T) {
 	f.withFallback(t, true)
 	report := f.runOne(t)
 	log := f.service.log()
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_SUCCEEDED {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
 		t.Fatalf("the outcome is %v, want succeeded; the log is\n%s", report.GetOutcome(), log)
 	}
 	invs := sentInvocations(t, log)
@@ -184,7 +184,7 @@ func TestALimitOnTheFallbackFailsTheInvocation(t *testing.T) {
 	fallback := f.withFallback(t, false)
 	report := f.runOne(t)
 	log := f.service.log()
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_FAILED {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED {
 		t.Fatalf("the outcome is %v, want failed; the log is\n%s", report.GetOutcome(), log)
 	}
 	checkOneSwitch(t, report)
@@ -205,7 +205,7 @@ func TestASwitchedRoleRunsOnItsFallback(t *testing.T) {
 	f.service.claim.ModelRoleSwitched = true
 	report := f.runOne(t)
 	log := f.service.log()
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_SUCCEEDED {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
 		t.Fatalf("the outcome is %v, want succeeded; the log is\n%s", report.GetOutcome(), log)
 	}
 	if got := startedPaths(log); !slices.Equal(got, []string{fallback}) {
@@ -230,7 +230,7 @@ func TestALimitOnASwitchedRoleFailsTheInvocation(t *testing.T) {
 	fallback := f.withFallback(t, false)
 	f.service.claim.ModelRoleSwitched = true
 	report := f.runOne(t)
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_FAILED {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED {
 		t.Fatalf("the outcome is %v, want failed", report.GetOutcome())
 	}
 	if got := startedPaths(f.service.log()); !slices.Equal(got, []string{fallback}) {
@@ -247,7 +247,7 @@ func TestALimitOnASwitchedRoleFailsTheInvocation(t *testing.T) {
 func TestALimitOnARoleWithNoFallbackFailsTheInvocation(t *testing.T) {
 	f := newFixture(t, "limited")
 	report := f.runOne(t)
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_FAILED {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED {
 		t.Fatalf("the outcome is %v, want failed", report.GetOutcome())
 	}
 	if got := startedPaths(f.service.log()); len(got) != 1 {
@@ -267,7 +267,7 @@ func TestASwitchedRoleWithNoFallbackFailsTheInvocation(t *testing.T) {
 	f := newFixture(t, "success")
 	f.service.claim.ModelRoleSwitched = true
 	report := f.runOne(t)
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_FAILED {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED {
 		t.Fatalf("the outcome is %v, want failed", report.GetOutcome())
 	}
 	f.checkNotStarted(t)
@@ -281,11 +281,11 @@ func TestASwitchedRoleWithNoFallbackFailsTheInvocation(t *testing.T) {
 func TestACheckDoesNotFallBack(t *testing.T) {
 	f := newFixture(t, "limited")
 	f.withFallback(t, false)
-	f.service.claim.Invocation.Component.Kind = harnessv1.Component_KIND_CHECK
+	f.service.claim.Invocation.Component.Kind = harnessv1alpha1.Component_KIND_CHECK
 	f.service.claim.Invocation.ModelRole = ""
-	f.service.claim.Invocation.Capabilities.Network.Access = harnessv1.Capabilities_Network_ACCESS_NONE
+	f.service.claim.Invocation.Capabilities.Network.Access = harnessv1alpha1.Capabilities_Network_ACCESS_NONE
 	report := f.runOne(t)
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_FAILED || len(report.GetEvents()) != 0 {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED || len(report.GetEvents()) != 0 {
 		t.Errorf("the check's report is %v with %v, want failed with no switch", report.GetOutcome(), report.GetEvents())
 	}
 }

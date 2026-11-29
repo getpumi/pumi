@@ -14,12 +14,12 @@ import (
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	controlplanev1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1"
-	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1/controlplanev1connect"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
-	runnerv1 "getpumi.dev/pumi/api/gen/pumi/runner/v1"
-	workflowv1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1"
+	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
+	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
+	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 	"getpumi.dev/pumi/internal/kernel/workflow"
 	"getpumi.dev/pumi/internal/shared"
 )
@@ -42,7 +42,7 @@ const escalate = "escalate"
 type Config struct {
 	// Client is the kernel's client of the control plane, with the
 	// kernel's identity.
-	Client controlplanev1connect.ControlPlaneServiceClient
+	Client controlplanev1alpha1connect.ControlPlaneServiceClient
 	// Workflow is the workflow the plans run on.
 	Workflow *workflow.Workflow
 	// Base is the part of each invocation document that the wiring sets,
@@ -50,7 +50,7 @@ type Config struct {
 	// tree, the image, the capabilities and the budget. The kernel sets the
 	// invocation, the idempotency key, the role, the kind of component, the
 	// task and the output message from the state that invokes.
-	Base *runnerv1.Invocation
+	Base *runnerv1alpha1.Invocation
 	// Parallelism is the parallelism setting of the control plane: how many
 	// plans run at once across all tracks (decisions 0172 and 0189). 0
 	// counts as 1.
@@ -58,7 +58,7 @@ type Config struct {
 	// Resolve asks the adapter of an external action in doubt whether the
 	// action happened (decision 0202). The forge adapter of epic E11 gives
 	// the first answer; the golden cases give a fake one.
-	Resolve func(ctx context.Context, invocation *runnerv1.Invocation) (happened bool, err error)
+	Resolve func(ctx context.Context, invocation *runnerv1alpha1.Invocation) (happened bool, err error)
 	// Idle, when set, is called each time the kernel has handled every
 	// event up to head, the head of the log, and waits for more. The golden
 	// cases use it to know when the kernel waits (decision 0183).
@@ -102,7 +102,7 @@ type decision struct {
 // kernel projects from the log (decision 0018).
 type kernel struct {
 	cfg    Config
-	states map[string]*workflowv1.State
+	states map[string]*workflowv1alpha1.State
 
 	// plans holds the plans that the log adds, by name, and order the same
 	// plans in the order they were added.
@@ -114,7 +114,7 @@ type kernel struct {
 	finished    map[string]bool
 	// refusals holds the refusals that the harness reported in the
 	// invocation.result of each invocation that has any (decision 0249).
-	refusals map[string][]*harnessv1.Refusal
+	refusals map[string][]*harnessv1alpha1.Refusal
 	// trees holds the tree of each invocation's result that carries one,
 	// until its invocation.finished says whether it moves the plan's tree
 	// (decision 0315).
@@ -126,7 +126,7 @@ type kernel struct {
 	// documents holds the document of each invocation that the log
 	// requests, and resolved the external actions in doubt whose
 	// invocation.finished the kernel appended.
-	documents map[string]*runnerv1.Invocation
+	documents map[string]*runnerv1alpha1.Invocation
 	resolved  map[string]bool
 	// ended holds the invocations whose last lease ended, released or
 	// expired, by the event that ended it.
@@ -181,13 +181,13 @@ type planRun struct {
 	planned  bool
 	// noTest are the requirements that the plan's last planning output
 	// gives no test, with the reasons (decision 0295).
-	noTest []*workflowv1.PlanningOutput_NoTest
+	noTest []*workflowv1alpha1.PlanningOutput_NoTest
 	// narratives is the output of the plan's last spec check, whose
 	// narratives the kernel adds to the tasks that ask for them, and
 	// coverage the last coverage report, or nil when there is none yet
 	// (decisions 0279 and 0294).
-	narratives *workflowv1.SpecCheckOutput
-	coverage   *workflowv1.CoverageReport
+	narratives *workflowv1alpha1.SpecCheckOutput
+	coverage   *workflowv1alpha1.CoverageReport
 }
 
 // TrunkHead is the head of the trunk branch: its commit and the commit's
@@ -236,7 +236,7 @@ func Run(ctx context.Context, cfg Config) error {
 	if err != nil {
 		return err
 	}
-	stream, err := cfg.Client.Subscribe(ctx, &controlplanev1.SubscribeRequest{})
+	stream, err := cfg.Client.Subscribe(ctx, &controlplanev1alpha1.SubscribeRequest{})
 	if err != nil {
 		return fmt.Errorf("cannot subscribe to the log: %w", err)
 	}
@@ -264,10 +264,10 @@ func Run(ctx context.Context, cfg Config) error {
 }
 
 // receiveUpTo receives the events of stream up to the position head.
-func (k *kernel) receiveUpTo(ctx context.Context, stream controlplanev1connect.ControlPlaneServiceSubscribeClientStream,
+func (k *kernel) receiveUpTo(ctx context.Context, stream controlplanev1alpha1connect.ControlPlaneServiceSubscribeClientStream,
 	head uint64,
-) ([]*controlplanev1.Entry, error) {
-	var known []*controlplanev1.Entry
+) ([]*controlplanev1alpha1.Entry, error) {
+	var known []*controlplanev1alpha1.Entry
 	for head > 0 && (len(known) == 0 || known[len(known)-1].GetPosition() < head) {
 		res, err := stream.Receive()
 		if err != nil {
@@ -291,10 +291,10 @@ func newKernel(cfg Config) (*kernel, error) {
 		return nil, errors.New("the project lists convention files and the kernel has no HasFile to read whether the input tree holds them (decision 0250)")
 	}
 	k := &kernel{
-		cfg: cfg, states: map[string]*workflowv1.State{}, plans: map[string]*planRun{},
-		invocations: map[string]*planRun{}, finished: map[string]bool{}, refusals: map[string][]*harnessv1.Refusal{},
+		cfg: cfg, states: map[string]*workflowv1alpha1.State{}, plans: map[string]*planRun{},
+		invocations: map[string]*planRun{}, finished: map[string]bool{}, refusals: map[string][]*harnessv1alpha1.Refusal{},
 		trees: map[string]string{}, bases: map[string]TrunkHead{},
-		documents: map[string]*runnerv1.Invocation{}, resolved: map[string]bool{}, ended: map[string]bool{}, firedBy: map[string]fired{},
+		documents: map[string]*runnerv1alpha1.Invocation{}, resolved: map[string]bool{}, ended: map[string]bool{}, firedBy: map[string]fired{},
 		requestedBy: map[string]bool{}, decisions: map[string][]decision{}, positionOf: map[string]uint64{},
 	}
 	for _, s := range cfg.Workflow.Definition().GetStates() {
@@ -305,7 +305,7 @@ func newKernel(cfg Config) (*kernel, error) {
 
 // newPlan returns the run of the plan that a's plan.added, the event id,
 // adds, in the workflow's initial state.
-func (k *kernel) newPlan(a *eventsv1.PlanAdded, id string) *planRun {
+func (k *kernel) newPlan(a *eventsv1alpha1.PlanAdded, id string) *planRun {
 	r := &planRun{
 		k: k, plan: a.GetPlan(), track: a.GetTrack(), dependsOn: a.GetDependsOn(), added: id,
 		state: k.cfg.Workflow.Definition().GetInitial(),
@@ -330,7 +330,7 @@ func (k *kernel) streamError(ctx context.Context, err error) error {
 
 // head returns the head of the log.
 func (k *kernel) head(ctx context.Context) (uint64, error) {
-	res, err := k.cfg.Client.Query(ctx, &controlplanev1.QueryRequest{Limit: 1})
+	res, err := k.cfg.Client.Query(ctx, &controlplanev1alpha1.QueryRequest{Limit: 1})
 	if err != nil {
 		return 0, fmt.Errorf("cannot read the head of the log: %w", err)
 	}
@@ -380,7 +380,7 @@ func (r *planRun) running() bool {
 // indexes first, so that it knows which triggers already fired a
 // transition. It then recovers each invocation in doubt that handling
 // the log did not.
-func (k *kernel) start(ctx context.Context, known []*controlplanev1.Entry) error {
+func (k *kernel) start(ctx context.Context, known []*controlplanev1alpha1.Entry) error {
 	for _, e := range known {
 		k.index(e)
 	}
@@ -402,7 +402,7 @@ func (k *kernel) start(ctx context.Context, known []*controlplanev1.Entry) error
 // the kernel and a decision, the event that caused it, and, for an
 // invocation.finished of the kernel, that it resolved the invocation, so
 // that the lease.expired before it does not ask the adapter again.
-func (k *kernel) index(entry *controlplanev1.Entry) {
+func (k *kernel) index(entry *controlplanev1alpha1.Entry) {
 	e := entry.GetEvent()
 	if _, seen := k.positionOf[e.GetId()]; seen {
 		return
@@ -414,7 +414,7 @@ func (k *kernel) index(entry *controlplanev1.Entry) {
 	}
 	switch e.GetType() {
 	case events.TypeTransitionFired:
-		var tf eventsv1.TransitionFired
+		var tf eventsv1alpha1.TransitionFired
 		if e.GetSource() == Source && unpack(e, &tf) == nil {
 			k.firedBy[cause] = fired{id: e.GetId(), plan: tf.GetPlan(), to: tf.GetToState()}
 		}
@@ -424,15 +424,15 @@ func (k *kernel) index(entry *controlplanev1.Entry) {
 		}
 		k.indexBase(e)
 	case events.TypeInvocationFinished:
-		var f eventsv1.InvocationFinished
+		var f eventsv1alpha1.InvocationFinished
 		if e.GetSource() == Source && unpack(e, &f) == nil {
 			k.resolved[f.GetInvocation()] = true
 		}
 	case events.TypeDecisionMade:
-		var d eventsv1.DecisionMade
+		var d eventsv1alpha1.DecisionMade
 		if unpack(e, &d) == nil {
 			k.decisions[cause] = append(k.decisions[cause], decision{
-				id: e.GetId(), allow: d.GetOutcome() == eventsv1.DecisionMade_OUTCOME_ALLOW,
+				id: e.GetId(), allow: d.GetOutcome() == eventsv1alpha1.DecisionMade_OUTCOME_ALLOW,
 			})
 		}
 	}
@@ -442,7 +442,7 @@ func (k *kernel) index(entry *controlplanev1.Entry) {
 // e when it is its plan's first: its base tree, or its input tree in a log
 // written before decision 0285, and its base commit.
 func (k *kernel) indexBase(e *cloudeventsv1.CloudEvent) {
-	var req eventsv1.InvocationRequested
+	var req eventsv1alpha1.InvocationRequested
 	if unpack(e, &req) != nil {
 		return
 	}
@@ -476,7 +476,7 @@ func unpack(e *cloudeventsv1.CloudEvent, data proto.Message) error {
 // started plan's state, and then starts the plans that may start. A
 // trigger that already fired a transition moves the plan to its target at
 // once, as when the kernel fired it.
-func (k *kernel) handle(ctx context.Context, entry *controlplanev1.Entry) error {
+func (k *kernel) handle(ctx context.Context, entry *controlplanev1alpha1.Entry) error {
 	if entry.GetPosition() <= k.last {
 		return nil
 	}
@@ -546,7 +546,7 @@ func (k *kernel) follow(e *cloudeventsv1.CloudEvent) error {
 // followers give, by event type, what the kernel follows of an event.
 var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 	events.TypePlanAdded: func(k *kernel, e *cloudeventsv1.CloudEvent) error {
-		var a eventsv1.PlanAdded
+		var a eventsv1alpha1.PlanAdded
 		if err := unpack(e, &a); err != nil {
 			return err
 		}
@@ -558,7 +558,7 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 		return nil
 	},
 	events.TypeInvocationRequested: func(k *kernel, e *cloudeventsv1.CloudEvent) error {
-		var req eventsv1.InvocationRequested
+		var req eventsv1alpha1.InvocationRequested
 		if err := unpack(e, &req); err != nil {
 			return err
 		}
@@ -575,7 +575,7 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 		return nil
 	},
 	events.TypeInvocationFinished: func(k *kernel, e *cloudeventsv1.CloudEvent) error {
-		var f eventsv1.InvocationFinished
+		var f eventsv1alpha1.InvocationFinished
 		if err := unpack(e, &f); err != nil {
 			return err
 		}
@@ -584,14 +584,14 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 		// tree (decisions 0235 and 0315).
 		tree, ok := k.trees[f.GetInvocation()]
 		delete(k.trees, f.GetInvocation())
-		succeeded := f.GetOutcome() == eventsv1.InvocationFinished_OUTCOME_SUCCEEDED
+		succeeded := f.GetOutcome() == eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED
 		if r, found := k.invocations[f.GetInvocation()]; found && ok && succeeded {
 			r.head = tree
 		}
 		return nil
 	},
 	events.TypeInvocationResult: func(k *kernel, e *cloudeventsv1.CloudEvent) error {
-		var res eventsv1.InvocationResult
+		var res eventsv1alpha1.InvocationResult
 		if err := unpack(e, &res); err != nil {
 			return err
 		}
@@ -604,7 +604,7 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 		return k.followOutput(&res)
 	},
 	events.TypeLeaseGranted: func(k *kernel, e *cloudeventsv1.CloudEvent) error {
-		var g eventsv1.LeaseGranted
+		var g eventsv1alpha1.LeaseGranted
 		if err := unpack(e, &g); err != nil {
 			return err
 		}
@@ -612,7 +612,7 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 		return nil
 	},
 	events.TypeLeaseReleased: func(k *kernel, e *cloudeventsv1.CloudEvent) error {
-		var l eventsv1.LeaseReleased
+		var l eventsv1alpha1.LeaseReleased
 		if err := unpack(e, &l); err != nil {
 			return err
 		}
@@ -620,7 +620,7 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 		return nil
 	},
 	events.TypeLeaseExpired: func(k *kernel, e *cloudeventsv1.CloudEvent) error {
-		var l eventsv1.LeaseExpired
+		var l eventsv1alpha1.LeaseExpired
 		if err := unpack(e, &l); err != nil {
 			return err
 		}
@@ -665,18 +665,18 @@ func (k *kernel) triggerOf(e *cloudeventsv1.CloudEvent) (*planRun, workflow.Trig
 // its calls at its token or cost cap (decisions 0203 and 0228). A cancelled
 // invocation is no trigger: its plan was cancelled first (decision 0192).
 func resultTrigger(e *cloudeventsv1.CloudEvent) workflow.Trigger {
-	var f eventsv1.InvocationFinished
+	var f eventsv1alpha1.InvocationFinished
 	if unpack(e, &f) != nil {
 		return ""
 	}
 	switch f.GetOutcome() {
-	case eventsv1.InvocationFinished_OUTCOME_SUCCEEDED, eventsv1.InvocationFinished_OUTCOME_RESOLVED_ON_RECOVERY:
+	case eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED, eventsv1alpha1.InvocationFinished_OUTCOME_RESOLVED_ON_RECOVERY:
 		return workflow.Result
-	case eventsv1.InvocationFinished_OUTCOME_FAILED:
+	case eventsv1alpha1.InvocationFinished_OUTCOME_FAILED:
 		return workflow.Failed
-	case eventsv1.InvocationFinished_OUTCOME_CAP_REACHED:
+	case eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED:
 		return workflow.CapReached
-	case eventsv1.InvocationFinished_OUTCOME_CANCELLED, eventsv1.InvocationFinished_OUTCOME_UNSPECIFIED:
+	case eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED, eventsv1alpha1.InvocationFinished_OUTCOME_UNSPECIFIED:
 		return ""
 	}
 	return ""
@@ -685,7 +685,7 @@ func resultTrigger(e *cloudeventsv1.CloudEvent) workflow.Trigger {
 // resultOf returns the plan whose current invocation the
 // invocation.finished e ends, or nil.
 func (k *kernel) resultOf(e *cloudeventsv1.CloudEvent) *planRun {
-	var f eventsv1.InvocationFinished
+	var f eventsv1alpha1.InvocationFinished
 	if unpack(e, &f) != nil || f.GetInvocation() == "" {
 		return nil
 	}
@@ -698,7 +698,7 @@ func (k *kernel) resultOf(e *cloudeventsv1.CloudEvent) *planRun {
 // enteredBy returns the plan whose current state the kernel's
 // transition.fired e entered, or nil.
 func (k *kernel) enteredBy(e *cloudeventsv1.CloudEvent) *planRun {
-	var tf eventsv1.TransitionFired
+	var tf eventsv1alpha1.TransitionFired
 	if e.GetSource() != Source || unpack(e, &tf) != nil {
 		return nil
 	}
@@ -760,7 +760,7 @@ func (r *planRun) begin(ctx context.Context) error {
 		return err
 	}
 	initial := r.k.states[r.state]
-	if inv, ok := initial.GetEntry().(*workflowv1.State_Invoke); ok && !r.k.requestedBy[r.added] {
+	if inv, ok := initial.GetEntry().(*workflowv1alpha1.State_Invoke); ok && !r.k.requestedBy[r.added] {
 		req, err := r.request(ctx, r.state, inv.Invoke, r.added)
 		if err != nil {
 			return err
@@ -849,9 +849,9 @@ func (k *kernel) madeFor(id string) []decision {
 // of its facts (decision 0300) and cause as the decision's cause, and
 // returns the decision.
 func (r *planRun) decide(ctx context.Context, action, cause string) (decision, error) {
-	res, err := r.k.cfg.Client.Decide(ctx, &controlplanev1.DecideRequest{
+	res, err := r.k.cfg.Client.Decide(ctx, &controlplanev1alpha1.DecideRequest{
 		Action: action, Plan: r.plan, Cause: cause,
-		Keys: &controlplanev1.FactKeys{
+		Keys: &controlplanev1alpha1.FactKeys{
 			Invocation: r.invocation,
 			HeadTree:   r.k.documents[r.invocation].GetInput().GetTree(),
 		},
@@ -860,7 +860,7 @@ func (r *planRun) decide(ctx context.Context, action, cause string) (decision, e
 		return decision{}, fmt.Errorf("cannot decide %s for the plan %s: %w", action, r.plan, err)
 	}
 	r.k.wrote(res.GetPosition())
-	q, err := r.k.cfg.Client.Query(ctx, &controlplanev1.QueryRequest{After: res.GetPosition() - 1, Limit: 1})
+	q, err := r.k.cfg.Client.Query(ctx, &controlplanev1alpha1.QueryRequest{After: res.GetPosition() - 1, Limit: 1})
 	if err != nil {
 		return decision{}, fmt.Errorf("cannot read the decision of %s at %d: %w", action, res.GetPosition(), err)
 	}
@@ -869,7 +869,7 @@ func (r *planRun) decide(ctx context.Context, action, cause string) (decision, e
 	}
 	r.k.index(q.GetEvents()[0])
 	return decision{
-		id: q.GetEvents()[0].GetEvent().GetId(), allow: res.GetOutcome() == eventsv1.DecisionMade_OUTCOME_ALLOW,
+		id: q.GetEvents()[0].GetEvent().GetId(), allow: res.GetOutcome() == eventsv1alpha1.DecisionMade_OUTCOME_ALLOW,
 	}, nil
 }
 
@@ -884,14 +884,14 @@ func (r *planRun) transition(ctx context.Context, e *cloudeventsv1.CloudEvent, t
 	d decision, denied []string,
 ) error {
 	target := r.k.states[t.Target]
-	tf, err := r.event(&eventsv1.TransitionFired{
+	tf, err := r.event(&eventsv1alpha1.TransitionFired{
 		Plan: r.plan, FromState: r.state, ToState: t.Target, Trigger: trigger, Decision: d.id, Gate: target.GetGate(),
 	}, e.GetId())
 	if err != nil {
 		return err
 	}
 	evs := []*cloudeventsv1.CloudEvent{tf}
-	if inv, ok := target.GetEntry().(*workflowv1.State_Invoke); ok {
+	if inv, ok := target.GetEntry().(*workflowv1alpha1.State_Invoke); ok {
 		req, err := r.request(ctx, t.Target, inv.Invoke, tf.GetId())
 		if err != nil {
 			return err
@@ -899,7 +899,7 @@ func (r *planRun) transition(ctx context.Context, e *cloudeventsv1.CloudEvent, t
 		evs = append(evs, req)
 	}
 	if target.GetFinal() != nil && r.runningInvocation() {
-		stop, err := r.event(&eventsv1.CancelRequested{
+		stop, err := r.event(&eventsv1alpha1.CancelRequested{
 			Invocation: r.invocation, Plan: r.plan, RequestedBy: requestedBy(e),
 		}, tf.GetId())
 		if err != nil {
@@ -908,7 +908,7 @@ func (r *planRun) transition(ctx context.Context, e *cloudeventsv1.CloudEvent, t
 		evs = append(evs, stop)
 	}
 	if t.Action == escalate {
-		raised, err := r.event(&eventsv1.EscalationRaised{Plan: r.plan, Question: r.question(trigger, denied)}, tf.GetId())
+		raised, err := r.event(&eventsv1alpha1.EscalationRaised{Plan: r.plan, Question: r.question(trigger, denied)}, tf.GetId())
 		if err != nil {
 			return err
 		}
@@ -932,7 +932,7 @@ func (r *planRun) runningInvocation() bool {
 // the kernel's cancel of the plan's running invocation: the person who
 // cancelled the plan, or the kernel when e is not a cancel.requested.
 func requestedBy(e *cloudeventsv1.CloudEvent) string {
-	var c eventsv1.CancelRequested
+	var c eventsv1alpha1.CancelRequested
 	if e.GetType() == events.TypeCancelRequested && unpack(e, &c) == nil && c.GetRequestedBy() != "" {
 		return c.GetRequestedBy()
 	}
@@ -988,23 +988,23 @@ func (r *planRun) reason(trigger string, denied []string) string {
 // state asks for them (decision 0298); an external action gets the text
 // alone, and a check its task id, which names the check program's
 // operation (decision 0297).
-func (r *planRun) request(ctx context.Context, state string, inv *workflowv1.Invoke, cause string) (*cloudeventsv1.CloudEvent, error) {
+func (r *planRun) request(ctx context.Context, state string, inv *workflowv1alpha1.Invoke, cause string) (*cloudeventsv1.CloudEvent, error) {
 	task, ok := r.k.cfg.Workflow.Task(inv.GetTask())
 	if !ok {
 		return nil, fmt.Errorf("the state %s names the task %q, which the workflow does not have", state, inv.GetTask())
 	}
 	doc := proto.CloneOf(r.k.cfg.Base)
 	if doc == nil {
-		doc = &runnerv1.Invocation{}
+		doc = &runnerv1alpha1.Invocation{}
 	}
 	id := fmt.Sprintf("%s/%d", r.plan, r.requests+1)
 	doc.Invocation, doc.IdempotencyKey = id, id
 	doc.Role = roleOf[inv.GetRole()]
 	if doc.Component == nil {
-		doc.Component = &harnessv1.Component{}
+		doc.Component = &harnessv1alpha1.Component{}
 	}
 	doc.Component.Kind = kindOf[inv.GetKind()]
-	if inv.GetKind() == workflowv1.Invoke_KIND_CHECK {
+	if inv.GetKind() == workflowv1alpha1.Invoke_KIND_CHECK {
 		// A check runs the program that the configuration names for its
 		// component, whose version is the program's own (decision 0272).
 		doc.Component.Name, doc.Component.Version = inv.GetComponent(), ""
@@ -1013,7 +1013,7 @@ func (r *planRun) request(ctx context.Context, state string, inv *workflowv1.Inv
 		doc.ReturnsTree = inv.GetReturnsTree()
 	}
 	if doc.Input == nil {
-		doc.Input = &harnessv1.Input{}
+		doc.Input = &harnessv1alpha1.Input{}
 	}
 	// An invocation starts from the plan's last result tree, or from its
 	// base tree before any result carries one (decisions 0209 and 0315).
@@ -1028,7 +1028,7 @@ func (r *planRun) request(ctx context.Context, state string, inv *workflowv1.Inv
 	// commit its trunk commit, the parent of pumi branch (decision 0313).
 	doc.Input.BaseTree, doc.BaseCommit = r.tree, r.commit
 	doc.Input.Task = task
-	if inv.GetKind() == workflowv1.Invoke_KIND_HARNESS {
+	if inv.GetKind() == workflowv1alpha1.Invoke_KIND_HARNESS {
 		text, err := r.agentTask(ctx, task, inv, doc.GetInput().GetTree())
 		if err != nil {
 			return nil, fmt.Errorf("the invocation of the state %s: %w", state, err)
@@ -1048,7 +1048,7 @@ func (r *planRun) request(ctx context.Context, state string, inv *workflowv1.Inv
 // inv, on the input tree tree: the task text, the project section and,
 // when the state asks for them, the narratives and the coverage report
 // (decisions 0250 and 0298).
-func (r *planRun) agentTask(ctx context.Context, task string, inv *workflowv1.Invoke, tree string) (string, error) {
+func (r *planRun) agentTask(ctx context.Context, task string, inv *workflowv1alpha1.Invoke, tree string) (string, error) {
 	section, err := r.projectSection(ctx, tree)
 	if err != nil {
 		return "", err
@@ -1067,17 +1067,17 @@ func (r *planRun) agentTask(ctx context.Context, task string, inv *workflowv1.In
 
 // roleOf gives the role of the invocation document for each role of the
 // workflow.
-var roleOf = map[workflowv1.Invoke_Role]harnessv1.Role{
-	workflowv1.Invoke_ROLE_AGENT: harnessv1.Role_ROLE_AGENT,
-	workflowv1.Invoke_ROLE_GATE:  harnessv1.Role_ROLE_GATE,
+var roleOf = map[workflowv1alpha1.Invoke_Role]harnessv1alpha1.Role{
+	workflowv1alpha1.Invoke_ROLE_AGENT: harnessv1alpha1.Role_ROLE_AGENT,
+	workflowv1alpha1.Invoke_ROLE_GATE:  harnessv1alpha1.Role_ROLE_GATE,
 }
 
 // kindOf gives the kind of component of the invocation document for each
 // kind of the workflow.
-var kindOf = map[workflowv1.Invoke_Kind]harnessv1.Component_Kind{
-	workflowv1.Invoke_KIND_HARNESS:         harnessv1.Component_KIND_AGENT_RUN,
-	workflowv1.Invoke_KIND_CHECK:           harnessv1.Component_KIND_CHECK,
-	workflowv1.Invoke_KIND_EXTERNAL_ACTION: harnessv1.Component_KIND_EXTERNAL_ACTION,
+var kindOf = map[workflowv1alpha1.Invoke_Kind]harnessv1alpha1.Component_Kind{
+	workflowv1alpha1.Invoke_KIND_HARNESS:         harnessv1alpha1.Component_KIND_AGENT_RUN,
+	workflowv1alpha1.Invoke_KIND_CHECK:           harnessv1alpha1.Component_KIND_CHECK,
+	workflowv1alpha1.Invoke_KIND_EXTERNAL_ACTION: harnessv1alpha1.Component_KIND_EXTERNAL_ACTION,
 }
 
 // event returns the envelope of an event of the kernel about the plan,
@@ -1094,7 +1094,7 @@ func (r *planRun) event(data proto.Message, cause string) (*cloudeventsv1.CloudE
 
 // append appends evs.
 func (r *planRun) append(ctx context.Context, evs []*cloudeventsv1.CloudEvent) error {
-	res, err := r.k.cfg.Client.Append(ctx, &controlplanev1.AppendRequest{Events: evs})
+	res, err := r.k.cfg.Client.Append(ctx, &controlplanev1alpha1.AppendRequest{Events: evs})
 	if err != nil {
 		return fmt.Errorf("cannot append the kernel's events for the plan %s: %w", r.plan, err)
 	}
@@ -1125,7 +1125,7 @@ func (r *planRun) recoverInDoubt(ctx context.Context) error {
 	if !r.started || inv == "" || k.finished[inv] || k.resolved[inv] || !k.ended[inv] {
 		return nil
 	}
-	invoke, ok := k.states[r.state].GetEntry().(*workflowv1.State_Invoke)
+	invoke, ok := k.states[r.state].GetEntry().(*workflowv1alpha1.State_Invoke)
 	if !ok {
 		return nil
 	}
@@ -1133,14 +1133,14 @@ func (r *planRun) recoverInDoubt(ctx context.Context) error {
 		return nil
 	}
 	switch invoke.Invoke.GetKind() {
-	case workflowv1.Invoke_KIND_CHECK:
+	case workflowv1alpha1.Invoke_KIND_CHECK:
 		return nil
-	case workflowv1.Invoke_KIND_EXTERNAL_ACTION:
+	case workflowv1alpha1.Invoke_KIND_EXTERNAL_ACTION:
 		happened, err := r.ask(ctx)
 		if err != nil || happened {
 			return err
 		}
-	case workflowv1.Invoke_KIND_HARNESS, workflowv1.Invoke_KIND_UNSPECIFIED:
+	case workflowv1alpha1.Invoke_KIND_HARNESS, workflowv1alpha1.Invoke_KIND_UNSPECIFIED:
 		// An agent run in doubt runs again through the transitions on
 		// in-doubt; the loader refuses a kind that is not given.
 	}
@@ -1174,8 +1174,8 @@ func (r *planRun) ask(ctx context.Context) (bool, error) {
 	if !happened {
 		return false, nil
 	}
-	e, err := events.New(&eventsv1.InvocationFinished{
-		Invocation: inv, Outcome: eventsv1.InvocationFinished_OUTCOME_RESOLVED_ON_RECOVERY,
+	e, err := events.New(&eventsv1alpha1.InvocationFinished{
+		Invocation: inv, Outcome: eventsv1alpha1.InvocationFinished_OUTCOME_RESOLVED_ON_RECOVERY,
 	}, events.Attributes{ID: "kernel-" + rand.Text(), Source: Source, Subject: inv, Tenant: "kernel", Cause: r.requested})
 	if err != nil {
 		return false, fmt.Errorf("cannot build the kernel's event: %w", err)

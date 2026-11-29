@@ -25,7 +25,7 @@ states {
     kind: KIND_HARNESS
     model_role: "frontier"
     task: "plan"
-    output_message: "pumi.workflow.v1.PlanningOutput"
+    output_message: "pumi.workflow.v1alpha1.PlanningOutput"
   }
   transitions {
     trigger { result {} }
@@ -91,7 +91,7 @@ states {
     kind: KIND_HARNESS
     model_role: "frontier"
     task: "review-plan"
-    output_message: "pumi.workflow.v1.SecondOpinion"
+    output_message: "pumi.workflow.v1alpha1.SecondOpinion"
   }
   transitions {
     trigger { result {} }

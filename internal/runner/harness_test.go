@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
-	runnerv1 "getpumi.dev/pumi/api/gen/pumi/runner/v1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )
@@ -22,25 +22,25 @@ const (
 )
 
 // document returns an invocation document with every field set.
-func document() *runnerv1.Invocation {
-	return &runnerv1.Invocation{
+func document() *runnerv1alpha1.Invocation {
+	return &runnerv1alpha1.Invocation{
 		Invocation:     "inv-1",
 		IdempotencyKey: "key-1",
-		Component: &harnessv1.Component{
-			Kind: harnessv1.Component_KIND_AGENT_RUN, Name: "implement", Version: "1.2.3",
+		Component: &harnessv1alpha1.Component{
+			Kind: harnessv1alpha1.Component_KIND_AGENT_RUN, Name: "implement", Version: "1.2.3",
 		},
-		Input:       &harnessv1.Input{Repo: "getpumi/pumi", Tree: "4b825dc6", Task: "Add the test."},
+		Input:       &harnessv1alpha1.Input{Repo: "getpumi/pumi", Tree: "4b825dc6", Task: "Add the test."},
 		ImageDigest: imageDigest,
-		Role:        harnessv1.Role_ROLE_AGENT,
-		Capabilities: &harnessv1.Capabilities{
+		Role:        harnessv1alpha1.Role_ROLE_AGENT,
+		Capabilities: &harnessv1alpha1.Capabilities{
 			WritePaths: []string{"internal/runner/**"},
 			Commands:   []string{"go test"},
-			Network:    &harnessv1.Capabilities_Network{Access: harnessv1.Capabilities_Network_ACCESS_GATEWAY},
-			Tools:      []harnessv1.Capabilities_ToolKind{harnessv1.Capabilities_TOOL_KIND_READ, harnessv1.Capabilities_TOOL_KIND_EDIT},
+			Network:    &harnessv1alpha1.Capabilities_Network{Access: harnessv1alpha1.Capabilities_Network_ACCESS_GATEWAY},
+			Tools:      []harnessv1alpha1.Capabilities_ToolKind{harnessv1alpha1.Capabilities_TOOL_KIND_READ, harnessv1alpha1.Capabilities_TOOL_KIND_EDIT},
 		},
-		Budget:            &harnessv1.Usage{Tokens: 100000, CostMicrodollars: 2000000, Seconds: 600},
-		OutputMessage:     "pumi.events.v1.VerdictRecorded",
-		Isolation:         runnerv1.Invocation_ISOLATION_MICRO_VM,
+		Budget:            &harnessv1alpha1.Usage{Tokens: 100000, CostMicrodollars: 2000000, Seconds: 600},
+		OutputMessage:     "pumi.events.v1alpha1.VerdictRecorded",
+		Isolation:         runnerv1alpha1.Invocation_ISOLATION_MICRO_VM,
 		CredentialHandles: []string{handleA, handleB},
 		ModelRole:         "frontier",
 	}
@@ -50,7 +50,7 @@ func document() *runnerv1.Invocation {
 func resolved() Resolved {
 	return Resolved{
 		Workspace:  "/work/inv-1",
-		Gateway:    &harnessv1.Gateway{BaseUrl: "http://127.0.0.1:7070", Token: "short-lived"},
+		Gateway:    &harnessv1alpha1.Gateway{BaseUrl: "http://127.0.0.1:7070", Token: "short-lived"},
 		JSONSchema: `{"type":"object"}`,
 	}
 }
@@ -82,7 +82,7 @@ func TestAHarnessInvocationCarriesTheRest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := &harnessv1.Invocation{
+	want := &harnessv1alpha1.Invocation{
 		Invocation:     doc.GetInvocation(),
 		IdempotencyKey: doc.GetIdempotencyKey(),
 		Component:      doc.GetComponent(),
@@ -92,7 +92,7 @@ func TestAHarnessInvocationCarriesTheRest(t *testing.T) {
 		Budget:         doc.GetBudget(),
 		Workspace:      r.Workspace,
 		Gateway:        r.Gateway,
-		OutputSchema:   &harnessv1.OutputSchema{Message: doc.GetOutputMessage(), JsonSchema: r.JSONSchema},
+		OutputSchema:   &harnessv1alpha1.OutputSchema{Message: doc.GetOutputMessage(), JsonSchema: r.JSONSchema},
 		ModelRole:      doc.GetModelRole(),
 	}
 	if !proto.Equal(got, want) {
@@ -116,13 +116,13 @@ func TestAHarnessInvocationSharesNothingWithTheDocument(t *testing.T) {
 func TestHarnessInvocationRefuses(t *testing.T) {
 	for _, c := range []struct {
 		name   string
-		change func(*runnerv1.Invocation, *Resolved)
+		change func(*runnerv1alpha1.Invocation, *Resolved)
 	}{
 		{"no document", nil},
-		{"no workspace", func(_ *runnerv1.Invocation, r *Resolved) { r.Workspace = "" }},
-		{"a relative workspace", func(_ *runnerv1.Invocation, r *Resolved) { r.Workspace = "work/inv-1" }},
-		{"an output message without a JSON Schema", func(_ *runnerv1.Invocation, r *Resolved) { r.JSONSchema = "" }},
-		{"a JSON Schema without an output message", func(d *runnerv1.Invocation, _ *Resolved) { d.OutputMessage = "" }},
+		{"no workspace", func(_ *runnerv1alpha1.Invocation, r *Resolved) { r.Workspace = "" }},
+		{"a relative workspace", func(_ *runnerv1alpha1.Invocation, r *Resolved) { r.Workspace = "work/inv-1" }},
+		{"an output message without a JSON Schema", func(_ *runnerv1alpha1.Invocation, r *Resolved) { r.JSONSchema = "" }},
+		{"a JSON Schema without an output message", func(d *runnerv1alpha1.Invocation, _ *Resolved) { d.OutputMessage = "" }},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			doc, r := document(), resolved()
@@ -155,15 +155,15 @@ func TestAnAgentRunNeedsAGatewayAndNetworkAccess(t *testing.T) {
 	// the gateway (decision 0226).
 	for _, c := range []struct {
 		name    string
-		gateway *harnessv1.Gateway
-		access  harnessv1.Capabilities_Network_Access
+		gateway *harnessv1alpha1.Gateway
+		access  harnessv1alpha1.Capabilities_Network_Access
 		ok      bool
 	}{
-		{"the gateway", &harnessv1.Gateway{BaseUrl: "http://127.0.0.1:7070", Token: "short-lived"}, harnessv1.Capabilities_Network_ACCESS_GATEWAY, true},
-		{"the listed hosts", &harnessv1.Gateway{BaseUrl: "http://127.0.0.1:7070", Token: "short-lived", KeepsSignIn: true}, harnessv1.Capabilities_Network_ACCESS_HOSTS, true},
-		{"no gateway", nil, harnessv1.Capabilities_Network_ACCESS_GATEWAY, false},
-		{"no network", &harnessv1.Gateway{BaseUrl: "http://127.0.0.1:7070", Token: "short-lived"}, harnessv1.Capabilities_Network_ACCESS_NONE, false},
-		{"unspecified access", &harnessv1.Gateway{BaseUrl: "http://127.0.0.1:7070", Token: "short-lived"}, harnessv1.Capabilities_Network_ACCESS_UNSPECIFIED, false},
+		{"the gateway", &harnessv1alpha1.Gateway{BaseUrl: "http://127.0.0.1:7070", Token: "short-lived"}, harnessv1alpha1.Capabilities_Network_ACCESS_GATEWAY, true},
+		{"the listed hosts", &harnessv1alpha1.Gateway{BaseUrl: "http://127.0.0.1:7070", Token: "short-lived", KeepsSignIn: true}, harnessv1alpha1.Capabilities_Network_ACCESS_HOSTS, true},
+		{"no gateway", nil, harnessv1alpha1.Capabilities_Network_ACCESS_GATEWAY, false},
+		{"no network", &harnessv1alpha1.Gateway{BaseUrl: "http://127.0.0.1:7070", Token: "short-lived"}, harnessv1alpha1.Capabilities_Network_ACCESS_NONE, false},
+		{"unspecified access", &harnessv1alpha1.Gateway{BaseUrl: "http://127.0.0.1:7070", Token: "short-lived"}, harnessv1alpha1.Capabilities_Network_ACCESS_UNSPECIFIED, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			doc, r := document(), resolved()
@@ -187,11 +187,11 @@ func TestAnAgentRunNeedsAGatewayAndNetworkAccess(t *testing.T) {
 }
 
 func TestACheckMayHaveNoGateway(t *testing.T) {
-	for _, kind := range []harnessv1.Component_Kind{harnessv1.Component_KIND_CHECK, harnessv1.Component_KIND_EXTERNAL_ACTION} {
+	for _, kind := range []harnessv1alpha1.Component_Kind{harnessv1alpha1.Component_KIND_CHECK, harnessv1alpha1.Component_KIND_EXTERNAL_ACTION} {
 		t.Run(kind.String(), func(t *testing.T) {
 			doc, r := document(), resolved()
 			doc.Component.Kind = kind
-			doc.Capabilities.Network.Access = harnessv1.Capabilities_Network_ACCESS_NONE
+			doc.Capabilities.Network.Access = harnessv1alpha1.Capabilities_Network_ACCESS_NONE
 			r.Gateway = nil
 			inv, err := HarnessInvocation(doc, r)
 			if err != nil {
@@ -230,19 +230,19 @@ func TestASignInRunHasTheModelsAndNoGateway(t *testing.T) {
 func TestHarnessInvocationRefusesTheWrongPath(t *testing.T) {
 	for _, c := range []struct {
 		name   string
-		change func(*runnerv1.Invocation, *Resolved)
+		change func(*runnerv1alpha1.Invocation, *Resolved)
 		reason string
 	}{
-		{"a gateway on the sign-in path", func(_ *runnerv1.Invocation, r *Resolved) {
-			r.Gateway = &harnessv1.Gateway{BaseUrl: "http://127.0.0.1:7070", Token: "short-lived"}
+		{"a gateway on the sign-in path", func(_ *runnerv1alpha1.Invocation, r *Resolved) {
+			r.Gateway = &harnessv1alpha1.Gateway{BaseUrl: "http://127.0.0.1:7070", Token: "short-lived"}
 		}, "0240"},
-		{"no model on the sign-in path", func(_ *runnerv1.Invocation, r *Resolved) { r.Model = "" }, "0254"},
-		{"no network on the sign-in path", func(d *runnerv1.Invocation, _ *Resolved) {
-			d.Capabilities.Network.Access = harnessv1.Capabilities_Network_ACCESS_NONE
+		{"no model on the sign-in path", func(_ *runnerv1alpha1.Invocation, r *Resolved) { r.Model = "" }, "0254"},
+		{"no network on the sign-in path", func(d *runnerv1alpha1.Invocation, _ *Resolved) {
+			d.Capabilities.Network.Access = harnessv1alpha1.Capabilities_Network_ACCESS_NONE
 		}, "ACCESS_NONE"},
-		{"a model beside the gateway", func(_ *runnerv1.Invocation, r *Resolved) {
+		{"a model beside the gateway", func(_ *runnerv1alpha1.Invocation, r *Resolved) {
 			r.SignIn = false
-			r.Gateway = &harnessv1.Gateway{BaseUrl: "http://127.0.0.1:7070", Token: "short-lived"}
+			r.Gateway = &harnessv1alpha1.Gateway{BaseUrl: "http://127.0.0.1:7070", Token: "short-lived"}
 		}, "0254"},
 	} {
 		t.Run(c.name, func(t *testing.T) {

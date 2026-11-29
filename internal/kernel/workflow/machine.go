@@ -10,8 +10,8 @@ import (
 
 	"getpumi.dev/pumi/api/events"
 
-	configv1 "getpumi.dev/pumi/api/gen/pumi/config/v1"
-	workflowv1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1"
+	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
+	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 	"github.com/qmuntal/stateless"
 )
 
@@ -23,7 +23,7 @@ type Machine struct {
 	sm *stateless.StateMachine
 	// step is the project's archive step, under which the machine skips
 	// the transitions that do not hold (decision 0296).
-	step configv1.Project_ArchiveStep
+	step configv1alpha1.Project_ArchiveStep
 	// load reads the plan's state.
 	load func(context.Context) (string, error)
 }
@@ -62,7 +62,7 @@ func firingOf(tr Transition) firing {
 // as a superstate of its substates, one internal trigger for each
 // transition, which is unique by the transition's index, and no guards, so
 // that it never sees two allowed transitions at once (decision 0169).
-func (w *Workflow) NewMachine(step configv1.Project_ArchiveStep, load func(context.Context) (string, error), store func(context.Context, string) error) *Machine {
+func (w *Workflow) NewMachine(step configv1alpha1.Project_ArchiveStep, load func(context.Context) (string, error), store func(context.Context, string) error) *Machine {
 	sm := stateless.NewStateMachineWithExternalStorage(
 		func(ctx context.Context) (stateless.State, error) { return load(ctx) },
 		func(ctx context.Context, s stateless.State) error {
@@ -92,7 +92,7 @@ func (w *Workflow) NewMachine(step configv1.Project_ArchiveStep, load func(conte
 }
 
 // state reads the plan's state and checks that the workflow has it.
-func (m *Machine) state(ctx context.Context) (*workflowv1.State, error) {
+func (m *Machine) state(ctx context.Context) (*workflowv1alpha1.State, error) {
 	name, err := m.load(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("cannot read the plan's state: %w", err)
@@ -107,8 +107,8 @@ func (m *Machine) state(ctx context.Context) (*workflowv1.State, error) {
 // available returns the transitions that apply in s, in the order the
 // kernel decides them: the state's own, then those of each superstate
 // outward, each in file order. A final state has none.
-func (m *Machine) available(s *workflowv1.State) []Transition {
-	if _, final := s.GetEntry().(*workflowv1.State_Final); final {
+func (m *Machine) available(s *workflowv1alpha1.State) []Transition {
+	if _, final := s.GetEntry().(*workflowv1alpha1.State_Final); final {
 		return nil
 	}
 	out := []Transition{}
@@ -151,7 +151,7 @@ func (m *Machine) Fire(ctx context.Context, index int) error {
 	if err != nil {
 		return err
 	}
-	if _, final := s.GetEntry().(*workflowv1.State_Final); final {
+	if _, final := s.GetEntry().(*workflowv1alpha1.State_Final); final {
 		return fmt.Errorf("the plan is in the final state %q, from which no transition fires", s.GetName())
 	}
 	tr := m.w.transitions[index]
@@ -179,7 +179,7 @@ func (m *Machine) Fire(ctx context.Context, index int) error {
 // the transitions of every archive step.
 func (w *Workflow) Graph() string {
 	initial := w.def.GetInitial()
-	m := w.NewMachine(configv1.Project_ARCHIVE_STEP_UNSPECIFIED,
+	m := w.NewMachine(configv1alpha1.Project_ARCHIVE_STEP_UNSPECIFIED,
 		func(context.Context) (string, error) { return initial, nil },
 		func(context.Context, string) error { return nil },
 	)

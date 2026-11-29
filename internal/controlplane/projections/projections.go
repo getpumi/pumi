@@ -24,9 +24,9 @@ import (
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
-	factsv1 "getpumi.dev/pumi/api/gen/pumi/facts/v1"
-	workflowv1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
+	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 )
 
 // Keys are what the facts of one decision are looked up by: the keys of
@@ -92,7 +92,7 @@ func planned(plan string, evs []*cloudeventsv1.CloudEvent) (bool, error) {
 		if e.GetType() != events.TypePlanAdded {
 			continue
 		}
-		var a eventsv1.PlanAdded
+		var a eventsv1alpha1.PlanAdded
 		if err := data(e, &a); err != nil {
 			return false, err
 		}
@@ -147,7 +147,7 @@ func attempts() Projection {
 				return nil, err
 			}
 			n := int64(0)
-			err := each(evs, events.TypeTransitionFired, func(fired *eventsv1.TransitionFired) {
+			err := each(evs, events.TypeTransitionFired, func(fired *eventsv1alpha1.TransitionFired) {
 				switch {
 				case fired.GetPlan() != keys.Plan:
 				case keys.Gate == InDoubt:
@@ -161,7 +161,7 @@ func attempts() Projection {
 			if err != nil {
 				return nil, err
 			}
-			return &factsv1.Attempts{Plan: keys.Plan, Gate: keys.Gate, Value: n}, nil
+			return &factsv1alpha1.Attempts{Plan: keys.Plan, Gate: keys.Gate, Value: n}, nil
 		},
 	}
 }
@@ -178,7 +178,7 @@ func overrides() Projection {
 				return nil, err
 			}
 			gates := []string{}
-			err := each(evs, events.TypeOverrideRecorded, func(o *eventsv1.OverrideRecorded) {
+			err := each(evs, events.TypeOverrideRecorded, func(o *eventsv1alpha1.OverrideRecorded) {
 				if o.GetPlan() == keys.Plan && o.GetTree() == keys.HeadTree {
 					gates = append(gates, o.GetGate())
 				}
@@ -187,7 +187,7 @@ func overrides() Projection {
 				return nil, err
 			}
 			slices.Sort(gates)
-			return &factsv1.Overrides{Plan: keys.Plan, Tree: keys.HeadTree, Value: slices.Compact(gates)}, nil
+			return &factsv1alpha1.Overrides{Plan: keys.Plan, Tree: keys.HeadTree, Value: slices.Compact(gates)}, nil
 		},
 	}
 }
@@ -207,7 +207,7 @@ func warningsOpen() Projection {
 			if err != nil {
 				return nil, err
 			}
-			return &factsv1.WarningsOpen{Project: keys.Project, Value: n}, nil
+			return &factsv1alpha1.WarningsOpen{Project: keys.Project, Value: n}, nil
 		},
 	}
 }
@@ -216,7 +216,7 @@ func warningsOpen() Projection {
 // evs whose id no warning.reviewed event of evs names.
 func openWarnings(project string, evs []*cloudeventsv1.CloudEvent) (int64, error) {
 	reviewed := map[string]bool{}
-	if err := each(evs, events.TypeWarningReviewed, func(r *eventsv1.WarningReviewed) {
+	if err := each(evs, events.TypeWarningReviewed, func(r *eventsv1alpha1.WarningReviewed) {
 		reviewed[r.GetWarning()] = true
 	}); err != nil {
 		return 0, err
@@ -226,7 +226,7 @@ func openWarnings(project string, evs []*cloudeventsv1.CloudEvent) (int64, error
 		if e.GetType() != events.TypeWarningRaised {
 			continue
 		}
-		var w eventsv1.WarningRaised
+		var w eventsv1alpha1.WarningRaised
 		if err := data(e, &w); err != nil {
 			return 0, err
 		}
@@ -250,9 +250,9 @@ func approvedBy() Projection {
 				return nil, err
 			}
 			approved := map[string]bool{}
-			err := each(evs, events.TypeApprovalRecorded, func(a *eventsv1.ApprovalRecorded) {
+			err := each(evs, events.TypeApprovalRecorded, func(a *eventsv1alpha1.ApprovalRecorded) {
 				if a.GetTree() == keys.HeadTree {
-					approved[a.GetPerson()] = a.GetAnswer() == eventsv1.ApprovalRecorded_ANSWER_APPROVED
+					approved[a.GetPerson()] = a.GetAnswer() == eventsv1alpha1.ApprovalRecorded_ANSWER_APPROVED
 				}
 			})
 			if err != nil {
@@ -265,7 +265,7 @@ func approvedBy() Projection {
 				}
 			}
 			slices.Sort(people)
-			return &factsv1.ApprovedBy{Tree: keys.HeadTree, Value: people}, nil
+			return &factsv1alpha1.ApprovedBy{Tree: keys.HeadTree, Value: people}, nil
 		},
 	}
 }
@@ -280,11 +280,11 @@ var invocationTypes = []string{events.TypePlanAdded, events.TypeInvocationReques
 // is false when the plan does not exist, or the invocation was never
 // requested or was requested for another plan. The result is nil when the
 // invocation has none.
-func ofPlan(plan, invocation string, evs []*cloudeventsv1.CloudEvent) (req *eventsv1.InvocationRequested, res *eventsv1.InvocationResult, ok bool, err error) {
+func ofPlan(plan, invocation string, evs []*cloudeventsv1.CloudEvent) (req *eventsv1alpha1.InvocationRequested, res *eventsv1alpha1.InvocationResult, ok bool, err error) {
 	if ok, err := planned(plan, evs); err != nil || !ok {
 		return nil, nil, false, err
 	}
-	err = each(evs, events.TypeInvocationRequested, func(r *eventsv1.InvocationRequested) {
+	err = each(evs, events.TypeInvocationRequested, func(r *eventsv1alpha1.InvocationRequested) {
 		if r.GetInvocation() == invocation && req == nil {
 			req = r
 		}
@@ -292,7 +292,7 @@ func ofPlan(plan, invocation string, evs []*cloudeventsv1.CloudEvent) (req *even
 	if err != nil || req == nil || req.GetPlan() != plan {
 		return nil, nil, false, err
 	}
-	err = each(evs, events.TypeInvocationResult, func(r *eventsv1.InvocationResult) {
+	err = each(evs, events.TypeInvocationResult, func(r *eventsv1alpha1.InvocationResult) {
 		if r.GetInvocation() == invocation {
 			res = r
 		}
@@ -318,7 +318,7 @@ func usage() Projection {
 				if ok, err := planned(keys.Plan, evs); err != nil || !ok {
 					return nil, err
 				}
-				return &factsv1.Usage{Plan: keys.Plan, Value: &factsv1.Usage_Totals{}}, nil
+				return &factsv1alpha1.Usage{Plan: keys.Plan, Value: &factsv1alpha1.Usage_Totals{}}, nil
 			}
 			return invocationUsage(keys, evs)
 		},
@@ -353,8 +353,8 @@ var leaseTypes = []string{events.TypeLeaseGranted, events.TypeLeaseReleased, eve
 
 // totals returns the usage fact of the invocation of keys with the totals
 // tokens, cost and seconds.
-func totals(keys Keys, tokens, cost, seconds int64) *factsv1.Usage {
-	return &factsv1.Usage{Invocation: keys.Invocation, Plan: keys.Plan, Value: &factsv1.Usage_Totals{
+func totals(keys Keys, tokens, cost, seconds int64) *factsv1alpha1.Usage {
+	return &factsv1alpha1.Usage{Invocation: keys.Invocation, Plan: keys.Plan, Value: &factsv1alpha1.Usage_Totals{
 		Tokens: tokens, CostMicrodollars: cost, Seconds: seconds,
 	}}
 }
@@ -386,11 +386,11 @@ func leaseOf(e *cloudeventsv1.CloudEvent) (string, bool, error) {
 	}
 	switch e.GetType() {
 	case events.TypeLeaseGranted:
-		msg = &eventsv1.LeaseGranted{}
+		msg = &eventsv1alpha1.LeaseGranted{}
 	case events.TypeLeaseReleased:
-		msg = &eventsv1.LeaseReleased{}
+		msg = &eventsv1alpha1.LeaseReleased{}
 	case events.TypeLeaseExpired:
-		msg = &eventsv1.LeaseExpired{}
+		msg = &eventsv1alpha1.LeaseExpired{}
 	default:
 		return "", false, nil
 	}
@@ -402,7 +402,7 @@ func leaseOf(e *cloudeventsv1.CloudEvent) (string, bool, error) {
 
 // planningOutput is the output message of a planning invocation, whose
 // questions questions.open counts.
-var planningOutput = (&workflowv1.PlanningOutput{}).ProtoReflect().Descriptor().FullName()
+var planningOutput = (&workflowv1alpha1.PlanningOutput{}).ProtoReflect().Descriptor().FullName()
 
 // questionsOpen projects questions.open: the number of questions in the
 // planning output of the named invocation of the plan (decision 0171). It
@@ -419,7 +419,7 @@ func questionsOpen() Projection {
 				if ok, err := planned(keys.Plan, evs); err != nil || !ok {
 					return nil, err
 				}
-				return &factsv1.QuestionsOpen{Plan: keys.Plan}, nil
+				return &factsv1alpha1.QuestionsOpen{Plan: keys.Plan}, nil
 			}
 			req, res, ok, err := ofPlan(keys.Plan, keys.Invocation, evs)
 			if err != nil || !ok {
@@ -429,7 +429,7 @@ func questionsOpen() Projection {
 			if err != nil {
 				return nil, fmt.Errorf("the invocation %s: %w", keys.Invocation, err)
 			}
-			return &factsv1.QuestionsOpen{Plan: keys.Plan, Invocation: keys.Invocation, Value: n}, nil
+			return &factsv1alpha1.QuestionsOpen{Plan: keys.Plan, Invocation: keys.Invocation, Value: n}, nil
 		},
 	}
 }
@@ -437,7 +437,7 @@ func questionsOpen() Projection {
 // questionsIn returns the number of questions in res, the result of the
 // invocation requested by req, when its document names the planning
 // output as its output message, and 0 when it does not or res is nil.
-func questionsIn(req *eventsv1.InvocationRequested, res *eventsv1.InvocationResult) (int64, error) {
+func questionsIn(req *eventsv1alpha1.InvocationRequested, res *eventsv1alpha1.InvocationResult) (int64, error) {
 	doc, err := events.Document(req)
 	if err != nil {
 		return 0, err
@@ -445,7 +445,7 @@ func questionsIn(req *eventsv1.InvocationRequested, res *eventsv1.InvocationResu
 	if res == nil || protoreflect.FullName(doc.GetOutputMessage()) != planningOutput {
 		return 0, nil
 	}
-	var out workflowv1.PlanningOutput
+	var out workflowv1alpha1.PlanningOutput
 	if err := protojson.Unmarshal([]byte(res.GetOutput()), &out); err != nil {
 		return 0, fmt.Errorf("the planning output does not parse: %w", err)
 	}
@@ -454,7 +454,7 @@ func questionsIn(req *eventsv1.InvocationRequested, res *eventsv1.InvocationResu
 
 // specCheckOutput is the output message of the spec check, whose
 // spec_valid is spec.valid.
-var specCheckOutput = (&workflowv1.SpecCheckOutput{}).ProtoReflect().Descriptor().FullName()
+var specCheckOutput = (&workflowv1alpha1.SpecCheckOutput{}).ProtoReflect().Descriptor().FullName()
 
 // specValid projects spec.valid: the spec_valid of the spec check output
 // of the named invocation of the plan, which the spec adapter reports as a
@@ -483,7 +483,7 @@ func specValid() Projection {
 			if protoreflect.FullName(doc.GetOutputMessage()) != specCheckOutput {
 				return nil, nil
 			}
-			var out workflowv1.SpecCheckOutput
+			var out workflowv1alpha1.SpecCheckOutput
 			if err := protojson.Unmarshal([]byte(res.GetOutput()), &out); err != nil {
 				return nil, fmt.Errorf("the invocation %s: the spec check output does not parse: %w", keys.Invocation, err)
 			}

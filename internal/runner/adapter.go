@@ -16,9 +16,9 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
-	runnerv1 "getpumi.dev/pumi/api/gen/pumi/runner/v1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
 	"getpumi.dev/pumi/internal/shared"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
@@ -31,7 +31,7 @@ type execution struct {
 	// result is the result that the adapter wrote as the last line of its
 	// standard output, and readErr the error that ended the reading of its
 	// standard output, or that says it wrote no result (decision 0252).
-	result  *harnessv1.Result
+	result  *harnessv1alpha1.Result
 	readErr error
 	// waitErr is the error of waiting for the adapter: nil when it exited
 	// with status 0.
@@ -53,7 +53,7 @@ type execution struct {
 // execute starts the adapter at path in the workspace with the harness invocation
 // inv as one line on its standard input and supervises it until it exits.
 // Its standard error is the log.
-func (r *run) execute(ctx context.Context, path string, inv *harnessv1.Invocation) (*execution, error) {
+func (r *run) execute(ctx context.Context, path string, inv *harnessv1alpha1.Invocation) (*execution, error) {
 	line, err := protojson.Marshal(inv)
 	if err != nil {
 		return nil, fmt.Errorf("the harness invocation could not be written: %w", err)
@@ -175,7 +175,7 @@ func (s *supervisor) supervise(ctx context.Context) *execution {
 // a cancel request, and ends the invocation when the call fails.
 func (s *supervisor) heartbeat(ctx context.Context) {
 	sent := time.Now()
-	res, err := s.run.cfg.Service.Heartbeat(ctx, &runnerv1.HeartbeatRequest{
+	res, err := s.run.cfg.Service.Heartbeat(ctx, &runnerv1alpha1.HeartbeatRequest{
 		Invocation: s.run.doc.GetInvocation(), LeaseNumber: s.run.claim.GetLeaseNumber(),
 	})
 	if err != nil {
@@ -290,7 +290,7 @@ func heartbeatInterval(timeout *durationpb.Duration) time.Duration {
 // outcome, with the reason when the invocation failed. A failed
 // invocation's result holds at most the usage and the refusals that the
 // harness reported (decision 0249).
-func (r *run) judge(ctx context.Context, ex *execution, mt protoreflect.MessageType, work, index string, totals GatewayTotals, result *eventsv1.InvocationResult) (eventsv1.InvocationFinished_Outcome, error) {
+func (r *run) judge(ctx context.Context, ex *execution, mt protoreflect.MessageType, work, index string, totals GatewayTotals, result *eventsv1alpha1.InvocationResult) (eventsv1alpha1.InvocationFinished_Outcome, error) {
 	res, resErr := resultOf(ex)
 	capReached, failed := r.usage(ex, res, totals, result)
 	if resErr != nil {
@@ -298,7 +298,7 @@ func (r *run) judge(ctx context.Context, ex *execution, mt protoreflect.MessageT
 	}
 	if r.meter != nil {
 		if err := r.meter.failure(); err != nil {
-			return eventsv1.InvocationFinished_OUTCOME_FAILED, err
+			return eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, err
 		}
 	}
 	// The refusals stay in the result whatever the outcome, because they
@@ -307,7 +307,7 @@ func (r *run) judge(ctx context.Context, ex *execution, mt protoreflect.MessageT
 		result.Refusals = cloneRefusals(refusals)
 		r.log.note("the harness refused: %s (decision 0249)", shared.Refusals(refusals))
 	}
-	if res.GetStatus() == harnessv1.Result_STATUS_LIMITED {
+	if res.GetStatus() == harnessv1alpha1.Result_STATUS_LIMITED {
 		r.log.note("the provider's usage or rate limit stopped the run of %s (decision 0249)", r.doc.GetInvocation())
 	}
 	r.noteAdapterUsage(res.GetUsage())
@@ -327,7 +327,7 @@ func (r *run) judge(ctx context.Context, ex *execution, mt protoreflect.MessageT
 		return failed, err
 	}
 	if capReached {
-		outcome = eventsv1.InvocationFinished_OUTCOME_CAP_REACHED
+		outcome = eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED
 	}
 	// The output files are uploaded last, so that the blob store gets none
 	// of an invocation that fails.
@@ -344,7 +344,7 @@ func (r *run) judge(ctx context.Context, ex *execution, mt protoreflect.MessageT
 // their hashes, each path cleaned (decision 0160). A path that is not
 // local to the workspace, a link that leads out of it and a path that is
 // not a regular file are refused.
-func (r *run) upload(ctx context.Context, work string, paths []string) ([]*eventsv1.InvocationResult_OutputFile, error) {
+func (r *run) upload(ctx context.Context, work string, paths []string) ([]*eventsv1alpha1.InvocationResult_OutputFile, error) {
 	if len(paths) == 0 {
 		return nil, nil
 	}
@@ -355,7 +355,7 @@ func (r *run) upload(ctx context.Context, work string, paths []string) ([]*event
 		return nil, fmt.Errorf("the workspace could not be opened for the output files: %w", err)
 	}
 	defer func() { _ = root.Close() }()
-	files := make([]*eventsv1.InvocationResult_OutputFile, 0, len(paths))
+	files := make([]*eventsv1alpha1.InvocationResult_OutputFile, 0, len(paths))
 	for _, p := range paths {
 		name := filepath.FromSlash(p)
 		if !filepath.IsLocal(name) {
@@ -365,7 +365,7 @@ func (r *run) upload(ctx context.Context, work string, paths []string) ([]*event
 		if err != nil {
 			return nil, fmt.Errorf("the output file %q: %w", p, err)
 		}
-		files = append(files, &eventsv1.InvocationResult_OutputFile{Path: path.Clean(p), BlobHash: hash})
+		files = append(files, &eventsv1alpha1.InvocationResult_OutputFile{Path: path.Clean(p), BlobHash: hash})
 	}
 	return files, nil
 }
@@ -396,7 +396,7 @@ func (r *run) put(ctx context.Context, root *os.Root, name string) (string, erro
 // standard output with unknown fields refused. A non-zero exit status, a
 // missing result, a line that does not parse and a line after the result
 // are errors (decisions 0158 and 0252).
-func resultOf(ex *execution) (*harnessv1.Result, error) {
+func resultOf(ex *execution) (*harnessv1alpha1.Result, error) {
 	if ex.waitErr != nil {
 		return nil, fmt.Errorf("the adapter ended with %w", ex.waitErr)
 	}
@@ -408,8 +408,8 @@ func resultOf(ex *execution) (*harnessv1.Result, error) {
 
 // cloneRefusals returns a copy of refusals, so that the result shares
 // nothing with the adapter's.
-func cloneRefusals(refusals []*harnessv1.Refusal) []*harnessv1.Refusal {
-	out := make([]*harnessv1.Refusal, len(refusals))
+func cloneRefusals(refusals []*harnessv1alpha1.Refusal) []*harnessv1alpha1.Refusal {
+	out := make([]*harnessv1alpha1.Refusal, len(refusals))
 	for i, r := range refusals {
 		out[i] = proto.CloneOf(r)
 	}
@@ -420,13 +420,13 @@ func cloneRefusals(refusals []*harnessv1.Refusal) []*harnessv1.Refusal {
 // path the runner's count, with the measured wall time. It returns whether
 // the outcome is cap reached, and the outcome of the invocation if it
 // fails: cancelled, cap reached or failed.
-func (r *run) usage(ex *execution, res *harnessv1.Result, totals GatewayTotals, result *eventsv1.InvocationResult) (bool, eventsv1.InvocationFinished_Outcome) {
+func (r *run) usage(ex *execution, res *harnessv1alpha1.Result, totals GatewayTotals, result *eventsv1alpha1.InvocationResult) (bool, eventsv1alpha1.InvocationFinished_Outcome) {
 	if r.meter != nil {
 		totals = r.signInTotals(res)
 	} else if totals.CapReached {
 		r.log.note("the model gateway refused a call of %s at its token or cost cap (decision 0228)", r.doc.GetInvocation())
 	}
-	result.Usage = &eventsv1.InvocationResult_Usage{
+	result.Usage = &eventsv1alpha1.InvocationResult_Usage{
 		Tokens: totals.Tokens, CostMicrodollars: totals.CostMicrodollars,
 		Seconds: int64((ex.elapsed + time.Second - 1) / time.Second),
 	}
@@ -434,18 +434,18 @@ func (r *run) usage(ex *execution, res *harnessv1.Result, totals GatewayTotals, 
 	capReached := !ex.cancelled && (ex.capped || totals.CapReached)
 	switch {
 	case ex.cancelled:
-		return capReached, eventsv1.InvocationFinished_OUTCOME_CANCELLED
+		return capReached, eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED
 	case capReached:
-		return capReached, eventsv1.InvocationFinished_OUTCOME_CAP_REACHED
+		return capReached, eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED
 	}
-	return capReached, eventsv1.InvocationFinished_OUTCOME_FAILED
+	return capReached, eventsv1alpha1.InvocationFinished_OUTCOME_FAILED
 }
 
 // signInTotals returns the usage of an agent run on the sign-in path: the
 // runner's count of the usage figures, or the usage of the result res when
 // the adapter passed none. It checks the caps on that usage, which for an
 // adapter that passed no figures is when the run ends (decision 0241).
-func (r *run) signInTotals(res *harnessv1.Result) GatewayTotals {
+func (r *run) signInTotals(res *harnessv1alpha1.Result) GatewayTotals {
 	c := r.meter.count(res)
 	if c.figures == 0 && c.capReached {
 		r.log.note("the usage of %s reached its token or cost cap when the run ended, with %d tokens and %d microdollars (decision 0241)",
@@ -456,7 +456,7 @@ func (r *run) signInTotals(res *harnessv1.Result) GatewayTotals {
 
 // noteAdapterUsage writes the usage that the adapter reported in its
 // result to the log, and says which usage the result holds instead.
-func (r *run) noteAdapterUsage(u *harnessv1.Usage) {
+func (r *run) noteAdapterUsage(u *harnessv1alpha1.Usage) {
 	if u == nil {
 		return
 	}
@@ -472,7 +472,7 @@ func (r *run) noteAdapterUsage(u *harnessv1.Usage) {
 
 // passUsage writes a usage figure that the adapter passed while it ran to
 // the log, and on the sign-in path counts it (decision 0241).
-func (r *run) passUsage(u *harnessv1.UsageFigure) {
+func (r *run) passUsage(u *harnessv1alpha1.UsageFigure) {
 	r.logUsage(u)
 	if r.meter != nil {
 		r.meter.add(u)
@@ -481,7 +481,7 @@ func (r *run) passUsage(u *harnessv1.UsageFigure) {
 
 // logUsage writes a usage figure that the adapter passed while it ran to
 // the log (decision 0241).
-func (r *run) logUsage(u *harnessv1.UsageFigure) {
+func (r *run) logUsage(u *harnessv1alpha1.UsageFigure) {
 	var extra strings.Builder
 	if u.GetSpeed() != "" {
 		fmt.Fprintf(&extra, ", speed %s", u.GetSpeed())
@@ -498,14 +498,14 @@ func (r *run) logUsage(u *harnessv1.UsageFigure) {
 // message of the type mt, so that an unknown field fails, and returns its
 // protojson (decision 0160). A completed run must have an output when the
 // document names a message, and no run may have one when it names none.
-func parseOutput(mt protoreflect.MessageType, res *harnessv1.Result) (string, error) {
+func parseOutput(mt protoreflect.MessageType, res *harnessv1alpha1.Result) (string, error) {
 	out := res.GetOutput()
 	switch {
 	case mt == nil && out != "":
 		return "", errors.New("the adapter wrote a structured output, but the invocation names no output message")
 	case mt == nil:
 		return "", nil
-	case out == "" && res.GetStatus() == harnessv1.Result_STATUS_COMPLETED:
+	case out == "" && res.GetStatus() == harnessv1alpha1.Result_STATUS_COMPLETED:
 		return "", fmt.Errorf("the adapter completed without the structured output %s", mt.Descriptor().FullName())
 	case out == "":
 		return "", nil
@@ -525,20 +525,20 @@ func parseOutput(mt protoreflect.MessageType, res *harnessv1.Result) (string, er
 // runner asked the adapter to stop or not. A run that the runner asked to
 // stop on a cancel is cancelled whatever its status (decision 0035); the
 // caller makes one stopped at its wall-time limit cap reached.
-func outcomeOf(status harnessv1.Result_Status, stopped bool) (eventsv1.InvocationFinished_Outcome, error) {
+func outcomeOf(status harnessv1alpha1.Result_Status, stopped bool) (eventsv1alpha1.InvocationFinished_Outcome, error) {
 	switch {
-	case status == harnessv1.Result_STATUS_UNSPECIFIED:
+	case status == harnessv1alpha1.Result_STATUS_UNSPECIFIED:
 		return 0, errors.New("the adapter's result has no status")
 	case stopped:
-		return eventsv1.InvocationFinished_OUTCOME_CANCELLED, nil
-	case status == harnessv1.Result_STATUS_COMPLETED:
-		return eventsv1.InvocationFinished_OUTCOME_SUCCEEDED, nil
-	case status == harnessv1.Result_STATUS_FAILED:
-		return eventsv1.InvocationFinished_OUTCOME_FAILED, nil
-	case status == harnessv1.Result_STATUS_LIMITED:
+		return eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED, nil
+	case status == harnessv1alpha1.Result_STATUS_COMPLETED:
+		return eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED, nil
+	case status == harnessv1alpha1.Result_STATUS_FAILED:
+		return eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, nil
+	case status == harnessv1alpha1.Result_STATUS_LIMITED:
 		// The run fails with the limit as its reason (decision 0249).
-		return eventsv1.InvocationFinished_OUTCOME_FAILED, nil
-	case status == harnessv1.Result_STATUS_STOPPED:
+		return eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, nil
+	case status == harnessv1alpha1.Result_STATUS_STOPPED:
 		return 0, errors.New("the adapter stopped, but the runner did not ask it to")
 	}
 	return 0, fmt.Errorf("the adapter's result has the status %v", status)
@@ -549,7 +549,7 @@ func outcomeOf(status harnessv1.Result_Status, stopped bool) (eventsv1.Invocatio
 // document says it does, as the archive step's does. The runner drops the
 // file changes of any other check (decisions 0278 and 0282).
 func (r *run) returnsTree() bool {
-	return r.doc.GetComponent().GetKind() != harnessv1.Component_KIND_CHECK || r.doc.GetReturnsTree()
+	return r.doc.GetComponent().GetKind() != harnessv1alpha1.Component_KIND_CHECK || r.doc.GetReturnsTree()
 }
 
 // resultingTree computes the tree of the workspace and fails when it

@@ -13,7 +13,7 @@ import (
 	"sync"
 	"testing"
 
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 )
 
 // fakeAdapterName is the name of the fixture's adapter, which runs its
@@ -105,7 +105,7 @@ func (f *fixture) checkPicked(t *testing.T, role, adapter, path string) {
 	t.Helper()
 	report := f.runOne(t)
 	log := f.service.log()
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_SUCCEEDED {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
 		t.Fatalf("the outcome is %v, want succeeded; the log is\n%s", report.GetOutcome(), log)
 	}
 	if got := startedPath(t, log); got != path {
@@ -157,7 +157,7 @@ func TestAModelRoleWithNoAdapterFailsTheInvocation(t *testing.T) {
 	f := newFixture(t, "success")
 	f.service.claim.Invocation.ModelRole = "unknown"
 	report := f.runOne(t)
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_FAILED {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED {
 		t.Errorf("the outcome is %v, want failed", report.GetOutcome())
 	}
 	if log := f.service.log(); !strings.Contains(log, `model role "unknown"`) {
@@ -175,7 +175,7 @@ func TestAnAdapterWhoseHashDiffersIsRefused(t *testing.T) {
 	pinned := strings.Repeat("0", 64)
 	f.cfg.Adapters[fakeAdapterName] = Adapter{Path: "/proc/self/exe", SHA256: pinned}
 	report := f.runOne(t)
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_FAILED {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED {
 		t.Errorf("the outcome is %v, want failed", report.GetOutcome())
 	}
 	log := f.service.log()

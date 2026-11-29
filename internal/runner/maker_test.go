@@ -6,7 +6,7 @@ package runner
 import (
 	"testing"
 
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 )
 
 // The makers of the models of the fixture's role and its fallback, as the
@@ -52,9 +52,9 @@ func TestACheckRecordsNoMaker(t *testing.T) {
 	f := newFixture(t, "success")
 	f.withFallback(t, false)
 	f.cfg.Maker = testMaker
-	f.service.claim.Invocation.Component.Kind = harnessv1.Component_KIND_CHECK
+	f.service.claim.Invocation.Component.Kind = harnessv1alpha1.Component_KIND_CHECK
 	f.service.claim.Invocation.ModelRole = ""
-	f.service.claim.Invocation.Capabilities.Network.Access = harnessv1.Capabilities_Network_ACCESS_NONE
+	f.service.claim.Invocation.Capabilities.Network.Access = harnessv1alpha1.Capabilities_Network_ACCESS_NONE
 	if got := f.runOne(t).GetResult().GetMaker(); got != "" {
 		t.Errorf("the check's result names the maker %q, want none", got)
 	}

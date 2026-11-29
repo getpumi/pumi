@@ -12,30 +12,30 @@ import (
 	"text/tabwriter"
 
 	"getpumi.dev/pumi/api/events"
-	controlplanev1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
+	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 )
 
 // switchedRoles returns the last switch of each model role that is on its
 // fallback, in the order of those switches: the role's last
 // model_role.switched in the log switched it to its fallback, naming the
 // invocation that a limit stopped (decision 0246).
-func switchedRoles(ctx context.Context, s *Session) ([]*eventsv1.ModelRoleSwitched, error) {
-	res, err := s.Client.Query(ctx, &controlplanev1.QueryRequest{Filter: &controlplanev1.Filter{Types: []string{events.TypeModelRoleSwitched}}})
+func switchedRoles(ctx context.Context, s *Session) ([]*eventsv1alpha1.ModelRoleSwitched, error) {
+	res, err := s.Client.Query(ctx, &controlplanev1alpha1.QueryRequest{Filter: &controlplanev1alpha1.Filter{Types: []string{events.TypeModelRoleSwitched}}})
 	if err != nil {
 		return nil, fmt.Errorf("cannot read the log: %w", err)
 	}
-	last := map[string]*eventsv1.ModelRoleSwitched{}
+	last := map[string]*eventsv1alpha1.ModelRoleSwitched{}
 	var order []string
 	for _, entry := range res.GetEvents() {
-		d := &eventsv1.ModelRoleSwitched{}
+		d := &eventsv1alpha1.ModelRoleSwitched{}
 		if err := entry.GetEvent().GetProtoData().UnmarshalTo(d); err != nil {
 			return nil, fmt.Errorf("the data of the event %s: %w", entry.GetEvent().GetId(), err)
 		}
 		order = append(slices.DeleteFunc(order, func(r string) bool { return r == d.GetRole() }), d.GetRole())
 		last[d.GetRole()] = d
 	}
-	var out []*eventsv1.ModelRoleSwitched
+	var out []*eventsv1alpha1.ModelRoleSwitched
 	for _, role := range order {
 		if d := last[role]; d.GetInvocation() != "" {
 			out = append(out, d)
@@ -48,7 +48,7 @@ func switchedRoles(ctx context.Context, s *Session) ([]*eventsv1.ModelRoleSwitch
 // on its fallback, with the adapter and model it is on and the limit and
 // invocation that switched it, and how a person switches it back; it
 // writes nothing when no role is on its fallback (decision 0246).
-func writeSwitchedRoles(w io.Writer, switched []*eventsv1.ModelRoleSwitched) error {
+func writeSwitchedRoles(w io.Writer, switched []*eventsv1alpha1.ModelRoleSwitched) error {
 	if len(switched) == 0 {
 		return nil
 	}
@@ -76,7 +76,7 @@ func resetRole(ctx context.Context, s *Session, args []string, w io.Writer) erro
 	if err != nil {
 		return err
 	}
-	var last *eventsv1.ModelRoleSwitched
+	var last *eventsv1alpha1.ModelRoleSwitched
 	for _, d := range switched {
 		if d.GetRole() == role {
 			last = d
@@ -85,7 +85,7 @@ func resetRole(ctx context.Context, s *Session, args []string, w io.Writer) erro
 	if last == nil {
 		return fmt.Errorf("the model role %q is not on its fallback, so there is nothing to switch back", role)
 	}
-	back := &eventsv1.ModelRoleSwitched{
+	back := &eventsv1alpha1.ModelRoleSwitched{
 		Role: role, Adapter: last.GetLimit().GetAdapter(), Model: last.GetLimit().GetModel(),
 		Limit: last.GetLimit(), SwitchedBy: s.Person,
 	}

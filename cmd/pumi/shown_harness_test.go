@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	configv1 "getpumi.dev/pumi/api/gen/pumi/config/v1"
+	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
 )
 
 // writeAdapter writes a file that stands for an adapter and returns its
@@ -57,7 +57,7 @@ func TestTheShownCodexRunsUseTheCodexAdapterAndOpenAIModels(t *testing.T) {
 	if len(m.GetAdapters()) != 1 || a.GetExecutable() != path || a.GetSha256() == "" {
 		t.Fatalf("the adapters are %v, want codex at %s with its hash", m.GetAdapters(), path)
 	}
-	if a.GetCredentialMode() != configv1.Adapter_CREDENTIAL_MODE_API_KEY || a.GetApiKeyEnv() != "PUMI_OPENAI_KEY" {
+	if a.GetCredentialMode() != configv1alpha1.Adapter_CREDENTIAL_MODE_API_KEY || a.GetApiKeyEnv() != "PUMI_OPENAI_KEY" {
 		t.Errorf("codex is in %v with the key in %q, want the API key mode with PUMI_OPENAI_KEY", a.GetCredentialMode(), a.GetApiKeyEnv())
 	}
 	r := m.GetRoles()[shownRole]
@@ -78,7 +78,7 @@ func TestTheShownCodexRunsOnASignInHaveNoKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := m.GetAdapters()["codex"]
-	if a.GetCredentialMode() != configv1.Adapter_CREDENTIAL_MODE_SIGN_IN || a.GetApiKeyEnv() != "" {
+	if a.GetCredentialMode() != configv1alpha1.Adapter_CREDENTIAL_MODE_SIGN_IN || a.GetApiKeyEnv() != "" {
 		t.Errorf("codex is in %v with the key in %q, want the sign-in mode with no key", a.GetCredentialMode(), a.GetApiKeyEnv())
 	}
 }

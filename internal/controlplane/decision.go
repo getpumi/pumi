@@ -18,7 +18,7 @@ import (
 	"getpumi.dev/pumi/api/events"
 	"getpumi.dev/pumi/api/facts"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	"getpumi.dev/pumi/api/policy"
 	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
 	"getpumi.dev/pumi/internal/controlplane/projections"
@@ -140,7 +140,7 @@ func (s *Service) decide(at uint64, hash string, p principal, q question) (decid
 			return decided{}, err
 		}
 		if !added {
-			return s.record(Decision{Reasons: []string{fmt.Sprintf("the plan %q was never added (decision 0176)", q.plan)}}, &eventsv1.Basis{}, hash, q)
+			return s.record(Decision{Reasons: []string{fmt.Sprintf("the plan %q was never added (decision 0176)", q.plan)}}, &eventsv1alpha1.Basis{}, hash, q)
 		}
 	}
 	if q.action == retry {
@@ -162,18 +162,18 @@ func (s *Service) decide(at uint64, hash string, p principal, q question) (decid
 
 // record returns d with the decision.made event that records it, with
 // basis, made at the log head hash.
-func (s *Service) record(d Decision, basis *eventsv1.Basis, hash string, q question) (decided, error) {
-	outcome := eventsv1.DecisionMade_OUTCOME_DENY
+func (s *Service) record(d Decision, basis *eventsv1alpha1.Basis, hash string, q question) (decided, error) {
+	outcome := eventsv1alpha1.DecisionMade_OUTCOME_DENY
 	if d.Allow {
-		outcome = eventsv1.DecisionMade_OUTCOME_ALLOW
+		outcome = eventsv1alpha1.DecisionMade_OUTCOME_ALLOW
 	}
-	e, err := events.New(&eventsv1.DecisionMade{
+	e, err := events.New(&eventsv1alpha1.DecisionMade{
 		PolicySetDigest:     s.digest,
 		Outcome:             outcome,
 		DeterminingPolicies: d.DeterminingPolicies,
 		Basis:               basis,
 		LogHead:             hash,
-		Mode:                eventsv1.DecisionMade_MODE_ENFORCED,
+		Mode:                eventsv1alpha1.DecisionMade_MODE_ENFORCED,
 	}, events.Attributes{ID: newID(), Source: source, Tenant: embeddedlog.Tenant, Cause: q.cause})
 	if err != nil {
 		return decided{}, fmt.Errorf("building the decision.made event: %w", err)
@@ -204,7 +204,7 @@ func (s *Service) added(at uint64, plan string) (bool, error) {
 		if e.Position > at {
 			break
 		}
-		var a eventsv1.PlanAdded
+		var a eventsv1alpha1.PlanAdded
 		if err := e.Event.GetProtoData().UnmarshalTo(&a); err != nil {
 			return false, fmt.Errorf("the data of the event %s: %w", e.Event.GetId(), err)
 		}
@@ -230,7 +230,7 @@ func (s *Service) gateOf(at uint64, plan string) (string, error) {
 		if e.Position > at {
 			break
 		}
-		var fired eventsv1.TransitionFired
+		var fired eventsv1alpha1.TransitionFired
 		if err := e.Event.GetProtoData().UnmarshalTo(&fired); err != nil {
 			return "", fmt.Errorf("the data of the event %s: %w", e.Event.GetId(), err)
 		}
@@ -245,9 +245,9 @@ func (s *Service) gateOf(at uint64, plan string) (string, error) {
 // with the facts projected for keys from the log as of the position at,
 // and the basis that lists those facts. The settings and the hard caps
 // come from the wiring. An attribute that nothing gives is left out.
-func (s *Service) context(at uint64, attrs []string, keys projections.Keys) (cedar.RecordMap, *eventsv1.Basis, error) {
+func (s *Service) context(at uint64, attrs []string, keys projections.Keys) (cedar.RecordMap, *eventsv1alpha1.Basis, error) {
 	context := cedar.RecordMap{}
-	basis := &eventsv1.Basis{}
+	basis := &eventsv1alpha1.Basis{}
 	settings := s.cfg.Settings.values(keys.Gate)
 	for _, name := range attrs {
 		f, isFact := s.catalog[name]

@@ -18,7 +18,7 @@ import (
 	"github.com/cedar-policy/cedar-go/x/exp/schema/validate"
 
 	"getpumi.dev/pumi/api/facts"
-	factsv1 "getpumi.dev/pumi/api/gen/pumi/facts/v1"
+	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
 	"getpumi.dev/pumi/api/policy"
 )
 
@@ -148,7 +148,7 @@ func forbiddenReads(t *testing.T) map[string]string {
 	}
 	out := map[string]string{"overrides": "the overrides fact"}
 	for _, f := range catalog {
-		if f.Source == factsv1.Source_SOURCE_MODEL {
+		if f.Source == factsv1alpha1.Source_SOURCE_MODEL {
 			out[f.Attribute()] = "the model-judgment fact " + f.Name
 		}
 	}

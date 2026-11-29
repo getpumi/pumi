@@ -34,7 +34,7 @@ states {
     kind: KIND_HARNESS
     model_role: "implementer"
     task: "implement"
-    output_message: "pumi.workflow.v1.ImplementationOutput"
+    output_message: "pumi.workflow.v1alpha1.ImplementationOutput"
   }
   transitions {
     trigger { result {} }

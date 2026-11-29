@@ -17,7 +17,7 @@ import (
 	"google.golang.org/protobuf/encoding/prototext"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	configv1 "getpumi.dev/pumi/api/gen/pumi/config/v1"
+	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
 	"getpumi.dev/pumi/api/policy"
 	"getpumi.dev/pumi/internal/controlplane"
 	"getpumi.dev/pumi/internal/kernel"
@@ -27,7 +27,7 @@ import (
 
 // config is the configuration file of pumi, read (decision 0207).
 type config struct {
-	file *configv1.Config
+	file *configv1alpha1.Config
 	// dir is the absolute path of the file's directory, against which its
 	// relative paths are read.
 	dir string
@@ -53,7 +53,7 @@ func readConfig(path string) (*config, error) {
 	if err != nil {
 		return nil, fmt.Errorf("cannot read the configuration file: %w", err)
 	}
-	file := &configv1.Config{}
+	file := &configv1alpha1.Config{}
 	if err := prototext.Unmarshal(src, file); err != nil {
 		return nil, fmt.Errorf("cannot parse the configuration file %s: %w", path, err)
 	}
@@ -85,7 +85,7 @@ func readConfig(path string) (*config, error) {
 // checkModels returns the errors of the model configuration m of the file
 // at path (decisions 0240, 0245 and 0253): the errors of checkAdapters and
 // checkRoles, and a check adapter that it does not list.
-func checkModels(path string, m *configv1.Models) []error {
+func checkModels(path string, m *configv1alpha1.Models) []error {
 	if m == nil {
 		return []error{fmt.Errorf("the configuration file %s sets no models (decision 0245)", path)}
 	}
@@ -100,7 +100,7 @@ func checkModels(path string, m *configv1.Models) []error {
 // checkCheckPrograms returns the errors of the check programs of the file
 // at path: each needs a component name, an executable and a SHA-256 in
 // lowercase hexadecimal, as an adapter does (decisions 0245 and 0272).
-func checkCheckPrograms(path string, checks map[string]*configv1.Check) []error {
+func checkCheckPrograms(path string, checks map[string]*configv1alpha1.Check) []error {
 	var errs []error
 	for _, name := range slices.Sorted(maps.Keys(checks)) {
 		c := checks[name]
@@ -140,7 +140,7 @@ func checkPrograms(cfg *config, wf *workflow.Workflow) error {
 // hexadecimal and a credential mode, with the variable that holds the key
 // in the API key mode and none in the sign-in mode (decisions 0240 and
 // 0245).
-func checkAdapters(path string, adapters map[string]*configv1.Adapter) []error {
+func checkAdapters(path string, adapters map[string]*configv1alpha1.Adapter) []error {
 	if len(adapters) == 0 {
 		return []error{fmt.Errorf("the configuration file %s: models.adapters lists no adapter", path)}
 	}
@@ -154,7 +154,7 @@ func checkAdapters(path string, adapters map[string]*configv1.Adapter) []error {
 }
 
 // adapterProblems returns what is wrong with the adapter entry a.
-func adapterProblems(a *configv1.Adapter) []string {
+func adapterProblems(a *configv1alpha1.Adapter) []string {
 	var problems []string
 	if a.GetExecutable() == "" {
 		problems = append(problems, "it has no executable")
@@ -168,15 +168,15 @@ func adapterProblems(a *configv1.Adapter) []string {
 		}
 	}
 	switch a.GetCredentialMode() {
-	case configv1.Adapter_CREDENTIAL_MODE_API_KEY:
+	case configv1alpha1.Adapter_CREDENTIAL_MODE_API_KEY:
 		if a.GetApiKeyEnv() == "" {
 			problems = append(problems, "it is in the API key mode and names no api_key_env (decision 0240)")
 		}
-	case configv1.Adapter_CREDENTIAL_MODE_SIGN_IN:
+	case configv1alpha1.Adapter_CREDENTIAL_MODE_SIGN_IN:
 		if a.GetApiKeyEnv() != "" {
 			problems = append(problems, fmt.Sprintf("it is in the sign-in mode and names the key variable %s; the sign-in mode uses no API key (decision 0240)", a.GetApiKeyEnv()))
 		}
-	case configv1.Adapter_CREDENTIAL_MODE_UNSPECIFIED:
+	case configv1alpha1.Adapter_CREDENTIAL_MODE_UNSPECIFIED:
 		problems = append(problems, "it sets no credential_mode (decision 0240)")
 	default:
 		problems = append(problems, fmt.Sprintf("its credential_mode %v is unknown", a.GetCredentialMode()))
@@ -189,7 +189,7 @@ func adapterProblems(a *configv1.Adapter) []string {
 // that m lists and a model, and a fallback, when it has one, needs an
 // adapter that m lists and a model, and must differ from the role
 // (decisions 0245, 0246 and 0257).
-func checkRoles(path string, m *configv1.Models) []error {
+func checkRoles(path string, m *configv1alpha1.Models) []error {
 	var errs []error
 	for _, name := range slices.Sorted(maps.Keys(m.GetRoles())) {
 		for _, p := range roleProblems(m, m.GetRoles()[name]) {
@@ -206,7 +206,7 @@ func checkRoles(path string, m *configv1.Models) []error {
 
 // roleProblems returns what is wrong with the role r of the model
 // configuration m.
-func roleProblems(m *configv1.Models, r *configv1.Role) []string {
+func roleProblems(m *configv1alpha1.Models, r *configv1alpha1.Role) []string {
 	known := func(adapter string) bool { _, ok := m.GetAdapters()[adapter]; return ok }
 	var problems []string
 	switch {
@@ -251,7 +251,7 @@ func (c *config) adapters() map[string]runner.Adapter {
 	for name, a := range c.file.GetModels().GetAdapters() {
 		out[name] = runner.Adapter{
 			Path: c.path(a.GetExecutable()), SHA256: a.GetSha256(),
-			SignIn:    a.GetCredentialMode() == configv1.Adapter_CREDENTIAL_MODE_SIGN_IN,
+			SignIn:    a.GetCredentialMode() == configv1alpha1.Adapter_CREDENTIAL_MODE_SIGN_IN,
 			ReadPaths: slices.Clone(a.GetReadPaths()),
 		}
 	}
@@ -314,8 +314,8 @@ func (c *config) plane() controlplane.Config {
 func (c *config) project() kernel.Project {
 	p := c.file.GetProject()
 	step := p.GetArchiveStep()
-	if step == configv1.Project_ARCHIVE_STEP_UNSPECIFIED {
-		step = configv1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING
+	if step == configv1alpha1.Project_ARCHIVE_STEP_UNSPECIFIED {
+		step = configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING
 	}
 	return kernel.Project{
 		Commands: p.GetCheckCommands(), Conventions: p.GetConventionFiles(), ProtectedPaths: p.GetProtectedPaths(),
@@ -327,14 +327,14 @@ func (c *config) project() kernel.Project {
 // path (decision 0250): an empty command, a convention file that is not a
 // clean path inside the repository, with forward slashes, and an archive
 // step that is unknown (decision 0278).
-func checkProject(path string, p *configv1.Project) []error {
+func checkProject(path string, p *configv1alpha1.Project) []error {
 	var errs []error
 	for i, c := range p.GetCheckCommands() {
 		if strings.TrimSpace(c) == "" {
 			errs = append(errs, fmt.Errorf("the configuration file %s: project.check_commands[%d] is empty", path, i))
 		}
 	}
-	if _, ok := configv1.Project_ArchiveStep_name[int32(p.GetArchiveStep())]; !ok {
+	if _, ok := configv1alpha1.Project_ArchiveStep_name[int32(p.GetArchiveStep())]; !ok {
 		errs = append(errs, fmt.Errorf("the configuration file %s: project.archive_step %d is unknown (decision 0278)", path, p.GetArchiveStep()))
 	}
 	for i, f := range p.GetConventionFiles() {

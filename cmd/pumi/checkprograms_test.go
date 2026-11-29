@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	configv1 "getpumi.dev/pumi/api/gen/pumi/config/v1"
+	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
 	"getpumi.dev/pumi/internal/kernel/firstworkflow"
 	"getpumi.dev/pumi/internal/runner"
 )
@@ -78,11 +78,11 @@ func TestEachCheckOfTheWorkflowNeedsAProgram(t *testing.T) {
 // set the archive step archives after implementing, and one that sets it
 // keeps its setting (decision 0278).
 func TestTheArchiveStepIsAfterImplementingByDefault(t *testing.T) {
-	for setting, want := range map[string]configv1.Project_ArchiveStep{
-		"": configv1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING,
-		"archive_step: ARCHIVE_STEP_AFTER_IMPLEMENTING": configv1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING,
-		"archive_step: ARCHIVE_STEP_AFTER_CONFORMANCE":  configv1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE,
-		"archive_step: ARCHIVE_STEP_OFF":                configv1.Project_ARCHIVE_STEP_OFF,
+	for setting, want := range map[string]configv1alpha1.Project_ArchiveStep{
+		"": configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING,
+		"archive_step: ARCHIVE_STEP_AFTER_IMPLEMENTING": configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING,
+		"archive_step: ARCHIVE_STEP_AFTER_CONFORMANCE":  configv1alpha1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE,
+		"archive_step: ARCHIVE_STEP_OFF":                configv1alpha1.Project_ARCHIVE_STEP_OFF,
 	} {
 		dir := t.TempDir()
 		writeFile(t, dir, "pumi.txtpb", "workflow: \"workflow.txtpb\"\ntrunk: \"main\"\nproject { name: \"case\" "+setting+" }\n"+models(signedIn, keyed, implementer, checks)+"\n")

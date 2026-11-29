@@ -3,7 +3,7 @@
 
 # The configuration of Pumi's own runs (decisions 0290, 0291 and 0307), read
 # with `pumi run --config .pumi/pumi.txtpb` from a clone of getpumi/pumi. The
-# schema is pumi.config.v1.Config (decision 0207); a path in it is relative
+# schema is pumi.config.v1alpha1.Config (decision 0207); a path in it is relative
 # to this file's directory.
 #
 # The two adapters are built at the commits below, from a clone of each

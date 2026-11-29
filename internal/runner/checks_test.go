@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
-	workflowv1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 	"google.golang.org/protobuf/encoding/protojson"
 )
 
@@ -31,10 +31,10 @@ func newCheckFixture(t *testing.T, mode string) (*fixture, string) {
 	f := newFixture(t, mode)
 	f.cfg.Checks = map[string]Check{specCheck: {Path: program, SHA256: fakeAdapterHash(t)}}
 	doc := f.service.claim.Invocation
-	doc.Component = &harnessv1.Component{Kind: harnessv1.Component_KIND_CHECK, Name: specCheck}
-	doc.Role = harnessv1.Role_ROLE_GATE
-	doc.OutputMessage = "pumi.workflow.v1.SpecCheckOutput"
-	doc.Capabilities.Network.Access = harnessv1.Capabilities_Network_ACCESS_NONE
+	doc.Component = &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_CHECK, Name: specCheck}
+	doc.Role = harnessv1alpha1.Role_ROLE_GATE
+	doc.OutputMessage = "pumi.workflow.v1alpha1.SpecCheckOutput"
+	doc.Capabilities.Network.Access = harnessv1alpha1.Capabilities_Network_ACCESS_NONE
 	return f, program
 }
 
@@ -47,7 +47,7 @@ func TestACheckProgramReportsAFact(t *testing.T) {
 	f, program := newCheckFixture(t, "spec check")
 	report := f.runOne(t)
 	log := f.service.log()
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_SUCCEEDED {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
 		t.Fatalf("the outcome is %v, want succeeded; the log is\n%s", report.GetOutcome(), log)
 	}
 	if got := startedPath(t, log); got != program {
@@ -57,7 +57,7 @@ func TestACheckProgramReportsAFact(t *testing.T) {
 	if !strings.Contains(log, want) {
 		t.Errorf("the log does not hold %q; it is\n%s", want, log)
 	}
-	out := &workflowv1.SpecCheckOutput{}
+	out := &workflowv1alpha1.SpecCheckOutput{}
 	if err := protojson.Unmarshal([]byte(report.GetResult().GetOutput()), out); err != nil || !out.GetSpecValid().GetValue() {
 		t.Errorf("the output %q parses to %v, %v; want spec.valid true", report.GetResult().GetOutput(), out, err)
 	}
@@ -69,7 +69,7 @@ func TestACheckProgramReportsAFact(t *testing.T) {
 		t.Errorf("the check program got the gateway %v, the models %q and %q and the model role %q; want none (decision 0272)",
 			inv.GetGateway(), inv.GetModel(), inv.GetFallbackModel(), inv.GetModelRole())
 	}
-	if inv.GetRole() != harnessv1.Role_ROLE_GATE || inv.GetComponent().GetName() != specCheck {
+	if inv.GetRole() != harnessv1alpha1.Role_ROLE_GATE || inv.GetComponent().GetName() != specCheck {
 		t.Errorf("the check program got the role %v and the component %v, want the gate role and %s", inv.GetRole(), inv.GetComponent(), specCheck)
 	}
 	if opened, _ := f.gateway.state(); len(opened) > 0 {
@@ -92,7 +92,7 @@ func TestTheArchiveStepReturnsTheTree(t *testing.T) {
 	f, _ := newCheckFixture(t, "archive")
 	f.service.claim.Invocation.ReturnsTree = true
 	report := f.runOne(t)
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_SUCCEEDED {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
 		t.Fatalf("the outcome is %v, want succeeded; the log is\n%s", report.GetOutcome(), f.service.log())
 	}
 	if got := f.changed(t, report.GetResult().GetTree()); !slices.Equal(got, []string{"internal/runner/specs/spec.md"}) {
@@ -107,7 +107,7 @@ func TestTheArchiveStepIsConfinedToTheWritePaths(t *testing.T) {
 	f, _ := newCheckFixture(t, "archive outside")
 	f.service.claim.Invocation.ReturnsTree = true
 	report := f.runOne(t)
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_FAILED || report.GetResult().GetTree() != "" {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED || report.GetResult().GetTree() != "" {
 		t.Errorf("the outcome is %v with the tree %q, want failed with none; the log is\n%s",
 			report.GetOutcome(), report.GetResult().GetTree(), f.service.log())
 	}
@@ -124,7 +124,7 @@ func TestACheckProgramReadsTheBaseTree(t *testing.T) {
 	f.service.claim.Invocation.Input.BaseTree = f.repo.tree
 	report := f.runOne(t)
 	log := f.service.log()
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_SUCCEEDED {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
 		t.Fatalf("the outcome is %v, want succeeded; the log is\n%s", report.GetOutcome(), log)
 	}
 	if want := fakeAdapterPrefix + `the base's README.md: "read me\n", <nil>`; !strings.Contains(log, want) {
@@ -143,7 +143,7 @@ func TestACheckProgramWhoseHashDiffersIsRefused(t *testing.T) {
 	pinned := strings.Repeat("0", 64)
 	f.cfg.Checks[specCheck] = Check{Path: program, SHA256: pinned}
 	report := f.runOne(t)
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_FAILED {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED {
 		t.Errorf("the outcome is %v, want failed", report.GetOutcome())
 	}
 	log := f.service.log()
@@ -161,7 +161,7 @@ func TestACheckProgramWhoseHashDiffersIsRefused(t *testing.T) {
 func TestACheckProgramThatWritesNoResultFails(t *testing.T) {
 	f, _ := newCheckFixture(t, "no result")
 	report := f.runOne(t)
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_FAILED {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED {
 		t.Errorf("the outcome is %v, want failed; the log is\n%s", report.GetOutcome(), f.service.log())
 	}
 	if report.GetResult().GetOutput() != "" || report.GetResult().GetTree() != "" {
@@ -176,7 +176,7 @@ func TestACheckThatNamesNoProgramFails(t *testing.T) {
 	f, _ := newCheckFixture(t, "spec check")
 	f.service.claim.Invocation.Component.Name = "scope"
 	report := f.runOne(t)
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_FAILED {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED {
 		t.Errorf("the outcome is %v, want failed", report.GetOutcome())
 	}
 	if log := f.service.log(); !strings.Contains(log, `check "scope"`) || !strings.Contains(log, "0272") {
@@ -194,11 +194,11 @@ func TestOnlyExternalActionsStartTheCheckAdapter(t *testing.T) {
 	f.cfg.Adapters["actions"] = Adapter{Path: adapter, SHA256: fakeAdapterHash(t)}
 	f.cfg.CheckAdapter = "actions"
 	doc := f.service.claim.Invocation
-	doc.Component = &harnessv1.Component{Kind: harnessv1.Component_KIND_EXTERNAL_ACTION, Name: "forge"}
-	doc.OutputMessage = "pumi.workflow.v1.ImplementationOutput"
+	doc.Component = &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_EXTERNAL_ACTION, Name: "forge"}
+	doc.OutputMessage = "pumi.workflow.v1alpha1.ImplementationOutput"
 	doc.ModelRole = ""
 	report := f.runOne(t)
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_SUCCEEDED {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
 		t.Fatalf("the outcome is %v, want succeeded; the log is\n%s", report.GetOutcome(), f.service.log())
 	}
 	if got := startedPath(t, f.service.log()); got != adapter {
@@ -211,14 +211,14 @@ func TestOnlyExternalActionsStartTheCheckAdapter(t *testing.T) {
 func TestTheLimitsApplyToCheckPrograms(t *testing.T) {
 	for name, tc := range map[string]struct {
 		set  func(f *fixture)
-		want eventsv1.InvocationFinished_Outcome
+		want eventsv1alpha1.InvocationFinished_Outcome
 	}{
-		"wall time": {func(f *fixture) { f.withLimit(1) }, eventsv1.InvocationFinished_OUTCOME_CAP_REACHED},
-		"cancel":    {func(f *fixture) { f.service.cancelAt = 2 }, eventsv1.InvocationFinished_OUTCOME_CANCELLED},
+		"wall time": {func(f *fixture) { f.withLimit(1) }, eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED},
+		"cancel":    {func(f *fixture) { f.service.cancelAt = 2 }, eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f, _ := newCheckFixture(t, "stop")
-			f.service.claim.Invocation.OutputMessage = "pumi.workflow.v1.ImplementationOutput"
+			f.service.claim.Invocation.OutputMessage = "pumi.workflow.v1alpha1.ImplementationOutput"
 			tc.set(f)
 			report := f.runOne(t)
 			if report.GetOutcome() != tc.want {

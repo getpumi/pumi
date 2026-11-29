@@ -16,8 +16,8 @@ import (
 	"testing"
 
 	"getpumi.dev/pumi/api/events"
-	configv1 "getpumi.dev/pumi/api/gen/pumi/config/v1"
-	workflowv1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1"
+	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
+	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 	"getpumi.dev/pumi/api/policy"
 	"getpumi.dev/pumi/internal/kernel/workflow"
 )
@@ -104,7 +104,7 @@ func TestEveryStateHasAComment(t *testing.T) {
 
 func TestEveryActiveStateIsInsideTheSuperstate(t *testing.T) {
 	for _, s := range load(t).Definition().GetStates() {
-		_, final := s.GetEntry().(*workflowv1.State_Final)
+		_, final := s.GetEntry().(*workflowv1alpha1.State_Final)
 		switch {
 		case s.GetName() == "active":
 			if s.GetParent() != "" {
@@ -122,7 +122,7 @@ func TestEveryActiveStateIsInsideTheSuperstate(t *testing.T) {
 
 func TestEveryGateHasAnEscalatedState(t *testing.T) {
 	def := load(t).Definition()
-	byName := map[string]*workflowv1.State{}
+	byName := map[string]*workflowv1alpha1.State{}
 	for _, s := range def.GetStates() {
 		byName[s.GetName()] = s
 	}
@@ -137,7 +137,7 @@ func TestEveryGateHasAnEscalatedState(t *testing.T) {
 			t.Errorf("the gate state %q has no escalated state", s.GetName())
 			continue
 		}
-		if _, wait := esc.GetEntry().(*workflowv1.State_Wait); !wait {
+		if _, wait := esc.GetEntry().(*workflowv1alpha1.State_Wait); !wait {
 			t.Errorf("the escalated state %q does not wait", esc.GetName())
 		}
 		escalates := false
@@ -164,7 +164,7 @@ func TestEveryTaskHasItsTextFile(t *testing.T) {
 		if task == "" {
 			continue
 		}
-		if s.GetInvoke().GetKind() == workflowv1.Invoke_KIND_CHECK {
+		if s.GetInvoke().GetKind() == workflowv1alpha1.Invoke_KIND_CHECK {
 			checkTaskIsItsID(t, w, s.GetName(), task)
 			continue
 		}
@@ -234,7 +234,7 @@ var (
 // decider and fires the first allowed one, and after each transition it
 // decides the entered trigger of a state that only decides. It returns the
 // states visited, from included.
-func walk(t *testing.T, w *workflow.Workflow, archive configv1.Project_ArchiveStep, from string, steps []step) []string {
+func walk(t *testing.T, w *workflow.Workflow, archive configv1alpha1.Project_ArchiveStep, from string, steps []step) []string {
 	t.Helper()
 	known := map[string]bool{}
 	for _, tr := range w.Transitions() {
@@ -295,14 +295,14 @@ func TestWalks(t *testing.T) {
 	// allows at each step and the states the plan visits.
 	tests := []struct {
 		name    string
-		archive configv1.Project_ArchiveStep
+		archive configv1alpha1.Project_ArchiveStep
 		from    string
 		steps   []step
 		want    []string
 	}{
 		{
 			name:    "every gate passes, archiving after implementing",
-			archive: configv1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING,
+			archive: configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING,
 			steps: []step{
 				{result, []string{"spec:spec"}},
 				{result, []string{"planning:advance"}},
@@ -323,7 +323,7 @@ func TestWalks(t *testing.T) {
 		},
 		{
 			name:    "every gate passes, archiving after the conformance audit, and the checks run again",
-			archive: configv1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE,
+			archive: configv1alpha1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE,
 			from:    "implementing",
 			steps: []step{
 				{result, []string{"implementing:advance"}},
@@ -342,7 +342,7 @@ func TestWalks(t *testing.T) {
 		},
 		{
 			name:    "every gate passes with no archive step",
-			archive: configv1.Project_ARCHIVE_STEP_OFF,
+			archive: configv1alpha1.Project_ARCHIVE_STEP_OFF,
 			from:    "implementing",
 			steps: []step{
 				{result, []string{"implementing:advance"}},
@@ -357,7 +357,7 @@ func TestWalks(t *testing.T) {
 		},
 		{
 			name:    "a check that fails on the archived tree goes back to implementing",
-			archive: configv1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE,
+			archive: configv1alpha1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE,
 			from:    "archived-checking",
 			steps: []step{
 				{result, []string{"archived-checking:advance", "archived-scope:retry"}},
@@ -367,7 +367,7 @@ func TestWalks(t *testing.T) {
 		},
 		{
 			name:    "an override of the audit goes to the archive step after the conformance audit",
-			archive: configv1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE,
+			archive: configv1alpha1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE,
 			from:    "conformance-audit",
 			steps: []step{
 				{result, nil},
@@ -377,7 +377,7 @@ func TestWalks(t *testing.T) {
 		},
 		{
 			name:    "an archive step that fails escalates, and the answer runs it again",
-			archive: configv1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING,
+			archive: configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING,
 			from:    "archiving",
 			steps: []step{
 				{workflow.Failed, nil},
@@ -541,7 +541,7 @@ func TestACancelGoesToCancelledFromEveryActiveState(t *testing.T) {
 			continue
 		}
 		n++
-		if got := walk(t, w, configv1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING, s.GetName(), []step{{cancel, nil}}); !slices.Equal(got, []string{s.GetName(), "cancelled"}) {
+		if got := walk(t, w, configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING, s.GetName(), []step{{cancel, nil}}); !slices.Equal(got, []string{s.GetName(), "cancelled"}) {
 			t.Errorf("a cancel in %q visited %q, want it to go to cancelled", s.GetName(), got)
 		}
 	}
@@ -549,7 +549,7 @@ func TestACancelGoesToCancelledFromEveryActiveState(t *testing.T) {
 		t.Errorf("only %d states are inside active", n)
 	}
 	for _, final := range []string{"merged", "cancelled"} {
-		ts, err := w.NewMachine(configv1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING, (&storage{state: final}).load, (&storage{}).store).Transitions(context.Background(), cancel)
+		ts, err := w.NewMachine(configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING, (&storage{state: final}).load, (&storage{}).store).Transitions(context.Background(), cancel)
 		if err != nil || len(ts) != 0 {
 			t.Errorf("a cancel in %q: %v, %v, want no transition", final, ts, err)
 		}
@@ -568,7 +568,7 @@ func TestAFailedInvocationRunsAgainThenEscalates(t *testing.T) {
 		}
 		n++
 		name := s.GetName()
-		ts, err := w.NewMachine(configv1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING, (&storage{state: name}).load, (&storage{}).store).Transitions(context.Background(), workflow.Failed)
+		ts, err := w.NewMachine(configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING, (&storage{state: name}).load, (&storage{}).store).Transitions(context.Background(), workflow.Failed)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -654,8 +654,8 @@ func TestTheChecksNameTheirComponents(t *testing.T) {
 			continue
 		}
 		inv := s.GetInvoke()
-		if inv.GetComponent() != "spec" || inv.GetOutputMessage() != "pumi.workflow.v1.SpecCheckOutput" {
-			t.Errorf("the spec state runs %q with the output %q, want spec with pumi.workflow.v1.SpecCheckOutput", inv.GetComponent(), inv.GetOutputMessage())
+		if inv.GetComponent() != "spec" || inv.GetOutputMessage() != "pumi.workflow.v1alpha1.SpecCheckOutput" {
+			t.Errorf("the spec state runs %q with the output %q, want spec with pumi.workflow.v1alpha1.SpecCheckOutput", inv.GetComponent(), inv.GetOutputMessage())
 		}
 	}
 }
@@ -668,15 +668,15 @@ func TestTheChecksNameTheirComponents(t *testing.T) {
 // archived tree with the checks program.
 func TestTheArchiveAndCoverageStatesRunTheSpecCheckProgram(t *testing.T) {
 	want := map[string]string{
-		"spec":              "spec validate-spec pumi.workflow.v1.SpecCheckOutput false",
+		"spec":              "spec validate-spec pumi.workflow.v1alpha1.SpecCheckOutput false",
 		"archiving":         "spec archive-change  true",
-		"checking":          "checks run-checks pumi.workflow.v1.CheckingOutput false",
-		"report-coverage":   "spec report-coverage pumi.workflow.v1.CoverageReport false",
-		"archived-checking": "checks run-checks pumi.workflow.v1.CheckingOutput false",
+		"checking":          "checks run-checks pumi.workflow.v1alpha1.CheckingOutput false",
+		"report-coverage":   "spec report-coverage pumi.workflow.v1alpha1.CoverageReport false",
+		"archived-checking": "checks run-checks pumi.workflow.v1alpha1.CheckingOutput false",
 	}
 	got := map[string]string{}
 	for _, s := range load(t).Definition().GetStates() {
-		if inv := s.GetInvoke(); inv.GetKind() == workflowv1.Invoke_KIND_CHECK {
+		if inv := s.GetInvoke(); inv.GetKind() == workflowv1alpha1.Invoke_KIND_CHECK {
 			got[s.GetName()] = fmt.Sprintf("%s %s %s %v", inv.GetComponent(), inv.GetTask(), inv.GetOutputMessage(), inv.GetReturnsTree())
 		}
 	}

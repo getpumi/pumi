@@ -11,7 +11,7 @@ import (
 	"io"
 	"strings"
 
-	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1/controlplanev1connect"
+	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
 	"getpumi.dev/pumi/internal/shared"
 )
 
@@ -51,10 +51,10 @@ type Branch struct {
 // Session is the person's session with the control plane.
 type Session struct {
 	// Client is the person's client of the control plane.
-	Client controlplanev1connect.ControlPlaneServiceClient
+	Client controlplanev1alpha1connect.ControlPlaneServiceClient
 	// View is the person's client of ViewService, with which the commands
 	// read an invocation's log and the workflow that the kernel runs.
-	View controlplanev1connect.ViewServiceClient
+	View controlplanev1alpha1connect.ViewServiceClient
 	// Person is the person's principal, the clone's git user.email
 	// (decision 0208).
 	Person string

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
@@ -22,13 +22,13 @@ func valueNames(e protoreflect.EnumDescriptor) []string {
 }
 
 func TestHarnessHasNoService(t *testing.T) {
-	if n := harnessv1.File_pumi_harness_v1_harness_proto.Services().Len(); n != 0 {
-		t.Errorf("pumi.harness.v1 has %d services, want none (decision 0152)", n)
+	if n := harnessv1alpha1.File_pumi_harness_v1alpha1_harness_proto.Services().Len(); n != 0 {
+		t.Errorf("pumi.harness.v1alpha1 has %d services, want none (decision 0152)", n)
 	}
 }
 
 func TestTheHarnessInvocationHasTheFieldsOf0158(t *testing.T) {
-	inv := (&harnessv1.Invocation{}).ProtoReflect().Descriptor()
+	inv := (&harnessv1alpha1.Invocation{}).ProtoReflect().Descriptor()
 	want := []string{
 		"budget", "capabilities", "component", "fallback_model", "gateway", "idempotency_key", "input",
 		"invocation", "model", "model_role", "output_schema", "read_paths", "role", "workspace",
@@ -60,7 +60,7 @@ func TestTheHarnessInvocationHasTheFieldsOf0158(t *testing.T) {
 }
 
 func TestTheHarnessInvocationHoldsNoRunnerOnlyField(t *testing.T) {
-	inv := (&harnessv1.Invocation{}).ProtoReflect().Descriptor()
+	inv := (&harnessv1alpha1.Invocation{}).ProtoReflect().Descriptor()
 	fieldsOf(inv, "Invocation", map[protoreflect.FullName]bool{}, func(path string, f protoreflect.FieldDescriptor) {
 		name := strings.ToLower(string(f.Name()))
 		for _, part := range []string{"credential", "handle", "image", "digest", "isolation", "secret", "key"} {
@@ -72,7 +72,7 @@ func TestTheHarnessInvocationHoldsNoRunnerOnlyField(t *testing.T) {
 }
 
 func TestTheCapabilityListIsThatOf0159(t *testing.T) {
-	caps := (&harnessv1.Capabilities{}).ProtoReflect().Descriptor()
+	caps := (&harnessv1alpha1.Capabilities{}).ProtoReflect().Descriptor()
 	if got, want := fieldNames(caps), []string{"commands", "network", "tools", "write_paths"}; !slices.Equal(got, want) {
 		t.Fatalf("Capabilities has %q, want %q", got, want)
 	}
@@ -95,7 +95,7 @@ func TestTheCapabilityListIsThatOf0159(t *testing.T) {
 }
 
 func TestTheResultIsThatOf0160(t *testing.T) {
-	result := (&harnessv1.Result{}).ProtoReflect().Descriptor()
+	result := (&harnessv1alpha1.Result{}).ProtoReflect().Descriptor()
 	if got, want := fieldNames(result), []string{"output", "output_files", "refusals", "status", "usage"}; !slices.Equal(got, want) {
 		t.Fatalf("Result has %q, want %q (decisions 0160 and 0249)", got, want)
 	}
@@ -109,22 +109,22 @@ func TestTheResultIsThatOf0160(t *testing.T) {
 	if f := fieldOf(t, result, "output_files"); !f.IsList() || f.Kind() != protoreflect.StringKind {
 		t.Error("Result.output_files is not a list of paths")
 	}
-	if fieldOf(t, result, "usage").Message() != (&harnessv1.Usage{}).ProtoReflect().Descriptor() {
+	if fieldOf(t, result, "usage").Message() != (&harnessv1alpha1.Usage{}).ProtoReflect().Descriptor() {
 		t.Error("Result.usage is not a Usage")
 	}
 }
 
 func TestARefusalHasTheKindOfToolAndWhatWasAsked(t *testing.T) {
-	result := (&harnessv1.Result{}).ProtoReflect().Descriptor()
+	result := (&harnessv1alpha1.Result{}).ProtoReflect().Descriptor()
 	refusals := fieldOf(t, result, "refusals")
-	if !refusals.IsList() || refusals.Message() != (&harnessv1.Refusal{}).ProtoReflect().Descriptor() {
+	if !refusals.IsList() || refusals.Message() != (&harnessv1alpha1.Refusal{}).ProtoReflect().Descriptor() {
 		t.Fatal("Result.refusals is not a list of Refusal (decision 0249)")
 	}
 	refusal := refusals.Message()
 	if got, want := fieldNames(refusal), []string{"command", "host", "path", "tool"}; !slices.Equal(got, want) {
 		t.Fatalf("Refusal has %q, want %q", got, want)
 	}
-	if fieldOf(t, refusal, "tool").Enum() != harnessv1.Capabilities_TOOL_KIND_UNSPECIFIED.Descriptor() {
+	if fieldOf(t, refusal, "tool").Enum() != harnessv1alpha1.Capabilities_TOOL_KIND_UNSPECIFIED.Descriptor() {
 		t.Error("Refusal.tool is not a Capabilities.ToolKind")
 	}
 	for _, name := range []string{"path", "command", "host"} {
@@ -136,13 +136,13 @@ func TestARefusalHasTheKindOfToolAndWhatWasAsked(t *testing.T) {
 }
 
 func TestEachLineOfStandardOutputIsAUsageFigureOrTheResult(t *testing.T) {
-	line := (&harnessv1.Line{}).ProtoReflect().Descriptor()
+	line := (&harnessv1alpha1.Line{}).ProtoReflect().Descriptor()
 	if got, want := fieldNames(line), []string{"result", "usage"}; !slices.Equal(got, want) {
 		t.Fatalf("Line has %q, want %q (decision 0241)", got, want)
 	}
 	for name, md := range map[string]protoreflect.MessageDescriptor{
-		"result": (&harnessv1.Result{}).ProtoReflect().Descriptor(),
-		"usage":  (&harnessv1.UsageFigure{}).ProtoReflect().Descriptor(),
+		"result": (&harnessv1alpha1.Result{}).ProtoReflect().Descriptor(),
+		"usage":  (&harnessv1alpha1.UsageFigure{}).ProtoReflect().Descriptor(),
 	} {
 		f := fieldOf(t, line, name)
 		if f.Message() != md || f.ContainingOneof() == nil || f.ContainingOneof().Name() != "kind" {
@@ -152,7 +152,7 @@ func TestEachLineOfStandardOutputIsAUsageFigureOrTheResult(t *testing.T) {
 }
 
 func TestAUsageFigureHasTheModelAndEveryKindOfTokenThePriceTablePrices(t *testing.T) {
-	figure := (&harnessv1.UsageFigure{}).ProtoReflect().Descriptor()
+	figure := (&harnessv1alpha1.UsageFigure{}).ProtoReflect().Descriptor()
 	want := []string{
 		"cache_read_tokens", "five_minute_cache_write_tokens", "inference_geo", "input_tokens", "model",
 		"one_hour_cache_write_tokens", "output_tokens", "speed", "web_searches",

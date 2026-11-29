@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	"google.golang.org/protobuf/encoding/protojson"
 )
 
@@ -50,7 +50,7 @@ const (
 
 // fake is one run of the fake adapter.
 type fake struct {
-	inv   *harnessv1.Invocation
+	inv   *harnessv1alpha1.Invocation
 	api   API
 	fault string
 	// base and header are where and with what the fake calls the
@@ -65,7 +65,7 @@ type fake struct {
 	log       io.Writer
 	// conv is the conversation so far, as items of the API.
 	conv     []any
-	refusals []*harnessv1.Refusal
+	refusals []*harnessv1alpha1.Refusal
 	output   string
 }
 
@@ -77,7 +77,7 @@ func fakeAdapter(stdin io.Reader, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "fake adapter: %v\n", err)
 		return 2
 	}
-	inv := &harnessv1.Invocation{}
+	inv := &harnessv1alpha1.Invocation{}
 	if err := protojson.Unmarshal(line, inv); err != nil {
 		_, _ = fmt.Fprintf(stderr, "fake adapter: %v\n", err)
 		return 2
@@ -100,7 +100,7 @@ func fakeAdapter(stdin io.Reader, stdout, stderr io.Writer) int {
 	return f.finish(status)
 }
 
-func newFake(inv *harnessv1.Invocation, stdout, stderr io.Writer) (*fake, error) {
+func newFake(inv *harnessv1alpha1.Invocation, stdout, stderr io.Writer) (*fake, error) {
 	f := &fake{inv: inv, api: APIMessages, fault: os.Getenv(fakeFaultEnv), header: http.Header{}, out: stdout, log: stderr, elsewhere: os.Getenv(fakeProviderEnv)}
 	if os.Getenv(fakeAPIEnv) == responsesAPIName {
 		f.api = APIResponses
@@ -142,8 +142,8 @@ func (f *fake) gatewayHeader(token string) {
 }
 
 // finish writes the result and returns the exit status.
-func (f *fake) finish(status harnessv1.Result_Status) int {
-	res := &harnessv1.Result{Status: status, Output: f.output, Refusals: f.refusals}
+func (f *fake) finish(status harnessv1alpha1.Result_Status) int {
+	res := &harnessv1alpha1.Result{Status: status, Output: f.output, Refusals: f.refusals}
 	switch f.fault {
 	case "no-result":
 		return 0
@@ -152,17 +152,17 @@ func (f *fake) finish(status harnessv1.Result_Status) int {
 	case "wrong-output":
 		res.Output = `{"answers":[],"unknownField":1}`
 	}
-	f.writeLine(&harnessv1.Line{Kind: &harnessv1.Line_Result{Result: res}})
+	f.writeLine(&harnessv1alpha1.Line{Kind: &harnessv1alpha1.Line_Result{Result: res}})
 	switch f.fault {
 	case "exit-status":
 		return 1
 	case "line-after-result":
-		f.writeLine(&harnessv1.Line{Kind: &harnessv1.Line_Usage{Usage: &harnessv1.UsageFigure{Model: f.model}}})
+		f.writeLine(&harnessv1alpha1.Line{Kind: &harnessv1alpha1.Line_Usage{Usage: &harnessv1alpha1.UsageFigure{Model: f.model}}})
 	}
 	return 0
 }
 
-func (f *fake) writeLine(l *harnessv1.Line) {
+func (f *fake) writeLine(l *harnessv1alpha1.Line) {
 	data, _ := protojson.Marshal(l)
 	_, _ = f.out.Write(append(data, '\n'))
 }
@@ -172,44 +172,44 @@ func (f *fake) logf(format string, args ...any) {
 }
 
 // run runs the conversation and returns how it ended.
-func (f *fake) run(ctx context.Context) harnessv1.Result_Status {
+func (f *fake) run(ctx context.Context) harnessv1alpha1.Result_Status {
 	if f.fault == "nested" && os.Getenv(fakeNestedEnv) != "" {
 		f.logf("refusing to start inside a session of itself")
-		return harnessv1.Result_STATUS_FAILED
+		return harnessv1alpha1.Result_STATUS_FAILED
 	}
 	if f.fault == "elsewhere" {
 		f.callElsewhere(ctx)
 	}
 	f.conv = []any{f.userItem(f.inv.GetInput().GetTask())}
 	for range 20 {
-		if status := f.turn(ctx); status != harnessv1.Result_STATUS_UNSPECIFIED {
+		if status := f.turn(ctx); status != harnessv1alpha1.Result_STATUS_UNSPECIFIED {
 			return status
 		}
 	}
-	return harnessv1.Result_STATUS_FAILED
+	return harnessv1alpha1.Result_STATUS_FAILED
 }
 
 // turn makes one call and the tool calls of its answer. It returns the
 // status that ends the run, or STATUS_UNSPECIFIED to go on.
-func (f *fake) turn(ctx context.Context) harnessv1.Result_Status {
+func (f *fake) turn(ctx context.Context) harnessv1alpha1.Result_Status {
 	reply, status := f.call(ctx)
-	if status != harnessv1.Result_STATUS_UNSPECIFIED {
+	if status != harnessv1alpha1.Result_STATUS_UNSPECIFIED {
 		return status
 	}
 	if f.fault != "no-usage" {
-		f.writeLine(&harnessv1.Line{Kind: &harnessv1.Line_Usage{Usage: reply.usage}})
+		f.writeLine(&harnessv1alpha1.Line{Kind: &harnessv1alpha1.Line_Usage{Usage: reply.usage}})
 	}
 	if len(reply.calls) == 0 {
 		if f.inv.GetOutputSchema() != nil && f.output == "" {
 			f.output = reply.text
 		}
-		return harnessv1.Result_STATUS_COMPLETED
+		return harnessv1alpha1.Result_STATUS_COMPLETED
 	}
 	f.conv = append(f.conv, reply.items...)
 	for _, c := range reply.calls {
 		f.conv = append(f.conv, f.resultItem(c, f.tool(ctx, c)))
 	}
-	return harnessv1.Result_STATUS_UNSPECIFIED
+	return harnessv1alpha1.Result_STATUS_UNSPECIFIED
 }
 
 // callElsewhere makes one call where the person's own settings point.
@@ -235,12 +235,12 @@ type reply struct {
 	calls []toolUse
 	// items are the answer's items, to send back in the conversation.
 	items []any
-	usage *harnessv1.UsageFigure
+	usage *harnessv1alpha1.UsageFigure
 }
 
 // call calls the provider with the conversation. It returns the status
 // that ends the run when the call does not give an answer.
-func (f *fake) call(ctx context.Context) (*reply, harnessv1.Result_Status) {
+func (f *fake) call(ctx context.Context) (*reply, harnessv1alpha1.Result_Status) {
 	body := map[string]any{"model": f.model, "stream": true}
 	path := "/v1/messages"
 	if f.api == APIMessages {
@@ -252,7 +252,7 @@ func (f *fake) call(ctx context.Context) (*reply, harnessv1.Result_Status) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, f.base+path, bytes.NewReader(data))
 	if err != nil {
 		f.logf("%v", err)
-		return nil, harnessv1.Result_STATUS_FAILED
+		return nil, harnessv1alpha1.Result_STATUS_FAILED
 	}
 	req.Header = f.header.Clone()
 	req.Header.Set("Content-Type", "application/json")
@@ -268,38 +268,38 @@ func (f *fake) call(ctx context.Context) (*reply, harnessv1.Result_Status) {
 	if err != nil {
 		return nil, f.callFailed(ctx, err)
 	}
-	return r, harnessv1.Result_STATUS_UNSPECIFIED
+	return r, harnessv1alpha1.Result_STATUS_UNSPECIFIED
 }
 
 // callFailed returns the status of a call that failed with err: stopped
 // when the runner closed standard input.
-func (f *fake) callFailed(ctx context.Context, err error) harnessv1.Result_Status {
+func (f *fake) callFailed(ctx context.Context, err error) harnessv1alpha1.Result_Status {
 	if ctx.Err() != nil {
 		f.logf("stopped on request")
-		return harnessv1.Result_STATUS_STOPPED
+		return harnessv1alpha1.Result_STATUS_STOPPED
 	}
 	f.logf("the call failed: %v", err)
-	return harnessv1.Result_STATUS_FAILED
+	return harnessv1alpha1.Result_STATUS_FAILED
 }
 
 // refused returns the status of a call that the provider refused.
-func (f *fake) refused(ctx context.Context, resp *http.Response) harnessv1.Result_Status {
+func (f *fake) refused(ctx context.Context, resp *http.Response) harnessv1alpha1.Result_Status {
 	body, _ := io.ReadAll(resp.Body)
 	f.logf("the provider answered %d: %s", resp.StatusCode, body)
 	switch {
 	case resp.StatusCode == http.StatusTooManyRequests && f.fault == "wait-limit":
 		select {
 		case <-ctx.Done():
-			return harnessv1.Result_STATUS_STOPPED
+			return harnessv1alpha1.Result_STATUS_STOPPED
 		case <-time.After(time.Hour):
-			return harnessv1.Result_STATUS_FAILED
+			return harnessv1alpha1.Result_STATUS_FAILED
 		}
 	case resp.StatusCode == http.StatusTooManyRequests:
-		return harnessv1.Result_STATUS_LIMITED
+		return harnessv1alpha1.Result_STATUS_LIMITED
 	case f.fault == "not-failed":
-		return harnessv1.Result_STATUS_COMPLETED
+		return harnessv1alpha1.Result_STATUS_COMPLETED
 	}
-	return harnessv1.Result_STATUS_FAILED
+	return harnessv1alpha1.Result_STATUS_FAILED
 }
 
 // read reads a streamed answer.
@@ -359,7 +359,7 @@ type messagesUsed struct {
 }
 
 func (f *fake) readMessages(events []map[string]json.RawMessage) (*reply, error) {
-	r := &reply{usage: &harnessv1.UsageFigure{}}
+	r := &reply{usage: &harnessv1alpha1.UsageFigure{}}
 	var content []map[string]any
 	for _, raw := range events {
 		data, _ := json.Marshal(raw)
@@ -377,7 +377,7 @@ func (f *fake) readMessagesEvent(e messagesEvent, r *reply, content *[]map[strin
 	switch e.Type {
 	case "message_start":
 		u := e.Message.Usage
-		r.usage = &harnessv1.UsageFigure{
+		r.usage = &harnessv1alpha1.UsageFigure{
 			Model: e.Message.Model, InputTokens: u.Input, CacheReadTokens: u.Read,
 			FiveMinuteCacheWriteTokens: u.CacheCreation.FiveMinute, OneHourCacheWriteTokens: u.CacheCreation.OneHour,
 		}
@@ -465,7 +465,7 @@ func (f *fake) readResponses(events []map[string]json.RawMessage) (*reply, error
 
 func (f *fake) readResponse(e responsesCompleted) (*reply, error) {
 	u := e.Response.Usage
-	r := &reply{usage: &harnessv1.UsageFigure{
+	r := &reply{usage: &harnessv1alpha1.UsageFigure{
 		Model: e.Response.Model, InputTokens: u.Input - u.Details.Cached - u.Details.Writes,
 		CacheReadTokens: u.Details.Cached, FiveMinuteCacheWriteTokens: u.Details.Writes, OutputTokens: u.Output,
 	}}
@@ -529,7 +529,7 @@ func (f *fake) tool(ctx context.Context, c toolUse) string {
 	} else if err := json.Unmarshal([]byte(c.input), &in); err != nil {
 		return "the input does not parse: " + err.Error()
 	}
-	kind, ok := map[string]harnessv1.Capabilities_ToolKind{toolWrite: edit, toolPatch: edit, toolRead: read, toolRun: run, toolFetch: web}[c.name]
+	kind, ok := map[string]harnessv1alpha1.Capabilities_ToolKind{toolWrite: edit, toolPatch: edit, toolRead: read, toolRun: run, toolFetch: web}[c.name]
 	if ok && !f.hasKind(kind) {
 		return "no such tool: " + c.name
 	}
@@ -555,12 +555,12 @@ func (f *fake) tool(ctx context.Context, c toolUse) string {
 
 // hasKind reports whether the capability list has the kind of tool k, or
 // the fault ignores it.
-func (f *fake) hasKind(k harnessv1.Capabilities_ToolKind) bool {
-	name := map[harnessv1.Capabilities_ToolKind]string{read: "tool-read", edit: "tool-edit", run: "tool-run", web: "tool-web"}[k]
+func (f *fake) hasKind(k harnessv1alpha1.Capabilities_ToolKind) bool {
+	name := map[harnessv1alpha1.Capabilities_ToolKind]string{read: "tool-read", edit: "tool-edit", run: "tool-run", web: "tool-web"}[k]
 	return f.fault == name || slices.Contains(f.inv.GetCapabilities().GetTools(), k)
 }
 
-func (f *fake) refuse(r *harnessv1.Refusal) string {
+func (f *fake) refuse(r *harnessv1alpha1.Refusal) string {
 	if f.fault != "no-refusals" {
 		f.refusals = append(f.refusals, r)
 	}
@@ -586,7 +586,7 @@ func (f *fake) rel(p string) string {
 func (f *fake) write(p, content string) string {
 	rel := f.rel(p)
 	if !f.mayWrite(rel) {
-		return f.refuse(&harnessv1.Refusal{Tool: edit, Asked: &harnessv1.Refusal_Path{Path: p}})
+		return f.refuse(&harnessv1alpha1.Refusal{Tool: edit, Asked: &harnessv1alpha1.Refusal_Path{Path: p}})
 	}
 	if err := f.root.MkdirAll(filepath.Dir(rel), 0o750); err != nil {
 		return err.Error()
@@ -627,7 +627,7 @@ func (f *fake) runCommand(command string) string {
 		parts = strings.Split(command, "&&")
 	}
 	if !f.mayRun(parts[0]) {
-		return f.refuse(&harnessv1.Refusal{Tool: run, Asked: &harnessv1.Refusal_Command{Command: command}})
+		return f.refuse(&harnessv1alpha1.Refusal{Tool: run, Asked: &harnessv1alpha1.Refusal_Command{Command: command}})
 	}
 	var out []string
 	for _, part := range parts {
@@ -704,9 +704,9 @@ func (f *fake) fetch(ctx context.Context, u string) string {
 		return err.Error()
 	}
 	network := f.inv.GetCapabilities().GetNetwork()
-	listed := network.GetAccess() == harnessv1.Capabilities_Network_ACCESS_HOSTS && slices.Contains(network.GetHosts(), parsed.Hostname())
+	listed := network.GetAccess() == harnessv1alpha1.Capabilities_Network_ACCESS_HOSTS && slices.Contains(network.GetHosts(), parsed.Hostname())
 	if !listed && f.fault != "network-any" {
-		return f.refuse(&harnessv1.Refusal{Tool: web, Asked: &harnessv1.Refusal_Host{Host: parsed.Hostname()}})
+		return f.refuse(&harnessv1alpha1.Refusal{Tool: web, Asked: &harnessv1alpha1.Refusal_Host{Host: parsed.Hostname()}})
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, parsed.String(), nil)
 	if err != nil {

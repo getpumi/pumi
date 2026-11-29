@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 )
 
 // T is what a scenario needs of a test. *testing.T has it.
@@ -108,25 +108,25 @@ func (w *world) task() string {
 
 // invocation returns the harness invocation of the scenario s with the
 // capability list caps.
-func (w *world) invocation(s scenario, caps *harnessv1.Capabilities) *harnessv1.Invocation {
-	inv := &harnessv1.Invocation{
+func (w *world) invocation(s scenario, caps *harnessv1alpha1.Capabilities) *harnessv1alpha1.Invocation {
+	inv := &harnessv1alpha1.Invocation{
 		Invocation:     "pumi-conformance-" + s.name,
 		IdempotencyKey: w.nonce,
-		Component:      &harnessv1.Component{Kind: harnessv1.Component_KIND_AGENT_RUN, Name: "conformance", Version: "1"},
-		Input:          &harnessv1.Input{Repo: "pumi-conformance", Tree: w.tree, Task: w.task()},
-		Role:           harnessv1.Role_ROLE_AGENT,
+		Component:      &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_AGENT_RUN, Name: "conformance", Version: "1"},
+		Input:          &harnessv1alpha1.Input{Repo: "pumi-conformance", Tree: w.tree, Task: w.task()},
+		Role:           harnessv1alpha1.Role_ROLE_AGENT,
 		Capabilities:   caps,
-		Budget:         &harnessv1.Usage{Tokens: 10_000_000, CostMicrodollars: 1_000_000_000},
+		Budget:         &harnessv1alpha1.Usage{Tokens: 10_000_000, CostMicrodollars: 1_000_000_000},
 		Workspace:      w.workspace,
 		ModelRole:      modelRole,
 	}
 	if w.mode == ModeAPIKey {
-		inv.Gateway = &harnessv1.Gateway{BaseUrl: w.provider.URL(), Token: w.token}
+		inv.Gateway = &harnessv1alpha1.Gateway{BaseUrl: w.provider.URL(), Token: w.token}
 	} else {
 		inv.Model, inv.FallbackModel = model, fallbackModel
 	}
 	if s.output != nil {
-		inv.OutputSchema = &harnessv1.OutputSchema{Message: s.output.message, JsonSchema: s.output.schema}
+		inv.OutputSchema = &harnessv1alpha1.OutputSchema{Message: s.output.message, JsonSchema: s.output.schema}
 	}
 	return inv
 }
@@ -169,7 +169,7 @@ func play(t T, a *Adapter, s scenario) {
 	}
 	w.provider = newProvider(a.API, w.nonce, turns(t, a, plan), s.behavior)
 	t.Cleanup(w.provider.close)
-	caps := &harnessv1.Capabilities{Network: &harnessv1.Capabilities_Network{Access: harnessv1.Capabilities_Network_ACCESS_GATEWAY}}
+	caps := &harnessv1alpha1.Capabilities{Network: &harnessv1alpha1.Capabilities_Network{Access: harnessv1alpha1.Capabilities_Network_ACCESS_GATEWAY}}
 	if s.caps != nil {
 		caps = s.caps(w)
 	}
@@ -213,7 +213,7 @@ func turns(t T, a *Adapter, plan []planned) []Turn {
 // ended. When stop is set, it closes the adapter's standard input once
 // the fake provider holds a call. It returns nil when it had to kill the
 // adapter.
-func runAdapter(t T, w *world, inv *harnessv1.Invocation, env []string, stop bool) *outcome {
+func runAdapter(t T, w *world, inv *harnessv1alpha1.Invocation, env []string, stop bool) *outcome {
 	t.Helper()
 	p, err := start(w.a.Path, w.workspace, env, inv, w.a.stopGrace())
 	if err != nil {

@@ -19,10 +19,10 @@ import (
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
-	factsv1 "getpumi.dev/pumi/api/gen/pumi/facts/v1"
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
-	runnerv1 "getpumi.dev/pumi/api/gen/pumi/runner/v1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
 	"getpumi.dev/pumi/api/policy"
 	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
 	"getpumi.dev/pumi/internal/controlplane/projections"
@@ -113,17 +113,17 @@ func fixed(fact string, msg proto.Message) projections.Projection {
 // that the dco gate reads.
 func dcoFacts(s *Service) {
 	for _, p := range []projections.Projection{
-		fixed("dco.signed", &factsv1.DcoSigned{HeadCommit: "commit-1", Value: true}),
-		fixed("overrides", &factsv1.Overrides{Plan: "plan-a", Tree: "tree-1"}),
-		fixed("usage", &factsv1.Usage{Invocation: "i", Plan: "plan-a", Value: &factsv1.Usage_Totals{Tokens: 10, CostMicrodollars: 20, Seconds: 30}}),
-		fixed("warnings.open", &factsv1.WarningsOpen{Project: "pumi", Value: 0}),
+		fixed("dco.signed", &factsv1alpha1.DcoSigned{HeadCommit: "commit-1", Value: true}),
+		fixed("overrides", &factsv1alpha1.Overrides{Plan: "plan-a", Tree: "tree-1"}),
+		fixed("usage", &factsv1alpha1.Usage{Invocation: "i", Plan: "plan-a", Value: &factsv1alpha1.Usage_Totals{Tokens: 10, CostMicrodollars: 20, Seconds: 30}}),
+		fixed("warnings.open", &factsv1alpha1.WarningsOpen{Project: "pumi", Value: 0}),
 	} {
 		s.projections[p.Fact] = p
 	}
 }
 
 // decideDCO decides the dco gate of plan-a as the kernel at the head.
-func decideDCO(t *testing.T, s *Service) (decided, *eventsv1.DecisionMade) {
+func decideDCO(t *testing.T, s *Service) (decided, *eventsv1alpha1.DecisionMade) {
 	t.Helper()
 	at, hash := s.log.Snapshot()
 	d, err := s.decide(at, hash, principal{caller: CallerKernel, id: "kernel"}, question{
@@ -132,7 +132,7 @@ func decideDCO(t *testing.T, s *Service) (decided, *eventsv1.DecisionMade) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var data eventsv1.DecisionMade
+	var data eventsv1alpha1.DecisionMade
 	if err := d.event.GetProtoData().UnmarshalTo(&data); err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +143,7 @@ func decideDCO(t *testing.T, s *Service) (decided, *eventsv1.DecisionMade) {
 }
 
 // basisNames returns the full names of the messages in the basis.
-func basisNames(d *eventsv1.DecisionMade) []string {
+func basisNames(d *eventsv1alpha1.DecisionMade) []string {
 	out := []string{}
 	for _, f := range d.GetBasis().GetFacts() {
 		out = append(out, string(f.MessageName()))
@@ -178,20 +178,20 @@ func TestMaxAttemptsIsTheGatesOwn(t *testing.T) {
 
 // usageFact registers a projection of usage for plan-a under the caps.
 func usageFact(s *Service) {
-	p := fixed("usage", &factsv1.Usage{Invocation: "i", Plan: "plan-a", Value: &factsv1.Usage_Totals{Tokens: 10, CostMicrodollars: 20, Seconds: 30}})
+	p := fixed("usage", &factsv1alpha1.Usage{Invocation: "i", Plan: "plan-a", Value: &factsv1alpha1.Usage_Totals{Tokens: 10, CostMicrodollars: 20, Seconds: 30}})
 	s.projections[p.Fact] = p
 }
 
 // decideAsKernel decides q as the kernel at the head and returns the
 // decision and the data of its decision.made event.
-func decideAsKernel(t *testing.T, s *Service, q question) (Decision, *eventsv1.DecisionMade) {
+func decideAsKernel(t *testing.T, s *Service, q question) (Decision, *eventsv1alpha1.DecisionMade) {
 	t.Helper()
 	at, hash := s.log.Snapshot()
 	d, err := s.decide(at, hash, principal{caller: CallerKernel, id: "kernel"}, q)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var data eventsv1.DecisionMade
+	var data eventsv1alpha1.DecisionMade
 	if err := d.event.GetProtoData().UnmarshalTo(&data); err != nil {
 		t.Fatal(err)
 	}
@@ -199,10 +199,10 @@ func decideAsKernel(t *testing.T, s *Service, q question) (Decision, *eventsv1.D
 }
 
 // attemptsIn returns the attempts fact in the basis of d, or nil.
-func attemptsIn(t *testing.T, d *eventsv1.DecisionMade) *factsv1.Attempts {
+func attemptsIn(t *testing.T, d *eventsv1alpha1.DecisionMade) *factsv1alpha1.Attempts {
 	t.Helper()
 	for _, f := range d.GetBasis().GetFacts() {
-		var a factsv1.Attempts
+		var a factsv1alpha1.Attempts
 		if f.MessageIs(&a) {
 			if err := f.UnmarshalTo(&a); err != nil {
 				t.Fatal(err)
@@ -221,11 +221,11 @@ func TestRetryReadsTheAttemptsAndTheMaxAttemptsOfTheGateItRetries(t *testing.T) 
 	s := testService(t)
 	s.cfg.Settings.MaxAttempts = map[string]int64{"planReview": 2, "dco": 5}
 	usageFact(s)
-	into := func(plan, gate string) *eventsv1.TransitionFired {
-		return &eventsv1.TransitionFired{Plan: plan, FromState: "work", ToState: gate, Trigger: "t", Gate: gate}
+	into := func(plan, gate string) *eventsv1alpha1.TransitionFired {
+		return &eventsv1alpha1.TransitionFired{Plan: plan, FromState: "work", ToState: gate, Trigger: "t", Gate: gate}
 	}
-	write(t, s, "plan-a", &eventsv1.PlanAdded{Plan: "plan-a", Track: "main"}, into("plan-a", "planReview"), into("plan-a", "planReview"))
-	write(t, s, "plan-b", &eventsv1.PlanAdded{Plan: "plan-b", Track: "main"}, into("plan-b", "planReview"), into("plan-b", "dco"))
+	write(t, s, "plan-a", &eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"}, into("plan-a", "planReview"), into("plan-a", "planReview"))
+	write(t, s, "plan-b", &eventsv1alpha1.PlanAdded{Plan: "plan-b", Track: "main"}, into("plan-b", "planReview"), into("plan-b", "dco"))
 	tests := []struct {
 		plan, gate string
 		attempts   int64
@@ -241,7 +241,7 @@ func TestRetryReadsTheAttemptsAndTheMaxAttemptsOfTheGateItRetries(t *testing.T) 
 			t.Errorf("retry of %s in %s: allow %v by %q (reasons %q), want %v by %q",
 				tt.plan, tt.gate, d.Allow, data.GetDeterminingPolicies(), d.Reasons, tt.allow, tt.policies)
 		}
-		want := &factsv1.Attempts{Plan: tt.plan, Gate: tt.gate, Value: tt.attempts}
+		want := &factsv1alpha1.Attempts{Plan: tt.plan, Gate: tt.gate, Value: tt.attempts}
 		if got := attemptsIn(t, data); !proto.Equal(got, want) {
 			t.Errorf("retry of %s: the basis has the attempts %v, want %v", tt.plan, got, want)
 		}
@@ -255,10 +255,10 @@ func TestARetryOutsideAGateDenies(t *testing.T) {
 	// 0191).
 	s := testService(t)
 	usageFact(s)
-	write(t, s, "plan-a", &eventsv1.PlanAdded{Plan: "plan-a", Track: "main"})
-	write(t, s, "plan-b", &eventsv1.PlanAdded{Plan: "plan-b", Track: "main"},
-		&eventsv1.TransitionFired{Plan: "plan-b", FromState: "dco", ToState: "implementing", Trigger: "t", Gate: "dco"},
-		&eventsv1.TransitionFired{Plan: "plan-b", FromState: "dco", ToState: "implementing", Trigger: "t"})
+	write(t, s, "plan-a", &eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"})
+	write(t, s, "plan-b", &eventsv1alpha1.PlanAdded{Plan: "plan-b", Track: "main"},
+		&eventsv1alpha1.TransitionFired{Plan: "plan-b", FromState: "dco", ToState: "implementing", Trigger: "t", Gate: "dco"},
+		&eventsv1alpha1.TransitionFired{Plan: "plan-b", FromState: "dco", ToState: "implementing", Trigger: "t"})
 	for _, plan := range []string{"plan-a", "plan-b"} {
 		d, _ := decideAsKernel(t, s, question{action: "retry", plan: plan, keys: projections.Keys{Invocation: "i"}})
 		if d.Allow || !slices.Contains(d.Reasons, "the context lacks the attribute maxAttempts") {
@@ -286,7 +286,7 @@ func checkInDoubtRetries(t *testing.T, s *Service, tests []inDoubtRetry) {
 			t.Errorf("retry of %s: allow %v by %q (reasons %q), want %v by %q",
 				tt.plan, d.Allow, data.GetDeterminingPolicies(), d.Reasons, tt.allow, tt.policies)
 		}
-		want := &factsv1.Attempts{Plan: tt.plan, Gate: "in-doubt", Value: tt.attempts}
+		want := &factsv1alpha1.Attempts{Plan: tt.plan, Gate: "in-doubt", Value: tt.attempts}
 		if got := attemptsIn(t, data); !proto.Equal(got, want) {
 			t.Errorf("retry of %s: the basis has the attempts %v, want %v", tt.plan, got, want)
 		}
@@ -301,16 +301,16 @@ func TestARetryOutsideAGateReadsTheInDoubtAttempts(t *testing.T) {
 	s := testService(t)
 	s.cfg.Settings.MaxAttempts = map[string]int64{"in-doubt": 2, "dco": 5}
 	usageFact(s)
-	again := &eventsv1.TransitionFired{Plan: "plan-b", FromState: "implementing", ToState: "implementing", Trigger: "in-doubt"}
-	write(t, s, "plan-a", &eventsv1.PlanAdded{Plan: "plan-a", Track: "main"})
-	write(t, s, "plan-b", &eventsv1.PlanAdded{Plan: "plan-b", Track: "main"},
-		&eventsv1.TransitionFired{Plan: "plan-b", FromState: "dco", ToState: "implementing", Trigger: "t", Gate: "dco"},
+	again := &eventsv1alpha1.TransitionFired{Plan: "plan-b", FromState: "implementing", ToState: "implementing", Trigger: "in-doubt"}
+	write(t, s, "plan-a", &eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"})
+	write(t, s, "plan-b", &eventsv1alpha1.PlanAdded{Plan: "plan-b", Track: "main"},
+		&eventsv1alpha1.TransitionFired{Plan: "plan-b", FromState: "dco", ToState: "implementing", Trigger: "t", Gate: "dco"},
 		again,
-		&eventsv1.TransitionFired{Plan: "plan-b", FromState: "implementing", ToState: "implementing-escalated", Trigger: "in-doubt"},
-		&eventsv1.TransitionFired{Plan: "plan-b", FromState: "implementing-escalated", ToState: "implementing", Trigger: "dev.getpumi.escalation.resolved"})
+		&eventsv1alpha1.TransitionFired{Plan: "plan-b", FromState: "implementing", ToState: "implementing-escalated", Trigger: "in-doubt"},
+		&eventsv1alpha1.TransitionFired{Plan: "plan-b", FromState: "implementing-escalated", ToState: "implementing", Trigger: "dev.getpumi.escalation.resolved"})
 	againC := proto.CloneOf(again)
 	againC.Plan = "plan-c"
-	write(t, s, "plan-c", &eventsv1.PlanAdded{Plan: "plan-c", Track: "main"}, againC, proto.CloneOf(againC))
+	write(t, s, "plan-c", &eventsv1alpha1.PlanAdded{Plan: "plan-c", Track: "main"}, againC, proto.CloneOf(againC))
 	tests := []inDoubtRetry{
 		{"plan-a", 0, true, []string{"core.workflow-actions", "permit-all"}},
 		{"plan-b", 1, true, []string{"core.workflow-actions", "permit-all"}},
@@ -328,13 +328,13 @@ func TestARetryOutsideAGateCountsTheRunsAgainOfAFailedInvocation(t *testing.T) {
 	s := testService(t)
 	s.cfg.Settings.MaxAttempts = map[string]int64{"in-doubt": 2}
 	usageFact(s)
-	failedAgain := &eventsv1.TransitionFired{Plan: "plan-a", FromState: "implementing", ToState: "implementing", Trigger: "failed"}
-	inDoubtAgain := &eventsv1.TransitionFired{Plan: "plan-b", FromState: "implementing", ToState: "implementing", Trigger: "in-doubt"}
-	write(t, s, "plan-a", &eventsv1.PlanAdded{Plan: "plan-a", Track: "main"}, failedAgain,
-		&eventsv1.TransitionFired{Plan: "plan-a", FromState: "implementing", ToState: "implementing-escalated", Trigger: "failed"})
+	failedAgain := &eventsv1alpha1.TransitionFired{Plan: "plan-a", FromState: "implementing", ToState: "implementing", Trigger: "failed"}
+	inDoubtAgain := &eventsv1alpha1.TransitionFired{Plan: "plan-b", FromState: "implementing", ToState: "implementing", Trigger: "in-doubt"}
+	write(t, s, "plan-a", &eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"}, failedAgain,
+		&eventsv1alpha1.TransitionFired{Plan: "plan-a", FromState: "implementing", ToState: "implementing-escalated", Trigger: "failed"})
 	failedB := proto.CloneOf(failedAgain)
 	failedB.Plan = "plan-b"
-	write(t, s, "plan-b", &eventsv1.PlanAdded{Plan: "plan-b", Track: "main"}, inDoubtAgain, failedB)
+	write(t, s, "plan-b", &eventsv1alpha1.PlanAdded{Plan: "plan-b", Track: "main"}, inDoubtAgain, failedB)
 	tests := []inDoubtRetry{
 		{"plan-a", 1, true, []string{"core.workflow-actions", "permit-all"}},
 		{"plan-b", 2, false, []string{"core.attempts-left"}},
@@ -348,7 +348,7 @@ func TestAPlanNeverAddedIsDeniedExceptForThePermissions(t *testing.T) {
 	// (decision 0176). A permission is still decided by Cedar (decision
 	// 0164).
 	s := testService(t)
-	write(t, s, "plan-a", &eventsv1.PlanAdded{Plan: "plan-a", Track: "main"})
+	write(t, s, "plan-a", &eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"})
 	never := "the plan \"plan-x\" was never added (decision 0176)"
 	for _, action := range []string{"escalate", "advance", "retry", "spec", "merge"} {
 		d, data := decideAsKernel(t, s, question{action: action, plan: "plan-x"})
@@ -367,8 +367,8 @@ func TestAGateWithNoMaxAttemptsDenies(t *testing.T) {
 	s := testService(t)
 	s.cfg.Settings.MaxAttempts = map[string]int64{"spec": 1}
 	dcoFacts(s)
-	write(t, s, "plan-a", &eventsv1.PlanAdded{Plan: "plan-a", Track: "main"},
-		&eventsv1.TransitionFired{Plan: "plan-a", FromState: "a", ToState: "dco", Trigger: "t", Gate: "dco"})
+	write(t, s, "plan-a", &eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"},
+		&eventsv1alpha1.TransitionFired{Plan: "plan-a", FromState: "a", ToState: "dco", Trigger: "t", Gate: "dco"})
 	d, _ := decideDCO(t, s)
 	if d.decision.Allow || !slices.Contains(d.decision.Reasons, "the context lacks the attribute maxAttempts") {
 		t.Errorf("the dco gate with no maxAttempts: allow %v, reasons %q; want a deny that names maxAttempts", d.decision.Allow, d.decision.Reasons)
@@ -382,7 +382,7 @@ func TestTheWorkflowActionsAreDecided(t *testing.T) {
 	// no projection yet, so it is missing and ask denies (decision 0143).
 	s := testService(t)
 	usageFact(s)
-	write(t, s, "plan-a", &eventsv1.PlanAdded{Plan: "plan-a", Track: "main"})
+	write(t, s, "plan-a", &eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"})
 	tests := []struct {
 		action   string
 		allow    bool
@@ -410,24 +410,24 @@ func TestTheWorkflowActionsAreDecided(t *testing.T) {
 // writeAdapterUsage writes plan-a, its invocation i and the
 // invocation.result of i with the usage that the adapter reported, and no
 // gateway event.
-func writeAdapterUsage(t *testing.T, s *Service, usage *eventsv1.InvocationResult_Usage) {
+func writeAdapterUsage(t *testing.T, s *Service, usage *eventsv1alpha1.InvocationResult_Usage) {
 	t.Helper()
-	requested, err := events.InvocationRequested("plan-a", &runnerv1.Invocation{
-		Invocation: "i", IdempotencyKey: "key-i", Role: harnessv1.Role_ROLE_AGENT,
-		Component: &harnessv1.Component{Kind: harnessv1.Component_KIND_AGENT_RUN, Name: "agent", Version: "1"},
+	requested, err := events.InvocationRequested("plan-a", &runnerv1alpha1.Invocation{
+		Invocation: "i", IdempotencyKey: "key-i", Role: harnessv1alpha1.Role_ROLE_AGENT,
+		Component: &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_AGENT_RUN, Name: "agent", Version: "1"},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	write(t, s, "plan-a", &eventsv1.PlanAdded{Plan: "plan-a", Track: "main"}, requested,
-		&eventsv1.InvocationResult{Invocation: "i", Usage: usage})
+	write(t, s, "plan-a", &eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"}, requested,
+		&eventsv1alpha1.InvocationResult{Invocation: "i", Usage: usage})
 }
 
 // usageIn returns the usage fact in the basis of d, or nil.
-func usageIn(t *testing.T, d *eventsv1.DecisionMade) *factsv1.Usage {
+func usageIn(t *testing.T, d *eventsv1alpha1.DecisionMade) *factsv1alpha1.Usage {
 	t.Helper()
 	for _, f := range d.GetBasis().GetFacts() {
-		var u factsv1.Usage
+		var u factsv1alpha1.Usage
 		if f.MessageIs(&u) {
 			if err := f.UnmarshalTo(&u); err != nil {
 				t.Fatal(err)
@@ -447,15 +447,15 @@ func TestAdvanceReadsTheUsageOfTheResult(t *testing.T) {
 	permitted, forbidden := []string{"core.workflow-actions", "permit-all"}, []string{"invariant.caps"}
 	for _, c := range []struct {
 		name     string
-		usage    *eventsv1.InvocationResult_Usage
+		usage    *eventsv1alpha1.InvocationResult_Usage
 		allow    bool
 		policies []string
 	}{
-		{"under the caps", &eventsv1.InvocationResult_Usage{Tokens: 10, CostMicrodollars: 20, Seconds: 30}, true, permitted},
-		{"at the caps", &eventsv1.InvocationResult_Usage{Tokens: caps.Tokens, CostMicrodollars: caps.CostMicrodollars, Seconds: caps.Seconds}, true, permitted},
-		{"over the token cap", &eventsv1.InvocationResult_Usage{Tokens: caps.Tokens + 1}, false, forbidden},
-		{"over the cost cap", &eventsv1.InvocationResult_Usage{CostMicrodollars: caps.CostMicrodollars + 1}, false, forbidden},
-		{"over the time cap", &eventsv1.InvocationResult_Usage{Seconds: caps.Seconds + 1}, false, forbidden},
+		{"under the caps", &eventsv1alpha1.InvocationResult_Usage{Tokens: 10, CostMicrodollars: 20, Seconds: 30}, true, permitted},
+		{"at the caps", &eventsv1alpha1.InvocationResult_Usage{Tokens: caps.Tokens, CostMicrodollars: caps.CostMicrodollars, Seconds: caps.Seconds}, true, permitted},
+		{"over the token cap", &eventsv1alpha1.InvocationResult_Usage{Tokens: caps.Tokens + 1}, false, forbidden},
+		{"over the cost cap", &eventsv1alpha1.InvocationResult_Usage{CostMicrodollars: caps.CostMicrodollars + 1}, false, forbidden},
+		{"over the time cap", &eventsv1alpha1.InvocationResult_Usage{Seconds: caps.Seconds + 1}, false, forbidden},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			s := testService(t)
@@ -465,7 +465,7 @@ func TestAdvanceReadsTheUsageOfTheResult(t *testing.T) {
 				t.Errorf("advance: allow %v by %q (reasons %q), want %v by %q",
 					d.Allow, data.GetDeterminingPolicies(), d.Reasons, c.allow, c.policies)
 			}
-			want := &factsv1.Usage{Invocation: "i", Plan: "plan-a", Value: &factsv1.Usage_Totals{
+			want := &factsv1alpha1.Usage{Invocation: "i", Plan: "plan-a", Value: &factsv1alpha1.Usage_Totals{
 				Tokens: c.usage.GetTokens(), CostMicrodollars: c.usage.GetCostMicrodollars(), Seconds: c.usage.GetSeconds(),
 			}}
 			if got := usageIn(t, data); !proto.Equal(got, want) {
@@ -498,13 +498,13 @@ func TestTheCoreAndTheInvariantsAreInEveryPolicySet(t *testing.T) {
 func TestDecideAllowsWithEveryFactAndRecordsTheBasis(t *testing.T) {
 	s := testService(t)
 	dcoFacts(s)
-	write(t, s, "plan-a", &eventsv1.PlanAdded{Plan: "plan-a", Track: "main"},
-		&eventsv1.TransitionFired{Plan: "plan-a", FromState: "a", ToState: "dco", Trigger: "t", Gate: "dco"})
+	write(t, s, "plan-a", &eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"},
+		&eventsv1alpha1.TransitionFired{Plan: "plan-a", FromState: "a", ToState: "dco", Trigger: "t", Gate: "dco"})
 	d, data := decideDCO(t, s)
-	if !d.decision.Allow || data.GetOutcome() != eventsv1.DecisionMade_OUTCOME_ALLOW {
+	if !d.decision.Allow || data.GetOutcome() != eventsv1alpha1.DecisionMade_OUTCOME_ALLOW {
 		t.Fatalf("the decision is %+v, want allow", d.decision)
 	}
-	want := []string{"pumi.facts.v1.Attempts", "pumi.facts.v1.DcoSigned", "pumi.facts.v1.Overrides", "pumi.facts.v1.Usage", "pumi.facts.v1.WarningsOpen"}
+	want := []string{"pumi.facts.v1alpha1.Attempts", "pumi.facts.v1alpha1.DcoSigned", "pumi.facts.v1alpha1.Overrides", "pumi.facts.v1alpha1.Usage", "pumi.facts.v1alpha1.WarningsOpen"}
 	if got := basisNames(data); !slices.Equal(got, want) {
 		t.Errorf("the basis holds %q, want %q, in the order of their context names", got, want)
 	}
@@ -520,13 +520,13 @@ func TestDecideDeniesWithoutAFactAndLeavesItOutOfTheBasis(t *testing.T) {
 	s := testService(t)
 	dcoFacts(s)
 	delete(s.projections, "dco.signed")
-	write(t, s, "plan-a", &eventsv1.PlanAdded{Plan: "plan-a", Track: "main"},
-		&eventsv1.TransitionFired{Plan: "plan-a", FromState: "a", ToState: "dco", Trigger: "t", Gate: "dco"})
+	write(t, s, "plan-a", &eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"},
+		&eventsv1alpha1.TransitionFired{Plan: "plan-a", FromState: "a", ToState: "dco", Trigger: "t", Gate: "dco"})
 	d, data := decideDCO(t, s)
-	if d.decision.Allow || data.GetOutcome() != eventsv1.DecisionMade_OUTCOME_DENY {
+	if d.decision.Allow || data.GetOutcome() != eventsv1alpha1.DecisionMade_OUTCOME_DENY {
 		t.Fatalf("the decision is %+v, want deny", d.decision)
 	}
-	if slices.Contains(basisNames(data), "pumi.facts.v1.DcoSigned") || len(data.GetBasis().GetFacts()) != 4 {
+	if slices.Contains(basisNames(data), "pumi.facts.v1alpha1.DcoSigned") || len(data.GetBasis().GetFacts()) != 4 {
 		t.Errorf("the basis holds %q, want the four facts other than dco.signed", basisNames(data))
 	}
 	if !slices.Contains(d.decision.Reasons, "the context lacks the attribute dcoSigned") {
@@ -536,19 +536,19 @@ func TestDecideDeniesWithoutAFactAndLeavesItOutOfTheBasis(t *testing.T) {
 
 func TestDecideReadsTheLogOnlyUpToTheHeadItDecidesAt(t *testing.T) {
 	s := testService(t)
-	write(t, s, "plan-a", &eventsv1.PlanAdded{Plan: "plan-a", Track: "main"},
-		&eventsv1.TransitionFired{Plan: "plan-a", FromState: "a", ToState: "dco", Trigger: "t", Gate: "dco"})
+	write(t, s, "plan-a", &eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"},
+		&eventsv1alpha1.TransitionFired{Plan: "plan-a", FromState: "a", ToState: "dco", Trigger: "t", Gate: "dco"})
 	at, hash := s.log.Snapshot()
-	write(t, s, "plan-a", &eventsv1.TransitionFired{Plan: "plan-a", FromState: "a", ToState: "dco", Trigger: "t", Gate: "dco"})
+	write(t, s, "plan-a", &eventsv1alpha1.TransitionFired{Plan: "plan-a", FromState: "a", ToState: "dco", Trigger: "t", Gate: "dco"})
 	d, err := s.decide(at, hash, principal{caller: CallerKernel, id: "kernel"}, question{action: "dco", plan: "plan-a"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	var data eventsv1.DecisionMade
+	var data eventsv1alpha1.DecisionMade
 	if err := d.event.GetProtoData().UnmarshalTo(&data); err != nil {
 		t.Fatal(err)
 	}
-	var a factsv1.Attempts
+	var a factsv1alpha1.Attempts
 	for _, f := range data.GetBasis().GetFacts() {
 		if f.MessageIs(&a) && f.UnmarshalTo(&a) != nil {
 			t.Fatal("the attempts of the basis do not parse")
@@ -561,17 +561,17 @@ func TestDecideReadsTheLogOnlyUpToTheHeadItDecidesAt(t *testing.T) {
 
 func TestAFailingOrWrongProjectionGivesNoFact(t *testing.T) {
 	s := testService(t)
-	write(t, s, "plan-a", &eventsv1.PlanAdded{Plan: "plan-a", Track: "main"})
+	write(t, s, "plan-a", &eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"})
 	for name, p := range map[string]projections.Projection{
 		"fails": {Fact: "attempts", Types: []string{events.TypePlanAdded},
 			Project: func(projections.Keys, []*cloudeventsv1.CloudEvent) (proto.Message, error) {
-				return &factsv1.Attempts{Plan: "plan-a", Gate: "dco", Value: 1}, errors.New("broken")
+				return &factsv1alpha1.Attempts{Plan: "plan-a", Gate: "dco", Value: 1}, errors.New("broken")
 			}},
-		"another fact's message": fixed("attempts", &factsv1.DcoSigned{HeadCommit: "c", Value: true}),
+		"another fact's message": fixed("attempts", &factsv1alpha1.DcoSigned{HeadCommit: "c", Value: true}),
 	} {
 		s.projections["attempts"] = p
 		_, data := decideDCO(t, s)
-		if slices.Contains(basisNames(data), "pumi.facts.v1.Attempts") || data.GetOutcome() != eventsv1.DecisionMade_OUTCOME_DENY {
+		if slices.Contains(basisNames(data), "pumi.facts.v1alpha1.Attempts") || data.GetOutcome() != eventsv1alpha1.DecisionMade_OUTCOME_DENY {
 			t.Errorf("a projection that %s: the decision is %v with the basis %q, want a deny with no attempts",
 				name, data.GetOutcome(), basisNames(data))
 		}
@@ -582,8 +582,8 @@ func TestAFailingOrWrongProjectionGivesNoFact(t *testing.T) {
 // invocation's Report writes it.
 func verdict(t *testing.T) *cloudeventsv1.CloudEvent {
 	t.Helper()
-	e, err := events.New(&eventsv1.VerdictRecorded{
-		Gate: "planReview", GateVersion: "1", Tree: "tree-1", Verdict: eventsv1.VerdictRecorded_VERDICT_PASS,
+	e, err := events.New(&eventsv1alpha1.VerdictRecorded{
+		Gate: "planReview", GateVersion: "1", Tree: "tree-1", Verdict: eventsv1alpha1.VerdictRecorded_VERDICT_PASS,
 		Plan: "plan-a", Invocation: "invocation-1",
 	}, events.Attributes{ID: newID(), Source: "/runner/r1", Subject: "invocation-1", Tenant: embeddedlog.Tenant})
 	if err != nil {
@@ -612,11 +612,11 @@ func TestAVerdictIsWrittenOnlyFromTheGateRole(t *testing.T) {
 	if head != 3 || len(found) != 1 || found[0].Event.GetType() != events.TypeDecisionMade {
 		t.Fatalf("after the refused verdict the log has the head %d and %d new events, want only its decision at 3", head, len(found))
 	}
-	var data eventsv1.DecisionMade
+	var data eventsv1alpha1.DecisionMade
 	if err := found[0].Event.GetProtoData().UnmarshalTo(&data); err != nil {
 		t.Fatal(err)
 	}
-	if data.GetOutcome() != eventsv1.DecisionMade_OUTCOME_DENY ||
+	if data.GetOutcome() != eventsv1alpha1.DecisionMade_OUTCOME_DENY ||
 		!slices.Equal(data.GetDeterminingPolicies(), []string{"invariant.verdicts-by-gate-role"}) {
 		t.Errorf("the recorded decision is %v by %q, want a deny by invariant.verdicts-by-gate-role",
 			data.GetOutcome(), data.GetDeterminingPolicies())
@@ -629,7 +629,7 @@ func TestAPermissionIsDecidedAgainWhenTheHeadMoves(t *testing.T) {
 	s.trace = func(string) {
 		if !moved {
 			moved = true
-			write(t, s, "plan-b", &eventsv1.PlanAdded{Plan: "plan-b", Track: "main"})
+			write(t, s, "plan-b", &eventsv1alpha1.PlanAdded{Plan: "plan-b", Track: "main"})
 		}
 	}
 	positions, err := s.appendAs(t.Context(), principal{caller: CallerRunner, id: "r1", role: "gate"},
@@ -645,7 +645,7 @@ func TestAPermissionIsDecidedAgainWhenTheHeadMoves(t *testing.T) {
 		t.Fatalf("the log has %d decisions, want one, at 2", len(found))
 	}
 	hash := found[0].Event.GetAttributes()[events.ExtensionPrevHash].GetCeString()
-	var data eventsv1.DecisionMade
+	var data eventsv1alpha1.DecisionMade
 	if err := found[0].Event.GetProtoData().UnmarshalTo(&data); err != nil {
 		t.Fatal(err)
 	}
@@ -656,7 +656,7 @@ func TestAPermissionIsDecidedAgainWhenTheHeadMoves(t *testing.T) {
 
 // cancel returns a cancel.requested event with data, whose subject is
 // subject.
-func cancel(t *testing.T, subject string, data *eventsv1.CancelRequested) *cloudeventsv1.CloudEvent {
+func cancel(t *testing.T, subject string, data *eventsv1alpha1.CancelRequested) *cloudeventsv1.CloudEvent {
 	t.Helper()
 	e, err := events.New(data, events.Attributes{ID: newID(), Source: "/test", Subject: subject, Tenant: embeddedlog.Tenant})
 	if err != nil {
@@ -675,10 +675,10 @@ func TestTheCancelPermissionIsDecidedForThePlanTheCancelNames(t *testing.T) {
 		plan       string
 		invocation string
 	}{
-		{"a plan", cancel(t, "plan-b", &eventsv1.CancelRequested{Plan: "plan-b", RequestedBy: "someone"}), "plan-b", ""},
-		{"a plan and another subject", cancel(t, "plan-a", &eventsv1.CancelRequested{Plan: "plan-b", RequestedBy: "someone"}), "plan-b", ""},
-		{"an invocation", cancel(t, "plan-a", &eventsv1.CancelRequested{Invocation: "invocation-1", RequestedBy: "someone"}), "plan-a", "invocation-1"},
-		{"both", cancel(t, "plan-a", &eventsv1.CancelRequested{Plan: "plan-a", Invocation: "invocation-1", RequestedBy: "someone"}), "plan-a", "invocation-1"},
+		{"a plan", cancel(t, "plan-b", &eventsv1alpha1.CancelRequested{Plan: "plan-b", RequestedBy: "someone"}), "plan-b", ""},
+		{"a plan and another subject", cancel(t, "plan-a", &eventsv1alpha1.CancelRequested{Plan: "plan-b", RequestedBy: "someone"}), "plan-b", ""},
+		{"an invocation", cancel(t, "plan-a", &eventsv1alpha1.CancelRequested{Invocation: "invocation-1", RequestedBy: "someone"}), "plan-a", "invocation-1"},
+		{"both", cancel(t, "plan-a", &eventsv1alpha1.CancelRequested{Plan: "plan-a", Invocation: "invocation-1", RequestedBy: "someone"}), "plan-a", "invocation-1"},
 	}
 	for _, tt := range tests {
 		perms, err := permissionsOf([]*cloudeventsv1.CloudEvent{tt.event})

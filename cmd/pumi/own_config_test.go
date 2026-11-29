@@ -13,7 +13,7 @@ import (
 	"slices"
 	"testing"
 
-	configv1 "getpumi.dev/pumi/api/gen/pumi/config/v1"
+	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
 	"getpumi.dev/pumi/internal/kernel/workflow"
 )
 
@@ -56,7 +56,7 @@ func TestTheOwnConfigurationIsRead(t *testing.T) {
 		t.Errorf("the hard caps are %v, want a limit on tokens, cost and time", h)
 	}
 	a, ok := f.GetModels().GetAdapters()["claude-code"]
-	if !ok || a.GetCredentialMode() != configv1.Adapter_CREDENTIAL_MODE_SIGN_IN {
+	if !ok || a.GetCredentialMode() != configv1alpha1.Adapter_CREDENTIAL_MODE_SIGN_IN {
 		t.Errorf("the adapter claude-code is %v, want it on the sign-in path", a)
 	}
 	for _, role := range []string{"planner", "implementer"} {

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 )
 
 func TestPicodollarsPricesEachKindOfToken(t *testing.T) {
@@ -129,7 +129,7 @@ func TestUsageReaderWithoutUsage(t *testing.T) {
 // costs, and a figure of a model the table does not list is not priced
 // (decision 0241).
 func TestFigureCostPricesAFigureAsACall(t *testing.T) {
-	figure := &harnessv1.UsageFigure{
+	figure := &harnessv1alpha1.UsageFigure{
 		Model: "claude-opus-5-5", InputTokens: 1_000, FiveMinuteCacheWriteTokens: 20, OneHourCacheWriteTokens: 300,
 		CacheReadTokens: 4_000, OutputTokens: 50_000, WebSearches: 2, Speed: "fast", InferenceGeo: "us",
 	}

@@ -19,7 +19,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	configv1 "getpumi.dev/pumi/api/gen/pumi/config/v1"
+	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
 	"getpumi.dev/pumi/internal/gateway"
 	"getpumi.dev/pumi/internal/kernel/workflow"
 	"getpumi.dev/pumi/internal/runner"
@@ -84,7 +84,7 @@ func serveGateway(ctx context.Context, cfg *config, log io.Writer) (*modelGatewa
 	keys := map[string]string{}
 	for _, name := range slices.Sorted(maps.Keys(cfg.file.GetModels().GetAdapters())) {
 		a := cfg.file.GetModels().GetAdapters()[name]
-		if a.GetCredentialMode() != configv1.Adapter_CREDENTIAL_MODE_API_KEY {
+		if a.GetCredentialMode() != configv1alpha1.Adapter_CREDENTIAL_MODE_API_KEY {
 			continue
 		}
 		if keys[name] = os.Getenv(a.GetApiKeyEnv()); keys[name] == "" {
@@ -277,7 +277,7 @@ func resolveRoles(cfg *config, wf *workflow.Workflow) error {
 			continue
 		}
 		if m.Roles == nil {
-			m.Roles = map[string]*configv1.Role{}
+			m.Roles = map[string]*configv1alpha1.Role{}
 		}
 		m.Roles[r] = proto.CloneOf(m.GetDefaultRole())
 	}
@@ -293,7 +293,7 @@ func (m *modelGateway) describe(cfg *config) string {
 	adapters := cfg.file.GetModels().GetAdapters()
 	var each []string
 	for _, name := range slices.Sorted(maps.Keys(adapters)) {
-		if adapters[name].GetCredentialMode() == configv1.Adapter_CREDENTIAL_MODE_SIGN_IN {
+		if adapters[name].GetCredentialMode() == configv1alpha1.Adapter_CREDENTIAL_MODE_SIGN_IN {
 			each = append(each, fmt.Sprintf("the harness of %s talks to the provider directly with the person's own sign-in", name))
 		} else {
 			each = append(each, fmt.Sprintf("for %s it sends the API key of %s", name, adapters[name].GetApiKeyEnv()))

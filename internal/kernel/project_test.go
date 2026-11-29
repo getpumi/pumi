@@ -16,11 +16,11 @@ import (
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1/controlplanev1connect"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
-	runnerv1 "getpumi.dev/pumi/api/gen/pumi/runner/v1"
-	workflowv1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1"
+	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
+	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 	"getpumi.dev/pumi/internal/kernel/firstworkflow"
 	"getpumi.dev/pumi/internal/kernel/workflow"
 )
@@ -56,15 +56,15 @@ func firstWorkflowKernel(t *testing.T, p Project, files treeFiles) (*kernel, *pl
 	}
 	k, err := newKernel(Config{
 		Client: fakeClient{}, Workflow: wf, Project: p, HasFile: files.has,
-		Base: &runnerv1.Invocation{
-			Component: &harnessv1.Component{Name: "scripted", Version: "1"},
-			Input:     &harnessv1.Input{Repo: "case", Tree: inputTree},
+		Base: &runnerv1alpha1.Invocation{
+			Component: &harnessv1alpha1.Component{Name: "scripted", Version: "1"},
+			Input:     &harnessv1alpha1.Input{Repo: "case", Tree: inputTree},
 		},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	follow(t, k, &eventsv1.PlanAdded{Plan: "p1", Track: "a"}, "add-p1")
+	follow(t, k, &eventsv1alpha1.PlanAdded{Plan: "p1", Track: "a"}, "add-p1")
 	r := k.plans["p1"]
 	r.started = true
 	return k, r
@@ -84,16 +84,16 @@ func follow(t *testing.T, k *kernel, data proto.Message, id string) {
 
 // fakeClient is a client of the control plane that the tests never call.
 type fakeClient struct {
-	controlplanev1connect.ControlPlaneServiceClient
+	controlplanev1alpha1connect.ControlPlaneServiceClient
 }
 
 // agentStates returns the states of the first workflow that start an
 // agent run, with their invoke entries.
-func agentStates(t *testing.T, wf *workflow.Workflow) map[string]*workflowv1.Invoke {
+func agentStates(t *testing.T, wf *workflow.Workflow) map[string]*workflowv1alpha1.Invoke {
 	t.Helper()
-	states := map[string]*workflowv1.Invoke{}
+	states := map[string]*workflowv1alpha1.Invoke{}
 	for _, s := range wf.Definition().GetStates() {
-		if inv, ok := s.GetEntry().(*workflowv1.State_Invoke); ok && inv.Invoke.GetKind() == workflowv1.Invoke_KIND_HARNESS {
+		if inv, ok := s.GetEntry().(*workflowv1alpha1.State_Invoke); ok && inv.Invoke.GetKind() == workflowv1alpha1.Invoke_KIND_HARNESS {
 			states[s.GetName()] = inv.Invoke
 		}
 	}
@@ -103,7 +103,7 @@ func agentStates(t *testing.T, wf *workflow.Workflow) map[string]*workflowv1.Inv
 // taskOf returns the task of the invocation document of req.
 func taskOf(t *testing.T, req *cloudeventsv1.CloudEvent) string {
 	t.Helper()
-	var data eventsv1.InvocationRequested
+	var data eventsv1alpha1.InvocationRequested
 	if err := unpack(req, &data); err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +171,7 @@ func TestEveryAgentTaskOfTheFirstWorkflowHasTheProjectSection(t *testing.T) {
 // checkAgentTasks checks that the task of each of the agent states is its
 // task text followed by section, and then by the narratives and the
 // coverage report for a state that asks for them, which other tests check.
-func checkAgentTasks(t *testing.T, r *planRun, states map[string]*workflowv1.Invoke, section, when string) {
+func checkAgentTasks(t *testing.T, r *planRun, states map[string]*workflowv1alpha1.Invoke, section, when string) {
 	t.Helper()
 	for name, inv := range states {
 		req, err := r.request(t.Context(), name, inv, "cause")
@@ -196,8 +196,8 @@ func checkAgentTasks(t *testing.T, r *planRun, states map[string]*workflowv1.Inv
 func checkOtherTasks(t *testing.T, r *planRun) {
 	t.Helper()
 	for _, s := range r.k.cfg.Workflow.Definition().GetStates() {
-		inv, ok := s.GetEntry().(*workflowv1.State_Invoke)
-		if !ok || inv.Invoke.GetKind() == workflowv1.Invoke_KIND_HARNESS {
+		inv, ok := s.GetEntry().(*workflowv1alpha1.State_Invoke)
+		if !ok || inv.Invoke.GetKind() == workflowv1alpha1.Invoke_KIND_HARNESS {
 			continue
 		}
 		req, err := r.request(t.Context(), s.GetName(), inv.Invoke, "cause")
@@ -222,7 +222,7 @@ func planned(t *testing.T, k *kernel, r *planRun, out string) {
 	if err := k.follow(req); err != nil {
 		t.Fatal(err)
 	}
-	res, err := events.New(&eventsv1.InvocationResult{Invocation: r.invocation, Output: out},
+	res, err := events.New(&eventsv1alpha1.InvocationResult{Invocation: r.invocation, Output: out},
 		events.Attributes{ID: "result-" + r.invocation, Source: "/runner", Subject: r.invocation, Tenant: "kernel"})
 	if err != nil {
 		t.Fatal(err)
@@ -332,7 +332,7 @@ func result(t *testing.T, k *kernel, r *planRun, state, out string) {
 	if err := k.follow(req); err != nil {
 		t.Fatal(err)
 	}
-	res, err := events.New(&eventsv1.InvocationResult{Invocation: r.invocation, Output: out},
+	res, err := events.New(&eventsv1alpha1.InvocationResult{Invocation: r.invocation, Output: out},
 		events.Attributes{ID: "result-" + r.invocation, Source: "/runner", Subject: r.invocation, Tenant: "kernel"})
 	if err != nil {
 		t.Fatal(err)

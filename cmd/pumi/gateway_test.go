@@ -20,8 +20,8 @@ import (
 	"time"
 
 	"getpumi.dev/pumi/api/events"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	"getpumi.dev/pumi/api/policy"
 	"getpumi.dev/pumi/internal/gateway"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -66,7 +66,7 @@ const testProviderEnv = "PUMI_TEST_PROVIDER_URL"
 // on the sign-in path to the fake provider directly, with the harness's own
 // sign-in and the model that inv names, passing the call's usage to the
 // runner as a figure (decisions 0240, 0241 and 0254).
-func callModel(inv *harnessv1.Invocation, outputTokens int) (int, error) {
+func callModel(inv *harnessv1alpha1.Invocation, outputTokens int) (int, error) {
 	g := inv.GetGateway()
 	// Through the gateway, the harness asks for the invocation's model
 	// role, which the gateway maps to testModel (decision 0233).
@@ -133,7 +133,7 @@ func passFigure(answer []byte) error {
 	if err := json.Unmarshal(answer, &a); err != nil {
 		return err
 	}
-	out, err := protojson.Marshal(&harnessv1.Line{Kind: &harnessv1.Line_Usage{Usage: &harnessv1.UsageFigure{
+	out, err := protojson.Marshal(&harnessv1alpha1.Line{Kind: &harnessv1alpha1.Line_Usage{Usage: &harnessv1alpha1.UsageFigure{
 		Model: a.Model, InputTokens: a.Usage.InputTokens, OutputTokens: a.Usage.OutputTokens,
 	}}})
 	if err != nil {
@@ -144,7 +144,7 @@ func passFigure(answer []byte) error {
 }
 
 // callOnce makes one model call and logs why when it does not succeed.
-func callOnce(inv *harnessv1.Invocation, outputTokens int) bool {
+func callOnce(inv *harnessv1alpha1.Invocation, outputTokens int) bool {
 	status, err := callModel(inv, outputTokens)
 	if err != nil || status != http.StatusOK {
 		fmt.Fprintf(os.Stderr, "%sthe model call gave %d, %v\n", testAdapterPrefix, status, err)
@@ -156,7 +156,7 @@ func callOnce(inv *harnessv1.Invocation, outputTokens int) bool {
 // adapterCalls makes the model calls of the test adapter's mode for inv,
 // and reports whether they went as the mode expects. closed is closed when
 // the runner closes standard input.
-func adapterCalls(mode string, inv *harnessv1.Invocation, closed <-chan struct{}) bool {
+func adapterCalls(mode string, inv *harnessv1alpha1.Invocation, closed <-chan struct{}) bool {
 	switch mode {
 	case adapterSucceeds, adapterReportsAFile:
 		return callOnce(inv, testOutputTokens)
@@ -287,13 +287,13 @@ func (p *provider) received() []providerCall {
 }
 
 // resultOf returns the one invocation.result of the clone's log.
-func (c *commandClone) resultOf(t *testing.T) *eventsv1.InvocationResult {
+func (c *commandClone) resultOf(t *testing.T) *eventsv1alpha1.InvocationResult {
 	t.Helper()
 	results := ofType(c.log(), events.TypeInvocationResult)
 	if len(results) != 1 {
 		t.Fatalf("the log has %d invocation.result events, want 1", len(results))
 	}
-	return dataOf(t, results[0], &eventsv1.InvocationResult{})
+	return dataOf(t, results[0], &eventsv1alpha1.InvocationResult{})
 }
 
 // TestRunCountsTheUsageAtTheGateway: pumi run serves the gateway, and the
@@ -372,7 +372,7 @@ func TestAnAgentRunAtItsCostCapEscalates(t *testing.T) {
 	c.waitState(r, "a1", "implementing-escalated")
 	r.stop(t)
 	finished := ofType(c.log(), events.TypeInvocationFinished)
-	if len(finished) != 1 || dataOf(t, finished[0], &eventsv1.InvocationFinished{}).GetOutcome() != eventsv1.InvocationFinished_OUTCOME_CAP_REACHED {
+	if len(finished) != 1 || dataOf(t, finished[0], &eventsv1alpha1.InvocationFinished{}).GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED {
 		t.Fatalf("the log has the invocation.finished events %v, want one with the outcome cap reached", finished)
 	}
 	// $1 for each call: the fifth reaches the $5 of the budget, and the

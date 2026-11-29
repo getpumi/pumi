@@ -8,19 +8,19 @@ import (
 	"errors"
 	"testing"
 
-	controlplanev1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1"
+	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
 )
 
 // decideRecorder is a client of the control plane that records each
 // Decide request and fails it, so that the kernel goes no further.
 type decideRecorder struct {
 	fakeClient
-	requests []*controlplanev1.DecideRequest
+	requests []*controlplanev1alpha1.DecideRequest
 }
 
 var errRecorded = errors.New("recorded")
 
-func (d *decideRecorder) Decide(_ context.Context, req *controlplanev1.DecideRequest) (*controlplanev1.DecideResponse, error) {
+func (d *decideRecorder) Decide(_ context.Context, req *controlplanev1alpha1.DecideRequest) (*controlplanev1alpha1.DecideResponse, error) {
 	d.requests = append(d.requests, req)
 	return nil, errRecorded
 }

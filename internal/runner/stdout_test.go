@@ -7,12 +7,12 @@ import (
 	"strings"
 	"testing"
 
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 )
 
 func TestTheStandardOutputIsReadLineByLineAcrossWrites(t *testing.T) {
 	var figures []string
-	s := &stdoutReader{usage: func(u *harnessv1.UsageFigure) { figures = append(figures, u.GetModel()) }}
+	s := &stdoutReader{usage: func(u *harnessv1alpha1.UsageFigure) { figures = append(figures, u.GetModel()) }}
 	out := `{"usage":{"model":"a"}}` + "\n\n" + `{"usage":{"model":"b"}}` + "\n" + `{"result":{"status":"STATUS_COMPLETED"}}`
 	// One byte at a time, so that every line arrives in pieces.
 	for i := range len(out) {
@@ -24,7 +24,7 @@ func TestTheStandardOutputIsReadLineByLineAcrossWrites(t *testing.T) {
 		}
 	}
 	res, err := s.end()
-	if err != nil || res.GetStatus() != harnessv1.Result_STATUS_COMPLETED {
+	if err != nil || res.GetStatus() != harnessv1alpha1.Result_STATUS_COMPLETED {
 		t.Fatalf("end() = %v, %v; want the completed result", res, err)
 	}
 	if strings.Join(figures, ",") != "a,b" {
@@ -39,7 +39,7 @@ func TestALineThatBreaksTheProtocolNamesItsNumber(t *testing.T) {
 		"after the result": `{"usage":{}}` + "\n" + `{"result":{"status":"STATUS_COMPLETED"}}` + "\n" + `{"usage":{}}` + "\n",
 	} {
 		t.Run(name, func(t *testing.T) {
-			s := &stdoutReader{usage: func(*harnessv1.UsageFigure) {}}
+			s := &stdoutReader{usage: func(*harnessv1alpha1.UsageFigure) {}}
 			if _, err := s.Write([]byte(out)); err != nil {
 				t.Fatal(err)
 			}

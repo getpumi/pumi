@@ -6,9 +6,9 @@ package controlplane_test
 import (
 	"testing"
 
-	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1/controlplanev1connect"
-	runnerv1 "getpumi.dev/pumi/api/gen/pumi/runner/v1"
-	"getpumi.dev/pumi/api/gen/pumi/runner/v1/runnerv1connect"
+	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
+	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
+	"getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1/runnerv1alpha1connect"
 	"getpumi.dev/pumi/internal/controlplane"
 )
 
@@ -25,7 +25,7 @@ func TestClientCallsTheServicesInProcess(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Client for the kernel: %v", err)
 	}
-	p := plane{svc: svc, kernel: controlplanev1connect.NewControlPlaneServiceClient(kernel)}
+	p := plane{svc: svc, kernel: controlplanev1alpha1connect.NewControlPlaneServiceClient(kernel)}
 	p.requestCheck(t, "invocation-1")
 	if h := p.head(t); h != 1 {
 		t.Fatalf("the head is %d after the kernel's append, want 1", h)
@@ -34,8 +34,8 @@ func TestClientCallsTheServicesInProcess(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Client for the runner: %v", err)
 	}
-	res, err := runnerv1connect.NewRunnerServiceClient(runner).Claim(t.Context(),
-		&runnerv1.ClaimRequest{ProtocolVersions: []*runnerv1.ProtocolVersion{{Major: 1}}})
+	res, err := runnerv1alpha1connect.NewRunnerServiceClient(runner).Claim(t.Context(),
+		&runnerv1alpha1.ClaimRequest{ProtocolVersions: []*runnerv1alpha1.ProtocolVersion{{Major: 0, Minor: 1}}})
 	if err != nil || res.GetInvocation().GetInvocation() != "invocation-1" {
 		t.Fatalf("the runner's Claim through Client = %v, %v; want invocation-1", res, err)
 	}

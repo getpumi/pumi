@@ -16,8 +16,8 @@ import (
 
 	"connectrpc.com/connect/v2"
 
-	controlplanev1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1"
-	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1/controlplanev1connect"
+	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
+	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
 	"getpumi.dev/pumi/internal/controlplane"
 	"getpumi.dev/pumi/internal/controlplane/conformance"
 )
@@ -128,8 +128,8 @@ func TestASocketLeftByAnEndedRunIsReplaced(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- sock.Serve(ctx, server) }()
-	client := controlplanev1connect.NewControlPlaneServiceClient(controlplane.SocketClient(path))
-	if _, err := client.Query(t.Context(), &controlplanev1.QueryRequest{}); err != nil {
+	client := controlplanev1alpha1connect.NewControlPlaneServiceClient(controlplane.SocketClient(path))
+	if _, err := client.Query(t.Context(), &controlplanev1alpha1.QueryRequest{}); err != nil {
 		t.Errorf("Query over the new socket: %v", err)
 	}
 	cancel()
@@ -145,10 +145,10 @@ func TestASocketLeftByAnEndedRunIsReplaced(t *testing.T) {
 // call fails with CodeUnavailable, which the pumi commands read as no run.
 func TestACallWithNoServerIsUnavailable(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "socket")
-	client := controlplanev1connect.NewControlPlaneServiceClient(controlplane.SocketClient(path))
+	client := controlplanev1alpha1connect.NewControlPlaneServiceClient(controlplane.SocketClient(path))
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	_, err := client.Query(ctx, &controlplanev1.QueryRequest{})
+	_, err := client.Query(ctx, &controlplanev1alpha1.QueryRequest{})
 	if connect.CodeOf(err) != connect.CodeUnavailable || !controlplane.NotServed(err) {
 		t.Errorf("Query with no server = %v, want CodeUnavailable, which NotServed reports", err)
 	}

@@ -35,13 +35,13 @@ func TestOutputOfEveryTopLevelMessage(t *testing.T) {
 func TestOutputRefuses(t *testing.T) {
 	for _, name := range []string{
 		"",
-		"pumi.workflow.v1.NoSuchMessage",
+		"pumi.workflow.v1alpha1.NoSuchMessage",
 		// A message from outside the api module.
 		"google.protobuf.Duration",
 		// A nested message, for which make generate writes no JSON Schema.
-		"pumi.events.v1.InvocationResult.Usage",
-		"../jsonschema/pumi.workflow.v1.ImplementationOutput",
-		"pumi.workflow.v1.ImplementationOutput.jsonschema.bundle",
+		"pumi.events.v1alpha1.InvocationResult.Usage",
+		"../jsonschema/pumi.workflow.v1alpha1.ImplementationOutput",
+		"pumi.workflow.v1alpha1.ImplementationOutput.jsonschema.bundle",
 	} {
 		if mt, _, err := Output(name); err == nil {
 			t.Errorf("Output(%q) = %v, want an error", name, mt.Descriptor().FullName())

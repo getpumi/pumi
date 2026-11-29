@@ -25,10 +25,10 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
-	runnerv1 "getpumi.dev/pumi/api/gen/pumi/runner/v1"
-	workflowv1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
+	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/durationpb"
@@ -73,7 +73,7 @@ func fakeAdapter(mode string) int {
 		fmt.Fprintln(os.Stderr, fakeAdapterPrefix+"no invocation:", err)
 		return 9
 	}
-	inv := &harnessv1.Invocation{}
+	inv := &harnessv1alpha1.Invocation{}
 	if err := protojson.Unmarshal([]byte(line), inv); err != nil {
 		fmt.Fprintln(os.Stderr, fakeAdapterPrefix+"the invocation does not parse:", err)
 		return 9
@@ -91,46 +91,46 @@ func fakeAdapter(mode string) int {
 		return 9
 	}
 	done := `{"summary":"done"}`
-	usage := &harnessv1.Usage{Tokens: 10, CostMicrodollars: 20, Seconds: 1}
+	usage := &harnessv1alpha1.Usage{Tokens: 10, CostMicrodollars: 20, Seconds: 1}
 	switch mode {
 	case "success":
 		write("internal/runner/b.go", "package runner\n")
 		// Long enough for heartbeats and log batches.
 		time.Sleep(150 * time.Millisecond)
-		return result(&harnessv1.Result{Status: harnessv1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
+		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
 	case "unchanged":
-		return result(&harnessv1.Result{Status: harnessv1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
+		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
 	case "failed":
-		return result(&harnessv1.Result{Status: harnessv1.Result_STATUS_FAILED, Usage: usage})
+		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_FAILED, Usage: usage})
 	case "no output":
-		return result(&harnessv1.Result{Status: harnessv1.Result_STATUS_COMPLETED, Usage: usage})
+		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Usage: usage})
 	case "unknown field":
-		return result(&harnessv1.Result{Status: harnessv1.Result_STATUS_COMPLETED, Output: `{"summary":"done","extra":1}`, Usage: usage})
+		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: `{"summary":"done","extra":1}`, Usage: usage})
 	case "output files":
 		write("internal/runner/report.txt", "report\n")
 		write("internal/runner/notes/b.txt", "notes\n")
-		return result(&harnessv1.Result{Status: harnessv1.Result_STATUS_COMPLETED, Output: done,
+		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done,
 			OutputFiles: []string{"internal/runner/report.txt", "internal/runner/./notes/b.txt"}, Usage: usage})
 	case "output files outside the paths":
 		write("internal/runner/report.txt", "report\n")
 		write("README.md", "changed outside the paths\n")
-		return result(&harnessv1.Result{Status: harnessv1.Result_STATUS_COMPLETED, Output: done, OutputFiles: []string{"internal/runner/report.txt"}, Usage: usage})
+		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, OutputFiles: []string{"internal/runner/report.txt"}, Usage: usage})
 	case "output file absolute":
-		return result(&harnessv1.Result{Status: harnessv1.Result_STATUS_COMPLETED, Output: done,
+		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done,
 			OutputFiles: []string{filepath.Join(os.Getenv(fakeAdapterPIDDir), "pid")}, Usage: usage})
 	case "output file above":
-		return result(&harnessv1.Result{Status: harnessv1.Result_STATUS_COMPLETED, Output: done, OutputFiles: []string{"../index"}, Usage: usage})
+		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, OutputFiles: []string{"../index"}, Usage: usage})
 	case "output file link":
 		if err := os.Symlink(filepath.Join(os.Getenv(fakeAdapterPIDDir), "pid"), "internal/runner/link"); err != nil {
 			panic(err)
 		}
-		return result(&harnessv1.Result{Status: harnessv1.Result_STATUS_COMPLETED, Output: done, OutputFiles: []string{"internal/runner/link"}, Usage: usage})
+		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, OutputFiles: []string{"internal/runner/link"}, Usage: usage})
 	case "output file missing":
-		return result(&harnessv1.Result{Status: harnessv1.Result_STATUS_COMPLETED, Output: done, OutputFiles: []string{"internal/runner/never.txt"}, Usage: usage})
+		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, OutputFiles: []string{"internal/runner/never.txt"}, Usage: usage})
 	case "output file directory":
-		return result(&harnessv1.Result{Status: harnessv1.Result_STATUS_COMPLETED, Output: done, OutputFiles: []string{"internal/runner"}, Usage: usage})
+		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, OutputFiles: []string{"internal/runner"}, Usage: usage})
 	case "output file empty":
-		return result(&harnessv1.Result{Status: harnessv1.Result_STATUS_COMPLETED, Output: done, OutputFiles: []string{""}, Usage: usage})
+		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, OutputFiles: []string{""}, Usage: usage})
 	case "split credential":
 		// The gateway token in two writes, with log batches between them.
 		token := inv.GetGateway().GetToken()
@@ -138,62 +138,62 @@ func fakeAdapter(mode string) int {
 		fmt.Fprintf(os.Stderr, "%stoken %s", fakeAdapterPrefix, token[:half])
 		time.Sleep(200 * time.Millisecond)
 		fmt.Fprintf(os.Stderr, "%s end\n", token[half:])
-		return result(&harnessv1.Result{Status: harnessv1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
+		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
 	case "limited":
-		return result(&harnessv1.Result{Status: harnessv1.Result_STATUS_LIMITED, Refusals: testRefusals(), Usage: usage})
+		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_LIMITED, Refusals: testRefusals(), Usage: usage})
 
 	case "refusals":
-		return result(&harnessv1.Result{Status: harnessv1.Result_STATUS_COMPLETED, Output: done, Refusals: testRefusals(), Usage: usage})
+		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, Refusals: testRefusals(), Usage: usage})
 	case "usage then stop":
 		// Pass a usage figure, then wait until standard input closes, so
 		// that the runner can have read the figure only before the result.
-		writeLine(&harnessv1.Line{Kind: &harnessv1.Line_Usage{Usage: testFigure()}})
+		writeLine(&harnessv1alpha1.Line{Kind: &harnessv1alpha1.Line_Usage{Usage: testFigure()}})
 		_, _ = in.ReadString(0)
 		fmt.Fprintln(os.Stderr, fakeAdapterPrefix+"standard input closed")
-		return result(&harnessv1.Result{Status: harnessv1.Result_STATUS_STOPPED, Output: `{"summary":"partial"}`, Usage: usage})
+		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_STOPPED, Output: `{"summary":"partial"}`, Usage: usage})
 	case "usage after the result":
-		result(&harnessv1.Result{Status: harnessv1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
-		writeLine(&harnessv1.Line{Kind: &harnessv1.Line_Usage{Usage: testFigure()}})
+		result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
+		writeLine(&harnessv1alpha1.Line{Kind: &harnessv1alpha1.Line_Usage{Usage: testFigure()}})
 		return 0
 	case "two results":
-		result(&harnessv1.Result{Status: harnessv1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
-		return result(&harnessv1.Result{Status: harnessv1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
+		result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
+		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
 	case "bare result":
 		// The result without a Line around it, as before decision 0252.
-		out, err := protojson.Marshal(&harnessv1.Result{Status: harnessv1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
+		out, err := protojson.Marshal(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
 		if err != nil {
 			panic(err)
 		}
 		fmt.Println(string(out))
 		return 0
 	case "empty line":
-		writeLine(&harnessv1.Line{})
-		return result(&harnessv1.Result{Status: harnessv1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
+		writeLine(&harnessv1alpha1.Line{})
+		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
 	case "not json":
 		fmt.Println("this is not a result")
 		return 0
 	case "no result":
 		return 0
 	case "exit 3":
-		result(&harnessv1.Result{Status: harnessv1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
+		result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
 		return 3
 	case "git":
 		return gitAdapter(done, usage)
 	case "outside":
 		write("internal/runner/b.go", "package runner\n")
 		write("README.md", "changed outside the paths\n")
-		return result(&harnessv1.Result{Status: harnessv1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
+		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
 	case "stopped unasked":
-		return result(&harnessv1.Result{Status: harnessv1.Result_STATUS_STOPPED, Usage: usage})
+		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_STOPPED, Usage: usage})
 	case "stop":
 		// Wait until standard input closes, then write what it has.
 		write("internal/runner/b.go", "package runner\n")
 		_, _ = in.ReadString(0)
 		fmt.Fprintln(os.Stderr, fakeAdapterPrefix+"standard input closed")
-		return result(&harnessv1.Result{Status: harnessv1.Result_STATUS_STOPPED, Output: `{"summary":"partial"}`, Usage: usage})
+		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_STOPPED, Output: `{"summary":"partial"}`, Usage: usage})
 	case "leave child":
 		startChild()
-		return result(&harnessv1.Result{Status: harnessv1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
+		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
 	case "ignore stop with child":
 		startChild()
 		_, _ = in.ReadString(0)
@@ -203,23 +203,23 @@ func fakeAdapter(mode string) int {
 		// A check program that reports spec.valid; the file it writes is
 		// dropped, because the check returns no tree (decision 0282).
 		write("internal/runner/cache.txt", "cache\n")
-		return result(&harnessv1.Result{Status: harnessv1.Result_STATUS_COMPLETED, Output: specCheckOutput})
+		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: specCheckOutput})
 	case "archive":
 		// The archive step: it writes the living spec and returns the
 		// tree (decisions 0278 and 0282).
 		write("internal/runner/specs/spec.md", "# Spec\n")
-		return result(&harnessv1.Result{Status: harnessv1.Result_STATUS_COMPLETED, Output: specCheckOutput})
+		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: specCheckOutput})
 	case "archive outside":
 		write("internal/runner/specs/spec.md", "# Spec\n")
 		write("README.md", "changed outside the paths\n")
-		return result(&harnessv1.Result{Status: harnessv1.Result_STATUS_COMPLETED, Output: specCheckOutput})
+		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: specCheckOutput})
 	case "read base":
 		// A check program that reads a file of the base tree from the
 		// workspace's .git (decision 0285).
 		cmd := exec.CommandContext(context.Background(), "git", "show", "refs/pumi/base:README.md")
 		out, err := cmd.CombinedOutput()
 		fmt.Fprintf(os.Stderr, "%sthe base's README.md: %q, %v\n", fakeAdapterPrefix, out, err)
-		return result(&harnessv1.Result{Status: harnessv1.Result_STATUS_COMPLETED, Output: specCheckOutput})
+		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: specCheckOutput})
 	case "ignore stop":
 		_, _ = in.ReadString(0)
 		fmt.Fprintln(os.Stderr, fakeAdapterPrefix+"standard input closed")
@@ -238,14 +238,14 @@ func fakeAdapter(mode string) int {
 
 // figureModes acts in the modes of the sign-in path, which pass usage
 // figures, and reports whether mode is one of them (decision 0241).
-func figureModes(mode string, in *bufio.Reader, done string, usage *harnessv1.Usage) (int, bool) {
+func figureModes(mode string, in *bufio.Reader, done string, usage *harnessv1alpha1.Usage) (int, bool) {
 	switch mode {
 	case "figures":
 		// Two usage figures, then the result, whose own usage the runner
 		// does not count when figures came (decision 0241).
-		writeLine(&harnessv1.Line{Kind: &harnessv1.Line_Usage{Usage: testFigure()}})
-		writeLine(&harnessv1.Line{Kind: &harnessv1.Line_Usage{Usage: testFigure()}})
-		return resultOK(&harnessv1.Result{Status: harnessv1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
+		writeLine(&harnessv1alpha1.Line{Kind: &harnessv1alpha1.Line_Usage{Usage: testFigure()}})
+		writeLine(&harnessv1alpha1.Line{Kind: &harnessv1alpha1.Line_Usage{Usage: testFigure()}})
+		return resultOK(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
 	case "figures until stopped":
 		// A usage figure every few milliseconds until standard input
 		// closes, as a harness that keeps calling the model does.
@@ -258,20 +258,20 @@ func figureModes(mode string, in *bufio.Reader, done string, usage *harnessv1.Us
 			select {
 			case <-closed:
 				fmt.Fprintln(os.Stderr, fakeAdapterPrefix+"standard input closed")
-				return resultOK(&harnessv1.Result{Status: harnessv1.Result_STATUS_STOPPED, Output: `{"summary":"partial"}`, Usage: usage})
+				return resultOK(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_STOPPED, Output: `{"summary":"partial"}`, Usage: usage})
 			case <-time.After(5 * time.Millisecond):
-				writeLine(&harnessv1.Line{Kind: &harnessv1.Line_Usage{Usage: testFigure()}})
+				writeLine(&harnessv1alpha1.Line{Kind: &harnessv1alpha1.Line_Usage{Usage: testFigure()}})
 			}
 		}
 		fmt.Fprintln(os.Stderr, fakeAdapterPrefix+"nobody stopped me")
-		return resultOK(&harnessv1.Result{Status: harnessv1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
+		return resultOK(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
 	case "unlisted figure":
 		figure := testFigure()
 		figure.Model = unlistedModel
-		writeLine(&harnessv1.Line{Kind: &harnessv1.Line_Usage{Usage: figure}})
+		writeLine(&harnessv1alpha1.Line{Kind: &harnessv1alpha1.Line_Usage{Usage: figure}})
 		_, _ = in.ReadString(0)
 		fmt.Fprintln(os.Stderr, fakeAdapterPrefix+"standard input closed")
-		return resultOK(&harnessv1.Result{Status: harnessv1.Result_STATUS_STOPPED, Usage: usage})
+		return resultOK(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_STOPPED, Usage: usage})
 	}
 	return 0, false
 }
@@ -280,17 +280,17 @@ func figureModes(mode string, in *bufio.Reader, done string, usage *harnessv1.Us
 // provider's limit stops the run of every adapter but the fallback
 // adapter, after it wrote a file, and the fallback adapter completes
 // (decision 0246).
-func limitedButTheFallback(done string, usage *harnessv1.Usage) int {
+func limitedButTheFallback(done string, usage *harnessv1alpha1.Usage) int {
 	if filepath.Base(os.Args[0]) != fallbackAdapterFile {
 		write("internal/runner/primary.go", "package runner\n")
-		return result(&harnessv1.Result{Status: harnessv1.Result_STATUS_LIMITED, Usage: usage})
+		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_LIMITED, Usage: usage})
 	}
 	write("internal/runner/b.go", "package runner\n")
-	return result(&harnessv1.Result{Status: harnessv1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
+	return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
 }
 
 // resultOK writes r as result does and returns its status and true.
-func resultOK(r *harnessv1.Result) (int, bool) {
+func resultOK(r *harnessv1alpha1.Result) (int, bool) {
 	return result(r), true
 }
 
@@ -335,7 +335,7 @@ func startChild() {
 // gitAdapter checks that git status in the workspace shows no changes,
 // writes a file and checks that git diff shows it, commits it, writes a
 // hook and a nested repository, and returns the exit status.
-func gitAdapter(done string, usage *harnessv1.Usage) int {
+func gitAdapter(done string, usage *harnessv1alpha1.Usage) int {
 	ctx := context.Background()
 	run := func(cmd *exec.Cmd, dir string) string {
 		cmd.Dir = dir
@@ -373,7 +373,7 @@ func gitAdapter(done string, usage *harnessv1.Usage) int {
 	run(exec.CommandContext(ctx, "git", "init", "--quiet"), "internal/runner/lib")
 	run(exec.CommandContext(ctx, "git", "add", "--all"), "internal/runner/lib")
 	run(exec.CommandContext(ctx, "git", "commit", "--quiet", "--message=nested"), "internal/runner/lib")
-	return result(&harnessv1.Result{Status: harnessv1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
+	return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
 }
 
 // write writes content to the file name of the fake adapter's workspace.
@@ -388,13 +388,13 @@ func write(name, content string) {
 
 // result writes r to standard output as the last line and returns exit
 // status 0.
-func result(r *harnessv1.Result) int {
-	writeLine(&harnessv1.Line{Kind: &harnessv1.Line_Result{Result: r}})
+func result(r *harnessv1alpha1.Result) int {
+	writeLine(&harnessv1alpha1.Line{Kind: &harnessv1alpha1.Line_Result{Result: r}})
 	return 0
 }
 
 // writeLine writes l to standard output as one line of protojson.
-func writeLine(l *harnessv1.Line) {
+func writeLine(l *harnessv1alpha1.Line) {
 	out, err := protojson.Marshal(l)
 	if err != nil {
 		panic(err)
@@ -404,17 +404,17 @@ func writeLine(l *harnessv1.Line) {
 
 // testRefusals are the refusals the fake adapter reports: one of each
 // kind of what was asked.
-func testRefusals() []*harnessv1.Refusal {
-	return []*harnessv1.Refusal{
-		{Tool: harnessv1.Capabilities_TOOL_KIND_EDIT, Asked: &harnessv1.Refusal_Path{Path: "README.md"}},
-		{Tool: harnessv1.Capabilities_TOOL_KIND_RUN_COMMANDS, Asked: &harnessv1.Refusal_Command{Command: "GOFLAGS=-x go test ./..."}},
-		{Tool: harnessv1.Capabilities_TOOL_KIND_WEB, Asked: &harnessv1.Refusal_Host{Host: "example.com"}},
+func testRefusals() []*harnessv1alpha1.Refusal {
+	return []*harnessv1alpha1.Refusal{
+		{Tool: harnessv1alpha1.Capabilities_TOOL_KIND_EDIT, Asked: &harnessv1alpha1.Refusal_Path{Path: "README.md"}},
+		{Tool: harnessv1alpha1.Capabilities_TOOL_KIND_RUN_COMMANDS, Asked: &harnessv1alpha1.Refusal_Command{Command: "GOFLAGS=-x go test ./..."}},
+		{Tool: harnessv1alpha1.Capabilities_TOOL_KIND_WEB, Asked: &harnessv1alpha1.Refusal_Host{Host: "example.com"}},
 	}
 }
 
 // testFigure is the usage figure the fake adapter passes during the run.
-func testFigure() *harnessv1.UsageFigure {
-	return &harnessv1.UsageFigure{
+func testFigure() *harnessv1alpha1.UsageFigure {
+	return &harnessv1alpha1.UsageFigure{
 		Model: "claude-sonnet-5-5", InputTokens: 3, FiveMinuteCacheWriteTokens: 5, OneHourCacheWriteTokens: 7,
 		CacheReadTokens: 11, OutputTokens: 13, WebSearches: 2, Speed: "fast", InferenceGeo: "us",
 	}
@@ -425,7 +425,7 @@ func testFigure() *harnessv1.UsageFigure {
 type fakeService struct {
 	mu sync.Mutex
 	// claim is the response of the first Claim; later claims get none.
-	claim *runnerv1.ClaimResponse
+	claim *runnerv1alpha1.ClaimResponse
 	// cancelAt is the heartbeat whose response carries a cancel request,
 	// counted from 1; zero for none.
 	cancelAt int
@@ -444,12 +444,12 @@ type fakeService struct {
 	logs         []byte
 	// batches are the log batches sent, one entry for each.
 	batches []string
-	reports []*runnerv1.ReportRequest
+	reports []*runnerv1alpha1.ReportRequest
 	// onClaim, when set, runs when the runner claims the invocation.
 	onClaim func()
 }
 
-func (f *fakeService) Claim(_ context.Context, req *runnerv1.ClaimRequest) (*runnerv1.ClaimResponse, error) {
+func (f *fakeService) Claim(_ context.Context, req *runnerv1alpha1.ClaimRequest) (*runnerv1alpha1.ClaimResponse, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.onClaim != nil && f.claim != nil {
@@ -461,12 +461,12 @@ func (f *fakeService) Claim(_ context.Context, req *runnerv1.ClaimRequest) (*run
 	res := f.claim
 	f.claim = nil
 	if res == nil {
-		return &runnerv1.ClaimResponse{ProtocolVersion: req.GetProtocolVersions()[0]}, nil
+		return &runnerv1alpha1.ClaimResponse{ProtocolVersion: req.GetProtocolVersions()[0]}, nil
 	}
 	return res, nil
 }
 
-func (f *fakeService) Heartbeat(_ context.Context, req *runnerv1.HeartbeatRequest) (*runnerv1.HeartbeatResponse, error) {
+func (f *fakeService) Heartbeat(_ context.Context, req *runnerv1alpha1.HeartbeatRequest) (*runnerv1alpha1.HeartbeatResponse, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if req.GetInvocation() != "plan-1/1" || req.GetLeaseNumber() != 4 {
@@ -480,21 +480,21 @@ func (f *fakeService) Heartbeat(_ context.Context, req *runnerv1.HeartbeatReques
 	if timeout == 0 {
 		timeout = testLeaseTimeout
 	}
-	res := &runnerv1.HeartbeatResponse{LeaseTimeout: durationpb.New(timeout)}
+	res := &runnerv1alpha1.HeartbeatResponse{LeaseTimeout: durationpb.New(timeout)}
 	if f.heartbeats == f.cancelAt || (f.cancelWhen != nil && f.cancelWhen()) {
-		res.Cancel = &runnerv1.HeartbeatResponse_Cancel{RequestedBy: "/person/michael"}
+		res.Cancel = &runnerv1alpha1.HeartbeatResponse_Cancel{RequestedBy: "/person/michael"}
 	}
 	return res, nil
 }
 
-func (f *fakeService) Report(_ context.Context, req *runnerv1.ReportRequest) (*runnerv1.ReportResponse, error) {
+func (f *fakeService) Report(_ context.Context, req *runnerv1alpha1.ReportRequest) (*runnerv1alpha1.ReportResponse, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.reports = append(f.reports, req)
-	return &runnerv1.ReportResponse{}, nil
+	return &runnerv1alpha1.ReportResponse{}, nil
 }
 
-func (f *fakeService) SendLog(_ context.Context, req *runnerv1.SendLogRequest) (*runnerv1.SendLogResponse, error) {
+func (f *fakeService) SendLog(_ context.Context, req *runnerv1alpha1.SendLogRequest) (*runnerv1alpha1.SendLogResponse, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if req.GetInvocation() != "plan-1/1" || req.GetLeaseNumber() != 4 {
@@ -506,7 +506,7 @@ func (f *fakeService) SendLog(_ context.Context, req *runnerv1.SendLogRequest) (
 	}
 	f.logs = append(f.logs, req.GetOutput()...)
 	f.batches = append(f.batches, string(req.GetOutput()))
-	return &runnerv1.SendLogResponse{}, nil
+	return &runnerv1alpha1.SendLogResponse{}, nil
 }
 
 // fakeBlobs is the blob store of the runner's tenant in the tests: it
@@ -544,7 +544,7 @@ func (b *fakeBlobs) stored() map[string]string {
 
 // outputBlobs returns the blobs stored so far, without the log of the
 // report.
-func (f *fixture) outputBlobs(report *runnerv1.ReportRequest) map[string]string {
+func (f *fixture) outputBlobs(report *runnerv1alpha1.ReportRequest) map[string]string {
 	stored := f.blobs.stored()
 	delete(stored, report.GetResult().GetLogBlobHash())
 	return stored
@@ -558,7 +558,7 @@ func blobHash(content string) string {
 
 // report returns the one report, failing the test when there is not
 // exactly one.
-func (f *fakeService) report(t *testing.T) *runnerv1.ReportRequest {
+func (f *fakeService) report(t *testing.T) *runnerv1alpha1.ReportRequest {
 	t.Helper()
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -587,7 +587,7 @@ type fixture struct {
 	blobs   *fakeBlobs
 	gateway *fakeGateway
 	// doc is the invocation document that the fake service hands out.
-	doc *runnerv1.Invocation
+	doc *runnerv1alpha1.Invocation
 	cfg Config
 	// pidDir is the directory in which the fake adapter writes its
 	// process id.
@@ -601,24 +601,24 @@ func newFixture(t *testing.T, mode string) *fixture {
 	pidDir := t.TempDir()
 	t.Setenv(fakeAdapterPIDDir, pidDir)
 	repo := newTestRepo(t)
-	doc := &runnerv1.Invocation{
+	doc := &runnerv1alpha1.Invocation{
 		Invocation:     "plan-1/1",
 		IdempotencyKey: "plan-1/1",
-		Component:      &harnessv1.Component{Kind: harnessv1.Component_KIND_AGENT_RUN, Name: "fake", Version: "1"},
-		Input:          &harnessv1.Input{Repo: "example/repo", Tree: repo.tree, Task: "Add b.go."},
-		Role:           harnessv1.Role_ROLE_AGENT,
-		Capabilities: &harnessv1.Capabilities{
+		Component:      &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_AGENT_RUN, Name: "fake", Version: "1"},
+		Input:          &harnessv1alpha1.Input{Repo: "example/repo", Tree: repo.tree, Task: "Add b.go."},
+		Role:           harnessv1alpha1.Role_ROLE_AGENT,
+		Capabilities: &harnessv1alpha1.Capabilities{
 			WritePaths: []string{"internal/runner/**"},
-			Network:    &harnessv1.Capabilities_Network{Access: harnessv1.Capabilities_Network_ACCESS_GATEWAY},
-			Tools:      []harnessv1.Capabilities_ToolKind{harnessv1.Capabilities_TOOL_KIND_EDIT},
+			Network:    &harnessv1alpha1.Capabilities_Network{Access: harnessv1alpha1.Capabilities_Network_ACCESS_GATEWAY},
+			Tools:      []harnessv1alpha1.Capabilities_ToolKind{harnessv1alpha1.Capabilities_TOOL_KIND_EDIT},
 		},
-		Budget:            &harnessv1.Usage{Tokens: 50_000, CostMicrodollars: 70_000},
-		OutputMessage:     "pumi.workflow.v1.ImplementationOutput",
+		Budget:            &harnessv1alpha1.Usage{Tokens: 50_000, CostMicrodollars: 70_000},
+		OutputMessage:     "pumi.workflow.v1alpha1.ImplementationOutput",
 		CredentialHandles: []string{"handle-never-sent"},
 		ModelRole:         "frontier",
 	}
-	service := &fakeService{claim: &runnerv1.ClaimResponse{
-		ProtocolVersion: &runnerv1.ProtocolVersion{Major: 1},
+	service := &fakeService{claim: &runnerv1alpha1.ClaimResponse{
+		ProtocolVersion: &runnerv1alpha1.ProtocolVersion{Major: 1},
 		Invocation:      doc,
 		LeaseNumber:     4,
 		LeaseTimeout:    durationpb.New(testLeaseTimeout),
@@ -658,7 +658,7 @@ func (f *fixture) cancelOnceWritten(name string) {
 
 // runOne runs one invocation and fails the test unless the runner claimed
 // one and returned no error.
-func (f *fixture) runOne(t *testing.T) *runnerv1.ReportRequest {
+func (f *fixture) runOne(t *testing.T) *runnerv1alpha1.ReportRequest {
 	t.Helper()
 	ran, err := RunOne(t.Context(), f.cfg)
 	if err != nil || !ran {
@@ -683,11 +683,11 @@ func (f *fixture) changed(t *testing.T, tree string) []string {
 
 // sentInvocation returns the harness invocation that the fake adapter
 // logged.
-func sentInvocation(t *testing.T, log string) *harnessv1.Invocation {
+func sentInvocation(t *testing.T, log string) *harnessv1alpha1.Invocation {
 	t.Helper()
 	for line := range strings.Lines(log) {
 		if rest, ok := strings.CutPrefix(line, fakeAdapterPrefix+"invocation "); ok {
-			inv := &harnessv1.Invocation{}
+			inv := &harnessv1alpha1.Invocation{}
 			if err := protojson.Unmarshal([]byte(rest), inv); err != nil {
 				t.Fatal(err)
 			}
@@ -716,14 +716,14 @@ func TestASuccessfulInvocation(t *testing.T) {
 	if report.GetInvocation() != "plan-1/1" || report.GetLeaseNumber() != 4 {
 		t.Errorf("the report is of %s with the lease %d, want plan-1/1 with 4", report.GetInvocation(), report.GetLeaseNumber())
 	}
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_SUCCEEDED {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
 		t.Errorf("the outcome is %v, want succeeded; the log is\n%s", report.GetOutcome(), f.service.log())
 	}
 	result := report.GetResult()
 	if got := f.changed(t, result.GetTree()); len(got) != 1 || got[0] != "internal/runner/b.go" {
 		t.Errorf("the resulting tree changes %q, want internal/runner/b.go", got)
 	}
-	out := &workflowv1.ImplementationOutput{}
+	out := &workflowv1alpha1.ImplementationOutput{}
 	if err := protojson.Unmarshal([]byte(result.GetOutput()), out); err != nil || out.GetSummary() != "done" {
 		t.Errorf("the output %q parses to %v, %v; want the summary done", result.GetOutput(), out, err)
 	}
@@ -747,7 +747,7 @@ func TestTheAdapterGetsTheHarnessInvocation(t *testing.T) {
 		t.Errorf("the input is %v", inv.GetInput())
 	}
 	schema := inv.GetOutputSchema()
-	if schema.GetMessage() != "pumi.workflow.v1.ImplementationOutput" || !strings.Contains(schema.GetJsonSchema(), `"summary"`) {
+	if schema.GetMessage() != "pumi.workflow.v1alpha1.ImplementationOutput" || !strings.Contains(schema.GetJsonSchema(), `"summary"`) {
 		t.Errorf("the output schema is %v, want ImplementationOutput's", schema)
 	}
 	if g := inv.GetGateway(); g.GetBaseUrl() != fakeGatewayURL || g.GetToken() != maskedCredential || g.GetKeepsSignIn() {
@@ -808,7 +808,7 @@ func TestTheLogIsWrittenToTheOutput(t *testing.T) {
 func TestAnUnchangedWorkspaceGivesNoTree(t *testing.T) {
 	f := newFixture(t, "unchanged")
 	report := f.runOne(t)
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_SUCCEEDED || report.GetResult().GetTree() != "" {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED || report.GetResult().GetTree() != "" {
 		t.Errorf("the outcome is %v with the tree %q, want succeeded with none (decision 0162)",
 			report.GetOutcome(), report.GetResult().GetTree())
 	}
@@ -817,7 +817,7 @@ func TestAnUnchangedWorkspaceGivesNoTree(t *testing.T) {
 func TestAFailedRun(t *testing.T) {
 	f := newFixture(t, "failed")
 	report := f.runOne(t)
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_FAILED {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED {
 		t.Errorf("the outcome is %v, want failed", report.GetOutcome())
 	}
 	if report.GetResult().GetUsage().GetTokens() != gatewayTokens {
@@ -833,7 +833,7 @@ func TestAnInvalidResultFailsTheInvocation(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			f := newFixture(t, mode)
 			report := f.runOne(t)
-			if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_FAILED {
+			if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED {
 				t.Errorf("the outcome is %v, want failed", report.GetOutcome())
 			}
 			if r := report.GetResult(); r.GetTree() != "" || r.GetOutput() != "" {
@@ -849,10 +849,10 @@ func TestAnInvalidResultFailsTheInvocation(t *testing.T) {
 func TestOutputFilesAreUploaded(t *testing.T) {
 	f := newFixture(t, "output files")
 	report := f.runOne(t)
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_SUCCEEDED {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
 		t.Fatalf("the outcome is %v, want succeeded; the log is\n%s", report.GetOutcome(), f.service.log())
 	}
-	want := []*eventsv1.InvocationResult_OutputFile{
+	want := []*eventsv1alpha1.InvocationResult_OutputFile{
 		{Path: "internal/runner/report.txt", BlobHash: blobHash("report\n")},
 		{Path: "internal/runner/notes/b.txt", BlobHash: blobHash("notes\n")},
 	}
@@ -883,7 +883,7 @@ func TestABadOutputFileFailsTheInvocation(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			f := newFixture(t, mode)
 			report := f.runOne(t)
-			if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_FAILED {
+			if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED {
 				t.Errorf("the outcome is %v, want failed", report.GetOutcome())
 			}
 			if r := report.GetResult(); r.GetTree() != "" || r.GetOutput() != "" || len(r.GetOutputFiles()) != 0 {
@@ -903,7 +903,7 @@ func TestAFailedUploadFailsTheInvocation(t *testing.T) {
 	f := newFixture(t, "output files")
 	f.blobs.err = errors.New("the disk is full")
 	report := f.runOne(t)
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_FAILED {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED {
 		t.Errorf("the outcome is %v, want failed", report.GetOutcome())
 	}
 	if r := report.GetResult(); len(r.GetOutputFiles()) != 0 || r.GetTree() != "" {
@@ -917,7 +917,7 @@ func TestAFailedUploadFailsTheInvocation(t *testing.T) {
 func TestOutputFilesOfAnInvocationThatFailsAreNotUploaded(t *testing.T) {
 	f := newFixture(t, "output files outside the paths")
 	report := f.runOne(t)
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_FAILED {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED {
 		t.Errorf("the outcome is %v, want failed (decision 0159)", report.GetOutcome())
 	}
 	if stored := f.outputBlobs(report); len(stored) != 0 {
@@ -931,7 +931,7 @@ func TestTheAgentUsesTheWorkspaceGit(t *testing.T) {
 	report := f.runOne(t)
 	// The agent wrote and committed in .git, outside the allowed paths,
 	// which the confinement check ignores (decision 0247).
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_SUCCEEDED {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
 		t.Fatalf("the outcome is %v, want succeeded; the log is\n%s", report.GetOutcome(), f.service.log())
 	}
 	tree := report.GetResult().GetTree()
@@ -954,7 +954,7 @@ func TestTheAgentUsesTheWorkspaceGit(t *testing.T) {
 func TestAWriteOutsideThePathsFailsTheInvocation(t *testing.T) {
 	f := newFixture(t, "outside")
 	report := f.runOne(t)
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_FAILED {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED {
 		t.Errorf("the outcome is %v, want failed (decision 0159)", report.GetOutcome())
 	}
 	if r := report.GetResult(); r.GetTree() != "" || r.GetOutput() != "" {
@@ -969,7 +969,7 @@ func TestATreeTheRepositoryDoesNotHaveFailsTheInvocation(t *testing.T) {
 	f := newFixture(t, "success")
 	f.service.claim.Invocation.Input.Tree = "0123456789abcdef0123456789abcdef01234567"
 	report := f.runOne(t)
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_FAILED {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED {
 		t.Errorf("the outcome is %v, want failed", report.GetOutcome())
 	}
 	if strings.Contains(f.service.log(), fakeAdapterPrefix) {
@@ -981,13 +981,13 @@ func TestACancelStopsTheAdapter(t *testing.T) {
 	f := newFixture(t, "stop")
 	f.service.cancelAt = 2
 	report := f.runOne(t)
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_CANCELLED {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED {
 		t.Errorf("the outcome is %v, want cancelled (decision 0035); the log is\n%s", report.GetOutcome(), f.service.log())
 	}
 	if !strings.Contains(f.service.log(), fakeAdapterPrefix+"standard input closed") {
 		t.Errorf("the adapter did not see standard input close; the log is\n%s", f.service.log())
 	}
-	out := &workflowv1.ImplementationOutput{}
+	out := &workflowv1alpha1.ImplementationOutput{}
 	if err := protojson.Unmarshal([]byte(report.GetResult().GetOutput()), out); err != nil || out.GetSummary() != "partial" {
 		t.Errorf("the output is %q, want the partial result; the log is\n%s", report.GetResult().GetOutput(), f.service.log())
 	}
@@ -1005,7 +1005,7 @@ func TestAnAdapterThatDoesNotStopIsKilledAfterTheGracePeriod(t *testing.T) {
 	if elapsed := time.Since(start); elapsed < f.cfg.Grace {
 		t.Errorf("the runner killed the adapter after %v, before the grace period of %v", elapsed, f.cfg.Grace)
 	}
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_CANCELLED {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED {
 		t.Errorf("the outcome is %v, want cancelled", report.GetOutcome())
 	}
 	f.checkGone(t)
@@ -1014,14 +1014,14 @@ func TestAnAdapterThatDoesNotStopIsKilledAfterTheGracePeriod(t *testing.T) {
 func TestProcessesTheAdapterStartedAreKilled(t *testing.T) {
 	for _, c := range []struct {
 		mode    string
-		outcome eventsv1.InvocationFinished_Outcome
+		outcome eventsv1alpha1.InvocationFinished_Outcome
 	}{
-		{"leave child", eventsv1.InvocationFinished_OUTCOME_SUCCEEDED},
-		{"ignore stop with child", eventsv1.InvocationFinished_OUTCOME_CANCELLED},
+		{"leave child", eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED},
+		{"ignore stop with child", eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED},
 	} {
 		t.Run(c.mode, func(t *testing.T) {
 			f := newFixture(t, c.mode)
-			if c.outcome == eventsv1.InvocationFinished_OUTCOME_CANCELLED {
+			if c.outcome == eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED {
 				f.cancelOnceWritten("child")
 			}
 			f.cfg.Grace = 500 * time.Millisecond
@@ -1099,11 +1099,11 @@ var unreachable = connect.NewError(connect.CodeUnavailable, "the control plane c
 // limit seconds, and tokens and cost that the adapter's own figures are
 // not.
 func (f *fixture) withLimit(seconds int64) {
-	f.service.claim.Invocation.Budget = &harnessv1.Usage{Tokens: 50_000, CostMicrodollars: 70_000, Seconds: seconds}
+	f.service.claim.Invocation.Budget = &harnessv1alpha1.Usage{Tokens: 50_000, CostMicrodollars: 70_000, Seconds: seconds}
 }
 
 // elapsed reports the wall time of RunOne.
-func (f *fixture) timedRunOne(t *testing.T) (*runnerv1.ReportRequest, time.Duration) {
+func (f *fixture) timedRunOne(t *testing.T) (*runnerv1alpha1.ReportRequest, time.Duration) {
 	t.Helper()
 	start := time.Now()
 	report := f.runOne(t)
@@ -1114,7 +1114,7 @@ func TestTheWallTimeLimitStopsTheAdapter(t *testing.T) {
 	f := newFixture(t, "stop")
 	f.withLimit(1)
 	report, elapsed := f.timedRunOne(t)
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_CAP_REACHED {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED {
 		t.Errorf("the outcome is %v, want cap reached (decision 0193); the log is\n%s", report.GetOutcome(), f.service.log())
 	}
 	if elapsed < time.Second {
@@ -1145,7 +1145,7 @@ func TestAnAdapterKilledAtTheLimitCountsTheGatewaysTotals(t *testing.T) {
 	f.withLimit(1)
 	f.cfg.Grace = 500 * time.Millisecond
 	report, elapsed := f.timedRunOne(t)
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_CAP_REACHED {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED {
 		t.Errorf("the outcome is %v, want cap reached; the log is\n%s", report.GetOutcome(), f.service.log())
 	}
 	if elapsed < time.Second+f.cfg.Grace {
@@ -1167,7 +1167,7 @@ func TestAnAdapterDoneBeforeTheLimitSucceeds(t *testing.T) {
 	f := newFixture(t, "success")
 	f.withLimit(3_600)
 	report := f.runOne(t)
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_SUCCEEDED {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
 		t.Errorf("the outcome is %v, want succeeded; the log is\n%s", report.GetOutcome(), f.service.log())
 	}
 	if u := report.GetResult().GetUsage(); u.GetTokens() != gatewayTokens || u.GetCostMicrodollars() != gatewayCost || u.GetSeconds() < 1 {
@@ -1183,7 +1183,7 @@ func TestTheLimitHoldsWhileHeartbeatsFail(t *testing.T) {
 	f.service.heartbeatErr = unreachable
 	f.withLimit(3)
 	report, elapsed := f.timedRunOne(t)
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_CAP_REACHED {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED {
 		t.Errorf("the outcome is %v, want cap reached; the log is\n%s", report.GetOutcome(), f.service.log())
 	}
 	if elapsed < 3*time.Second {
@@ -1221,7 +1221,7 @@ func TestALogBatchThatCannotBeSentGoesAgain(t *testing.T) {
 	f.service.leaseTimeout = time.Minute
 	f.service.logFailures = 1
 	report := f.runOne(t)
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_SUCCEEDED {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
 		t.Errorf("the outcome is %v, want succeeded; the log is\n%s", report.GetOutcome(), f.service.log())
 	}
 	if log := f.service.log(); !strings.Contains(log, fakeAdapterPrefix+"pid ") || !strings.Contains(log, fakeAdapterPrefix+"invocation ") {

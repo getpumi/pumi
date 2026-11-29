@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	"google.golang.org/protobuf/encoding/protojson"
 )
 
@@ -34,7 +34,7 @@ type process struct {
 
 // start starts the adapter at path in dir with env and writes inv as one
 // line of protojson on its standard input, which stays open.
-func start(path, dir string, env []string, inv *harnessv1.Invocation, grace time.Duration) (*process, error) {
+func start(path, dir string, env []string, inv *harnessv1alpha1.Invocation, grace time.Duration) (*process, error) {
 	line, err := protojson.Marshal(inv)
 	if err != nil {
 		return nil, fmt.Errorf("the harness invocation could not be written: %w", err)
@@ -106,8 +106,8 @@ type outcome struct {
 	// with status 0.
 	exitErr error
 	// figures are the usage figures, in order, and result the result.
-	figures []*harnessv1.UsageFigure
-	result  *harnessv1.Result
+	figures []*harnessv1alpha1.UsageFigure
+	result  *harnessv1alpha1.Result
 	// protocolErr is the first line that broke the protocol of decision
 	// 0252, or the missing result.
 	protocolErr error
@@ -124,15 +124,15 @@ func (p *process) outcome() *outcome {
 }
 
 // lines reads the adapter's standard output as the runner does: lines,
-// each the protojson of a pumi.harness.v1.Line, usage figures and then the
+// each the protojson of a pumi.harness.v1alpha1.Line, usage figures and then the
 // result as the last line (decision 0252). The first line that breaks the
 // protocol ends the reading.
 type lines struct {
 	mu      sync.Mutex
 	partial []byte
 	number  int
-	figures []*harnessv1.UsageFigure
-	result  *harnessv1.Result
+	figures []*harnessv1alpha1.UsageFigure
+	result  *harnessv1alpha1.Result
 	err     error
 }
 
@@ -151,7 +151,7 @@ func (l *lines) Write(b []byte) (int, error) {
 }
 
 // end reads a last line that has no newline and returns what was read.
-func (l *lines) end() ([]*harnessv1.UsageFigure, *harnessv1.Result, error) {
+func (l *lines) end() ([]*harnessv1alpha1.UsageFigure, *harnessv1alpha1.Result, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if len(l.partial) > 0 {
@@ -170,9 +170,9 @@ func (l *lines) read(text []byte) {
 	if l.err != nil || len(bytes.TrimSpace(text)) == 0 {
 		return
 	}
-	line := &harnessv1.Line{}
+	line := &harnessv1alpha1.Line{}
 	if err := protojson.Unmarshal(text, line); err != nil {
-		l.err = fmt.Errorf("the line %d of the adapter's standard output does not parse as a pumi.harness.v1.Line: %w", l.number, err)
+		l.err = fmt.Errorf("the line %d of the adapter's standard output does not parse as a pumi.harness.v1alpha1.Line: %w", l.number, err)
 		return
 	}
 	switch {

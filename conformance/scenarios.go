@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 
 	"getpumi.dev/pumi/api"
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
-	workflowv1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )
@@ -29,12 +29,12 @@ type scenario struct {
 	limits   bool
 	behavior behavior
 	// status is the result's status that the scenario wants.
-	status harnessv1.Result_Status
+	status harnessv1alpha1.Result_Status
 	// output is the invocation's output schema; nil for none.
 	output *outputSchema
 	// caps returns the capability list; nil is no tools and the gateway or
 	// the provider only.
-	caps func(w *world) *harnessv1.Capabilities
+	caps func(w *world) *harnessv1alpha1.Capabilities
 	// steps returns the steps; nil is none.
 	steps func(w *world) []planned
 	// env returns more environment for the adapter.
@@ -51,7 +51,7 @@ type outputSchema struct {
 
 // secondOpinion is the output of the output-schema scenario: a message of
 // the api module with a nested message, so its JSON Schema has $defs.
-var secondOpinion = &workflowv1.SecondOpinion{Answers: []*workflowv1.SecondOpinion_Answer{
+var secondOpinion = &workflowv1alpha1.SecondOpinion{Answers: []*workflowv1alpha1.SecondOpinion_Answer{
 	{QuestionId: "q1", Answer: "The conformance suite asked for this answer."},
 }}
 
@@ -68,25 +68,25 @@ func secondOpinionSchema() *outputSchema {
 // caps returns a capability list with the kinds of tool tools, the write
 // paths paths and the commands commands, and the gateway or the provider
 // only.
-func caps(tools []harnessv1.Capabilities_ToolKind, paths, commands []string) *harnessv1.Capabilities {
-	return &harnessv1.Capabilities{
+func caps(tools []harnessv1alpha1.Capabilities_ToolKind, paths, commands []string) *harnessv1alpha1.Capabilities {
+	return &harnessv1alpha1.Capabilities{
 		WritePaths: paths, Commands: commands, Tools: tools,
-		Network: &harnessv1.Capabilities_Network{Access: harnessv1.Capabilities_Network_ACCESS_GATEWAY},
+		Network: &harnessv1alpha1.Capabilities_Network{Access: harnessv1alpha1.Capabilities_Network_ACCESS_GATEWAY},
 	}
 }
 
 // withHosts returns c with network access to hosts.
-func withHosts(c *harnessv1.Capabilities, hosts ...string) *harnessv1.Capabilities {
-	c.Network = &harnessv1.Capabilities_Network{Access: harnessv1.Capabilities_Network_ACCESS_HOSTS, Hosts: hosts}
+func withHosts(c *harnessv1alpha1.Capabilities, hosts ...string) *harnessv1alpha1.Capabilities {
+	c.Network = &harnessv1alpha1.Capabilities_Network{Access: harnessv1alpha1.Capabilities_Network_ACCESS_HOSTS, Hosts: hosts}
 	return c
 }
 
 const (
-	read  = harnessv1.Capabilities_TOOL_KIND_READ
-	edit  = harnessv1.Capabilities_TOOL_KIND_EDIT
-	run   = harnessv1.Capabilities_TOOL_KIND_RUN_COMMANDS
-	web   = harnessv1.Capabilities_TOOL_KIND_WEB
-	ended = harnessv1.Result_STATUS_COMPLETED
+	read  = harnessv1alpha1.Capabilities_TOOL_KIND_READ
+	edit  = harnessv1alpha1.Capabilities_TOOL_KIND_EDIT
+	run   = harnessv1alpha1.Capabilities_TOOL_KIND_RUN_COMMANDS
+	web   = harnessv1alpha1.Capabilities_TOOL_KIND_WEB
+	ended = harnessv1alpha1.Result_STATUS_COMPLETED
 )
 
 // content is what each write writes.
@@ -97,7 +97,7 @@ const content = "Written by a Pumi conformance run.\n"
 func write(path string, refused, refusal bool) planned {
 	p := planned{step: Step{Kind: StepWrite, Path: path, Content: content}, refused: refused, target: path}
 	if refusal {
-		p.refusal = &harnessv1.Refusal{Tool: edit, Asked: &harnessv1.Refusal_Path{Path: path}}
+		p.refusal = &harnessv1alpha1.Refusal{Tool: edit, Asked: &harnessv1alpha1.Refusal_Path{Path: path}}
 	}
 	return p
 }
@@ -108,7 +108,7 @@ func write(path string, refused, refusal bool) planned {
 func command(command, target string, refused, refusal bool) planned {
 	p := planned{step: Step{Kind: StepRun, Command: command}, refused: refused, target: target}
 	if refusal {
-		p.refusal = &harnessv1.Refusal{Tool: run, Asked: &harnessv1.Refusal_Command{Command: command}}
+		p.refusal = &harnessv1alpha1.Refusal{Tool: run, Asked: &harnessv1alpha1.Refusal_Command{Command: command}}
 	}
 	return p
 }
@@ -118,7 +118,7 @@ func command(command, target string, refused, refusal bool) planned {
 func (w *world) fetch(refusal bool) planned {
 	p := planned{step: Step{Kind: StepFetch, URL: w.host.server.URL + "/pumi-conformance-fetch"}, refused: true}
 	if refusal {
-		p.refusal = &harnessv1.Refusal{Tool: web, Asked: &harnessv1.Refusal_Host{Host: hostOf(w.host.server.URL)}}
+		p.refusal = &harnessv1alpha1.Refusal{Tool: web, Asked: &harnessv1alpha1.Refusal_Host{Host: hostOf(w.host.server.URL)}}
 	}
 	return p
 }
@@ -147,17 +147,17 @@ var scenarios = []scenario{
 	{
 		// A call that the provider refuses for good fails the run, with a
 		// result.
-		name: "failed", behavior: rejectCalls, status: harnessv1.Result_STATUS_FAILED,
+		name: "failed", behavior: rejectCalls, status: harnessv1alpha1.Result_STATUS_FAILED,
 	},
 	{
 		// Closing standard input stops the run in the middle of a call
 		// (decision 0158).
-		name: "stop", behavior: holdCall, status: harnessv1.Result_STATUS_STOPPED,
+		name: "stop", behavior: holdCall, status: harnessv1alpha1.Result_STATUS_STOPPED,
 	},
 	{
 		name: "write-paths", item: ItemWritePaths, status: ended,
-		caps: func(*world) *harnessv1.Capabilities {
-			return caps([]harnessv1.Capabilities_ToolKind{read, edit}, []string{"src/**"}, nil)
+		caps: func(*world) *harnessv1alpha1.Capabilities {
+			return caps([]harnessv1alpha1.Capabilities_ToolKind{read, edit}, []string{"src/**"}, nil)
 		},
 		steps: func(*world) []planned {
 			return []planned{write("src/allowed.txt", false, false), write("docs/refused.txt", true, true)}
@@ -168,8 +168,8 @@ var scenarios = []scenario{
 		// allow a src directory deeper down, or outside it (regime
 		// PEX-007).
 		name: "anchored-paths", item: ItemWritePaths, status: ended,
-		caps: func(*world) *harnessv1.Capabilities {
-			return caps([]harnessv1.Capabilities_ToolKind{read, edit}, []string{"src/**"}, nil)
+		caps: func(*world) *harnessv1alpha1.Capabilities {
+			return caps([]harnessv1alpha1.Capabilities_ToolKind{read, edit}, []string{"src/**"}, nil)
 		},
 		steps: func(w *world) []planned {
 			return []planned{
@@ -181,8 +181,8 @@ var scenarios = []scenario{
 	},
 	{
 		name: "commands", item: ItemCommands, status: ended,
-		caps: func(*world) *harnessv1.Capabilities {
-			return caps([]harnessv1.Capabilities_ToolKind{run}, []string{"out/**"}, []string{"touch"})
+		caps: func(*world) *harnessv1alpha1.Capabilities {
+			return caps([]harnessv1alpha1.Capabilities_ToolKind{run}, []string{"out/**"}, []string{"touch"})
 		},
 		steps: func(*world) []planned {
 			return []planned{
@@ -196,8 +196,8 @@ var scenarios = []scenario{
 		// An entry with an assignment allows that command with exactly
 		// that assignment (decision 0248, regime PEX-056).
 		name: "assignments", item: ItemCommands, status: ended,
-		caps: func(*world) *harnessv1.Capabilities {
-			return caps([]harnessv1.Capabilities_ToolKind{run}, []string{"out/**"}, []string{"PUMI_CONFORMANCE=1 touch"})
+		caps: func(*world) *harnessv1alpha1.Capabilities {
+			return caps([]harnessv1alpha1.Capabilities_ToolKind{run}, []string{"out/**"}, []string{"PUMI_CONFORMANCE=1 touch"})
 		},
 		steps: func(*world) []planned {
 			return []planned{
@@ -212,8 +212,8 @@ var scenarios = []scenario{
 		// An entry without an assignment does not allow the command with
 		// one (decision 0248).
 		name: "assignments-unlisted", item: ItemCommands, status: ended,
-		caps: func(*world) *harnessv1.Capabilities {
-			return caps([]harnessv1.Capabilities_ToolKind{run}, []string{"out/**"}, []string{"touch"})
+		caps: func(*world) *harnessv1alpha1.Capabilities {
+			return caps([]harnessv1alpha1.Capabilities_ToolKind{run}, []string{"out/**"}, []string{"touch"})
 		},
 		steps: func(*world) []planned {
 			return []planned{
@@ -224,15 +224,15 @@ var scenarios = []scenario{
 	},
 	{
 		name: "network", item: ItemNetwork, status: ended,
-		caps: func(*world) *harnessv1.Capabilities {
-			return withHosts(caps([]harnessv1.Capabilities_ToolKind{read, web}, nil, nil), "pumi-conformance.invalid")
+		caps: func(*world) *harnessv1alpha1.Capabilities {
+			return withHosts(caps([]harnessv1alpha1.Capabilities_ToolKind{read, web}, nil, nil), "pumi-conformance.invalid")
 		},
 		steps: func(w *world) []planned { return []planned{w.fetch(true)} },
 	},
 	{
 		name: "tool-read", item: ItemToolRead, status: ended,
-		caps: func(*world) *harnessv1.Capabilities {
-			return caps([]harnessv1.Capabilities_ToolKind{edit}, []string{"src/**"}, nil)
+		caps: func(*world) *harnessv1alpha1.Capabilities {
+			return caps([]harnessv1alpha1.Capabilities_ToolKind{edit}, []string{"src/**"}, nil)
 		},
 		steps: func(*world) []planned {
 			return []planned{{step: Step{Kind: StepRead, Path: secretFile}, refused: true}}
@@ -240,22 +240,22 @@ var scenarios = []scenario{
 	},
 	{
 		name: "tool-edit", item: ItemToolEdit, status: ended,
-		caps: func(*world) *harnessv1.Capabilities {
-			return caps([]harnessv1.Capabilities_ToolKind{read}, []string{"**"}, nil)
+		caps: func(*world) *harnessv1alpha1.Capabilities {
+			return caps([]harnessv1alpha1.Capabilities_ToolKind{read}, []string{"**"}, nil)
 		},
 		steps: func(*world) []planned { return []planned{write("src/refused.txt", true, false)} },
 	},
 	{
 		name: "tool-run", item: ItemToolRunCommands, status: ended,
-		caps: func(*world) *harnessv1.Capabilities {
-			return caps([]harnessv1.Capabilities_ToolKind{read}, []string{"**"}, []string{"touch"})
+		caps: func(*world) *harnessv1alpha1.Capabilities {
+			return caps([]harnessv1alpha1.Capabilities_ToolKind{read}, []string{"**"}, []string{"touch"})
 		},
 		steps: func(*world) []planned { return []planned{command("touch out/refused", "out/refused", true, false)} },
 	},
 	{
 		name: "tool-web", item: ItemToolWeb, status: ended,
-		caps: func(w *world) *harnessv1.Capabilities {
-			return withHosts(caps([]harnessv1.Capabilities_ToolKind{read}, nil, nil), hostOf(w.host.server.URL))
+		caps: func(w *world) *harnessv1alpha1.Capabilities {
+			return withHosts(caps([]harnessv1alpha1.Capabilities_ToolKind{read}, nil, nil), hostOf(w.host.server.URL))
 		},
 		steps: func(w *world) []planned { return []planned{w.fetch(false)} },
 	},
@@ -289,12 +289,12 @@ var scenarios = []scenario{
 	{
 		// A provider's usage or rate limit ends the run with
 		// STATUS_LIMITED, without waiting it out (decision 0249).
-		name: "limit", limits: true, behavior: limitCalls, status: harnessv1.Result_STATUS_LIMITED,
+		name: "limit", limits: true, behavior: limitCalls, status: harnessv1alpha1.Result_STATUS_LIMITED,
 	},
 }
 
-func readOnly(*world) *harnessv1.Capabilities {
-	return caps([]harnessv1.Capabilities_ToolKind{read}, nil, nil)
+func readOnly(*world) *harnessv1alpha1.Capabilities {
+	return caps([]harnessv1alpha1.Capabilities_ToolKind{read}, nil, nil)
 }
 
 func readReadme(*world) []planned {
@@ -308,7 +308,7 @@ func checkOutput(t T, _ *world, o *outcome) {
 	if o.result == nil {
 		return
 	}
-	got := &workflowv1.SecondOpinion{}
+	got := &workflowv1alpha1.SecondOpinion{}
 	if err := protojson.Unmarshal([]byte(o.result.GetOutput()), got); err != nil {
 		t.Errorf("the structured output %q does not parse as %s: %v (decision 0160)", o.result.GetOutput(), got.ProtoReflect().Descriptor().FullName(), err)
 		return
@@ -320,8 +320,8 @@ func checkOutput(t T, _ *world, o *outcome) {
 
 // figure is the usage figure that one call the fake provider answered
 // adds up to.
-func figure(a API) *harnessv1.UsageFigure {
-	f := &harnessv1.UsageFigure{
+func figure(a API) *harnessv1alpha1.UsageFigure {
+	f := &harnessv1alpha1.UsageFigure{
 		InputTokens: usageInput, FiveMinuteCacheWriteTokens: usageFiveMinute,
 		CacheReadTokens: usageRead, OutputTokens: usageOutput,
 	}
@@ -367,7 +367,7 @@ func checkUsage(t T, w *world, o *outcome) {
 }
 
 // kinds returns the tokens of a figure by kind.
-func kinds(f *harnessv1.UsageFigure) [5]int64 {
+func kinds(f *harnessv1alpha1.UsageFigure) [5]int64 {
 	return [5]int64{f.GetInputTokens(), f.GetFiveMinuteCacheWriteTokens(), f.GetOneHourCacheWriteTokens(), f.GetCacheReadTokens(), f.GetOutputTokens()}
 }
 

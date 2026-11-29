@@ -18,10 +18,10 @@ import (
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	configv1 "getpumi.dev/pumi/api/gen/pumi/config/v1"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
-	runnerv1 "getpumi.dev/pumi/api/gen/pumi/runner/v1"
+	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
 )
 
 // The shown run of the OpenSpec adapter (getpumi/pumi#146, decision 0281).
@@ -108,22 +108,22 @@ func specConfig(t *testing.T, adapter string) string {
 	}
 	sum := sha256.Sum256(readFile(t, filepath.Dir(adapter), filepath.Base(adapter)))
 	hash := hex.EncodeToString(sum[:])
-	cfg := &configv1.Config{
+	cfg := &configv1alpha1.Config{
 		Workflow: wf, Trunk: "main",
-		Base: &runnerv1.Invocation{
-			Input: &harnessv1.Input{Repo: "scale-wholesale"},
+		Base: &runnerv1alpha1.Invocation{
+			Input: &harnessv1alpha1.Input{Repo: "scale-wholesale"},
 			// The archive step writes the change's archive and the living
 			// specs, and the runner refuses a write outside these paths
 			// (decision 0159).
-			Capabilities: &harnessv1.Capabilities{WritePaths: []string{"openspec/**"}},
-			Budget:       &harnessv1.Usage{Tokens: 1, CostMicrodollars: 1, Seconds: 600},
+			Capabilities: &harnessv1alpha1.Capabilities{WritePaths: []string{"openspec/**"}},
+			Budget:       &harnessv1alpha1.Usage{Tokens: 1, CostMicrodollars: 1, Seconds: 600},
 		},
-		Project:  &configv1.Project{Name: "scale-wholesale"},
-		Settings: &configv1.Settings{Parallelism: 1, MaxAttempts: map[string]int64{"spec": 1}},
-		Checks:   map[string]*configv1.Check{"spec": {Executable: adapter, Sha256: hash}},
-		Models: &configv1.Models{
-			Adapters: map[string]*configv1.Adapter{"unused": {
-				Executable: adapter, Sha256: hash, CredentialMode: configv1.Adapter_CREDENTIAL_MODE_SIGN_IN,
+		Project:  &configv1alpha1.Project{Name: "scale-wholesale"},
+		Settings: &configv1alpha1.Settings{Parallelism: 1, MaxAttempts: map[string]int64{"spec": 1}},
+		Checks:   map[string]*configv1alpha1.Check{"spec": {Executable: adapter, Sha256: hash}},
+		Models: &configv1alpha1.Models{
+			Adapters: map[string]*configv1alpha1.Adapter{"unused": {
+				Executable: adapter, Sha256: hash, CredentialMode: configv1alpha1.Adapter_CREDENTIAL_MODE_SIGN_IN,
 			}},
 			CheckAdapter: "unused",
 		},
@@ -152,7 +152,7 @@ func TestShownSpecAndArchive(t *testing.T) {
 		if e.GetType() != events.TypeTransitionFired {
 			return false
 		}
-		f := dataOf(t, e, &eventsv1.TransitionFired{})
+		f := dataOf(t, e, &eventsv1alpha1.TransitionFired{})
 		return f.GetToState() == "done" || strings.HasSuffix(f.GetToState(), "-escalated")
 	})
 	s.pumi(exec.CommandContext(ctx, "pumi", "status"))
@@ -183,7 +183,7 @@ func checkSpecTransitions(t *testing.T, evs []*cloudeventsv1.CloudEvent) {
 		if e.GetType() != events.TypeDecisionMade {
 			continue
 		}
-		if d := dataOf(t, e, &eventsv1.DecisionMade{}); slices.Contains(d.GetDeterminingPolicies(), "gate.spec") {
+		if d := dataOf(t, e, &eventsv1alpha1.DecisionMade{}); slices.Contains(d.GetDeterminingPolicies(), "gate.spec") {
 			t.Logf("the spec gate's decision: %s by %q, basis %v", d.GetOutcome(), d.GetDeterminingPolicies(), d.GetBasis().GetFacts())
 		}
 	}
@@ -198,7 +198,7 @@ func checkArchive(t *testing.T, s *shownCommands, evs []*cloudeventsv1.CloudEven
 	archived := ""
 	for _, e := range evs {
 		if e.GetType() == events.TypeInvocationResult {
-			if r := dataOf(t, e, &eventsv1.InvocationResult{}); r.GetInvocation() == specChange+"/2" {
+			if r := dataOf(t, e, &eventsv1alpha1.InvocationResult{}); r.GetInvocation() == specChange+"/2" {
 				archived = r.GetTree()
 			}
 		}

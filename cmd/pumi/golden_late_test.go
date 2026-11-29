@@ -10,8 +10,8 @@ import (
 	"testing"
 
 	"getpumi.dev/pumi/api/events"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
-	runnerv1 "getpumi.dev/pumi/api/gen/pumi/runner/v1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
 	"getpumi.dev/pumi/internal/kernel/workflow"
 )
 
@@ -39,9 +39,9 @@ func TestALateResultOfTheLostRunIsRefused(t *testing.T) {
 		t.Fatalf("the last event after the expiry is %s, want the invocation.requested of the run again", last.GetType())
 	}
 	lost := p.claims["plan-a/1"]
-	_, err = p.runner.Report(t.Context(), &runnerv1.ReportRequest{
-		Invocation: "plan-a/1", LeaseNumber: lost.GetLeaseNumber(), Outcome: eventsv1.InvocationFinished_OUTCOME_SUCCEEDED,
-		Result: &eventsv1.InvocationResult{Invocation: "plan-a/1", Usage: underCaps, Tree: "tree-1", Output: `{"summary":"Late."}`},
+	_, err = p.runner.Report(t.Context(), &runnerv1alpha1.ReportRequest{
+		Invocation: "plan-a/1", LeaseNumber: lost.GetLeaseNumber(), Outcome: eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED,
+		Result: &eventsv1alpha1.InvocationResult{Invocation: "plan-a/1", Usage: underCaps, Tree: "tree-1", Output: `{"summary":"Late."}`},
 	})
 	// cmd/pumi may not import connect (decision 0064), so the code is read
 	// from the error's text, which Connect starts with the code.

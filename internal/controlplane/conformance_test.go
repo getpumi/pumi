@@ -17,8 +17,8 @@ import (
 	"connectrpc.com/connect/v2/connecthttp"
 	"connectrpc.com/connect/v2/connectinprocess"
 
-	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1/controlplanev1connect"
-	"getpumi.dev/pumi/api/gen/pumi/runner/v1/runnerv1connect"
+	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
+	"getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1/runnerv1alpha1connect"
 	"getpumi.dev/pumi/api/policy"
 	"getpumi.dev/pumi/internal/controlplane"
 	"getpumi.dev/pumi/internal/controlplane/conformance"
@@ -87,14 +87,14 @@ func start(transport func(*testing.T, *connect.Server) connect.Transport) confor
 			}
 			return client
 		}
-		r := &runners{dial: dial, clients: map[string]runnerv1connect.RunnerServiceClient{}}
+		r := &runners{dial: dial, clients: map[string]runnerv1alpha1connect.RunnerServiceClient{}}
 		return conformance.Plane{
-			Clients: func(c conformance.Caller) controlplanev1connect.ControlPlaneServiceClient {
-				return controlplanev1connect.NewControlPlaneServiceClient(client(c))
+			Clients: func(c conformance.Caller) controlplanev1alpha1connect.ControlPlaneServiceClient {
+				return controlplanev1alpha1connect.NewControlPlaneServiceClient(client(c))
 			},
 			Runner: r.runner,
-			RunnerServiceAs: func(c conformance.Caller) runnerv1connect.RunnerServiceClient {
-				return runnerv1connect.NewRunnerServiceClient(client(c))
+			RunnerServiceAs: func(c conformance.Caller) runnerv1alpha1connect.RunnerServiceClient {
+				return runnerv1alpha1connect.NewRunnerServiceClient(client(c))
 			},
 			Advance: clock.Advance,
 		}
@@ -105,12 +105,12 @@ func start(transport func(*testing.T, *connect.Server) connect.Transport) confor
 type runners struct {
 	mu      sync.Mutex
 	dial    func(controlplane.Identity) *connect.Client
-	clients map[string]runnerv1connect.RunnerServiceClient
+	clients map[string]runnerv1alpha1connect.RunnerServiceClient
 }
 
 // runner returns the client of the runner name, with the roles given the
 // first time the name is used.
-func (r *runners) runner(name string, roles ...conformance.Role) runnerv1connect.RunnerServiceClient {
+func (r *runners) runner(name string, roles ...conformance.Role) runnerv1alpha1connect.RunnerServiceClient {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if c, ok := r.clients[name]; ok {
@@ -120,7 +120,7 @@ func (r *runners) runner(name string, roles ...conformance.Role) runnerv1connect
 	for _, role := range roles {
 		id.Roles = append(id.Roles, string(role))
 	}
-	r.clients[name] = runnerv1connect.NewRunnerServiceClient(r.dial(id))
+	r.clients[name] = runnerv1alpha1connect.NewRunnerServiceClient(r.dial(id))
 	return r.clients[name]
 }
 

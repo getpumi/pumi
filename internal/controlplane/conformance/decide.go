@@ -12,22 +12,22 @@ import (
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	controlplanev1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
-	factsv1 "getpumi.dev/pumi/api/gen/pumi/facts/v1"
+	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
 )
 
 // fired returns a dev.getpumi.transition.fired event of plan into the
 // state of gate.
 func fired(t *testing.T, plan, gate string) *cloudeventsv1.CloudEvent {
 	t.Helper()
-	return build(t, &eventsv1.TransitionFired{Plan: plan, FromState: "a", ToState: gate, Trigger: "t", Gate: gate}, plan)
+	return build(t, &eventsv1alpha1.TransitionFired{Plan: plan, FromState: "a", ToState: gate, Trigger: "t", Gate: gate}, plan)
 }
 
 // at returns the event at position p of the log.
 func at(t *testing.T, c Clients, p uint64) *cloudeventsv1.CloudEvent {
 	t.Helper()
-	res, err := c(Kernel).Query(t.Context(), &controlplanev1.QueryRequest{After: p - 1, Limit: 1})
+	res, err := c(Kernel).Query(t.Context(), &controlplanev1alpha1.QueryRequest{After: p - 1, Limit: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,13 +39,13 @@ func at(t *testing.T, c Clients, p uint64) *cloudeventsv1.CloudEvent {
 
 // decisionAt returns the data of the decision.made event at position p,
 // and the event.
-func decisionAt(t *testing.T, c Clients, p uint64) (*eventsv1.DecisionMade, *cloudeventsv1.CloudEvent) {
+func decisionAt(t *testing.T, c Clients, p uint64) (*eventsv1alpha1.DecisionMade, *cloudeventsv1.CloudEvent) {
 	t.Helper()
 	e := at(t, c, p)
 	if e.GetType() != events.TypeDecisionMade {
 		t.Fatalf("the event at %d is %s, want %s", p, e.GetType(), events.TypeDecisionMade)
 	}
-	var d eventsv1.DecisionMade
+	var d eventsv1alpha1.DecisionMade
 	if err := e.GetProtoData().UnmarshalTo(&d); err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +61,7 @@ func prevhash(e *cloudeventsv1.CloudEvent) string {
 // a policy set digest, the enforced mode, and the log head it was made at,
 // which is the hash of the event before it when nothing was appended in
 // between.
-func checkRecorded(t *testing.T, d *eventsv1.DecisionMade, e *cloudeventsv1.CloudEvent, outcome eventsv1.DecisionMade_Outcome) {
+func checkRecorded(t *testing.T, d *eventsv1alpha1.DecisionMade, e *cloudeventsv1.CloudEvent, outcome eventsv1alpha1.DecisionMade_Outcome) {
 	t.Helper()
 	if d.GetOutcome() != outcome {
 		t.Errorf("the decision's outcome is %v, want %v", d.GetOutcome(), outcome)
@@ -69,7 +69,7 @@ func checkRecorded(t *testing.T, d *eventsv1.DecisionMade, e *cloudeventsv1.Clou
 	if d.GetPolicySetDigest() == "" {
 		t.Error("the decision has no policy set digest")
 	}
-	if d.GetMode() != eventsv1.DecisionMade_MODE_ENFORCED {
+	if d.GetMode() != eventsv1alpha1.DecisionMade_MODE_ENFORCED {
 		t.Errorf("the decision's mode is %v, want enforced", d.GetMode())
 	}
 	if d.GetLogHead() != prevhash(e) {
@@ -88,8 +88,8 @@ func decisionIsRecordedWithItsBasis(t *testing.T, c Clients) {
 	mustAppend(t, c, Kernel, []*cloudeventsv1.CloudEvent{
 		fired(t, "plan-a", "dco"), fired(t, "plan-a", "spec"), fired(t, "plan-a", "dco"),
 	})
-	res, err := c(Kernel).Decide(t.Context(), &controlplanev1.DecideRequest{
-		Action: "dco", Plan: "plan-a", Keys: &controlplanev1.FactKeys{HeadTree: "tree-1", HeadCommit: "commit-1"},
+	res, err := c(Kernel).Decide(t.Context(), &controlplanev1alpha1.DecideRequest{
+		Action: "dco", Plan: "plan-a", Keys: &controlplanev1alpha1.FactKeys{HeadTree: "tree-1", HeadCommit: "commit-1"},
 	})
 	if err != nil {
 		t.Fatalf("Decide: %v", err)
@@ -97,7 +97,7 @@ func decisionIsRecordedWithItsBasis(t *testing.T, c Clients) {
 	if res.GetPosition() != 5 {
 		t.Fatalf("the decision is at %d, want 5, after the four events", res.GetPosition())
 	}
-	if res.GetOutcome() != eventsv1.DecisionMade_OUTCOME_DENY {
+	if res.GetOutcome() != eventsv1alpha1.DecisionMade_OUTCOME_DENY {
 		t.Fatalf("the outcome is %v, want deny, because dco.signed and usage are missing", res.GetOutcome())
 	}
 	d, e := decisionAt(t, c, res.GetPosition())
@@ -105,10 +105,10 @@ func decisionIsRecordedWithItsBasis(t *testing.T, c Clients) {
 	if !slices.Equal(d.GetDeterminingPolicies(), res.GetDeterminingPolicies()) {
 		t.Errorf("the recorded determining policies are %q, and Decide returned %q", d.GetDeterminingPolicies(), res.GetDeterminingPolicies())
 	}
-	want := &factsv1.Attempts{Plan: "plan-a", Gate: "dco", Value: 2}
+	want := &factsv1alpha1.Attempts{Plan: "plan-a", Gate: "dco", Value: 2}
 	found := false
 	for _, f := range d.GetBasis().GetFacts() {
-		var a factsv1.Attempts
+		var a factsv1alpha1.Attempts
 		if f.MessageIs(&a) {
 			if err := f.UnmarshalTo(&a); err != nil {
 				t.Fatal(err)
@@ -131,20 +131,20 @@ func decisionIsRecordedWithItsBasis(t *testing.T, c Clients) {
 // plan exists (decisions 0174 and 0175).
 func aMissingFactDenies(t *testing.T, c Clients) {
 	mustAppend(t, c, Person, []*cloudeventsv1.CloudEvent{planAdded(t, "plan-a")})
-	res, err := c(Kernel).Decide(t.Context(), &controlplanev1.DecideRequest{
-		Action: "merge", Plan: "plan-a", Keys: &controlplanev1.FactKeys{BaseTree: "tree-0", HeadTree: "tree-1", HeadCommit: "commit-1"},
+	res, err := c(Kernel).Decide(t.Context(), &controlplanev1alpha1.DecideRequest{
+		Action: "merge", Plan: "plan-a", Keys: &controlplanev1alpha1.FactKeys{BaseTree: "tree-0", HeadTree: "tree-1", HeadCommit: "commit-1"},
 	})
 	if err != nil {
 		t.Fatalf("Decide: %v", err)
 	}
-	if res.GetOutcome() != eventsv1.DecisionMade_OUTCOME_DENY {
+	if res.GetOutcome() != eventsv1alpha1.DecisionMade_OUTCOME_DENY {
 		t.Fatalf("the outcome is %v, want deny", res.GetOutcome())
 	}
 	d, e := decisionAt(t, c, res.GetPosition())
-	checkRecorded(t, d, e, eventsv1.DecisionMade_OUTCOME_DENY)
+	checkRecorded(t, d, e, eventsv1alpha1.DecisionMade_OUTCOME_DENY)
 	empty := map[string]bool{
-		"pumi.facts.v1.ApprovedBy": true, "pumi.facts.v1.Attempts": true, "pumi.facts.v1.Overrides": true,
-		"pumi.facts.v1.QuestionsOpen": true, "pumi.facts.v1.Usage": true, "pumi.facts.v1.WarningsOpen": true,
+		"pumi.facts.v1alpha1.ApprovedBy": true, "pumi.facts.v1alpha1.Attempts": true, "pumi.facts.v1alpha1.Overrides": true,
+		"pumi.facts.v1alpha1.QuestionsOpen": true, "pumi.facts.v1alpha1.Usage": true, "pumi.facts.v1alpha1.WarningsOpen": true,
 	}
 	for _, f := range d.GetBasis().GetFacts() {
 		if name := string(f.MessageName()); !empty[name] {
@@ -161,7 +161,7 @@ func aDecisionNamesItsCause(t *testing.T, c Clients) {
 	added := planAdded(t, "plan-a")
 	mustAppend(t, c, Person, []*cloudeventsv1.CloudEvent{added})
 	for _, cause := range []string{added.GetId(), ""} {
-		res, err := c(Kernel).Decide(t.Context(), &controlplanev1.DecideRequest{Action: "escalate", Plan: "plan-a", Cause: cause})
+		res, err := c(Kernel).Decide(t.Context(), &controlplanev1alpha1.DecideRequest{Action: "escalate", Plan: "plan-a", Cause: cause})
 		if err != nil {
 			t.Fatalf("Decide: %v", err)
 		}
@@ -176,7 +176,7 @@ func aDecisionNamesItsCause(t *testing.T, c Clients) {
 // that the schema does not have is refused with invalid argument, and
 // nothing is recorded.
 func decideRefusesARequestItCannotDecide(t *testing.T, c Clients) {
-	for name, req := range map[string]*controlplanev1.DecideRequest{
+	for name, req := range map[string]*controlplanev1alpha1.DecideRequest{
 		"no plan":           {Action: "merge"},
 		"no action":         {Plan: "plan-a"},
 		"an unknown action": {Action: "launch", Plan: "plan-a"},
@@ -186,7 +186,7 @@ func decideRefusesARequestItCannotDecide(t *testing.T, c Clients) {
 			t.Errorf("Decide with %s: %v, want the code invalid_argument", name, err)
 		}
 	}
-	_, err := c(Runner).Decide(t.Context(), &controlplanev1.DecideRequest{Action: "merge", Plan: "plan-a"})
+	_, err := c(Runner).Decide(t.Context(), &controlplanev1alpha1.DecideRequest{Action: "merge", Plan: "plan-a"})
 	wantCode(t, err, connect.CodePermissionDenied)
 	if h := head(t, c); h != 0 {
 		t.Fatalf("the head is %d after the refused requests, want 0", h)
@@ -197,12 +197,12 @@ func decideRefusesARequestItCannotDecide(t *testing.T, c Clients) {
 // writes a verdict (decisions 0142 and 0156), so the kernel and a person
 // cannot append one, and nothing is written.
 func aVerdictFromOutsideTheGateRoleIsRefused(t *testing.T, c Clients) {
-	verdict := &eventsv1.VerdictRecorded{
-		Gate: "planReview", GateVersion: "1", Tree: "tree-1", Verdict: eventsv1.VerdictRecorded_VERDICT_PASS,
+	verdict := &eventsv1alpha1.VerdictRecorded{
+		Gate: "planReview", GateVersion: "1", Tree: "tree-1", Verdict: eventsv1alpha1.VerdictRecorded_VERDICT_PASS,
 		Plan: "plan-a", Invocation: "invocation-1",
 	}
 	for _, caller := range []Caller{Kernel, Person} {
-		_, err := c(caller).Append(t.Context(), &controlplanev1.AppendRequest{
+		_, err := c(caller).Append(t.Context(), &controlplanev1alpha1.AppendRequest{
 			Events: []*cloudeventsv1.CloudEvent{build(t, verdict, "plan-a")},
 		})
 		if connect.CodeOf(err) != connect.CodePermissionDenied {
@@ -224,15 +224,15 @@ func aPermissionIsDecidedAndRecordedBeforeItsEvent(t *testing.T, c Clients) {
 		caller Caller
 		event  *cloudeventsv1.CloudEvent
 	}{
-		{Person, build(t, &eventsv1.ApprovalRecorded{
-			Person: "someone", Tree: "tree-1", Answer: eventsv1.ApprovalRecorded_ANSWER_APPROVED,
+		{Person, build(t, &eventsv1alpha1.ApprovalRecorded{
+			Person: "someone", Tree: "tree-1", Answer: eventsv1alpha1.ApprovalRecorded_ANSWER_APPROVED,
 		}, "plan-a")},
-		{Person, build(t, &eventsv1.OverrideRecorded{
+		{Person, build(t, &eventsv1alpha1.OverrideRecorded{
 			Person: "someone", Decision: "d", Gate: "dco", Tree: "tree-1", Reason: "the conformance suite", Plan: "plan-a",
 		}, "plan-a")},
-		{Person, build(t, &eventsv1.CancelRequested{Invocation: "invocation-1", RequestedBy: "someone"}, "plan-a")},
-		{Kernel, build(t, &eventsv1.CancelRequested{Invocation: "invocation-2", RequestedBy: "kernel"}, "plan-a")},
-		{Person, build(t, &eventsv1.CancelRequested{Plan: "plan-a", RequestedBy: "someone"}, "plan-a")},
+		{Person, build(t, &eventsv1alpha1.CancelRequested{Invocation: "invocation-1", RequestedBy: "someone"}, "plan-a")},
+		{Kernel, build(t, &eventsv1alpha1.CancelRequested{Invocation: "invocation-2", RequestedBy: "kernel"}, "plan-a")},
+		{Person, build(t, &eventsv1alpha1.CancelRequested{Plan: "plan-a", RequestedBy: "someone"}, "plan-a")},
 	}
 	for _, tt := range cases {
 		positions := mustAppend(t, c, tt.caller, []*cloudeventsv1.CloudEvent{tt.event})
@@ -243,7 +243,7 @@ func aPermissionIsDecidedAndRecordedBeforeItsEvent(t *testing.T, c Clients) {
 			t.Fatalf("the event at %d is %s, want %s", positions[0], got.GetId(), tt.event.GetId())
 		}
 		d, e := decisionAt(t, c, positions[0]-1)
-		checkRecorded(t, d, e, eventsv1.DecisionMade_OUTCOME_ALLOW)
+		checkRecorded(t, d, e, eventsv1alpha1.DecisionMade_OUTCOME_ALLOW)
 		if got := e.GetAttributes()[events.ExtensionCause].GetCeString(); got != tt.event.GetId() {
 			t.Errorf("the decision before the %s has the cause %q, want the event's id %q", tt.event.GetType(), got, tt.event.GetId())
 		}
@@ -260,10 +260,10 @@ func theWorkflowActionsAreDecided(t *testing.T, c Clients) {
 	mustAppend(t, c, Kernel, []*cloudeventsv1.CloudEvent{
 		fired(t, "plan-b", "planReview"), fired(t, "plan-b", "planReview"),
 	})
-	decide := func(action string) (*controlplanev1.DecideResponse, *eventsv1.DecisionMade) {
+	decide := func(action string) (*controlplanev1alpha1.DecideResponse, *eventsv1alpha1.DecisionMade) {
 		t.Helper()
-		res, err := c(Kernel).Decide(t.Context(), &controlplanev1.DecideRequest{
-			Action: action, Plan: "plan-b", Keys: &controlplanev1.FactKeys{Invocation: "invocation-1"},
+		res, err := c(Kernel).Decide(t.Context(), &controlplanev1alpha1.DecideRequest{
+			Action: action, Plan: "plan-b", Keys: &controlplanev1alpha1.FactKeys{Invocation: "invocation-1"},
 		})
 		if err != nil {
 			t.Fatalf("Decide %s: %v", action, err)
@@ -276,21 +276,21 @@ func theWorkflowActionsAreDecided(t *testing.T, c Clients) {
 		decide(action)
 	}
 	res, _ := decide("escalate")
-	if res.GetOutcome() != eventsv1.DecisionMade_OUTCOME_ALLOW || !slices.Contains(res.GetDeterminingPolicies(), "core.escalate") {
+	if res.GetOutcome() != eventsv1alpha1.DecisionMade_OUTCOME_ALLOW || !slices.Contains(res.GetDeterminingPolicies(), "core.escalate") {
 		t.Errorf("escalate: %v by %q, want an allow by core.escalate", res.GetOutcome(), res.GetDeterminingPolicies())
 	}
 	_, d := decide("retry")
-	want := &factsv1.Attempts{Plan: "plan-b", Gate: "planReview", Value: 2}
+	want := &factsv1alpha1.Attempts{Plan: "plan-b", Gate: "planReview", Value: 2}
 	if got := attemptsOf(t, d); !proto.Equal(got, want) {
 		t.Errorf("retry: the basis is %v, want the attempts %v", d.GetBasis(), want)
 	}
 }
 
 // attemptsOf returns the attempts fact in the basis of d, or nil.
-func attemptsOf(t *testing.T, d *eventsv1.DecisionMade) *factsv1.Attempts {
+func attemptsOf(t *testing.T, d *eventsv1alpha1.DecisionMade) *factsv1alpha1.Attempts {
 	t.Helper()
 	for _, f := range d.GetBasis().GetFacts() {
-		var a factsv1.Attempts
+		var a factsv1alpha1.Attempts
 		if f.MessageIs(&a) {
 			if err := f.UnmarshalTo(&a); err != nil {
 				t.Fatal(err)
@@ -303,9 +303,9 @@ func attemptsOf(t *testing.T, d *eventsv1.DecisionMade) *factsv1.Attempts {
 
 // decideFor has the kernel decide action for plan with keys, checks that
 // the decision is recorded, and returns the response and the decision.
-func decideFor(t *testing.T, c Clients, action, plan string, keys *controlplanev1.FactKeys) (*controlplanev1.DecideResponse, *eventsv1.DecisionMade) {
+func decideFor(t *testing.T, c Clients, action, plan string, keys *controlplanev1alpha1.FactKeys) (*controlplanev1alpha1.DecideResponse, *eventsv1alpha1.DecisionMade) {
 	t.Helper()
-	res, err := c(Kernel).Decide(t.Context(), &controlplanev1.DecideRequest{Action: action, Plan: plan, Keys: keys})
+	res, err := c(Kernel).Decide(t.Context(), &controlplanev1alpha1.DecideRequest{Action: action, Plan: plan, Keys: keys})
 	if err != nil {
 		t.Fatalf("Decide %s: %v", action, err)
 	}
@@ -322,25 +322,25 @@ func decideFor(t *testing.T, c Clients, action, plan string, keys *controlplanev
 // shows its empty facts in the basis.
 func aFreshlyAddedPlanMayMove(t *testing.T, c Clients) {
 	mustAppend(t, c, Person, []*cloudeventsv1.CloudEvent{planAdded(t, "plan-f")})
-	keys := &controlplanev1.FactKeys{HeadTree: "tree-1", HeadCommit: "commit-1"}
+	keys := &controlplanev1alpha1.FactKeys{HeadTree: "tree-1", HeadCommit: "commit-1"}
 	for _, action := range []string{"escalate", "advance"} {
-		if res, d := decideFor(t, c, action, "plan-f", keys); res.GetOutcome() != eventsv1.DecisionMade_OUTCOME_ALLOW {
+		if res, d := decideFor(t, c, action, "plan-f", keys); res.GetOutcome() != eventsv1alpha1.DecisionMade_OUTCOME_ALLOW {
 			t.Errorf("%s of a freshly added plan: %v by %q, basis %v; want allow", action, res.GetOutcome(), res.GetDeterminingPolicies(), d.GetBasis())
 		}
 	}
-	if res, _ := decideFor(t, c, "ask", "plan-f", keys); res.GetOutcome() != eventsv1.DecisionMade_OUTCOME_DENY ||
+	if res, _ := decideFor(t, c, "ask", "plan-f", keys); res.GetOutcome() != eventsv1alpha1.DecisionMade_OUTCOME_DENY ||
 		!slices.Contains(res.GetDeterminingPolicies(), "core.questions-open") {
 		t.Errorf("ask with no open question: %v by %q, want a deny by core.questions-open", res.GetOutcome(), res.GetDeterminingPolicies())
 	}
 	_, d := decideFor(t, c, "spec", "plan-f", keys)
-	wantFacts(t, d, &factsv1.Attempts{Plan: "plan-f", Gate: "spec"}, &factsv1.Overrides{Plan: "plan-f", Tree: "tree-1"},
-		&factsv1.WarningsOpen{Project: "pumi"}, &factsv1.Usage{Plan: "plan-f", Value: &factsv1.Usage_Totals{}})
+	wantFacts(t, d, &factsv1alpha1.Attempts{Plan: "plan-f", Gate: "spec"}, &factsv1alpha1.Overrides{Plan: "plan-f", Tree: "tree-1"},
+		&factsv1alpha1.WarningsOpen{Project: "pumi"}, &factsv1alpha1.Usage{Plan: "plan-f", Value: &factsv1alpha1.Usage_Totals{}})
 	mustAppend(t, c, Kernel, []*cloudeventsv1.CloudEvent{fired(t, "plan-f", "planReview")})
 	res, d := decideFor(t, c, "retry", "plan-f", keys)
-	if res.GetOutcome() != eventsv1.DecisionMade_OUTCOME_ALLOW {
+	if res.GetOutcome() != eventsv1alpha1.DecisionMade_OUTCOME_ALLOW {
 		t.Errorf("retry of a plan in its first attempt of a gate: %v by %q, basis %v; want allow", res.GetOutcome(), res.GetDeterminingPolicies(), d.GetBasis())
 	}
-	wantFacts(t, d, &factsv1.Attempts{Plan: "plan-f", Gate: "planReview", Value: 1})
+	wantFacts(t, d, &factsv1alpha1.Attempts{Plan: "plan-f", Gate: "planReview", Value: 1})
 }
 
 // aPlanNeverAddedIsDenied: a plan with no plan.added is unknown, so
@@ -350,8 +350,8 @@ func aPlanNeverAddedIsDenied(t *testing.T, c Clients) {
 	mustAppend(t, c, Person, []*cloudeventsv1.CloudEvent{planAdded(t, "plan-a")})
 	mustAppend(t, c, Kernel, []*cloudeventsv1.CloudEvent{fired(t, "plan-z", "planReview")})
 	for _, action := range []string{"escalate", "advance", "retry"} {
-		res, d := decideFor(t, c, action, "plan-z", &controlplanev1.FactKeys{HeadTree: "tree-1"})
-		if res.GetOutcome() != eventsv1.DecisionMade_OUTCOME_DENY {
+		res, d := decideFor(t, c, action, "plan-z", &controlplanev1alpha1.FactKeys{HeadTree: "tree-1"})
+		if res.GetOutcome() != eventsv1alpha1.DecisionMade_OUTCOME_DENY {
 			t.Errorf("%s of a plan never added: %v by %q, want deny", action, res.GetOutcome(), res.GetDeterminingPolicies())
 		}
 		if n := len(d.GetBasis().GetFacts()); n != 0 {
@@ -361,7 +361,7 @@ func aPlanNeverAddedIsDenied(t *testing.T, c Clients) {
 }
 
 // wantFacts checks that the basis of d holds each fact of want.
-func wantFacts(t *testing.T, d *eventsv1.DecisionMade, want ...proto.Message) {
+func wantFacts(t *testing.T, d *eventsv1alpha1.DecisionMade, want ...proto.Message) {
 	t.Helper()
 	for _, w := range want {
 		found := false

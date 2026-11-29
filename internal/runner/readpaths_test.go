@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 )
 
 // TestTheAdapterGetsTheReadPathsOfItsConfiguration: the runner passes the
@@ -20,7 +20,7 @@ func TestTheAdapterGetsTheReadPathsOfItsConfiguration(t *testing.T) {
 	a.ReadPaths = []string{"/home/someone/go", "/opt/toolchain"}
 	f.cfg.Adapters[fakeAdapterName] = a
 	report := f.runOne(t)
-	if report.GetOutcome() != eventsv1.InvocationFinished_OUTCOME_SUCCEEDED {
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
 		t.Fatalf("the outcome is %v, want succeeded; the log is\n%s", report.GetOutcome(), f.service.log())
 	}
 	if got := sentInvocation(t, f.service.log()).GetReadPaths(); !slices.Equal(got, a.ReadPaths) {

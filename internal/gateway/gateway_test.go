@@ -20,7 +20,7 @@ import (
 	"testing"
 	"time"
 
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	"getpumi.dev/pumi/internal/gateway"
 )
 
@@ -215,7 +215,7 @@ func (s *syncBuffer) String() string {
 	return s.buf.String()
 }
 
-func (f *fixture) open(t *testing.T, budget *harnessv1.Usage) string {
+func (f *fixture) open(t *testing.T, budget *harnessv1alpha1.Usage) string {
 	t.Helper()
 	token, err := f.gw.Open("inv-1", testAdapter, budget, f.invocationLog)
 	if err != nil {
@@ -603,7 +603,7 @@ func TestAnErrorResponseIsPassedBackAndNotCounted(t *testing.T) {
 
 func TestTheNextCallIsRefusedAtTheTokenCap(t *testing.T) {
 	f := newFixture(t, "")
-	token := f.open(t, &harnessv1.Usage{Tokens: nonStreamedTokens + 1})
+	token := f.open(t, &harnessv1alpha1.Usage{Tokens: nonStreamedTokens + 1})
 
 	first, _, _ := f.call(t, "/v1/messages", signInHeader(token), messages("claude-sonnet-5-5", false))
 	if got := f.totals(t, token); first != http.StatusOK || got.CapReached {
@@ -629,7 +629,7 @@ func TestTheNextCallIsRefusedAtTheTokenCap(t *testing.T) {
 func TestTheNextCallIsRefusedAtTheCostCap(t *testing.T) {
 	f := newFixture(t, providerKey)
 	// The call costs 22,281.7 microdollars, so it reaches a cap of 22,281.
-	token := f.open(t, &harnessv1.Usage{CostMicrodollars: streamedCost - 1})
+	token := f.open(t, &harnessv1alpha1.Usage{CostMicrodollars: streamedCost - 1})
 
 	first, _, _ := f.call(t, "/v1/messages", keyHeader(token), messages("claude-sonnet-5-5", true))
 	second, header, body := f.call(t, "/v1/messages", keyHeader(token), messages("claude-sonnet-5-5", true))
@@ -663,7 +663,7 @@ func TestACallInProgressFinishesWhenTheCapIsReached(t *testing.T) {
 		<-release
 		_, _ = io.WriteString(w, "event: message_delta\n"+tail)
 	}
-	token := f.open(t, &harnessv1.Usage{Tokens: nonStreamedTokens})
+	token := f.open(t, &harnessv1alpha1.Usage{Tokens: nonStreamedTokens})
 
 	type result struct {
 		status int
@@ -705,7 +705,7 @@ func assertCapRefusal(t *testing.T, status int, header http.Header, body string)
 
 func TestTheProviderKeyIsNeverLogged(t *testing.T) {
 	f := newFixture(t, providerKey)
-	token := f.open(t, &harnessv1.Usage{Tokens: 1})
+	token := f.open(t, &harnessv1alpha1.Usage{Tokens: 1})
 	f.provider.respond = func(w http.ResponseWriter, r *http.Request, body []byte) {
 		if bytes.Contains(body, []byte("hang up")) {
 			// The provider drops the connection, so the gateway logs a

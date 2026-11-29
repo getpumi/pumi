@@ -14,9 +14,9 @@ import (
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	controlplanev1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
+	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	"getpumi.dev/pumi/internal/controlplane"
 	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
 )
@@ -80,7 +80,7 @@ func TestLogPrintsTheStoredLog(t *testing.T) {
 	if len(results) != 1 {
 		t.Fatalf("the log has %d invocation.result events, want 1", len(results))
 	}
-	hash := dataOf(t, results[0], &eventsv1.InvocationResult{}).GetLogBlobHash()
+	hash := dataOf(t, results[0], &eventsv1alpha1.InvocationResult{}).GetLogBlobHash()
 	name, ok := strings.CutPrefix(hash, "sha256:")
 	if !ok {
 		t.Fatalf("the result's log_blob_hash is %q, want a sha256: hash", hash)
@@ -129,8 +129,8 @@ func (c *commandClone) requestAsKernel(plan, invocation string) {
 		c.t.Fatal(err)
 	}
 	doc := proto.CloneOf(cfg.file.GetBase())
-	doc.Invocation, doc.IdempotencyKey, doc.Role = invocation, "key-"+invocation, harnessv1.Role_ROLE_AGENT
-	doc.Component.Kind = harnessv1.Component_KIND_AGENT_RUN
+	doc.Invocation, doc.IdempotencyKey, doc.Role = invocation, "key-"+invocation, harnessv1alpha1.Role_ROLE_AGENT
+	doc.Component.Kind = harnessv1alpha1.Component_KIND_AGENT_RUN
 	data, err := events.InvocationRequested(plan, doc)
 	if err != nil {
 		c.t.Fatal(err)
@@ -139,7 +139,7 @@ func (c *commandClone) requestAsKernel(plan, invocation string) {
 	if err != nil {
 		c.t.Fatal(err)
 	}
-	if _, err := kernel.Append(c.t.Context(), &controlplanev1.AppendRequest{Events: []*cloudeventsv1.CloudEvent{e}}); err != nil {
+	if _, err := kernel.Append(c.t.Context(), &controlplanev1alpha1.AppendRequest{Events: []*cloudeventsv1.CloudEvent{e}}); err != nil {
 		c.t.Fatal(err)
 	}
 }

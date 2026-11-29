@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	"getpumi.dev/pumi/api/events"
-	configv1 "getpumi.dev/pumi/api/gen/pumi/config/v1"
+	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
 )
 
 // load loads the fixture name from testdata.
@@ -194,7 +194,7 @@ func machine(t *testing.T, state string) (*Machine, *storage) {
 		t.Fatal(err)
 	}
 	s := &storage{state: state}
-	return w.NewMachine(configv1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING, s.load, s.store), s
+	return w.NewMachine(configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING, s.load, s.store), s
 }
 
 // summary writes transitions as "state:action>target" for comparison.
@@ -387,7 +387,7 @@ func TestACheckNeedsNoTaskTextFile(t *testing.T) {
 
 // archiveMachine returns a machine of the valid-archive fixture for the
 // archive step step, in state.
-func archiveMachine(t *testing.T, step configv1.Project_ArchiveStep, state string) *Machine {
+func archiveMachine(t *testing.T, step configv1alpha1.Project_ArchiveStep, state string) *Machine {
 	t.Helper()
 	w, err := load(t, "valid-archive")
 	if err != nil {
@@ -404,11 +404,11 @@ func archiveMachine(t *testing.T, step configv1.Project_ArchiveStep, state strin
 func TestTheMachineSkipsTheTransitionsOfAnotherArchiveStep(t *testing.T) {
 	afterImplementing := []string{"planning:advance>archiving", "planning:escalate>planning-escalated"}
 	other := []string{"planning:advance>review", "planning:escalate>planning-escalated"}
-	for step, want := range map[configv1.Project_ArchiveStep][]string{
-		configv1.Project_ARCHIVE_STEP_UNSPECIFIED:        afterImplementing,
-		configv1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING: afterImplementing,
-		configv1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE:  other,
-		configv1.Project_ARCHIVE_STEP_OFF:                other,
+	for step, want := range map[configv1alpha1.Project_ArchiveStep][]string{
+		configv1alpha1.Project_ARCHIVE_STEP_UNSPECIFIED:        afterImplementing,
+		configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING: afterImplementing,
+		configv1alpha1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE:  other,
+		configv1alpha1.Project_ARCHIVE_STEP_OFF:                other,
 	} {
 		ts, err := archiveMachine(t, step, "planning").Transitions(t.Context(), Result)
 		if err != nil {
@@ -418,8 +418,8 @@ func TestTheMachineSkipsTheTransitionsOfAnotherArchiveStep(t *testing.T) {
 			t.Errorf("under %s the transitions on result = %q, want %q", step, got, want)
 		}
 	}
-	m := archiveMachine(t, configv1.Project_ARCHIVE_STEP_OFF, "planning")
-	all := archiveMachine(t, configv1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING, "planning")
+	m := archiveMachine(t, configv1alpha1.Project_ARCHIVE_STEP_OFF, "planning")
+	all := archiveMachine(t, configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING, "planning")
 	ts, err := all.Transitions(t.Context(), Result)
 	if err != nil {
 		t.Fatal(err)

@@ -20,7 +20,7 @@ import (
 	"testing"
 	"time"
 
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	"getpumi.dev/pumi/internal/gateway"
 )
 
@@ -389,7 +389,7 @@ func TestOtherErrorsAreNotRetried(t *testing.T) {
 
 func TestARetryIsRefusedWhenTheCapIsReachedDuringTheWait(t *testing.T) {
 	f, w := rolesFixture(t)
-	token := f.open(t, &harnessv1.Usage{Tokens: nonStreamedTokens})
+	token := f.open(t, &harnessv1alpha1.Usage{Tokens: nonStreamedTokens})
 	// The first call fails with a server error; during the wait before its
 	// retry, a second call of the invocation reaches the token cap.
 	f.respondInTurn(response{http.StatusServiceUnavailable, unavailable}, ok)
@@ -415,7 +415,7 @@ func TestARetryIsRefusedWhenTheCapIsReachedDuringTheWait(t *testing.T) {
 
 func TestAFallbackIsRefusedWhenTheCapIsReachedDuringTheCall(t *testing.T) {
 	f, _ := rolesFixture(t)
-	token := f.open(t, &harnessv1.Usage{Tokens: nonStreamedTokens})
+	token := f.open(t, &harnessv1alpha1.Usage{Tokens: nonStreamedTokens})
 	// While the provider has the first call, a second call of the
 	// invocation reaches the token cap; the provider then answers the first
 	// with a limit, and its fallback would be a call over the cap.

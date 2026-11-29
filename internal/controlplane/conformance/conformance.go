@@ -17,10 +17,10 @@ import (
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	controlplanev1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1"
-	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1/controlplanev1connect"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
-	"getpumi.dev/pumi/api/gen/pumi/runner/v1/runnerv1connect"
+	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
+	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	"getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1/runnerv1alpha1connect"
 )
 
 // Caller is a kind of caller that the suite needs a client for (decision
@@ -44,7 +44,7 @@ var Callers = []Caller{Kernel, Person, Runner}
 // Clients returns a client of the control plane under test that calls with
 // the identity of a caller of the kind given. Every client of one Clients
 // reaches the same control plane.
-type Clients func(Caller) controlplanev1connect.ControlPlaneServiceClient
+type Clients func(Caller) controlplanev1alpha1connect.ControlPlaneServiceClient
 
 // Role is a role that a runner may run invocations in (decision 0024).
 type Role string
@@ -64,10 +64,10 @@ type Plane struct {
 	// Runner returns a client of RunnerService that calls as the runner
 	// name, which takes invocations in the roles given. Each call with a
 	// name returns a client with the same identity.
-	Runner func(name string, roles ...Role) runnerv1connect.RunnerServiceClient
+	Runner func(name string, roles ...Role) runnerv1alpha1connect.RunnerServiceClient
 	// RunnerServiceAs returns a client of RunnerService that calls with the
 	// identity of a caller that is not a runner.
-	RunnerServiceAs func(Caller) runnerv1connect.RunnerServiceClient
+	RunnerServiceAs func(Caller) runnerv1alpha1connect.RunnerServiceClient
 	// Advance moves the control plane's clock forward by d and returns once
 	// everything that was due by then, such as the expiry of a lease, has
 	// been done. The control plane's time is injected, so the suite does
@@ -142,20 +142,20 @@ func nextID() string {
 // planAdded returns a dev.getpumi.plan.added event about plan.
 func planAdded(t *testing.T, plan string) *cloudeventsv1.CloudEvent {
 	t.Helper()
-	return build(t, &eventsv1.PlanAdded{Plan: plan, Track: "main"}, plan)
+	return build(t, &eventsv1alpha1.PlanAdded{Plan: plan, Track: "main"}, plan)
 }
 
 // escalationRaised returns a dev.getpumi.escalation.raised event about
 // plan, an event that only the kernel appends.
 func escalationRaised(t *testing.T, plan string) *cloudeventsv1.CloudEvent {
 	t.Helper()
-	return build(t, &eventsv1.EscalationRaised{Plan: plan, Question: "Go on?"}, plan)
+	return build(t, &eventsv1alpha1.EscalationRaised{Plan: plan, Question: "Go on?"}, plan)
 }
 
 // transitionFired returns a dev.getpumi.transition.fired event about plan.
 func transitionFired(t *testing.T, plan string) *cloudeventsv1.CloudEvent {
 	t.Helper()
-	return build(t, &eventsv1.TransitionFired{Plan: plan, FromState: "a", ToState: "b", Trigger: "t"}, plan)
+	return build(t, &eventsv1alpha1.TransitionFired{Plan: plan, FromState: "a", ToState: "b", Trigger: "t"}, plan)
 }
 
 // forgedTenant is the tenant that the suite's events carry. The control
@@ -182,10 +182,10 @@ func build(t *testing.T, data proto.Message, subject string) *cloudeventsv1.Clou
 // mustAppend appends evs with conditions as caller and returns the
 // positions.
 func mustAppend(t *testing.T, c Clients, caller Caller, evs []*cloudeventsv1.CloudEvent,
-	conditions ...*controlplanev1.Condition,
+	conditions ...*controlplanev1alpha1.Condition,
 ) []uint64 {
 	t.Helper()
-	res, err := c(caller).Append(t.Context(), &controlplanev1.AppendRequest{Events: evs, Conditions: conditions})
+	res, err := c(caller).Append(t.Context(), &controlplanev1alpha1.AppendRequest{Events: evs, Conditions: conditions})
 	if err != nil {
 		t.Fatalf("Append as %s: %v", caller, err)
 	}
@@ -194,7 +194,7 @@ func mustAppend(t *testing.T, c Clients, caller Caller, evs []*cloudeventsv1.Clo
 
 // query returns the positions and ids of the events that req returns, and
 // the head.
-func query(t *testing.T, c Clients, req *controlplanev1.QueryRequest) ([]uint64, uint64) {
+func query(t *testing.T, c Clients, req *controlplanev1alpha1.QueryRequest) ([]uint64, uint64) {
 	t.Helper()
 	res, err := c(Kernel).Query(t.Context(), req)
 	if err != nil {
@@ -210,19 +210,19 @@ func query(t *testing.T, c Clients, req *controlplanev1.QueryRequest) ([]uint64,
 // head returns the head of the log.
 func head(t *testing.T, c Clients) uint64 {
 	t.Helper()
-	_, h := query(t, c, &controlplanev1.QueryRequest{})
+	_, h := query(t, c, &controlplanev1alpha1.QueryRequest{})
 	return h
 }
 
 // atVersion is a condition that subject is at version.
-func atVersion(subject string, version uint64) *controlplanev1.Condition {
-	return &controlplanev1.Condition{Subject: subject, Expected: &controlplanev1.Condition_Version{Version: version}}
+func atVersion(subject string, version uint64) *controlplanev1alpha1.Condition {
+	return &controlplanev1alpha1.Condition{Subject: subject, Expected: &controlplanev1alpha1.Condition_Version{Version: version}}
 }
 
 // noEvents is a condition that subject has no events.
-func noEvents(subject string) *controlplanev1.Condition {
-	return &controlplanev1.Condition{
-		Subject: subject, Expected: &controlplanev1.Condition_NoEvents_{NoEvents: &controlplanev1.Condition_NoEvents{}},
+func noEvents(subject string) *controlplanev1alpha1.Condition {
+	return &controlplanev1alpha1.Condition{
+		Subject: subject, Expected: &controlplanev1alpha1.Condition_NoEvents_{NoEvents: &controlplanev1alpha1.Condition_NoEvents{}},
 	}
 }
 
@@ -251,7 +251,7 @@ func conflict(t *testing.T, err error) map[string]uint64 {
 		if err != nil {
 			t.Fatalf("reading the error detail %s: %v", d.Type, err)
 		}
-		if c, ok := msg.(*controlplanev1.AppendConflict); ok {
+		if c, ok := msg.(*controlplanev1alpha1.AppendConflict); ok {
 			got := map[string]uint64{}
 			for _, s := range c.GetSubjects() {
 				got[s.GetSubject()] = s.GetCurrentVersion()

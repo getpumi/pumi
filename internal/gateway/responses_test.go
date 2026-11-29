@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	"getpumi.dev/pumi/internal/gateway"
 )
 
@@ -131,7 +131,7 @@ func openAIFixture(t *testing.T) (*fixture, *waits) {
 	return f, w
 }
 
-func (f *fixture) openCodex(t *testing.T, budget *harnessv1.Usage) string {
+func (f *fixture) openCodex(t *testing.T, budget *harnessv1alpha1.Usage) string {
 	t.Helper()
 	token, err := f.gw.Open("inv-codex", codexAdapter, budget, f.invocationLog)
 	if err != nil {
@@ -331,7 +331,7 @@ func (tt pricedCall) check(t *testing.T, stream bool) {
 
 func TestAResponsesCallAtTheCapIsRefusedInOpenAIsForm(t *testing.T) {
 	f, _ := openAIFixture(t)
-	token := f.openCodex(t, &harnessv1.Usage{Tokens: plainTokens})
+	token := f.openCodex(t, &harnessv1alpha1.Usage{Tokens: plainTokens})
 
 	first, _, _ := f.call(t, "/v1/responses", bearer(token), responsesCall("gpt-6.1-sol", false, ""))
 	second, header, body := f.call(t, "/v1/responses", bearer(token), responsesCall("gpt-6.1-sol", false, ""))

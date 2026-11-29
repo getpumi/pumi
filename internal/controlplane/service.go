@@ -16,10 +16,10 @@ import (
 	"getpumi.dev/pumi/api/events"
 	"getpumi.dev/pumi/api/facts"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	controlplanev1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1"
-	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1/controlplanev1connect"
-	eventsv1 "getpumi.dev/pumi/api/gen/pumi/events/v1"
-	"getpumi.dev/pumi/api/gen/pumi/runner/v1/runnerv1connect"
+	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
+	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	"getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1/runnerv1alpha1connect"
 	"getpumi.dev/pumi/api/policy"
 	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
 	"getpumi.dev/pumi/internal/controlplane/projections"
@@ -139,9 +139,9 @@ func (s *Service) Server(id Identity) (*connect.Server, error) {
 		}
 	}
 	server := connect.NewServer()
-	controlplanev1connect.RegisterControlPlaneServiceHandler(server, &handler{svc: s, log: s.log, id: id})
-	runnerv1connect.RegisterRunnerServiceHandler(server, &runnerHandler{svc: s, id: id})
-	controlplanev1connect.RegisterViewServiceHandler(server, &viewHandler{svc: s, id: id})
+	controlplanev1alpha1connect.RegisterControlPlaneServiceHandler(server, &handler{svc: s, log: s.log, id: id})
+	runnerv1alpha1connect.RegisterRunnerServiceHandler(server, &runnerHandler{svc: s, id: id})
+	controlplanev1alpha1connect.RegisterViewServiceHandler(server, &viewHandler{svc: s, id: id})
 	return server, nil
 }
 
@@ -159,7 +159,7 @@ func (s *Service) Client(id Identity) (*connect.Client, error) {
 
 // handler serves ControlPlaneService to the callers with one identity.
 type handler struct {
-	controlplanev1connect.UnimplementedControlPlaneServiceHandler
+	controlplanev1alpha1connect.UnimplementedControlPlaneServiceHandler
 
 	svc *Service
 	log *embeddedlog.Log
@@ -186,7 +186,7 @@ func (h *handler) refuseRunner() error {
 // (decision 0153), when the table of decision 0156 lets the caller append
 // each event's type, and when the control plane allows the permission of
 // each verdict, approval, override and cancel (decision 0156).
-func (h *handler) Append(ctx context.Context, req *controlplanev1.AppendRequest) (*controlplanev1.AppendResponse, error) {
+func (h *handler) Append(ctx context.Context, req *controlplanev1alpha1.AppendRequest) (*controlplanev1alpha1.AppendResponse, error) {
 	if err := h.refuseRunner(); err != nil {
 		return nil, err
 	}
@@ -201,7 +201,7 @@ func (h *handler) Append(ctx context.Context, req *controlplanev1.AppendRequest)
 	if err != nil {
 		return nil, err
 	}
-	return &controlplanev1.AppendResponse{Positions: positions}, nil
+	return &controlplanev1alpha1.AppendResponse{Positions: positions}, nil
 }
 
 // checkEvents checks the events of an append and returns copies of them
@@ -255,14 +255,14 @@ func withTenant(i int, original *cloudeventsv1.CloudEvent, tenant string) (*clou
 
 // checkConditions refuses, with invalid argument, a condition with no
 // subject, with no expected version or at version 0.
-func checkConditions(conditions []*controlplanev1.Condition) error {
+func checkConditions(conditions []*controlplanev1alpha1.Condition) error {
 	for i, c := range conditions {
 		if c.GetSubject() == "" {
 			return connect.Errorf(connect.CodeInvalidArgument, "condition %d of the append has no subject", i+1)
 		}
 		switch expected := c.GetExpected().(type) {
-		case *controlplanev1.Condition_NoEvents_:
-		case *controlplanev1.Condition_Version:
+		case *controlplanev1alpha1.Condition_NoEvents_:
+		case *controlplanev1alpha1.Condition_Version:
 			if expected.Version == 0 {
 				return connect.Errorf(connect.CodeInvalidArgument,
 					"condition %d of the append expects version 0 of %s; a subject with no events has the condition no_events",
@@ -280,7 +280,7 @@ func checkConditions(conditions []*controlplanev1.Condition) error {
 // hold. It holds each failed subject's current version, in the order of the
 // conditions.
 type conflictError struct {
-	subjects []*controlplanev1.AppendConflict_Subject
+	subjects []*controlplanev1alpha1.AppendConflict_Subject
 }
 
 func (e *conflictError) Error() string {
@@ -292,7 +292,7 @@ func (e *conflictError) Error() string {
 func (e *conflictError) connectError() error {
 	err := connect.Errorf(connect.CodeAborted,
 		"the append's conditions did not all hold; nothing was written (decision 0153)")
-	detail, derr := connectproto.NewErrorDetail(&controlplanev1.AppendConflict{Subjects: e.subjects})
+	detail, derr := connectproto.NewErrorDetail(&controlplanev1alpha1.AppendConflict{Subjects: e.subjects})
 	if derr != nil {
 		return connect.NewError(connect.CodeInternal, "the append's conflict could not be reported").WithCause(derr)
 	}
@@ -302,20 +302,20 @@ func (e *conflictError) connectError() error {
 // conflicts returns a *conflictError with every subject whose condition
 // does not hold when version gives the subjects' versions, or nil when all
 // hold. A subject named by more than one failed condition is listed once.
-func conflicts(conditions []*controlplanev1.Condition, version func(string) uint64) error {
-	var failed []*controlplanev1.AppendConflict_Subject
+func conflicts(conditions []*controlplanev1alpha1.Condition, version func(string) uint64) error {
+	var failed []*controlplanev1alpha1.AppendConflict_Subject
 	listed := map[string]bool{}
 	for _, c := range conditions {
 		current := version(c.GetSubject())
 		want := uint64(0)
-		if v, ok := c.GetExpected().(*controlplanev1.Condition_Version); ok {
+		if v, ok := c.GetExpected().(*controlplanev1alpha1.Condition_Version); ok {
 			want = v.Version
 		}
 		if current == want || listed[c.GetSubject()] {
 			continue
 		}
 		listed[c.GetSubject()] = true
-		failed = append(failed, &controlplanev1.AppendConflict_Subject{Subject: c.GetSubject(), CurrentVersion: current})
+		failed = append(failed, &controlplanev1alpha1.AppendConflict_Subject{Subject: c.GetSubject(), CurrentVersion: current})
 	}
 	if len(failed) > 0 {
 		return &conflictError{subjects: failed}
@@ -334,22 +334,22 @@ func logError(err error) error {
 
 // filter returns the log's filter for f, after and limit. The tenant is the
 // caller's, and the embedded log holds only that tenant (decision 0154).
-func filter(f *controlplanev1.Filter, after uint64, limit int) embeddedlog.Filter {
+func filter(f *controlplanev1alpha1.Filter, after uint64, limit int) embeddedlog.Filter {
 	return embeddedlog.Filter{Subject: f.GetSubject(), Types: f.GetTypes(), After: after, Limit: limit}
 }
 
 // entries returns the entries of the log as the API's.
-func entries(in []embeddedlog.Entry) []*controlplanev1.Entry {
-	out := make([]*controlplanev1.Entry, 0, len(in))
+func entries(in []embeddedlog.Entry) []*controlplanev1alpha1.Entry {
+	out := make([]*controlplanev1alpha1.Entry, 0, len(in))
 	for _, e := range in {
-		out = append(out, &controlplanev1.Entry{Position: e.Position, Event: e.Event})
+		out = append(out, &controlplanev1alpha1.Entry{Position: e.Position, Event: e.Event})
 	}
 	return out
 }
 
 // Query returns the events that match the filter, in log order, and the
 // head (decision 0154).
-func (h *handler) Query(_ context.Context, req *controlplanev1.QueryRequest) (*controlplanev1.QueryResponse, error) {
+func (h *handler) Query(_ context.Context, req *controlplanev1alpha1.QueryRequest) (*controlplanev1alpha1.QueryResponse, error) {
 	if err := h.refuseRunner(); err != nil {
 		return nil, err
 	}
@@ -357,7 +357,7 @@ func (h *handler) Query(_ context.Context, req *controlplanev1.QueryRequest) (*c
 	if err != nil {
 		return nil, logError(err)
 	}
-	return &controlplanev1.QueryResponse{Events: entries(found), Head: head}, nil
+	return &controlplanev1alpha1.QueryResponse{Events: entries(found), Head: head}, nil
 }
 
 // subscribePage is the most events Subscribe reads from the log at once.
@@ -367,8 +367,8 @@ const subscribePage = 256
 // after: those in the log, then new ones as they are appended, in log order
 // (decision 0154). It keeps no state beyond the stream and ends when the
 // client's context is done or the log closes.
-func (h *handler) Subscribe(ctx context.Context, req *controlplanev1.SubscribeRequest,
-	stream controlplanev1connect.ControlPlaneServiceSubscribeServerStream,
+func (h *handler) Subscribe(ctx context.Context, req *controlplanev1alpha1.SubscribeRequest,
+	stream controlplanev1alpha1connect.ControlPlaneServiceSubscribeServerStream,
 ) error {
 	if err := h.refuseRunner(); err != nil {
 		return err
@@ -397,8 +397,8 @@ func (h *handler) Subscribe(ctx context.Context, req *controlplanev1.SubscribeRe
 // in pages, and returns the position up to which it has sent every
 // matching event: the head when it read the last page, or after when that
 // is later.
-func (h *handler) send(f *controlplanev1.Filter, after uint64,
-	stream controlplanev1connect.ControlPlaneServiceSubscribeServerStream,
+func (h *handler) send(f *controlplanev1alpha1.Filter, after uint64,
+	stream controlplanev1alpha1connect.ControlPlaneServiceSubscribeServerStream,
 ) (uint64, error) {
 	for {
 		found, head, err := h.log.Read(filter(f, after, subscribePage))
@@ -406,7 +406,7 @@ func (h *handler) send(f *controlplanev1.Filter, after uint64,
 			return 0, logError(err)
 		}
 		for _, e := range entries(found) {
-			if err := stream.Send(&controlplanev1.SubscribeResponse{Entry: e}); err != nil {
+			if err := stream.Send(&controlplanev1alpha1.SubscribeResponse{Entry: e}); err != nil {
 				return 0, err
 			}
 		}
@@ -424,7 +424,7 @@ func (h *handler) send(f *controlplanev1.Filter, after uint64,
 // policies and the event's position (decisions 0155 and 0187). It refuses
 // a request with no plan or with an action that the schema does not have,
 // with invalid argument.
-func (h *handler) Decide(_ context.Context, req *controlplanev1.DecideRequest) (*controlplanev1.DecideResponse, error) {
+func (h *handler) Decide(_ context.Context, req *controlplanev1alpha1.DecideRequest) (*controlplanev1alpha1.DecideResponse, error) {
 	if err := h.refuseRunner(); err != nil {
 		return nil, err
 	}
@@ -451,11 +451,11 @@ func (h *handler) Decide(_ context.Context, req *controlplanev1.DecideRequest) (
 	if err != nil {
 		return nil, logError(err)
 	}
-	var data eventsv1.DecisionMade
+	var data eventsv1alpha1.DecisionMade
 	if err := d.event.GetProtoData().UnmarshalTo(&data); err != nil {
 		return nil, connect.NewError(connect.CodeInternal, "the decision could not be read").WithCause(err)
 	}
-	return &controlplanev1.DecideResponse{
+	return &controlplanev1alpha1.DecideResponse{
 		Outcome: data.GetOutcome(), DeterminingPolicies: data.GetDeterminingPolicies(), Position: positions[0],
 	}, nil
 }

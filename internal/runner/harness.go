@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"slices"
 
-	harnessv1 "getpumi.dev/pumi/api/gen/pumi/harness/v1"
-	runnerv1 "getpumi.dev/pumi/api/gen/pumi/runner/v1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -24,7 +24,7 @@ type Resolved struct {
 	// token and whether the harness keeps its own sign-in (decisions 0036,
 	// 0225 and 0231). An agent run must have it (decision 0226); a check or
 	// an external action has none.
-	Gateway *harnessv1.Gateway
+	Gateway *harnessv1alpha1.Gateway
 	// JSONSchema is the JSON Schema generated from the document's output
 	// message (decision 0160); empty when the document names none.
 	JSONSchema string
@@ -51,7 +51,7 @@ type Resolved struct {
 // path: an agent run with the gateway has no models, and one on the
 // sign-in path has the role's model and no gateway (decisions 0240 and
 // 0254).
-func HarnessInvocation(doc *runnerv1.Invocation, r Resolved) (*harnessv1.Invocation, error) {
+func HarnessInvocation(doc *runnerv1alpha1.Invocation, r Resolved) (*harnessv1alpha1.Invocation, error) {
 	switch {
 	case doc == nil:
 		return nil, errors.New("runner: no invocation document")
@@ -66,7 +66,7 @@ func HarnessInvocation(doc *runnerv1.Invocation, r Resolved) (*harnessv1.Invocat
 	if err := checkModels(doc, r); err != nil {
 		return nil, err
 	}
-	inv := &harnessv1.Invocation{
+	inv := &harnessv1alpha1.Invocation{
 		Invocation:     doc.GetInvocation(),
 		IdempotencyKey: doc.GetIdempotencyKey(),
 		Component:      proto.CloneOf(doc.GetComponent()),
@@ -82,15 +82,15 @@ func HarnessInvocation(doc *runnerv1.Invocation, r Resolved) (*harnessv1.Invocat
 		ReadPaths:      slices.Clone(r.ReadPaths),
 	}
 	if doc.GetOutputMessage() != "" {
-		inv.OutputSchema = &harnessv1.OutputSchema{Message: doc.GetOutputMessage(), JsonSchema: r.JSONSchema}
+		inv.OutputSchema = &harnessv1alpha1.OutputSchema{Message: doc.GetOutputMessage(), JsonSchema: r.JSONSchema}
 	}
 	return inv, nil
 }
 
 // modelRole returns the model role of an agent run, and nothing for any
 // other kind of invocation, which runs no model (decisions 0233 and 0272).
-func modelRole(doc *runnerv1.Invocation) string {
-	if doc.GetComponent().GetKind() != harnessv1.Component_KIND_AGENT_RUN {
+func modelRole(doc *runnerv1alpha1.Invocation) string {
+	if doc.GetComponent().GetKind() != harnessv1alpha1.Component_KIND_AGENT_RUN {
 		return ""
 	}
 	return doc.GetModelRole()
@@ -102,8 +102,8 @@ func modelRole(doc *runnerv1.Invocation) string {
 // (decisions 0226 and 0240). It also refuses an agent run whose network
 // access does not reach its models: the model gateway, or on the sign-in
 // path the provider. It allows any other kind of invocation.
-func checkAgentRun(doc *runnerv1.Invocation, signIn, hasGateway bool) error {
-	if doc.GetComponent().GetKind() != harnessv1.Component_KIND_AGENT_RUN {
+func checkAgentRun(doc *runnerv1alpha1.Invocation, signIn, hasGateway bool) error {
+	if doc.GetComponent().GetKind() != harnessv1alpha1.Component_KIND_AGENT_RUN {
 		return nil
 	}
 	switch {
@@ -113,7 +113,7 @@ func checkAgentRun(doc *runnerv1.Invocation, signIn, hasGateway bool) error {
 		return errors.New("runner: an agent run goes through the model gateway, and the runner has no model gateway (decision 0226)")
 	}
 	access := doc.GetCapabilities().GetNetwork().GetAccess()
-	if access != harnessv1.Capabilities_Network_ACCESS_GATEWAY && access != harnessv1.Capabilities_Network_ACCESS_HOSTS {
+	if access != harnessv1alpha1.Capabilities_Network_ACCESS_GATEWAY && access != harnessv1alpha1.Capabilities_Network_ACCESS_HOSTS {
 		return fmt.Errorf("runner: an agent run reaches at least its models, through the model gateway or on the sign-in path at the provider, but its network access is %v (decision 0226)", access)
 	}
 	return nil
@@ -122,8 +122,8 @@ func checkAgentRun(doc *runnerv1.Invocation, signIn, hasGateway bool) error {
 // checkModels refuses models where they do not belong: an agent run on the
 // sign-in path must have its role's model, and any other invocation has
 // none, because the gateway maps the role (decisions 0233 and 0254).
-func checkModels(doc *runnerv1.Invocation, r Resolved) error {
-	onSignIn := r.SignIn && doc.GetComponent().GetKind() == harnessv1.Component_KIND_AGENT_RUN
+func checkModels(doc *runnerv1alpha1.Invocation, r Resolved) error {
+	onSignIn := r.SignIn && doc.GetComponent().GetKind() == harnessv1alpha1.Component_KIND_AGENT_RUN
 	switch {
 	case onSignIn && r.Model == "":
 		return fmt.Errorf("runner: the model role %q of an agent run on the sign-in path has no model (decision 0254)", doc.GetModelRole())

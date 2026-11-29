@@ -351,7 +351,7 @@ func (k *kernel) newPlan(a *eventsv1alpha1.PlanAdded, id string) (*planRun, erro
 		k: k, plan: a.GetPlan(), track: a.GetTrack(), dependsOn: a.GetDependsOn(), added: id,
 		wf: k.cfg.Workflow, states: k.states,
 	}
-	if a.GetHandoff() != "" {
+	if a.GetHandoff() != nil {
 		if k.cfg.Refinement == nil {
 			return nil, fmt.Errorf("the plan %s has a handoff document and the kernel has no refinement workflow (decision 0337)", a.GetPlan())
 		}

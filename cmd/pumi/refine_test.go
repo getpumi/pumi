@@ -114,7 +114,7 @@ func TestRefineKeepsACompleteDocumentAndStartsATrack(t *testing.T) {
 	c.must("refine", "--config", c.config, file)
 	var added *eventsv1alpha1.PlanAdded
 	for _, e := range ofType(c.log(), events.TypePlanAdded) {
-		if d := dataOf(t, e, &eventsv1alpha1.PlanAdded{}); d.GetHandoff() != "" {
+		if d := dataOf(t, e, &eventsv1alpha1.PlanAdded{}); d.GetHandoff() != nil {
 			added = d
 			if e.GetSource() != "/person/"+testPerson {
 				t.Errorf("the plan.added has the source %q, want the person's", e.GetSource())
@@ -127,8 +127,19 @@ func TestRefineKeepsACompleteDocumentAndStartsATrack(t *testing.T) {
 	if added.GetPlan() != "refine-epic-15" || added.GetTrack() != "epic-15" {
 		t.Errorf("the plan.added is plan %q in track %q, want refine-epic-15 in epic-15", added.GetPlan(), added.GetTrack())
 	}
-	if added.GetHandoff() != completeEpic {
-		t.Errorf("the log keeps the document %q, want the file's text, with its extra section", added.GetHandoff())
+	h := added.GetHandoff()
+	if h.GetDocument() != completeEpic {
+		t.Errorf("the log keeps the document %q, want the file's text, with its extra section", h.GetDocument())
+	}
+	if h.GetEpicNarrative() != "A groomed epic reaches Pumi as a story." || h.GetBackground() != "Grooming happens outside Pumi." {
+		t.Errorf("the log keeps the epic narrative %q and the background %q", h.GetEpicNarrative(), h.GetBackground())
+	}
+	subs := h.GetSubNarratives()
+	if len(subs) != 2 || subs[0].GetTitle() != "Handing over" || subs[0].GetNarrative() != "A person gives the epic to Pumi." ||
+		subs[0].GetDoneWhen() != "pumi refine keeps the document." || subs[0].GetIntendedDifference() != "" ||
+		subs[1].GetTitle() != "Checking" || subs[1].GetDoneWhen() != "a finding goes back to the people." ||
+		subs[1].GetIntendedDifference() != "this one may differ from the epic narrative." {
+		t.Errorf("the log keeps the sub-narratives %v", subs)
 	}
 	if got := headOf(t, c); got != head {
 		t.Errorf("HEAD is %s after pumi refine, want %s: it commits nothing", got, head)

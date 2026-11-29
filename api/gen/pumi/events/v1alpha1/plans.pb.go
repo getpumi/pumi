@@ -138,11 +138,11 @@ type PlanAdded struct {
 	// The plan starts only when each of them has merged (decisions 0196 and
 	// 0197).
 	DependsOn []string `protobuf:"bytes,4,rep,name=depends_on,json=dependsOn,proto3" json:"depends_on,omitempty"`
-	// The handoff document of a groomed epic, as Markdown, or empty. A plan
-	// added with a handoff document is the refinement plan of its track: it
-	// keeps the document in the log and runs the refinement workflow, not
-	// the workflow of the configuration (decisions 0317, 0319 and 0337).
-	Handoff       string `protobuf:"bytes,5,opt,name=handoff,proto3" json:"handoff,omitempty"`
+	// The handoff document of a groomed epic, or unset. A plan added with a
+	// handoff document is the refinement plan of its track: it keeps the
+	// document in the log and runs the refinement workflow, not the workflow
+	// of the configuration (decisions 0317, 0319 and 0337).
+	Handoff       *PlanAdded_Handoff `protobuf:"bytes,5,opt,name=handoff,proto3" json:"handoff,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -205,11 +205,11 @@ func (x *PlanAdded) GetDependsOn() []string {
 	return nil
 }
 
-func (x *PlanAdded) GetHandoff() string {
+func (x *PlanAdded) GetHandoff() *PlanAdded_Handoff {
 	if x != nil {
 		return x.Handoff
 	}
-	return ""
+	return nil
 }
 
 // TransitionFired is the data of dev.getpumi.transition.fired: the workflow
@@ -397,19 +397,180 @@ func (x *DecisionMade) GetMode() DecisionMade_Mode {
 	return DecisionMade_MODE_UNSPECIFIED
 }
 
+// Handoff is a groomed epic's handoff document, with the parts that pumi
+// refine read from it (decisions 0317, 0323 and 0324).
+type PlanAdded_Handoff struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The whole document, as Markdown, so that every section is kept.
+	Document string `protobuf:"bytes,1,opt,name=document,proto3" json:"document,omitempty"`
+	// The text of the `## Epic narrative` section.
+	EpicNarrative string `protobuf:"bytes,2,opt,name=epic_narrative,json=epicNarrative,proto3" json:"epic_narrative,omitempty"`
+	// The text of the `## Background` section.
+	Background string `protobuf:"bytes,3,opt,name=background,proto3" json:"background,omitempty"`
+	// The sub-narratives of the `## Sub-narratives` section, in the order
+	// of the document.
+	SubNarratives []*PlanAdded_SubNarrative `protobuf:"bytes,4,rep,name=sub_narratives,json=subNarratives,proto3" json:"sub_narratives,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PlanAdded_Handoff) Reset() {
+	*x = PlanAdded_Handoff{}
+	mi := &file_pumi_events_v1alpha1_plans_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PlanAdded_Handoff) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PlanAdded_Handoff) ProtoMessage() {}
+
+func (x *PlanAdded_Handoff) ProtoReflect() protoreflect.Message {
+	mi := &file_pumi_events_v1alpha1_plans_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PlanAdded_Handoff.ProtoReflect.Descriptor instead.
+func (*PlanAdded_Handoff) Descriptor() ([]byte, []int) {
+	return file_pumi_events_v1alpha1_plans_proto_rawDescGZIP(), []int{0, 0}
+}
+
+func (x *PlanAdded_Handoff) GetDocument() string {
+	if x != nil {
+		return x.Document
+	}
+	return ""
+}
+
+func (x *PlanAdded_Handoff) GetEpicNarrative() string {
+	if x != nil {
+		return x.EpicNarrative
+	}
+	return ""
+}
+
+func (x *PlanAdded_Handoff) GetBackground() string {
+	if x != nil {
+		return x.Background
+	}
+	return ""
+}
+
+func (x *PlanAdded_Handoff) GetSubNarratives() []*PlanAdded_SubNarrative {
+	if x != nil {
+		return x.SubNarratives
+	}
+	return nil
+}
+
+// SubNarrative is one `### <title>` of the `## Sub-narratives` section.
+type PlanAdded_SubNarrative struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The title.
+	Title string `protobuf:"bytes,1,opt,name=title,proto3" json:"title,omitempty"`
+	// The narrative: its text before the `Done when:` paragraph.
+	Narrative string `protobuf:"bytes,2,opt,name=narrative,proto3" json:"narrative,omitempty"`
+	// The rough definition of done: the `Done when:` paragraph, without
+	// its label.
+	DoneWhen string `protobuf:"bytes,3,opt,name=done_when,json=doneWhen,proto3" json:"done_when,omitempty"`
+	// The `Intended difference:` paragraph, without its label, or empty.
+	IntendedDifference string `protobuf:"bytes,4,opt,name=intended_difference,json=intendedDifference,proto3" json:"intended_difference,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *PlanAdded_SubNarrative) Reset() {
+	*x = PlanAdded_SubNarrative{}
+	mi := &file_pumi_events_v1alpha1_plans_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PlanAdded_SubNarrative) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PlanAdded_SubNarrative) ProtoMessage() {}
+
+func (x *PlanAdded_SubNarrative) ProtoReflect() protoreflect.Message {
+	mi := &file_pumi_events_v1alpha1_plans_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PlanAdded_SubNarrative.ProtoReflect.Descriptor instead.
+func (*PlanAdded_SubNarrative) Descriptor() ([]byte, []int) {
+	return file_pumi_events_v1alpha1_plans_proto_rawDescGZIP(), []int{0, 1}
+}
+
+func (x *PlanAdded_SubNarrative) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *PlanAdded_SubNarrative) GetNarrative() string {
+	if x != nil {
+		return x.Narrative
+	}
+	return ""
+}
+
+func (x *PlanAdded_SubNarrative) GetDoneWhen() string {
+	if x != nil {
+		return x.DoneWhen
+	}
+	return ""
+}
+
+func (x *PlanAdded_SubNarrative) GetIntendedDifference() string {
+	if x != nil {
+		return x.IntendedDifference
+	}
+	return ""
+}
+
 var File_pumi_events_v1alpha1_plans_proto protoreflect.FileDescriptor
 
 const file_pumi_events_v1alpha1_plans_proto_rawDesc = "" +
 	"\n" +
-	" pumi/events/v1alpha1/plans.proto\x12\x14pumi.events.v1alpha1\x1a pumi/events/v1alpha1/basis.proto\"\x8d\x01\n" +
+	" pumi/events/v1alpha1/plans.proto\x12\x14pumi.events.v1alpha1\x1a pumi/events/v1alpha1/basis.proto\"\x8d\x04\n" +
 	"\tPlanAdded\x12\x12\n" +
 	"\x04plan\x18\x01 \x01(\tR\x04plan\x12\x14\n" +
 	"\x05track\x18\x02 \x01(\tR\x05track\x12\x1d\n" +
 	"\n" +
 	"split_from\x18\x03 \x01(\tR\tsplitFrom\x12\x1d\n" +
 	"\n" +
-	"depends_on\x18\x04 \x03(\tR\tdependsOn\x12\x18\n" +
-	"\ahandoff\x18\x05 \x01(\tR\ahandoff\"\xa9\x01\n" +
+	"depends_on\x18\x04 \x03(\tR\tdependsOn\x12A\n" +
+	"\ahandoff\x18\x05 \x01(\v2'.pumi.events.v1alpha1.PlanAdded.HandoffR\ahandoff\x1a\xc1\x01\n" +
+	"\aHandoff\x12\x1a\n" +
+	"\bdocument\x18\x01 \x01(\tR\bdocument\x12%\n" +
+	"\x0eepic_narrative\x18\x02 \x01(\tR\repicNarrative\x12\x1e\n" +
+	"\n" +
+	"background\x18\x03 \x01(\tR\n" +
+	"background\x12S\n" +
+	"\x0esub_narratives\x18\x04 \x03(\v2,.pumi.events.v1alpha1.PlanAdded.SubNarrativeR\rsubNarratives\x1a\x90\x01\n" +
+	"\fSubNarrative\x12\x14\n" +
+	"\x05title\x18\x01 \x01(\tR\x05title\x12\x1c\n" +
+	"\tnarrative\x18\x02 \x01(\tR\tnarrative\x12\x1b\n" +
+	"\tdone_when\x18\x03 \x01(\tR\bdoneWhen\x12/\n" +
+	"\x13intended_difference\x18\x04 \x01(\tR\x12intendedDifference\"\xa9\x01\n" +
 	"\x0fTransitionFired\x12\x12\n" +
 	"\x04plan\x18\x01 \x01(\tR\x04plan\x12\x1d\n" +
 	"\n" +
@@ -449,24 +610,28 @@ func file_pumi_events_v1alpha1_plans_proto_rawDescGZIP() []byte {
 }
 
 var file_pumi_events_v1alpha1_plans_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_pumi_events_v1alpha1_plans_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_pumi_events_v1alpha1_plans_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_pumi_events_v1alpha1_plans_proto_goTypes = []any{
-	(DecisionMade_Outcome)(0), // 0: pumi.events.v1alpha1.DecisionMade.Outcome
-	(DecisionMade_Mode)(0),    // 1: pumi.events.v1alpha1.DecisionMade.Mode
-	(*PlanAdded)(nil),         // 2: pumi.events.v1alpha1.PlanAdded
-	(*TransitionFired)(nil),   // 3: pumi.events.v1alpha1.TransitionFired
-	(*DecisionMade)(nil),      // 4: pumi.events.v1alpha1.DecisionMade
-	(*Basis)(nil),             // 5: pumi.events.v1alpha1.Basis
+	(DecisionMade_Outcome)(0),      // 0: pumi.events.v1alpha1.DecisionMade.Outcome
+	(DecisionMade_Mode)(0),         // 1: pumi.events.v1alpha1.DecisionMade.Mode
+	(*PlanAdded)(nil),              // 2: pumi.events.v1alpha1.PlanAdded
+	(*TransitionFired)(nil),        // 3: pumi.events.v1alpha1.TransitionFired
+	(*DecisionMade)(nil),           // 4: pumi.events.v1alpha1.DecisionMade
+	(*PlanAdded_Handoff)(nil),      // 5: pumi.events.v1alpha1.PlanAdded.Handoff
+	(*PlanAdded_SubNarrative)(nil), // 6: pumi.events.v1alpha1.PlanAdded.SubNarrative
+	(*Basis)(nil),                  // 7: pumi.events.v1alpha1.Basis
 }
 var file_pumi_events_v1alpha1_plans_proto_depIdxs = []int32{
-	0, // 0: pumi.events.v1alpha1.DecisionMade.outcome:type_name -> pumi.events.v1alpha1.DecisionMade.Outcome
-	5, // 1: pumi.events.v1alpha1.DecisionMade.basis:type_name -> pumi.events.v1alpha1.Basis
-	1, // 2: pumi.events.v1alpha1.DecisionMade.mode:type_name -> pumi.events.v1alpha1.DecisionMade.Mode
-	3, // [3:3] is the sub-list for method output_type
-	3, // [3:3] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	5, // 0: pumi.events.v1alpha1.PlanAdded.handoff:type_name -> pumi.events.v1alpha1.PlanAdded.Handoff
+	0, // 1: pumi.events.v1alpha1.DecisionMade.outcome:type_name -> pumi.events.v1alpha1.DecisionMade.Outcome
+	7, // 2: pumi.events.v1alpha1.DecisionMade.basis:type_name -> pumi.events.v1alpha1.Basis
+	1, // 3: pumi.events.v1alpha1.DecisionMade.mode:type_name -> pumi.events.v1alpha1.DecisionMade.Mode
+	6, // 4: pumi.events.v1alpha1.PlanAdded.Handoff.sub_narratives:type_name -> pumi.events.v1alpha1.PlanAdded.SubNarrative
+	5, // [5:5] is the sub-list for method output_type
+	5, // [5:5] is the sub-list for method input_type
+	5, // [5:5] is the sub-list for extension type_name
+	5, // [5:5] is the sub-list for extension extendee
+	0, // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_pumi_events_v1alpha1_plans_proto_init() }
@@ -481,7 +646,7 @@ func file_pumi_events_v1alpha1_plans_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pumi_events_v1alpha1_plans_proto_rawDesc), len(file_pumi_events_v1alpha1_plans_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   3,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

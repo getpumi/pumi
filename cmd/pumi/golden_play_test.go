@@ -553,6 +553,26 @@ func addStep(plan, track string, dependsOn ...string) step {
 	}
 }
 
+// refineStep hands over a groomed epic as the person: the plan.added of
+// the refinement plan refine-<track> of the new track, with a complete
+// handoff document (decisions 0337 and 0338).
+func refineStep(track string) step {
+	return func(p *pumi) {
+		plan := "refine-" + track
+		h := &eventsv1alpha1.PlanAdded_Handoff{
+			Document:      "## Epic narrative\n\nE.\n\n## Background\n\nB.\n\n## Sub-narratives\n\n### One\n\nN.\n\nDone when: D.\n",
+			EpicNarrative: "E.", Background: "B.",
+			SubNarratives: []*eventsv1alpha1.PlanAdded_SubNarrative{{Title: "One", Narrative: "N.", DoneWhen: "D."}},
+		}
+		e, err := events.New(&eventsv1alpha1.PlanAdded{Plan: plan, Track: track, Handoff: h},
+			events.Attributes{ID: "add-" + plan, Source: personSource, Subject: plan, Tenant: embeddedlog.Tenant})
+		if err != nil {
+			p.t.Fatal(err)
+		}
+		p.appendAsPerson(e)
+	}
+}
+
 // addPlanA adds the plan of the cases that run one plan.
 var addPlanA = addStep(casePlan, caseTrack)
 
@@ -731,6 +751,13 @@ var seeds = map[string][]step{
 	// person (decisions 0326 and 0333).
 	"first/plan-review-decision": append(throughPlanning(planningOutputADecision),
 		reportOutputOf(casePlan+"/3", plannedSpecValid, ""), claimStep, reportOutputOf(casePlan+"/4", reviewAgrees, "")),
+	// A refinement plan waits in refining, and the person's cancel ends it
+	// as sent-back, which does not merge (decision 0337).
+	"tracks/refinement-cancelled": {refineStep("e"), cancelStep("refine-e")},
+	// With parallelism 1, a refinement plan holds no slot, so a1, added
+	// after it, starts at once and merges while the refinement plan waits
+	// (decision 0338).
+	"tracks/refinement-takes-no-slot": {refineStep("e"), addStep("a1", "a"), claimStep, reportOf("a1/1", underCaps)},
 	"tracks/cancel-while-waiting": {
 		addStep("a1", "a"), addStep("b1", "b"), cancelStep("b1"), claimStep, reportOf("a1/1", underCaps),
 	},

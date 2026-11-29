@@ -21,8 +21,9 @@ func TestParseHandoffReadsACompleteDocument(t *testing.T) {
 	if len(h.subs) != 2 || h.subs[0].title != "One" || h.subs[1].done != "it also works, across two lines." {
 		t.Errorf("the sub-narratives are %+v", h.subs)
 	}
-	if !strings.Contains(h.subs[1].narrative, "Intended difference: on purpose.") {
-		t.Errorf("the second narrative is %q, want it to keep the intended difference", h.subs[1].narrative)
+	if h.subs[1].narrative != "Second piece." || h.subs[1].intended != "on purpose." {
+		t.Errorf("the second sub-narrative has the narrative %q and the intended difference %q, want %q and %q",
+			h.subs[1].narrative, h.subs[1].intended, "Second piece.", "on purpose.")
 	}
 }
 

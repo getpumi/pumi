@@ -23,6 +23,7 @@ const (
 	headingBackground  = "Background"
 	headingSubNarrates = "Sub-narratives"
 	doneWhen           = "Done when:"
+	intendedDifference = "Intended difference:"
 )
 
 // subNarrative is one sub-narrative of a handoff document.
@@ -31,12 +32,26 @@ type subNarrative struct {
 	// narrative is the text of the sub-narrative before its Done when:
 	// paragraph, and done the text of that paragraph.
 	narrative, done string
+	// intended is the text of its Intended difference: paragraph.
+	intended string
 }
 
 // handoff is what pumi refine reads of a handoff document.
 type handoff struct {
 	epic, background string
 	subs             []subNarrative
+}
+
+// record returns the handoff document text with the parts h read from it,
+// as plan.added keeps them (decision 0337).
+func (h *handoff) record(text string) *eventsv1alpha1.PlanAdded_Handoff {
+	r := &eventsv1alpha1.PlanAdded_Handoff{Document: text, EpicNarrative: h.epic, Background: h.background}
+	for _, s := range h.subs {
+		r.SubNarratives = append(r.SubNarratives, &eventsv1alpha1.PlanAdded_SubNarrative{
+			Title: s.title, Narrative: s.narrative, DoneWhen: s.done, IntendedDifference: s.intended,
+		})
+	}
+	return r
 }
 
 // parseHandoff reads the handoff document text: the sections Epic
@@ -123,35 +138,35 @@ func fenceOf(line string) string {
 	return ""
 }
 
-// splitSub splits the body of a sub-narrative into its narrative and the
-// paragraph that starts with Done when:. A line that starts with
-// Intended difference: ends that paragraph.
+// splitSub splits the body of a sub-narrative into its narrative, the
+// paragraph that starts with Done when: and the paragraph that starts with
+// Intended difference: (decisions 0323 and 0324). A labeled paragraph ends
+// at a blank line or at the other label; every other line is narrative.
 func splitSub(title, body string) subNarrative {
 	s := subNarrative{title: title}
-	var narrative, done []string
-	inDone := false
+	var narrative, done, intended []string
+	var in *[]string
 	for line := range strings.SplitSeq(body, "\n") {
 		trimmed := strings.TrimSpace(line)
+		if rest, ok := strings.CutPrefix(trimmed, doneWhen); ok {
+			in = &done
+			trimmed = strings.TrimSpace(rest)
+		} else if rest, ok := strings.CutPrefix(trimmed, intendedDifference); ok {
+			in = &intended
+			trimmed = strings.TrimSpace(rest)
+		}
 		switch {
-		case strings.HasPrefix(trimmed, doneWhen):
-			inDone = true
-			done = append(done, strings.TrimSpace(strings.TrimPrefix(trimmed, doneWhen)))
-		case strings.HasPrefix(trimmed, "Intended difference:"):
-			inDone = false
-			narrative = append(narrative, line)
-		case trimmed == "":
-			inDone = false
-			if len(done) == 0 {
-				narrative = append(narrative, line)
-			}
-		case inDone:
-			done = append(done, trimmed)
+		case trimmed == "" && in != nil:
+			in = nil
+		case in != nil:
+			*in = append(*in, trimmed)
 		default:
 			narrative = append(narrative, line)
 		}
 	}
 	s.narrative = strings.TrimSpace(strings.Join(narrative, "\n"))
 	s.done = strings.TrimSpace(strings.Join(done, " "))
+	s.intended = strings.TrimSpace(strings.Join(intended, " "))
 	return s
 }
 
@@ -205,7 +220,8 @@ func (f *refineFlags) refine(ctx context.Context, s *Session, args []string, w i
 	if err != nil {
 		return fmt.Errorf("cannot read the handoff document: %w", err)
 	}
-	if gaps := parseHandoff(string(text)).missing(); len(gaps) > 0 {
+	h := parseHandoff(string(text))
+	if gaps := h.missing(); len(gaps) > 0 {
 		return fmt.Errorf("the handoff document %s is missing %s; nothing was added", file, strings.Join(gaps, "; "))
 	}
 	track := f.track
@@ -216,7 +232,7 @@ func (f *refineFlags) refine(ctx context.Context, s *Session, args []string, w i
 		return errors.New("the track has no name; give one with --track")
 	}
 	plan := "refine-" + track
-	e, err := events.New(&eventsv1alpha1.PlanAdded{Plan: plan, Track: track, Handoff: string(text)}, attributes(s, plan))
+	e, err := events.New(&eventsv1alpha1.PlanAdded{Plan: plan, Track: track, Handoff: h.record(string(text))}, attributes(s, plan))
 	if err := appendAsPerson(ctx, s, e, err); err != nil {
 		return fmt.Errorf("cannot add the refinement plan %s: %w", plan, err)
 	}

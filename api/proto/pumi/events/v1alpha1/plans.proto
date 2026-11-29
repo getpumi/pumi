@@ -20,11 +20,38 @@ message PlanAdded {
   // The plan starts only when each of them has merged (decisions 0196 and
   // 0197).
   repeated string depends_on = 4;
-  // The handoff document of a groomed epic, as Markdown, or empty. A plan
-  // added with a handoff document is the refinement plan of its track: it
-  // keeps the document in the log and runs the refinement workflow, not
-  // the workflow of the configuration (decisions 0317, 0319 and 0337).
-  string handoff = 5;
+  // The handoff document of a groomed epic, or unset. A plan added with a
+  // handoff document is the refinement plan of its track: it keeps the
+  // document in the log and runs the refinement workflow, not the workflow
+  // of the configuration (decisions 0317, 0319 and 0337).
+  Handoff handoff = 5;
+
+  // Handoff is a groomed epic's handoff document, with the parts that pumi
+  // refine read from it (decisions 0317, 0323 and 0324).
+  message Handoff {
+    // The whole document, as Markdown, so that every section is kept.
+    string document = 1;
+    // The text of the `## Epic narrative` section.
+    string epic_narrative = 2;
+    // The text of the `## Background` section.
+    string background = 3;
+    // The sub-narratives of the `## Sub-narratives` section, in the order
+    // of the document.
+    repeated SubNarrative sub_narratives = 4;
+  }
+
+  // SubNarrative is one `### <title>` of the `## Sub-narratives` section.
+  message SubNarrative {
+    // The title.
+    string title = 1;
+    // The narrative: its text before the `Done when:` paragraph.
+    string narrative = 2;
+    // The rough definition of done: the `Done when:` paragraph, without
+    // its label.
+    string done_when = 3;
+    // The `Intended difference:` paragraph, without its label, or empty.
+    string intended_difference = 4;
+  }
 }
 
 // TransitionFired is the data of dev.getpumi.transition.fired: the workflow

@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strings"
 
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
@@ -277,6 +278,14 @@ var dataRules = map[string]func(proto.Message) error{
 		}
 		return nil
 	},
+	// A refinement plan's plan.added holds a complete handoff document and
+	// depends on no plan (decisions 0323 and 0337).
+	TypePlanAdded: func(m proto.Message) error {
+		if a, ok := m.(*eventsv1alpha1.PlanAdded); ok && a.GetHandoff() != nil {
+			return checkHandoff(a)
+		}
+		return nil
+	},
 	// An override needs a reason (decision 0139).
 	TypeOverrideRecorded: func(m proto.Message) error {
 		if o, ok := m.(*eventsv1alpha1.OverrideRecorded); ok && o.GetReason() == "" {
@@ -359,4 +368,48 @@ func compatible(v, current string) bool {
 		return got[1] == want[1]
 	}
 	return got[2] == want[2]
+}
+
+// checkHandoff returns an error that names each part that the handoff
+// document of a's refinement plan is missing, or a dependency of the plan
+// (decisions 0323 and 0337).
+func checkHandoff(a *eventsv1alpha1.PlanAdded) error {
+	h := a.GetHandoff()
+	var missing []string
+	if h.GetDocument() == "" {
+		missing = append(missing, "the document")
+	}
+	if h.GetEpicNarrative() == "" {
+		missing = append(missing, "the epic narrative")
+	}
+	if h.GetBackground() == "" {
+		missing = append(missing, "the background")
+	}
+	if len(h.GetSubNarratives()) == 0 {
+		missing = append(missing, "a sub-narrative")
+	}
+	seen := map[string]bool{}
+	for _, s := range h.GetSubNarratives() {
+		switch {
+		case s.GetTitle() == "":
+			missing = append(missing, "the title of a sub-narrative")
+			continue
+		case seen[s.GetTitle()]:
+			return fmt.Errorf("the handoff document has two sub-narratives with the title %q (decision 0323)", s.GetTitle())
+		}
+		seen[s.GetTitle()] = true
+		if s.GetNarrative() == "" {
+			missing = append(missing, fmt.Sprintf("the narrative of the sub-narrative %q", s.GetTitle()))
+		}
+		if s.GetDoneWhen() == "" {
+			missing = append(missing, fmt.Sprintf("the rough definition of done of the sub-narrative %q", s.GetTitle()))
+		}
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("the handoff document is missing %s (decision 0323)", strings.Join(missing, "; "))
+	}
+	if len(a.GetDependsOn()) > 0 {
+		return errors.New("a refinement plan depends on no plan (decision 0337)")
+	}
+	return nil
 }

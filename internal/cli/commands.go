@@ -105,7 +105,7 @@ func readEvent(e *cloudeventsv1.CloudEvent, order *[]*plan, byName map[string]*p
 	switch d := data.(type) {
 	case *eventsv1alpha1.PlanAdded:
 		if _, ok := byName[d.GetPlan()]; !ok {
-			p := &plan{name: d.GetPlan(), track: d.GetTrack(), refinement: d.GetHandoff() != ""}
+			p := &plan{name: d.GetPlan(), track: d.GetTrack(), refinement: d.GetHandoff() != nil}
 			byName[p.name] = p
 			*order = append(*order, p)
 		}

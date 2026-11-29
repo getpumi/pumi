@@ -16,7 +16,7 @@
 # below hold for every such build on linux/amd64.
 #
 #   getpumi/adapter-claude-code fa698a367c4ff4061e3e8a0837155cfaa93187ac
-#   getpumi/adapter-openspec    417d707316bfd46dc8292706b36a13ac278fe04a
+#   getpumi/adapter-openspec    18900b45019ee23b99321c96960f52640269c37f
 #
 # The Claude Code adapter runs the claude on the PATH, which must be the
 # version that getpumi/adapter-claude-code's .devcontainer/install-tools.sh
@@ -46,7 +46,9 @@ base {
     }
     tools: [TOOL_KIND_READ, TOOL_KIND_EDIT, TOOL_KIND_RUN_COMMANDS]
   }
-  budget { tokens: 2000000 cost_microdollars: 10000000 seconds: 1800 }
+  # An invocation may spend 20 million tokens, most of them cache reads; the
+  # cost and the time are unchanged (decision 0330).
+  budget { tokens: 20000000 cost_microdollars: 10000000 seconds: 1800 }
 }
 
 project {
@@ -61,15 +63,18 @@ project {
   archive_step: ARCHIVE_STEP_AFTER_IMPLEMENTING
 }
 
-# The release's default hard caps, written out.
-hard_caps { tokens: 5000000 cost_microdollars: 50000000 seconds: 14400 }
+# The release's default hard caps, written out, with a plan's tokens raised
+# to 100 million (decision 0330).
+hard_caps { tokens: 100000000 cost_microdollars: 50000000 seconds: 14400 }
 
 settings {
   parallelism: 1
   # A decision about a gate with no max_attempts denies (decision 0143), and
   # a retry from a state with no gate reads in-doubt (decisions 0201 and
   # 0237): one retry each before the plan escalates (decision 0310).
+  max_attempts { key: "door" value: 2 }
   max_attempts { key: "spec" value: 2 }
+  max_attempts { key: "planReview" value: 2 }
   max_attempts { key: "in-doubt" value: 2 }
 }
 
@@ -84,10 +89,15 @@ models {
       credential_mode: CREDENTIAL_MODE_SIGN_IN
     }
   }
-  # The planner on Opus and the implementer on Sonnet (decision 0309). The
-  # sign-in path has no gateway, so there is no fallback.
+  # The planner on Opus and the implementer on Sonnet (decision 0309), and
+  # the plan reviewer on Opus (decision 0329). The sign-in path has no
+  # gateway, so there is no fallback.
   roles {
     key: "planner"
+    value { adapter: "claude-code" model: "claude-opus-5-5" }
+  }
+  roles {
+    key: "plan-reviewer"
     value { adapter: "claude-code" model: "claude-opus-5-5" }
   }
   roles {
@@ -102,6 +112,6 @@ checks {
   key: "spec"
   value {
     executable: "../bin/adapters/adapter-openspec"
-    sha256: "06dc046e9bd9ac5f18d5e977826c2cfac7c1c45088980bfb2dda561da402a71c"
+    sha256: "dae73926a9297f56288df25b4c9b474ba1edcc8bb02850cb2dd6ebc199065ca8"
   }
 }

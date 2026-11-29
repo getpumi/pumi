@@ -2,11 +2,12 @@
 # SPDX-FileCopyrightText: The Pumi Authors
 
 # The workflow of Pumi's own runs until epic E10's gates run (decision
-# 0293): the first workflow's spec, planning, implementing and archive
-# states, each with its escalated state, and then the end. The pull
-# request's CI and Michael's review take the place of the checking, gate,
-# conformance audit and approval states (decision 0065). Nothing merges
-# here, so neither final state marks the plan merged (decision 0197).
+# 0293): the first workflow's door, planning, spec, plan review,
+# implementing and archive states, each with its escalated state, and then
+# the end (decisions 0318 and 0326). The pull request's CI and Michael's
+# review take the place of the checking, gate, conformance audit and
+# approval states (decision 0065). Nothing merges here, so neither final
+# state marks the plan merged (decision 0197).
 #
 # The task of an agent run is the text file <task>.md beside this file,
 # copied from the first workflow; the task of a check is its task id
@@ -18,7 +19,7 @@
 # archive step off, the plan ends after implementing.
 name: "pumi-build"
 version: "1"
-initial: "spec"
+initial: "door"
 
 # The superstate that holds every state of a plan that is not finished. A
 # cancel.requested for the plan goes to cancelled from any of them.
@@ -32,71 +33,79 @@ states {
   }
 }
 
-# Spec (initial): the OpenSpec adapter validates the plan's change. To
-# planning on the spec gate; otherwise escalate.
+# Door (initial): the spec adapter checks that the plan's change exists and
+# that its narratives are there and well formed, and reports narratives.valid
+# (decisions 0318 and 0327), with the narratives (decision 0279), as the check
+# program that the configuration names for spec (decision 0272). It does not
+# need the change to have requirements. To planning on the door gate;
+# otherwise escalate. There is no retry, because only a person can fix the
+# change's narratives.
 states {
-  name: "spec"
+  name: "door"
   parent: "active"
-  gate: "spec"
+  gate: "door"
   invoke {
     role: ROLE_GATE
     kind: KIND_CHECK
     component: "spec"
-    task: "validate-spec"
-    output_message: "pumi.workflow.v1alpha1.SpecCheckOutput"
+    task: "check-narratives"
+    output_message: "pumi.workflow.v1alpha1.NarrativesCheckOutput"
   }
   transitions {
     trigger { result {} }
     target: "planning"
-    action: "spec"
+    action: "door"
   }
   transitions {
     trigger { result {} }
-    target: "spec-escalated"
+    target: "door-escalated"
     action: "escalate"
   }
   transitions {
     trigger { cap_reached {} }
-    target: "spec-escalated"
+    target: "door-escalated"
     action: "escalate"
   }
   transitions {
     trigger { failed {} }
-    target: "spec"
+    target: "door"
     action: "retry"
   }
   transitions {
     trigger { failed {} }
-    target: "spec-escalated"
+    target: "door-escalated"
     action: "escalate"
   }
 }
 
-# Spec, escalated: wait for a person. An override goes on to planning,
-# decided again by the spec gate; an answer goes back to spec, decided by
-# resume.
+# Door, escalated: wait for a person (decision 0170), who fixes the change or
+# overrides the gate. An override goes on to planning, decided again by the
+# door gate, which now reads the override. An answer goes back to door,
+# decided by resume, which reads the usage and the hard caps; after an answer
+# the spec adapter checks the change again. Each trigger ends in escalate, so
+# a denied decision keeps the plan here.
 states {
-  name: "spec-escalated"
+  name: "door-escalated"
   parent: "active"
   wait {}
   transitions {
     trigger { event: "dev.getpumi.override.recorded" }
     target: "planning"
-    action: "spec"
+    action: "door"
   }
   transitions {
     trigger { event: "dev.getpumi.override.recorded" }
-    target: "spec-escalated"
+    target: "door-escalated"
     action: "escalate"
   }
   transitions {
     trigger { event: "dev.getpumi.escalation.resolved" }
-    target: "spec"
+    target: "door"
     action: "resume"
   }
   transitions {
     trigger { event: "dev.getpumi.escalation.resolved" }
-    target: "spec-escalated"
+    target: "door-escalated"
     action: "escalate"
   }
 }
@@ -105,8 +114,11 @@ states {
 # questions, each with the agent's own answer. With open questions, to
 # planning-escalated on ask, which is allowed only when questions.open is
 # above zero, so that a person answers them, since this workflow has no
-# second opinion (decision 0310); otherwise to implementing on advance;
-# otherwise escalate.
+# second opinion (decision 0310); otherwise to the spec gate on advance;
+# otherwise escalate. Planning also writes the change's requirements and
+# scenarios when they are missing or incomplete, and lists its changes to
+# the rough definition of done and the background (decisions 0304 and
+# 0318).
 states {
   name: "planning"
   parent: "active"
@@ -124,7 +136,7 @@ states {
   }
   transitions {
     trigger { result {} }
-    target: "implementing"
+    target: "spec"
     action: "advance"
   }
   transitions {
@@ -174,6 +186,183 @@ states {
   transitions {
     trigger { event: "dev.getpumi.escalation.resolved" }
     target: "planning-escalated"
+    action: "escalate"
+  }
+}
+
+# Spec (decisions 0172 and 0318): after planning, the spec adapter
+# validates the OpenSpec change as planning left it and reports spec.valid,
+# with the narratives (decision 0279) and, when the change is not valid, its
+# findings (decision 0331), as the check program that the configuration names
+# for spec (decision 0272). To plan review on the spec gate; otherwise retry
+# to planning, with the gate's findings in the next planning invocation's
+# input; otherwise escalate.
+states {
+  name: "spec"
+  parent: "active"
+  gate: "spec"
+  invoke {
+    role: ROLE_GATE
+    kind: KIND_CHECK
+    component: "spec"
+    task: "validate-spec"
+    output_message: "pumi.workflow.v1alpha1.SpecCheckOutput"
+  }
+  transitions {
+    trigger { result {} }
+    target: "plan-review"
+    action: "spec"
+  }
+  transitions {
+    trigger { result {} }
+    target: "planning"
+    action: "retry"
+  }
+  transitions {
+    trigger { result {} }
+    target: "spec-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { cap_reached {} }
+    target: "spec-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "spec"
+    action: "retry"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "spec-escalated"
+    action: "escalate"
+  }
+}
+
+# Spec, escalated: wait for a person (decision 0170). An override goes on to
+# plan review, decided again by the spec gate, which now reads the override.
+# An answer goes back to planning, decided by resume, which reads the usage
+# and the hard caps; the planning agent fixes the requirements with the
+# answer, which goes into the next invocation's input (decision 0318). Each
+# trigger ends in escalate, so a denied decision keeps the plan here.
+states {
+  name: "spec-escalated"
+  parent: "active"
+  wait {}
+  transitions {
+    trigger { event: "dev.getpumi.override.recorded" }
+    target: "plan-review"
+    action: "spec"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.override.recorded" }
+    target: "spec-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "planning"
+    action: "resume"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "spec-escalated"
+    action: "escalate"
+  }
+}
+
+# Plan review (gate role, decision 0326): an agent on the plan-reviewer
+# model role (decision 0329) judges the change's requirements against the narrative and says whether it
+# agrees with each change that the planning output lists (decisions 0321 and
+# 0326). To implementing on the planReview gate, which needs the plan passed,
+# every listed change agreed with and none of them to a recorded decision;
+# otherwise retry to planning, which the retry policy forbids when the review
+# did not fail the plan or a change is to a recorded decision; otherwise
+# escalate to a person (decision 0333).
+states {
+  name: "plan-review"
+  parent: "active"
+  gate: "planReview"
+  invoke {
+    role: ROLE_GATE
+    kind: KIND_HARNESS
+    model_role: "plan-reviewer"
+    task: "review-plan"
+    output_message: "pumi.workflow.v1alpha1.PlanReviewOutput"
+    narratives: true
+    planning_output: true
+  }
+  transitions {
+    trigger { result {} }
+    target: "implementing"
+    action: "planReview"
+  }
+  transitions {
+    trigger { result {} }
+    target: "planning"
+    action: "retry"
+  }
+  transitions {
+    trigger { result {} }
+    target: "plan-review-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "plan-review"
+    action: "retry"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "plan-review-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { cap_reached {} }
+    target: "plan-review-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "plan-review"
+    action: "retry"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "plan-review-escalated"
+    action: "escalate"
+  }
+}
+
+# Plan review, escalated: wait for a person (decision 0170). An override goes
+# on to implementing, decided again by the planReview gate, which now reads
+# the override. An answer goes back to planning, decided by resume, which
+# reads the usage and the hard caps; the answer goes into the next
+# invocation's input. Each trigger ends in escalate, so a denied decision
+# keeps the plan here.
+states {
+  name: "plan-review-escalated"
+  parent: "active"
+  wait {}
+  transitions {
+    trigger { event: "dev.getpumi.override.recorded" }
+    target: "implementing"
+    action: "planReview"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.override.recorded" }
+    target: "plan-review-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "planning"
+    action: "resume"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "plan-review-escalated"
     action: "escalate"
   }
 }

@@ -237,7 +237,8 @@ func fakeAdapter(mode string) int {
 }
 
 // figureModes acts in the modes of the sign-in path, which pass usage
-// figures, and reports whether mode is one of them (decision 0241).
+// figures, and in the modes of stoppedModes, and reports whether mode is
+// one of them (decision 0241).
 func figureModes(mode string, in *bufio.Reader, done string, usage *harnessv1alpha1.Usage) (int, bool) {
 	switch mode {
 	case "figures":
@@ -273,7 +274,7 @@ func figureModes(mode string, in *bufio.Reader, done string, usage *harnessv1alp
 		fmt.Fprintln(os.Stderr, fakeAdapterPrefix+"standard input closed")
 		return resultOK(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_STOPPED, Usage: usage})
 	}
-	return 0, false
+	return stoppedModes(mode, in, usage)
 }
 
 // limitedButTheFallback acts in the mode "limited but the fallback": the

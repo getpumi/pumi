@@ -98,7 +98,8 @@ func (r *treeReader) finish(d *eventsv1alpha1.InvocationFinished) {
 		if ok {
 			r.stoppedTree, r.stoppedInvocation = tree, name
 		}
-	case eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED, eventsv1alpha1.InvocationFinished_OUTCOME_UNSPECIFIED:
+	case eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED, eventsv1alpha1.InvocationFinished_OUTCOME_RESOLVED_ON_RECOVERY,
+		eventsv1alpha1.InvocationFinished_OUTCOME_UNSPECIFIED:
 	}
 }
 

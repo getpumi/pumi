@@ -196,3 +196,77 @@ func TestBranchTakesAPlanAndABranch(t *testing.T) {
 		t.Errorf("pumi branch p succeeded, want an error for the missing branch\n%s", out)
 	}
 }
+
+// run is an invocation of a plan's log: its input tree, the tree of its
+// result and its outcome.
+type run struct {
+	name, input, tree string
+	outcome           eventsv1alpha1.InvocationFinished_Outcome
+}
+
+// runsLog is the log of the plan r of the track t with the base tree tree-0
+// and the base commit commit-0, whose invocations are runs.
+func runsLog(t *testing.T, runs ...run) *fakeLog {
+	t.Helper()
+	f := &fakeLog{t: t}
+	f.add(events.New(&eventsv1alpha1.PlanAdded{Plan: "r", Track: "t"}, f.next()))
+	for _, inv := range runs {
+		req := requested(t, "r", inv.name, "tree-0", "commit-0")
+		doc, err := events.Document(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc.Input.Tree = inv.input
+		if req, err = events.InvocationRequested("r", doc); err != nil {
+			t.Fatal(err)
+		}
+		f.add(events.New(req, f.next()))
+		f.add(events.New(&eventsv1alpha1.InvocationResult{Invocation: inv.name, Tree: inv.tree}, f.next()))
+		f.add(events.New(&eventsv1alpha1.InvocationFinished{Invocation: inv.name, Outcome: inv.outcome}, f.next()))
+	}
+	return f
+}
+
+// TestBranchWritesTheStoppedTreeThatARetryKept: when a retry that started
+// from a stopped invocation's tree succeeds with no tree of its own, pumi
+// branch writes the stopped tree and names the stopped invocation; when the
+// retry has a tree, it writes the retry's (decision 0348).
+//
+// Verifies: SRW-003
+func TestBranchWritesTheStoppedTreeThatARetryKept(t *testing.T) {
+	capped, ok := eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED, eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED
+	for name, tc := range map[string]struct {
+		retryTree, wantTree, wantInvocation string
+	}{
+		"the retry changes nothing more":     {"", "tree-capped", "r/1"},
+		"the retry adds to the stopped work": {"tree-retry", "tree-retry", "r/2"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			log := runsLog(t, run{"r/1", "tree-0", "tree-capped", capped}, run{"r/2", "tree-capped", tc.retryTree, ok})
+			b, out, err := branchRun(t, log, "r", "pumi/r")
+			if err != nil {
+				t.Fatalf("pumi branch r pumi/r: %v\n%s", err, out)
+			}
+			want := Branch{Name: "pumi/r", Tree: tc.wantTree, Parent: "commit-0", Message: "Plan r\n\nTrack: t\nInvocation: " + tc.wantInvocation + "\n"}
+			if b == nil || *b != want {
+				t.Errorf("pumi branch asked for %+v, want %+v", b, want)
+			}
+		})
+	}
+}
+
+// TestBranchRefusesAPlanWhoseOnlyTreeStopped: a plan whose only invocation
+// that changed the tree reached a cap has no result tree of an invocation
+// that succeeded, so pumi branch refuses it (decision 0348).
+//
+// Verifies: SRW-003
+func TestBranchRefusesAPlanWhoseOnlyTreeStopped(t *testing.T) {
+	log := runsLog(t, run{"r/1", "tree-0", "tree-capped", eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED})
+	b, out, err := branchRun(t, log, "r", "pumi/r")
+	if want := "the plan r has no result tree"; err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("pumi branch r pumi/r = %v, want an error that says %q\n%s", err, want, out)
+	}
+	if b != nil {
+		t.Errorf("pumi branch asked for %+v, want no branch", b)
+	}
+}

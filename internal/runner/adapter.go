@@ -344,16 +344,7 @@ func (r *run) settle(ctx context.Context, ex *execution, mt protoreflect.Message
 			return eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, err
 		}
 	}
-	// The refusals stay in the result whatever the outcome, because they
-	// can say why the run failed (decision 0249).
-	if refusals := res.GetRefusals(); len(refusals) > 0 {
-		result.Refusals = cloneRefusals(refusals)
-		r.log.note("the harness refused: %s (decision 0249)", shared.Refusals(refusals))
-	}
-	if res.GetStatus() == harnessv1alpha1.Result_STATUS_LIMITED {
-		r.log.note("the provider's usage or rate limit stopped the run of %s (decision 0249)", r.doc.GetInvocation())
-	}
-	r.noteAdapterUsage(res.GetUsage())
+	r.noteResult(res, result)
 	var tree string
 	if r.returnsTree() {
 		var err error
@@ -383,6 +374,21 @@ func (r *run) settle(ctx context.Context, ex *execution, mt protoreflect.Message
 	}
 	result.Tree, result.Output, result.OutputFiles = tree, output, files
 	return outcome, nil
+}
+
+// noteResult puts the refusals of the adapter's result res in result and
+// notes them, the provider's limit and the adapter's own usage in the log.
+// The refusals stay in the result whatever the outcome, because they can
+// say why the run failed (decision 0249).
+func (r *run) noteResult(res *harnessv1alpha1.Result, result *eventsv1alpha1.InvocationResult) {
+	if refusals := res.GetRefusals(); len(refusals) > 0 {
+		result.Refusals = cloneRefusals(refusals)
+		r.log.note("the harness refused: %s (decision 0249)", shared.Refusals(refusals))
+	}
+	if res.GetStatus() == harnessv1alpha1.Result_STATUS_LIMITED {
+		r.log.note("the provider's usage or rate limit stopped the run of %s (decision 0249)", r.doc.GetInvocation())
+	}
+	r.noteAdapterUsage(res.GetUsage())
 }
 
 // upload stores each of the output files paths, relative to the workspace

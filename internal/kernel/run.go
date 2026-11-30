@@ -693,7 +693,8 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 					invocation: f.GetInvocation(), tree: tree, outcome: f.GetOutcome(), state: k.requestedIn[f.GetInvocation()],
 				}
 			}
-		case eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED, eventsv1alpha1.InvocationFinished_OUTCOME_UNSPECIFIED:
+		case eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED, eventsv1alpha1.InvocationFinished_OUTCOME_RESOLVED_ON_RECOVERY,
+			eventsv1alpha1.InvocationFinished_OUTCOME_UNSPECIFIED:
 		}
 		return nil
 	},

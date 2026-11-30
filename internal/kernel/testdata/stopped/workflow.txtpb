@@ -1,0 +1,135 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: The Pumi Authors
+
+# The workflow of the tests of a stopped run's tree (decision 0348): a
+# failed implementing goes on to reviewing, another agent run, and a failed
+# reviewing goes back to implementing, so that a test can run another state
+# between a stop and the retry of the stopped state. It is test data, not a
+# workflow of the release (decision 0166).
+
+name: "stopped"
+version: "1"
+initial: "implementing"
+
+states {
+  name: "active"
+  wait {}
+  transitions {
+    trigger { event: "dev.getpumi.cancel.requested" }
+    target: "cancelled"
+    action: "cancel"
+  }
+}
+
+states {
+  name: "implementing"
+  parent: "active"
+  invoke {
+    role: ROLE_AGENT
+    kind: KIND_HARNESS
+    model_role: "implementer"
+    task: "implement"
+    output_message: "pumi.workflow.v1alpha1.ImplementationOutput"
+  }
+  transitions {
+    trigger { result {} }
+    target: "merged"
+    action: "advance"
+  }
+  transitions {
+    trigger { result {} }
+    target: "escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "reviewing"
+    action: "advance"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { cap_reached {} }
+    target: "escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "escalated"
+    action: "escalate"
+  }
+}
+
+states {
+  name: "reviewing"
+  parent: "active"
+  invoke {
+    role: ROLE_AGENT
+    kind: KIND_HARNESS
+    model_role: "implementer"
+    task: "review"
+    output_message: "pumi.workflow.v1alpha1.ImplementationOutput"
+  }
+  transitions {
+    trigger { result {} }
+    target: "merged"
+    action: "advance"
+  }
+  transitions {
+    trigger { result {} }
+    target: "escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "implementing"
+    action: "advance"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { cap_reached {} }
+    target: "escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "escalated"
+    action: "escalate"
+  }
+}
+
+# A person resolves the escalation, and implementing runs again.
+states {
+  name: "escalated"
+  parent: "active"
+  wait {}
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "implementing"
+    action: "resume"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "escalated"
+    action: "escalate"
+  }
+}
+
+# The plan is implemented and has merged.
+states {
+  name: "merged"
+  final { merged: true }
+}
+
+# The plan was cancelled.
+states {
+  name: "cancelled"
+  final {}
+}

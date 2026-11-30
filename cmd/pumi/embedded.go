@@ -110,7 +110,7 @@ func openPerson(ctx context.Context, dir string, cfg *config, id controlplane.Id
 		return nil, err
 	}
 	closeAll := func() error { return errors.Join(blobs.Close(), log.Close()) }
-	svc, err := newPlane(log, blobs, cfg)
+	svc, _, err := newPlane(ctx, dir, log, blobs, cfg)
 	if err != nil {
 		_ = closeAll()
 		return nil, err
@@ -126,23 +126,28 @@ func openPerson(ctx context.Context, dir string, cfg *config, id controlplane.Id
 	}, nil
 }
 
-// newPlane returns the embedded control plane on log with the
-// configuration file cfg, which reads stored logs from blobs and gives the
-// file's workflow.
-func newPlane(log *embeddedlog.Log, blobs blobstore.Store, cfg *config) (*controlplane.Service, error) {
+// newPlane returns the embedded control plane on log with the level of the
+// configuration file cfg, read from the trunk of the clone that dir is in
+// (choose-how-strict LVL-005), which reads stored logs from blobs and gives
+// the file's workflow, and the configuration it is wired with.
+func newPlane(ctx context.Context, dir string, log *embeddedlog.Log, blobs blobstore.Store, cfg *config) (*controlplane.Service, controlplane.Config, error) {
+	plane, err := cfg.plane(ctx, dir)
+	if err != nil {
+		return nil, controlplane.Config{}, err
+	}
 	wf, err := cfg.workflow()
 	if err != nil {
-		return nil, err
+		return nil, controlplane.Config{}, err
 	}
-	plane := cfg.plane()
 	plane.Blobs = blobs
 	plane.Workflow = wf.Definition()
 	refinementWf, err := refinement.Load()
 	if err != nil {
-		return nil, err
+		return nil, controlplane.Config{}, err
 	}
 	plane.RefinementWorkflow = refinementWf.Definition()
-	return controlplane.New(log, plane)
+	svc, err := controlplane.New(log, plane)
+	return svc, plane, err
 }
 
 // runEmbedded runs embedded mode on the clone that dir is in, with the
@@ -201,7 +206,9 @@ func runEmbedded(ctx context.Context, dir, configPath string, out io.Writer) err
 		return err
 	}
 	defer func() { _ = blobs.Close() }()
-	svc, err := newPlane(log, blobs, cfg)
+	// The level is read once, from the trunk's commit, when pumi run starts
+	// (choose-how-strict LVL-005).
+	svc, plane, err := newPlane(ctx, dir, log, blobs, cfg)
 	if err != nil {
 		return err
 	}
@@ -249,7 +256,7 @@ func runEmbedded(ctx context.Context, dir, configPath string, out io.Writer) err
 		func() error {
 			return kernel.Run(ctx, kernel.Config{
 				Client: kernelClient, Workflow: wf, Refinement: refinementWf, Base: cfg.file.GetBase(),
-				Parallelism: cfg.plane().Settings.Parallelism,
+				Parallelism: plane.Settings.Parallelism,
 				Trunk:       func(ctx context.Context) (kernel.TrunkHead, error) { return trunkHead(ctx, dir, cfg.file.GetTrunk()) },
 				Project:     cfg.project(),
 				HasFile:     func(ctx context.Context, tree, path string) (bool, error) { return hasFile(ctx, dir, tree, path) },

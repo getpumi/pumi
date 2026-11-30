@@ -29,7 +29,7 @@
         "warningsOpen": 0
       }
     },
-    "entities": "core.entities.json",
+    "entities": "../core.entities.json",
     "decision": "allow",
     "reason": [
       "gate.spec"
@@ -66,7 +66,7 @@
         "warningsOpen": 0
       }
     },
-    "entities": "core.entities.json",
+    "entities": "../core.entities.json",
     "decision": "deny",
     "reason": [],
     "num_errors": 0
@@ -103,7 +103,7 @@
         "warningsOpen": 0
       }
     },
-    "entities": "core.entities.json",
+    "entities": "../core.entities.json",
     "decision": "allow",
     "reason": [
       "gate.spec"
@@ -142,7 +142,7 @@
         "warningsOpen": 0
       }
     },
-    "entities": "core.entities.json",
+    "entities": "../core.entities.json",
     "decision": "deny",
     "reason": [],
     "num_errors": 0
@@ -177,7 +177,7 @@
         "warningsOpen": 0
       }
     },
-    "entities": "core.entities.json",
+    "entities": "../core.entities.json",
     "decision": "deny",
     "reason": [
       "invariant.caps"
@@ -214,7 +214,7 @@
         "narrativesValid": true
       }
     },
-    "entities": "core.entities.json",
+    "entities": "../core.entities.json",
     "decision": "allow",
     "reason": [
       "gate.door"
@@ -251,7 +251,7 @@
         "narrativesValid": false
       }
     },
-    "entities": "core.entities.json",
+    "entities": "../core.entities.json",
     "decision": "deny",
     "reason": [],
     "num_errors": 0
@@ -288,7 +288,7 @@
         "narrativesValid": false
       }
     },
-    "entities": "core.entities.json",
+    "entities": "../core.entities.json",
     "decision": "allow",
     "reason": [
       "gate.door"
@@ -327,7 +327,7 @@
         "narrativesValid": false
       }
     },
-    "entities": "core.entities.json",
+    "entities": "../core.entities.json",
     "decision": "deny",
     "reason": [],
     "num_errors": 0
@@ -362,7 +362,7 @@
         "narrativesValid": true
       }
     },
-    "entities": "core.entities.json",
+    "entities": "../core.entities.json",
     "decision": "deny",
     "reason": [
       "invariant.caps"
@@ -413,7 +413,7 @@
         "reviewers": 0
       }
     },
-    "entities": "core.entities.json",
+    "entities": "../core.entities.json",
     "decision": "allow",
     "reason": [
       "gate.planReview"
@@ -466,7 +466,7 @@
         "reviewers": 0
       }
     },
-    "entities": "core.entities.json",
+    "entities": "../core.entities.json",
     "decision": "deny",
     "reason": [],
     "num_errors": 0
@@ -517,7 +517,7 @@
         "reviewers": 0
       }
     },
-    "entities": "core.entities.json",
+    "entities": "../core.entities.json",
     "decision": "deny",
     "reason": [],
     "num_errors": 0
@@ -566,7 +566,7 @@
         "reviewers": 0
       }
     },
-    "entities": "core.entities.json",
+    "entities": "../core.entities.json",
     "decision": "deny",
     "reason": [],
     "num_errors": 0
@@ -615,7 +615,7 @@
         "reviewers": 0
       }
     },
-    "entities": "core.entities.json",
+    "entities": "../core.entities.json",
     "decision": "deny",
     "reason": [],
     "num_errors": 0
@@ -664,7 +664,7 @@
         "reviewers": 2
       }
     },
-    "entities": "core.entities.json",
+    "entities": "../core.entities.json",
     "decision": "deny",
     "reason": [],
     "num_errors": 0
@@ -719,7 +719,7 @@
         "reviewers": 0
       }
     },
-    "entities": "core.entities.json",
+    "entities": "../core.entities.json",
     "decision": "allow",
     "reason": [
       "gate.planReview.override"
@@ -763,7 +763,7 @@
         }
       }
     },
-    "entities": "core.entities.json",
+    "entities": "../core.entities.json",
     "decision": "deny",
     "reason": [
       "gate.planReview.retry"
@@ -805,7 +805,7 @@
         }
       }
     },
-    "entities": "core.entities.json",
+    "entities": "../core.entities.json",
     "decision": "deny",
     "reason": [
       "gate.planReview.retry"
@@ -849,7 +849,7 @@
         }
       }
     },
-    "entities": "core.entities.json",
+    "entities": "../core.entities.json",
     "decision": "deny",
     "reason": [
       "gate.planReview.retry-decision"
@@ -893,7 +893,7 @@
         }
       }
     },
-    "entities": "core.entities.json",
+    "entities": "../core.entities.json",
     "decision": "deny",
     "reason": [],
     "num_errors": 0
@@ -919,7 +919,7 @@
         }
       }
     },
-    "entities": "core.entities.json",
+    "entities": "../core.entities.json",
     "decision": "deny",
     "reason": [],
     "num_errors": 0
@@ -960,7 +960,7 @@
         "warningsOpen": 0
       }
     },
-    "entities": "core.entities.json",
+    "entities": "../core.entities.json",
     "decision": "allow",
     "reason": [
       "gate.refinementCheck"
@@ -1003,7 +1003,7 @@
         "warningsOpen": 0
       }
     },
-    "entities": "core.entities.json",
+    "entities": "../core.entities.json",
     "decision": "deny",
     "reason": [],
     "num_errors": 0
@@ -1037,7 +1037,7 @@
         "warningsOpen": 0
       }
     },
-    "entities": "core.entities.json",
+    "entities": "../core.entities.json",
     "decision": "deny",
     "reason": [],
     "num_errors": 0
@@ -1073,7 +1073,7 @@
         "warningsOpen": 0
       }
     },
-    "entities": "core.entities.json",
+    "entities": "../core.entities.json",
     "decision": "allow",
     "reason": [
       "gate.refinementCheck.override"
@@ -1116,7 +1116,7 @@
         "warningsOpen": 0
       }
     },
-    "entities": "core.entities.json",
+    "entities": "../core.entities.json",
     "decision": "deny",
     "reason": [
       "invariant.caps"
@@ -1139,7 +1139,7 @@
         }
       }
     },
-    "entities": "core.entities.json",
+    "entities": "../core.entities.json",
     "decision": "allow",
     "reason": [
       "gate.refinementCheck.sendBack"
@@ -1162,7 +1162,7 @@
         }
       }
     },
-    "entities": "core.entities.json",
+    "entities": "../core.entities.json",
     "decision": "deny",
     "reason": [],
     "num_errors": 0
@@ -1179,7 +1179,7 @@
         ]
       }
     },
-    "entities": "core.entities.json",
+    "entities": "../core.entities.json",
     "decision": "allow",
     "reason": [
       "gate.confirmation"
@@ -1196,7 +1196,7 @@
         "approvedBy": []
       }
     },
-    "entities": "core.entities.json",
+    "entities": "../core.entities.json",
     "decision": "deny",
     "reason": [],
     "num_errors": 0

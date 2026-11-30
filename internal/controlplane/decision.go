@@ -90,15 +90,35 @@ func policySetDigest(files []PolicyFile) string {
 	return "sha256:" + hex.EncodeToString(h.Sum(nil))
 }
 
+// Digest returns the policy set digest of cfg, which the decision.made
+// events record: the digest of its policy files and, when the wiring names
+// a lock, of the lock after them, so that two levels that choose different
+// profiles over the same policies give two digests (choose-how-strict
+// LVL-006).
+func Digest(cfg Config) string {
+	files := policyFiles(cfg)
+	if cfg.Lock.Name != "" {
+		files = append(files, cfg.Lock)
+	}
+	return policySetDigest(files)
+}
+
 // policyFiles returns the core invariants, the core policies of the
-// workflow actions, the gate policies (decision 0299) and the wiring's
-// policies.
+// workflow actions and the wiring's policies, which are the policies of the
+// pinned sets. The control plane adds no gate policy of its own
+// (choose-how-strict LVL-001).
 func policyFiles(cfg Config) []PolicyFile {
-	return append([]PolicyFile{
+	return append(CorePolicies(), cfg.Policies...)
+}
+
+// CorePolicies returns the policy files that every policy set starts with:
+// the core invariants (decision 0142) and the core policies of the workflow
+// actions (decision 0169). It returns a new list each time.
+func CorePolicies() []PolicyFile {
+	return []PolicyFile{
 		{Name: "invariants.cedar", Text: policy.Invariants},
 		{Name: "core.cedar", Text: policy.Core},
-		{Name: "gates.cedar", Text: policy.Gates},
-	}, cfg.Policies...)
+	}
 }
 
 // retry is the workflow action that is about another gate than its own: the

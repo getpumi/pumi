@@ -80,12 +80,45 @@ func TestCoreIsEmbedded(t *testing.T) {
 	}
 }
 
-func TestGatesIsEmbedded(t *testing.T) {
-	if !strings.HasPrefix(Gates, "// SPDX-License-Identifier: Apache-2.0\n") {
-		t.Errorf("Gates does not start with the SPDX lines: %.80q", Gates)
+// Verifies: LVL-001
+func TestPublicSetIsEmbedded(t *testing.T) {
+	for _, name := range []string{"public/set.txtpb", "public/gates.cedar"} {
+		b, err := Public.ReadFile(name)
+		if err != nil {
+			t.Fatalf("Public has no %s: %v", name, err)
+		}
+		if !strings.Contains(string(b), "SPDX-License-Identifier: Apache-2.0\n") {
+			t.Errorf("%s has no SPDX lines: %.80q", name, b)
+		}
 	}
-	if !strings.Contains(Gates, `@id("gate.spec")`) {
-		t.Error("Gates has no gate.spec")
+	gates, err := Public.ReadFile("public/gates.cedar")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(gates), `@id("gate.spec")`) {
+		t.Error("the public set's gates.cedar has no gate.spec")
+	}
+	set, err := Public.ReadFile("public/set.txtpb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`name: "public"`, `version: "0.1.0"`, `policies: "gates.cedar"`, `key: "default"`} {
+		if !strings.Contains(string(set), want) {
+			t.Errorf("the public set's set.txtpb has no %s", want)
+		}
+	}
+}
+
+// The test in internal/controlplane that the schema has the actions of
+// decision 0141 checks Gates() against the schema's actions.
+func TestGatesAreTheGatesOfTheSchema(t *testing.T) {
+	if got := Gates(); !slices.IsSorted(got) || len(slices.Compact(slices.Clone(got))) != len(got) {
+		t.Errorf("Gates() = %q, want a sorted list with no gate twice", got)
+	}
+	for _, g := range Gates() {
+		if !slices.Contains(Actions(), g) {
+			t.Errorf("the gate %s is not an action of the schema", g)
+		}
 	}
 }
 

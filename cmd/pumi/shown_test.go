@@ -34,6 +34,7 @@ import (
 	"getpumi.dev/pumi/internal/controlplane"
 	"getpumi.dev/pumi/internal/controlplane/blobstore"
 	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
+	"getpumi.dev/pumi/internal/controlplane/policysets"
 	"getpumi.dev/pumi/internal/gateway"
 	"getpumi.dev/pumi/internal/kernel"
 	"getpumi.dev/pumi/internal/kernel/workflow"
@@ -285,10 +286,7 @@ func embedded(ctx context.Context, run shownRun, idle func(head uint64)) error {
 		return err
 	}
 	defer func() { _ = log.Close() }()
-	svc, err := controlplane.New(log, controlplane.Config{
-		HardCaps: policy.DefaultHardCaps(),
-		Project:  controlplane.Project{Name: "scale-wholesale"},
-	})
+	svc, err := controlplane.New(log, shownPlane())
 	if err != nil {
 		return err
 	}
@@ -673,5 +671,19 @@ func TestShownPumi(t *testing.T) {
 	}
 	if err := embedded(t.Context(), run, nil); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// shownPlane is the wiring of the control plane of a shown run: the public
+// set's policies, the default hard caps and the project scale-wholesale.
+func shownPlane() controlplane.Config {
+	public, err := policysets.PublicPolicies()
+	if err != nil {
+		panic(err)
+	}
+	return controlplane.Config{
+		Policies: public,
+		HardCaps: policy.DefaultHardCaps(),
+		Project:  controlplane.Project{Name: "scale-wholesale"},
 	}
 }

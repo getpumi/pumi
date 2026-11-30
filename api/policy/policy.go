@@ -4,7 +4,7 @@
 package policy
 
 import (
-	_ "embed" // for the schema
+	"embed"
 	"regexp"
 	"slices"
 )
@@ -28,13 +28,20 @@ var Invariants string
 //go:embed core.cedar
 var Core string
 
-// Gates are the policies of the settable gates that are built before
-// epic E10, gates.cedar: the permit of the spec gate (decision 0299). The
-// control plane adds them to every policy set after the invariants and
-// the core policies, until E10 moves them into the public set.
+// Public is the public policy set that the release bundles, in the
+// directory public: its set.txtpb and its Cedar policy files, the policies
+// of the settable gates and the profile default (decision 0037,
+// choose-how-strict LVL-001). The control plane adds no gate policy of its
+// own; the wiring gives it the policies of the pinned sets.
 //
-//go:embed gates.cedar
-var Gates string
+//go:embed public/set.txtpb public/*.cedar
+var Public embed.FS
+
+// Gates returns the gate actions of the schema that a profile sets, sorted:
+// the actions of decision 0141 for the gates.
+func Gates() []string {
+	return []string{"ambiguity", "budgets", "confirmation", "conformance", "dco", "door", "mergeApproval", "outsideChecks", "planReview", "refinementCheck", "scope", "spec"}
+}
 
 // Caps are hard caps on usage. They are the only floor under every profile
 // (decision 0012).

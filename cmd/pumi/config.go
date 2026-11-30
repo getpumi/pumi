@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -20,6 +21,7 @@ import (
 	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
 	"getpumi.dev/pumi/api/policy"
 	"getpumi.dev/pumi/internal/controlplane"
+	"getpumi.dev/pumi/internal/controlplane/policysets"
 	"getpumi.dev/pumi/internal/kernel"
 	"getpumi.dev/pumi/internal/kernel/workflow"
 	"getpumi.dev/pumi/internal/runner"
@@ -76,6 +78,7 @@ func readConfig(path string) (*config, error) {
 	missing = append(missing, checkModels(path, file.GetModels())...)
 	missing = append(missing, checkProject(path, file.GetProject())...)
 	missing = append(missing, checkCheckPrograms(path, file.GetChecks())...)
+	missing = append(missing, checkLock(path, file)...)
 	if err := errors.Join(missing...); err != nil {
 		return nil, err
 	}
@@ -291,21 +294,65 @@ func (c *config) workflow() (*workflow.Workflow, error) {
 	return workflow.Load(os.DirFS(filepath.Dir(p)), filepath.Base(p))
 }
 
-// plane returns the configuration of the embedded control plane. The hard
-// caps are the release's defaults when the file sets none.
-func (c *config) plane() controlplane.Config {
+// plane returns the configuration of the embedded control plane with the
+// level of strictness of the clone that dir is in. When the file names a
+// lock, pumi reads the lock and the project's own sets that it pins from
+// the commit of the trunk branch, never from the working tree or a plan's
+// tree, and takes the settings and the policies from them
+// (choose-how-strict LVL-004 to LVL-006). A file with no lock keeps its
+// settings section and decides with the public set's policies (LVL-010).
+// The hard caps are the release's defaults when the file sets none.
+func (c *config) plane(ctx context.Context, dir string) (controlplane.Config, error) {
 	caps := policy.DefaultHardCaps()
 	if h := c.file.GetHardCaps(); h != nil {
 		caps = policy.Caps{Tokens: h.GetTokens(), CostMicrodollars: h.GetCostMicrodollars(), Seconds: h.GetSeconds()}
 	}
-	return controlplane.Config{
-		Settings: controlplane.Settings{
-			MaxAttempts: c.file.GetSettings().GetMaxAttempts(),
-			Parallelism: int(c.file.GetSettings().GetParallelism()),
-		},
+	plane := controlplane.Config{
 		HardCaps: caps,
 		Project:  controlplane.Project{Name: c.file.GetProject().GetName(), ProtectedPaths: c.file.GetProject().GetProtectedPaths()},
 	}
+	lock := c.file.GetPolicyLock()
+	if lock == "" {
+		policies, err := policysets.PublicPolicies()
+		if err != nil {
+			return controlplane.Config{}, err
+		}
+		plane.Policies = policies
+		plane.Settings = controlplane.Settings{
+			MaxAttempts: c.file.GetSettings().GetMaxAttempts(),
+			Parallelism: int(c.file.GetSettings().GetParallelism()),
+		}
+		return plane, nil
+	}
+	trunk, err := trunkHead(ctx, dir, c.file.GetTrunk())
+	if err != nil {
+		return controlplane.Config{}, err
+	}
+	read := func(path string) ([]byte, bool, error) { return readTreeFile(ctx, dir, trunk.Tree, path) }
+	level, err := policysets.Load(lock, read)
+	if err != nil {
+		return controlplane.Config{}, fmt.Errorf("the level of strictness on the trunk %s at %s: %w", c.file.GetTrunk(), trunk.Commit, err)
+	}
+	plane.Policies, plane.Settings, plane.Lock = level.Policies, level.Settings, level.Lock
+	return plane, nil
+}
+
+// checkLock returns the errors of the lock that the file at path names: a
+// path that is not a clean path inside the repository, and a settings
+// section beside it (choose-how-strict LVL-002 and LVL-004).
+func checkLock(path string, file *configv1alpha1.Config) []error {
+	lock := file.GetPolicyLock()
+	if lock == "" {
+		return nil
+	}
+	var errs []error
+	if !isRepoPath(lock) {
+		errs = append(errs, fmt.Errorf("the configuration file %s: policy_lock %q is not a clean path inside the repository, relative to its root and with forward slashes", path, lock))
+	}
+	if file.GetSettings() != nil {
+		errs = append(errs, fmt.Errorf("the configuration file %s names the lock %s and has a settings section; the settings come from the profile the lock chooses, so remove the settings section", path, lock))
+	}
+	return errs
 }
 
 // project returns the project section of the file for the kernel
@@ -338,9 +385,15 @@ func checkProject(path string, p *configv1alpha1.Project) []error {
 		errs = append(errs, fmt.Errorf("the configuration file %s: project.archive_step %d is unknown (decision 0278)", path, p.GetArchiveStep()))
 	}
 	for i, f := range p.GetConventionFiles() {
-		if f == "" || !fs.ValidPath(f) || f == "." || strings.Contains(f, `\`) {
+		if !isRepoPath(f) {
 			errs = append(errs, fmt.Errorf("the configuration file %s: project.convention_files[%d] %q is not a clean path inside the repository, relative to its root and with forward slashes", path, i, f))
 		}
 	}
 	return errs
+}
+
+// isRepoPath reports whether p is a clean path inside the repository,
+// relative to its root and with forward slashes, as git names a file.
+func isRepoPath(p string) bool {
+	return fs.ValidPath(p) && p != "." && !strings.Contains(p, `\`)
 }

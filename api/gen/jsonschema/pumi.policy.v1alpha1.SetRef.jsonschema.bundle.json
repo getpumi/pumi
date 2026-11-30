@@ -1,0 +1,36 @@
+{
+  "$defs": {
+    "pumi.policy.v1alpha1.SetRef.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "SetRef names a set by its name, version and digest.",
+      "properties": {
+        "digest": {
+          "default": "",
+          "description": "The set's digest, sha256:\u003chex\u003e, over the names and texts of its\n set.txtpb and its policy files.",
+          "type": "string"
+        },
+        "directory": {
+          "default": "",
+          "description": "For a project's own set, its directory relative to the root of the\n repository. The public set, which the release bundles, has none.",
+          "type": "string"
+        },
+        "name": {
+          "default": "",
+          "description": "The set's name.",
+          "type": "string"
+        },
+        "version": {
+          "default": "",
+          "description": "The set's version.",
+          "type": "string"
+        }
+      },
+      "title": "Set Ref",
+      "type": "object"
+    }
+  },
+  "$id": "pumi.policy.v1alpha1.SetRef.jsonschema.bundle.json",
+  "$ref": "#/$defs/pumi.policy.v1alpha1.SetRef.jsonschema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

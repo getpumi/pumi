@@ -167,7 +167,9 @@ type Config struct {
 	// The project's hard caps (decision 0147). When it is not set, pumi uses
 	// the default hard caps of its release.
 	HardCaps *v1alpha11.Usage `protobuf:"bytes,6,opt,name=hard_caps,json=hardCaps,proto3" json:"hard_caps,omitempty"`
-	// The profile settings.
+	// The profile settings, used only when the file names no lock
+	// (choose-how-strict, LVL-010). pumi refuses a file that names a lock
+	// and sets them.
 	Settings *Settings `protobuf:"bytes,7,opt,name=settings,proto3" json:"settings,omitempty"`
 	// Replaced by models (decision 0245): the API key variables are on the
 	// adapters, and the model roles are models.roles. pumi refuses a file
@@ -183,7 +185,12 @@ type Config struct {
 	// "spec" (decision 0272). Each check that the workflow starts needs one;
 	// a program for a check that the workflow does not start is accepted, so
 	// that adopters can name their own checks.
-	Checks        map[string]*Check `protobuf:"bytes,10,rep,name=checks,proto3" json:"checks,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Checks map[string]*Check `protobuf:"bytes,10,rep,name=checks,proto3" json:"checks,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// The lock file, by its path relative to the root of the repository
+	// (decision 0037). pumi reads it, and the files of the project's own sets
+	// that it pins, from the commit of the trunk branch, and takes the profile
+	// settings and the policies from the sets it pins.
+	PolicyLock    string `protobuf:"bytes,11,opt,name=policy_lock,json=policyLock,proto3" json:"policy_lock,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -288,6 +295,13 @@ func (x *Config) GetChecks() map[string]*Check {
 		return x.Checks
 	}
 	return nil
+}
+
+func (x *Config) GetPolicyLock() string {
+	if x != nil {
+		return x.PolicyLock
+	}
+	return ""
 }
 
 // Check is a check program (decision 0272). The runner starts it with the
@@ -918,7 +932,7 @@ var File_pumi_config_v1alpha1_config_proto protoreflect.FileDescriptor
 
 const file_pumi_config_v1alpha1_config_proto_rawDesc = "" +
 	"\n" +
-	"!pumi/config/v1alpha1/config.proto\x12\x14pumi.config.v1alpha1\x1a#pumi/harness/v1alpha1/harness.proto\x1a!pumi/runner/v1alpha1/runner.proto\"\xcb\x04\n" +
+	"!pumi/config/v1alpha1/config.proto\x12\x14pumi.config.v1alpha1\x1a#pumi/harness/v1alpha1/harness.proto\x1a!pumi/runner/v1alpha1/runner.proto\"\xec\x04\n" +
 	"\x06Config\x12\x1a\n" +
 	"\bworkflow\x18\x01 \x01(\tR\bworkflow\x12\x1c\n" +
 	"\aadapter\x18\x02 \x01(\tB\x02\x18\x01R\aadapter\x12\x14\n" +
@@ -930,7 +944,9 @@ const file_pumi_config_v1alpha1_config_proto_rawDesc = "" +
 	"\agateway\x18\b \x01(\v2\x1d.pumi.config.v1alpha1.GatewayB\x02\x18\x01R\agateway\x124\n" +
 	"\x06models\x18\t \x01(\v2\x1c.pumi.config.v1alpha1.ModelsR\x06models\x12@\n" +
 	"\x06checks\x18\n" +
-	" \x03(\v2(.pumi.config.v1alpha1.Config.ChecksEntryR\x06checks\x1aV\n" +
+	" \x03(\v2(.pumi.config.v1alpha1.Config.ChecksEntryR\x06checks\x12\x1f\n" +
+	"\vpolicy_lock\x18\v \x01(\tR\n" +
+	"policyLock\x1aV\n" +
 	"\vChecksEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
 	"\x05value\x18\x02 \x01(\v2\x1b.pumi.config.v1alpha1.CheckR\x05value:\x028\x01\"?\n" +

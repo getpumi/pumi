@@ -71,6 +71,29 @@ func TestTheOwnConfigurationIsRead(t *testing.T) {
 	}
 }
 
+// TestTheOwnConfigurationKeepsItsSettings: Pumi's own configuration file
+// names no lock, so pumi takes maxAttempts and parallelism from its
+// settings section and decides with the public set's policies.
+//
+// Verifies: LVL-010
+func TestTheOwnConfigurationKeepsItsSettings(t *testing.T) {
+	cfg, err := readConfig(ownConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	level, err := cfg.plane(t.Context(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := level.Settings
+	if s.Parallelism != int(cfg.file.GetSettings().GetParallelism()) || s.MaxAttempts["spec"] != cfg.file.GetSettings().GetMaxAttempts()["spec"] || s.MaxAttempts["spec"] == 0 {
+		t.Errorf("the settings are %+v, want the file's settings section", s)
+	}
+	if len(level.Policies) != 1 || level.Policies[0].Name != "public/gates.cedar" {
+		t.Errorf("the policies are %v, want the public set's", level.Policies)
+	}
+}
+
 // TestTheOwnWorkflowsLoad: each workflow file of Pumi's own runs loads
 // with the workflow loader, from the directory of the configuration file,
 // has the states its decision gives it, and starts only checks for which

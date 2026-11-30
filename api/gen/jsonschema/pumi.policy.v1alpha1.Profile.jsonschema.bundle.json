@@ -1,0 +1,244 @@
+{
+  "$defs": {
+    "pumi.harness.v1alpha1.Usage.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Usage is an amount of usage: of a budget, or what a run used (decision\n 0136).",
+      "patternProperties": {
+        "^(cost_microdollars)$": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The cost in microdollars."
+        }
+      },
+      "properties": {
+        "costMicrodollars": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The cost in microdollars."
+        },
+        "seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The wall time in seconds."
+        },
+        "tokens": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The tokens."
+        }
+      },
+      "title": "Usage",
+      "type": "object"
+    },
+    "pumi.policy.v1alpha1.GateSettings.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "GateSettings are the settings of one gate.",
+      "patternProperties": {
+        "^(max_attempts)$": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The attempts the gate gets before it escalates to a person. A gate\n with none denies a decision that reads it (decision 0143)."
+        },
+        "^(usage_budget)$": {
+          "$ref": "#/$defs/pumi.harness.v1alpha1.Usage.jsonschema.json",
+          "description": "The gate's token, cost and time budget, under the hard caps."
+        }
+      },
+      "properties": {
+        "maxAttempts": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The attempts the gate gets before it escalates to a person. A gate\n with none denies a decision that reads it (decision 0143)."
+        },
+        "reviewers": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The independent passing verdicts the gate needs (decision 0138)."
+        },
+        "usageBudget": {
+          "$ref": "#/$defs/pumi.harness.v1alpha1.Usage.jsonschema.json",
+          "description": "The gate's token, cost and time budget, under the hard caps."
+        }
+      },
+      "title": "Gate Settings",
+      "type": "object"
+    },
+    "pumi.policy.v1alpha1.Profile.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Profile is how strict a project is: the settings of each gate and of the\n whole profile (decision 0044). Later parts of epic E10 add the response,\n where a gate runs, a person's approval and the metrics.",
+      "patternProperties": {
+        "^(in_doubt_max_attempts)$": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "maxAttempts of the retry of an invocation in doubt from a state with\n no gate (decision 0201)."
+        },
+        "^(outside_checks_enforced)$": {
+          "description": "The required outside checks whose response is enforce (decision 0140).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "^(outside_checks_warned)$": {
+          "description": "The required outside checks whose response is warn (decision 0140).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "^(warnings_cap)$": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The open warnings before warned gates enforce again."
+        }
+      },
+      "properties": {
+        "gates": {
+          "additionalProperties": {
+            "$ref": "#/$defs/pumi.policy.v1alpha1.GateSettings.jsonschema.json"
+          },
+          "description": "The settings of each gate, by the gate's Cedar action, such as\n planReview.",
+          "propertyNames": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "inDoubtMaxAttempts": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "maxAttempts of the retry of an invocation in doubt from a state with\n no gate (decision 0201)."
+        },
+        "outsideChecksEnforced": {
+          "description": "The required outside checks whose response is enforce (decision 0140).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "outsideChecksWarned": {
+          "description": "The required outside checks whose response is warn (decision 0140).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "parallelism": {
+          "anyOf": [
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "How many plans run at once across all tracks; 0 counts as 1."
+        },
+        "warningsCap": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The open warnings before warned gates enforce again."
+        }
+      },
+      "title": "Profile",
+      "type": "object"
+    }
+  },
+  "$id": "pumi.policy.v1alpha1.Profile.jsonschema.bundle.json",
+  "$ref": "#/$defs/pumi.policy.v1alpha1.Profile.jsonschema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

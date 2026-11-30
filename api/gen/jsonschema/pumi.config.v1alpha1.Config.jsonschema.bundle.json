@@ -118,6 +118,11 @@
         "^(hard_caps)$": {
           "$ref": "#/$defs/pumi.harness.v1alpha1.Usage.jsonschema.json",
           "description": "The project's hard caps (decision 0147). When it is not set, pumi uses\n the default hard caps of its release."
+        },
+        "^(policy_lock)$": {
+          "default": "",
+          "description": "The lock file, by its path relative to the root of the repository\n (decision 0037). pumi reads it, and the files of the project's own sets\n that it pins, from the commit of the trunk branch, and takes the profile\n settings and the policies from the sets it pins.",
+          "type": "string"
         }
       },
       "properties": {
@@ -152,13 +157,18 @@
           "$ref": "#/$defs/pumi.config.v1alpha1.Models.jsonschema.json",
           "description": "The model configuration: the adapters, the model roles and the adapter\n of the external actions (decisions 0245, 0253 and 0272). It is apart\n from the profile settings."
         },
+        "policyLock": {
+          "default": "",
+          "description": "The lock file, by its path relative to the root of the repository\n (decision 0037). pumi reads it, and the files of the project's own sets\n that it pins, from the commit of the trunk branch, and takes the profile\n settings and the policies from the sets it pins.",
+          "type": "string"
+        },
         "project": {
           "$ref": "#/$defs/pumi.config.v1alpha1.Project.jsonschema.json",
           "description": "The project that the plans are in."
         },
         "settings": {
           "$ref": "#/$defs/pumi.config.v1alpha1.Settings.jsonschema.json",
-          "description": "The profile settings."
+          "description": "The profile settings, used only when the file names no lock\n (choose-how-strict, LVL-010). pumi refuses a file that names a lock\n and sets them."
         },
         "trunk": {
           "default": "",

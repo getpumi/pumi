@@ -28,6 +28,7 @@ import (
 	"getpumi.dev/pumi/api/policy"
 	"getpumi.dev/pumi/internal/controlplane"
 	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
+	"getpumi.dev/pumi/internal/controlplane/policysets"
 	"getpumi.dev/pumi/internal/kernel"
 	"getpumi.dev/pumi/internal/kernel/refinement"
 	"getpumi.dev/pumi/internal/kernel/workflow"
@@ -146,10 +147,15 @@ func readSettings(t *testing.T, dir string) caseSettings {
 }
 
 // planeConfig is the wiring of the control plane: the core invariants and
-// policies only, the case's settings, the default hard caps and long
+// policies and the public set's policies, the case's settings, the default hard caps and long
 // leases, so that a lease does not expire while a case runs.
 func planeConfig(s caseSettings) controlplane.Config {
+	public, err := policysets.PublicPolicies()
+	if err != nil {
+		panic(err)
+	}
 	return controlplane.Config{
+		Policies:     public,
 		Settings:     controlplane.Settings{Parallelism: s.Parallelism, MaxAttempts: s.MaxAttempts},
 		HardCaps:     policy.DefaultHardCaps(),
 		Project:      controlplane.Project{Name: "case"},

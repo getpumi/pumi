@@ -2,10 +2,10 @@
 # SPDX-FileCopyrightText: The Pumi Authors
 
 # The workflow of the tests of a stopped run's tree (decision 0348): a
-# failed implementing goes on to reviewing, another agent run, and a failed
-# reviewing goes back to implementing, so that a test can run another state
-# between a stop and the retry of the stopped state. It is test data, not a
-# workflow of the release (decision 0166).
+# failed implementing goes on to reviewing, another agent run, and reviewing
+# goes back to implementing whether it fails or succeeds, so that a test can
+# run another state between a stop and the retry of the stopped state. It is
+# test data, not a workflow of the release (decision 0166).
 
 name: "stopped"
 version: "1"
@@ -75,7 +75,7 @@ states {
   }
   transitions {
     trigger { result {} }
-    target: "merged"
+    target: "implementing"
     action: "advance"
   }
   transitions {

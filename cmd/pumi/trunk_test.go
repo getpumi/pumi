@@ -217,34 +217,3 @@ func TestARetryStartsFromTheStoppedTree(t *testing.T) {
 		t.Errorf("a1/2 has the base tree %q, want trunk-1", got)
 	}
 }
-
-// TestAStopWithNoTreeKeepsTheEarlierStoppedTree: a failed invocation whose
-// result carries no tree does not replace the stopped tree, so the retry
-// after it still starts from the first stop's tree (decision 0348).
-//
-// Verifies: SRW-002
-func TestAStopWithNoTreeKeepsTheEarlierStoppedTree(t *testing.T) {
-	wf, err := workflow.Load(os.DirFS(filepath.Join(workflowsDir, "tracks")), "workflow.txtpb")
-	if err != nil {
-		t.Fatal(err)
-	}
-	trunk := &movingTrunk{tree: "trunk-1"}
-	p := newPumi(t, wf, caseSettings{Parallelism: 1, MaxAttempts: map[string]int64{"in-doubt": 3}}, nil, 0)
-	p.trunk = trunk.read
-	p.startPlane()
-	p.startKernel()
-	addStep("a1", "a")(p)
-	p.waitIdle()
-	p.claim()
-	p.report(&eventsv1alpha1.InvocationResult{Invocation: "a1/1", Usage: underCaps, Tree: "tree-failed"},
-		eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, p.claims["a1/1"].GetLeaseNumber())
-	p.waitIdle()
-	p.claim()
-	p.report(&eventsv1alpha1.InvocationResult{Invocation: "a1/2", Usage: underCaps},
-		eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, p.claims["a1/2"].GetLeaseNumber())
-	p.waitIdle()
-	p.claim()
-	if got := p.treeOf("a1/3"); got != "tree-failed" {
-		t.Errorf("a1/3 starts from %q, want tree-failed, the tree of the stop before a1/2", got)
-	}
-}

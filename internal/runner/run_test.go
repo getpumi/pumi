@@ -226,7 +226,7 @@ func fakeAdapter(mode string) int {
 		time.Sleep(time.Hour)
 		return 0
 	}
-	if status, ok := figureModes(mode, in, done, usage); ok {
+	if status, ok := groupedModes(mode, in, done, usage); ok {
 		return status
 	}
 	if mode == "limited but the fallback" {
@@ -236,9 +236,18 @@ func fakeAdapter(mode string) int {
 	return 9
 }
 
+// groupedModes acts in the modes that have a function of their own: those
+// of the sign-in path's usage figures and those of a stopped run's tree, and
+// reports whether mode is one of them.
+func groupedModes(mode string, in *bufio.Reader, done string, usage *harnessv1alpha1.Usage) (int, bool) {
+	if status, ok := figureModes(mode, in, done, usage); ok {
+		return status, true
+	}
+	return stoppedModes(mode, in, usage)
+}
+
 // figureModes acts in the modes of the sign-in path, which pass usage
-// figures, and in the modes of stoppedModes, and reports whether mode is
-// one of them (decision 0241).
+// figures, and reports whether mode is one of them (decision 0241).
 func figureModes(mode string, in *bufio.Reader, done string, usage *harnessv1alpha1.Usage) (int, bool) {
 	switch mode {
 	case "figures":
@@ -274,7 +283,7 @@ func figureModes(mode string, in *bufio.Reader, done string, usage *harnessv1alp
 		fmt.Fprintln(os.Stderr, fakeAdapterPrefix+"standard input closed")
 		return resultOK(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_STOPPED, Usage: usage})
 	}
-	return stoppedModes(mode, in, usage)
+	return 0, false
 }
 
 // limitedButTheFallback acts in the mode "limited but the fallback": the

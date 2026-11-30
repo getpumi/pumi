@@ -5,6 +5,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"fmt"
 	"strings"
@@ -197,27 +198,34 @@ func TestBranchTakesAPlanAndABranch(t *testing.T) {
 	}
 }
 
-// run is an invocation of a plan's log: its input tree, the tree of its
-// result and its outcome.
-type run struct {
+// loggedInvocation is an invocation in a log: its input tree, the tree of
+// its result, its outcome, whether it is a check rather than an agent run,
+// and its plan when that is not r.
+type loggedInvocation struct {
 	name, input, tree string
 	outcome           eventsv1alpha1.InvocationFinished_Outcome
+	check             bool
+	plan              string
 }
 
 // runsLog is the log of the plan r of the track t with the base tree tree-0
-// and the base commit commit-0, whose invocations are runs.
-func runsLog(t *testing.T, runs ...run) *fakeLog {
+// and the base commit commit-0, with the invocations invs.
+func runsLog(t *testing.T, invs ...loggedInvocation) *fakeLog {
 	t.Helper()
 	f := &fakeLog{t: t}
 	f.add(events.New(&eventsv1alpha1.PlanAdded{Plan: "r", Track: "t"}, f.next()))
-	for _, inv := range runs {
-		req := requested(t, "r", inv.name, "tree-0", "commit-0")
+	for _, inv := range invs {
+		plan := cmp.Or(inv.plan, "r")
+		req := requested(t, plan, inv.name, "tree-0", "commit-0")
 		doc, err := events.Document(req)
 		if err != nil {
 			t.Fatal(err)
 		}
 		doc.Input.Tree = inv.input
-		if req, err = events.InvocationRequested("r", doc); err != nil {
+		if inv.check {
+			doc.Component.Kind = harnessv1alpha1.Component_KIND_CHECK
+		}
+		if req, err = events.InvocationRequested(plan, doc); err != nil {
 			t.Fatal(err)
 		}
 		f.add(events.New(req, f.next()))
@@ -242,7 +250,9 @@ func TestBranchWritesTheStoppedTreeThatARetryKept(t *testing.T) {
 		"the retry adds to the stopped work": {"tree-retry", "tree-retry", "r/2"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			log := runsLog(t, run{"r/1", "tree-0", "tree-capped", capped}, run{"r/2", "tree-capped", tc.retryTree, ok})
+			log := runsLog(t,
+				loggedInvocation{name: "r/1", input: "tree-0", tree: "tree-capped", outcome: capped},
+				loggedInvocation{name: "r/2", input: "tree-capped", tree: tc.retryTree, outcome: ok})
 			b, out, err := branchRun(t, log, "r", "pumi/r")
 			if err != nil {
 				t.Fatalf("pumi branch r pumi/r: %v\n%s", err, out)
@@ -261,12 +271,59 @@ func TestBranchWritesTheStoppedTreeThatARetryKept(t *testing.T) {
 //
 // Verifies: SRW-003
 func TestBranchRefusesAPlanWhoseOnlyTreeStopped(t *testing.T) {
-	log := runsLog(t, run{"r/1", "tree-0", "tree-capped", eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED})
+	log := runsLog(t, loggedInvocation{name: "r/1", input: "tree-0", tree: "tree-capped", outcome: eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED})
 	b, out, err := branchRun(t, log, "r", "pumi/r")
 	if want := "the plan r has no result tree"; err == nil || !strings.Contains(err.Error(), want) {
 		t.Errorf("pumi branch r pumi/r = %v, want an error that says %q\n%s", err, want, out)
 	}
 	if b != nil {
 		t.Errorf("pumi branch asked for %+v, want no branch", b)
+	}
+}
+
+// TestBranchFollowsTheStoppedRecord: the stopped tree that a retry with no
+// tree of its own keeps is that of the plan's last agent run that stopped
+// with a tree, until one of the plan's invocations succeeds: a stop with no
+// tree, a check's stop and another plan's success do not change it
+// (decisions 0348 and 0351).
+//
+// Verifies: SRW-002, SRW-003
+func TestBranchFollowsTheStoppedRecord(t *testing.T) {
+	capped, failed, ok := eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED, eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED
+	for name, tc := range map[string]struct {
+		invs                     []loggedInvocation
+		wantTree, wantInvocation string
+	}{
+		"a stop with no tree": {[]loggedInvocation{
+			{name: "r/1", input: "tree-0", tree: "tree-capped", outcome: capped},
+			{name: "r/2", input: "tree-capped", outcome: failed},
+			{name: "r/3", input: "tree-capped", outcome: ok},
+		}, "tree-capped", "r/1"},
+		"another plan's success": {[]loggedInvocation{
+			{name: "r/1", input: "tree-0", tree: "tree-capped", outcome: capped},
+			{name: "q/1", input: "tree-0", outcome: ok, plan: "q"},
+			{name: "r/2", input: "tree-capped", outcome: ok},
+		}, "tree-capped", "r/1"},
+		"a success ends the stopped record": {[]loggedInvocation{
+			{name: "r/1", input: "tree-0", tree: "tree-capped", outcome: capped},
+			{name: "r/2", input: "tree-capped", tree: "tree-retry", outcome: ok},
+			{name: "r/3", input: "tree-capped", outcome: ok},
+		}, "tree-retry", "r/2"},
+		"a check's stop": {[]loggedInvocation{
+			{name: "r/1", input: "tree-0", tree: "tree-implemented", outcome: ok},
+			{name: "r/2", input: "tree-implemented", tree: "tree-archive-failed", outcome: failed, check: true},
+			{name: "r/3", input: "tree-archive-failed", outcome: ok, check: true},
+		}, "tree-implemented", "r/1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b, out, err := branchRun(t, runsLog(t, tc.invs...), "r", "pumi/r")
+			if err != nil {
+				t.Fatalf("pumi branch r pumi/r: %v\n%s", err, out)
+			}
+			want := Branch{Name: "pumi/r", Tree: tc.wantTree, Parent: "commit-0", Message: "Plan r\n\nTrack: t\nInvocation: " + tc.wantInvocation + "\n"}
+			if b == nil || *b != want {
+				t.Errorf("pumi branch asked for %+v, want %+v", b, want)
+			}
+		})
 	}
 }

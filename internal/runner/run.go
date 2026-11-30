@@ -536,10 +536,8 @@ func (r *run) attempt(ctx context.Context) attempt {
 		return attempt{ended: ex.ended}
 	case gerr != nil:
 		// The adapter ran: its work is kept as for any other failed run
-		// (decision 0348), unless a cancel stopped it.
-		if !ex.cancelled {
-			r.keepStoppedTree(ctx, eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, work, index, result)
-		}
+		// (decision 0348).
+		r.keepTreeOfFailedRun(ctx, ex, eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, work, index, result)
 		return attempt{result: result, outcome: eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, problem: gerr}
 	}
 	outcome, err := r.judge(ctx, ex, mt, work, index, totals, result)

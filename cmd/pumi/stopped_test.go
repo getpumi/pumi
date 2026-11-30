@@ -127,8 +127,7 @@ func TestAStopWithNoTreeRunsAgainFromItsInputTree(t *testing.T) {
 
 // TestAnotherStateStartsFromThePlansTree: after implementing failed with a
 // tree, reviewing starts from the plan's tree, and its task has no section
-// on earlier work; when reviewing then fails with no tree, implementing
-// runs again from its stopped tree and is told so (decision 0348).
+// on earlier work (decision 0348).
 //
 // Verifies: SRW-002, SRW-004
 func TestAnotherStateStartsFromThePlansTree(t *testing.T) {
@@ -139,12 +138,69 @@ func TestAnotherStateStartsFromThePlansTree(t *testing.T) {
 	if task := p.taskOf("a1/2"); strings.Contains(task, earlierWork) {
 		t.Errorf("the task of a1/2, of another state, has the section %q:\n%s", earlierWork, task)
 	}
+}
+
+// TestAStopOfAnotherStateKeepsTheStoppedTree: when another state fails with
+// no tree between a stop and its retry, the stopped state runs again from
+// its stopped tree and is told so (decision 0348).
+//
+// Verifies: SRW-002, SRW-004
+func TestAStopOfAnotherStateKeepsTheStoppedTree(t *testing.T) {
+	p := stoppedPumi(t, "stopped")
+	p.endWith("a1/1", "tree-stopped", eventsv1alpha1.InvocationFinished_OUTCOME_FAILED)
+	p.claim()
 	p.endWith("a1/2", "", eventsv1alpha1.InvocationFinished_OUTCOME_FAILED)
 	p.claim()
 	p.wantStart("a1/3", "tree-stopped")
 	if task := p.taskOf("a1/3"); !strings.Contains(task, earlierWork) || !strings.Contains(task, "a1/1") {
 		t.Errorf("the task of a1/3 does not name a1/1 in the section %q:\n%s", earlierWork, task)
 	}
+}
+
+// TestASuccessOfAnotherStateEndsTheStoppedWork: when another state that
+// started from the plan's tree succeeds with no tree, the plan's tree stays,
+// and the stopped state runs again from it with no section on earlier work
+// (decision 0348).
+//
+// Verifies: SRW-002, SRW-003, SRW-004
+func TestASuccessOfAnotherStateEndsTheStoppedWork(t *testing.T) {
+	p := stoppedPumi(t, "stopped")
+	p.endWith("a1/1", "tree-stopped", eventsv1alpha1.InvocationFinished_OUTCOME_FAILED)
+	p.claim()
+	p.succeed("a1/2", "")
+	p.claim()
+	p.wantStart("a1/3", "trunk-1")
+	if task := p.taskOf("a1/3"); strings.Contains(task, earlierWork) {
+		t.Errorf("the task of a1/3 has the section %q after a success:\n%s", earlierWork, task)
+	}
+}
+
+// TestAStopWithNoTreeKeepsTheEarlierStoppedTree: a failed invocation whose
+// result carries no tree does not replace the stopped tree, so the retry
+// after it still starts from the first stop's tree (decision 0348).
+//
+// Verifies: SRW-002
+func TestAStopWithNoTreeKeepsTheEarlierStoppedTree(t *testing.T) {
+	p := stoppedPumi(t, "tracks")
+	p.endWith("a1/1", "tree-failed", eventsv1alpha1.InvocationFinished_OUTCOME_FAILED)
+	p.claim()
+	p.endWith("a1/2", "", eventsv1alpha1.InvocationFinished_OUTCOME_FAILED)
+	p.claim()
+	p.wantStart("a1/3", "tree-failed")
+}
+
+// TestAFailedCheckLeavesNoStoppedWork: a check that returns a tree, such as
+// the archive step, and fails with a tree is not stopped work: its retry
+// starts from the plan's tree (decision 0351).
+//
+// Verifies: SRW-002
+func TestAFailedCheckLeavesNoStoppedWork(t *testing.T) {
+	p := stoppedPumi(t, "archive")
+	p.succeed("a1/1", "tree-implemented")
+	p.claim()
+	p.endWith("a1/2", "tree-archive-failed", eventsv1alpha1.InvocationFinished_OUTCOME_FAILED)
+	p.claim()
+	p.wantStart("a1/3", "tree-implemented")
 }
 
 // TestASuccessMovesThePlansTree: after a stop, the plan's tree that the

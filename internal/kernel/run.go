@@ -133,7 +133,8 @@ type kernel struct {
 	// (decision 0315).
 	trees map[string]string
 	// requestedIn holds the state of the plan at each invocation.requested
-	// of its invocations, in log order (decision 0348).
+	// of its invocations, until the invocation's invocation.finished says
+	// whether it is a stopped run (decision 0348).
 	requestedIn map[string]string
 	// bases holds the base tree and commit of each plan's first
 	// invocation.requested in the log, which a plan keeps after a restart
@@ -207,10 +208,11 @@ type planRun struct {
 	// head is the newest tree that a result of the plan carries, the input
 	// tree of its later invocations, or empty before any (decision 0315).
 	head string
-	// stopped is the last invocation of the plan that ended failed or cap
+	// stopped is the last agent run of the plan that ended failed or cap
 	// reached with a tree in its result, until an invocation of the plan
-	// succeeds or another one stops with a tree: the retry of its state
-	// starts from that tree (decision 0348). It is nil when there is none.
+	// succeeds or another agent run stops with a tree: the retry of its
+	// state starts from that tree (decisions 0348 and 0351). It is nil when
+	// there is none.
 	stopped *stoppedRun
 	// declared are the declared paths of the plan's last planning output,
 	// and planned is whether it has one (decision 0250).
@@ -671,6 +673,8 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 		// tree (decisions 0235 and 0315).
 		tree, ok := k.trees[f.GetInvocation()]
 		delete(k.trees, f.GetInvocation())
+		state := k.requestedIn[f.GetInvocation()]
+		delete(k.requestedIn, f.GetInvocation())
 		r, found := k.invocations[f.GetInvocation()]
 		if !found {
 			return nil
@@ -687,12 +691,14 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 			}
 			r.stopped = nil
 		case eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED:
-			// A stop with no tree does not replace the stopped record.
-			if ok {
-				r.stopped = &stoppedRun{
-					invocation: f.GetInvocation(), tree: tree, outcome: f.GetOutcome(), state: k.requestedIn[f.GetInvocation()],
-				}
+			// Only an agent run's stop with a tree is work that a retry
+			// continues; a stop with no tree, or a check's, does not
+			// replace the stopped record (decision 0351).
+			if ok && k.documents[f.GetInvocation()].GetComponent().GetKind() == harnessv1alpha1.Component_KIND_AGENT_RUN {
+				r.stopped = &stoppedRun{invocation: f.GetInvocation(), tree: tree, outcome: f.GetOutcome(), state: state}
 			}
+		// An external action resolved on recovery carries no result and
+		// leaves the stopped record as it is.
 		case eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED, eventsv1alpha1.InvocationFinished_OUTCOME_RESOLVED_ON_RECOVERY,
 			eventsv1alpha1.InvocationFinished_OUTCOME_UNSPECIFIED:
 		}
@@ -1124,7 +1130,9 @@ func (r *planRun) reason(trigger string, denied []string) string {
 // (decision 0250), then the narratives and the coverage report when the
 // state asks for them (decision 0298); an external action gets the text
 // alone, and a check its task id, which names the check program's
-// operation (decision 0297).
+// operation (decision 0297). The retry of the state of the plan's stopped
+// agent run starts from that run's tree instead of the plan's, and its task
+// ends with the section on earlier work (decision 0348).
 func (r *planRun) request(ctx context.Context, state string, inv *workflowv1alpha1.Invoke, cause string) (*cloudeventsv1.CloudEvent, error) {
 	task, ok := r.wf.Task(inv.GetTask())
 	if !ok {
@@ -1198,7 +1206,8 @@ func (r *planRun) request(ctx context.Context, state string, inv *workflowv1alph
 // inv, on the input tree tree: the task text, the project section and,
 // when the state asks for them, the narratives, the coverage report, the
 // planning output and the parts of the handoff document (decisions 0250,
-// 0298, 0332 and 0322).
+// 0298, 0332 and 0322), and last, when earlier is not nil, the section on
+// the earlier work of that stopped run (decision 0348).
 func (r *planRun) agentTask(ctx context.Context, task string, inv *workflowv1alpha1.Invoke, tree string, earlier *stoppedRun) (string, error) {
 	section, err := r.projectSection(ctx, tree)
 	if err != nil {

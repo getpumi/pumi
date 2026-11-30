@@ -56,7 +56,7 @@ When an agent run ends failed or cap reached, the runner SHALL put its workspace
 - **THEN** its result carries no tree
 
 ### Requirement: [SRW-002] The retry starts from the stopped invocation's tree
-When an invocation ends failed or cap reached with a tree in its result, each later invocation of the same state of the plan SHALL start from that tree, also after a resolved escalation or a restart, until an invocation of the plan succeeds or another one stops with a tree of its own. An invocation of another state SHALL start from the plan's tree. The base tree and base commit SHALL stay the plan's.
+When an agent run ends failed or cap reached with a tree in its result, each later invocation of the same state of the plan SHALL start from that tree, also after a resolved escalation or a restart, until an invocation of the plan succeeds or another agent run stops with a tree of its own. An invocation of another state SHALL start from the plan's tree. The base tree and base commit SHALL stay the plan's.
 
 #### Scenario: A retry after a failure
 - **WHEN** a1/1 ends failed with the tree tree-failed, and its state's failed transition runs it again
@@ -85,6 +85,10 @@ When an invocation ends failed or cap reached with a tree in its result, each la
 #### Scenario: A restart between the stop and the retry
 - **WHEN** pumi stops after a1/1 ends cap reached with a tree and before the escalation is resolved, and starts again
 - **THEN** the retry after the resolution starts from a1/1's tree
+
+#### Scenario: A failed check with a tree
+- **WHEN** implementing's invocation succeeds with the tree tree-implemented, and the archive step, a check that returns a tree, then ends failed with a tree
+- **THEN** the archive step's retry starts from tree-implemented, because only an agent run is a stopped invocation
 
 ### Requirement: [SRW-003] A stopped invocation's tree becomes the plan's tree only through a success
 A stopped invocation's tree SHALL NOT by itself be the plan's tree, which other states start from and `pumi branch` writes. When a later invocation succeeds, the plan's tree SHALL be its result's tree, or, when its result has none and its input tree was a stopped invocation's tree, that input tree; `pumi branch` SHALL then name the stopped invocation.

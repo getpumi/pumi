@@ -22,8 +22,8 @@ import (
 // output files of an invocation that does not succeed.
 
 // stoppedModes acts in the modes of these tests, and reports whether mode
-// is one of them. Each mode first writes internal/runner/b.go, a path the
-// invocation may write.
+// is one of them. Each mode first writes a path the invocation may write:
+// internal/runner/b.go, primary.go or report.txt.
 func stoppedModes(mode string, in *bufio.Reader, usage *harnessv1alpha1.Usage) (int, bool) {
 	report := []string{"internal/runner/report.txt"}
 	switch mode {
@@ -32,7 +32,7 @@ func stoppedModes(mode string, in *bufio.Reader, usage *harnessv1alpha1.Usage) (
 		return 1, true
 	case "changed then failed":
 		write("internal/runner/b.go", "package runner\n")
-		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_FAILED, Usage: usage}), true
+		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_FAILED, Output: `{"summary":"partial"}`, Usage: usage}), true
 	case "changed then ignore stop":
 		write("internal/runner/b.go", "package runner\n")
 		_, _ = in.ReadString(0)
@@ -58,7 +58,7 @@ func stoppedModes(mode string, in *bufio.Reader, usage *harnessv1alpha1.Usage) (
 		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_FAILED, Usage: usage}), true
 	case "output files then failed":
 		write("internal/runner/report.txt", "report\n")
-		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_FAILED, OutputFiles: report, Usage: usage}), true
+		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_FAILED, Output: `{"summary":"partial"}`, OutputFiles: report, Usage: usage}), true
 	case "output files then stop":
 		write("internal/runner/report.txt", "report\n")
 		_, _ = in.ReadString(0)
@@ -68,7 +68,8 @@ func stoppedModes(mode string, in *bufio.Reader, usage *harnessv1alpha1.Usage) (
 }
 
 // wantStoppedTree fails the test unless the outcome is want and the result
-// carries the tree that changes only internal/runner/b.go.
+// carries the tree that changes only internal/runner/b.go, with no output
+// and no output files.
 func (f *fixture) wantStoppedTree(t *testing.T, report *runnerv1alpha1.ReportRequest, want eventsv1alpha1.InvocationFinished_Outcome) {
 	t.Helper()
 	if report.GetOutcome() != want {
@@ -179,9 +180,45 @@ func TestACancelledRunThatIsKilledKeepsNoTree(t *testing.T) {
 	}
 }
 
+// TestACancelledRunWhoseTotalsAreLostKeepsNoTree: a cancelled agent run
+// whose gateway totals cannot be read fails, as before, and carries no tree
+// (decision 0351).
+//
+// Verifies: SRW-001
+func TestACancelledRunWhoseTotalsAreLostKeepsNoTree(t *testing.T) {
+	f := newFixture(t, "changed then ignore stop")
+	f.cancelOnceWritten("pid")
+	f.cfg.Grace = 500 * time.Millisecond
+	f.gateway.totalsErr = errors.New("the gateway lost the totals")
+	report := f.runOne(t)
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED {
+		t.Errorf("the outcome is %v, want failed; the log is\n%s", report.GetOutcome(), f.service.log())
+	}
+	if tree := report.GetResult().GetTree(); tree != "" {
+		t.Errorf("the result carries the tree %s, want none", tree)
+	}
+}
+
+// TestAFailedCheckThatChangedAFileKeepsNoTree: a check program that changed
+// a file and exits with no result fails and carries no tree; only an agent
+// run keeps the tree of its stop (decision 0351).
+//
+// Verifies: SRW-001
+func TestAFailedCheckThatChangedAFileKeepsNoTree(t *testing.T) {
+	f, _ := newCheckFixture(t, "changed then exit 1")
+	report := f.runOne(t)
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED {
+		t.Errorf("the outcome is %v, want failed; the log is\n%s", report.GetOutcome(), f.service.log())
+	}
+	if tree := report.GetResult().GetTree(); tree != "" {
+		t.Errorf("the result carries the tree %s, want none", tree)
+	}
+}
+
 // TestOnlyASucceededInvocationStoresOutputFiles: an invocation that ends
 // failed, cap reached or cancelled lists no output files, and the blob
-// store gets only its log (decision 0351).
+// store gets only its log; one that ends failed or cap reached has no
+// output either (decision 0351).
 //
 // Verifies: SRW-005
 func TestOnlyASucceededInvocationStoresOutputFiles(t *testing.T) {
@@ -200,6 +237,9 @@ func TestOnlyASucceededInvocationStoresOutputFiles(t *testing.T) {
 			report := f.runOne(t)
 			if report.GetOutcome() != tc.want {
 				t.Errorf("the outcome is %v, want %v; the log is\n%s", report.GetOutcome(), tc.want, f.service.log())
+			}
+			if out := report.GetResult().GetOutput(); out != "" && tc.want != eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED {
+				t.Errorf("the result holds the output %q, want none", out)
 			}
 			if files := report.GetResult().GetOutputFiles(); len(files) != 0 {
 				t.Errorf("the result lists the output files %v, want none", files)

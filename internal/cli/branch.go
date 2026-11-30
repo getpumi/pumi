@@ -13,6 +13,7 @@ import (
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
 	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 )
 
 // planTrees is what the log says of a plan's trees, for pumi branch.
@@ -21,9 +22,11 @@ type planTrees struct {
 	// commit is the base commit of the plan's first invocation.requested
 	// (decision 0313).
 	commit string
-	// tree is the newest tree that a result of the plan's invocations
-	// carries whose invocation succeeded, and invocation that invocation
-	// (decision 0315).
+	// tree is the plan's last tree, and invocation the invocation named for
+	// it: the newest tree that the result of an invocation that succeeded
+	// carries, or the tree of the stopped agent run that such an invocation
+	// started from and left as it was, named for the stopped run (decisions
+	// 0315 and 0348).
 	tree, invocation string
 }
 
@@ -38,11 +41,13 @@ type treeReader struct {
 	// results until their invocation.finished.
 	ours  map[string]bool
 	trees map[string]string
-	// inputs are the input trees of the plan's invocations, and
-	// stoppedTree and stoppedInvocation the last of them that failed or
-	// reached a cap with a tree of its result, until another does or one
-	// succeeds (decision 0348).
-	inputs map[string]string
+	// inputs are the input trees of the plan's invocations, agentRuns
+	// which of them are agent runs, and stoppedTree and stoppedInvocation
+	// the last agent run that failed or reached a cap with a tree of its
+	// result, until another does or an invocation succeeds (decisions 0348
+	// and 0351).
+	inputs    map[string]string
+	agentRuns map[string]bool
 
 	stoppedTree, stoppedInvocation string
 }
@@ -76,9 +81,9 @@ func (r *treeReader) read(e *cloudeventsv1.CloudEvent) error {
 // finish reads the invocation.finished d. Only an invocation that succeeded
 // moves the plan's tree (decision 0315): with its result's tree, or, when its
 // result has none and it started from the tree of a stopped invocation, with
-// that tree, named after the stopped invocation. An invocation that failed or
+// that tree, named after the stopped invocation. An agent run that failed or
 // reached a cap with a tree is the stopped one until another stops with a
-// tree or an invocation succeeds (decision 0348).
+// tree or an invocation succeeds (decisions 0348 and 0351).
 func (r *treeReader) finish(d *eventsv1alpha1.InvocationFinished) {
 	name := d.GetInvocation()
 	if !r.ours[name] {
@@ -95,7 +100,7 @@ func (r *treeReader) finish(d *eventsv1alpha1.InvocationFinished) {
 		}
 		r.stoppedTree, r.stoppedInvocation = "", ""
 	case eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED:
-		if ok {
+		if ok && r.agentRuns[name] {
 			r.stoppedTree, r.stoppedInvocation = tree, name
 		}
 	case eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED, eventsv1alpha1.InvocationFinished_OUTCOME_RESOLVED_ON_RECOVERY,
@@ -115,6 +120,7 @@ func (r *treeReader) request(e *cloudeventsv1.CloudEvent, d *eventsv1alpha1.Invo
 		return fmt.Errorf("the invocation.requested %s: %w", e.GetId(), err)
 	}
 	r.inputs[d.GetInvocation()] = doc.GetInput().GetTree()
+	r.agentRuns[d.GetInvocation()] = doc.GetComponent().GetKind() == harnessv1alpha1.Component_KIND_AGENT_RUN
 	if r.requested {
 		return nil
 	}
@@ -132,7 +138,7 @@ func readTrees(ctx context.Context, s *Session, name string) (planTrees, bool, e
 	if err != nil {
 		return planTrees{}, false, fmt.Errorf("cannot read the log: %w", err)
 	}
-	r := &treeReader{name: name, ours: map[string]bool{}, trees: map[string]string{}, inputs: map[string]string{}}
+	r := &treeReader{name: name, ours: map[string]bool{}, trees: map[string]string{}, inputs: map[string]string{}, agentRuns: map[string]bool{}}
 	for _, entry := range res.GetEvents() {
 		if err := r.read(entry.GetEvent()); err != nil {
 			return planTrees{}, false, err

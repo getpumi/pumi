@@ -180,7 +180,8 @@ func (x *VerdictRecorded) GetInvocation() string {
 }
 
 // WarningRaised is the data of dev.getpumi.warning.raised: a warned gate's
-// warning.
+// warning. The control plane appends it with the decision.made of a warned
+// gate that let the work go on (decision 0352).
 type WarningRaised struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The gate.
@@ -190,7 +191,13 @@ type WarningRaised struct {
 	// What the gate warns about.
 	Message string `protobuf:"bytes,3,opt,name=message,proto3" json:"message,omitempty"`
 	// The project. The warnings.open fact is keyed by project (decision 0136).
-	Project       string `protobuf:"bytes,4,opt,name=project,proto3" json:"project,omitempty"`
+	Project string `protobuf:"bytes,4,opt,name=project,proto3" json:"project,omitempty"`
+	// The plan whose tree the gate passed. Empty on a warning that a
+	// gate-role runner reports.
+	Plan string `protobuf:"bytes,5,opt,name=plan,proto3" json:"plan,omitempty"`
+	// The id of the dev.getpumi.decision.made event that let the work go on.
+	// Empty on a warning that a gate-role runner reports.
+	Decision      string `protobuf:"bytes,6,opt,name=decision,proto3" json:"decision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -249,6 +256,20 @@ func (x *WarningRaised) GetMessage() string {
 func (x *WarningRaised) GetProject() string {
 	if x != nil {
 		return x.Project
+	}
+	return ""
+}
+
+func (x *WarningRaised) GetPlan() string {
+	if x != nil {
+		return x.Plan
+	}
+	return ""
+}
+
+func (x *WarningRaised) GetDecision() string {
+	if x != nil {
+		return x.Decision
 	}
 	return ""
 }
@@ -327,12 +348,14 @@ const file_pumi_events_v1alpha1_gates_proto_rawDesc = "" +
 	"\aVerdict\x12\x17\n" +
 	"\x13VERDICT_UNSPECIFIED\x10\x00\x12\x10\n" +
 	"\fVERDICT_PASS\x10\x01\x12\x10\n" +
-	"\fVERDICT_FAIL\x10\x02\"k\n" +
+	"\fVERDICT_FAIL\x10\x02\"\x9b\x01\n" +
 	"\rWarningRaised\x12\x12\n" +
 	"\x04gate\x18\x01 \x01(\tR\x04gate\x12\x12\n" +
 	"\x04tree\x18\x02 \x01(\tR\x04tree\x12\x18\n" +
 	"\amessage\x18\x03 \x01(\tR\amessage\x12\x18\n" +
-	"\aproject\x18\x04 \x01(\tR\aproject\"C\n" +
+	"\aproject\x18\x04 \x01(\tR\aproject\x12\x12\n" +
+	"\x04plan\x18\x05 \x01(\tR\x04plan\x12\x1a\n" +
+	"\bdecision\x18\x06 \x01(\tR\bdecision\"C\n" +
 	"\x0fWarningReviewed\x12\x18\n" +
 	"\awarning\x18\x01 \x01(\tR\awarning\x12\x16\n" +
 	"\x06person\x18\x02 \x01(\tR\x06personB\xd6\x01\n" +

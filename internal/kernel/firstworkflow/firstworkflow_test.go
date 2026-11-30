@@ -294,6 +294,7 @@ func fire(t *testing.T, m *workflow.Machine, trigger workflow.Trigger, allowed f
 	return false
 }
 
+// Verifies: WRN-013
 func TestWalks(t *testing.T) {
 	// The cases of issue #66. Each names the transitions the fake decider
 	// allows at each step and the states the plan visits.
@@ -449,6 +450,24 @@ func TestWalks(t *testing.T) {
 				{override, []string{"scope-escalated:scope", "budgets:budgets", "dco:dco", "outside-checks:outsideChecks"}},
 			},
 			want: []string{"checking", "scope", "scope-escalated", "budgets", "dco", "outside-checks", "report-coverage"},
+		},
+		{
+			name: "a plan review that waits for a person goes on once the person approves the tree",
+			from: "plan-review",
+			steps: []step{
+				{result, nil},
+				{approval, []string{"plan-review-escalated:planReview"}},
+			},
+			want: []string{"plan-review", "plan-review-escalated", "implementing"},
+		},
+		{
+			name: "an approval that the gate still denies stays escalated",
+			from: "spec",
+			steps: []step{
+				{result, nil},
+				{approval, nil},
+			},
+			want: []string{"spec", "spec-escalated", "spec-escalated"},
 		},
 		{
 			name: "an override that the gate still denies stays escalated",
@@ -803,5 +822,37 @@ func TestTheNarrativeIsTheFinalAuthorityInTheTasksThatGetIt(t *testing.T) {
 	}
 	if n != 3 {
 		t.Errorf("%d states get the narratives, want 3", n)
+	}
+}
+
+// TestAnApprovalDecidesAnEscalatedGateAsAnOverrideDoes: each escalated state
+// that an override decides again also decides its gate again on a person's
+// approval of the tree, toward the same state, and otherwise escalates, so
+// that a gate whose profile requires a person's approval goes on once a
+// person approves.
+//
+// Verifies: WRN-013
+func TestAnApprovalDecidesAnEscalatedGateAsAnOverrideDoes(t *testing.T) {
+	overridden := 0
+	for _, st := range load(t).Definition().GetStates() {
+		var byOverride, byApproval []string
+		for _, tr := range st.GetTransitions() {
+			switch tr.GetTrigger().GetEvent() {
+			case events.TypeOverrideRecorded:
+				byOverride = append(byOverride, tr.GetTarget()+":"+tr.GetAction())
+			case events.TypeApprovalRecorded:
+				byApproval = append(byApproval, tr.GetTarget()+":"+tr.GetAction())
+			}
+		}
+		if len(byOverride) == 0 {
+			continue
+		}
+		overridden++
+		if !slices.Equal(byApproval, byOverride) {
+			t.Errorf("%s: an approval moves %q, want what an override moves, %q", st.GetName(), byApproval, byOverride)
+		}
+	}
+	if overridden != 15 {
+		t.Errorf("%d escalated states take an override, want 15", overridden)
 	}
 }

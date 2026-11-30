@@ -110,8 +110,10 @@ states {
 # refining, decided again by the refinementCheck gate, which now reads the
 # override. An answer goes back to check, decided by resume, which reads the
 # usage and the hard caps; the check runs again as a new invocation, and the
-# answer goes into its input. Each trigger ends in escalate, so a denied
-# decision keeps the plan here.
+# answer goes into its input. A person's approval of the tree decides the
+# refinementCheck gate again, as an override does (warn-instead-of-stop
+# WRN-013). Each trigger ends in escalate, so a denied decision keeps the
+# plan here.
 states {
   name: "check-escalated"
   parent: "active"
@@ -123,6 +125,16 @@ states {
   }
   transitions {
     trigger { event: "dev.getpumi.override.recorded" }
+    target: "check-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.approval.recorded" }
+    target: "refining"
+    action: "refinementCheck"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.approval.recorded" }
     target: "check-escalated"
     action: "escalate"
   }

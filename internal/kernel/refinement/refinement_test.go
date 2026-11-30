@@ -174,10 +174,11 @@ func TestConfirmingWaitsForAPersonsConfirmation(t *testing.T) {
 	}
 }
 
-// Verifies: NCK-008
+// Verifies: NCK-008, WRN-013
 func TestAPersonAnswersOrOverridesAnEscalatedCheck(t *testing.T) {
 	_, byName := states(t)
 	escalated := byName["check-escalated"]
+	approval := func(tr *workflowv1alpha1.Trigger) bool { return tr.GetEvent() == "dev.getpumi.approval.recorded" }
 	if escalated.GetWait() == nil {
 		t.Fatal("check-escalated does not wait")
 	}
@@ -186,8 +187,15 @@ func TestAPersonAnswersOrOverridesAnEscalatedCheck(t *testing.T) {
 	if got := targets(escalated, "resume"); !slices.Equal(got, []string{"check"}) {
 		t.Errorf("an answer goes to %q, want check", got)
 	}
-	if got := targets(escalated, "refinementCheck"); !slices.Equal(got, []string{"refining"}) {
-		t.Errorf("an override goes to %q, want refining", got)
+	// A person's approval of the tree decides the gate again, as an
+	// override does (warn-instead-of-stop WRN-013).
+	if got := targets(escalated, "refinementCheck"); !slices.Equal(got, []string{"refining", "refining"}) {
+		t.Errorf("an override and an approval go to %q, want refining for each", got)
+	}
+	for _, tr := range escalated.GetTransitions() {
+		if tr.GetAction() == "refinementCheck" && !approval(tr.GetTrigger()) && tr.GetTrigger().GetEvent() != "dev.getpumi.override.recorded" {
+			t.Errorf("the refinementCheck gate is decided again on %v, want an override or an approval", tr.GetTrigger())
+		}
 	}
 }
 

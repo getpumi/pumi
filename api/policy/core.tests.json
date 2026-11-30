@@ -62,7 +62,9 @@
           "tokens": 5000000,
           "costMicrodollars": 50000000,
           "seconds": 14400
-        }
+        },
+        "approvalRequired": false,
+        "response": "enforce"
       }
     },
     "entities": "core.entities.json",
@@ -90,7 +92,9 @@
           "tokens": 5000000,
           "costMicrodollars": 50000000,
           "seconds": 14400
-        }
+        },
+        "approvalRequired": false,
+        "response": "enforce"
       }
     },
     "entities": "core.entities.json",
@@ -118,7 +122,9 @@
           "tokens": 5000000,
           "costMicrodollars": 50000000,
           "seconds": 14400
-        }
+        },
+        "approvalRequired": false,
+        "response": "enforce"
       }
     },
     "entities": "core.entities.json",
@@ -146,7 +152,9 @@
           "tokens": 5000000,
           "costMicrodollars": 50000000,
           "seconds": 14400
-        }
+        },
+        "approvalRequired": false,
+        "response": "enforce"
       }
     },
     "entities": "core.entities.json",

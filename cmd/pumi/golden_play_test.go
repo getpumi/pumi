@@ -6,6 +6,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -22,8 +23,11 @@ import (
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
+	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
+	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	"getpumi.dev/pumi/api/policy"
+	"getpumi.dev/pumi/internal/cli"
 	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
 	"getpumi.dev/pumi/internal/kernel/firstworkflow"
 	"getpumi.dev/pumi/internal/kernel/workflow"
@@ -43,6 +47,7 @@ var refFields = map[string][]protoreflect.Name{
 	events.TypeEscalationResolved: {"escalation"},
 	events.TypeOverrideRecorded:   {"decision"},
 	events.TypeWarningReviewed:    {"warning"},
+	events.TypeWarningRaised:      {"decision"},
 }
 
 // hashFields are the data fields, by event type, that hold a hash of a line
@@ -640,6 +645,39 @@ func answerPlanStep(plan, answer string) step {
 	}
 }
 
+// approveStep runs pumi approve for the plan as the person, against the
+// control plane of the case, so that the case shows the approval that the
+// command appends of the plan's current tree (warn-instead-of-stop WRN-013).
+func approveStep(plan string) step {
+	return func(p *pumi) {
+		var out, stderr bytes.Buffer
+		err := cli.Main(p.t.Context(), []string{"approve", plan}, cli.Env{
+			Stdout: &out, Stderr: &stderr,
+			Connect: func(context.Context, string) (*cli.Session, error) {
+				return &cli.Session{Client: personAppends{p.person, p}, Person: personName, Close: func() error { return nil }}, nil
+			},
+		})
+		if err != nil {
+			p.t.Fatalf("pumi approve %s: %v; %s", plan, err, stderr.String())
+		}
+	}
+}
+
+// personAppends is the person's client of the case, which records where
+// each of its appends ended, as the person's appends of the seed do.
+type personAppends struct {
+	controlplanev1alpha1connect.ControlPlaneServiceClient
+	p *pumi
+}
+
+func (c personAppends) Append(ctx context.Context, req *controlplanev1alpha1.AppendRequest) (*controlplanev1alpha1.AppendResponse, error) {
+	res, err := c.ControlPlaneServiceClient.Append(ctx, req)
+	if err == nil && len(res.GetPositions()) > 0 {
+		c.p.wrote(res.GetPositions()[len(res.GetPositions())-1])
+	}
+	return res, err
+}
+
 // addPlanA adds the plan of the cases that run one plan.
 var addPlanA = addStep(casePlan, caseTrack)
 
@@ -808,6 +846,19 @@ var seeds = map[string][]step{
 	// 0326 and 0328).
 	"first/plan-review-passes": append(throughPlanning(planningOutputAChange),
 		reportOutputOf(casePlan+"/3", plannedSpecValid, ""), claimStep, reportOutputOf(casePlan+"/4", reviewAgrees, "")),
+	// The profile warns at the spec gate: the spec adapter reports the
+	// change not valid, gate.warn permits the gate, the control plane
+	// records the warning, and the plan goes on to plan review
+	// (warn-instead-of-stop WRN-001 and WRN-002).
+	"first/spec-warned": append(throughPlanning(planningOutputNoChange), reportOutputOf(casePlan+"/3", plannedSpecNotValid, "")),
+	// The profile requires a person's approval at plan review: plan review
+	// passes the plan, gate.approval denies, gate.approval.retry denies the
+	// retry, and the plan escalates with a question that names them; the
+	// person's approval of the tree passes the gate, and the plan goes on to
+	// implementing (warn-instead-of-stop WRN-006, WRN-012 and WRN-013).
+	"first/plan-review-needs-approval": append(throughPlanning(planningOutputAChange),
+		reportOutputOf(casePlan+"/3", plannedSpecValid, ""), claimStep, reportOutputOf(casePlan+"/4", reviewAgrees, ""),
+		approveStep(casePlan)),
 	// Plan review passes the plan but gives no agreement with its change:
 	// the gate denies, the retry is forbidden, and the plan waits for a
 	// person (decisions 0326 and 0333).

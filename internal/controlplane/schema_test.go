@@ -169,8 +169,10 @@ func TestEveryContextAttributeIsAFactOrASetting(t *testing.T) {
 // plan review and its agreements, which a retry reads only when the plan's
 // last invocation is a plan review (decision 0333), and the refinement check,
 // which the refinementCheck gate reads optionally so that a person's override
-// still decides when the check gave no fact (decision 0322).
-var optionalFacts = map[string]bool{"planReview": true, "planChanges": true, "refinementCheck": true}
+// still decides when the check gave no fact (decision 0322), and the people
+// who approved the tree, which a retry reads only when the request names a
+// tree (warn-instead-of-stop WRN-006).
+var optionalFacts = map[string]bool{"planReview": true, "planChanges": true, "refinementCheck": true, "approvedBy": true}
 
 // checkAttribute returns what is wrong with the context attribute name, or
 // nothing when it is a required fact or setting of the right type.
@@ -204,12 +206,13 @@ var workflowActions = []string{"advance", "ask", "escalate", "resume", "retry", 
 
 func TestTheWorkflowActionsReadWhatTheirDecisionsSay(t *testing.T) {
 	// retry reads the attempts and the gate's maxAttempts, the usage and the
-	// hard caps; escalate reads nothing; advance and resume read the usage
+	// hard caps, and the gate's response, approvalRequired and the tree's
+	// approvals (warn-instead-of-stop WRN-001 and WRN-006); escalate reads nothing; advance and resume read the usage
 	// and the hard caps; ask reads questions.open (decisions 0169 and 0171).
 	usage := "{costMicrodollars: Long, seconds: Long, tokens: Long}"
 	want := map[string]string{
-		"retry": "{attempts: Long, hardCaps: " + usage + ", maxAttempts: Long, planChanges?: {decisions: Set<String>, disagreed: Set<String>, models: Set<String>}, " +
-			"planReview?: {fail: Long, models: Set<String>, pass: Long}, usage: " + usage + "}",
+		"retry": "{approvalRequired: Bool, approvedBy?: Set<String>, attempts: Long, hardCaps: " + usage + ", maxAttempts: Long, planChanges?: {decisions: Set<String>, disagreed: Set<String>, models: Set<String>}, " +
+			"planReview?: {fail: Long, models: Set<String>, pass: Long}, response: String, usage: " + usage + "}",
 		"escalate": "{}",
 		"advance":  "{hardCaps: " + usage + ", usage: " + usage + "}",
 		"resume":   "{hardCaps: " + usage + ", usage: " + usage + "}",

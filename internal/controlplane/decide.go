@@ -57,6 +57,11 @@ type Decision struct {
 	// validation error, the evaluation errors, or that no policy permits
 	// the request. An allowed request has none.
 	Reasons []string
+	// Warned is true when the request is allowed only by policies annotated
+	// @response("warn"): a warned gate that its own policy and any override
+	// did not pass, whose warning the control plane records with the
+	// decision (warn-instead-of-stop WRN-002, decision 0352).
+	Warned bool
 }
 
 // Decider decides requests with one set of policies against one schema
@@ -72,6 +77,9 @@ type Decider struct {
 	// facts maps the Cedar context name of each fact of the catalog to the
 	// fact's name.
 	facts map[string]string
+	// warn are the @id annotations of the policies annotated
+	// @response("warn").
+	warn map[string]bool
 }
 
 // NewDecider parses and resolves the Cedar schema text, and parses the
@@ -99,6 +107,7 @@ func NewDecider(schemaText string, files ...PolicyFile) (*Decider, error) {
 		contexts:  map[cedar.EntityUID]resolved.RecordType{},
 		actions:   cedar.EntityMap{},
 		facts:     map[string]string{},
+		warn:      map[string]bool{},
 	}
 	for id, a := range r.Actions {
 		d.actions[id] = a.Entity
@@ -133,6 +142,9 @@ func (d *Decider) add(file PolicyFile) error {
 		}
 		if !d.policies.Add(cedar.PolicyID(id), p) {
 			return fmt.Errorf("%s: the @id %s is already used", file.Name, id)
+		}
+		if p.Annotations()["response"] == Warn {
+			d.warn[string(id)] = true
 		}
 	}
 	return nil
@@ -179,6 +191,13 @@ func (d *Decider) Decide(req Request) Decision {
 	if !decision.Allow && len(decision.DeterminingPolicies) == 0 {
 		decision.Reasons = []string{noPermit}
 	}
+	// Cedar names every permit that held among the determining policies of
+	// an allow, so a gate's own policy or a person's override that passes
+	// the tree is among them, and the decision is not warned. Only the
+	// public set's gate.warn carries @response("warn"): a project's own set
+	// cannot add a permit (requirement LVL-009).
+	decision.Warned = decision.Allow && len(decision.DeterminingPolicies) > 0 &&
+		!slices.ContainsFunc(decision.DeterminingPolicies, func(id string) bool { return !d.warn[id] })
 	return decision
 }
 

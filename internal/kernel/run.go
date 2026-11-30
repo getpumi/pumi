@@ -106,6 +106,9 @@ type fired struct {
 type decision struct {
 	id    string
 	allow bool
+	// policies are the ids of the policies that determined the outcome,
+	// which an escalation's question names (warn-instead-of-stop WRN-012).
+	policies []string
 }
 
 // kernel is the state of the run of every plan of the log, which the
@@ -518,6 +521,7 @@ func (k *kernel) index(entry *controlplanev1alpha1.Entry) {
 		if unpack(e, &d) == nil {
 			k.decisions[cause] = append(k.decisions[cause], decision{
 				id: e.GetId(), allow: d.GetOutcome() == eventsv1alpha1.DecisionMade_OUTCOME_ALLOW,
+				policies: d.GetDeterminingPolicies(),
 			})
 		}
 	}
@@ -946,9 +950,10 @@ func (r *planRun) readTrunk(ctx context.Context) error {
 // first one allowed. A decision that the log already has for e is used
 // instead of a new one, so that a kernel that stopped between a decision
 // and its transition makes no decision twice (decision 0187). When every
-// transition is denied, nothing fires. denied lists the actions that were
-// denied before ts, for the question of an escalation.
-func (r *planRun) fire(ctx context.Context, e *cloudeventsv1.CloudEvent, trigger string, ts []workflow.Transition, denied []string) error {
+// transition is denied, nothing fires. denials names the actions that
+// were denied before ts, each with the policies that denied it, for the
+// question of an escalation (warn-instead-of-stop WRN-012).
+func (r *planRun) fire(ctx context.Context, e *cloudeventsv1.CloudEvent, trigger string, ts []workflow.Transition, denials []string) error {
 	made := r.k.madeFor(e.GetId())
 	for i, t := range ts {
 		var d decision
@@ -961,11 +966,24 @@ func (r *planRun) fire(ctx context.Context, e *cloudeventsv1.CloudEvent, trigger
 			}
 		}
 		if d.allow {
-			return r.transition(ctx, e, trigger, t, d, denied)
+			return r.transition(ctx, e, trigger, t, d, denials)
 		}
-		denied = append(denied, t.Action)
+		denials = append(denials, denial(t.Action, d.policies))
 	}
 	return nil
+}
+
+// denial returns the words that name the denial of action by the
+// policies, for the question of an escalation (warn-instead-of-stop
+// WRN-012). With no policy, nothing permitted the action.
+func denial(action string, policies []string) string {
+	switch len(policies) {
+	case 0:
+		return action + " denied, as no policy permits it"
+	case 1:
+		return action + " denied by " + policies[0]
+	}
+	return action + " denied by " + strings.Join(policies[:len(policies)-1], ", ") + " and " + policies[len(policies)-1]
 }
 
 // madeFor returns the decisions that the log has for the trigger id, made
@@ -997,18 +1015,36 @@ func (r *planRun) decide(ctx context.Context, action, cause string) (decision, e
 	if err != nil {
 		return decision{}, fmt.Errorf("cannot decide %s for the plan %s: %w", action, r.plan, err)
 	}
-	r.k.wrote(res.GetPosition())
-	q, err := r.k.cfg.Client.Query(ctx, &controlplanev1alpha1.QueryRequest{After: res.GetPosition() - 1, Limit: 1})
+	q, err := r.k.cfg.Client.Query(ctx, &controlplanev1alpha1.QueryRequest{After: res.GetPosition() - 1, Limit: 2})
 	if err != nil {
 		return decision{}, fmt.Errorf("cannot read the decision of %s at %d: %w", action, res.GetPosition(), err)
 	}
-	if len(q.GetEvents()) != 1 {
+	if len(q.GetEvents()) == 0 || q.GetEvents()[0].GetPosition() != res.GetPosition() {
 		return decision{}, fmt.Errorf("the log has no decision of %s at %d", action, res.GetPosition())
 	}
+	r.k.wrote(writeEnd(q.GetEvents()))
 	r.k.index(q.GetEvents()[0])
 	return decision{
 		id: q.GetEvents()[0].GetEvent().GetId(), allow: res.GetOutcome() == eventsv1alpha1.DecisionMade_OUTCOME_ALLOW,
+		policies: res.GetDeterminingPolicies(),
 	}, nil
+}
+
+// writeEnd returns the position where the write of the decision.made that
+// starts entries ended: at the warning.raised that the control plane
+// appends in the same write as a warned gate's decision, right after it and
+// caused by it (decision 0352), and otherwise at the decision.
+func writeEnd(entries []*controlplanev1alpha1.Entry) uint64 {
+	made := entries[0]
+	if len(entries) < 2 {
+		return made.GetPosition()
+	}
+	next := entries[1].GetEvent()
+	if next.GetType() == events.TypeWarningRaised &&
+		next.GetAttributes()[events.ExtensionCause].GetCeString() == made.GetEvent().GetId() {
+		return entries[1].GetPosition()
+	}
+	return made.GetPosition()
 }
 
 // transition fires t for the trigger e, allowed by d: it appends
@@ -1019,7 +1055,7 @@ func (r *planRun) decide(ctx context.Context, action, cause string) (decision, e
 // learns of in a heartbeat and reports it cancelled, and a result that
 // comes after the plan is final fires nothing (decisions 0035 and 0192).
 func (r *planRun) transition(ctx context.Context, e *cloudeventsv1.CloudEvent, trigger string, t workflow.Transition,
-	d decision, denied []string,
+	d decision, denials []string,
 ) error {
 	target := r.states[t.Target]
 	tf, err := r.event(&eventsv1alpha1.TransitionFired{
@@ -1051,7 +1087,7 @@ func (r *planRun) transition(ctx context.Context, e *cloudeventsv1.CloudEvent, t
 		evs = append(evs, stop)
 	}
 	if t.Action == escalate {
-		raised, err := r.event(&eventsv1alpha1.EscalationRaised{Plan: r.plan, Question: r.question(trigger, denied)}, tf.GetId())
+		raised, err := r.event(&eventsv1alpha1.EscalationRaised{Plan: r.plan, Question: r.question(trigger, denials)}, tf.GetId())
 		if err != nil {
 			return err
 		}
@@ -1083,11 +1119,11 @@ func requestedBy(e *cloudeventsv1.CloudEvent) string {
 }
 
 // question returns the question of the escalation of the plan from its
-// state on trigger, after the actions denied were denied. When the result
-// of the plan's last invocation has refusals that the harness reported, it
-// names them (decision 0249).
-func (r *planRun) question(trigger string, denied []string) string {
-	q := r.reason(trigger, denied)
+// state on trigger, after the denials. When the result of the plan's last
+// invocation has refusals that the harness reported, it names them
+// (decision 0249).
+func (r *planRun) question(trigger string, denials []string) string {
+	q := r.reason(trigger, denials)
 	if refused := shared.Refusals(r.k.refusals[r.invocation]); refused != "" && trigger != InDoubt {
 		q += " The harness refused: " + refused + " (decision 0249)."
 	}
@@ -1095,30 +1131,30 @@ func (r *planRun) question(trigger string, denied []string) string {
 }
 
 // reason returns the question of the escalation without the refusals.
-func (r *planRun) reason(trigger string, denied []string) string {
+func (r *planRun) reason(trigger string, denials []string) string {
 	if trigger == InDoubt {
-		if len(denied) == 0 {
+		if len(denials) == 0 {
 			return fmt.Sprintf("The lease of the invocation %s of the state %s ended with no result, so it may have run (decisions 0191 and 0199).",
 				r.invocation, r.state)
 		}
-		return fmt.Sprintf("The lease of the invocation %s of the state %s ended with no result, so it may have run, and running it again was denied: %s denied (decisions 0191 and 0201).",
-			r.invocation, r.state, strings.Join(denied, ", then "))
+		return fmt.Sprintf("The lease of the invocation %s of the state %s ended with no result, so it may have run, and running it again was denied: %s (decisions 0191 and 0201).",
+			r.invocation, r.state, strings.Join(denials, ", then "))
 	}
 	if trigger == string(workflow.CapReached) {
 		return fmt.Sprintf("The invocation %s of the state %s reached a cap of its budget: its wall-time limit, at which the runner stopped it, or its token or cost cap, at which the model gateway refused its calls (decisions 0193, 0203 and 0228).",
 			r.invocation, r.state)
 	}
 	if trigger == string(workflow.Failed) {
-		if len(denied) == 0 {
+		if len(denials) == 0 {
 			return fmt.Sprintf("The invocation %s of the state %s failed (decision 0235).", r.invocation, r.state)
 		}
-		return fmt.Sprintf("The invocation %s of the state %s failed, and running it again was denied: %s denied (decision 0235).",
-			r.invocation, r.state, strings.Join(denied, ", then "))
+		return fmt.Sprintf("The invocation %s of the state %s failed, and running it again was denied: %s (decision 0235).",
+			r.invocation, r.state, strings.Join(denials, ", then "))
 	}
-	if len(denied) == 0 {
+	if len(denials) == 0 {
 		return fmt.Sprintf("The plan escalated from the state %s on %s.", r.state, trigger)
 	}
-	return fmt.Sprintf("The plan escalated from the state %s on %s: %s denied.", r.state, trigger, strings.Join(denied, ", then "))
+	return fmt.Sprintf("The plan escalated from the state %s on %s: %s.", r.state, trigger, strings.Join(denials, ", then "))
 }
 
 // request returns the invocation.requested of the plan's next invocation,

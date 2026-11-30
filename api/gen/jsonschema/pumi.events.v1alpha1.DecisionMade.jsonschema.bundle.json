@@ -50,6 +50,11 @@
         }
       },
       "properties": {
+        "action": {
+          "default": "",
+          "description": "The Cedar action decided, such as spec or retry.",
+          "type": "string"
+        },
         "basis": {
           "$ref": "#/$defs/pumi.events.v1alpha1.Basis.jsonschema.json",
           "description": "The facts the decision used."
@@ -111,6 +116,11 @@
           "default": 0,
           "description": "The outcome.",
           "title": "Outcome"
+        },
+        "plan": {
+          "default": "",
+          "description": "The plan decided about, when the action is about a plan.",
+          "type": "string"
         },
         "policySetDigest": {
           "default": "",

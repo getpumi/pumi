@@ -80,8 +80,10 @@ namespace Pumi {
 
   // The settable gates (decision 0044). Besides its own facts, each reads the
   // gates a person overrode for the plan and tree (decision 0139), its
-  // attempts and their limit, its usage, budget and the hard caps, and the
-  // open warnings and their cap.
+  // attempts and their limit, its usage, budget and the hard caps, the open
+  // warnings and their cap, its response and whether it requires a person's
+  // approval, and the people who approved the tree (warn-instead-of-stop
+  // WRN-001 and WRN-006).
 
   // The door gate: the plan's change exists and its narratives are well
   // formed (decisions 0318 and 0327).
@@ -89,11 +91,14 @@ namespace Pumi {
     principal: [Kernel],
     resource: [Plan],
     context: {
+      approvalRequired: Bool,
+      approvedBy: Set<String>,
       attempts: Long,
       hardCaps: Usage,
       maxAttempts: Long,
       narrativesValid: Bool,
       overrides: Set<String>,
+      response: String,
       usage: Usage,
       usageBudget: Usage,
       warningsCap: Long,
@@ -106,10 +111,13 @@ namespace Pumi {
     principal: [Kernel],
     resource: [Plan],
     context: {
+      approvalRequired: Bool,
+      approvedBy: Set<String>,
       attempts: Long,
       hardCaps: Usage,
       maxAttempts: Long,
       overrides: Set<String>,
+      response: String,
       specValid: Bool,
       usage: Usage,
       usageBudget: Usage,
@@ -125,12 +133,15 @@ namespace Pumi {
     principal: [Kernel],
     resource: [Plan],
     context: {
+      approvalRequired: Bool,
+      approvedBy: Set<String>,
       attempts: Long,
       hardCaps: Usage,
       maxAttempts: Long,
       overrides: Set<String>,
       planChanges: PlanChanges,
       planReview: Counts,
+      response: String,
       reviewers: Long,
       usage: Usage,
       usageBudget: Usage,
@@ -146,11 +157,14 @@ namespace Pumi {
     principal: [Kernel],
     resource: [Plan],
     context: {
+      approvalRequired: Bool,
+      approvedBy: Set<String>,
       attempts: Long,
       hardCaps: Usage,
       maxAttempts: Long,
       overrides: Set<String>,
       refinementCheck?: RefinementCheck,
+      response: String,
       usage: Usage,
       usageBudget: Usage,
       warningsCap: Long,
@@ -167,10 +181,13 @@ namespace Pumi {
         first: Opinion,
         second: Opinion,
       },
+      approvalRequired: Bool,
+      approvedBy: Set<String>,
       attempts: Long,
       hardCaps: Usage,
       maxAttempts: Long,
       overrides: Set<String>,
+      response: String,
       usage: Usage,
       usageBudget: Usage,
       warningsCap: Long,
@@ -183,11 +200,14 @@ namespace Pumi {
     principal: [Kernel],
     resource: [Plan],
     context: {
+      approvalRequired: Bool,
+      approvedBy: Set<String>,
       attempts: Long,
       hardCaps: Usage,
       maxAttempts: Long,
       overrides: Set<String>,
       pathsOutside: Set<String>,
+      response: String,
       usage: Usage,
       usageBudget: Usage,
       warningsCap: Long,
@@ -200,11 +220,14 @@ namespace Pumi {
     principal: [Kernel],
     resource: [Plan],
     context: {
+      approvalRequired: Bool,
+      approvedBy: Set<String>,
       attempts: Long,
       budgetsBreached: Set<String>,
       hardCaps: Usage,
       maxAttempts: Long,
       overrides: Set<String>,
+      response: String,
       usage: Usage,
       usageBudget: Usage,
       warningsCap: Long,
@@ -218,11 +241,14 @@ namespace Pumi {
     principal: [Kernel],
     resource: [Plan],
     context: {
+      approvalRequired: Bool,
+      approvedBy: Set<String>,
       attempts: Long,
       conformanceAudit: Counts,
       hardCaps: Usage,
       maxAttempts: Long,
       overrides: Set<String>,
+      response: String,
       reviewers: Long,
       usage: Usage,
       usageBudget: Usage,
@@ -236,11 +262,14 @@ namespace Pumi {
     principal: [Kernel],
     resource: [Plan],
     context: {
+      approvalRequired: Bool,
+      approvedBy: Set<String>,
       attempts: Long,
       dcoSigned: Bool,
       hardCaps: Usage,
       maxAttempts: Long,
       overrides: Set<String>,
+      response: String,
       usage: Usage,
       usageBudget: Usage,
       warningsCap: Long,
@@ -256,6 +285,8 @@ namespace Pumi {
     principal: [Kernel],
     resource: [Plan],
     context: {
+      approvalRequired: Bool,
+      approvedBy: Set<String>,
       attempts: Long,
       hardCaps: Usage,
       maxAttempts: Long,
@@ -263,6 +294,7 @@ namespace Pumi {
       outsideChecksEnforced: Set<String>,
       outsideChecksWarned: Set<String>,
       overrides: Set<String>,
+      response: String,
       usage: Usage,
       usageBudget: Usage,
       warningsCap: Long,
@@ -275,11 +307,13 @@ namespace Pumi {
     principal: [Kernel],
     resource: [Plan],
     context: {
+      approvalRequired: Bool,
       approvedBy: Set<String>,
       attempts: Long,
       hardCaps: Usage,
       maxAttempts: Long,
       overrides: Set<String>,
+      response: String,
       usage: Usage,
       usageBudget: Usage,
       warningsCap: Long,
@@ -330,16 +364,23 @@ namespace Pumi {
   // given only when the plan's last invocation is a plan review with a
   // result, so that the policy that sends a review that did not fail, or a
   // change to a recorded decision, to a person instead of back to planning
-  // can read them (decision 0333).
+  // can read them (decision 0333). response and approvalRequired are those
+  // of the gate it retries, and approvedBy, the people who approved the tree, is given when
+  // the request names a tree, so that a gate that waits for a person's
+  // approval is not retried while nobody approved the tree
+  // (warn-instead-of-stop WRN-006).
   action retry appliesTo {
     principal: [Kernel],
     resource: [Plan],
     context: {
+      approvalRequired: Bool,
+      approvedBy?: Set<String>,
       attempts: Long,
       hardCaps: Usage,
       maxAttempts: Long,
       planChanges?: PlanChanges,
       planReview?: Counts,
+      response: String,
       usage: Usage,
     },
   };

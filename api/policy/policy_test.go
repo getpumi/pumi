@@ -28,17 +28,18 @@ func TestSettings(t *testing.T) {
 		names = append(names, s.Name)
 		if !strings.HasPrefix(s.CedarType, "{") {
 			switch s.CedarType {
-			case "Bool", "Long", "Set<String>":
+			case "Bool", "Long", "Set<String>", "String":
 			default:
-				t.Errorf("%s: the Cedar type %q is not Bool, Long, Set<String> or a record", s.Name, s.CedarType)
+				t.Errorf("%s: the Cedar type %q is not Bool, Long, Set<String>, String or a record", s.Name, s.CedarType)
 			}
 		}
 		if s.About == "" {
 			t.Errorf("%s: no About", s.Name)
 		}
 	}
-	// The settings of decisions 0044, 0138 and 0140 that a gate reads.
-	want := []string{"maxAttempts", "outsideChecksEnforced", "outsideChecksWarned", "reviewers", "usageBudget", "warningsCap"}
+	// The settings of decisions 0044, 0138 and 0140 that a gate reads, with
+	// the response and the approval requirement (warn-instead-of-stop WRN-001).
+	want := []string{"approvalRequired", "maxAttempts", "outsideChecksEnforced", "outsideChecksWarned", "response", "reviewers", "usageBudget", "warningsCap"}
 	if !slices.Equal(names, want) {
 		t.Errorf("Settings() names = %q, want %q", names, want)
 	}
@@ -102,7 +103,7 @@ func TestPublicSetIsEmbedded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`name: "public"`, `version: "0.1.0"`, `policies: "gates.cedar"`, `key: "default"`} {
+	for _, want := range []string{`name: "public"`, `version: "0.2.0"`, `policies: "gates.cedar"`, `key: "default"`} {
 		if !strings.Contains(string(set), want) {
 			t.Errorf("the public set's set.txtpb has no %s", want)
 		}
@@ -183,5 +184,17 @@ func TestAlwaysAllowedAreEscalateAndCancel(t *testing.T) {
 		if AlwaysAllowed()[0] == "changed" {
 			t.Error("AlwaysAllowed returns a list an importer can change")
 		}
+	}
+}
+
+// TestSettableGatesAreTheGatesButConfirmation: a person may override, and a
+// profile may warn or require approval for, every gate but confirmation.
+//
+// Verifies: WRN-007
+func TestSettableGatesAreTheGatesButConfirmation(t *testing.T) {
+	got := SettableGates()
+	want := slices.DeleteFunc(Gates(), func(g string) bool { return g == "confirmation" })
+	if !slices.Equal(got, want) || slices.Contains(got, "confirmation") {
+		t.Errorf("SettableGates() = %q, want %q", got, want)
 	}
 }

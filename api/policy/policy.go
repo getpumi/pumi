@@ -43,6 +43,14 @@ func Gates() []string {
 	return []string{"ambiguity", "budgets", "confirmation", "conformance", "dco", "door", "mergeApproval", "outsideChecks", "planReview", "refinementCheck", "scope", "spec"}
 }
 
+// SettableGates returns the gates of Gates that a person may override and
+// that a profile gives a response and an approval requirement, sorted: every
+// gate but confirmation, which is itself a person's approval
+// (warn-instead-of-stop WRN-001 and WRN-007).
+func SettableGates() []string {
+	return slices.DeleteFunc(Gates(), func(g string) bool { return g == "confirmation" })
+}
+
 // Caps are hard caps on usage. They are the only floor under every profile
 // (decision 0012).
 type Caps struct {
@@ -107,9 +115,11 @@ type Setting struct {
 // the control plane and the kernel, not by a policy.
 func Settings() []Setting {
 	return []Setting{
+		{"approvalRequired", "Bool", "Whether passing a settable gate also needs a person's approval of the tree, set for each gate; a retry reads the setting of the gate it retries (warn-instead-of-stop WRN-006)."},
 		{"maxAttempts", "Long", "The attempts a gate gets before it escalates to a person, set for each gate; a retry reads the setting of the gate it retries (decisions 0044 and 0169)."},
 		{"outsideChecksEnforced", "Set<String>", "The required outside checks whose response is enforce: checks Pumi does not run that must pass on the head commit (decision 0140)."},
 		{"outsideChecksWarned", "Set<String>", "The required outside checks whose response is warn (decision 0140)."},
+		{"response", "String", "What a settable gate does when its own policy does not pass the tree, enforce or warn, set for each gate; enforce when the profile gives none (warn-instead-of-stop WRN-001)."},
 		{"reviewers", "Long", "The independent passing verdicts a model-judgment gate needs (decision 0138)."},
 		{"usageBudget", "{costMicrodollars: Long, seconds: Long, tokens: Long}", "The gate's token, cost and time budget, under the hard caps (decision 0044)."},
 		{"warningsCap", "Long", "The open warnings before warned gates enforce again (decision 0044)."},

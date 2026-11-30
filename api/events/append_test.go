@@ -45,14 +45,16 @@ var decision0156 = map[string][]Appender{
 	// (decision 0202).
 	TypeInvocationFinished: append([]Appender{AppenderKernel}, everyReport...),
 	TypeVerdictRecorded:    {AppenderRunnerReportGateRole},
-	TypeWarningRaised:      {AppenderRunnerReportGateRole},
-	TypeMergePerformed:     {AppenderRunnerReportExternalAction},
-	TypeCheckIngested:      {AppenderRunnerReportExternalAction},
-	TypeTrunkUnattested:    {AppenderRunnerReportExternalAction},
-	TypeDecisionMade:       {AppenderControlPlane},
-	TypeLeaseGranted:       {AppenderControlPlane},
-	TypeLeaseReleased:      {AppenderControlPlane},
-	TypeLeaseExpired:       {AppenderControlPlane},
+	// The control plane appends a warned gate's warning with its decision
+	// (decision 0352).
+	TypeWarningRaised:   {AppenderRunnerReportGateRole, AppenderControlPlane},
+	TypeMergePerformed:  {AppenderRunnerReportExternalAction},
+	TypeCheckIngested:   {AppenderRunnerReportExternalAction},
+	TypeTrunkUnattested: {AppenderRunnerReportExternalAction},
+	TypeDecisionMade:    {AppenderControlPlane},
+	TypeLeaseGranted:    {AppenderControlPlane},
+	TypeLeaseReleased:   {AppenderControlPlane},
+	TypeLeaseExpired:    {AppenderControlPlane},
 	// The runner switches a model role to its fallback in the Report of
 	// the agent run that a limit stopped, and a person switches it back
 	// (decision 0246).

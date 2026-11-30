@@ -117,15 +117,26 @@ func (s *Service) appendAs(ctx context.Context, p principal, evs []*cloudeventsv
 		positions, err := s.log.Append(evs, check)
 		return positions, appendError(err)
 	}
+	var positions []uint64
+	err = untilTheHeadHolds(ctx, "the append", func() error {
+		positions, err = s.appendAtHead(p, evs, perms, checked{added: added, recovered: recovered}, check)
+		return err
+	})
+	return positions, err
+}
+
+// untilTheHeadHolds runs attempt, which decides with the log as of its
+// head and appends only while the head is still there, again for as long
+// as it fails with embeddedlog.ErrHeadMoved, and returns its error. It
+// stops with CodeCanceled, naming what, when ctx is done.
+func untilTheHeadHolds(ctx context.Context, what string, attempt func() error) error {
 	for {
 		if err := ctx.Err(); err != nil {
-			return nil, connect.NewError(connect.CodeCanceled, "the append was cancelled").WithCause(err)
+			return connect.NewError(connect.CodeCanceled, what+" was cancelled").WithCause(err)
 		}
-		positions, err := s.appendAtHead(p, evs, perms, checked{added: added, recovered: recovered}, check)
-		if errors.Is(err, embeddedlog.ErrHeadMoved) {
-			continue
+		if err := attempt(); !errors.Is(err, embeddedlog.ErrHeadMoved) {
+			return err
 		}
-		return positions, err
 	}
 }
 

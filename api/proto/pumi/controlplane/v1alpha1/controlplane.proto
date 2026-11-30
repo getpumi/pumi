@@ -29,7 +29,8 @@ service ControlPlaneService {
 
   // Decide decides an action with the facts that the control plane projects
   // from its own log, and appends the decision as decision.made (decision
-  // 0155).
+  // 0155), with the warning.raised of a warned gate that let the work go on
+  // in the same append (decision 0352).
   rpc Decide(DecideRequest) returns (DecideResponse);
 
   // Subscribe streams the events that match a filter after a position: first

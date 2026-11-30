@@ -10,9 +10,12 @@
 # (decision 0046): the attempts and reviewers of the draft table in
 # profiles.md where it gives them, 2 attempts for every other gate and for
 # in-doubt, the release's default hard caps as each gate's usage budget, a
-# warnings cap of 10, parallelism 3 and no outside checks.
+# warnings cap of 10, parallelism 3 and no outside checks. The responses and
+# approvals are the draft table's too: the coupling and size budgets gate
+# warns, merge approval requires a person's approval, and every other gate
+# enforces and requires none (warn-instead-of-stop WRN-008).
 name: "public"
-version: "0.1.0"
+version: "0.2.0"
 policies: "gates.cedar"
 profiles {
   key: "default"
@@ -32,6 +35,7 @@ profiles {
       value {
         max_attempts: 2
         usage_budget { tokens: 5000000 cost_microdollars: 50000000 seconds: 14400 }
+        response: RESPONSE_WARN
       }
     }
     gates {
@@ -68,6 +72,7 @@ profiles {
       value {
         max_attempts: 2
         usage_budget { tokens: 5000000 cost_microdollars: 50000000 seconds: 14400 }
+        approval_required: true
       }
     }
     gates {

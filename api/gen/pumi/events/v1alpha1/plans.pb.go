@@ -334,7 +334,11 @@ type DecisionMade struct {
 	// The hash of the log head the decision was made at.
 	LogHead string `protobuf:"bytes,5,opt,name=log_head,json=logHead,proto3" json:"log_head,omitempty"`
 	// Whether the decision was enforced or a shadow decision.
-	Mode          DecisionMade_Mode `protobuf:"varint,6,opt,name=mode,proto3,enum=pumi.events.v1alpha1.DecisionMade_Mode" json:"mode,omitempty"`
+	Mode DecisionMade_Mode `protobuf:"varint,6,opt,name=mode,proto3,enum=pumi.events.v1alpha1.DecisionMade_Mode" json:"mode,omitempty"`
+	// The Cedar action decided, such as spec or retry.
+	Action string `protobuf:"bytes,7,opt,name=action,proto3" json:"action,omitempty"`
+	// The plan decided about, when the action is about a plan.
+	Plan          string `protobuf:"bytes,8,opt,name=plan,proto3" json:"plan,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -409,6 +413,20 @@ func (x *DecisionMade) GetMode() DecisionMade_Mode {
 		return x.Mode
 	}
 	return DecisionMade_MODE_UNSPECIFIED
+}
+
+func (x *DecisionMade) GetAction() string {
+	if x != nil {
+		return x.Action
+	}
+	return ""
+}
+
+func (x *DecisionMade) GetPlan() string {
+	if x != nil {
+		return x.Plan
+	}
+	return ""
 }
 
 // Handoff is a groomed epic's handoff document, with the parts that pumi
@@ -606,14 +624,16 @@ const file_pumi_events_v1alpha1_plans_proto_rawDesc = "" +
 	"\bto_state\x18\x03 \x01(\tR\atoState\x12\x18\n" +
 	"\atrigger\x18\x04 \x01(\tR\atrigger\x12\x1a\n" +
 	"\bdecision\x18\x05 \x01(\tR\bdecision\x12\x12\n" +
-	"\x04gate\x18\x06 \x01(\tR\x04gate\"\xc9\x03\n" +
+	"\x04gate\x18\x06 \x01(\tR\x04gate\"\xf5\x03\n" +
 	"\fDecisionMade\x12*\n" +
 	"\x11policy_set_digest\x18\x01 \x01(\tR\x0fpolicySetDigest\x12D\n" +
 	"\aoutcome\x18\x02 \x01(\x0e2*.pumi.events.v1alpha1.DecisionMade.OutcomeR\aoutcome\x121\n" +
 	"\x14determining_policies\x18\x03 \x03(\tR\x13determiningPolicies\x121\n" +
 	"\x05basis\x18\x04 \x01(\v2\x1b.pumi.events.v1alpha1.BasisR\x05basis\x12\x19\n" +
 	"\blog_head\x18\x05 \x01(\tR\alogHead\x12;\n" +
-	"\x04mode\x18\x06 \x01(\x0e2'.pumi.events.v1alpha1.DecisionMade.ModeR\x04mode\"G\n" +
+	"\x04mode\x18\x06 \x01(\x0e2'.pumi.events.v1alpha1.DecisionMade.ModeR\x04mode\x12\x16\n" +
+	"\x06action\x18\a \x01(\tR\x06action\x12\x12\n" +
+	"\x04plan\x18\b \x01(\tR\x04plan\"G\n" +
 	"\aOutcome\x12\x17\n" +
 	"\x13OUTCOME_UNSPECIFIED\x10\x00\x12\x11\n" +
 	"\rOUTCOME_ALLOW\x10\x01\x12\x10\n" +

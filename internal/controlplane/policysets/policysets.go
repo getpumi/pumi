@@ -318,6 +318,8 @@ func settings(p *policyv1alpha1.Profile) (controlplane.Settings, error) {
 		MaxAttempts:           map[string]int64{},
 		Reviewers:             map[string]int64{},
 		UsageBudget:           map[string]policy.Caps{},
+		Responses:             map[string]string{},
+		ApprovalRequired:      map[string]bool{},
 		OutsideChecksEnforced: slices.Clone(p.GetOutsideChecksEnforced()),
 		OutsideChecksWarned:   slices.Clone(p.GetOutsideChecksWarned()),
 		WarningsCap:           p.GetWarningsCap(),
@@ -339,6 +341,39 @@ func settings(p *policyv1alpha1.Profile) (controlplane.Settings, error) {
 		s.Reviewers[gate] = g.GetReviewers()
 		u := g.GetUsageBudget()
 		s.UsageBudget[gate] = policy.Caps{Tokens: u.GetTokens(), CostMicrodollars: u.GetCostMicrodollars(), Seconds: u.GetSeconds()}
+		response, approval, err := responseOf(gate, g)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if response != "" {
+			s.Responses[gate] = response
+		}
+		if approval {
+			s.ApprovalRequired[gate] = true
+		}
 	}
 	return s, errors.Join(errs...)
+}
+
+// responseOf returns the response of the profile's gate g, or none when
+// it gives none, and whether the gate requires a person's approval. It
+// refuses either for a gate that is not settable, which is the confirmation
+// gate, naming it (warn-instead-of-stop WRN-001 and WRN-007).
+func responseOf(gate string, g *policyv1alpha1.GateSettings) (string, bool, error) {
+	response := g.GetResponse()
+	if !slices.Contains(policy.SettableGates(), gate) {
+		if response != policyv1alpha1.Response_RESPONSE_UNSPECIFIED || g.GetApprovalRequired() {
+			return "", false, fmt.Errorf("the gate %q takes no response and no approval requirement, because it is not a settable gate", gate)
+		}
+		return "", false, nil
+	}
+	switch response {
+	case policyv1alpha1.Response_RESPONSE_WARN:
+		return controlplane.Warn, g.GetApprovalRequired(), nil
+	case policyv1alpha1.Response_RESPONSE_ENFORCE:
+		return controlplane.Enforce, g.GetApprovalRequired(), nil
+	case policyv1alpha1.Response_RESPONSE_UNSPECIFIED:
+	}
+	return "", g.GetApprovalRequired(), nil
 }

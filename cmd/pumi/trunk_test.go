@@ -188,11 +188,12 @@ func TestALaterInvocationStartsFromThePlansLastResultTree(t *testing.T) {
 	}
 }
 
-// TestAFailedResultsTreeIsNotThePlansTree: a retry after a failed
-// invocation starts from the tree the failed one started from, not from
-// the tree of its result, because only a result that fires the result
-// trigger moves the plan's tree (decisions 0235 and 0315).
-func TestAFailedResultsTreeIsNotThePlansTree(t *testing.T) {
+// TestARetryStartsFromTheStoppedTree: a retry after a failed invocation
+// whose result carries a tree starts from that tree, with the trunk's tree
+// as its base tree (decision 0348).
+//
+// Verifies: SRW-002
+func TestARetryStartsFromTheStoppedTree(t *testing.T) {
 	wf, err := workflow.Load(os.DirFS(filepath.Join(workflowsDir, "tracks")), "workflow.txtpb")
 	if err != nil {
 		t.Fatal(err)
@@ -209,7 +210,10 @@ func TestAFailedResultsTreeIsNotThePlansTree(t *testing.T) {
 		eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, p.claims["a1/1"].GetLeaseNumber())
 	p.waitIdle()
 	p.claim()
-	if got := p.treeOf("a1/2"); got != "trunk-1" {
-		t.Errorf("a1/2, the retry of a failed a1/1, starts from %q, want trunk-1", got)
+	if got := p.treeOf("a1/2"); got != "tree-failed" {
+		t.Errorf("a1/2, the retry of a failed a1/1, starts from %q, want tree-failed", got)
+	}
+	if got := p.claims["a1/2"].GetInvocation().GetInput().GetBaseTree(); got != "trunk-1" {
+		t.Errorf("a1/2 has the base tree %q, want trunk-1", got)
 	}
 }

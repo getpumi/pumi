@@ -41,6 +41,8 @@ type fakeGateway struct {
 	totals GatewayTotals
 	// openErr is the error of every Open when set.
 	openErr error
+	// totalsErr is the error of every Totals when set.
+	totalsErr error
 	// opened are the invocations opened, with their budgets, and open the
 	// tokens not closed.
 	opened  []string
@@ -81,6 +83,9 @@ func (g *fakeGateway) Totals(token string) (GatewayTotals, error) {
 	defer g.mu.Unlock()
 	if !g.open[token] {
 		return GatewayTotals{}, fmt.Errorf("the token %q is not open", token)
+	}
+	if g.totalsErr != nil {
+		return GatewayTotals{}, g.totalsErr
 	}
 	g.read = true
 	if g.line != "" && g.log != nil {

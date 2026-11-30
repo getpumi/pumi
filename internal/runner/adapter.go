@@ -289,8 +289,58 @@ func heartbeatInterval(timeout *durationpb.Duration) time.Duration {
 // result's usage when it passed none (decision 0241). It returns the
 // outcome, with the reason when the invocation failed. A failed
 // invocation's result holds at most the usage and the refusals that the
-// harness reported (decision 0249).
+// harness reported (decision 0249). An agent run that ends failed or cap
+// reached, and was not cancelled, also keeps the workspace's tree, so that
+// a retry continues from the work that it left, unless the tree cannot be
+// computed or changed a path outside the allowed paths; it has no
+// structured output (decisions 0348 and 0351). Only an invocation that
+// succeeded has output files.
 func (r *run) judge(ctx context.Context, ex *execution, mt protoreflect.MessageType, work, index string, totals GatewayTotals, result *eventsv1alpha1.InvocationResult) (eventsv1alpha1.InvocationFinished_Outcome, error) {
+	outcome, err := r.settle(ctx, ex, mt, work, index, totals, result)
+	if err != nil {
+		// A tree that failed the confinement check is not computed again.
+		var te *treeError
+		if !errors.As(err, &te) {
+			r.keepTreeOfFailedRun(ctx, ex, outcome, work, index, result)
+		}
+	}
+	return outcome, err
+}
+
+// treeError is the error of a resulting tree that could not be computed or
+// that changed a path outside the allowed paths.
+type treeError struct{ err error }
+
+func (e *treeError) Error() string { return e.err.Error() }
+func (e *treeError) Unwrap() error { return e.err }
+
+// keepTreeOfFailedRun puts the workspace's tree in result when the
+// invocation is an agent run that ended failed or cap reached and was not
+// cancelled: the work that it left, which the retry continues (decision
+// 0348). When the tree cannot be computed, or changed a path outside the
+// allowed paths, the outcome stays and the log says why there is no tree.
+func (r *run) keepTreeOfFailedRun(ctx context.Context, ex *execution, outcome eventsv1alpha1.InvocationFinished_Outcome, work, index string, result *eventsv1alpha1.InvocationResult) {
+	if ex.cancelled || !r.failedAgentRun(outcome) {
+		return
+	}
+	tree, err := r.resultingTree(ctx, work, index)
+	if err != nil {
+		r.log.note("the invocation %s keeps no tree of its work: %v", r.doc.GetInvocation(), err)
+		return
+	}
+	result.Tree = tree
+}
+
+// failedAgentRun reports whether the invocation is an agent run and outcome
+// is failed or cap reached.
+func (r *run) failedAgentRun(outcome eventsv1alpha1.InvocationFinished_Outcome) bool {
+	return r.doc.GetComponent().GetKind() == harnessv1alpha1.Component_KIND_AGENT_RUN &&
+		(outcome == eventsv1alpha1.InvocationFinished_OUTCOME_FAILED || outcome == eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED)
+}
+
+// settle is judge except for the tree that an agent run keeps when a step
+// after its tree fails.
+func (r *run) settle(ctx context.Context, ex *execution, mt protoreflect.MessageType, work, index string, totals GatewayTotals, result *eventsv1alpha1.InvocationResult) (eventsv1alpha1.InvocationFinished_Outcome, error) {
 	res, resErr := resultOf(ex)
 	capReached, failed := r.usage(ex, res, totals, result)
 	if resErr != nil {
@@ -301,21 +351,12 @@ func (r *run) judge(ctx context.Context, ex *execution, mt protoreflect.MessageT
 			return eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, err
 		}
 	}
-	// The refusals stay in the result whatever the outcome, because they
-	// can say why the run failed (decision 0249).
-	if refusals := res.GetRefusals(); len(refusals) > 0 {
-		result.Refusals = cloneRefusals(refusals)
-		r.log.note("the harness refused: %s (decision 0249)", shared.Refusals(refusals))
-	}
-	if res.GetStatus() == harnessv1alpha1.Result_STATUS_LIMITED {
-		r.log.note("the provider's usage or rate limit stopped the run of %s (decision 0249)", r.doc.GetInvocation())
-	}
-	r.noteAdapterUsage(res.GetUsage())
+	r.noteResult(res, result)
 	var tree string
 	if r.returnsTree() {
 		var err error
 		if tree, err = r.resultingTree(ctx, work, index); err != nil {
-			return failed, err
+			return failed, &treeError{err}
 		}
 	}
 	output, err := parseOutput(mt, res)
@@ -329,14 +370,35 @@ func (r *run) judge(ctx context.Context, ex *execution, mt protoreflect.MessageT
 	if capReached {
 		outcome = eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED
 	}
-	// The output files are uploaded last, so that the blob store gets none
-	// of an invocation that fails.
-	files, err := r.upload(ctx, work, res.GetOutputFiles())
-	if err != nil {
-		return failed, err
+	// The output files are uploaded last, and only for an invocation that
+	// succeeded, so that the blob store gets none of an invocation that
+	// failed, reached a cap or was cancelled (decision 0351).
+	var files []*eventsv1alpha1.InvocationResult_OutputFile
+	if outcome == eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
+		if files, err = r.upload(ctx, work, res.GetOutputFiles()); err != nil {
+			return failed, err
+		}
+	}
+	if r.failedAgentRun(outcome) {
+		output = ""
 	}
 	result.Tree, result.Output, result.OutputFiles = tree, output, files
 	return outcome, nil
+}
+
+// noteResult puts the refusals of the adapter's result res in result and
+// notes them, the provider's limit and the adapter's own usage in the log.
+// The refusals stay in the result whatever the outcome, because they can
+// say why the run failed (decision 0249).
+func (r *run) noteResult(res *harnessv1alpha1.Result, result *eventsv1alpha1.InvocationResult) {
+	if refusals := res.GetRefusals(); len(refusals) > 0 {
+		result.Refusals = cloneRefusals(refusals)
+		r.log.note("the harness refused: %s (decision 0249)", shared.Refusals(refusals))
+	}
+	if res.GetStatus() == harnessv1alpha1.Result_STATUS_LIMITED {
+		r.log.note("the provider's usage or rate limit stopped the run of %s (decision 0249)", r.doc.GetInvocation())
+	}
+	r.noteAdapterUsage(res.GetUsage())
 }
 
 // upload stores each of the output files paths, relative to the workspace

@@ -4,7 +4,7 @@ SPDX-FileCopyrightText: The Pumi Authors
 -->
 # Design: create-the-plans
 
-The decisions that bind this change are in getpumi/design: 0302 to 0305, 0317, 0319, 0320, 0322 to 0324, and 0337 to 0341, made from 2026-11-27 to 2026-11-29 for getpumi/pumi#154 and #157 to #160. Read them, the decisions index and the AGENTS.md of this repository before planning. This is the last plan of epic E15: after it, a handed-over epic goes from `pumi refine` to plans that run in its track, with no step by hand.
+The decisions that bind this change are in getpumi/design: 0302 to 0305, 0317, 0319, 0320, 0322 to 0324, 0337 to 0341, and 0342 to 0345, which Michael made for this change, made from 2026-11-27 to 2026-11-29 for getpumi/pumi#154 and #157 to #160. Read them, the decisions index and the AGENTS.md of this repository before planning. This is the last plan of epic E15: after it, a handed-over epic goes from `pumi refine` to plans that run in its track, with no step by hand.
 
 ## What this run builds, and what it does not
 
@@ -53,6 +53,18 @@ Answer: as the planner proposed: `pumi confirm` refuses it with the reason and a
 How does a plan reach `confirming-escalated`?
 
 Answer: the planner's own answer, a detail of the workflow: it is where the writing escalates on its way to `confirming`, when the writer is in doubt, fails after its retries or reaches a cap, and an answer there goes back to `refining` on resume. Nothing in `confirming` escalates; a person who cannot confirm the proposal cancels the refinement plan and hands the epic over again.
+
+### Q6 (the plan review gate, twice)
+
+Plan review passed the plan twice, and the planReview gate stopped it for a person because the plan named changes to the recorded decisions 0320, 0337 and 0141. Michael decided each of them, and getpumi/design records them: 0343 (the base tree holds the change folder; changes 0320), 0344 (`refining` is the agent run that writes the changes, and the plan waits in `confirming`; changes 0337) and 0345 (the gate action `confirmation`, which permits when `approved.by` is not empty, and the core policy `core.person-approve`; changes 0141).
+
+Answer: the plan follows these recorded decisions and changes none. Leave the decision field of every change in the planning output empty: a change that names a decision stops the plan for a person again.
+
+### Q7 (the fourth planning pass's q1)
+
+Whose name and which date go in the agreement line of each written proposal's `## Narrative`, and how does `pumi confirm` check it?
+
+Answer: the person who handed the document over, as the log names them (the `/person/<id>` source of the refinement plan's `plan.added`), and the UTC date of that `plan.added`: `Agreed by <person> on <YYYY-MM-DD>.` The kernel puts this exact line in the writing's task. `pumi confirm` checks that the `## Narrative` holds the sub-narrative word for word and then that line. The door check of each plan still judges the form.
 
 ## The requirements
 

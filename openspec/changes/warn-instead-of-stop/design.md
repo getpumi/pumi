@@ -20,3 +20,21 @@ Epic: [getpumi/pumi#10](https://github.com/getpumi/pumi/issues/10). The design i
 ## Rough definition of done
 
 a warned check records a warning, a person's review clears it, and over the limit the same check stops the work; a person's override with a reason lets one change past a settable check; a check whose level requires a person waits for one.
+
+## Technical design
+
+- **Settings.** `GateSettings` gains `response` (enforce or warn; unset enforces) and `approval_required`. The control plane passes them to every settable gate's decision as `response` and `approvalRequired`, beside the `approvedBy` fact, and to retry as those of the gate it retries. The confirmation gate, which is itself a person's approval, takes neither. Skip is not part of this change.
+- **Warn.** One permit in the public set, `gate.warn`, passes any settable gate whose response is warn while `warningsOpen < warningsCap`. It is annotated `@response("warn")`. When an allowed gate decision is determined only by policies with that annotation, the gate's own policy and any override did not pass the tree, so the control plane appends a `warning.raised` with the `decision.made`, in one append at the head it decided at. When the head has moved, it decides again, so two plans cannot both take the last place under the cap. The project's own set may add only forbid policies (LVL-009), so it cannot add such a permit.
+- **Override.** `gate.override` gives each settable gate that has no override permit yet the same override that door, spec, plan review and the refinement check already have (decision 0139). The escalated states already go on with an `override.recorded`.
+- **Approval.** `gate.approval` forbids a settable gate when approval is required, `approvedBy` is empty and the gate is not overridden. A Cedar deny names only the forbid policies, so a gate's deny cannot tell whether its own check passed. For that reason `gate.approval.retry` forbids every retry of such a gate while the tree has no approval, and the plan escalates to a person, who approves, answers or overrides. Each escalated state of a settable gate gets an `approval.recorded` trigger that decides the gate again. The escalation's question names the policies that denied.
+- **Commands.** `pumi warnings`, `pumi review`, `pumi override` and `pumi approve`. A `decision.made` records its action and plan, so that `pumi override` can name the gate's denying decision.
+
+## Answers to planning's questions
+
+Michael answered planning's questions on 2026-11-30, in the project thread "Build E10.5 warn instead of stop".
+
+- q1: When a gate requires a person's approval and its own check also fails, the plan is not retried automatically: it waits for the person, who approves, answers or overrides. (Planner's answer.)
+- q2: A person's override counts as the approval that an approval-required gate waits for. (Planner's answer.)
+- q3: This change does not add the response skip. (Planner's answer.)
+- q4: The control plane records the warning: it appends `warning.raised` in the same append as the `decision.made` that allowed only by the warn policy (decision 0352). Gate-role runners may still report warnings. (Planner's answer.)
+- q5: The public set's profile `default` follows the first draft of the profiles in the design's profiles.md: the coupling and size budgets gate warns, the merge approval gate requires a person's approval, and every other settable gate enforces and requires no approval. The warnings cap stays 10, and the set's version goes from 0.1.0 to 0.2.0. (Not the planner's answer, which had every gate enforce and none require approval.)

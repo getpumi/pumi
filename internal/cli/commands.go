@@ -50,6 +50,11 @@ type plan struct {
 	// (requirement NCK-005).
 	checks map[string]bool
 	check  *checkResult
+	// writings are the invocations of the plan that write a refinement
+	// plan's changes, with their input trees, and proposal the result of
+	// the last of them, or nil (requirement PLN-006).
+	writings map[string]string
+	proposal *proposal
 	// changes are the changes of the plan's last planning output to its
 	// rough definition of done and its background (decision 0326).
 	changes []change
@@ -127,6 +132,7 @@ func readEvent(e *cloudeventsv1.CloudEvent, order *[]*plan, byName map[string]*p
 	case *eventsv1alpha1.InvocationResult:
 		if p, ok := byInvocation[d.GetInvocation()]; ok {
 			p.readCheckResult(d)
+			p.readRefiningResult(d)
 			return p.readResult(d)
 		}
 	case *eventsv1alpha1.EscalationRaised:
@@ -153,6 +159,7 @@ func (p *plan) readRequest(d *eventsv1alpha1.InvocationRequested) error {
 	}
 	p.planning[d.GetInvocation()] = doc.GetOutputMessage() == planningOutputName
 	p.readCheckRequest(d, doc.GetOutputMessage())
+	p.readRefiningRequest(d, doc.GetOutputMessage(), p.inputTree)
 	return nil
 }
 
@@ -193,8 +200,9 @@ func stateOf(p *plan, initial string) string {
 // status writes each plan's track, state and open escalation, one plan to
 // a line in the order the plans were added, the approval request of each plan
 // that awaits approval, what the last check of each refinement plan reported
-// (requirement NCK-005), and then each model role that is on its fallback
-// (decision 0246).
+// (requirement NCK-005), the proposal of each refinement plan that waits for
+// confirmation (requirement PLN-006), and then each model role that is on its
+// fallback (decision 0246).
 func status(ctx context.Context, s *Session, _ []string, w io.Writer) error {
 	plans, _, err := readPlans(ctx, s)
 	if err != nil {
@@ -222,6 +230,12 @@ func status(ctx context.Context, s *Session, _ []string, w io.Writer) error {
 		return err
 	}
 	writeRequestsAndChecks(w, plans, wf.GetWorkflow(), initial)
+	confirming := confirmingStates(wf.GetRefinementWorkflow())
+	for _, p := range plans {
+		if p.refinement && p.proposal != nil && confirming[stateOf(p, initialOf(p))] {
+			writeProposal(w, p)
+		}
+	}
 	switched, err := switchedRoles(ctx, s)
 	if err != nil {
 		return err

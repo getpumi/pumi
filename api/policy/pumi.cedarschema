@@ -287,6 +287,19 @@ namespace Pumi {
     },
   };
 
+  // Confirmation: a person confirmed the plans that a refinement plan
+  // wrote, and approved the tree its decisions are keyed to, which moves
+  // the refinement plan to refined (decisions 0342, 0344 and 0345). It
+  // reads only approvedBy: the move spends nothing, and each plan it adds
+  // is capped by its own decisions.
+  action confirmation appliesTo {
+    principal: [Kernel],
+    resource: [Plan],
+    context: {
+      approvedBy: Set<String>,
+    },
+  };
+
   // The merge, which the invariants guard: VERIFY passed, no protected path
   // changed, and the head is up to date at the tree the facts are keyed to
   // (decision 0142).

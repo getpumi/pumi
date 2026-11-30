@@ -202,6 +202,31 @@ message SecondOpinion {
   repeated Answer answers = 1;
 }
 
+// RefiningOutput is the structured output of the writing of a refinement
+// plan (decisions 0342 and 0344): the plans whose OpenSpec changes the agent
+// wrote, one for each sub-narrative of the handoff document, in the order
+// it proposes, with the dependencies it proposes. A person confirms or
+// changes the order with pumi confirm, which adds the plans.
+message RefiningOutput {
+  // Plan is one proposed plan.
+  message Plan {
+    // The plan's name, which is the name of its change in
+    // openspec/changes/ of the result tree (decision 0283).
+    string plan = 1;
+    // The title of the sub-narrative that the change is written from.
+    string title = 2;
+    // The proposed plans that this one depends on.
+    repeated string depends_on = 3;
+    // Why the plan has its place in the order.
+    string reason = 4;
+  }
+
+  // The proposed plans, in the proposed order.
+  repeated Plan plans = 1;
+  // Why the sub-narratives are split and ordered in this way.
+  string reason = 2;
+}
+
 // ImplementationOutput is the structured output of the implementing stage
 // of the first workflow (decision 0171). The code change is the workspace
 // itself, whose tree the runner computes (decision 0160), so the output

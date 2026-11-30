@@ -5,16 +5,17 @@
 # runs in place of the workflow of the configuration (decisions 0317, 0319
 # and 0337). It is built into the release and pinned with the kernel version,
 # as the first workflow is (decision 0166); the schema is
-# pumi.workflow.v1alpha1.Workflow (decisions 0167 and 0168). The task text of
-# its check is the file check-epic.md beside this file, as the first
-# workflow's task texts are.
+# pumi.workflow.v1alpha1.Workflow (decisions 0167 and 0168). The task texts
+# of its check and its writing are the files check-epic.md and
+# write-changes.md beside this file, as the first workflow's task texts are.
 #
-# Until the later plan of epic E15 (E15.4) adds its other states, it holds the
-# check of the narratives, a waiting state and two final states, neither of
-# which merges. It has no door state: pumi refine refuses an incomplete
-# handoff document before it appends anything, which is the refinement plan's
-# door check (decision 0337). The plan starts as soon as it is added and holds
-# no slot of the parallelism setting, also while its check runs (decisions
+# It holds the check of the narratives, the writing of the plans' changes,
+# the wait for a person's confirmation of their order, and two final states,
+# neither of which merges (decisions 0337, 0342 and 0344). It has no door
+# state: pumi refine refuses an incomplete handoff document before it
+# appends anything, which is the refinement plan's door check (decision
+# 0337). The plan starts as soon as it is added and holds no slot of the
+# parallelism setting, also while its check or its writing runs (decisions
 # 0338 and 0339).
 #
 # For a trigger, the kernel asks the control plane about each transition of
@@ -137,27 +138,106 @@ states {
   }
 }
 
-# 2. Refining: wait for a person. On approval.recorded: to refined on
-# advance; otherwise escalate. The approval transition is there only so that
-# refined can be reached; E15.4 replaces it with the person's confirmation of
-# the order of the plans.
+# 2. Refining (agent role, decisions 0342 and 0344): an agent on the planner
+# model role writes one OpenSpec change for each sub-narrative of the handoff
+# document, in openspec/changes/<plan>/ of its result tree, and proposes the
+# order of the plans. To confirming on advance, which reads the usage and the
+# hard caps; otherwise escalate. A writing in doubt or that failed runs again
+# as a new invocation, on retry; otherwise, and at a cap, it escalates.
 states {
   name: "refining"
   parent: "active"
-  wait {}
+  invoke {
+    role: ROLE_AGENT
+    kind: KIND_HARNESS
+    model_role: "planner"
+    task: "write-changes"
+    output_message: "pumi.workflow.v1alpha1.RefiningOutput"
+    handoff: true
+  }
   transitions {
-    trigger { event: "dev.getpumi.approval.recorded" }
-    target: "refined"
+    trigger { result {} }
+    target: "confirming"
     action: "advance"
   }
   transitions {
-    trigger { event: "dev.getpumi.approval.recorded" }
+    trigger { result {} }
+    target: "confirming-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { in_doubt {} }
     target: "refining"
+    action: "retry"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "confirming-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { cap_reached {} }
+    target: "confirming-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "refining"
+    action: "retry"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "confirming-escalated"
     action: "escalate"
   }
 }
 
-# Refined: final. The epic's plans are ready. It does not merge.
+# Confirming, escalated: the writing escalated on its way to confirming, and
+# the plan waits for a person (decision 0170). An answer goes back to
+# refining, decided by resume, which reads the usage and the hard caps; the
+# writing runs again as a new invocation, and the answer goes into its
+# input. Otherwise escalate, so a denied decision keeps the plan here.
+states {
+  name: "confirming-escalated"
+  parent: "active"
+  wait {}
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "refining"
+    action: "resume"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "confirming-escalated"
+    action: "escalate"
+  }
+}
+
+# 3. Confirming: wait for a person's confirmation of the proposed order,
+# which pumi confirm records as an approval in the same append as the plans
+# (decisions 0342 and 0344). On approval.recorded: to refined on the
+# confirmation gate, which needs a person's approval of the tree (decision
+# 0345); otherwise escalate. Nothing here escalates on its own: a person who
+# cannot confirm the proposal cancels the refinement plan.
+states {
+  name: "confirming"
+  parent: "active"
+  gate: "confirmation"
+  wait {}
+  transitions {
+    trigger { event: "dev.getpumi.approval.recorded" }
+    target: "refined"
+    action: "confirmation"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.approval.recorded" }
+    target: "confirming"
+    action: "escalate"
+  }
+}
+
+# Refined: final. A person confirmed the order, and the epic's plans are
+# added with their changes. It does not merge.
 states {
   name: "refined"
   final { merged: false }

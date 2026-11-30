@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
@@ -279,9 +280,13 @@ var dataRules = map[string]func(proto.Message) error{
 		return nil
 	},
 	// A refinement plan's plan.added holds a complete handoff document and
-	// depends on no plan (decisions 0323 and 0337).
+	// depends on no plan, and has no change tree (decisions 0323, 0337 and
+	// 0343).
 	TypePlanAdded: func(m proto.Message) error {
 		if a, ok := m.(*eventsv1alpha1.PlanAdded); ok && a.GetHandoff() != nil {
+			if a.GetChangeTree() != "" {
+				return errors.New("a refinement plan has no change tree (decision 0343)")
+			}
 			return checkHandoff(a)
 		}
 		return nil
@@ -370,6 +375,18 @@ func compatible(v, current string) bool {
 	return got[2] == want[2]
 }
 
+// checkHandedOverOn returns an error when d, the day of a hand-over, is set
+// and is not a date (decision 0342).
+func checkHandedOverOn(d string) error {
+	if d == "" {
+		return nil
+	}
+	if _, err := time.Parse(time.DateOnly, d); err != nil {
+		return fmt.Errorf("the day of the hand-over %q is not a date YYYY-MM-DD (decision 0342)", d)
+	}
+	return nil
+}
+
 // checkHandoff returns an error that names each part that the handoff
 // document of a's refinement plan is missing, or a dependency of the plan
 // (decisions 0323 and 0337).
@@ -407,6 +424,9 @@ func checkHandoff(a *eventsv1alpha1.PlanAdded) error {
 	}
 	if len(missing) > 0 {
 		return fmt.Errorf("the handoff document is missing %s (decision 0323)", strings.Join(missing, "; "))
+	}
+	if err := checkHandedOverOn(h.GetHandedOverOn()); err != nil {
+		return err
 	}
 	if len(a.GetDependsOn()) > 0 {
 		return errors.New("a refinement plan depends on no plan (decision 0337)")

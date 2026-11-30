@@ -78,7 +78,8 @@ func TestRunRefusesAModelRoleTheConfigurationDoesNotMap(t *testing.T) {
 		"another role": {adapter + ` roles { key: "fast" value { adapter: "test" model: "claude-haiku-5-5" } }`, `"implementer"`},
 		"unlisted model": {
 			adapter + ` roles { key: "implementer" value { adapter: "test" model: "claude-unknown" } } ` +
-				`roles { key: "refinement-checker" value { adapter: "test" model: "claude-opus-5-5" } }`, `"claude-unknown"`,
+				`roles { key: "refinement-checker" value { adapter: "test" model: "claude-opus-5-5" } } ` +
+				`roles { key: "planner" value { adapter: "test" model: "claude-opus-5-5" } }`, `"claude-unknown"`,
 		},
 		// The refinement workflow's check runs on the model role
 		// refinement-checker, which a configuration maps as any other role

@@ -28,6 +28,9 @@ type fakeLog struct {
 	controlplanev1alpha1connect.ControlPlaneServiceClient
 	t       *testing.T
 	entries []*controlplanev1alpha1.Entry
+	// appends are the requests of the person's appends, which the fake
+	// keeps and does not write.
+	appends []*controlplanev1alpha1.AppendRequest
 }
 
 func (f *fakeLog) Query(_ context.Context, req *controlplanev1alpha1.QueryRequest) (*controlplanev1alpha1.QueryResponse, error) {
@@ -35,13 +38,32 @@ func (f *fakeLog) Query(_ context.Context, req *controlplanev1alpha1.QueryReques
 	for _, typ := range req.GetFilter().GetTypes() {
 		types[typ] = true
 	}
-	res := &controlplanev1alpha1.QueryResponse{}
+	subject := req.GetFilter().GetSubject()
+	res := &controlplanev1alpha1.QueryResponse{Head: uint64(len(f.entries))}
 	for _, e := range f.entries {
-		if e.GetPosition() > req.GetAfter() && (len(types) == 0 || types[e.GetEvent().GetType()]) {
+		if e.GetPosition() > req.GetAfter() && (len(types) == 0 || types[e.GetEvent().GetType()]) &&
+			(subject == "" || e.GetEvent().GetAttributes()["subject"].GetCeString() == subject) {
 			res.Events = append(res.Events, e)
 		}
 	}
 	return res, nil
+}
+
+func (f *fakeLog) Append(_ context.Context, req *controlplanev1alpha1.AppendRequest) (*controlplanev1alpha1.AppendResponse, error) {
+	f.appends = append(f.appends, req)
+	return &controlplanev1alpha1.AppendResponse{}, nil
+}
+
+// versionOf returns the version of subject: how many events of the log
+// have it as their subject.
+func (f *fakeLog) versionOf(subject string) uint64 {
+	var n uint64
+	for _, e := range f.entries {
+		if e.GetEvent().GetAttributes()["subject"].GetCeString() == subject {
+			n++
+		}
+	}
+	return n
 }
 
 // add appends the event e, which events.New returned with err, to the log.

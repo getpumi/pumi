@@ -124,7 +124,7 @@ func TestActionsAreTheActionsTheSchemaDeclares(t *testing.T) {
 	// The control plane's tests check the same list against the schema as
 	// cedar-go reads it; this test shows the names and their order.
 	want := []string{
-		"advance", "ambiguity", "approve", "ask", "budgets", "cancel", "conformance", "dco", "door", "escalate",
+		"advance", "ambiguity", "approve", "ask", "budgets", "cancel", "confirmation", "conformance", "dco", "door", "escalate",
 		"merge", "mergeApproval", "outsideChecks", "override", "planReview", "refinementCheck", "resume", "retry",
 		"scope", "sendBack", "spec", "writeVerdict",
 	}

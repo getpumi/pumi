@@ -338,6 +338,13 @@ func TestTheOutputMessagesRoundTripThroughProtojson(t *testing.T) {
 			}},
 			Notes: []string{"The term track is not defined."},
 		},
+		&workflowv1alpha1.RefiningOutput{
+			Plans: []*workflowv1alpha1.RefiningOutput_Plan{
+				{Plan: "start-plans", Title: "Start plans", Reason: "It comes first."},
+				{Plan: "confirm-order", Title: "Confirm the order", DependsOn: []string{"start-plans"}, Reason: "It needs the plans."},
+			},
+			Reason: "Each sub-narrative is one change.",
+		},
 	} {
 		roundTrip(t, m)
 	}

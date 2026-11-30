@@ -43,11 +43,24 @@ func addedPlans(evs []*cloudeventsv1.CloudEvent) (map[int]*eventsv1alpha1.PlanAd
 	return out, nil
 }
 
+// addedPlan is what checkPlanAdded reads of a plan added before: its track,
+// and whether a handoff document added it as a refinement plan.
+type addedPlan struct {
+	track      string
+	refinement bool
+}
+
+// addedPlanOf returns what checkPlanAdded reads of a.
+func addedPlanOf(a *eventsv1alpha1.PlanAdded) addedPlan {
+	return addedPlan{track: a.GetTrack(), refinement: a.GetHandoff() != nil}
+}
+
 // checkAdded refuses, with failed precondition, a plan.added of added, the
 // plan.added events of an append of n events by their index, that adds a
 // plan which the log as of at or an earlier event of the append already
 // adds, or that depends on a plan that neither adds earlier in the same
-// track (decision 0196).
+// track (decision 0196), or on a refinement plan, which never merges
+// (PLN-003 of create-the-plans).
 func (s *Service) checkAdded(at uint64, added map[int]*eventsv1alpha1.PlanAdded, n int) error {
 	trackOf, err := s.tracksAt(at)
 	if err != nil {
@@ -61,18 +74,19 @@ func (s *Service) checkAdded(at uint64, added map[int]*eventsv1alpha1.PlanAdded,
 		if err := checkPlanAdded(i, a, trackOf); err != nil {
 			return err
 		}
-		trackOf[a.GetPlan()] = a.GetTrack()
+		trackOf[a.GetPlan()] = addedPlanOf(a)
 	}
 	return nil
 }
 
-// tracksAt returns the track of each plan that the log as of at adds.
-func (s *Service) tracksAt(at uint64) (map[string]string, error) {
+// tracksAt returns what checkPlanAdded reads of each plan that the log as
+// of at adds.
+func (s *Service) tracksAt(at uint64) (map[string]addedPlan, error) {
 	entries, _, err := s.log.Read(embeddedlog.Filter{Types: []string{events.TypePlanAdded}})
 	if err != nil {
 		return nil, logError(err)
 	}
-	trackOf := map[string]string{}
+	trackOf := map[string]addedPlan{}
 	for _, e := range entries {
 		if e.Position > at {
 			break
@@ -82,23 +96,23 @@ func (s *Service) tracksAt(at uint64) (map[string]string, error) {
 			return nil, logError(err)
 		}
 		if _, ok := trackOf[a.GetPlan()]; !ok {
-			trackOf[a.GetPlan()] = a.GetTrack()
+			trackOf[a.GetPlan()] = addedPlanOf(&a)
 		}
 	}
 	return trackOf, nil
 }
 
-// checkPlanAdded refuses a, event i of an append, when trackOf, the tracks
-// of the plans added before it, has its plan or lacks a plan it depends on
-// in its track.
-func checkPlanAdded(i int, a *eventsv1alpha1.PlanAdded, trackOf map[string]string) error {
+// checkPlanAdded refuses a, event i of an append, when trackOf, the plans
+// added before it, has its plan or lacks a plan it depends on in its track,
+// or when it depends on a refinement plan.
+func checkPlanAdded(i int, a *eventsv1alpha1.PlanAdded, trackOf map[string]addedPlan) error {
 	if _, dup := trackOf[a.GetPlan()]; dup {
 		return connect.Errorf(connect.CodeFailedPrecondition, "event %d of the append: the plan %s was already added",
 			i+1, a.GetPlan())
 	}
 	if a.GetHandoff() != nil {
-		for _, track := range trackOf {
-			if track == a.GetTrack() {
+		for _, p := range trackOf {
+			if p.track == a.GetTrack() {
 				return connect.Errorf(connect.CodeFailedPrecondition,
 					"event %d of the append: the track %s already has a plan, and a handoff document starts a new track (decision 0337)",
 					i+1, a.GetTrack())
@@ -106,10 +120,16 @@ func checkPlanAdded(i int, a *eventsv1alpha1.PlanAdded, trackOf map[string]strin
 		}
 	}
 	for _, d := range a.GetDependsOn() {
-		if track, ok := trackOf[d]; !ok || track != a.GetTrack() {
+		p, ok := trackOf[d]
+		if !ok || p.track != a.GetTrack() {
 			return connect.Errorf(connect.CodeFailedPrecondition,
 				"event %d of the append: the plan %s depends on %s, which is not a plan added earlier in the track %s (decision 0196)",
 				i+1, a.GetPlan(), d, a.GetTrack())
+		}
+		if p.refinement {
+			return connect.Errorf(connect.CodeFailedPrecondition,
+				"event %d of the append: the plan %s depends on %s, a refinement plan, which never merges (decision 0337)",
+				i+1, a.GetPlan(), d)
 		}
 	}
 	return nil

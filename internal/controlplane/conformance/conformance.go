@@ -100,6 +100,7 @@ func Run(t *testing.T, start Start) {
 		{"AppendFollowsTheTable", appendFollowsTheTable},
 		{"BatchWithARefusedTypeWritesNothing", batchWithARefusedTypeWritesNothing},
 		{"AppendChecksAddedPlans", appendChecksAddedPlans},
+		{"NoPlanDependsOnARefinementPlan", noPlanDependsOnARefinementPlan},
 		{"RunnerMayNotCallControlPlaneService", runnerMayNotCallControlPlaneService},
 		{"QueryFilters", queryFilters},
 		{"QueryReadsPages", queryReadsPages},

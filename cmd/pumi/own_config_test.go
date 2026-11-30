@@ -228,7 +228,9 @@ func checkAttempts(t *testing.T, cfg *config, wf *workflow.Workflow) {
 	t.Helper()
 	attempts := cfg.file.GetSettings().GetMaxAttempts()
 	for _, s := range wf.Definition().GetStates() {
-		if g := s.GetGate(); g != "" && attempts[g] <= 0 {
+		// The confirmation gate reads only approvedBy and is never retried,
+		// so it has no attempts (decision 0345).
+		if g := s.GetGate(); g != "" && g != "confirmation" && attempts[g] <= 0 {
 			t.Errorf("the state %s has the gate %s, for which the configuration sets no max_attempts", s.GetName(), g)
 		}
 		if s.GetGate() == "" && s.GetInvoke() != nil && attempts["in-doubt"] <= 0 {

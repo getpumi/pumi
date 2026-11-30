@@ -10,6 +10,11 @@
           "description": "The text of the `## Epic narrative` section.",
           "type": "string"
         },
+        "^(handed_over_on)$": {
+          "default": "",
+          "description": "The UTC date of the hand-over, as YYYY-MM-DD, which the agreement\n line of each change that the refinement plan writes names (decision\n 0342), or empty.",
+          "type": "string"
+        },
         "^(sub_narratives)$": {
           "description": "The sub-narratives of the `## Sub-narratives` section, in the order\n of the document.",
           "items": {
@@ -32,6 +37,11 @@
         "epicNarrative": {
           "default": "",
           "description": "The text of the `## Epic narrative` section.",
+          "type": "string"
+        },
+        "handedOverOn": {
+          "default": "",
+          "description": "The UTC date of the hand-over, as YYYY-MM-DD, which the agreement\n line of each change that the refinement plan writes names (decision\n 0342), or empty.",
           "type": "string"
         },
         "subNarratives": {
@@ -91,6 +101,11 @@
       "additionalProperties": false,
       "description": "PlanAdded is the data of dev.getpumi.plan.added: a plan joins a track,\n including a plan split from another.",
       "patternProperties": {
+        "^(change_tree)$": {
+          "default": "",
+          "description": "The tree of the plan's OpenSpec change folder, `\u003cchange\u003e/` with its\n files, or empty. A plan that a person confirmed from a refinement\n plan's proposal has one, and starts from the trunk's tree with the\n folder added at openspec/changes/\u003cplan\u003e, while its base commit stays\n the trunk's (decisions 0320 and 0343). A plan.added has a handoff\n document or a change tree, not both.",
+          "type": "string"
+        },
         "^(depends_on)$": {
           "description": "The plans this one depends on: plans added earlier in the same track.\n The plan starts only when each of them has merged (decisions 0196 and\n 0197).",
           "items": {
@@ -105,6 +120,11 @@
         }
       },
       "properties": {
+        "changeTree": {
+          "default": "",
+          "description": "The tree of the plan's OpenSpec change folder, `\u003cchange\u003e/` with its\n files, or empty. A plan that a person confirmed from a refinement\n plan's proposal has one, and starts from the trunk's tree with the\n folder added at openspec/changes/\u003cplan\u003e, while its base commit stays\n the trunk's (decisions 0320 and 0343). A plan.added has a handoff\n document or a change tree, not both.",
+          "type": "string"
+        },
         "dependsOn": {
           "description": "The plans this one depends on: plans added earlier in the same track.\n The plan starts only when each of them has merged (decisions 0196 and\n 0197).",
           "items": {

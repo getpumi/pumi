@@ -317,6 +317,9 @@ func (p *pumi) startKernel() {
 		Wrote:   func(position uint64) { p.wrote(position) },
 		Trunk:   p.trunk,
 		Project: kernel.Project{ArchiveStep: p.settings.archiveStep(p.t)},
+		// A plan added with a change tree starts from the tree that names
+		// both trees (decision 0343).
+		AddChange: func(_ context.Context, tree, change string) (string, error) { return tree + "+" + change, nil },
 	}
 	go func() { p.done <- kernel.Run(ctx, cfg) }()
 }

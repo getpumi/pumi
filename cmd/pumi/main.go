@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"getpumi.dev/pumi/internal/cli"
 )
@@ -46,5 +47,12 @@ func execute(ctx context.Context, dir string, args []string, stdout, stderr io.W
 		Branch: func(ctx context.Context, b cli.Branch) (string, error) {
 			return writeBranch(ctx, dir, b)
 		},
+		ReadFile: func(ctx context.Context, tree, path string) ([]byte, bool, error) {
+			return readTreeFile(ctx, dir, tree, path)
+		},
+		ChangeTree: func(ctx context.Context, tree, folder string) (string, bool, error) {
+			return changeTree(ctx, dir, tree, folder)
+		},
+		Now: time.Now,
 	})
 }

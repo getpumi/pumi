@@ -25,6 +25,13 @@ message PlanAdded {
   // document in the log and runs the refinement workflow, not the workflow
   // of the configuration (decisions 0317, 0319 and 0337).
   Handoff handoff = 5;
+  // The tree of the plan's OpenSpec change folder, `<change>/` with its
+  // files, or empty. A plan that a person confirmed from a refinement
+  // plan's proposal has one, and starts from the trunk's tree with the
+  // folder added at openspec/changes/<plan>, while its base commit stays
+  // the trunk's (decisions 0320 and 0343). A plan.added has a handoff
+  // document or a change tree, not both.
+  string change_tree = 6;
 
   // Handoff is a groomed epic's handoff document, with the parts that pumi
   // refine read from it (decisions 0317, 0323 and 0324).
@@ -38,6 +45,10 @@ message PlanAdded {
     // The sub-narratives of the `## Sub-narratives` section, in the order
     // of the document.
     repeated SubNarrative sub_narratives = 4;
+    // The UTC date of the hand-over, as YYYY-MM-DD, which the agreement
+    // line of each change that the refinement plan writes names (decision
+    // 0342), or empty.
+    string handed_over_on = 5;
   }
 
   // SubNarrative is one `### <title>` of the `## Sub-narratives` section.

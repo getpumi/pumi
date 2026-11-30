@@ -44,7 +44,14 @@ var (
 	specCheckOutput       = (&workflowv1alpha1.SpecCheckOutput{}).ProtoReflect().Descriptor().FullName()
 	narrativesCheckOutput = (&workflowv1alpha1.NarrativesCheckOutput{}).ProtoReflect().Descriptor().FullName()
 	coverageReport        = (&workflowv1alpha1.CoverageReport{}).ProtoReflect().Descriptor().FullName()
+	// refiningOutput is the output of the writing of a refinement plan's
+	// changes, whose task gets the agreement line (decision 0342).
+	refiningOutput = (&workflowv1alpha1.RefiningOutput{}).ProtoReflect().Descriptor().FullName()
 )
+
+// personSource is the start of the source of an event that a person
+// appended, followed by the person (decision 0208).
+const personSource = "/person/"
 
 // planReviewAction is the Cedar action of the transitions that a plan fires
 // when plan review lets it go on to implementing (decision 0328).
@@ -272,6 +279,30 @@ func (r *planRun) handoffSection() string {
 		quote(&b, "Its `Intended difference:` paragraph, or none:", s.GetIntendedDifference())
 	}
 	return b.String()
+}
+
+// writingSection returns the section of the task of the writing of a
+// refinement plan's changes: the track, the person who handed the document
+// over and the agreement line that ends the `## Narrative` of each change
+// (decision 0342).
+func (r *planRun) writingSection() string {
+	var b strings.Builder
+	b.WriteString("## The plans to write\n")
+	b.WriteString("\nThe track: `" + r.track + "`\n")
+	person := r.person
+	if person == "" {
+		person = "none"
+	}
+	b.WriteString("\nThe person who handed the document over: " + person + "\n")
+	quote(&b, "The agreement line, the last line of each change's `## Narrative`:", agreementLine(r.person, r.handoff.GetHandedOverOn()))
+	return b.String()
+}
+
+// agreementLine returns the agreement line of the changes that a refinement
+// plan writes: the person who handed the document over and the UTC date of
+// the hand-over (decision 0342).
+func agreementLine(person, date string) string {
+	return "Agreed by " + person + " on " + date + "."
 }
 
 // describeChange returns one line about the change c of a planning output:

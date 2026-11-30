@@ -117,3 +117,15 @@ permit (
   resource
 )
 when { context.refinementCheck.sendBack };
+
+// The confirmation gate: the kernel may move a refinement plan from
+// confirming to refined when a person approved the tree its decisions are
+// keyed to, which pumi confirm records with the plans it adds (decisions
+// 0342 and 0345).
+@id("gate.confirmation")
+permit (
+  principal is Pumi::Kernel,
+  action == Pumi::Action::"confirmation",
+  resource
+)
+when { !context.approvedBy.isEmpty() };

@@ -457,10 +457,12 @@ func fitRules(t *testing.T, data proto.Message) {
 }
 
 // splitPlanAdded round-trips a without its handoff document and then
-// leaves out its dependencies, because a refinement plan depends on no plan
-// (decision 0337), so that the two round-trip apart.
+// leaves out its dependencies and its change tree, because a refinement
+// plan depends on no plan and has no change tree (decisions 0337 and 0343),
+// so that the two round-trip apart. The day of the hand-over is a date.
 func splitPlanAdded(t *testing.T, a *eventsv1alpha1.PlanAdded) {
 	t.Helper()
+	a.GetHandoff().HandedOverOn = "2026-11-29"
 	other := proto.CloneOf(a)
 	other.Handoff = nil
 	e, err := New(other, attrs())
@@ -470,6 +472,7 @@ func splitPlanAdded(t *testing.T, a *eventsv1alpha1.PlanAdded) {
 	checkRoundTrip(t, "protojson", e, other, fromJSON(t, e))
 	checkRoundTrip(t, "protobuf", e, other, fromBinary(t, e))
 	a.DependsOn = nil
+	a.ChangeTree = ""
 }
 
 // TestRoundTrips writes an envelope of every type, with every field of its
@@ -626,5 +629,34 @@ func TestNewRefusesAnIncompleteHandoff(t *testing.T) {
 				t.Errorf("New() error = %q, want it to name %q", err, tt.want)
 			}
 		})
+	}
+}
+
+// A plan that a person confirmed from a refinement plan's proposal starts
+// from its change folder (decision 0343), and a refinement plan has none: a
+// plan.added holds a handoff document or a change tree, not both.
+func TestNewPassesAChangeTree(t *testing.T) {
+	if _, err := New(&eventsv1alpha1.PlanAdded{Plan: "start-plans", Track: "e", ChangeTree: "t1"}, attrs()); err != nil {
+		t.Errorf("New() = %v", err)
+	}
+}
+
+func TestNewRefusesAHandoffWithAChangeTree(t *testing.T) {
+	a := &eventsv1alpha1.PlanAdded{Plan: "refine-e", Track: "e", Handoff: completeHandoff(), ChangeTree: "t1"}
+	if e, err := New(a, attrs()); err == nil || !strings.Contains(err.Error(), "change tree") {
+		t.Errorf("New() = %v, %v, want an error that names the change tree", e, err)
+	}
+}
+
+// The day of the hand-over is a UTC date, YYYY-MM-DD, when it is set: the
+// agreement line of each written change names it (Q7 of create-the-plans).
+func TestNewChecksTheDayOfTheHandover(t *testing.T) {
+	for day, ok := range map[string]bool{"": true, "2026-11-29": true, "2026-11-29T10:00:00Z": false, "29.11.2026": false, "2026-13-01": false} {
+		h := completeHandoff()
+		h.HandedOverOn = day
+		_, err := New(&eventsv1alpha1.PlanAdded{Plan: "refine-e", Track: "e", Handoff: h}, attrs())
+		if (err == nil) != ok {
+			t.Errorf("New() with the day %q = %v, want ok %v", day, err, ok)
+		}
 	}
 }

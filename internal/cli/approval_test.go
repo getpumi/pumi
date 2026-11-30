@@ -22,11 +22,11 @@ import (
 // other method.
 type fakeView struct {
 	controlplanev1alpha1connect.ViewServiceClient
-	workflow *workflowv1alpha1.Workflow
+	workflow, refinement *workflowv1alpha1.Workflow
 }
 
 func (f fakeView) GetWorkflow(context.Context, *controlplanev1alpha1.GetWorkflowRequest) (*controlplanev1alpha1.GetWorkflowResponse, error) {
-	return &controlplanev1alpha1.GetWorkflowResponse{Workflow: f.workflow}, nil
+	return &controlplanev1alpha1.GetWorkflowResponse{Workflow: f.workflow, RefinementWorkflow: f.refinement}, nil
 }
 
 // approvalWorkflow is a workflow whose state of the mergeApproval gate is

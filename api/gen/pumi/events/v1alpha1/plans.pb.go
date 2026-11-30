@@ -142,7 +142,14 @@ type PlanAdded struct {
 	// handoff document is the refinement plan of its track: it keeps the
 	// document in the log and runs the refinement workflow, not the workflow
 	// of the configuration (decisions 0317, 0319 and 0337).
-	Handoff       *PlanAdded_Handoff `protobuf:"bytes,5,opt,name=handoff,proto3" json:"handoff,omitempty"`
+	Handoff *PlanAdded_Handoff `protobuf:"bytes,5,opt,name=handoff,proto3" json:"handoff,omitempty"`
+	// The tree of the plan's OpenSpec change folder, `<change>/` with its
+	// files, or empty. A plan that a person confirmed from a refinement
+	// plan's proposal has one, and starts from the trunk's tree with the
+	// folder added at openspec/changes/<plan>, while its base commit stays
+	// the trunk's (decisions 0320 and 0343). A plan.added has a handoff
+	// document or a change tree, not both.
+	ChangeTree    string `protobuf:"bytes,6,opt,name=change_tree,json=changeTree,proto3" json:"change_tree,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -210,6 +217,13 @@ func (x *PlanAdded) GetHandoff() *PlanAdded_Handoff {
 		return x.Handoff
 	}
 	return nil
+}
+
+func (x *PlanAdded) GetChangeTree() string {
+	if x != nil {
+		return x.ChangeTree
+	}
+	return ""
 }
 
 // TransitionFired is the data of dev.getpumi.transition.fired: the workflow
@@ -410,6 +424,10 @@ type PlanAdded_Handoff struct {
 	// The sub-narratives of the `## Sub-narratives` section, in the order
 	// of the document.
 	SubNarratives []*PlanAdded_SubNarrative `protobuf:"bytes,4,rep,name=sub_narratives,json=subNarratives,proto3" json:"sub_narratives,omitempty"`
+	// The UTC date of the hand-over, as YYYY-MM-DD, which the agreement
+	// line of each change that the refinement plan writes names (decision
+	// 0342), or empty.
+	HandedOverOn  string `protobuf:"bytes,5,opt,name=handed_over_on,json=handedOverOn,proto3" json:"handed_over_on,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -470,6 +488,13 @@ func (x *PlanAdded_Handoff) GetSubNarratives() []*PlanAdded_SubNarrative {
 		return x.SubNarratives
 	}
 	return nil
+}
+
+func (x *PlanAdded_Handoff) GetHandedOverOn() string {
+	if x != nil {
+		return x.HandedOverOn
+	}
+	return ""
 }
 
 // SubNarrative is one `### <title>` of the `## Sub-narratives` section.
@@ -550,7 +575,7 @@ var File_pumi_events_v1alpha1_plans_proto protoreflect.FileDescriptor
 
 const file_pumi_events_v1alpha1_plans_proto_rawDesc = "" +
 	"\n" +
-	" pumi/events/v1alpha1/plans.proto\x12\x14pumi.events.v1alpha1\x1a pumi/events/v1alpha1/basis.proto\"\x8d\x04\n" +
+	" pumi/events/v1alpha1/plans.proto\x12\x14pumi.events.v1alpha1\x1a pumi/events/v1alpha1/basis.proto\"\xd4\x04\n" +
 	"\tPlanAdded\x12\x12\n" +
 	"\x04plan\x18\x01 \x01(\tR\x04plan\x12\x14\n" +
 	"\x05track\x18\x02 \x01(\tR\x05track\x12\x1d\n" +
@@ -558,14 +583,17 @@ const file_pumi_events_v1alpha1_plans_proto_rawDesc = "" +
 	"split_from\x18\x03 \x01(\tR\tsplitFrom\x12\x1d\n" +
 	"\n" +
 	"depends_on\x18\x04 \x03(\tR\tdependsOn\x12A\n" +
-	"\ahandoff\x18\x05 \x01(\v2'.pumi.events.v1alpha1.PlanAdded.HandoffR\ahandoff\x1a\xc1\x01\n" +
+	"\ahandoff\x18\x05 \x01(\v2'.pumi.events.v1alpha1.PlanAdded.HandoffR\ahandoff\x12\x1f\n" +
+	"\vchange_tree\x18\x06 \x01(\tR\n" +
+	"changeTree\x1a\xe7\x01\n" +
 	"\aHandoff\x12\x1a\n" +
 	"\bdocument\x18\x01 \x01(\tR\bdocument\x12%\n" +
 	"\x0eepic_narrative\x18\x02 \x01(\tR\repicNarrative\x12\x1e\n" +
 	"\n" +
 	"background\x18\x03 \x01(\tR\n" +
 	"background\x12S\n" +
-	"\x0esub_narratives\x18\x04 \x03(\v2,.pumi.events.v1alpha1.PlanAdded.SubNarrativeR\rsubNarratives\x1a\x90\x01\n" +
+	"\x0esub_narratives\x18\x04 \x03(\v2,.pumi.events.v1alpha1.PlanAdded.SubNarrativeR\rsubNarratives\x12$\n" +
+	"\x0ehanded_over_on\x18\x05 \x01(\tR\fhandedOverOn\x1a\x90\x01\n" +
 	"\fSubNarrative\x12\x14\n" +
 	"\x05title\x18\x01 \x01(\tR\x05title\x12\x1c\n" +
 	"\tnarrative\x18\x02 \x01(\tR\tnarrative\x12\x1b\n" +

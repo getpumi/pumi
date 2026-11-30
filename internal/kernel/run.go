@@ -77,6 +77,12 @@ type Config struct {
 	// Project is the project section of the configuration, which the
 	// kernel adds to the task of every agent run (decision 0250).
 	Project Project
+	// AddChange returns the tree of tree with the files of change, a tree
+	// that holds only a plan's change folder, added. The kernel calls it
+	// when it starts a plan that was added with a change tree, whose base
+	// tree is the trunk's tree with its change folder (decisions 0320 and
+	// 0343). It is required only when the log has such a plan.
+	AddChange func(ctx context.Context, tree, change string) (string, error)
 	// HasFile reports whether the tree holds a file at path, relative to
 	// the root of the repository. The kernel asks it about each convention
 	// file of Project in the input tree of an agent run, so that it can
@@ -166,6 +172,12 @@ type planRun struct {
 	// keeps, whose parts the tasks of its agent runs get when the state asks
 	// for them (decisions 0317 and 0322), or nil for another plan.
 	handoff *eventsv1alpha1.PlanAdded_Handoff
+	// person is the person who handed a refinement plan's document over,
+	// whom the source of its plan.added names, or empty (decision 0342).
+	person string
+	// changeTree is the tree of the plan's change folder that its
+	// plan.added names, or empty (decision 0343).
+	changeTree string
 
 	// plan, track and dependsOn are what its plan.added says, and added
 	// is the id of that event.
@@ -350,10 +362,10 @@ func newKernel(cfg Config) (*kernel, error) {
 // the refinement workflow in place of the workflow (decision 0337). It
 // returns an error when the wiring gives the kernel no refinement
 // workflow.
-func (k *kernel) newPlan(a *eventsv1alpha1.PlanAdded, id string) (*planRun, error) {
+func (k *kernel) newPlan(a *eventsv1alpha1.PlanAdded, id, source string) (*planRun, error) {
 	r := &planRun{
 		k: k, plan: a.GetPlan(), track: a.GetTrack(), dependsOn: a.GetDependsOn(), added: id,
-		wf: k.cfg.Workflow, states: k.states,
+		wf: k.cfg.Workflow, states: k.states, changeTree: a.GetChangeTree(),
 	}
 	if a.GetHandoff() != nil {
 		if k.cfg.Refinement == nil {
@@ -361,6 +373,7 @@ func (k *kernel) newPlan(a *eventsv1alpha1.PlanAdded, id string) (*planRun, erro
 		}
 		r.refinement, r.wf, r.states = true, k.cfg.Refinement, k.refinementStates
 		r.handoff = a.GetHandoff()
+		r.person, _ = strings.CutPrefix(source, personSource)
 	}
 	r.state = r.wf.Definition().GetInitial()
 	// The plan moves only on the transitions that hold under the project's
@@ -604,7 +617,7 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 			return err
 		}
 		if _, ok := k.plans[a.GetPlan()]; !ok && a.GetPlan() != "" {
-			r, err := k.newPlan(&a, e.GetId())
+			r, err := k.newPlan(&a, e.GetId(), e.GetSource())
 			if err != nil {
 				return err
 			}
@@ -852,19 +865,33 @@ func (r *planRun) begin(ctx context.Context) error {
 // an invocation.requested of keeps that invocation's base, also when the
 // trunk moved before a restart (decisions 0209 and 0313).
 func (r *planRun) readTrunk(ctx context.Context) error {
-	if r.tree != "" || r.k.cfg.Trunk == nil {
+	if r.tree != "" || (r.k.cfg.Trunk == nil && r.changeTree == "") {
 		return nil
 	}
 	if base, ok := r.k.bases[r.plan]; ok {
 		r.tree, r.commit = base.Tree, base.Commit
 		return nil
 	}
-	head, err := r.k.cfg.Trunk(ctx)
-	if err != nil {
-		return fmt.Errorf("cannot read the trunk's tree for the plan %s: %w", r.plan, err)
+	// With no trunk, a plan with a change tree adds it to Base's tree.
+	head := TrunkHead{Tree: r.k.cfg.Base.GetInput().GetTree()}
+	var err error
+	if r.k.cfg.Trunk != nil {
+		if head, err = r.k.cfg.Trunk(ctx); err != nil {
+			return fmt.Errorf("cannot read the trunk's tree for the plan %s: %w", r.plan, err)
+		}
 	}
 	if head.Tree == "" {
 		return fmt.Errorf("the trunk has no tree for the plan %s", r.plan)
+	}
+	// A plan added with a change tree starts from the trunk's tree with its
+	// change folder, and its base commit stays the trunk's (decision 0343).
+	if r.changeTree != "" {
+		if r.k.cfg.AddChange == nil {
+			return fmt.Errorf("the plan %s has a change tree and the kernel cannot add it to the trunk's tree (decision 0343)", r.plan)
+		}
+		if head.Tree, err = r.k.cfg.AddChange(ctx, head.Tree, r.changeTree); err != nil {
+			return fmt.Errorf("cannot add the change of the plan %s to the trunk's tree: %w", r.plan, err)
+		}
 	}
 	r.tree, r.commit = head.Tree, head.Commit
 	return nil
@@ -1141,6 +1168,11 @@ func (r *planRun) agentTask(ctx context.Context, task string, inv *workflowv1alp
 	}
 	if inv.GetHandoff() {
 		section += "\n" + r.handoffSection()
+	}
+	// The writing of a refinement plan's changes gets the track, the person
+	// who handed the document over and the agreement line (decision 0342).
+	if inv.GetOutputMessage() == string(refiningOutput) {
+		section += "\n" + r.writingSection()
 	}
 	// A planning invocation after the spec gate failed the change gets the
 	// gate's findings (decision 0331).

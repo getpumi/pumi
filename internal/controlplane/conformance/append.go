@@ -417,6 +417,33 @@ func appendChecksAddedPlans(t *testing.T, c Clients) {
 	}
 }
 
+// noPlanDependsOnARefinementPlan: a refinement plan never merges, so a
+// plan.added that depends on one, in its track, is refused with failed
+// precondition, in a later append or in the append that adds it, and
+// nothing of the append is written (PLN-003 of create-the-plans).
+func noPlanDependsOnARefinementPlan(t *testing.T, c Clients) {
+	refinement := func(plan string) *cloudeventsv1.CloudEvent {
+		return build(t, &eventsv1alpha1.PlanAdded{Plan: plan, Track: plan, Handoff: &eventsv1alpha1.PlanAdded_Handoff{
+			Document: "## Epic narrative\n\nE.\n", EpicNarrative: "E.", Background: "B.",
+			SubNarratives: []*eventsv1alpha1.PlanAdded_SubNarrative{{Title: "One", Narrative: "N.", DoneWhen: "D."}},
+		}}, plan)
+	}
+	mustAppend(t, c, Person, []*cloudeventsv1.CloudEvent{refinement("r")})
+	refused := map[string][]*cloudeventsv1.CloudEvent{
+		"in a later append":  {addedTo(t, "r1", "r", "r")},
+		"in the same append": {refinement("s"), addedTo(t, "s1", "s", "s")},
+	}
+	for name, evs := range refused {
+		_, err := c(Person).Append(t.Context(), &controlplanev1alpha1.AppendRequest{Events: evs})
+		if connect.CodeOf(err) != connect.CodeFailedPrecondition {
+			t.Errorf("a plan that depends on a refinement plan %s: %v, want the code failed_precondition", name, err)
+		}
+	}
+	if h := head(t, c); h != 1 {
+		t.Fatalf("the head is %d after the refused appends, want 1", h)
+	}
+}
+
 // stringValue returns s as a string attribute.
 func stringValue(s string) *cloudeventsv1.CloudEvent_CloudEventAttributeValue {
 	return &cloudeventsv1.CloudEvent_CloudEventAttributeValue{Attr: &cloudeventsv1.CloudEvent_CloudEventAttributeValue_CeString{CeString: s}}

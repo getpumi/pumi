@@ -1166,5 +1166,39 @@
     "decision": "deny",
     "reason": [],
     "num_errors": 0
+  },
+  {
+    "name": "the confirmation gate allows when a person approved the tree",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"confirmation\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "approvedBy": [
+          "michael@example.com"
+        ]
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "allow",
+    "reason": [
+      "gate.confirmation"
+    ],
+    "num_errors": 0
+  },
+  {
+    "name": "the confirmation gate denies when nobody approved the tree",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"confirmation\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "approvedBy": []
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": [],
+    "num_errors": 0
   }
 ]

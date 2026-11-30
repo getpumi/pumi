@@ -64,7 +64,7 @@ func TestSchemaHasTheEntitiesOf0141(t *testing.T) {
 }
 
 // gates are the actions of 0141 for the gates.
-var gates = []string{"ambiguity", "budgets", "conformance", "dco", "door", "mergeApproval", "outsideChecks", "planReview", "refinementCheck", "scope", "spec"}
+var gates = []string{"ambiguity", "budgets", "confirmation", "conformance", "dco", "door", "mergeApproval", "outsideChecks", "planReview", "refinementCheck", "scope", "spec"}
 
 func TestSchemaHasTheActionsOf0141(t *testing.T) {
 	r := resolvedSchema(t)
@@ -239,8 +239,14 @@ func TestTheWorkflowActionsReadWhatTheirDecisionsSay(t *testing.T) {
 func TestEveryGateAndMergeReadUsageAndTheHardCaps(t *testing.T) {
 	// invariant.caps forbids a gate decision or a merge when usage is over
 	// the hard caps (decisions 0142 and 0164).
+	// The confirmation gate reads only approvedBy: moving a refinement plan
+	// to refined spends nothing, and the plans it adds are capped by their
+	// own decisions (decision 0345).
 	ctxs := contexts(t)
 	for _, action := range append(slices.Clone(gates), "merge") {
+		if action == "confirmation" {
+			continue
+		}
 		for _, name := range []cedartypes.String{"usage", "hardCaps"} {
 			if _, ok := ctxs[action][name]; !ok {
 				t.Errorf("%s: the context does not declare %s", action, name)

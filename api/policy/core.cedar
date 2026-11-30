@@ -35,6 +35,16 @@ permit (
   resource
 );
 
+// A person approves a tree of a plan, as pumi confirm does for a refinement
+// plan. invariant.people-decide forbids an approval by anyone else, and each
+// gate decides what an approval moves (decision 0345).
+@id("core.person-approve")
+permit (
+  principal is Pumi::Person,
+  action == Pumi::Action::"approve",
+  resource
+);
+
 // The kernel retries a gate, advances a plan to the next stage, resumes it
 // after a person answered, and asks for a second opinion.
 @id("core.workflow-actions")

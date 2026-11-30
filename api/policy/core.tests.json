@@ -319,5 +319,35 @@
       "core.questions-open"
     ],
     "num_errors": 0
+  },
+  {
+    "name": "approve is allowed for a person",
+    "request": {
+      "principal": "Pumi::Person::\"michael\"",
+      "action": "Pumi::Action::\"approve\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {}
+    },
+    "entities": "core.entities.json",
+    "decision": "allow",
+    "reason": [
+      "core.person-approve"
+    ],
+    "num_errors": 0
+  },
+  {
+    "name": "approve is denied for the kernel",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"approve\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {}
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": [
+      "invariant.people-decide"
+    ],
+    "num_errors": 0
   }
 ]

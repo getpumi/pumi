@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
 	"getpumi.dev/pumi/internal/shared"
@@ -34,6 +35,18 @@ type Env struct {
 	// the new branch b.Name of the clone, and returns the commit (decision
 	// 0289). It fails when the branch exists.
 	Branch func(ctx context.Context, b Branch) (string, error)
+	// ReadFile returns the file at path, relative to the root of the
+	// repository, in tree, and whether tree has it. pumi confirm reads the
+	// written changes with it (requirement PLN-012).
+	ReadFile func(ctx context.Context, tree, path string) ([]byte, bool, error)
+	// ChangeTree returns a tree that holds only the folder of tree at
+	// folder, at the same path, and whether tree has the folder. pumi
+	// confirm adds each plan with the tree of its change folder
+	// (requirement PLN-003).
+	ChangeTree func(ctx context.Context, tree, folder string) (string, bool, error)
+	// Now returns the time, of which pumi refine keeps the UTC date of the
+	// hand-over (decision 0342). It is time.Now when nil.
+	Now func() time.Time
 }
 
 // Branch is the commit that pumi branch writes on a new branch: a plan's
@@ -79,6 +92,12 @@ Commands:
                                        is missing a part, otherwise add a new track with
                                        the refinement plan refine-<track>; the track is
                                        the file's base name without .md by default
+  confirm [--config <file>] [--depends-on <plan>=[<plan>,...]]... <refinement plan>
+                                       confirm the plans that a refinement plan wrote and
+                                       the order it proposed: record your approval and add
+                                       the plans to its track, each with its change; each
+                                       --depends-on replaces one plan's dependencies, and
+                                       <plan>= removes them all
   cancel [--config <file>] <plan>      cancel a plan
   answer [--config <file>] <plan> <answer>...
                                        answer a plan's open escalation
@@ -140,8 +159,12 @@ var commands = map[string]func(ctx context.Context, name string, args []string, 
 		return personCommand(1, a.define, a.add)(ctx, name, args, env)
 	},
 	"refine": func(ctx context.Context, name string, args []string, env Env) error {
-		var f refineFlags
+		f := refineFlags{now: env.Now}
 		return personCommand(1, f.define, f.refine)(ctx, name, args, env)
+	},
+	"confirm": func(ctx context.Context, name string, args []string, env Env) error {
+		f := confirmFlags{dependsOn: dependsOn{}, readFile: env.ReadFile, changeTree: env.ChangeTree}
+		return personCommand(1, f.define, f.confirm)(ctx, name, args, env)
 	},
 	"cancel": personCommand(1, nil, cancelPlan),
 	"answer": personCommand(-2, nil, answer),

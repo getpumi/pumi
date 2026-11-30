@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"getpumi.dev/pumi/api/events"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
@@ -202,6 +203,8 @@ func (h *handoff) missing() []string {
 // refineFlags are the flags of pumi refine.
 type refineFlags struct {
 	track string
+	// now returns the time of the hand-over, or is nil for time.Now.
+	now func() time.Time
 }
 
 // define defines the flags of pumi refine.
@@ -232,7 +235,15 @@ func (f *refineFlags) refine(ctx context.Context, s *Session, args []string, w i
 		return errors.New("the track has no name; give one with --track")
 	}
 	plan := "refine-" + track
-	e, err := events.New(&eventsv1alpha1.PlanAdded{Plan: plan, Track: track, Handoff: h.record(string(text))}, attributes(s, plan))
+	now := time.Now
+	if f.now != nil {
+		now = f.now
+	}
+	// The agreement line of each change that the refinement plan writes
+	// names the UTC date of the hand-over (decision 0342).
+	record := h.record(string(text))
+	record.HandedOverOn = now().UTC().Format(time.DateOnly)
+	e, err := events.New(&eventsv1alpha1.PlanAdded{Plan: plan, Track: track, Handoff: record}, attributes(s, plan))
 	if err := appendAsPerson(ctx, s, e, err); err != nil {
 		return fmt.Errorf("cannot add the refinement plan %s: %w", plan, err)
 	}

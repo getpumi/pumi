@@ -587,6 +587,38 @@ const (
 	checkNoVerdictOutput = `{"reason":"No verdict."}`
 )
 
+// writingOutput is the output of the writing of the changes
+// (pumi.workflow.v1alpha1.RefiningOutput) of the epic of refineStep: one
+// plan, one, for its one sub-narrative (requirements PLN-001 and PLN-002).
+const writingOutput = `{"plans":[{"plan":"one","title":"One","reason":"It is the only one."}],"reason":"One sub-narrative."}`
+
+// confirmStep records the person's approval of the tree tree of the
+// refinement plan plan, as pumi confirm does before it adds the plans
+// (decision 0342).
+func confirmStep(plan, tree string) step {
+	return func(p *pumi) {
+		e, err := events.New(&eventsv1alpha1.ApprovalRecorded{Person: "person", Tree: tree, Answer: eventsv1alpha1.ApprovalRecorded_ANSWER_APPROVED},
+			events.Attributes{ID: "approve-" + plan, Source: personSource, Subject: plan, Tenant: embeddedlog.Tenant})
+		if err != nil {
+			p.t.Fatal(err)
+		}
+		p.appendAsPerson(e)
+	}
+}
+
+// addChangeStep adds plan to track as the person with the change tree
+// change, as pumi confirm does (requirement PLN-003).
+func addChangeStep(plan, track, change string) step {
+	return func(p *pumi) {
+		e, err := events.New(&eventsv1alpha1.PlanAdded{Plan: plan, Track: track, ChangeTree: change},
+			events.Attributes{ID: "add-" + plan, Source: personSource, Subject: plan, Tenant: embeddedlog.Tenant})
+		if err != nil {
+			p.t.Fatal(err)
+		}
+		p.appendAsPerson(e)
+	}
+}
+
 // answerPlanStep answers the last escalation of plan as the person.
 func answerPlanStep(plan, answer string) step {
 	return func(p *pumi) {
@@ -794,9 +826,27 @@ var seeds = map[string][]step{
 	// check runs, so a1, added after it, starts at once and merges while the
 	// check runs (decision 0338, requirement HND-004).
 	"tracks/refinement-takes-no-slot": {refineStep("e"), addStep("a1", "a"), claimStep, claimStep, reportOf("a1/1", underCaps)},
-	// The check passes the epic with a note, and the plan waits in refining
-	// (requirements HND-004 and NCK-003).
+	// The check passes the epic with a note, and the plan goes on to
+	// refining, which requests the writing of the changes on the model role
+	// planner (requirements HND-004, NCK-003 and PLN-001).
 	"tracks/refinement-passes": {refineStep("p"), claimStep, reportOutputOf("refine-p/1", checkAcceptOutput, "")},
+	// The writing reports its plan and the changes in the tree tree-w; the
+	// plan waits in confirming. The person's approval of tree-0, the input
+	// tree of the writing, moves it to refined on the confirmation gate, and
+	// the plan one, added with its change tree, starts from the base tree
+	// with its change (requirements PLN-002 to PLN-005, decision 0345).
+	"tracks/refinement-confirmed": {
+		refineStep("p"), claimStep, reportOutputOf("refine-p/1", checkAcceptOutput, ""),
+		claimStep, reportOutputOf("refine-p/2", writingOutput, "tree-w"),
+		confirmStep("refine-p", "tree-0"), addChangeStep("one", "p", "change-one"), claimStep,
+	},
+	// The writing fails, and with no in-doubt attempts its retry is
+	// denied, so the plan waits for a person in confirming-escalated; the
+	// answer runs the writing again as refine-p/3 (requirement HND-006).
+	"tracks/refinement-writing-escalates": {
+		refineStep("p"), claimStep, reportOutputOf("refine-p/1", checkAcceptOutput, ""),
+		claimStep, reportFailedOf("refine-p/2"), answerPlanStep("refine-p", "Write them again."), claimStep,
+	},
 	// The check sends the epic back with a finding whose quotes the
 	// document holds, and the plan ends in sent-back (NCK-005, NCK-007).
 	"tracks/refinement-sent-back": {refineStep("e"), claimStep, reportOutputOf("refine-e/1", checkSendBackOutput, "")},

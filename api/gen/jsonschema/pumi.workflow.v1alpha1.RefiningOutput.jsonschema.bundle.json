@@ -1,0 +1,68 @@
+{
+  "$defs": {
+    "pumi.workflow.v1alpha1.RefiningOutput.Plan.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Plan is one proposed plan.",
+      "patternProperties": {
+        "^(depends_on)$": {
+          "description": "The proposed plans that this one depends on.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "properties": {
+        "dependsOn": {
+          "description": "The proposed plans that this one depends on.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "plan": {
+          "default": "",
+          "description": "The plan's name, which is the name of its change in\n openspec/changes/ of the result tree (decision 0283).",
+          "type": "string"
+        },
+        "reason": {
+          "default": "",
+          "description": "Why the plan has its place in the order.",
+          "type": "string"
+        },
+        "title": {
+          "default": "",
+          "description": "The title of the sub-narrative that the change is written from.",
+          "type": "string"
+        }
+      },
+      "title": "Plan",
+      "type": "object"
+    },
+    "pumi.workflow.v1alpha1.RefiningOutput.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "RefiningOutput is the structured output of the writing of a refinement\n plan (decisions 0342 and 0344): the plans whose OpenSpec changes the agent\n wrote, one for each sub-narrative of the handoff document, in the order\n it proposes, with the dependencies it proposes. A person confirms or\n changes the order with pumi confirm, which adds the plans.",
+      "properties": {
+        "plans": {
+          "description": "The proposed plans, in the proposed order.",
+          "items": {
+            "$ref": "#/$defs/pumi.workflow.v1alpha1.RefiningOutput.Plan.jsonschema.json"
+          },
+          "type": "array"
+        },
+        "reason": {
+          "default": "",
+          "description": "Why the sub-narratives are split and ordered in this way.",
+          "type": "string"
+        }
+      },
+      "title": "Refining Output",
+      "type": "object"
+    }
+  },
+  "$id": "pumi.workflow.v1alpha1.RefiningOutput.jsonschema.bundle.json",
+  "$ref": "#/$defs/pumi.workflow.v1alpha1.RefiningOutput.jsonschema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

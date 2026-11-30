@@ -138,6 +138,8 @@ func testAdapter(mode string) int {
 	case adapterSucceeds, adapterCallsUntilRefused:
 	case adapterReportsOutput:
 		output = os.Getenv(testAdapterOutput)
+	case adapterRefines:
+		output = refines(inv)
 	case adapterReportsAFile:
 		if err := os.MkdirAll(filepath.Dir(outputFilePath), 0o750); err != nil {
 			panic(err)
@@ -257,11 +259,13 @@ func testModels(t *testing.T, mode string) string {
 }
 
 // testRole returns the role entries of a model configuration, in text
-// format, that run implementer and the refinement workflow's refinement-checker
-// on testModel of adapter, falling back to testFallback on the same adapter.
+// format, that run implementer and the refinement workflow's
+// refinement-checker and planner on testModel of adapter, falling back to
+// testFallback on the same adapter.
 func testRole(adapter string) string {
 	return fmt.Sprintf(`roles { key: "implementer" value { adapter: %q model: %q fallback { adapter: %q model: %q } } } `, adapter, testModel, adapter, testFallback) +
-		fmt.Sprintf(`roles { key: "refinement-checker" value { adapter: %q model: %q fallback { adapter: %q model: %q } } }`, adapter, testModel, adapter, testFallback)
+		fmt.Sprintf(`roles { key: "refinement-checker" value { adapter: %q model: %q fallback { adapter: %q model: %q } } } `, adapter, testModel, adapter, testFallback) +
+		fmt.Sprintf(`roles { key: "planner" value { adapter: %q model: %q fallback { adapter: %q model: %q } } }`, adapter, testModel, adapter, testFallback)
 }
 
 // newCommandCloneWith returns the clone of newCommandClone with models,

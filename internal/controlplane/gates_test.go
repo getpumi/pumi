@@ -7,9 +7,14 @@ import (
 	"slices"
 	"testing"
 
+	"connectrpc.com/connect/v2"
+
+	"getpumi.dev/pumi/api/events"
+	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
 	"getpumi.dev/pumi/api/policy"
+	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
 	"getpumi.dev/pumi/internal/controlplane/projections"
 )
 
@@ -191,6 +196,34 @@ func TestSendBackIsAllowedOnlyForASendBackThatHolds(t *testing.T) {
 	}
 }
 
+// TestTheConfirmationGateIsDecidedByItsPolicy: with no policy of the
+// wiring, the confirmation gate allows the kernel to move a refinement plan
+// to refined when a person approved the tree its decisions are keyed to,
+// and denies it otherwise (decision 0345).
+//
+// Verifies: PLN-002, PLN-005
+func TestTheConfirmationGateIsDecidedByItsPolicy(t *testing.T) {
+	tests := []struct {
+		name     string
+		approved []string
+		allow    bool
+		policies []string
+	}{
+		{"a person approved", []string{"michael@example.com"}, true, []string{"gate.confirmation"}},
+		{"nobody approved", nil, false, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := gateService(t, fixed("approved.by", &factsv1alpha1.ApprovedBy{Tree: "tree-1", Value: tt.approved}))
+			write(t, s, "plan-a", &eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"})
+			got, data := decideAsKernel(t, s, question{action: "confirmation", plan: "plan-a", keys: projections.Keys{Invocation: "i", HeadTree: "tree-1"}})
+			if got.Allow != tt.allow || !slices.Equal(data.GetDeterminingPolicies(), tt.policies) {
+				t.Errorf("allow %v by %q (reasons %q), want %v by %q", got.Allow, data.GetDeterminingPolicies(), got.Reasons, tt.allow, tt.policies)
+			}
+		})
+	}
+}
+
 // reviewFacts returns fixed projections of plan.review and plan.changes for
 // the plan review invocation i of plan-a.
 func reviewFacts(pass, fail int64, disagreed, decisions []string) []projections.Projection {
@@ -278,5 +311,41 @@ func TestARetryAfterPlanReviewIsForbiddenUnlessTheReviewFailed(t *testing.T) {
 				t.Errorf("allow %v by %q (reasons %q), want %v by %q", got.Allow, data.GetDeterminingPolicies(), got.Reasons, tt.allow, tt.policies)
 			}
 		})
+	}
+}
+
+// TestAPersonsApprovalIsPermittedByTheCorePolicies: with no policy of the
+// wiring, a person's approval is appended, permitted by core.person-approve,
+// and the kernel's is refused by invariant.people-decide (decision 0345).
+//
+// Verifies: PLN-002
+func TestAPersonsApprovalIsPermittedByTheCorePolicies(t *testing.T) {
+	approval := func() *cloudeventsv1.CloudEvent {
+		e, err := events.New(&eventsv1alpha1.ApprovalRecorded{
+			Person: "michael@example.com", Tree: "tree-1", Answer: eventsv1alpha1.ApprovalRecorded_ANSWER_APPROVED,
+		}, events.Attributes{ID: newID(), Source: "/person/michael@example.com", Subject: "plan-a", Tenant: embeddedlog.Tenant})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return e
+	}
+	s := gateService(t)
+	write(t, s, "plan-a", &eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"})
+	person := principal{caller: CallerPerson, id: "michael@example.com"}
+	if _, err := s.appendAs(t.Context(), person, []*cloudeventsv1.CloudEvent{approval()}, nil); err != nil {
+		t.Fatalf("a person's approval: %v", err)
+	}
+	found, _, err := s.log.Read(embeddedlog.Filter{Types: []string{events.TypeDecisionMade}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var data eventsv1alpha1.DecisionMade
+	if len(found) != 1 || found[0].Event.GetProtoData().UnmarshalTo(&data) != nil ||
+		!slices.Equal(data.GetDeterminingPolicies(), []string{"core.person-approve"}) {
+		t.Fatalf("the log holds %d decisions, the first by %q, want one by core.person-approve", len(found), data.GetDeterminingPolicies())
+	}
+	kernel := principal{caller: CallerKernel, id: "kernel"}
+	if _, err := s.appendAs(t.Context(), kernel, []*cloudeventsv1.CloudEvent{approval()}, nil); connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Errorf("the kernel's approval: %v, want permission denied", err)
 	}
 }

@@ -253,6 +253,9 @@ func runEmbedded(ctx context.Context, dir, configPath string, out io.Writer) err
 				Trunk:       func(ctx context.Context) (kernel.TrunkHead, error) { return trunkHead(ctx, dir, cfg.file.GetTrunk()) },
 				Project:     cfg.project(),
 				HasFile:     func(ctx context.Context, tree, path string) (bool, error) { return hasFile(ctx, dir, tree, path) },
+				AddChange: func(ctx context.Context, tree, change string) (string, error) {
+					return addChange(ctx, dir, tree, change)
+				},
 			})
 		},
 	}

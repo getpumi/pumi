@@ -22,7 +22,7 @@ When the check passes, the refinement plan SHALL run an agent invocation in the 
 - **THEN** the refinement plan's next invocation asks for the model role `planner` in the agent role
 
 ### Requirement: [PLN-008] The parts of a written change
-Each written change's `proposal.md` SHALL have a `## Narrative` section that holds the sub-narrative word for word, followed by an agreement line, and SHALL hold the epic narrative and the sub-narrative's `Intended difference:` paragraph when it has one. Its `design.md` SHALL hold the background and the sub-narrative's rough definition of done.
+Each written change's `proposal.md` SHALL have a `## Narrative` section that holds the sub-narrative word for word, followed by the agreement line that the task of the writing gives (PLN-013), and SHALL hold the epic narrative and the sub-narrative's `Intended difference:` paragraph when it has one. Its `design.md` SHALL hold the background and the sub-narrative's rough definition of done.
 
 #### Scenario: A sub-narrative with an intended difference
 - **WHEN** one of the sub-narratives has an `Intended difference:` paragraph
@@ -33,11 +33,18 @@ Each written change's `proposal.md` SHALL have a `## Narrative` section that hol
 - **THEN** the door check of the plan that starts from it passes
 
 ### Requirement: [PLN-009] The task of the writing
-The task of the invocation that writes the changes SHALL hold, from the handoff document that the log keeps, the epic narrative, the background, each sub-narrative with its title, its narrative, its rough definition of done and its `Intended difference:` paragraph or none, and the track and the person who handed the document over.
+The task of the invocation that writes the changes SHALL hold, from the handoff document that the log keeps, the epic narrative, the background, the track, the person who handed the document over, and each sub-narrative with its title, its narrative, its rough definition of done and its `Intended difference:` paragraph or none.
 
 #### Scenario: The task holds the handoff document's parts
 - **WHEN** the check passes an epic whose second sub-narrative has an `Intended difference:` paragraph
 - **THEN** the task of the writing holds the epic narrative, the background, each sub-narrative with its parts, including that paragraph, the track and the person who handed the document over
+
+### Requirement: [PLN-013] The agreement line of the written changes
+The task of the writing SHALL give the agreement line `Agreed by <person> on <date>.`, where `<person>` is the person that the source of the refinement plan's `plan.added` names and `<date>` is the UTC date, as YYYY-MM-DD, on which `pumi refine` handed the document over, as `plan.added` keeps it.
+
+#### Scenario: The agreement line
+- **WHEN** person@example.com hands over a document with `pumi refine` on 2026-11-30 UTC and the check passes the epic
+- **THEN** the task of the writing gives the agreement line `Agreed by person@example.com on 2026-11-30.`
 
 ### Requirement: [PLN-002] A proposed order that a person confirms
 The invocation that writes the changes SHALL report each plan with the title of its sub-narrative and the plans of the epic that it depends on, which is the proposed order. No plan of the epic SHALL be added before a person confirms the order, as proposed or changed, with `pumi confirm <refinement plan>`, which records the person's approval of the tree that the refinement plan's decisions are keyed to, in the same append as the plans.
@@ -136,6 +143,10 @@ While a refinement plan waits for a person's confirmation, `pumi status` SHALL s
 
 #### Scenario: A change that does not carry its sub-narrative
 - **WHEN** a person runs `pumi confirm` and the `## Narrative` of one plan's proposal does not hold its sub-narrative word for word
+- **THEN** the command refuses it, names that plan in the reason, and the log is unchanged
+
+#### Scenario: A change with another agreement line
+- **WHEN** a person runs `pumi confirm` and the `## Narrative` of one plan's proposal ends with an agreement line other than the one that the task of the writing gave
 - **THEN** the command refuses it, names that plan in the reason, and the log is unchanged
 
 #### Scenario: A missing change folder

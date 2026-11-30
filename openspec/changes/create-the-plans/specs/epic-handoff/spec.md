@@ -31,3 +31,10 @@ The refinement workflow SHALL have no door state, since `pumi refine` is its doo
 #### Scenario: No door check before the check
 - **WHEN** a person hands over a complete document
 - **THEN** the refinement plan's first invocation is its check of the narratives, with no door check before it
+
+### Requirement: [HND-006] The writing escalates
+When the writing of the changes is in doubt, fails with no attempts left or reaches a cap, the refinement plan SHALL wait for a person in `confirming-escalated`, and a person's answer there SHALL run the writing again in `refining`.
+
+#### Scenario: The writing escalates
+- **WHEN** the writing of a refinement plan fails and has no attempts left
+- **THEN** the plan waits for a person in `confirming-escalated`, and a person's answer runs the writing again

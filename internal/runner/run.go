@@ -329,7 +329,10 @@ func Run(ctx context.Context, cfg Config) error {
 // before the result is appended (decisions 0159, 0160 and 0162). It then
 // uploads each output file that the adapter reports to the blob store and
 // records its path and hash in the result; a path outside the workspace
-// fails the invocation (decision 0160).
+// fails the invocation (decision 0160). Only an invocation that succeeded
+// has output files. An agent run that ends failed or cap reached keeps the
+// workspace's tree when it changed only allowed paths, whatever the adapter
+// wrote, so that the retry continues from its work (decision 0348).
 //
 // The runner masks the values of the credentials it holds for the
 // invocation, the gateway token included, in the log batches, in Output
@@ -532,6 +535,11 @@ func (r *run) attempt(ctx context.Context) attempt {
 	case ex.ended != nil:
 		return attempt{ended: ex.ended}
 	case gerr != nil:
+		// The adapter ran: its work is kept as for any other failed run
+		// (decision 0348), unless a cancel stopped it.
+		if !ex.cancelled {
+			r.keepStoppedTree(ctx, eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, work, index, result)
+		}
 		return attempt{result: result, outcome: eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, problem: gerr}
 	}
 	outcome, err := r.judge(ctx, ex, mt, work, index, totals, result)

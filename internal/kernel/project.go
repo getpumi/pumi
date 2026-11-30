@@ -233,6 +233,20 @@ func (r *planRun) findingsSection() string {
 	return b.String()
 }
 
+// earlierWorkSection returns the section that ends the task of an agent run
+// that starts from a stopped invocation's tree: it names the invocation,
+// says how it ended and tells the agent to continue its work (decision 0348).
+func earlierWorkSection(s *stoppedRun) string {
+	how := "failed"
+	if s.outcome == eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED {
+		how = "reached a cap of its budget"
+	}
+	var b strings.Builder
+	b.WriteString("## Earlier work\n")
+	b.WriteString("\nThe invocation " + s.invocation + " of this state " + how + " and left its work in your workspace. Continue that work rather than start over.\n")
+	return b.String()
+}
+
 // planningOutputSection returns the section of the task of an agent run that
 // asks for the planning output (decisions 0326 and 0332): the plan, the
 // declared paths and each change of the plan's last planning output, with its

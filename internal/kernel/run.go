@@ -132,6 +132,9 @@ type kernel struct {
 	// until its invocation.finished says whether it moves the plan's tree
 	// (decision 0315).
 	trees map[string]string
+	// requestedIn holds the state of the plan at each invocation.requested
+	// of its invocations, in log order (decision 0348).
+	requestedIn map[string]string
 	// bases holds the base tree and commit of each plan's first
 	// invocation.requested in the log, which a plan keeps after a restart
 	// (decisions 0209 and 0313).
@@ -204,6 +207,11 @@ type planRun struct {
 	// head is the newest tree that a result of the plan carries, the input
 	// tree of its later invocations, or empty before any (decision 0315).
 	head string
+	// stopped is the last invocation of the plan that ended failed or cap
+	// reached with a tree in its result, until an invocation of the plan
+	// succeeds or another one stops with a tree: the retry of its state
+	// starts from that tree (decision 0348). It is nil when there is none.
+	stopped *stoppedRun
 	// declared are the declared paths of the plan's last planning output,
 	// and planned is whether it has one (decision 0250).
 	declared []string
@@ -234,6 +242,15 @@ type planRun struct {
 	// which an agent run of the plan may not write the requirements of its
 	// change (decision 0328).
 	reviewed bool
+}
+
+// stoppedRun is a stopped invocation whose tree a retry continues from: the
+// invocation, its tree, how it ended and the state it ran in.
+type stoppedRun struct {
+	invocation string
+	tree       string
+	outcome    eventsv1alpha1.InvocationFinished_Outcome
+	state      string
 }
 
 // TrunkHead is the head of the trunk branch: its commit and the commit's
@@ -339,7 +356,7 @@ func newKernel(cfg Config) (*kernel, error) {
 	k := &kernel{
 		cfg: cfg, states: map[string]*workflowv1alpha1.State{}, plans: map[string]*planRun{},
 		invocations: map[string]*planRun{}, finished: map[string]bool{}, refusals: map[string][]*harnessv1alpha1.Refusal{},
-		trees: map[string]string{}, bases: map[string]TrunkHead{},
+		trees: map[string]string{}, requestedIn: map[string]string{}, bases: map[string]TrunkHead{},
 		documents: map[string]*runnerv1alpha1.Invocation{}, resolved: map[string]bool{}, ended: map[string]bool{}, firedBy: map[string]fired{},
 		requestedBy: map[string]bool{}, decisions: map[string][]decision{}, positionOf: map[string]uint64{},
 	}
@@ -640,6 +657,7 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 			r.invocation, r.requested = req.GetInvocation(), e.GetId()
 			r.requests++
 			k.invocations[req.GetInvocation()] = r
+			k.requestedIn[req.GetInvocation()] = r.state
 		}
 		return nil
 	},
@@ -653,9 +671,29 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 		// tree (decisions 0235 and 0315).
 		tree, ok := k.trees[f.GetInvocation()]
 		delete(k.trees, f.GetInvocation())
-		succeeded := f.GetOutcome() == eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED
-		if r, found := k.invocations[f.GetInvocation()]; found && ok && succeeded {
-			r.head = tree
+		r, found := k.invocations[f.GetInvocation()]
+		if !found {
+			return nil
+		}
+		switch f.GetOutcome() {
+		case eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED:
+			switch {
+			case ok:
+				r.head = tree
+			case r.stopped != nil && k.documents[f.GetInvocation()].GetInput().GetTree() == r.stopped.tree:
+				// The retry added nothing to the stopped work: that work is
+				// the plan's tree (decision 0348).
+				r.head = r.stopped.tree
+			}
+			r.stopped = nil
+		case eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED:
+			// A stop with no tree does not replace the stopped record.
+			if ok {
+				r.stopped = &stoppedRun{
+					invocation: f.GetInvocation(), tree: tree, outcome: f.GetOutcome(), state: k.requestedIn[f.GetInvocation()],
+				}
+			}
+		case eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED, eventsv1alpha1.InvocationFinished_OUTCOME_UNSPECIFIED:
 		}
 		return nil
 	},
@@ -1121,6 +1159,14 @@ func (r *planRun) request(ctx context.Context, state string, inv *workflowv1alph
 	case r.tree != "":
 		doc.Input.Tree = r.tree
 	}
+	// The retry of the state that a stopped invocation ran in continues from
+	// that invocation's tree; another state starts from the plan's tree
+	// (decision 0348).
+	var earlier *stoppedRun
+	if r.stopped != nil && r.stopped.state == state {
+		earlier = r.stopped
+		doc.Input.Tree = earlier.tree
+	}
 	// The base tree is the plan's tree, which a check such as the archive
 	// step reads from the workspace's .git (decision 0285), and the base
 	// commit its trunk commit, the parent of pumi branch (decision 0313).
@@ -1132,7 +1178,7 @@ func (r *planRun) request(ctx context.Context, state string, inv *workflowv1alph
 	doc.FixedPaths = nil
 	if inv.GetKind() == workflowv1alpha1.Invoke_KIND_HARNESS {
 		doc.FixedPaths = r.fixedPaths()
-		text, err := r.agentTask(ctx, task, inv, doc.GetInput().GetTree())
+		text, err := r.agentTask(ctx, task, inv, doc.GetInput().GetTree(), earlier)
 		if err != nil {
 			return nil, fmt.Errorf("the invocation of the state %s: %w", state, err)
 		}
@@ -1152,7 +1198,7 @@ func (r *planRun) request(ctx context.Context, state string, inv *workflowv1alph
 // when the state asks for them, the narratives, the coverage report, the
 // planning output and the parts of the handoff document (decisions 0250,
 // 0298, 0332 and 0322).
-func (r *planRun) agentTask(ctx context.Context, task string, inv *workflowv1alpha1.Invoke, tree string) (string, error) {
+func (r *planRun) agentTask(ctx context.Context, task string, inv *workflowv1alpha1.Invoke, tree string, earlier *stoppedRun) (string, error) {
 	section, err := r.projectSection(ctx, tree)
 	if err != nil {
 		return "", err
@@ -1178,6 +1224,11 @@ func (r *planRun) agentTask(ctx context.Context, task string, inv *workflowv1alp
 	// gate's findings (decision 0331).
 	if inv.GetOutputMessage() == string(planningOutput) && r.specFailed {
 		section += "\n" + r.findingsSection()
+	}
+	// A retry of a stopped invocation is told that it continues earlier work
+	// (decision 0348).
+	if earlier != nil {
+		section += "\n" + earlierWorkSection(earlier)
 	}
 	if !strings.HasSuffix(task, "\n") {
 		task += "\n"

@@ -886,8 +886,11 @@ func TestABadOutputFileFailsTheInvocation(t *testing.T) {
 			if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED {
 				t.Errorf("the outcome is %v, want failed", report.GetOutcome())
 			}
-			if r := report.GetResult(); r.GetTree() != "" || r.GetOutput() != "" || len(r.GetOutputFiles()) != 0 {
-				t.Errorf("the result holds the tree %q, the output %q and the output files %v, want none", r.GetTree(), r.GetOutput(), r.GetOutputFiles())
+			// A failed agent run that changed a file keeps the workspace's
+			// tree (decision 0348), whose link is the only change of a mode
+			// that makes one.
+			if r := report.GetResult(); (r.GetTree() != "") != (mode == "output file link") || r.GetOutput() != "" || len(r.GetOutputFiles()) != 0 {
+				t.Errorf("the result holds the tree %q, the output %q and the output files %v, want the tree only for the link", r.GetTree(), r.GetOutput(), r.GetOutputFiles())
 			}
 			if stored := f.outputBlobs(report); len(stored) != 0 {
 				t.Errorf("the runner stored %q besides the log, want nothing", stored)
@@ -906,8 +909,10 @@ func TestAFailedUploadFailsTheInvocation(t *testing.T) {
 	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED {
 		t.Errorf("the outcome is %v, want failed", report.GetOutcome())
 	}
-	if r := report.GetResult(); len(r.GetOutputFiles()) != 0 || r.GetTree() != "" {
-		t.Errorf("the result holds the output files %v and the tree %q, want neither", r.GetOutputFiles(), r.GetTree())
+	// The tree is the workspace's: the agent run wrote its output files
+	// there (decision 0348).
+	if r := report.GetResult(); len(r.GetOutputFiles()) != 0 || r.GetTree() == "" {
+		t.Errorf("the result holds the output files %v and the tree %q, want no output files and the workspace's tree", r.GetOutputFiles(), r.GetTree())
 	}
 	if log := f.service.log(); !strings.Contains(log, "the disk is full") {
 		t.Errorf("the log does not give the store's error; it is\n%s", log)

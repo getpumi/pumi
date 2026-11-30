@@ -14,13 +14,18 @@ import (
 )
 
 // Config is how the wiring sets up the embedded control plane: the
-// policies beside the core invariants, the profile settings, the hard caps
-// and the project. Policy sets replace it in epic E10.
+// policies of the pinned sets, the lock that pins them, the profile
+// settings, the hard caps and the project.
 type Config struct {
 	// Policies are the policy files beside the core invariants and the core
 	// policies of the workflow actions, which the control plane always adds
-	// (decisions 0142 and 0169).
+	// (decisions 0142 and 0169): the policies of the pinned sets, the
+	// public set's first (choose-how-strict LVL-001).
 	Policies []PolicyFile
+	// Lock is the lock file that chose the level, or none, named by its
+	// path in the repository. The policy set digest covers it
+	// (choose-how-strict LVL-006).
+	Lock PolicyFile
 	// Settings are the profile settings that the actions read.
 	Settings Settings
 	// HardCaps are the project's hard caps (decision 0147).
@@ -77,16 +82,17 @@ type Settings struct {
 	OutsideChecksEnforced []string
 	// OutsideChecksWarned is outsideChecksWarned.
 	OutsideChecksWarned []string
-	// Reviewers is reviewers.
-	Reviewers int64
-	// UsageBudget is usageBudget.
-	UsageBudget policy.Caps
+	// Reviewers is reviewers for each gate, by the gate's Cedar action
+	// (decision 0138). A gate with no entry needs 0.
+	Reviewers map[string]int64
+	// UsageBudget is usageBudget for each gate, by the gate's Cedar action.
+	// A gate with no entry has a budget of 0.
+	UsageBudget map[string]policy.Caps
 	// WarningsCap is warningsCap.
 	WarningsCap int64
 	// Parallelism is the parallelism setting: how many plans run at once
 	// across all tracks (decisions 0172 and 0189). No action of the Cedar
 	// schema reads it; the wiring gives it to the kernel. 0 counts as 1.
-	// Profiles set it from epic E10.
 	Parallelism int
 }
 
@@ -94,14 +100,14 @@ type Settings struct {
 const hardCaps = "hardCaps"
 
 // values returns the settings of a decision about gate as Cedar values, by
-// their context names. maxAttempts is the gate's own, and is left out when
-// the gate has none.
+// their context names. maxAttempts, reviewers and usageBudget are the
+// gate's own; maxAttempts is left out when the gate has none.
 func (s Settings) values(gate string) map[string]cedar.Value {
 	values := map[string]cedar.Value{
 		"outsideChecksEnforced": stringSet(s.OutsideChecksEnforced),
 		"outsideChecksWarned":   stringSet(s.OutsideChecksWarned),
-		"reviewers":             cedar.Long(s.Reviewers),
-		"usageBudget":           capsRecord(s.UsageBudget),
+		"reviewers":             cedar.Long(s.Reviewers[gate]),
+		"usageBudget":           capsRecord(s.UsageBudget[gate]),
 		"warningsCap":           cedar.Long(s.WarningsCap),
 	}
 	if n, ok := s.MaxAttempts[gate]; ok {

@@ -40,7 +40,7 @@ func TestTheSpecGateIsDecidedByItsPolicy(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s := testService(t)
-			s.cfg.Policies = nil
+			s.cfg.Policies = publicPolicies(t)
 			d, err := NewDecider(policy.Schema, policyFiles(s.cfg)...)
 			if err != nil {
 				t.Fatal(err)
@@ -62,13 +62,24 @@ func TestTheSpecGateIsDecidedByItsPolicy(t *testing.T) {
 	}
 }
 
-// gateService returns a service whose decider loads no policy of the
-// wiring, only the invariants, the core policies and the gate policies, with
-// the projections of facts fixed.
+// publicPolicies returns the policy files of the public set that the
+// release bundles, named as the wiring names them.
+func publicPolicies(t *testing.T) []PolicyFile {
+	t.Helper()
+	b, err := policy.Public.ReadFile("public/gates.cedar")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return []PolicyFile{{Name: "public/gates.cedar", Text: string(b)}}
+}
+
+// gateService returns a service whose decider loads the invariants, the
+// core policies and the public set's policies, with the projections of
+// facts fixed.
 func gateService(t *testing.T, fixedFacts ...projections.Projection) *Service {
 	t.Helper()
 	s := testService(t)
-	s.cfg.Policies = nil
+	s.cfg.Policies = publicPolicies(t)
 	d, err := NewDecider(policy.Schema, policyFiles(s.cfg)...)
 	if err != nil {
 		t.Fatal(err)

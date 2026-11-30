@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: The Pumi Authors
-// The policies of the settable gates that are built before epic E10, which
-// moves them into the public set with the policy sets and the profiles
-// (decision 0299). The control plane loads them after the core invariants
-// and the core policies, so the invariants still forbid what they forbid.
+// The policies of the settable gates, in the public policy set that each
+// release bundles (decisions 0037 and 0299, choose-how-strict LVL-001). The
+// control plane decides with them after the core invariants and the core
+// policies, so the invariants still forbid what they forbid.
 // The door gate: the kernel may pass it when the spec adapter reports the
 // narratives of the plan's change valid for the tree, or when a person
 // overrode the door gate for the tree (decisions 0318, 0327 and 0139).

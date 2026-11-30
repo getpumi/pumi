@@ -1,0 +1,321 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: The Pumi Authors
+
+// Package policysets loads a project's level of strictness: the lock file
+// that chooses a profile and pins the policy sets, the public set that the
+// release bundles and the project's own sets, read from the commit of the
+// trunk branch (decisions 0011, 0037 and 0038, choose-how-strict LVL-001 to
+// LVL-009).
+package policysets
+
+import (
+	"cmp"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"path"
+	"slices"
+	"strings"
+
+	"github.com/cedar-policy/cedar-go"
+	"google.golang.org/protobuf/encoding/prototext"
+	"google.golang.org/protobuf/proto"
+
+	policyv1alpha1 "getpumi.dev/pumi/api/gen/pumi/policy/v1alpha1"
+	"getpumi.dev/pumi/api/policy"
+	"getpumi.dev/pumi/internal/controlplane"
+)
+
+// publicName is the name of the public set (decision 0037).
+const publicName = "public"
+
+// setFile is the name of a set's own file in its directory.
+const setFile = "set.txtpb"
+
+// inDoubt is the key of maxAttempts for the retry of an invocation in
+// doubt from a state with no gate (decision 0201).
+const inDoubt = "in-doubt"
+
+// Reader reads a file of the repository by its path relative to the root,
+// as the trunk's commit holds it. ok is false when the commit holds no such
+// file.
+type Reader func(path string) (data []byte, ok bool, err error)
+
+// Level is a loaded level of strictness: the settings of the chosen
+// profile, the policies of the pinned sets, the public set's first, each
+// named <set>/<file>, and the lock, named by its path.
+type Level struct {
+	// Settings are the chosen profile's settings.
+	Settings controlplane.Settings
+	// Policies are the policy files of the pinned sets.
+	Policies []controlplane.PolicyFile
+	// Lock is the lock file.
+	Lock controlplane.PolicyFile
+}
+
+// set is a set that is loaded and checked against its pin.
+type set struct {
+	ref      *policyv1alpha1.SetRef
+	set      *policyv1alpha1.PolicySet
+	policies []controlplane.PolicyFile
+}
+
+// Digest returns the digest of a set: sha256:<hex> over the name and text
+// of its set.txtpb and of each policy file, sorted by name, each name and
+// text ended by a zero byte.
+func Digest(setText []byte, policies map[string][]byte) string {
+	h := sha256.New()
+	write := func(name string, text []byte) {
+		h.Write([]byte(name))
+		h.Write([]byte{0})
+		h.Write(text)
+		h.Write([]byte{0})
+	}
+	write(setFile, setText)
+	for _, name := range slices.Sorted(maps.Keys(policies)) {
+		write(name, policies[name])
+	}
+	return "sha256:" + hex.EncodeToString(h.Sum(nil))
+}
+
+// PublicPin returns the version and the digest of the public set that the
+// release bundles, which a lock pins.
+func PublicPin() (version, digest string) {
+	s, err := public()
+	if err != nil {
+		panic(err)
+	}
+	return s.ref.GetVersion(), s.ref.GetDigest()
+}
+
+// PublicPolicies returns the policy files of the public set that the
+// release bundles, each named public/<file>. A configuration file that names
+// no lock decides with them (choose-how-strict LVL-010).
+func PublicPolicies() ([]controlplane.PolicyFile, error) {
+	s, err := public()
+	if err != nil {
+		return nil, err
+	}
+	return s.policies, nil
+}
+
+// public loads the public set from the release.
+func public() (*set, error) {
+	read := func(p string) ([]byte, bool, error) {
+		b, err := policy.Public.ReadFile(path.Join(publicName, p))
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, false, nil
+		}
+		return b, err == nil, err
+	}
+	return readSet(publicName, read)
+}
+
+// readSet reads and parses the set in dir with read, whose paths are
+// relative to dir, and computes its digest. It names the files it reads by
+// dir.
+func readSet(dir string, read Reader) (*set, error) {
+	text, err := readFile(dir, setFile, read)
+	if err != nil {
+		return nil, err
+	}
+	ps := &policyv1alpha1.PolicySet{}
+	if err := prototext.Unmarshal(text, ps); err != nil {
+		return nil, fmt.Errorf("%s does not parse: %w", path.Join(dir, setFile), err)
+	}
+	texts := map[string][]byte{}
+	s := &set{set: ps}
+	for _, name := range ps.GetPolicies() {
+		if name != path.Base(name) || !strings.HasSuffix(name, ".cedar") {
+			return nil, fmt.Errorf("%s names the policy file %q, which is not a .cedar file of its directory", path.Join(dir, setFile), name)
+		}
+		b, err := readFile(dir, name, read)
+		if err != nil {
+			return nil, err
+		}
+		texts[name] = b
+		s.policies = append(s.policies, controlplane.PolicyFile{Name: ps.GetName() + "/" + name, Text: string(b)})
+	}
+	s.ref = &policyv1alpha1.SetRef{Name: ps.GetName(), Version: ps.GetVersion(), Digest: Digest(text, texts)}
+	return s, nil
+}
+
+// readFile reads name in dir with read, whose paths are relative to dir,
+// and refuses a file that read does not hold.
+func readFile(dir, name string, read Reader) ([]byte, error) {
+	b, ok, err := read(name)
+	if err != nil {
+		return nil, fmt.Errorf("cannot read %s: %w", path.Join(dir, name), err)
+	}
+	if !ok {
+		return nil, fmt.Errorf("%s is not there", path.Join(dir, name))
+	}
+	return b, nil
+}
+
+// Load loads the level that the lock at lockPath chooses, reading the lock
+// and the project's own sets with read, whose paths are relative to the
+// root of the repository. It refuses a set that does not match its pin, a
+// lock that does not pin the release's public set, a profile that the lock's
+// sets do not have, a gate that the schema does not have, a file that does
+// not parse or validate, and a project set with a permit policy or that
+// names another public set (choose-how-strict LVL-003 and LVL-009).
+func Load(lockPath string, read Reader) (Level, error) {
+	lockText, err := readFile(".", lockPath, read)
+	if err != nil {
+		return Level{}, fmt.Errorf("the lock: %w", err)
+	}
+	lock := &policyv1alpha1.Lock{}
+	if err := prototext.Unmarshal(lockText, lock); err != nil {
+		return Level{}, fmt.Errorf("the lock %s does not parse: %w", lockPath, err)
+	}
+	pub, err := pinnedPublic(lockPath, lock)
+	if err != nil {
+		return Level{}, err
+	}
+	sets := []*set{pub}
+	for _, ref := range lock.GetSets() {
+		if ref.GetName() == publicName {
+			continue
+		}
+		s, err := projectSet(ref, pub.ref, read)
+		if err != nil {
+			return Level{}, err
+		}
+		sets = append(sets, s)
+	}
+	level := Level{Lock: controlplane.PolicyFile{Name: lockPath, Text: string(lockText)}}
+	if level.Policies, err = validPolicies(sets); err != nil {
+		return Level{}, err
+	}
+	profile, err := chosen(lock, sets)
+	if err != nil {
+		return Level{}, err
+	}
+	level.Settings, err = settings(profile)
+	if err != nil {
+		return Level{}, fmt.Errorf("the profile %q of the set %q: %w", lock.GetProfile(), lock.GetProfileSet(), err)
+	}
+	return level, nil
+}
+
+// pinnedPublic returns the public set that the release bundles, and
+// refuses a lock that does not pin it at its version and digest.
+func pinnedPublic(lockPath string, lock *policyv1alpha1.Lock) (*set, error) {
+	pub, err := public()
+	if err != nil {
+		return nil, err
+	}
+	for _, ref := range lock.GetSets() {
+		if ref.GetName() == publicName && ref.GetDirectory() == "" && ref.GetVersion() == pub.ref.GetVersion() && ref.GetDigest() == pub.ref.GetDigest() {
+			return pub, nil
+		}
+	}
+	return nil, fmt.Errorf("the lock %s does not pin the public set that this release bundles, version %q and digest %q", lockPath, pub.ref.GetVersion(), pub.ref.GetDigest())
+}
+
+// validPolicies returns the policy files of sets, in order, and refuses a
+// set whose policies do not validate with the core policies and the sets
+// before it, naming the set.
+func validPolicies(sets []*set) ([]controlplane.PolicyFile, error) {
+	var files []controlplane.PolicyFile
+	for _, s := range sets {
+		files = append(files, s.policies...)
+		if _, err := controlplane.NewDecider(policy.Schema, append(core(), files...)...); err != nil {
+			return nil, fmt.Errorf("the policies of the set %q, version %q and digest %q, do not validate: %w", s.ref.GetName(), s.ref.GetVersion(), s.ref.GetDigest(), err)
+		}
+	}
+	return files, nil
+}
+
+// projectSet loads the project's own set that ref pins, checks it against
+// the pin and refuses one with a permit policy or that names another public
+// set than pub.
+func projectSet(ref, pub *policyv1alpha1.SetRef, read Reader) (*set, error) {
+	dir := path.Clean(ref.GetDirectory())
+	if ref.GetDirectory() == "" || path.IsAbs(dir) || dir == ".." || strings.HasPrefix(dir, "../") {
+		return nil, fmt.Errorf("the lock pins the set %q with no directory in the repository", ref.GetName())
+	}
+	s, err := readSet(dir, func(p string) ([]byte, bool, error) { return read(path.Join(dir, p)) })
+	if err != nil {
+		return nil, fmt.Errorf("the set %q: %w", ref.GetName(), err)
+	}
+	found := s.ref
+	if found.GetName() != ref.GetName() || found.GetVersion() != ref.GetVersion() || found.GetDigest() != ref.GetDigest() {
+		return nil, fmt.Errorf("the set %q in %s does not match its pin: pumi found the set %q, version %q and digest %q", ref.GetName(), dir, found.GetName(), found.GetVersion(), found.GetDigest())
+	}
+	if p := s.set.GetPublic(); !proto.Equal(&policyv1alpha1.SetRef{Name: p.GetName(), Version: p.GetVersion(), Digest: p.GetDigest()}, &policyv1alpha1.SetRef{Name: pub.GetName(), Version: pub.GetVersion(), Digest: pub.GetDigest()}) {
+		return nil, fmt.Errorf("the set %q names the public set %q, version %q and digest %q, not the one the lock pins, version %q and digest %q", ref.GetName(), p.GetName(), p.GetVersion(), p.GetDigest(), pub.GetVersion(), pub.GetDigest())
+	}
+	for _, f := range s.policies {
+		ps, err := cedar.NewPolicySetFromBytes(f.Name, []byte(f.Text))
+		if err != nil {
+			return nil, fmt.Errorf("the set %q: %s does not parse: %w", ref.GetName(), f.Name, err)
+		}
+		for id, p := range ps.All() {
+			if p.Effect() == cedar.Permit {
+				name := cmp.Or(string(p.Annotations()["id"]), string(id))
+				return nil, fmt.Errorf("the set %q has the permit policy %q in %s; a project's own set may only forbid", ref.GetName(), name, f.Name)
+			}
+		}
+	}
+	return s, nil
+}
+
+// chosen returns the profile that the lock chooses from its sets.
+func chosen(lock *policyv1alpha1.Lock, sets []*set) (*policyv1alpha1.Profile, error) {
+	for _, s := range sets {
+		if s.ref.GetName() != lock.GetProfileSet() {
+			continue
+		}
+		p, ok := s.set.GetProfiles()[lock.GetProfile()]
+		if !ok {
+			return nil, fmt.Errorf("the set %q has no profile %q", lock.GetProfileSet(), lock.GetProfile())
+		}
+		return p, nil
+	}
+	return nil, fmt.Errorf("the lock chooses the profile %q of the set %q, which it does not pin", lock.GetProfile(), lock.GetProfileSet())
+}
+
+// settings returns the control plane's settings of profile.
+func settings(p *policyv1alpha1.Profile) (controlplane.Settings, error) {
+	s := controlplane.Settings{
+		MaxAttempts:           map[string]int64{},
+		Reviewers:             map[string]int64{},
+		UsageBudget:           map[string]policy.Caps{},
+		OutsideChecksEnforced: slices.Clone(p.GetOutsideChecksEnforced()),
+		OutsideChecksWarned:   slices.Clone(p.GetOutsideChecksWarned()),
+		WarningsCap:           p.GetWarningsCap(),
+		Parallelism:           int(p.GetParallelism()),
+	}
+	if p.GetInDoubtMaxAttempts() > 0 {
+		s.MaxAttempts[inDoubt] = p.GetInDoubtMaxAttempts()
+	}
+	var errs []error
+	for _, gate := range slices.Sorted(maps.Keys(p.GetGates())) {
+		if !slices.Contains(policy.Gates(), gate) {
+			errs = append(errs, fmt.Errorf("the schema has no gate %q", gate))
+			continue
+		}
+		g := p.GetGates()[gate]
+		if g.GetMaxAttempts() > 0 {
+			s.MaxAttempts[gate] = g.GetMaxAttempts()
+		}
+		s.Reviewers[gate] = g.GetReviewers()
+		u := g.GetUsageBudget()
+		s.UsageBudget[gate] = policy.Caps{Tokens: u.GetTokens(), CostMicrodollars: u.GetCostMicrodollars(), Seconds: u.GetSeconds()}
+	}
+	return s, errors.Join(errs...)
+}
+
+// core returns the core invariants and the core policies, which the
+// control plane adds before the pinned sets' policies.
+func core() []controlplane.PolicyFile {
+	return []controlplane.PolicyFile{
+		{Name: "invariants.cedar", Text: policy.Invariants},
+		{Name: "core.cedar", Text: policy.Core},
+	}
+}

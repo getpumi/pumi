@@ -83,9 +83,9 @@ type Service struct {
 	trace func(step string)
 }
 
-// New returns the embedded control plane on log, wired with cfg until
-// policy sets replace it (epic E10). It decides with the core invariants
-// and cfg's policies against the Cedar schema, and refuses policies that
+// New returns the embedded control plane on log, wired with cfg. It decides
+// with the core invariants, the core policies and cfg's policies, the
+// policies of the pinned sets, against the Cedar schema, and refuses policies that
 // do not parse or validate, and a project with no name. The caller closes
 // log.
 func New(log *embeddedlog.Log, cfg Config) (*Service, error) {
@@ -102,7 +102,7 @@ func New(log *embeddedlog.Log, cfg Config) (*Service, error) {
 		return nil, err
 	}
 	s := &Service{
-		log: log, cfg: cfg, decider: decider, digest: policySetDigest(files), catalog: catalog,
+		log: log, cfg: cfg, decider: decider, digest: Digest(cfg), catalog: catalog,
 		projections: map[string]projections.Projection{}, runs: newRuns(cfg),
 	}
 	for _, p := range projections.All() {

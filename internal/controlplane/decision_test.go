@@ -37,8 +37,9 @@ func testConfig() Config {
 				"ambiguity": 3, "budgets": 3, "conformance": 3, "dco": 3, "door": 3, "mergeApproval": 3,
 				"outsideChecks": 3, "planReview": 3, "refinementCheck": 3, "scope": 3, "spec": 3,
 			},
-			Reviewers: 1, WarningsCap: 5,
-			UsageBudget: policy.Caps{Tokens: 1_000_000, CostMicrodollars: 10_000_000, Seconds: 3600},
+			Reviewers:   map[string]int64{"planReview": 1, "conformance": 1},
+			WarningsCap: 5,
+			UsageBudget: map[string]policy.Caps{"planReview": {Tokens: 1_000_000, CostMicrodollars: 10_000_000, Seconds: 3600}},
 		},
 		HardCaps: policy.DefaultHardCaps(),
 		Project:  Project{Name: "pumi", ProtectedPaths: []string{".github/**"}},
@@ -476,22 +477,21 @@ func TestAdvanceReadsTheUsageOfTheResult(t *testing.T) {
 }
 
 // TestTheCoreAndTheInvariantsAreInEveryPolicySet: every policy set holds
-// the invariants, the core policies and the gate policies, in that order,
-// before the wiring's own (decision 0299).
+// the invariants and the core policies, in that order, before the wiring's
+// own, and no gate policy of the control plane's own (LVL-001).
+//
+// Verifies: LVL-001
 func TestTheCoreAndTheInvariantsAreInEveryPolicySet(t *testing.T) {
 	files := policyFiles(Config{Policies: []PolicyFile{{Name: "lower.cedar", Text: permitAllText}}})
 	names := []string{}
 	for _, f := range files {
 		names = append(names, f.Name)
 	}
-	if want := []string{"invariants.cedar", "core.cedar", "gates.cedar", "lower.cedar"}; !slices.Equal(names, want) {
+	if want := []string{"invariants.cedar", "core.cedar", "lower.cedar"}; !slices.Equal(names, want) {
 		t.Fatalf("the policy files are %q, want %q", names, want)
 	}
 	if files[1].Text != policy.Core {
 		t.Error("core.cedar is not the core policies of the api module")
-	}
-	if files[2].Text != policy.Gates {
-		t.Error("gates.cedar is not the gate policies of the api module")
 	}
 }
 

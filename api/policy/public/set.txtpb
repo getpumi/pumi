@@ -1,0 +1,110 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: The Pumi Authors
+
+# The public policy set, which each release bundles (decision 0037,
+# choose-how-strict LVL-001): the policies of the settable gates and the
+# profile default. A project pins it by version and digest in its lock file.
+# The schema is pumi.policy.v1alpha1.PolicySet.
+#
+# The values of default are placeholders until profiling replaces them
+# (decision 0046): the attempts and reviewers of the draft table in
+# profiles.md where it gives them, 2 attempts for every other gate and for
+# in-doubt, the release's default hard caps as each gate's usage budget, a
+# warnings cap of 10, parallelism 3 and no outside checks.
+name: "public"
+version: "0.1.0"
+policies: "gates.cedar"
+profiles {
+  key: "default"
+  value {
+    parallelism: 3
+    warnings_cap: 10
+    in_doubt_max_attempts: 2
+    gates {
+      key: "ambiguity"
+      value {
+        max_attempts: 2
+        usage_budget { tokens: 5000000 cost_microdollars: 50000000 seconds: 14400 }
+      }
+    }
+    gates {
+      key: "budgets"
+      value {
+        max_attempts: 2
+        usage_budget { tokens: 5000000 cost_microdollars: 50000000 seconds: 14400 }
+      }
+    }
+    gates {
+      key: "confirmation"
+      value {
+        max_attempts: 2
+        usage_budget { tokens: 5000000 cost_microdollars: 50000000 seconds: 14400 }
+      }
+    }
+    gates {
+      key: "conformance"
+      value {
+        max_attempts: 2
+        reviewers: 1
+        usage_budget { tokens: 5000000 cost_microdollars: 50000000 seconds: 14400 }
+      }
+    }
+    gates {
+      key: "dco"
+      value {
+        max_attempts: 2
+        usage_budget { tokens: 5000000 cost_microdollars: 50000000 seconds: 14400 }
+      }
+    }
+    gates {
+      key: "door"
+      value {
+        max_attempts: 2
+        usage_budget { tokens: 5000000 cost_microdollars: 50000000 seconds: 14400 }
+      }
+    }
+    gates {
+      key: "mergeApproval"
+      value {
+        max_attempts: 2
+        usage_budget { tokens: 5000000 cost_microdollars: 50000000 seconds: 14400 }
+      }
+    }
+    gates {
+      key: "outsideChecks"
+      value {
+        max_attempts: 2
+        usage_budget { tokens: 5000000 cost_microdollars: 50000000 seconds: 14400 }
+      }
+    }
+    gates {
+      key: "planReview"
+      value {
+        max_attempts: 3
+        reviewers: 1
+        usage_budget { tokens: 5000000 cost_microdollars: 50000000 seconds: 14400 }
+      }
+    }
+    gates {
+      key: "refinementCheck"
+      value {
+        max_attempts: 2
+        usage_budget { tokens: 5000000 cost_microdollars: 50000000 seconds: 14400 }
+      }
+    }
+    gates {
+      key: "scope"
+      value {
+        max_attempts: 2
+        usage_budget { tokens: 5000000 cost_microdollars: 50000000 seconds: 14400 }
+      }
+    }
+    gates {
+      key: "spec"
+      value {
+        max_attempts: 2
+        usage_budget { tokens: 5000000 cost_microdollars: 50000000 seconds: 14400 }
+      }
+    }
+  }
+}

@@ -31,7 +31,9 @@ message Config {
   // The project's hard caps (decision 0147). When it is not set, pumi uses
   // the default hard caps of its release.
   pumi.harness.v1alpha1.Usage hard_caps = 6;
-  // The profile settings.
+  // The profile settings, used only when the file names no lock
+  // (choose-how-strict, LVL-010). pumi refuses a file that names a lock
+  // and sets them.
   Settings settings = 7;
   // Replaced by models (decision 0245): the API key variables are on the
   // adapters, and the model roles are models.roles. pumi refuses a file
@@ -46,6 +48,11 @@ message Config {
   // a program for a check that the workflow does not start is accepted, so
   // that adopters can name their own checks.
   map<string, Check> checks = 10;
+  // The lock file, by its path relative to the root of the repository
+  // (decision 0037). pumi reads it, and the files of the project's own sets
+  // that it pins, from the commit of the trunk branch, and takes the profile
+  // settings and the policies from the sets it pins.
+  string policy_lock = 11;
 }
 
 // Check is a check program (decision 0272). The runner starts it with the

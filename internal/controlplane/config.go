@@ -107,9 +107,14 @@ type Settings struct {
 // hardCaps is the name of the context attribute that holds the hard caps.
 const hardCaps = "hardCaps"
 
-// Enforce is the response of a gate that the profile gives none
-// (warn-instead-of-stop WRN-001).
-const Enforce = "enforce"
+// Enforce is the response of a gate that the profile gives none, and Warn
+// the response of a gate that warns instead of stopping
+// (warn-instead-of-stop WRN-001). Warn is also the value of the @response
+// annotation of the policy that passes a warned gate.
+const (
+	Enforce = "enforce"
+	Warn    = "warn"
+)
 
 // values returns the settings of a decision about gate as Cedar values, by
 // their context names. maxAttempts, reviewers, usageBudget, response and

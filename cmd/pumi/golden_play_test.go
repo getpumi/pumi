@@ -6,6 +6,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -22,8 +23,11 @@ import (
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
+	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
+	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	"getpumi.dev/pumi/api/policy"
+	"getpumi.dev/pumi/internal/cli"
 	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
 	"getpumi.dev/pumi/internal/kernel/firstworkflow"
 	"getpumi.dev/pumi/internal/kernel/workflow"
@@ -641,32 +645,37 @@ func answerPlanStep(plan, answer string) step {
 	}
 }
 
-// approveStep appends the person's approval of the input tree of the
-// plan's last invocation (warn-instead-of-stop WRN-013).
+// approveStep runs pumi approve for the plan as the person, against the
+// control plane of the case, so that the case shows the approval that the
+// command appends of the plan's current tree (warn-instead-of-stop WRN-013).
 func approveStep(plan string) step {
 	return func(p *pumi) {
-		tree := ""
-		for _, e := range p.events() {
-			var req eventsv1alpha1.InvocationRequested
-			if e.GetType() != events.TypeInvocationRequested || e.GetProtoData().UnmarshalTo(&req) != nil || req.GetPlan() != plan {
-				continue
-			}
-			doc, err := events.Document(&req)
-			if err != nil {
-				p.t.Fatal(err)
-			}
-			tree = doc.GetInput().GetTree()
-		}
-		if tree == "" {
-			p.t.Fatal("the seed approves before the plan has a tree")
-		}
-		e, err := events.New(&eventsv1alpha1.ApprovalRecorded{Person: personName, Tree: tree, Answer: eventsv1alpha1.ApprovalRecorded_ANSWER_APPROVED},
-			events.Attributes{ID: "approve-" + plan, Source: personSource, Subject: plan, Tenant: embeddedlog.Tenant})
+		var out, stderr bytes.Buffer
+		err := cli.Main(p.t.Context(), []string{"approve", plan}, cli.Env{
+			Stdout: &out, Stderr: &stderr,
+			Connect: func(context.Context, string) (*cli.Session, error) {
+				return &cli.Session{Client: personAppends{p.person, p}, Person: personName, Close: func() error { return nil }}, nil
+			},
+		})
 		if err != nil {
-			p.t.Fatal(err)
+			p.t.Fatalf("pumi approve %s: %v; %s", plan, err, stderr.String())
 		}
-		p.appendAsPerson(e)
 	}
+}
+
+// personAppends is the person's client of the case, which records where
+// each of its appends ended, as the person's appends of the seed do.
+type personAppends struct {
+	controlplanev1alpha1connect.ControlPlaneServiceClient
+	p *pumi
+}
+
+func (c personAppends) Append(ctx context.Context, req *controlplanev1alpha1.AppendRequest) (*controlplanev1alpha1.AppendResponse, error) {
+	res, err := c.ControlPlaneServiceClient.Append(ctx, req)
+	if err == nil && len(res.GetPositions()) > 0 {
+		c.p.wrote(res.GetPositions()[len(res.GetPositions())-1])
+	}
+	return res, err
 }
 
 // addPlanA adds the plan of the cases that run one plan.

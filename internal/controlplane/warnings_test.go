@@ -4,13 +4,20 @@
 package controlplane
 
 import (
+	"context"
+	"errors"
 	"slices"
+	"strings"
 	"testing"
+
+	"connectrpc.com/connect/v2"
+	"google.golang.org/protobuf/proto"
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
+	"getpumi.dev/pumi/api/policy"
 	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
 	"getpumi.dev/pumi/internal/controlplane/projections"
 )
@@ -104,6 +111,12 @@ func TestAWarnedGateLetsTheWorkGoOn(t *testing.T) {
 	if w.GetGate() != "spec" || w.GetPlan() != "plan-a" || w.GetTree() != "tree-1" || w.GetProject() != "pumi" ||
 		w.GetDecision() != decisionID(t, s) || w.GetMessage() == "" {
 		t.Errorf("the warning is %v, want the spec gate, plan-a, tree-1, the project pumi, the decision and a message", w)
+	}
+	// The message says what the gate warns about: the gate's own fact that
+	// its policy did not pass, and not the facts every gate reads.
+	if !strings.Contains(w.GetMessage(), `spec.valid {"tree":"tree-1","specAdapterVersion":"v","value":false}`) ||
+		strings.Contains(w.GetMessage(), "usage") || strings.Contains(w.GetMessage(), "overrides") {
+		t.Errorf("the warning's message is %q, want it to name the fact spec.valid with its value, and no fact that every gate reads", w.GetMessage())
 	}
 }
 
@@ -320,6 +333,118 @@ var failingFacts = map[string]projections.Projection{
 	"outsideChecks": fixed("outside.checks", &factsv1alpha1.OutsideChecks{HeadCommit: "commit-1"}),
 	"scope":         fixed("paths.outside", &factsv1alpha1.PathsOutside{Plan: "plan-a", HeadTree: "tree-1", Value: []string{"x"}}),
 	"mergeApproval": fixed("overrides", &factsv1alpha1.Overrides{}),
+	"door":          fixed("narratives.valid", &factsv1alpha1.NarrativesValid{Tree: "tree-1", SpecAdapterVersion: "v", Value: false}),
+	"spec":          fixed("spec.valid", &factsv1alpha1.SpecValid{Tree: "tree-1", SpecAdapterVersion: "v", Value: false}),
+	"planReview":    fixed("plan.review", &factsv1alpha1.PlanReview{Plan: "plan-a", Tree: "tree-1", Value: &factsv1alpha1.PlanReview_Counts{Fail: 1, Models: []string{"m"}}}),
+	// refinementCheck is optional: with no check, its own policy does not
+	// pass the plan.
+	"refinementCheck": {},
+}
+
+// otherFacts are the facts beside its own that a gate reads and that no
+// projection of the log gives in these tests.
+var otherFacts = []projections.Projection{
+	fixed("usage", &factsv1alpha1.Usage{Invocation: "i", Plan: "plan-a", Value: &factsv1alpha1.Usage_Totals{Tokens: 10}}),
+	fixed("plan.changes", &factsv1alpha1.PlanChanges{Plan: "plan-a", Invocation: "i", Value: &factsv1alpha1.PlanChanges_Changes{}}),
+}
+
+// failingGate returns a service whose gate's own check fails for plan-a's
+// tree tree-1 and head commit commit-1, with plan-a added and the events
+// given, whose profile gives the gate the response and the approval
+// requirement given, a warnings cap of 5 and 2 attempts.
+func failingGate(t *testing.T, gate, response string, approval bool, data ...proto.Message) *Service {
+	t.Helper()
+	s := gateService(t, otherFacts...)
+	if f := failingFacts[gate]; f.Fact != "" && f.Fact != "overrides" {
+		s.projections[f.Fact] = f
+	}
+	s.cfg.Settings.MaxAttempts = map[string]int64{gate: 2}
+	s.cfg.Settings.WarningsCap = 5
+	s.cfg.Settings.Responses = map[string]string{gate: response}
+	s.cfg.Settings.ApprovalRequired = map[string]bool{gate: approval}
+	write(t, s, "plan-a", append([]proto.Message{&eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"}}, data...)...)
+	return s
+}
+
+// gateQuestion is the kernel's question of gate for plan-a's tree tree-1.
+func gateQuestion(gate string) question {
+	return question{action: gate, plan: "plan-a", keys: projections.Keys{Invocation: "i", HeadTree: "tree-1", HeadCommit: "commit-1"}}
+}
+
+// TestEverySettableGateWarnsAndWaitsForApproval: for every settable gate
+// whose own check fails, the response warn passes it with gate.warn and a
+// warning, an approval requirement denies it with gate.approval, and with
+// the approval required a person's override of the gate passes it, while
+// an override of another gate does not.
+//
+// Verifies: WRN-002, WRN-005, WRN-006
+func TestEverySettableGateWarnsAndWaitsForApproval(t *testing.T) {
+	for _, gate := range policy.SettableGates() {
+		t.Run(gate, func(t *testing.T) {
+			checkWarned(t, gate)
+			checkWaitsForApproval(t, gate)
+			other := "scope"
+			if gate == other {
+				other = "budgets"
+			}
+			checkOverriddenWithApproval(t, gate, gate, true)
+			checkOverriddenWithApproval(t, gate, other, false)
+		})
+	}
+}
+
+// checkWarned checks that the warned gate, whose own check fails, passes
+// with gate.warn and one warning.
+func checkWarned(t *testing.T, gate string) {
+	t.Helper()
+	s := failingGate(t, gate, Warn, false)
+	if got, data := decideAndAppend(t, s, gateQuestion(gate)); !got.Allow || !slices.Equal(data.GetDeterminingPolicies(), []string{"gate.warn"}) {
+		t.Errorf("warned: allow %v by %q (reasons %q), want an allow by gate.warn", got.Allow, data.GetDeterminingPolicies(), got.Reasons)
+	}
+	if _, ids := warningsIn(t, s); len(ids) != 1 {
+		t.Errorf("warned: the log has %d warnings, want 1", len(ids))
+	}
+}
+
+// checkWaitsForApproval checks that the gate, whose own check fails and
+// which requires approval, is denied by gate.approval.
+func checkWaitsForApproval(t *testing.T, gate string) {
+	t.Helper()
+	s := failingGate(t, gate, Enforce, true)
+	if got, data := decideAndAppend(t, s, gateQuestion(gate)); got.Allow || !slices.Contains(data.GetDeterminingPolicies(), "gate.approval") {
+		t.Errorf("approval required: allow %v by %q, want a deny by gate.approval", got.Allow, data.GetDeterminingPolicies())
+	}
+}
+
+// checkOverriddenWithApproval checks that the gate, whose own check fails
+// and which requires approval, passes when a person overrode it and not
+// when a person overrode only another gate.
+func checkOverriddenWithApproval(t *testing.T, gate, overridden string, allow bool) {
+	t.Helper()
+	s := failingGate(t, gate, Enforce, true,
+		&eventsv1alpha1.OverrideRecorded{Person: "michael", Decision: "d", Gate: overridden, Tree: "tree-1", Reason: "r", Plan: "plan-a"})
+	if got, data := decideAndAppend(t, s, gateQuestion(gate)); got.Allow != allow {
+		t.Errorf("approval required, %s overridden: allow %v by %q (reasons %q), want %v", overridden, got.Allow, data.GetDeterminingPolicies(), got.Reasons, allow)
+	}
+}
+
+// TestACancelledDecisionAppendsNothing: a decision whose request is
+// cancelled fails with CodeCanceled and appends nothing.
+//
+// Verifies: WRN-003
+func TestACancelledDecisionAppendsNothing(t *testing.T) {
+	s := specService(t, false, "warn", false, nil, 10)
+	before, _ := s.log.Snapshot()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, _, err := s.decideAndAppend(ctx, principal{caller: CallerKernel, id: "kernel"}, specQuestion)
+	var ce *connect.Error
+	if !errors.As(err, &ce) || ce.Code() != connect.CodeCanceled {
+		t.Errorf("the cancelled decision returned %v, want CodeCanceled", err)
+	}
+	if after, _ := s.log.Snapshot(); after != before {
+		t.Errorf("the cancelled decision moved the head from %d to %d", before, after)
+	}
 }
 
 // TestAnOverridePassesEverySettableGate: a person's override of a settable

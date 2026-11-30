@@ -4,16 +4,20 @@
 package controlplane
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"connectrpc.com/connect/v2"
 	"github.com/cedar-policy/cedar-go"
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/known/anypb"
@@ -144,8 +148,10 @@ func actionUID(action string) cedar.EntityUID {
 }
 
 // decide decides q for p with the log as of the position at, whose line
-// has the hash hash, and returns the decision and the decision.made event
-// that records it, which the caller appends. It projects each fact that
+// has the hash hash, and returns the decision, the decision.made event that
+// records it, and for a warned gate that let the work go on its
+// warning.raised, which the caller appends with it (decision 0352); a
+// permission is never a gate, so its decision has no warning. It projects each fact that
 // the action's context declares; a fact with no projection, or that its
 // projection does not give, is missing, and the decision is a deny
 // (decisions 0143 and 0155). The profile settings and the hard caps come
@@ -187,18 +193,91 @@ func (s *Service) decide(at uint64, hash string, p principal, q question) (decid
 	if err != nil || !d.decision.Warned {
 		return d, err
 	}
-	d.warning, err = events.New(&eventsv1alpha1.WarningRaised{
-		Gate:     q.action,
-		Tree:     keys.HeadTree,
-		Message:  fmt.Sprintf("the gate %s did not pass the tree %s of the plan %s, and the profile warns it, so the work went on", q.action, keys.HeadTree, q.plan),
+	d.warning, err = s.warningOf(d, q, keys.HeadTree, attrs, basis)
+	return d, err
+}
+
+// warningOf returns the warning.raised of the decision d of q, which a
+// warned gate whose context has the attributes attrs made for tree with the
+// facts of basis (decision 0352).
+func (s *Service) warningOf(d decided, q question, tree string, attrs []string, basis *eventsv1alpha1.Basis) (*cloudeventsv1.CloudEvent, error) {
+	about, err := s.warnedAbout(attrs, basis)
+	if err != nil {
+		return nil, err
+	}
+	e, err := events.New(&eventsv1alpha1.WarningRaised{
+		Gate: q.action,
+		Tree: tree,
+		Message: fmt.Sprintf("the gate %s did not pass the tree %s of the plan %s, and the profile warns it, so the work went on; it read %s",
+			q.action, tree, q.plan, about),
 		Project:  s.cfg.Project.Name,
 		Plan:     q.plan,
 		Decision: d.event.GetId(),
 	}, events.Attributes{ID: newID(), Source: source, Subject: q.plan, Tenant: embeddedlog.Tenant, Cause: d.event.GetId()})
 	if err != nil {
-		return decided{}, fmt.Errorf("building the warning.raised event: %w", err)
+		return nil, fmt.Errorf("building the warning.raised event: %w", err)
 	}
-	return d, nil
+	return e, nil
+}
+
+// warnedAbout returns what a warned gate whose context has the attributes
+// attrs warns about: each fact of basis that the gate reads and that not
+// every settable gate reads, by its name with its fields as JSON, or that it
+// read no fact of its own (warn-instead-of-stop WRN-002).
+func (s *Service) warnedAbout(attrs []string, basis *eventsv1alpha1.Basis) (string, error) {
+	own := s.ownFacts(attrs)
+	var read []string
+	for _, packed := range basis.GetFacts() {
+		name, ok := own[packed.MessageName()]
+		if !ok {
+			continue
+		}
+		text, err := factText(packed)
+		if err != nil {
+			return "", fmt.Errorf("writing the fact %s: %w", name, err)
+		}
+		read = append(read, name+" "+text)
+	}
+	if len(read) == 0 {
+		return "no fact of its own", nil
+	}
+	return strings.Join(read, ", "), nil
+}
+
+// ownFacts returns the names, by message, of the facts among the context
+// attributes attrs that not every settable gate reads.
+func (s *Service) ownFacts(attrs []string) map[protoreflect.FullName]string {
+	readBy := map[string]int{}
+	for _, gate := range policy.SettableGates() {
+		other, _ := s.decider.contextAttributes(actionUID(gate))
+		for _, name := range other {
+			readBy[name]++
+		}
+	}
+	own := map[protoreflect.FullName]string{}
+	for _, name := range attrs {
+		if f, ok := s.catalog[name]; ok && readBy[name] < len(policy.SettableGates()) {
+			own[f.Message.FullName()] = f.Name
+		}
+	}
+	return own
+}
+
+// factText returns the packed fact with every field, as JSON on one line.
+func factText(packed *anypb.Any) (string, error) {
+	msg, err := packed.UnmarshalNew()
+	if err != nil {
+		return "", err
+	}
+	text, err := protojson.MarshalOptions{EmitUnpopulated: true}.Marshal(msg)
+	if err != nil {
+		return "", err
+	}
+	var compact bytes.Buffer
+	if err := json.Compact(&compact, text); err != nil {
+		return "", err
+	}
+	return compact.String(), nil
 }
 
 // decideAndAppend decides q for p with the log as of its head and appends
@@ -208,14 +287,13 @@ func (s *Service) decide(at uint64, hash string, p principal, q question) (decid
 // open warnings over the warnings cap (warn-instead-of-stop WRN-002 and
 // WRN-003). It returns the decision and the position of its decision.made.
 func (s *Service) decideAndAppend(ctx context.Context, p principal, q question) (decided, uint64, error) {
-	for {
-		if err := ctx.Err(); err != nil {
-			return decided{}, 0, connect.NewError(connect.CodeCanceled, "the decision was cancelled").WithCause(err)
-		}
+	var d decided
+	var position uint64
+	err := untilTheHeadHolds(ctx, "the decision", func() error {
 		at, hash := s.log.Snapshot()
-		d, err := s.decide(at, hash, p, q)
-		if err != nil {
-			return decided{}, 0, connect.NewError(connect.CodeInternal, "the request could not be decided").WithCause(err)
+		var err error
+		if d, err = s.decide(at, hash, p, q); err != nil {
+			return connect.NewError(connect.CodeInternal, "the request could not be decided").WithCause(err)
 		}
 		evs := []*cloudeventsv1.CloudEvent{d.event}
 		if d.warning != nil {
@@ -226,13 +304,18 @@ func (s *Service) decideAndAppend(ctx context.Context, p principal, q question) 
 		}
 		positions, err := s.log.AppendAt(at, evs, nil)
 		if errors.Is(err, embeddedlog.ErrHeadMoved) {
-			continue
+			return err
 		}
 		if err != nil {
-			return decided{}, 0, logError(err)
+			return logError(err)
 		}
-		return d, positions[0], nil
+		position = positions[0]
+		return nil
+	})
+	if err != nil {
+		return decided{}, 0, err
 	}
+	return d, position, nil
 }
 
 // record returns d with the decision.made event that records it, with

@@ -192,9 +192,11 @@ type WarningRaised struct {
 	Message string `protobuf:"bytes,3,opt,name=message,proto3" json:"message,omitempty"`
 	// The project. The warnings.open fact is keyed by project (decision 0136).
 	Project string `protobuf:"bytes,4,opt,name=project,proto3" json:"project,omitempty"`
-	// The plan whose tree the gate passed.
+	// The plan whose tree the gate passed. Empty on a warning that a
+	// gate-role runner reports.
 	Plan string `protobuf:"bytes,5,opt,name=plan,proto3" json:"plan,omitempty"`
 	// The id of the dev.getpumi.decision.made event that let the work go on.
+	// Empty on a warning that a gate-role runner reports.
 	Decision      string `protobuf:"bytes,6,opt,name=decision,proto3" json:"decision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

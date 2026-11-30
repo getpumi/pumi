@@ -7,7 +7,7 @@
       "properties": {
         "decision": {
           "default": "",
-          "description": "The id of the dev.getpumi.decision.made event that let the work go on.",
+          "description": "The id of the dev.getpumi.decision.made event that let the work go on.\n Empty on a warning that a gate-role runner reports.",
           "type": "string"
         },
         "gate": {
@@ -22,7 +22,7 @@
         },
         "plan": {
           "default": "",
-          "description": "The plan whose tree the gate passed.",
+          "description": "The plan whose tree the gate passed. Empty on a warning that a\n gate-role runner reports.",
           "type": "string"
         },
         "project": {

@@ -364,8 +364,8 @@ namespace Pumi {
   // given only when the plan's last invocation is a plan review with a
   // result, so that the policy that sends a review that did not fail, or a
   // change to a recorded decision, to a person instead of back to planning
-  // can read them (decision 0333). approvalRequired is that of the gate it
-  // retries, and approvedBy, the people who approved the tree, is given when
+  // can read them (decision 0333). response and approvalRequired are those
+  // of the gate it retries, and approvedBy, the people who approved the tree, is given when
   // the request names a tree, so that a gate that waits for a person's
   // approval is not retried while nobody approved the tree
   // (warn-instead-of-stop WRN-006).
@@ -380,6 +380,7 @@ namespace Pumi {
       maxAttempts: Long,
       planChanges?: PlanChanges,
       planReview?: Counts,
+      response: String,
       usage: Usage,
     },
   };

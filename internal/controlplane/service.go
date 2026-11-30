@@ -420,7 +420,8 @@ func (h *handler) send(f *controlplanev1alpha1.Filter, after uint64,
 // Decide decides the action for the plan with the facts that the control
 // plane projects from its own log as of the head, the settings and the
 // hard caps of the wiring, appends decision.made with the basis, the log
-// head and the request's cause, and returns the outcome, the determining
+// head and the request's cause, with the warning.raised of a warned gate
+// that let the work go on in the same append (decision 0352), and returns the outcome, the determining
 // policies and the event's position (decisions 0155 and 0187). It refuses
 // a request with no plan or with an action that the schema does not have,
 // with invalid argument.

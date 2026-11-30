@@ -130,7 +130,7 @@
             }
           ],
           "default": 0,
-          "description": "What the gate does when its own policy does not pass a tree; unset\n enforces (warn-instead-of-stop WRN-001).",
+          "description": "What the gate does when its own policy does not pass a tree; unset\n enforces (warn-instead-of-stop WRN-001). A warned gate passes such a\n tree only while the project's open warnings are under the profile's\n warnings_cap, so with a cap of 0 it enforces (WRN-003).",
           "title": "Response"
         },
         "reviewers": {

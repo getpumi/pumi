@@ -87,7 +87,8 @@ type ControlPlaneServiceClient interface {
 	Query(context.Context, *v1alpha1.QueryRequest) (*v1alpha1.QueryResponse, error)
 	// Decide decides an action with the facts that the control plane projects
 	// from its own log, and appends the decision as decision.made (decision
-	// 0155).
+	// 0155), with the warning.raised of a warned gate that let the work go on
+	// in the same append (decision 0352).
 	Decide(context.Context, *v1alpha1.DecideRequest) (*v1alpha1.DecideResponse, error)
 	// Subscribe streams the events that match a filter after a position: first
 	// those already in the log, then new ones as they are appended, in log
@@ -139,7 +140,8 @@ type ControlPlaneServiceHandler interface {
 	Query(context.Context, *v1alpha1.QueryRequest) (*v1alpha1.QueryResponse, error)
 	// Decide decides an action with the facts that the control plane projects
 	// from its own log, and appends the decision as decision.made (decision
-	// 0155).
+	// 0155), with the warning.raised of a warned gate that let the work go on
+	// in the same append (decision 0352).
 	Decide(context.Context, *v1alpha1.DecideRequest) (*v1alpha1.DecideResponse, error)
 	// Subscribe streams the events that match a filter after a position: first
 	// those already in the log, then new ones as they are appended, in log

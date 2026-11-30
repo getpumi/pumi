@@ -350,7 +350,9 @@ type GateSettings struct {
 	// The gate's token, cost and time budget, under the hard caps.
 	UsageBudget *v1alpha1.Usage `protobuf:"bytes,3,opt,name=usage_budget,json=usageBudget,proto3" json:"usage_budget,omitempty"`
 	// What the gate does when its own policy does not pass a tree; unset
-	// enforces (warn-instead-of-stop WRN-001).
+	// enforces (warn-instead-of-stop WRN-001). A warned gate passes such a
+	// tree only while the project's open warnings are under the profile's
+	// warnings_cap, so with a cap of 0 it enforces (WRN-003).
 	Response Response `protobuf:"varint,4,opt,name=response,proto3,enum=pumi.policy.v1alpha1.Response" json:"response,omitempty"`
 	// Whether passing the gate also needs a person's approval of the tree
 	// (warn-instead-of-stop WRN-006).

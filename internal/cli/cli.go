@@ -177,9 +177,9 @@ var commands = map[string]func(ctx context.Context, name string, args []string, 
 	"cancel":   personCommand(1, nil, cancelPlan),
 	"answer":   personCommand(-2, nil, answer),
 	"warnings": personCommand(0, nil, listWarnings),
-	"review":   personCommand(1, nil, review),
-	"override": personCommand(-2, nil, override),
-	"approve":  personCommand(1, nil, approve),
+	"review":   personCommand(1, nil, reviewWarning),
+	"override": personCommand(-2, nil, overrideGate),
+	"approve":  personCommand(1, nil, approveTree),
 	"role": func(ctx context.Context, name string, args []string, env Env) error {
 		if len(args) == 0 || args[0] != "reset" {
 			_, _ = io.WriteString(env.Stderr, usage)

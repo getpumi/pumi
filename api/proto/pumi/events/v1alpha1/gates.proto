@@ -47,9 +47,11 @@ message WarningRaised {
   string message = 3;
   // The project. The warnings.open fact is keyed by project (decision 0136).
   string project = 4;
-  // The plan whose tree the gate passed.
+  // The plan whose tree the gate passed. Empty on a warning that a
+  // gate-role runner reports.
   string plan = 5;
   // The id of the dev.getpumi.decision.made event that let the work go on.
+  // Empty on a warning that a gate-role runner reports.
   string decision = 6;
 }
 

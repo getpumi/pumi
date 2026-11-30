@@ -64,10 +64,6 @@ type Decision struct {
 	Warned bool
 }
 
-// warnResponse is the value of the @response annotation of a policy that
-// passes a warned gate.
-const warnResponse = "warn"
-
 // Decider decides requests with one set of policies against one schema
 // (decision 0146).
 type Decider struct {
@@ -147,7 +143,7 @@ func (d *Decider) add(file PolicyFile) error {
 		if !d.policies.Add(cedar.PolicyID(id), p) {
 			return fmt.Errorf("%s: the @id %s is already used", file.Name, id)
 		}
-		if p.Annotations()["response"] == warnResponse {
+		if p.Annotations()["response"] == Warn {
 			d.warn[string(id)] = true
 		}
 	}
@@ -195,6 +191,11 @@ func (d *Decider) Decide(req Request) Decision {
 	if !decision.Allow && len(decision.DeterminingPolicies) == 0 {
 		decision.Reasons = []string{noPermit}
 	}
+	// Cedar names every permit that held among the determining policies of
+	// an allow, so a gate's own policy or a person's override that passes
+	// the tree is among them, and the decision is not warned. Only the
+	// public set's gate.warn carries @response("warn"): a project's own set
+	// cannot add a permit (requirement LVL-009).
 	decision.Warned = decision.Allow && len(decision.DeterminingPolicies) > 0 &&
 		!slices.ContainsFunc(decision.DeterminingPolicies, func(id string) bool { return !d.warn[id] })
 	return decision

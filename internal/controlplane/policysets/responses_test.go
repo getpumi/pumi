@@ -86,13 +86,13 @@ func TestTheConfirmationGateTakesNoResponseOrApproval(t *testing.T) {
 	}
 }
 
-// TestTheDefaultProfileWarnsTheBudgetsGate: the public set's profile
-// default warns the coupling and size budgets gate, requires a person's
+// TestTheDefaultProfileSetsEachGatesResponseAndApproval: the public set's
+// profile default warns the coupling and size budgets gate, requires a person's
 // approval for merge approval, and enforces every other settable gate with
 // no other approval, as profiles.md drafts it.
 //
 // Verifies: WRN-008
-func TestTheDefaultProfileWarnsTheBudgetsGate(t *testing.T) {
+func TestTheDefaultProfileSetsEachGatesResponseAndApproval(t *testing.T) {
 	level, err := load(lockOfDefault(t))
 	if err != nil {
 		t.Fatal(err)

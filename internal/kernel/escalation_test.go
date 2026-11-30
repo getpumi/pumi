@@ -82,15 +82,52 @@ func TestAnEscalationNamesThePoliciesThatDenied(t *testing.T) {
 	}
 }
 
-// TestADenialNoPolicyDeterminedSaysSo: a denial that no policy determined,
-// because no policy permits the action, says so in the question.
+// TestADenialNamesTheActionAndThePoliciesThatDeniedIt: a denial names the
+// action and the policies that denied it, joined with "and", and says that
+// no policy permits the action when no policy determined it.
 //
 // Verifies: WRN-012
-func TestADenialNoPolicyDeterminedSaysSo(t *testing.T) {
+func TestADenialNamesTheActionAndThePoliciesThatDeniedIt(t *testing.T) {
 	if got, want := denial("spec", nil), "spec denied, as no policy permits it"; got != want {
 		t.Errorf("denial = %q, want %q", got, want)
 	}
 	if got, want := denial("spec", []string{"a", "b"}), "spec denied by a and b"; got != want {
 		t.Errorf("denial = %q, want %q", got, want)
+	}
+}
+
+// TestADecisionsWriteEndsAtItsWarning: the write of a decision ends at the
+// warning.raised that the control plane appended with it, and otherwise at
+// the decision itself: a later event, such as another decision's warning
+// or an event of another type, is not part of it (decision 0352).
+//
+// Verifies: WRN-002
+func TestADecisionsWriteEndsAtItsWarning(t *testing.T) {
+	decision := madeBy(t, "d1", "cause", "spec", eventsv1alpha1.DecisionMade_OUTCOME_ALLOW, "gate.warn")
+	warning := func(cause string) *cloudeventsv1.CloudEvent {
+		e, err := events.New(&eventsv1alpha1.WarningRaised{Gate: "spec", Tree: "t", Plan: "p1", Decision: cause},
+			events.Attributes{ID: "w-" + cause, Source: "/controlplane", Subject: "p1", Tenant: "kernel", Cause: cause})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return e
+	}
+	other := madeBy(t, "d2", "d1", "retry", eventsv1alpha1.DecisionMade_OUTCOME_DENY)
+	at := func(e *cloudeventsv1.CloudEvent, n uint64) *controlplanev1alpha1.Entry {
+		return &controlplanev1alpha1.Entry{Event: e, Position: n}
+	}
+	for _, c := range []struct {
+		name    string
+		entries []*controlplanev1alpha1.Entry
+		want    uint64
+	}{
+		{"with its warning", []*controlplanev1alpha1.Entry{at(decision, 7), at(warning("d1"), 8)}, 8},
+		{"alone", []*controlplanev1alpha1.Entry{at(decision, 7)}, 7},
+		{"before another decision's warning", []*controlplanev1alpha1.Entry{at(decision, 7), at(warning("d0"), 8)}, 7},
+		{"before an event caused by it that is no warning", []*controlplanev1alpha1.Entry{at(decision, 7), at(other, 8)}, 7},
+	} {
+		if got := writeEnd(c.entries); got != c.want {
+			t.Errorf("%s: the write ends at %d, want %d", c.name, got, c.want)
+		}
 	}
 }

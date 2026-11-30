@@ -206,13 +206,13 @@ var workflowActions = []string{"advance", "ask", "escalate", "resume", "retry", 
 
 func TestTheWorkflowActionsReadWhatTheirDecisionsSay(t *testing.T) {
 	// retry reads the attempts and the gate's maxAttempts, the usage and the
-	// hard caps, and the gate's approvalRequired and the tree's approvals
-	// (warn-instead-of-stop WRN-006); escalate reads nothing; advance and resume read the usage
+	// hard caps, and the gate's response, approvalRequired and the tree's
+	// approvals (warn-instead-of-stop WRN-001 and WRN-006); escalate reads nothing; advance and resume read the usage
 	// and the hard caps; ask reads questions.open (decisions 0169 and 0171).
 	usage := "{costMicrodollars: Long, seconds: Long, tokens: Long}"
 	want := map[string]string{
 		"retry": "{approvalRequired: Bool, approvedBy?: Set<String>, attempts: Long, hardCaps: " + usage + ", maxAttempts: Long, planChanges?: {decisions: Set<String>, disagreed: Set<String>, models: Set<String>}, " +
-			"planReview?: {fail: Long, models: Set<String>, pass: Long}, usage: " + usage + "}",
+			"planReview?: {fail: Long, models: Set<String>, pass: Long}, response: String, usage: " + usage + "}",
 		"escalate": "{}",
 		"advance":  "{hardCaps: " + usage + ", usage: " + usage + "}",
 		"resume":   "{hardCaps: " + usage + ", usage: " + usage + "}",

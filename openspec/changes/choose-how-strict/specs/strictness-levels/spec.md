@@ -29,7 +29,7 @@ The configuration file SHALL name a lock file by its path relative to the root o
 - **THEN** pumi run starts with the settings of `default` and the policies of the public set
 
 ### Requirement: [LVL-003] A set that does not match its pin
-pumi SHALL refuse to start when a pinned set's version or digest differs from the lock, when the lock chooses a profile that its sets do not have, when a lock or set file does not parse, or when a set's policies do not validate against the Cedar schema. The refusal SHALL name the set and the version and digest that pumi found.
+pumi SHALL refuse to start when a pinned set's version or digest differs from the lock, when the lock does not pin the public set, when the lock chooses a profile that its sets do not have, when a lock or set file does not parse, or when a set's policies do not validate against the Cedar schema. The refusal SHALL name the set and the version and digest that pumi found.
 
 #### Scenario: A project set edited without its pin
 - **WHEN** a file of the project's own set changes and the lock still pins the old digest
@@ -38,6 +38,10 @@ pumi SHALL refuse to start when a pinned set's version or digest differs from th
 #### Scenario: A release with another public set
 - **WHEN** the lock pins a version of the public set that the release does not bundle
 - **THEN** pumi run refuses to start, naming the version and digest the release bundles
+
+#### Scenario: A lock with no public set
+- **WHEN** the lock pins only the project's own set
+- **THEN** pumi run refuses to start, naming the public set and the version and digest the release bundles
 
 #### Scenario: An unknown profile
 - **WHEN** the lock chooses the profile `strict`, which none of its sets has

@@ -20,3 +20,27 @@ Epic: [getpumi/pumi#10](https://github.com/getpumi/pumi/issues/10). The design i
 ## Rough definition of done
 
 a run reads every setting from the pinned level; a change that edits the rules is still judged by the old ones; a change that loosens the level is judged at the current level, and a change that tightens it is not held back.
+
+## Refined definition of done
+
+- A run whose configuration file names a lock reads every profile setting from the pinned profile, and pumi refuses such a file when it also has a `settings` section (LVL-004).
+- Pumi's own configuration file is in `.pumi/`, a protected path that this change may not touch, so a configuration file that names no lock still works with its `settings` section until the last part of E10 gives Pumi's own runs a lock (LVL-010, decision 0347).
+- The lock and the project's own sets are read from the trunk's commit when pumi starts, so a change that edits, loosens or tightens them is judged by the level on trunk, and the next run after the change is on trunk uses the new level (LVL-005 to LVL-008).
+- A pinned set that does not match its pin, an unknown profile and a permit in a project's own set are refused (LVL-003, LVL-009).
+- The settings of warn and skip, of where a gate runs, of a person's approval and of metrics are not in this change; the plans that build those checks add them to the profile.
+
+## Answers to planning's questions
+
+Michael accepted the planner's answers below and the two changes to the definition of done on 2026-11-30. They bind the plan.
+
+- **q1.** Pumi's own configuration file `.pumi/pumi.txtpb` has a `settings` section, and `.pumi/**` is protected, so this change cannot give it a lock. Should pumi still accept a configuration file that names no lock? Answer: Yes, as a transition (LVL-010). A file with no lock keeps its `settings` section and decides with the bundled public set's policies. A file that names a lock may not also have `settings`. The last part of E10 gives Pumi's own runs a lock (decision 0347), and the no-lock path can be removed then. Refusing `settings` now would break `readConfig` on Pumi's own file and fail `own_config_test.go`, which the implementer cannot fix.
+
+- **q2.** When is the level read from trunk: once when pumi starts, or for each plan from its own base commit? Answer: Once, from the trunk commit when `pumi run` starts, or when a person's command opens the log itself. One decider per run keeps the control plane as it is. The rule that matters holds either way: decisions never use the change under review (decision 0038). A level merged during a run applies from the next start (LVL-008).
+
+- **q3.** What values does the public set's `default` profile carry? Answer: Placeholders taken from the draft table in profiles.md where it gives a value. maxAttempts: 3 for planReview, 2 for conformance, and 2 for every other gate and for in-doubt. reviewers: 1 for planReview and conformance. usageBudget: the default hard caps. warningsCap: 10. parallelism: 3. No outside checks. The plan that tunes the default and self-development levels changes them.
+
+- **q4.** The per-invocation budget is in the configuration file's `base.budget`. Is it a profile setting that must move to the level? Answer: Not in this change. It is part of the base invocation document (decisions 0165, 0310, 0330), and Pumi's own file in the protected `.pumi/` sets it. This change moves the settings that the control plane and kernel read as profile settings. The profile gets a per-gate usageBudget.
+
+- **q5.** How does a person get the digests to write into the lock: is a command needed? Answer: No new command. pumi's refusal names the version and digest it computed for each set, so the person copies them. Writing the lock belongs with bootstrapping, later.
+
+- **q6.** Where do the lock and the public set live? Answer: The configuration file names the lock's path relative to the root of the repository (`policy_lock`), and pumi reads it from trunk. The public set is in `api/policy/public/` at version 0.1.0, embedded in the release, so embedded mode works offline (decisions 0037 and 0334).

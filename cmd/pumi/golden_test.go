@@ -115,6 +115,13 @@ type caseSettings struct {
 	// pumi.config.v1alpha1.Project.ArchiveStep, or empty for after implementing
 	// (decisions 0278 and 0296).
 	ArchiveStep string `json:"archiveStep"`
+	// Responses is the profile's response by gate, warn or enforce, and
+	// ApprovalRequired whether a gate requires a person's approval
+	// (warn-instead-of-stop WRN-001 and WRN-006).
+	Responses        map[string]string `json:"responses"`
+	ApprovalRequired map[string]bool   `json:"approvalRequired"`
+	// WarningsCap is the profile's warningsCap.
+	WarningsCap int64 `json:"warningsCap"`
 }
 
 // archiveStep returns the project's archive step of the settings s.
@@ -155,8 +162,11 @@ func planeConfig(s caseSettings) controlplane.Config {
 		panic(err)
 	}
 	return controlplane.Config{
-		Policies:     public,
-		Settings:     controlplane.Settings{Parallelism: s.Parallelism, MaxAttempts: s.MaxAttempts},
+		Policies: public,
+		Settings: controlplane.Settings{
+			Parallelism: s.Parallelism, MaxAttempts: s.MaxAttempts,
+			Responses: s.Responses, ApprovalRequired: s.ApprovalRequired, WarningsCap: s.WarningsCap,
+		},
 		HardCaps:     policy.DefaultHardCaps(),
 		Project:      controlplane.Project{Name: "case"},
 		LeaseTimeout: time.Hour,

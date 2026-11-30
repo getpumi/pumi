@@ -68,6 +68,11 @@
       "additionalProperties": false,
       "description": "GateSettings are the settings of one gate.",
       "patternProperties": {
+        "^(approval_required)$": {
+          "default": false,
+          "description": "Whether passing the gate also needs a person's approval of the tree\n (warn-instead-of-stop WRN-006).",
+          "type": "boolean"
+        },
         "^(max_attempts)$": {
           "anyOf": [
             {
@@ -87,6 +92,11 @@
         }
       },
       "properties": {
+        "approvalRequired": {
+          "default": false,
+          "description": "Whether passing the gate also needs a person's approval of the tree\n (warn-instead-of-stop WRN-006).",
+          "type": "boolean"
+        },
         "maxAttempts": {
           "anyOf": [
             {
@@ -99,6 +109,29 @@
           ],
           "default": 0,
           "description": "The attempts the gate gets before it escalates to a person. A gate\n with none denies a decision that reads it (decision 0143)."
+        },
+        "response": {
+          "anyOf": [
+            {
+              "pattern": "^RESPONSE_UNSPECIFIED$",
+              "type": "string"
+            },
+            {
+              "enum": [
+                "RESPONSE_ENFORCE",
+                "RESPONSE_WARN"
+              ],
+              "type": "string"
+            },
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            }
+          ],
+          "default": 0,
+          "description": "What the gate does when its own policy does not pass a tree; unset\n enforces (warn-instead-of-stop WRN-001).",
+          "title": "Response"
         },
         "reviewers": {
           "anyOf": [
@@ -124,7 +157,7 @@
     "pumi.policy.v1alpha1.Profile.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
-      "description": "Profile is how strict a project is: the settings of each gate and of the\n whole profile (decision 0044). Later parts of epic E10 add the response,\n where a gate runs, a person's approval and the metrics.",
+      "description": "Profile is how strict a project is: the settings of each gate and of the\n whole profile (decision 0044). Later parts of epic E10 add where a gate\n runs and the metrics.",
       "patternProperties": {
         "^(in_doubt_max_attempts)$": {
           "anyOf": [

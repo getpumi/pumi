@@ -424,7 +424,7 @@ func (h *handler) send(f *controlplanev1alpha1.Filter, after uint64,
 // policies and the event's position (decisions 0155 and 0187). It refuses
 // a request with no plan or with an action that the schema does not have,
 // with invalid argument.
-func (h *handler) Decide(_ context.Context, req *controlplanev1alpha1.DecideRequest) (*controlplanev1alpha1.DecideResponse, error) {
+func (h *handler) Decide(ctx context.Context, req *controlplanev1alpha1.DecideRequest) (*controlplanev1alpha1.DecideResponse, error) {
 	if err := h.refuseRunner(); err != nil {
 		return nil, err
 	}
@@ -435,8 +435,7 @@ func (h *handler) Decide(_ context.Context, req *controlplanev1alpha1.DecideRequ
 		return nil, connect.Errorf(connect.CodeInvalidArgument, "the Cedar schema has no action %q", req.GetAction())
 	}
 	k := req.GetKeys()
-	at, hash := h.log.Snapshot()
-	d, err := h.svc.decide(at, hash, h.principal(), question{
+	d, position, err := h.svc.decideAndAppend(ctx, h.principal(), question{
 		action: req.GetAction(),
 		plan:   req.GetPlan(),
 		cause:  req.GetCause(),
@@ -445,17 +444,13 @@ func (h *handler) Decide(_ context.Context, req *controlplanev1alpha1.DecideRequ
 		},
 	})
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, "the request could not be decided").WithCause(err)
-	}
-	positions, err := h.log.Append([]*cloudeventsv1.CloudEvent{d.event}, nil)
-	if err != nil {
-		return nil, logError(err)
+		return nil, err
 	}
 	var data eventsv1alpha1.DecisionMade
 	if err := d.event.GetProtoData().UnmarshalTo(&data); err != nil {
 		return nil, connect.NewError(connect.CodeInternal, "the decision could not be read").WithCause(err)
 	}
 	return &controlplanev1alpha1.DecideResponse{
-		Outcome: data.GetOutcome(), DeterminingPolicies: data.GetDeterminingPolicies(), Position: positions[0],
+		Outcome: data.GetOutcome(), DeterminingPolicies: data.GetDeterminingPolicies(), Position: position,
 	}, nil
 }

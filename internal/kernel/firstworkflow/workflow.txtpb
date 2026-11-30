@@ -27,6 +27,11 @@
 # fails, on retry, which the attempts and the hard caps guard; otherwise it
 # escalates (decision 0235).
 #
+# Each escalated state that an override decides again also decides its gate
+# again, toward the same state, on a person's approval of the tree, so that a
+# gate whose profile requires a person's approval goes on once a person
+# approves (warn-instead-of-stop WRN-013).
+#
 # The task of an agent run or an external action is the text file
 # <task>.md beside this file; the task of a check is its task id, which
 # names the operation of the check program (decision 0297).
@@ -127,6 +132,16 @@ states {
   }
   transitions {
     trigger { event: "dev.getpumi.override.recorded" }
+    target: "door-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.approval.recorded" }
+    target: "planning"
+    action: "door"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.approval.recorded" }
     target: "door-escalated"
     action: "escalate"
   }
@@ -292,6 +307,16 @@ states {
     action: "escalate"
   }
   transitions {
+    trigger { event: "dev.getpumi.approval.recorded" }
+    target: "plan-review"
+    action: "spec"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.approval.recorded" }
+    target: "spec-escalated"
+    action: "escalate"
+  }
+  transitions {
     trigger { event: "dev.getpumi.escalation.resolved" }
     target: "planning"
     action: "resume"
@@ -373,6 +398,16 @@ states {
   }
   transitions {
     trigger { event: "dev.getpumi.override.recorded" }
+    target: "second-opinion-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.approval.recorded" }
+    target: "planning"
+    action: "ambiguity"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.approval.recorded" }
     target: "second-opinion-escalated"
     action: "escalate"
   }
@@ -469,6 +504,16 @@ states {
   }
   transitions {
     trigger { event: "dev.getpumi.override.recorded" }
+    target: "plan-review-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.approval.recorded" }
+    target: "implementing"
+    action: "planReview"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.approval.recorded" }
     target: "plan-review-escalated"
     action: "escalate"
   }
@@ -739,6 +784,16 @@ states {
     action: "escalate"
   }
   transitions {
+    trigger { event: "dev.getpumi.approval.recorded" }
+    target: "budgets"
+    action: "scope"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.approval.recorded" }
+    target: "scope-escalated"
+    action: "escalate"
+  }
+  transitions {
     trigger { event: "dev.getpumi.escalation.resolved" }
     target: "implementing"
     action: "resume"
@@ -795,6 +850,16 @@ states {
     action: "escalate"
   }
   transitions {
+    trigger { event: "dev.getpumi.approval.recorded" }
+    target: "dco"
+    action: "budgets"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.approval.recorded" }
+    target: "budgets-escalated"
+    action: "escalate"
+  }
+  transitions {
     trigger { event: "dev.getpumi.escalation.resolved" }
     target: "implementing"
     action: "resume"
@@ -847,6 +912,16 @@ states {
   }
   transitions {
     trigger { event: "dev.getpumi.override.recorded" }
+    target: "dco-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.approval.recorded" }
+    target: "outside-checks"
+    action: "dco"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.approval.recorded" }
     target: "dco-escalated"
     action: "escalate"
   }
@@ -910,6 +985,16 @@ states {
   }
   transitions {
     trigger { event: "dev.getpumi.override.recorded" }
+    target: "outside-checks-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.approval.recorded" }
+    target: "report-coverage"
+    action: "outsideChecks"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.approval.recorded" }
     target: "outside-checks-escalated"
     action: "escalate"
   }
@@ -1084,6 +1169,23 @@ states {
     action: "escalate"
   }
   transitions {
+    trigger { event: "dev.getpumi.approval.recorded" }
+    target: "awaiting-approval"
+    action: "conformance"
+    archive_steps: [ARCHIVE_STEP_AFTER_IMPLEMENTING, ARCHIVE_STEP_OFF]
+  }
+  transitions {
+    trigger { event: "dev.getpumi.approval.recorded" }
+    target: "archiving"
+    action: "conformance"
+    archive_steps: ARCHIVE_STEP_AFTER_CONFORMANCE
+  }
+  transitions {
+    trigger { event: "dev.getpumi.approval.recorded" }
+    target: "conformance-audit-escalated"
+    action: "escalate"
+  }
+  transitions {
     trigger { event: "dev.getpumi.escalation.resolved" }
     target: "implementing"
     action: "resume"
@@ -1196,6 +1298,16 @@ states {
     action: "escalate"
   }
   transitions {
+    trigger { event: "dev.getpumi.approval.recorded" }
+    target: "archived-budgets"
+    action: "scope"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.approval.recorded" }
+    target: "archived-scope-escalated"
+    action: "escalate"
+  }
+  transitions {
     trigger { event: "dev.getpumi.escalation.resolved" }
     target: "implementing"
     action: "resume"
@@ -1249,6 +1361,16 @@ states {
     action: "escalate"
   }
   transitions {
+    trigger { event: "dev.getpumi.approval.recorded" }
+    target: "archived-dco"
+    action: "budgets"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.approval.recorded" }
+    target: "archived-budgets-escalated"
+    action: "escalate"
+  }
+  transitions {
     trigger { event: "dev.getpumi.escalation.resolved" }
     target: "implementing"
     action: "resume"
@@ -1298,6 +1420,16 @@ states {
   }
   transitions {
     trigger { event: "dev.getpumi.override.recorded" }
+    target: "archived-dco-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.approval.recorded" }
+    target: "archived-outside-checks"
+    action: "dco"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.approval.recorded" }
     target: "archived-dco-escalated"
     action: "escalate"
   }
@@ -1362,6 +1494,16 @@ states {
     action: "escalate"
   }
   transitions {
+    trigger { event: "dev.getpumi.approval.recorded" }
+    target: "awaiting-approval"
+    action: "outsideChecks"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.approval.recorded" }
+    target: "archived-outside-checks-escalated"
+    action: "escalate"
+  }
+  transitions {
     trigger { event: "dev.getpumi.escalation.resolved" }
     target: "implementing"
     action: "resume"
@@ -1415,6 +1557,16 @@ states {
   }
   transitions {
     trigger { event: "dev.getpumi.override.recorded" }
+    target: "awaiting-approval-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.approval.recorded" }
+    target: "ready-to-merge"
+    action: "mergeApproval"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.approval.recorded" }
     target: "awaiting-approval-escalated"
     action: "escalate"
   }
@@ -1474,6 +1626,16 @@ states {
   }
   transitions {
     trigger { event: "dev.getpumi.override.recorded" }
+    target: "ready-to-merge-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.approval.recorded" }
+    target: "merging"
+    action: "merge"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.approval.recorded" }
     target: "ready-to-merge-escalated"
     action: "escalate"
   }

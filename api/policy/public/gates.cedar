@@ -129,3 +129,127 @@ permit (
   resource
 )
 when { !context.approvedBy.isEmpty() };
+
+// A warned gate: the kernel may pass a settable gate whose response in the
+// chosen profile is warn while the project's open warnings are fewer than
+// the profile's warnings cap. When this policy alone allows a decision, the
+// gate's own policy and any override did not pass the tree, so the control
+// plane records a warning with the decision (warn-instead-of-stop WRN-002
+// and WRN-003, decision 0352). The control plane finds the policy by its
+// @response annotation, which only this set's permits may carry, because a
+// project's own set has no permit (choose-how-strict LVL-009).
+@id("gate.warn")
+@response("warn")
+permit (
+  principal is Pumi::Kernel,
+  action in
+    [Pumi::Action::"door",
+     Pumi::Action::"spec",
+     Pumi::Action::"planReview",
+     Pumi::Action::"refinementCheck",
+     Pumi::Action::"ambiguity",
+     Pumi::Action::"scope",
+     Pumi::Action::"budgets",
+     Pumi::Action::"conformance",
+     Pumi::Action::"dco",
+     Pumi::Action::"outsideChecks",
+     Pumi::Action::"mergeApproval"],
+  resource
+)
+when
+{ context.response == "warn" && context.warningsOpen < context.warningsCap };
+
+// A person overrode a settable gate that has no override permit of its own
+// for the tree (decision 0139, warn-instead-of-stop WRN-005). The door, spec,
+// plan review and refinement check gates have theirs above.
+@id("gate.override")
+permit (
+  principal is Pumi::Kernel,
+  action in
+    [Pumi::Action::"ambiguity",
+     Pumi::Action::"scope",
+     Pumi::Action::"budgets",
+     Pumi::Action::"conformance",
+     Pumi::Action::"dco",
+     Pumi::Action::"outsideChecks",
+     Pumi::Action::"mergeApproval"],
+  resource
+)
+when
+{
+  (action == Pumi::Action::"ambiguity" &&
+   context.overrides.contains("ambiguity")) ||
+  (action == Pumi::Action::"scope" && context.overrides.contains("scope")) ||
+  (action == Pumi::Action::"budgets" &&
+   context.overrides.contains("budgets")) ||
+  (action == Pumi::Action::"conformance" &&
+   context.overrides.contains("conformance")) ||
+  (action == Pumi::Action::"dco" && context.overrides.contains("dco")) ||
+  (action == Pumi::Action::"outsideChecks" &&
+   context.overrides.contains("outsideChecks")) ||
+  (action == Pumi::Action::"mergeApproval" &&
+   context.overrides.contains("mergeApproval"))
+};
+
+// A gate whose profile requires a person's approval denies a tree that no
+// person approved, also when its own policy or its warn response would pass
+// it, unless a person overrode the gate for the tree, which counts as the
+// approval (warn-instead-of-stop WRN-006).
+@id("gate.approval")
+forbid (
+  principal,
+  action in
+    [Pumi::Action::"door",
+     Pumi::Action::"spec",
+     Pumi::Action::"planReview",
+     Pumi::Action::"refinementCheck",
+     Pumi::Action::"ambiguity",
+     Pumi::Action::"scope",
+     Pumi::Action::"budgets",
+     Pumi::Action::"conformance",
+     Pumi::Action::"dco",
+     Pumi::Action::"outsideChecks",
+     Pumi::Action::"mergeApproval"],
+  resource
+)
+when { context.approvalRequired && context.approvedBy.isEmpty() }
+unless
+{
+  (action == Pumi::Action::"door" && context.overrides.contains("door")) ||
+  (action == Pumi::Action::"spec" && context.overrides.contains("spec")) ||
+  (action == Pumi::Action::"planReview" &&
+   context.overrides.contains("planReview")) ||
+  (action == Pumi::Action::"refinementCheck" &&
+   context.overrides.contains("refinementCheck")) ||
+  (action == Pumi::Action::"ambiguity" &&
+   context.overrides.contains("ambiguity")) ||
+  (action == Pumi::Action::"scope" && context.overrides.contains("scope")) ||
+  (action == Pumi::Action::"budgets" &&
+   context.overrides.contains("budgets")) ||
+  (action == Pumi::Action::"conformance" &&
+   context.overrides.contains("conformance")) ||
+  (action == Pumi::Action::"dco" && context.overrides.contains("dco")) ||
+  (action == Pumi::Action::"outsideChecks" &&
+   context.overrides.contains("outsideChecks")) ||
+  (action == Pumi::Action::"mergeApproval" &&
+   context.overrides.contains("mergeApproval"))
+};
+
+// A gate that requires a person's approval is not retried while nobody
+// approved the tree: Cedar names only the forbid policies of a deny, so the
+// control plane cannot tell a missing approval from a failed check, and the
+// plan escalates to a person instead of running the work again
+// (warn-instead-of-stop WRN-006). approvedBy is given when the request names
+// a tree.
+@id("gate.approval.retry")
+forbid (
+  principal,
+  action == Pumi::Action::"retry",
+  resource
+)
+when
+{
+  context.approvalRequired &&
+  context has approvedBy &&
+  context.approvedBy.isEmpty()
+};

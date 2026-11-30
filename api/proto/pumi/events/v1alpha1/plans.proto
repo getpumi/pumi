@@ -112,4 +112,8 @@ message DecisionMade {
   string log_head = 5;
   // Whether the decision was enforced or a shadow decision.
   Mode mode = 6;
+  // The Cedar action decided, such as spec or retry.
+  string action = 7;
+  // The plan decided about, when the action is about a plan.
+  string plan = 8;
 }

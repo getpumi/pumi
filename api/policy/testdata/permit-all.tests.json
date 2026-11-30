@@ -1227,7 +1227,10 @@
         },
         "warningsCap": 10,
         "warningsOpen": 0,
-        "specValid": true
+        "specValid": true,
+        "response": "enforce",
+        "approvalRequired": false,
+        "approvedBy": []
       }
     },
     "entities": [
@@ -1340,7 +1343,10 @@
         },
         "warningsCap": 10,
         "warningsOpen": 0,
-        "specValid": true
+        "specValid": true,
+        "response": "enforce",
+        "approvalRequired": false,
+        "approvedBy": []
       }
     },
     "entities": [

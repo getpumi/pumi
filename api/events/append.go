@@ -68,7 +68,9 @@ var appendTable = map[string][]Appender{
 		AppenderRunnerReportAgentRole, AppenderRunnerReportGateRole, AppenderRunnerReportExternalAction,
 	},
 	TypeVerdictRecorded: {AppenderRunnerReportGateRole},
-	TypeWarningRaised:   {AppenderRunnerReportGateRole},
+	// The control plane appends a warned gate's warning with the decision
+	// that let the work go on (decision 0352).
+	TypeWarningRaised:   {AppenderRunnerReportGateRole, AppenderControlPlane},
 	TypeMergePerformed:  {AppenderRunnerReportExternalAction},
 	TypeCheckIngested:   {AppenderRunnerReportExternalAction},
 	TypeTrunkUnattested: {AppenderRunnerReportExternalAction},

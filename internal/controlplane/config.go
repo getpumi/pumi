@@ -90,6 +90,14 @@ type Settings struct {
 	UsageBudget map[string]policy.Caps
 	// WarningsCap is warningsCap.
 	WarningsCap int64
+	// Responses is response for each settable gate, by the gate's Cedar
+	// action: enforce or warn. A gate with no entry enforces
+	// (warn-instead-of-stop WRN-001).
+	Responses map[string]string
+	// ApprovalRequired is approvalRequired for each settable gate, by the
+	// gate's Cedar action. A gate with no entry requires no approval
+	// (warn-instead-of-stop WRN-006).
+	ApprovalRequired map[string]bool
 	// Parallelism is the parallelism setting: how many plans run at once
 	// across all tracks (decisions 0172 and 0189). No action of the Cedar
 	// schema reads it; the wiring gives it to the kernel. 0 counts as 1.
@@ -99,13 +107,25 @@ type Settings struct {
 // hardCaps is the name of the context attribute that holds the hard caps.
 const hardCaps = "hardCaps"
 
+// Enforce is the response of a gate that the profile gives none
+// (warn-instead-of-stop WRN-001).
+const Enforce = "enforce"
+
 // values returns the settings of a decision about gate as Cedar values, by
-// their context names. maxAttempts, reviewers and usageBudget are the
-// gate's own; maxAttempts is left out when the gate has none.
+// their context names. maxAttempts, reviewers, usageBudget, response and
+// approvalRequired are the gate's own; maxAttempts is left out when the
+// gate has none. A retry's gate is the gate it retries, so a retry reads
+// that gate's approvalRequired, and the in-doubt retry reads none.
 func (s Settings) values(gate string) map[string]cedar.Value {
+	response := s.Responses[gate]
+	if response == "" {
+		response = Enforce
+	}
 	values := map[string]cedar.Value{
+		"approvalRequired":      cedar.Boolean(s.ApprovalRequired[gate]),
 		"outsideChecksEnforced": stringSet(s.OutsideChecksEnforced),
 		"outsideChecksWarned":   stringSet(s.OutsideChecksWarned),
+		"response":              cedar.String(response),
 		"reviewers":             cedar.Long(s.Reviewers[gate]),
 		"usageBudget":           capsRecord(s.UsageBudget[gate]),
 		"warningsCap":           cedar.Long(s.WarningsCap),

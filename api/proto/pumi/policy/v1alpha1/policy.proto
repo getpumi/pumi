@@ -42,8 +42,8 @@ message SetRef {
 }
 
 // Profile is how strict a project is: the settings of each gate and of the
-// whole profile (decision 0044). Later parts of epic E10 add the response,
-// where a gate runs, a person's approval and the metrics.
+// whole profile (decision 0044). Later parts of epic E10 add where a gate
+// runs and the metrics.
 message Profile {
   // How many plans run at once across all tracks; 0 counts as 1.
   int32 parallelism = 1;
@@ -70,6 +70,24 @@ message GateSettings {
   int64 reviewers = 2;
   // The gate's token, cost and time budget, under the hard caps.
   pumi.harness.v1alpha1.Usage usage_budget = 3;
+  // What the gate does when its own policy does not pass a tree; unset
+  // enforces (warn-instead-of-stop WRN-001).
+  Response response = 4;
+  // Whether passing the gate also needs a person's approval of the tree
+  // (warn-instead-of-stop WRN-006).
+  bool approval_required = 5;
+}
+
+// Response is what a settable gate does when its own policy does not pass
+// a tree (decision 0044).
+enum Response {
+  // Enforce.
+  RESPONSE_UNSPECIFIED = 0;
+  // Deny, so that the plan is retried or escalates.
+  RESPONSE_ENFORCE = 1;
+  // Pass, and record a warning for a person to review, while the open
+  // warnings are under the profile's warnings cap.
+  RESPONSE_WARN = 2;
 }
 
 // Lock is the lock file: the chosen profile and the sets that a project

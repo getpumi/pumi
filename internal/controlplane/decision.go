@@ -4,12 +4,15 @@
 package controlplane
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"slices"
 
+	"connectrpc.com/connect/v2"
 	"github.com/cedar-policy/cedar-go"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -69,10 +72,13 @@ type question struct {
 	cause  string
 }
 
-// decided is a decision and the decision.made event that records it.
+// decided is a decision and the decision.made event that records it, and,
+// for a warned gate that let the work go on, the warning.raised event that
+// the control plane appends with it (decision 0352).
 type decided struct {
 	decision Decision
 	event    *cloudeventsv1.CloudEvent
+	warning  *cloudeventsv1.CloudEvent
 }
 
 // policySetDigest returns sha256:<hex> of the names and texts of files, in
@@ -177,7 +183,56 @@ func (s *Service) decide(at uint64, hash string, p principal, q question) (decid
 	if err != nil {
 		return decided{}, err
 	}
-	return s.record(s.decider.Decide(s.request(p, q, keys, cedar.NewRecord(context))), basis, hash, q)
+	d, err := s.record(s.decider.Decide(s.request(p, q, keys, cedar.NewRecord(context))), basis, hash, q)
+	if err != nil || !d.decision.Warned {
+		return d, err
+	}
+	d.warning, err = events.New(&eventsv1alpha1.WarningRaised{
+		Gate:     q.action,
+		Tree:     keys.HeadTree,
+		Message:  fmt.Sprintf("the gate %s did not pass the tree %s of the plan %s, and the profile warns it, so the work went on", q.action, keys.HeadTree, q.plan),
+		Project:  s.cfg.Project.Name,
+		Plan:     q.plan,
+		Decision: d.event.GetId(),
+	}, events.Attributes{ID: newID(), Source: source, Subject: q.plan, Tenant: embeddedlog.Tenant, Cause: d.event.GetId()})
+	if err != nil {
+		return decided{}, fmt.Errorf("building the warning.raised event: %w", err)
+	}
+	return d, nil
+}
+
+// decideAndAppend decides q for p with the log as of its head and appends
+// the decision.made, with the warning.raised of a warned gate that let the
+// work go on, in one append only while the head is still where it decided,
+// and decides again when it has moved, so that two decisions never take the
+// open warnings over the warnings cap (warn-instead-of-stop WRN-002 and
+// WRN-003). It returns the decision and the position of its decision.made.
+func (s *Service) decideAndAppend(ctx context.Context, p principal, q question) (decided, uint64, error) {
+	for {
+		if err := ctx.Err(); err != nil {
+			return decided{}, 0, connect.NewError(connect.CodeCanceled, "the decision was cancelled").WithCause(err)
+		}
+		at, hash := s.log.Snapshot()
+		d, err := s.decide(at, hash, p, q)
+		if err != nil {
+			return decided{}, 0, connect.NewError(connect.CodeInternal, "the request could not be decided").WithCause(err)
+		}
+		evs := []*cloudeventsv1.CloudEvent{d.event}
+		if d.warning != nil {
+			evs = append(evs, d.warning)
+		}
+		if s.trace != nil {
+			s.trace("decided")
+		}
+		positions, err := s.log.AppendAt(at, evs, nil)
+		if errors.Is(err, embeddedlog.ErrHeadMoved) {
+			continue
+		}
+		if err != nil {
+			return decided{}, 0, logError(err)
+		}
+		return d, positions[0], nil
+	}
 }
 
 // record returns d with the decision.made event that records it, with
@@ -194,6 +249,8 @@ func (s *Service) record(d Decision, basis *eventsv1alpha1.Basis, hash string, q
 		Basis:               basis,
 		LogHead:             hash,
 		Mode:                eventsv1alpha1.DecisionMade_MODE_ENFORCED,
+		Action:              q.action,
+		Plan:                q.plan,
 	}, events.Attributes{ID: newID(), Source: source, Tenant: embeddedlog.Tenant, Cause: q.cause})
 	if err != nil {
 		return decided{}, fmt.Errorf("building the decision.made event: %w", err)

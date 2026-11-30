@@ -43,6 +43,7 @@ var refFields = map[string][]protoreflect.Name{
 	events.TypeEscalationResolved: {"escalation"},
 	events.TypeOverrideRecorded:   {"decision"},
 	events.TypeWarningReviewed:    {"warning"},
+	events.TypeWarningRaised:      {"decision"},
 }
 
 // hashFields are the data fields, by event type, that hold a hash of a line
@@ -640,6 +641,34 @@ func answerPlanStep(plan, answer string) step {
 	}
 }
 
+// approveStep appends the person's approval of the input tree of the
+// plan's last invocation (warn-instead-of-stop WRN-013).
+func approveStep(plan string) step {
+	return func(p *pumi) {
+		tree := ""
+		for _, e := range p.events() {
+			var req eventsv1alpha1.InvocationRequested
+			if e.GetType() != events.TypeInvocationRequested || e.GetProtoData().UnmarshalTo(&req) != nil || req.GetPlan() != plan {
+				continue
+			}
+			doc, err := events.Document(&req)
+			if err != nil {
+				p.t.Fatal(err)
+			}
+			tree = doc.GetInput().GetTree()
+		}
+		if tree == "" {
+			p.t.Fatal("the seed approves before the plan has a tree")
+		}
+		e, err := events.New(&eventsv1alpha1.ApprovalRecorded{Person: personName, Tree: tree, Answer: eventsv1alpha1.ApprovalRecorded_ANSWER_APPROVED},
+			events.Attributes{ID: "approve-" + plan, Source: personSource, Subject: plan, Tenant: embeddedlog.Tenant})
+		if err != nil {
+			p.t.Fatal(err)
+		}
+		p.appendAsPerson(e)
+	}
+}
+
 // addPlanA adds the plan of the cases that run one plan.
 var addPlanA = addStep(casePlan, caseTrack)
 
@@ -808,6 +837,19 @@ var seeds = map[string][]step{
 	// 0326 and 0328).
 	"first/plan-review-passes": append(throughPlanning(planningOutputAChange),
 		reportOutputOf(casePlan+"/3", plannedSpecValid, ""), claimStep, reportOutputOf(casePlan+"/4", reviewAgrees, "")),
+	// The profile warns at the spec gate: the spec adapter reports the
+	// change not valid, gate.warn permits the gate, the control plane
+	// records the warning, and the plan goes on to plan review
+	// (warn-instead-of-stop WRN-001 and WRN-002).
+	"first/spec-warned": append(throughPlanning(planningOutputNoChange), reportOutputOf(casePlan+"/3", plannedSpecNotValid, "")),
+	// The profile requires a person's approval at plan review: plan review
+	// passes the plan, gate.approval denies, gate.approval.retry denies the
+	// retry, and the plan escalates with a question that names them; the
+	// person's approval of the tree passes the gate, and the plan goes on to
+	// implementing (warn-instead-of-stop WRN-006, WRN-012 and WRN-013).
+	"first/plan-review-needs-approval": append(throughPlanning(planningOutputAChange),
+		reportOutputOf(casePlan+"/3", plannedSpecValid, ""), claimStep, reportOutputOf(casePlan+"/4", reviewAgrees, ""),
+		approveStep(casePlan)),
 	// Plan review passes the plan but gives no agreement with its change:
 	// the gate denies, the retry is forbidden, and the plan waits for a
 	// person (decisions 0326 and 0333).

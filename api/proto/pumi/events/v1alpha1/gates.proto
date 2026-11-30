@@ -36,7 +36,8 @@ message VerdictRecorded {
 }
 
 // WarningRaised is the data of dev.getpumi.warning.raised: a warned gate's
-// warning.
+// warning. The control plane appends it with the decision.made of a warned
+// gate that let the work go on (decision 0352).
 message WarningRaised {
   // The gate.
   string gate = 1;
@@ -46,6 +47,10 @@ message WarningRaised {
   string message = 3;
   // The project. The warnings.open fact is keyed by project (decision 0136).
   string project = 4;
+  // The plan whose tree the gate passed.
+  string plan = 5;
+  // The id of the dev.getpumi.decision.made event that let the work go on.
+  string decision = 6;
 }
 
 // WarningReviewed is the data of dev.getpumi.warning.reviewed: a person's

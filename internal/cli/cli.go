@@ -101,6 +101,14 @@ Commands:
   cancel [--config <file>] <plan>      cancel a plan
   answer [--config <file>] <plan> <answer>...
                                        answer a plan's open escalation
+  warnings [--config <file>]           list the open warnings of gates that warned
+                                       instead of stopping
+  review [--config <file>] <warning>   record your review of a warning, which closes it
+  override [--config <file>] <plan> <gate> <reason>...
+                                       pass a gate that denied the plan, for the plan's
+                                       current tree only, with your reason
+  approve [--config <file>] <plan>     approve the plan's current tree at a gate that
+                                       requires a person's approval
   log [--config <file>] <invocation>   show an invocation's log: its stored log,
                                        or the recent output of a running one
   branch [--config <file>] <plan> <branch>
@@ -166,8 +174,12 @@ var commands = map[string]func(ctx context.Context, name string, args []string, 
 		f := confirmFlags{dependsOn: dependsOn{}, readFile: env.ReadFile, changeTree: env.ChangeTree}
 		return personCommand(1, f.define, f.confirm)(ctx, name, args, env)
 	},
-	"cancel": personCommand(1, nil, cancelPlan),
-	"answer": personCommand(-2, nil, answer),
+	"cancel":   personCommand(1, nil, cancelPlan),
+	"answer":   personCommand(-2, nil, answer),
+	"warnings": personCommand(0, nil, listWarnings),
+	"review":   personCommand(1, nil, review),
+	"override": personCommand(-2, nil, override),
+	"approve":  personCommand(1, nil, approve),
 	"role": func(ctx context.Context, name string, args []string, env Env) error {
 		if len(args) == 0 || args[0] != "reset" {
 			_, _ = io.WriteString(env.Stderr, usage)

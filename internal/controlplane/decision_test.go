@@ -504,7 +504,7 @@ func TestDecideAllowsWithEveryFactAndRecordsTheBasis(t *testing.T) {
 	if !d.decision.Allow || data.GetOutcome() != eventsv1alpha1.DecisionMade_OUTCOME_ALLOW {
 		t.Fatalf("the decision is %+v, want allow", d.decision)
 	}
-	want := []string{"pumi.facts.v1alpha1.Attempts", "pumi.facts.v1alpha1.DcoSigned", "pumi.facts.v1alpha1.Overrides", "pumi.facts.v1alpha1.Usage", "pumi.facts.v1alpha1.WarningsOpen"}
+	want := []string{"pumi.facts.v1alpha1.ApprovedBy", "pumi.facts.v1alpha1.Attempts", "pumi.facts.v1alpha1.DcoSigned", "pumi.facts.v1alpha1.Overrides", "pumi.facts.v1alpha1.Usage", "pumi.facts.v1alpha1.WarningsOpen"}
 	if got := basisNames(data); !slices.Equal(got, want) {
 		t.Errorf("the basis holds %q, want %q, in the order of their context names", got, want)
 	}
@@ -526,8 +526,8 @@ func TestDecideDeniesWithoutAFactAndLeavesItOutOfTheBasis(t *testing.T) {
 	if d.decision.Allow || data.GetOutcome() != eventsv1alpha1.DecisionMade_OUTCOME_DENY {
 		t.Fatalf("the decision is %+v, want deny", d.decision)
 	}
-	if slices.Contains(basisNames(data), "pumi.facts.v1alpha1.DcoSigned") || len(data.GetBasis().GetFacts()) != 4 {
-		t.Errorf("the basis holds %q, want the four facts other than dco.signed", basisNames(data))
+	if slices.Contains(basisNames(data), "pumi.facts.v1alpha1.DcoSigned") || len(data.GetBasis().GetFacts()) != 5 {
+		t.Errorf("the basis holds %q, want the five facts other than dco.signed", basisNames(data))
 	}
 	if !slices.Contains(d.decision.Reasons, "the context lacks the attribute dcoSigned") {
 		t.Errorf("the reasons are %q, want the missing dcoSigned named", d.decision.Reasons)

@@ -22,10 +22,7 @@ import (
 // core are the policy files that every policy set holds: the core
 // invariants (decision 0142) and the core policies of the workflow actions
 // (decision 0169).
-var core = []controlplane.PolicyFile{
-	{Name: "invariants.cedar", Text: policy.Invariants},
-	{Name: "core.cedar", Text: policy.Core},
-}
+var core = controlplane.CorePolicies()
 
 func main() {
 	if err := run(os.Stdout, policy.Schema, core...); err != nil {

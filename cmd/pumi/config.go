@@ -294,7 +294,7 @@ func (c *config) workflow() (*workflow.Workflow, error) {
 	return workflow.Load(os.DirFS(filepath.Dir(p)), filepath.Base(p))
 }
 
-// level returns the configuration of the embedded control plane with the
+// plane returns the configuration of the embedded control plane with the
 // level of strictness of the clone that dir is in. When the file names a
 // lock, pumi reads the lock and the project's own sets that it pins from
 // the commit of the trunk branch, never from the working tree or a plan's
@@ -302,7 +302,7 @@ func (c *config) workflow() (*workflow.Workflow, error) {
 // (choose-how-strict LVL-004 to LVL-006). A file with no lock keeps its
 // settings section and decides with the public set's policies (LVL-010).
 // The hard caps are the release's defaults when the file sets none.
-func (c *config) level(ctx context.Context, dir string) (controlplane.Config, error) {
+func (c *config) plane(ctx context.Context, dir string) (controlplane.Config, error) {
 	caps := policy.DefaultHardCaps()
 	if h := c.file.GetHardCaps(); h != nil {
 		caps = policy.Caps{Tokens: h.GetTokens(), CostMicrodollars: h.GetCostMicrodollars(), Seconds: h.GetSeconds()}
@@ -346,7 +346,7 @@ func checkLock(path string, file *configv1alpha1.Config) []error {
 		return nil
 	}
 	var errs []error
-	if !fs.ValidPath(lock) || lock == "." || strings.Contains(lock, `\`) {
+	if !isRepoPath(lock) {
 		errs = append(errs, fmt.Errorf("the configuration file %s: policy_lock %q is not a clean path inside the repository, relative to its root and with forward slashes", path, lock))
 	}
 	if file.GetSettings() != nil {
@@ -385,9 +385,15 @@ func checkProject(path string, p *configv1alpha1.Project) []error {
 		errs = append(errs, fmt.Errorf("the configuration file %s: project.archive_step %d is unknown (decision 0278)", path, p.GetArchiveStep()))
 	}
 	for i, f := range p.GetConventionFiles() {
-		if f == "" || !fs.ValidPath(f) || f == "." || strings.Contains(f, `\`) {
+		if !isRepoPath(f) {
 			errs = append(errs, fmt.Errorf("the configuration file %s: project.convention_files[%d] %q is not a clean path inside the repository, relative to its root and with forward slashes", path, i, f))
 		}
 	}
 	return errs
+}
+
+// isRepoPath reports whether p is a clean path inside the repository,
+// relative to its root and with forward slashes, as git names a file.
+func isRepoPath(p string) bool {
+	return fs.ValidPath(p) && p != "." && !strings.Contains(p, `\`)
 }

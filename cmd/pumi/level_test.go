@@ -17,8 +17,9 @@ import (
 
 // levelSet is set.txtpb of a project's own set in policy/own with the
 // profile own, whose plan review has attempts and reviewers.
-func levelSet(attempts, reviewers int) string {
-	version, digest := policysets.PublicPin()
+func levelSet(t *testing.T, attempts, reviewers int) string {
+	t.Helper()
+	version, digest := publicPin(t)
 	return fmt.Sprintf(`name: "own"
 version: "0.1.0"
 public { name: "public" version: %q digest: %q }
@@ -34,13 +35,37 @@ profiles {
 
 // levelLock is the lock that pins the public set and the own set with the
 // text set, and chooses the profile own.
-func levelLock(set string) string {
-	version, digest := policysets.PublicPin()
+func levelLock(t *testing.T, set string) string {
+	t.Helper()
+	version, digest := publicPin(t)
 	return fmt.Sprintf(`profile: "own"
 profile_set: "own"
 sets { name: "public" version: %q digest: %q }
 sets { name: "own" version: "0.1.0" digest: %q directory: "policy/own" }
 `, version, digest, policysets.Digest([]byte(set), map[string][]byte{}))
+}
+
+// publicPin returns the version and the digest of the bundled public set.
+func publicPin(t *testing.T) (version, digest string) {
+	t.Helper()
+	version, digest, err := policysets.PublicPin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return version, digest
+}
+
+// levelConfig is a configuration file with the trunk main, the project p1
+// and one adapter, followed by the lines rest.
+func levelConfig(rest string) string {
+	return `workflow: "workflow.txtpb"
+trunk: "main"
+project { name: "p1" }
+models {
+  adapters { key: "a" value { executable: "a" sha256: "` + strings.Repeat("0", 64) + `" credential_mode: CREDENTIAL_MODE_SIGN_IN } }
+  check_adapter: "a"
+}
+` + rest
 }
 
 // levelClone is a clone whose configuration file names the lock
@@ -56,15 +81,8 @@ func newLevelClone(t *testing.T) *levelClone {
 	t.Helper()
 	c := &levelClone{t: t, dir: newClone(t)}
 	c.config = filepath.Join(c.dir, "pumi.txtpb")
-	c.write("pumi.txtpb", `workflow: "workflow.txtpb"
-trunk: "main"
-project { name: "p1" }
-models {
-  adapters { key: "a" value { executable: "a" sha256: "`+strings.Repeat("0", 64)+`" credential_mode: CREDENTIAL_MODE_SIGN_IN } }
-  check_adapter: "a"
-}
-policy_lock: "pumi.lock.txtpb"
-`)
+	c.write("pumi.txtpb", levelConfig(`policy_lock: "pumi.lock.txtpb"
+`))
 	return c
 }
 
@@ -84,9 +102,9 @@ func (c *levelClone) write(path, text string) {
 // review, and its lock, to the working tree.
 func (c *levelClone) writeLevel(attempts, reviewers int) {
 	c.t.Helper()
-	set := levelSet(attempts, reviewers)
+	set := levelSet(c.t, attempts, reviewers)
 	c.write("policy/own/set.txtpb", set)
-	c.write("pumi.lock.txtpb", levelLock(set))
+	c.write("pumi.lock.txtpb", levelLock(c.t, set))
 }
 
 // commit commits every file of the working tree on the branch that is
@@ -97,14 +115,14 @@ func (c *levelClone) commit() {
 	git(c.t, c.dir, exec.CommandContext(c.t.Context(), "git", "commit", "--quiet", "--message=level"))
 }
 
-// level reads the configuration file and loads its level.
+// level reads the configuration file and loads the plane with its level.
 func (c *levelClone) level() (controlplane.Config, error) {
 	c.t.Helper()
 	cfg, err := readConfig(c.config)
 	if err != nil {
 		c.t.Fatal(err)
 	}
-	return cfg.level(c.t.Context(), c.dir)
+	return cfg.plane(c.t.Context(), c.dir)
 }
 
 // Verifies: LVL-005, LVL-004
@@ -124,7 +142,7 @@ func TestTheLevelIsReadFromTrunk(t *testing.T) {
 	if level.Settings.Parallelism != 2 {
 		t.Errorf("the parallelism is %d, want the profile's 2", level.Settings.Parallelism)
 	}
-	if level.Lock.Name != "pumi.lock.txtpb" || level.Lock.Text != levelLock(levelSet(2, 1)) {
+	if level.Lock.Name != "pumi.lock.txtpb" || level.Lock.Text != levelLock(t, levelSet(t, 2, 1)) {
 		t.Errorf("the lock is %+v, want the trunk's", level.Lock)
 	}
 	if len(level.Policies) == 0 || level.Policies[0].Name != "public/gates.cedar" {
@@ -192,16 +210,9 @@ func digest(t *testing.T, level controlplane.Config) string {
 // Verifies: LVL-004
 func TestALockAndSettingsAreRefused(t *testing.T) {
 	c := newLevelClone(t)
-	c.write("pumi.txtpb", `workflow: "workflow.txtpb"
-trunk: "main"
-project { name: "p1" }
-models {
-  adapters { key: "a" value { executable: "a" sha256: "`+strings.Repeat("0", 64)+`" credential_mode: CREDENTIAL_MODE_SIGN_IN } }
-  check_adapter: "a"
-}
-policy_lock: "pumi.lock.txtpb"
+	c.write("pumi.txtpb", levelConfig(`policy_lock: "pumi.lock.txtpb"
 settings { parallelism: 2 }
-`)
+`))
 	_, err := readConfig(c.config)
 	if err == nil || !strings.Contains(err.Error(), "settings") {
 		t.Errorf("readConfig = %v, want a refusal that names the settings section", err)
@@ -211,15 +222,7 @@ settings { parallelism: 2 }
 func TestALockOutsideTheRepositoryIsRefused(t *testing.T) {
 	for _, lock := range []string{"../pumi.lock.txtpb", "/etc/pumi.lock.txtpb", `policy\pumi.lock.txtpb`} {
 		c := newLevelClone(t)
-		c.write("pumi.txtpb", fmt.Sprintf(`workflow: "workflow.txtpb"
-trunk: "main"
-project { name: "p1" }
-models {
-  adapters { key: "a" value { executable: "a" sha256: "`+strings.Repeat("0", 64)+`" credential_mode: CREDENTIAL_MODE_SIGN_IN } }
-  check_adapter: "a"
-}
-policy_lock: %q
-`, lock))
+		c.write("pumi.txtpb", levelConfig(fmt.Sprintf("policy_lock: %q\n", lock)))
 		if _, err := readConfig(c.config); err == nil || !strings.Contains(err.Error(), "policy_lock") {
 			t.Errorf("readConfig with the lock %q = %v, want a refusal that names policy_lock", lock, err)
 		}
@@ -229,15 +232,8 @@ policy_lock: %q
 // Verifies: LVL-010
 func TestAFileWithNoLockKeepsItsSettings(t *testing.T) {
 	c := newLevelClone(t)
-	c.write("pumi.txtpb", `workflow: "workflow.txtpb"
-trunk: "main"
-project { name: "p1" }
-models {
-  adapters { key: "a" value { executable: "a" sha256: "`+strings.Repeat("0", 64)+`" credential_mode: CREDENTIAL_MODE_SIGN_IN } }
-  check_adapter: "a"
-}
-settings { parallelism: 2 max_attempts { key: "spec" value: 4 } }
-`)
+	c.write("pumi.txtpb", levelConfig(`settings { parallelism: 2 max_attempts { key: "spec" value: 4 } }
+`))
 	level, err := c.level()
 	if err != nil {
 		t.Fatal(err)

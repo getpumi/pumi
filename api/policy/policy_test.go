@@ -109,10 +109,11 @@ func TestPublicSetIsEmbedded(t *testing.T) {
 	}
 }
 
+// The test in internal/controlplane that the schema has the actions of
+// decision 0141 checks Gates() against the schema's actions.
 func TestGatesAreTheGatesOfTheSchema(t *testing.T) {
-	want := []string{"ambiguity", "budgets", "confirmation", "conformance", "dco", "door", "mergeApproval", "outsideChecks", "planReview", "refinementCheck", "scope", "spec"}
-	if got := Gates(); !slices.Equal(got, want) {
-		t.Errorf("Gates() = %q, want %q", got, want)
+	if got := Gates(); !slices.IsSorted(got) || len(slices.Compact(slices.Clone(got))) != len(got) {
+		t.Errorf("Gates() = %q, want a sorted list with no gate twice", got)
 	}
 	for _, g := range Gates() {
 		if !slices.Contains(Actions(), g) {

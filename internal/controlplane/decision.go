@@ -108,10 +108,17 @@ func Digest(cfg Config) string {
 // pinned sets. The control plane adds no gate policy of its own
 // (choose-how-strict LVL-001).
 func policyFiles(cfg Config) []PolicyFile {
-	return append([]PolicyFile{
+	return append(CorePolicies(), cfg.Policies...)
+}
+
+// CorePolicies returns the policy files that every policy set starts with:
+// the core invariants (decision 0142) and the core policies of the workflow
+// actions (decision 0169). It returns a new list each time.
+func CorePolicies() []PolicyFile {
+	return []PolicyFile{
 		{Name: "invariants.cedar", Text: policy.Invariants},
 		{Name: "core.cedar", Text: policy.Core},
-	}, cfg.Policies...)
+	}
 }
 
 // retry is the workflow action that is about another gate than its own: the

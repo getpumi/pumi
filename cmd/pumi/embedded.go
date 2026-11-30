@@ -131,7 +131,7 @@ func openPerson(ctx context.Context, dir string, cfg *config, id controlplane.Id
 // (choose-how-strict LVL-005), which reads stored logs from blobs and gives
 // the file's workflow, and the configuration it is wired with.
 func newPlane(ctx context.Context, dir string, log *embeddedlog.Log, blobs blobstore.Store, cfg *config) (*controlplane.Service, controlplane.Config, error) {
-	plane, err := cfg.level(ctx, dir)
+	plane, err := cfg.plane(ctx, dir)
 	if err != nil {
 		return nil, controlplane.Config{}, err
 	}

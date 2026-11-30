@@ -81,7 +81,7 @@ func TestTheOwnConfigurationKeepsItsSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	level, err := cfg.level(t.Context(), t.TempDir())
+	level, err := cfg.plane(t.Context(), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

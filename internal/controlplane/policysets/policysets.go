@@ -22,11 +22,11 @@ import (
 
 	"github.com/cedar-policy/cedar-go"
 	"google.golang.org/protobuf/encoding/prototext"
-	"google.golang.org/protobuf/proto"
 
 	policyv1alpha1 "getpumi.dev/pumi/api/gen/pumi/policy/v1alpha1"
 	"getpumi.dev/pumi/api/policy"
 	"getpumi.dev/pumi/internal/controlplane"
+	"getpumi.dev/pumi/internal/controlplane/projections"
 )
 
 // publicName is the name of the public set (decision 0037).
@@ -34,10 +34,6 @@ const publicName = "public"
 
 // setFile is the name of a set's own file in its directory.
 const setFile = "set.txtpb"
-
-// inDoubt is the key of maxAttempts for the retry of an invocation in
-// doubt from a state with no gate (decision 0201).
-const inDoubt = "in-doubt"
 
 // Reader reads a file of the repository by its path relative to the root,
 // as the trunk's commit holds it. ok is false when the commit holds no such
@@ -58,9 +54,19 @@ type Level struct {
 
 // set is a set that is loaded and checked against its pin.
 type set struct {
-	ref      *policyv1alpha1.SetRef
-	set      *policyv1alpha1.PolicySet
+	// found is the set's name and version as its file gives them, and the
+	// digest that pumi computed.
+	found *policyv1alpha1.SetRef
+	// file is the parsed set.txtpb.
+	file *policyv1alpha1.PolicySet
+	// policies are the set's policy files, each named <set>/<file>.
 	policies []controlplane.PolicyFile
+}
+
+// samePin reports whether a and b name the same set: the same name, version
+// and digest. The directory is not part of a pin.
+func samePin(a, b *policyv1alpha1.SetRef) bool {
+	return a.GetName() == b.GetName() && a.GetVersion() == b.GetVersion() && a.GetDigest() == b.GetDigest()
 }
 
 // Digest returns the digest of a set: sha256:<hex> over the name and text
@@ -83,12 +89,12 @@ func Digest(setText []byte, policies map[string][]byte) string {
 
 // PublicPin returns the version and the digest of the public set that the
 // release bundles, which a lock pins.
-func PublicPin() (version, digest string) {
+func PublicPin() (version, digest string, err error) {
 	s, err := public()
 	if err != nil {
-		panic(err)
+		return "", "", err
 	}
-	return s.ref.GetVersion(), s.ref.GetDigest()
+	return s.found.GetVersion(), s.found.GetDigest(), nil
 }
 
 // PublicPolicies returns the policy files of the public set that the
@@ -127,7 +133,7 @@ func readSet(dir string, read Reader) (*set, error) {
 		return nil, fmt.Errorf("%s does not parse: %w", path.Join(dir, setFile), err)
 	}
 	texts := map[string][]byte{}
-	s := &set{set: ps}
+	s := &set{file: ps}
 	for _, name := range ps.GetPolicies() {
 		if name != path.Base(name) || !strings.HasSuffix(name, ".cedar") {
 			return nil, fmt.Errorf("%s names the policy file %q, which is not a .cedar file of its directory", path.Join(dir, setFile), name)
@@ -139,7 +145,7 @@ func readSet(dir string, read Reader) (*set, error) {
 		texts[name] = b
 		s.policies = append(s.policies, controlplane.PolicyFile{Name: ps.GetName() + "/" + name, Text: string(b)})
 	}
-	s.ref = &policyv1alpha1.SetRef{Name: ps.GetName(), Version: ps.GetVersion(), Digest: Digest(text, texts)}
+	s.found = &policyv1alpha1.SetRef{Name: ps.GetName(), Version: ps.GetVersion(), Digest: Digest(text, texts)}
 	return s, nil
 }
 
@@ -161,8 +167,9 @@ func readFile(dir, name string, read Reader) ([]byte, error) {
 // root of the repository. It refuses a set that does not match its pin, a
 // lock that does not pin the release's public set, a profile that the lock's
 // sets do not have, a gate that the schema does not have, a file that does
-// not parse or validate, and a project set with a permit policy or that
-// names another public set (choose-how-strict LVL-003 and LVL-009).
+// not parse or validate, a set that the lock pins twice, another set named
+// public, and a project set with a permit policy or that names another
+// public set (choose-how-strict LVL-003 and LVL-009).
 func Load(lockPath string, read Reader) (Level, error) {
 	lockText, err := readFile(".", lockPath, read)
 	if err != nil {
@@ -176,16 +183,9 @@ func Load(lockPath string, read Reader) (Level, error) {
 	if err != nil {
 		return Level{}, err
 	}
-	sets := []*set{pub}
-	for _, ref := range lock.GetSets() {
-		if ref.GetName() == publicName {
-			continue
-		}
-		s, err := projectSet(ref, pub.ref, read)
-		if err != nil {
-			return Level{}, err
-		}
-		sets = append(sets, s)
+	sets, err := pinnedSets(lockPath, lock, pub, read)
+	if err != nil {
+		return Level{}, err
 	}
 	level := Level{Lock: controlplane.PolicyFile{Name: lockPath, Text: string(lockText)}}
 	if level.Policies, err = validPolicies(sets); err != nil {
@@ -202,6 +202,35 @@ func Load(lockPath string, read Reader) (Level, error) {
 	return level, nil
 }
 
+// pinnedSets returns the public set pub and the project's own sets that the
+// lock pins, in the lock's order. It refuses a set that the lock pins twice
+// and a set named public that is not pub.
+func pinnedSets(lockPath string, lock *policyv1alpha1.Lock, pub *set, read Reader) ([]*set, error) {
+	sets := []*set{pub}
+	pinned := map[string]bool{}
+	for _, ref := range lock.GetSets() {
+		// pinnedPublic found the bundled set in the lock; any other set
+		// with its name is refused.
+		isPublic := ref.GetName() == publicName
+		if isPublic && (ref.GetDirectory() != "" || !samePin(ref, pub.found)) {
+			return nil, fmt.Errorf("the lock %s pins a set named %q that is not the one this release bundles: directory %q, version %q and digest %q; a project's own set needs another name", lockPath, publicName, ref.GetDirectory(), ref.GetVersion(), ref.GetDigest())
+		}
+		if pinned[ref.GetName()] {
+			return nil, fmt.Errorf("the lock %s pins the set %q more than once", lockPath, ref.GetName())
+		}
+		pinned[ref.GetName()] = true
+		if isPublic {
+			continue
+		}
+		s, err := projectSet(ref, pub.found, read)
+		if err != nil {
+			return nil, err
+		}
+		sets = append(sets, s)
+	}
+	return sets, nil
+}
+
 // pinnedPublic returns the public set that the release bundles, and
 // refuses a lock that does not pin it at its version and digest.
 func pinnedPublic(lockPath string, lock *policyv1alpha1.Lock) (*set, error) {
@@ -210,11 +239,11 @@ func pinnedPublic(lockPath string, lock *policyv1alpha1.Lock) (*set, error) {
 		return nil, err
 	}
 	for _, ref := range lock.GetSets() {
-		if ref.GetName() == publicName && ref.GetDirectory() == "" && ref.GetVersion() == pub.ref.GetVersion() && ref.GetDigest() == pub.ref.GetDigest() {
+		if ref.GetDirectory() == "" && samePin(ref, pub.found) {
 			return pub, nil
 		}
 	}
-	return nil, fmt.Errorf("the lock %s does not pin the public set that this release bundles, version %q and digest %q", lockPath, pub.ref.GetVersion(), pub.ref.GetDigest())
+	return nil, fmt.Errorf("the lock %s does not pin the public set that this release bundles, version %q and digest %q", lockPath, pub.found.GetVersion(), pub.found.GetDigest())
 }
 
 // validPolicies returns the policy files of sets, in order, and refuses a
@@ -224,8 +253,8 @@ func validPolicies(sets []*set) ([]controlplane.PolicyFile, error) {
 	var files []controlplane.PolicyFile
 	for _, s := range sets {
 		files = append(files, s.policies...)
-		if _, err := controlplane.NewDecider(policy.Schema, append(core(), files...)...); err != nil {
-			return nil, fmt.Errorf("the policies of the set %q, version %q and digest %q, do not validate: %w", s.ref.GetName(), s.ref.GetVersion(), s.ref.GetDigest(), err)
+		if _, err := controlplane.NewDecider(policy.Schema, append(controlplane.CorePolicies(), files...)...); err != nil {
+			return nil, fmt.Errorf("the policies of the set %q, version %q and digest %q, do not validate: %w", s.found.GetName(), s.found.GetVersion(), s.found.GetDigest(), err)
 		}
 	}
 	return files, nil
@@ -236,18 +265,21 @@ func validPolicies(sets []*set) ([]controlplane.PolicyFile, error) {
 // set than pub.
 func projectSet(ref, pub *policyv1alpha1.SetRef, read Reader) (*set, error) {
 	dir := path.Clean(ref.GetDirectory())
-	if ref.GetDirectory() == "" || path.IsAbs(dir) || dir == ".." || strings.HasPrefix(dir, "../") {
-		return nil, fmt.Errorf("the lock pins the set %q with no directory in the repository", ref.GetName())
+	if ref.GetDirectory() == "" {
+		return nil, fmt.Errorf("the lock pins the set %q with no directory", ref.GetName())
+	}
+	if path.IsAbs(dir) || dir == ".." || strings.HasPrefix(dir, "../") {
+		return nil, fmt.Errorf("the lock pins the set %q in the directory %q, which is not inside the repository", ref.GetName(), ref.GetDirectory())
 	}
 	s, err := readSet(dir, func(p string) ([]byte, bool, error) { return read(path.Join(dir, p)) })
 	if err != nil {
 		return nil, fmt.Errorf("the set %q: %w", ref.GetName(), err)
 	}
-	found := s.ref
-	if found.GetName() != ref.GetName() || found.GetVersion() != ref.GetVersion() || found.GetDigest() != ref.GetDigest() {
+	found := s.found
+	if !samePin(found, ref) {
 		return nil, fmt.Errorf("the set %q in %s does not match its pin: pumi found the set %q, version %q and digest %q", ref.GetName(), dir, found.GetName(), found.GetVersion(), found.GetDigest())
 	}
-	if p := s.set.GetPublic(); !proto.Equal(&policyv1alpha1.SetRef{Name: p.GetName(), Version: p.GetVersion(), Digest: p.GetDigest()}, &policyv1alpha1.SetRef{Name: pub.GetName(), Version: pub.GetVersion(), Digest: pub.GetDigest()}) {
+	if p := s.file.GetPublic(); !samePin(p, pub) {
 		return nil, fmt.Errorf("the set %q names the public set %q, version %q and digest %q, not the one the lock pins, version %q and digest %q", ref.GetName(), p.GetName(), p.GetVersion(), p.GetDigest(), pub.GetVersion(), pub.GetDigest())
 	}
 	for _, f := range s.policies {
@@ -268,10 +300,10 @@ func projectSet(ref, pub *policyv1alpha1.SetRef, read Reader) (*set, error) {
 // chosen returns the profile that the lock chooses from its sets.
 func chosen(lock *policyv1alpha1.Lock, sets []*set) (*policyv1alpha1.Profile, error) {
 	for _, s := range sets {
-		if s.ref.GetName() != lock.GetProfileSet() {
+		if s.found.GetName() != lock.GetProfileSet() {
 			continue
 		}
-		p, ok := s.set.GetProfiles()[lock.GetProfile()]
+		p, ok := s.file.GetProfiles()[lock.GetProfile()]
 		if !ok {
 			return nil, fmt.Errorf("the set %q has no profile %q", lock.GetProfileSet(), lock.GetProfile())
 		}
@@ -292,7 +324,7 @@ func settings(p *policyv1alpha1.Profile) (controlplane.Settings, error) {
 		Parallelism:           int(p.GetParallelism()),
 	}
 	if p.GetInDoubtMaxAttempts() > 0 {
-		s.MaxAttempts[inDoubt] = p.GetInDoubtMaxAttempts()
+		s.MaxAttempts[projections.InDoubt] = p.GetInDoubtMaxAttempts()
 	}
 	var errs []error
 	for _, gate := range slices.Sorted(maps.Keys(p.GetGates())) {
@@ -309,13 +341,4 @@ func settings(p *policyv1alpha1.Profile) (controlplane.Settings, error) {
 		s.UsageBudget[gate] = policy.Caps{Tokens: u.GetTokens(), CostMicrodollars: u.GetCostMicrodollars(), Seconds: u.GetSeconds()}
 	}
 	return s, errors.Join(errs...)
-}
-
-// core returns the core invariants and the core policies, which the
-// control plane adds before the pinned sets' policies.
-func core() []controlplane.PolicyFile {
-	return []controlplane.PolicyFile{
-		{Name: "invariants.cedar", Text: policy.Invariants},
-		{Name: "core.cedar", Text: policy.Core},
-	}
 }

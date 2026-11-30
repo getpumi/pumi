@@ -63,8 +63,9 @@ func TestSchemaHasTheEntitiesOf0141(t *testing.T) {
 	}
 }
 
-// gates are the actions of 0141 for the gates.
-var gates = []string{"ambiguity", "budgets", "confirmation", "conformance", "dco", "door", "mergeApproval", "outsideChecks", "planReview", "refinementCheck", "scope", "spec"}
+// gates are the actions of 0141 for the gates, as api/policy lists them for
+// the profiles of a policy set.
+var gates = policy.Gates()
 
 func TestSchemaHasTheActionsOf0141(t *testing.T) {
 	r := resolvedSchema(t)

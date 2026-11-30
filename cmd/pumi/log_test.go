@@ -120,7 +120,7 @@ func (c *commandClone) requestAsKernel(plan, invocation string) {
 		c.t.Fatal(err)
 	}
 	defer func() { _ = log.Close() }()
-	plane, err := cfg.level(c.t.Context(), c.dir)
+	plane, err := cfg.plane(c.t.Context(), c.dir)
 	if err != nil {
 		c.t.Fatal(err)
 	}

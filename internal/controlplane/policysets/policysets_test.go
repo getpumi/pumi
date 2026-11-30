@@ -20,12 +20,22 @@ func (f files) read(path string) ([]byte, bool, error) {
 	return []byte(s), ok, nil
 }
 
+// publicPin returns the version and the digest of the bundled public set.
+func publicPin(t *testing.T) (version, digest string) {
+	t.Helper()
+	version, digest, err := PublicPin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return version, digest
+}
+
 // ownSetText is set.txtpb of a project's own set in policy/own, which
 // tightens the public set public with the profile own and the forbid
 // policies of forbid.cedar.
 func ownSetText(t *testing.T) string {
 	t.Helper()
-	version, digest := PublicPin()
+	version, digest := publicPin(t)
 	return fmt.Sprintf(`# SPDX-License-Identifier: Apache-2.0
 name: "own"
 version: "0.2.0"
@@ -61,7 +71,7 @@ func repo(t *testing.T) files {
 	t.Helper()
 	f := files{"policy/own/set.txtpb": ownSetText(t), "policy/own/forbid.cedar": forbidSpec}
 	own := Digest([]byte(f["policy/own/set.txtpb"]), map[string][]byte{"forbid.cedar": []byte(forbidSpec)})
-	version, digest := PublicPin()
+	version, digest := publicPin(t)
 	f["pumi.lock.txtpb"] = fmt.Sprintf(`profile: "own"
 profile_set: "own"
 sets { name: "public" version: %q digest: %q }
@@ -77,7 +87,7 @@ func load(f files) (Level, error) {
 
 // Verifies: LVL-002, LVL-004
 func TestALockThatPinsThePublicSetChoosesDefault(t *testing.T) {
-	version, digest := PublicPin()
+	version, digest := publicPin(t)
 	f := files{"pumi.lock.txtpb": fmt.Sprintf(`profile: "default"
 profile_set: "public"
 sets { name: "public" version: %q digest: %q }
@@ -137,7 +147,7 @@ func TestAProfileOfTheProjectsOwnSet(t *testing.T) {
 
 // Verifies: LVL-003
 func TestARefusalNamesTheSetAndWhatPumiFound(t *testing.T) {
-	version, digest := PublicPin()
+	version, digest := publicPin(t)
 	tests := []struct {
 		name    string
 		keepPin bool
@@ -175,6 +185,25 @@ func TestARefusalNamesTheSetAndWhatPumiFound(t *testing.T) {
 		{"a gate that the schema does not have", false, func(f files) {
 			f["policy/own/set.txtpb"] = strings.Replace(f["policy/own/set.txtpb"], `key: "spec"`, `key: "speck"`, 1)
 		}, []string{`"speck"`}},
+		{"a second set named public, with a directory", false, func(f files) {
+			f["pumi.lock.txtpb"] += `sets { name: "public" version: "0.2.0" digest: "sha256:0" directory: "policy/own" }` + "\n"
+		}, []string{`"public"`, `"policy/own"`, `"0.2.0"`}},
+		{"a set pinned twice", false, func(f files) {
+			for _, l := range strings.Split(f["pumi.lock.txtpb"], "\n") {
+				if strings.Contains(l, `name: "own"`) {
+					f["pumi.lock.txtpb"] += l + "\n"
+				}
+			}
+		}, []string{`"own"`, "more than once"}},
+		{"a set with no directory", true, func(f files) {
+			f["pumi.lock.txtpb"] = strings.Replace(f["pumi.lock.txtpb"], ` directory: "policy/own"`, "", 1)
+		}, []string{`set "own"`, "no directory"}},
+		{"a set directory outside the repository", true, func(f files) {
+			f["pumi.lock.txtpb"] = strings.Replace(f["pumi.lock.txtpb"], `directory: "policy/own"`, `directory: "../own"`, 1)
+		}, []string{`set "own"`, `"../own"`, "not inside the repository"}},
+		{"a policy file outside the set's directory", false, func(f files) {
+			f["policy/own/set.txtpb"] = strings.Replace(f["policy/own/set.txtpb"], `policies: "forbid.cedar"`, `policies: "sub/forbid.cedar"`, 1)
+		}, []string{`policy/own/set.txtpb`, `"sub/forbid.cedar"`}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -249,7 +278,7 @@ permit (
 // Verifies: LVL-009
 func TestAProjectSetThatNamesAnotherPublicSetIsRefused(t *testing.T) {
 	f := repo(t)
-	version, _ := PublicPin()
+	version, _ := publicPin(t)
 	f["policy/own/set.txtpb"] = strings.Replace(f["policy/own/set.txtpb"], fmt.Sprintf(`public { name: "public" version: %q`, version), `public { name: "public" version: "8.8.8"`, 1)
 	repin(t, f)
 	_, err := load(f)
@@ -260,7 +289,7 @@ func TestAProjectSetThatNamesAnotherPublicSetIsRefused(t *testing.T) {
 
 // Verifies: LVL-001
 func TestThePublicPinIsTheBundledSet(t *testing.T) {
-	version, digest := PublicPin()
+	version, digest := publicPin(t)
 	if version != "0.1.0" || !strings.HasPrefix(digest, "sha256:") || len(digest) != len("sha256:")+64 {
 		t.Errorf("the public set is %s %s, want version 0.1.0 and a sha256 digest", version, digest)
 	}

@@ -61,6 +61,6 @@ Write these tests and run them to see them fail before the code of task 3 (AGENT
 
 ## 6. After the run, by hand (ASK-012)
 
-- [ ] 6.1 The build thread adds to `.pumi/workflows/build/workflow.txtpb` the transitions on `asked` of `planning`, `plan-review` and `implementing`, and the states `planning-asking`, `plan-review-asking` and `implementing-asking`, as in ASK-005.
-- [ ] 6.2 In the same commit, the build thread adds a test in `cmd/pumi/own_config_test.go` that loads the own build workflow and checks it against ASK-012 (`Verifies: ASK-012`).
+- [x] 6.1 The build thread adds to `.pumi/workflows/build/workflow.txtpb` the transitions on `asked` of `planning`, `plan-review` and `implementing`, and the states `planning-asking`, `plan-review-asking` and `implementing-asking`, as in ASK-005.
+- [x] 6.2 In the same commit, the build thread adds a test in `cmd/pumi/own_config_test.go` that loads the own build workflow and checks it against ASK-012 (`Verifies: ASK-012`).
 - [ ] 6.3 The build thread records the design decisions of this change in getpumi/design: the request in each agent output, the trigger `asked` and the `-asking` states, the grant to the role for the rest of the plan with the tool for running commands, no attempt for a stop to ask, and the simple command rule for a requested command.

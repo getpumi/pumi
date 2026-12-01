@@ -9,6 +9,12 @@
 # approval states (decision 0065). Nothing merges here, so neither final
 # state marks the plan merged (decision 0197).
 #
+# An agent run that succeeds with an output that asks for commands fires asked
+# in place of result. Its state goes to its asking state on requestGrant,
+# which is allowed only while grant.pending is above zero, and otherwise
+# escalates. The asking state waits for the person's answer and goes back to
+# the run's state on either answer (decisions 0357 and 0367).
+#
 # The task of an agent run is the text file <task>.md beside this file,
 # copied from the first workflow; the task of a check is its task id
 # (decision 0297).
@@ -155,6 +161,16 @@ states {
     action: "escalate"
   }
   transitions {
+    trigger { asked {} }
+    target: "planning-asking"
+    action: "requestGrant"
+  }
+  transitions {
+    trigger { asked {} }
+    target: "planning-escalated"
+    action: "escalate"
+  }
+  transitions {
     trigger { in_doubt {} }
     target: "planning"
     action: "retry"
@@ -235,6 +251,35 @@ states {
   transitions {
     trigger { event: "dev.getpumi.grant.refused" }
     target: "granting"
+    action: "escalate"
+  }
+}
+
+# Planning, asking (decision 0357): wait for a person to answer the planning
+# run's request for commands. Either answer goes back to planning by resume; a
+# denied decision keeps the plan here.
+states {
+  name: "planning-asking"
+  parent: "active"
+  wait {}
+  transitions {
+    trigger { event: "dev.getpumi.grant.allowed" }
+    target: "planning"
+    action: "resume"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.grant.allowed" }
+    target: "planning-asking"
+    action: "escalate"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.grant.refused" }
+    target: "planning"
+    action: "resume"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.grant.refused" }
+    target: "planning-asking"
     action: "escalate"
   }
 }
@@ -358,6 +403,16 @@ states {
     action: "escalate"
   }
   transitions {
+    trigger { asked {} }
+    target: "plan-review-asking"
+    action: "requestGrant"
+  }
+  transitions {
+    trigger { asked {} }
+    target: "plan-review-escalated"
+    action: "escalate"
+  }
+  transitions {
     trigger { in_doubt {} }
     target: "plan-review"
     action: "retry"
@@ -416,6 +471,35 @@ states {
   }
 }
 
+# Plan review, asking (decision 0357): wait for a person to answer the review
+# run's request for commands. Either answer goes back to plan review by
+# resume; a denied decision keeps the plan here.
+states {
+  name: "plan-review-asking"
+  parent: "active"
+  wait {}
+  transitions {
+    trigger { event: "dev.getpumi.grant.allowed" }
+    target: "plan-review"
+    action: "resume"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.grant.allowed" }
+    target: "plan-review-asking"
+    action: "escalate"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.grant.refused" }
+    target: "plan-review"
+    action: "resume"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.grant.refused" }
+    target: "plan-review-asking"
+    action: "escalate"
+  }
+}
+
 # Implementing: an agent makes the change in the workspace. It gets the
 # project's check commands and the plan's commands that are within the ceiling
 # or that a person allowed, in place of its role's commands (plan_grants,
@@ -446,6 +530,16 @@ states {
   }
   transitions {
     trigger { result {} }
+    target: "implementing-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { asked {} }
+    target: "implementing-asking"
+    action: "requestGrant"
+  }
+  transitions {
+    trigger { asked {} }
     target: "implementing-escalated"
     action: "escalate"
   }
@@ -490,6 +584,36 @@ states {
   transitions {
     trigger { event: "dev.getpumi.escalation.resolved" }
     target: "implementing-escalated"
+    action: "escalate"
+  }
+}
+
+# Implementing, asking (decision 0357): wait for a person to answer the
+# implementing run's request for commands. Either answer goes back to
+# implementing by resume, and the run starts again from the tree it stopped
+# with; a denied decision keeps the plan here.
+states {
+  name: "implementing-asking"
+  parent: "active"
+  wait {}
+  transitions {
+    trigger { event: "dev.getpumi.grant.allowed" }
+    target: "implementing"
+    action: "resume"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.grant.allowed" }
+    target: "implementing-asking"
+    action: "escalate"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.grant.refused" }
+    target: "implementing"
+    action: "resume"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.grant.refused" }
+    target: "implementing-asking"
     action: "escalate"
   }
 }

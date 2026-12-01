@@ -108,8 +108,8 @@ func TestTheOwnWorkflowsLoad(t *testing.T) {
 	}{
 		{ownSpecWorkflow, []string{"spec", "spec-escalated", "done", "cancelled"}},
 		{ownBuildWorkflow, []string{
-			"door", "door-escalated", "planning", "planning-escalated", "granting", "spec", "spec-escalated",
-			"plan-review", "plan-review-escalated", "implementing", "implementing-escalated",
+			"door", "door-escalated", "planning", "planning-escalated", "granting", "planning-asking", "spec", "spec-escalated",
+			"plan-review", "plan-review-escalated", "plan-review-asking", "implementing", "implementing-escalated", "implementing-asking",
 			"archiving", "archiving-escalated", "done", "cancelled",
 		}},
 	}
@@ -474,6 +474,32 @@ func TestTheOwnBuildWorkflowUsesPlanGrants(t *testing.T) {
 	}
 	checkTaskMentions(t, wf, "plan", "the commands:", "one simple command", "reason", "Refused commands")
 	checkTaskMentions(t, wf, "review-plan", "no reason", "no task", "broader than")
+}
+
+// TestTheOwnBuildWorkflowLetsItsAgentsAsk: planning, plan review and
+// implementing each try requestGrant into their own asking state first on
+// asked and otherwise escalate, and each asking state goes back to its state
+// by resume on either answer, as in the first workflow.
+//
+// Verifies: ASK-012
+func TestTheOwnBuildWorkflowLetsItsAgentsAsk(t *testing.T) {
+	wf := ownBuildWorkflowLoaded(t)
+	for _, name := range []string{"planning", "plan-review", "implementing"} {
+		asking := name + "-asking"
+		if got, want := transitionsOn(wf, name, workflow.Asked), []string{asking + ":requestGrant", name + "-escalated:escalate"}; !slices.Equal(got, want) {
+			t.Errorf("%s on asked moves %q, want %q", name, got, want)
+		}
+		for _, answer := range []string{events.TypeGrantAllowed, events.TypeGrantRefused} {
+			if got, want := transitionsOn(wf, asking, workflow.Event(answer)), []string{name + ":resume", asking + ":escalate"}; !slices.Equal(got, want) {
+				t.Errorf("%s on %s moves %q, want %q", asking, answer, got, want)
+			}
+		}
+	}
+	for _, s := range wf.Definition().GetStates() {
+		if strings.HasSuffix(s.GetName(), "-asking") && s.GetWait() == nil {
+			t.Errorf("the state %s does not wait", s.GetName())
+		}
+	}
 }
 
 // TestTheOwnTasksAskForOneCommandPerCall: the planner and the implementer,

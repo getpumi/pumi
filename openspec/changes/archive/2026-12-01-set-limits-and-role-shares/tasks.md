@@ -32,5 +32,5 @@ SPDX-FileCopyrightText: The Pumi Authors
 
 ## 6. After the run, by hand (GRT-006, GRT-010 to GRT-012)
 
-- [ ] 6.1 The build thread writes the ceiling of GRT-006 and the grants of GRT-010 to GRT-012 into `.pumi/pumi.txtpb`, which is protected, and shows that `pumi run --config .pumi/pumi.txtpb` starts with the build workflow and that the planning run's `invocation.requested` holds the planner's grant.
-- [ ] 6.2 In the same commit as the file, the build thread adds a test that reads `.pumi/pumi.txtpb` and checks its ceiling and grants against GRT-006 and GRT-010 to GRT-012, with `Verifies:` lines for those IDs.
+- [x] 6.1 The build thread writes the ceiling of GRT-006 and the grants of GRT-010 to GRT-012 into `.pumi/pumi.txtpb`, which is protected, and shows that `pumi run --config .pumi/pumi.txtpb` starts with the build workflow and that the planning run's `invocation.requested` holds the planner's grant.
+- [x] 6.2 In the same commit as the file, the build thread adds a test that reads `.pumi/pumi.txtpb` and checks its ceiling and grants against GRT-006 and GRT-010 to GRT-012, with `Verifies:` lines for those IDs.

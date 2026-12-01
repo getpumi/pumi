@@ -30,15 +30,21 @@ workflow: "workflows/spec/workflow.txtpb"
 trunk: "main"
 
 # The base of every invocation document, the project, the hard caps and the
-# settings (decision 0310).
+# settings (decision 0310). Its capabilities are the ceiling, the most any
+# run may be granted, which checks and the archive step keep (decisions
+# 0355, 0358 and 0359).
 base {
   input { repo: "pumi" }
   capabilities {
     # The runner refuses a write outside these paths (decision 0159).
     write_paths: ["api/**", "cmd/**", "conformance/**", "internal/**", "openspec/**", "go.mod", "go.sum"]
+    # Not make license, make notices, make pins or make image, which need
+    # hosts beyond the Go proxy, or Docker and a push (decision 0358).
     commands: [
       "make build", "make test", "make lint", "make imports", "make spdx", "make generate",
-      "go test", "go build", "go vet", "gofmt"
+      "make buf", "make cedar", "make dco",
+      "go test", "go build", "go vet", "gofmt", "go list", "go doc", "go mod tidy",
+      "git status", "git diff", "git log", "git show"
     ]
     network {
       access: ACCESS_HOSTS
@@ -49,6 +55,53 @@ base {
   # An invocation may spend 20 million tokens, most of them cache reads; the
   # cost and the time are unchanged (decision 0330).
   budget { tokens: 20000000 cost_microdollars: 10000000 seconds: 1800 }
+}
+
+# What each agent role gets within the ceiling (decisions 0355, 0358, 0359
+# and 0360). An agent run gets only its role's grant.
+grants {
+  key: "planner"
+  value {
+    # Its change's folder, and the folders that refinement writes.
+    write_paths: ["openspec/changes/**"]
+    commands: ["go list", "go doc", "git status", "git diff", "git log", "git show"]
+    network {
+      access: ACCESS_HOSTS
+      hosts: ["proxy.golang.org", "sum.golang.org"]
+    }
+    tools: [TOOL_KIND_READ, TOOL_KIND_EDIT, TOOL_KIND_RUN_COMMANDS]
+  }
+}
+grants {
+  key: "plan-reviewer"
+  value {
+    network { access: ACCESS_GATEWAY }
+    tools: [TOOL_KIND_READ]
+  }
+}
+grants {
+  key: "refinement-checker"
+  value {
+    network { access: ACCESS_GATEWAY }
+    tools: [TOOL_KIND_READ]
+  }
+}
+grants {
+  key: "implementer"
+  value {
+    write_paths: ["api/**", "cmd/**", "conformance/**", "internal/**", "openspec/**", "go.mod", "go.sum"]
+    # The check commands, and until the plan grants of getpumi/pumi#188 are
+    # built, the commands from make generate on (decision 0360).
+    commands: [
+      "make build", "make test", "make lint", "make imports", "make spdx",
+      "make generate", "make buf", "make cedar", "go test", "go build", "go vet", "gofmt"
+    ]
+    network {
+      access: ACCESS_HOSTS
+      hosts: ["proxy.golang.org", "sum.golang.org"]
+    }
+    tools: [TOOL_KIND_READ, TOOL_KIND_EDIT, TOOL_KIND_RUN_COMMANDS]
+  }
 }
 
 project {

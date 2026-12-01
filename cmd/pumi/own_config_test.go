@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 	"getpumi.dev/pumi/internal/kernel/refinement"
 	"getpumi.dev/pumi/internal/kernel/workflow"
@@ -129,6 +130,9 @@ func TestTheOwnWorkflowsLoad(t *testing.T) {
 			}
 			checkAttempts(t, cfg, wf)
 			checkOwnRoles(t, cfg, wf)
+			if err := checkGrants(cfg, wf); err != nil {
+				t.Errorf("checkGrants = %v, want a grant for each model role (GRT-006)", err)
+			}
 		})
 	}
 }
@@ -328,8 +332,143 @@ func TestTheOwnConfigurationServesTheRefinementWorkflow(t *testing.T) {
 	}
 	checkAttempts(t, cfg, wf)
 	checkOwnRoles(t, cfg, wf)
+	if err := checkGrants(cfg, wf); err != nil {
+		t.Errorf("checkGrants = %v, want a grant for each model role of the refinement workflow (GRT-003)", err)
+	}
 	r := cfg.file.GetModels().GetRoles()["refinement-checker"]
 	if r.GetAdapter() != "claude-code" || r.GetModel() != "claude-opus-5-5" {
 		t.Errorf("the model role refinement-checker is %v, want claude-opus-5-5 on claude-code (decision 0340)", r)
+	}
+}
+
+// The commands and the network of Pumi's own ceiling (decisions 0310 and
+// 0358).
+var (
+	ownCeilingCommands = []string{
+		"make build", "make test", "make lint", "make imports", "make spdx", "make generate",
+		"make buf", "make cedar", "make dco", "go test", "go build", "go vet", "gofmt",
+		"go list", "go doc", "go mod tidy", "git status", "git diff", "git log", "git show",
+	}
+	ownCeilingHosts = []string{"proxy.golang.org", "sum.golang.org"}
+)
+
+// TestTheOwnCeilingIsThatOfDecision0358: the ceiling of Pumi's own runs
+// holds the decided commands, and not the make targets that need hosts
+// beyond the Go proxy, Docker or a push, with the write paths and network
+// of decision 0310 and the tools for reading, editing and running commands.
+//
+// Verifies: GRT-006
+func TestTheOwnCeilingIsThatOfDecision0358(t *testing.T) {
+	cfg, err := readConfig(ownConfig)
+	if err != nil {
+		t.Fatalf("readConfig = %v, want the file read", err)
+	}
+	c := cfg.file.GetBase().GetCapabilities()
+	if got, want := slices.Sorted(slices.Values(c.GetCommands())), slices.Sorted(slices.Values(ownCeilingCommands)); !slices.Equal(got, want) {
+		t.Errorf("the ceiling's commands are %q, want %q", got, want)
+	}
+	for _, left := range []string{"make license", "make notices", "make pins", "make image"} {
+		if slices.Contains(c.GetCommands(), left) {
+			t.Errorf("the ceiling holds %q, which decision 0358 leaves out", left)
+		}
+	}
+	wantPaths := []string{"api/**", "cmd/**", "conformance/**", "internal/**", "openspec/**", "go.mod", "go.sum"}
+	if !slices.Equal(c.GetWritePaths(), wantPaths) {
+		t.Errorf("the ceiling's write paths are %q, want %q (decision 0310)", c.GetWritePaths(), wantPaths)
+	}
+	checkOwnNetwork(t, "the ceiling", c, harnessv1alpha1.Capabilities_Network_ACCESS_HOSTS, ownCeilingHosts)
+	checkOwnTools(t, "the ceiling", c, harnessv1alpha1.Capabilities_TOOL_KIND_READ, harnessv1alpha1.Capabilities_TOOL_KIND_EDIT, harnessv1alpha1.Capabilities_TOOL_KIND_RUN_COMMANDS)
+}
+
+// TestTheOwnPlannerGrant: Pumi's own planner reads, edits and runs the
+// read-only commands, writes only under openspec/changes and reaches the
+// Go proxy (decisions 0358 and 0360).
+//
+// Verifies: GRT-010
+func TestTheOwnPlannerGrant(t *testing.T) {
+	g := ownGrant(t, "planner")
+	want := []string{"go list", "go doc", "git status", "git diff", "git log", "git show"}
+	if !slices.Equal(g.GetCommands(), want) {
+		t.Errorf("the planner's commands are %q, want %q", g.GetCommands(), want)
+	}
+	if want := []string{"openspec/changes/**"}; !slices.Equal(g.GetWritePaths(), want) {
+		t.Errorf("the planner's write paths are %q, want %q", g.GetWritePaths(), want)
+	}
+	checkOwnNetwork(t, "the planner", g, harnessv1alpha1.Capabilities_Network_ACCESS_HOSTS, ownCeilingHosts)
+	checkOwnTools(t, "the planner", g, harnessv1alpha1.Capabilities_TOOL_KIND_READ, harnessv1alpha1.Capabilities_TOOL_KIND_EDIT, harnessv1alpha1.Capabilities_TOOL_KIND_RUN_COMMANDS)
+}
+
+// TestTheOwnReviewerGrants: Pumi's own plan reviewer and refinement
+// checker only read, and reach only their models (decisions 0358 and
+// 0360).
+//
+// Verifies: GRT-011
+func TestTheOwnReviewerGrants(t *testing.T) {
+	for _, role := range []string{"plan-reviewer", "refinement-checker"} {
+		g := ownGrant(t, role)
+		if len(g.GetCommands()) != 0 || len(g.GetWritePaths()) != 0 {
+			t.Errorf("the grant of %s has the commands %q and the write paths %q, want none", role, g.GetCommands(), g.GetWritePaths())
+		}
+		checkOwnNetwork(t, "the grant of "+role, g, harnessv1alpha1.Capabilities_Network_ACCESS_GATEWAY, nil)
+		checkOwnTools(t, "the grant of "+role, g, harnessv1alpha1.Capabilities_TOOL_KIND_READ)
+	}
+}
+
+// TestTheOwnImplementerGrant: Pumi's own implementer gets the five check
+// commands and, until the plan grants of getpumi/pumi#188 exist, the
+// commands it had under decision 0310 with make buf and make cedar, and
+// the ceiling's write paths and network (decisions 0358 and 0360).
+//
+// Verifies: GRT-012
+func TestTheOwnImplementerGrant(t *testing.T) {
+	cfg, err := readConfig(ownConfig)
+	if err != nil {
+		t.Fatalf("readConfig = %v, want the file read", err)
+	}
+	g := ownGrant(t, "implementer")
+	want := []string{
+		"make build", "make test", "make lint", "make imports", "make spdx",
+		"make generate", "make buf", "make cedar", "go test", "go build", "go vet", "gofmt",
+	}
+	if !slices.Equal(g.GetCommands(), want) {
+		t.Errorf("the implementer's commands are %q, want %q", g.GetCommands(), want)
+	}
+	if ceiling := cfg.file.GetBase().GetCapabilities().GetWritePaths(); !slices.Equal(g.GetWritePaths(), ceiling) {
+		t.Errorf("the implementer's write paths are %q, want the ceiling's %q", g.GetWritePaths(), ceiling)
+	}
+	checkOwnNetwork(t, "the implementer", g, harnessv1alpha1.Capabilities_Network_ACCESS_HOSTS, ownCeilingHosts)
+	checkOwnTools(t, "the implementer", g, harnessv1alpha1.Capabilities_TOOL_KIND_READ, harnessv1alpha1.Capabilities_TOOL_KIND_EDIT, harnessv1alpha1.Capabilities_TOOL_KIND_RUN_COMMANDS)
+}
+
+// ownGrant returns the grant of role in Pumi's own configuration, and
+// fails the test when the file gives none.
+func ownGrant(t *testing.T, role string) *harnessv1alpha1.Capabilities {
+	t.Helper()
+	cfg, err := readConfig(ownConfig)
+	if err != nil {
+		t.Fatalf("readConfig = %v, want the file read", err)
+	}
+	g, ok := cfg.file.GetGrants()[role]
+	if !ok {
+		t.Fatalf("the configuration gives %s no grant", role)
+	}
+	return g
+}
+
+// checkOwnNetwork fails the test unless c's network access is access with
+// exactly the hosts hosts.
+func checkOwnNetwork(t *testing.T, what string, c *harnessv1alpha1.Capabilities, access harnessv1alpha1.Capabilities_Network_Access, hosts []string) {
+	t.Helper()
+	n := c.GetNetwork()
+	if n.GetAccess() != access || !slices.Equal(n.GetHosts(), hosts) {
+		t.Errorf("the network of %s is %v, want %v with the hosts %q", what, n, access, hosts)
+	}
+}
+
+// checkOwnTools fails the test unless c's kinds of tool are exactly tools.
+func checkOwnTools(t *testing.T, what string, c *harnessv1alpha1.Capabilities, tools ...harnessv1alpha1.Capabilities_ToolKind) {
+	t.Helper()
+	if !slices.Equal(c.GetTools(), tools) {
+		t.Errorf("the tools of %s are %v, want %v", what, c.GetTools(), tools)
 	}
 }

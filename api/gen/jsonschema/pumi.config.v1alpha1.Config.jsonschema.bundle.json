@@ -133,7 +133,7 @@
         },
         "base": {
           "$ref": "#/$defs/pumi.runner.v1alpha1.Invocation.jsonschema.json",
-          "description": "The base of each invocation document: the component's name and version,\n the repository, the capabilities and the budget. The kernel sets the\n rest, and the input tree from the trunk (decision 0165)."
+          "description": "The base of each invocation document: the component's name and version,\n the repository, the capabilities and the budget. Its capabilities are the\n ceiling, the most that any run may be granted, which checks and external\n actions keep; an agent run gets the grant of its model role instead\n (decision 0355). The kernel sets the rest, and the input tree from the\n trunk (decision 0165)."
         },
         "checks": {
           "additionalProperties": {
@@ -148,6 +148,16 @@
         "gateway": {
           "$ref": "#/$defs/pumi.config.v1alpha1.Gateway.jsonschema.json",
           "description": "Replaced by models (decision 0245): the API key variables are on the\n adapters, and the model roles are models.roles. pumi refuses a file\n that sets it."
+        },
+        "grants": {
+          "additionalProperties": {
+            "$ref": "#/$defs/pumi.harness.v1alpha1.Capabilities.jsonschema.json"
+          },
+          "description": "The grant of each agent role, by the name of its model role, such as\n \"planner\" or \"implementer\": the capabilities that the role's agent runs\n get, each within the ceiling that base holds (decision 0355). A workflow\n that has an agent run of a model role that is not here is refused before\n any work starts.",
+          "propertyNames": {
+            "type": "string"
+          },
+          "type": "object"
         },
         "hardCaps": {
           "$ref": "#/$defs/pumi.harness.v1alpha1.Usage.jsonschema.json",

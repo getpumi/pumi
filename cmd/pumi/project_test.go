@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -82,11 +83,12 @@ func TestRunAddsTheProjectSectionToTheTask(t *testing.T) {
 }
 
 // TestRunTellsTheAgentTheCapabilitiesOfTheConfiguration: pumi run gives the
-// kernel the base capabilities of the configuration file, and the recorded
-// task of the agent run lists them in a section after the project section
-// (decision 0354).
+// kernel the grant of the agent run's model role, within the ceiling of the
+// configuration file's base, and the recorded document and the task's
+// section after the project section hold only the grant (decisions 0354 and
+// 0355).
 //
-// Verifies: LIM-002
+// Verifies: LIM-002, GRT-002
 func TestRunTellsTheAgentTheCapabilitiesOfTheConfiguration(t *testing.T) {
 	c := newCommandClone(t, "tracks", adapterSucceeds)
 	b, err := os.ReadFile(c.config)
@@ -105,7 +107,20 @@ func TestRunTellsTheAgentTheCapabilitiesOfTheConfiguration(t *testing.T) {
 	if text == string(b) {
 		t.Fatal("the configuration file of the test clone has no capabilities to replace")
 	}
-	writeFile(t, filepath.Dir(c.config), filepath.Base(c.config), text)
+	// The implementer's grant holds only make test of the ceiling's commands.
+	narrow := `grants { key: "implementer" value { ` + gatewayCapabilities + ` } }`
+	grant := `grants { key: "implementer" value {
+    commands: "make test"
+    write_paths: "src/**"
+    tools: TOOL_KIND_READ
+    tools: TOOL_KIND_RUN_COMMANDS
+    network { access: ACCESS_GATEWAY }
+  } }`
+	granted := strings.Replace(text, narrow, grant, 1)
+	if granted == text {
+		t.Fatal("the configuration file of the test clone has no grant of implementer to replace")
+	}
+	writeFile(t, filepath.Dir(c.config), filepath.Base(c.config), granted)
 	r := c.start()
 	c.must("add", "--track", "a", "a1")
 	c.waitState(r, "a1", "merged")
@@ -118,13 +133,16 @@ func TestRunTellsTheAgentTheCapabilitiesOfTheConfiguration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if got := doc.GetCapabilities().GetCommands(); !slices.Equal(got, []string{"make test"}) {
+		t.Errorf("the recorded capabilities hold the commands %q, want only the grant's make test", got)
+	}
 	task := doc.GetInput().GetTask()
 	project, limits, ok := strings.Cut(task, "\n## What this run may do\n")
 	if !ok || !strings.Contains(project, "## The project\n") {
 		t.Fatalf("the task of a1/1 has no section on what the run may do after the project section; it is\n%s", task)
 	}
 	for _, want := range []string{
-		"- `make test`\n- `GOWORK=off go vet`\n",
+		"- `make test`\n",
 		"- `src/**`\n",
 		"- reading files\n- running the commands above\n- not using the web\n",
 		"- you may reach only your models\n",
@@ -132,6 +150,9 @@ func TestRunTellsTheAgentTheCapabilitiesOfTheConfiguration(t *testing.T) {
 		if !strings.Contains(limits, want) {
 			t.Errorf("the section of a1/1 has no %q; it is\n%s", want, limits)
 		}
+	}
+	if strings.Contains(limits, "GOWORK=off go vet") {
+		t.Errorf("the section of a1/1 lists the ceiling's command that the grant leaves out; it is\n%s", limits)
 	}
 }
 

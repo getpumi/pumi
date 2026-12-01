@@ -259,6 +259,17 @@ func runnerGateway(m *modelGateway) runner.Gateway {
 	return m
 }
 
+// workflowModelRoles returns the model roles of the agent runs of the workflows,
+// sorted and each once.
+func workflowModelRoles(wfs ...*workflow.Workflow) []string {
+	var names []string
+	for _, wf := range wfs {
+		names = append(names, wf.ModelRoles()...)
+	}
+	slices.Sort(names)
+	return slices.Compact(names)
+}
+
 // resolveRoles gives each model role that the workflows name and the
 // configuration file does not list the file's default role, as a role of
 // its own name, so that the gateway, the runner and the circuit breaker
@@ -269,13 +280,8 @@ func runnerGateway(m *modelGateway) runner.Gateway {
 // refinement-checker.
 func resolveRoles(cfg *config, wfs ...*workflow.Workflow) error {
 	m := cfg.file.GetModels()
-	var names []string
-	for _, wf := range wfs {
-		names = append(names, wf.ModelRoles()...)
-	}
-	slices.Sort(names)
 	var missing []string
-	for _, r := range slices.Compact(names) {
+	for _, r := range workflowModelRoles(wfs...) {
 		if _, ok := m.GetRoles()[r]; ok {
 			continue
 		}

@@ -31,6 +31,13 @@ func allowed(p string, globs []string) (bool, error) {
 	return false, nil
 }
 
+// CheckWritePath refuses a write path that the runner cannot read as a
+// glob in the workspace, with the error that checkGlob gives, so that a
+// configuration can be refused before any run (decision 0355).
+func CheckWritePath(glob string) error {
+	return checkGlob(glob)
+}
+
 // checkGlob refuses a glob that is empty, absolute or that has an empty
 // segment or a segment "." or "..", because it would not name paths in
 // the workspace, and a glob that path.Match cannot read.

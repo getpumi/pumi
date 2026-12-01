@@ -24,6 +24,7 @@ import (
 	"getpumi.dev/pumi/internal/gateway"
 	"getpumi.dev/pumi/internal/kernel"
 	"getpumi.dev/pumi/internal/kernel/refinement"
+	"getpumi.dev/pumi/internal/kernel/workflow"
 	"getpumi.dev/pumi/internal/runner"
 )
 
@@ -168,8 +169,11 @@ func newPlane(ctx context.Context, dir string, log *embeddedlog.Log, blobs blobs
 // lists nor gives a default role for, such as refinement-checker, and gives
 // each such role the default (decisions 0233 and 0257),
 // refuses a workflow that starts a check with no program (decision 0272),
-// and records the maker of each agent run's model (decision 0261). It
-// stops when any of them fails.
+// refuses a workflow, or the refinement workflow, with an agent run of a
+// model role that the file's grants do not name, before it opens the log,
+// so that the kernel can give each agent run the grant of its model role
+// (decision 0355), and records the maker of each agent run's model
+// (decision 0261). It stops when any of them fails.
 func runEmbedded(ctx context.Context, dir, configPath string, out io.Writer) error {
 	cfg, err := readConfig(configPath)
 	if err != nil {
@@ -183,10 +187,7 @@ func runEmbedded(ctx context.Context, dir, configPath string, out io.Writer) err
 	if err != nil {
 		return err
 	}
-	if err := resolveRoles(cfg, wf, refinementWf); err != nil {
-		return err
-	}
-	if err := checkPrograms(cfg, wf); err != nil {
+	if err := checkWorkflows(cfg, wf, refinementWf); err != nil {
 		return err
 	}
 	id, err := person(ctx, dir)
@@ -253,6 +254,7 @@ func runEmbedded(ctx context.Context, dir, configPath string, out io.Writer) err
 		func() error {
 			return kernel.Run(ctx, kernel.Config{
 				Client: kernelClient, Workflow: wf, Refinement: refinementWf, Base: cfg.file.GetBase(),
+				Grants:      cfg.file.GetGrants(),
 				Parallelism: plane.Settings.Parallelism,
 				Trunk:       func(ctx context.Context) (kernel.TrunkHead, error) { return trunkHead(ctx, dir, cfg.file.GetTrunk()) },
 				Project:     cfg.project(),
@@ -264,6 +266,20 @@ func runEmbedded(ctx context.Context, dir, configPath string, out io.Writer) err
 		},
 	}
 	return runAll(cancel, parts)
+}
+
+// checkWorkflows refuses, before pumi run opens the log, a workflow or the
+// refinement workflow that the configuration cannot run: a model role that
+// resolveRoles cannot resolve, a check with no program, and an agent run of a
+// model role with no grant (decisions 0257, 0272 and 0355).
+func checkWorkflows(cfg *config, wf, refinementWf *workflow.Workflow) error {
+	if err := resolveRoles(cfg, wf, refinementWf); err != nil {
+		return err
+	}
+	if err := checkPrograms(cfg, wf); err != nil {
+		return err
+	}
+	return checkGrants(cfg, wf, refinementWf)
 }
 
 // runAll runs each of parts in its own goroutine, calls cancel when any of

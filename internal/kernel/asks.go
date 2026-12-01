@@ -49,34 +49,43 @@ type ask struct {
 	refused  []refusedCommand
 }
 
-// commandAsker is what every agent output message that can ask for commands
-// has: the field command_requests (requirement ASK-001).
-type commandAsker interface {
-	GetCommandRequests() []*harnessv1alpha1.CommandRequest
+// commandRequestsField returns the message type named message and its field
+// command_requests, which every agent output message has (requirement
+// ASK-001), or no field when it has none.
+func commandRequestsField(message string) (protoreflect.MessageType, protoreflect.FieldDescriptor) {
+	mt, err := protoregistry.GlobalTypes.FindMessageByName(protoreflect.FullName(message))
+	if err != nil {
+		return nil, nil
+	}
+	return mt, mt.Descriptor().Fields().ByName("command_requests")
 }
 
 // commandRequestsOf returns the command requests that the output out, of the
 // message named message, lists, or none when the message has none or the output
 // does not parse, which the kernel's other readers report where they need it.
 func commandRequestsOf(message, out string) []*harnessv1alpha1.CommandRequest {
-	mt, err := protoregistry.GlobalTypes.FindMessageByName(protoreflect.FullName(message))
-	if err != nil {
+	mt, fd := commandRequestsField(message)
+	if fd == nil {
 		return nil
 	}
 	m := mt.New().Interface()
 	if err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal([]byte(out), m); err != nil {
 		return nil
 	}
-	if a, ok := m.(commandAsker); ok {
-		return a.GetCommandRequests()
+	list := m.ProtoReflect().Get(fd).List()
+	requests := make([]*harnessv1alpha1.CommandRequest, 0, list.Len())
+	for i := range list.Len() {
+		if c, ok := list.Get(i).Message().Interface().(*harnessv1alpha1.CommandRequest); ok {
+			requests = append(requests, c)
+		}
 	}
-	return nil
+	return requests
 }
 
 // canAskIn reports whether an output message has the field command_requests.
 func canAskIn(message string) bool {
-	mt, err := protoregistry.GlobalTypes.FindMessageByName(protoreflect.FullName(message))
-	return err == nil && mt.Descriptor().Fields().ByName("command_requests") != nil
+	_, fd := commandRequestsField(message)
+	return fd != nil
 }
 
 // canAsk reports whether the workflow has a transition on asked that holds
@@ -94,27 +103,6 @@ func (r *planRun) canAsk(state string) bool {
 		}
 	}
 	return false
-}
-
-// stopToAsk records that the agent run invocation, which ran in state and
-// succeeded with an output that asks for commands, stopped: the model role and
-// state of its request, the commands that cannot be granted, which are refused
-// to the run's model role, and, when its result carried the tree tree (has is
-// true), the stopped run whose tree the rerun of its state starts from. It
-// leaves the plan's tree and an earlier stopped run as they are otherwise. The
-// kernel does this when it follows the run's invocation.finished, so that it
-// does it again after a restart (requirements ASK-008 and ASK-010).
-func (r *planRun) stopToAsk(a *ask, invocation, state, tree string, has bool) {
-	a.role, a.state = r.k.documents[invocation].GetModelRole(), state
-	a.refused = r.unaskable(a, state)
-	for _, f := range a.refused {
-		r.refuseRole(a.role, f)
-	}
-	if has {
-		r.stopped = &stoppedRun{
-			invocation: invocation, tree: tree, outcome: eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED, state: state, asked: true,
-		}
-	}
 }
 
 // refuseRole records that the command f was refused to the runs of the model

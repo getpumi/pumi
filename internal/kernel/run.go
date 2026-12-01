@@ -723,12 +723,12 @@ func (r *planRun) checkAsk(ctx context.Context, e *cloudeventsv1.CloudEvent) (wo
 		return workflow.Asked, nil
 	}
 	req := &eventsv1alpha1.GrantRequested{Plan: r.plan, Invocation: r.invocation, ModelRole: a.role, State: a.state}
-	asked := map[string]bool{}
+	listed := map[string]bool{}
 	for _, c := range a.commands {
-		if asked[c.GetCommand()] {
+		if listed[c.GetCommand()] {
 			continue
 		}
-		asked[c.GetCommand()] = true
+		listed[c.GetCommand()] = true
 		req.Commands = append(req.Commands, &eventsv1alpha1.GrantRequested_Command{
 			Command: c.GetCommand(), Reason: c.GetReason(), Task: c.GetTask(),
 		})
@@ -763,12 +763,12 @@ func (r *planRun) checkCommands(ctx context.Context, e *cloudeventsv1.CloudEvent
 	}
 	ceiling := r.k.cfg.Base.GetCapabilities().GetCommands()
 	req := &eventsv1alpha1.GrantRequested{Plan: r.plan, Invocation: r.invocation}
-	asked := map[string]bool{}
+	listed := map[string]bool{}
 	for _, c := range r.commands {
-		if asked[c.GetCommand()] || CommandWithin(c.GetCommand(), ceiling) || slices.Contains(r.allowed, c.GetCommand()) {
+		if listed[c.GetCommand()] || CommandWithin(c.GetCommand(), ceiling) || slices.Contains(r.allowed, c.GetCommand()) {
 			continue
 		}
-		asked[c.GetCommand()] = true
+		listed[c.GetCommand()] = true
 		req.Commands = append(req.Commands, &eventsv1alpha1.GrantRequested_Command{
 			Command: c.GetCommand(), Reason: c.GetReason(), Task: c.GetTask(),
 		})
@@ -880,7 +880,20 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 				// A run that asks for commands stopped: its tree is not the
 				// plan's tree, and a run with no tree changes nothing
 				// (decisions 0357 and 0348, requirement ASK-008).
-				r.stopToAsk(a, f.GetInvocation(), state, tree, ok)
+				// The request's role and state, and the commands that
+				// cannot be granted, which are refused to the role, are
+				// decided here, so that a restart decides them again
+				// (requirement ASK-010).
+				a.role, a.state = k.documents[f.GetInvocation()].GetModelRole(), state
+				a.refused = r.unaskable(a, state)
+				for _, c := range a.refused {
+					r.refuseRole(a.role, c)
+				}
+				if ok {
+					r.stopped = &stoppedRun{
+						invocation: f.GetInvocation(), tree: tree, outcome: f.GetOutcome(), state: state, asked: true,
+					}
+				}
 				return nil
 			}
 			switch {
@@ -1550,8 +1563,8 @@ func (r *planRun) prepareAgent(ctx context.Context, doc *runnerv1alpha1.Invocati
 	// The commands that a person granted to the model role after its run asked
 	// come last, for the rest of the plan (decision 0357).
 	r.grantRole(doc, inv.GetModelRole())
-	asks := r.canAsk(state) && canAskIn(inv.GetOutputMessage())
-	text, err := r.agentTask(ctx, task, inv, doc.GetInput().GetTree(), doc.GetCapabilities(), doc.GetFixedPaths(), asks, earlier)
+	canAsk := r.canAsk(state) && canAskIn(inv.GetOutputMessage())
+	text, err := r.agentTask(ctx, task, inv, doc.GetInput().GetTree(), doc.GetCapabilities(), doc.GetFixedPaths(), canAsk, earlier)
 	if err != nil {
 		return err
 	}
@@ -1582,19 +1595,20 @@ func (r *planRun) grant(doc *runnerv1alpha1.Invocation, modelRole string) error 
 // inv, on the input tree tree: the task text, the project section, the
 // section on what the run may do, from caps, the capabilities of the run's
 // document, which are the grant of its model role (decision 0355), and the
-// fixed paths (decision 0354) and, when the state asks for them, the
+// fixed paths (decision 0354), which says how to ask for a command when
+// canAsk is true (decision 0357), and, when the state asks for them, the
 // narratives, the coverage report, the
 // planning output and the parts of the handoff document (decisions 0250,
 // 0298, 0332 and 0322), and last, when earlier is not nil, the section on
 // the earlier work of that stopped run (decision 0348).
-func (r *planRun) agentTask(ctx context.Context, task string, inv *workflowv1alpha1.Invoke, tree string, caps *harnessv1alpha1.Capabilities, fixed []string, asks bool, earlier *stoppedRun) (string, error) {
+func (r *planRun) agentTask(ctx context.Context, task string, inv *workflowv1alpha1.Invoke, tree string, caps *harnessv1alpha1.Capabilities, fixed []string, canAsk bool, earlier *stoppedRun) (string, error) {
 	section, err := r.projectSection(ctx, tree)
 	if err != nil {
 		return "", err
 	}
 	// Every agent run is told what it may do, from the capabilities of the
 	// document that the runner gives the adapter (decision 0354).
-	section += "\n" + limitsSection(caps, fixed, asks)
+	section += "\n" + limitsSection(caps, fixed, canAsk)
 	if inv.GetNarratives() {
 		section += "\n" + r.narrativesSection()
 	}

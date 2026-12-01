@@ -15,10 +15,10 @@ import (
 // it may write, the kinds of tool and the network access of c, which is the
 // capability list of the invocation document that the runner gives the
 // adapter, and the paths fixed by plan review. Each entry is written as it
-// is in c and in its order, and nothing that c does not hold. When asks is
+// is in c and in its order, and nothing that c does not hold. When canAsk is
 // true, the run can stop to ask for a command that the section does not list,
 // and the section says how, before its closing words (decision 0357).
-func limitsSection(c *harnessv1alpha1.Capabilities, fixed []string, asks bool) string {
+func limitsSection(c *harnessv1alpha1.Capabilities, fixed []string, canAsk bool) string {
 	runs := slices.Contains(c.GetTools(), harnessv1alpha1.Capabilities_TOOL_KIND_RUN_COMMANDS)
 	var b strings.Builder
 	b.WriteString("## What this run may do\n")
@@ -45,7 +45,7 @@ func limitsSection(c *harnessv1alpha1.Capabilities, fixed []string, asks bool) s
 	list(&b, "The tools you may use:", toolWords(c.GetTools()))
 	list(&b, "Your network access:", networkWords(c.GetNetwork()))
 
-	if asks {
+	if canAsk {
 		b.WriteString("\nIf the work needs a command that the list above does not hold, stop and list each such command in `commandRequests` of your output, " +
 			"with the reason you need it and the task of the change's `tasks.md` that it serves, each as one simple command. A person answers your request. " +
 			"After a yes you run again from the work you left, with the command for the rest of the plan; after a no you run again without it and with the person's reason.\n")

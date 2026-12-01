@@ -1,0 +1,39 @@
+{
+  "$defs": {
+    "pumi.facts.v1alpha1.GrantPending.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "GrantPending is grant.pending: the commands of the invocation's\n grant.requested that no grant.allowed or grant.refused answers (decisions\n 0356 and 0361).",
+      "properties": {
+        "invocation": {
+          "default": "",
+          "description": "The planning invocation whose output asked for the commands.",
+          "type": "string"
+        },
+        "plan": {
+          "default": "",
+          "description": "The plan.",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The number of commands that no answer covers."
+        }
+      },
+      "title": "Grant Pending",
+      "type": "object"
+    }
+  },
+  "$id": "pumi.facts.v1alpha1.GrantPending.jsonschema.bundle.json",
+  "$ref": "#/$defs/pumi.facts.v1alpha1.GrantPending.jsonschema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

@@ -29,6 +29,11 @@
           "description": "The full name of the protobuf message in the api module that the\n invocation's structured output must be, such as\n pumi.workflow.v1alpha1.PlanningOutput (decision 0160).",
           "type": "string"
         },
+        "^(plan_grants)$": {
+          "default": false,
+          "description": "Whether the kernel gives the agent run the project's check commands and\n the commands of the plan's last planning output that are within the\n ceiling or that a person allowed for the plan, in place of the commands\n of its model role's grant (decisions 0356 and 0361). Only a state that\n starts a harness may set it.",
+          "type": "boolean"
+        },
         "^(planning_output)$": {
           "default": false,
           "description": "Whether the kernel adds the planning output of the plan, its declared\n paths and the list of its changes with their ids, to the task of an\n agent run, as plan review needs them to answer for each change\n (decisions 0326 and 0332). Only a state that starts a harness may set\n it.",
@@ -94,6 +99,11 @@
           "default": "",
           "description": "The full name of the protobuf message in the api module that the\n invocation's structured output must be, such as\n pumi.workflow.v1alpha1.PlanningOutput (decision 0160).",
           "type": "string"
+        },
+        "planGrants": {
+          "default": false,
+          "description": "Whether the kernel gives the agent run the project's check commands and\n the commands of the plan's last planning output that are within the\n ceiling or that a person allowed for the plan, in place of the commands\n of its model role's grant (decisions 0356 and 0361). Only a state that\n starts a harness may set it.",
+          "type": "boolean"
         },
         "planningOutput": {
           "default": false,

@@ -121,6 +121,12 @@ message Invoke {
   // nothing else of the document (decisions 0317 and 0322). Only a state that
   // starts a harness may set it.
   bool handoff = 11;
+  // Whether the kernel gives the agent run the project's check commands and
+  // the commands of the plan's last planning output that are within the
+  // ceiling or that a person allowed for the plan, in place of the commands
+  // of its model role's grant (decisions 0356 and 0361). Only a state that
+  // starts a harness may set it.
+  bool plan_grants = 12;
 }
 
 // Wait is an entry that starts nothing: the state waits for an event.

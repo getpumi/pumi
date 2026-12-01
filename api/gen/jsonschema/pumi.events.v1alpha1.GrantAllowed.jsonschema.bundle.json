@@ -1,0 +1,36 @@
+{
+  "$defs": {
+    "pumi.events.v1alpha1.GrantAllowed.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "GrantAllowed is the data of dev.getpumi.grant.allowed: a person allows\n every command of a request for the plan only (decision 0361).",
+      "properties": {
+        "person": {
+          "default": "",
+          "description": "The person.",
+          "type": "string"
+        },
+        "plan": {
+          "default": "",
+          "description": "The plan.",
+          "type": "string"
+        },
+        "reason": {
+          "default": "",
+          "description": "The person's reason, which may be empty.",
+          "type": "string"
+        },
+        "request": {
+          "default": "",
+          "description": "The id of the dev.getpumi.grant.requested event.",
+          "type": "string"
+        }
+      },
+      "title": "Grant Allowed",
+      "type": "object"
+    }
+  },
+  "$id": "pumi.events.v1alpha1.GrantAllowed.jsonschema.bundle.json",
+  "$ref": "#/$defs/pumi.events.v1alpha1.GrantAllowed.jsonschema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

@@ -24,11 +24,11 @@ import (
 // from the event schema and the runner protocol (decision 0041). Until Pumi is
 // stable it is a version 0.y.z, from 0.1.0, and a change that breaks nothing,
 // such as adding the facts narratives.valid and plan.changes, or the fact
-// refinement.check, raises z (decisions 0334 and 0335).
-const CatalogVersion = "0.1.2"
+// refinement.check, or grant.pending, raises z (decisions 0334, 0335 and 0363).
+const CatalogVersion = "0.1.3"
 
 // Budget is the most facts the v1alpha1 catalog may hold (decision 0017).
-const Budget = 20
+const Budget = 21
 
 // pkg is the protobuf package of the catalog, and options the message in it
 // that is not a fact.

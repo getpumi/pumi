@@ -46,7 +46,8 @@ permit (
 );
 
 // The kernel retries a gate, advances a plan to the next stage, resumes it
-// after a person answered, and asks for a second opinion.
+// after a person answered, asks for a second opinion, and asks a person to
+// allow commands beyond the project's ceiling.
 @id("core.workflow-actions")
 permit (
   principal is Pumi::Kernel,
@@ -54,7 +55,8 @@ permit (
     [Pumi::Action::"retry",
      Pumi::Action::"advance",
      Pumi::Action::"resume",
-     Pumi::Action::"ask"],
+     Pumi::Action::"ask",
+     Pumi::Action::"requestGrant"],
   resource
 );
 
@@ -77,3 +79,13 @@ forbid (
   resource
 )
 unless { context.questionsOpen > 0 };
+
+// A plan waits for a person's answer only while the commands of a grant
+// request are unanswered (decisions 0356 and 0361).
+@id("core.grant-pending")
+forbid (
+  principal,
+  action == Pumi::Action::"requestGrant",
+  resource
+)
+unless { context.grantPending > 0 };

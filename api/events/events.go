@@ -62,6 +62,11 @@ const (
 	TypeCheckIngested       = TypePrefix + "check.ingested"
 	// TypeModelRoleSwitched is the 22nd event type (decision 0246).
 	TypeModelRoleSwitched = TypePrefix + "model_role.switched"
+	// The 23rd to 25th event types carry a plan's request for commands beyond
+	// the project's ceiling and a person's answer (decision 0361).
+	TypeGrantRequested = TypePrefix + "grant.requested"
+	TypeGrantAllowed   = TypePrefix + "grant.allowed"
+	TypeGrantRefused   = TypePrefix + "grant.refused"
 )
 
 // The names of Pumi's extension attributes (decision 0133).
@@ -105,6 +110,9 @@ var dataOf = map[string]proto.Message{
 	TypeTrunkUnattested:     &eventsv1alpha1.TrunkUnattested{},
 	TypeCheckIngested:       &eventsv1alpha1.CheckIngested{},
 	TypeModelRoleSwitched:   &eventsv1alpha1.ModelRoleSwitched{},
+	TypeGrantRequested:      &eventsv1alpha1.GrantRequested{},
+	TypeGrantAllowed:        &eventsv1alpha1.GrantAllowed{},
+	TypeGrantRefused:        &eventsv1alpha1.GrantRefused{},
 }
 
 // typeOf gives the type of each data message, by its full name.

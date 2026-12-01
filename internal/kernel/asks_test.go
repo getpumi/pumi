@@ -4,6 +4,7 @@
 package kernel
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -579,14 +580,14 @@ func TestALaterNoTakesBackTheCommandAnEarlierYesGrantedToTheRole(t *testing.T) {
 //
 // Verifies: ASK-003, ASK-010
 func TestOnlyATransitionOnAskedThatHoldsUnderTheArchiveStepLetsARunAsk(t *testing.T) {
-	dir := filepath.Join("workflow", "testdata")
-	src, err := os.ReadFile(filepath.Join(dir, "valid-asked.txtpb"))
+	testdata := os.DirFS(filepath.Join("workflow", "testdata"))
+	src, err := fs.ReadFile(testdata, "valid-asked.txtpb")
 	if err != nil {
 		t.Fatal(err)
 	}
 	fsys := fstest.MapFS{}
 	for _, name := range []string{"plan.md", "review-plan.md"} {
-		b, err := os.ReadFile(filepath.Join(dir, name))
+		b, err := fs.ReadFile(testdata, name)
 		if err != nil {
 			t.Fatal(err)
 		}

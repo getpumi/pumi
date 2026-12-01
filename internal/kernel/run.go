@@ -279,6 +279,9 @@ type planRun struct {
 	// the role's runs for the rest of the plan, each exactly as written, and
 	// roleRefused the commands refused to the role, with the reasons, whether
 	// by a person's no or because they could not be granted (decision 0357).
+	// A command is in at most one of the two for a role: allowRole and
+	// refuseRole each take it from the other, so that the later answer wins
+	// (requirement ASK-009).
 	roleAllowed map[string][]string
 	roleRefused map[string][]refusedCommand
 	// reviewed is whether the plan has fired a planReview transition, after

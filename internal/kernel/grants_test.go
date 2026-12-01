@@ -17,7 +17,8 @@ import (
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 )
 
-// grantOf returns the capabilities with only the commands and the read tool.
+// grantOf returns the capabilities with only the commands, the tools for
+// reading files and running commands, and the models as the network.
 func grantOf(commands ...string) *harnessv1alpha1.Capabilities {
 	return &harnessv1alpha1.Capabilities{
 		Commands: commands,
@@ -40,7 +41,7 @@ func documentOf(t *testing.T, req *cloudeventsv1.CloudEvent) *runnerv1alpha1.Inv
 	return doc
 }
 
-// withGrants gives the kernel of r a ceiling and a grant of planner and
+// withGrants gives the kernel k a ceiling and a grant of planner and
 // implementer that differ from each other and from the ceiling.
 func withGrants(k *kernel) {
 	k.cfg.Base.Capabilities = testCapabilities()

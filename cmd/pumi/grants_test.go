@@ -29,7 +29,7 @@ const gatewayCapabilities = `network { access: ACCESS_GATEWAY }`
 
 const (
 	grantRead = "tools: TOOL_KIND_READ "
-	grantNet  = "network { access: ACCESS_GATEWAY }"
+	grantNet  = gatewayCapabilities
 )
 
 // modelRolesOf returns the model roles of the agent runs of the workflow at
@@ -49,9 +49,7 @@ func modelRolesOf(t *testing.T, path string) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	roles := slices.Concat(wf.ModelRoles(), refinementWf.ModelRoles())
-	slices.Sort(roles)
-	return slices.Compact(roles)
+	return workflowModelRoles(wf, refinementWf)
 }
 
 // grantsText returns a grant, in text format, with the capabilities caps for
@@ -79,9 +77,14 @@ func grantsMap(t *testing.T, path string, caps *harnessv1alpha1.Capabilities) ma
 
 // withGrantsWritePath adds the write path to every grant of the
 // configuration text that grantsText wrote, as the tests add it to the
-// ceiling.
-func withGrantsWritePath(text, path string) string {
-	return strings.ReplaceAll(text, "value { network", fmt.Sprintf("value { write_paths: %q network", path))
+// ceiling, and fails the test when the text has no such grant.
+func withGrantsWritePath(t *testing.T, text, path string) string {
+	t.Helper()
+	out := strings.ReplaceAll(text, "value { network", fmt.Sprintf("value { write_paths: %q network", path))
+	if out == text {
+		t.Fatal("the configuration file has no grants to add write paths to")
+	}
+	return out
 }
 
 // grantEntry returns the text of the grant of role with the capabilities
@@ -167,6 +170,26 @@ func TestReadConfigRefusesAGrantBeyondTheCeiling(t *testing.T) {
 			ceiling: `write_paths: "openspec/*/x.md" ` + grantRead + grantNet, grant: `write_paths: "openspec/**/x.md" ` + grantRead + grantNet,
 			want: []string{"openspec/**/x.md"}, refused: true,
 		},
+		"a last ** of the ceiling does not cover its directory": {
+			ceiling: `write_paths: "openspec/**" ` + grantRead + grantNet, grant: `write_paths: "openspec" ` + grantRead + grantNet,
+			want: []string{`"openspec"`}, refused: true,
+		},
+		"a write path that the runner refuses": {
+			ceiling: `write_paths: "internal/**" ` + grantRead + grantNet, grant: `write_paths: "internal/../cmd/**" ` + grantRead + grantNet,
+			want: []string{"internal/../cmd/**", "the runner refuses"}, refused: true,
+		},
+		"a wildcard that the ceiling's pattern matches as text": {
+			ceiling: `write_paths: "openspec/a?" ` + grantRead + grantNet, grant: `write_paths: "openspec/a*" ` + grantRead + grantNet,
+			want: []string{"openspec/a*"}, refused: true,
+		},
+		"a path below a file of the ceiling": {
+			ceiling: `write_paths: "go.mod" ` + grantRead + grantNet, grant: `write_paths: "go.mod/x" ` + grantRead + grantNet,
+			want: []string{"go.mod/x"}, refused: true,
+		},
+		"a ceiling entry of assignments only": {
+			ceiling: `commands: "GOWORK=off" ` + grantRead + grantNet, grant: `commands: "GOWORK=off rm -rf ." ` + grantRead + grantNet,
+			want: []string{"GOWORK=off rm -rf ."}, refused: true,
+		},
 		"a star covers a segment": {
 			ceiling: `write_paths: "openspec/*/x.md" ` + grantRead + grantNet, grant: `write_paths: "openspec/a/x.md" ` + grantRead + grantNet,
 		},
@@ -186,6 +209,10 @@ func TestReadConfigRefusesAGrantBeyondTheCeiling(t *testing.T) {
 		"narrower network access": {ceiling: grantRead + hosts, grant: grantRead + grantNet},
 		"a grant with no network": {
 			ceiling: grantRead + grantNet, grant: grantRead,
+			want: []string{"implementer", "network access"}, refused: true,
+		},
+		"a grant whose network access is none": {
+			ceiling: grantRead + grantNet, grant: grantRead + `network { access: ACCESS_NONE }`,
 			want: []string{"implementer", "network access"}, refused: true,
 		},
 	}
@@ -235,9 +262,7 @@ func TestCheckGrantsRefusesAWorkflowWithARoleThatHasNoGrant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	all := slices.Concat(wf.ModelRoles(), refinementWf.ModelRoles())
-	slices.Sort(all)
-	all = slices.Compact(all)
+	all := workflowModelRoles(wf, refinementWf)
 	for _, role := range []string{"plan-reviewer", "refinement-checker", "implementer"} {
 		if !slices.Contains(all, role) {
 			t.Fatalf("the workflows have no agent run of %s", role)
@@ -264,8 +289,8 @@ func TestCheckGrantsRefusesAWorkflowWithARoleThatHasNoGrant(t *testing.T) {
 }
 
 // configWithGrantsFor reads a configuration file with a grant for each of
-// roles but without, and a default role in its model configuration, which is
-// no grant.
+// roles but without, and only a default role in its model configuration,
+// which is no grant.
 func configWithGrantsFor(t *testing.T, roles []string, without string) *config {
 	t.Helper()
 	var grants strings.Builder
@@ -274,8 +299,11 @@ func configWithGrantsFor(t *testing.T, roles []string, without string) *config {
 			grants.WriteString(grantEntry(r, grantRead+grantNet))
 		}
 	}
+	// No models.roles entry, so every role, implementer included, has only
+	// the default role.
 	defaultRole := `default_role { adapter: "claude-code" model: "claude-opus-5-5" }`
-	cfg, err := readConfig(grantsConfig(t, grantRead+grantNet, grants.String(), defaultRole))
+	path := writeTestConfig(t, models(signedIn, keyed, checks, defaultRole)+"\nbase { capabilities { "+grantRead+grantNet+" } }\n"+grants.String())
+	cfg, err := readConfig(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -284,29 +312,34 @@ func configWithGrantsFor(t *testing.T, roles []string, without string) *config {
 
 // Verifies: GRT-003
 func TestRunWithAMissingGrantFailsBeforeItRequestsAnything(t *testing.T) {
-	c := newCommandClone(t, "tracks", adapterWaits)
-	c.must("add", "--config", c.config, "--track", "a", "a1")
-	before := len(ofType(c.log(), events.TypeInvocationRequested))
-	b, err := os.ReadFile(c.config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	line := `grants { key: "implementer" value { ` + gatewayCapabilities + ` } }` + "\n"
-	text := strings.Replace(string(b), line, "", 1)
-	if text == string(b) {
-		t.Fatal("the configuration file of the test clone has no grant of implementer to remove")
-	}
-	writeFile(t, filepath.Dir(c.config), filepath.Base(c.config), text)
-	ctx, cancel := context.WithTimeout(t.Context(), commandWait)
-	defer cancel()
-	var out bytes.Buffer
-	err = execute(ctx, c.dir, []string{"run", "--config", c.config}, &out, &out)
-	// The refusal comes from the check before the log opens, not from the
-	// kernel's request of the plan's first invocation.
-	if err == nil || !strings.Contains(err.Error(), `"implementer"`) || !strings.Contains(err.Error(), "the workflows have agent runs") {
-		t.Fatalf("pumi run = %v; want the refusal of the grants check that names implementer; its output:\n%s", err, out.String())
-	}
-	if got := len(ofType(c.log(), events.TypeInvocationRequested)); got != before {
-		t.Errorf("the log has %d invocation.requested events after the refused run, want the %d before it", got, before)
+	// refinement-checker is a role of the refinement workflow only.
+	for _, role := range []string{"implementer", "refinement-checker"} {
+		t.Run(role, func(t *testing.T) {
+			c := newCommandClone(t, "tracks", adapterWaits)
+			c.must("add", "--config", c.config, "--track", "a", "a1")
+			before := len(ofType(c.log(), events.TypeInvocationRequested))
+			b, err := os.ReadFile(c.config)
+			if err != nil {
+				t.Fatal(err)
+			}
+			line := grantEntry(role, gatewayCapabilities)
+			text := strings.Replace(string(b), line, "", 1)
+			if text == string(b) {
+				t.Fatalf("the configuration file of the test clone has no grant of %s to remove", role)
+			}
+			writeFile(t, filepath.Dir(c.config), filepath.Base(c.config), text)
+			ctx, cancel := context.WithTimeout(t.Context(), commandWait)
+			defer cancel()
+			var out bytes.Buffer
+			err = execute(ctx, c.dir, []string{"run", "--config", c.config}, &out, &out)
+			// The refusal comes from the check before the log opens, not from
+			// the kernel's request of the plan's first invocation.
+			if err == nil || !strings.Contains(err.Error(), strconv.Quote(role)) || !strings.Contains(err.Error(), "the workflows have agent runs") {
+				t.Fatalf("pumi run = %v; want the refusal of the grants check that names %s; its output:\n%s", err, role, out.String())
+			}
+			if got := len(ofType(c.log(), events.TypeInvocationRequested)); got != before {
+				t.Errorf("the log has %d invocation.requested events after the refused run, want the %d before it", got, before)
+			}
+		})
 	}
 }

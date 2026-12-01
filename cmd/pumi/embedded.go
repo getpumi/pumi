@@ -169,11 +169,11 @@ func newPlane(ctx context.Context, dir string, log *embeddedlog.Log, blobs blobs
 // lists nor gives a default role for, such as refinement-checker, and gives
 // each such role the default (decisions 0233 and 0257),
 // refuses a workflow that starts a check with no program (decision 0272),
-// and one, or the refinement workflow, with an agent run of a model role that
-// the file's grants do not name, before it opens the log; the kernel gives
-// each agent run the grant of its model role (decision 0355), and
-// records the maker of each agent run's model (decision 0261). It
-// stops when any of them fails.
+// refuses a workflow, or the refinement workflow, with an agent run of a
+// model role that the file's grants do not name, before it opens the log,
+// so that the kernel can give each agent run the grant of its model role
+// (decision 0355), and records the maker of each agent run's model
+// (decision 0261). It stops when any of them fails.
 func runEmbedded(ctx context.Context, dir, configPath string, out io.Writer) error {
 	cfg, err := readConfig(configPath)
 	if err != nil {

@@ -14,6 +14,7 @@ import (
 	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	"getpumi.dev/pumi/internal/kernel/workflow"
+	"getpumi.dev/pumi/internal/runner"
 )
 
 // checkGrantsWithin returns the errors of the grants of the file at configPath, in
@@ -51,6 +52,10 @@ func grantBeyond(grant, ceiling *harnessv1alpha1.Capabilities) []string {
 		}
 	}
 	for _, p := range grant.GetWritePaths() {
+		if err := runner.CheckWritePath(p); err != nil {
+			beyond = append(beyond, "the write path "+strconv.Quote(p)+", which the runner refuses")
+			continue
+		}
 		if !writePathWithin(p, ceiling.GetWritePaths()) {
 			beyond = append(beyond, "the write path "+strconv.Quote(p))
 		}
@@ -68,19 +73,14 @@ func grantBeyond(grant, ceiling *harnessv1alpha1.Capabilities) []string {
 // role. The default role of the model configuration does not stand in for a
 // grant (decision 0355).
 func checkGrants(cfg *config, wfs ...*workflow.Workflow) error {
-	var names []string
-	for _, wf := range wfs {
-		names = append(names, wf.ModelRoles()...)
-	}
-	slices.Sort(names)
 	var missing []string
-	for _, r := range slices.Compact(names) {
+	for _, r := range workflowModelRoles(wfs...) {
 		if _, ok := cfg.file.GetGrants()[r]; !ok {
 			missing = append(missing, strconv.Quote(r))
 		}
 	}
 	if len(missing) > 0 {
-		return fmt.Errorf("the workflows have agent runs of the model roles %s, which grants of the configuration file does not name; the default role of models is no grant (decision 0355)", strings.Join(missing, ", "))
+		return fmt.Errorf("the workflows have agent runs of the model roles %s, which the grants of the configuration file do not name; models.default_role is no grant (decision 0355)", strings.Join(missing, ", "))
 	}
 	return nil
 }
@@ -190,16 +190,22 @@ func writePathWithin(p string, ceiling []string) bool {
 }
 
 // segmentsCover reports whether the segments of a ceiling's write path cover
-// those of a grant's: a ** covers any number of segments, a * any one segment
-// other than **, and any other segment a segment that is the same text or
-// that has no wildcard and matches it.
+// those of a grant's: a ** covers any number of segments, except that a last
+// ** covers one or more, as the runner matches it (internal/runner/paths.go),
+// a * any one segment other than **, and any other segment a segment that is
+// the same text or that has no wildcard and matches it.
 func segmentsCover(ceiling, grant []string) bool {
 	if len(ceiling) == 0 {
 		return len(grant) == 0
 	}
 	c := ceiling[0]
 	if c == "**" {
-		for i := range len(grant) + 1 {
+		// A last ** matches the paths below a directory, not the directory.
+		first := 0
+		if len(ceiling) == 1 {
+			first = 1
+		}
+		for i := first; i <= len(grant); i++ {
 			if segmentsCover(ceiling[1:], grant[i:]) {
 				return true
 			}

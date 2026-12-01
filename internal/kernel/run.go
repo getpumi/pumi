@@ -1271,8 +1271,10 @@ func (r *planRun) grant(doc *runnerv1alpha1.Invocation, modelRole string) error 
 
 // agentTask returns the task of an agent run that the state starts with
 // inv, on the input tree tree: the task text, the project section, the
-// section on what the run may do, from caps, the grant of its model role
-// (decision 0355), and the fixed paths (decision 0354) and, when the state asks for them, the narratives, the coverage report, the
+// section on what the run may do, from caps, the capabilities of the run's
+// document, which are the grant of its model role (decision 0355), and the
+// fixed paths (decision 0354) and, when the state asks for them, the
+// narratives, the coverage report, the
 // planning output and the parts of the handoff document (decisions 0250,
 // 0298, 0332 and 0322), and last, when earlier is not nil, the section on
 // the earlier work of that stopped run (decision 0348).

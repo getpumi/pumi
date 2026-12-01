@@ -76,7 +76,7 @@ A command of a grant SHALL be within the ceiling only when some command of the c
 - **THEN** pumi refuses the file with an error that names `make`
 
 ### Requirement: [GRT-008] A write path of a grant is within the ceiling segment by segment
-A write path of a grant SHALL be within the ceiling only when pumi shows, segment by segment, that some write path of the ceiling covers it: a `**` of the ceiling covers any number of segments of the grant, a `*` of the ceiling covers any one segment other than `**`, and any other segment of the ceiling covers a segment that is the same text or that has no wildcard and matches it. Any other write path goes beyond the ceiling.
+A write path of a grant SHALL be within the ceiling only when the runner accepts it as a write path and pumi shows, segment by segment, that some write path of the ceiling covers it: a `**` of the ceiling covers any number of segments of the grant, but a last `**` covers one or more, as the runner matches it, a `*` any one segment other than `**`, and any other segment a segment that is the same text or that has no wildcard and matches it.
 
 #### Scenario: Write paths
 - **WHEN** the ceiling holds the write paths `openspec/**` and `go.mod`, and a grant holds `openspec/changes/**`, `openspec/changes/a/specs/x/spec.md` and `go.mod`
@@ -89,6 +89,14 @@ A write path of a grant SHALL be within the ceiling only when pumi shows, segmen
 #### Scenario: A wildcard the ceiling does not cover
 - **WHEN** the ceiling holds the write path `openspec/*/x.md` and a grant holds `openspec/**/x.md`
 - **THEN** pumi refuses the file with an error that names `openspec/**/x.md`
+
+#### Scenario: A last ** does not cover its directory
+- **WHEN** the ceiling holds the write path `openspec/**` and a grant holds `openspec`
+- **THEN** pumi refuses the file with an error that names `openspec`
+
+#### Scenario: A write path the runner refuses
+- **WHEN** the ceiling holds the write path `internal/**` and a grant holds `internal/../cmd/**`
+- **THEN** pumi refuses the file with an error that names `internal/../cmd/**`
 
 ### Requirement: [GRT-009] The tools and network access of a grant are within the ceiling's
 Each kind of tool of a grant SHALL be within the ceiling only when the ceiling has it. A grant's network access SHALL be within the ceiling only when it is no wider than the ceiling's, in the order no network, the models only, and the models and listed hosts, and each host it lists is listed by the ceiling.

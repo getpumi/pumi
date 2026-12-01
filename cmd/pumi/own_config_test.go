@@ -533,15 +533,19 @@ func TestTheOwnImplementerKeepsItsProgressInTasks(t *testing.T) {
 // planner is told to list the Go commands that the work runs, because the
 // implementing run gets the plan's commands in place of its role's; to give
 // a draft decision record with each open question; and to put the tasks
-// that change a protected path in a last group marked for a person, which
-// the implementer is told to leave (decision 0371).
+// that change a protected path in a last group marked for a person, whose
+// paths it does not declare and plan review does not require, and which the
+// implementer is told to leave unticked (decision 0371).
 func TestTheOwnPlannerListsGoCommandsDraftsRecordsAndMarksProtectedTasks(t *testing.T) {
 	wf := ownBuildWorkflowLoaded(t)
 	checkTaskMentions(t, wf, "plan",
-		"List each Go command that the work runs beyond the project's checks, such as `go build`, `go vet`, `gofmt` or the `go test` of the packages it changes",
-		"With each question, give a draft decision record",
-		"For a person")
-	checkTaskMentions(t, wf, "implement", "Do not do the tasks of the group `For a person`")
+		"and no others, so list each Go command that the work runs beyond the project's checks, such as `go build`, `go vet`, `gofmt` or the `go test` of the packages it changes",
+		"With each question, give a draft decision record for the design repository: the context, the options you considered, your answer and the reasons",
+		"Write the draft in your answer to the question, after the answer itself.",
+		"Leave out the paths of the tasks in the group `For a person`",
+		"Put each task of the change's `tasks.md` that changes a protected path in a last group of tasks headed `For a person`; a person does those tasks after implementing and ticks them.")
+	checkTaskMentions(t, wf, "review-plan", "except the paths of the tasks in the group `For a person` of the change's `tasks.md`")
+	checkTaskMentions(t, wf, "implement", "Do not do the tasks of the group `For a person`, and leave them unticked")
 }
 
 // ownBuildWorkflowLoaded loads the build workflow of Pumi's own runs.

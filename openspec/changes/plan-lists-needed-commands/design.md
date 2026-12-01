@@ -38,3 +38,7 @@ Michael answered the two questions of the second planning on 2026-12-01, each as
 Michael answered the implementer's question of the third run on 2026-12-01. It is recorded as decision 0363 in getpumi/design.
 
 - **The fact budget.** The fact catalog already held 20 facts, the budget of decision 0017. Decision 0363 raises the budget to 21 for `grant.pending`: `Budget` in `api/facts/facts.go` becomes 21, `CatalogVersion` becomes 0.1.3, and the facts tests that assert 20 are updated. PGR-004 stays as written. The three new event types bring the event types to 25, the event budget of 0017, which is not raised.
+
+## State after the fourth run
+
+The fourth run's implementer did task 1 (the schema, the three event types in `api/events/events.go`, the fact and the budget of decision 0363, the Cedar action and policy, and `make generate`), and that work is in this trunk. It stopped when its tools were refused: `python3`, `sed` and `perl` are not among the run's commands, and later `Edit` calls were refused too. A likely cause, not verified, is an `Edit` given an absolute path under `/tmp/pumi-work-...`: the harness allows edits by paths relative to the workspace. Still to do: `api/events/append.go` and the stale `api` tests (task 4.2), and tasks 2, 3 and 5.

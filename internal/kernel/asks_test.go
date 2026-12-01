@@ -514,6 +514,23 @@ func TestTheQuestionOfTheEscalationNamesTheCommandThatWasAskedFor(t *testing.T) 
 	}
 }
 
+// TestTheQuestionNamesACommandListedTwiceOnce: an output that lists the same
+// command twice is one request for it, and the question of the escalation
+// names it once.
+//
+// Verifies: ASK-004
+func TestTheQuestionNamesACommandListedTwiceOnce(t *testing.T) {
+	c := &scriptClient{deny: map[string]bool{"requestGrant": true}}
+	k, r := grantKernel(t, c)
+	fin := askRun(t, k, r, "implementing", asking("", [3]string{"make license", "r", "3.1"}, [3]string{"make license", "r", "3.2"}), "")
+	if err := k.fireFor(t.Context(), fin); err != nil {
+		t.Fatal(err)
+	}
+	if q := questionOf(t, c); strings.Count(q, "`make license`") != 1 {
+		t.Errorf("the question %q does not name the command once", q)
+	}
+}
+
 // Verifies: ASK-010
 func TestARestartAfterARequestThatCannotBeGrantedFiresFailedOnceAndAppendsNoRequest(t *testing.T) {
 	c := &scriptClient{failDecide: true}
@@ -534,5 +551,21 @@ func TestARestartAfterARequestThatCannotBeGrantedFiresFailedOnceAndAppendsNoRequ
 	}
 	if moves := firedOf(t, c2); len(moves) != 1 || moves[0].GetTrigger() != "failed" {
 		t.Errorf("after a restart the plan fired %v, want failed once", moves)
+	}
+}
+
+// Verifies: ASK-009
+func TestALaterNoTakesBackTheCommandAnEarlierYesGrantedToTheRole(t *testing.T) {
+	k, r := grantKernel(t, &scriptClient{})
+	answeredBy(t, k, "implementer", "implementing", true, "", "make license")
+	follow(t, k, &eventsv1alpha1.GrantRequested{Plan: "p1", Invocation: "p1/2", ModelRole: "implementer", State: "implementing",
+		Commands: []*eventsv1alpha1.GrantRequested_Command{{Command: "make license"}}}, "request-again")
+	follow(t, k, &eventsv1alpha1.GrantRefused{Plan: "p1", Request: "request-again", Person: "michael", Reason: "not any more"}, "answer-again")
+	doc := documentOf(t, mustRequest(t, r, "implementing", k.states["implementing"].GetInvoke()))
+	if slices.Contains(doc.GetCapabilities().GetCommands(), "make license") {
+		t.Errorf("the capabilities %q hold a command that a later no refused", doc.GetCapabilities().GetCommands())
+	}
+	if !strings.Contains(doc.GetInput().GetTask(), "`make license`: not any more") {
+		t.Errorf("the task does not hold the refusal:\n%s", doc.GetInput().GetTask())
 	}
 }

@@ -255,8 +255,11 @@ func (r *planRun) stopToAsk(a *ask, invocation, state, tree string, has bool) {
 }
 
 // refuseRole records that the command f was refused to the runs of the model
-// role, unless it is already recorded with the same reason.
+// role, unless it is already recorded with the same reason, and takes the
+// command from the commands that a person allowed to the role, so that a
+// later no wins over an earlier yes (requirement ASK-009).
 func (r *planRun) refuseRole(role string, f refusedCommand) {
+	r.roleAllowed[role] = slices.DeleteFunc(r.roleAllowed[role], func(c string) bool { return c == f.command })
 	if !slices.Contains(r.roleRefused[role], f) {
 		r.roleRefused[role] = append(r.roleRefused[role], f)
 	}

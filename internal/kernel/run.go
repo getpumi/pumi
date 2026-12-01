@@ -1418,7 +1418,9 @@ func (r *planRun) question(trigger string, denials []string) string {
 	if a := r.k.asks[r.invocation]; a != nil && trigger == string(workflow.Asked) {
 		names := make([]string, 0, len(a.commands))
 		for _, c := range a.commands {
-			names = append(names, code(c.GetCommand()))
+			if n := code(c.GetCommand()); !slices.Contains(names, n) {
+				names = append(names, n)
+			}
 		}
 		q += " The run asked for the commands " + strings.Join(names, ", ") + " (decision 0357)."
 	}

@@ -72,6 +72,13 @@ func TestEachAgentRunGetsOnlyTheGrantOfItsModelRole(t *testing.T) {
 	for role, want := range k.cfg.Grants {
 		name, inv := roleState(t, states, role)
 		doc := documentOf(t, mustRequest(t, r, name, inv))
+		// The implementing state gets the project's checks and the plan's
+		// commands in place of its grant's commands (PGR-009); this project
+		// lists none and the plan none.
+		if inv.GetPlanGrants() {
+			want = proto.CloneOf(want)
+			want.Commands = nil
+		}
 		if !proto.Equal(doc.GetCapabilities(), want) {
 			t.Errorf("the capabilities of the %s run = %v, want the grant %v", role, doc.GetCapabilities(), want)
 		}
@@ -89,7 +96,7 @@ func TestEachAgentRunGetsOnlyTheGrantOfItsModelRole(t *testing.T) {
 
 // Verifies: GRT-002
 func TestTheTaskSectionListsTheGrantAndNotTheCeiling(t *testing.T) {
-	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
+	k, r := firstWorkflowKernel(t, Project{Commands: []string{"make test"}}, treeFiles{})
 	withGrants(k)
 	name, inv := roleState(t, agentStates(t, k.cfg.Workflow), "implementer")
 	section, ok := limitsOf(taskOf(t, mustRequest(t, r, name, inv)))
@@ -103,7 +110,9 @@ func TestTheTaskSectionListsTheGrantAndNotTheCeiling(t *testing.T) {
 
 // Verifies: GRT-002
 func TestTheRetryOfAStoppedRunGetsItsRolesGrant(t *testing.T) {
-	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
+	// The project's check is the one command of the implementer's grant, and
+	// the plan lists none, so the implementing state's commands equal it.
+	k, r := firstWorkflowKernel(t, Project{Commands: []string{"make test"}}, treeFiles{})
 	withGrants(k)
 	r.stopped = &stoppedRun{
 		invocation: "p1/1", tree: inputTree, state: "implementing",
@@ -151,7 +160,7 @@ func TestAnAgentRunWhoseModelRoleHasNoGrantFailsTheRequest(t *testing.T) {
 func TestWithNoGrantsAnAgentRunKeepsTheBaseCapabilities(t *testing.T) {
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	k.cfg.Base.Capabilities = testCapabilities()
-	doc := documentOf(t, mustRequest(t, r, "implementing", k.states["implementing"].GetInvoke()))
+	doc := documentOf(t, mustRequest(t, r, "planning", k.states["planning"].GetInvoke()))
 	if !proto.Equal(doc.GetCapabilities(), testCapabilities()) {
 		t.Errorf("the capabilities = %v, want Base's", doc.GetCapabilities())
 	}

@@ -329,6 +329,40 @@
     "num_errors": 0
   },
   {
+    "name": "requestGrant is allowed with a command pending",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"requestGrant\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "grantPending": 1
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "allow",
+    "reason": [
+      "core.workflow-actions"
+    ],
+    "num_errors": 0
+  },
+  {
+    "name": "requestGrant is denied with no command pending",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"requestGrant\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "grantPending": 0
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": [
+      "core.grant-pending"
+    ],
+    "num_errors": 0
+  },
+  {
     "name": "approve is allowed for a person",
     "request": {
       "principal": "Pumi::Person::\"michael\"",

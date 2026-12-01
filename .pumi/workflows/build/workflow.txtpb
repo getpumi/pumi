@@ -118,7 +118,12 @@ states {
 # otherwise escalate. Planning also writes the change's requirements and
 # scenarios when they are missing or incomplete, and lists its changes to
 # the rough definition of done and the background (decisions 0304 and
-# 0318).
+# 0318). It also lists the commands its work needs, each with a reason and
+# the task that uses it (decision 0356). The kernel appends a grant.requested
+# before it decides the result when some command is beyond the project's
+# ceiling and no person allowed it (decision 0361); first, to the wait state
+# granting on requestGrant, which is allowed only while grant.pending is
+# above zero.
 states {
   name: "planning"
   parent: "active"
@@ -128,6 +133,11 @@ states {
     model_role: "planner"
     task: "plan"
     output_message: "pumi.workflow.v1alpha1.PlanningOutput"
+  }
+  transitions {
+    trigger { result {} }
+    target: "granting"
+    action: "requestGrant"
   }
   transitions {
     trigger { result {} }
@@ -186,6 +196,45 @@ states {
   transitions {
     trigger { event: "dev.getpumi.escalation.resolved" }
     target: "planning-escalated"
+    action: "escalate"
+  }
+}
+
+# Planning, granting (decisions 0356 and 0361): wait for a person to answer
+# the plan's request for the commands beyond the project's ceiling. A yes
+# allows every command of the request for this plan only, and the plan goes
+# on as planning's result would have: to planning-escalated on ask when
+# questions are open, since this workflow has no second opinion, to the spec
+# gate on advance, otherwise escalate. A no sends the plan back to planning
+# by resume, and the person's reason goes into the next planning task. A
+# denied decision keeps the plan here.
+states {
+  name: "granting"
+  parent: "active"
+  wait {}
+  transitions {
+    trigger { event: "dev.getpumi.grant.allowed" }
+    target: "planning-escalated"
+    action: "ask"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.grant.allowed" }
+    target: "spec"
+    action: "advance"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.grant.allowed" }
+    target: "granting"
+    action: "escalate"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.grant.refused" }
+    target: "planning"
+    action: "resume"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.grant.refused" }
+    target: "granting"
     action: "escalate"
   }
 }
@@ -367,8 +416,11 @@ states {
   }
 }
 
-# Implementing: an agent makes the change in the workspace. To archiving on
-# advance, or to done when the archive step is off; otherwise escalate.
+# Implementing: an agent makes the change in the workspace. It gets the
+# project's check commands and the plan's commands that are within the ceiling
+# or that a person allowed, in place of its role's commands (plan_grants,
+# decisions 0356 and 0361). To archiving on advance, or to done when the
+# archive step is off; otherwise escalate.
 states {
   name: "implementing"
   parent: "active"
@@ -378,6 +430,7 @@ states {
     model_role: "implementer"
     task: "implement"
     output_message: "pumi.workflow.v1alpha1.ImplementationOutput"
+    plan_grants: true
   }
   transitions {
     trigger { result {} }

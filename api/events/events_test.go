@@ -25,7 +25,7 @@ import (
 )
 
 // v1Types are the 21 event types of decision 0135 and the 22nd of
-// decision 0246.
+// decision 0246, and the three grant types of decision 0361.
 var v1Types = []string{
 	"plan.added", "transition.fired", "decision.made",
 	"lease.granted", "lease.released", "lease.expired",
@@ -34,6 +34,7 @@ var v1Types = []string{
 	"approval.recorded", "escalation.raised", "escalation.resolved", "override.recorded",
 	"merge.performed", "trunk.unattested", "check.ingested",
 	"model_role.switched",
+	"grant.requested", "grant.allowed", "grant.refused",
 }
 
 func TestTypesAreTheV1Types(t *testing.T) {

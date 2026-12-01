@@ -25,6 +25,11 @@ var permissionOf = map[string]string{
 	events.TypeApprovalRecorded: "approve",
 	events.TypeOverrideRecorded: "override",
 	events.TypeCancelRequested:  "cancel",
+	// A person's answer to a grant request is a person's approval of the
+	// plan's commands, which only a person may give (decisions 0356 and
+	// 0361).
+	events.TypeGrantAllowed: "approve",
+	events.TypeGrantRefused: "approve",
 }
 
 // permission is one event of an append whose permission is decided: its
@@ -82,6 +87,10 @@ func keysOf(data proto.Message, plan *string) projections.Keys {
 			*plan = d.GetPlan()
 		}
 		return projections.Keys{Invocation: d.GetInvocation()}
+	case *eventsv1alpha1.GrantAllowed:
+		*plan = d.GetPlan()
+	case *eventsv1alpha1.GrantRefused:
+		*plan = d.GetPlan()
 	}
 	return projections.Keys{}
 }

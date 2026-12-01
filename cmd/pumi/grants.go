@@ -13,6 +13,7 @@ import (
 
 	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	"getpumi.dev/pumi/internal/kernel"
 	"getpumi.dev/pumi/internal/kernel/workflow"
 	"getpumi.dev/pumi/internal/runner"
 )
@@ -47,7 +48,7 @@ func checkGrantsWithin(configPath string, file *configv1alpha1.Config) []error {
 func grantBeyond(grant, ceiling *harnessv1alpha1.Capabilities) []string {
 	var beyond []string
 	for _, c := range grant.GetCommands() {
-		if !commandWithin(c, ceiling.GetCommands()) {
+		if !kernel.CommandWithin(c, ceiling.GetCommands()) {
 			beyond = append(beyond, "the command "+strconv.Quote(c))
 		}
 	}
@@ -133,48 +134,6 @@ func networkBeyond(grant, ceiling *harnessv1alpha1.Capabilities_Network) []strin
 		}
 	}
 	return beyond
-}
-
-// commandWithin reports whether the command c of a grant is within the
-// ceiling's commands: some command of the ceiling has exactly the same
-// leading NAME=value assignments, in the same order, and its other words are
-// the first words of c (GRT-007, decision 0248).
-func commandWithin(c string, ceiling []string) bool {
-	assigns, words := splitCommand(c)
-	for _, entry := range ceiling {
-		eAssigns, eWords := splitCommand(entry)
-		if len(eWords) > 0 && len(words) >= len(eWords) && slices.Equal(assigns, eAssigns) && slices.Equal(words[:len(eWords)], eWords) {
-			return true
-		}
-	}
-	return false
-}
-
-// splitCommand returns the leading NAME=value words of the command and the
-// words after them.
-func splitCommand(c string) (assigns, words []string) {
-	fields := strings.Fields(c)
-	i := 0
-	for i < len(fields) && isAssignment(fields[i]) {
-		i++
-	}
-	return fields[:i], fields[i:]
-}
-
-// isAssignment reports whether w is a NAME=value word, whose name starts with
-// a letter or underscore and holds only letters, digits and underscores.
-func isAssignment(w string) bool {
-	name, _, ok := strings.Cut(w, "=")
-	if !ok || name == "" {
-		return false
-	}
-	for i, r := range name {
-		letter := r == '_' || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z')
-		if !letter && (i == 0 || r < '0' || r > '9') {
-			return false
-		}
-	}
-	return true
 }
 
 // writePathWithin reports whether the write path p of a grant is within the

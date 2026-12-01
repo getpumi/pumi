@@ -59,6 +59,11 @@ var decision0156 = map[string][]Appender{
 	// the agent run that a limit stopped, and a person switches it back
 	// (decision 0246).
 	TypeModelRoleSwitched: {AppenderRunnerReportAgentRole, AppenderPerson},
+	// The kernel asks for the commands beyond the ceiling, and a person
+	// answers (decisions 0356 and 0361).
+	TypeGrantRequested: {AppenderKernel},
+	TypeGrantAllowed:   {AppenderPerson},
+	TypeGrantRefused:   {AppenderPerson},
 }
 
 func TestAppendTableListsEveryTypeAndNoOther(t *testing.T) {

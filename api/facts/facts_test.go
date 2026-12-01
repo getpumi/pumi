@@ -45,6 +45,7 @@ var want = map[string]struct {
 	"narratives.valid":   {"Bool", []string{"tree", "spec_adapter_version"}, factsv1alpha1.Source_SOURCE_MACHINE},
 	"plan.changes":       {"Record", []string{"plan", "invocation"}, factsv1alpha1.Source_SOURCE_MODEL},
 	"refinement.check":   {"Record", []string{"plan", "invocation"}, factsv1alpha1.Source_SOURCE_MODEL},
+	"grant.pending":      {"Long", []string{"plan", "invocation"}, factsv1alpha1.Source_SOURCE_MACHINE},
 }
 
 func TestCatalogIsTheV1Catalog(t *testing.T) {
@@ -70,10 +71,11 @@ func TestCatalogIsTheV1Catalog(t *testing.T) {
 	}
 	// The 16 facts of decision 0136, questions.open (decision 0171),
 	// narratives.valid and plan.changes (decisions 0327 and 0333) and
-	// refinement.check (decisions 0322 and 0323), at the budget of 20
-	// (decision 0017).
-	if len(names) != 20 || len(names) != len(want) || len(names) > Budget {
-		t.Errorf("the catalog has %d facts %q, want the 20 of decisions 0136, 0171, 0322, 0327 and 0333", len(names), names)
+	// refinement.check (decisions 0322 and 0323) and grant.pending
+	// (decisions 0356 and 0363), at the budget of 21 (decisions 0017 and
+	// 0363).
+	if len(names) != 21 || len(names) != len(want) || len(names) > Budget {
+		t.Errorf("the catalog has %d facts %q, want the 21 of decisions 0136, 0171, 0322, 0327, 0333 and 0363", len(names), names)
 	}
 	if !slices.IsSorted(names) {
 		t.Errorf("Catalog() is not sorted by name: %q", names)
@@ -162,13 +164,13 @@ func namesModelsIn(md protoreflect.MessageDescriptor, seen map[protoreflect.Full
 
 func TestCatalogVersionAndBudget(t *testing.T) {
 	// A prerelease version 0.y.z until Pumi is stable, from 0.1.0, with z
-	// raised by the three facts that break nothing (decisions 0334 and 0335).
-	if CatalogVersion != "0.1.2" {
-		t.Errorf("CatalogVersion = %q, want 0.1.2", CatalogVersion)
+	// raised by the facts that break nothing (decisions 0334, 0335 and 0363).
+	if CatalogVersion != "0.1.3" {
+		t.Errorf("CatalogVersion = %q, want 0.1.3", CatalogVersion)
 	}
-	// The budget of decision 0017.
-	if Budget != 20 {
-		t.Errorf("Budget = %d, want 20", Budget)
+	// The budget of decision 0017, raised to 21 by decision 0363.
+	if Budget != 21 {
+		t.Errorf("Budget = %d, want 21", Budget)
 	}
 }
 
@@ -412,12 +414,12 @@ func facts(t *testing.T, n int) []protoreflect.MessageDescriptor {
 }
 
 func TestFromMessagesKeepsTheBudget(t *testing.T) {
-	if _, err := FromMessages(facts(t, 20)); err != nil {
-		t.Errorf("FromMessages(20 facts) = %v, want no error", err)
+	if _, err := FromMessages(facts(t, 21)); err != nil {
+		t.Errorf("FromMessages(21 facts) = %v, want no error", err)
 	}
-	_, err := FromMessages(facts(t, 21))
-	if err == nil || !strings.Contains(err.Error(), "20") {
-		t.Errorf("FromMessages(21 facts) = %v, want an error that names the budget of 20", err)
+	_, err := FromMessages(facts(t, 22))
+	if err == nil || !strings.Contains(err.Error(), "21") {
+		t.Errorf("FromMessages(22 facts) = %v, want an error that names the budget of 21", err)
 	}
 }
 

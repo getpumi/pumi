@@ -367,6 +367,70 @@ func TestQuestionsOpenOfAnOutputThatDoesNotParseIsAnError(t *testing.T) {
 	}
 }
 
+// grantRequest returns the grant.requested event numbered n, of plan for
+// invocation, that lists commands commands.
+func grantRequest(t *testing.T, n int, plan, invocation string, commands int) *cloudeventsv1.CloudEvent {
+	t.Helper()
+	req := &eventsv1alpha1.GrantRequested{Plan: plan, Invocation: invocation}
+	for i := range commands {
+		req.Commands = append(req.Commands, &eventsv1alpha1.GrantRequested_Command{Command: fmt.Sprintf("make c%d", i), Reason: "r", Task: "1.1"})
+	}
+	return event(t, n, req)
+}
+
+// Verifies: PGR-004
+func TestGrantPendingIsTheCountOfTheCommandsOfTheRequestNothingAnswers(t *testing.T) {
+	p := byFact(t, "grant.pending")
+	log := []*cloudeventsv1.CloudEvent{
+		added(t, 1, "plan-a"),
+		added(t, 2, "plan-b"),
+		requested(t, 3, "plan-a", "inv-1", planning),
+		requested(t, 4, "plan-a", "inv-2", planning),
+		requested(t, 5, "plan-a", "inv-3", planning),
+		requested(t, 6, "plan-a", "inv-4", planning),
+		grantRequest(t, 7, "plan-a", "inv-1", 2),
+		grantRequest(t, 8, "plan-a", "inv-2", 1),
+		grantRequest(t, 9, "plan-a", "inv-3", 3),
+		event(t, 10, &eventsv1alpha1.GrantAllowed{Plan: "plan-a", Request: "e8", Person: "someone"}),
+		event(t, 11, &eventsv1alpha1.GrantRefused{Plan: "plan-a", Request: "e9", Person: "someone", Reason: "no"}),
+	}
+	for name, tt := range map[string]struct {
+		keys projections.Keys
+		want int64
+	}{
+		"a request nothing answers":           {projections.Keys{Plan: "plan-a", Invocation: "inv-1"}, 2},
+		"a request that a yes answers":        {projections.Keys{Plan: "plan-a", Invocation: "inv-2"}, 0},
+		"a request that a no answers":         {projections.Keys{Plan: "plan-a", Invocation: "inv-3"}, 0},
+		"an invocation with no request":       {projections.Keys{Plan: "plan-a", Invocation: "inv-4"}, 0},
+		"no invocation named":                 {projections.Keys{Plan: "plan-a"}, 0},
+		"a plan with no request at all":       {projections.Keys{Plan: "plan-b", Invocation: "inv-1"}, 0},
+		"a plan with no invocation named too": {projections.Keys{Plan: "plan-b"}, 0},
+	} {
+		want := &factsv1alpha1.GrantPending{Plan: tt.keys.Plan, Invocation: tt.keys.Invocation, Value: tt.want}
+		if got := project(t, p, tt.keys, log); !proto.Equal(got, want) {
+			t.Errorf("grant.pending with %s = %v, want %v", name, got, want)
+		}
+	}
+	if got := project(t, p, projections.Keys{Plan: "plan-c", Invocation: "inv-1"}, log); got != nil {
+		t.Errorf("grant.pending of a plan that was never added = %v, want no fact", got)
+	}
+}
+
+// Verifies: PGR-004
+func TestAnAnswerOfAnotherPlanDoesNotAnswerARequest(t *testing.T) {
+	p := byFact(t, "grant.pending")
+	log := []*cloudeventsv1.CloudEvent{
+		added(t, 1, "plan-a"),
+		added(t, 2, "plan-b"),
+		grantRequest(t, 3, "plan-a", "inv-1", 1),
+		event(t, 4, &eventsv1alpha1.GrantAllowed{Plan: "plan-b", Request: "e3", Person: "someone"}),
+	}
+	want := &factsv1alpha1.GrantPending{Plan: "plan-a", Invocation: "inv-1", Value: 1}
+	if got := project(t, p, projections.Keys{Plan: "plan-a", Invocation: "inv-1"}, log); !proto.Equal(got, want) {
+		t.Errorf("grant.pending = %v, want %v", got, want)
+	}
+}
+
 // specCheck is the output message of the spec check.
 const specCheck = "pumi.workflow.v1alpha1.SpecCheckOutput"
 
@@ -713,6 +777,9 @@ var samples = map[string]func(t *testing.T) ([]*cloudeventsv1.CloudEvent, projec
 		return []*cloudeventsv1.CloudEvent{
 			added(t, 1, "p"), requested(t, 2, "p", "i", planning), result(t, 3, "i", nil, out),
 		}, projections.Keys{Plan: "p", Invocation: "i"}
+	},
+	"grant.pending": func(t *testing.T) ([]*cloudeventsv1.CloudEvent, projections.Keys) {
+		return []*cloudeventsv1.CloudEvent{added(t, 1, "p"), grantRequest(t, 2, "p", "i", 1)}, projections.Keys{Plan: "p", Invocation: "i"}
 	},
 	"spec.valid": func(t *testing.T) ([]*cloudeventsv1.CloudEvent, projections.Keys) {
 		out := &workflowv1alpha1.SpecCheckOutput{SpecValid: &factsv1alpha1.SpecValid{Tree: "t", SpecAdapterVersion: "v", Value: true}}

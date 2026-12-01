@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: The Pumi Authors
+
+syntax = "proto3";
+
+package pumi.events.v1alpha1;
+
+// GrantRequested is the data of dev.getpumi.grant.requested: the kernel asks
+// a person to allow commands that a plan's planning output lists beyond the
+// project's ceiling (decisions 0356 and 0361).
+message GrantRequested {
+  // Command is one command of the request. It has its own message so that
+  // the events package does not import the workflow package.
+  message Command {
+    // The command, in the prefix form of decision 0248.
+    string command = 1;
+    // Why the plan's work needs it.
+    string reason = 2;
+    // The task of the plan's tasks.md that uses it.
+    string task = 3;
+  }
+
+  // The plan.
+  string plan = 1;
+  // The planning invocation whose output lists the commands.
+  string invocation = 2;
+  // The commands beyond the ceiling that no person allowed for the plan.
+  repeated Command commands = 3;
+}
+
+// GrantAllowed is the data of dev.getpumi.grant.allowed: a person allows
+// every command of a request for the plan only (decision 0361).
+message GrantAllowed {
+  // The plan.
+  string plan = 1;
+  // The id of the dev.getpumi.grant.requested event.
+  string request = 2;
+  // The person.
+  string person = 3;
+  // The person's reason, which may be empty.
+  string reason = 4;
+}
+
+// GrantRefused is the data of dev.getpumi.grant.refused: a person refuses a
+// request, with the reason the planner is told (decision 0361).
+message GrantRefused {
+  // The plan.
+  string plan = 1;
+  // The id of the dev.getpumi.grant.requested event.
+  string request = 2;
+  // The person.
+  string person = 3;
+  // The person's reason, which is required.
+  string reason = 4;
+}

@@ -72,7 +72,7 @@ type Projection struct {
 func All() []Projection {
 	all := []Projection{
 		attempts(), overrides(), warningsOpen(), approvedBy(), usage(), questionsOpen(), specValid(), narrativesValid(),
-		planReview(), planChanges(), refinementCheck(),
+		planReview(), planChanges(), refinementCheck(), grantPending(),
 	}
 	slices.SortFunc(all, func(a, b Projection) int { return strings.Compare(a.Fact, b.Fact) })
 	return all
@@ -436,6 +436,87 @@ func questionsOpen() Projection {
 			return &factsv1alpha1.QuestionsOpen{Plan: keys.Plan, Invocation: keys.Invocation, Value: n}, nil
 		},
 	}
+}
+
+// grantTypes are the event types that grant.pending reads: the plan and the
+// grant request with its answers.
+var grantTypes = []string{events.TypePlanAdded, events.TypeGrantRequested, events.TypeGrantAllowed, events.TypeGrantRefused}
+
+// grantPending projects grant.pending: the number of commands of the plan's
+// grant.requested for the named invocation that no grant.allowed or
+// grant.refused of the plan answers (decisions 0356 and 0361). It is 0 for a
+// plan that exists when no invocation is named and for an invocation with no
+// request, and missing for a plan that does not exist.
+func grantPending() Projection {
+	return Projection{
+		Fact:  "grant.pending",
+		Types: grantTypes,
+		Project: func(keys Keys, evs []*cloudeventsv1.CloudEvent) (proto.Message, error) {
+			if ok, err := planned(keys.Plan, evs); err != nil || !ok {
+				return nil, err
+			}
+			answered, err := answeredGrants(keys.Plan, evs)
+			if err != nil {
+				return nil, err
+			}
+			var pending int64
+			if keys.Invocation != "" {
+				pending, err = pendingCommands(keys, answered, evs)
+				if err != nil {
+					return nil, err
+				}
+			}
+			return &factsv1alpha1.GrantPending{Plan: keys.Plan, Invocation: keys.Invocation, Value: pending}, nil
+		},
+	}
+}
+
+// answeredGrants returns the ids of the grant requests that a grant.allowed
+// or grant.refused of the plan names.
+func answeredGrants(plan string, evs []*cloudeventsv1.CloudEvent) (map[string]bool, error) {
+	answered := map[string]bool{}
+	for _, e := range evs {
+		var p, r string
+		switch e.GetType() {
+		case events.TypeGrantAllowed:
+			var m eventsv1alpha1.GrantAllowed
+			if err := data(e, &m); err != nil {
+				return nil, err
+			}
+			p, r = m.GetPlan(), m.GetRequest()
+		case events.TypeGrantRefused:
+			var m eventsv1alpha1.GrantRefused
+			if err := data(e, &m); err != nil {
+				return nil, err
+			}
+			p, r = m.GetPlan(), m.GetRequest()
+		default:
+			continue
+		}
+		if p == plan {
+			answered[r] = true
+		}
+	}
+	return answered, nil
+}
+
+// pendingCommands counts the commands of the grant requests of the keyed
+// invocation that answered does not name.
+func pendingCommands(keys Keys, answered map[string]bool, evs []*cloudeventsv1.CloudEvent) (int64, error) {
+	var pending int64
+	for _, e := range evs {
+		if e.GetType() != events.TypeGrantRequested {
+			continue
+		}
+		var req eventsv1alpha1.GrantRequested
+		if err := data(e, &req); err != nil {
+			return 0, err
+		}
+		if req.GetPlan() == keys.Plan && req.GetInvocation() == keys.Invocation && !answered[e.GetId()] {
+			pending += int64(len(req.GetCommands()))
+		}
+	}
+	return pending, nil
 }
 
 // questionsIn returns the number of questions in res, the result of the

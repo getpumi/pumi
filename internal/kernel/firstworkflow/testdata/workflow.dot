@@ -23,6 +23,7 @@ digraph {
 		"door-escalated" [label="door-escalated"];
 		planning [label="planning"];
 		"planning-escalated" [label="planning-escalated"];
+		granting [label="granting"];
 		spec [label="spec"];
 		"spec-escalated" [label="spec-escalated"];
 		"second-opinion" [label="second-opinion"];
@@ -139,6 +140,10 @@ digraph {
 	"door-escalated" -> planning [label="approval.recorded / door\loverride.recorded / door\l"];
 	"door-escalated" -> "door-escalated" [label="🔄 approval.recorded / escalate\l🔄 escalation.resolved / escalate\l🔄 override.recorded / escalate\l"];
 	"door-escalated" -> door [label="escalation.resolved / resume"];
+	granting -> spec [label="grant.allowed / advance"];
+	granting -> "second-opinion" [label="grant.allowed / ask"];
+	granting -> granting [label="🔄 grant.allowed / escalate\l🔄 grant.refused / escalate\l"];
+	granting -> planning [label="grant.refused / resume"];
 	implementing -> "implementing-escalated" [label="cap-reached / escalate\lfailed / escalate\lin-doubt / escalate\lresult / escalate\l"];
 	implementing -> implementing [label="🔄 failed / retry\l🔄 in-doubt / retry\l"];
 	implementing -> checking [label="result / advance [after_conformance, off]"];
@@ -166,6 +171,7 @@ digraph {
 	planning -> planning [label="🔄 failed / retry\l🔄 in-doubt / retry\l"];
 	planning -> spec [label="result / advance"];
 	planning -> "second-opinion" [label="result / ask"];
+	planning -> granting [label="result / requestGrant"];
 	"planning-escalated" -> "planning-escalated" [label="🔄 escalation.resolved / escalate"];
 	"planning-escalated" -> planning [label="escalation.resolved / resume"];
 	"ready-to-merge" -> "ready-to-merge-escalated" [label="entered / escalate"];

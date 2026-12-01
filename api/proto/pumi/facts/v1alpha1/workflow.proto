@@ -118,3 +118,22 @@ message QuestionsOpen {
   // The number of open questions.
   int64 value = 3 [(role) = ROLE_VALUE];
 }
+
+// GrantPending is grant.pending: the commands of the invocation's
+// grant.requested that no grant.allowed or grant.refused answers (decisions
+// 0356 and 0361).
+message GrantPending {
+  option (fact) = {
+    name: "grant.pending"
+    cedar_type: "Long"
+    producer: "grant.requested"
+    source: SOURCE_MACHINE
+  };
+
+  // The plan.
+  string plan = 1 [(role) = ROLE_KEY];
+  // The planning invocation whose output asked for the commands.
+  string invocation = 2 [(role) = ROLE_KEY];
+  // The number of commands that no answer covers.
+  int64 value = 3 [(role) = ROLE_VALUE];
+}

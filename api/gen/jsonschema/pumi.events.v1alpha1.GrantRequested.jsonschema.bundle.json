@@ -1,0 +1,57 @@
+{
+  "$defs": {
+    "pumi.events.v1alpha1.GrantRequested.Command.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Command is one command of the request. It has its own message so that\n the events package does not import the workflow package.",
+      "properties": {
+        "command": {
+          "default": "",
+          "description": "The command, in the prefix form of decision 0248.",
+          "type": "string"
+        },
+        "reason": {
+          "default": "",
+          "description": "Why the plan's work needs it.",
+          "type": "string"
+        },
+        "task": {
+          "default": "",
+          "description": "The task of the plan's tasks.md that uses it.",
+          "type": "string"
+        }
+      },
+      "title": "Command",
+      "type": "object"
+    },
+    "pumi.events.v1alpha1.GrantRequested.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "GrantRequested is the data of dev.getpumi.grant.requested: the kernel asks\n a person to allow commands that a plan's planning output lists beyond the\n project's ceiling (decisions 0356 and 0361).",
+      "properties": {
+        "commands": {
+          "description": "The commands beyond the ceiling that no person allowed for the plan.",
+          "items": {
+            "$ref": "#/$defs/pumi.events.v1alpha1.GrantRequested.Command.jsonschema.json"
+          },
+          "type": "array"
+        },
+        "invocation": {
+          "default": "",
+          "description": "The planning invocation whose output lists the commands.",
+          "type": "string"
+        },
+        "plan": {
+          "default": "",
+          "description": "The plan.",
+          "type": "string"
+        }
+      },
+      "title": "Grant Requested",
+      "type": "object"
+    }
+  },
+  "$id": "pumi.events.v1alpha1.GrantRequested.jsonschema.bundle.json",
+  "$ref": "#/$defs/pumi.events.v1alpha1.GrantRequested.jsonschema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

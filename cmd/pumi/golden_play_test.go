@@ -45,6 +45,8 @@ var hashForm = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 var refFields = map[string][]protoreflect.Name{
 	events.TypeTransitionFired:    {"decision"},
 	events.TypeEscalationResolved: {"escalation"},
+	events.TypeGrantAllowed:       {"request"},
+	events.TypeGrantRefused:       {"request"},
 	events.TypeOverrideRecorded:   {"decision"},
 	events.TypeWarningReviewed:    {"warning"},
 	events.TypeWarningRaised:      {"decision"},
@@ -506,8 +508,11 @@ const (
 // check of the change as planning left it: spec.valid for tree-1, true and
 // false with findings, none, and for another tree (decisions 0318 and 0331).
 const (
-	planningOutputNoChange  = `{"plan":"Build it.","declaredPaths":["internal/**"]}`
-	planningOutputAChange   = `{"plan":"Build it.","declaredPaths":["internal/**"],"changes":[{"id":"c1","part":"PART_DEFINITION_OF_DONE","change":"Also cover B.","reason":"B is needed."}]}`
+	planningOutputNoChange = `{"plan":"Build it.","declaredPaths":["internal/**"]}`
+	planningOutputAChange  = `{"plan":"Build it.","declaredPaths":["internal/**"],"changes":[{"id":"c1","part":"PART_DEFINITION_OF_DONE","change":"Also cover B.","reason":"B is needed."}]}`
+	// planningOutputACommand lists one command, which no ceiling holds in
+	// these cases, with its reason and task (decision 0356).
+	planningOutputACommand  = `{"plan":"Build it.","declaredPaths":["internal/**"],"commands":[{"command":"make license","reason":"checks the licenses","task":"3.1"}]}`
 	planningOutputADecision = `{"plan":"Build it.","declaredPaths":["internal/**"],"changes":[{"id":"c1","part":"PART_BACKGROUND","change":"Keep the findings in the log only.","reason":"It is simpler.","decision":"0331"}]}`
 	plannedSpecValid        = `{"specValid":{"tree":"tree-1","specAdapterVersion":"adapter-openspec v0.1.0, openspec 2.2.0","value":true},"changeNarrative":"Edited while planning."}`
 	plannedSpecNotValid     = `{"specValid":{"tree":"tree-1","specAdapterVersion":"adapter-openspec v0.1.0, openspec 2.2.0"},"findings":["plan-requirements/spec.md: the requirement PRQ-001 has no scenario"]}`
@@ -659,6 +664,28 @@ func approveStep(plan string) step {
 		})
 		if err != nil {
 			p.t.Fatalf("pumi approve %s: %v; %s", plan, err, stderr.String())
+		}
+	}
+}
+
+// grantStep runs pumi grant for the plan as the person, against the control
+// plane of the case: a yes with no reason, or a no with the reason, for the
+// plan's open grant request (decisions 0356 and 0361, requirement PGR-005).
+func grantStep(plan string, yes bool, reason string) step {
+	return func(p *pumi) {
+		answer := []string{"grant", plan, "no", reason}
+		if yes {
+			answer = []string{"grant", plan, "yes"}
+		}
+		var out, stderr bytes.Buffer
+		err := cli.Main(p.t.Context(), answer, cli.Env{
+			Stdout: &out, Stderr: &stderr,
+			Connect: func(context.Context, string) (*cli.Session, error) {
+				return &cli.Session{Client: personAppends{p.person, p}, Person: personName, Close: func() error { return nil }}, nil
+			},
+		})
+		if err != nil {
+			p.t.Fatalf("pumi grant %s: %v; %s", plan, err, stderr.String())
 		}
 	}
 }
@@ -869,6 +896,26 @@ var seeds = map[string][]step{
 	// person (decisions 0326 and 0333).
 	"first/plan-review-decision": append(throughPlanning(planningOutputADecision),
 		reportOutputOf(casePlan+"/3", plannedSpecValid, ""), claimStep, reportOutputOf(casePlan+"/4", reviewAgrees, "")),
+	// Planning lists a command beyond the ceiling: the kernel records the
+	// request, requestGrant moves the plan to granting, and it waits. A
+	// person's yes lets it go on, through the spec gate and plan review, to
+	// implementing, whose document holds the command (decisions 0356 and
+	// 0361, requirements PGR-003 to PGR-005, PGR-007 and PGR-009).
+	"first/grant-allowed": {
+		addPlanA, claimStep, reportOutputOf(casePlan+"/1", doorValidOutput, ""),
+		claimStep, reportOutputOf(casePlan+"/2", planningOutputACommand, "tree-1"),
+		grantStep(casePlan, true, ""),
+		claimStep, reportOutputOf(casePlan+"/3", plannedSpecValid, ""),
+		claimStep, reportOutputOf(casePlan+"/4", reviewNoAgreement, ""),
+	},
+	// A person's no sends the plan back to planning, whose new task holds
+	// the refused command with the person's reason (decisions 0356 and
+	// 0361, requirements PGR-005 and PGR-008).
+	"first/grant-refused": {
+		addPlanA, claimStep, reportOutputOf(casePlan+"/1", doorValidOutput, ""),
+		claimStep, reportOutputOf(casePlan+"/2", planningOutputACommand, "tree-1"),
+		grantStep(casePlan, false, "make license is not needed for a schema change"),
+	},
 	// A person cancels a refinement plan while its check is requested, and
 	// the kernel moves it to sent-back, which does not merge (decisions
 	// 0319 and 0337).

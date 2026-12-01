@@ -11,8 +11,10 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
+	"getpumi.dev/pumi/api/events"
 	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
@@ -106,7 +108,7 @@ func TestTheOwnWorkflowsLoad(t *testing.T) {
 	}{
 		{ownSpecWorkflow, []string{"spec", "spec-escalated", "done", "cancelled"}},
 		{ownBuildWorkflow, []string{
-			"door", "door-escalated", "planning", "planning-escalated", "spec", "spec-escalated",
+			"door", "door-escalated", "planning", "planning-escalated", "granting", "spec", "spec-escalated",
 			"plan-review", "plan-review-escalated", "implementing", "implementing-escalated",
 			"archiving", "archiving-escalated", "done", "cancelled",
 		}},
@@ -415,9 +417,8 @@ func TestTheOwnReviewerGrants(t *testing.T) {
 }
 
 // TestTheOwnImplementerGrant: Pumi's own implementer gets the five check
-// commands and, until the plan grants of getpumi/pumi#188 exist, the
-// commands it had under decision 0310 with make buf and make cedar, and
-// the ceiling's write paths and network (decisions 0358 and 0360).
+// commands, to which each plan adds its own commands (plan_grants), and the
+// ceiling's write paths and network (decisions 0356, 0358 and 0360).
 //
 // Verifies: GRT-012
 func TestTheOwnImplementerGrant(t *testing.T) {
@@ -428,7 +429,6 @@ func TestTheOwnImplementerGrant(t *testing.T) {
 	g := ownGrant(t, "implementer")
 	want := []string{
 		"make build", "make test", "make lint", "make imports", "make spdx",
-		"make generate", "make buf", "make cedar", "go test", "go build", "go vet", "gofmt",
 	}
 	if !slices.Equal(g.GetCommands(), want) {
 		t.Errorf("the implementer's commands are %q, want %q", g.GetCommands(), want)
@@ -438,6 +438,74 @@ func TestTheOwnImplementerGrant(t *testing.T) {
 	}
 	checkOwnNetwork(t, "the implementer", g, harnessv1alpha1.Capabilities_Network_ACCESS_HOSTS, ownCeilingHosts)
 	checkOwnTools(t, "the implementer", g, harnessv1alpha1.Capabilities_TOOL_KIND_READ, harnessv1alpha1.Capabilities_TOOL_KIND_EDIT, harnessv1alpha1.Capabilities_TOOL_KIND_RUN_COMMANDS)
+}
+
+// TestTheOwnBuildWorkflowUsesPlanGrants: in Pumi's own build workflow,
+// planning's result first tries requestGrant into granting; a yes goes on as
+// planning's result would have, to planning-escalated on ask (this workflow
+// has no second opinion) or to the spec gate on advance; a no goes back to
+// planning by resume; implementing alone sets plan_grants; and the plan and
+// plan review tasks ask for and judge the commands (decisions 0356 and 0361).
+//
+// Verifies: PGR-011
+func TestTheOwnBuildWorkflowUsesPlanGrants(t *testing.T) {
+	cfg, err := readConfig(ownConfig)
+	if err != nil {
+		t.Fatalf("readConfig = %v, want the file read", err)
+	}
+	p := filepath.Join(cfg.dir, ownBuildWorkflow)
+	wf, err := workflow.Load(os.DirFS(filepath.Dir(p)), filepath.Base(p))
+	if err != nil {
+		t.Fatalf("workflow.Load = %v, want the workflow loaded", err)
+	}
+	for _, c := range []struct {
+		state   string
+		trigger workflow.Trigger
+		want    []string
+	}{
+		{"planning", workflow.Result, []string{"granting:requestGrant", "planning-escalated:ask", "spec:advance", "planning-escalated:escalate"}},
+		{"granting", workflow.Event(events.TypeGrantAllowed), []string{"planning-escalated:ask", "spec:advance", "granting:escalate"}},
+		{"granting", workflow.Event(events.TypeGrantRefused), []string{"planning:resume", "granting:escalate"}},
+	} {
+		if got := transitionsOn(wf, c.state, c.trigger); !slices.Equal(got, c.want) {
+			t.Errorf("%s on %s moves %q, want %q", c.state, c.trigger, got, c.want)
+		}
+	}
+	var setting []string
+	for _, s := range wf.Definition().GetStates() {
+		if s.GetInvoke().GetPlanGrants() {
+			setting = append(setting, s.GetName())
+		}
+	}
+	if !slices.Equal(setting, []string{"implementing"}) {
+		t.Errorf("the states that set plan_grants are %q, want implementing alone", setting)
+	}
+	checkTaskMentions(t, wf, "plan", "the commands:", "one simple command", "reason", "Refused commands")
+	checkTaskMentions(t, wf, "review-plan", "no reason", "no task", "broader than")
+}
+
+// transitionsOn returns, as target:action, the transitions of wf's state on
+// trigger, in order.
+func transitionsOn(wf *workflow.Workflow, state string, trigger workflow.Trigger) []string {
+	var out []string
+	for _, tr := range wf.Transitions() {
+		if tr.State == state && tr.Trigger == trigger {
+			out = append(out, tr.Target+":"+tr.Action)
+		}
+	}
+	return out
+}
+
+// checkTaskMentions fails the test unless wf's task id mentions each of
+// wants.
+func checkTaskMentions(t *testing.T, wf *workflow.Workflow, id string, wants ...string) {
+	t.Helper()
+	task, _ := wf.Task(id)
+	for _, want := range wants {
+		if !strings.Contains(task, want) {
+			t.Errorf("the task %s does not mention %q", id, want)
+		}
+	}
 }
 
 // ownGrant returns the grant of role in Pumi's own configuration, and

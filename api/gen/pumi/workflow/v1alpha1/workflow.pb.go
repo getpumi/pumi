@@ -408,7 +408,13 @@ type Invoke struct {
 	// narrative, the background and each sub-narrative with its parts, and
 	// nothing else of the document (decisions 0317 and 0322). Only a state that
 	// starts a harness may set it.
-	Handoff       bool `protobuf:"varint,11,opt,name=handoff,proto3" json:"handoff,omitempty"`
+	Handoff bool `protobuf:"varint,11,opt,name=handoff,proto3" json:"handoff,omitempty"`
+	// Whether the kernel gives the agent run the project's check commands and
+	// the commands of the plan's last planning output that are within the
+	// ceiling or that a person allowed for the plan, in place of the commands
+	// of its model role's grant (decisions 0356 and 0361). Only a state that
+	// starts a harness may set it.
+	PlanGrants    bool `protobuf:"varint,12,opt,name=plan_grants,json=planGrants,proto3" json:"plan_grants,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -516,6 +522,13 @@ func (x *Invoke) GetPlanningOutput() bool {
 func (x *Invoke) GetHandoff() bool {
 	if x != nil {
 		return x.Handoff
+	}
+	return false
+}
+
+func (x *Invoke) GetPlanGrants() bool {
+	if x != nil {
+		return x.PlanGrants
 	}
 	return false
 }
@@ -1057,7 +1070,7 @@ const file_pumi_workflow_v1alpha1_workflow_proto_rawDesc = "" +
 	"\x04wait\x18\x05 \x01(\v2\x1c.pumi.workflow.v1alpha1.WaitH\x00R\x04wait\x125\n" +
 	"\x05final\x18\x06 \x01(\v2\x1d.pumi.workflow.v1alpha1.FinalH\x00R\x05final\x12D\n" +
 	"\vtransitions\x18\a \x03(\v2\".pumi.workflow.v1alpha1.TransitionR\vtransitionsB\a\n" +
-	"\x05entry\"\xab\x04\n" +
+	"\x05entry\"\xcc\x04\n" +
 	"\x06Invoke\x127\n" +
 	"\x04role\x18\x01 \x01(\x0e2#.pumi.workflow.v1alpha1.Invoke.RoleR\x04role\x127\n" +
 	"\x04kind\x18\x02 \x01(\x0e2#.pumi.workflow.v1alpha1.Invoke.KindR\x04kind\x12\x12\n" +
@@ -1073,7 +1086,9 @@ const file_pumi_workflow_v1alpha1_workflow_proto_rawDesc = "" +
 	"\bcoverage\x18\t \x01(\bR\bcoverage\x12'\n" +
 	"\x0fplanning_output\x18\n" +
 	" \x01(\bR\x0eplanningOutput\x12\x18\n" +
-	"\ahandoff\x18\v \x01(\bR\ahandoff\";\n" +
+	"\ahandoff\x18\v \x01(\bR\ahandoff\x12\x1f\n" +
+	"\vplan_grants\x18\f \x01(\bR\n" +
+	"planGrants\";\n" +
 	"\x04Role\x12\x14\n" +
 	"\x10ROLE_UNSPECIFIED\x10\x00\x12\x0e\n" +
 	"\n" +

@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: The Pumi Authors
+
+package cli
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"strings"
+
+	"getpumi.dev/pumi/api/events"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
+)
+
+// This file holds a person's answer to a plan's request for the commands
+// beyond the project's limit: pumi grant (decisions 0356 and 0361,
+// requirements PGR-005 and PGR-006).
+
+// requestOfGrant is a grant.requested of a plan: its event id and its
+// commands.
+type requestOfGrant struct {
+	id       string
+	commands []*eventsv1alpha1.GrantRequested_Command
+}
+
+// openGrant returns the plan's last grant request, of grants in order, when
+// no grant.allowed or grant.refused answers it, or nil. An older request is
+// never open, even when nothing answered it (decision 0365). answered holds
+// the ids of the answered requests.
+func openGrant(grants []*requestOfGrant, answered map[string]bool) *requestOfGrant {
+	if len(grants) == 0 || answered[grants[len(grants)-1].id] {
+		return nil
+	}
+	return grants[len(grants)-1]
+}
+
+// grantAnswer appends the person's grant.allowed or grant.refused for the
+// plan's open grant request: pumi grant <plan> yes [reason] and pumi grant
+// <plan> no <reason>. It refuses an answer that is not yes or no, a no with
+// no reason, a plan that the log does not have and a plan with no open
+// request, and appends nothing then.
+func grantAnswer(ctx context.Context, s *Session, args []string, w io.Writer) error {
+	name, answer, reason := args[0], args[1], strings.Join(strings.Fields(strings.Join(args[2:], " ")), " ")
+	if answer != "yes" && answer != "no" {
+		return fmt.Errorf("the answer to a grant request is yes or no, not %q", answer)
+	}
+	if answer == "no" && reason == "" {
+		return fmt.Errorf("a no to the grant request of the plan %s needs a reason, which the planner is told", name)
+	}
+	_, byName, err := readPlans(ctx, s)
+	if err != nil {
+		return err
+	}
+	p, ok := byName[name]
+	switch {
+	case !ok:
+		return fmt.Errorf("the log has no plan %s", name)
+	case p.grant == nil:
+		return fmt.Errorf("the plan %s has no open grant request", name)
+	}
+	attrs := attributes(s, name)
+	verb := "Allowed"
+	e, err := events.New(&eventsv1alpha1.GrantAllowed{Plan: name, Request: p.grant.id, Person: s.Person, Reason: reason}, attrs)
+	if answer == "no" {
+		verb = "Refused"
+		e, err = events.New(&eventsv1alpha1.GrantRefused{Plan: name, Request: p.grant.id, Person: s.Person, Reason: reason}, attrs)
+	}
+	if err = appendAsPerson(ctx, s, e, err); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(w, "%s the grant request %s of the plan %s.\n", verb, p.grant.id, name)
+	return err
+}
+
+// writeGrantRequests writes the open grant request of each plan that is not
+// in a final state of wf: each command with its reason and the task that uses
+// it, and how to answer it (requirement PGR-006).
+func writeGrantRequests(w io.Writer, plans []*plan, wf *workflowv1alpha1.Workflow, initialOf func(*plan) string) {
+	final := map[string]bool{}
+	for _, st := range wf.GetStates() {
+		if st.GetFinal() != nil {
+			final[st.GetName()] = true
+		}
+	}
+	for _, p := range plans {
+		if p.grant == nil || p.refinement || final[stateOf(p, initialOf(p))] {
+			continue
+		}
+		_, _ = fmt.Fprintf(w, "\nGrant request: %s\nCommands beyond the project's limit, each with its reason and task:\n", p.name)
+		for _, c := range p.grant.commands {
+			_, _ = fmt.Fprintln(w, grantItem(c))
+		}
+		_, _ = fmt.Fprintf(w, "Answer with `pumi grant %[1]s yes` or `pumi grant %[1]s no <reason>`.\n", p.name)
+	}
+}
+
+// grantItem is the line of a requested command with its reason and task.
+func grantItem(c *eventsv1alpha1.GrantRequested_Command) string {
+	item := "- `" + c.GetCommand() + "`: "
+	if reason := oneLine(c.GetReason()); reason != "" {
+		item += "reason: " + reason
+	} else {
+		item += "no reason given"
+	}
+	if task := strings.TrimSpace(c.GetTask()); task != "" {
+		return item + "; task: `" + task + "`"
+	}
+	return item + "; no task named"
+}

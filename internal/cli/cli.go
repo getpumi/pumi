@@ -109,6 +109,11 @@ Commands:
                                        current tree only, with your reason
   approve [--config <file>] <plan>     approve the plan's current tree at a gate that
                                        requires a person's approval
+  grant [--config <file>] <plan> yes [<reason>...]
+  grant [--config <file>] <plan> no <reason>...
+                                       answer a plan's open request for commands beyond the
+                                       project's limit: a yes allows them for this plan only;
+                                       a no sends the plan back to planning with your reason
   log [--config <file>] <invocation>   show an invocation's log: its stored log,
                                        or the recent output of a running one
   branch [--config <file>] <plan> <branch>
@@ -180,6 +185,7 @@ var commands = map[string]func(ctx context.Context, name string, args []string, 
 	"review":   personCommand(1, nil, reviewWarning),
 	"override": personCommand(-2, nil, overrideGate),
 	"approve":  personCommand(1, nil, approveTree),
+	"grant":    personCommand(-2, nil, grantAnswer),
 	"role": func(ctx context.Context, name string, args []string, env Env) error {
 		if len(args) == 0 || args[0] != "reset" {
 			_, _ = io.WriteString(env.Stderr, usage)

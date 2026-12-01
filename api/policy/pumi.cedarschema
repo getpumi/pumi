@@ -436,6 +436,16 @@ namespace Pumi {
     },
   };
 
+  // Asking a person to allow the commands that the planning output lists
+  // beyond the project's ceiling (decisions 0356 and 0361).
+  action requestGrant appliesTo {
+    principal: [Kernel],
+    resource: [Plan],
+    context: {
+      grantPending: Long,
+    },
+  };
+
   // The permissions. They read no facts: a verdict, an approval, an override
   // or a cancel spends nothing, so the hard caps do not apply to them, and
   // the cancel that a reached cap causes is never forbidden by the cap

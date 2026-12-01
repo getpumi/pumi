@@ -60,6 +60,19 @@ message PlanningOutput {
     string decision = 5;
   }
 
+  // Command is one command that the plan's work needs beyond the project's
+  // check commands, in the prefix form of decision 0248, with the reason it
+  // is needed and the task of the change's tasks.md that uses it (decision
+  // 0356).
+  message Command {
+    // The command, such as "go test ./internal/kernel/...".
+    string command = 1;
+    // Why the work needs it.
+    string reason = 2;
+    // The task of the change's tasks.md that uses it, such as "2.1".
+    string task = 3;
+  }
+
   // The plan, as Markdown.
   string plan = 1;
   // The paths the plan will change, as patterns relative to the root of the
@@ -78,6 +91,12 @@ message PlanningOutput {
   // agrees with it, and the list is shown to the person at the plan's
   // approval (decisions 0304, 0321 and 0326).
   repeated Change changes = 5;
+  // The commands the plan's work needs beyond the project's checks, each
+  // with its reason and the task that uses it (decision 0356). A command
+  // beyond the project's ceiling goes to a person before plan review; plan
+  // review fails a command with no reason, one that no task uses and one
+  // broader than needed.
+  repeated Command commands = 6;
 }
 
 // PlanReviewOutput is the structured output of the plan review stage of the

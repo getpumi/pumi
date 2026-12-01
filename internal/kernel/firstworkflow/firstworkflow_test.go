@@ -856,3 +856,109 @@ func TestAnApprovalDecidesAnEscalatedGateAsAnOverrideDoes(t *testing.T) {
 		t.Errorf("%d escalated states take an override, want 15", overridden)
 	}
 }
+
+// transitionsOf returns, as target:action, the transitions of the state on the
+// trigger, in order.
+func transitionsOf(t *testing.T, state string, trigger workflow.Trigger) []string {
+	t.Helper()
+	var out []string
+	for _, tr := range load(t).Transitions() {
+		if tr.State == state && tr.Trigger == trigger {
+			out = append(out, tr.Target+":"+tr.Action)
+		}
+	}
+	return out
+}
+
+// TestThePlanAndPlanReviewTasksAskForAndJudgeTheCommands: the planning task
+// asks for each command the work needs beyond the project's checks, with its
+// reason and the task that uses it, one simple command each, and the plan
+// review task tells the reviewer to fail a command with no reason, one that no
+// task uses and one that is broader than needed (decision 0356).
+//
+// Verifies: PGR-001, PGR-010
+func TestThePlanAndPlanReviewTasksAskForAndJudgeTheCommands(t *testing.T) {
+	w := load(t)
+	plan, _ := w.Task("plan")
+	for _, want := range []string{"commands", "beyond the project's checks", "reason", "task", "one simple command"} {
+		if !strings.Contains(plan, want) {
+			t.Errorf("the planning task does not mention %q:\n%s", want, plan)
+		}
+	}
+	review, _ := w.Task("review-plan")
+	for _, want := range []string{"no reason", "no task", "broader than"} {
+		if !strings.Contains(review, want) {
+			t.Errorf("the plan review task does not mention %q:\n%s", want, review)
+		}
+	}
+}
+
+// TestPlanningRequestsAGrantFirstAndTheGrantingStateGoesOnOrBack: planning's
+// result tries requestGrant into granting before any other transition;
+// granting goes on as planning's result would have, on a yes, and back to
+// planning by resume on a no; implementing alone sets plan_grants (decisions
+// 0356 and 0361).
+//
+// Verifies: PGR-004, PGR-007, PGR-008, PGR-009
+func TestPlanningRequestsAGrantFirstAndTheGrantingStateGoesOnOrBack(t *testing.T) {
+	if got, want := transitionsOf(t, "planning", result), []string{
+		"granting:requestGrant", "second-opinion:ask", "spec:advance", "planning-escalated:escalate",
+	}; !slices.Equal(got, want) {
+		t.Errorf("planning's result moves %q, want %q", got, want)
+	}
+	if got, want := transitionsOf(t, "granting", workflow.Event(events.TypeGrantAllowed)), []string{
+		"second-opinion:ask", "spec:advance", "granting:escalate",
+	}; !slices.Equal(got, want) {
+		t.Errorf("a grant.allowed moves %q, want %q", got, want)
+	}
+	if got, want := transitionsOf(t, "granting", workflow.Event(events.TypeGrantRefused)), []string{
+		"planning:resume", "granting:escalate",
+	}; !slices.Equal(got, want) {
+		t.Errorf("a grant.refused moves %q, want %q", got, want)
+	}
+	var setting []string
+	for _, s := range load(t).Definition().GetStates() {
+		if s.GetInvoke().GetPlanGrants() {
+			setting = append(setting, s.GetName())
+		}
+	}
+	if !slices.Equal(setting, []string{"implementing"}) {
+		t.Errorf("the states that set plan_grants are %q, want implementing alone", setting)
+	}
+}
+
+// TestAPlanWaitsInGrantingForAPersonAndThenGoesOn walks a plan whose planning
+// lists a command beyond the ceiling.
+//
+// Verifies: PGR-004, PGR-007, PGR-008
+func TestAPlanWaitsInGrantingForAPersonAndThenGoesOn(t *testing.T) {
+	w := load(t)
+	granted := workflow.Event(events.TypeGrantAllowed)
+	refused := workflow.Event(events.TypeGrantRefused)
+	for name, tt := range map[string]struct {
+		steps []step
+		want  []string
+	}{
+		"a yes with no questions": {
+			steps: []step{{result, []string{"planning:requestGrant"}}, {granted, []string{"granting:advance"}}},
+			want:  []string{"planning", "granting", "spec"},
+		},
+		"a yes with questions": {
+			steps: []step{{result, []string{"planning:requestGrant"}}, {granted, []string{"granting:ask"}}},
+			want:  []string{"planning", "granting", "second-opinion"},
+		},
+		"a no": {
+			steps: []step{{result, []string{"planning:requestGrant"}}, {refused, []string{"granting:resume"}}},
+			want:  []string{"planning", "granting", "planning"},
+		},
+		"a yes that the hard caps stop": {
+			steps: []step{{result, []string{"planning:requestGrant"}}, {granted, nil}},
+			want:  []string{"planning", "granting", "granting"},
+		},
+	} {
+		got := walk(t, w, configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING, "planning", tt.steps)
+		if !slices.Equal(got, tt.want) {
+			t.Errorf("%s: the plan visits %q, want %q", name, got, tt.want)
+		}
+	}
+}

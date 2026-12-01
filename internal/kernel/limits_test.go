@@ -107,7 +107,9 @@ func TestTheRetryOfAStoppedRunHasTheLimitsAndEndsWithEarlierWork(t *testing.T) {
 func TestTheConfiguredCommandsPathsAndHostsAppearAsWrittenAndInOrder(t *testing.T) {
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	k.cfg.Base.Capabilities = testCapabilities()
-	task := taskOf(t, mustRequest(t, r, "implementing", k.states["implementing"].GetInvoke()))
+	// Planning keeps the commands of its capabilities; the implementing state
+	// replaces them with the checks and the plan's commands (decision 0356).
+	task := taskOf(t, mustRequest(t, r, "planning", k.states["planning"].GetInvoke()))
 	got, _ := limitsOf(task)
 	want := limitsHeading +
 		"\nThe commands you may run:\n\n- `make test`\n- `GOWORK=off go vet`\n" +

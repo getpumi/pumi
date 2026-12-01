@@ -129,6 +129,7 @@ func TestTheLoaderRefuses(t *testing.T) {
 		{"coverage-on-check", []string{`state "review"`, "check", "coverage", "only an agent run", "0298"}},
 		{"planning-output-on-check", []string{`state "review"`, "check", "planning_output", "only an agent run", "0332"}},
 		{"handoff-on-check", []string{`state "review"`, "check", "handoff", "only an agent run", "0322"}},
+		{"plan-grants-on-check", []string{`state "review"`, "check", "plan_grants", "only an agent run", "0356"}},
 		{"check-task-of-an-agent-run", []string{`state "review"`, `task "plan"`, "not a check", "0297"}},
 	}
 	for _, tt := range tests {
@@ -151,8 +152,8 @@ func TestEveryFixtureIsTested(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(names) != 43 {
-		t.Errorf("testdata has %d workflow fixtures, want the two valid ones and 41 refusals: %q", len(names), names)
+	if len(names) != 44 {
+		t.Errorf("testdata has %d workflow fixtures, want the two valid ones and 42 refusals: %q", len(names), names)
 	}
 }
 

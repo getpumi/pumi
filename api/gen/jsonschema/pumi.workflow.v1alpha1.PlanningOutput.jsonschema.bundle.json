@@ -52,6 +52,30 @@
       "title": "Change",
       "type": "object"
     },
+    "pumi.workflow.v1alpha1.PlanningOutput.Command.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Command is one command that the plan's work needs beyond the project's\n check commands, in the prefix form of decision 0248, with the reason it\n is needed and the task of the change's tasks.md that uses it (decision\n 0356).",
+      "properties": {
+        "command": {
+          "default": "",
+          "description": "The command, such as \"go test ./internal/kernel/...\".",
+          "type": "string"
+        },
+        "reason": {
+          "default": "",
+          "description": "Why the work needs it.",
+          "type": "string"
+        },
+        "task": {
+          "default": "",
+          "description": "The task of the change's tasks.md that uses it, such as \"2.1\".",
+          "type": "string"
+        }
+      },
+      "title": "Command",
+      "type": "object"
+    },
     "pumi.workflow.v1alpha1.PlanningOutput.NoTest.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
@@ -134,6 +158,13 @@
           "description": "The plan's changes to its rough definition of done and to its\n background, each listed once. A change goes on only when plan review\n agrees with it, and the list is shown to the person at the plan's\n approval (decisions 0304, 0321 and 0326).",
           "items": {
             "$ref": "#/$defs/pumi.workflow.v1alpha1.PlanningOutput.Change.jsonschema.json"
+          },
+          "type": "array"
+        },
+        "commands": {
+          "description": "The commands the plan's work needs beyond the project's checks, each\n with its reason and the task that uses it (decision 0356). A command\n beyond the project's ceiling goes to a person before plan review; plan\n review fails a command with no reason, one that no task uses and one\n broader than needed.",
+          "items": {
+            "$ref": "#/$defs/pumi.workflow.v1alpha1.PlanningOutput.Command.jsonschema.json"
           },
           "type": "array"
         },

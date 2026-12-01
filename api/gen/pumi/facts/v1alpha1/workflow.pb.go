@@ -393,6 +393,72 @@ func (x *QuestionsOpen) GetValue() int64 {
 	return 0
 }
 
+// GrantPending is grant.pending: the commands of the invocation's
+// grant.requested that no grant.allowed or grant.refused answers (decisions
+// 0356 and 0361).
+type GrantPending struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The plan.
+	Plan string `protobuf:"bytes,1,opt,name=plan,proto3" json:"plan,omitempty"`
+	// The planning invocation whose output asked for the commands.
+	Invocation string `protobuf:"bytes,2,opt,name=invocation,proto3" json:"invocation,omitempty"`
+	// The number of commands that no answer covers.
+	Value         int64 `protobuf:"varint,3,opt,name=value,proto3" json:"value,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GrantPending) Reset() {
+	*x = GrantPending{}
+	mi := &file_pumi_facts_v1alpha1_workflow_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GrantPending) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GrantPending) ProtoMessage() {}
+
+func (x *GrantPending) ProtoReflect() protoreflect.Message {
+	mi := &file_pumi_facts_v1alpha1_workflow_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GrantPending.ProtoReflect.Descriptor instead.
+func (*GrantPending) Descriptor() ([]byte, []int) {
+	return file_pumi_facts_v1alpha1_workflow_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *GrantPending) GetPlan() string {
+	if x != nil {
+		return x.Plan
+	}
+	return ""
+}
+
+func (x *GrantPending) GetInvocation() string {
+	if x != nil {
+		return x.Invocation
+	}
+	return ""
+}
+
+func (x *GrantPending) GetValue() int64 {
+	if x != nil {
+		return x.Value
+	}
+	return 0
+}
+
 // Totals are the usage.
 type Usage_Totals struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -409,7 +475,7 @@ type Usage_Totals struct {
 
 func (x *Usage_Totals) Reset() {
 	*x = Usage_Totals{}
-	mi := &file_pumi_facts_v1alpha1_workflow_proto_msgTypes[6]
+	mi := &file_pumi_facts_v1alpha1_workflow_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -421,7 +487,7 @@ func (x *Usage_Totals) String() string {
 func (*Usage_Totals) ProtoMessage() {}
 
 func (x *Usage_Totals) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_facts_v1alpha1_workflow_proto_msgTypes[6]
+	mi := &file_pumi_facts_v1alpha1_workflow_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -499,7 +565,14 @@ const file_pumi_facts_v1alpha1_workflow_proto_rawDesc = "" +
 	"invocation\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\n" +
 	"invocation\x12\x1a\n" +
 	"\x05value\x18\x03 \x01(\x03B\x04\x88\xb5\x18\x02R\x05value:/\x82\xb5\x18+\n" +
-	"\x0equestions.open\x12\x04Long\x1a\x11invocation.result \x01B\xd2\x01\n" +
+	"\x0equestions.open\x12\x04Long\x1a\x11invocation.result \x01\"\x98\x01\n" +
+	"\fGrantPending\x12\x18\n" +
+	"\x04plan\x18\x01 \x01(\tB\x04\x88\xb5\x18\x01R\x04plan\x12$\n" +
+	"\n" +
+	"invocation\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\n" +
+	"invocation\x12\x1a\n" +
+	"\x05value\x18\x03 \x01(\x03B\x04\x88\xb5\x18\x02R\x05value:,\x82\xb5\x18(\n" +
+	"\rgrant.pending\x12\x04Long\x1a\x0fgrant.requested \x01B\xd2\x01\n" +
 	"\x17com.pumi.facts.v1alpha1B\rWorkflowProtoP\x01Z:getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1;factsv1alpha1\xa2\x02\x03PFX\xaa\x02\x13Pumi.Facts.V1alpha1\xca\x02\x13Pumi\\Facts\\V1alpha1\xe2\x02\x1fPumi\\Facts\\V1alpha1\\GPBMetadata\xea\x02\x15Pumi::Facts::V1alpha1b\x06proto3"
 
 var (
@@ -514,7 +587,7 @@ func file_pumi_facts_v1alpha1_workflow_proto_rawDescGZIP() []byte {
 	return file_pumi_facts_v1alpha1_workflow_proto_rawDescData
 }
 
-var file_pumi_facts_v1alpha1_workflow_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_pumi_facts_v1alpha1_workflow_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_pumi_facts_v1alpha1_workflow_proto_goTypes = []any{
 	(*ApprovedBy)(nil),    // 0: pumi.facts.v1alpha1.ApprovedBy
 	(*Attempts)(nil),      // 1: pumi.facts.v1alpha1.Attempts
@@ -522,10 +595,11 @@ var file_pumi_facts_v1alpha1_workflow_proto_goTypes = []any{
 	(*Usage)(nil),         // 3: pumi.facts.v1alpha1.Usage
 	(*Overrides)(nil),     // 4: pumi.facts.v1alpha1.Overrides
 	(*QuestionsOpen)(nil), // 5: pumi.facts.v1alpha1.QuestionsOpen
-	(*Usage_Totals)(nil),  // 6: pumi.facts.v1alpha1.Usage.Totals
+	(*GrantPending)(nil),  // 6: pumi.facts.v1alpha1.GrantPending
+	(*Usage_Totals)(nil),  // 7: pumi.facts.v1alpha1.Usage.Totals
 }
 var file_pumi_facts_v1alpha1_workflow_proto_depIdxs = []int32{
-	6, // 0: pumi.facts.v1alpha1.Usage.value:type_name -> pumi.facts.v1alpha1.Usage.Totals
+	7, // 0: pumi.facts.v1alpha1.Usage.value:type_name -> pumi.facts.v1alpha1.Usage.Totals
 	1, // [1:1] is the sub-list for method output_type
 	1, // [1:1] is the sub-list for method input_type
 	1, // [1:1] is the sub-list for extension type_name
@@ -545,7 +619,7 @@ func file_pumi_facts_v1alpha1_workflow_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pumi_facts_v1alpha1_workflow_proto_rawDesc), len(file_pumi_facts_v1alpha1_workflow_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   7,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -19,3 +19,14 @@ Epic: [getpumi/pumi#185](https://github.com/getpumi/pumi/issues/185), E16, built
 ## Rough definition of done
 
 Done when: each kind of agent gets only its own share; a workflow that uses a kind of agent the project gives no share is refused before any work starts; a project whose share for some kind of agent goes beyond its own limit is refused before any work starts; Pumi's own configuration holds the decided limits.
+
+## Answers to planning's questions
+
+Michael answered the six questions of the first planning on 2026-12-01, each as the planner proposed. The answers to q1 to q5 are recorded as decisions 0359 and 0360 in getpumi/design.
+
+- **q1. Where the ceiling and grants are held.** `base.capabilities` is the ceiling and stays the base of every invocation document, so checks and external actions, such as the archive step, keep it. The grants are a new top-level map, `grants`, keyed by the name of a model role; `models.default_role` does not stand in for a grant (decision 0359, GRT-001 to GRT-003).
+- **q2. The planner's write path.** Pumi's own planner writes `openspec/changes/**`; the protected `openspec/changes/*/proposal.md` and the scope gate still apply (decision 0360, GRT-006).
+- **q3. The implementer's commands until plan grants exist.** Until getpumi/pumi#188 is built, Pumi's own implementer grant also holds `make generate`, `make buf`, `make cedar`, `go test`, `go build`, `go vet` and `gofmt` (decision 0360, GRT-006).
+- **q4. Network per role.** The planner and the implementer get the ceiling's network access; the plan reviewer and the refinement checker get the models only (decision 0360, GRT-006).
+- **q5. The refinement workflow's roles.** Every configuration must grant them, since pumi run always loads the refinement workflow (decision 0359, GRT-003).
+- **q6. Verifying Pumi's own configuration.** The run does not change `.pumi/`. The build thread writes `.pumi/pumi.txtpb` by hand in the same pull request, shows that `pumi run` starts with it, and adds a test of the file in the same commit (GRT-006).

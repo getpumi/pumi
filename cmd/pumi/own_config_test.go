@@ -220,16 +220,19 @@ func targets(s *workflowv1alpha1.State, action string) []string {
 	return got
 }
 
-// TestTheOwnBudgetsAreThoseOfDecision0366: an invocation of Pumi's own
-// runs may spend 40 million tokens (decision 0366), and a plan 100
-// million, with the cost and the time unchanged (decision 0330).
-func TestTheOwnBudgetsAreThoseOfDecision0366(t *testing.T) {
+// TestTheOwnBudgetsAreThoseOfDecision0370: an invocation of Pumi's own
+// runs may spend 40 million tokens (decision 0366) and run for 60 minutes
+// (decision 0370), and a plan may spend 100 million tokens (decision 0330).
+func TestTheOwnBudgetsAreThoseOfDecision0370(t *testing.T) {
 	cfg, err := readConfig(ownConfig)
 	if err != nil {
 		t.Fatalf("readConfig = %v, want the file read", err)
 	}
 	if got := cfg.file.GetBase().GetBudget().GetTokens(); got != 40_000_000 {
 		t.Errorf("the invocation budget is %d tokens, want 40000000", got)
+	}
+	if got := cfg.file.GetBase().GetBudget().GetSeconds(); got != 3600 {
+		t.Errorf("the invocation budget is %d seconds, want 3600", got)
 	}
 	if got := cfg.file.GetHardCaps().GetTokens(); got != 100_000_000 {
 		t.Errorf("the hard cap is %d tokens, want 100000000", got)
@@ -524,6 +527,21 @@ func TestTheOwnImplementerKeepsItsProgressInTasks(t *testing.T) {
 		"When you see a new test fail, write at once, under its task in the change's `tasks.md`, a line `Seen failing: <command>: <the failing tests>`.",
 		"When you finish a task of the change's `tasks.md`, tick it (`- [x]`). Leave a task you did not finish unticked.")
 	checkTaskMentions(t, wf, "plan", "Include the change's `tasks.md`")
+}
+
+// TestTheOwnPlannerListsGoCommandsDraftsRecordsAndMarksProtectedTasks: the
+// planner is told to list the Go commands that the work runs, because the
+// implementing run gets the plan's commands in place of its role's; to give
+// a draft decision record with each open question; and to put the tasks
+// that change a protected path in a last group marked for a person, which
+// the implementer is told to leave (decision 0371).
+func TestTheOwnPlannerListsGoCommandsDraftsRecordsAndMarksProtectedTasks(t *testing.T) {
+	wf := ownBuildWorkflowLoaded(t)
+	checkTaskMentions(t, wf, "plan",
+		"List each Go command that the work runs beyond the project's checks, such as `go build`, `go vet`, `gofmt` or the `go test` of the packages it changes",
+		"With each question, give a draft decision record",
+		"For a person")
+	checkTaskMentions(t, wf, "implement", "Do not do the tasks of the group `For a person`")
 }
 
 // ownBuildWorkflowLoaded loads the build workflow of Pumi's own runs.

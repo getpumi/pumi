@@ -154,11 +154,14 @@ type kernel struct {
 	// whether it is a stopped run (decision 0348).
 	requestedIn map[string]string
 	// grantRequests holds each grant.requested of the log by its event id, so
-	// that the answer to it finds its commands, and grantAsked the planning
-	// invocations that have one, so that a restart does not append it again
-	// (decisions 0356 and 0361).
+	// that the answer to it finds its commands, and grantAsked the invocations
+	// of agent runs that have one, so that a restart does not append it again
+	// (decisions 0356, 0357 and 0361).
 	grantRequests map[string]*eventsv1alpha1.GrantRequested
 	grantAsked    map[string]bool
+	// asks holds the request of each agent run whose output asks for commands,
+	// by invocation (decision 0357).
+	asks map[string]*ask
 	// bases holds the base tree and commit of each plan's first
 	// invocation.requested in the log, which a plan keeps after a restart
 	// (decisions 0209 and 0313).
@@ -232,10 +235,10 @@ type planRun struct {
 	// tree of its later invocations, or empty before any (decision 0315).
 	head string
 	// stopped is the last agent run of the plan that ended failed or cap
-	// reached with a tree in its result, until an invocation of the plan
-	// succeeds or another agent run stops with a tree: the retry of its
-	// state starts from that tree (decisions 0348 and 0351). It is nil when
-	// there is none.
+	// reached, or succeeded and stopped to ask for commands, with a tree in its
+	// result, until an invocation of the plan succeeds or another agent run
+	// stops with a tree: the retry of its state starts from that tree
+	// (decisions 0348, 0351 and 0357). It is nil when there is none.
 	stopped *stoppedRun
 	// declared are the declared paths of the plan's last planning output,
 	// and planned is whether it has one (decision 0250).
@@ -266,11 +269,18 @@ type planRun struct {
 	// commands are the commands of the plan's last planning output, which
 	// the invocation commandsBy gave, and allowed the commands that a person
 	// allowed for the plan, each exactly as written, and refused those that
-	// a person refused, with the reasons (decisions 0356 and 0361).
+	// a person refused, with the reasons (decisions 0356 and 0361). Only the
+	// requests that name no model role count here.
 	commands   []*workflowv1alpha1.PlanningOutput_Command
 	commandsBy string
 	allowed    []string
 	refused    []refusedCommand
+	// roleAllowed holds, by model role, the commands that a person allowed to
+	// the role's runs for the rest of the plan, each exactly as written, and
+	// roleRefused the commands refused to the role, with the reasons, whether
+	// by a person's no or because they could not be granted (decision 0357).
+	roleAllowed map[string][]string
+	roleRefused map[string][]refusedCommand
 	// reviewed is whether the plan has fired a planReview transition, after
 	// which an agent run of the plan may not write the requirements of its
 	// change (decision 0328).
@@ -284,12 +294,16 @@ type refusedCommand struct {
 }
 
 // stoppedRun is a stopped invocation whose tree a retry continues from: the
-// invocation, its tree, how it ended and the state it ran in.
+// invocation, its tree, how it ended and the state it ran in. A run that
+// stopped to ask for commands is one (decision 0357).
 type stoppedRun struct {
 	invocation string
 	tree       string
 	outcome    eventsv1alpha1.InvocationFinished_Outcome
 	state      string
+	// asked is whether the run succeeded and stopped to ask for commands
+	// (decision 0357).
+	asked bool
 }
 
 // TrunkHead is the head of the trunk branch: its commit and the commit's
@@ -396,7 +410,7 @@ func newKernel(cfg Config) (*kernel, error) {
 		cfg: cfg, states: map[string]*workflowv1alpha1.State{}, plans: map[string]*planRun{},
 		invocations: map[string]*planRun{}, finished: map[string]bool{}, refusals: map[string][]*harnessv1alpha1.Refusal{},
 		trees: map[string]string{}, requestedIn: map[string]string{}, bases: map[string]TrunkHead{},
-		grantRequests: map[string]*eventsv1alpha1.GrantRequested{}, grantAsked: map[string]bool{},
+		grantRequests: map[string]*eventsv1alpha1.GrantRequested{}, grantAsked: map[string]bool{}, asks: map[string]*ask{},
 		documents: map[string]*runnerv1alpha1.Invocation{}, resolved: map[string]bool{}, ended: map[string]bool{}, firedBy: map[string]fired{},
 		requestedBy: map[string]bool{}, decisions: map[string][]decision{}, positionOf: map[string]uint64{},
 	}
@@ -423,6 +437,7 @@ func (k *kernel) newPlan(a *eventsv1alpha1.PlanAdded, id, source string) (*planR
 	r := &planRun{
 		k: k, plan: a.GetPlan(), track: a.GetTrack(), dependsOn: a.GetDependsOn(), added: id,
 		wf: k.cfg.Workflow, states: k.states, changeTree: a.GetChangeTree(),
+		roleAllowed: map[string][]string{}, roleRefused: map[string][]refusedCommand{},
 	}
 	if a.GetHandoff() != nil {
 		if k.cfg.Refinement == nil {
@@ -671,8 +686,13 @@ func (k *kernel) fireFor(ctx context.Context, e *cloudeventsv1.CloudEvent) error
 	}
 	if trigger == workflow.Result {
 		var err error
-		if trigger, err = r.checkCommands(ctx, e); err != nil {
+		if trigger, err = r.checkAsk(ctx, e); err != nil {
 			return err
+		}
+		if trigger == workflow.Result {
+			if trigger, err = r.checkCommands(ctx, e); err != nil {
+				return err
+			}
 		}
 	}
 	ts, err := r.m.Transitions(ctx, trigger)
@@ -680,6 +700,48 @@ func (k *kernel) fireFor(ctx context.Context, e *cloudeventsv1.CloudEvent) error
 		return err
 	}
 	return r.fire(ctx, e, string(trigger), ts, nil)
+}
+
+// checkAsk checks whether the result e of the plan's last invocation is an
+// agent run that stopped to ask for commands, and returns the trigger to fire
+// (decision 0357, requirements ASK-004 and ASK-010). It returns result for an
+// output that does not ask. It returns failed when a command cannot be granted:
+// one that is not one simple command, or any when the run's state has no
+// transition on asked; it appends nothing then. Otherwise it appends
+// grant.requested, caused by e, with the plan, the run, its model role and
+// state and each command once, unless the log has the invocation's request,
+// and returns asked.
+func (r *planRun) checkAsk(ctx context.Context, e *cloudeventsv1.CloudEvent) (workflow.Trigger, error) {
+	a := r.k.asks[r.invocation]
+	if a == nil {
+		return workflow.Result, nil
+	}
+	if len(a.refused) > 0 {
+		return workflow.Failed, nil
+	}
+	if r.k.grantAsked[r.invocation] {
+		return workflow.Asked, nil
+	}
+	req := &eventsv1alpha1.GrantRequested{Plan: r.plan, Invocation: r.invocation, ModelRole: a.role, State: a.state}
+	asked := map[string]bool{}
+	for _, c := range a.commands {
+		if asked[c.GetCommand()] {
+			continue
+		}
+		asked[c.GetCommand()] = true
+		req.Commands = append(req.Commands, &eventsv1alpha1.GrantRequested_Command{
+			Command: c.GetCommand(), Reason: c.GetReason(), Task: c.GetTask(),
+		})
+	}
+	ev, err := r.event(req, e.GetId())
+	if err != nil {
+		return "", err
+	}
+	if err := r.append(ctx, []*cloudeventsv1.CloudEvent{ev}); err != nil {
+		return "", err
+	}
+	r.k.grantAsked[r.invocation] = true
+	return workflow.Asked, nil
 }
 
 // checkCommands checks the commands of a planning output for the result e of
@@ -814,6 +876,13 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 		}
 		switch f.GetOutcome() {
 		case eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED:
+			if a := k.asks[f.GetInvocation()]; a != nil {
+				// A run that asks for commands stopped: its tree is not the
+				// plan's tree, and a run with no tree changes nothing
+				// (decisions 0357 and 0348, requirement ASK-008).
+				r.stopToAsk(a, f.GetInvocation(), state, tree, ok)
+				return nil
+			}
 			switch {
 			case ok:
 				r.head = tree
@@ -872,9 +941,16 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 			return err
 		}
 		// The commands of the request count as allowed for that plan, each
-		// exactly as written (decision 0361).
+		// exactly as written (decision 0361); those of an agent's request,
+		// which names a model role, are allowed to that role's runs only
+		// (decision 0357).
 		if r, ok := k.plans[a.GetPlan()]; ok {
-			for _, c := range k.requestOf(a.GetPlan(), a.GetRequest()).GetCommands() {
+			req := k.requestOf(a.GetPlan(), a.GetRequest())
+			if role := req.GetModelRole(); role != "" {
+				r.allowRole(role, req.GetCommands())
+				return nil
+			}
+			for _, c := range req.GetCommands() {
 				if !slices.Contains(r.allowed, c.GetCommand()) {
 					r.allowed = append(r.allowed, c.GetCommand())
 				}
@@ -888,8 +964,14 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 			return err
 		}
 		if r, ok := k.plans[f.GetPlan()]; ok {
-			for _, c := range k.requestOf(f.GetPlan(), f.GetRequest()).GetCommands() {
-				r.refused = append(r.refused, refusedCommand{command: c.GetCommand(), reason: f.GetReason()})
+			req := k.requestOf(f.GetPlan(), f.GetRequest())
+			for _, c := range req.GetCommands() {
+				refused := refusedCommand{command: c.GetCommand(), reason: f.GetReason()}
+				if role := req.GetModelRole(); role != "" {
+					r.refuseRole(role, refused)
+					continue
+				}
+				r.refused = append(r.refused, refused)
 			}
 		}
 		return nil
@@ -1326,6 +1408,20 @@ func (r *planRun) question(trigger string, denials []string) string {
 	if bad := r.notSimple(); trigger == string(workflow.Failed) && r.commandsBy == r.invocation && len(bad) > 0 {
 		q += " Its planning output lists a command that is not one simple command: " + strings.Join(quoted(bad), ", ") + " (decision 0361)."
 	}
+	if a := r.k.asks[r.invocation]; a != nil && len(a.refused) > 0 && trigger == string(workflow.Failed) {
+		names := make([]string, 0, len(a.refused))
+		for _, f := range a.refused {
+			names = append(names, code(f.command)+": "+f.reason)
+		}
+		q += " The run asked for commands that cannot be granted: " + strings.Join(names, "; ") + " (decision 0357)."
+	}
+	if a := r.k.asks[r.invocation]; a != nil && trigger == string(workflow.Asked) {
+		names := make([]string, 0, len(a.commands))
+		for _, c := range a.commands {
+			names = append(names, code(c.GetCommand()))
+		}
+		q += " The run asked for the commands " + strings.Join(names, ", ") + " (decision 0357)."
+	}
 	if refused := shared.Refusals(r.k.refusals[r.invocation]); refused != "" && trigger != InDoubt {
 		q += " The harness refused: " + refused + " (decision 0249)."
 	}
@@ -1425,7 +1521,7 @@ func (r *planRun) request(ctx context.Context, state string, inv *workflowv1alph
 	// 0328).
 	doc.FixedPaths = nil
 	if inv.GetKind() == workflowv1alpha1.Invoke_KIND_HARNESS {
-		if err := r.prepareAgent(ctx, doc, task, inv, earlier); err != nil {
+		if err := r.prepareAgent(ctx, doc, task, state, inv, earlier); err != nil {
 			return nil, fmt.Errorf("the invocation of the state %s: %w", state, err)
 		}
 	}
@@ -1441,7 +1537,7 @@ func (r *planRun) request(ctx context.Context, state string, inv *workflowv1alph
 // prepareAgent gives the document of an agent run its fixed paths, its
 // grant and its task text. The implementing run gets the project's checks and
 // the plan's commands in place of its grant's commands (decision 0356).
-func (r *planRun) prepareAgent(ctx context.Context, doc *runnerv1alpha1.Invocation, task string, inv *workflowv1alpha1.Invoke, earlier *stoppedRun) error {
+func (r *planRun) prepareAgent(ctx context.Context, doc *runnerv1alpha1.Invocation, task, state string, inv *workflowv1alpha1.Invoke, earlier *stoppedRun) error {
 	doc.FixedPaths = r.fixedPaths()
 	if err := r.grant(doc, inv.GetModelRole()); err != nil {
 		return err
@@ -1449,7 +1545,11 @@ func (r *planRun) prepareAgent(ctx context.Context, doc *runnerv1alpha1.Invocati
 	if inv.GetPlanGrants() {
 		r.planGrants(doc)
 	}
-	text, err := r.agentTask(ctx, task, inv, doc.GetInput().GetTree(), doc.GetCapabilities(), doc.GetFixedPaths(), earlier)
+	// The commands that a person granted to the model role after its run asked
+	// come last, for the rest of the plan (decision 0357).
+	r.grantRole(doc, inv.GetModelRole())
+	asks := r.canAsk(state) && canAskIn(inv.GetOutputMessage())
+	text, err := r.agentTask(ctx, task, inv, doc.GetInput().GetTree(), doc.GetCapabilities(), doc.GetFixedPaths(), asks, earlier)
 	if err != nil {
 		return err
 	}
@@ -1485,14 +1585,14 @@ func (r *planRun) grant(doc *runnerv1alpha1.Invocation, modelRole string) error 
 // planning output and the parts of the handoff document (decisions 0250,
 // 0298, 0332 and 0322), and last, when earlier is not nil, the section on
 // the earlier work of that stopped run (decision 0348).
-func (r *planRun) agentTask(ctx context.Context, task string, inv *workflowv1alpha1.Invoke, tree string, caps *harnessv1alpha1.Capabilities, fixed []string, earlier *stoppedRun) (string, error) {
+func (r *planRun) agentTask(ctx context.Context, task string, inv *workflowv1alpha1.Invoke, tree string, caps *harnessv1alpha1.Capabilities, fixed []string, asks bool, earlier *stoppedRun) (string, error) {
 	section, err := r.projectSection(ctx, tree)
 	if err != nil {
 		return "", err
 	}
 	// Every agent run is told what it may do, from the capabilities of the
 	// document that the runner gives the adapter (decision 0354).
-	section += "\n" + limitsSection(caps, fixed)
+	section += "\n" + limitsSection(caps, fixed, asks)
 	if inv.GetNarratives() {
 		section += "\n" + r.narrativesSection()
 	}
@@ -1515,13 +1615,11 @@ func (r *planRun) agentTask(ctx context.Context, task string, inv *workflowv1alp
 	if inv.GetOutputMessage() == string(planningOutput) && r.specFailed {
 		section += "\n" + r.findingsSection()
 	}
-	// A planning invocation after a person refused commands, or after the
-	// output listed a command that is not one simple command, gets them with
-	// the reasons (decisions 0356 and 0361).
-	if inv.GetOutputMessage() == string(planningOutput) {
-		if refused, ok := r.refusedSection(); ok {
-			section += "\n" + refused
-		}
+	// An agent run after a person refused commands to its model role, or, for
+	// planning, after the output listed a command that is not one simple
+	// command, gets them with the reasons (decisions 0356, 0357 and 0361).
+	if refused, ok := r.refusedSection(inv.GetModelRole(), inv.GetOutputMessage() == string(planningOutput)); ok {
+		section += "\n" + refused
 	}
 	// A retry of a stopped invocation is told that it continues earlier work
 	// (decision 0348).

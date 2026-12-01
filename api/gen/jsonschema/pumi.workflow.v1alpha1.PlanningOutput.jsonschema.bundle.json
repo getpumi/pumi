@@ -1,5 +1,29 @@
 {
   "$defs": {
+    "pumi.harness.v1alpha1.CommandRequest.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "CommandRequest is a command that an agent run asks for because its work\n needs it, in the prefix form of decision 0248, with the reason and the task\n of the change's tasks.md that it serves (decision 0357). It is in this\n package so that the workflow outputs and the verdict event can both use it.",
+      "properties": {
+        "command": {
+          "default": "",
+          "description": "The command, such as \"make license\".",
+          "type": "string"
+        },
+        "reason": {
+          "default": "",
+          "description": "Why the work needs it.",
+          "type": "string"
+        },
+        "task": {
+          "default": "",
+          "description": "The task of the change's tasks.md that it serves, such as \"3.1\".",
+          "type": "string"
+        }
+      },
+      "title": "Command Request",
+      "type": "object"
+    },
     "pumi.workflow.v1alpha1.PlanningOutput.Change.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
@@ -138,6 +162,13 @@
       "additionalProperties": false,
       "description": "PlanningOutput is the structured output of the planning stage of the first\n workflow (decision 0171): the plan, the paths it will change, and any open\n questions, each with the agent's own answer. The questions.open fact is\n projected from it.",
       "patternProperties": {
+        "^(command_requests)$": {
+          "description": "The commands the run stopped to ask for, each with its reason and the\n task it serves (decision 0357). An output that lists any is a request,\n and the rest of the output is only as far as the work got.",
+          "items": {
+            "$ref": "#/$defs/pumi.harness.v1alpha1.CommandRequest.jsonschema.json"
+          },
+          "type": "array"
+        },
         "^(declared_paths)$": {
           "description": "The paths the plan will change, as patterns relative to the root of the\n repository. The scope gate reads the changed paths outside them\n (paths.outside, decision 0136).",
           "items": {
@@ -158,6 +189,13 @@
           "description": "The plan's changes to its rough definition of done and to its\n background, each listed once. A change goes on only when plan review\n agrees with it, and the list is shown to the person at the plan's\n approval (decisions 0304, 0321 and 0326).",
           "items": {
             "$ref": "#/$defs/pumi.workflow.v1alpha1.PlanningOutput.Change.jsonschema.json"
+          },
+          "type": "array"
+        },
+        "commandRequests": {
+          "description": "The commands the run stopped to ask for, each with its reason and the\n task it serves (decision 0357). An output that lists any is a request,\n and the rest of the output is only as far as the work got.",
+          "items": {
+            "$ref": "#/$defs/pumi.harness.v1alpha1.CommandRequest.jsonschema.json"
           },
           "type": "array"
         },

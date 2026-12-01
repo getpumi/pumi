@@ -94,6 +94,94 @@ func TestAttemptsCountsTheTransitionsIntoTheGateOfThePlan(t *testing.T) {
 	}
 }
 
+// move returns a transition.fired of the plan p1 from one state to another
+// on trigger, into the gate gate.
+func move(t *testing.T, n int, from, to, trigger, gate string) *cloudeventsv1.CloudEvent {
+	t.Helper()
+	return event(t, n, &eventsv1alpha1.TransitionFired{Plan: "p1", FromState: from, ToState: to, Trigger: trigger, Gate: gate})
+}
+
+// Verifies: ASK-006
+func TestAStopToAskUsesNoAttemptOfTheGate(t *testing.T) {
+	p := byFact(t, "attempts")
+	keys := projections.Keys{Plan: "p1", Gate: "planReview"}
+	entered := []*cloudeventsv1.CloudEvent{
+		added(t, 1, "p1"),
+		move(t, 2, "planning", "plan-review", "result", "planReview"),
+	}
+	want := func(n int64) *factsv1alpha1.Attempts {
+		return &factsv1alpha1.Attempts{Plan: "p1", Gate: "planReview", Value: n}
+	}
+	if got := project(t, p, keys, entered); !proto.Equal(got, want(1)) {
+		t.Fatalf("attempts before the request = %v, want 1", got)
+	}
+	asked := append(slices.Clone(entered), move(t, 3, "plan-review", "plan-review-asking", projections.Asked, ""))
+	answered := append(slices.Clone(asked), move(t, 4, "plan-review-asking", "plan-review", "dev.getpumi.grant.allowed", "planReview"))
+	if got := project(t, p, keys, answered); !proto.Equal(got, want(1)) {
+		t.Errorf("attempts after the answer = %v, want 1: the stop to ask is no attempt", got)
+	}
+	// The wait state entered again by escalate before it was left.
+	again := append(slices.Clone(asked),
+		move(t, 4, "plan-review-asking", "plan-review-asking", "dev.getpumi.grant.allowed", ""),
+		move(t, 5, "plan-review-asking", "plan-review", "dev.getpumi.grant.refused", "planReview"))
+	if got := project(t, p, keys, again); !proto.Equal(got, want(1)) {
+		t.Errorf("attempts after the wait state was entered again = %v, want 1", got)
+	}
+	// The gate's other entries still count, before and after a stop to ask.
+	other := append(slices.Clone(answered),
+		move(t, 6, "planning", "plan-review", "result", "planReview"),
+		move(t, 7, "plan-review", "plan-review-asking", projections.Asked, ""),
+		move(t, 8, "plan-review-asking", "plan-review", "dev.getpumi.grant.allowed", "planReview"),
+		move(t, 9, "planning", "plan-review", "result", "planReview"))
+	if got := project(t, p, keys, other); !proto.Equal(got, want(3)) {
+		t.Errorf("attempts with two later entries = %v, want 3", got)
+	}
+}
+
+// Verifies: ASK-006
+func TestARerunAfterAStopToAskLeavesTheInDoubtAttemptsAlone(t *testing.T) {
+	p := byFact(t, "attempts")
+	keys := projections.Keys{Plan: "p1", Gate: projections.InDoubt}
+	before := []*cloudeventsv1.CloudEvent{
+		added(t, 1, "p1"),
+		move(t, 2, "implementing", "implementing", projections.Failed, ""),
+		move(t, 3, "implementing", "implementing-asking", projections.Asked, ""),
+	}
+	after := append(slices.Clone(before), move(t, 4, "implementing-asking", "implementing", "dev.getpumi.grant.allowed", ""))
+	want := &factsv1alpha1.Attempts{Plan: "p1", Gate: projections.InDoubt, Value: 1}
+	for name, log := range map[string][]*cloudeventsv1.CloudEvent{"before": before, "after": after} {
+		if got := project(t, p, keys, log); !proto.Equal(got, want) {
+			t.Errorf("the in-doubt attempts %s the answer = %v, want 1", name, got)
+		}
+	}
+}
+
+// Verifies: ASK-004
+func TestPlanChangesReadTheLastPlanningOutputThatDoesNotAsk(t *testing.T) {
+	p := byFact(t, "plan.changes")
+	change := func(id string) *workflowv1alpha1.PlanningOutput_Change {
+		return &workflowv1alpha1.PlanningOutput_Change{Id: id, Part: workflowv1alpha1.PlanningOutput_Change_PART_BACKGROUND, Change: "c", Reason: "r"}
+	}
+	log := []*cloudeventsv1.CloudEvent{
+		added(t, 1, "plan-a"),
+		requested(t, 2, "plan-a", "inv-1", planning),
+		result(t, 3, "inv-1", nil, &workflowv1alpha1.PlanningOutput{Changes: []*workflowv1alpha1.PlanningOutput_Change{change("c1")}}),
+		requested(t, 4, "plan-a", "inv-2", planning),
+		result(t, 5, "inv-2", nil, &workflowv1alpha1.PlanningOutput{
+			Changes:         []*workflowv1alpha1.PlanningOutput_Change{change("c9")},
+			CommandRequests: []*harnessv1alpha1.CommandRequest{{Command: "make license", Reason: "r", Task: "3.1"}},
+		}),
+		reviewRequested(t, 6, "plan-a", "inv-3", planReviewMessage),
+		result(t, 7, "inv-3", nil, review(workflowv1alpha1.PlanReviewOutput_VERDICT_PASS, nil)),
+	}
+	wantFact := &factsv1alpha1.PlanChanges{Plan: "plan-a", Invocation: "inv-3", Value: &factsv1alpha1.PlanChanges_Changes{
+		Disagreed: []string{"c1"}, Decisions: []string{}, Models: []string{"plan-reviewer"},
+	}}
+	if got := project(t, p, projections.Keys{Plan: "plan-a", Invocation: "inv-3", HeadTree: "tree-1"}, log); !proto.Equal(got, wantFact) {
+		t.Errorf("plan.changes = %v, want the changes of the planning output that does not ask, %v", got, wantFact)
+	}
+}
+
 // added returns a plan.added event of plan.
 func added(t *testing.T, n int, plan string) *cloudeventsv1.CloudEvent {
 	t.Helper()

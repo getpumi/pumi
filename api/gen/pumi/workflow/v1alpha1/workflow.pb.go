@@ -710,6 +710,7 @@ type Trigger struct {
 	//	*Trigger_InDoubt
 	//	*Trigger_CapReached
 	//	*Trigger_Failed
+	//	*Trigger_Asked
 	Kind          isTrigger_Kind `protobuf_oneof:"kind"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -806,6 +807,15 @@ func (x *Trigger) GetFailed() *Trigger_InvocationFailed {
 	return nil
 }
 
+func (x *Trigger) GetAsked() *Trigger_InvocationAsked {
+	if x != nil {
+		if x, ok := x.Kind.(*Trigger_Asked); ok {
+			return x.Asked
+		}
+	}
+	return nil
+}
+
 type isTrigger_Kind interface {
 	isTrigger_Kind()
 }
@@ -842,6 +852,11 @@ type Trigger_Failed struct {
 	Failed *Trigger_InvocationFailed `protobuf:"bytes,6,opt,name=failed,proto3,oneof"`
 }
 
+type Trigger_Asked struct {
+	// The state's agent run succeeded and asks for commands.
+	Asked *Trigger_InvocationAsked `protobuf:"bytes,7,opt,name=asked,proto3,oneof"`
+}
+
 func (*Trigger_Result) isTrigger_Kind() {}
 
 func (*Trigger_Entered) isTrigger_Kind() {}
@@ -853,6 +868,8 @@ func (*Trigger_InDoubt) isTrigger_Kind() {}
 func (*Trigger_CapReached) isTrigger_Kind() {}
 
 func (*Trigger_Failed) isTrigger_Kind() {}
+
+func (*Trigger_Asked) isTrigger_Kind() {}
 
 // InvocationResult fires on the invocation.finished event of the
 // invocation that the state started when its outcome is succeeded, or
@@ -1052,6 +1069,46 @@ func (*Trigger_InvocationFailed) Descriptor() ([]byte, []int) {
 	return file_pumi_workflow_v1alpha1_workflow_proto_rawDescGZIP(), []int{6, 4}
 }
 
+// InvocationAsked fires on the invocation.finished event of the agent run
+// that the state started, instead of InvocationResult, when the run
+// succeeded and its output asks for commands (decision 0357). Only a state
+// that starts a harness may declare it, and such a state need not.
+type Trigger_InvocationAsked struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Trigger_InvocationAsked) Reset() {
+	*x = Trigger_InvocationAsked{}
+	mi := &file_pumi_workflow_v1alpha1_workflow_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Trigger_InvocationAsked) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Trigger_InvocationAsked) ProtoMessage() {}
+
+func (x *Trigger_InvocationAsked) ProtoReflect() protoreflect.Message {
+	mi := &file_pumi_workflow_v1alpha1_workflow_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Trigger_InvocationAsked.ProtoReflect.Descriptor instead.
+func (*Trigger_InvocationAsked) Descriptor() ([]byte, []int) {
+	return file_pumi_workflow_v1alpha1_workflow_proto_rawDescGZIP(), []int{6, 5}
+}
+
 var File_pumi_workflow_v1alpha1_workflow_proto protoreflect.FileDescriptor
 
 const file_pumi_workflow_v1alpha1_workflow_proto_rawDesc = "" +
@@ -1108,7 +1165,7 @@ const file_pumi_workflow_v1alpha1_workflow_proto_rawDesc = "" +
 	"\atrigger\x18\x01 \x01(\v2\x1f.pumi.workflow.v1alpha1.TriggerR\atrigger\x12\x16\n" +
 	"\x06target\x18\x02 \x01(\tR\x06target\x12\x16\n" +
 	"\x06action\x18\x03 \x01(\tR\x06action\x12N\n" +
-	"\rarchive_steps\x18\x04 \x03(\x0e2).pumi.config.v1alpha1.Project.ArchiveStepR\farchiveSteps\"\x99\x04\n" +
+	"\rarchive_steps\x18\x04 \x03(\x0e2).pumi.config.v1alpha1.Project.ArchiveStepR\farchiveSteps\"\xf5\x04\n" +
 	"\aTrigger\x12J\n" +
 	"\x06result\x18\x01 \x01(\v20.pumi.workflow.v1alpha1.Trigger.InvocationResultH\x00R\x06result\x12H\n" +
 	"\aentered\x18\x02 \x01(\v2,.pumi.workflow.v1alpha1.Trigger.StateEnteredH\x00R\aentered\x12\x16\n" +
@@ -1116,12 +1173,14 @@ const file_pumi_workflow_v1alpha1_workflow_proto_rawDesc = "" +
 	"\bin_doubt\x18\x04 \x01(\v21.pumi.workflow.v1alpha1.Trigger.InvocationInDoubtH\x00R\ainDoubt\x12W\n" +
 	"\vcap_reached\x18\x05 \x01(\v24.pumi.workflow.v1alpha1.Trigger.InvocationCapReachedH\x00R\n" +
 	"capReached\x12J\n" +
-	"\x06failed\x18\x06 \x01(\v20.pumi.workflow.v1alpha1.Trigger.InvocationFailedH\x00R\x06failed\x1a\x12\n" +
+	"\x06failed\x18\x06 \x01(\v20.pumi.workflow.v1alpha1.Trigger.InvocationFailedH\x00R\x06failed\x12G\n" +
+	"\x05asked\x18\a \x01(\v2/.pumi.workflow.v1alpha1.Trigger.InvocationAskedH\x00R\x05asked\x1a\x12\n" +
 	"\x10InvocationResult\x1a\x0e\n" +
 	"\fStateEntered\x1a\x13\n" +
 	"\x11InvocationInDoubt\x1a\x16\n" +
 	"\x14InvocationCapReached\x1a\x12\n" +
-	"\x10InvocationFailedB\x06\n" +
+	"\x10InvocationFailed\x1a\x11\n" +
+	"\x0fInvocationAskedB\x06\n" +
 	"\x04kindB\xe7\x01\n" +
 	"\x1acom.pumi.workflow.v1alpha1B\rWorkflowProtoP\x01Z@getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1;workflowv1alpha1\xa2\x02\x03PWX\xaa\x02\x16Pumi.Workflow.V1alpha1\xca\x02\x16Pumi\\Workflow\\V1alpha1\xe2\x02\"Pumi\\Workflow\\V1alpha1\\GPBMetadata\xea\x02\x18Pumi::Workflow::V1alpha1b\x06proto3"
 
@@ -1138,7 +1197,7 @@ func file_pumi_workflow_v1alpha1_workflow_proto_rawDescGZIP() []byte {
 }
 
 var file_pumi_workflow_v1alpha1_workflow_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_pumi_workflow_v1alpha1_workflow_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_pumi_workflow_v1alpha1_workflow_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_pumi_workflow_v1alpha1_workflow_proto_goTypes = []any{
 	(Invoke_Role)(0),                     // 0: pumi.workflow.v1alpha1.Invoke.Role
 	(Invoke_Kind)(0),                     // 1: pumi.workflow.v1alpha1.Invoke.Kind
@@ -1154,7 +1213,8 @@ var file_pumi_workflow_v1alpha1_workflow_proto_goTypes = []any{
 	(*Trigger_InvocationInDoubt)(nil),    // 11: pumi.workflow.v1alpha1.Trigger.InvocationInDoubt
 	(*Trigger_InvocationCapReached)(nil), // 12: pumi.workflow.v1alpha1.Trigger.InvocationCapReached
 	(*Trigger_InvocationFailed)(nil),     // 13: pumi.workflow.v1alpha1.Trigger.InvocationFailed
-	(v1alpha1.Project_ArchiveStep)(0),    // 14: pumi.config.v1alpha1.Project.ArchiveStep
+	(*Trigger_InvocationAsked)(nil),      // 14: pumi.workflow.v1alpha1.Trigger.InvocationAsked
+	(v1alpha1.Project_ArchiveStep)(0),    // 15: pumi.config.v1alpha1.Project.ArchiveStep
 }
 var file_pumi_workflow_v1alpha1_workflow_proto_depIdxs = []int32{
 	3,  // 0: pumi.workflow.v1alpha1.Workflow.states:type_name -> pumi.workflow.v1alpha1.State
@@ -1165,17 +1225,18 @@ var file_pumi_workflow_v1alpha1_workflow_proto_depIdxs = []int32{
 	0,  // 5: pumi.workflow.v1alpha1.Invoke.role:type_name -> pumi.workflow.v1alpha1.Invoke.Role
 	1,  // 6: pumi.workflow.v1alpha1.Invoke.kind:type_name -> pumi.workflow.v1alpha1.Invoke.Kind
 	8,  // 7: pumi.workflow.v1alpha1.Transition.trigger:type_name -> pumi.workflow.v1alpha1.Trigger
-	14, // 8: pumi.workflow.v1alpha1.Transition.archive_steps:type_name -> pumi.config.v1alpha1.Project.ArchiveStep
+	15, // 8: pumi.workflow.v1alpha1.Transition.archive_steps:type_name -> pumi.config.v1alpha1.Project.ArchiveStep
 	9,  // 9: pumi.workflow.v1alpha1.Trigger.result:type_name -> pumi.workflow.v1alpha1.Trigger.InvocationResult
 	10, // 10: pumi.workflow.v1alpha1.Trigger.entered:type_name -> pumi.workflow.v1alpha1.Trigger.StateEntered
 	11, // 11: pumi.workflow.v1alpha1.Trigger.in_doubt:type_name -> pumi.workflow.v1alpha1.Trigger.InvocationInDoubt
 	12, // 12: pumi.workflow.v1alpha1.Trigger.cap_reached:type_name -> pumi.workflow.v1alpha1.Trigger.InvocationCapReached
 	13, // 13: pumi.workflow.v1alpha1.Trigger.failed:type_name -> pumi.workflow.v1alpha1.Trigger.InvocationFailed
-	14, // [14:14] is the sub-list for method output_type
-	14, // [14:14] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	14, // 14: pumi.workflow.v1alpha1.Trigger.asked:type_name -> pumi.workflow.v1alpha1.Trigger.InvocationAsked
+	15, // [15:15] is the sub-list for method output_type
+	15, // [15:15] is the sub-list for method input_type
+	15, // [15:15] is the sub-list for extension type_name
+	15, // [15:15] is the sub-list for extension extendee
+	0,  // [0:15] is the sub-list for field type_name
 }
 
 func init() { file_pumi_workflow_v1alpha1_workflow_proto_init() }
@@ -1195,6 +1256,7 @@ func file_pumi_workflow_v1alpha1_workflow_proto_init() {
 		(*Trigger_InDoubt)(nil),
 		(*Trigger_CapReached)(nil),
 		(*Trigger_Failed)(nil),
+		(*Trigger_Asked)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -1202,7 +1264,7 @@ func file_pumi_workflow_v1alpha1_workflow_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pumi_workflow_v1alpha1_workflow_proto_rawDesc), len(file_pumi_workflow_v1alpha1_workflow_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   12,
+			NumMessages:   13,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

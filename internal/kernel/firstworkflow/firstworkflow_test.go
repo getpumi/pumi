@@ -927,6 +927,71 @@ func TestPlanningRequestsAGrantFirstAndTheGrantingStateGoesOnOrBack(t *testing.T
 	}
 }
 
+// checkAskingState checks that wait, the -asking state of the agent state
+// name, waits inside active and goes back to name by resume on a grant.allowed
+// and on a grant.refused, and otherwise stays, with no transition on
+// escalation.resolved (decision 0357).
+func checkAskingState(t *testing.T, name string, wait *workflowv1alpha1.State) {
+	t.Helper()
+	asking := name + "-asking"
+	if wait == nil {
+		t.Errorf("the workflow has no state %q", asking)
+		return
+	}
+	if _, waits := wait.GetEntry().(*workflowv1alpha1.State_Wait); !waits || wait.GetParent() != "active" {
+		t.Errorf("%s does not wait inside active", asking)
+	}
+	for _, trigger := range []workflow.Trigger{workflow.Event(events.TypeGrantAllowed), workflow.Event(events.TypeGrantRefused)} {
+		if got, want := transitionsOf(t, asking, trigger), []string{name + ":resume", asking + ":escalate"}; !slices.Equal(got, want) {
+			t.Errorf("%s on %s moves %q, want %q", asking, trigger, got, want)
+		}
+	}
+	for _, tr := range wait.GetTransitions() {
+		if tr.GetTrigger().GetEvent() == events.TypeEscalationResolved {
+			t.Errorf("%s has a transition on %s, which only a cancel may replace (decision 0357)", asking, events.TypeEscalationResolved)
+		}
+	}
+}
+
+// TestEveryAgentStateAsksForAGrantAndWaitsForAPersonWhenItsAgentAsks: each
+// state that starts an agent run tries requestGrant into its own -asking state
+// first on asked, and otherwise escalates; the -asking state waits and goes back
+// to its state by resume on a grant.allowed and on a grant.refused, and
+// otherwise stays (decision 0357).
+//
+// Verifies: ASK-005
+func TestEveryAgentStateAsksForAGrantAndWaitsForAPersonWhenItsAgentAsks(t *testing.T) {
+	w := load(t)
+	states := map[string]*workflowv1alpha1.State{}
+	for _, s := range w.Definition().GetStates() {
+		states[s.GetName()] = s
+	}
+	granted := workflow.Event(events.TypeGrantAllowed)
+	refused := workflow.Event(events.TypeGrantRefused)
+	for _, name := range []string{"planning", "second-opinion", "plan-review", "implementing", "conformance-audit"} {
+		if got, want := transitionsOf(t, name, workflow.Asked), []string{name + "-asking:requestGrant", name + "-escalated:escalate"}; !slices.Equal(got, want) {
+			t.Errorf("%s on asked moves %q, want %q", name, got, want)
+		}
+		checkAskingState(t, name, states[name+"-asking"])
+	}
+	walks := []struct {
+		name  string
+		steps []step
+		want  []string
+	}{
+		{"a yes", []step{{workflow.Asked, []string{"implementing:requestGrant"}}, {granted, []string{"implementing-asking:resume"}}}, []string{"implementing", "implementing-asking", "implementing"}},
+		{"a no", []step{{workflow.Asked, []string{"plan-review:requestGrant"}}, {refused, []string{"plan-review-asking:resume"}}}, []string{"plan-review", "plan-review-asking", "plan-review"}},
+		{"a request that cannot wait", []step{{workflow.Asked, nil}}, []string{"conformance-audit", "conformance-audit-escalated"}},
+		{"an answer that is denied", []step{{workflow.Asked, []string{"planning:requestGrant"}}, {granted, nil}}, []string{"planning", "planning-asking", "planning-asking"}},
+		{"a cancel while the plan waits", []step{{workflow.Asked, []string{"second-opinion:requestGrant"}}, {cancel, nil}}, []string{"second-opinion", "second-opinion-asking", "cancelled"}},
+	}
+	for _, tt := range walks {
+		if got := walk(t, w, configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING, tt.want[0], tt.steps); !slices.Equal(got, tt.want) {
+			t.Errorf("%s: the plan visits %q, want %q", tt.name, got, tt.want)
+		}
+	}
+}
+
 // TestAPlanWaitsInGrantingForAPersonAndThenGoesOn walks a plan whose planning
 // lists a command beyond the ceiling.
 //

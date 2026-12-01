@@ -437,7 +437,8 @@ namespace Pumi {
   };
 
   // Asking a person to allow the commands that the planning output lists
-  // beyond the project's ceiling (decisions 0356 and 0361).
+  // beyond the project's ceiling (decisions 0356 and 0361), or the commands
+  // that an agent run stopped to ask for (decision 0357).
   action requestGrant appliesTo {
     principal: [Kernel],
     resource: [Plan],

@@ -5,6 +5,8 @@ syntax = "proto3";
 
 package pumi.events.v1alpha1;
 
+import "pumi/harness/v1alpha1/harness.proto";
+
 // VerdictRecorded is the data of dev.getpumi.verdict.recorded: a gate's
 // verdict, written only under the gate role.
 message VerdictRecorded {
@@ -33,6 +35,11 @@ message VerdictRecorded {
   // invocation that wrote the work is not counted as independent (decision
   // 0137).
   string invocation = 7;
+  // The commands the run stopped to ask for, each with its reason and the
+  // task it serves (decision 0357). An output that lists any is a request,
+  // and the rest of the output is only as far as the work got. Only the
+  // output of an agent run sets it: a verdict from a machine lists none.
+  repeated pumi.harness.v1alpha1.CommandRequest command_requests = 8;
 }
 
 // WarningRaised is the data of dev.getpumi.warning.raised: a warned gate's

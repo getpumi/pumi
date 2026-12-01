@@ -188,6 +188,12 @@ message Trigger {
   // invocation declares it.
   message InvocationFailed {}
 
+  // InvocationAsked fires on the invocation.finished event of the agent run
+  // that the state started, instead of InvocationResult, when the run
+  // succeeded and its output asks for commands (decision 0357). Only a state
+  // that starts a harness may declare it, and such a state need not.
+  message InvocationAsked {}
+
   // The kind of trigger.
   oneof kind {
     // The result of the state's invocation.
@@ -204,5 +210,7 @@ message Trigger {
     InvocationCapReached cap_reached = 5;
     // The state's invocation failed.
     InvocationFailed failed = 6;
+    // The state's agent run succeeded and asks for commands.
+    InvocationAsked asked = 7;
   }
 }

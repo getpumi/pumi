@@ -3,7 +3,7 @@
     "pumi.events.v1alpha1.GrantAllowed.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
-      "description": "GrantAllowed is the data of dev.getpumi.grant.allowed: a person allows\n every command of a request for the plan only (decision 0361).",
+      "description": "GrantAllowed is the data of dev.getpumi.grant.allowed: a person allows\n every command of a request, for the plan only when the request has no model\n role, and otherwise for the rest of the plan to every later run of that\n model role (decisions 0357 and 0361).",
       "properties": {
         "person": {
           "default": "",

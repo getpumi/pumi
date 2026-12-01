@@ -139,11 +139,11 @@ func TestATransitionHasATriggerATargetAnActionAndTheArchiveStepsItHoldsUnder(t *
 	}
 }
 
-func TestATriggerIsExactlyOneOfResultEnteredInDoubtCapReachedFailedOrAnEventType(t *testing.T) {
+func TestATriggerIsExactlyOneOfResultEnteredInDoubtCapReachedFailedAskedOrAnEventType(t *testing.T) {
 	trig := (&workflowv1alpha1.Trigger{}).ProtoReflect().Descriptor()
 	kind := oneofOf(t, trig, "kind")
-	if got, want := oneofFieldNames(kind), []string{"cap_reached", "entered", "event", "failed", "in_doubt", "result"}; !slices.Equal(got, want) || kind.IsSynthetic() {
-		t.Fatalf("Trigger is one of %q, want exactly one of %q (decisions 0170, 0200, 0203 and 0235)", got, want)
+	if got, want := oneofFieldNames(kind), []string{"asked", "cap_reached", "entered", "event", "failed", "in_doubt", "result"}; !slices.Equal(got, want) || kind.IsSynthetic() {
+		t.Fatalf("Trigger is one of %q, want exactly one of %q (decisions 0170, 0200, 0203, 0235 and 0357)", got, want)
 	}
 	if got, want := fieldNames(trig), oneofFieldNames(kind); !slices.Equal(got, want) {
 		t.Errorf("Trigger has %q outside its oneof", got)
@@ -151,7 +151,7 @@ func TestATriggerIsExactlyOneOfResultEnteredInDoubtCapReachedFailedOrAnEventType
 	if f := fieldOf(t, trig, "event"); f.Kind() != protoreflect.StringKind {
 		t.Errorf("Trigger.event is not a string")
 	}
-	for _, name := range []string{"result", "entered", "in_doubt", "cap_reached", "failed"} {
+	for _, name := range []string{"result", "entered", "in_doubt", "cap_reached", "failed", "asked"} {
 		if f := fieldOf(t, trig, name); f.Message() == nil || f.Message().Fields().Len() != 0 {
 			t.Errorf("Trigger.%s is not a message with no fields", name)
 		}
@@ -255,7 +255,7 @@ func TestTextFormatRefusesTwoEntriesOrTwoTriggerKinds(t *testing.T) {
 
 func TestThePlanningOutputHasDeclaredPathsAndOpenQuestionsWithAnswers(t *testing.T) {
 	out := (&workflowv1alpha1.PlanningOutput{}).ProtoReflect().Descriptor()
-	if got, want := fieldNames(out), []string{"changes", "commands", "declared_paths", "no_test", "plan", "questions"}; !slices.Equal(got, want) {
+	if got, want := fieldNames(out), []string{"changes", "command_requests", "commands", "declared_paths", "no_test", "plan", "questions"}; !slices.Equal(got, want) {
 		t.Fatalf("PlanningOutput has %q, want %q (decisions 0171, 0295, 0326 and 0356)", got, want)
 	}
 	c := fieldOf(t, out, "changes")
@@ -289,7 +289,7 @@ func TestThePlanningOutputHasDeclaredPathsAndOpenQuestionsWithAnswers(t *testing
 
 func TestTheSecondOpinionAnswersEachQuestion(t *testing.T) {
 	out := (&workflowv1alpha1.SecondOpinion{}).ProtoReflect().Descriptor()
-	if got, want := fieldNames(out), []string{"answers"}; !slices.Equal(got, want) {
+	if got, want := fieldNames(out), []string{"answers", "command_requests"}; !slices.Equal(got, want) {
 		t.Fatalf("SecondOpinion has %q, want %q (decision 0171)", got, want)
 	}
 	a := fieldOf(t, out, "answers")

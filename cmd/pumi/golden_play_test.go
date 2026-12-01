@@ -510,6 +510,9 @@ const (
 const (
 	planningOutputNoChange = `{"plan":"Build it.","declaredPaths":["internal/**"]}`
 	planningOutputAChange  = `{"plan":"Build it.","declaredPaths":["internal/**"],"changes":[{"id":"c1","part":"PART_DEFINITION_OF_DONE","change":"Also cover B.","reason":"B is needed."}]}`
+	// planningOutputAsks stops the planning run to ask for a command, which
+	// no ceiling holds (decision 0357).
+	planningOutputAsks = `{"commandRequests":[{"command":"make license","reason":"checks the licenses","task":"3.1"}]}`
 	// planningOutputACommand lists one command, which no ceiling holds in
 	// these cases, with its reason and task (decision 0356).
 	planningOutputACommand  = `{"plan":"Build it.","declaredPaths":["internal/**"],"commands":[{"command":"make license","reason":"checks the licenses","task":"3.1"}]}`
@@ -671,11 +674,11 @@ func approveStep(plan string) step {
 // grantStep runs pumi grant for the plan as the person, against the control
 // plane of the case: a yes with no reason, or a no with the reason, for the
 // plan's open grant request (decisions 0356 and 0361, requirement PGR-005).
-func grantStep(plan string, yes bool, reason string) step {
+func grantStep(yes bool, reason string) step {
 	return func(p *pumi) {
-		answer := []string{"grant", plan, "no", reason}
+		answer := []string{"grant", casePlan, "no", reason}
 		if yes {
-			answer = []string{"grant", plan, "yes"}
+			answer = []string{"grant", casePlan, "yes"}
 		}
 		var out, stderr bytes.Buffer
 		err := cli.Main(p.t.Context(), answer, cli.Env{
@@ -685,7 +688,7 @@ func grantStep(plan string, yes bool, reason string) step {
 			},
 		})
 		if err != nil {
-			p.t.Fatalf("pumi grant %s: %v; %s", plan, err, stderr.String())
+			p.t.Fatalf("pumi grant %s: %v; %s", casePlan, err, stderr.String())
 		}
 	}
 }
@@ -904,7 +907,7 @@ var seeds = map[string][]step{
 	"first/grant-allowed": {
 		addPlanA, claimStep, reportOutputOf(casePlan+"/1", doorValidOutput, ""),
 		claimStep, reportOutputOf(casePlan+"/2", planningOutputACommand, "tree-1"),
-		grantStep(casePlan, true, ""),
+		grantStep(true, ""),
 		claimStep, reportOutputOf(casePlan+"/3", plannedSpecValid, ""),
 		claimStep, reportOutputOf(casePlan+"/4", reviewNoAgreement, ""),
 	},
@@ -914,7 +917,26 @@ var seeds = map[string][]step{
 	"first/grant-refused": {
 		addPlanA, claimStep, reportOutputOf(casePlan+"/1", doorValidOutput, ""),
 		claimStep, reportOutputOf(casePlan+"/2", planningOutputACommand, "tree-1"),
-		grantStep(casePlan, false, "make license is not needed for a schema change"),
+		grantStep(false, "make license is not needed for a schema change"),
+	},
+	// An agent run succeeds with an output that asks for a command: the
+	// kernel records the request with the run's model role and state, fires
+	// asked, and the plan waits in planning-asking. A person's yes starts the
+	// planning run again with the command granted to the role (decision 0357,
+	// requirements ASK-002 to ASK-008).
+	"first/agent-asks-allowed": {
+		addPlanA, claimStep, reportOutputOf(casePlan+"/1", doorValidOutput, ""),
+		claimStep, reportOutputOf(casePlan+"/2", planningOutputAsks, "tree-1"),
+		grantStep(true, ""),
+		claimStep,
+	},
+	// A person's no starts the planning run again without the command, and
+	// its task holds the person's reason (decision 0357, requirement ASK-009).
+	"first/agent-asks-refused": {
+		addPlanA, claimStep, reportOutputOf(casePlan+"/1", doorValidOutput, ""),
+		claimStep, reportOutputOf(casePlan+"/2", planningOutputAsks, "tree-1"),
+		grantStep(false, "make license is not needed for a schema change"),
+		claimStep,
 	},
 	// A person cancels a refinement plan while its check is requested, and
 	// the kernel moves it to sent-back, which does not merge (decisions

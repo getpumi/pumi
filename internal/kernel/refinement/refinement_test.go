@@ -70,6 +70,47 @@ func TestRefinementWorkflowStartsInTheCheckOfTheNarratives(t *testing.T) {
 	}
 }
 
+// Verifies: ASK-005
+func TestTheCheckAndTheRefiningAskForAGrantAndWaitForAPerson(t *testing.T) {
+	_, byName := states(t)
+	asked := func(tr *workflowv1alpha1.Trigger) bool { return tr.GetAsked() != nil }
+	for state, escalated := range map[string]string{"check": "check-escalated", "refining": "confirming-escalated"} {
+		asking := state + "-asking"
+		want := []string{"requestGrant to " + asking, "escalate to " + escalated}
+		if got := onTrigger(byName[state], asked); !slices.Equal(got, want) {
+			t.Errorf("%s on asked moves %q, want %q", state, got, want)
+		}
+		checkAskingState(t, state, byName[asking])
+	}
+}
+
+// checkAskingState checks that wait, the -asking state of the state named
+// state, waits inside active and goes back to state by resume on a
+// grant.allowed and on a grant.refused, and otherwise stays, with no
+// transition on escalation.resolved (decision 0357).
+func checkAskingState(t *testing.T, state string, wait *workflowv1alpha1.State) {
+	t.Helper()
+	asking := state + "-asking"
+	if wait == nil {
+		t.Errorf("the workflow has no state %q", asking)
+		return
+	}
+	if _, waits := wait.GetEntry().(*workflowv1alpha1.State_Wait); !waits || wait.GetParent() != "active" {
+		t.Errorf("%s does not wait inside active", asking)
+	}
+	for name, event := range map[string]string{"allowed": "dev.getpumi.grant.allowed", "refused": "dev.getpumi.grant.refused"} {
+		got := onTrigger(wait, func(tr *workflowv1alpha1.Trigger) bool { return tr.GetEvent() == event })
+		if want := []string{"resume to " + state, "escalate to " + asking}; !slices.Equal(got, want) {
+			t.Errorf("%s on a grant %s moves %q, want %q", asking, name, got, want)
+		}
+	}
+	for _, tr := range wait.GetTransitions() {
+		if tr.GetTrigger().GetEvent() == "dev.getpumi.escalation.resolved" {
+			t.Errorf("%s has a transition on escalation.resolved, which only a cancel may replace (decision 0357)", asking)
+		}
+	}
+}
+
 // Verifies: HND-004, NCK-008
 func TestRefinementWorkflowEndsInRefinedOrSentBackAndMergesNeither(t *testing.T) {
 	def, _ := states(t)

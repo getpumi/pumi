@@ -36,6 +36,30 @@ func TestAValidWorkflowLoads(t *testing.T) {
 	}
 }
 
+// Verifies: ASK-003
+func TestAHarnessStateMayHaveATransitionOnAsked(t *testing.T) {
+	w, err := load(t, "valid-asked")
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	m := &storage{state: "planning"}
+	ts, err := w.NewMachine(configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING, m.load, m.store).Transitions(t.Context(), Asked)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"planning:requestGrant>planning-asking", "planning:escalate>planning-escalated"}
+	if got := summary(ts); !slices.Equal(got, want) {
+		t.Errorf("Transitions(asked) = %q, want %q", got, want)
+	}
+	// A harness state that declares no transition on asked still loads.
+	if _, err := load(t, "valid"); err != nil {
+		t.Errorf("Load of a workflow with no transition on asked: %v", err)
+	}
+	if got := string(Asked); got != "asked" {
+		t.Errorf("Asked = %q, want asked", got)
+	}
+}
+
 func TestModelRolesListsTheRolesOfTheAgentRuns(t *testing.T) {
 	w, err := load(t, "valid")
 	if err != nil {
@@ -131,6 +155,8 @@ func TestTheLoaderRefuses(t *testing.T) {
 		{"handoff-on-check", []string{`state "review"`, "check", "handoff", "only an agent run", "0322"}},
 		{"plan-grants-on-check", []string{`state "review"`, "check", "plan_grants", "only an agent run", "0356"}},
 		{"check-task-of-an-agent-run", []string{`state "review"`, `task "plan"`, "not a check", "0297"}},
+		{"asked-on-check", []string{`state "review", transition 1`, `"asked"`, "check", "harness", "0357"}},
+		{"asked-on-wait", []string{`state "planning-escalated", transition 1`, `"asked"`, "starts no harness", "0357"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.fixture, func(t *testing.T) {
@@ -152,8 +178,8 @@ func TestEveryFixtureIsTested(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(names) != 44 {
-		t.Errorf("testdata has %d workflow fixtures, want the two valid ones and 42 refusals: %q", len(names), names)
+	if len(names) != 47 {
+		t.Errorf("testdata has %d workflow fixtures, want the three valid ones and 44 refusals: %q", len(names), names)
 	}
 }
 

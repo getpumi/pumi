@@ -5,7 +5,7 @@ SPDX-FileCopyrightText: The Pumi Authors
 ## MODIFIED Requirements
 
 ### Requirement: [PGR-009] The working agent gets the project's checks and the plan's commands
-For an agent run whose state sets the field `plan_grants` of `Invoke`, the kernel SHALL give the run its model role's grant with the commands replaced by the project's check commands, then each command of the plan's last planning output that is within the ceiling or allowed for the plan, then the commands that ASK-007 grants the role, without repeats, and nothing else. The first workflow's implementing state SHALL set it, and the run's `invocation.requested` records the grant with its plan.
+For an agent run whose state sets the field `plan_grants` of `Invoke`, the kernel SHALL give the run its model role's grant with the commands replaced by the project's check commands, then each command of the plan's last planning output that is within the ceiling or allowed for the plan, then the role's commands of ASK-007, without repeats, and nothing else. The first workflow's implementing state SHALL set it, and the run's `invocation.requested` records the grant with its plan.
 
 #### Scenario: The checks and the plan's commands
 - **WHEN** the project's check commands are `make build` and `make test`, the grant of `implementer` holds `make test` and `gofmt`, and the plan's planning output lists `go test ./internal/kernel/...` within the ceiling

@@ -64,6 +64,10 @@ const (
 	// the invocation that the state started when its outcome is failed
 	// (decision 0235).
 	Failed Trigger = "failed"
+	// Asked fires instead of Result on the invocation.finished event of the
+	// agent run that the state started when the run succeeded and its output
+	// asks for commands (decision 0357).
+	Asked Trigger = "asked"
 )
 
 // Event returns the trigger of the event type typ, such as
@@ -189,7 +193,9 @@ const taskHeader = "<!--\nSPDX-License-Identifier: Apache-2.0\nSPDX-FileCopyrigh
 // trigger in a state that starts no invocation, an in-doubt trigger in a
 // state that starts a check, which runs again, and a state that starts an
 // agent run or an external action with no transition on in-doubt
-// (decision 0200).
+// (decision 0200). It accepts the trigger asked only in a state that starts a
+// harness, and refuses it in any other state, naming the state; a state that
+// starts a harness need not declare it (decision 0357).
 func Load(fsys fs.FS, name string) (*Workflow, error) {
 	src, err := fs.ReadFile(fsys, name)
 	if err != nil {
@@ -487,7 +493,7 @@ func (l *loader) readTask(state, task string, check bool) {
 }
 
 // triggerOf returns the trigger of tr, or an error for one that is not
-// result, entered, in doubt, cap reached, failed or an event type.
+// result, entered, in doubt, cap reached, failed, asked or an event type.
 func triggerOf(tr *workflowv1alpha1.Trigger) (Trigger, error) {
 	switch k := tr.GetKind().(type) {
 	case *workflowv1alpha1.Trigger_Result:
@@ -500,9 +506,11 @@ func triggerOf(tr *workflowv1alpha1.Trigger) (Trigger, error) {
 		return CapReached, nil
 	case *workflowv1alpha1.Trigger_Failed:
 		return Failed, nil
+	case *workflowv1alpha1.Trigger_Asked:
+		return Asked, nil
 	case *workflowv1alpha1.Trigger_Event:
 		if !slices.Contains(events.Types(), k.Event) {
-			return "", fmt.Errorf("has the unknown trigger %q, which is not result, entered, in-doubt, cap-reached, failed or an event type", k.Event)
+			return "", fmt.Errorf("has the unknown trigger %q, which is not result, entered, in-doubt, cap-reached, failed, asked or an event type", k.Event)
 		}
 		return Event(k.Event), nil
 	default:
@@ -522,7 +530,11 @@ func (l *loader) checkTransitions(s *workflowv1alpha1.State) {
 	case !final && len(s.GetTransitions()) == 0:
 		l.problem("state %q is not final and has no transitions", name)
 	}
-	check := invokes && inv.Invoke.GetKind() == workflowv1alpha1.Invoke_KIND_CHECK
+	var invoke *workflowv1alpha1.Invoke
+	if invokes {
+		invoke = inv.Invoke
+	}
+	check := invoke.GetKind() == workflowv1alpha1.Invoke_KIND_CHECK
 	// last holds, under each archive step, the index of the last transition
 	// of each trigger that holds under it (decision 0296).
 	last := map[configv1alpha1.Project_ArchiveStep]map[Trigger]int{}
@@ -531,7 +543,7 @@ func (l *loader) checkTransitions(s *workflowv1alpha1.State) {
 	}
 	for i, t := range s.GetTransitions() {
 		at := fmt.Sprintf("state %q, transition %d", name, i+1)
-		trig := l.checkTransition(at, t, invokes)
+		trig := l.checkTransition(at, t, invoke)
 		if trig == InDoubt && check {
 			l.problem("%s is triggered by %q, but the state starts a check, which runs again when it is in doubt (decision 0200)", at, InDoubt)
 		}
@@ -650,15 +662,24 @@ func (l *loader) checkRequired(p *stepProblems, step configv1alpha1.Project_Arch
 }
 
 // checkTransition checks the transition t, which at names, of a state
-// that starts an invocation when invokes is true, and returns its trigger,
-// or "" when it has none that is known.
-func (l *loader) checkTransition(at string, t *workflowv1alpha1.Transition, invokes bool) Trigger {
+// that starts the invocation inv, or none when inv is nil, and returns its
+// trigger, or "" when it has none that is known. The trigger asked is only for
+// a state that starts a harness (decision 0357).
+func (l *loader) checkTransition(at string, t *workflowv1alpha1.Transition, inv *workflowv1alpha1.Invoke) Trigger {
 	trig, err := triggerOf(t.GetTrigger())
 	if err != nil {
 		l.problem("%s %w", at, err)
 	}
+	invokes := inv != nil
 	if (trig == Result || trig == InDoubt || trig == CapReached || trig == Failed) && !invokes {
 		l.problem("%s is triggered by %q, but the state starts no invocation", at, trig)
+	}
+	if trig == Asked && inv.GetKind() != workflowv1alpha1.Invoke_KIND_HARNESS {
+		what := "starts no harness"
+		if invokes {
+			what = "starts a " + kindName(inv.GetKind()) + ", not a harness"
+		}
+		l.problem("%s is triggered by %q, but the state %s, and only a state that starts a harness may have it (decision 0357)", at, trig, what)
 	}
 	if _, ok := l.w.states[t.GetTarget()]; !ok {
 		l.problem("%s goes to the unknown state %q", at, t.GetTarget())

@@ -20,3 +20,11 @@ Epic: [getpumi/pumi#185](https://github.com/getpumi/pumi/issues/185), E16, built
 ## Rough definition of done
 
 Done when: an agent's request stops its work with the command, the reason and the task recorded; the plan waits for a person; a yes reruns the work from where it stopped with the command for the rest of the plan; a no reruns it without the command and with the reason; every request and answer is recorded.
+
+## Answers to planning's questions
+
+Michael answered the three questions of the first planning on 2026-12-01, each as the planner proposed. They are recorded as decision 0367 in getpumi/design.
+
+- **q1. The conformance auditor asks too.** The auditor's output message, `pumi.events.v1alpha1.VerdictRecorded`, gets the `command_requests` field, with a comment that only an agent run's output sets it, so every agent role can ask, as decision 0357 says.
+- **q2. A yes to a role with no tool for running commands.** The grant also gives that role the tool for running commands for the rest of the plan, and nothing else: no write paths and no network.
+- **q3. No transition on `escalation.resolved` in the `<state>-asking` wait states.** As in the `granting` state of E16.3, a denied decision after an answer keeps the plan in the wait state, and only a cancel moves it.

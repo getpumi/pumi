@@ -246,12 +246,9 @@ func runEmbedded(ctx context.Context, dir, configPath string, out io.Writer) err
 	parts := []func() error{
 		func() error { return sock.Serve(ctx, personServer) },
 		func() error {
-			return runner.Run(ctx, runner.Config{
-				Service: runnerClient, Adapters: cfg.adapters(), Roles: cfg.roleAdapters(),
-				CheckAdapter: cfg.file.GetModels().GetCheckAdapter(), Checks: cfg.checks(), Repository: dir, WorkDir: work, Output: out,
-				Blobs: blobstore.ForTenant(blobs, embeddedlog.Tenant), Gateway: runnerGateway(gw),
-				Models: roleModels(cfg), Fallbacks: fallbacks(cfg), Price: gateway.FigureCost, Maker: gateway.MakerOf,
-			})
+			rcfg := runnerConfig(cfg, gw, blobs, dir, work, out)
+			rcfg.Service = runnerClient
+			return runner.Run(ctx, rcfg)
 		},
 		func() error {
 			return kernel.Run(ctx, kernel.Config{
@@ -364,4 +361,19 @@ func hasFile(ctx context.Context, dir, tree, path string) (bool, error) {
 		return false, fmt.Errorf("the clone has no tree %s", tree)
 	}
 	return lines[1] == "blob", nil
+}
+
+// runnerConfig returns the configuration of the in-process runner for the
+// configuration file cfg, without its service: the adapters, checks and
+// models of cfg, the model gateway gw, which is nil on the sign-in path,
+// the blobs of the local blob store, the repository dir, the work directory
+// work and the output out. pumi run and the shown runs both use it, so that
+// they run the same runner.
+func runnerConfig(cfg *config, gw *modelGateway, blobs blobstore.Store, dir, work string, out io.Writer) runner.Config {
+	return runner.Config{
+		Adapters: cfg.adapters(), Roles: cfg.roleAdapters(),
+		CheckAdapter: cfg.file.GetModels().GetCheckAdapter(), Checks: cfg.checks(), Repository: dir, WorkDir: work, Output: out,
+		Blobs: blobstore.ForTenant(blobs, embeddedlog.Tenant), Gateway: runnerGateway(gw),
+		Models: roleModels(cfg), Fallbacks: fallbacks(cfg), Price: gateway.FigureCost, Maker: gateway.MakerOf,
+	}
 }

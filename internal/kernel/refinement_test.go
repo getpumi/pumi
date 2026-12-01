@@ -253,7 +253,7 @@ func TestTheWritingOfARefinementPlansChangesGetsTheLimitsSection(t *testing.T) {
 	if !ok || !strings.Contains(section, "- `make test`\n") {
 		t.Errorf("the writing's task has no section on what the run may do with the configured commands:\n%s", task)
 	}
-	if strings.Index(task, "## The project\n") > strings.Index(task, limitsHeading) {
+	if p := strings.Index(task, "## The project\n"); p < 0 || p > strings.Index(task, limitsHeading) {
 		t.Errorf("the section is not after the project section:\n%s", task)
 	}
 }

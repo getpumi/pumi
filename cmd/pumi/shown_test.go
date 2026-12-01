@@ -35,7 +35,6 @@ import (
 	"getpumi.dev/pumi/internal/controlplane/blobstore"
 	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
 	"getpumi.dev/pumi/internal/controlplane/policysets"
-	"getpumi.dev/pumi/internal/gateway"
 	"getpumi.dev/pumi/internal/kernel"
 	"getpumi.dev/pumi/internal/kernel/workflow"
 	"getpumi.dev/pumi/internal/runner"
@@ -273,8 +272,9 @@ func shownBase(run shownRun) *runnerv1alpha1.Invocation {
 }
 
 // embedded runs pumi in embedded mode on the run until the plan is final
-// or ctx is done, and returns the kernel's error: nil when the plan is
-// final. It adds the plan as a person when the log does not have it
+// or ctx is done, and returns the runner's error when the runner stopped
+// with one, otherwise the kernel's error: nil when the plan is final. It
+// adds the plan as a person when the log does not have it
 // (decision 0198). idle, when set, is also called when the kernel waits.
 func embedded(ctx context.Context, run shownRun, idle func(head uint64)) error {
 	wf, err := workflow.Load(os.DirFS(filepath.Join(workflowsDir, "spike")), "workflow.txtpb")
@@ -350,9 +350,10 @@ func embedded(ctx context.Context, run shownRun, idle func(head uint64)) error {
 }
 
 // shownRunner returns the configuration of the shown run's runner, without
-// its service: the local blob store in the pumi directory dir and the model
-// gateway of shownModels. The function it returns
-// closes them.
+// its service: the one that pumi run builds (runnerConfig) for the models
+// of shownModels, with the local blob store in the pumi directory dir and
+// the model gateway, which is nil on the sign-in path. The function it
+// returns closes them.
 func shownRunner(ctx context.Context, run shownRun, dir string) (runner.Config, func(), error) {
 	blobs, err := blobstore.OpenLocal(dir)
 	if err != nil {
@@ -364,23 +365,12 @@ func shownRunner(ctx context.Context, run shownRun, dir string) (runner.Config, 
 		return runner.Config{}, nil, err
 	}
 	file := &config{file: &configv1alpha1.Config{Models: models}}
-	h, err := shownHarnessOf()
-	if err != nil {
-		_ = blobs.Close()
-		return runner.Config{}, nil, err
-	}
 	gw, err := serveGateway(ctx, file, os.Stderr)
 	if err != nil {
 		_ = blobs.Close()
 		return runner.Config{}, nil, err
 	}
-	cfg := runner.Config{
-		Adapters: file.adapters(), Roles: file.roleAdapters(), CheckAdapter: h.name,
-		Repository: run.Repository, WorkDir: run.WorkDir,
-		Blobs: blobstore.ForTenant(blobs, embeddedlog.Tenant), Gateway: runnerGateway(gw),
-		Price:  gateway.FigureCost,
-		Models: roleModels(file), Maker: gateway.MakerOf,
-	}
+	cfg := runnerConfig(file, gw, blobs, run.Repository, run.WorkDir, os.Stderr)
 	closeAll := func() {
 		if gw != nil {
 			gw.shutdown(ctx)

@@ -53,13 +53,9 @@ func limitsOf(task string) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	rest = limitsHeading + rest
-	if i := strings.Index(rest, "\n## The"); i >= 0 {
-		rest = rest[:i]
-	} else if i := strings.Index(rest, "\n## Earlier work"); i >= 0 {
-		rest = rest[:i]
-	}
-	return rest, true
+	// The section ends at the next heading, whichever it is.
+	section, _, _ := strings.Cut(rest, "\n## ")
+	return limitsHeading + section, true
 }
 
 // Verifies: LIM-001
@@ -99,7 +95,7 @@ func TestTheRetryOfAStoppedRunHasTheLimitsAndEndsWithEarlierWork(t *testing.T) {
 	if _, ok := limitsOf(task); !ok {
 		t.Fatalf("the retry's task has no section on what the run may do:\n%s", task)
 	}
-	if strings.Index(task, "## The project\n") > strings.Index(task, limitsHeading) {
+	if p := strings.Index(task, "## The project\n"); p < 0 || p > strings.Index(task, limitsHeading) {
 		t.Errorf("the section is not after the project section:\n%s", task)
 	}
 	if got := task[strings.LastIndex(task, "\n## "):]; !strings.HasPrefix(got, "\n## Earlier work\n") {

@@ -80,7 +80,7 @@ func networkWords(n *harnessv1alpha1.Capabilities_Network) []string {
 	case harnessv1alpha1.Capabilities_Network_ACCESS_HOSTS:
 		out := []string{"you may reach your models"}
 		for _, h := range n.GetHosts() {
-			out = append(out, "you may reach the host `"+h+"`")
+			out = append(out, "you may reach the host "+code(h))
 		}
 		return out
 	case harnessv1alpha1.Capabilities_Network_ACCESS_NONE, harnessv1alpha1.Capabilities_Network_ACCESS_UNSPECIFIED:

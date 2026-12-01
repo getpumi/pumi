@@ -219,16 +219,16 @@ func targets(s *workflowv1alpha1.State, action string) []string {
 	return got
 }
 
-// TestTheOwnBudgetsAreThoseOfDecision0330: an invocation of Pumi's own
-// runs may spend 20 million tokens, and a plan 100 million, with the cost
-// and the time unchanged (decision 0330).
-func TestTheOwnBudgetsAreThoseOfDecision0330(t *testing.T) {
+// TestTheOwnBudgetsAreThoseOfDecision0366: an invocation of Pumi's own
+// runs may spend 40 million tokens (decision 0366), and a plan 100
+// million, with the cost and the time unchanged (decision 0330).
+func TestTheOwnBudgetsAreThoseOfDecision0366(t *testing.T) {
 	cfg, err := readConfig(ownConfig)
 	if err != nil {
 		t.Fatalf("readConfig = %v, want the file read", err)
 	}
-	if got := cfg.file.GetBase().GetBudget().GetTokens(); got != 20_000_000 {
-		t.Errorf("the invocation budget is %d tokens, want 20000000", got)
+	if got := cfg.file.GetBase().GetBudget().GetTokens(); got != 40_000_000 {
+		t.Errorf("the invocation budget is %d tokens, want 40000000", got)
 	}
 	if got := cfg.file.GetHardCaps().GetTokens(); got != 100_000_000 {
 		t.Errorf("the hard cap is %d tokens, want 100000000", got)
@@ -482,6 +482,40 @@ func TestTheOwnBuildWorkflowUsesPlanGrants(t *testing.T) {
 	}
 	checkTaskMentions(t, wf, "plan", "the commands:", "one simple command", "reason", "Refused commands")
 	checkTaskMentions(t, wf, "review-plan", "no reason", "no task", "broader than")
+}
+
+// TestTheOwnTasksAskForOneCommandPerCall: each agent of the build workflow
+// is told to run one command per call from the top of the workspace and to
+// read files with its harness's tools, because a chained line is refused and
+// a cd moves the directory that later relative paths are read from.
+func TestTheOwnTasksAskForOneCommandPerCall(t *testing.T) {
+	wf := ownBuildWorkflowLoaded(t)
+	for _, id := range []string{"plan", "review-plan", "implement"} {
+		checkTaskMentions(t, wf, id, "one command per call", "`cd`", "tools for reading and searching files")
+	}
+}
+
+// TestTheOwnImplementerKeepsItsProgressInTasks: the implementer ticks each
+// task it finishes and notes each test it saw failing under its task in
+// tasks.md at once, so that both stay in the tree when its run stops at a
+// cap.
+func TestTheOwnImplementerKeepsItsProgressInTasks(t *testing.T) {
+	checkTaskMentions(t, ownBuildWorkflowLoaded(t), "implement", "- [x]", "Seen failing:", "at once")
+}
+
+// ownBuildWorkflowLoaded loads the build workflow of Pumi's own runs.
+func ownBuildWorkflowLoaded(t *testing.T) *workflow.Workflow {
+	t.Helper()
+	cfg, err := readConfig(ownConfig)
+	if err != nil {
+		t.Fatalf("readConfig = %v, want the file read", err)
+	}
+	p := filepath.Join(cfg.dir, ownBuildWorkflow)
+	wf, err := workflow.Load(os.DirFS(filepath.Dir(p)), filepath.Base(p))
+	if err != nil {
+		t.Fatalf("workflow.Load = %v, want the workflow loaded", err)
+	}
+	return wf
 }
 
 // transitionsOn returns, as target:action, the transitions of wf's state on

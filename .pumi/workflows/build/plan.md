@@ -16,3 +16,5 @@ Report:
 - the changes: each change you made to the change's rough definition of done and to its background, with an id that is unique in your output, the part it changes (the definition of done or the background), what the change is and why. When a change is to a decision that a person already made, give the decision's number. List none when you changed neither. A change goes on only when plan review agrees with it, and a change to a decision that a person made waits for a person.
 
 If the input holds answers from a second opinion or from a person, use them and do not ask those questions again. When it has a section "Refused commands", do not list those commands again, and plan the work without them.
+
+Run one command per call, from the top of the workspace. Do not join commands with `;`, `&&`, `||` or `|`, and do not change directory with `cd`: the tools refuse a joined line, and a `cd` moves the directory that every later relative path is read from. Read and search files with your harness's tools for reading and searching files, not with shell commands such as `cat`, `find` or `sed`.

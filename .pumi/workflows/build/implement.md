@@ -14,4 +14,4 @@ If you find a question that the plan does not answer and that changes what you w
 
 Run one command per call, from the top of the workspace. Do not join commands with `;`, `&&`, `||` or `|`, and do not change directory with `cd`: the tools refuse a joined line unless they allow every part of it, and a `cd` moves the directory that every later relative path is read from. Read and search files with your harness's tools for reading and searching files, not with shell commands such as `cat`, `find` or `sed`.
 
-The `api` and `conformance` directories hold Go modules of their own, which `go test ./api/...` from the top does not reach: name a package of `api` by its import path, such as `go test getpumi.dev/pumi/api/events`, and test the conformance module with `make test`.
+The `api` and `conformance` directories hold Go modules of their own, which `go test ./api/...` from the top does not reach. When the plan lists a `go test` command for a package of `api`, it names the package by its import path, such as `go test getpumi.dev/pumi/api/events`. The conformance module is tested only by `make test`.

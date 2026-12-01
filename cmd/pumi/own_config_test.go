@@ -489,6 +489,10 @@ func TestTheOwnTasksAskForOneCommandPerCall(t *testing.T) {
 			"Do not join commands with `;`, `&&`, `||` or `|`, and do not change directory with `cd`",
 			"Read and search files with your harness's tools for reading and searching files, not with shell commands")
 	}
+	// The implementer gets go test only when the plan lists it, so its
+	// text names the import path only for such a command.
+	checkTaskMentions(t, wf, "plan", "A command that runs the tests of a package of `api` names it by its import path")
+	checkTaskMentions(t, wf, "implement", "When the plan lists a `go test` command for a package of `api`")
 	checkTaskMentions(t, wf, "review-plan", "You run no commands", "tools for reading and searching files")
 	if task, _ := wf.Task("review-plan"); strings.Contains(task, "one command per call") {
 		t.Errorf("the task review-plan tells the plan reviewer how to run commands, which its grant does not give it")

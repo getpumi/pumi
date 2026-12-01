@@ -82,7 +82,10 @@ func TestSimpleCommandRefusesWhatChainsAnotherCommand(t *testing.T) {
 		{"an escaped quote does not close", `go test -run "A\" ; rm x`, false},
 		{"an escaped quote stays inside", `go test -run "A\"B;C"`, true},
 		{"an escaped semicolon outside quotes", `go test A\;B`, false},
-		{"an empty command", "", true},
+		{"an empty command", "", false},
+		{"only spaces", "   ", false},
+		{"only an assignment", "GOWORK=off", false},
+		{"only assignments", "GOWORK=off GOFLAGS=-v", false},
 	} {
 		if got := SimpleCommand(tt.command); got != tt.want {
 			t.Errorf("%s: SimpleCommand(%q) = %v, want %v", tt.name, tt.command, got, tt.want)

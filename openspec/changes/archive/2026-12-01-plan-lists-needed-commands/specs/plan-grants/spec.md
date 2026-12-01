@@ -30,7 +30,11 @@ The planning output SHALL list each command that the plan's work needs beyond th
 - **THEN** the task asks for each command the work needs beyond the project's checks, in the prefix form, with its reason and the task that uses it
 
 ### Requirement: [PGR-002] A plan's command is one simple command within the ceiling
-A command of a planning output SHALL be one simple command only when it has no unclosed quote, holds no newline or carriage return, and holds none of `;`, `&`, `|`, `<`, `>`, `(`, `)`, `$` or a backquote outside quotes, nor `$` or a backquote inside double quotes. It SHALL be within the ceiling, the capabilities of the configuration's `base`, only when it is one simple command and is within it by the rule of GRT-007.
+A command of a planning output SHALL be one simple command only when it names a command after any leading NAME=value assignments, has no unclosed quote, holds no newline or carriage return, and holds none of `;`, `&`, `|`, `<`, `>`, `(`, `)`, `$` or a backquote outside quotes, nor `$` or a backquote inside double quotes. It SHALL be within the ceiling, the capabilities of the configuration's `base`, only when it is one simple command and is within it by the rule of GRT-007.
+
+#### Scenario: A command with no command name
+- **WHEN** the planning output lists an empty command, a command of only blanks, or `GOWORK=off`
+- **THEN** none of them is one simple command (decision 0364)
 
 #### Scenario: A narrower command
 - **WHEN** the ceiling holds `go test` and the planning output lists `go test ./internal/kernel/...`

@@ -296,7 +296,7 @@ func describeCommand(c *workflowv1alpha1.PlanningOutput_Command) string {
 
 // notSimpleReason is the reason that a command of a planning output that is
 // not one simple command is refused with (decision 0361).
-const notSimpleReason = "a plan command must be one simple command: no `;`, `&`, `|`, `<`, `>`, `(`, `)`, `$` or backquote outside quotes, no `$` or backquote inside double quotes, no newline and no unclosed quote"
+const notSimpleReason = "a plan command must be one simple command: a command name after any NAME=value assignments, no `;`, `&`, `|`, `<`, `>`, `(`, `)`, `$` or backquote outside quotes, no `$` or backquote inside double quotes, no newline and no unclosed quote"
 
 // notSimple returns the commands of the plan's last planning output that are
 // not one simple command (decision 0361).

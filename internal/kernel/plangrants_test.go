@@ -546,3 +546,21 @@ func TestARefinementPlanAsksForNoGrant(t *testing.T) {
 		t.Errorf("the kernel asked for a grant for a refinement plan: %v", reqs)
 	}
 }
+
+// Verifies: PGR-012
+func TestACommandWithNoCommandNameFailsThePlanningRun(t *testing.T) {
+	for _, command := range []string{"", "   ", "GOWORK=off"} {
+		c := &scriptClient{}
+		k, r := grantKernel(t, c)
+		planned(t, k, r, output([3]string{command, "r", "2.1"}))
+		if err := k.fireFor(t.Context(), finishedOf(t, r)); err != nil {
+			t.Fatal(err)
+		}
+		if reqs := requestsOf(t, c); len(reqs) != 0 {
+			t.Errorf("%q: the kernel asked a person to grant a command with no command name", command)
+		}
+		if len(c.calls) == 0 || c.calls[0] != "decide:retry" {
+			t.Errorf("%q: the kernel's calls are %v, want retry decided on failed", command, c.calls)
+		}
+	}
+}

@@ -57,7 +57,9 @@ func isAssignment(w string) bool {
 // `|`, `<`, `>`, `(`, `)`, `$` or a backquote outside quotes, or `$` or a
 // backquote inside double quotes. A backslash escapes a quote or a backslash
 // outside single quotes, and nothing else changes: an escaped character is
-// still tested.
+// still tested. A command with no word after its leading NAME=value
+// assignments, such as "" or "GOWORK=off", names no command and is not
+// simple: a grant of it would allow every command that the assignments start.
 func SimpleCommand(command string) bool {
 	state := bare
 	runes := []rune(command)
@@ -80,7 +82,11 @@ func SimpleCommand(command string) bool {
 			i++
 		}
 	}
-	return state == bare
+	if state != bare {
+		return false
+	}
+	_, words := splitCommand(command)
+	return len(words) > 0
 }
 
 // The quoting states of SimpleCommand's scan.

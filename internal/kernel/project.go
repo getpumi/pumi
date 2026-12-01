@@ -401,11 +401,14 @@ func (r *planRun) coverageSection() string {
 	return b.String()
 }
 
+// code returns value as code.
+func code(value string) string { return "`" + value + "`" }
+
 // quoted returns each of values as code.
 func quoted(values []string) []string {
 	out := make([]string, len(values))
 	for i, v := range values {
-		out[i] = "`" + v + "`"
+		out[i] = code(v)
 	}
 	return out
 }

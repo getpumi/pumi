@@ -1163,7 +1163,8 @@ func (r *planRun) reason(trigger string, denials []string) string {
 // idempotency key is the invocation, both derived from the log (decision
 // 0019). The task of an agent run is the workflow's task text followed by
 // the project section, so the text stays the same for every project
-// (decision 0250), then the narratives and the coverage report when the
+// (decision 0250), then the section on what the run may do (decision 0354),
+// then the narratives and the coverage report when the
 // state asks for them (decision 0298); an external action gets the text
 // alone, and a check its task id, which names the check program's
 // operation (decision 0297). The retry of the state of the plan's stopped
@@ -1223,7 +1224,7 @@ func (r *planRun) request(ctx context.Context, state string, inv *workflowv1alph
 	doc.FixedPaths = nil
 	if inv.GetKind() == workflowv1alpha1.Invoke_KIND_HARNESS {
 		doc.FixedPaths = r.fixedPaths()
-		text, err := r.agentTask(ctx, task, inv, doc.GetInput().GetTree(), earlier)
+		text, err := r.agentTask(ctx, task, inv, doc.GetInput().GetTree(), doc.GetCapabilities(), doc.GetFixedPaths(), earlier)
 		if err != nil {
 			return nil, fmt.Errorf("the invocation of the state %s: %w", state, err)
 		}
@@ -1239,16 +1240,20 @@ func (r *planRun) request(ctx context.Context, state string, inv *workflowv1alph
 }
 
 // agentTask returns the task of an agent run that the state starts with
-// inv, on the input tree tree: the task text, the project section and,
-// when the state asks for them, the narratives, the coverage report, the
+// inv, on the input tree tree: the task text, the project section, the
+// section on what the run may do, from caps and the fixed paths (decision
+// 0354) and, when the state asks for them, the narratives, the coverage report, the
 // planning output and the parts of the handoff document (decisions 0250,
 // 0298, 0332 and 0322), and last, when earlier is not nil, the section on
 // the earlier work of that stopped run (decision 0348).
-func (r *planRun) agentTask(ctx context.Context, task string, inv *workflowv1alpha1.Invoke, tree string, earlier *stoppedRun) (string, error) {
+func (r *planRun) agentTask(ctx context.Context, task string, inv *workflowv1alpha1.Invoke, tree string, caps *harnessv1alpha1.Capabilities, fixed []string, earlier *stoppedRun) (string, error) {
 	section, err := r.projectSection(ctx, tree)
 	if err != nil {
 		return "", err
 	}
+	// Every agent run is told what it may do, from the capabilities of the
+	// document that the runner gives the adapter (decision 0354).
+	section += "\n" + limitsSection(caps, fixed)
 	if inv.GetNarratives() {
 		section += "\n" + r.narrativesSection()
 	}

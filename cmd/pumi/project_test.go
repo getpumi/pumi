@@ -81,6 +81,60 @@ func TestRunAddsTheProjectSectionToTheTask(t *testing.T) {
 	}
 }
 
+// TestRunTellsTheAgentTheCapabilitiesOfTheConfiguration: pumi run gives the
+// kernel the base capabilities of the configuration file, and the recorded
+// task of the agent run lists them in a section after the project section
+// (decision 0354).
+//
+// Verifies: LIM-002
+func TestRunTellsTheAgentTheCapabilitiesOfTheConfiguration(t *testing.T) {
+	c := newCommandClone(t, "tracks", adapterSucceeds)
+	b, err := os.ReadFile(c.config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := strings.Replace(string(b), "capabilities { network { access: ACCESS_GATEWAY } }",
+		`capabilities {
+    commands: "make test"
+    commands: "GOWORK=off go vet"
+    write_paths: "src/**"
+    tools: TOOL_KIND_READ
+    tools: TOOL_KIND_RUN_COMMANDS
+    network { access: ACCESS_GATEWAY }
+  }`, 1)
+	if text == string(b) {
+		t.Fatal("the configuration file of the test clone has no capabilities to replace")
+	}
+	writeFile(t, filepath.Dir(c.config), filepath.Base(c.config), text)
+	r := c.start()
+	c.must("add", "--track", "a", "a1")
+	c.waitState(r, "a1", "merged")
+	r.stop(t)
+	requested := ofType(c.log(), events.TypeInvocationRequested)
+	if len(requested) != 1 {
+		t.Fatalf("the log has %d invocation.requested events, want 1", len(requested))
+	}
+	doc, err := events.Document(dataOf(t, requested[0], &eventsv1alpha1.InvocationRequested{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	task := doc.GetInput().GetTask()
+	project, limits, ok := strings.Cut(task, "\n## What this run may do\n")
+	if !ok || !strings.Contains(project, "## The project\n") {
+		t.Fatalf("the task of a1/1 has no section on what the run may do after the project section; it is\n%s", task)
+	}
+	for _, want := range []string{
+		"- `make test`\n- `GOWORK=off go vet`\n",
+		"- `src/**`\n",
+		"- reading files\n- running the commands above\n- not using the web\n",
+		"- you may reach only your models\n",
+	} {
+		if !strings.Contains(limits, want) {
+			t.Errorf("the section of a1/1 has no %q; it is\n%s", want, limits)
+		}
+	}
+}
+
 // TestHasFileReadsTheTree: hasFile reports a file of the tree, and not a
 // path that the tree does not hold or that is a directory; a tree that the
 // clone does not have is an error.

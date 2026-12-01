@@ -35,7 +35,6 @@ import (
 	"getpumi.dev/pumi/internal/controlplane/blobstore"
 	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
 	"getpumi.dev/pumi/internal/controlplane/policysets"
-	"getpumi.dev/pumi/internal/gateway"
 	"getpumi.dev/pumi/internal/kernel"
 	"getpumi.dev/pumi/internal/kernel/workflow"
 	"getpumi.dev/pumi/internal/runner"
@@ -273,8 +272,9 @@ func shownBase(run shownRun) *runnerv1alpha1.Invocation {
 }
 
 // embedded runs pumi in embedded mode on the run until the plan is final
-// or ctx is done, and returns the kernel's error: nil when the plan is
-// final. It adds the plan as a person when the log does not have it
+// or ctx is done, and returns the runner's error when the runner stopped
+// with one, otherwise the kernel's error: nil when the plan is final. It
+// adds the plan as a person when the log does not have it
 // (decision 0198). idle, when set, is also called when the kernel waits.
 func embedded(ctx context.Context, run shownRun, idle func(head uint64)) error {
 	wf, err := workflow.Load(os.DirFS(filepath.Join(workflowsDir, "spike")), "workflow.txtpb")
@@ -319,7 +319,12 @@ func embedded(ctx context.Context, run shownRun, idle func(head uint64)) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	ran := make(chan error, 1)
-	go func() { ran <- runner.Run(ctx, rcfg) }()
+	// A runner that stops ends the run, so that its error is not hidden
+	// behind a kernel that waits for it.
+	go func() {
+		ran <- runner.Run(ctx, rcfg)
+		cancel()
+	}()
 	final := false
 	err = kernel.Run(ctx, kernel.Config{
 		Client:   controlplanev1alpha1connect.NewControlPlaneServiceClient(kernelConn),
@@ -338,16 +343,17 @@ func embedded(ctx context.Context, run shownRun, idle func(head uint64)) error {
 		err = nil
 	}
 	cancel()
-	if rerr := <-ran; rerr != nil && !errors.Is(rerr, context.Canceled) && err == nil {
+	if rerr := <-ran; rerr != nil && !errors.Is(rerr, context.Canceled) {
 		err = fmt.Errorf("the runner stopped with %w", rerr)
 	}
 	return err
 }
 
 // shownRunner returns the configuration of the shown run's runner, without
-// its service: the local blob store in the pumi directory dir and the model
-// gateway of shownModels. The function it returns
-// closes them.
+// its service: the one that pumi run builds (runnerConfig) for the models
+// of shownModels, with the local blob store in the pumi directory dir and
+// the model gateway, which is nil on the sign-in path. The function it
+// returns closes them.
 func shownRunner(ctx context.Context, run shownRun, dir string) (runner.Config, func(), error) {
 	blobs, err := blobstore.OpenLocal(dir)
 	if err != nil {
@@ -359,24 +365,16 @@ func shownRunner(ctx context.Context, run shownRun, dir string) (runner.Config, 
 		return runner.Config{}, nil, err
 	}
 	file := &config{file: &configv1alpha1.Config{Models: models}}
-	h, err := shownHarnessOf()
-	if err != nil {
-		_ = blobs.Close()
-		return runner.Config{}, nil, err
-	}
 	gw, err := serveGateway(ctx, file, os.Stderr)
 	if err != nil {
 		_ = blobs.Close()
 		return runner.Config{}, nil, err
 	}
-	cfg := runner.Config{
-		Adapters: file.adapters(), Roles: file.roleAdapters(), CheckAdapter: h.name,
-		Repository: run.Repository, WorkDir: run.WorkDir,
-		Blobs: blobstore.ForTenant(blobs, embeddedlog.Tenant), Gateway: gw,
-		Models: roleModels(file), Maker: gateway.MakerOf,
-	}
+	cfg := runnerConfig(file, gw, blobs, run.Repository, run.WorkDir, os.Stderr)
 	closeAll := func() {
-		gw.shutdown(ctx)
+		if gw != nil {
+			gw.shutdown(ctx)
+		}
 		_ = blobs.Close()
 	}
 	return cfg, closeAll, nil

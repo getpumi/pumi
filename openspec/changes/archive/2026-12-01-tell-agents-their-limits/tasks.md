@@ -7,7 +7,7 @@ SPDX-FileCopyrightText: The Pumi Authors
 - [x] 1.1 In a new `internal/kernel/limits_test.go` (with `Verifies:` lines for LIM-001, LIM-002, LIM-003 and LIM-004), write failing tests: every agent state of the first workflow gets `## What this run may do` right after the project section; a check and an external action get only their task text; the retry of a stopped run has the section and still ends with `## Earlier work`; the configured commands, write paths and hosts appear as written and in order; the section's entries equal the capabilities of the document that `invocation.requested` records; the fixed paths appear only after plan review; the entry rule, the tool names, the three kinds of network access, empty lists, commands without the tool for running commands; and the closing words on refusals.
 - [x] 1.2 In `internal/kernel/refinement_test.go`, check that the writing of a refinement plan's changes gets the section (LIM-001).
 - [x] 1.3 In `cmd/pumi/project_test.go`, give the test configuration base capabilities and check that a run's recorded task lists them (LIM-002), through the whole command.
-- [ ] 1.4 Run the tests and keep the failing output for the pull request.
+- [x] 1.4 Run the tests and keep the failing output for the pull request.
 
 ## 2. The section (LIM-001 to LIM-004)
 
@@ -22,7 +22,7 @@ SPDX-FileCopyrightText: The Pumi Authors
 ## 4. The shown run (LIM-005)
 
 - [x] 4.1 In a new `cmd/pumi/shown_limits_test.go` (with a `Verifies:` line for LIM-005), add `TestShownImplementerGoesOnAfterARefusal`, skipped as the other shown runs are when `PUMI_SHOWN_CLONE` and `PUMI_SHOWN_PLAN` name no clone and plan: after `prepare`, put a first line in `.pumi/plan.md` that asks the agent to run `go version` once before its work, write the input tree again, run `embedded` on the spike workflow with `shownBase`, and check that the agent run's task has the section without `go version`, that its `invocation.result` has a refusal of a command beginning with `go version`, that its outcome is success and that its result tree is not the input tree. Show the log with `showLog`.
-- [ ] 4.2 Run it on a sign-in with Claude Code, in a cloud thread or on a person's computer, and keep its output for the pull request.
+- [x] 4.2 Run it on a sign-in with Claude Code, in a cloud thread or on a person's computer, and keep its output for the pull request.
 
 ## 5. Checks
 

@@ -319,7 +319,12 @@ func embedded(ctx context.Context, run shownRun, idle func(head uint64)) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	ran := make(chan error, 1)
-	go func() { ran <- runner.Run(ctx, rcfg) }()
+	// A runner that stops ends the run, so that its error is not hidden
+	// behind a kernel that waits for it.
+	go func() {
+		ran <- runner.Run(ctx, rcfg)
+		cancel()
+	}()
 	final := false
 	err = kernel.Run(ctx, kernel.Config{
 		Client:   controlplanev1alpha1connect.NewControlPlaneServiceClient(kernelConn),
@@ -338,7 +343,7 @@ func embedded(ctx context.Context, run shownRun, idle func(head uint64)) error {
 		err = nil
 	}
 	cancel()
-	if rerr := <-ran; rerr != nil && !errors.Is(rerr, context.Canceled) && err == nil {
+	if rerr := <-ran; rerr != nil && !errors.Is(rerr, context.Canceled) {
 		err = fmt.Errorf("the runner stopped with %w", rerr)
 	}
 	return err
@@ -372,11 +377,14 @@ func shownRunner(ctx context.Context, run shownRun, dir string) (runner.Config, 
 	cfg := runner.Config{
 		Adapters: file.adapters(), Roles: file.roleAdapters(), CheckAdapter: h.name,
 		Repository: run.Repository, WorkDir: run.WorkDir,
-		Blobs: blobstore.ForTenant(blobs, embeddedlog.Tenant), Gateway: gw,
+		Blobs: blobstore.ForTenant(blobs, embeddedlog.Tenant), Gateway: runnerGateway(gw),
+		Price:  gateway.FigureCost,
 		Models: roleModels(file), Maker: gateway.MakerOf,
 	}
 	closeAll := func() {
-		gw.shutdown(ctx)
+		if gw != nil {
+			gw.shutdown(ctx)
+		}
 		_ = blobs.Close()
 	}
 	return cfg, closeAll, nil

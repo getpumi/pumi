@@ -84,11 +84,15 @@ In the first workflow and the refinement workflow, each state that starts an age
 - **THEN** `planning`, `second-opinion`, `plan-review`, `implementing`, `conformance-audit`, `check` and `refining` each try `requestGrant` into their own `-asking` state first on `asked`, and each `-asking` state goes back to its state by `resume` on `grant.allowed` and on `grant.refused`
 
 ### Requirement: [ASK-006] A stop to ask uses no attempt
-A stop to ask SHALL NOT be a failed run. The attempts fact SHALL NOT count a transition that leaves a state that the plan entered on `asked`, so that the rerun of a gate's state after an answer uses none of the gate's attempts; the in-doubt attempts SHALL count no such rerun either.
+A stop to ask SHALL NOT be a failed run. The attempts fact SHALL NOT count a transition on `grant.allowed` or `grant.refused` that leaves a state that the plan entered on `asked`, so that the rerun of a gate's state after an answer uses none of the gate's attempts; the in-doubt attempts SHALL count no such rerun either. A transition on anything else that leaves such a state, such as the resolved escalation of a request that could not wait, SHALL count as usual (decision 0369).
 
 #### Scenario: Plan review asks
 - **WHEN** p1 entered `plan-review` once, its plan review run asks for a command, and after a person's answer p1 enters `plan-review` again from `plan-review-asking`
 - **THEN** the attempts of the gate `planReview` for p1 are 1 before and after the answer
+
+#### Scenario: A request that could not wait
+- **WHEN** p1 entered `plan-review` once, its plan review run asks, `requestGrant` is denied so that p1 escalates to `plan-review-escalated`, and after the escalation is resolved p1 enters `plan-review` again
+- **THEN** the attempts of the gate `planReview` for p1 are 2
 
 #### Scenario: Implementing asks
 - **WHEN** the implementing run of p1 asks, a person answers, and implementing runs again

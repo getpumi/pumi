@@ -127,6 +127,14 @@ func TestAStopToAskUsesNoAttemptOfTheGate(t *testing.T) {
 	if got := project(t, p, keys, again); !proto.Equal(got, want(1)) {
 		t.Errorf("attempts after the wait state was entered again = %v, want 1", got)
 	}
+	// A request that could not wait escalated: the rerun after the escalation
+	// is resolved is an attempt, as after any other escalation (decision 0369).
+	escalated := append(slices.Clone(entered),
+		move(t, 3, "plan-review", "plan-review-escalated", projections.Asked, ""),
+		move(t, 4, "plan-review-escalated", "plan-review", "dev.getpumi.escalation.resolved", "planReview"))
+	if got := project(t, p, keys, escalated); !proto.Equal(got, want(2)) {
+		t.Errorf("attempts after an escalation on asked was resolved = %v, want 2", got)
+	}
 	// The gate's other entries still count, before and after a stop to ask.
 	other := append(slices.Clone(answered),
 		move(t, 6, "planning", "plan-review", "result", "planReview"),

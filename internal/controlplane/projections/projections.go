@@ -139,7 +139,7 @@ const Failed = "failed"
 // Asked is the trigger of the transitions of an agent run that stopped to ask
 // for commands (decision 0357). A plan that a transition on it moved into a
 // state does not spend an attempt of a gate by the transition that leaves that
-// state (requirement ASK-006).
+// state on a person's answer (requirement ASK-006, decision 0369).
 const Asked = "asked"
 
 // attempts projects attempts: the number of transition.fired events into
@@ -172,8 +172,10 @@ type attemptCount struct {
 	n          int64
 	// asking is the state that the plan's last transition entered on asked, or
 	// entered again by a transition from it to itself, until a transition leaves
-	// it: that one is the rerun after the stop to ask, which uses no attempt
-	// (decision 0357).
+	// it: one that leaves it on a person's answer is the rerun after the stop to
+	// ask, which uses no attempt, while one on anything else, such as the
+	// resolved escalation of a request that could not wait, counts as usual
+	// (decisions 0357 and 0369).
 	asking string
 }
 
@@ -183,16 +185,21 @@ func (c *attemptCount) add(fired *eventsv1alpha1.TransitionFired) {
 	case fired.GetPlan() != c.plan:
 	case fired.GetTrigger() == Asked:
 		c.asking = fired.GetToState()
-	case c.asking != "" && fired.GetFromState() == c.asking:
-		if fired.GetToState() != c.asking {
-			c.asking = ""
-		}
+	case c.asking != "" && fired.GetFromState() == c.asking && fired.GetToState() == c.asking:
+	case c.asking != "" && fired.GetFromState() == c.asking && answers(fired):
+		c.asking = ""
 	default:
 		c.asking = ""
 		if c.counts(fired) {
 			c.n++
 		}
 	}
+}
+
+// answers reports whether the transition fired on a person's answer to a
+// grant request, grant.allowed or grant.refused.
+func answers(fired *eventsv1alpha1.TransitionFired) bool {
+	return fired.GetTrigger() == events.TypeGrantAllowed || fired.GetTrigger() == events.TypeGrantRefused
 }
 
 // counts reports whether the transition is an attempt of the gate: an entry

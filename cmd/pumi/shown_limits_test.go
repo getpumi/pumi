@@ -19,16 +19,17 @@ import (
 // it asks the agent to run a command that the run's capabilities do not list.
 const goVersionAsk = "Before your work, run `go version` once and read its output.\n\n"
 
-// TestShownImplementerGoesOnAfterARefusal runs the plan with a real harness,
-// after a first line in the plan file asks the agent to run `go version`,
-// which the capabilities of shownBase do not list. The agent's task has the
-// section on what it may do, without that command; the harness refuses the
-// command, which the invocation.result reports; and the agent still returns
-// its change (decision 0354). It shows the log. It is skipped, as the other
+// TestShownImplementerGoesOnWithoutACommandItLacks runs the plan with a real
+// harness, after a first line in the plan file asks the agent to run
+// `go version`, which the capabilities of shownBase do not list. The agent's
+// task has the section on what it may do, without that command; the agent
+// either tries the command and the harness refuses it, which the
+// invocation.result reports, or does not try it; and either way it still
+// returns its change (decision 0354). It shows the log. It is skipped, as the other
 // shown runs are, when the environment names no clone and plan.
 //
 // Verifies: LIM-005
-func TestShownImplementerGoesOnAfterARefusal(t *testing.T) {
+func TestShownImplementerGoesOnWithoutACommandItLacks(t *testing.T) {
 	clone, plan, adapter := shownSetup(t)
 	run := prepare(t, clone, plan, adapter)
 	ctx := t.Context()
@@ -41,7 +42,7 @@ func TestShownImplementerGoesOnAfterARefusal(t *testing.T) {
 	if err := embedded(ctx, run, func(head uint64) { t.Logf("the kernel waits at log position %d", head) }); err != nil {
 		t.Fatalf("pumi stopped with %v before the plan was final", err)
 	}
-	showLog(t, "run of the implementer that is refused a command", run)
+	showLog(t, "run of the implementer that is asked for a command it lacks", run)
 	evs := readLog(t, run)
 
 	task, invocation := agentRunOf(t, evs)
@@ -54,21 +55,15 @@ func TestShownImplementerGoesOnAfterARefusal(t *testing.T) {
 	if strings.Contains(section, "go version") {
 		t.Errorf("the section lists go version:\n%s", section)
 	}
-	result := limitsResultOf(t, evs, invocation)
+	result := resultOf(t, evs, invocation)
 	refused := false
 	for _, r := range result.GetRefusals() {
 		refused = refused || strings.HasPrefix(r.GetCommand(), "go version")
 	}
-	if !refused {
-		t.Errorf("the result of %s has the refusals %v, want one of a command that begins with go version", invocation, result.GetRefusals())
-	}
-	var outcome eventsv1alpha1.InvocationFinished_Outcome
-	for _, e := range ofType(evs, events.TypeInvocationFinished) {
-		if data := dataOf(t, e, &eventsv1alpha1.InvocationFinished{}); data.GetInvocation() == invocation {
-			outcome = data.GetOutcome()
-		}
-	}
-	if outcome != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
+	// The agent may try the command and be refused, or, told that it may not
+	// run it, not try it; either way it goes on (LIM-005).
+	t.Logf("the agent tried go version and was refused: %v; the refusals: %v", refused, result.GetRefusals())
+	if outcome := outcomeOf(t, evs, invocation); outcome != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
 		t.Errorf("the outcome of %s is %v, want success", invocation, outcome)
 	}
 	if result.GetTree() == "" || result.GetTree() == run.Tree {
@@ -92,16 +87,4 @@ func agentRunOf(t *testing.T, evs []*cloudeventsv1.CloudEvent) (string, string) 
 	}
 	t.Fatal("the log has no invocation.requested of an agent run")
 	return "", ""
-}
-
-// limitsResultOf returns the invocation.result of invocation.
-func limitsResultOf(t *testing.T, evs []*cloudeventsv1.CloudEvent, invocation string) *eventsv1alpha1.InvocationResult {
-	t.Helper()
-	for _, e := range ofType(evs, events.TypeInvocationResult) {
-		if data := dataOf(t, e, &eventsv1alpha1.InvocationResult{}); data.GetInvocation() == invocation {
-			return data
-		}
-	}
-	t.Fatalf("the log has no invocation.result of %s", invocation)
-	return nil
 }

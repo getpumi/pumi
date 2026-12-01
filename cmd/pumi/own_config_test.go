@@ -20,6 +20,7 @@ import (
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 	"getpumi.dev/pumi/internal/kernel/refinement"
 	"getpumi.dev/pumi/internal/kernel/workflow"
+	"getpumi.dev/pumi/internal/kernel/workflow/workflowtest"
 )
 
 // ownConfig is the configuration file of Pumi's own runs (decisions 0290,
@@ -485,20 +486,7 @@ func TestTheOwnBuildWorkflowUsesPlanGrants(t *testing.T) {
 func TestTheOwnBuildWorkflowLetsItsAgentsAsk(t *testing.T) {
 	wf := ownBuildWorkflowLoaded(t)
 	for _, name := range []string{"planning", "plan-review", "implementing"} {
-		asking := name + "-asking"
-		if got, want := transitionsOn(wf, name, workflow.Asked), []string{asking + ":requestGrant", name + "-escalated:escalate"}; !slices.Equal(got, want) {
-			t.Errorf("%s on asked moves %q, want %q", name, got, want)
-		}
-		for _, answer := range []string{events.TypeGrantAllowed, events.TypeGrantRefused} {
-			if got, want := transitionsOn(wf, asking, workflow.Event(answer)), []string{name + ":resume", asking + ":escalate"}; !slices.Equal(got, want) {
-				t.Errorf("%s on %s moves %q, want %q", asking, answer, got, want)
-			}
-		}
-	}
-	for _, s := range wf.Definition().GetStates() {
-		if strings.HasSuffix(s.GetName(), "-asking") && s.GetWait() == nil {
-			t.Errorf("the state %s does not wait", s.GetName())
-		}
+		workflowtest.CheckAsking(t, wf, name, name+"-escalated")
 	}
 }
 

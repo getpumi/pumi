@@ -20,6 +20,7 @@ import (
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 	"getpumi.dev/pumi/api/policy"
 	"getpumi.dev/pumi/internal/kernel/workflow"
+	"getpumi.dev/pumi/internal/kernel/workflow/workflowtest"
 )
 
 // update rewrites testdata/workflow.dot from the workflow.
@@ -927,32 +928,6 @@ func TestPlanningRequestsAGrantFirstAndTheGrantingStateGoesOnOrBack(t *testing.T
 	}
 }
 
-// checkAskingState checks that wait, the -asking state of the agent state
-// name, waits inside active and goes back to name by resume on a grant.allowed
-// and on a grant.refused, and otherwise stays, with no transition on
-// escalation.resolved (decision 0357).
-func checkAskingState(t *testing.T, name string, wait *workflowv1alpha1.State) {
-	t.Helper()
-	asking := name + "-asking"
-	if wait == nil {
-		t.Errorf("the workflow has no state %q", asking)
-		return
-	}
-	if _, waits := wait.GetEntry().(*workflowv1alpha1.State_Wait); !waits || wait.GetParent() != "active" {
-		t.Errorf("%s does not wait inside active", asking)
-	}
-	for _, trigger := range []workflow.Trigger{workflow.Event(events.TypeGrantAllowed), workflow.Event(events.TypeGrantRefused)} {
-		if got, want := transitionsOf(t, asking, trigger), []string{name + ":resume", asking + ":escalate"}; !slices.Equal(got, want) {
-			t.Errorf("%s on %s moves %q, want %q", asking, trigger, got, want)
-		}
-	}
-	for _, tr := range wait.GetTransitions() {
-		if tr.GetTrigger().GetEvent() == events.TypeEscalationResolved {
-			t.Errorf("%s has a transition on %s, which only a cancel may replace (decision 0357)", asking, events.TypeEscalationResolved)
-		}
-	}
-}
-
 // TestEveryAgentStateAsksForAGrantAndWaitsForAPersonWhenItsAgentAsks: each
 // state that starts an agent run tries requestGrant into its own -asking state
 // first on asked, and otherwise escalates; the -asking state waits and goes back
@@ -962,17 +937,10 @@ func checkAskingState(t *testing.T, name string, wait *workflowv1alpha1.State) {
 // Verifies: ASK-005
 func TestEveryAgentStateAsksForAGrantAndWaitsForAPersonWhenItsAgentAsks(t *testing.T) {
 	w := load(t)
-	states := map[string]*workflowv1alpha1.State{}
-	for _, s := range w.Definition().GetStates() {
-		states[s.GetName()] = s
-	}
 	granted := workflow.Event(events.TypeGrantAllowed)
 	refused := workflow.Event(events.TypeGrantRefused)
 	for _, name := range []string{"planning", "second-opinion", "plan-review", "implementing", "conformance-audit"} {
-		if got, want := transitionsOf(t, name, workflow.Asked), []string{name + "-asking:requestGrant", name + "-escalated:escalate"}; !slices.Equal(got, want) {
-			t.Errorf("%s on asked moves %q, want %q", name, got, want)
-		}
-		checkAskingState(t, name, states[name+"-asking"])
+		workflowtest.CheckAsking(t, w, name, name+"-escalated")
 	}
 	walks := []struct {
 		name  string

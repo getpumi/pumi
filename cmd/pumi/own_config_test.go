@@ -449,15 +449,7 @@ func TestTheOwnImplementerGrant(t *testing.T) {
 //
 // Verifies: PGR-011
 func TestTheOwnBuildWorkflowUsesPlanGrants(t *testing.T) {
-	cfg, err := readConfig(ownConfig)
-	if err != nil {
-		t.Fatalf("readConfig = %v, want the file read", err)
-	}
-	p := filepath.Join(cfg.dir, ownBuildWorkflow)
-	wf, err := workflow.Load(os.DirFS(filepath.Dir(p)), filepath.Base(p))
-	if err != nil {
-		t.Fatalf("workflow.Load = %v, want the workflow loaded", err)
-	}
+	wf := ownBuildWorkflowLoaded(t)
 	for _, c := range []struct {
 		state   string
 		trigger workflow.Trigger
@@ -484,23 +476,36 @@ func TestTheOwnBuildWorkflowUsesPlanGrants(t *testing.T) {
 	checkTaskMentions(t, wf, "review-plan", "no reason", "no task", "broader than")
 }
 
-// TestTheOwnTasksAskForOneCommandPerCall: each agent of the build workflow
-// is told to run one command per call from the top of the workspace and to
-// read files with its harness's tools, because a chained line is refused and
-// a cd moves the directory that later relative paths are read from.
+// TestTheOwnTasksAskForOneCommandPerCall: the planner and the implementer,
+// which run commands, are told to run one command per call from the top of
+// the workspace, with no joined line and no cd, and to read files with their
+// harness's tools; the plan reviewer, which runs no commands, is told so and
+// to read with those tools.
 func TestTheOwnTasksAskForOneCommandPerCall(t *testing.T) {
 	wf := ownBuildWorkflowLoaded(t)
-	for _, id := range []string{"plan", "review-plan", "implement"} {
-		checkTaskMentions(t, wf, id, "one command per call", "`cd`", "tools for reading and searching files")
+	for _, id := range []string{"plan", "implement"} {
+		checkTaskMentions(t, wf, id,
+			"Run one command per call, from the top of the workspace.",
+			"Do not join commands with `;`, `&&`, `||` or `|`, and do not change directory with `cd`",
+			"Read and search files with your harness's tools for reading and searching files, not with shell commands")
+	}
+	checkTaskMentions(t, wf, "review-plan", "You run no commands", "tools for reading and searching files")
+	if task, _ := wf.Task("review-plan"); strings.Contains(task, "one command per call") {
+		t.Errorf("the task review-plan tells the plan reviewer how to run commands, which its grant does not give it")
 	}
 }
 
 // TestTheOwnImplementerKeepsItsProgressInTasks: the implementer ticks each
-// task it finishes and notes each test it saw failing under its task in
-// tasks.md at once, so that both stay in the tree when its run stops at a
-// cap.
+// task of the change's tasks.md when it finishes it, and writes each test it
+// saw failing under its task there at once, so that both stay in the tree
+// when its run stops at a cap; the planner declares tasks.md so that the
+// implementer may write it.
 func TestTheOwnImplementerKeepsItsProgressInTasks(t *testing.T) {
-	checkTaskMentions(t, ownBuildWorkflowLoaded(t), "implement", "- [x]", "Seen failing:", "at once")
+	wf := ownBuildWorkflowLoaded(t)
+	checkTaskMentions(t, wf, "implement",
+		"When you see a new test fail, write at once, under its task in the change's `tasks.md`, a line `Seen failing: <command>: <the failing tests>`.",
+		"When you finish a task of the change's `tasks.md`, tick it (`- [x]`). Leave a task you did not finish unticked.")
+	checkTaskMentions(t, wf, "plan", "Include the change's `tasks.md`")
 }
 
 // ownBuildWorkflowLoaded loads the build workflow of Pumi's own runs.

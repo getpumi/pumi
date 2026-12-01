@@ -10,4 +10,4 @@ The input lists the commands that the plan says its work needs beyond the projec
 
 The input lists the changes that the plan made to its rough definition of done and to its background, each with an id. Report whether you agree with each, by its id, with the reason. Agree only with a change that serves the narrative and that a person would accept. A change that you do not answer counts as one you do not agree with, and the plan then waits for a person.
 
-Run one command per call, from the top of the workspace. Do not join commands with `;`, `&&`, `||` or `|`, and do not change directory with `cd`: the tools refuse a joined line, and a `cd` moves the directory that every later relative path is read from. Read and search files with your harness's tools for reading and searching files, not with shell commands such as `cat`, `find` or `sed`.
+You run no commands: you are given only your harness's tools for reading and searching files. Read and search the workspace with them.

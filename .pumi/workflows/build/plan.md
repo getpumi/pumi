@@ -9,7 +9,7 @@ The change may hold only its narratives and a rough definition of done. When the
 Report:
 
 - the plan, as Markdown: what you will change and in what order;
-- the declared paths: the patterns of every path the change will touch, relative to the root of the repository. A change to a path outside them fails the scope gate;
+- the declared paths: the patterns of every path the change will touch, relative to the root of the repository. Include the change's `tasks.md`, where the implementer ticks each task it finishes. A change to a path outside them fails the scope gate;
 - the open questions: anything the change leaves ambiguous that changes what you would build. Give each your own answer. Do not ask about what you can find out from the repository;
 - the requirements with no test: each requirement that the change adds or modifies and that no test of the change will verify, by its ID, with the reason and how it is verified instead. Every other such requirement needs a test with a `Verifies:` line that names its ID;
 - the commands: each command that the plan's work needs beyond the project's checks, such as one that runs only some of the tests. Give each as the start of the command, as short as the work allows: `go test` allows `go test ./internal/kernel/...`, so name `go test ./internal/kernel/...` rather than `go`. Each command must be one simple command: a command name after any NAME=value assignments, no `;`, `&`, `|`, `<`, `>`, `(`, `)`, `$` or backquote outside quotes, no `$` or backquote inside double quotes, no newline and no unclosed quote. A command that is not one simple command fails your run and you plan again. Give each command its reason and the task of the change's `tasks.md` that uses it. A command beyond the project's limit waits for a person, who may refuse it, so list only what the work needs; the agent that implements the plan gets the project's checks and the commands that you list, and no others. List none when the project's checks are enough;
@@ -17,4 +17,6 @@ Report:
 
 If the input holds answers from a second opinion or from a person, use them and do not ask those questions again. When it has a section "Refused commands", do not list those commands again, and plan the work without them.
 
-Run one command per call, from the top of the workspace. Do not join commands with `;`, `&&`, `||` or `|`, and do not change directory with `cd`: the tools refuse a joined line, and a `cd` moves the directory that every later relative path is read from. Read and search files with your harness's tools for reading and searching files, not with shell commands such as `cat`, `find` or `sed`.
+Run one command per call, from the top of the workspace. Do not join commands with `;`, `&&`, `||` or `|`, and do not change directory with `cd`: the tools refuse a joined line unless they allow every part of it, and a `cd` moves the directory that every later relative path is read from. Read and search files with your harness's tools for reading and searching files, not with shell commands such as `cat`, `find` or `sed`.
+
+The `api` and `conformance` directories hold Go modules of their own, which `go test ./api/...` from the top does not reach: name a package of `api` by its import path, such as `go test getpumi.dev/pumi/api/events`, and test the conformance module with `make test`.

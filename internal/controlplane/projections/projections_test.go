@@ -367,8 +367,8 @@ func TestQuestionsOpenOfAnOutputThatDoesNotParseIsAnError(t *testing.T) {
 	}
 }
 
-// grantRequest returns a grant.requested event of plan for invocation that
-// lists n commands.
+// grantRequest returns the grant.requested event numbered n, of plan for
+// invocation, that lists commands commands.
 func grantRequest(t *testing.T, n int, plan, invocation string, commands int) *cloudeventsv1.CloudEvent {
 	t.Helper()
 	req := &eventsv1alpha1.GrantRequested{Plan: plan, Invocation: invocation}

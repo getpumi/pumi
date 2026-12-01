@@ -15,10 +15,6 @@ import (
 	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
 )
 
-// TestOnlyAPersonAppendsTheAnswerToAGrantRequest: a grant.allowed and a
-// grant.refused of a person are appended with the decision of the approve
-// permission, and the kernel's are refused with permission denied.
-//
 // wantOneApproval fails the test unless the log of s holds one decision of
 // approve for plan-a.
 func wantOneApproval(t *testing.T, s *Service) {
@@ -33,6 +29,10 @@ func wantOneApproval(t *testing.T, s *Service) {
 	}
 }
 
+// TestOnlyAPersonAppendsTheAnswerToAGrantRequest: a grant.allowed and a
+// grant.refused of a person are appended with the decision of the approve
+// permission, and the kernel's are refused with permission denied.
+//
 // Verifies: PGR-005
 func TestOnlyAPersonAppendsTheAnswerToAGrantRequest(t *testing.T) {
 	answers := map[string]proto.Message{

@@ -150,8 +150,8 @@ func TestAPlanWithNoOpenRequestFailsAndAppendsNothing(t *testing.T) {
 	answered := grantLog(t, grantRequest([3]string{"make license", "r", "3.2"}))
 	answered.add(events.New(&eventsv1alpha1.GrantAllowed{Plan: "p1", Request: "event-2", Person: "someone"}, answered.next()))
 	for name, f := range map[string]*fakeLog{
-		"a plan with no request":    grantLog(t),
-		"a plan whose last request": answered,
+		"a plan with no request":                grantLog(t),
+		"a plan whose last request is answered": answered,
 	} {
 		for _, answer := range []string{"yes", "no"} {
 			_, err := grantRun(t, f, "p1", answer, "because")

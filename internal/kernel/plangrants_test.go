@@ -488,3 +488,61 @@ func TestAStateWithoutPlanGrantsKeepsTheCommandsOfItsRolesGrant(t *testing.T) {
 		}
 	}
 }
+
+// Verifies: PGR-007
+func TestAnAnswerThatNamesAnotherPlansRequestAllowsNothingAndFiresNothing(t *testing.T) {
+	c := &scriptClient{}
+	k, _ := grantKernel(t, c)
+	follow(t, k, &eventsv1alpha1.GrantRequested{
+		Plan: "p1", Invocation: "p1/1",
+		Commands: []*eventsv1alpha1.GrantRequested_Command{{Command: "make license"}},
+	}, "request-p1")
+	follow(t, k, &eventsv1alpha1.PlanAdded{Plan: "p2", Track: "a"}, "add-p2")
+	r2 := k.plans["p2"]
+	r2.started, r2.state = true, "granting"
+	for _, answer := range []proto.Message{
+		&eventsv1alpha1.GrantAllowed{Plan: "p2", Request: "request-p1", Person: "michael"},
+		&eventsv1alpha1.GrantRefused{Plan: "p2", Request: "request-p1", Person: "michael", Reason: "no"},
+	} {
+		e, err := events.New(answer, events.Attributes{ID: "answer-p2", Source: "/person", Subject: "p2", Tenant: "kernel"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, trigger, ok := k.triggerOf(e); ok {
+			t.Errorf("%s naming p1's request is the trigger %q of p2, want no trigger", e.GetType(), trigger)
+		}
+		if err := k.follow(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(r2.allowed) != 0 || len(r2.refused) != 0 {
+		t.Errorf("p2 has allowed %q and refused %v from p1's request, want none", r2.allowed, r2.refused)
+	}
+}
+
+// Verifies: PGR-003
+func TestACommandListedTwiceIsRequestedOnce(t *testing.T) {
+	c := &scriptClient{}
+	k, r := grantKernel(t, c)
+	planned(t, k, r, output([3]string{"make license", "checks licenses", "3.1"}, [3]string{"make license", "again", "3.2"}))
+	if err := k.fireFor(t.Context(), finishedOf(t, r)); err != nil {
+		t.Fatal(err)
+	}
+	if reqs := requestsOf(t, c); len(reqs) != 1 || !slices.Equal(commandsOf(reqs[0]), []string{"make license"}) {
+		t.Errorf("the requests are %v, want one that lists make license once", reqs)
+	}
+}
+
+// Verifies: PGR-003
+func TestARefinementPlanAsksForNoGrant(t *testing.T) {
+	c := &scriptClient{}
+	k, r := grantKernel(t, c)
+	r.refinement = true
+	planned(t, k, r, output([3]string{"make license", "checks licenses", "3.1"}))
+	if err := k.fireFor(t.Context(), finishedOf(t, r)); err != nil {
+		t.Fatal(err)
+	}
+	if reqs := requestsOf(t, c); len(reqs) != 0 {
+		t.Errorf("the kernel asked for a grant for a refinement plan: %v", reqs)
+	}
+}

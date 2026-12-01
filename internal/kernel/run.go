@@ -524,7 +524,9 @@ func (k *kernel) start(ctx context.Context, known []*controlplanev1alpha1.Entry)
 // its position, and, for a transition.fired, an invocation.requested of
 // the kernel and a decision, the event that caused it, and, for an
 // invocation.finished of the kernel, that it resolved the invocation, so
-// that the lease.expired before it does not ask the adapter again.
+// that the lease.expired before it does not ask the adapter again, and, for
+// a grant.requested, that its invocation has a request, so that the kernel
+// does not append one again after a restart (decision 0361).
 func (k *kernel) index(entry *controlplanev1alpha1.Entry) {
 	e := entry.GetEvent()
 	if _, seen := k.positionOf[e.GetId()]; seen {
@@ -733,7 +735,8 @@ func (r *planRun) planGrants(doc *runnerv1alpha1.Invocation) {
 	commands := slices.Clone(r.k.cfg.Project.Commands)
 	for _, c := range r.commands {
 		name := c.GetCommand()
-		if SimpleCommand(name) && (CommandWithin(name, ceiling) || slices.Contains(r.allowed, name)) && !slices.Contains(commands, name) {
+		within := PlanCommandWithin(name, ceiling) || (SimpleCommand(name) && slices.Contains(r.allowed, name))
+		if within && !slices.Contains(commands, name) {
 			commands = append(commands, name)
 		}
 	}
@@ -861,7 +864,6 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 			return err
 		}
 		k.grantRequests[e.GetId()] = &g
-		k.grantAsked[g.GetInvocation()] = true
 		return nil
 	},
 	events.TypeGrantAllowed: func(k *kernel, e *cloudeventsv1.CloudEvent) error {
@@ -872,7 +874,7 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 		// The commands of the request count as allowed for that plan, each
 		// exactly as written (decision 0361).
 		if r, ok := k.plans[a.GetPlan()]; ok {
-			for _, c := range k.grantRequests[a.GetRequest()].GetCommands() {
+			for _, c := range k.requestOf(a.GetPlan(), a.GetRequest()).GetCommands() {
 				if !slices.Contains(r.allowed, c.GetCommand()) {
 					r.allowed = append(r.allowed, c.GetCommand())
 				}
@@ -886,7 +888,7 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 			return err
 		}
 		if r, ok := k.plans[f.GetPlan()]; ok {
-			for _, c := range k.grantRequests[f.GetRequest()].GetCommands() {
+			for _, c := range k.requestOf(f.GetPlan(), f.GetRequest()).GetCommands() {
 				r.refused = append(r.refused, refusedCommand{command: c.GetCommand(), reason: f.GetReason()})
 			}
 		}
@@ -936,7 +938,7 @@ func (k *kernel) triggerOf(e *cloudeventsv1.CloudEvent) (*planRun, workflow.Trig
 	case events.TypeTransitionFired:
 		r, trigger = k.enteredBy(e), workflow.Entered
 	default:
-		if p, ok := k.plans[subjectOf(e)]; ok && e.GetSource() != Source {
+		if p, ok := k.plans[subjectOf(e)]; ok && e.GetSource() != Source && k.answersItsPlan(e) {
 			r, trigger = p, workflow.Event(e.GetType())
 		}
 	}
@@ -944,6 +946,40 @@ func (k *kernel) triggerOf(e *cloudeventsv1.CloudEvent) (*planRun, workflow.Trig
 		return nil, "", false
 	}
 	return r, trigger, true
+}
+
+// requestOf returns the grant.requested whose id is request when it is a
+// request of plan, and nil otherwise, so that an answer never applies one
+// plan's request to another plan (decision 0361, PGR-007).
+func (k *kernel) requestOf(plan, request string) *eventsv1alpha1.GrantRequested {
+	if g := k.grantRequests[request]; g.GetPlan() == plan {
+		return g
+	}
+	return nil
+}
+
+// answersItsPlan reports whether e, when it is a grant.allowed or a
+// grant.refused, names the plan of its subject and a request of that plan.
+// Any other event reports true.
+func (k *kernel) answersItsPlan(e *cloudeventsv1.CloudEvent) bool {
+	var plan, request string
+	switch e.GetType() {
+	case events.TypeGrantAllowed:
+		var a eventsv1alpha1.GrantAllowed
+		if unpack(e, &a) != nil {
+			return false
+		}
+		plan, request = a.GetPlan(), a.GetRequest()
+	case events.TypeGrantRefused:
+		var f eventsv1alpha1.GrantRefused
+		if unpack(e, &f) != nil {
+			return false
+		}
+		plan, request = f.GetPlan(), f.GetRequest()
+	default:
+		return true
+	}
+	return plan == subjectOf(e) && k.requestOf(plan, request) != nil
 }
 
 // resultTrigger returns the trigger that the invocation.finished e is, by

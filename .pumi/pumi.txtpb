@@ -15,7 +15,7 @@
 # A -trimpath build has the same SHA-256 in any directory, so the hashes
 # below hold for every such build on linux/amd64.
 #
-#   getpumi/adapter-claude-code fa698a367c4ff4061e3e8a0837155cfaa93187ac
+#   getpumi/adapter-claude-code 8f1aec449ca6575961138251c7fb25156a2d3195
 #   getpumi/adapter-openspec    18900b45019ee23b99321c96960f52640269c37f
 #
 # The Claude Code adapter runs the claude on the PATH, which must be the
@@ -136,7 +136,7 @@ models {
     key: "claude-code"
     value {
       executable: "../bin/adapters/adapter-claude-code"
-      sha256: "29b837e08fcef66c012875046fd49489c54b9e6641bfde4538d5124559d1df24"
+      sha256: "ee83de41ccd4e293b1bbeade3098790c0d375cc79c3a985fe22177eb5b1186af"
       credential_mode: CREDENTIAL_MODE_SIGN_IN
     }
   }

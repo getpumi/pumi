@@ -6,6 +6,7 @@ syntax = "proto3";
 package pumi.workflow.v1alpha1;
 
 import "pumi/facts/v1alpha1/code.proto";
+import "pumi/harness/v1alpha1/harness.proto";
 
 // PlanningOutput is the structured output of the planning stage of the first
 // workflow (decision 0171): the plan, the paths it will change, and any open
@@ -97,6 +98,10 @@ message PlanningOutput {
   // review fails a command with no reason, one that no task uses and one
   // broader than needed.
   repeated Command commands = 6;
+  // The commands the run stopped to ask for, each with its reason and the
+  // task it serves (decision 0357). An output that lists any is a request,
+  // and the rest of the output is only as far as the work got.
+  repeated pumi.harness.v1alpha1.CommandRequest command_requests = 7;
 }
 
 // PlanReviewOutput is the structured output of the plan review stage of the
@@ -130,6 +135,10 @@ message PlanReviewOutput {
   // The answer on each listed change. A change with no agreement, or one
   // whose agrees is false, counts as one plan review does not agree with.
   repeated Agreement agreements = 3;
+  // The commands the run stopped to ask for, each with its reason and the
+  // task it serves (decision 0357). An output that lists any is a request,
+  // and the rest of the output is only as far as the work got.
+  repeated pumi.harness.v1alpha1.CommandRequest command_requests = 4;
 }
 
 // RefinementCheckOutput is the structured output of the check of a refinement
@@ -203,6 +212,10 @@ message RefinementCheckOutput {
   // Everything else the check noticed, for the planning of the epic's plans.
   // The notes never change the verdict (requirement NCK-003).
   repeated string notes = 4;
+  // The commands the run stopped to ask for, each with its reason and the
+  // task it serves (decision 0357). An output that lists any is a request,
+  // and the rest of the output is only as far as the work got.
+  repeated pumi.harness.v1alpha1.CommandRequest command_requests = 5;
 }
 
 // SecondOpinion is the structured output of the second opinion stage of the
@@ -219,6 +232,10 @@ message SecondOpinion {
 
   // The answers, one for each question.
   repeated Answer answers = 1;
+  // The commands the run stopped to ask for, each with its reason and the
+  // task it serves (decision 0357). An output that lists any is a request,
+  // and the rest of the output is only as far as the work got.
+  repeated pumi.harness.v1alpha1.CommandRequest command_requests = 2;
 }
 
 // RefiningOutput is the structured output of the writing of a refinement
@@ -244,6 +261,10 @@ message RefiningOutput {
   repeated Plan plans = 1;
   // Why the sub-narratives are split and ordered in this way.
   string reason = 2;
+  // The commands the run stopped to ask for, each with its reason and the
+  // task it serves (decision 0357). An output that lists any is a request,
+  // and the rest of the output is only as far as the work got.
+  repeated pumi.harness.v1alpha1.CommandRequest command_requests = 3;
 }
 
 // ImplementationOutput is the structured output of the implementing stage
@@ -254,6 +275,10 @@ message ImplementationOutput {
   // What the change does and why, as Markdown, for the people who review
   // it.
   string summary = 1;
+  // The commands the run stopped to ask for, each with its reason and the
+  // task it serves (decision 0357). An output that lists any is a request,
+  // and the rest of the output is only as far as the work got.
+  repeated pumi.harness.v1alpha1.CommandRequest command_requests = 2;
 }
 
 // CheckingOutput is the structured output of the checking stage of the

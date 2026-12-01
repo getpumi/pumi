@@ -5,6 +5,13 @@
       "additionalProperties": false,
       "description": "VerdictRecorded is the data of dev.getpumi.verdict.recorded: a gate's\n verdict, written only under the gate role.",
       "patternProperties": {
+        "^(command_requests)$": {
+          "description": "The commands the run stopped to ask for, each with its reason and the\n task it serves (decision 0357). An output that lists any is a request,\n and the rest of the output is only as far as the work got. Only the\n output of an agent run sets it: a verdict from a machine lists none.",
+          "items": {
+            "$ref": "#/$defs/pumi.harness.v1alpha1.CommandRequest.jsonschema.json"
+          },
+          "type": "array"
+        },
         "^(gate_version)$": {
           "default": "",
           "description": "The version of the gate.",
@@ -12,6 +19,13 @@
         }
       },
       "properties": {
+        "commandRequests": {
+          "description": "The commands the run stopped to ask for, each with its reason and the\n task it serves (decision 0357). An output that lists any is a request,\n and the rest of the output is only as far as the work got. Only the\n output of an agent run sets it: a verdict from a machine lists none.",
+          "items": {
+            "$ref": "#/$defs/pumi.harness.v1alpha1.CommandRequest.jsonschema.json"
+          },
+          "type": "array"
+        },
         "gate": {
           "default": "",
           "description": "The gate.",
@@ -67,6 +81,30 @@
         }
       },
       "title": "Verdict Recorded",
+      "type": "object"
+    },
+    "pumi.harness.v1alpha1.CommandRequest.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "CommandRequest is a command that an agent run asks for because its work\n needs it, in the prefix form of decision 0248, with the reason and the task\n of the change's tasks.md that it serves (decision 0357). It is in this\n package so that the workflow outputs and the verdict event can both use it.",
+      "properties": {
+        "command": {
+          "default": "",
+          "description": "The command, such as \"make license\".",
+          "type": "string"
+        },
+        "reason": {
+          "default": "",
+          "description": "Why the work needs it.",
+          "type": "string"
+        },
+        "task": {
+          "default": "",
+          "description": "The task of the change's tasks.md that it serves, such as \"3.1\".",
+          "type": "string"
+        }
+      },
+      "title": "Command Request",
       "type": "object"
     }
   },

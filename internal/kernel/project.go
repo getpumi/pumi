@@ -109,6 +109,9 @@ func (k *kernel) followOutput(res *eventsv1alpha1.InvocationResult) error {
 	if !ok || doc == nil || res.GetOutput() == "" {
 		return nil
 	}
+	if k.followAsk(res, doc) {
+		return nil
+	}
 	parse := func(m proto.Message, what string) error {
 		if err := protojson.Unmarshal([]byte(res.GetOutput()), m); err != nil {
 			return fmt.Errorf("the %s of %s does not parse: %w", what, res.GetInvocation(), err)
@@ -239,7 +242,10 @@ func (r *planRun) findingsSection() string {
 // says how it ended and tells the agent to continue its work (decision 0348).
 func earlierWorkSection(s *stoppedRun) string {
 	how := "failed"
-	if s.outcome == eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED {
+	switch {
+	case s.asked:
+		how = "stopped to ask for commands"
+	case s.outcome == eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED:
 		how = "reached a cap of its budget"
 	}
 	var b strings.Builder
@@ -294,9 +300,18 @@ func describeCommand(c *workflowv1alpha1.PlanningOutput_Command) string {
 	return item + "; no task named"
 }
 
+// simpleCommandRule is the rule of one simple command, which a plan command
+// and a requested command must follow (decisions 0361 and 0357).
+const simpleCommandRule = "one simple command: a command name after any NAME=value assignments, no `;`, `&`, `|`, `<`, `>`, `(`, `)`, `$` or backquote outside quotes, no `$` or backquote inside double quotes, no newline and no unclosed quote"
+
 // notSimpleReason is the reason that a command of a planning output that is
-// not one simple command is refused with (decision 0361).
-const notSimpleReason = "a plan command must be one simple command: a command name after any NAME=value assignments, no `;`, `&`, `|`, `<`, `>`, `(`, `)`, `$` or backquote outside quotes, no `$` or backquote inside double quotes, no newline and no unclosed quote"
+// not one simple command is refused with (decision 0361), and
+// notSimpleRequestReason the reason for a command that an agent asks for
+// (decision 0357).
+const (
+	notSimpleReason        = "a plan command must be " + simpleCommandRule
+	notSimpleRequestReason = "a requested command must be " + simpleCommandRule
+)
 
 // notSimple returns the commands of the plan's last planning output that are
 // not one simple command (decision 0361).
@@ -310,29 +325,51 @@ func (r *planRun) notSimple() []string {
 	return out
 }
 
-// refusedSection returns the section of the task of a planning invocation that
-// lists each command that a person refused for the plan, with the person's
-// reason, and each command of the last planning output that is not one simple
-// command, with the rule (decisions 0356 and 0361), and whether there is any.
-func (r *planRun) refusedSection() (string, bool) {
+// refusedSection returns the section of the task of an agent run of the model
+// role role that lists the commands refused to it, each with its reason, and
+// whether there is any (decisions 0356, 0357 and 0361). A planning invocation,
+// when planning is true, gets each command that a person refused for the plan
+// and each command of the last planning output that is not one simple command,
+// with the rule, and then the commands refused to its model role; another run
+// gets only the commands refused to its model role, by a person's no or because
+// they could not be granted.
+func (r *planRun) refusedSection(role string, planning bool) (string, bool) {
 	var items []string
-	for _, f := range r.refused {
-		reason := strings.Join(strings.Fields(f.reason), " ")
-		if reason == "" {
-			reason = "no reason given"
+	if planning {
+		for _, f := range r.refused {
+			items = append(items, refusedItem(f))
 		}
-		items = append(items, "`"+f.command+"`: "+reason)
+		for _, c := range r.notSimple() {
+			items = append(items, "`"+c+"`: "+notSimpleReason)
+		}
 	}
-	for _, c := range r.notSimple() {
-		items = append(items, "`"+c+"`: "+notSimpleReason)
+	for _, f := range r.roleRefused[role] {
+		items = append(items, refusedItem(f))
 	}
 	if len(items) == 0 {
 		return "", false
 	}
+	lead := "These commands were refused to you. Do the work without them and do not ask for them again:"
+	if planning {
+		lead = "These commands were refused for this plan. Plan the work without them and do not list them again:"
+		if len(r.roleRefused[role]) > 0 {
+			lead = "These commands were refused for this plan. Plan the work without them and do not list them or ask for them again:"
+		}
+	}
 	var b strings.Builder
 	b.WriteString("## Refused commands\n")
-	list(&b, "These commands were refused for this plan. Plan the work without them and do not list them again:", items)
+	list(&b, lead, items)
 	return b.String(), true
+}
+
+// refusedItem returns the line of the refused command f: the command and the
+// reason, which is a person's reason or the rule that the command broke.
+func refusedItem(f refusedCommand) string {
+	reason := strings.Join(strings.Fields(f.reason), " ")
+	if reason == "" {
+		reason = "no reason given"
+	}
+	return "`" + f.command + "`: " + reason
 }
 
 // handoffSection returns the section of the task of an agent run that asks for

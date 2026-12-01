@@ -17,6 +17,11 @@ const (
 	limitsHeading = "## What this run may do\n"
 	// closingWords is the end of every section on what a run may do.
 	closingWords = "\nA refused command or write stops only that command or write, not your run. Go on with what you may do: run one command at a time, with paths relative to the root of the repository. Do not give up your work because of a refusal.\n"
+	// askingWords is the paragraph that the section of a run that can stop to
+	// ask has before its closing words (requirement ASK-002).
+	askingWords = "\nIf the work needs a command that the list above does not hold, stop and list each such command in `commandRequests` of your output, " +
+		"with the reason you need it and the task of the change's `tasks.md` that it serves, each as one simple command. A person answers your request. " +
+		"After a yes you run again from the work you left, with the command for the rest of the plan; after a no you run again without it and with the person's reason.\n"
 	// emptyLimits is the section of a run whose capabilities are empty.
 	emptyLimits = limitsHeading +
 		"\nThe commands you may run:\n\n- none\n" +
@@ -117,7 +122,7 @@ func TestTheConfiguredCommandsPathsAndHostsAppearAsWrittenAndInOrder(t *testing.
 		"\nThe paths you may write:\n\n- `internal/**`\n- `go.mod`\n" +
 		"\nThe tools you may use:\n\n- reading files\n- editing files\n- running the commands above\n- not using the web\n" +
 		"\nYour network access:\n\n- you may reach your models\n- you may reach the host `proxy.golang.org`\n" +
-		closingWords
+		askingWords + closingWords
 	if got != want {
 		t.Errorf("the section =\n%s\nwant\n%s", got, want)
 	}
@@ -141,7 +146,7 @@ func TestTheSectionMatchesTheCapabilitiesOfTheRecordedDocument(t *testing.T) {
 		if !ok {
 			t.Fatalf("the task of %s has no section", name)
 		}
-		if want := limitsSection(doc.GetCapabilities(), doc.GetFixedPaths()); section != want {
+		if want := limitsSection(doc.GetCapabilities(), doc.GetFixedPaths(), true); section != want {
 			t.Errorf("the section of %s =\n%s\nwant the one written from the recorded capabilities:\n%s", name, section, want)
 		}
 		want := slices.Concat(doc.GetCapabilities().GetCommands(), doc.GetCapabilities().GetWritePaths(), doc.GetCapabilities().GetNetwork().GetHosts())
@@ -186,7 +191,7 @@ func TestTheSectionSaysTheRuleOfTheEntries(t *testing.T) {
 	rule := "A command is allowed when it begins with one of these entries. An entry that begins with NAME=value assignments allows a command only with exactly those assignments."
 	with := limitsSection(&harnessv1alpha1.Capabilities{
 		Commands: []string{"go test"}, Tools: []harnessv1alpha1.Capabilities_ToolKind{toolRun},
-	}, nil)
+	}, nil, false)
 	if !strings.Contains(with, rule) {
 		t.Errorf("the section with a command and the tool does not say the rule:\n%s", with)
 	}
@@ -201,7 +206,7 @@ func TestTheSectionNamesEachKindOfTool(t *testing.T) {
 		{[]harnessv1alpha1.Capabilities_ToolKind{toolRead, toolEdit, toolRun}, "- reading files\n- editing files\n- running the commands above\n- not using the web\n"},
 		{[]harnessv1alpha1.Capabilities_ToolKind{toolRead, harnessv1alpha1.Capabilities_TOOL_KIND_WEB}, "- reading files\n- using the web\n"},
 	} {
-		got := limitsSection(&harnessv1alpha1.Capabilities{Tools: c.tools}, nil)
+		got := limitsSection(&harnessv1alpha1.Capabilities{Tools: c.tools}, nil, false)
 		if !strings.Contains(got, "The tools you may use:\n\n"+c.want) {
 			t.Errorf("the section for the tools %v =\n%s\nwant the tools %q", c.tools, got, c.want)
 		}
@@ -220,7 +225,7 @@ func TestTheSectionSaysEachKindOfNetworkAccess(t *testing.T) {
 		{&harnessv1alpha1.Capabilities_Network{Access: harnessv1alpha1.Capabilities_Network_ACCESS_HOSTS, Hosts: []string{"a.example", "b.example"}},
 			"- you may reach your models\n- you may reach the host `a.example`\n- you may reach the host `b.example`\n"},
 	} {
-		got := limitsSection(&harnessv1alpha1.Capabilities{Network: c.network}, nil)
+		got := limitsSection(&harnessv1alpha1.Capabilities{Network: c.network}, nil, false)
 		if !strings.Contains(got, "Your network access:\n\n"+c.want) {
 			t.Errorf("the section for the network %v =\n%s\nwant %q", c.network, got, c.want)
 		}
@@ -229,10 +234,10 @@ func TestTheSectionSaysEachKindOfNetworkAccess(t *testing.T) {
 
 // Verifies: LIM-003
 func TestTheSectionSaysNoneForEachEmptyList(t *testing.T) {
-	if got := limitsSection(&harnessv1alpha1.Capabilities{}, nil); got != emptyLimits {
+	if got := limitsSection(&harnessv1alpha1.Capabilities{}, nil, false); got != emptyLimits {
 		t.Errorf("the section for empty capabilities =\n%s\nwant\n%s", got, emptyLimits)
 	}
-	if got := limitsSection(nil, nil); got != emptyLimits {
+	if got := limitsSection(nil, nil, false); got != emptyLimits {
 		t.Errorf("the section for no capabilities =\n%s\nwant\n%s", got, emptyLimits)
 	}
 }
@@ -241,7 +246,7 @@ func TestTheSectionSaysNoneForEachEmptyList(t *testing.T) {
 func TestCommandsWithoutTheToolToRunThemAreNotListed(t *testing.T) {
 	got := limitsSection(&harnessv1alpha1.Capabilities{
 		Commands: []string{"make test"}, Tools: []harnessv1alpha1.Capabilities_ToolKind{toolRead, toolEdit},
-	}, nil)
+	}, nil, false)
 	for _, want := range []string{"The commands you may run:\n\n- none\n", "You may run no commands"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the section does not hold %q:\n%s", want, got)

@@ -162,11 +162,14 @@ func TestEveryAgentTaskOfTheFirstWorkflowHasTheProjectSection(t *testing.T) {
 	}, "\n")
 	// The base capabilities are empty here, so the section on what the run
 	// may do follows the project section with each list none (decision 0354).
-	checkAgentTasks(t, r, states, before+"\n"+emptyLimits, "before planning")
+	// Every agent state of the first workflow has a transition on asked, so
+	// each section also says how to ask for commands (decision 0357).
+	askingLimits := strings.TrimSuffix(emptyLimits, closingWords) + askingWords + closingWords
+	checkAgentTasks(t, r, states, before+"\n"+askingLimits, "before planning")
 	planned(t, k, r, `{"plan":"p","declaredPaths":["internal/a/**","cmd/a/main.go"]}`)
 	after := strings.Replace(before, "- none yet: the plan has not declared its paths",
 		"- `internal/a/**`\n- `cmd/a/main.go`", 1)
-	checkAgentTasks(t, r, states, after+"\n"+emptyLimits, "after planning")
+	checkAgentTasks(t, r, states, after+"\n"+askingLimits, "after planning")
 	checkOtherTasks(t, r)
 }
 
@@ -279,7 +282,7 @@ func TestAnEmptyProjectSectionSaysEachListIsEmpty(t *testing.T) {
 		"",
 		"- none yet: the plan has not declared its paths",
 		"",
-	}, "\n") + "\n" + emptyLimits
+	}, "\n") + "\n" + strings.TrimSuffix(emptyLimits, closingWords) + askingWords + closingWords
 	if got := taskOf(t, req); got != want {
 		t.Errorf("the task with an empty project section =\n%s\nwant\n%s", got, want)
 	}

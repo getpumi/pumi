@@ -1,5 +1,29 @@
 {
   "$defs": {
+    "pumi.harness.v1alpha1.CommandRequest.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "CommandRequest is a command that an agent run asks for because its work\n needs it, in the prefix form of decision 0248, with the reason and the task\n of the change's tasks.md that it serves (decision 0357). It is in this\n package so that the workflow outputs and the verdict event can both use it.",
+      "properties": {
+        "command": {
+          "default": "",
+          "description": "The command, such as \"make license\".",
+          "type": "string"
+        },
+        "reason": {
+          "default": "",
+          "description": "Why the work needs it.",
+          "type": "string"
+        },
+        "task": {
+          "default": "",
+          "description": "The task of the change's tasks.md that it serves, such as \"3.1\".",
+          "type": "string"
+        }
+      },
+      "title": "Command Request",
+      "type": "object"
+    },
     "pumi.workflow.v1alpha1.PlanReviewOutput.Agreement.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
@@ -35,11 +59,27 @@
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
       "description": "PlanReviewOutput is the structured output of the plan review stage of the\n first workflow (decisions 0326 and 0333): the verdict on the plan, with its\n reason, and whether plan review agrees with each change that the planning\n output lists. The plan.review and plan.changes facts are projected from it.",
+      "patternProperties": {
+        "^(command_requests)$": {
+          "description": "The commands the run stopped to ask for, each with its reason and the\n task it serves (decision 0357). An output that lists any is a request,\n and the rest of the output is only as far as the work got.",
+          "items": {
+            "$ref": "#/$defs/pumi.harness.v1alpha1.CommandRequest.jsonschema.json"
+          },
+          "type": "array"
+        }
+      },
       "properties": {
         "agreements": {
           "description": "The answer on each listed change. A change with no agreement, or one\n whose agrees is false, counts as one plan review does not agree with.",
           "items": {
             "$ref": "#/$defs/pumi.workflow.v1alpha1.PlanReviewOutput.Agreement.jsonschema.json"
+          },
+          "type": "array"
+        },
+        "commandRequests": {
+          "description": "The commands the run stopped to ask for, each with its reason and the\n task it serves (decision 0357). An output that lists any is a request,\n and the rest of the output is only as far as the work got.",
+          "items": {
+            "$ref": "#/$defs/pumi.harness.v1alpha1.CommandRequest.jsonschema.json"
           },
           "type": "array"
         },

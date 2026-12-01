@@ -278,6 +278,19 @@ message Refusal {
   }
 }
 
+// CommandRequest is a command that an agent run asks for because its work
+// needs it, in the prefix form of decision 0248, with the reason and the task
+// of the change's tasks.md that it serves (decision 0357). It is in this
+// package so that the workflow outputs and the verdict event can both use it.
+message CommandRequest {
+  // The command, such as "make license".
+  string command = 1;
+  // Why the work needs it.
+  string reason = 2;
+  // The task of the change's tasks.md that it serves, such as "3.1".
+  string task = 3;
+}
+
 // Line is one line of the adapter's standard output (decisions 0241 and
 // 0252). The adapter may write any number of usage figures, each as soon as
 // its harness reports it, and then exactly one result, which is the last

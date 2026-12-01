@@ -20,6 +20,7 @@ import (
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 	"getpumi.dev/pumi/api/policy"
 	"getpumi.dev/pumi/internal/kernel/workflow"
+	"getpumi.dev/pumi/internal/kernel/workflow/workflowtest"
 )
 
 // update rewrites testdata/workflow.dot from the workflow.
@@ -924,6 +925,38 @@ func TestPlanningRequestsAGrantFirstAndTheGrantingStateGoesOnOrBack(t *testing.T
 	}
 	if !slices.Equal(setting, []string{"implementing"}) {
 		t.Errorf("the states that set plan_grants are %q, want implementing alone", setting)
+	}
+}
+
+// TestEveryAgentStateAsksForAGrantAndWaitsForAPersonWhenItsAgentAsks: each
+// state that starts an agent run tries requestGrant into its own -asking state
+// first on asked, and otherwise escalates; the -asking state waits and goes back
+// to its state by resume on a grant.allowed and on a grant.refused, and
+// otherwise stays (decision 0357).
+//
+// Verifies: ASK-005
+func TestEveryAgentStateAsksForAGrantAndWaitsForAPersonWhenItsAgentAsks(t *testing.T) {
+	w := load(t)
+	granted := workflow.Event(events.TypeGrantAllowed)
+	refused := workflow.Event(events.TypeGrantRefused)
+	for _, name := range []string{"planning", "second-opinion", "plan-review", "implementing", "conformance-audit"} {
+		workflowtest.CheckAsking(t, w, name, name+"-escalated")
+	}
+	walks := []struct {
+		name  string
+		steps []step
+		want  []string
+	}{
+		{"a yes", []step{{workflow.Asked, []string{"implementing:requestGrant"}}, {granted, []string{"implementing-asking:resume"}}}, []string{"implementing", "implementing-asking", "implementing"}},
+		{"a no", []step{{workflow.Asked, []string{"plan-review:requestGrant"}}, {refused, []string{"plan-review-asking:resume"}}}, []string{"plan-review", "plan-review-asking", "plan-review"}},
+		{"a request that cannot wait", []step{{workflow.Asked, nil}}, []string{"conformance-audit", "conformance-audit-escalated"}},
+		{"an answer that is denied", []step{{workflow.Asked, []string{"planning:requestGrant"}}, {granted, nil}}, []string{"planning", "planning-asking", "planning-asking"}},
+		{"a cancel while the plan waits", []step{{workflow.Asked, []string{"second-opinion:requestGrant"}}, {cancel, nil}}, []string{"second-opinion", "second-opinion-asking", "cancelled"}},
+	}
+	for _, tt := range walks {
+		if got := walk(t, w, configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING, tt.want[0], tt.steps); !slices.Equal(got, tt.want) {
+			t.Errorf("%s: the plan visits %q, want %q", tt.name, got, tt.want)
+		}
 	}
 }
 

@@ -3,7 +3,7 @@
     "pumi.events.v1alpha1.GrantRefused.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
-      "description": "GrantRefused is the data of dev.getpumi.grant.refused: a person refuses a\n request, with the reason the planner is told (decision 0361).",
+      "description": "GrantRefused is the data of dev.getpumi.grant.refused: a person refuses a\n request, with the reason that the planner, or the agent run that asked, is\n told (decisions 0357 and 0361).",
       "properties": {
         "person": {
           "default": "",

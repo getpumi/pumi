@@ -6,15 +6,17 @@ syntax = "proto3";
 package pumi.events.v1alpha1;
 
 // GrantRequested is the data of dev.getpumi.grant.requested: the kernel asks
-// a person to allow commands that a plan's planning output lists beyond the
-// project's ceiling (decisions 0356 and 0361).
+// a person to allow commands. The request is either for the commands that a
+// plan's planning output lists beyond the project's ceiling (decisions 0356
+// and 0361), or for the commands that an agent run stopped to ask for
+// (decision 0357).
 message GrantRequested {
   // Command is one command of the request. It has its own message so that
   // the events package does not import the workflow package.
   message Command {
     // The command, in the prefix form of decision 0248.
     string command = 1;
-    // Why the plan's work needs it.
+    // Why the work needs it.
     string reason = 2;
     // The task of the plan's tasks.md that uses it.
     string task = 3;
@@ -22,14 +24,24 @@ message GrantRequested {
 
   // The plan.
   string plan = 1;
-  // The planning invocation whose output lists the commands.
+  // The agent invocation whose output lists the commands, or asks for them.
   string invocation = 2;
-  // The commands beyond the ceiling that no person allowed for the plan.
+  // The commands beyond the ceiling that no person allowed for the plan, or
+  // the commands that the agent run asked for.
   repeated Command commands = 3;
+  // For a request of an agent run that stopped to ask (decision 0357), the
+  // run's model role. Empty for the commands of a planning output (decision
+  // 0361).
+  string model_role = 4;
+  // For a request of an agent run that stopped to ask, the state the run ran
+  // in. Empty for the commands of a planning output.
+  string state = 5;
 }
 
 // GrantAllowed is the data of dev.getpumi.grant.allowed: a person allows
-// every command of a request for the plan only (decision 0361).
+// every command of a request, for the plan only when the request has no model
+// role, and otherwise for the rest of the plan to every later run of that
+// model role (decisions 0357 and 0361).
 message GrantAllowed {
   // The plan.
   string plan = 1;
@@ -42,7 +54,8 @@ message GrantAllowed {
 }
 
 // GrantRefused is the data of dev.getpumi.grant.refused: a person refuses a
-// request, with the reason the planner is told (decision 0361).
+// request, with the reason that the planner, or the agent run that asked, is
+// told (decisions 0357 and 0361).
 message GrantRefused {
   // The plan.
   string plan = 1;

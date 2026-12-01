@@ -284,6 +284,14 @@
       "title": "Transition",
       "type": "object"
     },
+    "pumi.workflow.v1alpha1.Trigger.InvocationAsked.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "InvocationAsked fires on the invocation.finished event of the agent run\n that the state started, instead of InvocationResult, when the run\n succeeded and its output asks for commands (decision 0357). Only a state\n that starts a harness may declare it, and such a state need not.",
+      "properties": {},
+      "title": "Invocation Asked",
+      "type": "object"
+    },
     "pumi.workflow.v1alpha1.Trigger.InvocationCapReached.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
@@ -339,6 +347,10 @@
         }
       },
       "properties": {
+        "asked": {
+          "$ref": "#/$defs/pumi.workflow.v1alpha1.Trigger.InvocationAsked.jsonschema.json",
+          "description": "The state's agent run succeeded and asks for commands."
+        },
         "capReached": {
           "$ref": "#/$defs/pumi.workflow.v1alpha1.Trigger.InvocationCapReached.jsonschema.json",
           "description": "The state's invocation reached a cap of its budget: its wall-time\n limit, or its token or cost cap at the model gateway."

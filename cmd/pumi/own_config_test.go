@@ -20,6 +20,7 @@ import (
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 	"getpumi.dev/pumi/internal/kernel/refinement"
 	"getpumi.dev/pumi/internal/kernel/workflow"
+	"getpumi.dev/pumi/internal/kernel/workflow/workflowtest"
 )
 
 // ownConfig is the configuration file of Pumi's own runs (decisions 0290,
@@ -108,8 +109,8 @@ func TestTheOwnWorkflowsLoad(t *testing.T) {
 	}{
 		{ownSpecWorkflow, []string{"spec", "spec-escalated", "done", "cancelled"}},
 		{ownBuildWorkflow, []string{
-			"door", "door-escalated", "planning", "planning-escalated", "granting", "spec", "spec-escalated",
-			"plan-review", "plan-review-escalated", "implementing", "implementing-escalated",
+			"door", "door-escalated", "planning", "planning-escalated", "granting", "planning-asking", "spec", "spec-escalated",
+			"plan-review", "plan-review-escalated", "plan-review-asking", "implementing", "implementing-escalated", "implementing-asking",
 			"archiving", "archiving-escalated", "done", "cancelled",
 		}},
 	}
@@ -474,6 +475,19 @@ func TestTheOwnBuildWorkflowUsesPlanGrants(t *testing.T) {
 	}
 	checkTaskMentions(t, wf, "plan", "the commands:", "one simple command", "reason", "Refused commands")
 	checkTaskMentions(t, wf, "review-plan", "no reason", "no task", "broader than")
+}
+
+// TestTheOwnBuildWorkflowLetsItsAgentsAsk: planning, plan review and
+// implementing each try requestGrant into their own asking state first on
+// asked and otherwise escalate, and each asking state goes back to its state
+// by resume on either answer, as in the first workflow.
+//
+// Verifies: ASK-012
+func TestTheOwnBuildWorkflowLetsItsAgentsAsk(t *testing.T) {
+	wf := ownBuildWorkflowLoaded(t)
+	for _, name := range []string{"planning", "plan-review", "implementing"} {
+		workflowtest.CheckAsking(t, wf, name, name+"-escalated")
+	}
 }
 
 // TestTheOwnTasksAskForOneCommandPerCall: the planner and the implementer,

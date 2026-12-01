@@ -150,7 +150,9 @@ func readEvent(e *cloudeventsv1.CloudEvent, order *[]*plan, byName map[string]*p
 		resolved[d.GetEscalation()] = true
 	case *eventsv1alpha1.GrantRequested:
 		if p, ok := byName[d.GetPlan()]; ok {
-			p.grants = append(p.grants, &requestOfGrant{id: e.GetId(), commands: d.GetCommands()})
+			p.grants = append(p.grants, &requestOfGrant{
+				id: e.GetId(), commands: d.GetCommands(), invocation: d.GetInvocation(), modelRole: d.GetModelRole(), state: d.GetState(),
+			})
 		}
 	case *eventsv1alpha1.GrantAllowed:
 		resolved[d.GetRequest()] = true
@@ -246,7 +248,7 @@ func status(ctx context.Context, s *Session, _ []string, w io.Writer) error {
 		return err
 	}
 	writeRequestsAndChecks(w, plans, wf.GetWorkflow(), initial)
-	writeGrantRequests(w, plans, wf.GetWorkflow(), initialOf)
+	writeGrantRequests(w, plans, wf.GetWorkflow(), wf.GetRefinementWorkflow(), initialOf)
 	confirming := confirmingStates(wf.GetRefinementWorkflow())
 	for _, p := range plans {
 		if p.refinement && p.proposal != nil && confirming[stateOf(p, initialOf(p))] {

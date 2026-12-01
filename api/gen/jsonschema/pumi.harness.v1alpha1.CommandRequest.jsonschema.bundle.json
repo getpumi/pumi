@@ -1,0 +1,31 @@
+{
+  "$defs": {
+    "pumi.harness.v1alpha1.CommandRequest.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "CommandRequest is a command that an agent run asks for because its work\n needs it, in the prefix form of decision 0248, with the reason and the task\n of the change's tasks.md that it serves (decision 0357). It is in this\n package so that the workflow outputs and the verdict event can both use it.",
+      "properties": {
+        "command": {
+          "default": "",
+          "description": "The command, such as \"make license\".",
+          "type": "string"
+        },
+        "reason": {
+          "default": "",
+          "description": "Why the work needs it.",
+          "type": "string"
+        },
+        "task": {
+          "default": "",
+          "description": "The task of the change's tasks.md that it serves, such as \"3.1\".",
+          "type": "string"
+        }
+      },
+      "title": "Command Request",
+      "type": "object"
+    }
+  },
+  "$id": "pumi.harness.v1alpha1.CommandRequest.jsonschema.bundle.json",
+  "$ref": "#/$defs/pumi.harness.v1alpha1.CommandRequest.jsonschema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

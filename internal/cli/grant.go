@@ -18,11 +18,16 @@ import (
 // beyond the project's limit: pumi grant (decisions 0356 and 0361,
 // requirements PGR-005 and PGR-006).
 
-// requestOfGrant is a grant.requested of a plan: its event id and its
-// commands.
+// requestOfGrant is a grant.requested of a plan: its event id, its commands,
+// and, for the request of an agent run that stopped to ask (decision 0357), the
+// run, its model role and its state, which are empty for the commands of a
+// planning output.
 type requestOfGrant struct {
-	id       string
-	commands []*eventsv1alpha1.GrantRequested_Command
+	id         string
+	commands   []*eventsv1alpha1.GrantRequested_Command
+	invocation string
+	modelRole  string
+	state      string
 }
 
 // openGrant returns the plan's last grant request, of grants in order, when
@@ -47,7 +52,7 @@ func grantAnswer(ctx context.Context, s *Session, args []string, w io.Writer) er
 		return fmt.Errorf("the answer to a grant request is yes or no, not %q", answer)
 	}
 	if answer == "no" && reason == "" {
-		return fmt.Errorf("a no to the grant request of the plan %s needs a reason, which the planner is told", name)
+		return fmt.Errorf("a no to the grant request of the plan %s needs a reason, because the agent is told the reason", name)
 	}
 	_, byName, err := readPlans(ctx, s)
 	if err != nil {
@@ -74,21 +79,38 @@ func grantAnswer(ctx context.Context, s *Session, args []string, w io.Writer) er
 	return err
 }
 
-// writeGrantRequests writes the open grant request of each plan that is not
-// in a final state of wf: each command with its reason and the task that uses
-// it, and how to answer it (requirement PGR-006).
-func writeGrantRequests(w io.Writer, plans []*plan, wf *workflowv1alpha1.Workflow, initialOf func(*plan) string) {
+// finalStates returns the names of the final states of wf.
+func finalStates(wf *workflowv1alpha1.Workflow) map[string]bool {
 	final := map[string]bool{}
 	for _, st := range wf.GetStates() {
 		if st.GetFinal() != nil {
 			final[st.GetName()] = true
 		}
 	}
+	return final
+}
+
+// writeGrantRequests writes the open grant request of each plan that is not
+// in a final state of its workflow, wf or, for a refinement plan, refinement:
+// for an agent's request, the run, its model role and its state, and that the
+// agent stopped to ask; each command with its reason and the task that uses it,
+// and how to answer it (requirements PGR-006 and ASK-011).
+func writeGrantRequests(w io.Writer, plans []*plan, wf, refinement *workflowv1alpha1.Workflow, initialOf func(*plan) string) {
+	first, refined := finalStates(wf), finalStates(refinement)
 	for _, p := range plans {
-		if p.grant == nil || p.refinement || final[stateOf(p, initialOf(p))] {
+		final := first
+		if p.refinement {
+			final = refined
+		}
+		if p.grant == nil || final[stateOf(p, initialOf(p))] {
 			continue
 		}
-		_, _ = fmt.Fprintf(w, "\nGrant request: %s\nCommands beyond the project's limit, each with its reason and task:\n", p.name)
+		if g := p.grant; g.modelRole != "" {
+			_, _ = fmt.Fprintf(w, "\nGrant request: %s\nThe agent run %s of the model role %s stopped to ask for commands in the state %s, each with its reason and task:\n",
+				p.name, g.invocation, g.modelRole, g.state)
+		} else {
+			_, _ = fmt.Fprintf(w, "\nGrant request: %s\nCommands beyond the project's limit, each with its reason and task:\n", p.name)
+		}
 		for _, c := range p.grant.commands {
 			_, _ = fmt.Fprintln(w, grantItem(c))
 		}

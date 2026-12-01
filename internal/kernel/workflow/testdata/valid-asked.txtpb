@@ -1,0 +1,191 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: The Pumi Authors
+
+# The valid workflow whose planning state, which starts a harness, has a
+# transition on asked and a wait state of its own (decision 0357). Its review
+# state starts a harness and declares none.
+name: "small"
+version: "1"
+initial: "planning"
+
+states {
+  name: "active"
+  wait {}
+  transitions {
+    trigger { event: "dev.getpumi.cancel.requested" }
+    target: "cancelled"
+    action: "cancel"
+  }
+}
+
+states {
+  name: "planning"
+  parent: "active"
+  invoke {
+    role: ROLE_AGENT
+    kind: KIND_HARNESS
+    model_role: "frontier"
+    task: "plan"
+    output_message: "pumi.workflow.v1alpha1.PlanningOutput"
+  }
+  transitions {
+    trigger { asked {} }
+    target: "planning-asking"
+    action: "requestGrant"
+  }
+  transitions {
+    trigger { asked {} }
+    target: "planning-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { result {} }
+    target: "review"
+    action: "advance"
+  }
+  transitions {
+    trigger { result {} }
+    target: "planning-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "planning"
+    action: "retry"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "planning-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { cap_reached {} }
+    target: "planning-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "planning"
+    action: "retry"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "planning-escalated"
+    action: "escalate"
+  }
+}
+
+states {
+  name: "planning-asking"
+  parent: "active"
+  wait {}
+  transitions {
+    trigger { event: "dev.getpumi.grant.allowed" }
+    target: "planning"
+    action: "resume"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.grant.allowed" }
+    target: "planning-asking"
+    action: "escalate"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.grant.refused" }
+    target: "planning"
+    action: "resume"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.grant.refused" }
+    target: "planning-asking"
+    action: "escalate"
+  }
+}
+
+states {
+  name: "planning-escalated"
+  parent: "active"
+  wait {}
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "planning"
+    action: "resume"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "planning-escalated"
+    action: "escalate"
+  }
+}
+
+states {
+  name: "review"
+  parent: "active"
+  invoke {
+    role: ROLE_GATE
+    kind: KIND_HARNESS
+    model_role: "frontier"
+    task: "review-plan"
+    output_message: "pumi.workflow.v1alpha1.SecondOpinion"
+  }
+  transitions {
+    trigger { result {} }
+    target: "done"
+    action: "advance"
+  }
+  transitions {
+    trigger { result {} }
+    target: "review-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "review"
+    action: "retry"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "review-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { cap_reached {} }
+    target: "review-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "review"
+    action: "retry"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "review-escalated"
+    action: "escalate"
+  }
+}
+
+states {
+  name: "review-escalated"
+  parent: "active"
+  wait {}
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "planning"
+    action: "resume"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "review-escalated"
+    action: "escalate"
+  }
+}
+
+states {
+  name: "done"
+  final {}
+}
+
+states {
+  name: "cancelled"
+  final {}
+}

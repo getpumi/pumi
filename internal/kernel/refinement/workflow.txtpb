@@ -24,7 +24,10 @@
 # always allowed unless an invariant forbids it, so a plan always has a move
 # (decisions 0169 and 0177). A check in doubt or that failed runs again as a
 # new invocation, on retry, which the attempts and the hard caps guard;
-# otherwise it escalates (decisions 0191 and 0235).
+# otherwise it escalates (decisions 0191 and 0235). A run that succeeds with an
+# output that asks for commands fires asked in place of result: its state goes
+# to its asking state on requestGrant, which waits for a person's answer, and
+# otherwise escalates (decision 0357).
 name: "refinement"
 version: "1"
 initial: "check"
@@ -76,6 +79,16 @@ states {
   }
   transitions {
     trigger { result {} }
+    target: "check-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { asked {} }
+    target: "check-asking"
+    action: "requestGrant"
+  }
+  transitions {
+    trigger { asked {} }
     target: "check-escalated"
     action: "escalate"
   }
@@ -150,6 +163,35 @@ states {
   }
 }
 
+# Check, asking (decision 0357): wait for a person to answer the check run's
+# request for commands. Either answer goes back to check by resume; a denied
+# decision keeps the plan here.
+states {
+  name: "check-asking"
+  parent: "active"
+  wait {}
+  transitions {
+    trigger { event: "dev.getpumi.grant.allowed" }
+    target: "check"
+    action: "resume"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.grant.allowed" }
+    target: "check-asking"
+    action: "escalate"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.grant.refused" }
+    target: "check"
+    action: "resume"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.grant.refused" }
+    target: "check-asking"
+    action: "escalate"
+  }
+}
+
 # 2. Refining (agent role, decisions 0342 and 0344): an agent on the planner
 # model role writes one OpenSpec change for each sub-narrative of the handoff
 # document, in openspec/changes/<plan>/ of its result tree, and proposes the
@@ -174,6 +216,16 @@ states {
   }
   transitions {
     trigger { result {} }
+    target: "confirming-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { asked {} }
+    target: "refining-asking"
+    action: "requestGrant"
+  }
+  transitions {
+    trigger { asked {} }
     target: "confirming-escalated"
     action: "escalate"
   }
@@ -221,6 +273,35 @@ states {
   transitions {
     trigger { event: "dev.getpumi.escalation.resolved" }
     target: "confirming-escalated"
+    action: "escalate"
+  }
+}
+
+# Refining, asking (decision 0357): wait for a person to answer the writing
+# run's request for commands. Either answer goes back to refining by resume; a
+# denied decision keeps the plan here.
+states {
+  name: "refining-asking"
+  parent: "active"
+  wait {}
+  transitions {
+    trigger { event: "dev.getpumi.grant.allowed" }
+    target: "refining"
+    action: "resume"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.grant.allowed" }
+    target: "refining-asking"
+    action: "escalate"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.grant.refused" }
+    target: "refining"
+    action: "resume"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.grant.refused" }
+    target: "refining-asking"
     action: "escalate"
   }
 }

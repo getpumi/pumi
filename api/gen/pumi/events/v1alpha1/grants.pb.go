@@ -25,16 +25,26 @@ const (
 )
 
 // GrantRequested is the data of dev.getpumi.grant.requested: the kernel asks
-// a person to allow commands that a plan's planning output lists beyond the
-// project's ceiling (decisions 0356 and 0361).
+// a person to allow commands. The request is either for the commands that a
+// plan's planning output lists beyond the project's ceiling (decisions 0356
+// and 0361), or for the commands that an agent run stopped to ask for
+// (decision 0357).
 type GrantRequested struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The plan.
 	Plan string `protobuf:"bytes,1,opt,name=plan,proto3" json:"plan,omitempty"`
-	// The planning invocation whose output lists the commands.
+	// The agent invocation whose output lists the commands, or asks for them.
 	Invocation string `protobuf:"bytes,2,opt,name=invocation,proto3" json:"invocation,omitempty"`
-	// The commands beyond the ceiling that no person allowed for the plan.
-	Commands      []*GrantRequested_Command `protobuf:"bytes,3,rep,name=commands,proto3" json:"commands,omitempty"`
+	// The commands beyond the ceiling that no person allowed for the plan, or
+	// the commands that the agent run asked for.
+	Commands []*GrantRequested_Command `protobuf:"bytes,3,rep,name=commands,proto3" json:"commands,omitempty"`
+	// For a request of an agent run that stopped to ask (decision 0357), the
+	// run's model role. Empty for the commands of a planning output (decision
+	// 0361).
+	ModelRole string `protobuf:"bytes,4,opt,name=model_role,json=modelRole,proto3" json:"model_role,omitempty"`
+	// For a request of an agent run that stopped to ask, the state the run ran
+	// in. Empty for the commands of a planning output.
+	State         string `protobuf:"bytes,5,opt,name=state,proto3" json:"state,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -90,8 +100,24 @@ func (x *GrantRequested) GetCommands() []*GrantRequested_Command {
 	return nil
 }
 
+func (x *GrantRequested) GetModelRole() string {
+	if x != nil {
+		return x.ModelRole
+	}
+	return ""
+}
+
+func (x *GrantRequested) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
 // GrantAllowed is the data of dev.getpumi.grant.allowed: a person allows
-// every command of a request for the plan only (decision 0361).
+// every command of a request, for the plan only when the request has no model
+// role, and otherwise for the rest of the plan to every later run of that
+// model role (decisions 0357 and 0361).
 type GrantAllowed struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The plan.
@@ -165,7 +191,8 @@ func (x *GrantAllowed) GetReason() string {
 }
 
 // GrantRefused is the data of dev.getpumi.grant.refused: a person refuses a
-// request, with the reason the planner is told (decision 0361).
+// request, with the reason that the planner, or the agent run that asked, is
+// told (decisions 0357 and 0361).
 type GrantRefused struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The plan.
@@ -244,7 +271,7 @@ type GrantRequested_Command struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The command, in the prefix form of decision 0248.
 	Command string `protobuf:"bytes,1,opt,name=command,proto3" json:"command,omitempty"`
-	// Why the plan's work needs it.
+	// Why the work needs it.
 	Reason string `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
 	// The task of the plan's tasks.md that uses it.
 	Task          string `protobuf:"bytes,3,opt,name=task,proto3" json:"task,omitempty"`
@@ -307,13 +334,16 @@ var File_pumi_events_v1alpha1_grants_proto protoreflect.FileDescriptor
 
 const file_pumi_events_v1alpha1_grants_proto_rawDesc = "" +
 	"\n" +
-	"!pumi/events/v1alpha1/grants.proto\x12\x14pumi.events.v1alpha1\"\xdf\x01\n" +
+	"!pumi/events/v1alpha1/grants.proto\x12\x14pumi.events.v1alpha1\"\x94\x02\n" +
 	"\x0eGrantRequested\x12\x12\n" +
 	"\x04plan\x18\x01 \x01(\tR\x04plan\x12\x1e\n" +
 	"\n" +
 	"invocation\x18\x02 \x01(\tR\n" +
 	"invocation\x12H\n" +
-	"\bcommands\x18\x03 \x03(\v2,.pumi.events.v1alpha1.GrantRequested.CommandR\bcommands\x1aO\n" +
+	"\bcommands\x18\x03 \x03(\v2,.pumi.events.v1alpha1.GrantRequested.CommandR\bcommands\x12\x1d\n" +
+	"\n" +
+	"model_role\x18\x04 \x01(\tR\tmodelRole\x12\x14\n" +
+	"\x05state\x18\x05 \x01(\tR\x05state\x1aO\n" +
 	"\aCommand\x12\x18\n" +
 	"\acommand\x18\x01 \x01(\tR\acommand\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\x12\x12\n" +

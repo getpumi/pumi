@@ -12,7 +12,7 @@
         },
         "reason": {
           "default": "",
-          "description": "Why the plan's work needs it.",
+          "description": "Why the work needs it.",
           "type": "string"
         },
         "task": {
@@ -27,10 +27,17 @@
     "pumi.events.v1alpha1.GrantRequested.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
-      "description": "GrantRequested is the data of dev.getpumi.grant.requested: the kernel asks\n a person to allow commands that a plan's planning output lists beyond the\n project's ceiling (decisions 0356 and 0361).",
+      "description": "GrantRequested is the data of dev.getpumi.grant.requested: the kernel asks\n a person to allow commands. The request is either for the commands that a\n plan's planning output lists beyond the project's ceiling (decisions 0356\n and 0361), or for the commands that an agent run stopped to ask for\n (decision 0357).",
+      "patternProperties": {
+        "^(model_role)$": {
+          "default": "",
+          "description": "For a request of an agent run that stopped to ask (decision 0357), the\n run's model role. Empty for the commands of a planning output (decision\n 0361).",
+          "type": "string"
+        }
+      },
       "properties": {
         "commands": {
-          "description": "The commands beyond the ceiling that no person allowed for the plan.",
+          "description": "The commands beyond the ceiling that no person allowed for the plan, or\n the commands that the agent run asked for.",
           "items": {
             "$ref": "#/$defs/pumi.events.v1alpha1.GrantRequested.Command.jsonschema.json"
           },
@@ -38,12 +45,22 @@
         },
         "invocation": {
           "default": "",
-          "description": "The planning invocation whose output lists the commands.",
+          "description": "The agent invocation whose output lists the commands, or asks for them.",
+          "type": "string"
+        },
+        "modelRole": {
+          "default": "",
+          "description": "For a request of an agent run that stopped to ask (decision 0357), the\n run's model role. Empty for the commands of a planning output (decision\n 0361).",
           "type": "string"
         },
         "plan": {
           "default": "",
           "description": "The plan.",
+          "type": "string"
+        },
+        "state": {
+          "default": "",
+          "description": "For a request of an agent run that stopped to ask, the state the run ran\n in. Empty for the commands of a planning output.",
           "type": "string"
         }
       },

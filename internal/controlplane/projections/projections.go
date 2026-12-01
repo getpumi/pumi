@@ -136,6 +136,12 @@ const InDoubt = "in-doubt"
 // (decisions 0235 and 0237).
 const Failed = "failed"
 
+// Asked is the trigger of the transitions of an agent run that stopped to ask
+// for commands (decision 0357). A plan that a transition on it moved into a
+// state does not spend an attempt of a gate by the transition that leaves that
+// state on a person's answer (requirement ASK-006, decision 0369).
+const Asked = "asked"
+
 // attempts projects attempts: the number of transition.fired events into
 // the gate of the plan (decision 0136), 0 for a plan that exists and never
 // entered the gate (decision 0174). For the gate key InDoubt, it is the
@@ -150,24 +156,59 @@ func attempts() Projection {
 			if ok, err := planned(keys.Plan, evs); err != nil || !ok || keys.Gate == "" {
 				return nil, err
 			}
-			n := int64(0)
-			err := each(evs, events.TypeTransitionFired, func(fired *eventsv1alpha1.TransitionFired) {
-				switch {
-				case fired.GetPlan() != keys.Plan:
-				case keys.Gate == InDoubt:
-					if (fired.GetTrigger() == InDoubt || fired.GetTrigger() == Failed) && fired.GetToState() == fired.GetFromState() {
-						n++
-					}
-				case fired.GetGate() == keys.Gate:
-					n++
-				}
-			})
-			if err != nil {
+			c := attemptCount{plan: keys.Plan, gate: keys.Gate}
+			if err := each(evs, events.TypeTransitionFired, c.add); err != nil {
 				return nil, err
 			}
-			return &factsv1alpha1.Attempts{Plan: keys.Plan, Gate: keys.Gate, Value: n}, nil
+			return &factsv1alpha1.Attempts{Plan: keys.Plan, Gate: keys.Gate, Value: c.n}, nil
 		},
 	}
+}
+
+// attemptCount counts the attempts of one gate of one plan over its
+// transitions, in order.
+type attemptCount struct {
+	plan, gate string
+	n          int64
+	// asking is the state that the plan's last transition entered on asked, or
+	// entered again by a transition from it to itself, until a transition leaves
+	// it: one that leaves it on a person's answer is the rerun after the stop to
+	// ask, which uses no attempt, while one on anything else, such as the
+	// resolved escalation of a request that could not wait, counts as usual
+	// (decisions 0357 and 0369).
+	asking string
+}
+
+// add counts the transition fired.
+func (c *attemptCount) add(fired *eventsv1alpha1.TransitionFired) {
+	switch {
+	case fired.GetPlan() != c.plan:
+	case fired.GetTrigger() == Asked:
+		c.asking = fired.GetToState()
+	case c.asking != "" && fired.GetFromState() == c.asking && fired.GetToState() == c.asking:
+	case c.asking != "" && fired.GetFromState() == c.asking && answers(fired):
+		c.asking = ""
+	default:
+		c.asking = ""
+		if c.counts(fired) {
+			c.n++
+		}
+	}
+}
+
+// answers reports whether the transition fired on a person's answer to a
+// grant request, grant.allowed or grant.refused.
+func answers(fired *eventsv1alpha1.TransitionFired) bool {
+	return fired.GetTrigger() == events.TypeGrantAllowed || fired.GetTrigger() == events.TypeGrantRefused
+}
+
+// counts reports whether the transition is an attempt of the gate: an entry
+// into it or, for the gate InDoubt, a run again from a state with no gate.
+func (c *attemptCount) counts(fired *eventsv1alpha1.TransitionFired) bool {
+	if c.gate == InDoubt {
+		return (fired.GetTrigger() == InDoubt || fired.GetTrigger() == Failed) && fired.GetToState() == fired.GetFromState()
+	}
+	return fired.GetGate() == c.gate
 }
 
 // overrides projects overrides: the gates that override.recorded events
@@ -924,8 +965,8 @@ func notePlanning(keys Keys, e *cloudeventsv1.CloudEvent, isPlanning map[string]
 }
 
 // planningResult returns the planning output of the invocation.result e,
-// or nil when its invocation is not a planning invocation of isPlanning or
-// it has no output.
+// or nil when its invocation is not a planning invocation of isPlanning, it
+// has no output, or the output lists command requests.
 func planningResult(e *cloudeventsv1.CloudEvent, isPlanning map[string]bool) (*workflowv1alpha1.PlanningOutput, error) {
 	var res eventsv1alpha1.InvocationResult
 	if err := data(e, &res); err != nil {
@@ -937,6 +978,11 @@ func planningResult(e *cloudeventsv1.CloudEvent, isPlanning map[string]bool) (*w
 	var out workflowv1alpha1.PlanningOutput
 	if err := protojson.Unmarshal([]byte(res.GetOutput()), &out); err != nil {
 		return nil, fmt.Errorf("the invocation %s: the planning output does not parse: %w", res.GetInvocation(), err)
+	}
+	// A planning output that asks for commands is a request, and the rest of it
+	// is only as far as the work got (decision 0357).
+	if len(out.GetCommandRequests()) > 0 {
+		return nil, nil
 	}
 	return &out, nil
 }

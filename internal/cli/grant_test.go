@@ -216,6 +216,92 @@ func TestStatusShowsTheOpenRequestAndHowToAnswerIt(t *testing.T) {
 	}
 }
 
+// agentRequest returns a grant.requested of the plan plan for the agent run
+// invocation of the model role in state, for make license.
+func agentRequest(plan, invocation, role, state string) *eventsv1alpha1.GrantRequested {
+	return &eventsv1alpha1.GrantRequested{
+		Plan: plan, Invocation: invocation, ModelRole: role, State: state,
+		Commands: []*eventsv1alpha1.GrantRequested_Command{{Command: "make license", Reason: "the change adds a module", Task: "3.1"}},
+	}
+}
+
+// Verifies: ASK-011
+func TestStatusShowsAnAgentsRequestWithTheRunTheRoleAndTheState(t *testing.T) {
+	f := grantLog(t, agentRequest("p1", "p1/7", "implementer", "implementing"))
+	f.add(events.New(&eventsv1alpha1.TransitionFired{Plan: "p1", FromState: "implementing", ToState: "implementing-asking", Trigger: "asked"}, f.next()))
+	out := statusRun(t, f, grantWorkflow)
+	for _, want := range []string{
+		"Grant request: p1",
+		"p1/7", "implementer", "implementing", "stopped to ask",
+		"- `make license`: reason: the change adds a module; task: `3.1`",
+		"`pumi grant p1 yes`",
+		"`pumi grant p1 no <reason>`",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("pumi status wrote\n%s\nwant it to hold %q", out, want)
+		}
+	}
+	if strings.Contains(out, "beyond the project's limit") {
+		t.Errorf("pumi status describes an agent's request as the commands of a plan:\n%s", out)
+	}
+}
+
+// Verifies: ASK-011
+func TestStatusShowsTheRequestOfARefinementPlan(t *testing.T) {
+	f := &fakeLog{t: t}
+	f.add(events.New(&eventsv1alpha1.PlanAdded{Plan: "r1", Track: "t", Handoff: confirmHandoff()}, f.next()))
+	f.add(events.New(agentRequest("r1", "r1/1", "refinement-checker", "check"), f.next()))
+	f.add(events.New(&eventsv1alpha1.TransitionFired{Plan: "r1", FromState: "check", ToState: "check-asking", Trigger: "asked"}, f.next()))
+	out := statusRunWith(t, f, fakeView{workflow: grantWorkflow, refinement: refinementWorkflow})
+	for _, want := range []string{"Grant request: r1", "r1/1", "refinement-checker", "`pumi grant r1 yes`"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("pumi status wrote\n%s\nwant it to hold %q", out, want)
+		}
+	}
+}
+
+// TestStatusLeavesOutTheRequestOfAFinishedRefinementPlan: a refinement plan
+// in a final state of the refinement workflow, which is not a state of the
+// first workflow, shows no grant request.
+//
+// Verifies: ASK-011
+func TestStatusLeavesOutTheRequestOfAFinishedRefinementPlan(t *testing.T) {
+	refinement := &workflowv1alpha1.Workflow{
+		Initial: "check",
+		States: []*workflowv1alpha1.State{
+			{Name: "check"},
+			{Name: "check-asking"},
+			{Name: "refined", Entry: &workflowv1alpha1.State_Final{Final: &workflowv1alpha1.Final{}}},
+		},
+	}
+	f := &fakeLog{t: t}
+	f.add(events.New(&eventsv1alpha1.PlanAdded{Plan: "r1", Track: "t", Handoff: confirmHandoff()}, f.next()))
+	f.add(events.New(agentRequest("r1", "r1/1", "refinement-checker", "check"), f.next()))
+	f.add(events.New(&eventsv1alpha1.TransitionFired{Plan: "r1", FromState: "check", ToState: "check-asking", Trigger: "asked"}, f.next()))
+	f.add(events.New(&eventsv1alpha1.TransitionFired{Plan: "r1", FromState: "check-asking", ToState: "refined", Trigger: "result"}, f.next()))
+	out := statusRunWith(t, f, fakeView{workflow: grantWorkflow, refinement: refinement})
+	if strings.Contains(out, "Grant request: r1") {
+		t.Errorf("pumi status wrote\n%s\nwith the request of r1, which is in a final state", out)
+	}
+}
+
+// Verifies: ASK-011
+func TestAYesAnswersTheRequestOfAnAgentRun(t *testing.T) {
+	f := grantLog(t, agentRequest("p1", "p1/7", "implementer", "implementing"))
+	if out, err := grantRun(t, f, "p1", "yes"); err != nil {
+		t.Fatalf("pumi grant p1 yes: %v\n%s", err, out)
+	}
+	data, _ := appendedEvents(t, f)
+	want := &eventsv1alpha1.GrantAllowed{Plan: "p1", Request: "event-2", Person: "person@example.com"}
+	if len(data) != 1 || !sameGrant(data[0], want) {
+		t.Errorf("the person appended %v, want %v", data, want)
+	}
+	_, err := grantRun(t, grantLog(t, agentRequest("p1", "p1/7", "implementer", "implementing")), "p1", "no")
+	if err == nil || !strings.Contains(err.Error(), "the agent is told") {
+		t.Errorf("pumi grant p1 no = %v, want an error that a no needs a reason because the agent is told it", err)
+	}
+}
+
 // Verifies: PGR-006
 func TestStatusShowsNoRequestOnceItIsAnswered(t *testing.T) {
 	f := grantLog(t, grantRequest([3]string{"make license", "r", "3.2"}))

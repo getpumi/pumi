@@ -10,6 +10,7 @@ import (
 
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 	"getpumi.dev/pumi/internal/kernel/refinement"
+	"getpumi.dev/pumi/internal/kernel/workflow/workflowtest"
 )
 
 // states returns the states of the refinement workflow by name.
@@ -67,6 +68,17 @@ func TestRefinementWorkflowStartsInTheCheckOfTheNarratives(t *testing.T) {
 	}
 	if want := []string{"refinementCheck to refining", "sendBack to sent-back", "escalate to check-escalated"}; !slices.Equal(onResult, want) {
 		t.Errorf("the check's transitions on its result are %q, want %q, with no retry", onResult, want)
+	}
+}
+
+// Verifies: ASK-005
+func TestTheCheckAndTheRefiningAskForAGrantAndWaitForAPerson(t *testing.T) {
+	wf, err := refinement.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for state, escalated := range map[string]string{"check": "check-escalated", "refining": "confirming-escalated"} {
+		workflowtest.CheckAsking(t, wf, state, escalated)
 	}
 }
 

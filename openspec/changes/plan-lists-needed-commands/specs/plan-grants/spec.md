@@ -29,23 +29,27 @@ The planning output SHALL list each command that the plan's work needs beyond th
 - **WHEN** the kernel requests planning in the first workflow
 - **THEN** the task asks for each command the work needs beyond the project's checks, in the prefix form, with its reason and the task that uses it
 
-### Requirement: [PGR-002] A plan's command is within the ceiling only as a plain prefix
-A command of a planning output SHALL be within the ceiling, the capabilities of the configuration's `base`, only when it is within it by the rule of GRT-007 and holds none of `;`, `&`, `|`, `$(`, a backquote or a newline, so that a command that runs a second command after one that the ceiling allows is never within it.
+### Requirement: [PGR-002] A plan's command is one simple command within the ceiling
+A command of a planning output SHALL be one simple command only when it has no unclosed quote, holds no newline or carriage return, and holds none of `;`, `&`, `|`, `<`, `>`, `(`, `)`, `$` or a backquote outside quotes, nor `$` or a backquote inside double quotes. It SHALL be within the ceiling, the capabilities of the configuration's `base`, only when it is one simple command and is within it by the rule of GRT-007.
 
 #### Scenario: A narrower command
 - **WHEN** the ceiling holds `go test` and the planning output lists `go test ./internal/kernel/...`
-- **THEN** the command is within the ceiling
+- **THEN** the command is one simple command and is within the ceiling
 
 #### Scenario: A command chained after an allowed one
-- **WHEN** the ceiling holds `go test` and the planning output lists `go test ; rm -rf .`, `go test && curl x`, `go test | sh`, `go test $(curl x)`, a command with a backquote and a command with a newline
-- **THEN** none of them is within the ceiling
+- **WHEN** the ceiling holds `go test` and the planning output lists `go test ; rm -rf .`, `go test && curl x`, `go test | sh`, `go test > out`, `go test < in`, `go test (x)`, `go test $(curl x)`, `go test $HOME`, a command with a backquote, a command with a newline and a command with a carriage return
+- **THEN** none of them is one simple command, and none is within the ceiling
+
+#### Scenario: Characters inside quotes
+- **WHEN** the ceiling holds `go test` and the planning output lists `go test -run 'A|B'`, `go test -run "A;B"`, `go test -run "$(curl x)"`, a `go test` command with a backquote inside double quotes, and `go test -run 'A`, whose quote is not closed
+- **THEN** the first two are simple commands within the ceiling, and the last three are not simple commands
 
 #### Scenario: A command the ceiling does not hold
 - **WHEN** the ceiling holds `make test` and the planning output lists `make license`
 - **THEN** the command is not within the ceiling
 
 ### Requirement: [PGR-003] The kernel records a request for the commands beyond the ceiling
-When a planning invocation of a plan succeeds and its output lists commands that are neither within the ceiling nor allowed for the plan by a person (PGR-007), the kernel SHALL append `grant.requested`, naming the plan, the invocation and each such command with its reason and task, before it decides the transitions of that result. It SHALL append it at most once for an invocation, also after a restart.
+When a planning invocation of a plan that is not a refinement plan succeeds, every command of its output is one simple command (PGR-002), and some are neither within the ceiling nor allowed for the plan by a person (PGR-007), the kernel SHALL append `grant.requested`, naming the plan, the invocation and each such command with its reason and task, before it decides the transitions of that result. It SHALL append it at most once for an invocation, also after a restart.
 
 #### Scenario: A command beyond the ceiling
 - **WHEN** the ceiling holds `make test` and `go test`, and the planning output lists `go test ./cmd/...` and `make license`
@@ -117,7 +121,7 @@ The fact `grant.pending` SHALL be the number of commands of the plan's `grant.re
 - **THEN** `pumi status` shows no grant request of p1
 
 ### Requirement: [PGR-007] A yes lets the plan go on with the commands for this plan only
-On `grant.allowed`, a plan in `granting` SHALL go on as its planning result would have gone without the request: to a second opinion when the planning output has open questions, and to the spec gate otherwise. The commands of a request that a `grant.allowed` answers SHALL count as allowed for that plan, in every later check of PGR-003 and in the grant of PGR-009, and for no other plan.
+On `grant.allowed`, a plan in `granting` SHALL go on as its planning result would have gone without the request: to a second opinion when the planning output has open questions, and to the spec gate otherwise. The commands of a request that a `grant.allowed` answers SHALL count as allowed for that plan, each exactly as written, in every later check of PGR-003 and in the grant of PGR-009, and for no other plan.
 
 #### Scenario: No open questions
 - **WHEN** a person allows the request of a plan in `granting` whose planning output has no questions
@@ -174,3 +178,18 @@ Pumi's own build workflow in `.pumi/workflows/build` SHALL have the state `grant
 #### Scenario: Pumi's own build workflow
 - **WHEN** `.pumi/workflows/build/workflow.txtpb` is loaded
 - **THEN** planning's result tries `requestGrant` into `granting` first, `granting` goes on by `grant.allowed` and back to planning by `grant.refused`, and the implementing state sets `plan_grants`
+
+### Requirement: [PGR-012] A plan command that is not one simple command sends the plan back to planning
+When a planning output lists a command that is not one simple command (PGR-002), the kernel SHALL append no `grant.requested` for it and SHALL fire the planning state's transitions on `failed` instead of `result`, so the plan goes back to planning by retry, or escalates when retry is denied. The next planning task's section `## Refused commands` SHALL name each such command and say that a plan command must be one simple command.
+
+#### Scenario: A chained command
+- **WHEN** the ceiling holds `go test` and the planning output of p1 lists `go test ; rm -rf .` and `make license`
+- **THEN** the kernel appends no `grant.requested`, p1 goes back to planning by `retry` on the trigger `failed`, and the task of the new planning invocation holds `## Refused commands` with `go test ; rm -rf .` and the reason that a plan command must be one simple command
+
+#### Scenario: No attempts left
+- **WHEN** the planning output lists a command that is not one simple command and the retry of planning is denied
+- **THEN** the plan moves to `planning-escalated`, and no person is asked to grant the command
+
+#### Scenario: A restart
+- **WHEN** the kernel stops after the result of such a planning invocation and before it fired its transitions, and starts again
+- **THEN** it fires the transitions on `failed` once, and appends no `grant.requested`

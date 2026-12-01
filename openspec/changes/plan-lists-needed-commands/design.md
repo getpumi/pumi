@@ -20,3 +20,12 @@ Epic: [getpumi/pumi#185](https://github.com/getpumi/pumi/issues/185), E16, built
 ## Rough definition of done
 
 Done when: a plan with a command beyond the project's limit waits for a person before review; a yes lets it go to review with the command for this plan only, and a no returns it to planning with the reason; review fails a plan with a command that has no reason, that no task uses, or that is broader than needed; the working agent gets exactly the project's checks and the plan's approved commands; each grant is recorded with its plan.
+
+## Answers to planning's questions
+
+Michael answered the four questions of the first planning on 2026-12-01. The answers are recorded as decision 0361 in getpumi/design, together with the events, the fact, the action, the wait state and the field that the first planning proposed for the request and the answer.
+
+- **q1. A decision for how the request and answer are carried.** Yes: a new decision, 0361, implements 0356 with `grant.requested`, `grant.allowed` and `grant.refused`, the fact `grant.pending`, the Cedar action `requestGrant`, the wait state `granting`, the `Invoke` field `plan_grants` and the command `pumi grant`, as the first planning proposed them.
+- **q2. Answering a request.** As a whole: one yes allows every command of the request for this plan, and one no refuses the request with the person's reason, which may name the commands to drop (PGR-005, PGR-007, PGR-008).
+- **q3. Shell operators in plan commands.** Not as the first planning proposed. A plan command must be one simple command: a command that holds any of `;`, `&`, `|`, `<`, `>`, `(`, `)`, `$`, a backquote, a newline or a carriage return outside quotes is refused, the same set that getpumi/adapter-codex rejects in a capability entry (`internal/adapter/command.go`, which skips such an entry, so a grant of it would allow nothing there). The kernel never sends such a command to a person and never grants it; the plan goes back to planning with a reason that names the command and says that a plan command must be one simple command. The rule for ceiling and grant entries in the configuration (GRT-007) stays as it is, because only a person writes those.
+- **q4. The command's name.** `pumi grant <plan> yes [reason]` and `pumi grant <plan> no <reason>` (PGR-005).

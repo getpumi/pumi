@@ -34,3 +34,7 @@ Michael answered the two questions of the second planning on 2026-12-01, each as
 
 - **q1 (second planning). How a plan with a command that is not one simple command goes back to planning.** As a failed planning run: the kernel fires the planning state's transitions on `failed` for that output, so the plan retries planning within its attempts and caps, and the next planning task's `## Refused commands` names each such command and says that a plan command must be one simple command (PGR-012). No new event, fact or action.
 - **q2 (second planning). The stricter rule.** Yes: a plan command is also refused for `$` or a backquote inside double quotes, a newline or carriage return anywhere, and an unclosed quote (change c1, PGR-002), which is the rule of getpumi/adapter-codex's `shellWords`.
+
+Michael answered the implementer's question of the third run on 2026-12-01. It is recorded as decision 0363 in getpumi/design.
+
+- **The fact budget.** The fact catalog already held 20 facts, the budget of decision 0017. Decision 0363 raises the budget to 21 for `grant.pending`: `Budget` in `api/facts/facts.go` becomes 21, `CatalogVersion` becomes 0.1.3, and the facts tests that assert 20 are updated. PGR-004 stays as written. The three new event types bring the event types to 25, the event budget of 0017, which is not raised.

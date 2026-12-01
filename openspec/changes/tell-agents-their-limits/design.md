@@ -19,3 +19,11 @@ Epic: [getpumi/pumi#185](https://github.com/getpumi/pumi/issues/185), E16, built
 ## Rough definition of done
 
 Done when: every agent run's instructions list exactly what that run is allowed, taken from the same list that limits it; a shown run's implementer, refused a command it was told it lacks, goes on with what it has.
+
+## Answers to planning's questions
+
+Michael answered the three questions of the first planning on 2026-12-01, each as the planner proposed.
+
+- **q1. Commands listed without the tool for running commands.** The section says that the run may run no commands, and lists none (LIM-003).
+- **q2. Paths fixed by plan review.** The section names them, and only after plan review has passed the plan (LIM-002).
+- **q3. Harness-neutral advice.** The section advises running one command at a time, with paths relative to the root of the repository, beside the words that a refusal stops only that command (LIM-004).

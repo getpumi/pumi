@@ -141,6 +141,8 @@ func shownConfig(t *testing.T, run shownRun) string {
 			MaxAttempts: map[string]int64{"in-doubt": 1},
 		},
 		Models: models,
+		// Each agent role gets the shown run's capabilities (decision 0355).
+		Grants: grantsMap(t, wf, base.GetCapabilities()),
 	}
 	b, err := prototext.MarshalOptions{Multiline: true}.Marshal(cfg)
 	if err != nil {

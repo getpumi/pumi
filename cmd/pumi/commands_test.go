@@ -301,7 +301,7 @@ settings {
   max_attempts { key: "refinementCheck" value: 2 }
 }
 models { %s }
-`, wf, models))
+%s`, wf, models, grantsText(t, wf, gatewayCapabilities)))
 	return &commandClone{t: t, dir: dir, config: config, provider: p}
 }
 

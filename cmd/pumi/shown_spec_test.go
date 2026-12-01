@@ -92,6 +92,16 @@ func prepareSpecRun(t *testing.T, clone, commit, adapter string) *shownCommands 
 	return &shownCommands{t: t, run: run}
 }
 
+// specCapabilities returns the ceiling of the spec run and the grant of each
+// agent role of its configuration: write paths under openspec/ and the
+// models, which a grant must reach (decision 0355).
+func specCapabilities() *harnessv1alpha1.Capabilities {
+	return &harnessv1alpha1.Capabilities{
+		WritePaths: []string{"openspec/**"},
+		Network:    &harnessv1alpha1.Capabilities_Network{Access: harnessv1alpha1.Capabilities_Network_ACCESS_GATEWAY},
+	}
+}
+
 // specConfig returns the configuration file of the run: the spec-archive
 // workflow, the trunk main, write paths under openspec/ only, the spec
 // check program adapter with its
@@ -115,7 +125,7 @@ func specConfig(t *testing.T, adapter string) string {
 			// The archive step writes the change's archive and the living
 			// specs, and the runner refuses a write outside these paths
 			// (decision 0159).
-			Capabilities: &harnessv1alpha1.Capabilities{WritePaths: []string{"openspec/**"}},
+			Capabilities: specCapabilities(),
 			Budget:       &harnessv1alpha1.Usage{Tokens: 1, CostMicrodollars: 1, Seconds: 600},
 		},
 		Project:  &configv1alpha1.Project{Name: "scale-wholesale"},
@@ -127,6 +137,9 @@ func specConfig(t *testing.T, adapter string) string {
 			}},
 			CheckAdapter: "unused",
 		},
+		// Each agent role gets the same write paths as the ceiling holds
+		// (decision 0355).
+		Grants: grantsMap(t, wf, specCapabilities()),
 	}
 	out, err := prototext.MarshalOptions{Multiline: true}.Marshal(cfg)
 	if err != nil {

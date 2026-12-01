@@ -136,6 +136,7 @@ func (c *commandClone) withChangeWrites() *commandClone {
 		c.t.Fatal(err)
 	}
 	text := strings.Replace(string(b), "capabilities { network", `capabilities { write_paths: "openspec/changes/**" network`, 1)
+	text = withGrantsWritePath(text, "openspec/changes/**")
 	if text == string(b) {
 		c.t.Fatal("the configuration file has no capabilities to add write paths to")
 	}

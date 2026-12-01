@@ -56,12 +56,14 @@ pumi run SHALL refuse to start, before it opens the log, when the workflow of th
 - **THEN** pumi run fails with an error that names `implementer`
 
 ### Requirement: [GRT-004] A grant beyond the ceiling is refused before any work starts
-pumi SHALL refuse a configuration file, when it reads it, in which a grant goes beyond the ceiling, with an error that names the role and each command, write path, tool, network access or host of the grant that goes beyond it. A grant is within the ceiling when:
+pumi SHALL refuse a configuration file, when it reads it, in which a grant goes beyond the ceiling, with an error that names the role and each command, write path, tool, network access or host of the grant that goes beyond it. GRT-007 to GRT-009 say when each of these is within the ceiling.
 
-- each of its commands is within a command of the ceiling: the two have exactly the same leading NAME=value assignments, in the same order, and the other words of the ceiling's entry are the first words of the grant's entry (decision 0248);
-- each of its write paths is within a write path of the ceiling: pumi compares the two segment by segment, where a `**` of the ceiling covers any number of segments of the grant, a `*` of the ceiling covers any one segment of the grant other than `**`, and any other segment of the ceiling covers a segment of the grant that is the same text or that has no wildcard and matches it; a write path that pumi cannot show to be within the ceiling this way goes beyond it;
-- each of its kinds of tool is among the ceiling's;
-- its network access is no wider than the ceiling's, in the order no network, the models only, and the models and listed hosts, and each host it lists is listed by the ceiling.
+#### Scenario: One error names every item beyond the ceiling
+- **WHEN** the ceiling holds the command `make test`, the write path `internal/**` and the tool for reading files, and the grant of `implementer` holds the command `make license`, the write path `cmd/**` and the tools for reading files and using the web
+- **THEN** pumi refuses the file before any work starts, with an error that names `implementer`, `make license`, `cmd/**` and using the web
+
+### Requirement: [GRT-007] A command of a grant is within the ceiling only as a prefix
+A command of a grant SHALL be within the ceiling only when some command of the ceiling has exactly the same leading NAME=value assignments, in the same order, and the other words of the ceiling's command are the first words of the grant's command (decision 0248).
 
 #### Scenario: A narrower command
 - **WHEN** the ceiling holds the command `go test` and a grant holds `go test ./internal/...` and `go test`
@@ -75,6 +77,9 @@ pumi SHALL refuse a configuration file, when it reads it, in which a grant goes 
 - **WHEN** the ceiling holds `make test` and a grant holds `make`
 - **THEN** pumi refuses the file with an error that names `make`
 
+### Requirement: [GRT-008] A write path of a grant is within the ceiling segment by segment
+A write path of a grant SHALL be within the ceiling only when pumi shows, segment by segment, that some write path of the ceiling covers it: a `**` of the ceiling covers any number of segments of the grant, a `*` of the ceiling covers any one segment other than `**`, and any other segment of the ceiling covers a segment that is the same text or that has no wildcard and matches it. Any other write path goes beyond the ceiling.
+
 #### Scenario: Write paths
 - **WHEN** the ceiling holds the write paths `openspec/**` and `go.mod`, and a grant holds `openspec/changes/**`, `openspec/changes/a/specs/x/spec.md` and `go.mod`
 - **THEN** pumi accepts the grant
@@ -86,6 +91,9 @@ pumi SHALL refuse a configuration file, when it reads it, in which a grant goes 
 #### Scenario: A wildcard the ceiling does not cover
 - **WHEN** the ceiling holds the write path `openspec/*/x.md` and a grant holds `openspec/**/x.md`
 - **THEN** pumi refuses the file with an error that names `openspec/**/x.md`
+
+### Requirement: [GRT-009] The tools and network access of a grant are within the ceiling's
+Each kind of tool of a grant SHALL be within the ceiling only when the ceiling has it. A grant's network access SHALL be within the ceiling only when it is no wider than the ceiling's, in the order no network, the models only, and the models and listed hosts, and each host it lists is listed by the ceiling.
 
 #### Scenario: A tool beyond the ceiling
 - **WHEN** the ceiling's tools are reading and editing, and a grant's tools are reading and using the web
@@ -110,15 +118,34 @@ pumi SHALL refuse a configuration file, when it reads it, in which a grant's net
 - **WHEN** the grant of `plan-reviewer` has the tool for reading files and no network access
 - **THEN** pumi refuses the file with an error that names `plan-reviewer` and its network access
 
-### Requirement: [GRT-006] Pumi's own configuration holds its decided limits
-Pumi's own configuration, `.pumi/pumi.txtpb`, SHALL hold as its ceiling the commands `make build`, `make test`, `make lint`, `make imports`, `make spdx`, `make generate`, `make buf`, `make cedar`, `make dco`, `go test`, `go build`, `go vet`, `gofmt`, `go list`, `go doc`, `go mod tidy`, `git status`, `git diff`, `git log` and `git show`, the write paths and network access of decision 0310, and the tools for reading, editing and running commands; and SHALL hold a grant for each of `planner`, `plan-reviewer`, `refinement-checker` and `implementer` (decisions 0358 and 0360):
-
-- `planner`: reading, editing and running commands; the commands `go list`, `go doc`, `git status`, `git diff`, `git log` and `git show`; the write path `openspec/changes/**`; the ceiling's network access.
-- `plan-reviewer` and `refinement-checker`: reading only; no commands; no write paths; the models only.
-- `implementer`: reading, editing and running commands; the ceiling's write paths and network access; the five check commands, and, until the plan grants of getpumi/pumi#188 are built, also `make generate`, `make buf`, `make cedar`, `go test`, `go build`, `go vet` and `gofmt`.
-
-A person writes the file by hand, because `.pumi/**` is protected.
+### Requirement: [GRT-006] Pumi's own configuration holds its decided ceiling
+Pumi's own configuration, `.pumi/pumi.txtpb`, SHALL hold as its ceiling the commands `make build`, `make test`, `make lint`, `make imports`, `make spdx`, `make generate`, `make buf`, `make cedar`, `make dco`, `go test`, `go build`, `go vet`, `gofmt`, `go list`, `go doc`, `go mod tidy`, `git status`, `git diff`, `git log` and `git show`, the write paths and network access of decision 0310, and the tools for reading, editing and running commands (decision 0358).
 
 #### Scenario: Pumi's own runs start
 - **WHEN** a person runs `pumi run --config .pumi/pumi.txtpb` with the build workflow in a clone of getpumi/pumi
 - **THEN** pumi neither refuses a grant beyond the ceiling nor a model role with no grant, and the planning run's `invocation.requested` holds the grant of `planner`
+
+#### Scenario: The ceiling leaves out the commands that were not decided
+- **WHEN** the ceiling of `.pumi/pumi.txtpb` is read
+- **THEN** it holds each command listed above and not `make license`, `make notices`, `make pins` or `make image`
+
+### Requirement: [GRT-010] Pumi's own planner grant
+Pumi's own configuration SHALL grant `planner` the tools for reading, editing and running commands, the commands `go list`, `go doc`, `git status`, `git diff`, `git log` and `git show`, the write path `openspec/changes/**` and the ceiling's network access (decisions 0358 and 0360).
+
+#### Scenario: The planner's grant
+- **WHEN** the grant of `planner` in `.pumi/pumi.txtpb` is read
+- **THEN** it holds exactly those commands, the write path `openspec/changes/**` and the ceiling's network access, and no other command or write path
+
+### Requirement: [GRT-011] Pumi's own reviewer grants
+Pumi's own configuration SHALL grant each of `plan-reviewer` and `refinement-checker` the tool for reading files only, no commands, no write paths and network access to the models only (decisions 0358 and 0360).
+
+#### Scenario: The reviewers' grants
+- **WHEN** the grants of `plan-reviewer` and `refinement-checker` in `.pumi/pumi.txtpb` are read
+- **THEN** each holds only the tool for reading files, no command, no write path and the models only as its network access
+
+### Requirement: [GRT-012] Pumi's own implementer grant
+Pumi's own configuration SHALL grant `implementer` the tools for reading, editing and running commands, the ceiling's write paths and network access, and the commands `make build`, `make test`, `make lint`, `make imports` and `make spdx`; until the plan grants of getpumi/pumi#188 are built, also `make generate`, `make buf`, `make cedar`, `go test`, `go build`, `go vet` and `gofmt` (decisions 0358 and 0360).
+
+#### Scenario: The implementer's grant
+- **WHEN** the grant of `implementer` in `.pumi/pumi.txtpb` is read
+- **THEN** it holds exactly those twelve commands and the ceiling's write paths and network access, and not `make dco`, `go list` or `go mod tidy`

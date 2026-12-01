@@ -54,7 +54,17 @@ type Config struct {
 	// tree, the image, the capabilities and the budget. The kernel sets the
 	// invocation, the idempotency key, the role, the kind of component, the
 	// task and the output message from the state that invokes.
+	//
+	// Base's capabilities are the ceiling: checks and external actions keep
+	// them, and an agent run gets the grant of its model role instead
+	// (decision 0355).
 	Base *runnerv1alpha1.Invocation
+	// Grants is the capabilities of each agent role, by the name of its model
+	// role (decision 0355). When it is not nil, an agent run whose model role
+	// it does not name fails to be requested, with an error that names the
+	// role. When it is nil, as in a wiring with no configuration file, agent
+	// runs keep Base's capabilities.
+	Grants map[string]*harnessv1alpha1.Capabilities
 	// Parallelism is the parallelism setting of the control plane: how many
 	// plans run at once across all tracks (decisions 0172 and 0189). 0
 	// counts as 1.
@@ -1224,6 +1234,9 @@ func (r *planRun) request(ctx context.Context, state string, inv *workflowv1alph
 	doc.FixedPaths = nil
 	if inv.GetKind() == workflowv1alpha1.Invoke_KIND_HARNESS {
 		doc.FixedPaths = r.fixedPaths()
+		if err := r.grant(doc, inv.GetModelRole()); err != nil {
+			return nil, fmt.Errorf("the invocation of the state %s: %w", state, err)
+		}
 		text, err := r.agentTask(ctx, task, inv, doc.GetInput().GetTree(), doc.GetCapabilities(), doc.GetFixedPaths(), earlier)
 		if err != nil {
 			return nil, fmt.Errorf("the invocation of the state %s: %w", state, err)
@@ -1239,10 +1252,27 @@ func (r *planRun) request(ctx context.Context, state string, inv *workflowv1alph
 	return r.event(data, cause)
 }
 
+// grant gives the document of an agent run of the model role the grant of
+// that role as its capabilities, in place of the ceiling that Base holds
+// (decision 0355). With no grants at all, as in a wiring with no
+// configuration file, the run keeps Base's capabilities. A model role with no
+// grant is an error that names the role.
+func (r *planRun) grant(doc *runnerv1alpha1.Invocation, modelRole string) error {
+	if r.k.cfg.Grants == nil {
+		return nil
+	}
+	grant, ok := r.k.cfg.Grants[modelRole]
+	if !ok {
+		return fmt.Errorf("the configuration gives the model role %q no grant (decision 0355)", modelRole)
+	}
+	doc.Capabilities = proto.CloneOf(grant)
+	return nil
+}
+
 // agentTask returns the task of an agent run that the state starts with
 // inv, on the input tree tree: the task text, the project section, the
-// section on what the run may do, from caps and the fixed paths (decision
-// 0354) and, when the state asks for them, the narratives, the coverage report, the
+// section on what the run may do, from caps, the grant of its model role
+// (decision 0355), and the fixed paths (decision 0354) and, when the state asks for them, the narratives, the coverage report, the
 // planning output and the parts of the handoff document (decisions 0250,
 // 0298, 0332 and 0322), and last, when earlier is not nil, the section on
 // the earlier work of that stopped run (decision 0348).

@@ -159,8 +159,11 @@ type Config struct {
 	// time the plan starts (decision 0209).
 	Trunk string `protobuf:"bytes,3,opt,name=trunk,proto3" json:"trunk,omitempty"`
 	// The base of each invocation document: the component's name and version,
-	// the repository, the capabilities and the budget. The kernel sets the
-	// rest, and the input tree from the trunk (decision 0165).
+	// the repository, the capabilities and the budget. Its capabilities are the
+	// ceiling, the most that any run may be granted, which checks and external
+	// actions keep; an agent run gets the grant of its model role instead
+	// (decision 0355). The kernel sets the rest, and the input tree from the
+	// trunk (decision 0165).
 	Base *v1alpha1.Invocation `protobuf:"bytes,4,opt,name=base,proto3" json:"base,omitempty"`
 	// The project that the plans are in.
 	Project *Project `protobuf:"bytes,5,opt,name=project,proto3" json:"project,omitempty"`
@@ -190,7 +193,13 @@ type Config struct {
 	// (decision 0037). pumi reads it, and the files of the project's own sets
 	// that it pins, from the commit of the trunk branch, and takes the profile
 	// settings and the policies from the sets it pins.
-	PolicyLock    string `protobuf:"bytes,11,opt,name=policy_lock,json=policyLock,proto3" json:"policy_lock,omitempty"`
+	PolicyLock string `protobuf:"bytes,11,opt,name=policy_lock,json=policyLock,proto3" json:"policy_lock,omitempty"`
+	// The grant of each agent role, by the name of its model role, such as
+	// "planner" or "implementer": the capabilities that the role's agent runs
+	// get, each within the ceiling that base holds (decision 0355). A workflow
+	// that has an agent run of a model role that is not here is refused before
+	// any work starts.
+	Grants        map[string]*v1alpha11.Capabilities `protobuf:"bytes,12,rep,name=grants,proto3" json:"grants,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -302,6 +311,13 @@ func (x *Config) GetPolicyLock() string {
 		return x.PolicyLock
 	}
 	return ""
+}
+
+func (x *Config) GetGrants() map[string]*v1alpha11.Capabilities {
+	if x != nil {
+		return x.Grants
+	}
+	return nil
 }
 
 // Check is a check program (decision 0272). The runner starts it with the
@@ -932,7 +948,7 @@ var File_pumi_config_v1alpha1_config_proto protoreflect.FileDescriptor
 
 const file_pumi_config_v1alpha1_config_proto_rawDesc = "" +
 	"\n" +
-	"!pumi/config/v1alpha1/config.proto\x12\x14pumi.config.v1alpha1\x1a#pumi/harness/v1alpha1/harness.proto\x1a!pumi/runner/v1alpha1/runner.proto\"\xec\x04\n" +
+	"!pumi/config/v1alpha1/config.proto\x12\x14pumi.config.v1alpha1\x1a#pumi/harness/v1alpha1/harness.proto\x1a!pumi/runner/v1alpha1/runner.proto\"\x8e\x06\n" +
 	"\x06Config\x12\x1a\n" +
 	"\bworkflow\x18\x01 \x01(\tR\bworkflow\x12\x1c\n" +
 	"\aadapter\x18\x02 \x01(\tB\x02\x18\x01R\aadapter\x12\x14\n" +
@@ -946,10 +962,14 @@ const file_pumi_config_v1alpha1_config_proto_rawDesc = "" +
 	"\x06checks\x18\n" +
 	" \x03(\v2(.pumi.config.v1alpha1.Config.ChecksEntryR\x06checks\x12\x1f\n" +
 	"\vpolicy_lock\x18\v \x01(\tR\n" +
-	"policyLock\x1aV\n" +
+	"policyLock\x12@\n" +
+	"\x06grants\x18\f \x03(\v2(.pumi.config.v1alpha1.Config.GrantsEntryR\x06grants\x1aV\n" +
 	"\vChecksEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
-	"\x05value\x18\x02 \x01(\v2\x1b.pumi.config.v1alpha1.CheckR\x05value:\x028\x01\"?\n" +
+	"\x05value\x18\x02 \x01(\v2\x1b.pumi.config.v1alpha1.CheckR\x05value:\x028\x01\x1a^\n" +
+	"\vGrantsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x129\n" +
+	"\x05value\x18\x02 \x01(\v2#.pumi.harness.v1alpha1.CapabilitiesR\x05value:\x028\x01\"?\n" +
 	"\x05Check\x12\x1e\n" +
 	"\n" +
 	"executable\x18\x01 \x01(\tR\n" +
@@ -1029,53 +1049,57 @@ func file_pumi_config_v1alpha1_config_proto_rawDescGZIP() []byte {
 }
 
 var file_pumi_config_v1alpha1_config_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_pumi_config_v1alpha1_config_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_pumi_config_v1alpha1_config_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
 var file_pumi_config_v1alpha1_config_proto_goTypes = []any{
-	(Adapter_CredentialMode)(0), // 0: pumi.config.v1alpha1.Adapter.CredentialMode
-	(Project_ArchiveStep)(0),    // 1: pumi.config.v1alpha1.Project.ArchiveStep
-	(*Config)(nil),              // 2: pumi.config.v1alpha1.Config
-	(*Check)(nil),               // 3: pumi.config.v1alpha1.Check
-	(*Models)(nil),              // 4: pumi.config.v1alpha1.Models
-	(*Adapter)(nil),             // 5: pumi.config.v1alpha1.Adapter
-	(*Role)(nil),                // 6: pumi.config.v1alpha1.Role
-	(*Fallback)(nil),            // 7: pumi.config.v1alpha1.Fallback
-	(*Gateway)(nil),             // 8: pumi.config.v1alpha1.Gateway
-	(*ModelRole)(nil),           // 9: pumi.config.v1alpha1.ModelRole
-	(*Project)(nil),             // 10: pumi.config.v1alpha1.Project
-	(*Settings)(nil),            // 11: pumi.config.v1alpha1.Settings
-	nil,                         // 12: pumi.config.v1alpha1.Config.ChecksEntry
-	nil,                         // 13: pumi.config.v1alpha1.Models.AdaptersEntry
-	nil,                         // 14: pumi.config.v1alpha1.Models.RolesEntry
-	nil,                         // 15: pumi.config.v1alpha1.Gateway.ModelRolesEntry
-	nil,                         // 16: pumi.config.v1alpha1.Settings.MaxAttemptsEntry
-	(*v1alpha1.Invocation)(nil), // 17: pumi.runner.v1alpha1.Invocation
-	(*v1alpha11.Usage)(nil),     // 18: pumi.harness.v1alpha1.Usage
+	(Adapter_CredentialMode)(0),    // 0: pumi.config.v1alpha1.Adapter.CredentialMode
+	(Project_ArchiveStep)(0),       // 1: pumi.config.v1alpha1.Project.ArchiveStep
+	(*Config)(nil),                 // 2: pumi.config.v1alpha1.Config
+	(*Check)(nil),                  // 3: pumi.config.v1alpha1.Check
+	(*Models)(nil),                 // 4: pumi.config.v1alpha1.Models
+	(*Adapter)(nil),                // 5: pumi.config.v1alpha1.Adapter
+	(*Role)(nil),                   // 6: pumi.config.v1alpha1.Role
+	(*Fallback)(nil),               // 7: pumi.config.v1alpha1.Fallback
+	(*Gateway)(nil),                // 8: pumi.config.v1alpha1.Gateway
+	(*ModelRole)(nil),              // 9: pumi.config.v1alpha1.ModelRole
+	(*Project)(nil),                // 10: pumi.config.v1alpha1.Project
+	(*Settings)(nil),               // 11: pumi.config.v1alpha1.Settings
+	nil,                            // 12: pumi.config.v1alpha1.Config.ChecksEntry
+	nil,                            // 13: pumi.config.v1alpha1.Config.GrantsEntry
+	nil,                            // 14: pumi.config.v1alpha1.Models.AdaptersEntry
+	nil,                            // 15: pumi.config.v1alpha1.Models.RolesEntry
+	nil,                            // 16: pumi.config.v1alpha1.Gateway.ModelRolesEntry
+	nil,                            // 17: pumi.config.v1alpha1.Settings.MaxAttemptsEntry
+	(*v1alpha1.Invocation)(nil),    // 18: pumi.runner.v1alpha1.Invocation
+	(*v1alpha11.Usage)(nil),        // 19: pumi.harness.v1alpha1.Usage
+	(*v1alpha11.Capabilities)(nil), // 20: pumi.harness.v1alpha1.Capabilities
 }
 var file_pumi_config_v1alpha1_config_proto_depIdxs = []int32{
-	17, // 0: pumi.config.v1alpha1.Config.base:type_name -> pumi.runner.v1alpha1.Invocation
+	18, // 0: pumi.config.v1alpha1.Config.base:type_name -> pumi.runner.v1alpha1.Invocation
 	10, // 1: pumi.config.v1alpha1.Config.project:type_name -> pumi.config.v1alpha1.Project
-	18, // 2: pumi.config.v1alpha1.Config.hard_caps:type_name -> pumi.harness.v1alpha1.Usage
+	19, // 2: pumi.config.v1alpha1.Config.hard_caps:type_name -> pumi.harness.v1alpha1.Usage
 	11, // 3: pumi.config.v1alpha1.Config.settings:type_name -> pumi.config.v1alpha1.Settings
 	8,  // 4: pumi.config.v1alpha1.Config.gateway:type_name -> pumi.config.v1alpha1.Gateway
 	4,  // 5: pumi.config.v1alpha1.Config.models:type_name -> pumi.config.v1alpha1.Models
 	12, // 6: pumi.config.v1alpha1.Config.checks:type_name -> pumi.config.v1alpha1.Config.ChecksEntry
-	13, // 7: pumi.config.v1alpha1.Models.adapters:type_name -> pumi.config.v1alpha1.Models.AdaptersEntry
-	14, // 8: pumi.config.v1alpha1.Models.roles:type_name -> pumi.config.v1alpha1.Models.RolesEntry
-	6,  // 9: pumi.config.v1alpha1.Models.default_role:type_name -> pumi.config.v1alpha1.Role
-	0,  // 10: pumi.config.v1alpha1.Adapter.credential_mode:type_name -> pumi.config.v1alpha1.Adapter.CredentialMode
-	7,  // 11: pumi.config.v1alpha1.Role.fallback:type_name -> pumi.config.v1alpha1.Fallback
-	15, // 12: pumi.config.v1alpha1.Gateway.model_roles:type_name -> pumi.config.v1alpha1.Gateway.ModelRolesEntry
-	1,  // 13: pumi.config.v1alpha1.Project.archive_step:type_name -> pumi.config.v1alpha1.Project.ArchiveStep
-	16, // 14: pumi.config.v1alpha1.Settings.max_attempts:type_name -> pumi.config.v1alpha1.Settings.MaxAttemptsEntry
-	3,  // 15: pumi.config.v1alpha1.Config.ChecksEntry.value:type_name -> pumi.config.v1alpha1.Check
-	5,  // 16: pumi.config.v1alpha1.Models.AdaptersEntry.value:type_name -> pumi.config.v1alpha1.Adapter
-	6,  // 17: pumi.config.v1alpha1.Models.RolesEntry.value:type_name -> pumi.config.v1alpha1.Role
-	9,  // 18: pumi.config.v1alpha1.Gateway.ModelRolesEntry.value:type_name -> pumi.config.v1alpha1.ModelRole
-	19, // [19:19] is the sub-list for method output_type
-	19, // [19:19] is the sub-list for method input_type
-	19, // [19:19] is the sub-list for extension type_name
-	19, // [19:19] is the sub-list for extension extendee
-	0,  // [0:19] is the sub-list for field type_name
+	13, // 7: pumi.config.v1alpha1.Config.grants:type_name -> pumi.config.v1alpha1.Config.GrantsEntry
+	14, // 8: pumi.config.v1alpha1.Models.adapters:type_name -> pumi.config.v1alpha1.Models.AdaptersEntry
+	15, // 9: pumi.config.v1alpha1.Models.roles:type_name -> pumi.config.v1alpha1.Models.RolesEntry
+	6,  // 10: pumi.config.v1alpha1.Models.default_role:type_name -> pumi.config.v1alpha1.Role
+	0,  // 11: pumi.config.v1alpha1.Adapter.credential_mode:type_name -> pumi.config.v1alpha1.Adapter.CredentialMode
+	7,  // 12: pumi.config.v1alpha1.Role.fallback:type_name -> pumi.config.v1alpha1.Fallback
+	16, // 13: pumi.config.v1alpha1.Gateway.model_roles:type_name -> pumi.config.v1alpha1.Gateway.ModelRolesEntry
+	1,  // 14: pumi.config.v1alpha1.Project.archive_step:type_name -> pumi.config.v1alpha1.Project.ArchiveStep
+	17, // 15: pumi.config.v1alpha1.Settings.max_attempts:type_name -> pumi.config.v1alpha1.Settings.MaxAttemptsEntry
+	3,  // 16: pumi.config.v1alpha1.Config.ChecksEntry.value:type_name -> pumi.config.v1alpha1.Check
+	20, // 17: pumi.config.v1alpha1.Config.GrantsEntry.value:type_name -> pumi.harness.v1alpha1.Capabilities
+	5,  // 18: pumi.config.v1alpha1.Models.AdaptersEntry.value:type_name -> pumi.config.v1alpha1.Adapter
+	6,  // 19: pumi.config.v1alpha1.Models.RolesEntry.value:type_name -> pumi.config.v1alpha1.Role
+	9,  // 20: pumi.config.v1alpha1.Gateway.ModelRolesEntry.value:type_name -> pumi.config.v1alpha1.ModelRole
+	21, // [21:21] is the sub-list for method output_type
+	21, // [21:21] is the sub-list for method input_type
+	21, // [21:21] is the sub-list for extension type_name
+	21, // [21:21] is the sub-list for extension extendee
+	0,  // [0:21] is the sub-list for field type_name
 }
 
 func init() { file_pumi_config_v1alpha1_config_proto_init() }
@@ -1089,7 +1113,7 @@ func file_pumi_config_v1alpha1_config_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pumi_config_v1alpha1_config_proto_rawDesc), len(file_pumi_config_v1alpha1_config_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   15,
+			NumMessages:   16,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

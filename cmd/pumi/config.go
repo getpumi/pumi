@@ -39,8 +39,10 @@ type config struct {
 // format, and refuses one with an unknown field, without the workflow, the
 // trunk or the project's name, with the replaced adapter field or gateway
 // section, with a model configuration that checkModels refuses, with a
-// project section that checkProject refuses, or with check programs that
-// checkCheckPrograms refuses.
+// project section that checkProject refuses, with check programs that
+// checkCheckPrograms refuses, or with a grant that checkGrantsWithin refuses:
+// one that goes beyond the ceiling, the capabilities of base, or that has no
+// network access (decision 0355).
 func readConfig(path string) (*config, error) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
@@ -79,6 +81,7 @@ func readConfig(path string) (*config, error) {
 	missing = append(missing, checkProject(path, file.GetProject())...)
 	missing = append(missing, checkCheckPrograms(path, file.GetChecks())...)
 	missing = append(missing, checkLock(path, file)...)
+	missing = append(missing, checkGrantsWithin(path, file)...)
 	if err := errors.Join(missing...); err != nil {
 		return nil, err
 	}

@@ -23,8 +23,11 @@ message Config {
   // time the plan starts (decision 0209).
   string trunk = 3;
   // The base of each invocation document: the component's name and version,
-  // the repository, the capabilities and the budget. The kernel sets the
-  // rest, and the input tree from the trunk (decision 0165).
+  // the repository, the capabilities and the budget. Its capabilities are the
+  // ceiling, the most that any run may be granted, which checks and external
+  // actions keep; an agent run gets the grant of its model role instead
+  // (decision 0355). The kernel sets the rest, and the input tree from the
+  // trunk (decision 0165).
   pumi.runner.v1alpha1.Invocation base = 4;
   // The project that the plans are in.
   Project project = 5;
@@ -53,6 +56,12 @@ message Config {
   // that it pins, from the commit of the trunk branch, and takes the profile
   // settings and the policies from the sets it pins.
   string policy_lock = 11;
+  // The grant of each agent role, by the name of its model role, such as
+  // "planner" or "implementer": the capabilities that the role's agent runs
+  // get, each within the ceiling that base holds (decision 0355). A workflow
+  // that has an agent run of a model role that is not here is refused before
+  // any work starts.
+  map<string, pumi.harness.v1alpha1.Capabilities> grants = 12;
 }
 
 // Check is a check program (decision 0272). The runner starts it with the

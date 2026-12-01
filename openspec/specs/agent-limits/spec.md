@@ -28,10 +28,10 @@ The task of every agent run SHALL have a section `## What this run may do`, righ
 - **THEN** its task holds the section `## What this run may do`
 
 ### Requirement: [LIM-002] The section is written from the run's own capability list
-The kernel SHALL write the section from the capabilities of the same invocation document that it records in `invocation.requested` and from which the runner gives the adapter its capabilities, and from the paths that plan review fixed for the run. The section SHALL list every entry of that list as written, in its order, and nothing that the list does not hold.
+The kernel SHALL write the section from the capabilities of the same invocation document that it records in `invocation.requested` and from which the runner gives the adapter its capabilities, which are the grant of the run's model role (decision 0355), and from the paths that plan review fixed for the run. The section SHALL list every entry of that list as written, in its order, and nothing that the list does not hold.
 
 #### Scenario: The configured commands and paths
-- **WHEN** the configuration's base capabilities hold the commands `make test` and `GOWORK=off go vet`, the write paths `internal/**` and `go.mod`, and the hosts `proxy.golang.org`
+- **WHEN** the configuration's grant of the run's model role holds the commands `make test` and `GOWORK=off go vet`, the write paths `internal/**` and `go.mod`, and the hosts `proxy.golang.org`
 - **THEN** the section lists `make test` and `GOWORK=off go vet` as the commands, `internal/**` and `go.mod` as the write paths, and `proxy.golang.org` as a host, as written and in that order
 
 #### Scenario: The section matches the recorded document

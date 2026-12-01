@@ -5,12 +5,15 @@ package kernel
 
 import (
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
+	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
 	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
@@ -567,5 +570,75 @@ func TestALaterNoTakesBackTheCommandAnEarlierYesGrantedToTheRole(t *testing.T) {
 	}
 	if !strings.Contains(doc.GetInput().GetTask(), "`make license`: not any more") {
 		t.Errorf("the task does not hold the refusal:\n%s", doc.GetInput().GetTask())
+	}
+}
+
+// TestOnlyATransitionOnAskedThatHoldsUnderTheArchiveStepLetsARunAsk: a run can
+// ask only when its state has a transition on asked that holds under the
+// project's archive step (decision 0296).
+//
+// Verifies: ASK-003, ASK-010
+func TestOnlyATransitionOnAskedThatHoldsUnderTheArchiveStepLetsARunAsk(t *testing.T) {
+	dir := filepath.Join("workflow", "testdata")
+	src, err := os.ReadFile(filepath.Join(dir, "valid-asked.txtpb"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fsys := fstest.MapFS{}
+	for _, name := range []string{"plan.md", "review-plan.md"} {
+		b, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		fsys[name] = &fstest.MapFile{Data: b}
+	}
+	text := strings.ReplaceAll(string(src), "trigger { asked {} }", "trigger { asked {} }\n    archive_steps: ARCHIVE_STEP_AFTER_IMPLEMENTING")
+	fsys["workflow.txtpb"] = &fstest.MapFile{Data: []byte(text)}
+	wf, err := workflow.Load(fsys, "workflow.txtpb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for step, want := range map[configv1alpha1.Project_ArchiveStep]bool{
+		configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING: true,
+		configv1alpha1.Project_ARCHIVE_STEP_OFF:                false,
+	} {
+		k, err := newKernel(Config{Client: fakeClient{}, Workflow: wf, Project: Project{ArchiveStep: step}, Base: &runnerv1alpha1.Invocation{}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		follow(t, k, &eventsv1alpha1.PlanAdded{Plan: "p1", Track: "a"}, "add-p1")
+		if got := k.plans["p1"].canAsk("planning"); got != want {
+			t.Errorf("under %s, canAsk(planning) = %t, want %t", step, got, want)
+		}
+	}
+}
+
+// TestACommandTheRoleAlreadyHasIsNotListedTwice: a yes for a command that the
+// run already has, here the project's check command make test, lists it once.
+//
+// Verifies: ASK-007
+func TestACommandTheRoleAlreadyHasIsNotListedTwice(t *testing.T) {
+	k, r := grantKernel(t, &scriptClient{})
+	planned(t, k, r, output())
+	answeredBy(t, k, "implementer", "implementing", true, "", "make test")
+	doc := documentOf(t, mustRequest(t, r, "implementing", k.states["implementing"].GetInvoke()))
+	if want := []string{"make build", "make test"}; !slices.Equal(doc.GetCapabilities().GetCommands(), want) {
+		t.Errorf("the implementing run's commands are %q, want %q", doc.GetCapabilities().GetCommands(), want)
+	}
+}
+
+// TestARefusalToThePlannerTellsItNotToAskAgain: a command refused to the
+// planner role is listed in the next planning task, which tells the planner
+// not to list it or ask for it again.
+//
+// Verifies: ASK-009
+func TestARefusalToThePlannerTellsItNotToAskAgain(t *testing.T) {
+	k, r := grantKernel(t, &scriptClient{})
+	answeredBy(t, k, "planner", "planning", false, "use go list", "go mod graph")
+	task := taskOf(t, mustRequest(t, r, "planning", k.states["planning"].GetInvoke()))
+	for _, want := range []string{"## Refused commands", "`go mod graph`: use go list", "do not list them or ask for them again"} {
+		if !strings.Contains(task, want) {
+			t.Errorf("the planning task does not hold %q:\n%s", want, task)
+		}
 	}
 }

@@ -9,3 +9,5 @@ When the spec can be read more than one way, the narrative is the final authorit
 The input lists the commands that the plan says its work needs beyond the project's checks, each with its reason and the task that uses it. Judge whether each command is needed. Fail the plan when it lists a command with no reason, a command that no task of the change uses, or a command broader than its task needs, such as `go` where `go test` is enough. The agent that implements the plan gets only the project's checks and these commands.
 
 The input lists the changes that the plan made to its rough definition of done and to its background, each with an id. Report whether you agree with each, by its id, with the reason. Agree only with a change that serves the narrative and that a person would accept. A change that you do not answer counts as one you do not agree with, and the plan then waits for a person.
+
+You run no commands: you are given only your harness's tools for reading and searching files. Read and search the workspace with them.

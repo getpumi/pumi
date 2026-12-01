@@ -15,7 +15,7 @@
 # A -trimpath build has the same SHA-256 in any directory, so the hashes
 # below hold for every such build on linux/amd64.
 #
-#   getpumi/adapter-claude-code fa698a367c4ff4061e3e8a0837155cfaa93187ac
+#   getpumi/adapter-claude-code 8f1aec449ca6575961138251c7fb25156a2d3195
 #   getpumi/adapter-openspec    18900b45019ee23b99321c96960f52640269c37f
 #
 # The Claude Code adapter runs the claude on the PATH, which must be the
@@ -52,9 +52,9 @@ base {
     }
     tools: [TOOL_KIND_READ, TOOL_KIND_EDIT, TOOL_KIND_RUN_COMMANDS]
   }
-  # An invocation may spend 20 million tokens, most of them cache reads; the
-  # cost and the time are unchanged (decision 0330).
-  budget { tokens: 20000000 cost_microdollars: 10000000 seconds: 1800 }
+  # An invocation may spend 40 million tokens, most of them cache reads; the
+  # cost and the time are unchanged (decisions 0330 and 0366).
+  budget { tokens: 40000000 cost_microdollars: 10000000 seconds: 1800 }
 }
 
 # What each agent role gets within the ceiling (decisions 0355, 0358, 0359
@@ -136,7 +136,7 @@ models {
     key: "claude-code"
     value {
       executable: "../bin/adapters/adapter-claude-code"
-      sha256: "29b837e08fcef66c012875046fd49489c54b9e6641bfde4538d5124559d1df24"
+      sha256: "ee83de41ccd4e293b1bbeade3098790c0d375cc79c3a985fe22177eb5b1186af"
       credential_mode: CREDENTIAL_MODE_SIGN_IN
     }
   }

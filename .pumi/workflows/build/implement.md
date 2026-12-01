@@ -4,8 +4,14 @@ SPDX-FileCopyrightText: The Pumi Authors
 -->
 Make the change that the approved plan describes, in the workspace. Change only the declared paths of the plan. Follow the project's conventions given in the input, and run the project's own checks where you can.
 
-Write the tests first. Run them before you write the code that makes them pass, and see them fail because the behavior is missing (decision 0119). Put the command you ran and its failing output in your summary, because the final change cannot show the order.
+Write the tests first. Run them before you write the code that makes them pass, and see them fail because the behavior is missing (decision 0119). Put the command you ran and its failing output in your summary, because the final change cannot show the order. When you see a new test fail, write at once, under its task in the change's `tasks.md`, a line `Seen failing: <command>: <the failing tests>`. Your summary is lost if your run stops at a cap, and the line stays in the tree.
+
+When you finish a task of the change's `tasks.md`, tick it (`- [x]`). Leave a task you did not finish unticked.
 
 Plan review has passed the requirements of the change, so do not write under `openspec/changes/<plan>/specs/`: the run fails when you do. If a requirement is wrong, stop and fail the run with the question.
 
 If you find a question that the plan does not answer and that changes what you would build, stop and fail the run with the question; the retry is a new attempt. Report a summary of the change for the people who review it.
+
+Run one command per call, from the top of the workspace. Do not join commands with `;`, `&&`, `||` or `|`, and do not change directory with `cd`: the tools refuse a joined line unless they allow every part of it, and a `cd` moves the directory that every later relative path is read from. Read and search files with your harness's tools for reading and searching files, not with shell commands such as `cat`, `find` or `sed`.
+
+The `api` and `conformance` directories hold Go modules of their own, which `go test ./api/...` from the top does not reach. When the plan lists a `go test` command for a package of `api`, it names the package by its import path, such as `go test getpumi.dev/pumi/api/events`. The conformance module is tested only by `make test`.

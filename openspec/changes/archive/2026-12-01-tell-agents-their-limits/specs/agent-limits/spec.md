@@ -77,3 +77,10 @@ The section SHALL end by telling the agent that a refused command or write stops
 #### Scenario: The closing words of the section
 - **WHEN** the kernel requests any agent run
 - **THEN** its section ends by saying that a refusal stops only the refused command or write, to run one command at a time with relative paths, and to go on with the work
+
+### Requirement: [LIM-005] A shown run's implementer goes on after a refused command
+Pumi's shown runs SHALL include a run, on a real harness, whose implementer is told its limits by the section, is refused a command that the section does not list, and still returns its change.
+
+#### Scenario: The implementer tries a command it was told it lacks
+- **WHEN** the shown run's plan asks the implementer to run `go version` once before its work, and the run's capabilities list only `go -C tools/regime test` and `go test` as commands
+- **THEN** the agent run's task holds the section `## What this run may do` without `go version`, its `invocation.result` holds a refusal of a command that begins with `go version`, its outcome is success, and its result tree differs from its input tree

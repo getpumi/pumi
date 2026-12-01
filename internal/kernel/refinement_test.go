@@ -239,6 +239,25 @@ func TestTheWritingsTaskHoldsTheHandoffDocumentTheTrackThePersonAndTheAgreementL
 	}
 }
 
+// Verifies: LIM-001
+func TestTheWritingOfARefinementPlansChangesGetsTheLimitsSection(t *testing.T) {
+	k, _ := refinementKernel(t)
+	delete(k.plans, "refine-e")
+	k.order = nil
+	followFrom(t, k, handedOver(), "add-refine-e2", "/person/person@example.com")
+	r := k.plans["refine-e"]
+	r.started = true
+	k.cfg.Base.Capabilities = testCapabilities()
+	task := taskOf(t, mustRequest(t, r, "refining", k.refinementStates["refining"].GetInvoke()))
+	section, ok := limitsOf(task)
+	if !ok || !strings.Contains(section, "- `make test`\n") {
+		t.Errorf("the writing's task has no section on what the run may do with the configured commands:\n%s", task)
+	}
+	if strings.Index(task, "## The project\n") > strings.Index(task, limitsHeading) {
+		t.Errorf("the section is not after the project section:\n%s", task)
+	}
+}
+
 // Verifies: PLN-013
 func TestNoOtherTaskGetsTheAgreementLine(t *testing.T) {
 	k, r := refinementKernel(t)

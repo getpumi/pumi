@@ -160,11 +160,13 @@ func TestEveryAgentTaskOfTheFirstWorkflowHasTheProjectSection(t *testing.T) {
 		"- none yet: the plan has not declared its paths",
 		"",
 	}, "\n")
-	checkAgentTasks(t, r, states, before, "before planning")
+	// The base capabilities are empty here, so the section on what the run
+	// may do follows the project section with each list none (decision 0354).
+	checkAgentTasks(t, r, states, before+"\n"+emptyLimits, "before planning")
 	planned(t, k, r, `{"plan":"p","declaredPaths":["internal/a/**","cmd/a/main.go"]}`)
 	after := strings.Replace(before, "- none yet: the plan has not declared its paths",
 		"- `internal/a/**`\n- `cmd/a/main.go`", 1)
-	checkAgentTasks(t, r, states, after, "after planning")
+	checkAgentTasks(t, r, states, after+"\n"+emptyLimits, "after planning")
 	checkOtherTasks(t, r)
 }
 
@@ -243,7 +245,7 @@ func TestALaterPlanningOutputReplacesTheDeclaredPaths(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := taskOf(t, req); !strings.HasSuffix(got, "The plan's declared paths, the only paths its change may touch:\n\n- none\n") {
+	if got := taskOf(t, req); !strings.Contains(got, "The plan's declared paths, the only paths its change may touch:\n\n- none\n\n"+limitsHeading) {
 		t.Errorf("the task after a planning output with no declared paths =\n%s\nwant the declared paths none", got)
 	}
 }
@@ -277,7 +279,7 @@ func TestAnEmptyProjectSectionSaysEachListIsEmpty(t *testing.T) {
 		"",
 		"- none yet: the plan has not declared its paths",
 		"",
-	}, "\n")
+	}, "\n") + "\n" + emptyLimits
 	if got := taskOf(t, req); got != want {
 		t.Errorf("the task with an empty project section =\n%s\nwant\n%s", got, want)
 	}

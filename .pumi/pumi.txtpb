@@ -90,12 +90,9 @@ grants {
   key: "implementer"
   value {
     write_paths: ["api/**", "cmd/**", "conformance/**", "internal/**", "openspec/**", "go.mod", "go.sum"]
-    # The check commands, and until the plan grants of getpumi/pumi#188 are
-    # built, the commands from make generate on (decision 0360).
-    commands: [
-      "make build", "make test", "make lint", "make imports", "make spdx",
-      "make generate", "make buf", "make cedar", "go test", "go build", "go vet", "gofmt"
-    ]
+    # The check commands; each plan adds the commands it lists that are
+    # within the ceiling or that a person allowed (decisions 0356 and 0361).
+    commands: ["make build", "make test", "make lint", "make imports", "make spdx"]
     network {
       access: ACCESS_HOSTS
       hosts: ["proxy.golang.org", "sum.golang.org"]

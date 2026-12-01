@@ -91,7 +91,7 @@ The fact `grant.pending` SHALL be the number of commands of the plan's `grant.re
 - **THEN** the fact is 2 before and 0 after, and 0 for the invocation p1/1, which has no request
 
 ### Requirement: [PGR-005] A person answers a grant request yes or no
-`pumi grant <plan> yes [reason]` SHALL append `grant.allowed`, and `pumi grant <plan> no <reason>` `grant.refused`, as the person, for the plan's open grant request, its last `grant.requested` that nothing answers. Each SHALL name the plan, the request, the person and the reason, and a no SHALL need a reason. The command SHALL refuse a plan with no open request, and the control plane SHALL refuse either event from anyone but a person.
+`pumi grant <plan> yes [reason]` SHALL append `grant.allowed`, and `pumi grant <plan> no <reason>` `grant.refused`, as the person, for the plan's open grant request: its last `grant.requested`, when nothing answers it. An older request is never open (decision 0365). Each SHALL name the plan, the request, the person and the reason, and a no SHALL need a reason. The command SHALL refuse a plan with no open request, and the control plane SHALL refuse either event from anyone but a person.
 
 #### Scenario: A yes
 - **WHEN** the plan p1 has an open grant request and a person runs `pumi grant p1 yes`

@@ -180,19 +180,18 @@ func TestAnAnswerIsYesOrNo(t *testing.T) {
 }
 
 // Verifies: PGR-005
-func TestTheAnswerIsForTheLastRequestThatNothingAnswers(t *testing.T) {
+func TestAnOlderRequestIsNotOpenWhenTheLastIsAnswered(t *testing.T) {
 	f := grantLog(t,
 		grantRequest([3]string{"make a", "r", "1.1"}),
 		grantRequest([3]string{"make b", "r", "1.2"}),
 	)
 	f.add(events.New(&eventsv1alpha1.GrantRefused{Plan: "p1", Request: "event-3", Person: "someone", Reason: "no"}, f.next()))
-	if out, err := grantRun(t, f, "p1", "yes"); err != nil {
-		t.Fatalf("pumi grant p1 yes: %v\n%s", err, out)
+	_, err := grantRun(t, f, "p1", "yes")
+	if err == nil || !strings.Contains(err.Error(), "p1 has no open grant request") {
+		t.Errorf("pumi grant p1 yes = %v, want an error that p1 has no open grant request: only the last request may be answered (decision 0365)", err)
 	}
-	data, _ := appendedEvents(t, f)
-	want := &eventsv1alpha1.GrantAllowed{Plan: "p1", Request: "event-2", Person: "person@example.com"}
-	if len(data) != 1 || !sameGrant(data[0], want) {
-		t.Errorf("the person appended %v, want a yes for the request event-2, the last that nothing answers", data)
+	if data, _ := appendedEvents(t, f); len(data) != 0 {
+		t.Errorf("the person appended %v, want nothing", data)
 	}
 }
 

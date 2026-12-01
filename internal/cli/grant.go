@@ -25,16 +25,15 @@ type requestOfGrant struct {
 	commands []*eventsv1alpha1.GrantRequested_Command
 }
 
-// openGrant returns the last of the grant requests that the plan has, in
-// order, that no grant.allowed or grant.refused answers, or nil. answered
-// holds the ids of the answered requests.
+// openGrant returns the plan's last grant request, of grants in order, when
+// no grant.allowed or grant.refused answers it, or nil. An older request is
+// never open, even when nothing answered it (decision 0365). answered holds
+// the ids of the answered requests.
 func openGrant(grants []*requestOfGrant, answered map[string]bool) *requestOfGrant {
-	for i := len(grants) - 1; i >= 0; i-- {
-		if !answered[grants[i].id] {
-			return grants[i]
-		}
+	if len(grants) == 0 || answered[grants[len(grants)-1].id] {
+		return nil
 	}
-	return nil
+	return grants[len(grants)-1]
 }
 
 // grantAnswer appends the person's grant.allowed or grant.refused for the

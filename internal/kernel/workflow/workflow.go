@@ -137,6 +137,7 @@ var apiFiles = []protoreflect.FileDescriptor{
 	eventsv1alpha1.File_pumi_events_v1alpha1_basis_proto,
 	eventsv1alpha1.File_pumi_events_v1alpha1_forge_proto,
 	eventsv1alpha1.File_pumi_events_v1alpha1_gates_proto,
+	eventsv1alpha1.File_pumi_events_v1alpha1_grants_proto,
 	eventsv1alpha1.File_pumi_events_v1alpha1_invocations_proto,
 	eventsv1alpha1.File_pumi_events_v1alpha1_leases_proto,
 	eventsv1alpha1.File_pumi_events_v1alpha1_models_proto,
@@ -400,6 +401,9 @@ func (l *loader) checkOutputAndInputs(state string, inv *workflowv1alpha1.Invoke
 	}
 	if inv.GetHandoff() {
 		l.problem("state %q starts a %s and sets handoff, which only an agent run gets (decision 0322)", state, kindName(inv.GetKind()))
+	}
+	if inv.GetPlanGrants() {
+		l.problem("state %q starts a %s and sets plan_grants, which only an agent run gets (decision 0356)", state, kindName(inv.GetKind()))
 	}
 }
 

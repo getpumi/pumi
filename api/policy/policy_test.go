@@ -159,7 +159,7 @@ func TestActionsAreTheActionsTheSchemaDeclares(t *testing.T) {
 	// cedar-go reads it; this test shows the names and their order.
 	want := []string{
 		"advance", "ambiguity", "approve", "ask", "budgets", "cancel", "confirmation", "conformance", "dco", "door", "escalate",
-		"merge", "mergeApproval", "outsideChecks", "override", "planReview", "refinementCheck", "resume", "retry",
+		"merge", "mergeApproval", "outsideChecks", "override", "planReview", "refinementCheck", "requestGrant", "resume", "retry",
 		"scope", "sendBack", "spec", "writeVerdict",
 	}
 	if got := Actions(); !slices.Equal(got, want) {

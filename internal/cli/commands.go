@@ -58,6 +58,10 @@ type plan struct {
 	// changes are the changes of the plan's last planning output to its
 	// rough definition of done and its background (decision 0326).
 	changes []change
+	// grants are the plan's grant requests, in order, and grant the last that
+	// no answer names, its open request, or nil (requirement PGR-006).
+	grants []*requestOfGrant
+	grant  *requestOfGrant
 }
 
 // change is one change of a planning output, as protojson writes it.
@@ -82,6 +86,7 @@ func readPlans(ctx context.Context, s *Session) ([]*plan, map[string]*plan, erro
 	res, err := s.Client.Query(ctx, &controlplanev1alpha1.QueryRequest{Filter: &controlplanev1alpha1.Filter{Types: []string{
 		events.TypePlanAdded, events.TypeTransitionFired, events.TypeInvocationRequested,
 		events.TypeEscalationRaised, events.TypeEscalationResolved, events.TypeInvocationResult,
+		events.TypeGrantRequested, events.TypeGrantAllowed, events.TypeGrantRefused,
 	}}})
 	if err != nil {
 		return nil, nil, fmt.Errorf("cannot read the log: %w", err)
@@ -99,12 +104,14 @@ func readPlans(ctx context.Context, s *Session) ([]*plan, map[string]*plan, erro
 		if resolved[p.escalation] {
 			p.escalation, p.question = "", ""
 		}
+		p.grant = openGrant(p.grants, resolved)
 	}
 	return order, byName, nil
 }
 
-// readEvent adds what e says of a plan. byInvocation holds the plan of each
-// invocation that the log requested.
+// readEvent adds what e says of a plan. resolved holds the ids of the
+// escalations and of the grant requests that an answer names, and
+// byInvocation the plan of each invocation that the log requested.
 func readEvent(e *cloudeventsv1.CloudEvent, order *[]*plan, byName map[string]*plan, resolved map[string]bool, byInvocation map[string]*plan) error {
 	data, err := events.Data(e.GetType())
 	if err != nil {
@@ -141,6 +148,14 @@ func readEvent(e *cloudeventsv1.CloudEvent, order *[]*plan, byName map[string]*p
 		}
 	case *eventsv1alpha1.EscalationResolved:
 		resolved[d.GetEscalation()] = true
+	case *eventsv1alpha1.GrantRequested:
+		if p, ok := byName[d.GetPlan()]; ok {
+			p.grants = append(p.grants, &requestOfGrant{id: e.GetId(), commands: d.GetCommands()})
+		}
+	case *eventsv1alpha1.GrantAllowed:
+		resolved[d.GetRequest()] = true
+	case *eventsv1alpha1.GrantRefused:
+		resolved[d.GetRequest()] = true
 	}
 	return nil
 }
@@ -200,9 +215,10 @@ func stateOf(p *plan, initial string) string {
 // status writes each plan's track, state and open escalation, one plan to
 // a line in the order the plans were added, the approval request of each plan
 // that awaits approval, what the last check of each refinement plan reported
-// (requirement NCK-005), the proposal of each refinement plan that waits for
-// confirmation (requirement PLN-006), and then each model role that is on its
-// fallback (decision 0246).
+// (requirement NCK-005), the open grant request of each plan that is not
+// final (requirement PGR-006), the proposal of each refinement plan that waits
+// for confirmation (requirement PLN-006), and then each model role that is on
+// its fallback (decision 0246).
 func status(ctx context.Context, s *Session, _ []string, w io.Writer) error {
 	plans, _, err := readPlans(ctx, s)
 	if err != nil {
@@ -230,6 +246,7 @@ func status(ctx context.Context, s *Session, _ []string, w io.Writer) error {
 		return err
 	}
 	writeRequestsAndChecks(w, plans, wf.GetWorkflow(), initial)
+	writeGrantRequests(w, plans, wf.GetWorkflow(), initialOf)
 	confirming := confirmingStates(wf.GetRefinementWorkflow())
 	for _, p := range plans {
 		if p.refinement && p.proposal != nil && confirming[stateOf(p, initialOf(p))] {

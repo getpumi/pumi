@@ -123,6 +123,7 @@ func (k *kernel) followOutput(res *eventsv1alpha1.InvocationResult) error {
 		}
 		r.declared, r.noTest, r.planned = out.GetDeclaredPaths(), out.GetNoTest(), true
 		r.planText, r.changes = out.GetPlan(), out.GetChanges()
+		r.commands, r.commandsBy = out.GetCommands(), res.GetInvocation()
 	case specCheckOutput:
 		var out workflowv1alpha1.SpecCheckOutput
 		if err := parse(&out, "spec check's output"); err != nil {
@@ -266,7 +267,72 @@ func (r *planRun) planningOutputSection() string {
 		items = append(items, describeChange(c))
 	}
 	list(&b, "The plan's changes to its rough definition of done and to its background, each to be answered by its id:", items)
+	commands := make([]string, 0, len(r.commands))
+	for _, c := range r.commands {
+		commands = append(commands, describeCommand(c))
+	}
+	if len(commands) == 0 {
+		commands = []string{"none: the plan lists no commands beyond the project's checks"}
+	}
+	list(&b, "The commands the plan's work needs beyond the project's checks, each with its reason and the task that uses it (decision 0356):", commands)
 	return b.String()
+}
+
+// describeCommand returns one line about the command c of a planning output:
+// the command, its reason and the task that uses it, with what is missing said
+// as missing (decision 0356).
+func describeCommand(c *workflowv1alpha1.PlanningOutput_Command) string {
+	item := "`" + c.GetCommand() + "`: "
+	if reason := strings.Join(strings.Fields(c.GetReason()), " "); reason != "" {
+		item += "reason: " + reason
+	} else {
+		item += "no reason given"
+	}
+	if task := strings.TrimSpace(c.GetTask()); task != "" {
+		return item + "; task: `" + task + "`"
+	}
+	return item + "; no task named"
+}
+
+// notSimpleReason is the reason that a command of a planning output that is
+// not one simple command is refused with (decision 0361).
+const notSimpleReason = "a plan command must be one simple command: no `;`, `&`, `|`, `<`, `>`, `(`, `)`, `$` or backquote outside quotes, no `$` or backquote inside double quotes, no newline and no unclosed quote"
+
+// notSimple returns the commands of the plan's last planning output that are
+// not one simple command (decision 0361).
+func (r *planRun) notSimple() []string {
+	var out []string
+	for _, c := range r.commands {
+		if !SimpleCommand(c.GetCommand()) && !slices.Contains(out, c.GetCommand()) {
+			out = append(out, c.GetCommand())
+		}
+	}
+	return out
+}
+
+// refusedSection returns the section of the task of a planning invocation that
+// lists each command that a person refused for the plan, with the person's
+// reason, and each command of the last planning output that is not one simple
+// command, with the rule (decisions 0356 and 0361), and whether there is any.
+func (r *planRun) refusedSection() (string, bool) {
+	var items []string
+	for _, f := range r.refused {
+		reason := strings.Join(strings.Fields(f.reason), " ")
+		if reason == "" {
+			reason = "no reason given"
+		}
+		items = append(items, "`"+f.command+"`: "+reason)
+	}
+	for _, c := range r.notSimple() {
+		items = append(items, "`"+c+"`: "+notSimpleReason)
+	}
+	if len(items) == 0 {
+		return "", false
+	}
+	var b strings.Builder
+	b.WriteString("## Refused commands\n")
+	list(&b, "These commands were refused for this plan. Plan the work without them and do not list them again:", items)
+	return b.String(), true
 }
 
 // handoffSection returns the section of the task of an agent run that asks for

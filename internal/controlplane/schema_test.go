@@ -202,7 +202,7 @@ var permissions = []string{"approve", "cancel", "override", "writeVerdict"}
 
 // workflowActions are the actions of 0169 and 0171 that the workflow's
 // transitions name besides the gates.
-var workflowActions = []string{"advance", "ask", "escalate", "resume", "retry", "sendBack"}
+var workflowActions = []string{"advance", "ask", "escalate", "requestGrant", "resume", "retry", "sendBack"}
 
 func TestTheWorkflowActionsReadWhatTheirDecisionsSay(t *testing.T) {
 	// retry reads the attempts and the gate's maxAttempts, the usage and the
@@ -217,6 +217,8 @@ func TestTheWorkflowActionsReadWhatTheirDecisionsSay(t *testing.T) {
 		"advance":  "{hardCaps: " + usage + ", usage: " + usage + "}",
 		"resume":   "{hardCaps: " + usage + ", usage: " + usage + "}",
 		"ask":      "{questionsOpen: Long}",
+		// requestGrant reads grant.pending alone (decisions 0356 and 0361).
+		"requestGrant": "{grantPending: Long}",
 		// sendBack reads the refinement check alone: ending a plan spends
 		// nothing, as a cancel does, and a missing fact denies it (decision
 		// 0322).

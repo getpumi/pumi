@@ -315,6 +315,14 @@ func ofType(t *testing.T, typ string) *cloudeventsv1.CloudEvent {
 		o.Reason = "the conformance suite"
 		o.Plan = "plan-of-" + typ
 	}
+	// A person answers a grant request for a plan, and the answer is a
+	// permission decided for that plan (decision 0361).
+	if g, ok := data.(*eventsv1alpha1.GrantAllowed); ok {
+		g.Plan, g.Request, g.Person = "plan-of-"+typ, "request-of-"+typ, "the conformance suite"
+	}
+	if g, ok := data.(*eventsv1alpha1.GrantRefused); ok {
+		g.Plan, g.Request, g.Person, g.Reason = "plan-of-"+typ, "request-of-"+typ, "the conformance suite", "the conformance suite"
+	}
 	if s, ok := data.(*eventsv1alpha1.ModelRoleSwitched); ok {
 		// A person switches a model role back (decision 0246).
 		s.Role, s.Adapter, s.Model, s.SwitchedBy = "frontier", "claude-code", "claude-fable-5-2", "the conformance suite"

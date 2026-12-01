@@ -161,7 +161,12 @@ states {
 # questions, each with the agent's own answer, and the list of its changes to
 # the rough definition of done and the background; it also writes the
 # change's requirements and scenarios when they are missing or incomplete
-# (decision 0318). To a second opinion on ask, which is allowed only when
+# (decision 0318). It also lists the commands its work needs, each with a
+# reason and the task that uses it (decision 0356). The kernel appends a
+# grant.requested before it decides the result when some command is beyond the
+# project's ceiling and no person allowed it (decision 0361). To the wait state
+# granting on requestGrant, which is allowed only while grant.pending is above
+# zero; otherwise to a second opinion on ask, which is allowed only when
 # questions.open is above zero; otherwise to the spec gate on advance;
 # otherwise escalate.
 states {
@@ -173,6 +178,11 @@ states {
     model_role: "planner"
     task: "plan"
     output_message: "pumi.workflow.v1alpha1.PlanningOutput"
+  }
+  transitions {
+    trigger { result {} }
+    target: "granting"
+    action: "requestGrant"
   }
   transitions {
     trigger { result {} }
@@ -232,6 +242,44 @@ states {
   transitions {
     trigger { event: "dev.getpumi.escalation.resolved" }
     target: "planning-escalated"
+    action: "escalate"
+  }
+}
+
+# Planning, granting (decisions 0356 and 0361): wait for a person to answer the
+# plan's request for the commands beyond the project's ceiling. A yes allows
+# every command of the request for this plan only, and the plan goes on as
+# planning's result would have: to a second opinion on ask, to the spec gate on
+# advance, otherwise escalate. A no sends the plan back to planning by resume,
+# and the person's reason goes into the next planning task. A denied decision
+# keeps the plan here.
+states {
+  name: "granting"
+  parent: "active"
+  wait {}
+  transitions {
+    trigger { event: "dev.getpumi.grant.allowed" }
+    target: "second-opinion"
+    action: "ask"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.grant.allowed" }
+    target: "spec"
+    action: "advance"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.grant.allowed" }
+    target: "granting"
+    action: "escalate"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.grant.refused" }
+    target: "planning"
+    action: "resume"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.grant.refused" }
+    target: "granting"
     action: "escalate"
   }
 }
@@ -541,6 +589,7 @@ states {
     kind: KIND_HARNESS
     model_role: "implementer"
     task: "implement"
+    plan_grants: true
     output_message: "pumi.workflow.v1alpha1.ImplementationOutput"
   }
   transitions {

@@ -79,6 +79,12 @@ var appendTable = map[string][]Appender{
 	// switches it back (decisions 0246 and 0266).
 	TypeModelRoleSwitched: {AppenderRunnerReportAgentRole, AppenderPerson},
 
+	// The kernel asks a person for the commands of a plan that are beyond
+	// the ceiling, and only a person answers (decisions 0356 and 0361).
+	TypeGrantRequested: {AppenderKernel},
+	TypeGrantAllowed:   {AppenderPerson},
+	TypeGrantRefused:   {AppenderPerson},
+
 	TypeDecisionMade:  {AppenderControlPlane},
 	TypeLeaseGranted:  {AppenderControlPlane},
 	TypeLeaseReleased: {AppenderControlPlane},

@@ -76,8 +76,8 @@ func TestAStateHasANameAParentAGateAnEntryAndOrderedTransitions(t *testing.T) {
 
 func TestAnInvokeEntryNamesTheRoleTheKindTheTaskTheOutputMessageTheModelRoleTheComponentReturnsTreeAndItsInputs(t *testing.T) {
 	inv := (&workflowv1alpha1.Invoke{}).ProtoReflect().Descriptor()
-	if got, want := fieldNames(inv), []string{"component", "coverage", "handoff", "kind", "model_role", "narratives", "output_message", "planning_output", "returns_tree", "role", "task"}; !slices.Equal(got, want) {
-		t.Fatalf("Invoke has %q, want %q (decisions 0168, 0233, 0272, 0282, 0298, 0317 and 0332)", got, want)
+	if got, want := fieldNames(inv), []string{"component", "coverage", "handoff", "kind", "model_role", "narratives", "output_message", "plan_grants", "planning_output", "returns_tree", "role", "task"}; !slices.Equal(got, want) {
+		t.Fatalf("Invoke has %q, want %q (decisions 0168, 0233, 0272, 0282, 0298, 0317, 0332 and 0356)", got, want)
 	}
 	if f := fieldOf(t, inv, "planning_output"); f.Number() != 10 {
 		t.Errorf("Invoke.planning_output is field %d, want 10 (decision 0332)", f.Number())
@@ -85,7 +85,7 @@ func TestAnInvokeEntryNamesTheRoleTheKindTheTaskTheOutputMessageTheModelRoleTheC
 	if f := fieldOf(t, inv, "handoff"); f.Number() != 11 {
 		t.Errorf("Invoke.handoff is field %d, want 11 (decision 0317)", f.Number())
 	}
-	for _, name := range []string{"narratives", "coverage", "planning_output", "handoff"} {
+	for _, name := range []string{"narratives", "coverage", "planning_output", "handoff", "plan_grants"} {
 		if f := fieldOf(t, inv, name); f.Kind() != protoreflect.BoolKind || f.IsList() {
 			t.Errorf("Invoke.%s is not a bool", name)
 		}
@@ -255,8 +255,8 @@ func TestTextFormatRefusesTwoEntriesOrTwoTriggerKinds(t *testing.T) {
 
 func TestThePlanningOutputHasDeclaredPathsAndOpenQuestionsWithAnswers(t *testing.T) {
 	out := (&workflowv1alpha1.PlanningOutput{}).ProtoReflect().Descriptor()
-	if got, want := fieldNames(out), []string{"changes", "declared_paths", "no_test", "plan", "questions"}; !slices.Equal(got, want) {
-		t.Fatalf("PlanningOutput has %q, want %q (decisions 0171, 0295 and 0326)", got, want)
+	if got, want := fieldNames(out), []string{"changes", "commands", "declared_paths", "no_test", "plan", "questions"}; !slices.Equal(got, want) {
+		t.Fatalf("PlanningOutput has %q, want %q (decisions 0171, 0295, 0326 and 0356)", got, want)
 	}
 	c := fieldOf(t, out, "changes")
 	if !c.IsList() || c.Message() == nil {

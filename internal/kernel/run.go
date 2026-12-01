@@ -8,9 +8,11 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
@@ -63,7 +65,9 @@ type Config struct {
 	// role (decision 0355). When it is not nil, an agent run whose model role
 	// it does not name fails to be requested, with an error that names the
 	// role. When it is nil, as in a wiring with no configuration file, agent
-	// runs keep Base's capabilities.
+	// runs keep Base's capabilities. A state that sets plan_grants replaces
+	// the commands of the grant with the project's check commands and the
+	// plan's commands, and keeps the rest (decision 0356).
 	Grants map[string]*harnessv1alpha1.Capabilities
 	// Parallelism is the parallelism setting of the control plane: how many
 	// plans run at once across all tracks (decisions 0172 and 0189). 0
@@ -149,6 +153,12 @@ type kernel struct {
 	// of its invocations, until the invocation's invocation.finished says
 	// whether it is a stopped run (decision 0348).
 	requestedIn map[string]string
+	// grantRequests holds each grant.requested of the log by its event id, so
+	// that the answer to it finds its commands, and grantAsked the planning
+	// invocations that have one, so that a restart does not append it again
+	// (decisions 0356 and 0361).
+	grantRequests map[string]*eventsv1alpha1.GrantRequested
+	grantAsked    map[string]bool
 	// bases holds the base tree and commit of each plan's first
 	// invocation.requested in the log, which a plan keeps after a restart
 	// (decisions 0209 and 0313).
@@ -253,10 +263,24 @@ type planRun struct {
 	// background (decision 0326).
 	planText string
 	changes  []*workflowv1alpha1.PlanningOutput_Change
+	// commands are the commands of the plan's last planning output, which
+	// the invocation commandsBy gave, and allowed the commands that a person
+	// allowed for the plan, each exactly as written, and refused those that
+	// a person refused, with the reasons (decisions 0356 and 0361).
+	commands   []*workflowv1alpha1.PlanningOutput_Command
+	commandsBy string
+	allowed    []string
+	refused    []refusedCommand
 	// reviewed is whether the plan has fired a planReview transition, after
 	// which an agent run of the plan may not write the requirements of its
 	// change (decision 0328).
 	reviewed bool
+}
+
+// refusedCommand is a command that a person refused for a plan, with the
+// person's reason (decision 0361).
+type refusedCommand struct {
+	command, reason string
 }
 
 // stoppedRun is a stopped invocation whose tree a retry continues from: the
@@ -372,6 +396,7 @@ func newKernel(cfg Config) (*kernel, error) {
 		cfg: cfg, states: map[string]*workflowv1alpha1.State{}, plans: map[string]*planRun{},
 		invocations: map[string]*planRun{}, finished: map[string]bool{}, refusals: map[string][]*harnessv1alpha1.Refusal{},
 		trees: map[string]string{}, requestedIn: map[string]string{}, bases: map[string]TrunkHead{},
+		grantRequests: map[string]*eventsv1alpha1.GrantRequested{}, grantAsked: map[string]bool{},
 		documents: map[string]*runnerv1alpha1.Invocation{}, resolved: map[string]bool{}, ended: map[string]bool{}, firedBy: map[string]fired{},
 		requestedBy: map[string]bool{}, decisions: map[string][]decision{}, positionOf: map[string]uint64{},
 	}
@@ -521,11 +546,8 @@ func (k *kernel) index(entry *controlplanev1alpha1.Entry) {
 			k.requestedBy[cause] = true
 		}
 		k.indexBase(e)
-	case events.TypeInvocationFinished:
-		var f eventsv1alpha1.InvocationFinished
-		if e.GetSource() == Source && unpack(e, &f) == nil {
-			k.resolved[f.GetInvocation()] = true
-		}
+	case events.TypeInvocationFinished, events.TypeGrantRequested:
+		k.indexOfKernel(e)
 	case events.TypeDecisionMade:
 		var d eventsv1alpha1.DecisionMade
 		if unpack(e, &d) == nil {
@@ -533,6 +555,29 @@ func (k *kernel) index(entry *controlplanev1alpha1.Entry) {
 				id: e.GetId(), allow: d.GetOutcome() == eventsv1alpha1.DecisionMade_OUTCOME_ALLOW,
 				policies: d.GetDeterminingPolicies(),
 			})
+		}
+	}
+}
+
+// indexOfKernel records that an invocation.finished of the kernel resolved
+// its invocation, and that a grant.requested of the kernel exists for its
+// invocation. The request comes after the result it is for, so a restart
+// that reads the log in order must know of it before it handles that result
+// (decision 0361).
+func (k *kernel) indexOfKernel(e *cloudeventsv1.CloudEvent) {
+	if e.GetSource() != Source {
+		return
+	}
+	switch e.GetType() {
+	case events.TypeInvocationFinished:
+		var f eventsv1alpha1.InvocationFinished
+		if unpack(e, &f) == nil {
+			k.resolved[f.GetInvocation()] = true
+		}
+	case events.TypeGrantRequested:
+		var g eventsv1alpha1.GrantRequested
+		if unpack(e, &g) == nil {
+			k.grantAsked[g.GetInvocation()] = true
 		}
 	}
 }
@@ -622,11 +667,82 @@ func (k *kernel) fireFor(ctx context.Context, e *cloudeventsv1.CloudEvent) error
 	if !ok {
 		return nil
 	}
+	if trigger == workflow.Result {
+		var err error
+		if trigger, err = r.checkCommands(ctx, e); err != nil {
+			return err
+		}
+	}
 	ts, err := r.m.Transitions(ctx, trigger)
 	if err != nil || len(ts) == 0 {
 		return err
 	}
 	return r.fire(ctx, e, string(trigger), ts, nil)
+}
+
+// checkCommands checks the commands of a planning output for the result e of
+// the plan's last invocation, and returns the trigger to fire (decisions 0356
+// and 0361). It returns failed when the plan is not a refinement plan, the
+// invocation is a planning invocation and one of its commands is not one
+// simple command, so that the plan goes back to planning by retry or
+// escalates, and appends nothing. Otherwise it appends grant.requested, caused
+// by e, when some command is beyond the ceiling, the capabilities of Base, and
+// no person allowed it for the plan, unless the log has the invocation's
+// request, and returns result.
+func (r *planRun) checkCommands(ctx context.Context, e *cloudeventsv1.CloudEvent) (workflow.Trigger, error) {
+	doc := r.k.documents[r.invocation]
+	if r.refinement || protoreflect.FullName(doc.GetOutputMessage()) != planningOutput || r.commandsBy != r.invocation {
+		return workflow.Result, nil
+	}
+	if len(r.notSimple()) > 0 {
+		return workflow.Failed, nil
+	}
+	ceiling := r.k.cfg.Base.GetCapabilities().GetCommands()
+	req := &eventsv1alpha1.GrantRequested{Plan: r.plan, Invocation: r.invocation}
+	asked := map[string]bool{}
+	for _, c := range r.commands {
+		if asked[c.GetCommand()] || CommandWithin(c.GetCommand(), ceiling) || slices.Contains(r.allowed, c.GetCommand()) {
+			continue
+		}
+		asked[c.GetCommand()] = true
+		req.Commands = append(req.Commands, &eventsv1alpha1.GrantRequested_Command{
+			Command: c.GetCommand(), Reason: c.GetReason(), Task: c.GetTask(),
+		})
+	}
+	if len(req.Commands) == 0 || r.k.grantAsked[r.invocation] {
+		return workflow.Result, nil
+	}
+	ev, err := r.event(req, e.GetId())
+	if err != nil {
+		return "", err
+	}
+	if err := r.append(ctx, []*cloudeventsv1.CloudEvent{ev}); err != nil {
+		return "", err
+	}
+	r.k.grantAsked[r.invocation] = true
+	return workflow.Result, nil
+}
+
+// planGrants gives the capabilities of the document of an agent run the
+// project's check commands and then each command of the plan's last planning
+// output that is one simple command within the ceiling or allowed for the plan
+// by a person, without repeats, in place of the commands of the run's grant
+// (decision 0356). Its write paths, tools and network stay.
+func (r *planRun) planGrants(doc *runnerv1alpha1.Invocation) {
+	ceiling := r.k.cfg.Base.GetCapabilities().GetCommands()
+	commands := slices.Clone(r.k.cfg.Project.Commands)
+	for _, c := range r.commands {
+		name := c.GetCommand()
+		if SimpleCommand(name) && (CommandWithin(name, ceiling) || slices.Contains(r.allowed, name)) && !slices.Contains(commands, name) {
+			commands = append(commands, name)
+		}
+	}
+	caps := proto.CloneOf(doc.GetCapabilities())
+	if caps == nil {
+		caps = &harnessv1alpha1.Capabilities{}
+	}
+	caps.Commands = commands
+	doc.Capabilities = caps
 }
 
 // follow follows the plans' additions, their invocations, the ends of the
@@ -737,6 +853,43 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 			return err
 		}
 		k.followReview(&tf)
+		return nil
+	},
+	events.TypeGrantRequested: func(k *kernel, e *cloudeventsv1.CloudEvent) error {
+		var g eventsv1alpha1.GrantRequested
+		if err := unpack(e, &g); err != nil {
+			return err
+		}
+		k.grantRequests[e.GetId()] = &g
+		k.grantAsked[g.GetInvocation()] = true
+		return nil
+	},
+	events.TypeGrantAllowed: func(k *kernel, e *cloudeventsv1.CloudEvent) error {
+		var a eventsv1alpha1.GrantAllowed
+		if err := unpack(e, &a); err != nil {
+			return err
+		}
+		// The commands of the request count as allowed for that plan, each
+		// exactly as written (decision 0361).
+		if r, ok := k.plans[a.GetPlan()]; ok {
+			for _, c := range k.grantRequests[a.GetRequest()].GetCommands() {
+				if !slices.Contains(r.allowed, c.GetCommand()) {
+					r.allowed = append(r.allowed, c.GetCommand())
+				}
+			}
+		}
+		return nil
+	},
+	events.TypeGrantRefused: func(k *kernel, e *cloudeventsv1.CloudEvent) error {
+		var f eventsv1alpha1.GrantRefused
+		if err := unpack(e, &f); err != nil {
+			return err
+		}
+		if r, ok := k.plans[f.GetPlan()]; ok {
+			for _, c := range k.grantRequests[f.GetRequest()].GetCommands() {
+				r.refused = append(r.refused, refusedCommand{command: c.GetCommand(), reason: f.GetReason()})
+			}
+		}
 		return nil
 	},
 	events.TypeLeaseGranted: func(k *kernel, e *cloudeventsv1.CloudEvent) error {
@@ -1134,6 +1287,9 @@ func requestedBy(e *cloudeventsv1.CloudEvent) string {
 // (decision 0249).
 func (r *planRun) question(trigger string, denials []string) string {
 	q := r.reason(trigger, denials)
+	if bad := r.notSimple(); trigger == string(workflow.Failed) && r.commandsBy == r.invocation && len(bad) > 0 {
+		q += " Its planning output lists a command that is not one simple command: " + strings.Join(quoted(bad), ", ") + " (decision 0361)."
+	}
 	if refused := shared.Refusals(r.k.refusals[r.invocation]); refused != "" && trigger != InDoubt {
 		q += " The harness refused: " + refused + " (decision 0249)."
 	}
@@ -1233,15 +1389,9 @@ func (r *planRun) request(ctx context.Context, state string, inv *workflowv1alph
 	// 0328).
 	doc.FixedPaths = nil
 	if inv.GetKind() == workflowv1alpha1.Invoke_KIND_HARNESS {
-		doc.FixedPaths = r.fixedPaths()
-		if err := r.grant(doc, inv.GetModelRole()); err != nil {
+		if err := r.prepareAgent(ctx, doc, task, inv, earlier); err != nil {
 			return nil, fmt.Errorf("the invocation of the state %s: %w", state, err)
 		}
-		text, err := r.agentTask(ctx, task, inv, doc.GetInput().GetTree(), doc.GetCapabilities(), doc.GetFixedPaths(), earlier)
-		if err != nil {
-			return nil, fmt.Errorf("the invocation of the state %s: %w", state, err)
-		}
-		doc.Input.Task = text
 	}
 	doc.OutputMessage = inv.GetOutputMessage()
 	doc.ModelRole = inv.GetModelRole()
@@ -1252,11 +1402,32 @@ func (r *planRun) request(ctx context.Context, state string, inv *workflowv1alph
 	return r.event(data, cause)
 }
 
+// prepareAgent gives the document of an agent run its fixed paths, its
+// grant and its task text. The implementing run gets the project's checks and
+// the plan's commands in place of its grant's commands (decision 0356).
+func (r *planRun) prepareAgent(ctx context.Context, doc *runnerv1alpha1.Invocation, task string, inv *workflowv1alpha1.Invoke, earlier *stoppedRun) error {
+	doc.FixedPaths = r.fixedPaths()
+	if err := r.grant(doc, inv.GetModelRole()); err != nil {
+		return err
+	}
+	if inv.GetPlanGrants() {
+		r.planGrants(doc)
+	}
+	text, err := r.agentTask(ctx, task, inv, doc.GetInput().GetTree(), doc.GetCapabilities(), doc.GetFixedPaths(), earlier)
+	if err != nil {
+		return err
+	}
+	doc.Input.Task = text
+	return nil
+}
+
 // grant gives the document of an agent run of the model role the grant of
 // that role as its capabilities, in place of the ceiling that Base holds
 // (decision 0355). With no grants at all, as in a wiring with no
 // configuration file, the run keeps Base's capabilities. A model role with no
-// grant is an error that names the role.
+// grant is an error that names the role. The grant is the role's whole grant
+// only for a state that does not set plan_grants; planGrants replaces the
+// commands of one that does (decision 0356).
 func (r *planRun) grant(doc *runnerv1alpha1.Invocation, modelRole string) error {
 	if r.k.cfg.Grants == nil {
 		return nil
@@ -1307,6 +1478,14 @@ func (r *planRun) agentTask(ctx context.Context, task string, inv *workflowv1alp
 	// gate's findings (decision 0331).
 	if inv.GetOutputMessage() == string(planningOutput) && r.specFailed {
 		section += "\n" + r.findingsSection()
+	}
+	// A planning invocation after a person refused commands, or after the
+	// output listed a command that is not one simple command, gets them with
+	// the reasons (decisions 0356 and 0361).
+	if inv.GetOutputMessage() == string(planningOutput) {
+		if refused, ok := r.refusedSection(); ok {
+			section += "\n" + refused
+		}
 	}
 	// A retry of a stopped invocation is told that it continues earlier work
 	// (decision 0348).

@@ -14,6 +14,7 @@ import (
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
+	"getpumi.dev/pumi/internal/kernel/workflow"
 )
 
 // basicsProject is a project with check commands and protected paths, which
@@ -239,5 +240,48 @@ func TestEachWayTheChecksGateDeniesCountsAsFailed(t *testing.T) {
 				t.Errorf("checkFindings = %q, want the output's findings", r.checkFindings)
 			}
 		})
+	}
+}
+
+// targetOf returns the target of the first transition of state on a result
+// with the action action that holds under the project's archive step.
+func targetOf(t *testing.T, k *kernel, state, action string) string {
+	t.Helper()
+	for _, tr := range k.cfg.Workflow.Transitions() {
+		if tr.State == state && tr.Trigger == workflow.Result && tr.Action == action && tr.Holds(k.cfg.Project.ArchiveStep) {
+			return tr.Target
+		}
+	}
+	t.Fatalf("the state %s has no %s transition on a result", state, action)
+	return ""
+}
+
+// TestAFixAfterArchivedCheckingGoesThroughTheArchiveStepAgain: under the
+// archive step after the conformance audit, the implementing run that fixes a
+// denied archived check goes to the archive step, not to checking, so that
+// the check after it gets the archive step's tree with the plan's change
+// named as archived (decision 0380).
+//
+// Verifies: BAS-004
+func TestAFixAfterArchivedCheckingGoesThroughTheArchiveStepAgain(t *testing.T) {
+	k, r := firstWorkflowKernel(t, basicsProject(configv1alpha1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE), treeFiles{})
+	succeeded(t, k, r, "implementing", `{"summary":"s"}`, "tree-impl")
+	succeeded(t, k, r, "archiving", "", "tree-archived")
+	succeeded(t, k, r, "archived-checking", `{"verifyPassed":{"tree":"tree-archived","gateVersion":"v1","value":false},`+
+		`"pathsProtected":{"baseTree":"b","headTree":"tree-archived"},"findings":["make test exited with status 1"]}`, "")
+	fix := targetOf(t, k, "archived-checking", "retry")
+	succeeded(t, k, r, fix, `{"summary":"s"}`, "tree-fix")
+	next := targetOf(t, k, fix, "advance")
+	if next != "archiving" {
+		doc := documentOfState(t, k, r, next)
+		t.Fatalf("after the fix in %s the plan goes to %s, whose check starts from %q with the archived change %q, want archiving",
+			fix, next, doc.GetInput().GetTree(), doc.GetInput().GetProjectChecks().GetArchivedChange())
+	}
+	succeeded(t, k, r, next, "", "tree-rearchived")
+	check := targetOf(t, k, next, "advance")
+	doc := documentOfState(t, k, r, check)
+	if got := doc.GetInput().GetProjectChecks().GetArchivedChange(); check != "archived-checking" || got != "p1" || doc.GetInput().GetTree() != "tree-rearchived" {
+		t.Errorf("after the archive step the plan goes to %s, whose check starts from %q with the archived change %q, want archived-checking from tree-rearchived with p1",
+			check, doc.GetInput().GetTree(), got)
 	}
 }

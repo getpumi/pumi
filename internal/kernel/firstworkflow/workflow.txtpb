@@ -49,7 +49,9 @@
 # the archived tree goes through the checks again, in the archived-* states,
 # before approval. Off, there is no archive state, and a person archives the
 # change by hand. Every fix loop goes back to implementing, so a later round
-# runs the archive step again, which checks that the archive is unchanged.
+# runs the archive step again, which checks that the archive is unchanged;
+# after a denied archived check the fix goes back to archived implementing,
+# which goes to the archive step before archived checking (decision 0380).
 # The door and the spec (decisions 0318 and 0327): a plan starts from a change
 # that holds only narratives and a rough definition of done, so the first
 # state is a cheap check that the change and its narratives are there and well
@@ -819,6 +821,128 @@ states {
   }
 }
 
+# 5b. Archived implementing (decision 0380): an agent fixes the archived
+# tree after the checks gate of archived checking denied it, as in
+# implementing. Its tree is not the archive step's tree, so the kernel would
+# name no archived change for a check of it (decision 0378): on advance it
+# goes through the archive step again, whose later round checks that the
+# archive is unchanged, and then to archived checking. Under the archive step
+# off, which only a change of the setting while a plan is here meets, to
+# checking. Otherwise escalate.
+states {
+  name: "archived-implementing"
+  parent: "active"
+  invoke {
+    role: ROLE_AGENT
+    kind: KIND_HARNESS
+    model_role: "implementer"
+    task: "implement"
+    plan_grants: true
+    output_message: "pumi.workflow.v1alpha1.ImplementationOutput"
+  }
+  transitions {
+    trigger { result {} }
+    target: "archiving"
+    action: "advance"
+    archive_steps: [ARCHIVE_STEP_AFTER_IMPLEMENTING, ARCHIVE_STEP_AFTER_CONFORMANCE]
+  }
+  transitions {
+    trigger { result {} }
+    target: "checking"
+    action: "advance"
+    archive_steps: ARCHIVE_STEP_OFF
+  }
+  transitions {
+    trigger { result {} }
+    target: "archived-implementing-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { asked {} }
+    target: "archived-implementing-asking"
+    action: "requestGrant"
+  }
+  transitions {
+    trigger { asked {} }
+    target: "archived-implementing-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "archived-implementing"
+    action: "retry"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "archived-implementing-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { cap_reached {} }
+    target: "archived-implementing-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "archived-implementing"
+    action: "retry"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "archived-implementing-escalated"
+    action: "escalate"
+  }
+}
+
+# Archived implementing, escalated: wait for a person, as
+# implementing-escalated. An answer goes back to archived implementing,
+# decided by resume; a denied resume keeps the plan here.
+states {
+  name: "archived-implementing-escalated"
+  parent: "active"
+  wait {}
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "archived-implementing"
+    action: "resume"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "archived-implementing-escalated"
+    action: "escalate"
+  }
+}
+
+# Archived implementing, asking (decision 0357): wait for a person to answer
+# the run's request for commands, as implementing-asking. Either answer goes
+# back to archived implementing by resume; a denied decision keeps the plan
+# here.
+states {
+  name: "archived-implementing-asking"
+  parent: "active"
+  wait {}
+  transitions {
+    trigger { event: "dev.getpumi.grant.allowed" }
+    target: "archived-implementing"
+    action: "resume"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.grant.allowed" }
+    target: "archived-implementing-asking"
+    action: "escalate"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.grant.refused" }
+    target: "archived-implementing"
+    action: "resume"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.grant.refused" }
+    target: "archived-implementing-asking"
+    action: "escalate"
+  }
+}
+
 # 5a. Archiving (decision 0278): the spec check's program archives the
 # plan's change in the workspace with the task archive-change (decision
 # 0284), or on a later round checks that the archive equals the archive of
@@ -1465,8 +1589,9 @@ states {
 # after the conformance audit, every check runs again on the archived tree
 # before approval, in the archived-* states. The check runs as in checking,
 # and the kernel names the plan's change as archived (decision 0378). To
-# archived-scope on the checks gate; otherwise retry to implementing;
-# otherwise escalate.
+# archived-scope on the checks gate; otherwise retry to archived
+# implementing, whose fix goes through the archive step again (decision
+# 0380); otherwise escalate.
 states {
   name: "archived-checking"
   parent: "active"
@@ -1486,7 +1611,7 @@ states {
   }
   transitions {
     trigger { result {} }
-    target: "implementing"
+    target: "archived-implementing"
     action: "retry"
   }
   transitions {
@@ -1512,14 +1637,15 @@ states {
 }
 
 # Archived checking, escalated: wait for a person, as checking-escalated.
-# An answer goes back to implementing, decided by resume.
+# An answer goes back to archived implementing, decided by resume (decision
+# 0380).
 states {
   name: "archived-checking-escalated"
   parent: "active"
   wait {}
   transitions {
     trigger { event: "dev.getpumi.escalation.resolved" }
-    target: "implementing"
+    target: "archived-implementing"
     action: "resume"
   }
   transitions {

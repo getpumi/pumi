@@ -20,3 +20,22 @@ Epic: [getpumi/pumi#10](https://github.com/getpumi/pumi/issues/10). The design i
 ## Rough definition of done
 
 a write outside the declared paths fires the check, as the level says.
+
+## Technical design
+
+- **Who lists the paths.** The scope check runs as a check program (decision 0272), so `cmd/pumi-checks`, which the checking and archived-checking states already run, lists the paths. It compares the same two trees as for `paths.protected`: the plan's base tree at `refs/pumi/base` and the input tree. The fact `paths.outside` already exists in the catalog and in `CheckingOutput`; no fact is added (decision 0017).
+- **What the check needs.** The kernel adds the declared paths of the plan's last planning output to the `project_checks` that it already gives the check, in a new field `declared_paths`. A plan with no planning output declares nothing, so every change outside its change folder counts.
+- **What always counts as inside.** The plan's own change folder, `openspec/changes/<plan>/`, which planning writes and the implementer ticks, and, on the tree that the archive step left, the archive's own work: what BAS-003 leaves out of the protected paths, and the files of the archived folder. Without this, the archived-scope state would deny every plan that archives.
+- **The patterns.** The declared paths are read as the runner reads write paths (`shared.MatchesAny`), as the protected paths are. A pattern that cannot be read fails the check, as a protected pattern does.
+- **The fact.** `paths.outside` is projected from the same check as `verify.passed` and `paths.protected` (the plan's last check of the head tree), and only when it is for the plan, the head tree and the base tree of the check's document; otherwise it is missing, and a missing fact denies.
+- **The gate.** The public set gets the permit `gate.scope`, which passes an empty `paths.outside`. The warn, override and approval policies already list the scope gate, so the profile's response decides whether a path outside stops the plan or passes it with a warning. The set's version goes to 0.5.0, and the golden cases are written again because the policy set digest changes.
+- **The implementer is told.** After a denied scope gate, the next implementing task gets `## The scope gate's findings` with the paths, as it gets the checks' findings after a denied checks gate. The kernel finds the denial from the plan's last `decision.made` for `scope`, as it does for the conformance gate, so it holds after a restart.
+- **Both levels.** As in basic-checks BAS-010: a lock that chooses the public set's profile `default`, and `.pumi/pumi.txtpb` as it stands. The latter gives the scope gate no attempts, so its first denial escalates.
+- **Not in this change.** The harness keeps limiting an agent's writes to its model role's write paths; it does not limit them to one plan's declared paths. The scope gate is the check of the declared paths.
+
+## Answers to planning's questions
+
+Michael answered planning's questions on 2026-12-02, each by choosing planning's own answer. The decision records are 0391 and 0392 in getpumi/design.
+
+- **q1, what always counts as inside the plan:** the plan's own change folder and, on the archived tree, the archive's own work. `pumi-checks` leaves out every path under `openspec/changes/<plan>/`. When the input names the change as archived, it also leaves out what BAS-003 leaves out of `paths.protected` and the files of the change's archived folder. Every other changed path must match a declared pattern.
+- **q2, who checks the declared paths:** only the scope gate. The runner keeps limiting an agent's writes to its model role's write paths, and the scope check after implementing decides, as the profile's response says, whether a path outside stops the plan or passes it with a warning.

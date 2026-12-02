@@ -35,6 +35,23 @@ func entered(t *testing.T, k *kernel, to string) {
 	follow(t, k, &eventsv1alpha1.TransitionFired{Plan: "p1", FromState: "from", ToState: to, Trigger: "result"}, fmt.Sprintf("entered-%s-%d", to, len(k.documents)))
 }
 
+// gateDecided lets the kernel index a decision of the conformance gate for p1,
+// which allows the plan's tree when allow is true and denies it otherwise.
+func gateDecided(t *testing.T, k *kernel, allow bool) {
+	t.Helper()
+	outcome := eventsv1alpha1.DecisionMade_OUTCOME_DENY
+	if allow {
+		outcome = eventsv1alpha1.DecisionMade_OUTCOME_ALLOW
+	}
+	id := fmt.Sprintf("decision-%d", len(k.positionOf))
+	e, err := events.New(&eventsv1alpha1.DecisionMade{Outcome: outcome, Action: conformanceAction, Plan: "p1"},
+		events.Attributes{ID: id, Source: "/controlplane", Subject: "p1", Tenant: "kernel", Cause: "result-" + id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	k.index(&controlplanev1alpha1.Entry{Event: e, Position: uint64(1000 + len(k.positionOf))})
+}
+
 // Verifies: JDG-003
 func TestImplementingAfterAFailingAuditGetsItsReasons(t *testing.T) {
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
@@ -43,6 +60,7 @@ func TestImplementingAfterAFailingAuditGetsItsReasons(t *testing.T) {
 	}
 	entered(t, k, "conformance-audit")
 	result(t, k, r, "conformance-audit", `{"verdict":"VERDICT_FAIL","reason":"FOO-002 has no code"}`)
+	gateDecided(t, k, false)
 	want := strings.Join([]string{
 		"",
 		"## The conformance audit's findings",
@@ -62,6 +80,7 @@ func TestImplementingAfterAFailingAuditGetsItsReasons(t *testing.T) {
 	}
 	entered(t, k, "conformance-audit")
 	result(t, k, r, "conformance-audit", `{"verdict":"VERDICT_PASS"}`)
+	gateDecided(t, k, true)
 	if got := taskOfState(t, k, r, "implementing"); strings.Contains(got, auditHeading) {
 		t.Errorf("the implementing task after a later round passed holds the audit's findings:\n%s", got)
 	}
@@ -71,6 +90,7 @@ func TestImplementingAfterAFailingAuditGetsItsReasons(t *testing.T) {
 func TestAFailingAuditWithNoReasonSaysNoneWasGiven(t *testing.T) {
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	result(t, k, r, "conformance-audit", `{"verdict":"VERDICT_FAIL"}`)
+	gateDecided(t, k, false)
 	if got := taskOfState(t, k, r, "implementing"); !strings.Contains(got, auditHeading+"\n") || !strings.Contains(got, "\n- none given\n") {
 		t.Errorf("the implementing task after a failing audit with no reason =\n%s\nwant the section with none given", got)
 	}
@@ -83,6 +103,7 @@ func TestOnlyTheFailingVerdictsOfTheRoundGiveReasons(t *testing.T) {
 	entered(t, k, "conformance-audit")
 	result(t, k, r, "conformance-audit", `{"verdict":"VERDICT_PASS","reason":"all good"}`)
 	result(t, k, r, "conformance-audit", `{"verdict":"VERDICT_FAIL","reason":"BAR-001 has no test"}`)
+	gateDecided(t, k, false)
 	got := taskOfState(t, k, r, "implementing")
 	if !strings.Contains(got, "\n- BAR-001 has no test\n") || strings.Contains(got, "all good") {
 		t.Errorf("the implementing task after one pass and one fail =\n%s\nwant only the failing verdict's reason", got)
@@ -312,5 +333,176 @@ func TestAFailedReviewFiresItsOwnTriggerAndRequestsNoSecondReview(t *testing.T) 
 	}
 	if !slices.Contains(c.calls, "decide:retry") {
 		t.Errorf("the kernel's calls are %v, want the retry on failed decided", c.calls)
+	}
+}
+
+// auditKernel returns a kernel of the first workflow with the client c, which
+// denies each action in deny, whose plan p1 is in conformance-audit.
+func auditKernel(t *testing.T, c *scriptClient, deny ...string) (*kernel, *planRun) {
+	t.Helper()
+	k, r := grantKernel(t, c)
+	c.deny = map[string]bool{}
+	for _, a := range deny {
+		c.deny[a] = true
+	}
+	entered(t, k, "conformance-audit")
+	r.state = "conformance-audit"
+	return k, r
+}
+
+// audited lets the kernel follow one audit of p1 with the output out and fire
+// the transition of its result, and returns the events that the kernel
+// appended for it.
+func audited(t *testing.T, k *kernel, r *planRun, c *scriptClient, out string) []*cloudeventsv1.CloudEvent {
+	t.Helper()
+	before := len(c.appended)
+	evs := succeeded(t, k, r, "conformance-audit", out, "")
+	if err := k.fireFor(t.Context(), evs[2]); err != nil {
+		t.Fatal(err)
+	}
+	return c.appended[before:]
+}
+
+// implementingTask returns the task of the implementing run that evs request,
+// or fails the test when they request none.
+func implementingTask(t *testing.T, evs []*cloudeventsv1.CloudEvent) string {
+	t.Helper()
+	for _, e := range evs {
+		if e.GetType() != events.TypeInvocationRequested {
+			continue
+		}
+		if doc := documentOf(t, e); doc.GetModelRole() == "implementer" {
+			return doc.GetInput().GetTask()
+		}
+	}
+	t.Fatalf("the kernel requested no implementing run: %v", evs)
+	return ""
+}
+
+// Verifies: JDG-003
+func TestTheAuditsFindingsFollowTheConformanceGatesDecision(t *testing.T) {
+	t.Run("a failing audit that the gate denies", func(t *testing.T) {
+		c := &scriptClient{}
+		k, r := auditKernel(t, c, "conformance")
+		got := implementingTask(t, audited(t, k, r, c, `{"verdict":"VERDICT_FAIL","reason":"FOO-002 has no code"}`))
+		if !strings.Contains(got, auditHeading+"\n") || !strings.Contains(got, "\n- FOO-002 has no code\n") {
+			t.Errorf("the implementing task after the gate denied the tree =\n%s\nwant the audit's findings with the reason", got)
+		}
+	})
+	t.Run("after a restart", func(t *testing.T) {
+		c := &scriptClient{}
+		k, r := auditKernel(t, c, "conformance")
+		log := succeeded(t, k, r, "conformance-audit", `{"verdict":"VERDICT_FAIL","reason":"FOO-002 has no code"}`, "")
+		if err := k.fireFor(t.Context(), log[2]); err != nil {
+			t.Fatal(err)
+		}
+		for i := range uint64(len(c.made)) {
+			log = append(log, c.made[i+1])
+		}
+		log = append(log, c.appended...)
+		// A new kernel reads the log: the audit, the decisions and the
+		// transition to implementing.
+		k2, r2 := auditKernel(t, &scriptClient{})
+		for i, e := range log {
+			k2.index(&controlplanev1alpha1.Entry{Event: e, Position: uint64(100 + i)})
+		}
+		for _, e := range log {
+			if err := k2.follow(e); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := taskOfState(t, k2, r2, "implementing"); !strings.Contains(got, "\n- FOO-002 has no code\n") {
+			t.Errorf("the implementing task after a restart =\n%s\nwant the audit's findings with the reason", got)
+		}
+	})
+	t.Run("a passing audit that the gate denies", func(t *testing.T) {
+		// A project set's policy can deny a round that the public set passes.
+		c := &scriptClient{}
+		k, r := auditKernel(t, c, "conformance")
+		got := implementingTask(t, audited(t, k, r, c, `{"verdict":"VERDICT_PASS","reason":"all good"}`))
+		if !strings.Contains(got, auditHeading+"\n") || !strings.Contains(got, "\n- none given\n") {
+			t.Errorf("the implementing task after the gate denied a passing round =\n%s\nwant the audit's findings with none given", got)
+		}
+	})
+	t.Run("a failing audit that the gate allows", func(t *testing.T) {
+		// A gate in warn mode lets the plan go on; a person can still send it
+		// back to implementing later.
+		c := &scriptClient{}
+		k, r := auditKernel(t, c)
+		audited(t, k, r, c, `{"verdict":"VERDICT_FAIL","reason":"FOO-002 has no code"}`)
+		if !slices.Contains(c.calls, "decide:conformance") {
+			t.Fatalf("the kernel's calls are %v, want the conformance gate decided", c.calls)
+		}
+		if got := taskOfState(t, k, r, "implementing"); strings.Contains(got, auditHeading) {
+			t.Errorf("the implementing task after the gate allowed the tree holds the audit's findings:\n%s", got)
+		}
+	})
+	t.Run("an override after a denied gate", func(t *testing.T) {
+		c := &scriptClient{}
+		k, r := auditKernel(t, c, "conformance", "retry")
+		audited(t, k, r, c, `{"verdict":"VERDICT_FAIL","reason":"FOO-002 has no code"}`)
+		if r.state != "conformance-audit-escalated" {
+			t.Fatalf("the plan is in %s after the gate and the retry were denied, want conformance-audit-escalated", r.state)
+		}
+		c.deny = map[string]bool{}
+		override, err := events.New(&eventsv1alpha1.OverrideRecorded{Person: "p", Gate: "conformance", Tree: inputTree, Reason: "fine", Plan: "p1"},
+			events.Attributes{ID: "override-p1", Source: "/person", Subject: "p1", Tenant: "kernel"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := k.follow(override); err != nil {
+			t.Fatal(err)
+		}
+		if err := k.fireFor(t.Context(), override); err != nil {
+			t.Fatal(err)
+		}
+		if r.state != "awaiting-approval" {
+			t.Fatalf("the plan is in %s after the override, want awaiting-approval", r.state)
+		}
+		if got := taskOfState(t, k, r, "implementing"); strings.Contains(got, auditHeading) {
+			t.Errorf("the implementing task after an override allowed the gate holds the audit's findings:\n%s", got)
+		}
+	})
+}
+
+// Verifies: JDG-008
+func TestReviewAPassingFirstAuditRequestsTheSecond(t *testing.T) {
+	c := &scriptClient{}
+	k, r := grantKernel(t, c)
+	k.cfg.Reviewers = map[string]int64{"conformance": 2}
+	r.state = "conformance-audit"
+	evs := succeeded(t, k, r, "conformance-audit", `{"verdict":"VERDICT_PASS"}`, "")
+	if err := k.fireFor(t.Context(), evs[2]); err != nil {
+		t.Fatal(err)
+	}
+	if got := requestsCausedBy(c, evs[2].GetId()); len(got) != 1 {
+		t.Errorf("after a passing first audit the kernel requested %d audits, want 1; calls %v", len(got), c.calls)
+	}
+}
+
+// Verifies: JDG-008
+func TestOnlyAStateJudgedInTheGateRoleCountsJudges(t *testing.T) {
+	for _, c := range []struct {
+		name, state, gate, out string
+	}{
+		{name: "an agent run in the agent role", state: "second-opinion", gate: "ambiguity", out: `{"answers":[]}`},
+		{name: "a check in the gate role", state: "checking", gate: "checks", out: `{"verifyPassed":{"value":true}}`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			sc := &scriptClient{}
+			k, r := grantKernel(t, sc)
+			k.cfg.Reviewers = map[string]int64{c.gate: 2}
+			r.state = c.state
+			evs := succeeded(t, k, r, c.state, c.out, "")
+			if err := k.fireFor(t.Context(), evs[2]); err != nil {
+				t.Fatal(err)
+			}
+			if got := requestsCausedBy(sc, evs[2].GetId()); len(got) != 0 {
+				t.Errorf("the kernel requested a second run of %s: %v", c.state, sc.calls)
+			}
+			if !slices.Contains(sc.calls, "decide:"+c.gate) {
+				t.Errorf("the kernel's calls are %v, want the %s gate decided on the first result", sc.calls, c.gate)
+			}
+		})
 	}
 }

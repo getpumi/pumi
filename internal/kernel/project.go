@@ -70,6 +70,11 @@ const personSource = "/person/"
 // when plan review lets it go on to implementing (decision 0328).
 const planReviewAction = "planReview"
 
+// conformanceAction is the Cedar action of the conformance gate, whose last
+// decision for a plan says whether the next implementing task gets the
+// audit's findings (requirement JDG-003).
+const conformanceAction = "conformance"
+
 // fixedPaths returns the path patterns that an agent run of the plan may not
 // write once plan review has passed the plan: the requirements of the plan's
 // change, in the spec deltas under openspec/changes/<plan>/specs/ (decision
@@ -170,8 +175,8 @@ func (k *kernel) followOutput(res *eventsv1alpha1.InvocationResult) error {
 // followJudgment keeps the output of res, the result of a second opinion or of
 // a conformance audit run, as output names: the second opinion's answers, which
 // the next planning task lists, or the audit's verdict with its reason, which
-// the next implementing task lists when the round failed (requirements JDG-003
-// and JDG-007).
+// the next implementing task lists after the conformance gate denied the tree
+// (requirements JDG-003 and JDG-007).
 func (r *planRun) followJudgment(res *eventsv1alpha1.InvocationResult, output protoreflect.FullName) error {
 	if output == secondOpinionOutput {
 		var out workflowv1alpha1.SecondOpinion
@@ -348,27 +353,6 @@ func (r *planRun) checksFindingsSection() string {
 	return findingsList("## The checks' findings",
 		"The checks failed the tree as the last implementing run left it. Fix each finding, then report the change again:",
 		r.checkFindings)
-}
-
-// auditFailed reports whether the plan's last audit round has results and did
-// not pass its tree: no passing verdict, a failing one, or fewer passing
-// verdicts than the conformance gate's reviewers setting, as the public set's
-// conformance gate denies (requirements JDG-002 and JDG-003).
-func (r *planRun) auditFailed() bool {
-	if len(r.audit) == 0 {
-		return false
-	}
-	var pass, fail int64
-	for _, v := range r.audit {
-		switch v.GetVerdict() {
-		case eventsv1alpha1.VerdictRecorded_VERDICT_PASS:
-			pass++
-		case eventsv1alpha1.VerdictRecorded_VERDICT_FAIL:
-			fail++
-		case eventsv1alpha1.VerdictRecorded_VERDICT_UNSPECIFIED:
-		}
-	}
-	return pass == 0 || fail > 0 || pass < r.k.cfg.Reviewers["conformance"]
 }
 
 // auditFindingsSection returns the section of the task of an implementing run

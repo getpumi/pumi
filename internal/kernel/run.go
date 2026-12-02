@@ -171,6 +171,11 @@ type kernel struct {
 	// invocation.requested in the log, which a plan keeps after a restart
 	// (decisions 0209 and 0313).
 	bases map[string]TrunkHead
+	// auditDenied holds, by plan, whether the plan's last decision of the
+	// conformance gate denied its tree. The next implementing task gets the
+	// audit's findings then, so that the rule of the gate lives only in the
+	// policies (requirement JDG-003).
+	auditDenied map[string]bool
 	// documents holds the document of each invocation that the log
 	// requests, and resolved the external actions in doubt whose
 	// invocation.finished the kernel appended.
@@ -311,8 +316,9 @@ type planRun struct {
 	round     []string
 	roundTree string
 	// audit holds the verdicts of the plan's last conformance audit round, each
-	// with its reason, which the next implementing task lists when the round did
-	// not pass the tree (requirement JDG-003).
+	// with its reason, which the next implementing task lists after the
+	// conformance gate denied the plan's tree. startAuditRound clears it when
+	// the first run of an audit round is requested (requirement JDG-003).
 	audit []*eventsv1alpha1.VerdictRecorded
 	// questions are the open questions of the plan's last planning output, and
 	// opinion the output of the plan's last second opinion. opinionFresh is
@@ -445,7 +451,7 @@ func newKernel(cfg Config) (*kernel, error) {
 	k := &kernel{
 		cfg: cfg, states: map[string]*workflowv1alpha1.State{}, plans: map[string]*planRun{},
 		invocations: map[string]*planRun{}, finished: map[string]bool{}, refusals: map[string][]*harnessv1alpha1.Refusal{},
-		trees: map[string]string{}, requestedIn: map[string]string{}, bases: map[string]TrunkHead{},
+		trees: map[string]string{}, requestedIn: map[string]string{}, bases: map[string]TrunkHead{}, auditDenied: map[string]bool{},
 		grantRequests: map[string]*eventsv1alpha1.GrantRequested{}, grantAsked: map[string]bool{}, asks: map[string]*ask{},
 		documents: map[string]*runnerv1alpha1.Invocation{}, resolved: map[string]bool{}, ended: map[string]bool{}, firedBy: map[string]fired{},
 		requestedBy: map[string]bool{}, decisions: map[string][]decision{}, positionOf: map[string]uint64{},
@@ -573,7 +579,8 @@ func (k *kernel) start(ctx context.Context, known []*controlplanev1alpha1.Entry)
 
 // index records what the kernel needs to know of e ahead of handling it:
 // its position, and, for a transition.fired, an invocation.requested of
-// the kernel and a decision, the event that caused it, and, for an
+// the kernel and a decision, the event that caused it, and, for a decision
+// of the conformance gate, whether it denied its plan's tree, and, for an
 // invocation.finished of the kernel, that it resolved the invocation, so
 // that the lease.expired before it does not ask the adapter again, and, for
 // a grant.requested, that its invocation has a request, so that the kernel
@@ -608,6 +615,9 @@ func (k *kernel) index(entry *controlplanev1alpha1.Entry) {
 				id: e.GetId(), allow: d.GetOutcome() == eventsv1alpha1.DecisionMade_OUTCOME_ALLOW,
 				policies: d.GetDeterminingPolicies(),
 			})
+			if d.GetAction() == conformanceAction {
+				k.auditDenied[d.GetPlan()] = d.GetOutcome() != eventsv1alpha1.DecisionMade_OUTCOME_ALLOW
+			}
 		}
 	}
 }
@@ -906,6 +916,7 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 			r.requests++
 			k.invocations[req.GetInvocation()] = r
 			k.requestedIn[req.GetInvocation()] = r.state
+			r.startAuditRound(doc)
 			r.followRound(req.GetInvocation(), doc)
 		}
 		return nil
@@ -1628,16 +1639,22 @@ func (r *planRun) requestOn(ctx context.Context, state string, inv *workflowv1al
 
 // followRound records the invocation inv, whose document is doc, in the
 // plan's round of runs since its last transition.fired. The first run of a
-// round gives the round's input tree, and the first run of an audit round
-// starts the plan's audit verdicts again (requirements JDG-003 and JDG-008).
+// round gives the round's input tree (requirement JDG-008).
 func (r *planRun) followRound(inv string, doc *runnerv1alpha1.Invocation) {
 	if len(r.round) == 0 {
 		r.roundTree = doc.GetInput().GetTree()
-		if protoreflect.FullName(doc.GetOutputMessage()) == verdictOutput {
-			r.audit = nil
-		}
 	}
 	r.round = append(r.round, inv)
+}
+
+// startAuditRound clears the plan's audit verdicts when the invocation whose
+// document is doc is the first run of a conformance audit round, so that the
+// next implementing task gives only the reasons of the plan's last round
+// (requirement JDG-003). It runs before followRound records the invocation.
+func (r *planRun) startAuditRound(doc *runnerv1alpha1.Invocation) {
+	if len(r.round) == 0 && protoreflect.FullName(doc.GetOutputMessage()) == verdictOutput {
+		r.audit = nil
+	}
 }
 
 // judges returns how many results the current round of the plan's state needs
@@ -1802,7 +1819,7 @@ func (r *planRun) agentTask(ctx context.Context, task string, inv *workflowv1alp
 func (r *planRun) judgmentSections(inv *workflowv1alpha1.Invoke) string {
 	switch inv.GetOutputMessage() {
 	case string(implementationOutput):
-		if r.auditFailed() {
+		if r.k.auditDenied[r.plan] {
 			return "\n" + r.auditFindingsSection()
 		}
 	case string(secondOpinionOutput):

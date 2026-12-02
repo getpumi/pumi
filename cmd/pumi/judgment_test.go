@@ -4,6 +4,8 @@
 package main
 
 import (
+	"fmt"
+	"maps"
 	"slices"
 	"testing"
 
@@ -16,6 +18,7 @@ import (
 	"getpumi.dev/pumi/internal/controlplane"
 	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
 	"getpumi.dev/pumi/internal/controlplane/projections"
+	"getpumi.dev/pumi/internal/kernel/firstworkflow"
 )
 
 // judgedRun appends, as the kernel does, the transition of plan-a into the
@@ -160,5 +163,66 @@ func TestTheJudgmentGatesHoldAtTheLevelsAProjectRuns(t *testing.T) {
 				p.expectChecks(false, "invariant.verify", "invariant.verify", false)
 			})
 		})
+	}
+}
+
+// TestARoundOfJudgesAtTheLevelsAProjectRuns: at the level that a lock gives,
+// which chooses the public set's profile default, and at the level of the
+// repository's own .pumi/pumi.txtpb, the kernel requests one plan review and
+// decides the planReview gate on its result, with the reviewers setting as the
+// level gives it; and when the level's planReview gate has 2 reviewers, as a
+// profile may give it, the kernel requests a second review on the same tree
+// before it decides (model-judgment JDG-012, with JDG-008).
+//
+// Verifies: JDG-012, JDG-008
+func TestARoundOfJudgesAtTheLevelsAProjectRuns(t *testing.T) {
+	wf, err := firstworkflow.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	levels := map[string]func(*testing.T) controlplane.Config{
+		"the public default profile": publicDefaultLevel,
+		"the repository's own file":  ownLevel,
+	}
+	for name, load := range levels {
+		for _, reviewers := range []int64{0, 2} {
+			label := name + ", the planReview reviewers as the level sets them"
+			if reviewers > 0 {
+				label = fmt.Sprintf("%s, %d planReview reviewers", name, reviewers)
+			}
+			t.Run(label, func(t *testing.T) {
+				level := load(t)
+				if reviewers > 0 {
+					level.Settings.Reviewers = maps.Clone(level.Settings.Reviewers)
+					if level.Settings.Reviewers == nil {
+						level.Settings.Reviewers = map[string]int64{}
+					}
+					level.Settings.Reviewers["planReview"] = reviewers
+				}
+				want := max(level.Settings.Reviewers["planReview"], 1)
+				p := newPumi(t, wf, caseSettings{}, nil, 0)
+				p.level = &level
+				p.startPlane()
+				p.startKernel()
+				p.waitIdle()
+				p.doSteps(throughPlanning(planningOutputAChange)...)
+				p.doSteps(reportOutputOf(casePlan+"/3", plannedSpecValid, ""), claimStep)
+				// The reviews of the round are plan-a/4 and on; the run after
+				// them is implementing.
+				for i := range want {
+					inv := fmt.Sprintf("%s/%d", casePlan, 4+i)
+					doc := p.claims[inv].GetInvocation()
+					if doc.GetOutputMessage() != "pumi.workflow.v1alpha1.PlanReviewOutput" || doc.GetInput().GetTree() != "tree-1" {
+						t.Fatalf("%s has the output message %q and the tree %q, want review %d of %d on tree-1",
+							inv, doc.GetOutputMessage(), doc.GetInput().GetTree(), i+1, want)
+					}
+					p.doSteps(reportOutputOf(inv, reviewAgrees, ""), claimStep)
+				}
+				next := fmt.Sprintf("%s/%d", casePlan, 4+want)
+				if got := p.claims[next].GetInvocation().GetModelRole(); got != "implementer" {
+					t.Errorf("after %d reviews the kernel requested %s of the model role %q, want implementing", want, next, got)
+				}
+			})
+		}
 	}
 }

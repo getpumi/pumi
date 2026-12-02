@@ -7,7 +7,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -15,6 +14,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"getpumi.dev/pumi/internal/shared"
 )
 
 // The git commands of this file take constant arguments and read the names
@@ -129,27 +130,23 @@ func addChange(ctx context.Context, dir, tree, change string) (string, error) {
 }
 
 // indexInfo turns the output of git diff-tree --stdin -r -z from the empty
-// tree into the input of git update-index -z --index-info. The output
-// starts with the input line, ended by a newline; then each file has a
-// field ":<old mode> <new mode> <old object> <new object> A" and its path,
-// each ended by a NUL.
+// tree, which shared.ParseDiffTree reads, into the input of git update-index
+// -z --index-info.
 func indexInfo(raw string) (string, error) {
 	// gitRun drops the newline after the input line when no file follows.
-	_, rest, _ := strings.Cut(raw, "\n")
-	if rest == "" {
+	if !strings.Contains(raw, "\n") {
 		return "", nil
 	}
-	fields := strings.Split(strings.TrimSuffix(rest, "\x00"), "\x00")
-	if len(fields)%2 != 0 {
-		return "", errors.New("git diff-tree printed an odd number of fields")
+	changes, err := shared.ParseDiffTree(raw)
+	if err != nil {
+		return "", err
 	}
 	var info strings.Builder
-	for i := 0; i < len(fields); i += 2 {
-		status := strings.Fields(fields[i])
-		if len(status) != 5 || status[4] != "A" {
-			return "", fmt.Errorf("git diff-tree printed the field %q", fields[i])
+	for _, c := range changes {
+		if c.Status != "A" {
+			return "", fmt.Errorf("git diff-tree printed the status %q for %q", c.Status, c.Path)
 		}
-		fmt.Fprintf(&info, "%s %s\t%s\x00", status[1], status[3], fields[i+1])
+		fmt.Fprintf(&info, "%s %s\t%s\x00", c.NewMode, c.NewObject, c.Path)
 	}
 	return info.String(), nil
 }

@@ -86,8 +86,9 @@ type Service struct {
 // New returns the embedded control plane on log, wired with cfg. It decides
 // with the core invariants, the core policies and cfg's policies, the
 // policies of the pinned sets, against the Cedar schema, and refuses policies that
-// do not parse or validate, and a project with no name. The caller closes
-// log.
+// do not parse or validate, a project with no name, and an extra projection
+// of a fact that a projection gives or that the catalog does not have. The
+// caller closes log.
 func New(log *embeddedlog.Log, cfg Config) (*Service, error) {
 	if cfg.Project.Name == "" {
 		return nil, errors.New("the wiring names no project")
@@ -108,10 +109,30 @@ func New(log *embeddedlog.Log, cfg Config) (*Service, error) {
 	for _, p := range projections.All() {
 		s.projections[p.Fact] = p
 	}
+	for _, p := range cfg.ExtraProjections {
+		if _, ok := s.projections[p.Fact]; ok {
+			return nil, fmt.Errorf("the wiring gives an extra projection of %s, which a projection already gives", p.Fact)
+		}
+		if !inCatalog(catalog, p.Fact) {
+			return nil, fmt.Errorf("the wiring gives an extra projection of %s, which is not a fact of the catalog", p.Fact)
+		}
+		s.projections[p.Fact] = p
+	}
 	if err := s.restoreLeases(); err != nil {
 		return nil, err
 	}
 	return s, nil
+}
+
+// inCatalog reports whether the catalog, by context name, has the fact
+// named name.
+func inCatalog(catalog map[string]facts.Fact, name string) bool {
+	for _, f := range catalog {
+		if f.Name == name {
+			return true
+		}
+	}
+	return false
 }
 
 // Server returns a Connect server that serves ControlPlaneService,

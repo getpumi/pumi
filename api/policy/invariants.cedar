@@ -4,11 +4,12 @@
 // forbid overrides any permit (decision 0013), so no profile or lower policy
 // set can loosen them. They read only facts from machines or people, never
 // from model judgment (decision 0137), and never overrides (decision 0139).
-// VERIFY passed on the tree before a merge.
+// VERIFY passed on the tree before the checking states go on and before a
+// merge.
 @id("invariant.verify")
 forbid (
   principal,
-  action == Pumi::Action::"merge",
+  action in [Pumi::Action::"merge", Pumi::Action::"checks"],
   resource
 )
 unless { context.verifyPassed };
@@ -17,7 +18,7 @@ unless { context.verifyPassed };
 @id("invariant.protected-paths")
 forbid (
   principal,
-  action == Pumi::Action::"merge",
+  action in [Pumi::Action::"merge", Pumi::Action::"checks"],
   resource
 )
 unless { context.pathsProtected.isEmpty() };
@@ -54,6 +55,7 @@ forbid (
      Pumi::Action::"dco",
      Pumi::Action::"outsideChecks",
      Pumi::Action::"mergeApproval",
+     Pumi::Action::"checks",
      Pumi::Action::"merge",
      Pumi::Action::"retry",
      Pumi::Action::"advance",

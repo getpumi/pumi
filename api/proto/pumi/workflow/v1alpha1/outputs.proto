@@ -296,6 +296,9 @@ message CheckingOutput {
   pumi.facts.v1alpha1.BudgetsBreached budgets_breached = 4;
   // dco.signed.
   pumi.facts.v1alpha1.DcoSigned dco_signed = 5;
+  // The findings of a check that failed VERIFY or found a protected path,
+  // which the kernel adds to the next implementing task.
+  repeated string findings = 6;
 }
 
 // SpecCheckOutput is the structured output of the spec check of the first

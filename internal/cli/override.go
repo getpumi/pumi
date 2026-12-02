@@ -39,6 +39,10 @@ func currentTree(ctx context.Context, s *Session, name, do string) (*plan, error
 	return p, nil
 }
 
+// checksGate is the gate of the checking states, which the invariants guard
+// and a person cannot override (basic-checks BAS-006).
+const checksGate = "checks"
+
 // overrideGate appends the person's override.recorded of the gate for the
 // plan's current tree, the input tree of its last invocation, with the
 // reason and the gate's last decision that denied the plan. It refuses an
@@ -52,6 +56,8 @@ func overrideGate(ctx context.Context, s *Session, args []string, w io.Writer) e
 		return fmt.Errorf("an override of the gate %s for the plan %s needs a reason", gate, name)
 	case gate == confirmationGate:
 		return fmt.Errorf("the gate %s cannot be overridden; a person confirms with pumi confirm", gate)
+	case gate == checksGate:
+		return fmt.Errorf("the gate %s cannot be overridden; the invariants guard it, so that nothing passes a plan that breaks the basics", gate)
 	case !slices.Contains(policy.SettableGates(), gate):
 		return fmt.Errorf("%s is not a gate that can be overridden; the gates are %s", gate, strings.Join(policy.SettableGates(), ", "))
 	}

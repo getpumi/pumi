@@ -9,6 +9,10 @@
           "default": "",
           "description": "The plan's base tree: the trunk's tree when the plan started (decision\n 0209), or empty when the wiring gives no trunk. The runner puts its\n objects in the workspace's .git, with the ref refs/pumi/base pointing\n at it, so that a check such as the archive step can read the base\n (decision 0285).",
           "type": "string"
+        },
+        "^(project_checks)$": {
+          "$ref": "#/$defs/pumi.harness.v1alpha1.ProjectChecks.jsonschema.json",
+          "description": "The project's checks, given only to a check whose state asks for them\n (Invoke.project_checks), so that an adapter that does not know the field\n never receives it. Empty for every other invocation."
         }
       },
       "properties": {
@@ -16,6 +20,10 @@
           "default": "",
           "description": "The plan's base tree: the trunk's tree when the plan started (decision\n 0209), or empty when the wiring gives no trunk. The runner puts its\n objects in the workspace's .git, with the ref refs/pumi/base pointing\n at it, so that a check such as the archive step can read the base\n (decision 0285).",
           "type": "string"
+        },
+        "projectChecks": {
+          "$ref": "#/$defs/pumi.harness.v1alpha1.ProjectChecks.jsonschema.json",
+          "description": "The project's checks, given only to a check whose state asks for them\n (Invoke.project_checks), so that an adapter that does not know the field\n never receives it. Empty for every other invocation."
         },
         "repo": {
           "default": "",
@@ -34,6 +42,55 @@
         }
       },
       "title": "Input",
+      "type": "object"
+    },
+    "pumi.harness.v1alpha1.ProjectChecks.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "ProjectChecks is what a check program needs to know of the project: its\n check commands, its protected paths and the archived change.",
+      "patternProperties": {
+        "^(archived_change)$": {
+          "default": "",
+          "description": "The name of the plan's change when the input tree is the tree that the\n plan's last archive step that succeeded left; empty otherwise.",
+          "type": "string"
+        },
+        "^(check_commands)$": {
+          "description": "The project's check commands, in order, such as \"make build\".",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "^(protected_paths)$": {
+          "description": "The project's protected path patterns, as globs relative to the\n workspace.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "properties": {
+        "archivedChange": {
+          "default": "",
+          "description": "The name of the plan's change when the input tree is the tree that the\n plan's last archive step that succeeded left; empty otherwise.",
+          "type": "string"
+        },
+        "checkCommands": {
+          "description": "The project's check commands, in order, such as \"make build\".",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "protectedPaths": {
+          "description": "The project's protected path patterns, as globs relative to the\n workspace.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "title": "Project Checks",
       "type": "object"
     }
   },

@@ -103,7 +103,7 @@ func TestPublicSetIsEmbedded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`name: "public"`, `version: "0.2.0"`, `policies: "gates.cedar"`, `key: "default"`} {
+	for _, want := range []string{`name: "public"`, `version: "0.3.0"`, `policies: "gates.cedar"`, `key: "default"`} {
 		if !strings.Contains(string(set), want) {
 			t.Errorf("the public set's set.txtpb has no %s", want)
 		}
@@ -158,7 +158,7 @@ func TestActionsAreTheActionsTheSchemaDeclares(t *testing.T) {
 	// The control plane's tests check the same list against the schema as
 	// cedar-go reads it; this test shows the names and their order.
 	want := []string{
-		"advance", "ambiguity", "approve", "ask", "budgets", "cancel", "confirmation", "conformance", "dco", "door", "escalate",
+		"advance", "ambiguity", "approve", "ask", "budgets", "cancel", "checks", "confirmation", "conformance", "dco", "door", "escalate",
 		"merge", "mergeApproval", "outsideChecks", "override", "planReview", "refinementCheck", "requestGrant", "resume", "retry",
 		"scope", "sendBack", "spec", "writeVerdict",
 	}
@@ -187,14 +187,19 @@ func TestAlwaysAllowedAreEscalateAndCancel(t *testing.T) {
 	}
 }
 
-// TestSettableGatesAreTheGatesButConfirmation: a person may override, and a
-// profile may warn or require approval for, every gate but confirmation.
+// TestSettableGatesAreTheGatesButConfirmationAndChecks: a person may
+// override, and a profile may warn or require approval for, every gate but
+// confirmation, which is itself a person's approval, and checks, which the
+// invariants guard.
 //
-// Verifies: WRN-007
-func TestSettableGatesAreTheGatesButConfirmation(t *testing.T) {
+// Verifies: WRN-007, BAS-006
+func TestSettableGatesAreTheGatesButConfirmationAndChecks(t *testing.T) {
 	got := SettableGates()
-	want := slices.DeleteFunc(Gates(), func(g string) bool { return g == "confirmation" })
-	if !slices.Equal(got, want) || slices.Contains(got, "confirmation") {
+	want := slices.DeleteFunc(Gates(), func(g string) bool { return g == "confirmation" || g == "checks" })
+	if !slices.Equal(got, want) || slices.Contains(got, "confirmation") || slices.Contains(got, "checks") {
 		t.Errorf("SettableGates() = %q, want %q", got, want)
+	}
+	if !slices.Contains(Gates(), "checks") {
+		t.Errorf("Gates() = %q has no checks gate", Gates())
 	}
 }

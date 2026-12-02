@@ -114,7 +114,44 @@ func TestTheDefaultProfileSetsEachGatesResponseAndApproval(t *testing.T) {
 			t.Errorf("%s: response %s, approval %v, want %s and %v", gate, response, s.ApprovalRequired[gate], wantResponse, wantApproval)
 		}
 	}
-	if version, _ := publicPin(t); version != "0.2.0" {
-		t.Errorf("the public set's version is %s, want 0.2.0", version)
+	if version, _ := publicPin(t); version != "0.3.0" {
+		t.Errorf("the public set's version is %s, want 0.3.0", version)
+	}
+	if s.MaxAttempts["checks"] != 2 {
+		t.Errorf("the default profile gives the checks gate %d attempts, want 2", s.MaxAttempts["checks"])
+	}
+}
+
+// TestTheChecksGateTakesNoResponseOrApproval: a profile that warns the
+// checks gate or requires a person's approval for it is refused, naming the
+// gate, while a profile may give it attempts.
+//
+// Verifies: BAS-006
+func TestTheChecksGateTakesNoResponseOrApproval(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		gates string
+	}{
+		{"a response", `    gates { key: "checks" value { max_attempts: 2 response: RESPONSE_WARN } }
+`},
+		{"an enforce response", `    gates { key: "checks" value { max_attempts: 2 response: RESPONSE_ENFORCE } }
+`},
+		{"an approval", `    gates { key: "checks" value { max_attempts: 2 approval_required: true } }
+`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := load(withOwnGates(t, tt.gates))
+			if err == nil || !strings.Contains(err.Error(), "checks") {
+				t.Errorf("load = %v, want a refusal that names the checks gate", err)
+			}
+		})
+	}
+	level, err := load(withOwnGates(t, `    gates { key: "checks" value { max_attempts: 4 } }
+`))
+	if err != nil {
+		t.Fatalf("a profile that gives the checks gate attempts is refused: %v", err)
+	}
+	if got := level.Settings.MaxAttempts["checks"]; got != 4 {
+		t.Errorf("the checks gate has %d attempts, want 4", got)
 	}
 }

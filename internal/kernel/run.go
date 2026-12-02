@@ -261,6 +261,16 @@ type planRun struct {
 	// task lists (decision 0331).
 	specFailed bool
 	findings   []string
+	// archived is the tree that the plan's last archive step that succeeded
+	// left: the tree of the last succeeded check whose state returns the
+	// workspace's tree (decisions 0278 and 0282). A check whose input tree is
+	// that tree is given the plan's change as archived (decision 0378).
+	archived string
+	// checksFailed is whether the plan's last checking result did not pass its
+	// input tree, and checkFindings its findings, which the next implementing
+	// task lists (decision 0375).
+	checksFailed  bool
+	checkFindings []string
 	// planText is the plan of the plan's last planning output, and changes
 	// its list of changes to the rough definition of done and the
 	// background (decision 0326).
@@ -879,6 +889,11 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 		}
 		switch f.GetOutcome() {
 		case eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED:
+			// The tree that a succeeded archive step left, which the checks
+			// that start from it need to know (decision 0378).
+			if ok && k.documents[f.GetInvocation()].GetReturnsTree() {
+				r.archived = tree
+			}
 			if a := k.asks[f.GetInvocation()]; a != nil {
 				// A run that asks for commands stopped: its tree is not the
 				// plan's tree, and a run with no tree changes nothing
@@ -1534,6 +1549,12 @@ func (r *planRun) request(ctx context.Context, state string, inv *workflowv1alph
 	// commit its trunk commit, the parent of pumi branch (decision 0313).
 	doc.Input.BaseTree, doc.BaseCommit = r.tree, r.commit
 	doc.Input.Task = task
+	// Only a check that asks for them gets the project's checks, so that an
+	// adapter that does not know the field never receives it (decision 0377).
+	doc.Input.ProjectChecks = nil
+	if inv.GetProjectChecks() {
+		doc.Input.ProjectChecks = r.projectChecks(doc.Input.Tree)
+	}
 	// An agent run may not write the requirements of the change once plan
 	// review has passed the plan, and a check never gets the field (decision
 	// 0328).
@@ -1633,6 +1654,11 @@ func (r *planRun) agentTask(ctx context.Context, task string, inv *workflowv1alp
 	// gate's findings (decision 0331).
 	if inv.GetOutputMessage() == string(planningOutput) && r.specFailed {
 		section += "\n" + r.findingsSection()
+	}
+	// An implementing run after the checks gate denied the plan's tree gets the
+	// checks' findings (decision 0375).
+	if inv.GetOutputMessage() == string(implementationOutput) && r.checksFailed {
+		section += "\n" + r.checksFindingsSection()
 	}
 	// An agent run after a person refused commands to its model role, or, for
 	// planning, after the output listed a command that is not one simple

@@ -15,7 +15,7 @@
 # warns, merge approval requires a person's approval, and every other gate
 # enforces and requires none (warn-instead-of-stop WRN-008).
 name: "public"
-version: "0.2.0"
+version: "0.3.0"
 policies: "gates.cedar"
 profiles {
   key: "default"
@@ -36,6 +36,13 @@ profiles {
         max_attempts: 2
         usage_budget { tokens: 5000000 cost_microdollars: 50000000 seconds: 14400 }
         response: RESPONSE_WARN
+      }
+    }
+    gates {
+      key: "checks"
+      value {
+        max_attempts: 2
+        usage_budget { tokens: 5000000 cost_microdollars: 50000000 seconds: 14400 }
       }
     }
     gates {

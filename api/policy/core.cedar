@@ -61,6 +61,16 @@ permit (
   resource
 );
 
+// The kernel passes the checks gate of the checking states. The invariants
+// forbid it unless VERIFY passed and no protected path changed, and over a
+// hard cap (decision 0375).
+@id("core.checks")
+permit (
+  principal is Pumi::Kernel,
+  action == Pumi::Action::"checks",
+  resource
+);
+
 // A gate is retried only while it has attempts left: its attempts are fewer
 // than the profile's maxAttempts for it (decisions 0044 and 0169).
 @id("core.attempts-left")

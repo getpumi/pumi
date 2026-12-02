@@ -119,7 +119,9 @@ func TestPlanningAfterAFailedSpecCheckGetsTheFindings(t *testing.T) {
 		"",
 		"The spec gate failed the change as the last planning left it. Fix each finding in the change, then report the plan again:",
 		"",
-		"- plan-requirements/spec.md: requirement has no scenario",
+		"- plan-requirements/spec.md: requirement",
+		"",
+		"        has no scenario",
 		"",
 	}, "\n")
 	if got := taskOfState(t, k, r, "planning"); !strings.HasSuffix(got, want) {

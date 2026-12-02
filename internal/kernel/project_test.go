@@ -133,7 +133,7 @@ func TestEveryAgentTaskOfTheFirstWorkflowHasTheProjectSection(t *testing.T) {
 	files := treeFiles{"AGENTS.md": true, "docs/style.md": true}
 	k, r := firstWorkflowKernel(t, testProject, files)
 	states := agentStates(t, k.cfg.Workflow)
-	want := []string{"conformance-audit", "implementing", "plan-review", "planning", "second-opinion"}
+	want := []string{"archived-implementing", "conformance-audit", "implementing", "plan-review", "planning", "second-opinion"}
 	if got := slices.Sorted(maps.Keys(states)); !slices.Equal(got, want) {
 		t.Fatalf("the first workflow's agent states are %v, want %v", got, want)
 	}

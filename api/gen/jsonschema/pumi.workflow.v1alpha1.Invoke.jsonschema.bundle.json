@@ -25,6 +25,11 @@
           "description": "Whether the kernel adds the planning output of the plan, its declared\n paths and the list of its changes with their ids, to the task of an\n agent run, as plan review needs them to answer for each change\n (decisions 0326 and 0332). Only a state that starts a harness may set\n it.",
           "type": "boolean"
         },
+        "^(project_checks)$": {
+          "default": false,
+          "description": "Whether the kernel gives the check the project's checks: its check\n commands, its protected paths and the archived change (decision 0377).\n Only a state that starts a check may set it.",
+          "type": "boolean"
+        },
         "^(returns_tree)$": {
           "default": false,
           "description": "Whether the result of a check carries the workspace's tree, as the\n archive step's does (decisions 0278 and 0282). The runner drops the\n file changes of a check without it. Only a state that starts a check\n may set it.",
@@ -94,6 +99,11 @@
         "planningOutput": {
           "default": false,
           "description": "Whether the kernel adds the planning output of the plan, its declared\n paths and the list of its changes with their ids, to the task of an\n agent run, as plan review needs them to answer for each change\n (decisions 0326 and 0332). Only a state that starts a harness may set\n it.",
+          "type": "boolean"
+        },
+        "projectChecks": {
+          "default": false,
+          "description": "Whether the kernel gives the check the project's checks: its check\n commands, its protected paths and the archived change (decision 0377).\n Only a state that starts a check may set it.",
           "type": "boolean"
         },
         "returnsTree": {

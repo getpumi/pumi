@@ -366,6 +366,7 @@ func (l *loader) checkInvoke(state string, inv *workflowv1alpha1.Invoke) {
 		l.problem("state %q starts an invocation with no kind", state)
 	}
 	l.checkOutputAndInputs(state, inv)
+	l.checkProjectChecks(state, inv)
 	switch harness := inv.GetKind() == workflowv1alpha1.Invoke_KIND_HARNESS; {
 	case harness && inv.GetModelRole() == "":
 		l.problem("state %q starts a harness and names no model role (decision 0233)", state)
@@ -410,6 +411,14 @@ func (l *loader) checkOutputAndInputs(state string, inv *workflowv1alpha1.Invoke
 	}
 	if inv.GetPlanGrants() {
 		l.problem("state %q starts a %s and sets plan_grants, which only an agent run gets (decision 0356)", state, kindName(inv.GetKind()))
+	}
+}
+
+// checkProjectChecks refuses project_checks on a state that does not start a
+// check (decision 0377).
+func (l *loader) checkProjectChecks(state string, inv *workflowv1alpha1.Invoke) {
+	if inv.GetProjectChecks() && inv.GetKind() != workflowv1alpha1.Invoke_KIND_CHECK {
+		l.problem("state %q starts a %s and sets project_checks, which only a check sets (decision 0377)", state, kindName(inv.GetKind()))
 	}
 }
 

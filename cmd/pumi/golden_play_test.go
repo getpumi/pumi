@@ -531,6 +531,28 @@ const (
 	reviewNoAgreement = `{"verdict":"VERDICT_PASS","reason":"The plan serves the narrative."}`
 )
 
+// The outputs of the checks (pumi.workflow.v1alpha1.CheckingOutput) of the
+// tree tree-1 whose base tree is tree-0: verify.passed true and no protected
+// path, verify.passed false with a finding, and verify.passed true with a
+// protected path changed (decisions 0375 and 0376).
+const (
+	checksGoodOutput = `{"verifyPassed":{"tree":"tree-1","gateVersion":"pumi-checks v0.1.0","value":true},"pathsProtected":{"baseTree":"tree-0","headTree":"tree-1"}}`
+	checksFailOutput = `{"verifyPassed":{"tree":"tree-1","gateVersion":"pumi-checks v0.1.0"},"pathsProtected":{"baseTree":"tree-0","headTree":"tree-1"},` +
+		`"findings":["The check command make test exited with status 1; the last lines of its output:\nFAIL"]}`
+	checksProtectedOutput = `{"verifyPassed":{"tree":"tree-1","gateVersion":"pumi-checks v0.1.0","value":true},` +
+		`"pathsProtected":{"baseTree":"tree-0","headTree":"tree-1","value":[".github/workflows/ci.yml"]},` +
+		`"findings":["The change touches protected paths, which no change may touch: .github/workflows/ci.yml"]}`
+)
+
+// throughImplementing are the steps of the first workflow's plan, which has
+// no archive step, from the door to the checks: planning, the spec check and
+// plan review pass, the implementing run reports its tree tree-1, and the
+// checks are claimed as plan-a/6.
+var throughImplementing = slices.Concat(throughPlanning(planningOutputNoChange), []step{
+	reportOutputOf(casePlan+"/3", plannedSpecValid, ""), claimStep, reportOutputOf(casePlan+"/4", reviewNoAgreement, ""),
+	claimStep, reportOf(casePlan+"/5", underCaps), claimStep,
+})
+
 // reportOutputOf reports the claimed invocation as succeeded with output and
 // the result tree tree, none when it is empty.
 func reportOutputOf(invocation, output, tree string) step {
@@ -938,6 +960,22 @@ var seeds = map[string][]step{
 		grantStep(false, "make license is not needed for a schema change"),
 		claimStep,
 	},
+	// The checks pass the tree: verify.passed is true and no protected path
+	// changed, the checks gate allows by core.checks, and the plan goes on to
+	// the scope gate (decisions 0375 and 0377, requirements BAS-004 and
+	// BAS-005).
+	"first/checks-pass": append(slices.Clone(throughImplementing), reportOutputOf(casePlan+"/6", checksGoodOutput, "")),
+	// The tests fail: the checks gate denies by invariant.verify, the retry
+	// goes back to implementing, whose task holds the findings (BAS-004,
+	// BAS-005 and BAS-007).
+	"first/checks-tests-fail": append(slices.Clone(throughImplementing), reportOutputOf(casePlan+"/6", checksFailOutput, ""), claimStep),
+	// A protected path changed: the checks gate denies by
+	// invariant.protected-paths, and the plan goes back to implementing
+	// (BAS-002, BAS-005 and BAS-007).
+	"first/checks-protected-path": append(slices.Clone(throughImplementing), reportOutputOf(casePlan+"/6", checksProtectedOutput, ""), claimStep),
+	// The checks gate has one attempt, and the tests fail: the retry is
+	// denied, and the plan escalates, for a person to answer (BAS-004).
+	"first/checks-no-attempts-left": append(slices.Clone(throughImplementing), reportOutputOf(casePlan+"/6", checksFailOutput, "")),
 	// A person cancels a refinement plan while its check is requested, and
 	// the kernel moves it to sent-back, which does not merge (decisions
 	// 0319 and 0337).

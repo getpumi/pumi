@@ -16,6 +16,7 @@ import (
 
 	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 )
 
@@ -47,6 +48,11 @@ var (
 	// refiningOutput is the output of the writing of a refinement plan's
 	// changes, whose task gets the agreement line (decision 0342).
 	refiningOutput = (&workflowv1alpha1.RefiningOutput{}).ProtoReflect().Descriptor().FullName()
+	// checkingOutput is the output of the checking states, whose findings the
+	// next implementing task lists, and implementationOutput the output of
+	// the implementing state, whose task lists them (decision 0375).
+	checkingOutput       = (&workflowv1alpha1.CheckingOutput{}).ProtoReflect().Descriptor().FullName()
+	implementationOutput = (&workflowv1alpha1.ImplementationOutput{}).ProtoReflect().Descriptor().FullName()
 )
 
 // personSource is the start of the source of an event that a person
@@ -112,12 +118,7 @@ func (k *kernel) followOutput(res *eventsv1alpha1.InvocationResult) error {
 	if k.followAsk(res, doc) {
 		return nil
 	}
-	parse := func(m proto.Message, what string) error {
-		if err := protojson.Unmarshal([]byte(res.GetOutput()), m); err != nil {
-			return fmt.Errorf("the %s of %s does not parse: %w", what, res.GetInvocation(), err)
-		}
-		return nil
-	}
+	parse := func(m proto.Message, what string) error { return parseOutput(res, m, what) }
 	switch protoreflect.FullName(doc.GetOutputMessage()) {
 	case planningOutput:
 		var out workflowv1alpha1.PlanningOutput
@@ -133,12 +134,13 @@ func (k *kernel) followOutput(res *eventsv1alpha1.InvocationResult) error {
 			return err
 		}
 		r.narratives = &out
-		// The gate denies a spec.valid that is false, missing or for another
-		// tree than the check's (decision 0300), so the next planning task
-		// gets the findings in each case.
-		v := out.GetSpecValid()
-		r.specFailed = !v.GetValue() || v.GetTree() != doc.GetInput().GetTree()
-		r.findings = out.GetFindings()
+		r.followSpec(&out, doc.GetInput().GetTree())
+	case checkingOutput:
+		var out workflowv1alpha1.CheckingOutput
+		if err := parse(&out, "checking output"); err != nil {
+			return err
+		}
+		r.followChecks(&out, doc.GetInput().GetTree())
 	case narrativesCheckOutput:
 		var out workflowv1alpha1.NarrativesCheckOutput
 		if err := parse(&out, "narratives check's output"); err != nil {
@@ -153,6 +155,37 @@ func (k *kernel) followOutput(res *eventsv1alpha1.InvocationResult) error {
 		r.coverage = &out
 	}
 	return nil
+}
+
+// parseOutput reads the output of res into m, which is what, such as the
+// planning output, in the error.
+func parseOutput(res *eventsv1alpha1.InvocationResult, m proto.Message, what string) error {
+	if err := protojson.Unmarshal([]byte(res.GetOutput()), m); err != nil {
+		return fmt.Errorf("the %s of %s does not parse: %w", what, res.GetInvocation(), err)
+	}
+	return nil
+}
+
+// followSpec keeps the findings of the spec check whose output is out, which
+// checked the tree tree, and whether it failed the tree. The gate denies a
+// spec.valid that is false, missing or for another tree than the check's
+// (decision 0300), so the next planning task gets the findings in each case.
+func (r *planRun) followSpec(out *workflowv1alpha1.SpecCheckOutput, tree string) {
+	v := out.GetSpecValid()
+	r.specFailed = !v.GetValue() || v.GetTree() != tree
+	r.findings = out.GetFindings()
+}
+
+// followChecks keeps the findings of the check whose output is out, which
+// checked the tree tree, and whether it failed the tree. The checks gate
+// denies a verify.passed that is false or missing or for another tree than
+// the check's, and a paths.protected that holds a path or is missing or for
+// another tree, so the next implementing task gets the findings in each case
+// (decision 0375).
+func (r *planRun) followChecks(out *workflowv1alpha1.CheckingOutput, tree string) {
+	v, p := out.GetVerifyPassed(), out.GetPathsProtected()
+	r.checksFailed = !v.GetValue() || v.GetTree() != tree || p == nil || p.GetHeadTree() != tree || len(p.GetValue()) > 0
+	r.checkFindings = out.GetFindings()
 }
 
 // projectSection returns the project section of the task of an agent run
@@ -222,19 +255,90 @@ func (r *planRun) narrativesSection() string {
 // each finding of the spec check's last result, or none given (decision
 // 0331).
 func (r *planRun) findingsSection() string {
-	var b strings.Builder
-	b.WriteString("## The spec gate's findings\n")
-	items := make([]string, 0, len(r.findings))
-	for _, f := range r.findings {
-		if f = strings.Join(strings.Fields(f), " "); f != "" {
-			items = append(items, f)
+	return findingsList("## The spec gate's findings",
+		"The spec gate failed the change as the last planning left it. Fix each finding in the change, then report the plan again:",
+		r.findings)
+}
+
+// projectChecks returns what a check that asks for the project's checks is
+// given: the project's check commands and protected paths, and the plan's name
+// as the archived change only when the check's input tree is the tree that
+// the plan's last archive step that succeeded left, and the project archives
+// at all (decisions 0377 and 0378).
+func (r *planRun) projectChecks(tree string) *harnessv1alpha1.ProjectChecks {
+	p := r.k.cfg.Project
+	pc := &harnessv1alpha1.ProjectChecks{
+		CheckCommands:  slices.Clone(p.Commands),
+		ProtectedPaths: slices.Clone(p.ProtectedPaths),
+	}
+	if p.ArchiveStep != configv1alpha1.Project_ARCHIVE_STEP_OFF && r.archived != "" && tree == r.archived {
+		pc.ArchivedChange = r.plan
+	}
+	return pc
+}
+
+// checksFindingsSection returns the section of the task of an implementing
+// run after the checks gate denied the plan's tree: each finding of the last
+// checking result, or none given, as the spec gate's findings go to planning
+// (decisions 0331 and 0375).
+func (r *planRun) checksFindingsSection() string {
+	return findingsList("## The checks' findings",
+		"The checks failed the tree as the last implementing run left it. Fix each finding, then report the change again:",
+		r.checkFindings)
+}
+
+// findingIndent is the indent of the lines of a finding after its first: two
+// spaces put them under the list item, and four more make them a block that
+// Markdown shows as written.
+const findingIndent = "      "
+
+// findingsList returns a section of a task with the heading, the lead and a
+// list of the findings (see findingItem), or none given when no finding has
+// text.
+func findingsList(heading, lead string, findings []string) string {
+	items := make([]string, 0, len(findings))
+	for _, f := range findings {
+		if item, ok := findingItem(f); ok {
+			items = append(items, item)
 		}
 	}
 	if len(items) == 0 {
 		items = []string{"none given"}
 	}
-	list(&b, "The spec gate failed the change as the last planning left it. Fix each finding in the change, then report the plan again:", items)
+	var b strings.Builder
+	b.WriteString(heading + "\n")
+	list(&b, lead, items)
 	return b.String()
+}
+
+// findingItem returns the list item of the finding f, which keeps its line
+// breaks: its first line is the item, and the lines after it, such as the
+// output of a check command, are an indented block under the item. Blank
+// lines at the start and end of f are left out, and a finding with no text
+// gives no item.
+func findingItem(f string) (string, bool) {
+	lines := strings.Split(f, "\n")
+	for len(lines) > 0 && strings.TrimSpace(lines[0]) == "" {
+		lines = lines[1:]
+	}
+	for len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) == "" {
+		lines = lines[:len(lines)-1]
+	}
+	if len(lines) == 0 {
+		return "", false
+	}
+	var item strings.Builder
+	item.WriteString(strings.TrimSpace(lines[0]))
+	if len(lines) > 1 {
+		item.WriteString("\n")
+	}
+	for _, line := range lines[1:] {
+		item.WriteString("\n")
+		if line = strings.TrimRight(line, " \t"); line != "" {
+			item.WriteString(findingIndent + line)
+		}
+	}
+	return item.String(), true
 }
 
 // earlierWorkSection returns the section that ends the task of an agent run

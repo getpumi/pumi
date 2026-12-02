@@ -290,8 +290,8 @@ func TestAProjectSetThatNamesAnotherPublicSetIsRefused(t *testing.T) {
 // Verifies: LVL-001
 func TestThePublicPinIsTheBundledSet(t *testing.T) {
 	version, digest := publicPin(t)
-	if version != "0.2.0" || !strings.HasPrefix(digest, "sha256:") || len(digest) != len("sha256:")+64 {
-		t.Errorf("the public set is %s %s, want version 0.2.0 and a sha256 digest", version, digest)
+	if version != "0.3.0" || !strings.HasPrefix(digest, "sha256:") || len(digest) != len("sha256:")+64 {
+		t.Errorf("the public set is %s %s, want version 0.3.0 and a sha256 digest", version, digest)
 	}
 	policies, err := PublicPolicies()
 	if err != nil {

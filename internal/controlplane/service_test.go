@@ -6,8 +6,13 @@ package controlplane_test
 import (
 	"testing"
 
+	"google.golang.org/protobuf/proto"
+
+	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
+	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
 	"getpumi.dev/pumi/internal/controlplane"
 	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
+	"getpumi.dev/pumi/internal/controlplane/projections"
 )
 
 // TestServerRefusesAnIdentityItCannotServe: the wiring gives each client an
@@ -47,6 +52,14 @@ func TestNewRefusesAWiringItCannotDecideWith(t *testing.T) {
 			})
 		},
 		"a project with no name": func(c *controlplane.Config) { c.Project.Name = "" },
+		"an extra projection of a fact that a projection gives": func(c *controlplane.Config) {
+			c.ExtraProjections = []projections.Projection{{Fact: "verify.passed", Project: func(projections.Keys, []*cloudeventsv1.CloudEvent) (proto.Message, error) {
+				return &factsv1alpha1.VerifyPassed{Value: true}, nil
+			}}}
+		},
+		"an extra projection of a fact that the catalog does not have": func(c *controlplane.Config) {
+			c.ExtraProjections = []projections.Projection{{Fact: "no.such.fact"}}
+		},
 	} {
 		cfg := config()
 		change(&cfg)

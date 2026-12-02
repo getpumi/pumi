@@ -40,7 +40,7 @@ BUF := go tool -modfile=tools/buf.mod buf
 
 .PHONY: build test lint dco spdx imports license notices pins image generate buf cedar
 
-# build compiles every package in the three modules and writes the five
+# build compiles every package in the three modules and writes the six
 # binaries to bin/.
 build:
 	go build ./...
@@ -87,7 +87,7 @@ imports:
 	go run ./internal/checks/cmd/imports
 
 # license runs the dependency license check (decisions 0075 to 0078) on the
-# modules that the five binaries include and on the Go standard library, with
+# modules that the six binaries include and on the Go standard library, with
 # the pinned Trivy and the policy and exceptions in .pumi/.
 license:
 	go run ./internal/checks/cmd/license

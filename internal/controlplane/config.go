@@ -11,6 +11,7 @@ import (
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 	"getpumi.dev/pumi/api/policy"
 	"getpumi.dev/pumi/internal/controlplane/blobstore"
+	"getpumi.dev/pumi/internal/controlplane/projections"
 )
 
 // Config is how the wiring sets up the embedded control plane: the
@@ -51,6 +52,12 @@ type Config struct {
 	// which a refinement plan runs and GetWorkflow returns beside the
 	// workflow (decision 0337), or nil.
 	RefinementWorkflow *workflowv1alpha1.Workflow
+	// ExtraProjections are projections of facts of the catalog that no
+	// projection of the projections package gives, such as head.state, which
+	// E11's forge adapter brings (decision 0379). New refuses one for a fact
+	// that a registered projection gives or that the catalog does not have.
+	// The wiring of pumi gives none; tests give fixed facts with them.
+	ExtraProjections []projections.Projection
 }
 
 // DefaultLeaseTimeout is the lease timeout when the wiring sets none.

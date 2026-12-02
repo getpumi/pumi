@@ -376,14 +376,61 @@ func TestWalks(t *testing.T) {
 			want: []string{"archived-checking", "archived-implementing", "archiving", "archived-checking", "archived-scope", "archived-scope-escalated"},
 		},
 		{
-			name:    "a scope that fails on the archived tree goes back to implementing",
+			name:    "a scope that fails on the archived tree goes back to archived implementing, and the fix goes through the archive step again",
 			archive: configv1alpha1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE,
 			from:    "archived-checking",
 			steps: []step{
 				{result, []string{"archived-checking:checks", "archived-scope:retry"}},
-				{result, []string{"implementing:advance"}},
+				{result, []string{"archived-implementing:advance"}},
+				{result, []string{"archiving:advance"}},
 			},
-			want: []string{"archived-checking", "archived-scope", "implementing", "checking"},
+			want: []string{"archived-checking", "archived-scope", "archived-implementing", "archiving", "archived-checking"},
+		},
+		{
+			name:    "budgets that fail on the archived tree go back to archived implementing",
+			archive: configv1alpha1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE,
+			from:    "archived-checking",
+			steps: []step{
+				{result, []string{"archived-checking:checks", "archived-scope:scope", "archived-budgets:retry"}},
+			},
+			want: []string{"archived-checking", "archived-scope", "archived-budgets", "archived-implementing"},
+		},
+		{
+			name:    "a DCO check that fails on the archived tree goes back to archived implementing",
+			archive: configv1alpha1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE,
+			from:    "archived-checking",
+			steps: []step{
+				{result, []string{"archived-checking:checks", "archived-scope:scope", "archived-budgets:budgets", "archived-dco:retry"}},
+			},
+			want: []string{"archived-checking", "archived-scope", "archived-budgets", "archived-dco", "archived-implementing"},
+		},
+		{
+			name:    "the answer to an escalated archived scope goes back to archived implementing",
+			archive: configv1alpha1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE,
+			from:    "archived-scope-escalated",
+			steps:   []step{{resolved, []string{"archived-scope-escalated:resume"}}},
+			want:    []string{"archived-scope-escalated", "archived-implementing"},
+		},
+		{
+			name:    "the answer to escalated archived budgets goes back to archived implementing",
+			archive: configv1alpha1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE,
+			from:    "archived-budgets-escalated",
+			steps:   []step{{resolved, []string{"archived-budgets-escalated:resume"}}},
+			want:    []string{"archived-budgets-escalated", "archived-implementing"},
+		},
+		{
+			name:    "the answer to an escalated archived DCO check goes back to archived implementing",
+			archive: configv1alpha1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE,
+			from:    "archived-dco-escalated",
+			steps:   []step{{resolved, []string{"archived-dco-escalated:resume"}}},
+			want:    []string{"archived-dco-escalated", "archived-implementing"},
+		},
+		{
+			name:    "the answer to escalated archived outside checks goes back to archived implementing",
+			archive: configv1alpha1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE,
+			from:    "archived-outside-checks-escalated",
+			steps:   []step{{resolved, []string{"archived-outside-checks-escalated:resume"}}},
+			want:    []string{"archived-outside-checks-escalated", "archived-implementing"},
 		},
 		{
 			name:    "failing tests or a protected path send the plan back to implementing",
@@ -599,6 +646,81 @@ func TestWalks(t *testing.T) {
 			want: []string{"awaiting-approval", "ready-to-merge", "ready-to-merge-escalated", "implementing"},
 		},
 		{
+			name:    "a rejected approval after the conformance audit's archive step goes back to archived implementing, and the fix through the archive step",
+			archive: configv1alpha1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE,
+			from:    "awaiting-approval",
+			steps: []step{
+				{approval, []string{"awaiting-approval:resume"}},
+				{result, []string{"archived-implementing:advance"}},
+				{result, []string{"archiving:advance"}},
+			},
+			want: []string{"awaiting-approval", "archived-implementing", "archiving", "archived-checking"},
+		},
+		{
+			name:    "the answer to an escalated approval after the conformance audit's archive step goes back to archived implementing",
+			archive: configv1alpha1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE,
+			from:    "awaiting-approval",
+			steps: []step{
+				{approval, nil},
+				{resolved, []string{"awaiting-approval-escalated:resume"}},
+			},
+			want: []string{"awaiting-approval", "awaiting-approval-escalated", "archived-implementing"},
+		},
+		{
+			name:    "a merge denied at ready to merge after the conformance audit's archive step goes back to archived implementing",
+			archive: configv1alpha1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE,
+			from:    "awaiting-approval",
+			steps: []step{
+				{approval, []string{"awaiting-approval:mergeApproval", "ready-to-merge:retry"}},
+			},
+			want: []string{"awaiting-approval", "ready-to-merge", "archived-implementing"},
+		},
+		{
+			name:    "the answer to an escalated ready to merge after the conformance audit's archive step goes back to archived implementing",
+			archive: configv1alpha1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE,
+			from:    "awaiting-approval",
+			steps: []step{
+				{approval, []string{"awaiting-approval:mergeApproval"}},
+				{resolved, []string{"ready-to-merge-escalated:resume"}},
+			},
+			want: []string{"awaiting-approval", "ready-to-merge", "ready-to-merge-escalated", "archived-implementing"},
+		},
+		{
+			name:    "a rejected approval with the archive step off goes back to implementing",
+			archive: configv1alpha1.Project_ARCHIVE_STEP_OFF,
+			from:    "awaiting-approval",
+			steps: []step{
+				{approval, []string{"awaiting-approval:resume"}},
+			},
+			want: []string{"awaiting-approval", "implementing"},
+		},
+		{
+			name:    "the answers at approval and ready to merge with the archive step off go back to implementing",
+			archive: configv1alpha1.Project_ARCHIVE_STEP_OFF,
+			from:    "awaiting-approval",
+			steps: []step{
+				{approval, nil},
+				{resolved, []string{"awaiting-approval-escalated:resume"}},
+			},
+			want: []string{"awaiting-approval", "awaiting-approval-escalated", "implementing"},
+		},
+		{
+			name:    "a merge denied at ready to merge with the archive step off goes back to implementing",
+			archive: configv1alpha1.Project_ARCHIVE_STEP_OFF,
+			from:    "ready-to-merge",
+			steps: []step{
+				{workflow.Entered, []string{"ready-to-merge:retry"}},
+			},
+			want: []string{"ready-to-merge", "implementing"},
+		},
+		{
+			name:    "the answer to an escalated ready to merge with the archive step off goes back to implementing",
+			archive: configv1alpha1.Project_ARCHIVE_STEP_OFF,
+			from:    "ready-to-merge-escalated",
+			steps:   []step{{resolved, []string{"ready-to-merge-escalated:resume"}}},
+			want:    []string{"ready-to-merge-escalated", "implementing"},
+		},
+		{
 			name: "a failed merge is decided again after the person answers",
 			from: "merging",
 			steps: []step{
@@ -682,9 +804,11 @@ func TestTheChecksGateTakesNoOverrideOrApproval(t *testing.T) {
 // TestArchivedImplementingRunsAsImplementingAndGoesThroughTheArchiveStep:
 // archived implementing starts the same agent run as implementing, and its
 // result goes to the archive step, except under the archive step off, which
-// has no archive state; only archived checking and its escalated state send a
-// plan to it, so that nothing changes under the other archive steps (decision
-// 0380).
+// has no archive state. The states after the archive step send a fix to it:
+// the archived-* states, which only the archive step after the conformance
+// audit reaches, and, under that archive step alone, awaiting approval, ready
+// to merge and their escalated states, so that nothing changes under the
+// other archive steps (decision 0380).
 func TestArchivedImplementingRunsAsImplementingAndGoesThroughTheArchiveStep(t *testing.T) {
 	w := load(t)
 	if a, i := stateOf(t, w, "archived-implementing").GetInvoke(), stateOf(t, w, "implementing").GetInvoke(); !proto.Equal(a, i) {
@@ -705,13 +829,72 @@ func TestArchivedImplementingRunsAsImplementingAndGoesThroughTheArchiveStep(t *t
 	}
 	var from []string
 	for _, tr := range w.Transitions() {
-		if tr.Target == "archived-implementing" && !strings.HasPrefix(tr.State, "archived-implementing") {
-			from = append(from, tr.State)
+		if tr.Target != "archived-implementing" || strings.HasPrefix(tr.State, "archived-implementing") {
+			continue
+		}
+		from = append(from, tr.State)
+		if strings.HasPrefix(tr.State, "archived-") {
+			continue
+		}
+		if want := []configv1alpha1.Project_ArchiveStep{configv1alpha1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE}; !slices.Equal(tr.ArchiveSteps, want) {
+			t.Errorf("%s goes to archived implementing by %s under %v, want only under %v", tr.State, tr.Action, tr.ArchiveSteps, want)
 		}
 	}
-	if want := []string{"archived-checking", "archived-checking-escalated"}; !slices.Equal(from, want) {
+	want := []string{
+		"archived-checking", "archived-checking-escalated", "archived-scope", "archived-scope-escalated",
+		"archived-budgets", "archived-budgets-escalated", "archived-dco", "archived-dco-escalated",
+		"archived-outside-checks-escalated", "awaiting-approval", "awaiting-approval-escalated",
+		"ready-to-merge", "ready-to-merge-escalated",
+	}
+	if !slices.Equal(from, want) {
 		t.Errorf("the states that go to archived implementing are %q, want %q", from, want)
 	}
+}
+
+// TestNoFixAfterTheArchiveStepGoesToImplementing: under the archive step
+// after the conformance audit, no transition of a state that the plan can
+// reach from the archive step without passing implementing goes to
+// implementing, because a fix there would go to checking with a tree that is
+// not the archive step's (decision 0380).
+func TestNoFixAfterTheArchiveStepGoesToImplementing(t *testing.T) {
+	w := load(t)
+	archive := configv1alpha1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE
+	seen := map[string]bool{}
+	for _, tr := range reachable(w, archive, "archiving", "implementing") {
+		seen[tr.Target] = true
+		if tr.Target == "implementing" {
+			t.Errorf("%s goes to implementing on %s by %s under the archive step after the conformance audit, want archived-implementing", tr.State, tr.Trigger, tr.Action)
+		}
+	}
+	for _, s := range []string{"archived-checking", "awaiting-approval", "ready-to-merge", "merged"} {
+		if !seen[s] {
+			t.Errorf("%s is not reachable from archiving under the archive step after the conformance audit", s)
+		}
+	}
+}
+
+// reachable returns the transitions that hold under archive of each state
+// that the plan can reach from the state from, without passing the state
+// stop.
+func reachable(w *workflow.Workflow, archive configv1alpha1.Project_ArchiveStep, from, stop string) []workflow.Transition {
+	var got []workflow.Transition
+	seen := map[string]bool{from: true}
+	queue := []string{from}
+	for len(queue) > 0 {
+		state := queue[0]
+		queue = queue[1:]
+		for _, tr := range w.Transitions() {
+			if tr.State != state || !tr.Holds(archive) {
+				continue
+			}
+			got = append(got, tr)
+			if !seen[tr.Target] && tr.Target != stop {
+				seen[tr.Target] = true
+				queue = append(queue, tr.Target)
+			}
+		}
+	}
+	return got
 }
 
 // onResult returns the action and the target of each transition of s on a

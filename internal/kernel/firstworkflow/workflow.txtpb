@@ -48,10 +48,14 @@
 # checks. After the conformance audit, it is archived after the audit, and
 # the archived tree goes through the checks again, in the archived-* states,
 # before approval. Off, there is no archive state, and a person archives the
-# change by hand. Every fix loop goes back to implementing, so a later round
-# runs the archive step again, which checks that the archive is unchanged;
-# after a denied archived check the fix goes back to archived implementing,
-# which goes to the archive step before archived checking (decision 0380).
+# change by hand. Every fix loop before the archive step goes back to
+# implementing, so a later round runs the archive step again, which checks
+# that the archive is unchanged. After the conformance audit, every fix after
+# the archive step, from the archived-* states, awaiting approval and ready
+# to merge, goes back to archived implementing instead, which goes to the
+# archive step before archived checking; awaiting approval, ready to merge
+# and their escalated states, which every archive step shares, split that
+# transition by archive_steps (decision 0380).
 # The door and the spec (decisions 0318 and 0327): a plan starts from a change
 # that holds only narratives and a rough definition of done, so the first
 # state is a cheap check that the change and its narratives are there and well
@@ -821,14 +825,16 @@ states {
   }
 }
 
-# 5b. Archived implementing (decision 0380): an agent fixes the archived
-# tree after the checks gate of archived checking denied it, as in
-# implementing. Its tree is not the archive step's tree, so the kernel would
-# name no archived change for a check of it (decision 0378): on advance it
-# goes through the archive step again, whose later round checks that the
-# archive is unchanged, and then to archived checking. Under the archive step
-# off, which only a change of the setting while a plan is here meets, to
-# checking. Otherwise escalate.
+# 5b. Archived implementing (decision 0380): under the archive step after
+# the conformance audit, an agent fixes the archived tree after a gate or a
+# person after the archive step sent it back, as in implementing: archived
+# checking, archived scope, archived budgets, archived DCO, archived outside
+# checks, awaiting approval or ready to merge. Its tree is not the archive
+# step's tree, so the kernel would name no archived change for a check of
+# it (decision 0378): on advance it goes through the archive step again,
+# whose later round checks that the archive is unchanged, and then to
+# archived checking. Under the archive step off, which only a change of the
+# setting while a plan is here meets, to checking. Otherwise escalate.
 states {
   name: "archived-implementing"
   parent: "active"
@@ -1656,8 +1662,8 @@ states {
 }
 
 # 8b. Archived scope: the scope gate on the archived tree. To
-# archived-budgets on the scope gate; otherwise retry to implementing;
-# otherwise escalate.
+# archived-budgets on the scope gate; otherwise retry to archived
+# implementing (decision 0380); otherwise escalate.
 states {
   name: "archived-scope"
   parent: "active"
@@ -1670,7 +1676,7 @@ states {
   }
   transitions {
     trigger { entered {} }
-    target: "implementing"
+    target: "archived-implementing"
     action: "retry"
   }
   transitions {
@@ -1681,7 +1687,8 @@ states {
 }
 
 # Archived scope, escalated: as scope-escalated. An override goes on to
-# archived-budgets; an answer goes back to implementing.
+# archived-budgets; an answer goes back to archived implementing (decision
+# 0380).
 states {
   name: "archived-scope-escalated"
   parent: "active"
@@ -1708,7 +1715,7 @@ states {
   }
   transitions {
     trigger { event: "dev.getpumi.escalation.resolved" }
-    target: "implementing"
+    target: "archived-implementing"
     action: "resume"
   }
   transitions {
@@ -1719,8 +1726,8 @@ states {
 }
 
 # 8c. Archived budgets: the budgets gate on the archived tree. To
-# archived-dco on the budgets gate; otherwise retry to implementing;
-# otherwise escalate.
+# archived-dco on the budgets gate; otherwise retry to archived
+# implementing (decision 0380); otherwise escalate.
 states {
   name: "archived-budgets"
   parent: "active"
@@ -1733,7 +1740,7 @@ states {
   }
   transitions {
     trigger { entered {} }
-    target: "implementing"
+    target: "archived-implementing"
     action: "retry"
   }
   transitions {
@@ -1744,7 +1751,8 @@ states {
 }
 
 # Archived budgets, escalated: as budgets-escalated. An override goes on to
-# archived-dco; an answer goes back to implementing.
+# archived-dco; an answer goes back to archived implementing (decision
+# 0380).
 states {
   name: "archived-budgets-escalated"
   parent: "active"
@@ -1771,7 +1779,7 @@ states {
   }
   transitions {
     trigger { event: "dev.getpumi.escalation.resolved" }
-    target: "implementing"
+    target: "archived-implementing"
     action: "resume"
   }
   transitions {
@@ -1782,8 +1790,8 @@ states {
 }
 
 # 8d. Archived DCO: the dco gate on the archived tree. To
-# archived-outside-checks on the dco gate; otherwise retry to implementing;
-# otherwise escalate.
+# archived-outside-checks on the dco gate; otherwise retry to archived
+# implementing (decision 0380); otherwise escalate.
 states {
   name: "archived-dco"
   parent: "active"
@@ -1796,7 +1804,7 @@ states {
   }
   transitions {
     trigger { entered {} }
-    target: "implementing"
+    target: "archived-implementing"
     action: "retry"
   }
   transitions {
@@ -1807,7 +1815,8 @@ states {
 }
 
 # Archived DCO, escalated: as dco-escalated. An override goes on to
-# archived-outside-checks; an answer goes back to implementing.
+# archived-outside-checks; an answer goes back to archived implementing
+# (decision 0380).
 states {
   name: "archived-dco-escalated"
   parent: "active"
@@ -1834,7 +1843,7 @@ states {
   }
   transitions {
     trigger { event: "dev.getpumi.escalation.resolved" }
-    target: "implementing"
+    target: "archived-implementing"
     action: "resume"
   }
   transitions {
@@ -1866,8 +1875,8 @@ states {
 
 # Archived outside checks, escalated: as outside-checks-escalated. Each
 # check.ingested and an override decide the outsideChecks gate again, and
-# the plan goes on to awaiting approval; an answer goes back to
-# implementing.
+# the plan goes on to awaiting approval; an answer goes back to archived
+# implementing (decision 0380).
 states {
   name: "archived-outside-checks-escalated"
   parent: "active"
@@ -1904,7 +1913,7 @@ states {
   }
   transitions {
     trigger { event: "dev.getpumi.escalation.resolved" }
-    target: "implementing"
+    target: "archived-implementing"
     action: "resume"
   }
   transitions {
@@ -1916,7 +1925,8 @@ states {
 
 # 9. Awaiting approval: wait for a person. On approval.recorded: to ready to
 # merge on the mergeApproval gate; otherwise, after a rejection, back to
-# implementing on resume; otherwise escalate.
+# implementing on resume, or to archived implementing under the archive step
+# after the conformance audit (decision 0380); otherwise escalate.
 states {
   name: "awaiting-approval"
   parent: "active"
@@ -1931,6 +1941,13 @@ states {
     trigger { event: "dev.getpumi.approval.recorded" }
     target: "implementing"
     action: "resume"
+    archive_steps: [ARCHIVE_STEP_AFTER_IMPLEMENTING, ARCHIVE_STEP_OFF]
+  }
+  transitions {
+    trigger { event: "dev.getpumi.approval.recorded" }
+    target: "archived-implementing"
+    action: "resume"
+    archive_steps: ARCHIVE_STEP_AFTER_CONFORMANCE
   }
   transitions {
     trigger { event: "dev.getpumi.approval.recorded" }
@@ -1941,10 +1958,11 @@ states {
 
 # Awaiting approval, escalated: wait for a person (decision 0170). An override
 # goes on to ready-to-merge, decided again by the mergeApproval gate, which
-# now reads the override. An answer goes back to implementing, decided by
-# resume, which reads the usage and the hard caps; the answer goes into the
-# next invocation's input. Each trigger ends in escalate, so a denied decision
-# keeps the plan here.
+# now reads the override. An answer goes back to implementing, or to
+# archived implementing under the archive step after the conformance audit
+# (decision 0380), decided by resume, which reads the usage and the hard
+# caps; the answer goes into the next invocation's input. Each trigger ends
+# in escalate, so a denied decision keeps the plan here.
 states {
   name: "awaiting-approval-escalated"
   parent: "active"
@@ -1973,6 +1991,13 @@ states {
     trigger { event: "dev.getpumi.escalation.resolved" }
     target: "implementing"
     action: "resume"
+    archive_steps: [ARCHIVE_STEP_AFTER_IMPLEMENTING, ARCHIVE_STEP_OFF]
+  }
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "archived-implementing"
+    action: "resume"
+    archive_steps: ARCHIVE_STEP_AFTER_CONFORMANCE
   }
   transitions {
     trigger { event: "dev.getpumi.escalation.resolved" }
@@ -1983,8 +2008,9 @@ states {
 
 # 10. Ready to merge: a state that only decides, on entered. To merging on
 # merge, which the invariants guard (decision 0142); otherwise retry to
-# implementing, for example when the head is no longer up to date; otherwise
-# escalate.
+# implementing, or to archived implementing under the archive step after the
+# conformance audit (decision 0380), for example when the head is no longer
+# up to date; otherwise escalate.
 states {
   name: "ready-to-merge"
   parent: "active"
@@ -1999,6 +2025,13 @@ states {
     trigger { entered {} }
     target: "implementing"
     action: "retry"
+    archive_steps: [ARCHIVE_STEP_AFTER_IMPLEMENTING, ARCHIVE_STEP_OFF]
+  }
+  transitions {
+    trigger { entered {} }
+    target: "archived-implementing"
+    action: "retry"
+    archive_steps: ARCHIVE_STEP_AFTER_CONFORMANCE
   }
   transitions {
     trigger { entered {} }
@@ -2009,11 +2042,12 @@ states {
 
 # Ready to merge, escalated: wait for a person (decision 0170). An override
 # goes on to merging, decided again by the merge gate, which now reads the
-# override. An answer goes back to implementing, decided by resume, which
-# reads the usage and the hard caps; the answer goes into the next
-# invocation's input. Each trigger ends in escalate, so a denied decision
-# keeps the plan here. An override cannot loosen the invariants that guard
-# merge.
+# override. An answer goes back to implementing, or to archived
+# implementing under the archive step after the conformance audit (decision
+# 0380), decided by resume, which reads the usage and the hard caps; the
+# answer goes into the next invocation's input. Each trigger ends in
+# escalate, so a denied decision keeps the plan here. An override cannot
+# loosen the invariants that guard merge.
 states {
   name: "ready-to-merge-escalated"
   parent: "active"
@@ -2042,6 +2076,13 @@ states {
     trigger { event: "dev.getpumi.escalation.resolved" }
     target: "implementing"
     action: "resume"
+    archive_steps: [ARCHIVE_STEP_AFTER_IMPLEMENTING, ARCHIVE_STEP_OFF]
+  }
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "archived-implementing"
+    action: "resume"
+    archive_steps: ARCHIVE_STEP_AFTER_CONFORMANCE
   }
   transitions {
     trigger { event: "dev.getpumi.escalation.resolved" }

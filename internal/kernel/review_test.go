@@ -186,3 +186,50 @@ func TestAnOverrideOfPlanReviewAlsoFixesTheRequirements(t *testing.T) {
 		t.Errorf("the fixed paths after an override of plan review = %q, want %q", got, want)
 	}
 }
+
+// TestPlanningAfterPlanReviewGetsItsReasons: after plan review fails the plan,
+// the next planning task lists the reason of each failing review since the
+// last planning output and the reason of each listed change that a review did
+// not agree with, a change with no answer included, or says none were given; a
+// new planning output starts again with no reasons (decision 0388).
+func TestPlanningAfterPlanReviewGetsItsReasons(t *testing.T) {
+	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
+	planned(t, k, r, `{"plan":"Build it.","changes":[{"id":"c1","change":"A."},{"id":"c2","change":"B."},{"id":"c3","change":"C."}]}`)
+	if got := taskOfState(t, k, r, "planning"); strings.Contains(got, "## Plan review's reasons") {
+		t.Errorf("the planning task before any plan review holds its reasons:\n%s", got)
+	}
+	result(t, k, r, "plan-review", `{"verdict":"VERDICT_PASS","reason":"Good.","agreements":[`+
+		`{"changeId":"c1","agrees":true,"reason":"Fine."},{"changeId":"c2","agrees":true},{"changeId":"c3","agrees":true}]}`)
+	if got := taskOfState(t, k, r, "planning"); strings.Contains(got, "## Plan review's reasons") {
+		t.Errorf("the planning task after a passing review that agreed with every change holds reasons:\n%s", got)
+	}
+	result(t, k, r, "plan-review", `{"verdict":"VERDICT_FAIL","reason":"Task 2.2 declares no test.","agreements":[`+
+		`{"changeId":"c1","agrees":true,"reason":"Fine."},{"changeId":"c2","agrees":false,"reason":"Not in the narrative."}]}`)
+	want := strings.Join([]string{
+		"",
+		"## Plan review's reasons",
+		"",
+		"Plan review did not pass the plan as the last planning reported it. Address each reason in the change, then report the plan again:",
+		"",
+		"- Task 2.2 declares no test.",
+		"- the change `c2`: Not in the narrative.",
+		"- the change `c3`: plan review gave no answer",
+		"",
+	}, "\n")
+	if got := taskOfState(t, k, r, "planning"); !strings.HasSuffix(got, want) {
+		t.Errorf("the planning task after a failed plan review =\n%s\nwant it to end with\n%s", got, want)
+	}
+	for _, state := range []string{"plan-review", "implementing"} {
+		if got := taskOfState(t, k, r, state); strings.Contains(got, "## Plan review's reasons") {
+			t.Errorf("the task of %s holds plan review's reasons:\n%s", state, got)
+		}
+	}
+	planned(t, k, r, `{"plan":"Build it again."}`)
+	if got := taskOfState(t, k, r, "planning"); strings.Contains(got, "## Plan review's reasons") {
+		t.Errorf("the planning task after a new planning output holds the earlier reasons:\n%s", got)
+	}
+	result(t, k, r, "plan-review", `{"verdict":"VERDICT_FAIL"}`)
+	if got := taskOfState(t, k, r, "planning"); !strings.Contains(got, "## Plan review's reasons") || !strings.Contains(got, "\n- none given\n") {
+		t.Errorf("the planning task after a failed review with no reason =\n%s\nwant it to say none were given", got)
+	}
+}

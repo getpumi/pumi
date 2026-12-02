@@ -327,6 +327,14 @@ type planRun struct {
 	questions    []*workflowv1alpha1.PlanningOutput_Question
 	opinion      *workflowv1alpha1.SecondOpinion
 	opinionFresh bool
+	// reviews are the outputs of the plan reviews since the plan's last
+	// planning output, whose reasons the next planning task lists (decision
+	// 0388).
+	reviews []*workflowv1alpha1.PlanReviewOutput
+	// answer is a person's answer to the plan's last escalation, which the
+	// task of the plan's next agent run gives; requesting an agent run clears
+	// it (decision 0170).
+	answer string
 }
 
 // refusedCommand is a command that a person refused for a plan, with the
@@ -918,6 +926,23 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 			k.requestedIn[req.GetInvocation()] = r.state
 			r.startAuditRound(doc)
 			r.followRound(req.GetInvocation(), doc)
+			// Only the first agent run after a person's answer gets it
+			// (decision 0170).
+			if doc.GetComponent().GetKind() == harnessv1alpha1.Component_KIND_AGENT_RUN {
+				r.answer = ""
+			}
+		}
+		return nil
+	},
+	events.TypeEscalationResolved: func(k *kernel, e *cloudeventsv1.CloudEvent) error {
+		var a eventsv1alpha1.EscalationResolved
+		if err := unpack(e, &a); err != nil {
+			return err
+		}
+		// The person's answer goes into the task of the plan's next agent
+		// run (decision 0170).
+		if r, ok := k.plans[subjectOf(e)]; ok {
+			r.answer = a.GetAnswer()
 		}
 		return nil
 	},
@@ -1800,6 +1825,11 @@ func (r *planRun) agentTask(ctx context.Context, task string, inv *workflowv1alp
 	if refused, ok := r.refusedSection(inv.GetModelRole(), inv.GetOutputMessage() == string(planningOutput)); ok {
 		section += "\n" + refused
 	}
+	// The first agent run after a person answered the plan's escalation gets
+	// the answer (decision 0170).
+	if r.answer != "" {
+		section += "\n" + r.answerSection()
+	}
 	// A retry of a stopped invocation is told that it continues earlier work
 	// (decision 0348).
 	if earlier != nil {
@@ -1846,6 +1876,11 @@ func (r *planRun) planningSections() (string, error) {
 	// JDG-007).
 	if r.opinionFresh {
 		sections += "\n" + r.secondOpinionSection()
+	}
+	// After plan review failed the plan or did not agree with one of its
+	// changes, the planning task gets its reasons (decision 0388).
+	if reasons, ok := r.reviewReasonsSection(); ok {
+		sections += "\n" + reasons
 	}
 	return sections, nil
 }

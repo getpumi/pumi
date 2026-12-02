@@ -53,7 +53,7 @@ func TestAnEscalationNamesThePoliciesThatDenied(t *testing.T) {
 	rec := &appendRecorder{}
 	k.cfg.Client = rec
 	r.state = "plan-review"
-	result(t, k, r, "plan-review", `{"agreement":"AGREEMENT_AGREE"}`)
+	result(t, k, r, "plan-review", `{"verdict":"VERDICT_PASS"}`)
 	trigger, err := events.New(&eventsv1alpha1.InvocationFinished{Invocation: r.invocation, Outcome: eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED},
 		events.Attributes{ID: "finished-" + r.invocation, Source: "/runner", Subject: r.invocation, Tenant: "kernel"})
 	if err != nil {

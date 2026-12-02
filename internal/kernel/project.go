@@ -60,6 +60,10 @@ var (
 	// JDG-007).
 	secondOpinionOutput = (&workflowv1alpha1.SecondOpinion{}).ProtoReflect().Descriptor().FullName()
 	verdictOutput       = (&eventsv1alpha1.VerdictRecorded{}).ProtoReflect().Descriptor().FullName()
+	// planReviewOutput is the output of plan review, whose reasons the next
+	// planning task lists after a review failed the plan or did not agree
+	// with one of its changes (decision 0388).
+	planReviewOutput = (&workflowv1alpha1.PlanReviewOutput{}).ProtoReflect().Descriptor().FullName()
 )
 
 // personSource is the start of the source of an event that a person
@@ -132,15 +136,8 @@ func (k *kernel) followOutput(res *eventsv1alpha1.InvocationResult) error {
 	}
 	parse := func(m proto.Message, what string) error { return parseOutput(res, m, what) }
 	switch protoreflect.FullName(doc.GetOutputMessage()) {
-	case planningOutput:
-		var out workflowv1alpha1.PlanningOutput
-		if err := parse(&out, "planning output"); err != nil {
-			return err
-		}
-		r.declared, r.noTest, r.planned = out.GetDeclaredPaths(), out.GetNoTest(), true
-		r.planText, r.changes = out.GetPlan(), out.GetChanges()
-		r.commands, r.commandsBy = out.GetCommands(), res.GetInvocation()
-		r.questions, r.opinionFresh = out.GetQuestions(), false
+	case planningOutput, planReviewOutput:
+		return r.followPlanning(res, protoreflect.FullName(doc.GetOutputMessage()))
 	case secondOpinionOutput, verdictOutput:
 		return r.followJudgment(res, protoreflect.FullName(doc.GetOutputMessage()))
 	case specCheckOutput:
@@ -169,6 +166,32 @@ func (k *kernel) followOutput(res *eventsv1alpha1.InvocationResult) error {
 		}
 		r.coverage = &out
 	}
+	return nil
+}
+
+// followPlanning keeps the output of res, the result of a planning run or of
+// a plan review run, as output names. A planning output replaces the plan's
+// declared paths, changes, commands and open questions, and starts the plan's
+// reviews again; a plan review's output is added to them, so that the next
+// planning task lists their reasons (decision 0388).
+func (r *planRun) followPlanning(res *eventsv1alpha1.InvocationResult, output protoreflect.FullName) error {
+	if output == planReviewOutput {
+		var out workflowv1alpha1.PlanReviewOutput
+		if err := parseOutput(res, &out, "plan review's output"); err != nil {
+			return err
+		}
+		r.reviews = append(r.reviews, &out)
+		return nil
+	}
+	var out workflowv1alpha1.PlanningOutput
+	if err := parseOutput(res, &out, "planning output"); err != nil {
+		return err
+	}
+	r.declared, r.noTest, r.planned = out.GetDeclaredPaths(), out.GetNoTest(), true
+	r.planText, r.changes = out.GetPlan(), out.GetChanges()
+	r.commands, r.commandsBy = out.GetCommands(), res.GetInvocation()
+	r.questions, r.opinionFresh = out.GetQuestions(), false
+	r.reviews = nil
 	return nil
 }
 
@@ -343,6 +366,56 @@ func (r *planRun) projectChecks(tree string) *harnessv1alpha1.ProjectChecks {
 		pc.ArchivedChange = r.plan
 	}
 	return pc
+}
+
+// reviewReasonsSection returns the section of the task of a planning run after
+// plan review, and true, when a plan review since the plan's last planning
+// output failed the plan or did not agree with one of its listed changes: the
+// reason of each failing review, and each listed change that a review did not
+// agree with, with the review's reason, or none given (decision 0388).
+func (r *planRun) reviewReasonsSection() (string, bool) {
+	var reasons []string
+	objected := false
+	for _, review := range r.reviews {
+		if review.GetVerdict() == workflowv1alpha1.PlanReviewOutput_VERDICT_FAIL {
+			objected = true
+			reasons = append(reasons, review.GetReason())
+		}
+		answers := map[string]*workflowv1alpha1.PlanReviewOutput_Agreement{}
+		for _, a := range review.GetAgreements() {
+			answers[a.GetChangeId()] = a
+		}
+		for _, c := range r.changes {
+			a, ok := answers[c.GetId()]
+			switch {
+			case !ok:
+				objected = true
+				reasons = append(reasons, "the change "+code(c.GetId())+": plan review gave no answer")
+			case !a.GetAgrees():
+				objected = true
+				reason := oneLine(a.GetReason())
+				if reason == "" {
+					reason = "no reason given"
+				}
+				reasons = append(reasons, "the change "+code(c.GetId())+": "+reason)
+			}
+		}
+	}
+	if !objected {
+		return "", false
+	}
+	return findingsList("## Plan review's reasons",
+		"Plan review did not pass the plan as the last planning reported it. Address each reason in the change, then report the plan again:",
+		reasons), true
+}
+
+// answerSection returns the section of the task of the plan's first agent run
+// after a person answered its escalation: the person's answer (decision 0170).
+func (r *planRun) answerSection() string {
+	var b strings.Builder
+	b.WriteString("## A person's answer\n")
+	quote(&b, "The plan stopped and waited for a person, who answered as follows. Follow the answer in this run:", r.answer)
+	return b.String()
 }
 
 // checksFindingsSection returns the section of the task of an implementing

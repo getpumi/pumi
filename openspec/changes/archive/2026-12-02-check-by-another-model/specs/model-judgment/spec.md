@@ -188,4 +188,4 @@ JDG-002, JDG-006, JDG-008 and JDG-011 SHALL hold for a run whose lock chooses th
 
 #### Scenario: Pumi's own level
 - **WHEN** pumi reads `.pumi/pumi.txtpb`, and in turn the audit passes, the audit fails, the second opinion agrees, the second opinion disagrees, and the implementation changes nothing
-- **THEN** the conformance gate passes, the plan escalates because the gate has no attempts, the ambiguity gate passes, the plan escalates, and the checks gate is denied
+- **THEN** the conformance gate passes, the plan goes back to implementing, the ambiguity gate passes, the plan escalates, and the checks gate is denied

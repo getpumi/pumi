@@ -26,3 +26,8 @@ breaking:
   # (decision 0041).
   use:
     - FILE
+  # The change check-by-another-model reshapes the fact ambiguity.opinions
+  # (fact catalog 0.2.0), which buf reports as a breaking change of this file.
+  # The next change to buf.yaml removes the entry.
+  ignore:
+    - api/proto/pumi/facts/v1alpha1/review.proto

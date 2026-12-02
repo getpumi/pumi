@@ -1661,20 +1661,12 @@ func (r *planRun) agentTask(ctx context.Context, task string, inv *workflowv1alp
 	if inv.GetOutputMessage() == string(refiningOutput) {
 		section += "\n" + r.writingSection()
 	}
-	// A planning invocation gets the paths that the run that implements the
-	// plan may write, so that it gives a task outside them to a person
-	// (decision 0381).
 	if inv.GetOutputMessage() == string(planningOutput) {
-		paths, err := r.implementersPathsSection()
+		planning, err := r.planningSections()
 		if err != nil {
 			return "", err
 		}
-		section += "\n" + paths
-	}
-	// A planning invocation after the spec gate failed the change gets the
-	// gate's findings (decision 0331).
-	if inv.GetOutputMessage() == string(planningOutput) && r.specFailed {
-		section += "\n" + r.findingsSection()
+		section += planning
 	}
 	// An implementing run after the checks gate denied the plan's tree gets the
 	// checks' findings (decision 0375).
@@ -1696,6 +1688,23 @@ func (r *planRun) agentTask(ctx context.Context, task string, inv *workflowv1alp
 		task += "\n"
 	}
 	return task + "\n" + section, nil
+}
+
+// planningSections returns the sections that only a planning task gets,
+// each after a blank line: the paths that the run that implements the plan
+// may write, so that the planner gives a task outside them to a person
+// (decision 0381), and, after the spec gate failed the change, the gate's
+// findings (decision 0331).
+func (r *planRun) planningSections() (string, error) {
+	paths, err := r.implementersPathsSection()
+	if err != nil {
+		return "", err
+	}
+	sections := "\n" + paths
+	if r.specFailed {
+		sections += "\n" + r.findingsSection()
+	}
+	return sections, nil
 }
 
 // roleOf gives the role of the invocation document for each role of the

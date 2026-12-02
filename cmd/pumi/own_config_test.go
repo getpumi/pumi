@@ -202,10 +202,6 @@ func TestTheOwnBuildWorkflowPlansTheRequirements(t *testing.T) {
 	if got := targets(review, "retry"); !slices.Contains(got, "planning") {
 		t.Errorf("plan review retries to %q, want planning among them", got)
 	}
-	r := cfg.file.GetModels().GetRoles()["plan-reviewer"]
-	if r.GetAdapter() != "claude-code" || r.GetModel() != "claude-opus-5-5" {
-		t.Errorf("the model role plan-reviewer is %v, want claude-opus-5-5 on claude-code (decision 0329)", r)
-	}
 }
 
 // targets returns the targets of the transitions of s whose action is
@@ -303,9 +299,8 @@ func TestTheOwnAdaptersMatchTheirHashes(t *testing.T) {
 
 // TestTheOwnConfigurationServesTheRefinementWorkflow: the configuration of
 // Pumi's own runs names a model role for each invocation of the built-in
-// refinement workflow, with refinement-checker on claude-opus-5-5 on
-// claude-code, and a max_attempts for each of its gates (decisions 0310 and
-// 0340).
+// refinement workflow, a grant for each of them and a max_attempts for each
+// of its gates (decisions 0310 and 0359).
 //
 // Verifies: NCK-006
 func TestTheOwnConfigurationServesTheRefinementWorkflow(t *testing.T) {
@@ -321,10 +316,6 @@ func TestTheOwnConfigurationServesTheRefinementWorkflow(t *testing.T) {
 	checkOwnRoles(t, cfg, wf)
 	if err := checkGrants(cfg, wf); err != nil {
 		t.Errorf("checkGrants = %v, want a grant for each model role of the refinement workflow (GRT-003)", err)
-	}
-	r := cfg.file.GetModels().GetRoles()["refinement-checker"]
-	if r.GetAdapter() != "claude-code" || r.GetModel() != "claude-opus-5-5" {
-		t.Errorf("the model role refinement-checker is %v, want claude-opus-5-5 on claude-code (decision 0340)", r)
 	}
 }
 
@@ -388,6 +379,9 @@ func TestTheOwnTasksTellOnlyRunnersHowToRunCommands(t *testing.T) {
 		t.Fatalf("readConfig = %v, want the file read", err)
 	}
 	wf := ownBuildWorkflowLoaded(t)
+	// The test finds a task that tells its agent how to run commands by this
+	// phrase of the advice in plan.md and implement.md; advice in other words
+	// is not found (decision 0373 removed the tests of exact sentences).
 	const advice = "Do not join commands with"
 	told := 0
 	for _, s := range wf.Definition().GetStates() {

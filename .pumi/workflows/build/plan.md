@@ -17,6 +17,8 @@ Report:
 
 No agent may change a protected path given in the input, such as a file under `.pumi/`, and the implementer may write only the paths that the input lists as the implementer's paths. Put each task of the change's `tasks.md` that changes a protected path or a path outside the implementer's paths, such as the `Makefile`, in a last group of tasks headed `For a person`; a person does those tasks after implementing and ticks them.
 
+In the change's `tasks.md`, put the tasks that write the tests of the change's definition of done across components, such as the tests at each level a project runs, first, before the tasks that write the code, so that the implementer sees them fail before the code exists. Tasks that write golden cases from the code, with `-update`, come after the code.
+
 If the input holds answers from a second opinion or from a person, use them and do not ask those questions again. When it has a section "Refused commands", do not list those commands again, and plan the work without them.
 
 Do not join commands with `;`, `&&`, `||` or `|`, and do not change directory with `cd`: the tools refuse a joined line unless they allow every part of it, and a `cd` moves the directory that every later relative path is read from. Read and search files with your harness's tools for reading and searching files, not with shell commands such as `cat`, `find` or `sed`.

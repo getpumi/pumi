@@ -487,6 +487,16 @@ func TestAnImplementationThatOnlyTicksTheChangesTasksDoesNotPass(t *testing.T) {
 }
 
 // Verifies: JDG-011
+func TestTheTasksOfAChangeNamedArchiveDoNotPass(t *testing.T) {
+	got, ran := runForNothing(t,
+		files{"openspec/changes/archive/tasks.md": "- [ ] 1.1", "openspec/changes/archive/specs/a/spec.md": "a"},
+		files{"openspec/changes/archive/tasks.md": "- [x] 1.1", "openspec/changes/archive/specs/a/spec.md": "b"}, "archive", "")
+	if v := got.out.GetVerifyPassed(); v.GetValue() || ran {
+		t.Errorf("verify.passed = %v and a command ran: %v, want false and none", v, ran)
+	}
+}
+
+// Verifies: JDG-011
 func TestTheArchiveStepsWorkAloneDoesNotPass(t *testing.T) {
 	got, ran := runForNothing(t, archiveBase, archiveHead(nil), "c", "c")
 	if v := got.out.GetVerifyPassed(); v.GetValue() {
@@ -536,6 +546,13 @@ func TestACodeChangeBesideTheChangesTasksPasses(t *testing.T) {
 		{"no change named", files{"openspec/changes/c/tasks.md": "- [ ] 1.1"}, files{"openspec/changes/c/tasks.md": "- [x] 1.1"}, "", ""},
 		{"the archive step and code", archiveBase, archiveHead(files{"internal/a.go": "b"}), "c", "c"},
 		{"the archive step's tree with no archived change named", archiveBase, archiveHead(nil), "c", ""},
+		{
+			// OpenSpec 2.2.0 makes a change named archive in a project that has
+			// no archived change yet, and validates it.
+			"another change's archived folder, with the change named archive",
+			files{"openspec/changes/archive/2026-12-01-d/tasks.md": "- [ ] 1.1"},
+			files{"openspec/changes/archive/2026-12-01-d/tasks.md": "- [x] 1.1"}, "archive", "",
+		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			got, ran := runForNothing(t, c.base, c.head, c.change, c.archived)

@@ -891,6 +891,17 @@ func TestConformanceAuditCountsARoundOfAudits(t *testing.T) {
 			t.Errorf("conformance.audit of the first run = %v, want %v", got, counts(1, 0, "auditor"))
 		}
 	})
+	t.Run("another plan's transition does not start a round", func(t *testing.T) {
+		log := []*cloudeventsv1.CloudEvent{
+			added(t, 1, "plan-a"), added(t, 2, "plan-b"), fired(t, 3, "plan-a", "conformance"),
+			auditRequested(t, 4, "plan-a", "inv-1", "tree-1"), result(t, 5, "inv-1", nil, verdict(pass)),
+			fired(t, 6, "plan-b", "conformance"),
+			auditRequested(t, 7, "plan-a", "inv-2", "tree-1"), result(t, 8, "inv-2", nil, verdict(pass)),
+		}
+		if got := project(t, p, keys("inv-2"), log); !proto.Equal(got, counts(2, 0, "auditor", "auditor")) {
+			t.Errorf("conformance.audit = %v, want plan-a's two audits counted: %v", got, counts(2, 0, "auditor", "auditor"))
+		}
+	})
 	t.Run("a result counts once", func(t *testing.T) {
 		log := []*cloudeventsv1.CloudEvent{
 			added(t, 1, "plan-a"), fired(t, 2, "plan-a", "conformance"),

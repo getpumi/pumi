@@ -779,6 +779,44 @@ func (r run) counted(output protoreflect.FullName, tree string) bool {
 	return r.res != nil && protoreflect.FullName(r.doc.GetOutputMessage()) == output && r.doc.GetInput().GetTree() == tree
 }
 
+// judgedRound returns the round of the invocation of keys (see roundOf) when
+// its last run is a run with a result whose output message is output, and
+// false otherwise, so that a fact projected from it is missing.
+func judgedRound(keys Keys, evs []*cloudeventsv1.CloudEvent, output protoreflect.FullName) ([]run, bool, error) {
+	round, ok, err := roundOf(keys, evs)
+	if err != nil || !ok {
+		return nil, false, err
+	}
+	if last := round[len(round)-1]; last.res == nil || protoreflect.FullName(last.doc.GetOutputMessage()) != output {
+		return nil, false, nil
+	}
+	return round, true, nil
+}
+
+// readJudged reads the output text of a judge, what in the error, into out.
+// No text is an output with no verdict.
+func readJudged(text string, out proto.Message, what string) error {
+	if text == "" {
+		return nil
+	}
+	if err := protojson.Unmarshal([]byte(text), out); err != nil {
+		return fmt.Errorf("the %s does not parse: %w", what, err)
+	}
+	return nil
+}
+
+// sign returns +1 when the verdict v is pass, -1 when it is fail, and 0 for any
+// other verdict (model-judgment JDG-001).
+func sign[V comparable](v, pass, fail V) int {
+	switch v {
+	case pass:
+		return 1
+	case fail:
+		return -1
+	}
+	return 0
+}
+
 // verdictsOf is how a round's verdicts are read from an output message: it
 // returns +1 for a pass, -1 for a fail and 0 for any other verdict, and for no
 // output at all, which counts as neither (model-judgment JDG-001).
@@ -795,12 +833,9 @@ func tallyRound(keys Keys, evs []*cloudeventsv1.CloudEvent, output protoreflect.
 	if keys.HeadTree == "" {
 		return 0, 0, nil, false, nil
 	}
-	round, ok, err := roundOf(keys, evs)
+	round, ok, err := judgedRound(keys, evs, output)
 	if err != nil || !ok {
 		return 0, 0, nil, false, err
-	}
-	if last := round[len(round)-1]; last.res == nil || protoreflect.FullName(last.doc.GetOutputMessage()) != output {
-		return 0, 0, nil, false, nil
 	}
 	for _, r := range round {
 		if !r.counted(output, keys.HeadTree) {
@@ -828,11 +863,8 @@ var planReviewOutput = (&workflowv1alpha1.PlanReviewOutput{}).ProtoReflect().Des
 // is an output with no verdict and no agreement.
 func reviewOutput(text string) (*workflowv1alpha1.PlanReviewOutput, error) {
 	out := &workflowv1alpha1.PlanReviewOutput{}
-	if text == "" {
-		return out, nil
-	}
-	if err := protojson.Unmarshal([]byte(text), out); err != nil {
-		return nil, fmt.Errorf("the plan review output does not parse: %w", err)
+	if err := readJudged(text, out, "plan review output"); err != nil {
+		return nil, err
 	}
 	return out, nil
 }
@@ -854,14 +886,7 @@ func planReview() Projection {
 				if err != nil {
 					return 0, err
 				}
-				switch out.GetVerdict() {
-				case workflowv1alpha1.PlanReviewOutput_VERDICT_PASS:
-					return 1, nil
-				case workflowv1alpha1.PlanReviewOutput_VERDICT_FAIL:
-					return -1, nil
-				case workflowv1alpha1.PlanReviewOutput_VERDICT_UNSPECIFIED:
-				}
-				return 0, nil
+				return sign(out.GetVerdict(), workflowv1alpha1.PlanReviewOutput_VERDICT_PASS, workflowv1alpha1.PlanReviewOutput_VERDICT_FAIL), nil
 			})
 			if err != nil || !ok {
 				return nil, err
@@ -899,19 +924,10 @@ func conformanceAudit() Projection {
 			}
 			pass, fail, models, ok, err := tallyRound(keys, evs, auditOutput, func(text string) (int, error) {
 				var out eventsv1alpha1.VerdictRecorded
-				if text != "" {
-					if err := protojson.Unmarshal([]byte(text), &out); err != nil {
-						return 0, fmt.Errorf("the audit's output does not parse: %w", err)
-					}
+				if err := readJudged(text, &out, "audit's output"); err != nil {
+					return 0, err
 				}
-				switch out.GetVerdict() {
-				case eventsv1alpha1.VerdictRecorded_VERDICT_PASS:
-					return 1, nil
-				case eventsv1alpha1.VerdictRecorded_VERDICT_FAIL:
-					return -1, nil
-				case eventsv1alpha1.VerdictRecorded_VERDICT_UNSPECIFIED:
-				}
-				return 0, nil
+				return sign(out.GetVerdict(), eventsv1alpha1.VerdictRecorded_VERDICT_PASS, eventsv1alpha1.VerdictRecorded_VERDICT_FAIL), nil
 			})
 			if err != nil || !ok {
 				return nil, err
@@ -989,20 +1005,23 @@ func reviewsOf(round []run, tree string) ([]*workflowv1alpha1.PlanReviewOutput, 
 // with no planning output has no changes. models holds the model role of each
 // review of the round. It is missing when the invocation is not a plan review
 // of the plan with a result.
+//
+// The reviews counted are those on the input tree of the round's last run.
+// The fact's keys are the plan and the invocation, with no tree, so it takes
+// the tree from the runs themselves; plan.review counts on the head tree that
+// the keys name, which is the same tree whenever the kernel decides, because
+// the kernel names its last invocation's input tree as the head tree
+// (decision 0300).
 func planChanges() Projection {
 	return Projection{
 		Fact:  "plan.changes",
 		Types: roundTypes,
 		Project: func(keys Keys, evs []*cloudeventsv1.CloudEvent) (proto.Message, error) {
-			round, ok, err := roundOf(keys, evs)
+			round, ok, err := judgedRound(keys, evs, planReviewOutput)
 			if err != nil || !ok {
 				return nil, err
 			}
-			last := round[len(round)-1]
-			if last.res == nil || protoreflect.FullName(last.doc.GetOutputMessage()) != planReviewOutput {
-				return nil, nil
-			}
-			reviews, roles, err := reviewsOf(round, last.doc.GetInput().GetTree())
+			reviews, roles, err := reviewsOf(round, round[len(round)-1].doc.GetInput().GetTree())
 			if err != nil {
 				return nil, fmt.Errorf("the invocation %s: %w", keys.Invocation, err)
 			}

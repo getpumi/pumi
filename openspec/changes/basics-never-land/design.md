@@ -20,3 +20,29 @@ Epic: [getpumi/pumi#10](https://github.com/getpumi/pumi/issues/10). The design i
 ## Rough definition of done
 
 each of these stops a plan under both levels, and an archived spec that matches its change is not treated as a protected-file change.
+
+## Technical design
+
+- **Where the work stops.** Today the invariants guard only `merge`, which no run reaches before E11, so failing tests would go on through scope, the audit and a person's approval. The checking states get a gate of their own, `checks`: a new Cedar action that `core.checks` permits for the kernel and that `invariant.verify`, `invariant.protected-paths` and `invariant.caps` forbid. It is in `policy.Gates()`, so a profile gives it attempts, and not in `SettableGates()`, so it takes no response, approval or override, as confirmation does. A denied gate goes back to implementing while it has attempts, and otherwise escalates; an answer goes back to implementing, as the spec gate's answer goes to planning. `merge` keeps its three invariants.
+- **The check program.** `cmd/pumi-checks`, a sixth `main` package that `make build` builds with the others, is the program that a configuration names for the component `checks` (decision 0272). It reports `CheckingOutput` with `verify_passed`, `paths_protected` and `findings`; the facts of the scope, budgets and DCO gates are the next plans'. The runner already gives a check the base tree at `refs/pumi/base` (decision 0285). Its git commands and the shell that runs each check command have constant arguments, the command in the environment, because of gosec's G204.
+- **What the check needs.** A check's task is only its task id (decision 0297), so the check commands, the protected patterns and the archived change come in a new `project_checks` field of `pumi.harness.v1alpha1.Input`, which the kernel fills only for a state that sets `project_checks`. The OpenSpec adapter at its pinned commit never gets the field, so it does not fail on it.
+- **The archive.** The kernel names the plan's change as archived only when the check's input tree is the tree that the plan's last archive step that succeeded left, the archive that the OpenSpec adapter wrote from the base tree or checked against it (decisions 0278 and 0285). The check then leaves out the living spec of each capability that the archived change has a delta for, and the move of the change's own files into `openspec/changes/archive/`, when each file arrives unchanged. Under the archive step off, nothing is left out.
+- **The facts.** `verify.passed` and `paths.protected` are projected from the plan's last checking result whose fact is for the head tree, so the checks gate and the merge read the same check. No fact is added; the catalog is at its budget (decision 0017).
+- **The stale head.** `head.state` comes from the forge adapter, which E11 brings. Until then nothing gives it, so the merge is always denied, which the tests show beside a merge decided with a `head.state` that is stale or for another tree.
+- **Both levels.** Pumi's own level is `.pumi/pumi.txtpb` as it stands: it names no lock, so it decides with the public set's policies and its own settings (choose-how-strict LVL-010). It has no attempts for `checks`, so its first denied checks gate escalates. Its own profile comes with E10's last part (decision 0347).
+- **Findings.** As the spec gate's findings go to the next planning task (decision 0331), the checks' findings go to the next implementing task, so that the retry knows which command failed and which protected path changed.
+
+## Answers to planning's questions
+
+Michael answered planning's questions on 2026-12-02, each by choosing planning's own answer. The decision records are 0375 to 0379 in getpumi/design.
+
+- **q1, where the basics stop a plan:** also right after the checking state. A new Cedar action, `checks`, is the gate of the checking and archived-checking states; `invariant.verify` and `invariant.protected-paths` forbid both `merge` and `checks`, and `invariant.caps` lists `checks`. It is in `policy.Gates()` and not in `SettableGates()`: no response, approval or override. A denied gate retries to implementing, and otherwise escalates; an answer goes back to implementing.
+- **q2, where the check program lives:** `cmd/pumi-checks`, a sixth `main` package in getpumi/pumi. The five deployables of decision 0058 stay as they are; AGENTS.md names the program.
+- **q3, how the check learns the project's checks:** a new field `project_checks` of `pumi.harness.v1alpha1.Input` (check commands, protected paths, archived change), filled by the kernel only for a state that sets `Invoke.project_checks`, which the loader allows only on a state that starts a check.
+- **q4, how the archive is recognized:** the protected-paths check trusts the archive step's tree. The kernel names the change as archived only when the check's input tree is exactly the tree that the plan's last successful archive step left; the check then leaves out the living spec of each capability the archived change has a delta for, and the removal of each file of the change's folder that the archived folder holds unchanged.
+- **q5, head.state:** no producer in this plan. A merge with no `head.state` is denied; the tests show the invariant denying a stale head and a head with another tree when the fact is given. E11's forge adapter produces it.
+
+Changes to the definition of done, agreed by Michael:
+
+- **c1, both levels:** Pumi's own level is `.pumi/pumi.txtpb` as it stands on trunk (no lock; the public set's policies and its own settings). The other level is a lock that chooses the public set's profile `default`.
+- **c2, where the work stops:** failing tests and a changed protected path stop the plan at the checking state's `checks` gate as well as at the merge. A stale head stops the plan at the merge; it is shown with a given `head.state`, and a missing `head.state` denies until E11's forge adapter produces the fact.

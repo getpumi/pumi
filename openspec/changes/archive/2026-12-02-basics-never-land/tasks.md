@@ -30,7 +30,7 @@ SPDX-FileCopyrightText: The Pumi Authors
 - [x] 4.2 For `run-checks`, first list the paths that differ between `refs/pumi/base` and the workspace's `HEAD` tree with git, using constant arguments only, and report `paths.protected` for the input's base tree and tree with the archive left out as BAS-003 says; then run the check commands in order through `sh` with constant arguments (the command in the environment), stop at the first that fails, and report `verify.passed` with `shared.Version()` as the gate version, and a finding for each failure with the command, its exit status and the last 40 lines of its output.
 - [x] 4.3 Tests in `cmd/pumi-checks/main_test.go`, each on a workspace made with git as the runner makes it, with `Verifies:` lines for BAS-001, BAS-002 and BAS-003.
   Seen failing: go test ./cmd/pumi-checks/...: every test of `cmd/pumi-checks/main_test.go` (build failed: `run` undefined)
-- [ ] 4.4 In the `Makefile`, say six binaries where the comments of `build` and `license` say five; in `internal/checks/cmd/imports/main_test.go`, add the line of `cmd/pumi-checks` to the output that `TestRunPassesTheRepository` expects.
+- [x] 4.4 In the `Makefile`, say six binaries where the comments of `build` and `license` say five; in `internal/checks/cmd/imports/main_test.go`, add the line of `cmd/pumi-checks` to the output that `TestRunPassesTheRepository` expects.
 
 ## 5. Projections (BAS-005, BAS-008)
 
@@ -64,5 +64,5 @@ SPDX-FileCopyrightText: The Pumi Authors
 
 ## 10. For a person
 
-- [ ] 10.1 In `AGENTS.md`, under "Layout" and "Commands", name `cmd/pumi-checks`, the check program of the component `checks`, and say that `make build` writes six binaries to `bin/`.
-- [ ] 10.2 In `.pumi/imports.json`, extend the reason of `google.golang.org/protobuf` under `commands` to say that `cmd/pumi-checks` reads its invocation and writes its result as protojson.
+- [x] 10.1 In `AGENTS.md`, under "Layout" and "Commands", name `cmd/pumi-checks`, the check program of the component `checks`, and say that `make build` writes six binaries to `bin/`.
+- [x] 10.2 In `.pumi/imports.json`, extend the reason of `google.golang.org/protobuf` under `commands` to say that `cmd/pumi-checks` reads its invocation and writes its result as protojson.

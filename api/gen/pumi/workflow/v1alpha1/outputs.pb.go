@@ -1548,7 +1548,10 @@ type SecondOpinion_Answer struct {
 	// The id of the question in the planning output.
 	QuestionId string `protobuf:"bytes,1,opt,name=question_id,json=questionId,proto3" json:"question_id,omitempty"`
 	// The answer.
-	Answer        string `protobuf:"bytes,2,opt,name=answer,proto3" json:"answer,omitempty"`
+	Answer string `protobuf:"bytes,2,opt,name=answer,proto3" json:"answer,omitempty"`
+	// Whether the answer agrees with the planning agent's own answer to the
+	// question. It is false when the second opinion cannot answer.
+	Agrees        bool `protobuf:"varint,3,opt,name=agrees,proto3" json:"agrees,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1595,6 +1598,13 @@ func (x *SecondOpinion_Answer) GetAnswer() string {
 		return x.Answer
 	}
 	return ""
+}
+
+func (x *SecondOpinion_Answer) GetAgrees() bool {
+	if x != nil {
+		return x.Agrees
+	}
+	return false
 }
 
 // Plan is one proposed plan.
@@ -1815,14 +1825,15 @@ const file_pumi_workflow_v1alpha1_outputs_proto_rawDesc = "" +
 	"\aVerdict\x12\x17\n" +
 	"\x13VERDICT_UNSPECIFIED\x10\x00\x12\x10\n" +
 	"\fVERDICT_PASS\x10\x01\x12\x15\n" +
-	"\x11VERDICT_SEND_BACK\x10\x02\"\xec\x01\n" +
+	"\x11VERDICT_SEND_BACK\x10\x02\"\x84\x02\n" +
 	"\rSecondOpinion\x12F\n" +
 	"\aanswers\x18\x01 \x03(\v2,.pumi.workflow.v1alpha1.SecondOpinion.AnswerR\aanswers\x12P\n" +
-	"\x10command_requests\x18\x02 \x03(\v2%.pumi.harness.v1alpha1.CommandRequestR\x0fcommandRequests\x1aA\n" +
+	"\x10command_requests\x18\x02 \x03(\v2%.pumi.harness.v1alpha1.CommandRequestR\x0fcommandRequests\x1aY\n" +
 	"\x06Answer\x12\x1f\n" +
 	"\vquestion_id\x18\x01 \x01(\tR\n" +
 	"questionId\x12\x16\n" +
-	"\x06answer\x18\x02 \x01(\tR\x06answer\"\xa6\x02\n" +
+	"\x06answer\x18\x02 \x01(\tR\x06answer\x12\x16\n" +
+	"\x06agrees\x18\x03 \x01(\bR\x06agrees\"\xa6\x02\n" +
 	"\x0eRefiningOutput\x12A\n" +
 	"\x05plans\x18\x01 \x03(\v2+.pumi.workflow.v1alpha1.RefiningOutput.PlanR\x05plans\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\x12P\n" +

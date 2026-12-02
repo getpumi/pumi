@@ -649,13 +649,23 @@ func TestNarrativesValidIsTheNarrativesCheckOutputOfTheNamedInvocation(t *testin
 const planReviewMessage = "pumi.workflow.v1alpha1.PlanReviewOutput"
 
 // reviewRequested returns an invocation.requested event of invocation for
-// plan, as requested does, for the model role plan-reviewer.
+// plan, as requested does, for the model role plan-reviewer, on the input
+// tree tree-1.
 func reviewRequested(t *testing.T, n int, plan, invocation, output string) *cloudeventsv1.CloudEvent {
+	t.Helper()
+	return judgeRequested(t, n, plan, invocation, output, "plan-reviewer", "tree-1")
+}
+
+// judgeRequested returns an invocation.requested event of invocation for plan
+// in the gate role, whose document names the output message output, the model
+// role role and the input tree tree.
+func judgeRequested(t *testing.T, n int, plan, invocation, output, role, tree string) *cloudeventsv1.CloudEvent {
 	t.Helper()
 	data, err := events.InvocationRequested(plan, &runnerv1alpha1.Invocation{
 		Invocation: invocation, IdempotencyKey: "key-" + invocation, Role: harnessv1alpha1.Role_ROLE_GATE,
 		Component:     &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_AGENT_RUN, Name: "agent", Version: "1"},
-		OutputMessage: output, ModelRole: "plan-reviewer",
+		Input:         &harnessv1alpha1.Input{Repo: "r", Tree: tree},
+		OutputMessage: output, ModelRole: role,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -679,14 +689,21 @@ func review(verdict workflowv1alpha1.PlanReviewOutput_Verdict, agreed map[string
 // failing verdict, and an unspecified verdict counts as neither.
 func TestPlanReviewCountsTheVerdictOfTheNamedInvocation(t *testing.T) {
 	p := byFact(t, "plan.review")
+	// Each review is in a round of its own: the plan entered plan review
+	// before each (the log's order is the slice's).
 	log := []*cloudeventsv1.CloudEvent{
 		added(t, 1, "plan-a"),
 		added(t, 2, "plan-b"),
+		fired(t, 101, "plan-a", "planReview"),
 		reviewRequested(t, 3, "plan-a", "inv-1", planReviewMessage),
+		fired(t, 102, "plan-a", "planReview"),
 		reviewRequested(t, 4, "plan-a", "inv-2", planReviewMessage),
+		fired(t, 103, "plan-a", "planReview"),
 		reviewRequested(t, 5, "plan-a", "inv-3", planReviewMessage),
 		reviewRequested(t, 6, "plan-b", "inv-4", planReviewMessage),
+		fired(t, 104, "plan-a", "planReview"),
 		reviewRequested(t, 7, "plan-a", "inv-5", planReviewMessage),
+		fired(t, 105, "plan-a", "planReview"),
 		requested(t, 8, "plan-a", "inv-6", planning),
 		result(t, 9, "inv-1", nil, review(workflowv1alpha1.PlanReviewOutput_VERDICT_PASS, nil)),
 		result(t, 10, "inv-2", nil, review(workflowv1alpha1.PlanReviewOutput_VERDICT_FAIL, nil)),
@@ -740,8 +757,10 @@ func TestPlanChangesAreTheChangesPlanReviewDidNotAgreeWith(t *testing.T) {
 		result(t, 7, "inv-3", nil, review(workflowv1alpha1.PlanReviewOutput_VERDICT_PASS, map[string]bool{"c1": true, "c3": true, "c4": false}, "c1", "c3", "c4")),
 		requested(t, 8, "plan-a", "inv-4", planning),
 		result(t, 9, "inv-4", nil, &workflowv1alpha1.PlanningOutput{}),
+		fired(t, 106, "plan-a", "planReview"),
 		reviewRequested(t, 10, "plan-a", "inv-5", planReviewMessage),
 		result(t, 11, "inv-5", nil, review(workflowv1alpha1.PlanReviewOutput_VERDICT_PASS, nil)),
+		fired(t, 107, "plan-a", "planReview"),
 		reviewRequested(t, 12, "plan-a", "inv-6", planReviewMessage),
 		reviewRequested(t, 13, "plan-a", "inv-7", specCheck),
 	}
@@ -770,6 +789,340 @@ func TestPlanChangesAreTheChangesPlanReviewDidNotAgreeWith(t *testing.T) {
 			t.Errorf("plan.changes with %s = %v, want no fact", name, got)
 		}
 	}
+}
+
+// auditMessage is the output message of the conformance audit.
+const auditMessage = "pumi.events.v1alpha1.VerdictRecorded"
+
+// auditRequested returns an invocation.requested event of invocation for
+// plan, a conformance audit run on the input tree tree, for the model role
+// auditor.
+func auditRequested(t *testing.T, n int, plan, invocation, tree string) *cloudeventsv1.CloudEvent {
+	t.Helper()
+	return judgeRequested(t, n, plan, invocation, auditMessage, "auditor", tree)
+}
+
+// verdict returns an audit output with the verdict v. Its gate, tree, plan and
+// model name another tree and model than the run's, to show that the control
+// plane does not read them.
+func verdict(v eventsv1alpha1.VerdictRecorded_Verdict) *eventsv1alpha1.VerdictRecorded {
+	return &eventsv1alpha1.VerdictRecorded{Gate: "other", Tree: "tree-9", Plan: "plan-z", Model: "liar", Verdict: v}
+}
+
+// auditCounts returns the conformance.audit fact of plan-a for tree-1 with the
+// counts.
+func auditCounts(pass, fail int64, models ...string) *factsv1alpha1.ConformanceAudit {
+	return &factsv1alpha1.ConformanceAudit{Plan: "plan-a", Tree: "tree-1", Value: &factsv1alpha1.ConformanceAudit_Counts{Pass: pass, Fail: fail, Models: models}}
+}
+
+// auditKeys returns the keys of a decision about the conformance audit's state
+// of plan-a, with the invocation inv as its last invocation.
+func auditKeys(inv string) projections.Keys {
+	return projections.Keys{Plan: "plan-a", Gate: "conformance", Invocation: inv, HeadTree: "tree-1"}
+}
+
+// Verifies: JDG-001
+func TestConformanceAuditCountsTheVerdictsOfTheLastRound(t *testing.T) {
+	p := byFact(t, "conformance.audit")
+	pass, fail := eventsv1alpha1.VerdictRecorded_VERDICT_PASS, eventsv1alpha1.VerdictRecorded_VERDICT_FAIL
+	counts, keys := auditCounts, auditKeys
+	t.Run("one passing audit", func(t *testing.T) {
+		log := []*cloudeventsv1.CloudEvent{
+			added(t, 1, "plan-a"), fired(t, 2, "plan-a", "conformance"),
+			auditRequested(t, 3, "plan-a", "inv-1", "tree-1"), result(t, 4, "inv-1", nil, verdict(pass)),
+		}
+		if got := project(t, p, keys("inv-1"), log); !proto.Equal(got, counts(1, 0, "auditor")) {
+			t.Errorf("conformance.audit = %v, want %v", got, counts(1, 0, "auditor"))
+		}
+	})
+	t.Run("a failing audit", func(t *testing.T) {
+		log := []*cloudeventsv1.CloudEvent{
+			added(t, 1, "plan-a"), fired(t, 2, "plan-a", "conformance"),
+			auditRequested(t, 3, "plan-a", "inv-1", "tree-1"), result(t, 4, "inv-1", nil, verdict(fail)),
+		}
+		if got := project(t, p, keys("inv-1"), log); !proto.Equal(got, counts(0, 1, "auditor")) {
+			t.Errorf("conformance.audit = %v, want %v", got, counts(0, 1, "auditor"))
+		}
+	})
+	t.Run("no verdict", func(t *testing.T) {
+		for name, out := range map[string]proto.Message{"an output with no verdict": verdict(0), "no output": nil} {
+			log := []*cloudeventsv1.CloudEvent{
+				added(t, 1, "plan-a"), fired(t, 2, "plan-a", "conformance"),
+				auditRequested(t, 3, "plan-a", "inv-1", "tree-1"), result(t, 4, "inv-1", nil, out),
+			}
+			if got := project(t, p, keys("inv-1"), log); !proto.Equal(got, counts(0, 0, "auditor")) {
+				t.Errorf("conformance.audit with %s = %v, want %v", name, got, counts(0, 0, "auditor"))
+			}
+		}
+	})
+	t.Run("an earlier round does not count", func(t *testing.T) {
+		log := []*cloudeventsv1.CloudEvent{
+			added(t, 1, "plan-a"), fired(t, 2, "plan-a", "conformance"),
+			auditRequested(t, 3, "plan-a", "inv-1", "tree-1"), result(t, 4, "inv-1", nil, verdict(fail)),
+			fired(t, 5, "plan-a", ""),
+			fired(t, 6, "plan-a", "conformance"),
+			auditRequested(t, 7, "plan-a", "inv-2", "tree-1"), result(t, 8, "inv-2", nil, verdict(pass)),
+		}
+		if got := project(t, p, keys("inv-2"), log); !proto.Equal(got, counts(1, 0, "auditor")) {
+			t.Errorf("conformance.audit = %v, want %v", got, counts(1, 0, "auditor"))
+		}
+	})
+}
+
+// Verifies: JDG-001
+func TestConformanceAuditCountsARoundOfAudits(t *testing.T) {
+	p := byFact(t, "conformance.audit")
+	pass, fail := eventsv1alpha1.VerdictRecorded_VERDICT_PASS, eventsv1alpha1.VerdictRecorded_VERDICT_FAIL
+	counts, keys := auditCounts, auditKeys
+	t.Run("a round of two audits counts both, and an audit of another tree no", func(t *testing.T) {
+		log := []*cloudeventsv1.CloudEvent{
+			added(t, 1, "plan-a"), fired(t, 2, "plan-a", "conformance"),
+			auditRequested(t, 3, "plan-a", "inv-1", "tree-1"), result(t, 4, "inv-1", nil, verdict(pass)),
+			auditRequested(t, 5, "plan-a", "inv-2", "tree-2"), result(t, 6, "inv-2", nil, verdict(fail)),
+			auditRequested(t, 7, "plan-a", "inv-3", "tree-1"), result(t, 8, "inv-3", nil, verdict(pass)),
+			auditRequested(t, 9, "plan-a", "inv-4", "tree-1"),
+		}
+		if got := project(t, p, keys("inv-3"), log); !proto.Equal(got, counts(2, 0, "auditor", "auditor")) {
+			t.Errorf("conformance.audit = %v, want %v", got, counts(2, 0, "auditor", "auditor"))
+		}
+		// A run that has no result yet, and one requested after the named run,
+		// are not counted.
+		if got := project(t, p, keys("inv-1"), log); !proto.Equal(got, counts(1, 0, "auditor")) {
+			t.Errorf("conformance.audit of the first run = %v, want %v", got, counts(1, 0, "auditor"))
+		}
+	})
+	t.Run("another plan's transition does not start a round", func(t *testing.T) {
+		log := []*cloudeventsv1.CloudEvent{
+			added(t, 1, "plan-a"), added(t, 2, "plan-b"), fired(t, 3, "plan-a", "conformance"),
+			auditRequested(t, 4, "plan-a", "inv-1", "tree-1"), result(t, 5, "inv-1", nil, verdict(pass)),
+			fired(t, 6, "plan-b", "conformance"),
+			auditRequested(t, 7, "plan-a", "inv-2", "tree-1"), result(t, 8, "inv-2", nil, verdict(pass)),
+		}
+		if got := project(t, p, keys("inv-2"), log); !proto.Equal(got, counts(2, 0, "auditor", "auditor")) {
+			t.Errorf("conformance.audit = %v, want plan-a's two audits counted: %v", got, counts(2, 0, "auditor", "auditor"))
+		}
+	})
+	t.Run("a result counts once", func(t *testing.T) {
+		log := []*cloudeventsv1.CloudEvent{
+			added(t, 1, "plan-a"), fired(t, 2, "plan-a", "conformance"),
+			auditRequested(t, 3, "plan-a", "inv-1", "tree-1"),
+			result(t, 4, "inv-1", nil, verdict(fail)), result(t, 5, "inv-1", nil, verdict(pass)),
+		}
+		if got := project(t, p, keys("inv-1"), log); !proto.Equal(got, counts(1, 0, "auditor")) {
+			t.Errorf("conformance.audit = %v, want the last result counted once: %v", got, counts(1, 0, "auditor"))
+		}
+	})
+	t.Run("a retry from another state", func(t *testing.T) {
+		log := []*cloudeventsv1.CloudEvent{
+			added(t, 1, "plan-a"), fired(t, 2, "plan-a", "conformance"),
+			auditRequested(t, 3, "plan-a", "inv-1", "tree-1"), result(t, 4, "inv-1", nil, verdict(pass)),
+			fired(t, 5, "plan-a", "mergeApproval"),
+		}
+		for _, gate := range []string{"mergeApproval", "in-doubt", ""} {
+			k := keys("inv-1")
+			k.Gate = gate
+			if got := project(t, p, k, log); got != nil {
+				t.Errorf("conformance.audit for the gate %q = %v, want no fact", gate, got)
+			}
+		}
+	})
+}
+
+// Verifies: JDG-001
+func TestConformanceAuditIsMissingWhenItCannotBeRead(t *testing.T) {
+	p := byFact(t, "conformance.audit")
+	pass := eventsv1alpha1.VerdictRecorded_VERDICT_PASS
+	t.Run("a fact that cannot be read is missing", func(t *testing.T) {
+		log := []*cloudeventsv1.CloudEvent{
+			added(t, 1, "plan-a"), added(t, 2, "plan-b"), fired(t, 3, "plan-a", "conformance"),
+			auditRequested(t, 4, "plan-a", "inv-1", "tree-1"), result(t, 5, "inv-1", nil, verdict(pass)),
+			auditRequested(t, 6, "plan-a", "inv-2", "tree-1"),
+			auditRequested(t, 7, "plan-b", "inv-3", "tree-1"), result(t, 8, "inv-3", nil, verdict(pass)),
+			reviewRequested(t, 9, "plan-a", "inv-4", planReviewMessage),
+			result(t, 10, "inv-4", nil, review(workflowv1alpha1.PlanReviewOutput_VERDICT_PASS, nil)),
+		}
+		for name, k := range map[string]projections.Keys{
+			"no invocation named":                {Plan: "plan-a", Gate: "conformance", HeadTree: "tree-1"},
+			"no head tree":                       {Plan: "plan-a", Gate: "conformance", Invocation: "inv-1"},
+			"an invocation with no result yet":   {Plan: "plan-a", Gate: "conformance", Invocation: "inv-2", HeadTree: "tree-1"},
+			"another plan's invocation":          {Plan: "plan-a", Gate: "conformance", Invocation: "inv-3", HeadTree: "tree-1"},
+			"an invocation with another output":  {Plan: "plan-a", Gate: "conformance", Invocation: "inv-4", HeadTree: "tree-1"},
+			"an invocation that was never asked": {Plan: "plan-a", Gate: "conformance", Invocation: "inv-9", HeadTree: "tree-1"},
+			"a plan that was never added":        {Plan: "plan-c", Gate: "conformance", Invocation: "inv-1", HeadTree: "tree-1"},
+		} {
+			if got, _ := p.Project(k, log); got != nil {
+				t.Errorf("conformance.audit with %s = %v, want no fact", name, got)
+			}
+		}
+	})
+}
+
+// Verifies: JDG-009
+func TestPlanReviewCountsItsRound(t *testing.T) {
+	p := byFact(t, "plan.review")
+	pass := review(workflowv1alpha1.PlanReviewOutput_VERDICT_PASS, nil)
+	fail := review(workflowv1alpha1.PlanReviewOutput_VERDICT_FAIL, nil)
+	log := []*cloudeventsv1.CloudEvent{
+		added(t, 1, "plan-a"),
+		fired(t, 2, "plan-a", "planReview"),
+		reviewRequested(t, 3, "plan-a", "inv-1", planReviewMessage), result(t, 4, "inv-1", nil, fail),
+		fired(t, 5, "plan-a", "planReview"),
+		reviewRequested(t, 6, "plan-a", "inv-2", planReviewMessage), result(t, 7, "inv-2", nil, pass),
+		reviewRequested(t, 8, "plan-a", "inv-3", planReviewMessage), result(t, 9, "inv-3", nil, pass),
+	}
+	want := func(pass, fail int64, models ...string) *factsv1alpha1.PlanReview {
+		return &factsv1alpha1.PlanReview{Plan: "plan-a", Tree: "tree-1", Value: &factsv1alpha1.PlanReview_Counts{Pass: pass, Fail: fail, Models: models}}
+	}
+	keys := func(inv string) projections.Keys {
+		return projections.Keys{Plan: "plan-a", Invocation: inv, HeadTree: "tree-1"}
+	}
+	if got := project(t, p, keys("inv-3"), log); !proto.Equal(got, want(2, 0, "plan-reviewer", "plan-reviewer")) {
+		t.Errorf("plan.review of a round of two passing reviews = %v, want %v", got, want(2, 0, "plan-reviewer", "plan-reviewer"))
+	}
+	if got := project(t, p, keys("inv-2"), log); !proto.Equal(got, want(1, 0, "plan-reviewer")) {
+		t.Errorf("plan.review of the round's first review = %v, want %v", got, want(1, 0, "plan-reviewer"))
+	}
+	if got := project(t, p, keys("inv-1"), log); !proto.Equal(got, want(0, 1, "plan-reviewer")) {
+		t.Errorf("plan.review of the earlier round = %v, want %v", got, want(0, 1, "plan-reviewer"))
+	}
+	// A review of another tree is not counted.
+	other := append(slices.Clone(log[:7]), judgeRequested(t, 10, "plan-a", "inv-4", planReviewMessage, "plan-reviewer", "tree-2"), result(t, 11, "inv-4", nil, fail))
+	if got := project(t, p, keys("inv-4"), other); !proto.Equal(got, want(1, 0, "plan-reviewer")) {
+		t.Errorf("plan.review with a review of another tree = %v, want %v", got, want(1, 0, "plan-reviewer"))
+	}
+}
+
+// Verifies: JDG-009
+func TestPlanChangesAreDisagreedWhenAnyReviewOfTheRoundDoesNotAgree(t *testing.T) {
+	p := byFact(t, "plan.changes")
+	change := func(id string) *workflowv1alpha1.PlanningOutput_Change {
+		return &workflowv1alpha1.PlanningOutput_Change{Id: id, Part: workflowv1alpha1.PlanningOutput_Change_PART_BACKGROUND, Change: "c", Reason: "r"}
+	}
+	pass := workflowv1alpha1.PlanReviewOutput_VERDICT_PASS
+	log := []*cloudeventsv1.CloudEvent{
+		added(t, 1, "plan-a"),
+		requested(t, 2, "plan-a", "inv-1", planning),
+		result(t, 3, "inv-1", nil, &workflowv1alpha1.PlanningOutput{Changes: []*workflowv1alpha1.PlanningOutput_Change{change("c1"), change("c2")}}),
+		fired(t, 4, "plan-a", "planReview"),
+		reviewRequested(t, 5, "plan-a", "inv-2", planReviewMessage),
+		result(t, 6, "inv-2", nil, review(pass, map[string]bool{"c1": true, "c2": true}, "c1", "c2")),
+		reviewRequested(t, 7, "plan-a", "inv-3", planReviewMessage),
+		result(t, 8, "inv-3", nil, review(pass, map[string]bool{"c1": false, "c2": true}, "c1", "c2")),
+	}
+	want := &factsv1alpha1.PlanChanges{Plan: "plan-a", Invocation: "inv-3", Value: &factsv1alpha1.PlanChanges_Changes{
+		Disagreed: []string{"c1"}, Decisions: []string{}, Models: []string{"plan-reviewer", "plan-reviewer"},
+	}}
+	if got := project(t, p, projections.Keys{Plan: "plan-a", Invocation: "inv-3", HeadTree: "tree-1"}, log); !proto.Equal(got, want) {
+		t.Errorf("plan.changes = %v, want %v", got, want)
+	}
+	// The first review alone agrees with both.
+	first := &factsv1alpha1.PlanChanges{Plan: "plan-a", Invocation: "inv-2", Value: &factsv1alpha1.PlanChanges_Changes{
+		Disagreed: []string{}, Decisions: []string{}, Models: []string{"plan-reviewer"},
+	}}
+	if got := project(t, p, projections.Keys{Plan: "plan-a", Invocation: "inv-2", HeadTree: "tree-1"}, log); !proto.Equal(got, first) {
+		t.Errorf("plan.changes of the first review = %v, want %v", got, first)
+	}
+}
+
+// secondOpinionMessage is the output message of the second opinion.
+const secondOpinionMessage = "pumi.workflow.v1alpha1.SecondOpinion"
+
+// secondOpinionRequested returns an invocation.requested event of invocation
+// for plan, a second opinion run in the agent role for the model role
+// second-opinion.
+func secondOpinionRequested(t *testing.T, n int, plan, invocation string) *cloudeventsv1.CloudEvent {
+	t.Helper()
+	data, err := events.InvocationRequested(plan, &runnerv1alpha1.Invocation{
+		Invocation: invocation, IdempotencyKey: "key-" + invocation, Role: harnessv1alpha1.Role_ROLE_AGENT,
+		Component:     &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_AGENT_RUN, Name: "agent", Version: "1"},
+		OutputMessage: secondOpinionMessage, ModelRole: "second-opinion",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return event(t, n, data)
+}
+
+// Verifies: JDG-005
+func TestAmbiguityOpinionsAreWhatTheSecondOpinionCameTo(t *testing.T) {
+	p := byFact(t, "ambiguity.opinions")
+	questions := func(ids ...string) *workflowv1alpha1.PlanningOutput {
+		out := &workflowv1alpha1.PlanningOutput{Plan: "p"}
+		for _, id := range ids {
+			out.Questions = append(out.Questions, &workflowv1alpha1.PlanningOutput_Question{Id: id, Text: id + "?", AgentAnswer: "a"})
+		}
+		return out
+	}
+	answer := func(id string, agrees bool) *workflowv1alpha1.SecondOpinion_Answer {
+		return &workflowv1alpha1.SecondOpinion_Answer{QuestionId: id, Answer: "b", Agrees: agrees}
+	}
+	opinion := func(answers ...*workflowv1alpha1.SecondOpinion_Answer) *workflowv1alpha1.SecondOpinion {
+		return &workflowv1alpha1.SecondOpinion{Answers: answers}
+	}
+	run := func(plan *workflowv1alpha1.PlanningOutput, second proto.Message) []*cloudeventsv1.CloudEvent {
+		return []*cloudeventsv1.CloudEvent{
+			added(t, 1, "plan-a"),
+			requested(t, 2, "plan-a", "inv-1", planning), result(t, 3, "inv-1", nil, plan),
+			secondOpinionRequested(t, 4, "plan-a", "inv-2"), result(t, 5, "inv-2", nil, second),
+		}
+	}
+	want := func(n int64, disagreed ...string) *factsv1alpha1.AmbiguityOpinions {
+		return &factsv1alpha1.AmbiguityOpinions{Plan: "plan-a", Invocation: "inv-2", Value: &factsv1alpha1.AmbiguityOpinions_Opinions{
+			Questions: n, Disagreed: disagreed, Models: []string{"second-opinion"},
+		}}
+	}
+	keys := projections.Keys{Plan: "plan-a", Invocation: "inv-2"}
+	for _, tt := range []struct {
+		name string
+		log  []*cloudeventsv1.CloudEvent
+		want *factsv1alpha1.AmbiguityOpinions
+	}{
+		{"every answer agrees", run(questions("q1", "q2"), opinion(answer("q1", true), answer("q2", true))), want(2)},
+		{
+			"one answer disagrees and one is missing",
+			run(questions("q1", "q2", "q3"), opinion(answer("q1", true), answer("q2", false))),
+			want(3, "q2", "q3"),
+		},
+		{"the ids are sorted", run(questions("q2", "q1"), opinion(answer("q2", false))), want(2, "q1", "q2")},
+		{"an answer to an unknown question counts for none", run(questions("q1"), opinion(answer("q9", true))), want(1, "q1")},
+		{"an answer that disagrees beside one that agrees", run(questions("q1"), opinion(answer("q1", true), answer("q1", false))), want(1, "q1")},
+		{"a second opinion with no answers", run(questions("q1"), opinion()), want(1, "q1")},
+		{"no question", run(questions(), opinion()), want(0)},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := project(t, p, keys, tt.log); !proto.Equal(got, tt.want) {
+				t.Errorf("ambiguity.opinions = %v, want %v", got, tt.want)
+			}
+		})
+	}
+	t.Run("the planning output before the run is the one counted", func(t *testing.T) {
+		log := run(questions("q1", "q2"), opinion(answer("q1", true), answer("q2", true)))
+		log = append(log, requested(t, 6, "plan-a", "inv-3", planning), result(t, 7, "inv-3", nil, questions("q1", "q2", "q3", "q4")))
+		if got := project(t, p, keys, log); !proto.Equal(got, want(2)) {
+			t.Errorf("ambiguity.opinions = %v, want %v", got, want(2))
+		}
+	})
+	t.Run("not a second opinion", func(t *testing.T) {
+		log := []*cloudeventsv1.CloudEvent{
+			added(t, 1, "plan-a"), added(t, 2, "plan-b"),
+			reviewRequested(t, 3, "plan-a", "inv-1", planReviewMessage),
+			result(t, 4, "inv-1", nil, review(workflowv1alpha1.PlanReviewOutput_VERDICT_PASS, nil)),
+			secondOpinionRequested(t, 5, "plan-a", "inv-2"),
+			secondOpinionRequested(t, 6, "plan-b", "inv-3"), result(t, 7, "inv-3", nil, opinion()),
+		}
+		for name, k := range map[string]projections.Keys{
+			"a plan review":                      {Plan: "plan-a", Invocation: "inv-1"},
+			"a second opinion with no result":    {Plan: "plan-a", Invocation: "inv-2"},
+			"another plan's second opinion":      {Plan: "plan-a", Invocation: "inv-3"},
+			"no invocation named":                {Plan: "plan-a"},
+			"an invocation that was never asked": {Plan: "plan-a", Invocation: "inv-9"},
+			"a plan that was never added":        {Plan: "plan-c", Invocation: "inv-3"},
+		} {
+			if got, _ := p.Project(k, log); got != nil {
+				t.Errorf("ambiguity.opinions with %s = %v, want no fact", name, got)
+			}
+		}
+	})
 }
 
 func TestEveryProjectionKeepsTheContract(t *testing.T) {
@@ -893,7 +1246,18 @@ var samples = map[string]func(t *testing.T) ([]*cloudeventsv1.CloudEvent, projec
 		out := &workflowv1alpha1.PlanReviewOutput{Verdict: workflowv1alpha1.PlanReviewOutput_VERDICT_PASS}
 		return []*cloudeventsv1.CloudEvent{
 			added(t, 1, "p"), reviewRequested(t, 2, "p", "i", planReviewMessage), result(t, 3, "i", nil, out),
-		}, projections.Keys{Plan: "p", Invocation: "i", HeadTree: "t"}
+		}, projections.Keys{Plan: "p", Invocation: "i", HeadTree: "tree-1"}
+	},
+	"conformance.audit": func(t *testing.T) ([]*cloudeventsv1.CloudEvent, projections.Keys) {
+		out := &eventsv1alpha1.VerdictRecorded{Verdict: eventsv1alpha1.VerdictRecorded_VERDICT_PASS}
+		return []*cloudeventsv1.CloudEvent{
+			added(t, 1, "p"), auditRequested(t, 2, "p", "i", "tree-1"), result(t, 3, "i", nil, out),
+		}, projections.Keys{Plan: "p", Gate: "conformance", Invocation: "i", HeadTree: "tree-1"}
+	},
+	"ambiguity.opinions": func(t *testing.T) ([]*cloudeventsv1.CloudEvent, projections.Keys) {
+		return []*cloudeventsv1.CloudEvent{
+			added(t, 1, "p"), secondOpinionRequested(t, 2, "p", "i"), result(t, 3, "i", nil, &workflowv1alpha1.SecondOpinion{}),
+		}, projections.Keys{Plan: "p", Invocation: "i"}
 	},
 	"plan.changes": func(t *testing.T) ([]*cloudeventsv1.CloudEvent, projections.Keys) {
 		out := &workflowv1alpha1.PlanReviewOutput{Verdict: workflowv1alpha1.PlanReviewOutput_VERDICT_PASS}

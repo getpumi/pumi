@@ -51,6 +51,11 @@
           "description": "The plan the verdict is for. The review facts are keyed by plan and tree\n (decision 0136).",
           "type": "string"
         },
+        "reason": {
+          "default": "",
+          "description": "The reason for the verdict, which the kernel gives the next implementing\n run after a fail.",
+          "type": "string"
+        },
         "tree": {
           "default": "",
           "description": "The tree the verdict is about.",

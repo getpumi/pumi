@@ -53,6 +53,13 @@ var (
 	// the implementing state, whose task lists them (decision 0375).
 	checkingOutput       = (&workflowv1alpha1.CheckingOutput{}).ProtoReflect().Descriptor().FullName()
 	implementationOutput = (&workflowv1alpha1.ImplementationOutput{}).ProtoReflect().Descriptor().FullName()
+	// secondOpinionOutput is the output of the second opinion, whose task lists
+	// the open questions and whose answers the next planning task lists, and
+	// verdictOutput the output of the conformance audit, whose failing reasons
+	// the next implementing task lists (requirements JDG-003, JDG-004 and
+	// JDG-007).
+	secondOpinionOutput = (&workflowv1alpha1.SecondOpinion{}).ProtoReflect().Descriptor().FullName()
+	verdictOutput       = (&eventsv1alpha1.VerdictRecorded{}).ProtoReflect().Descriptor().FullName()
 )
 
 // personSource is the start of the source of an event that a person
@@ -62,6 +69,11 @@ const personSource = "/person/"
 // planReviewAction is the Cedar action of the transitions that a plan fires
 // when plan review lets it go on to implementing (decision 0328).
 const planReviewAction = "planReview"
+
+// conformanceAction is the Cedar action of the conformance gate, whose last
+// decision for a plan says whether the next implementing task gets the
+// audit's findings (requirement JDG-003).
+const conformanceAction = "conformance"
 
 // fixedPaths returns the path patterns that an agent run of the plan may not
 // write once plan review has passed the plan: the requirements of the plan's
@@ -128,6 +140,9 @@ func (k *kernel) followOutput(res *eventsv1alpha1.InvocationResult) error {
 		r.declared, r.noTest, r.planned = out.GetDeclaredPaths(), out.GetNoTest(), true
 		r.planText, r.changes = out.GetPlan(), out.GetChanges()
 		r.commands, r.commandsBy = out.GetCommands(), res.GetInvocation()
+		r.questions, r.opinionFresh = out.GetQuestions(), false
+	case secondOpinionOutput, verdictOutput:
+		return r.followJudgment(res, protoreflect.FullName(doc.GetOutputMessage()))
 	case specCheckOutput:
 		var out workflowv1alpha1.SpecCheckOutput
 		if err := parse(&out, "spec check's output"); err != nil {
@@ -154,6 +169,28 @@ func (k *kernel) followOutput(res *eventsv1alpha1.InvocationResult) error {
 		}
 		r.coverage = &out
 	}
+	return nil
+}
+
+// followJudgment keeps the output of res, the result of a second opinion or of
+// a conformance audit run, as output names: the second opinion's answers, which
+// the next planning task lists, or the audit's verdict with its reason, which
+// the next implementing task lists after the conformance gate denied the tree
+// (requirements JDG-003 and JDG-007).
+func (r *planRun) followJudgment(res *eventsv1alpha1.InvocationResult, output protoreflect.FullName) error {
+	if output == secondOpinionOutput {
+		var out workflowv1alpha1.SecondOpinion
+		if err := parseOutput(res, &out, "second opinion"); err != nil {
+			return err
+		}
+		r.opinion, r.opinionFresh = &out, true
+		return nil
+	}
+	var out eventsv1alpha1.VerdictRecorded
+	if err := parseOutput(res, &out, "audit's verdict"); err != nil {
+		return err
+	}
+	r.audit = append(r.audit, &out)
 	return nil
 }
 
@@ -298,6 +335,9 @@ func (r *planRun) projectChecks(tree string) *harnessv1alpha1.ProjectChecks {
 	pc := &harnessv1alpha1.ProjectChecks{
 		CheckCommands:  slices.Clone(p.Commands),
 		ProtectedPaths: slices.Clone(p.ProtectedPaths),
+		// The check leaves this change's folder out when it decides whether the
+		// implementation changes anything (requirement JDG-011).
+		Change: r.plan,
 	}
 	if p.ArchiveStep != configv1alpha1.Project_ARCHIVE_STEP_OFF && r.archived != "" && tree == r.archived {
 		pc.ArchivedChange = r.plan
@@ -314,6 +354,74 @@ func (r *planRun) checksFindingsSection() string {
 		"The checks failed the tree as the last implementing run left it. Fix each finding, then report the change again:",
 		r.checkFindings)
 }
+
+// auditFindingsSection returns the section of the task of an implementing run
+// after the conformance gate denied the plan's tree: the reason of each failing
+// verdict of the last audit round, or none given, as the checks' findings go
+// to the same run (requirement JDG-003).
+func (r *planRun) auditFindingsSection() string {
+	var reasons []string
+	for _, v := range r.audit {
+		if v.GetVerdict() == eventsv1alpha1.VerdictRecorded_VERDICT_FAIL {
+			reasons = append(reasons, v.GetReason())
+		}
+	}
+	return findingsList("## The conformance audit's findings",
+		"The conformance audit failed the tree as the last implementing run left it. Fix each finding, then report the change again:",
+		reasons)
+}
+
+// openQuestionsSection returns the section of the task of the second opinion:
+// each open question of the plan's last planning output with its id, its text
+// and the planning agent's own answer (requirement JDG-004).
+func (r *planRun) openQuestionsSection() string {
+	items := make([]string, 0, len(r.questions))
+	for _, q := range r.questions {
+		items = append(items, questionItem(q))
+	}
+	var b strings.Builder
+	b.WriteString("## The open questions\n")
+	list(&b, "Answer each question by its id, and say whether your answer agrees with the planning agent's answer:", items)
+	return b.String()
+}
+
+// secondOpinionSection returns the section of the task of a planning run after
+// a second opinion: each question with the planning agent's answer, the second
+// opinion's answer, and whether they agree. A question that the second opinion
+// did not answer does not agree (requirement JDG-007).
+func (r *planRun) secondOpinionSection() string {
+	answers := map[string]*workflowv1alpha1.SecondOpinion_Answer{}
+	for _, a := range r.opinion.GetAnswers() {
+		answers[a.GetQuestionId()] = a
+	}
+	items := make([]string, 0, len(r.questions))
+	for _, q := range r.questions {
+		item := questionItem(q)
+		if a, ok := answers[q.GetId()]; ok {
+			item += "; the second opinion's answer: " + oneLine(a.GetAnswer()) + "; they "
+			if !a.GetAgrees() {
+				item += "do not "
+			}
+			item += "agree"
+		} else {
+			item += "; the second opinion gave no answer; they do not agree"
+		}
+		items = append(items, item)
+	}
+	var b strings.Builder
+	b.WriteString("## The second opinion\n")
+	list(&b, "The second opinion answered each open question of your last plan. Take its answers into account and plan again:", items)
+	return b.String()
+}
+
+// questionItem returns one line about the open question q: its id, its text
+// and the planning agent's answer.
+func questionItem(q *workflowv1alpha1.PlanningOutput_Question) string {
+	return code(q.GetId()) + ": " + oneLine(q.GetText()) + "; the planning agent's answer: " + oneLine(q.GetAgentAnswer())
+}
+
+// oneLine returns text on one line, with its white space collapsed.
+func oneLine(text string) string { return strings.Join(strings.Fields(text), " ") }
 
 // findingIndent is the indent of the lines of a finding after its first: two
 // spaces put them under the list item, and four more make them a block that

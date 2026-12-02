@@ -685,8 +685,12 @@ type ProjectChecks struct {
 	// The name of the plan's change when the input tree is the tree that the
 	// plan's last archive step that succeeded left; empty otherwise.
 	ArchivedChange string `protobuf:"bytes,3,opt,name=archived_change,json=archivedChange,proto3" json:"archived_change,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// The name of the plan's change, whose folder the check leaves out when it
+	// decides whether the implementation changes anything. The kernel names it
+	// in every input that has project checks.
+	Change        string `protobuf:"bytes,4,opt,name=change,proto3" json:"change,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ProjectChecks) Reset() {
@@ -736,6 +740,13 @@ func (x *ProjectChecks) GetProtectedPaths() []string {
 func (x *ProjectChecks) GetArchivedChange() string {
 	if x != nil {
 		return x.ArchivedChange
+	}
+	return ""
+}
+
+func (x *ProjectChecks) GetChange() string {
+	if x != nil {
+		return x.Change
 	}
 	return ""
 }
@@ -1604,11 +1615,12 @@ const file_pumi_harness_v1alpha1_harness_proto_rawDesc = "" +
 	"\x04tree\x18\x02 \x01(\tR\x04tree\x12\x12\n" +
 	"\x04task\x18\x03 \x01(\tR\x04task\x12\x1b\n" +
 	"\tbase_tree\x18\x04 \x01(\tR\bbaseTree\x12K\n" +
-	"\x0eproject_checks\x18\x05 \x01(\v2$.pumi.harness.v1alpha1.ProjectChecksR\rprojectChecks\"\x88\x01\n" +
+	"\x0eproject_checks\x18\x05 \x01(\v2$.pumi.harness.v1alpha1.ProjectChecksR\rprojectChecks\"\xa0\x01\n" +
 	"\rProjectChecks\x12%\n" +
 	"\x0echeck_commands\x18\x01 \x03(\tR\rcheckCommands\x12'\n" +
 	"\x0fprotected_paths\x18\x02 \x03(\tR\x0eprotectedPaths\x12'\n" +
-	"\x0farchived_change\x18\x03 \x01(\tR\x0earchivedChange\"\x9b\x04\n" +
+	"\x0farchived_change\x18\x03 \x01(\tR\x0earchivedChange\x12\x16\n" +
+	"\x06change\x18\x04 \x01(\tR\x06change\"\x9b\x04\n" +
 	"\fCapabilities\x12\x1f\n" +
 	"\vwrite_paths\x18\x01 \x03(\tR\n" +
 	"writePaths\x12\x1a\n" +

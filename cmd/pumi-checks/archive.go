@@ -51,6 +51,53 @@ func protectedPaths(changes []shared.DiffTreeChange, patterns []string, archived
 	return slices.Compact(protected), nil
 }
 
+// nothingFinding is the finding of an implementation that changes nothing
+// outside the plan's change (model-judgment JDG-011).
+const nothingFinding = "The implementation changes nothing outside the plan's change: every changed path is in the change's own folder or is the archive step's work, " +
+	"or nothing changed at all, so nothing shows that the code does what the change says."
+
+// changesNothing reports whether every path of changes is under
+// openspec/changes/<change>/, or is left out as the archive of the change named
+// archived, which includes the files of its archived folder (model-judgment
+// JDG-011). With no change named, only the archive can leave a path out, and
+// with no changes at all it reports true.
+func changesNothing(changes []shared.DiffTreeChange, change, archived string) bool {
+	left := leftOutByArchive(changes, archived)
+	for _, c := range changes {
+		if left[c.Path] {
+			continue
+		}
+		if inChange(c.Path, change) {
+			continue
+		}
+		if _, _, ok := archivedFile(c.Path, archived); ok && archived != "" {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+// inChange reports whether path is in the folder of the change named change,
+// openspec/changes/<change>/. A change named archive has the folder where
+// OpenSpec keeps the archived changes, which OpenSpec 2.2.0 lets a project
+// with no archived change create, so a path in an archived folder,
+// <date>-<name>, is not in that change's folder.
+func inChange(path, change string) bool {
+	rest, ok := strings.CutPrefix(path, changesDir+change+"/")
+	if change == "" || !ok {
+		return false
+	}
+	if changesDir+change+"/" == archiveDir {
+		folder, _, inFolder := strings.Cut(rest, "/")
+		const date = "2006-01-02"
+		if inFolder && len(folder) > len(date)+1 && datePrefix.MatchString(folder[:len(date)]) && folder[len(date)] == '-' {
+			return false
+		}
+	}
+	return true
+}
+
 // leftOutByArchive returns the paths that the archive of the change named
 // name leaves out of the protected changes: the living spec of each capability
 // that the change's archived folder, added under openspec/changes/archive/

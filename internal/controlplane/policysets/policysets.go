@@ -335,6 +335,11 @@ func settings(p *policyv1alpha1.Profile) (controlplane.Settings, error) {
 			continue
 		}
 		g := p.GetGates()[gate]
+		if g.GetReviewers() != 0 && !slices.Contains(judgedGates, gate) {
+			errs = append(errs, fmt.Errorf("the gate %q takes no reviewers setting, because only %s count judges (model-judgment JDG-010)",
+				gate, strings.Join(judgedGates, " and ")))
+			continue
+		}
 		if g.GetMaxAttempts() > 0 {
 			s.MaxAttempts[gate] = g.GetMaxAttempts()
 		}
@@ -355,6 +360,11 @@ func settings(p *policyv1alpha1.Profile) (controlplane.Settings, error) {
 	}
 	return s, errors.Join(errs...)
 }
+
+// judgedGates are the gates whose state runs as many judges as the reviewers
+// setting says: plan review and the conformance audit (model-judgment JDG-008
+// and JDG-010).
+var judgedGates = []string{"planReview", "conformance"}
 
 // responseOf returns the response of the profile's gate g, or none when
 // it gives none, and whether the gate requires a person's approval. It

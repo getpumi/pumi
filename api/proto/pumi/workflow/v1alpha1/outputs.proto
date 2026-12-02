@@ -228,6 +228,9 @@ message SecondOpinion {
     string question_id = 1;
     // The answer.
     string answer = 2;
+    // Whether the answer agrees with the planning agent's own answer to the
+    // question. It is false when the second opinion cannot answer.
+    bool agrees = 3;
   }
 
   // The answers, one for each question.

@@ -75,6 +75,11 @@
           "description": "The name of the plan's change when the input tree is the tree that the\n plan's last archive step that succeeded left; empty otherwise.",
           "type": "string"
         },
+        "change": {
+          "default": "",
+          "description": "The name of the plan's change, whose folder the check leaves out when it\n decides whether the implementation changes anything. The kernel names it\n in every input that has project checks.",
+          "type": "string"
+        },
         "checkCommands": {
           "description": "The project's check commands, in order, such as \"make build\".",
           "items": {

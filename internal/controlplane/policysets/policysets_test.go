@@ -287,11 +287,37 @@ func TestAProjectSetThatNamesAnotherPublicSetIsRefused(t *testing.T) {
 	}
 }
 
+// TestOnlyPlanReviewAndTheAuditCountJudges: a profile that gives the reviewers
+// setting to a gate other than planReview and conformance is refused, naming
+// the gate; planReview and conformance may have it.
+//
+// Verifies: JDG-010
+func TestOnlyPlanReviewAndTheAuditCountJudges(t *testing.T) {
+	for _, gate := range []string{"refinementCheck", "spec", "door", "ambiguity", "scope", "mergeApproval", "checks"} {
+		t.Run(gate, func(t *testing.T) {
+			_, err := load(withOwnGates(t, fmt.Sprintf("    gates { key: %q value { max_attempts: 2 reviewers: 2 } }\n", gate)))
+			if err == nil || !strings.Contains(err.Error(), gate) || !strings.Contains(err.Error(), "reviewers") {
+				t.Errorf("load = %v, want a refusal that names the gate %s and the reviewers setting", err, gate)
+			}
+		})
+	}
+	level, err := load(withOwnGates(t, `    gates { key: "planReview" value { max_attempts: 2 reviewers: 2 } }
+    gates { key: "conformance" value { max_attempts: 2 reviewers: 3 } }
+    gates { key: "spec" value { max_attempts: 2 } }
+`))
+	if err != nil {
+		t.Fatalf("a profile that gives planReview and conformance reviewers is refused: %v", err)
+	}
+	if s := level.Settings; s.Reviewers["planReview"] != 2 || s.Reviewers["conformance"] != 3 {
+		t.Errorf("reviewers = %v, want 2 for planReview and 3 for conformance", s.Reviewers)
+	}
+}
+
 // Verifies: LVL-001
 func TestThePublicPinIsTheBundledSet(t *testing.T) {
 	version, digest := publicPin(t)
-	if version != "0.3.0" || !strings.HasPrefix(digest, "sha256:") || len(digest) != len("sha256:")+64 {
-		t.Errorf("the public set is %s %s, want version 0.3.0 and a sha256 digest", version, digest)
+	if version != "0.4.0" || !strings.HasPrefix(digest, "sha256:") || len(digest) != len("sha256:")+64 {
+		t.Errorf("the public set is %s %s, want version 0.4.0 and a sha256 digest", version, digest)
 	}
 	policies, err := PublicPolicies()
 	if err != nil {

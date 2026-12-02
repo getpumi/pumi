@@ -136,7 +136,14 @@ func execute(ctx context.Context, inv *harnessv1alpha1.Invocation, log io.Writer
 		return failed("%v", err)
 	}
 	out := report(in, protected)
-	verify(ctx, inv.GetWorkspace(), pc.GetCheckCommands(), log, out)
+	// An implementation that changes nothing outside the plan's change does not
+	// pass, whatever the commands say (model-judgment JDG-011).
+	if changesNothing(changes, pc.GetChange(), pc.GetArchivedChange()) {
+		logf(log, "the implementation changes nothing outside the plan's change; no check command runs")
+		out.Findings = append(out.Findings, nothingFinding)
+	} else {
+		verify(ctx, inv.GetWorkspace(), pc.GetCheckCommands(), log, out)
+	}
 	text, err := protojson.Marshal(out)
 	if err != nil {
 		return failed("cannot write the output: %v", err)

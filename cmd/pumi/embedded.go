@@ -256,6 +256,7 @@ func runEmbedded(ctx context.Context, dir, configPath string, out io.Writer) err
 				Client: kernelClient, Workflow: wf, Refinement: refinementWf, Base: cfg.file.GetBase(),
 				Grants:      cfg.file.GetGrants(),
 				Parallelism: plane.Settings.Parallelism,
+				Reviewers:   plane.Settings.Reviewers,
 				Trunk:       func(ctx context.Context) (kernel.TrunkHead, error) { return trunkHead(ctx, dir, cfg.file.GetTrunk()) },
 				Project:     cfg.project(),
 				HasFile:     func(ctx context.Context, tree, path string) (bool, error) { return hasFile(ctx, dir, tree, path) },

@@ -45,12 +45,6 @@ namespace Pumi {
     sendBack: Bool,
   };
 
-  // One opinion of the ambiguity escalation, with its model.
-  type Opinion = {
-    answer: String,
-    model: String,
-  };
-
   // A person, with their roles.
   entity Person = {
     roles: Set<String>,
@@ -172,14 +166,17 @@ namespace Pumi {
     },
   };
 
-  // Ambiguity escalation: the two independent opinions.
+  // Ambiguity escalation: what the second opinion on the planning output's
+  // open questions came to: the number of questions, the ids of those it did
+  // not answer or agree with, and its model.
   action ambiguity appliesTo {
     principal: [Kernel],
     resource: [Plan],
     context: {
       ambiguityOpinions: {
-        first: Opinion,
-        second: Opinion,
+        disagreed: Set<String>,
+        models: Set<String>,
+        questions: Long,
       },
       approvalRequired: Bool,
       approvedBy: Set<String>,
@@ -380,7 +377,10 @@ namespace Pumi {
   // given only when the plan's last invocation is a plan review with a
   // result, so that the policy that sends a review that did not fail, or a
   // change to a recorded decision, to a person instead of back to planning
-  // can read them (decision 0333). response and approvalRequired are those
+  // can read them (decision 0333). conformanceAudit is optional and given
+  // only in the conformance audit's state, so that the policy that sends an
+  // audit that did not fail the tree to a person can read it. response and
+  // approvalRequired are those
   // of the gate it retries, and approvedBy, the people who approved the tree, is given when
   // the request names a tree, so that a gate that waits for a person's
   // approval is not retried while nobody approved the tree
@@ -392,6 +392,7 @@ namespace Pumi {
       approvalRequired: Bool,
       approvedBy?: Set<String>,
       attempts: Long,
+      conformanceAudit?: Counts,
       hardCaps: Usage,
       maxAttempts: Long,
       planChanges?: PlanChanges,

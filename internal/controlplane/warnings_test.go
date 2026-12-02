@@ -324,8 +324,8 @@ func TestARetryWaitsForTheApprovalOfTheTree(t *testing.T) {
 // its own, its own facts as a check that fails would give them for plan-a's
 // tree tree-1 and head commit commit-1.
 var failingFacts = map[string]projections.Projection{
-	"ambiguity": fixed("ambiguity.opinions", &factsv1alpha1.AmbiguityOpinions{Plan: "plan-a", Question: "q", Value: &factsv1alpha1.AmbiguityOpinions_Opinions{
-		First: &factsv1alpha1.AmbiguityOpinions_Opinion{Answer: "a", Model: "m1"}, Second: &factsv1alpha1.AmbiguityOpinions_Opinion{Answer: "b", Model: "m2"},
+	"ambiguity": fixed("ambiguity.opinions", &factsv1alpha1.AmbiguityOpinions{Plan: "plan-a", Invocation: "i", Value: &factsv1alpha1.AmbiguityOpinions_Opinions{
+		Questions: 1, Disagreed: []string{"q"}, Models: []string{"m"},
 	}}),
 	"budgets":       fixed("budgets.breached", &factsv1alpha1.BudgetsBreached{Tree: "tree-1", MetricsAdapterVersion: "v", Value: []string{"size"}}),
 	"conformance":   fixed("conformance.audit", &factsv1alpha1.ConformanceAudit{Plan: "plan-a", Tree: "tree-1", Value: &factsv1alpha1.ConformanceAudit_Counts{Fail: 1}}),

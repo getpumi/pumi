@@ -182,8 +182,10 @@ func TestVersion(t *testing.T) {
 
 // Verifies: BAS-001
 func TestEveryCommandPasses(t *testing.T) {
-	dir, base, head := workspace(t, files{"a.txt": "a"}, files{"a.txt": "b"})
-	pc := &harnessv1alpha1.ProjectChecks{CheckCommands: []string{"echo built", "echo tested"}}
+	dir, base, head := workspace(t,
+		files{"openspec/changes/c/tasks.md": "- [ ] 1.1", "internal/kernel/run.go": "a"},
+		files{"openspec/changes/c/tasks.md": "- [x] 1.1", "internal/kernel/run.go": "b"})
+	pc := &harnessv1alpha1.ProjectChecks{CheckCommands: []string{"echo built", "echo tested"}, Change: "c"}
 	got := check(t, invocation(t, dir, inputOf(base, head, pc)))
 	if got.status != harnessv1alpha1.Result_STATUS_COMPLETED {
 		t.Fatalf("the status is %v, want completed; stderr: %s", got.status, got.stderr)
@@ -444,6 +446,121 @@ func TestWhatTheArchiveOfTheChangeDoesNotLeaveOut(t *testing.T) {
 			got := protectedOf(t, c.base, c.head, archiveProtected, "c")
 			if v := got.out.GetPathsProtected().GetValue(); !slices.Equal(v, c.want) {
 				t.Errorf("paths.protected = %q, want %q", v, c.want)
+			}
+		})
+	}
+}
+
+// runForNothing runs the check program, with a command that creates the file
+// ran, on the workspace of base and head with the plan's change and its archived
+// change, and returns what it reported and whether the command ran.
+func runForNothing(t *testing.T, base, head files, change, archived string) (outcome, bool) {
+	t.Helper()
+	dir, baseTree, headTree := workspace(t, base, head)
+	pc := &harnessv1alpha1.ProjectChecks{CheckCommands: []string{"touch ran"}, Change: change, ArchivedChange: archived}
+	got := check(t, invocation(t, dir, inputOf(baseTree, headTree, pc)))
+	_, err := os.Stat(filepath.Join(dir, "ran"))
+	return got, err == nil
+}
+
+// nothingWords is what the finding of an implementation that changes nothing
+// says.
+const nothingWords = "changes nothing outside the plan's change"
+
+// Verifies: JDG-011
+func TestAnImplementationThatOnlyTicksTheChangesTasksDoesNotPass(t *testing.T) {
+	got, ran := runForNothing(t,
+		files{"openspec/changes/c/tasks.md": "- [ ] 1.1", "internal/a.go": "a"},
+		files{"openspec/changes/c/tasks.md": "- [x] 1.1", "internal/a.go": "a"}, "c", "")
+	if v := got.out.GetVerifyPassed(); v.GetValue() || v.GetTree() == "" {
+		t.Errorf("verify.passed = %v, want false for the input tree", v)
+	}
+	if findings := strings.Join(got.out.GetFindings(), "\n"); !strings.Contains(findings, nothingWords) {
+		t.Errorf("the findings %q do not say that the implementation %s", findings, nothingWords)
+	}
+	if ran {
+		t.Error("a check command ran, want none")
+	}
+	if got.status != harnessv1alpha1.Result_STATUS_COMPLETED {
+		t.Errorf("the status is %v, want completed", got.status)
+	}
+}
+
+// Verifies: JDG-011
+func TestTheTasksOfAChangeNamedArchiveDoNotPass(t *testing.T) {
+	got, ran := runForNothing(t,
+		files{"openspec/changes/archive/tasks.md": "- [ ] 1.1", "openspec/changes/archive/specs/a/spec.md": "a"},
+		files{"openspec/changes/archive/tasks.md": "- [x] 1.1", "openspec/changes/archive/specs/a/spec.md": "b"}, "archive", "")
+	if v := got.out.GetVerifyPassed(); v.GetValue() || ran {
+		t.Errorf("verify.passed = %v and a command ran: %v, want false and none", v, ran)
+	}
+}
+
+// Verifies: JDG-011
+func TestTheArchiveStepsWorkAloneDoesNotPass(t *testing.T) {
+	got, ran := runForNothing(t, archiveBase, archiveHead(nil), "c", "c")
+	if v := got.out.GetVerifyPassed(); v.GetValue() {
+		t.Errorf("verify.passed = %v, want false", v)
+	}
+	if findings := strings.Join(got.out.GetFindings(), "\n"); !strings.Contains(findings, nothingWords) {
+		t.Errorf("the findings %q do not say that the implementation %s", findings, nothingWords)
+	}
+	if ran {
+		t.Error("a check command ran, want none")
+	}
+}
+
+// Verifies: JDG-011
+func TestNoChangeAtAllDoesNotPass(t *testing.T) {
+	same := files{"internal/a.go": "a"}
+	got, ran := runForNothing(t, same, same, "", "")
+	if v := got.out.GetVerifyPassed(); v.GetValue() {
+		t.Errorf("verify.passed = %v, want false", v)
+	}
+	if findings := strings.Join(got.out.GetFindings(), "\n"); !strings.Contains(findings, nothingWords) {
+		t.Errorf("the findings %q do not say that the implementation %s", findings, nothingWords)
+	}
+	if ran {
+		t.Error("a check command ran, want none")
+	}
+}
+
+// Verifies: JDG-011
+func TestACodeChangeBesideTheChangesTasksPasses(t *testing.T) {
+	for _, c := range []struct {
+		name       string
+		base, head files
+		change     string
+		archived   string
+	}{
+		{
+			"the tasks and code",
+			files{"openspec/changes/c/tasks.md": "- [ ] 1.1", "internal/kernel/run.go": "a"},
+			files{"openspec/changes/c/tasks.md": "- [x] 1.1", "internal/kernel/run.go": "b"}, "c", "",
+		},
+		{
+			"another change's folder",
+			files{"openspec/changes/d/tasks.md": "- [ ] 1.1"},
+			files{"openspec/changes/d/tasks.md": "- [x] 1.1"}, "c", "",
+		},
+		{"no change named", files{"openspec/changes/c/tasks.md": "- [ ] 1.1"}, files{"openspec/changes/c/tasks.md": "- [x] 1.1"}, "", ""},
+		{"the archive step and code", archiveBase, archiveHead(files{"internal/a.go": "b"}), "c", "c"},
+		{"the archive step's tree with no archived change named", archiveBase, archiveHead(nil), "c", ""},
+		{
+			// OpenSpec 2.2.0 makes a change named archive in a project that has
+			// no archived change yet, and validates it.
+			"another change's archived folder, with the change named archive",
+			files{"openspec/changes/archive/2026-12-01-d/tasks.md": "- [ ] 1.1"},
+			files{"openspec/changes/archive/2026-12-01-d/tasks.md": "- [x] 1.1"}, "archive", "",
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got, ran := runForNothing(t, c.base, c.head, c.change, c.archived)
+			if v := got.out.GetVerifyPassed(); !v.GetValue() {
+				t.Errorf("verify.passed = %v, want true; findings %q", v, got.out.GetFindings())
+			}
+			if !ran {
+				t.Error("no check command ran, want it to")
 			}
 		})
 	}

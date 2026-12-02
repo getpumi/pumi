@@ -906,7 +906,7 @@ const conformanceGate = "conformance"
 
 // conformanceAudit projects conformance.audit: the verdicts of the plan's last
 // audit round, the conformance audit runs that the state requested since the
-// plan last entered it, counted for the head tree (decisions 0137 and 0386,
+// plan last entered it, counted for the head tree (decisions 0137 and 0387,
 // model-judgment JDG-001). The tree, gate, plan and model that the auditor
 // writes in its output are not read: the tree is the run's input tree and the
 // model its model role. A pass counts as passing, a fail as failing and any

@@ -103,7 +103,7 @@ when
 // The conformance gate: the kernel may pass it when the audit of the tree
 // has at least one passing verdict, at least as many as the reviewers
 // setting, and no failing one, as the plan review gate counts its reviews
-// (decisions 0137, 0138 and 0386, model-judgment JDG-002).
+// (decisions 0137, 0138 and 0387, model-judgment JDG-002).
 @id("gate.conformance")
 permit (
   principal is Pumi::Kernel,

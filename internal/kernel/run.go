@@ -1604,27 +1604,38 @@ func (r *planRun) prepareAgent(ctx context.Context, doc *runnerv1alpha1.Invocati
 // only for a state that does not set plan_grants; planGrants replaces the
 // commands of one that does (decision 0356).
 func (r *planRun) grant(doc *runnerv1alpha1.Invocation, modelRole string) error {
-	if r.k.cfg.Grants == nil {
-		return nil
+	caps, err := r.capabilitiesOf(modelRole)
+	if err != nil {
+		return err
 	}
-	grant, ok := r.k.cfg.Grants[modelRole]
-	if !ok {
-		return fmt.Errorf("the configuration gives the model role %q no grant (decision 0355)", modelRole)
-	}
-	doc.Capabilities = proto.CloneOf(grant)
+	doc.Capabilities = proto.CloneOf(caps)
 	return nil
 }
 
+// capabilitiesOf returns the capabilities that an agent run of the model
+// role gets before a state's plan grants: the role's grant, or Base's
+// capabilities, the ceiling, when the kernel has no grants at all, as in a
+// wiring with no configuration file. A model role with no grant is an error
+// that names the role (decision 0355).
+func (r *planRun) capabilitiesOf(modelRole string) (*harnessv1alpha1.Capabilities, error) {
+	if r.k.cfg.Grants == nil {
+		return r.k.cfg.Base.GetCapabilities(), nil
+	}
+	grant, ok := r.k.cfg.Grants[modelRole]
+	if !ok {
+		return nil, fmt.Errorf("the configuration gives the model role %q no grant (decision 0355)", modelRole)
+	}
+	return grant, nil
+}
+
 // agentTask returns the task of an agent run that the state starts with
-// inv, on the input tree tree: the task text, the project section, the
+// inv, on the input tree tree: the task text, the project section, and the
 // section on what the run may do, from caps, the capabilities of the run's
-// document, which are the grant of its model role (decision 0355), and the
-// fixed paths (decision 0354), which says how to ask for a command when
-// canAsk is true (decision 0357), and, when the state asks for them, the
-// narratives, the coverage report, the
-// planning output and the parts of the handoff document (decisions 0250,
-// 0298, 0332 and 0322), and last, when earlier is not nil, the section on
-// the earlier work of that stopped run (decision 0348).
+// document, and the fixed paths, which says how to ask for a command when
+// canAsk is true (decisions 0250, 0354, 0355 and 0357). Then come the
+// sections that the state asks for or that the plan's state calls for, each
+// with its decision in the body below, and last, when earlier is not nil,
+// the section on the earlier work of that stopped run (decision 0348).
 func (r *planRun) agentTask(ctx context.Context, task string, inv *workflowv1alpha1.Invoke, tree string, caps *harnessv1alpha1.Capabilities, fixed []string, canAsk bool, earlier *stoppedRun) (string, error) {
 	section, err := r.projectSection(ctx, tree)
 	if err != nil {
@@ -1654,7 +1665,11 @@ func (r *planRun) agentTask(ctx context.Context, task string, inv *workflowv1alp
 	// plan may write, so that it gives a task outside them to a person
 	// (decision 0381).
 	if inv.GetOutputMessage() == string(planningOutput) {
-		section += "\n" + r.implementersPathsSection()
+		paths, err := r.implementersPathsSection()
+		if err != nil {
+			return "", err
+		}
+		section += "\n" + paths
 	}
 	// A planning invocation after the spec gate failed the change gets the
 	// gate's findings (decision 0331).

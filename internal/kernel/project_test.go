@@ -174,9 +174,8 @@ func TestEveryAgentTaskOfTheFirstWorkflowHasTheProjectSection(t *testing.T) {
 }
 
 // checkAgentTasks checks that the task of each of the agent states is its
-// task text followed by section, and then by the implementer's paths for a
-// planning state and the narratives and the coverage report for a state
-// that asks for them, which other tests check.
+// task text followed by section, and then by nothing or by other sections,
+// such as the narratives, which other tests check.
 func checkAgentTasks(t *testing.T, r *planRun, states map[string]*workflowv1alpha1.Invoke, section, when string) {
 	t.Helper()
 	for name, inv := range states {
@@ -186,12 +185,9 @@ func checkAgentTasks(t *testing.T, r *planRun, states map[string]*workflowv1alph
 		}
 		text := taskText(t, r.k.cfg.Workflow, inv.GetTask())
 		got := taskOf(t, req)
-		for _, heading := range []string{"\n## The implementer's paths\n", "\n## The narratives\n", "\n## The coverage report\n", "\n## The planning output\n"} {
-			if i := strings.Index(got, heading); i >= 0 {
-				got = got[:i]
-			}
-		}
-		if got != text+"\n"+section {
+		want := text + "\n" + section
+		rest, ok := strings.CutPrefix(got, want)
+		if !ok || (rest != "" && !strings.HasPrefix(rest, "\n## ")) {
 			t.Errorf("the task of %s %s =\n%s\nwant the task text and then\n%s", name, when, got, section)
 		}
 	}

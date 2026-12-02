@@ -10,4 +10,4 @@ The input lists the commands that the plan says its work needs beyond the projec
 
 The input lists the changes that the plan made to its rough definition of done and to its background, each with an id. Report whether you agree with each, by its id, with the reason. Agree only with a change that serves the narrative and that a person would accept. A change that you do not answer counts as one you do not agree with, and the plan then waits for a person.
 
-You run no commands: you are given only your harness's tools for reading and searching files. Read and search the workspace with them.
+Read and search the workspace with your harness's tools for reading and searching files.

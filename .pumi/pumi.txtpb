@@ -90,9 +90,9 @@ grants {
   key: "implementer"
   value {
     write_paths: ["api/**", "cmd/**", "conformance/**", "internal/**", "openspec/**", "go.mod", "go.sum"]
-    # The check commands; each plan adds the commands it lists that are
-    # within the ceiling or that a person allowed (decisions 0356 and 0361).
-    commands: ["make build", "make test", "make lint", "make imports", "make spdx"]
+    # No commands: the implementing state sets plan_grants, so its run gets
+    # the project's check_commands and the plan's commands that are within
+    # the ceiling or that a person allowed (decisions 0356, 0361 and 0372).
     network {
       access: ACCESS_HOSTS
       hosts: ["proxy.golang.org", "sum.golang.org"]

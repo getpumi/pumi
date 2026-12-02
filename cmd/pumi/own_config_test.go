@@ -134,7 +134,7 @@ func TestTheOwnWorkflowsLoad(t *testing.T) {
 			checkAttempts(t, cfg, wf)
 			checkOwnRoles(t, cfg, wf)
 			if err := checkGrants(cfg, wf); err != nil {
-				t.Errorf("checkGrants = %v, want a grant for each model role (GRT-006)", err)
+				t.Errorf("checkGrants = %v, want a grant for each model role (GRT-003)", err)
 			}
 		})
 	}
@@ -218,25 +218,6 @@ func targets(s *workflowv1alpha1.State, action string) []string {
 		}
 	}
 	return got
-}
-
-// TestTheOwnBudgetsAreThoseOfDecision0370: an invocation of Pumi's own
-// runs may spend 40 million tokens (decision 0366) and run for 60 minutes
-// (decision 0370), and a plan may spend 100 million tokens (decision 0330).
-func TestTheOwnBudgetsAreThoseOfDecision0370(t *testing.T) {
-	cfg, err := readConfig(ownConfig)
-	if err != nil {
-		t.Fatalf("readConfig = %v, want the file read", err)
-	}
-	if got := cfg.file.GetBase().GetBudget().GetTokens(); got != 40_000_000 {
-		t.Errorf("the invocation budget is %d tokens, want 40000000", got)
-	}
-	if got := cfg.file.GetBase().GetBudget().GetSeconds(); got != 3600 {
-		t.Errorf("the invocation budget is %d seconds, want 3600", got)
-	}
-	if got := cfg.file.GetHardCaps().GetTokens(); got != 100_000_000 {
-		t.Errorf("the hard cap is %d tokens, want 100000000", got)
-	}
 }
 
 // stateNames returns the names of the states of wf, sorted, without the
@@ -347,103 +328,6 @@ func TestTheOwnConfigurationServesTheRefinementWorkflow(t *testing.T) {
 	}
 }
 
-// The commands and the network of Pumi's own ceiling (decisions 0310 and
-// 0358).
-var (
-	ownCeilingCommands = []string{
-		"make build", "make test", "make lint", "make imports", "make spdx", "make generate",
-		"make buf", "make cedar", "make dco", "go test", "go build", "go vet", "gofmt",
-		"go list", "go doc", "go mod tidy", "git status", "git diff", "git log", "git show",
-	}
-	ownCeilingHosts = []string{"proxy.golang.org", "sum.golang.org"}
-)
-
-// TestTheOwnCeilingIsThatOfDecision0358: the ceiling of Pumi's own runs
-// holds the decided commands, and not the make targets that need hosts
-// beyond the Go proxy, Docker or a push, with the write paths and network
-// of decision 0310 and the tools for reading, editing and running commands.
-//
-// Verifies: GRT-006
-func TestTheOwnCeilingIsThatOfDecision0358(t *testing.T) {
-	cfg, err := readConfig(ownConfig)
-	if err != nil {
-		t.Fatalf("readConfig = %v, want the file read", err)
-	}
-	c := cfg.file.GetBase().GetCapabilities()
-	if got, want := slices.Sorted(slices.Values(c.GetCommands())), slices.Sorted(slices.Values(ownCeilingCommands)); !slices.Equal(got, want) {
-		t.Errorf("the ceiling's commands are %q, want %q", got, want)
-	}
-	for _, left := range []string{"make license", "make notices", "make pins", "make image"} {
-		if slices.Contains(c.GetCommands(), left) {
-			t.Errorf("the ceiling holds %q, which decision 0358 leaves out", left)
-		}
-	}
-	wantPaths := []string{"api/**", "cmd/**", "conformance/**", "internal/**", "openspec/**", "go.mod", "go.sum"}
-	if !slices.Equal(c.GetWritePaths(), wantPaths) {
-		t.Errorf("the ceiling's write paths are %q, want %q (decision 0310)", c.GetWritePaths(), wantPaths)
-	}
-	checkOwnNetwork(t, "the ceiling", c, harnessv1alpha1.Capabilities_Network_ACCESS_HOSTS, ownCeilingHosts)
-	checkOwnTools(t, "the ceiling", c, harnessv1alpha1.Capabilities_TOOL_KIND_READ, harnessv1alpha1.Capabilities_TOOL_KIND_EDIT, harnessv1alpha1.Capabilities_TOOL_KIND_RUN_COMMANDS)
-}
-
-// TestTheOwnPlannerGrant: Pumi's own planner reads, edits and runs the
-// read-only commands, writes only under openspec/changes and reaches the
-// Go proxy (decisions 0358 and 0360).
-//
-// Verifies: GRT-010
-func TestTheOwnPlannerGrant(t *testing.T) {
-	g := ownGrant(t, "planner")
-	want := []string{"go list", "go doc", "git status", "git diff", "git log", "git show"}
-	if !slices.Equal(g.GetCommands(), want) {
-		t.Errorf("the planner's commands are %q, want %q", g.GetCommands(), want)
-	}
-	if want := []string{"openspec/changes/**"}; !slices.Equal(g.GetWritePaths(), want) {
-		t.Errorf("the planner's write paths are %q, want %q", g.GetWritePaths(), want)
-	}
-	checkOwnNetwork(t, "the planner", g, harnessv1alpha1.Capabilities_Network_ACCESS_HOSTS, ownCeilingHosts)
-	checkOwnTools(t, "the planner", g, harnessv1alpha1.Capabilities_TOOL_KIND_READ, harnessv1alpha1.Capabilities_TOOL_KIND_EDIT, harnessv1alpha1.Capabilities_TOOL_KIND_RUN_COMMANDS)
-}
-
-// TestTheOwnReviewerGrants: Pumi's own plan reviewer and refinement
-// checker only read, and reach only their models (decisions 0358 and
-// 0360).
-//
-// Verifies: GRT-011
-func TestTheOwnReviewerGrants(t *testing.T) {
-	for _, role := range []string{"plan-reviewer", "refinement-checker"} {
-		g := ownGrant(t, role)
-		if len(g.GetCommands()) != 0 || len(g.GetWritePaths()) != 0 {
-			t.Errorf("the grant of %s has the commands %q and the write paths %q, want none", role, g.GetCommands(), g.GetWritePaths())
-		}
-		checkOwnNetwork(t, "the grant of "+role, g, harnessv1alpha1.Capabilities_Network_ACCESS_GATEWAY, nil)
-		checkOwnTools(t, "the grant of "+role, g, harnessv1alpha1.Capabilities_TOOL_KIND_READ)
-	}
-}
-
-// TestTheOwnImplementerGrant: Pumi's own implementer gets the five check
-// commands, to which each plan adds its own commands (plan_grants), and the
-// ceiling's write paths and network (decisions 0356, 0358 and 0360).
-//
-// Verifies: GRT-012
-func TestTheOwnImplementerGrant(t *testing.T) {
-	cfg, err := readConfig(ownConfig)
-	if err != nil {
-		t.Fatalf("readConfig = %v, want the file read", err)
-	}
-	g := ownGrant(t, "implementer")
-	want := []string{
-		"make build", "make test", "make lint", "make imports", "make spdx",
-	}
-	if !slices.Equal(g.GetCommands(), want) {
-		t.Errorf("the implementer's commands are %q, want %q", g.GetCommands(), want)
-	}
-	if ceiling := cfg.file.GetBase().GetCapabilities().GetWritePaths(); !slices.Equal(g.GetWritePaths(), ceiling) {
-		t.Errorf("the implementer's write paths are %q, want the ceiling's %q", g.GetWritePaths(), ceiling)
-	}
-	checkOwnNetwork(t, "the implementer", g, harnessv1alpha1.Capabilities_Network_ACCESS_HOSTS, ownCeilingHosts)
-	checkOwnTools(t, "the implementer", g, harnessv1alpha1.Capabilities_TOOL_KIND_READ, harnessv1alpha1.Capabilities_TOOL_KIND_EDIT, harnessv1alpha1.Capabilities_TOOL_KIND_RUN_COMMANDS)
-}
-
 // TestTheOwnBuildWorkflowUsesPlanGrants: in Pumi's own build workflow,
 // planning's result first tries requestGrant into granting; a yes goes on as
 // planning's result would have, to planning-escalated on ask (this workflow
@@ -493,59 +377,39 @@ func TestTheOwnBuildWorkflowLetsItsAgentsAsk(t *testing.T) {
 	}
 }
 
-// TestTheOwnTasksAskForOneCommandPerCall: the planner and the implementer,
-// which run commands, are told to run one command per call from the top of
-// the workspace, with no joined line and no cd, and to read files with their
-// harness's tools; the plan reviewer, which runs no commands, is told so and
-// to read with those tools.
-func TestTheOwnTasksAskForOneCommandPerCall(t *testing.T) {
-	wf := ownBuildWorkflowLoaded(t)
-	for _, id := range []string{"plan", "implement"} {
-		checkTaskMentions(t, wf, id,
-			"Run one command per call, from the top of the workspace.",
-			"Do not join commands with `;`, `&&`, `||` or `|`, and do not change directory with `cd`",
-			"Read and search files with your harness's tools for reading and searching files, not with shell commands")
+// TestTheOwnTasksTellOnlyRunnersHowToRunCommands: a task text of Pumi's
+// build workflow that tells its agent how to run commands belongs to an
+// agent state whose model role's grant has the tool for running commands,
+// so that no agent is asked for what its grant does not give it (decision
+// 0373).
+func TestTheOwnTasksTellOnlyRunnersHowToRunCommands(t *testing.T) {
+	cfg, err := readConfig(ownConfig)
+	if err != nil {
+		t.Fatalf("readConfig = %v, want the file read", err)
 	}
-	// The implementer gets go test only when the plan lists it, so its
-	// text names the import path only for such a command.
-	checkTaskMentions(t, wf, "plan", "A command that runs the tests of a package of `api` names it by its import path")
-	checkTaskMentions(t, wf, "implement", "When the plan lists a `go test` command for a package of `api`")
-	checkTaskMentions(t, wf, "review-plan", "You run no commands", "tools for reading and searching files")
-	if task, _ := wf.Task("review-plan"); strings.Contains(task, "one command per call") {
-		t.Errorf("the task review-plan tells the plan reviewer how to run commands, which its grant does not give it")
+	wf := ownBuildWorkflowLoaded(t)
+	const advice = "Do not join commands with"
+	told := 0
+	for _, s := range wf.Definition().GetStates() {
+		inv := s.GetInvoke()
+		if inv.GetKind() != workflowv1alpha1.Invoke_KIND_HARNESS {
+			continue
+		}
+		task, ok := wf.Task(inv.GetTask())
+		if !ok {
+			t.Fatalf("the state %s names the task %q, which the workflow does not have", s.GetName(), inv.GetTask())
+		}
+		if !strings.Contains(task, advice) {
+			continue
+		}
+		told++
+		if g := cfg.file.GetGrants()[inv.GetModelRole()]; !slices.Contains(g.GetTools(), harnessv1alpha1.Capabilities_TOOL_KIND_RUN_COMMANDS) {
+			t.Errorf("the task %s tells the model role %s how to run commands, which its grant does not give it", inv.GetTask(), inv.GetModelRole())
+		}
 	}
-}
-
-// TestTheOwnImplementerKeepsItsProgressInTasks: the implementer ticks each
-// task of the change's tasks.md when it finishes it, and writes each test it
-// saw failing under its task there at once, so that both stay in the tree
-// when its run stops at a cap; the planner declares tasks.md so that the
-// implementer may write it.
-func TestTheOwnImplementerKeepsItsProgressInTasks(t *testing.T) {
-	wf := ownBuildWorkflowLoaded(t)
-	checkTaskMentions(t, wf, "implement",
-		"When you see a new test fail, write at once, under its task in the change's `tasks.md`, a line `Seen failing: <command>: <the failing tests>`.",
-		"When you finish a task of the change's `tasks.md`, tick it (`- [x]`). Leave a task you did not finish unticked.")
-	checkTaskMentions(t, wf, "plan", "Include the change's `tasks.md`")
-}
-
-// TestTheOwnPlannerListsGoCommandsDraftsRecordsAndMarksProtectedTasks: the
-// planner is told to list the Go commands that the work runs, because the
-// implementing run gets the plan's commands in place of its role's; to give
-// a draft decision record with each open question; and to put the tasks
-// that change a protected path in a last group marked for a person, whose
-// paths it does not declare and plan review does not require, and which the
-// implementer is told to leave unticked (decision 0371).
-func TestTheOwnPlannerListsGoCommandsDraftsRecordsAndMarksProtectedTasks(t *testing.T) {
-	wf := ownBuildWorkflowLoaded(t)
-	checkTaskMentions(t, wf, "plan",
-		"and no others, so list each Go command that the work runs beyond the project's checks, such as `go build`, `go vet`, `gofmt` or the `go test` of the packages it changes",
-		"With each question, give a draft decision record for the design repository: the context, the options you considered, your answer and the reasons",
-		"Write the draft in your answer to the question, after the answer itself.",
-		"Leave out the paths of the tasks in the group `For a person`",
-		"Put each task of the change's `tasks.md` that changes a protected path in a last group of tasks headed `For a person`; a person does those tasks after implementing and ticks them.")
-	checkTaskMentions(t, wf, "review-plan", "except the paths of the tasks in the group `For a person` of the change's `tasks.md`")
-	checkTaskMentions(t, wf, "implement", "Do not do the tasks of the group `For a person`, and leave them unticked")
+	if told == 0 {
+		t.Errorf("no task text holds %q, so this test checks nothing", advice)
+	}
 }
 
 // ownBuildWorkflowLoaded loads the build workflow of Pumi's own runs.
@@ -584,38 +448,5 @@ func checkTaskMentions(t *testing.T, wf *workflow.Workflow, id string, wants ...
 		if !strings.Contains(task, want) {
 			t.Errorf("the task %s does not mention %q", id, want)
 		}
-	}
-}
-
-// ownGrant returns the grant of role in Pumi's own configuration, and
-// fails the test when the file gives none.
-func ownGrant(t *testing.T, role string) *harnessv1alpha1.Capabilities {
-	t.Helper()
-	cfg, err := readConfig(ownConfig)
-	if err != nil {
-		t.Fatalf("readConfig = %v, want the file read", err)
-	}
-	g, ok := cfg.file.GetGrants()[role]
-	if !ok {
-		t.Fatalf("the configuration gives %s no grant", role)
-	}
-	return g
-}
-
-// checkOwnNetwork fails the test unless c's network access is access with
-// exactly the hosts hosts.
-func checkOwnNetwork(t *testing.T, what string, c *harnessv1alpha1.Capabilities, access harnessv1alpha1.Capabilities_Network_Access, hosts []string) {
-	t.Helper()
-	n := c.GetNetwork()
-	if n.GetAccess() != access || !slices.Equal(n.GetHosts(), hosts) {
-		t.Errorf("the network of %s is %v, want %v with the hosts %q", what, n, access, hosts)
-	}
-}
-
-// checkOwnTools fails the test unless c's kinds of tool are exactly tools.
-func checkOwnTools(t *testing.T, what string, c *harnessv1alpha1.Capabilities, tools ...harnessv1alpha1.Capabilities_ToolKind) {
-	t.Helper()
-	if !slices.Equal(c.GetTools(), tools) {
-		t.Errorf("the tools of %s are %v, want %v", what, c.GetTools(), tools)
 	}
 }

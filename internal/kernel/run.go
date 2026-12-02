@@ -332,8 +332,8 @@ type planRun struct {
 	// 0388).
 	reviews []*workflowv1alpha1.PlanReviewOutput
 	// answer is a person's answer to the plan's last escalation, which the
-	// task of the plan's next agent run gives; requesting an agent run clears
-	// it (decision 0170).
+	// tasks of the plan's agent runs give until one of them reports an output,
+	// so that the retry of a run that stopped also gets it (decision 0170).
 	answer string
 }
 
@@ -926,11 +926,6 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 			k.requestedIn[req.GetInvocation()] = r.state
 			r.startAuditRound(doc)
 			r.followRound(req.GetInvocation(), doc)
-			// Only the first agent run after a person's answer gets it
-			// (decision 0170).
-			if doc.GetComponent().GetKind() == harnessv1alpha1.Component_KIND_AGENT_RUN {
-				r.answer = ""
-			}
 		}
 		return nil
 	},
@@ -1861,8 +1856,10 @@ func (r *planRun) judgmentSections(inv *workflowv1alpha1.Invoke) string {
 // planningSections returns the sections that only a planning task gets,
 // each after a blank line: the paths that the run that implements the plan
 // may write, so that the planner gives a task outside them to a person
-// (decision 0381), and, after the spec gate failed the change, the gate's
-// findings (decision 0331).
+// (decision 0381); after the spec gate failed the change, the gate's
+// findings (decision 0331); after a second opinion, its answers (requirement
+// JDG-007); and after plan review failed the plan or did not agree with one
+// of its changes, plan review's reasons (decision 0388).
 func (r *planRun) planningSections() (string, error) {
 	paths, err := r.implementersPathsSection()
 	if err != nil {

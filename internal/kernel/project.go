@@ -134,6 +134,12 @@ func (k *kernel) followOutput(res *eventsv1alpha1.InvocationResult) error {
 	if k.followAsk(res, doc) {
 		return nil
 	}
+	// An agent run that reports an output used the person's answer; a run
+	// that stopped with no output or to ask for commands leaves it for the run
+	// that continues its work (decision 0170).
+	if doc.GetComponent().GetKind() == harnessv1alpha1.Component_KIND_AGENT_RUN {
+		r.answer = ""
+	}
 	parse := func(m proto.Message, what string) error { return parseOutput(res, m, what) }
 	switch protoreflect.FullName(doc.GetOutputMessage()) {
 	case planningOutput, planReviewOutput:
@@ -405,12 +411,13 @@ func (r *planRun) reviewReasonsSection() (string, bool) {
 		return "", false
 	}
 	return findingsList("## Plan review's reasons",
-		"Plan review did not pass the plan as the last planning reported it. Address each reason in the change, then report the plan again:",
+		"Plan review did not agree with the plan as the last planning reported it. Address each reason in the change, then report the plan again:",
 		reasons), true
 }
 
-// answerSection returns the section of the task of the plan's first agent run
-// after a person answered its escalation: the person's answer (decision 0170).
+// answerSection returns the section of the task of an agent run of the plan
+// after a person answered its escalation, until an agent run reports an
+// output: the person's answer (decision 0170).
 func (r *planRun) answerSection() string {
 	var b strings.Builder
 	b.WriteString("## A person's answer\n")

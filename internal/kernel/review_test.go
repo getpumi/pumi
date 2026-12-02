@@ -203,13 +203,32 @@ func TestPlanningAfterPlanReviewGetsItsReasons(t *testing.T) {
 	if got := taskOfState(t, k, r, "planning"); strings.Contains(got, "## Plan review's reasons") {
 		t.Errorf("the planning task after a passing review that agreed with every change holds reasons:\n%s", got)
 	}
+	// A passing review that does not agree with a change also gives its
+	// reasons, each on one line, or says it gave none.
+	planned(t, k, r, `{"plan":"Build it.","changes":[{"id":"c1","change":"A."},{"id":"c2","change":"B."}]}`)
+	result(t, k, r, "plan-review", `{"verdict":"VERDICT_PASS","reason":"Good.","agreements":[`+
+		`{"changeId":"c1","agrees":false,"reason":"Not\nwanted."},{"changeId":"c2","agrees":false}]}`)
+	passing := strings.Join([]string{
+		"",
+		"## Plan review's reasons",
+		"",
+		"Plan review did not agree with the plan as the last planning reported it. Address each reason in the change, then report the plan again:",
+		"",
+		"- the change `c1`: Not wanted.",
+		"- the change `c2`: no reason given",
+		"",
+	}, "\n")
+	if got := taskOfState(t, k, r, "planning"); !strings.HasSuffix(got, passing) {
+		t.Errorf("the planning task after a passing review that disagreed =\n%s\nwant it to end with\n%s", got, passing)
+	}
+	planned(t, k, r, `{"plan":"Build it.","changes":[{"id":"c1","change":"A."},{"id":"c2","change":"B."},{"id":"c3","change":"C."}]}`)
 	result(t, k, r, "plan-review", `{"verdict":"VERDICT_FAIL","reason":"Task 2.2 declares no test.","agreements":[`+
 		`{"changeId":"c1","agrees":true,"reason":"Fine."},{"changeId":"c2","agrees":false,"reason":"Not in the narrative."}]}`)
 	want := strings.Join([]string{
 		"",
 		"## Plan review's reasons",
 		"",
-		"Plan review did not pass the plan as the last planning reported it. Address each reason in the change, then report the plan again:",
+		"Plan review did not agree with the plan as the last planning reported it. Address each reason in the change, then report the plan again:",
 		"",
 		"- Task 2.2 declares no test.",
 		"- the change `c2`: Not in the narrative.",

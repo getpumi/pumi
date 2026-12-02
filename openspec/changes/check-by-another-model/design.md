@@ -40,3 +40,8 @@ Michael answered planning's questions on 2026-12-02, each by choosing planning's
 Changes to the definition of done, agreed by Michael:
 
 - **c1, both levels:** the audit and second-opinion gates, the counted judges and the stop on an empty implementation hold under both levels: a lock that chooses the public set's profile `default`, and Pumi's own `.pumi/pumi.txtpb` as it stands on trunk (JDG-012).
+
+Corrections after plan review, agreed by Michael on 2026-12-02 (plan review failed the earlier plan on both):
+
+- **JDG-010 covers profiles only.** The configuration file's `settings` section (`pumi.config.v1alpha1.Settings`) has no reviewers field, so pumi refuses a reviewers setting for another gate only in a profile (`policysets.Load`). No reviewers field is added to `config.proto`.
+- **`api/workflow_test.go` is part of the work.** `TestTheSecondOpinionAnswersEachQuestion` checks the exact fields of `SecondOpinion.Answer`, so the declared paths include `api/workflow_test.go`, and task 2.2a updates the test. Planning re-checks the other `api/*_test.go` files and `conformance/` for assertions on `VerdictRecorded`, `ProjectChecks` and `AmbiguityOpinions`, and declares any it finds.

@@ -146,7 +146,7 @@ For a state whose gate is judged by an agent run in the gate role, the kernel SH
 - **THEN** `plan.changes` holds `c1` as disagreed
 
 ### Requirement: [JDG-010] Only plan review and the audit count judges
-pumi SHALL refuse to start with a profile, or a `settings` section, that gives the reviewers setting to a gate other than `planReview` and `conformance`, naming the gate.
+pumi SHALL refuse to start with a profile that gives the reviewers setting to a gate other than `planReview` and `conformance`, naming the gate. The configuration file's `settings` section has no reviewers field, so without a lock every gate has the default of one judge.
 
 #### Scenario: Reviewers for the refinement check
 - **WHEN** the lock chooses a profile that gives the gate `refinementCheck` 2 reviewers

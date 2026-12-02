@@ -7,7 +7,7 @@ SPDX-FileCopyrightText: The Pumi Authors
 Write these first and run each with `go test` to see it fail; a build failure because a field or function is missing counts.
 
 - [ ] 1.1 In `cmd/pumi`, a test with a `Verifies:` line for JDG-012 that loads the level from a lock that chooses the public set's profile `default`, and from `.pumi/pumi.txtpb` of the repository, as the test of basic-checks BAS-010 does, and decides in turn: the conformance gate and its retry for a passing audit, a failing audit and an audit with no verdict; the ambiguity gate for a second opinion that agrees and one that disagrees; and the checks gate for a checking result that reports the empty implementation of JDG-011.
-- [ ] 1.2 In `internal/controlplane`, tests that decide with the public set's policies and the projections, with `Verifies:` lines for JDG-002 (pass, fail with attempts, fail with none, no verdict, fewer passing verdicts than reviewers) and JDG-006 (agree, disagree, override). In `internal/controlplane/policysets`, a test with a `Verifies:` line for JDG-010 that refuses a profile and a `settings` section giving reviewers to `refinementCheck`.
+- [ ] 1.2 In `internal/controlplane`, tests that decide with the public set's policies and the projections, with `Verifies:` lines for JDG-002 (pass, fail with attempts, fail with none, no verdict, fewer passing verdicts than reviewers) and JDG-006 (agree, disagree, override). In `internal/controlplane/policysets`, a test with a `Verifies:` line for JDG-010 that refuses a profile giving reviewers to `refinementCheck`.
 - [ ] 1.3 In `internal/controlplane/projections`, tests with `Verifies:` lines for JDG-001, JDG-005 and JDG-009, each scenario of the three requirements a case.
 - [ ] 1.4 In `internal/kernel`, tests with `Verifies:` lines for JDG-003, JDG-004, JDG-007 and JDG-008 (two reviewers, no setting, restart in the middle of a round, a failed review), and for the kernel's part of JDG-011: the check's `ProjectChecks` names the plan's change.
 - [ ] 1.5 In `cmd/pumi-checks/main_test.go`, tests with a `Verifies:` line for JDG-011, one for each of its first four scenarios. Give each existing workspace of the tests of BAS-001 that expects `verify.passed` true a changed file outside the change, as the modified BAS-001 says.
@@ -17,6 +17,7 @@ Write these first and run each with `go test` to see it fail; a build failure be
 
 - [ ] 2.1 In `api/proto/pumi/facts/v1alpha1/review.proto`, change `AmbiguityOpinions` to the keys `plan` (1) and `invocation` (2), the second opinion's run, and the value `Opinions` (3) with `int64 questions = 1`, `repeated string disagreed = 2` and `repeated string models = 3`; document each field. In `api/facts`, raise `CatalogVersion` to `0.2.0`, since the change breaks the fact, and update `facts_test.go`.
 - [ ] 2.2 In `api/proto/pumi/workflow/v1alpha1/outputs.proto`, add `bool agrees = 3` to `SecondOpinion.Answer`: whether the answer agrees with the planning agent's own answer.
+- [ ] 2.2a In `api/workflow_test.go`, update `TestTheSecondOpinionAnswersEachQuestion`, which checks the exact fields of `SecondOpinion.Answer`, to expect `agrees` as well.
 - [ ] 2.3 In `api/proto/pumi/events/v1alpha1/gates.proto`, add `string reason = 9` to `VerdictRecorded`: the reason for the verdict, which the kernel gives the next implementing run after a fail.
 - [ ] 2.4 In `api/proto/pumi/harness/v1alpha1/harness.proto`, add `string change = 4` to `ProjectChecks`: the plan's change, whose folder the check leaves out when it decides whether the implementation changes anything.
 - [ ] 2.5 Run `make generate`, then `make buf`. Until task 10.1 is done, `buf breaking` reports the change of `AmbiguityOpinions` in `review.proto`, and nothing else.
@@ -35,7 +36,7 @@ Write these first and run each with `go test` to see it fail; a build failure be
 
 ## 5. Profiles (JDG-010)
 
-- [ ] 5.1 In `internal/controlplane/policysets` and where pumi reads the `settings` section, refuse a reviewers setting for a gate other than `planReview` and `conformance`, naming the gate.
+- [ ] 5.1 In `internal/controlplane/policysets` (`policysets.Load`), refuse a reviewers setting for a gate other than `planReview` and `conformance`, naming the gate.
 
 ## 6. Kernel (JDG-003, JDG-004, JDG-007, JDG-008, JDG-011)
 

@@ -6,7 +6,7 @@ Make the change that the approved plan describes, in the workspace. Change only 
 
 Write the tests first. Run them before you write the code that makes them pass, and see them fail because the behavior is missing (decision 0119). Put the command you ran and its failing output in your summary, because the final change cannot show the order. When you see a new test fail, write at once, under its task in the change's `tasks.md`, a line `Seen failing: <command>: <the failing tests>`. Your summary is lost if your run stops at a cap, and the line stays in the tree.
 
-When you finish a task of the change's `tasks.md`, tick it (`- [x]`). Leave a task you did not finish unticked.
+When you finish a task of the change's `tasks.md`, tick it (`- [x]`). Leave a task you did not finish unticked. Do not do the tasks of the group `For a person`, and leave them unticked: they change protected paths, which only a person changes.
 
 Plan review has passed the requirements of the change, so do not write under `openspec/changes/<plan>/specs/`: the run fails when you do. If a requirement is wrong, stop and fail the run with the question.
 

@@ -52,9 +52,9 @@ base {
     }
     tools: [TOOL_KIND_READ, TOOL_KIND_EDIT, TOOL_KIND_RUN_COMMANDS]
   }
-  # An invocation may spend 40 million tokens, most of them cache reads; the
-  # cost and the time are unchanged (decisions 0330 and 0366).
-  budget { tokens: 40000000 cost_microdollars: 10000000 seconds: 1800 }
+  # An invocation may spend 40 million tokens, most of them cache reads, and
+  # run for 60 minutes; the cost is unchanged (decisions 0330, 0366 and 0370).
+  budget { tokens: 40000000 cost_microdollars: 10000000 seconds: 3600 }
 }
 
 # What each agent role gets within the ceiling (decisions 0355, 0358, 0359

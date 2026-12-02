@@ -57,3 +57,34 @@ func TestParseDiffTreeRefusesMalformedOutput(t *testing.T) {
 		}
 	}
 }
+
+// TestIndexInfoListsEachAddedPathForUpdateIndex: the output of git
+// diff-tree from the empty tree becomes one entry "<mode> <object>\t<path>"
+// per path, each ended by a NUL, as git update-index -z --index-info reads.
+func TestIndexInfoListsEachAddedPathForUpdateIndex(t *testing.T) {
+	raw := "empty tree\n" +
+		":000000 100644 0000 1111 A\x00docs/new.md\x00" +
+		":000000 100755 0000 2222 A\x00a file\twith a tab\x00"
+	got, err := IndexInfo(raw)
+	if want := "100644 1111\tdocs/new.md\x00100755 2222\ta file\twith a tab\x00"; err != nil || got != want {
+		t.Errorf("IndexInfo = %q, %v, want %q", got, err, want)
+	}
+	if got, err := IndexInfo("empty tree\n"); err != nil || got != "" {
+		t.Errorf("IndexInfo of no paths = %q, %v, want nothing", got, err)
+	}
+}
+
+// TestIndexInfoRefusesAPathThatIsNotAdded: a diff that is not from the empty
+// tree, with a status other than A, is an error that names the status and
+// the path, and a malformed output is ParseDiffTree's error.
+func TestIndexInfoRefusesAPathThatIsNotAdded(t *testing.T) {
+	for _, c := range []struct{ raw, want string }{
+		{"base head\n:100644 100644 0000 1111 M\x00a.go\x00", `git diff-tree printed the status "M" for "a.go"`},
+		{"base head", `git diff-tree printed "base head"`},
+	} {
+		got, err := IndexInfo(c.raw)
+		if err == nil || err.Error() != c.want {
+			t.Errorf("IndexInfo(%q) = %q, %v, want the error %q", c.raw, got, err, c.want)
+		}
+	}
+}

@@ -59,3 +59,23 @@ func ParseDiffTree(raw string) ([]DiffTreeChange, error) {
 	}
 	return changes, nil
 }
+
+// IndexInfo turns the output of git diff-tree --stdin -r -z from the empty
+// tree, which ParseDiffTree reads, into the input of git update-index -z
+// --index-info: "<mode> <object>\t<path>" for each path, each ended by a
+// NUL. Every path of such a diff has the status A; another status means the
+// diff was not from the empty tree, and is an error.
+func IndexInfo(raw string) (string, error) {
+	changes, err := ParseDiffTree(raw)
+	if err != nil {
+		return "", err
+	}
+	var info strings.Builder
+	for _, c := range changes {
+		if c.Status != "A" {
+			return "", fmt.Errorf("git diff-tree printed the status %q for %q", c.Status, c.Path)
+		}
+		fmt.Fprintf(&info, "%s %s\t%s\x00", c.NewMode, c.NewObject, c.Path)
+	}
+	return info.String(), nil
+}

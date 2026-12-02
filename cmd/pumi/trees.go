@@ -130,23 +130,12 @@ func addChange(ctx context.Context, dir, tree, change string) (string, error) {
 }
 
 // indexInfo turns the output of git diff-tree --stdin -r -z from the empty
-// tree, which shared.ParseDiffTree reads, into the input of git update-index
-// -z --index-info.
+// tree into the input of git update-index -z --index-info, with
+// shared.IndexInfo. gitRun drops the newline after the input line when no
+// path follows, so such output is a tree with no paths.
 func indexInfo(raw string) (string, error) {
-	// gitRun drops the newline after the input line when no file follows.
 	if !strings.Contains(raw, "\n") {
 		return "", nil
 	}
-	changes, err := shared.ParseDiffTree(raw)
-	if err != nil {
-		return "", err
-	}
-	var info strings.Builder
-	for _, c := range changes {
-		if c.Status != "A" {
-			return "", fmt.Errorf("git diff-tree printed the status %q for %q", c.Status, c.Path)
-		}
-		fmt.Fprintf(&info, "%s %s\t%s\x00", c.NewMode, c.NewObject, c.Path)
-	}
-	return info.String(), nil
+	return shared.IndexInfo(raw)
 }

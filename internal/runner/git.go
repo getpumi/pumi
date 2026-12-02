@@ -136,10 +136,11 @@ func (r repository) checkout(ctx context.Context, tree, base, work, index string
 	if err != nil {
 		return err
 	}
-	info, err := indexInfo(raw)
+	text, err := shared.IndexInfo(raw)
 	if err != nil {
 		return err
 	}
+	info := []byte(text)
 	if err := os.Mkdir(work, 0o750); err != nil {
 		return err
 	}
@@ -261,25 +262,6 @@ func (w workspaceRepository) command(cmd *exec.Cmd, worktree bool) *exec.Cmd {
 // input and returns its standard output.
 func (w workspaceRepository) run(cmd *exec.Cmd, worktree bool, stdin []byte) (string, error) {
 	return output(w.command(cmd, worktree), stdin)
-}
-
-// indexInfo turns the output of git diff-tree --stdin -r -z from the empty
-// tree, which shared.ParseDiffTree reads, into the input of git update-index
-// -z --index-info. Every path of that output is added, with the status A.
-func indexInfo(raw string) ([]byte, error) {
-	changes, err := shared.ParseDiffTree(raw)
-	if err != nil {
-		return nil, err
-	}
-	var info bytes.Buffer
-	for _, c := range changes {
-		if c.Status != "A" {
-			return nil, fmt.Errorf("git diff-tree printed the field %q",
-				":"+strings.Join([]string{c.OldMode, c.NewMode, c.OldObject, c.NewObject, c.Status}, " "))
-		}
-		fmt.Fprintf(&info, "%s %s\t%s\x00", c.NewMode, c.NewObject, c.Path)
-	}
-	return info.Bytes(), nil
 }
 
 // writeTree records every file of the workspace work in the index file

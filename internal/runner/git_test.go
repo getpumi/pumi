@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"getpumi.dev/pumi/internal/shared"
 )
 
 // testRepo is a repository made for a test, with one commit.
@@ -356,7 +358,7 @@ func checkNoGit(t *testing.T, g repository, tree string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	info, err := indexInfo(raw)
+	info, err := shared.IndexInfo(raw)
 	if err != nil {
 		t.Fatal(err)
 	}

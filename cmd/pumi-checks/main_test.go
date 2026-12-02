@@ -5,12 +5,16 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"google.golang.org/protobuf/encoding/protojson"
 
@@ -121,9 +125,25 @@ type outcome struct {
 func check(t *testing.T, line string) outcome {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
-	if err := run(t.Context(), nil, strings.NewReader(line), &stdout, &stderr); err != nil {
+	if err := run(t.Context(), nil, openStdin(t, line), &stdout, &stderr); err != nil {
 		t.Fatalf("run() = %v; stderr: %s", err, stderr.String())
 	}
+	return outcomeOf(t, &stdout, &stderr)
+}
+
+// openStdin returns a standard input that gives the line and then stays open
+// until the test ends, as the runner's does until it asks the program to stop.
+func openStdin(t *testing.T, line string) io.Reader {
+	t.Helper()
+	r, w := io.Pipe()
+	go func() { _, _ = w.Write([]byte(line)) }()
+	t.Cleanup(func() { _ = w.Close() })
+	return r
+}
+
+// outcomeOf reads the one line that the program wrote to stdout.
+func outcomeOf(t *testing.T, stdout, stderr *bytes.Buffer) outcome {
+	t.Helper()
 	if n := strings.Count(strings.TrimSuffix(stdout.String(), "\n"), "\n"); n != 0 {
 		t.Fatalf("the program wrote %d lines, want one: %q", n+1, stdout.String())
 	}
@@ -287,16 +307,7 @@ func TestNoProtectedFileChanges(t *testing.T) {
 	}
 }
 
-// Verifies: BAS-002
-func TestNoBaseTreeFails(t *testing.T) {
-	dir, _, head := workspace(t, files{"a.txt": "a"}, files{"a.txt": "b"})
-	got := check(t, invocation(t, dir, inputOf("", head, &harnessv1alpha1.ProjectChecks{CheckCommands: []string{"echo ok"}})))
-	if got.status != harnessv1alpha1.Result_STATUS_FAILED || !strings.Contains(got.stderr, "base tree") {
-		t.Errorf("status %v, log %q, want failed, saying that there is no base tree", got.status, got.stderr)
-	}
-}
-
-// archive is the base tree of a plan c with its change and two living specs.
+// archiveBase is the base tree of a plan c with its change and two living specs.
 var archiveBase = files{
 	"openspec/changes/c/proposal.md":                "proposal",
 	"openspec/changes/c/tasks.md":                   "tasks",
@@ -367,19 +378,74 @@ func TestNoArchivedChangeNamedLeavesNothingOut(t *testing.T) {
 	}
 }
 
-// Verifies: BAS-003
-func TestAnArchivedFolderThatIsNotTheChangesIsNotTheArchive(t *testing.T) {
+// moveArchive returns the archive step's tree with the archived folder of c
+// renamed to folder.
+func moveArchive(folder string) files {
 	head := archiveHead(nil)
 	for p, text := range head {
-		if strings.Contains(p, "archive/2026-12-02-c/") {
+		if rest, ok := strings.CutPrefix(p, "openspec/changes/archive/2026-12-02-c/"); ok {
 			delete(head, p)
-			head[strings.Replace(p, "2026-12-02-c", "2026-12-02-cc", 1)] = text
+			head["openspec/changes/archive/"+folder+"/"+rest] = text
 		}
 	}
-	got := protectedOf(t, archiveBase, head, archiveProtected, "c")
-	want := []string{"openspec/changes/c/proposal.md", "openspec/specs/basic-checks/spec.md"}
-	if v := got.out.GetPathsProtected().GetValue(); !slices.Equal(v, want) {
-		t.Errorf("paths.protected = %q, want %q: the folder of another change is no archive of c", v, want)
+	return head
+}
+
+// Verifies: BAS-003
+func TestWhatTheArchiveOfTheChangeDoesNotLeaveOut(t *testing.T) {
+	// Every protected change of the archive step's tree when nothing is
+	// left out.
+	all := []string{"openspec/changes/c/proposal.md", "openspec/specs/basic-checks/spec.md"}
+	withBase := func(extra files) files {
+		base := files{}
+		for p, text := range archiveBase {
+			base[p] = text
+		}
+		for p, text := range extra {
+			base[p] = text
+		}
+		return base
+	}
+	for _, c := range []struct {
+		name       string
+		base, head files
+		want       []string
+	}{
+		{"the folder of a change with a longer name", archiveBase, moveArchive("2026-12-02-cc"), all},
+		{"the folder of another change with a name as long", archiveBase, moveArchive("2026-12-02-d"), all},
+		{"a folder with no date", archiveBase, moveArchive("2026-1x-02-c"), all},
+		{"a folder with no dash after the date", archiveBase, moveArchive("2026-12-02_c"), all},
+		{
+			"a delta that is not at specs/<capability>/spec.md",
+			archiveBase,
+			archiveHead(files{
+				"openspec/changes/archive/2026-12-02-c/notes/other/spec.md": "not a delta",
+				"openspec/specs/other/spec.md":                              "changed",
+			}),
+			[]string{"openspec/specs/other/spec.md"},
+		},
+		{
+			"a delta that the archived folder held before",
+			withBase(files{"openspec/changes/archive/2026-12-02-c/specs/other/spec.md": "delta"}),
+			archiveHead(files{
+				"openspec/changes/archive/2026-12-02-c/specs/other/spec.md": "edited delta",
+				"openspec/specs/other/spec.md":                              "changed",
+			}),
+			[]string{"openspec/specs/other/spec.md"},
+		},
+		{
+			"a file of the change that is edited, not removed",
+			archiveBase,
+			archiveHead(files{"openspec/changes/c/proposal.md": "edited"}),
+			[]string{"openspec/changes/c/proposal.md"},
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got := protectedOf(t, c.base, c.head, archiveProtected, "c")
+			if v := got.out.GetPathsProtected().GetValue(); !slices.Equal(v, c.want) {
+				t.Errorf("paths.protected = %q, want %q", v, c.want)
+			}
+		})
 	}
 }
 
@@ -396,12 +462,190 @@ func TestTheProgramRefusesALineThatDoesNotParse(t *testing.T) {
 	}
 }
 
+// Verifies: BAS-002
 func TestAWorkspaceThatIsNotTheInputIsRefused(t *testing.T) {
 	dir, base, head := workspace(t, files{"a.txt": "a"}, files{"a.txt": "b"})
-	in := inputOf(base, head, &harnessv1alpha1.ProjectChecks{CheckCommands: []string{"echo ok"}})
-	in.Tree = strings.Repeat("0", len(head))
-	got := check(t, invocation(t, dir, in))
-	if got.status != harnessv1alpha1.Result_STATUS_FAILED || !strings.Contains(got.stderr, "tree") {
-		t.Errorf("status %v, log %q, want failed, saying the workspace's tree is not the input's", got.status, got.stderr)
+	pc := &harnessv1alpha1.ProjectChecks{CheckCommands: []string{"echo ok"}}
+	// Each input names real trees of the workspace, so that only the
+	// comparison with the workspace refuses them.
+	for _, c := range []struct {
+		name       string
+		base, head string
+		log        string
+	}{
+		{"a base tree that is not the workspace's", head, head,
+			"the base tree of the workspace is " + base + ", not the input's base tree " + head},
+		{"a tree that is not the workspace's HEAD", base, base,
+			"the tree of the workspace's HEAD is " + head + ", not the input tree " + base},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got := check(t, invocation(t, dir, inputOf(c.base, c.head, pc)))
+			if want := "pumi-checks: " + c.log + "\n"; got.status != harnessv1alpha1.Result_STATUS_FAILED || got.stderr != want {
+				t.Errorf("status %v, log %q, want failed with the log %q", got.status, got.stderr, want)
+			}
+		})
+	}
+}
+
+// Verifies: BAS-001, BAS-002
+func TestAnInputThatLacksWhatTheTaskNeedsIsRefused(t *testing.T) {
+	dir, base, head := workspace(t, files{"a.txt": "a"}, files{"a.txt": "b"})
+	pc := &harnessv1alpha1.ProjectChecks{CheckCommands: []string{"touch ran"}}
+	for _, c := range []struct {
+		name string
+		dir  string
+		in   *harnessv1alpha1.Input
+		log  string
+	}{
+		{"no base tree", dir, inputOf("", head, pc), "the input has no base tree, which the protected paths are compared with"},
+		{"no tree", dir, inputOf(base, "", pc), "the input has no tree"},
+		{"no workspace", "", inputOf(base, head, pc), "the invocation has no workspace"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got := check(t, invocation(t, c.dir, c.in))
+			if want := "pumi-checks: " + c.log + "\n"; got.status != harnessv1alpha1.Result_STATUS_FAILED || got.stderr != want {
+				t.Errorf("status %v, log %q, want failed with the log %q", got.status, got.stderr, want)
+			}
+			if _, err := os.Stat(filepath.Join(dir, "ran")); err == nil {
+				t.Error("a check command ran")
+			}
+		})
+	}
+}
+
+// Verifies: BAS-001
+func TestACommandKilledByASignalIsStopped(t *testing.T) {
+	dir, base, head := workspace(t, files{"a.txt": "a"}, files{"a.txt": "b"})
+	pc := &harnessv1alpha1.ProjectChecks{CheckCommands: []string{"kill -9 $$"}}
+	got := check(t, invocation(t, dir, inputOf(base, head, pc)))
+	want := []string{"The check command `kill -9 $$` was stopped: signal: killed and printed nothing."}
+	if f := got.out.GetFindings(); !slices.Equal(f, want) {
+		t.Errorf("findings = %q, want %q", f, want)
+	}
+}
+
+// Verifies: BAS-001
+func TestAFindingHoldsWhatTheCommandWroteToStandardError(t *testing.T) {
+	dir, base, head := workspace(t, files{"a.txt": "a"}, files{"a.txt": "b"})
+	pc := &harnessv1alpha1.ProjectChecks{CheckCommands: []string{"echo out; echo err >&2; exit 1"}}
+	got := check(t, invocation(t, dir, inputOf(base, head, pc)))
+	want := []string{"The check command `echo out; echo err >&2; exit 1` exited with status 1; the last lines of its output:\nout\nerr"}
+	if f := got.out.GetFindings(); !slices.Equal(f, want) {
+		t.Errorf("findings = %q, want %q", f, want)
+	}
+}
+
+func TestTheTailKeepsOnlyTheEndOfTheOutput(t *testing.T) {
+	var tail tailWriter
+	if _, err := tail.Write([]byte(strings.Repeat("a", tailBytes))); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tail.Write([]byte("bcd")); err != nil {
+		t.Fatal(err)
+	}
+	if want := strings.Repeat("a", tailBytes-3) + "bcd"; string(tail.data) != want {
+		t.Errorf("the tail holds %d bytes ending in %q, want the last %d bytes", len(tail.data), tail.data[max(0, len(tail.data)-5):], tailBytes)
+	}
+}
+
+// killOnCleanup kills, when the test ends, the process whose id the file
+// pidFile in dir holds, if the file is there.
+func killOnCleanup(t *testing.T, dir, pidFile string) {
+	t.Helper()
+	t.Cleanup(func() {
+		root, err := os.OpenRoot(dir)
+		if err != nil {
+			return
+		}
+		defer func() { _ = root.Close() }()
+		text, err := root.ReadFile(pidFile)
+		if err != nil {
+			return
+		}
+		pid, err := strconv.Atoi(strings.TrimSpace(string(text)))
+		if err != nil {
+			return
+		}
+		if p, err := os.FindProcess(pid); err == nil {
+			_ = p.Kill()
+		}
+	})
+}
+
+// holdingCommand is a check command that starts a process that holds its
+// output open for a minute, with its id in the file bg.pid, creates the file
+// started and waits.
+const holdingCommand = "sleep 60 & echo $! > bg.pid; touch started; wait"
+
+// waitForFile waits until the file name exists in dir.
+func waitForFile(t *testing.T, dir, name string) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("%s did not appear in %s", name, dir)
+}
+
+// Verifies: BAS-001
+func TestACancelledCommandEndsWhileItsProcessesHoldTheOutput(t *testing.T) {
+	dir := t.TempDir()
+	killOnCleanup(t, dir, "bg.pid")
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	out := report(&harnessv1alpha1.Input{Tree: "t", BaseTree: "b"}, nil)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		verify(ctx, dir, []string{holdingCommand}, io.Discard, out)
+	}()
+	waitForFile(t, dir, "started")
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("verify did not return within 10 s of the cancel, while a process of the command held its output")
+	}
+	if f := out.GetFindings(); len(f) != 1 || !strings.HasPrefix(f[0], "The check command `"+holdingCommand+"` was stopped: signal: killed") {
+		t.Errorf("findings = %q, want one that says the command was stopped", f)
+	}
+}
+
+// Verifies: BAS-001
+func TestClosingStandardInputStopsTheChecks(t *testing.T) {
+	dir, base, head := workspace(t, files{"a.txt": "a"}, files{"a.txt": "b"})
+	killOnCleanup(t, dir, "bg.pid")
+	pc := &harnessv1alpha1.ProjectChecks{CheckCommands: []string{holdingCommand, "touch ran-second"}}
+	r, w := io.Pipe()
+	go func() { _, _ = w.Write([]byte(invocation(t, dir, inputOf(base, head, pc)))) }()
+	t.Cleanup(func() { _ = w.Close() })
+	var stdout, stderr bytes.Buffer
+	done := make(chan error, 1)
+	go func() { done <- run(context.Background(), nil, r, &stdout, &stderr) }()
+	waitForFile(t, dir, "started")
+	_ = w.Close()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("run() = %v; stderr: %s", err, stderr.String())
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the program did not stop within 10 s of standard input closing")
+	}
+	got := outcomeOf(t, &stdout, &stderr)
+	if got.status != harnessv1alpha1.Result_STATUS_STOPPED {
+		t.Errorf("the status is %v, want stopped", got.status)
+	}
+	if v := got.out.GetVerifyPassed(); v.GetValue() || v.GetTree() != head {
+		t.Errorf("verify.passed = %v, want false for %s", v, head)
+	}
+	if f := got.out.GetFindings(); len(f) != 1 || !strings.Contains(f[0], "was stopped") {
+		t.Errorf("findings = %q, want one that says the command was stopped", f)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "ran-second")); err == nil {
+		t.Error("the command after the stopped one ran")
 	}
 }

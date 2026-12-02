@@ -264,11 +264,11 @@ type planRun struct {
 	// archived is the tree that the plan's last archive step that succeeded
 	// left: the tree of the last succeeded check whose state returns the
 	// workspace's tree (decisions 0278 and 0282). A check whose input tree is
-	// that tree is given the plan's change as archived (decision 0376).
+	// that tree is given the plan's change as archived (decision 0378).
 	archived string
 	// checksFailed is whether the plan's last checking result did not pass its
 	// input tree, and checkFindings its findings, which the next implementing
-	// task lists (decision 0376).
+	// task lists (decision 0375).
 	checksFailed  bool
 	checkFindings []string
 	// planText is the plan of the plan's last planning output, and changes
@@ -890,7 +890,7 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 		switch f.GetOutcome() {
 		case eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED:
 			// The tree that a succeeded archive step left, which the checks
-			// that start from it need to know (decision 0376).
+			// that start from it need to know (decision 0378).
 			if ok && k.documents[f.GetInvocation()].GetReturnsTree() {
 				r.archived = tree
 			}
@@ -1550,7 +1550,7 @@ func (r *planRun) request(ctx context.Context, state string, inv *workflowv1alph
 	doc.Input.BaseTree, doc.BaseCommit = r.tree, r.commit
 	doc.Input.Task = task
 	// Only a check that asks for them gets the project's checks, so that an
-	// adapter that does not know the field never receives it (decision 0376).
+	// adapter that does not know the field never receives it (decision 0377).
 	doc.Input.ProjectChecks = nil
 	if inv.GetProjectChecks() {
 		doc.Input.ProjectChecks = r.projectChecks(doc.Input.Tree)
@@ -1656,7 +1656,7 @@ func (r *planRun) agentTask(ctx context.Context, task string, inv *workflowv1alp
 		section += "\n" + r.findingsSection()
 	}
 	// An implementing run after the checks gate denied the plan's tree gets the
-	// checks' findings (decision 0376).
+	// checks' findings (decision 0375).
 	if inv.GetOutputMessage() == string(implementationOutput) && r.checksFailed {
 		section += "\n" + r.checksFindingsSection()
 	}

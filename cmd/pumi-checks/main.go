@@ -10,7 +10,17 @@
 // input, and reads one line from its standard output, a Line that holds the
 // Result, whose output is the protojson of a CheckingOutput. Standard error
 // is the log. The kernel gives it the project's check commands, its
-// protected paths and the archived change in the input's project_checks.
+// protected paths and the archived change in the input's project_checks
+// (decisions 0377 and 0378).
+//
+// Standard input stays open after the invocation line, and the runner closes
+// it to ask the program to stop (decision 0158). The program then cancels the
+// check command that runs, which kills its shell, and writes what it has with
+// the status stopped. The commands run in the program's own process group: the
+// program does not give them one of their own, because the runner kills the
+// program's process group when the program exits or its grace period ends,
+// and that is what ends the processes that a command started and left
+// behind.
 package main
 
 import (
@@ -28,6 +38,21 @@ import (
 	"getpumi.dev/pumi/internal/shared"
 )
 
+// errStopped is the cause of the context when standard input closes, which
+// asks the program to stop.
+var errStopped = errors.New("standard input closed")
+
+// oneByte reads one byte at a time, so that reading the invocation's line
+// does not take what follows it from standard input.
+type oneByte struct{ r io.Reader }
+
+func (o *oneByte) Read(p []byte) (int, error) {
+	if len(p) > 1 {
+		p = p[:1]
+	}
+	return o.r.Read(p)
+}
+
 // taskRunChecks is the one task of the program: its task id (decision 0297).
 const taskRunChecks = "run-checks"
 
@@ -44,8 +69,10 @@ func main() {
 // run runs the program with the arguments args. With --version it writes its
 // name and version to stdout. Otherwise it reads one invocation line from
 // stdin, runs the checks of its task in the invocation's workspace, and
-// writes the result as one line to stdout and its log to stderr. It returns
-// an error, and writes no result, only when the line cannot be read.
+// writes the result as one line to stdout and its log to stderr. When stdin
+// closes after the line, it stops the checks and writes what it has with the
+// status stopped. It returns an error, and writes no result, only when the
+// line cannot be read.
 func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	if len(args) == 1 && args[0] == "--version" {
 		return shared.WriteVersion(stdout, "pumi-checks")
@@ -53,7 +80,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	if len(args) > 0 {
 		return errors.New("usage: pumi-checks [--version]")
 	}
-	line, err := bufio.NewReader(stdin).ReadBytes('\n')
+	line, err := bufio.NewReader(&oneByte{stdin}).ReadBytes('\n')
 	if err != nil && (!errors.Is(err, io.EOF) || len(line) == 0) {
 		return fmt.Errorf("cannot read the invocation: %w", err)
 	}
@@ -61,7 +88,18 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	if err := protojson.Unmarshal(line, &inv); err != nil {
 		return fmt.Errorf("the invocation does not parse: %w", err)
 	}
-	out, err := protojson.Marshal(&harnessv1alpha1.Line{Kind: &harnessv1alpha1.Line_Result{Result: execute(ctx, &inv, stderr)}})
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	go func() {
+		// The runner closes standard input to ask the program to stop.
+		_, _ = io.Copy(io.Discard, stdin)
+		cancel(errStopped)
+	}()
+	result := execute(ctx, &inv, stderr)
+	if errors.Is(context.Cause(ctx), errStopped) {
+		result.Status = harnessv1alpha1.Result_STATUS_STOPPED
+	}
+	out, err := protojson.Marshal(&harnessv1alpha1.Line{Kind: &harnessv1alpha1.Line_Result{Result: result}})
 	if err != nil {
 		return err
 	}

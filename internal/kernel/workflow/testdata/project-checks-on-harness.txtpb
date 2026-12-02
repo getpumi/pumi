@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: The Pumi Authors
 
 # "planning" starts a harness and sets project_checks, which only a state that
-# starts a check sets (decision 0376).
+# starts a check sets (decision 0377).
 name: "small"
 version: "1"
 initial: "planning"

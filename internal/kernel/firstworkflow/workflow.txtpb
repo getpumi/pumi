@@ -894,7 +894,7 @@ states {
 
 # 6. Checking: a check runs VERIFY, the path checks, the metrics and DCO,
 # which produce their facts, and gets the project's checks from the kernel
-# (decision 0376). The checks gate, which the invariants guard, goes on only
+# (decision 0377). The checks gate, which the invariants guard, goes on only
 # when VERIFY passed and no protected path changed (basic-checks BAS-005). To
 # scope on the checks gate; otherwise retry to implementing, with the checks'
 # findings in the next implementing task; otherwise escalate.
@@ -1464,7 +1464,7 @@ states {
 # 8a. Archived checking (decision 0278): after the archive step that runs
 # after the conformance audit, every check runs again on the archived tree
 # before approval, in the archived-* states. The check runs as in checking,
-# and the kernel names the plan's change as archived (decision 0376). To
+# and the kernel names the plan's change as archived (decision 0378). To
 # archived-scope on the checks gate; otherwise retry to implementing;
 # otherwise escalate.
 states {

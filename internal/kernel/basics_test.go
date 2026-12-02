@@ -12,6 +12,8 @@ import (
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
 	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
+	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 )
 
 // basicsProject is a project with check commands and protected paths, which
@@ -153,14 +155,22 @@ func TestImplementingAfterFailedChecksGetsTheirFindings(t *testing.T) {
 	}
 	result(t, k, r, "checking", `{"verifyPassed":{"tree":"`+inputTree+`","gateVersion":"v1","value":false},`+
 		`"pathsProtected":{"baseTree":"b","headTree":"`+inputTree+`"},`+
-		`"findings":["make test exited with status 2:\nFAIL TestX"," "]}`)
+		`"findings":["make test exited with status 2:\n--- FAIL: TestX\n    x_test.go:3: boom\n\nFAIL\n"," ","make lint exited with status 1"]}`)
+	// Each finding keeps its line breaks: the lines after its first are an
+	// indented block under its item.
 	want := strings.Join([]string{
 		"",
 		"## The checks' findings",
 		"",
 		"The checks failed the tree as the last implementing run left it. Fix each finding, then report the change again:",
 		"",
-		"- make test exited with status 2: FAIL TestX",
+		"- make test exited with status 2:",
+		"",
+		"      --- FAIL: TestX",
+		"          x_test.go:3: boom",
+		"",
+		"      FAIL",
+		"- make lint exited with status 1",
 		"",
 	}, "\n")
 	if got := taskOfState(t, k, r, "implementing"); !strings.HasSuffix(got, want) {
@@ -190,5 +200,44 @@ func TestAChecksResultForAnotherTreeCountsAsFailed(t *testing.T) {
 		`"pathsProtected":{"baseTree":"b","headTree":"tree-9"}}`)
 	if got := taskOfState(t, k, r, "implementing"); !strings.Contains(got, "## The checks' findings") {
 		t.Errorf("the implementing task after a check for another tree =\n%s\nwant the findings section, as the gate denies", got)
+	}
+}
+
+// Verifies: BAS-005, BAS-007
+func TestEachWayTheChecksGateDeniesCountsAsFailed(t *testing.T) {
+	verify := func(tree string, value bool) *factsv1alpha1.VerifyPassed {
+		return &factsv1alpha1.VerifyPassed{Tree: tree, GateVersion: "v1", Value: value}
+	}
+	paths := func(tree string, value ...string) *factsv1alpha1.PathsProtected {
+		return &factsv1alpha1.PathsProtected{BaseTree: "b", HeadTree: tree, Value: value}
+	}
+	for _, c := range []struct {
+		name   string
+		tree   string
+		out    *workflowv1alpha1.CheckingOutput
+		failed bool
+	}{
+		{"the basics hold", "tree-1", &workflowv1alpha1.CheckingOutput{VerifyPassed: verify("tree-1", true), PathsProtected: paths("tree-1")}, false},
+		{"verify.passed is false", "tree-1", &workflowv1alpha1.CheckingOutput{VerifyPassed: verify("tree-1", false), PathsProtected: paths("tree-1")}, true},
+		{"verify.passed is missing", "tree-1", &workflowv1alpha1.CheckingOutput{PathsProtected: paths("tree-1")}, true},
+		{"verify.passed is for another tree", "tree-1", &workflowv1alpha1.CheckingOutput{VerifyPassed: verify("tree-9", true), PathsProtected: paths("tree-1")}, true},
+		{"paths.protected is missing", "tree-1", &workflowv1alpha1.CheckingOutput{VerifyPassed: verify("tree-1", true)}, true},
+		// Only the missing fact tells this case apart: the empty head tree
+		// of a missing paths.protected is the check's tree.
+		{"paths.protected is missing for a check with no input tree", "", &workflowv1alpha1.CheckingOutput{VerifyPassed: verify("", true)}, true},
+		{"paths.protected is for another tree", "tree-1", &workflowv1alpha1.CheckingOutput{VerifyPassed: verify("tree-1", true), PathsProtected: paths("tree-9")}, true},
+		{"paths.protected holds a path", "tree-1", &workflowv1alpha1.CheckingOutput{VerifyPassed: verify("tree-1", true), PathsProtected: paths("tree-1", "AGENTS.md")}, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := &planRun{}
+			c.out.Findings = []string{"a finding"}
+			r.followChecks(c.out, c.tree)
+			if r.checksFailed != c.failed {
+				t.Errorf("checksFailed = %v, want %v", r.checksFailed, c.failed)
+			}
+			if !slices.Equal(r.checkFindings, []string{"a finding"}) {
+				t.Errorf("checkFindings = %q, want the output's findings", r.checkFindings)
+			}
+		})
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"time"
 
 	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
@@ -25,6 +26,11 @@ const (
 	tailLines = 40
 	tailBytes = 256 << 10
 )
+
+// waitDelay is how long a cancelled check command's Wait waits, after the
+// shell has exited, for the copies of its output to end, which a process the
+// command started can hold open.
+const waitDelay = 2 * time.Second
 
 // commandVariable is the environment variable that holds the check command
 // for the shell, so that the arguments of the shell stay constant.
@@ -52,7 +58,9 @@ func report(in *harnessv1alpha1.Input, protected []string) *workflowv1alpha1.Che
 // with their output going to the log, stops at the first that fails, and sets
 // verify.passed of out: true only when there is at least one command and each
 // exits with status 0. It adds a finding for the failure, or for having no
-// command (basic-checks BAS-001).
+// command (basic-checks BAS-001). When ctx ends, the command that runs is
+// killed, without the processes it started, which stay in the program's
+// process group for the runner to kill.
 func verify(ctx context.Context, dir string, commands []string, log io.Writer, out *workflowv1alpha1.CheckingOutput) {
 	if len(commands) == 0 {
 		logf(log, "the project has no check commands")
@@ -69,6 +77,7 @@ func verify(ctx context.Context, dir string, commands []string, log io.Writer, o
 		cmd.Env = append(os.Environ(), commandVariable+"="+command)
 		cmd.Stdout = io.MultiWriter(log, &tail)
 		cmd.Stderr = cmd.Stdout
+		cmd.WaitDelay = waitDelay
 		if err := cmd.Run(); err != nil {
 			out.Findings = append(out.Findings, failure(command, err, tail.lastLines(tailLines)))
 			logf(log, "%s failed: %v", command, err)

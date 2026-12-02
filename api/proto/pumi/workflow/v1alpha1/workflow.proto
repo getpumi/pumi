@@ -128,7 +128,7 @@ message Invoke {
   // starts a harness may set it.
   bool plan_grants = 12;
   // Whether the kernel gives the check the project's checks: its check
-  // commands, its protected paths and the archived change (decision 0375).
+  // commands, its protected paths and the archived change (decision 0377).
   // Only a state that starts a check may set it.
   bool project_checks = 13;
 }

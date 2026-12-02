@@ -33,7 +33,7 @@ func protectedPaths(changes []change, patterns []string, archived string) ([]str
 			return nil, err
 		}
 	}
-	left := archive(changes, archived)
+	left := leftOutByArchive(changes, archived)
 	protected := []string{}
 	for _, c := range changes {
 		if left[c.path] {
@@ -51,15 +51,17 @@ func protectedPaths(changes []change, patterns []string, archived string) ([]str
 	return slices.Compact(protected), nil
 }
 
-// archive returns the paths that the archive of the change named name leaves
-// out of the protected changes: the living spec of each capability that the
-// change's archived folder, added under openspec/changes/archive/ with a date
-// before the change's name, has a delta for, and the removal of each file of
-// openspec/changes/<name>/ that the archived folder holds unchanged at the
-// same path (basic-checks BAS-003). It returns none for a name that is empty.
-func archive(changes []change, name string) map[string]bool {
+// leftOutByArchive returns the paths that the archive of the change named
+// name leaves out of the protected changes: the living spec of each capability
+// that the change's archived folder, added under openspec/changes/archive/
+// with a date before the change's name, has a delta for, and the removal of
+// each file of openspec/changes/<name>/ that the archived folder holds
+// unchanged at the same path (basic-checks BAS-003, decision 0378). It returns
+// none for a name that is empty, and for a name with a "/", which no archived
+// folder has, because archivedFile ends the folder's name at the first "/".
+func leftOutByArchive(changes []change, name string) map[string]bool {
 	left := map[string]bool{}
-	if name == "" || strings.Contains(name, "/") {
+	if name == "" {
 		return left
 	}
 	folders := archivedFolders(changes, name)

@@ -64,7 +64,7 @@
         },
         "^(project_checks)$": {
           "default": false,
-          "description": "Whether the kernel gives the check the project's checks: its check\n commands, its protected paths and the archived change (decision 0375).\n Only a state that starts a check may set it.",
+          "description": "Whether the kernel gives the check the project's checks: its check\n commands, its protected paths and the archived change (decision 0377).\n Only a state that starts a check may set it.",
           "type": "boolean"
         },
         "^(returns_tree)$": {
@@ -140,7 +140,7 @@
         },
         "projectChecks": {
           "default": false,
-          "description": "Whether the kernel gives the check the project's checks: its check\n commands, its protected paths and the archived change (decision 0375).\n Only a state that starts a check may set it.",
+          "description": "Whether the kernel gives the check the project's checks: its check\n commands, its protected paths and the archived change (decision 0377).\n Only a state that starts a check may set it.",
           "type": "boolean"
         },
         "returnsTree": {

@@ -962,7 +962,7 @@ var seeds = map[string][]step{
 	},
 	// The checks pass the tree: verify.passed is true and no protected path
 	// changed, the checks gate allows by core.checks, and the plan goes on to
-	// the scope gate (decisions 0375 and 0376, requirements BAS-004 and
+	// the scope gate (decisions 0375 and 0377, requirements BAS-004 and
 	// BAS-005).
 	"first/checks-pass": append(slices.Clone(throughImplementing), reportOutputOf(casePlan+"/6", checksGoodOutput, "")),
 	// The tests fail: the checks gate denies by invariant.verify, the retry

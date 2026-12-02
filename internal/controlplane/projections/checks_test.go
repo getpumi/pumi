@@ -4,12 +4,16 @@
 package projections_test
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/anypb"
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
@@ -144,5 +148,98 @@ func TestPathsProtectedIsMissingWithNoBaseTreeInTheDocument(t *testing.T) {
 	}
 	if got, _ := p.Project(projections.Keys{Plan: "plan-a", HeadTree: "tree-1"}, log); got != nil {
 		t.Errorf("paths.protected with no base tree = %v, want no fact", got)
+	}
+}
+
+// Verifies: BAS-005, BAS-008
+func TestBothFactsComeFromThePlansLastCheckOfTheTree(t *testing.T) {
+	verify, paths := byFact(t, "verify.passed"), byFact(t, "paths.protected")
+	noVersion := checkingOutput("tree-3", "base", true, "AGENTS.md")
+	noVersion.VerifyPassed.GateVersion = ""
+	log := []*cloudeventsv1.CloudEvent{added(t, 1, "plan-a")}
+	for i := range 6 {
+		log = append(log, checkingRequested(t, 2+i, "plan-a", fmt.Sprintf("inv-%d", i+1), "base"))
+	}
+	log = append(log,
+		// tree-1: the last check gives verify.passed and no paths.protected.
+		result(t, 10, "inv-1", nil, checkingOutput("tree-1", "base", true, "AGENTS.md")),
+		result(t, 11, "inv-2", nil, &workflowv1alpha1.CheckingOutput{VerifyPassed: &factsv1alpha1.VerifyPassed{Tree: "tree-1", GateVersion: "v1"}}),
+		// tree-2: the last check's paths.protected is for another base tree.
+		result(t, 12, "inv-3", nil, checkingOutput("tree-2", "base", true)),
+		result(t, 13, "inv-4", nil, checkingOutput("tree-2", "other-base", true)),
+		// tree-3: a later result with no gate version is no check of the
+		// tree, so both facts come from the check before it.
+		result(t, 14, "inv-5", nil, checkingOutput("tree-3", "base", true)),
+		result(t, 15, "inv-6", nil, noVersion),
+	)
+	keys := func(tree string) projections.Keys { return projections.Keys{Plan: "plan-a", HeadTree: tree} }
+	if got, want := project(t, verify, keys("tree-1"), log), (&factsv1alpha1.VerifyPassed{Tree: "tree-1", GateVersion: "v1"}); !proto.Equal(got, want) {
+		t.Errorf("verify.passed of tree-1 = %v, want %v", got, want)
+	}
+	if got := project(t, paths, keys("tree-1"), log); got != nil {
+		t.Errorf("paths.protected of tree-1 = %v, want no fact: the last check of the tree gave none", got)
+	}
+	if got := project(t, paths, keys("tree-2"), log); got != nil {
+		t.Errorf("paths.protected of tree-2 = %v, want no fact: the last check of the tree gave one for another base tree", got)
+	}
+	if got, want := project(t, verify, keys("tree-3"), log), (&factsv1alpha1.VerifyPassed{Tree: "tree-3", GateVersion: "v1", Value: true}); !proto.Equal(got, want) {
+		t.Errorf("verify.passed of tree-3 = %v, want %v", got, want)
+	}
+	if got, want := project(t, paths, keys("tree-3"), log), (&factsv1alpha1.PathsProtected{BaseTree: "base", HeadTree: "tree-3"}); !proto.Equal(got, want) {
+		t.Errorf("paths.protected of tree-3 = %v, want %v, from the same check as verify.passed", got, want)
+	}
+}
+
+// Verifies: BAS-005
+func TestTheChecksOfAPlanThatWasNeverAddedGiveNoFact(t *testing.T) {
+	log := []*cloudeventsv1.CloudEvent{
+		added(t, 1, "plan-a"),
+		checkingRequested(t, 2, "plan-c", "inv-1", "base"),
+		result(t, 3, "inv-1", nil, checkingOutput("tree-1", "base", true)),
+	}
+	for _, fact := range []string{"verify.passed", "paths.protected"} {
+		if got := project(t, byFact(t, fact), projections.Keys{Plan: "plan-c", HeadTree: "tree-1"}, log); got != nil {
+			t.Errorf("%s of a plan that was never added = %v, want no fact", fact, got)
+		}
+	}
+}
+
+func TestAnInvocationRequestWhoseDocumentCannotBeReadIsAnError(t *testing.T) {
+	// events.New refuses a request with no document, so the test puts one
+	// in the data of a valid event, as a log written by other code could
+	// hold it.
+	bad := checkingRequested(t, 2, "plan-a", "inv-1", "base")
+	data, err := anypb.New(&eventsv1alpha1.InvocationRequested{Plan: "plan-a", Invocation: "inv-1", IdempotencyKey: "key-inv-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad.Data = &cloudeventsv1.CloudEvent_ProtoData{ProtoData: data}
+	log := []*cloudeventsv1.CloudEvent{
+		added(t, 1, "plan-a"),
+		bad,
+		checkingRequested(t, 3, "plan-a", "inv-2", "base"),
+		result(t, 4, "inv-2", nil, checkingOutput("tree-1", "base", true)),
+	}
+	for _, fact := range []string{"verify.passed", "paths.protected"} {
+		got, err := byFact(t, fact).Project(projections.Keys{Plan: "plan-a", HeadTree: "tree-1"}, log)
+		if err == nil || !strings.Contains(err.Error(), "no document") {
+			t.Errorf("%s with a request whose document cannot be read = %v, %v, want the error of reading the document", fact, got, err)
+		}
+	}
+}
+
+func TestTheFirstCheckingOutputThatDoesNotParseIsTheError(t *testing.T) {
+	log := []*cloudeventsv1.CloudEvent{
+		added(t, 1, "plan-a"),
+		checkingRequested(t, 2, "plan-a", "inv-1", "base"),
+		checkingRequested(t, 3, "plan-a", "inv-2", "base"),
+		event(t, 4, &eventsv1alpha1.InvocationResult{Invocation: "inv-1", Output: "{not json"}),
+		event(t, 5, &eventsv1alpha1.InvocationResult{Invocation: "inv-2", Output: "{not json either"}),
+	}
+	for _, fact := range []string{"verify.passed", "paths.protected"} {
+		_, err := byFact(t, fact).Project(projections.Keys{Plan: "plan-a", HeadTree: "tree-1"}, log)
+		if err == nil || !strings.HasPrefix(err.Error(), "the invocation inv-1: the checking output does not parse") {
+			t.Errorf("%s with two outputs that do not parse = %v, want the error of the first, inv-1", fact, err)
+		}
 	}
 }

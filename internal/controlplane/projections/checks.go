@@ -13,7 +13,6 @@ import (
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
 	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 )
@@ -22,52 +21,63 @@ import (
 // verify.passed and paths.protected the checks gate and the merge read.
 var checkingOutput = (&workflowv1alpha1.CheckingOutput{}).ProtoReflect().Descriptor().FullName()
 
-// verifyPassed projects verify.passed: the verify_passed of the checking
-// output of the plan's last checking invocation with a result whose fact is for
-// the head tree (basic-checks BAS-005 and BAS-008). The fact needs a gate
-// version. It is missing when no head tree is named, when the plan has no
-// such check, and when the plan does not exist.
+// lastCheck returns the document and the checking output of the plan's last
+// check of the head tree: the last checking result whose verify_passed is for
+// the head tree and names a gate version. verify.passed and paths.protected
+// both come from this one result, so that the checks gate and the merge read
+// one check (basic-checks BAS-005 and BAS-008). It returns no output when no
+// head tree is named, when the plan has no such result, and when the plan
+// does not exist.
+func lastCheck(keys Keys, evs []*cloudeventsv1.CloudEvent) (*runnerv1alpha1.Invocation, *workflowv1alpha1.CheckingOutput, error) {
+	var doc *runnerv1alpha1.Invocation
+	var found *workflowv1alpha1.CheckingOutput
+	err := eachChecking(keys, evs, func(d *runnerv1alpha1.Invocation, out *workflowv1alpha1.CheckingOutput) {
+		if v := out.GetVerifyPassed(); v != nil && v.GetTree() == keys.HeadTree && v.GetGateVersion() != "" {
+			doc, found = d, out
+		}
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	return doc, found, nil
+}
+
+// verifyPassed projects verify.passed: the verify_passed of the plan's last
+// check of the head tree (see lastCheck). It is missing when there is no such
+// check.
 func verifyPassed() Projection {
 	return Projection{
 		Fact:  "verify.passed",
 		Types: invocationTypes,
 		Project: func(keys Keys, evs []*cloudeventsv1.CloudEvent) (proto.Message, error) {
-			var found *factsv1alpha1.VerifyPassed
-			err := eachChecking(keys, evs, func(_ *runnerv1alpha1.Invocation, out *workflowv1alpha1.CheckingOutput) {
-				if v := out.GetVerifyPassed(); v != nil && v.GetTree() == keys.HeadTree && v.GetGateVersion() != "" {
-					found = v
-				}
-			})
-			if err != nil || found == nil {
+			_, out, err := lastCheck(keys, evs)
+			if err != nil || out == nil {
 				return nil, err
 			}
-			return found, nil
+			return out.GetVerifyPassed(), nil
 		},
 	}
 }
 
-// pathsProtected projects paths.protected: the paths_protected of the checking
-// output of the plan's last checking invocation with a result whose fact is for
-// the head tree and for the base tree of the invocation's document, which the
-// document must give (basic-checks BAS-005 and BAS-008). It is missing
-// otherwise.
+// pathsProtected projects paths.protected: the paths_protected of the plan's
+// last check of the head tree (see lastCheck), which must be for the head
+// tree and for the base tree of the check's document, which the document must
+// give. It is missing otherwise, also when an earlier check of the tree gave
+// one that would match.
 func pathsProtected() Projection {
 	return Projection{
 		Fact:  "paths.protected",
 		Types: invocationTypes,
 		Project: func(keys Keys, evs []*cloudeventsv1.CloudEvent) (proto.Message, error) {
-			var found *factsv1alpha1.PathsProtected
-			err := eachChecking(keys, evs, func(doc *runnerv1alpha1.Invocation, out *workflowv1alpha1.CheckingOutput) {
-				p := out.GetPathsProtected()
-				base := doc.GetInput().GetBaseTree()
-				if p != nil && p.GetHeadTree() == keys.HeadTree && base != "" && p.GetBaseTree() == base {
-					found = p
-				}
-			})
-			if err != nil || found == nil {
+			doc, out, err := lastCheck(keys, evs)
+			if err != nil || out == nil {
 				return nil, err
 			}
-			return found, nil
+			p, base := out.GetPathsProtected(), doc.GetInput().GetBaseTree()
+			if p == nil || p.GetHeadTree() != keys.HeadTree || base == "" || p.GetBaseTree() != base {
+				return nil, nil
+			}
+			return p, nil
 		},
 	}
 }
@@ -75,8 +85,9 @@ func pathsProtected() Projection {
 // eachChecking calls f, in the order of the results, with the document and
 // the output of each invocation of the plan of keys that has a result and
 // whose document names the checking output as its output message. It calls
-// nothing when no head tree is named or the plan does not exist. An output
-// that does not parse is an error.
+// nothing when no head tree is named or the plan does not exist. A document
+// of the plan that cannot be read is an error, and so is the first output that
+// does not parse.
 func eachChecking(keys Keys, evs []*cloudeventsv1.CloudEvent, f func(*runnerv1alpha1.Invocation, *workflowv1alpha1.CheckingOutput)) error {
 	if keys.HeadTree == "" {
 		return nil
@@ -84,17 +95,7 @@ func eachChecking(keys Keys, evs []*cloudeventsv1.CloudEvent, f func(*runnerv1al
 	if ok, err := planned(keys.Plan, evs); err != nil || !ok {
 		return err
 	}
-	docs := map[string]*runnerv1alpha1.Invocation{}
-	err := each(evs, events.TypeInvocationRequested, func(r *eventsv1alpha1.InvocationRequested) {
-		if r.GetPlan() != keys.Plan {
-			return
-		}
-		doc, err := events.Document(r)
-		if err != nil || protoreflect.FullName(doc.GetOutputMessage()) != checkingOutput {
-			return
-		}
-		docs[r.GetInvocation()] = doc
-	})
+	docs, err := checkingDocuments(keys.Plan, evs)
 	if err != nil {
 		return err
 	}
@@ -115,4 +116,29 @@ func eachChecking(keys Keys, evs []*cloudeventsv1.CloudEvent, f func(*runnerv1al
 		return err
 	}
 	return failure
+}
+
+// checkingDocuments returns the documents of the invocations of plan whose
+// document names the checking output as its output message, by invocation.
+// A document of the plan that cannot be read is an error.
+func checkingDocuments(plan string, evs []*cloudeventsv1.CloudEvent) (map[string]*runnerv1alpha1.Invocation, error) {
+	docs := map[string]*runnerv1alpha1.Invocation{}
+	var failure error
+	err := each(evs, events.TypeInvocationRequested, func(r *eventsv1alpha1.InvocationRequested) {
+		if r.GetPlan() != plan || failure != nil {
+			return
+		}
+		doc, err := events.Document(r)
+		if err != nil {
+			failure = fmt.Errorf("the invocation %s: %w", r.GetInvocation(), err)
+			return
+		}
+		if protoreflect.FullName(doc.GetOutputMessage()) == checkingOutput {
+			docs[r.GetInvocation()] = doc
+		}
+	})
+	if err != nil {
+		return nil, err
+	}
+	return docs, failure
 }

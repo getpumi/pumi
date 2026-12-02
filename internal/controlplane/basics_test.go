@@ -143,7 +143,9 @@ func TestTheChecksGateAndTheMergeAreDecidedByTheLastChecks(t *testing.T) {
 // TestNoProfileOrOverrideLoosensTheChecksGate: a person's override of the
 // merge approval, or of the gate checks, does not pass the checks gate or
 // the merge when VERIFY failed, because the invariants do not read
-// overrides (decisions 0139 and 0375).
+// overrides (decisions 0139 and 0375). Nor does a profile that warns every
+// settable gate, with every settable gate overridden and the tree approved:
+// the checks gate is denied and no warning is raised.
 //
 // Verifies: BAS-006
 func TestNoProfileOrOverrideLoosensTheChecksGate(t *testing.T) {
@@ -159,4 +161,25 @@ func TestNoProfileOrOverrideLoosensTheChecksGate(t *testing.T) {
 			expectDecision(t, s, "merge", want{false, "invariant.verify"})
 		})
 	}
+	t.Run("a profile that warns every settable gate", func(t *testing.T) {
+		s := basicsService(t, "tree-1", true, 10)
+		s.cfg.Settings.Responses = map[string]string{}
+		s.cfg.Settings.WarningsCap = 100
+		log := []proto.Message{&eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"}}
+		for _, gate := range policy.SettableGates() {
+			s.cfg.Settings.Responses[gate] = Warn
+			log = append(log, &eventsv1alpha1.OverrideRecorded{Person: "michael", Decision: "d", Gate: gate, Tree: "tree-1", Reason: "r", Plan: "plan-a"})
+		}
+		log = append(log, &eventsv1alpha1.ApprovalRecorded{Person: "michael", Tree: "tree-1", Answer: eventsv1alpha1.ApprovalRecorded_ANSWER_APPROVED})
+		write(t, s, "plan-a", append(log, failed...)...)
+		for _, action := range []string{"checks", "merge"} {
+			got, data := decideAndAppend(t, s, question{action: action, plan: "plan-a", keys: basicsKeys})
+			if got.Allow || !slices.Contains(data.GetDeterminingPolicies(), "invariant.verify") {
+				t.Errorf("%s: allow %v by %q (reasons %q), want a denial by invariant.verify", action, got.Allow, data.GetDeterminingPolicies(), got.Reasons)
+			}
+		}
+		if _, ids := warningsIn(t, s); len(ids) != 0 {
+			t.Errorf("the log has %d warnings, want none", len(ids))
+		}
+	})
 }

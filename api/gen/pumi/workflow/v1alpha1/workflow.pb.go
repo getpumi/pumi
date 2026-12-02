@@ -416,7 +416,7 @@ type Invoke struct {
 	// starts a harness may set it.
 	PlanGrants bool `protobuf:"varint,12,opt,name=plan_grants,json=planGrants,proto3" json:"plan_grants,omitempty"`
 	// Whether the kernel gives the check the project's checks: its check
-	// commands, its protected paths and the archived change (decision 0375).
+	// commands, its protected paths and the archived change (decision 0377).
 	// Only a state that starts a check may set it.
 	ProjectChecks bool `protobuf:"varint,13,opt,name=project_checks,json=projectChecks,proto3" json:"project_checks,omitempty"`
 	unknownFields protoimpl.UnknownFields

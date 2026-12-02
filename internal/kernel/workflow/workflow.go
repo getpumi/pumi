@@ -415,10 +415,10 @@ func (l *loader) checkOutputAndInputs(state string, inv *workflowv1alpha1.Invoke
 }
 
 // checkProjectChecks refuses project_checks on a state that does not start a
-// check (decision 0376).
+// check (decision 0377).
 func (l *loader) checkProjectChecks(state string, inv *workflowv1alpha1.Invoke) {
 	if inv.GetProjectChecks() && inv.GetKind() != workflowv1alpha1.Invoke_KIND_CHECK {
-		l.problem("state %q starts a %s and sets project_checks, which only a check sets (decision 0376)", state, kindName(inv.GetKind()))
+		l.problem("state %q starts a %s and sets project_checks, which only a check sets (decision 0377)", state, kindName(inv.GetKind()))
 	}
 }
 

@@ -50,7 +50,7 @@ var (
 	refiningOutput = (&workflowv1alpha1.RefiningOutput{}).ProtoReflect().Descriptor().FullName()
 	// checkingOutput is the output of the checking states, whose findings the
 	// next implementing task lists, and implementationOutput the output of
-	// the implementing state, whose task lists them (decision 0376).
+	// the implementing state, whose task lists them (decision 0375).
 	checkingOutput       = (&workflowv1alpha1.CheckingOutput{}).ProtoReflect().Descriptor().FullName()
 	implementationOutput = (&workflowv1alpha1.ImplementationOutput{}).ProtoReflect().Descriptor().FullName()
 )
@@ -181,7 +181,7 @@ func (r *planRun) followSpec(out *workflowv1alpha1.SpecCheckOutput, tree string)
 // denies a verify.passed that is false or missing or for another tree than
 // the check's, and a paths.protected that holds a path or is missing or for
 // another tree, so the next implementing task gets the findings in each case
-// (decision 0376).
+// (decision 0375).
 func (r *planRun) followChecks(out *workflowv1alpha1.CheckingOutput, tree string) {
 	v, p := out.GetVerifyPassed(), out.GetPathsProtected()
 	r.checksFailed = !v.GetValue() || v.GetTree() != tree || p == nil || p.GetHeadTree() != tree || len(p.GetValue()) > 0
@@ -255,26 +255,16 @@ func (r *planRun) narrativesSection() string {
 // each finding of the spec check's last result, or none given (decision
 // 0331).
 func (r *planRun) findingsSection() string {
-	var b strings.Builder
-	b.WriteString("## The spec gate's findings\n")
-	items := make([]string, 0, len(r.findings))
-	for _, f := range r.findings {
-		if f = strings.Join(strings.Fields(f), " "); f != "" {
-			items = append(items, f)
-		}
-	}
-	if len(items) == 0 {
-		items = []string{"none given"}
-	}
-	list(&b, "The spec gate failed the change as the last planning left it. Fix each finding in the change, then report the plan again:", items)
-	return b.String()
+	return findingsList("## The spec gate's findings",
+		"The spec gate failed the change as the last planning left it. Fix each finding in the change, then report the plan again:",
+		r.findings)
 }
 
 // projectChecks returns what a check that asks for the project's checks is
 // given: the project's check commands and protected paths, and the plan's name
 // as the archived change only when the check's input tree is the tree that
 // the plan's last archive step that succeeded left, and the project archives
-// at all (decision 0376).
+// at all (decisions 0377 and 0378).
 func (r *planRun) projectChecks(tree string) *harnessv1alpha1.ProjectChecks {
 	p := r.k.cfg.Project
 	pc := &harnessv1alpha1.ProjectChecks{
@@ -290,21 +280,65 @@ func (r *planRun) projectChecks(tree string) *harnessv1alpha1.ProjectChecks {
 // checksFindingsSection returns the section of the task of an implementing
 // run after the checks gate denied the plan's tree: each finding of the last
 // checking result, or none given, as the spec gate's findings go to planning
-// (decisions 0331 and 0376).
+// (decisions 0331 and 0375).
 func (r *planRun) checksFindingsSection() string {
-	var b strings.Builder
-	b.WriteString("## The checks' findings\n")
-	items := make([]string, 0, len(r.checkFindings))
-	for _, f := range r.checkFindings {
-		if f = strings.Join(strings.Fields(f), " "); f != "" {
-			items = append(items, f)
+	return findingsList("## The checks' findings",
+		"The checks failed the tree as the last implementing run left it. Fix each finding, then report the change again:",
+		r.checkFindings)
+}
+
+// findingIndent is the indent of the lines of a finding after its first: two
+// spaces put them under the list item, and four more make them a block that
+// Markdown shows as written.
+const findingIndent = "      "
+
+// findingsList returns a section of a task with the heading, the lead and a
+// list of the findings (see findingItem), or none given when no finding has
+// text.
+func findingsList(heading, lead string, findings []string) string {
+	items := make([]string, 0, len(findings))
+	for _, f := range findings {
+		if item, ok := findingItem(f); ok {
+			items = append(items, item)
 		}
 	}
 	if len(items) == 0 {
 		items = []string{"none given"}
 	}
-	list(&b, "The checks failed the tree as the last implementing run left it. Fix each finding, then report the change again:", items)
+	var b strings.Builder
+	b.WriteString(heading + "\n")
+	list(&b, lead, items)
 	return b.String()
+}
+
+// findingItem returns the list item of the finding f, which keeps its line
+// breaks: its first line is the item, and the lines after it, such as the
+// output of a check command, are an indented block under the item. Blank
+// lines at the start and end of f are left out, and a finding with no text
+// gives no item.
+func findingItem(f string) (string, bool) {
+	lines := strings.Split(f, "\n")
+	for len(lines) > 0 && strings.TrimSpace(lines[0]) == "" {
+		lines = lines[1:]
+	}
+	for len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) == "" {
+		lines = lines[:len(lines)-1]
+	}
+	if len(lines) == 0 {
+		return "", false
+	}
+	var item strings.Builder
+	item.WriteString(strings.TrimSpace(lines[0]))
+	if len(lines) > 1 {
+		item.WriteString("\n")
+	}
+	for _, line := range lines[1:] {
+		item.WriteString("\n")
+		if line = strings.TrimRight(line, " \t"); line != "" {
+			item.WriteString(findingIndent + line)
+		}
+	}
+	return item.String(), true
 }
 
 // earlierWorkSection returns the section that ends the task of an agent run

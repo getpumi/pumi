@@ -154,7 +154,7 @@ func TestTheLoaderRefuses(t *testing.T) {
 		{"planning-output-on-check", []string{`state "review"`, "check", "planning_output", "only an agent run", "0332"}},
 		{"handoff-on-check", []string{`state "review"`, "check", "handoff", "only an agent run", "0322"}},
 		{"plan-grants-on-check", []string{`state "review"`, "check", "plan_grants", "only an agent run", "0356"}},
-		{"project-checks-on-harness", []string{`state "planning"`, "harness", "project_checks", "only a check", "0376"}},
+		{"project-checks-on-harness", []string{`state "planning"`, "harness", "project_checks", "only a check", "0377"}},
 		{"check-task-of-an-agent-run", []string{`state "review"`, `task "plan"`, "not a check", "0297"}},
 		{"asked-on-check", []string{`state "review", transition 1`, `"asked"`, "check", "harness", "0357"}},
 		{"asked-on-wait", []string{`state "planning-escalated", transition 1`, `"asked"`, "starts no harness", "0357"}},

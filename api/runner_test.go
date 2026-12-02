@@ -185,10 +185,10 @@ func TestTheInvocationDocumentHasEveryFieldOf0024(t *testing.T) {
 		t.Errorf("Component.Kind is %q, want %q", kinds, want)
 	}
 	if got := fieldNames(fieldOf(t, doc, "input").Message()); !slices.Equal(got, []string{"base_tree", "project_checks", "repo", "task", "tree"}) {
-		t.Errorf("Input has %q, want repo, tree, base_tree, task and project_checks (decisions 0285, 0316 and 0376)", got)
+		t.Errorf("Input has %q, want repo, tree, base_tree, task and project_checks (decisions 0285, 0316 and 0377)", got)
 	}
 	if f := fieldOf(t, fieldOf(t, doc, "input").Message(), "project_checks"); f.Number() != 5 || f.Message().FullName() != "pumi.harness.v1alpha1.ProjectChecks" {
-		t.Errorf("Input.project_checks is not the message ProjectChecks with the number 5 (decision 0376)")
+		t.Errorf("Input.project_checks is not the message ProjectChecks with the number 5 (decision 0377)")
 	}
 	if got := fieldNames(fieldOf(t, doc, "budget").Message()); !slices.Equal(got, []string{"cost_microdollars", "seconds", "tokens"}) {
 		t.Errorf("the budget has %q, want tokens, cost_microdollars and seconds", got)

@@ -5,7 +5,10 @@ package shared
 
 import "testing"
 
-func TestMatchesAny(t *testing.T) {
+// TestStarMatchesWithinASegmentAndDoubleStarAcrossSegments: `*` matches
+// within one segment of a path, `**` matches across segments, and a glob with
+// neither matches only the same path.
+func TestStarMatchesWithinASegmentAndDoubleStarAcrossSegments(t *testing.T) {
 	for _, c := range []struct {
 		glob string
 		yes  []string

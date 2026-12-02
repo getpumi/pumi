@@ -1,36 +1,36 @@
 {
   "$defs": {
-    "pumi.facts.v1alpha1.AmbiguityOpinions.Opinion.jsonschema.json": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "additionalProperties": false,
-      "description": "Opinion is one opinion.",
-      "properties": {
-        "answer": {
-          "default": "",
-          "description": "The opinion.",
-          "type": "string"
-        },
-        "model": {
-          "default": "",
-          "description": "The model that gave it.",
-          "type": "string"
-        }
-      },
-      "title": "Opinion",
-      "type": "object"
-    },
     "pumi.facts.v1alpha1.AmbiguityOpinions.Opinions.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
-      "description": "Opinions are the two opinions.",
+      "description": "Opinions is what the second opinion came to.",
       "properties": {
-        "first": {
-          "$ref": "#/$defs/pumi.facts.v1alpha1.AmbiguityOpinions.Opinion.jsonschema.json",
-          "description": "The first opinion."
+        "disagreed": {
+          "description": "The ids of the questions that the second opinion did not answer or did\n not agree with, sorted.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         },
-        "second": {
-          "$ref": "#/$defs/pumi.facts.v1alpha1.AmbiguityOpinions.Opinion.jsonschema.json",
-          "description": "The second opinion."
+        "models": {
+          "description": "The model role of the second opinion, so that the fact records its\n model as every model-judged fact does (decision 0137).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "questions": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The number of open questions of the plan's last planning output before\n the second opinion."
         }
       },
       "title": "Opinions",
@@ -39,21 +39,21 @@
     "pumi.facts.v1alpha1.AmbiguityOpinions.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
-      "description": "AmbiguityOpinions is ambiguity.opinions: the two independent opinions on a\n question.",
+      "description": "AmbiguityOpinions is ambiguity.opinions: what the second opinion on the\n planning output's open questions came to. A gate decision has no question\n key, so the fact is keyed by the plan and the second opinion's invocation\n and counts the questions.",
       "properties": {
+        "invocation": {
+          "default": "",
+          "description": "The second opinion's invocation.",
+          "type": "string"
+        },
         "plan": {
           "default": "",
           "description": "The plan.",
           "type": "string"
         },
-        "question": {
-          "default": "",
-          "description": "The question.",
-          "type": "string"
-        },
         "value": {
           "$ref": "#/$defs/pumi.facts.v1alpha1.AmbiguityOpinions.Opinions.jsonschema.json",
-          "description": "The opinions."
+          "description": "What the second opinion came to."
         }
       },
       "title": "Ambiguity Opinions",

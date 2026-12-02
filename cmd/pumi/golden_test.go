@@ -16,12 +16,15 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/proto"
+
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
 	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
 	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
 	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
 	"getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1/runnerv1alpha1connect"
@@ -29,6 +32,7 @@ import (
 	"getpumi.dev/pumi/internal/controlplane"
 	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
 	"getpumi.dev/pumi/internal/controlplane/policysets"
+	"getpumi.dev/pumi/internal/controlplane/projections"
 	"getpumi.dev/pumi/internal/kernel"
 	"getpumi.dev/pumi/internal/kernel/refinement"
 	"getpumi.dev/pumi/internal/kernel/workflow"
@@ -105,6 +109,9 @@ type caseSettings struct {
 	// MaxAttempts is the profile's maxAttempts, by gate or by "in-doubt"
 	// (decision 0201).
 	MaxAttempts map[string]int64 `json:"maxAttempts"`
+	// Reviewers is the profile's reviewers setting by gate, which the control
+	// plane's policies and the kernel's rounds read (model-judgment JDG-008).
+	Reviewers map[string]int64 `json:"reviewers"`
 	// Budget is the budget of each invocation document, which is what a
 	// lost run counts as having spent (decision 0191).
 	Budget *harnessv1alpha1.Usage `json:"budget"`
@@ -126,6 +133,37 @@ type caseSettings struct {
 	// is the plan's base tree and the base tree of its invocations (decision
 	// 0285); empty gives no trunk, and no base tree.
 	TrunkTree string `json:"trunkTree"`
+	// GateFacts gives the scope, budgets, DCO and outside checks gates the
+	// facts of a change that is in scope, under budget, signed off and has no
+	// outside check to wait for. The producers of those facts come with later
+	// epics, and until then a gate whose fact is missing denies (decision
+	// 0143), so a case that goes through them gets them from here.
+	GateFacts bool `json:"gateFacts"`
+}
+
+// fixedFact returns the projection of the fact name that gives msg whatever the
+// keys are.
+func fixedFact(name string, msg proto.Message) projections.Projection {
+	return projections.Projection{
+		Fact:  name,
+		Types: []string{events.TypePlanAdded},
+		Project: func(projections.Keys, []*cloudeventsv1.CloudEvent) (proto.Message, error) {
+			return msg, nil
+		},
+	}
+}
+
+// gateFacts returns the projections of the facts of the settings s' GateFacts.
+func (s caseSettings) gateFacts() []projections.Projection {
+	if !s.GateFacts {
+		return nil
+	}
+	return []projections.Projection{
+		fixedFact("paths.outside", &factsv1alpha1.PathsOutside{Plan: casePlan, BaseTree: "tree-0", HeadTree: "tree-1"}),
+		fixedFact("budgets.breached", &factsv1alpha1.BudgetsBreached{Tree: "tree-1", MetricsAdapterVersion: "case"}),
+		fixedFact("dco.signed", &factsv1alpha1.DcoSigned{HeadCommit: "commit-1", Value: true}),
+		fixedFact("outside.checks", &factsv1alpha1.OutsideChecks{HeadCommit: "commit-1"}),
+	}
 }
 
 // archiveStep returns the project's archive step of the settings s.
@@ -168,13 +206,14 @@ func planeConfig(s caseSettings) controlplane.Config {
 	return controlplane.Config{
 		Policies: public,
 		Settings: controlplane.Settings{
-			Parallelism: s.Parallelism, MaxAttempts: s.MaxAttempts,
+			Parallelism: s.Parallelism, MaxAttempts: s.MaxAttempts, Reviewers: s.Reviewers,
 			Responses: s.Responses, ApprovalRequired: s.ApprovalRequired, WarningsCap: s.WarningsCap,
 		},
-		HardCaps:     policy.DefaultHardCaps(),
-		Project:      controlplane.Project{Name: "case"},
-		LeaseTimeout: time.Hour,
-		ClaimWait:    claimWaitTime,
+		HardCaps:         policy.DefaultHardCaps(),
+		Project:          controlplane.Project{Name: "case"},
+		LeaseTimeout:     time.Hour,
+		ClaimWait:        claimWaitTime,
+		ExtraProjections: s.gateFacts(),
 	}
 }
 
@@ -335,9 +374,14 @@ func (p *pumi) startKernel() {
 		head := kernel.TrunkHead{Tree: p.settings.TrunkTree, Commit: "commit-of-" + p.settings.TrunkTree}
 		trunk = func(context.Context) (kernel.TrunkHead, error) { return head, nil }
 	}
+	settings := planeConfig(p.settings).Settings
+	if p.level != nil {
+		settings = p.level.Settings
+	}
 	cfg := kernel.Config{
 		Client: p.kernelClient, Workflow: p.wf, Refinement: refinementWf, Base: base(p.settings),
 		Parallelism: planeConfig(p.settings).Settings.Parallelism,
+		Reviewers:   settings.Reviewers,
 		Resolve: func(context.Context, *runnerv1alpha1.Invocation) (bool, error) {
 			return p.settings.ActionHappened, nil
 		},

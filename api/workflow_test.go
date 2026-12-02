@@ -299,8 +299,11 @@ func TestTheSecondOpinionAnswersEachQuestion(t *testing.T) {
 	if !a.IsList() || a.Message() == nil {
 		t.Fatalf("SecondOpinion.answers is not a list of messages")
 	}
-	if got, want := fieldNames(a.Message()), []string{"answer", "question_id"}; !slices.Equal(got, want) {
-		t.Errorf("an answer has %q, want %q", got, want)
+	if got, want := fieldNames(a.Message()), []string{"agrees", "answer", "question_id"}; !slices.Equal(got, want) {
+		t.Errorf("an answer has %q, want %q: whether it agrees with the planning agent's answer (decision 0385)", got, want)
+	}
+	if f := fieldOf(t, a.Message(), "agrees"); f.Kind() != protoreflect.BoolKind || f.Number() != 3 {
+		t.Errorf("SecondOpinion.Answer.agrees is not a bool with the number 3")
 	}
 }
 

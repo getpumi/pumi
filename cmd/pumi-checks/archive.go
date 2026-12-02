@@ -51,6 +51,33 @@ func protectedPaths(changes []shared.DiffTreeChange, patterns []string, archived
 	return slices.Compact(protected), nil
 }
 
+// nothingFinding is the finding of an implementation that changes nothing
+// outside the plan's change (model-judgment JDG-011).
+const nothingFinding = "The implementation changes nothing outside the plan's change: every changed path is in the change's own folder or is the archive step's work, " +
+	"or nothing changed at all, so nothing shows that the code does what the change says."
+
+// changesNothing reports whether every path of changes is under
+// openspec/changes/<change>/, or is left out as the archive of the change named
+// archived, which includes the files of its archived folder (model-judgment
+// JDG-011). With no change named, only the archive can leave a path out, and
+// with no changes at all it reports true. A name with a "/" names no folder.
+func changesNothing(changes []shared.DiffTreeChange, change, archived string) bool {
+	left := leftOutByArchive(changes, archived)
+	for _, c := range changes {
+		if left[c.Path] {
+			continue
+		}
+		if change != "" && !strings.Contains(change, "/") && strings.HasPrefix(c.Path, changesDir+change+"/") {
+			continue
+		}
+		if _, _, ok := archivedFile(c.Path, archived); ok && archived != "" {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
 // leftOutByArchive returns the paths that the archive of the change named
 // name leaves out of the protected changes: the living spec of each capability
 // that the change's archived folder, added under openspec/changes/archive/

@@ -73,6 +73,7 @@ func All() []Projection {
 	all := []Projection{
 		attempts(), overrides(), warningsOpen(), approvedBy(), usage(), questionsOpen(), specValid(), narrativesValid(),
 		planReview(), planChanges(), refinementCheck(), grantPending(), verifyPassed(), pathsProtected(),
+		conformanceAudit(), ambiguityOpinions(),
 	}
 	slices.SortFunc(all, func(a, b Projection) int { return strings.Compare(a.Fact, b.Fact) })
 	return all
@@ -671,73 +672,345 @@ func narrativesValid() Projection {
 	})
 }
 
-// reviewOf returns the plan review output of the named invocation of the
-// plan, and the document of its request, when the invocation is the plan's,
-// has a result and its output message is the plan review output. It returns
-// nil otherwise, so that a fact projected from it is missing (decision
-// 0143); an output that does not parse is an error.
-func reviewOf(keys Keys, evs []*cloudeventsv1.CloudEvent) (*workflowv1alpha1.PlanReviewOutput, *runnerv1alpha1.Invocation, error) {
-	var out workflowv1alpha1.PlanReviewOutput
-	doc, ok, err := outputOf(keys, evs, &out, "plan review output")
-	if err != nil || !ok {
-		return nil, nil, err
-	}
-	return &out, doc, nil
+// roundTypes are the event types that the facts of a round read: the plan,
+// its transitions, which start a round, and its invocations with their
+// results.
+var roundTypes = []string{events.TypePlanAdded, events.TypeTransitionFired, events.TypeInvocationRequested, events.TypeInvocationResult}
+
+// run is one invocation of a round: the document of its request and its last
+// result, nil when it has none yet.
+type run struct {
+	doc *runnerv1alpha1.Invocation
+	res *eventsv1alpha1.InvocationResult
 }
 
-// planReview projects plan.review: the verdict of the plan review output of
-// the named invocation of the plan, counted for the head tree (decisions
-// 0137 and 0333). A pass is 1 passing verdict and a fail 1 failing one; a
-// verdict that is neither counts as neither, so the planReview gate denies
-// and a retry that reads the fact is forbidden. models holds the model role
-// of the invocation. It is missing when no invocation or head tree is named
-// and when the invocation is not a plan review of the plan with a result.
+// roundOf returns the plan's round of the invocation that keys name (model-
+// judgment JDG-001 and JDG-009): the plan's invocations requested after its
+// last transition.fired before that invocation's request, up to and including
+// it, in log order, each with its result. A plan enters a state with a
+// transition, so each entry into the state of a gate starts a round, and the
+// runs that the state requested one after another are in it. The last run is
+// the named invocation. ok is false when the plan does not exist or the
+// invocation was never requested for it.
+func roundOf(keys Keys, evs []*cloudeventsv1.CloudEvent) (round []run, ok bool, err error) {
+	if ok, err := planned(keys.Plan, evs); err != nil || !ok || keys.Invocation == "" {
+		return nil, false, err
+	}
+	requests, found, err := roundRequests(keys, evs)
+	if err != nil || !found {
+		return nil, false, err
+	}
+	results := map[string]*eventsv1alpha1.InvocationResult{}
+	err = each(evs, events.TypeInvocationResult, func(r *eventsv1alpha1.InvocationResult) { results[r.GetInvocation()] = r })
+	if err != nil {
+		return nil, false, err
+	}
+	for _, req := range requests {
+		doc, err := events.Document(req)
+		if err != nil {
+			return nil, false, err
+		}
+		round = append(round, run{doc: doc, res: results[req.GetInvocation()]})
+	}
+	return round, true, nil
+}
+
+// roundRequests returns the invocation.requested events of the plan's round of
+// the invocation that keys name, in log order, and whether the invocation was
+// requested for the plan at all: those after the plan's last transition.fired
+// before the invocation's request, up to and including it.
+func roundRequests(keys Keys, evs []*cloudeventsv1.CloudEvent) (requests []*eventsv1alpha1.InvocationRequested, found bool, err error) {
+	for _, e := range evs {
+		if found {
+			break
+		}
+		starts, err := startsRound(keys.Plan, e)
+		if err != nil {
+			return nil, false, err
+		}
+		if starts {
+			requests = nil
+			continue
+		}
+		req, err := requestFor(keys.Plan, e)
+		if err != nil {
+			return nil, false, err
+		}
+		if req != nil {
+			requests = append(requests, req)
+			found = req.GetInvocation() == keys.Invocation
+		}
+	}
+	return requests, found, nil
+}
+
+// startsRound reports whether e is a transition.fired of the plan, which starts
+// a new round of the runs of the state that it enters.
+func startsRound(plan string, e *cloudeventsv1.CloudEvent) (bool, error) {
+	if e.GetType() != events.TypeTransitionFired {
+		return false, nil
+	}
+	var tf eventsv1alpha1.TransitionFired
+	if err := data(e, &tf); err != nil {
+		return false, err
+	}
+	return tf.GetPlan() == plan, nil
+}
+
+// requestFor returns the invocation.requested that e is when it is one of the
+// plan's, and nil otherwise.
+func requestFor(plan string, e *cloudeventsv1.CloudEvent) (*eventsv1alpha1.InvocationRequested, error) {
+	if e.GetType() != events.TypeInvocationRequested {
+		return nil, nil
+	}
+	var req eventsv1alpha1.InvocationRequested
+	if err := data(e, &req); err != nil {
+		return nil, err
+	}
+	if req.GetPlan() != plan {
+		return nil, nil
+	}
+	return &req, nil
+}
+
+// counted reports whether r is a run with a result whose document names the
+// output message output and whose input tree is tree.
+func (r run) counted(output protoreflect.FullName, tree string) bool {
+	return r.res != nil && protoreflect.FullName(r.doc.GetOutputMessage()) == output && r.doc.GetInput().GetTree() == tree
+}
+
+// verdictsOf is how a round's verdicts are read from an output message: it
+// returns +1 for a pass, -1 for a fail and 0 for any other verdict, and for no
+// output at all, which counts as neither (model-judgment JDG-001).
+type verdictsOf func(output string) (int, error)
+
+// tallyRound counts the verdicts of the round of the invocation of keys for
+// the head tree: each run of the round with a result whose output message is
+// output and whose input tree is the head tree counts once, with its model
+// role in models. It returns false, so that a fact projected from it is
+// missing (decision 0143), when no head tree or invocation is named, and when
+// the invocation is not such a run of the plan with a result. An output that
+// does not parse is an error.
+func tallyRound(keys Keys, evs []*cloudeventsv1.CloudEvent, output protoreflect.FullName, verdict verdictsOf) (pass, fail int64, models []string, ok bool, err error) {
+	if keys.HeadTree == "" {
+		return 0, 0, nil, false, nil
+	}
+	round, ok, err := roundOf(keys, evs)
+	if err != nil || !ok {
+		return 0, 0, nil, false, err
+	}
+	if last := round[len(round)-1]; last.res == nil || protoreflect.FullName(last.doc.GetOutputMessage()) != output {
+		return 0, 0, nil, false, nil
+	}
+	for _, r := range round {
+		if !r.counted(output, keys.HeadTree) {
+			continue
+		}
+		v, err := verdict(r.res.GetOutput())
+		if err != nil {
+			return 0, 0, nil, false, fmt.Errorf("the invocation %s: %w", keys.Invocation, err)
+		}
+		switch {
+		case v > 0:
+			pass++
+		case v < 0:
+			fail++
+		}
+		models = append(models, r.doc.GetModelRole())
+	}
+	return pass, fail, models, true, nil
+}
+
+// planReviewOutput is the output message of a plan review invocation.
+var planReviewOutput = (&workflowv1alpha1.PlanReviewOutput{}).ProtoReflect().Descriptor().FullName()
+
+// reviewOutput reads the plan review output text into a new message. No text
+// is an output with no verdict and no agreement.
+func reviewOutput(text string) (*workflowv1alpha1.PlanReviewOutput, error) {
+	out := &workflowv1alpha1.PlanReviewOutput{}
+	if text == "" {
+		return out, nil
+	}
+	if err := protojson.Unmarshal([]byte(text), out); err != nil {
+		return nil, fmt.Errorf("the plan review output does not parse: %w", err)
+	}
+	return out, nil
+}
+
+// planReview projects plan.review: the verdicts of the plan's last plan review
+// round, counted for the head tree (decisions 0137, 0333 and model-judgment
+// JDG-009). A pass is a passing verdict and a fail a failing one; a verdict
+// that is neither counts as neither, so the planReview gate denies and a retry
+// that reads the fact is forbidden. models holds the model role of each
+// counted review. It is missing when no invocation or head tree is named and
+// when the invocation is not a plan review of the plan with a result.
 func planReview() Projection {
 	return Projection{
 		Fact:  "plan.review",
-		Types: invocationTypes,
+		Types: roundTypes,
 		Project: func(keys Keys, evs []*cloudeventsv1.CloudEvent) (proto.Message, error) {
-			if keys.HeadTree == "" {
-				return nil, nil
-			}
-			out, doc, err := reviewOf(keys, evs)
-			if err != nil || out == nil {
+			pass, fail, models, ok, err := tallyRound(keys, evs, planReviewOutput, func(text string) (int, error) {
+				out, err := reviewOutput(text)
+				if err != nil {
+					return 0, err
+				}
+				switch out.GetVerdict() {
+				case workflowv1alpha1.PlanReviewOutput_VERDICT_PASS:
+					return 1, nil
+				case workflowv1alpha1.PlanReviewOutput_VERDICT_FAIL:
+					return -1, nil
+				case workflowv1alpha1.PlanReviewOutput_VERDICT_UNSPECIFIED:
+				}
+				return 0, nil
+			})
+			if err != nil || !ok {
 				return nil, err
 			}
-			counts := &factsv1alpha1.PlanReview_Counts{Models: []string{doc.GetModelRole()}}
-			switch out.GetVerdict() {
-			case workflowv1alpha1.PlanReviewOutput_VERDICT_PASS:
-				counts.Pass = 1
-			case workflowv1alpha1.PlanReviewOutput_VERDICT_FAIL:
-				counts.Fail = 1
-			case workflowv1alpha1.PlanReviewOutput_VERDICT_UNSPECIFIED:
-			}
-			return &factsv1alpha1.PlanReview{Plan: keys.Plan, Tree: keys.HeadTree, Value: counts}, nil
+			return &factsv1alpha1.PlanReview{Plan: keys.Plan, Tree: keys.HeadTree, Value: &factsv1alpha1.PlanReview_Counts{Pass: pass, Fail: fail, Models: models}}, nil
 		},
 	}
 }
 
-// planChanges projects plan.changes for the named plan review invocation
-// (decisions 0326 and 0333): the ids of the changes of the plan's last
-// planning output before that invocation, which its plan review output gives
-// no agreement with agrees true, sorted, and the numbers of the recorded
-// decisions that the changes are to, sorted. A plan with no planning output
-// has no changes. It is missing when the invocation is not a plan review of
-// the plan with a result.
-func planChanges() Projection {
+// auditOutput is the output message of a conformance audit invocation, which
+// is the verdict itself.
+var auditOutput = (&eventsv1alpha1.VerdictRecorded{}).ProtoReflect().Descriptor().FullName()
+
+// conformanceGate is the gate of the conformance audit, which the retry of its
+// state has as its gate key.
+const conformanceGate = "conformance"
+
+// conformanceAudit projects conformance.audit: the verdicts of the plan's last
+// audit round, the conformance audit runs that the state requested since the
+// plan last entered it, counted for the head tree (decisions 0137 and 0386,
+// model-judgment JDG-001). The tree, gate, plan and model that the auditor
+// writes in its output are not read: the tree is the run's input tree and the
+// model its model role. A pass counts as passing, a fail as failing and any
+// other verdict, or none, as neither. It is missing when no invocation or head
+// tree is named, when the invocation is not an audit run of the plan with a
+// result, and for a gate key other than the audit's, so that the retry of
+// another state is not given it.
+func conformanceAudit() Projection {
 	return Projection{
-		Fact:  "plan.changes",
+		Fact:  "conformance.audit",
+		Types: roundTypes,
+		Project: func(keys Keys, evs []*cloudeventsv1.CloudEvent) (proto.Message, error) {
+			if keys.Gate != conformanceGate {
+				return nil, nil
+			}
+			pass, fail, models, ok, err := tallyRound(keys, evs, auditOutput, func(text string) (int, error) {
+				var out eventsv1alpha1.VerdictRecorded
+				if text != "" {
+					if err := protojson.Unmarshal([]byte(text), &out); err != nil {
+						return 0, fmt.Errorf("the audit's output does not parse: %w", err)
+					}
+				}
+				switch out.GetVerdict() {
+				case eventsv1alpha1.VerdictRecorded_VERDICT_PASS:
+					return 1, nil
+				case eventsv1alpha1.VerdictRecorded_VERDICT_FAIL:
+					return -1, nil
+				case eventsv1alpha1.VerdictRecorded_VERDICT_UNSPECIFIED:
+				}
+				return 0, nil
+			})
+			if err != nil || !ok {
+				return nil, err
+			}
+			return &factsv1alpha1.ConformanceAudit{Plan: keys.Plan, Tree: keys.HeadTree, Value: &factsv1alpha1.ConformanceAudit_Counts{Pass: pass, Fail: fail, Models: models}}, nil
+		},
+	}
+}
+
+// ambiguityOpinions projects ambiguity.opinions for the named second opinion
+// run (decision 0385, model-judgment JDG-005): the number of open questions of
+// the plan's last planning output before the run, the ids of those that the
+// run did not answer or did not agree with, sorted and once each, and the
+// model role of the run. A question the run answered more than once is agreed
+// only when every answer to it agrees. It is missing when the invocation is
+// not a second opinion of the plan with a result.
+func ambiguityOpinions() Projection {
+	return Projection{
+		Fact:  "ambiguity.opinions",
 		Types: invocationTypes,
 		Project: func(keys Keys, evs []*cloudeventsv1.CloudEvent) (proto.Message, error) {
-			out, doc, err := reviewOf(keys, evs)
-			if err != nil || out == nil {
+			var out workflowv1alpha1.SecondOpinion
+			doc, ok, err := outputOf(keys, evs, &out, "second opinion")
+			if err != nil || !ok {
 				return nil, err
 			}
 			planning, err := lastPlanningBefore(keys, evs)
 			if err != nil {
 				return nil, err
 			}
-			return &factsv1alpha1.PlanChanges{Plan: keys.Plan, Invocation: keys.Invocation, Value: changesOf(out, planning, doc.GetModelRole())}, nil
+			agreed := map[string]bool{}
+			for _, a := range out.GetAnswers() {
+				prior, answered := agreed[a.GetQuestionId()]
+				agreed[a.GetQuestionId()] = a.GetAgrees() && (!answered || prior)
+			}
+			value := &factsv1alpha1.AmbiguityOpinions_Opinions{
+				Questions: int64(len(planning.GetQuestions())), Disagreed: []string{}, Models: []string{doc.GetModelRole()},
+			}
+			for _, q := range planning.GetQuestions() {
+				if !agreed[q.GetId()] {
+					value.Disagreed = append(value.Disagreed, q.GetId())
+				}
+			}
+			slices.Sort(value.Disagreed)
+			value.Disagreed = slices.Compact(value.Disagreed)
+			return &factsv1alpha1.AmbiguityOpinions{Plan: keys.Plan, Invocation: keys.Invocation, Value: value}, nil
+		},
+	}
+}
+
+// reviewsOf returns the plan review outputs of the runs of the round that
+// count for the tree, and the model role of each.
+func reviewsOf(round []run, tree string) ([]*workflowv1alpha1.PlanReviewOutput, []string, error) {
+	var reviews []*workflowv1alpha1.PlanReviewOutput
+	var roles []string
+	for _, r := range round {
+		if !r.counted(planReviewOutput, tree) {
+			continue
+		}
+		out, err := reviewOutput(r.res.GetOutput())
+		if err != nil {
+			return nil, nil, err
+		}
+		reviews = append(reviews, out)
+		roles = append(roles, r.doc.GetModelRole())
+	}
+	return reviews, roles, nil
+}
+
+// planChanges projects plan.changes for the named plan review invocation
+// (decisions 0326 and 0333, model-judgment JDG-009): the ids of the changes of
+// the plan's last planning output before that invocation, which some review of
+// the invocation's round gives no agreement with agrees true, sorted, and the
+// numbers of the recorded decisions that the changes are to, sorted. A plan
+// with no planning output has no changes. models holds the model role of each
+// review of the round. It is missing when the invocation is not a plan review
+// of the plan with a result.
+func planChanges() Projection {
+	return Projection{
+		Fact:  "plan.changes",
+		Types: roundTypes,
+		Project: func(keys Keys, evs []*cloudeventsv1.CloudEvent) (proto.Message, error) {
+			round, ok, err := roundOf(keys, evs)
+			if err != nil || !ok {
+				return nil, err
+			}
+			last := round[len(round)-1]
+			if last.res == nil || protoreflect.FullName(last.doc.GetOutputMessage()) != planReviewOutput {
+				return nil, nil
+			}
+			reviews, roles, err := reviewsOf(round, last.doc.GetInput().GetTree())
+			if err != nil {
+				return nil, fmt.Errorf("the invocation %s: %w", keys.Invocation, err)
+			}
+			planning, err := lastPlanningBefore(keys, evs)
+			if err != nil {
+				return nil, err
+			}
+			return &factsv1alpha1.PlanChanges{Plan: keys.Plan, Invocation: keys.Invocation, Value: changesOf(reviews, planning, roles)}, nil
 		},
 	}
 }
@@ -890,19 +1163,23 @@ func containsWords(text, words []string) bool {
 	return false
 }
 
-// changesOf returns the changes of planning that review does not agree with
-// and the recorded decisions they are to, each sorted once, with the model
-// role of the review.
-func changesOf(review *workflowv1alpha1.PlanReviewOutput, planning *workflowv1alpha1.PlanningOutput, role string) *factsv1alpha1.PlanChanges_Changes {
-	agreed := map[string]bool{}
-	for _, a := range review.GetAgreements() {
-		if a.GetAgrees() {
-			agreed[a.GetChangeId()] = true
+// changesOf returns the changes of planning that some review of reviews does
+// not agree with and the recorded decisions they are to, each sorted once,
+// with the model role of each review, which roles lists in the order of
+// reviews.
+func changesOf(reviews []*workflowv1alpha1.PlanReviewOutput, planning *workflowv1alpha1.PlanningOutput, roles []string) *factsv1alpha1.PlanChanges_Changes {
+	agreed := make([]map[string]bool, len(reviews))
+	for i, review := range reviews {
+		agreed[i] = map[string]bool{}
+		for _, a := range review.GetAgreements() {
+			if a.GetAgrees() {
+				agreed[i][a.GetChangeId()] = true
+			}
 		}
 	}
-	value := &factsv1alpha1.PlanChanges_Changes{Disagreed: []string{}, Decisions: []string{}, Models: []string{role}}
+	value := &factsv1alpha1.PlanChanges_Changes{Disagreed: []string{}, Decisions: []string{}, Models: roles}
 	for _, c := range planning.GetChanges() {
-		if !agreed[c.GetId()] {
+		if slices.ContainsFunc(agreed, func(ids map[string]bool) bool { return !ids[c.GetId()] }) {
 			value.Disagreed = append(value.Disagreed, c.GetId())
 		}
 		if d := strings.TrimSpace(c.GetDecision()); d != "" {

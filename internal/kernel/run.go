@@ -103,6 +103,11 @@ type Config struct {
 	// name a missing one as missing. It is required when Project lists
 	// convention files.
 	HasFile func(ctx context.Context, tree, path string) (bool, error)
+	// Reviewers holds, by gate, the reviewers setting of the profile: how many
+	// results a round of the runs of a state with that gate needs before the
+	// kernel fires the state's result transition. A gate with no entry, or an
+	// entry below 1, needs one (requirement JDG-008).
+	Reviewers map[string]int64
 	// Wrote, when set, is called after each write of the kernel to the log,
 	// an Append or a Decide, with the position of its last event. The
 	// golden cases restart at each of them (decision 0182).
@@ -298,6 +303,24 @@ type planRun struct {
 	// which an agent run of the plan may not write the requirements of its
 	// change (decision 0328).
 	reviewed bool
+	// round holds the invocations that the plan requested since its last
+	// transition.fired, in order, and roundTree the input tree of the first:
+	// the runs of one entry into a state, which a state judged by an agent run
+	// in the gate role repeats until it has as many results as its reviewers
+	// setting (requirement JDG-008).
+	round     []string
+	roundTree string
+	// audit holds the verdicts of the plan's last conformance audit round, each
+	// with its reason, which the next implementing task lists when the round did
+	// not pass the tree (requirement JDG-003).
+	audit []*eventsv1alpha1.VerdictRecorded
+	// questions are the open questions of the plan's last planning output, and
+	// opinion the output of the plan's last second opinion. opinionFresh is
+	// whether that output is later than the last planning output, so that the
+	// next planning task gives its answers (requirements JDG-004 and JDG-007).
+	questions    []*workflowv1alpha1.PlanningOutput_Question
+	opinion      *workflowv1alpha1.SecondOpinion
+	opinionFresh bool
 }
 
 // refusedCommand is a command that a person refused for a plan, with the
@@ -699,13 +722,8 @@ func (k *kernel) fireFor(ctx context.Context, e *cloudeventsv1.CloudEvent) error
 	}
 	if trigger == workflow.Result {
 		var err error
-		if trigger, err = r.checkAsk(ctx, e); err != nil {
+		if trigger, err = r.checkResult(ctx, e); err != nil || trigger == "" {
 			return err
-		}
-		if trigger == workflow.Result {
-			if trigger, err = r.checkCommands(ctx, e); err != nil {
-				return err
-			}
 		}
 	}
 	ts, err := r.m.Transitions(ctx, trigger)
@@ -713,6 +731,26 @@ func (k *kernel) fireFor(ctx context.Context, e *cloudeventsv1.CloudEvent) error
 		return err
 	}
 	return r.fire(ctx, e, string(trigger), ts, nil)
+}
+
+// checkResult checks the result e of the plan's last invocation and returns
+// the trigger to fire: what checkAsk and checkCommands say, and, for a state
+// judged by several runs whose round is not complete, none, after it asked for
+// the next run. A state judged by several runs fires its result transition on
+// the last result only (requirement JDG-008).
+func (r *planRun) checkResult(ctx context.Context, e *cloudeventsv1.CloudEvent) (workflow.Trigger, error) {
+	trigger, err := r.checkAsk(ctx, e)
+	if err != nil || trigger != workflow.Result {
+		return trigger, err
+	}
+	if trigger, err = r.checkCommands(ctx, e); err != nil || trigger != workflow.Result {
+		return trigger, err
+	}
+	more, err := r.requestJudge(ctx, e)
+	if err != nil || more {
+		return "", err
+	}
+	return workflow.Result, nil
 }
 
 // checkAsk checks whether the result e of the plan's last invocation is an
@@ -868,6 +906,7 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 			r.requests++
 			k.invocations[req.GetInvocation()] = r
 			k.requestedIn[req.GetInvocation()] = r.state
+			r.followRound(req.GetInvocation(), doc)
 		}
 		return nil
 	},
@@ -956,6 +995,10 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 			return err
 		}
 		k.followReview(&tf)
+		// A new entry into a state starts a new round of its runs.
+		if r, ok := k.plans[tf.GetPlan()]; ok {
+			r.round, r.roundTree = nil, ""
+		}
 		return nil
 	},
 	events.TypeGrantRequested: func(k *kernel, e *cloudeventsv1.CloudEvent) error {
@@ -1502,6 +1545,13 @@ func (r *planRun) reason(trigger string, denials []string) string {
 // agent run starts from that run's tree instead of the plan's, and its task
 // ends with the section on earlier work (decision 0348).
 func (r *planRun) request(ctx context.Context, state string, inv *workflowv1alpha1.Invoke, cause string) (*cloudeventsv1.CloudEvent, error) {
+	return r.requestOn(ctx, state, inv, cause, "")
+}
+
+// requestOn returns the invocation.requested of request, on the input tree
+// tree when it is not empty: the later runs of a round start from the tree of
+// the round's first run, whatever the plan's tree became (requirement JDG-008).
+func (r *planRun) requestOn(ctx context.Context, state string, inv *workflowv1alpha1.Invoke, cause, tree string) (*cloudeventsv1.CloudEvent, error) {
 	task, ok := r.wf.Task(inv.GetTask())
 	if !ok {
 		return nil, fmt.Errorf("the state %s names the task %q, which the workflow does not have", state, inv.GetTask())
@@ -1544,6 +1594,9 @@ func (r *planRun) request(ctx context.Context, state string, inv *workflowv1alph
 		earlier = r.stopped
 		doc.Input.Tree = earlier.tree
 	}
+	if tree != "" && earlier == nil {
+		doc.Input.Tree = tree
+	}
 	// The base tree is the plan's tree, which a check such as the archive
 	// step reads from the workspace's .git (decision 0285), and the base
 	// commit its trunk commit, the parent of pumi branch (decision 0313).
@@ -1571,6 +1624,56 @@ func (r *planRun) request(ctx context.Context, state string, inv *workflowv1alph
 		return nil, fmt.Errorf("the invocation of the state %s: %w", state, err)
 	}
 	return r.event(data, cause)
+}
+
+// followRound records the invocation inv, whose document is doc, in the
+// plan's round of runs since its last transition.fired. The first run of a
+// round gives the round's input tree, and the first run of an audit round
+// starts the plan's audit verdicts again (requirements JDG-003 and JDG-008).
+func (r *planRun) followRound(inv string, doc *runnerv1alpha1.Invocation) {
+	if len(r.round) == 0 {
+		r.roundTree = doc.GetInput().GetTree()
+		if protoreflect.FullName(doc.GetOutputMessage()) == verdictOutput {
+			r.audit = nil
+		}
+	}
+	r.round = append(r.round, inv)
+}
+
+// judges returns how many results the current round of the plan's state needs
+// before the state's result transition fires: the profile's reviewers setting
+// of the state's gate when the state invokes an agent run in the gate role,
+// and otherwise one (requirement JDG-008).
+func (r *planRun) judges() int64 {
+	s := r.states[r.state]
+	inv := s.GetInvoke()
+	if inv == nil || inv.GetKind() != workflowv1alpha1.Invoke_KIND_HARNESS || inv.GetRole() != workflowv1alpha1.Invoke_ROLE_GATE || s.GetGate() == "" {
+		return 1
+	}
+	return max(r.k.cfg.Reviewers[s.GetGate()], 1)
+}
+
+// requestJudge asks for the next run of a round that has fewer results than
+// the state's reviewers setting, caused by the result e, and reports whether
+// the round is not complete, so that no transition fires on e. The request
+// is appended once: the log tells a kernel that restarts whether it did
+// (requirement JDG-008).
+func (r *planRun) requestJudge(ctx context.Context, e *cloudeventsv1.CloudEvent) (bool, error) {
+	if n := r.judges(); n <= 1 || int64(len(r.round)) >= n {
+		return false, nil
+	}
+	if r.k.requestedBy[e.GetId()] {
+		return true, nil
+	}
+	req, err := r.requestOn(ctx, r.state, r.states[r.state].GetInvoke(), e.GetId(), r.roundTree)
+	if err != nil {
+		return false, err
+	}
+	if err := r.append(ctx, []*cloudeventsv1.CloudEvent{req}); err != nil {
+		return false, err
+	}
+	r.k.requestedBy[e.GetId()] = true
+	return true, nil
 }
 
 // prepareAgent gives the document of an agent run its fixed paths, its
@@ -1673,6 +1776,7 @@ func (r *planRun) agentTask(ctx context.Context, task string, inv *workflowv1alp
 	if inv.GetOutputMessage() == string(implementationOutput) && r.checksFailed {
 		section += "\n" + r.checksFindingsSection()
 	}
+	section += r.judgmentSections(inv)
 	// An agent run after a person refused commands to its model role, or, for
 	// planning, after the output listed a command that is not one simple
 	// command, gets them with the reasons (decisions 0356, 0357 and 0361).
@@ -1690,6 +1794,23 @@ func (r *planRun) agentTask(ctx context.Context, task string, inv *workflowv1alp
 	return task + "\n" + section, nil
 }
 
+// judgmentSections returns the section of an implementing task after the
+// conformance gate denied the plan's tree, which gives the audit's reasons
+// (requirement JDG-003), and the section of the second opinion's task, which
+// lists the open questions (requirement JDG-004), each after a blank line, and
+// nothing for any other task.
+func (r *planRun) judgmentSections(inv *workflowv1alpha1.Invoke) string {
+	switch inv.GetOutputMessage() {
+	case string(implementationOutput):
+		if r.auditFailed() {
+			return "\n" + r.auditFindingsSection()
+		}
+	case string(secondOpinionOutput):
+		return "\n" + r.openQuestionsSection()
+	}
+	return ""
+}
+
 // planningSections returns the sections that only a planning task gets,
 // each after a blank line: the paths that the run that implements the plan
 // may write, so that the planner gives a task outside them to a person
@@ -1703,6 +1824,11 @@ func (r *planRun) planningSections() (string, error) {
 	sections := "\n" + paths
 	if r.specFailed {
 		sections += "\n" + r.findingsSection()
+	}
+	// After a second opinion, the planning task gets its answers (requirement
+	// JDG-007).
+	if r.opinionFresh {
+		sections += "\n" + r.secondOpinionSection()
 	}
 	return sections, nil
 }

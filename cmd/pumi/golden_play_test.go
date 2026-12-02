@@ -544,6 +544,38 @@ const (
 		`"findings":["The change touches protected paths, which no change may touch: .github/workflows/ci.yml"]}`
 )
 
+// The output of the checks of an implementation that changes nothing outside
+// the plan's change: verify.passed false with the finding of the check program
+// (requirement JDG-011).
+const checksNothingOutput = `{"verifyPassed":{"tree":"tree-1","gateVersion":"pumi-checks v0.1.0"},"pathsProtected":{"baseTree":"tree-0","headTree":"tree-1"},` +
+	`"findings":["The implementation changes nothing outside the plan's change: every changed path is in the change's own folder or is the archive step's work, or nothing changed at all, so nothing shows that the code does what the change says."]}`
+
+// The outputs of planning with one open question, and of the second opinion
+// that answers it and agrees or does not (requirements JDG-004 and JDG-005).
+const (
+	planningOutputAQuestion = `{"plan":"Build it.","declaredPaths":["internal/**"],"questions":[{"id":"q1","text":"Which schema version?","agentAnswer":"The v1 schema."}]}`
+	opinionAgrees           = `{"answers":[{"questionId":"q1","answer":"The v1 schema.","agrees":true}]}`
+	opinionDisagrees        = `{"answers":[{"questionId":"q1","answer":"The v2 schema.","agrees":false}]}`
+)
+
+// The outputs of the coverage report and of the conformance audit
+// (pumi.events.v1alpha1.VerdictRecorded): a pass, a fail with its reason, and
+// a reason with no verdict (requirements JDG-001 to JDG-003).
+const (
+	coverageEmptyOutput = `{}`
+	auditOKOutput       = `{"verdict":"VERDICT_PASS","reason":"The tree does what the change says."}`
+	auditFailOutput     = `{"verdict":"VERDICT_FAIL","reason":"FOO-002 has no code."}`
+	auditNoVerdict      = `{"reason":"The audit could not tell."}`
+)
+
+// throughCoverage are the steps of the first workflow's plan from the door to
+// the conformance audit, which is claimed as plan-a/8: the checks pass, the
+// scope, budgets, DCO and outside checks gates pass by warning, and the
+// coverage report is empty.
+var throughCoverage = slices.Concat(throughImplementing, []step{
+	reportOutputOf(casePlan+"/6", checksGoodOutput, ""), claimStep, reportOutputOf(casePlan+"/7", coverageEmptyOutput, ""), claimStep,
+})
+
 // throughImplementing are the steps of the first workflow's plan, which has
 // no archive step, from the door to the checks: planning, the spec check and
 // plan review pass, the implementing run reports its tree tree-1, and the
@@ -976,6 +1008,47 @@ var seeds = map[string][]step{
 	// The checks gate has one attempt, and the tests fail: the retry is
 	// denied, and the plan escalates, for a person to answer (BAS-004).
 	"first/checks-no-attempts-left": append(slices.Clone(throughImplementing), reportOutputOf(casePlan+"/6", checksFailOutput, "")),
+	// The implementation changes nothing outside the plan's change: the check
+	// program reports verify.passed false with its finding, the checks gate
+	// is denied by invariant.verify, and the plan goes back to implementing
+	// (JDG-011).
+	"first/checks-nothing-changed": append(slices.Clone(throughImplementing), reportOutputOf(casePlan+"/6", checksNothingOutput, ""), claimStep),
+	// The checks pass and the profile warns at the scope gate, whose fact has
+	// no producer yet: the gate is denied before any policy, a warn response
+	// does not rescue it, and the plan escalates (decision 0143, WRN-002).
+	"first/checks-pass-gates-warn": append(slices.Clone(throughImplementing), reportOutputOf(casePlan+"/6", checksGoodOutput, "")),
+	// The conformance audit passes the tree: conformance.audit has one
+	// passing verdict, the conformance gate allows, and the plan goes on to
+	// awaiting approval (JDG-001 and JDG-002).
+	"first/audit-passes": append(slices.Clone(throughCoverage), reportOutputOf(casePlan+"/8", auditOKOutput, "")),
+	// The audit fails the tree with a reason: the gate denies, the retry goes
+	// back to implementing, whose task holds the reason (JDG-001 to JDG-003).
+	"first/audit-fails": append(slices.Clone(throughCoverage), reportOutputOf(casePlan+"/8", auditFailOutput, ""), claimStep),
+	// The audit's output holds no verdict: the gate denies, the retry is
+	// forbidden although the gate has attempts left, and the plan escalates
+	// (JDG-002).
+	"first/audit-no-verdict": append(slices.Clone(throughCoverage), reportOutputOf(casePlan+"/8", auditNoVerdict, "")),
+	// The second opinion agrees with the planning agent on the one open
+	// question: the ambiguity gate allows, and the plan goes back to
+	// planning, whose task holds the answers (JDG-004 to JDG-007).
+	"first/second-opinion-agrees": {
+		addPlanA, claimStep, reportOutputOf(casePlan+"/1", doorValidOutput, ""),
+		claimStep, reportOutputOf(casePlan+"/2", planningOutputAQuestion, "tree-1"),
+		claimStep, reportOutputOf(casePlan+"/3", opinionAgrees, ""),
+	},
+	// The second opinion does not agree: the ambiguity gate denies, and the
+	// plan escalates (JDG-005 and JDG-006).
+	"first/second-opinion-disagrees": {
+		addPlanA, claimStep, reportOutputOf(casePlan+"/1", doorValidOutput, ""),
+		claimStep, reportOutputOf(casePlan+"/2", planningOutputAQuestion, "tree-1"),
+		claimStep, reportOutputOf(casePlan+"/3", opinionDisagrees, ""),
+	},
+	// With 2 reviewers, the kernel requests the second plan review after the
+	// first one's result, on the same tree, and decides the planReview gate
+	// after the second one (JDG-008 and JDG-009).
+	"first/plan-review-two-reviewers": append(throughPlanning(planningOutputAChange),
+		reportOutputOf(casePlan+"/3", plannedSpecValid, ""), claimStep, reportOutputOf(casePlan+"/4", reviewAgrees, ""),
+		claimStep, reportOutputOf(casePlan+"/5", reviewAgrees, "")),
 	// A person cancels a refinement plan while its check is requested, and
 	// the kernel moves it to sent-back, which does not merge (decisions
 	// 0319 and 0337).

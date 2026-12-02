@@ -102,8 +102,11 @@ type VerdictRecorded struct {
 	// and the rest of the output is only as far as the work got. Only the
 	// output of an agent run sets it: a verdict from a machine lists none.
 	CommandRequests []*v1alpha1.CommandRequest `protobuf:"bytes,8,rep,name=command_requests,json=commandRequests,proto3" json:"command_requests,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// The reason for the verdict, which the kernel gives the next implementing
+	// run after a fail.
+	Reason        string `protobuf:"bytes,9,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *VerdictRecorded) Reset() {
@@ -190,6 +193,13 @@ func (x *VerdictRecorded) GetCommandRequests() []*v1alpha1.CommandRequest {
 		return x.CommandRequests
 	}
 	return nil
+}
+
+func (x *VerdictRecorded) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
 }
 
 // WarningRaised is the data of dev.getpumi.warning.raised: a warned gate's
@@ -347,7 +357,7 @@ var File_pumi_events_v1alpha1_gates_proto protoreflect.FileDescriptor
 
 const file_pumi_events_v1alpha1_gates_proto_rawDesc = "" +
 	"\n" +
-	" pumi/events/v1alpha1/gates.proto\x12\x14pumi.events.v1alpha1\x1a#pumi/harness/v1alpha1/harness.proto\"\x89\x03\n" +
+	" pumi/events/v1alpha1/gates.proto\x12\x14pumi.events.v1alpha1\x1a#pumi/harness/v1alpha1/harness.proto\"\xa1\x03\n" +
 	"\x0fVerdictRecorded\x12\x12\n" +
 	"\x04gate\x18\x01 \x01(\tR\x04gate\x12!\n" +
 	"\fgate_version\x18\x02 \x01(\tR\vgateVersion\x12\x12\n" +
@@ -358,7 +368,8 @@ const file_pumi_events_v1alpha1_gates_proto_rawDesc = "" +
 	"\n" +
 	"invocation\x18\a \x01(\tR\n" +
 	"invocation\x12P\n" +
-	"\x10command_requests\x18\b \x03(\v2%.pumi.harness.v1alpha1.CommandRequestR\x0fcommandRequests\"F\n" +
+	"\x10command_requests\x18\b \x03(\v2%.pumi.harness.v1alpha1.CommandRequestR\x0fcommandRequests\x12\x16\n" +
+	"\x06reason\x18\t \x01(\tR\x06reason\"F\n" +
 	"\aVerdict\x12\x17\n" +
 	"\x13VERDICT_UNSPECIFIED\x10\x00\x12\x10\n" +
 	"\fVERDICT_PASS\x10\x01\x12\x10\n" +

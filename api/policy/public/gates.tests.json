@@ -1985,5 +1985,295 @@
     "decision": "deny",
     "reason": [],
     "num_errors": 0
+  },
+  {
+    "name": "the conformance gate allows a passing audit",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"conformance\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 0,
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
+        "maxAttempts": 2,
+        "overrides": [],
+        "usage": {"tokens": 1000, "costMicrodollars": 2000, "seconds": 60},
+        "usageBudget": {"tokens": 1000000, "costMicrodollars": 10000000, "seconds": 3600},
+        "warningsCap": 10,
+        "warningsOpen": 0,
+        "conformanceAudit": {"pass": 1, "fail": 0, "models": ["auditor"]},
+        "reviewers": 1,
+        "response": "enforce",
+        "approvalRequired": false,
+        "approvedBy": []
+      }
+    },
+    "entities": "../core.entities.json",
+    "decision": "allow",
+    "reason": [
+      "gate.conformance"
+    ],
+    "num_errors": 0
+  },
+  {
+    "name": "the conformance gate denies a failing audit",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"conformance\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 0,
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
+        "maxAttempts": 2,
+        "overrides": [],
+        "usage": {"tokens": 1000, "costMicrodollars": 2000, "seconds": 60},
+        "usageBudget": {"tokens": 1000000, "costMicrodollars": 10000000, "seconds": 3600},
+        "warningsCap": 10,
+        "warningsOpen": 0,
+        "conformanceAudit": {"pass": 0, "fail": 1, "models": ["auditor"]},
+        "reviewers": 1,
+        "response": "enforce",
+        "approvalRequired": false,
+        "approvedBy": []
+      }
+    },
+    "entities": "../core.entities.json",
+    "decision": "deny",
+    "reason": [],
+    "num_errors": 0
+  },
+  {
+    "name": "the conformance gate denies an audit with no verdict",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"conformance\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 0,
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
+        "maxAttempts": 2,
+        "overrides": [],
+        "usage": {"tokens": 1000, "costMicrodollars": 2000, "seconds": 60},
+        "usageBudget": {"tokens": 1000000, "costMicrodollars": 10000000, "seconds": 3600},
+        "warningsCap": 10,
+        "warningsOpen": 0,
+        "conformanceAudit": {"pass": 0, "fail": 0, "models": ["auditor"]},
+        "reviewers": 1,
+        "response": "enforce",
+        "approvalRequired": false,
+        "approvedBy": []
+      }
+    },
+    "entities": "../core.entities.json",
+    "decision": "deny",
+    "reason": [],
+    "num_errors": 0
+  },
+  {
+    "name": "the conformance gate denies a passing audit beside a failing one",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"conformance\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 0,
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
+        "maxAttempts": 2,
+        "overrides": [],
+        "usage": {"tokens": 1000, "costMicrodollars": 2000, "seconds": 60},
+        "usageBudget": {"tokens": 1000000, "costMicrodollars": 10000000, "seconds": 3600},
+        "warningsCap": 10,
+        "warningsOpen": 0,
+        "conformanceAudit": {"pass": 1, "fail": 1, "models": ["auditor"]},
+        "reviewers": 1,
+        "response": "enforce",
+        "approvalRequired": false,
+        "approvedBy": []
+      }
+    },
+    "entities": "../core.entities.json",
+    "decision": "deny",
+    "reason": [],
+    "num_errors": 0
+  },
+  {
+    "name": "the conformance gate denies fewer passing audits than the reviewers setting",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"conformance\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 0,
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
+        "maxAttempts": 2,
+        "overrides": [],
+        "usage": {"tokens": 1000, "costMicrodollars": 2000, "seconds": 60},
+        "usageBudget": {"tokens": 1000000, "costMicrodollars": 10000000, "seconds": 3600},
+        "warningsCap": 10,
+        "warningsOpen": 0,
+        "conformanceAudit": {"pass": 1, "fail": 0, "models": ["auditor"]},
+        "reviewers": 2,
+        "response": "enforce",
+        "approvalRequired": false,
+        "approvedBy": []
+      }
+    },
+    "entities": "../core.entities.json",
+    "decision": "deny",
+    "reason": [],
+    "num_errors": 0
+  },
+  {
+    "name": "the conformance gate allows as many passing audits as the reviewers setting",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"conformance\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 0,
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
+        "maxAttempts": 2,
+        "overrides": [],
+        "usage": {"tokens": 1000, "costMicrodollars": 2000, "seconds": 60},
+        "usageBudget": {"tokens": 1000000, "costMicrodollars": 10000000, "seconds": 3600},
+        "warningsCap": 10,
+        "warningsOpen": 0,
+        "conformanceAudit": {"pass": 2, "fail": 0, "models": ["auditor"]},
+        "reviewers": 2,
+        "response": "enforce",
+        "approvalRequired": false,
+        "approvedBy": []
+      }
+    },
+    "entities": "../core.entities.json",
+    "decision": "allow",
+    "reason": [
+      "gate.conformance"
+    ],
+    "num_errors": 0
+  },
+  {
+    "name": "an audit that did not fail the tree is not retried",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"retry\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 1,
+        "maxAttempts": 2,
+        "usage": {"tokens": 1000, "costMicrodollars": 2000, "seconds": 60},
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
+        "conformanceAudit": {"pass": 0, "fail": 0, "models": ["auditor"]},
+        "approvalRequired": false,
+        "response": "enforce"
+      }
+    },
+    "entities": "../core.entities.json",
+    "decision": "deny",
+    "reason": [
+      "gate.conformance.retry"
+    ],
+    "num_errors": 0
+  },
+  {
+    "name": "an audit that failed the tree does not forbid the retry",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"retry\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 1,
+        "maxAttempts": 2,
+        "usage": {"tokens": 1000, "costMicrodollars": 2000, "seconds": 60},
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
+        "conformanceAudit": {"pass": 0, "fail": 1, "models": ["auditor"]},
+        "approvalRequired": false,
+        "response": "enforce"
+      }
+    },
+    "entities": "../core.entities.json",
+    "decision": "deny",
+    "reason": [],
+    "num_errors": 0
+  },
+  {
+    "name": "the ambiguity gate allows a second opinion that agrees on every question",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"ambiguity\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 0,
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
+        "maxAttempts": 2,
+        "overrides": [],
+        "usage": {"tokens": 1000, "costMicrodollars": 2000, "seconds": 60},
+        "usageBudget": {"tokens": 1000000, "costMicrodollars": 10000000, "seconds": 3600},
+        "warningsCap": 10,
+        "warningsOpen": 0,
+        "ambiguityOpinions": {"questions": 2, "disagreed": [], "models": ["second-opinion"]},
+        "response": "enforce",
+        "approvalRequired": false,
+        "approvedBy": []
+      }
+    },
+    "entities": "../core.entities.json",
+    "decision": "allow",
+    "reason": [
+      "gate.ambiguity"
+    ],
+    "num_errors": 0
+  },
+  {
+    "name": "the ambiguity gate denies a second opinion that disagrees on a question",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"ambiguity\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 0,
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
+        "maxAttempts": 2,
+        "overrides": [],
+        "usage": {"tokens": 1000, "costMicrodollars": 2000, "seconds": 60},
+        "usageBudget": {"tokens": 1000000, "costMicrodollars": 10000000, "seconds": 3600},
+        "warningsCap": 10,
+        "warningsOpen": 0,
+        "ambiguityOpinions": {"questions": 3, "disagreed": ["q2", "q3"], "models": ["second-opinion"]},
+        "response": "enforce",
+        "approvalRequired": false,
+        "approvedBy": []
+      }
+    },
+    "entities": "../core.entities.json",
+    "decision": "deny",
+    "reason": [],
+    "num_errors": 0
+  },
+  {
+    "name": "the ambiguity gate denies a second opinion on no question",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"ambiguity\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 0,
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
+        "maxAttempts": 2,
+        "overrides": [],
+        "usage": {"tokens": 1000, "costMicrodollars": 2000, "seconds": 60},
+        "usageBudget": {"tokens": 1000000, "costMicrodollars": 10000000, "seconds": 3600},
+        "warningsCap": 10,
+        "warningsOpen": 0,
+        "ambiguityOpinions": {"questions": 0, "disagreed": [], "models": ["second-opinion"]},
+        "response": "enforce",
+        "approvalRequired": false,
+        "approvedBy": []
+      }
+    },
+    "entities": "../core.entities.json",
+    "decision": "deny",
+    "reason": [],
+    "num_errors": 0
   }
 ]

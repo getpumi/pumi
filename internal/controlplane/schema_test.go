@@ -171,8 +171,11 @@ func TestEveryContextAttributeIsAFactOrASetting(t *testing.T) {
 // which the refinementCheck gate reads optionally so that a person's override
 // still decides when the check gave no fact (decision 0322), and the people
 // who approved the tree, which a retry reads only when the request names a
-// tree (warn-instead-of-stop WRN-006).
-var optionalFacts = map[string]bool{"planReview": true, "planChanges": true, "refinementCheck": true, "approvedBy": true}
+// tree (warn-instead-of-stop WRN-006), and the conformance audit, which a
+// retry reads only in the audit's state (model-judgment JDG-001 and JDG-002).
+var optionalFacts = map[string]bool{
+	"planReview": true, "planChanges": true, "refinementCheck": true, "approvedBy": true, "conformanceAudit": true,
+}
 
 // checkAttribute returns what is wrong with the context attribute name, or
 // nothing when it is a required fact or setting of the right type.
@@ -211,7 +214,8 @@ func TestTheWorkflowActionsReadWhatTheirDecisionsSay(t *testing.T) {
 	// and the hard caps; ask reads questions.open (decisions 0169 and 0171).
 	usage := "{costMicrodollars: Long, seconds: Long, tokens: Long}"
 	want := map[string]string{
-		"retry": "{approvalRequired: Bool, approvedBy?: Set<String>, attempts: Long, hardCaps: " + usage + ", maxAttempts: Long, planChanges?: {decisions: Set<String>, disagreed: Set<String>, models: Set<String>}, " +
+		"retry": "{approvalRequired: Bool, approvedBy?: Set<String>, attempts: Long, conformanceAudit?: {fail: Long, models: Set<String>, pass: Long}, " +
+			"hardCaps: " + usage + ", maxAttempts: Long, planChanges?: {decisions: Set<String>, disagreed: Set<String>, models: Set<String>}, " +
 			"planReview?: {fail: Long, models: Set<String>, pass: Long}, response: String, usage: " + usage + "}",
 		"escalate": "{}",
 		"advance":  "{hardCaps: " + usage + ", usage: " + usage + "}",

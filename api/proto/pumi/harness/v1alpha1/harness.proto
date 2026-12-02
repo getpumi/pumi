@@ -130,6 +130,10 @@ message ProjectChecks {
   // The name of the plan's change when the input tree is the tree that the
   // plan's last archive step that succeeded left; empty otherwise.
   string archived_change = 3;
+  // The name of the plan's change, whose folder the check leaves out when it
+  // decides whether the implementation changes anything. The kernel names it
+  // in every input that has project checks.
+  string change = 4;
 }
 
 // Role is the role an invocation runs in. Only the gate role may write

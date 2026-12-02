@@ -40,6 +40,9 @@ message VerdictRecorded {
   // and the rest of the output is only as far as the work got. Only the
   // output of an agent run sets it: a verdict from a machine lists none.
   repeated pumi.harness.v1alpha1.CommandRequest command_requests = 8;
+  // The reason for the verdict, which the kernel gives the next implementing
+  // run after a fail.
+  string reason = 9;
 }
 
 // WarningRaised is the data of dev.getpumi.warning.raised: a warned gate's

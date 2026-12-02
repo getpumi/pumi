@@ -30,7 +30,7 @@ var want = map[string]struct {
 	"paths.outside":      {"Set<String>", []string{"plan", "base_tree", "head_tree"}, factsv1alpha1.Source_SOURCE_MACHINE},
 	"spec.valid":         {"Bool", []string{"tree", "spec_adapter_version"}, factsv1alpha1.Source_SOURCE_MACHINE},
 	"plan.review":        {"Record", []string{"plan", "tree"}, factsv1alpha1.Source_SOURCE_MODEL},
-	"ambiguity.opinions": {"Record", []string{"plan", "question"}, factsv1alpha1.Source_SOURCE_MODEL},
+	"ambiguity.opinions": {"Record", []string{"plan", "invocation"}, factsv1alpha1.Source_SOURCE_MODEL},
 	"budgets.breached":   {"Set<String>", []string{"tree", "metrics_adapter_version"}, factsv1alpha1.Source_SOURCE_MACHINE},
 	"conformance.audit":  {"Record", []string{"plan", "tree"}, factsv1alpha1.Source_SOURCE_MODEL},
 	"approved.by":        {"Set<String>", []string{"tree"}, factsv1alpha1.Source_SOURCE_PERSON},
@@ -165,8 +165,10 @@ func namesModelsIn(md protoreflect.MessageDescriptor, seen map[protoreflect.Full
 func TestCatalogVersionAndBudget(t *testing.T) {
 	// A prerelease version 0.y.z until Pumi is stable, from 0.1.0, with z
 	// raised by the facts that break nothing (decisions 0334, 0335 and 0363).
-	if CatalogVersion != "0.1.3" {
-		t.Errorf("CatalogVersion = %q, want 0.1.3", CatalogVersion)
+	// The reshaped ambiguity.opinions breaks the fact, so the version goes to
+	// 0.2.0 (model-judgment JDG-005).
+	if CatalogVersion != "0.2.0" {
+		t.Errorf("CatalogVersion = %q, want 0.2.0", CatalogVersion)
 	}
 	// The budget of decision 0017, raised to 21 by decision 0363.
 	if Budget != 21 {
@@ -480,7 +482,7 @@ func TestValueTypeIsTheCedarType(t *testing.T) {
 		"attempts":           "Long",
 		"approved.by":        "Set<String>",
 		"plan.review":        "{fail: Long, models: Set<String>, pass: Long}",
-		"ambiguity.opinions": "{first: {answer: String, model: String}, second: {answer: String, model: String}}",
+		"ambiguity.opinions": "{disagreed: Set<String>, models: Set<String>, questions: Long}",
 		"usage":              "{costMicrodollars: Long, seconds: Long, tokens: Long}",
 		"head.state":         "{commit: String, tree: String, upToDate: Bool}",
 	}

@@ -83,6 +83,53 @@ forbid (
 )
 when { context has planChanges && !context.planChanges.decisions.isEmpty() };
 
+// The ambiguity gate: the kernel may pass it when the second opinion on the
+// planning output's open questions counts at least one question and agrees
+// with the planning agent on every question, so that the plan goes back to
+// planning with both answers; otherwise the plan escalates to a person
+// (decisions 0171 and 0385, model-judgment JDG-006).
+@id("gate.ambiguity")
+permit (
+  principal is Pumi::Kernel,
+  action == Pumi::Action::"ambiguity",
+  resource
+)
+when
+{
+  context.ambiguityOpinions.questions > 0 &&
+  context.ambiguityOpinions.disagreed.isEmpty()
+};
+
+// The conformance gate: the kernel may pass it when the audit of the tree
+// has at least one passing verdict, at least as many as the reviewers
+// setting, and no failing one, as the plan review gate counts its reviews
+// (decisions 0137, 0138 and 0386, model-judgment JDG-002).
+@id("gate.conformance")
+permit (
+  principal is Pumi::Kernel,
+  action == Pumi::Action::"conformance",
+  resource
+)
+when
+{
+  context.conformanceAudit.pass > 0 &&
+  context.conformanceAudit.pass >= context.reviewers &&
+  context.conformanceAudit.fail == 0
+};
+
+// A tree whose audit did not fail it is not retried: when the gate denied it
+// with no failing verdict, because the audit gave none or too few passing
+// ones, a person decides, so the plan escalates instead of going back to
+// implementing (model-judgment JDG-002). The attribute is given only in the
+// conformance audit's state.
+@id("gate.conformance.retry")
+forbid (
+  principal,
+  action == Pumi::Action::"retry",
+  resource
+)
+when { context has conformanceAudit && context.conformanceAudit.fail == 0 };
+
 // The refinement check gate: the kernel may pass a refinement plan to
 // refining when the check of its narratives passed the epic: a pass verdict
 // with no findings (decisions 0322 and 0323).

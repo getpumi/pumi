@@ -9,10 +9,10 @@ Agreed by 215039+WalkingDisaster@users.noreply.github.com on 2026-11-30.
 ## Requirements
 
 ### Requirement: [BAS-001] The check program runs the project's check commands
-Pumi SHALL ship a check program, `pumi-checks`, for the check component `checks`. For the task `run-checks` it SHALL run the project's check commands that its input gives, in order, in the workspace, stop at the first that fails, write their output to its log, and report `verify.passed` for the input tree with its own version: true only when there is at least one command and each exits with status 0.
+Pumi SHALL ship a check program, `pumi-checks`, for the check component `checks`. For the task `run-checks` it SHALL run the project's check commands that its input gives, in order, in the workspace, stop at the first that fails, write their output to its log, and report `verify.passed` for the input tree with its own version: true only when there is at least one command, each exits with status 0, and the implementation changes something (model-judgment JDG-011).
 
 #### Scenario: Every command passes
-- **WHEN** the input gives the check commands `make build` and `make test`, and both exit with status 0
+- **WHEN** the input tree changes `internal/kernel/run.go`, the input gives the check commands `make build` and `make test`, and both exit with status 0
 - **THEN** the output's `verify.passed` is true for the input tree, with the program's version as its gate version
 
 #### Scenario: A command fails

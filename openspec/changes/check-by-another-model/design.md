@@ -20,3 +20,23 @@ Epic: [getpumi/pumi#10](https://github.com/getpumi/pumi/issues/10). The design i
 ## Rough definition of done
 
 the audit and the second opinion decide, the number of judges is counted, and an empty implementation does not pass.
+
+## Technical design
+
+- **The audit's fact.** `conformance.audit` (plan, tree) is projected from the outputs of the plan's last audit round, read from the invocation results; the gate, tree, plan and model fields that the auditor writes in its `VerdictRecorded` are not trusted, and the tree is the run's input tree. A round is the runs that the state requested since the plan's last transition into it. `gate.conformance` permits pass > 0, pass >= reviewers and fail == 0, as `gate.planReview` does; `gate.conformance.retry` forbids the retry when the round has no failing verdict, so a run with no verdict escalates. `VerdictRecorded` gets `reason` (9), which the next implementing task lists.
+- **The second opinion's fact.** A gate decision has no question key, so `ambiguity.opinions` is keyed by plan and the second opinion's invocation, as `plan.changes` is, with the value `{questions, disagreed, models}`. The message changes in place, which `buf breaking` reports; the catalog stays at its budget of 21 and its version goes to 0.2.0. `SecondOpinion.Answer` gets `agrees` (3). The second opinion's task lists the questions with the planning agent's answers, and the next planning task lists both answers.
+- **The judges.** `kernel.Config` gets `Reviewers`, wired from the control plane's settings. In a state whose invoke is a harness run in the gate role (plan review, the conformance audit), the kernel requests the next run of the round, caused by the last result, instead of firing the result transition, until the round has the gate's reviewers results. `plan.review` and `plan.changes` read the whole round. Only `planReview` and `conformance` may have a reviewers setting.
+- **The empty implementation.** `pumi-checks` reports `verify.passed` false when the tree differs from the base tree only in the plan's change folder and its archive. `ProjectChecks` gets `change` (4), the plan's change, which the kernel always sets. The checks gate, which the invariants guard, then sends the plan back to implementing with the finding.
+- **The public set.** Its policies change, so its version goes to 0.4.0, and the golden cases are written again for the new policy set digest.
+
+## Answers to planning's questions
+
+Michael answered planning's questions on 2026-12-02, each by choosing planning's own answer. The decision records are 0385 to 0387 in getpumi/design.
+
+- **q1, how the ambiguity gate decides:** the second opinion's task lists each open question with the planning agent's own answer, and the second opinion reports, for each question by id, its own answer and whether it agrees (`SecondOpinion.Answer.agrees`, false when it cannot answer). `ambiguity.opinions` is keyed by plan and the second opinion's invocation, with the value `{questions, disagreed, models}`. `gate.ambiguity` passes when questions > 0 and no question is disagreed, and the plan goes back to planning with both answers; otherwise the plan escalates to a person (decision 0171). The catalog version goes to 0.2.0, and a person lists `review.proto` under `breaking.ignore` in `buf.yaml` for this pull request.
+- **q2, where an empty implementation stops:** in the check program. The kernel always names the plan's change in `ProjectChecks.change`, and `pumi-checks` reports `verify.passed` false, with a finding, when every path that differs between the base tree and the input tree is under `openspec/changes/<change>/` or is the archive of that change. The checks gate sends the plan back to implementing with the finding, and escalates when no attempts are left.
+- **q3, how the judges run:** one after another. In a state whose invoke is a harness run in the gate role, each result causes the next request, with no transition, until the round has as many results as the gate's reviewers setting, at least one; then the result transition fires. A round is the runs the state requested since the plan last entered it, so each entry starts a new round. A failed, cap-reached, in-doubt or asking run fires its own trigger at once. `plan.review`, `plan.changes` and `conformance.audit` count the whole round. Only `planReview` and `conformance` may have a reviewers setting; pumi refuses one for any other gate.
+
+Changes to the definition of done, agreed by Michael:
+
+- **c1, both levels:** the audit and second-opinion gates, the counted judges and the stop on an empty implementation hold under both levels: a lock that chooses the public set's profile `default`, and Pumi's own `.pumi/pumi.txtpb` as it stands on trunk (JDG-012).

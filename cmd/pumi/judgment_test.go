@@ -176,53 +176,58 @@ func TestTheJudgmentGatesHoldAtTheLevelsAProjectRuns(t *testing.T) {
 //
 // Verifies: JDG-012, JDG-008
 func TestARoundOfJudgesAtTheLevelsAProjectRuns(t *testing.T) {
-	wf, err := firstworkflow.Load()
-	if err != nil {
-		t.Fatal(err)
-	}
 	levels := map[string]func(*testing.T) controlplane.Config{
 		"the public default profile": publicDefaultLevel,
 		"the repository's own file":  ownLevel,
 	}
 	for name, load := range levels {
-		for _, reviewers := range []int64{0, 2} {
-			label := name + ", the planReview reviewers as the level sets them"
-			if reviewers > 0 {
-				label = fmt.Sprintf("%s, %d planReview reviewers", name, reviewers)
+		t.Run(name+", the planReview reviewers as the level sets them", func(t *testing.T) {
+			roundAtLevel(t, load(t))
+		})
+		t.Run(name+", 2 planReview reviewers", func(t *testing.T) {
+			level := load(t)
+			level.Settings.Reviewers = maps.Clone(level.Settings.Reviewers)
+			if level.Settings.Reviewers == nil {
+				level.Settings.Reviewers = map[string]int64{}
 			}
-			t.Run(label, func(t *testing.T) {
-				level := load(t)
-				if reviewers > 0 {
-					level.Settings.Reviewers = maps.Clone(level.Settings.Reviewers)
-					if level.Settings.Reviewers == nil {
-						level.Settings.Reviewers = map[string]int64{}
-					}
-					level.Settings.Reviewers["planReview"] = reviewers
-				}
-				want := max(level.Settings.Reviewers["planReview"], 1)
-				p := newPumi(t, wf, caseSettings{}, nil, 0)
-				p.level = &level
-				p.startPlane()
-				p.startKernel()
-				p.waitIdle()
-				p.doSteps(throughPlanning(planningOutputAChange)...)
-				p.doSteps(reportOutputOf(casePlan+"/3", plannedSpecValid, ""), claimStep)
-				// The reviews of the round are plan-a/4 and on; the run after
-				// them is implementing.
-				for i := range want {
-					inv := fmt.Sprintf("%s/%d", casePlan, 4+i)
-					doc := p.claims[inv].GetInvocation()
-					if doc.GetOutputMessage() != "pumi.workflow.v1alpha1.PlanReviewOutput" || doc.GetInput().GetTree() != "tree-1" {
-						t.Fatalf("%s has the output message %q and the tree %q, want review %d of %d on tree-1",
-							inv, doc.GetOutputMessage(), doc.GetInput().GetTree(), i+1, want)
-					}
-					p.doSteps(reportOutputOf(inv, reviewAgrees, ""), claimStep)
-				}
-				next := fmt.Sprintf("%s/%d", casePlan, 4+want)
-				if got := p.claims[next].GetInvocation().GetModelRole(); got != "implementer" {
-					t.Errorf("after %d reviews the kernel requested %s of the model role %q, want implementing", want, next, got)
-				}
-			})
+			level.Settings.Reviewers["planReview"] = 2
+			roundAtLevel(t, level)
+		})
+	}
+}
+
+// roundAtLevel runs plan-a on the first workflow at the level through
+// planning and the spec gate, passes each plan review that the kernel
+// requests, and fails the test unless the kernel requests as many reviews on
+// tree-1 as the level's planReview reviewers, at least one, and then
+// implementing.
+func roundAtLevel(t *testing.T, level controlplane.Config) {
+	t.Helper()
+	wf, err := firstworkflow.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := max(level.Settings.Reviewers["planReview"], 1)
+	p := newPumi(t, wf, caseSettings{}, nil, 0)
+	p.level = &level
+	p.startPlane()
+	p.startKernel()
+	p.waitIdle()
+	p.doSteps(throughPlanning(planningOutputAChange)...)
+	p.doSteps(reportOutputOf(casePlan+"/3", plannedSpecValid, ""), claimStep)
+	// The reviews of the round are plan-a/4 and on; the run after them is
+	// implementing.
+	for i := range want {
+		inv := fmt.Sprintf("%s/%d", casePlan, 4+i)
+		doc := p.claims[inv].GetInvocation()
+		if doc.GetOutputMessage() != "pumi.workflow.v1alpha1.PlanReviewOutput" || doc.GetInput().GetTree() != "tree-1" {
+			t.Fatalf("%s has the output message %q and the tree %q, want review %d of %d on tree-1",
+				inv, doc.GetOutputMessage(), doc.GetInput().GetTree(), i+1, want)
 		}
+		p.doSteps(reportOutputOf(inv, reviewAgrees, ""), claimStep)
+	}
+	next := fmt.Sprintf("%s/%d", casePlan, 4+want)
+	if got := p.claims[next].GetInvocation().GetModelRole(); got != "implementer" {
+		t.Errorf("after %d reviews the kernel requested %s of the model role %q, want implementing", want, next, got)
 	}
 }

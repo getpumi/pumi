@@ -28,11 +28,12 @@ const twoQuestions = `{"plan":"p","questions":[` +
 	`{"id":"q1","text":"Is a?","agentAnswer":"yes, a"},` +
 	`{"id":"q2","text":"Is b?","agentAnswer":"no, b"}]}`
 
-// entered lets the kernel follow the transition of p1 into the state to, which
-// starts a new round of its runs.
-func entered(t *testing.T, k *kernel, to string) {
+// enteredAudit lets the kernel follow the transition of p1 into
+// conformance-audit, which starts a new round of its runs.
+func enteredAudit(t *testing.T, k *kernel) {
 	t.Helper()
-	follow(t, k, &eventsv1alpha1.TransitionFired{Plan: "p1", FromState: "from", ToState: to, Trigger: "result"}, fmt.Sprintf("entered-%s-%d", to, len(k.documents)))
+	follow(t, k, &eventsv1alpha1.TransitionFired{Plan: "p1", FromState: "from", ToState: "conformance-audit", Trigger: "result"},
+		fmt.Sprintf("entered-conformance-audit-%d", len(k.documents)))
 }
 
 // gateDecided lets the kernel index a decision of the conformance gate for p1,
@@ -58,7 +59,7 @@ func TestImplementingAfterAFailingAuditGetsItsReasons(t *testing.T) {
 	if got := taskOfState(t, k, r, "implementing"); strings.Contains(got, auditHeading) {
 		t.Errorf("the first implementing task holds the audit's findings:\n%s", got)
 	}
-	entered(t, k, "conformance-audit")
+	enteredAudit(t, k)
 	result(t, k, r, "conformance-audit", `{"verdict":"VERDICT_FAIL","reason":"FOO-002 has no code"}`)
 	gateDecided(t, k, false)
 	want := strings.Join([]string{
@@ -78,7 +79,7 @@ func TestImplementingAfterAFailingAuditGetsItsReasons(t *testing.T) {
 			t.Errorf("the task of %s holds the audit's findings:\n%s", state, got)
 		}
 	}
-	entered(t, k, "conformance-audit")
+	enteredAudit(t, k)
 	result(t, k, r, "conformance-audit", `{"verdict":"VERDICT_PASS"}`)
 	gateDecided(t, k, true)
 	if got := taskOfState(t, k, r, "implementing"); strings.Contains(got, auditHeading) {
@@ -100,7 +101,7 @@ func TestAFailingAuditWithNoReasonSaysNoneWasGiven(t *testing.T) {
 func TestOnlyTheFailingVerdictsOfTheRoundGiveReasons(t *testing.T) {
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	k.cfg.Reviewers = map[string]int64{"conformance": 2}
-	entered(t, k, "conformance-audit")
+	enteredAudit(t, k)
 	result(t, k, r, "conformance-audit", `{"verdict":"VERDICT_PASS","reason":"all good"}`)
 	result(t, k, r, "conformance-audit", `{"verdict":"VERDICT_FAIL","reason":"BAR-001 has no test"}`)
 	gateDecided(t, k, false)
@@ -345,7 +346,7 @@ func auditKernel(t *testing.T, c *scriptClient, deny ...string) (*kernel, *planR
 	for _, a := range deny {
 		c.deny[a] = true
 	}
-	entered(t, k, "conformance-audit")
+	enteredAudit(t, k)
 	r.state = "conformance-audit"
 	return k, r
 }
@@ -379,90 +380,100 @@ func implementingTask(t *testing.T, evs []*cloudeventsv1.CloudEvent) string {
 	return ""
 }
 
+// The tests below show that the next implementing task gets the audit's
+// findings after the conformance gate denied the plan's tree, whatever the
+// verdicts, and not after the gate allowed it (requirement JDG-003).
+
 // Verifies: JDG-003
-func TestTheAuditsFindingsFollowTheConformanceGatesDecision(t *testing.T) {
-	t.Run("a failing audit that the gate denies", func(t *testing.T) {
-		c := &scriptClient{}
-		k, r := auditKernel(t, c, "conformance")
-		got := implementingTask(t, audited(t, k, r, c, `{"verdict":"VERDICT_FAIL","reason":"FOO-002 has no code"}`))
-		if !strings.Contains(got, auditHeading+"\n") || !strings.Contains(got, "\n- FOO-002 has no code\n") {
-			t.Errorf("the implementing task after the gate denied the tree =\n%s\nwant the audit's findings with the reason", got)
-		}
-	})
-	t.Run("after a restart", func(t *testing.T) {
-		c := &scriptClient{}
-		k, r := auditKernel(t, c, "conformance")
-		log := succeeded(t, k, r, "conformance-audit", `{"verdict":"VERDICT_FAIL","reason":"FOO-002 has no code"}`, "")
-		if err := k.fireFor(t.Context(), log[2]); err != nil {
+func TestAFailingAuditThatTheGateDeniesGivesItsReasons(t *testing.T) {
+	c := &scriptClient{}
+	k, r := auditKernel(t, c, "conformance")
+	got := implementingTask(t, audited(t, k, r, c, `{"verdict":"VERDICT_FAIL","reason":"FOO-002 has no code"}`))
+	if !strings.Contains(got, auditHeading+"\n") || !strings.Contains(got, "\n- FOO-002 has no code\n") {
+		t.Errorf("the implementing task after the gate denied the tree =\n%s\nwant the audit's findings with the reason", got)
+	}
+}
+
+// Verifies: JDG-003
+func TestTheAuditsFindingsAfterARestart(t *testing.T) {
+	c := &scriptClient{}
+	k, r := auditKernel(t, c, "conformance")
+	log := succeeded(t, k, r, "conformance-audit", `{"verdict":"VERDICT_FAIL","reason":"FOO-002 has no code"}`, "")
+	if err := k.fireFor(t.Context(), log[2]); err != nil {
+		t.Fatal(err)
+	}
+	for i := range uint64(len(c.made)) {
+		log = append(log, c.made[i+1])
+	}
+	log = append(log, c.appended...)
+	// A new kernel reads the log: the audit, the decisions and the
+	// transition to implementing.
+	k2, r2 := auditKernel(t, &scriptClient{})
+	for i, e := range log {
+		k2.index(&controlplanev1alpha1.Entry{Event: e, Position: uint64(100 + i)})
+	}
+	for _, e := range log {
+		if err := k2.follow(e); err != nil {
 			t.Fatal(err)
 		}
-		for i := range uint64(len(c.made)) {
-			log = append(log, c.made[i+1])
-		}
-		log = append(log, c.appended...)
-		// A new kernel reads the log: the audit, the decisions and the
-		// transition to implementing.
-		k2, r2 := auditKernel(t, &scriptClient{})
-		for i, e := range log {
-			k2.index(&controlplanev1alpha1.Entry{Event: e, Position: uint64(100 + i)})
-		}
-		for _, e := range log {
-			if err := k2.follow(e); err != nil {
-				t.Fatal(err)
-			}
-		}
-		if got := taskOfState(t, k2, r2, "implementing"); !strings.Contains(got, "\n- FOO-002 has no code\n") {
-			t.Errorf("the implementing task after a restart =\n%s\nwant the audit's findings with the reason", got)
-		}
-	})
-	t.Run("a passing audit that the gate denies", func(t *testing.T) {
-		// A project set's policy can deny a round that the public set passes.
-		c := &scriptClient{}
-		k, r := auditKernel(t, c, "conformance")
-		got := implementingTask(t, audited(t, k, r, c, `{"verdict":"VERDICT_PASS","reason":"all good"}`))
-		if !strings.Contains(got, auditHeading+"\n") || !strings.Contains(got, "\n- none given\n") {
-			t.Errorf("the implementing task after the gate denied a passing round =\n%s\nwant the audit's findings with none given", got)
-		}
-	})
-	t.Run("a failing audit that the gate allows", func(t *testing.T) {
-		// A gate in warn mode lets the plan go on; a person can still send it
-		// back to implementing later.
-		c := &scriptClient{}
-		k, r := auditKernel(t, c)
-		audited(t, k, r, c, `{"verdict":"VERDICT_FAIL","reason":"FOO-002 has no code"}`)
-		if !slices.Contains(c.calls, "decide:conformance") {
-			t.Fatalf("the kernel's calls are %v, want the conformance gate decided", c.calls)
-		}
-		if got := taskOfState(t, k, r, "implementing"); strings.Contains(got, auditHeading) {
-			t.Errorf("the implementing task after the gate allowed the tree holds the audit's findings:\n%s", got)
-		}
-	})
-	t.Run("an override after a denied gate", func(t *testing.T) {
-		c := &scriptClient{}
-		k, r := auditKernel(t, c, "conformance", "retry")
-		audited(t, k, r, c, `{"verdict":"VERDICT_FAIL","reason":"FOO-002 has no code"}`)
-		if r.state != "conformance-audit-escalated" {
-			t.Fatalf("the plan is in %s after the gate and the retry were denied, want conformance-audit-escalated", r.state)
-		}
-		c.deny = map[string]bool{}
-		override, err := events.New(&eventsv1alpha1.OverrideRecorded{Person: "p", Gate: "conformance", Tree: inputTree, Reason: "fine", Plan: "p1"},
-			events.Attributes{ID: "override-p1", Source: "/person", Subject: "p1", Tenant: "kernel"})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := k.follow(override); err != nil {
-			t.Fatal(err)
-		}
-		if err := k.fireFor(t.Context(), override); err != nil {
-			t.Fatal(err)
-		}
-		if r.state != "awaiting-approval" {
-			t.Fatalf("the plan is in %s after the override, want awaiting-approval", r.state)
-		}
-		if got := taskOfState(t, k, r, "implementing"); strings.Contains(got, auditHeading) {
-			t.Errorf("the implementing task after an override allowed the gate holds the audit's findings:\n%s", got)
-		}
-	})
+	}
+	if got := taskOfState(t, k2, r2, "implementing"); !strings.Contains(got, "\n- FOO-002 has no code\n") {
+		t.Errorf("the implementing task after a restart =\n%s\nwant the audit's findings with the reason", got)
+	}
+}
+
+// Verifies: JDG-003
+func TestAPassingAuditThatTheGateDeniesGivesTheSection(t *testing.T) {
+	// A project set's policy can deny a round that the public set passes.
+	c := &scriptClient{}
+	k, r := auditKernel(t, c, "conformance")
+	got := implementingTask(t, audited(t, k, r, c, `{"verdict":"VERDICT_PASS","reason":"all good"}`))
+	if !strings.Contains(got, auditHeading+"\n") || !strings.Contains(got, "\n- none given\n") {
+		t.Errorf("the implementing task after the gate denied a passing round =\n%s\nwant the audit's findings with none given", got)
+	}
+}
+
+// Verifies: JDG-003
+func TestAFailingAuditThatTheGateAllowsGivesNoSection(t *testing.T) {
+	// A gate in warn mode lets the plan go on; a person can still send it
+	// back to implementing later.
+	c := &scriptClient{}
+	k, r := auditKernel(t, c)
+	audited(t, k, r, c, `{"verdict":"VERDICT_FAIL","reason":"FOO-002 has no code"}`)
+	if !slices.Contains(c.calls, "decide:conformance") {
+		t.Fatalf("the kernel's calls are %v, want the conformance gate decided", c.calls)
+	}
+	if got := taskOfState(t, k, r, "implementing"); strings.Contains(got, auditHeading) {
+		t.Errorf("the implementing task after the gate allowed the tree holds the audit's findings:\n%s", got)
+	}
+}
+
+// Verifies: JDG-003
+func TestAnOverrideAfterADeniedGateGivesNoSection(t *testing.T) {
+	c := &scriptClient{}
+	k, r := auditKernel(t, c, "conformance", "retry")
+	audited(t, k, r, c, `{"verdict":"VERDICT_FAIL","reason":"FOO-002 has no code"}`)
+	if r.state != "conformance-audit-escalated" {
+		t.Fatalf("the plan is in %s after the gate and the retry were denied, want conformance-audit-escalated", r.state)
+	}
+	c.deny = map[string]bool{}
+	override, err := events.New(&eventsv1alpha1.OverrideRecorded{Person: "p", Gate: "conformance", Tree: inputTree, Reason: "fine", Plan: "p1"},
+		events.Attributes{ID: "override-p1", Source: "/person", Subject: "p1", Tenant: "kernel"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := k.follow(override); err != nil {
+		t.Fatal(err)
+	}
+	if err := k.fireFor(t.Context(), override); err != nil {
+		t.Fatal(err)
+	}
+	if r.state != "awaiting-approval" {
+		t.Fatalf("the plan is in %s after the override, want awaiting-approval", r.state)
+	}
+	if got := taskOfState(t, k, r, "implementing"); strings.Contains(got, auditHeading) {
+		t.Errorf("the implementing task after an override allowed the gate holds the audit's findings:\n%s", got)
+	}
 }
 
 // Verifies: JDG-008

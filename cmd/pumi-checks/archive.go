@@ -27,7 +27,7 @@ var datePrefix = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 // that match one of the patterns, leaving out the archive of the change named
 // archived, when it names one (basic-checks BAS-002 and BAS-003). It refuses
 // a pattern that the runner cannot read as a glob.
-func protectedPaths(changes []change, patterns []string, archived string) ([]string, error) {
+func protectedPaths(changes []shared.DiffTreeChange, patterns []string, archived string) ([]string, error) {
 	for _, pattern := range patterns {
 		if err := shared.CheckGlob(pattern); err != nil {
 			return nil, err
@@ -36,15 +36,15 @@ func protectedPaths(changes []change, patterns []string, archived string) ([]str
 	left := leftOutByArchive(changes, archived)
 	protected := []string{}
 	for _, c := range changes {
-		if left[c.path] {
+		if left[c.Path] {
 			continue
 		}
-		ok, err := shared.MatchesAny(c.path, patterns)
+		ok, err := shared.MatchesAny(c.Path, patterns)
 		if err != nil {
 			return nil, err
 		}
 		if ok {
-			protected = append(protected, c.path)
+			protected = append(protected, c.Path)
 		}
 	}
 	slices.Sort(protected)
@@ -59,7 +59,7 @@ func protectedPaths(changes []change, patterns []string, archived string) ([]str
 // unchanged at the same path (basic-checks BAS-003, decision 0378). It returns
 // none for a name that is empty, and for a name with a "/", which no archived
 // folder has, because archivedFile ends the folder's name at the first "/".
-func leftOutByArchive(changes []change, name string) map[string]bool {
+func leftOutByArchive(changes []shared.DiffTreeChange, name string) map[string]bool {
 	left := map[string]bool{}
 	if name == "" {
 		return left
@@ -73,9 +73,9 @@ func leftOutByArchive(changes []change, name string) map[string]bool {
 		}
 	}
 	for _, c := range changes {
-		rel, ok := strings.CutPrefix(c.path, changesDir+name+"/")
-		if c.status == "D" && ok && heldUnchanged(folders, rel, c.old) {
-			left[c.path] = true
+		rel, ok := strings.CutPrefix(c.Path, changesDir+name+"/")
+		if c.Status == "D" && ok && heldUnchanged(folders, rel, c.OldObject) {
+			left[c.Path] = true
 		}
 	}
 	return left
@@ -84,17 +84,17 @@ func leftOutByArchive(changes []change, name string) map[string]bool {
 // archivedFolders returns the files that each archived folder of the change
 // name adds, by the folder's name, and in it by their path in the folder,
 // with their objects.
-func archivedFolders(changes []change, name string) map[string]map[string]string {
+func archivedFolders(changes []shared.DiffTreeChange, name string) map[string]map[string]string {
 	folders := map[string]map[string]string{}
 	for _, c := range changes {
-		folder, rel, ok := archivedFile(c.path, name)
-		if c.status != "A" || !ok {
+		folder, rel, ok := archivedFile(c.Path, name)
+		if c.Status != "A" || !ok {
 			continue
 		}
 		if folders[folder] == nil {
 			folders[folder] = map[string]string{}
 		}
-		folders[folder][rel] = c.new
+		folders[folder][rel] = c.NewObject
 	}
 	return folders
 }

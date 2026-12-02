@@ -15,6 +15,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"getpumi.dev/pumi/internal/shared"
 )
 
 // repository is a git repository that holds the trees of the invocations,
@@ -262,29 +264,20 @@ func (w workspaceRepository) run(cmd *exec.Cmd, worktree bool, stdin []byte) (st
 }
 
 // indexInfo turns the output of git diff-tree --stdin -r -z from the empty
-// tree into the input of git update-index -z --index-info. The output
-// starts with the input line, ended by a newline; then each file has a
-// field ":<old mode> <new mode> <old object> <new object> A" and its path,
-// each ended by a NUL.
+// tree, which shared.ParseDiffTree reads, into the input of git update-index
+// -z --index-info. Every path of that output is added, with the status A.
 func indexInfo(raw string) ([]byte, error) {
-	_, rest, ok := strings.Cut(raw, "\n")
-	if !ok {
-		return nil, fmt.Errorf("git diff-tree printed %q", raw)
-	}
-	fields := strings.Split(strings.TrimSuffix(rest, "\x00"), "\x00")
-	if rest == "" {
-		fields = nil
-	}
-	if len(fields)%2 != 0 {
-		return nil, errors.New("git diff-tree printed an odd number of fields")
+	changes, err := shared.ParseDiffTree(raw)
+	if err != nil {
+		return nil, err
 	}
 	var info bytes.Buffer
-	for i := 0; i < len(fields); i += 2 {
-		status := strings.Fields(fields[i])
-		if len(status) != 5 || status[4] != "A" {
-			return nil, fmt.Errorf("git diff-tree printed the field %q", fields[i])
+	for _, c := range changes {
+		if c.Status != "A" {
+			return nil, fmt.Errorf("git diff-tree printed the field %q",
+				":"+strings.Join([]string{c.OldMode, c.NewMode, c.OldObject, c.NewObject, c.Status}, " "))
 		}
-		fmt.Fprintf(&info, "%s %s\t%s\x00", status[1], status[3], fields[i+1])
+		fmt.Fprintf(&info, "%s %s\t%s\x00", c.NewMode, c.NewObject, c.Path)
 	}
 	return info.Bytes(), nil
 }

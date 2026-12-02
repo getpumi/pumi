@@ -10,18 +10,9 @@ import (
 	"os"
 	"os/exec"
 	"strings"
-)
 
-// change is one path that differs between two trees.
-type change struct {
-	// path is the path, relative to the root of the repository.
-	path string
-	// status is git's letter for the change: A, M, D or T.
-	status string
-	// old and new are the objects of the path in the base tree and in the
-	// head tree, which are all zeros where the path is not there.
-	old, new string
-}
+	"getpumi.dev/pumi/internal/shared"
+)
 
 // git runs cmd, a git command whose arguments are all constants, in the
 // workspace dir with stdin on its standard input and returns its standard
@@ -41,7 +32,7 @@ func git(dir string, cmd *exec.Cmd, stdin string) (string, error) {
 // refs/pumi/base, which must point at the tree base (decision 0285), and the
 // tree of the workspace's HEAD, which must be the tree head, with git, whose
 // arguments stay constant: the trees are given on standard input.
-func changedPaths(ctx context.Context, dir, base, head string) ([]change, error) {
+func changedPaths(ctx context.Context, dir, base, head string) ([]shared.DiffTreeChange, error) {
 	out, err := git(dir, exec.CommandContext(ctx, "git", "rev-parse", "refs/pumi/base^{tree}", "HEAD^{tree}"), "")
 	if err != nil {
 		return nil, fmt.Errorf("the workspace has no base tree at refs/pumi/base or no HEAD: %w", err)
@@ -60,31 +51,5 @@ func changedPaths(ctx context.Context, dir, base, head string) ([]change, error)
 	if err != nil {
 		return nil, err
 	}
-	return parseChanges(raw)
-}
-
-// parseChanges reads the output of git diff-tree --stdin -r -z: the input
-// line, ended by a newline, and then for each path a field ":<old mode> <new
-// mode> <old object> <new object> <status>" and the path, each ended by a NUL.
-func parseChanges(raw string) ([]change, error) {
-	_, rest, ok := strings.Cut(raw, "\n")
-	if !ok {
-		return nil, fmt.Errorf("git diff-tree printed %q", raw)
-	}
-	if rest == "" {
-		return nil, nil
-	}
-	fields := strings.Split(strings.TrimSuffix(rest, "\x00"), "\x00")
-	if len(fields)%2 != 0 {
-		return nil, fmt.Errorf("git diff-tree printed an odd number of fields")
-	}
-	changes := make([]change, 0, len(fields)/2)
-	for i := 0; i < len(fields); i += 2 {
-		meta := strings.Fields(fields[i])
-		if len(meta) != 5 || !strings.HasPrefix(meta[0], ":") {
-			return nil, fmt.Errorf("git diff-tree printed the field %q", fields[i])
-		}
-		changes = append(changes, change{path: fields[i+1], status: meta[4], old: meta[2], new: meta[3]})
-	}
-	return changes, nil
+	return shared.ParseDiffTree(raw)
 }

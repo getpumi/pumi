@@ -174,8 +174,9 @@ func TestEveryAgentTaskOfTheFirstWorkflowHasTheProjectSection(t *testing.T) {
 }
 
 // checkAgentTasks checks that the task of each of the agent states is its
-// task text followed by section, and then by the narratives and the
-// coverage report for a state that asks for them, which other tests check.
+// task text followed by section, and then by the implementer's paths for a
+// planning state and the narratives and the coverage report for a state
+// that asks for them, which other tests check.
 func checkAgentTasks(t *testing.T, r *planRun, states map[string]*workflowv1alpha1.Invoke, section, when string) {
 	t.Helper()
 	for name, inv := range states {
@@ -185,7 +186,7 @@ func checkAgentTasks(t *testing.T, r *planRun, states map[string]*workflowv1alph
 		}
 		text := taskText(t, r.k.cfg.Workflow, inv.GetTask())
 		got := taskOf(t, req)
-		for _, heading := range []string{"\n## The narratives\n", "\n## The coverage report\n", "\n## The planning output\n"} {
+		for _, heading := range []string{"\n## The implementer's paths\n", "\n## The narratives\n", "\n## The coverage report\n", "\n## The planning output\n"} {
 			if i := strings.Index(got, heading); i >= 0 {
 				got = got[:i]
 			}
@@ -282,7 +283,8 @@ func TestAnEmptyProjectSectionSaysEachListIsEmpty(t *testing.T) {
 		"",
 		"- none yet: the plan has not declared its paths",
 		"",
-	}, "\n") + "\n" + strings.TrimSuffix(emptyLimits, closingWords) + askingWords + closingWords
+	}, "\n") + "\n" + strings.TrimSuffix(emptyLimits, closingWords) + askingWords + closingWords +
+		"\n## The implementer's paths\n\nThe paths that the run that implements the plan may write; a task that changes a path outside them is for a person:\n\n- none\n"
 	if got := taskOf(t, req); got != want {
 		t.Errorf("the task with an empty project section =\n%s\nwant\n%s", got, want)
 	}

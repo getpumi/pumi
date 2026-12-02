@@ -1650,6 +1650,12 @@ func (r *planRun) agentTask(ctx context.Context, task string, inv *workflowv1alp
 	if inv.GetOutputMessage() == string(refiningOutput) {
 		section += "\n" + r.writingSection()
 	}
+	// A planning invocation gets the paths that the run that implements the
+	// plan may write, so that it gives a task outside them to a person
+	// (decision 0381).
+	if inv.GetOutputMessage() == string(planningOutput) {
+		section += "\n" + r.implementersPathsSection()
+	}
 	// A planning invocation after the spec gate failed the change gets the
 	// gate's findings (decision 0331).
 	if inv.GetOutputMessage() == string(planningOutput) && r.specFailed {

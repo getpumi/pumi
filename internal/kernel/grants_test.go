@@ -165,3 +165,43 @@ func TestWithNoGrantsAnAgentRunKeepsTheBaseCapabilities(t *testing.T) {
 		t.Errorf("the capabilities = %v, want Base's", doc.GetCapabilities())
 	}
 }
+
+// implementersPaths is the lead-in of the list of the paths that the
+// implementing run may write, in the planning task (decision 0381).
+const implementersPaths = "The paths that the run that implements the plan may write"
+
+// Verifies: decision 0381
+func TestThePlanningTaskNamesThePathsTheImplementerMayWrite(t *testing.T) {
+	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
+	withGrants(k)
+	k.cfg.Grants["implementer"].WritePaths = []string{"cmd/**", "go.mod"}
+	k.cfg.Grants["planner"].WritePaths = []string{"openspec/changes/**"}
+	states := agentStates(t, k.cfg.Workflow)
+	name, inv := roleState(t, states, "planner")
+	task := taskOf(t, mustRequest(t, r, name, inv))
+	_, after, ok := strings.Cut(task, implementersPaths)
+	if !ok {
+		t.Fatalf("the planning task does not name the implementer's write paths:\n%s", task)
+	}
+	list, _, _ := strings.Cut(after, "\n## ")
+	if !strings.Contains(list, "`cmd/**`") || !strings.Contains(list, "`go.mod`") || strings.Contains(list, "openspec/changes") {
+		t.Errorf("the list holds other than the implementer's write paths:\n%s", list)
+	}
+	name, inv = roleState(t, states, "implementer")
+	if task := taskOf(t, mustRequest(t, r, name, inv)); strings.Contains(task, implementersPaths) {
+		t.Errorf("the implementing task names the implementer's write paths:\n%s", task)
+	}
+}
+
+// Verifies: decision 0381
+func TestWithNoGrantsThePlanningTaskNamesTheCeilingsWritePaths(t *testing.T) {
+	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
+	k.cfg.Base.Capabilities = testCapabilities()
+	k.cfg.Base.Capabilities.WritePaths = []string{"internal/**"}
+	name, inv := roleState(t, agentStates(t, k.cfg.Workflow), "planner")
+	task := taskOf(t, mustRequest(t, r, name, inv))
+	_, after, ok := strings.Cut(task, implementersPaths)
+	if !ok || !strings.Contains(after, "`internal/**`") {
+		t.Errorf("the planning task does not name the ceiling's write paths:\n%s", task)
+	}
+}

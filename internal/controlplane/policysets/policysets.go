@@ -335,7 +335,7 @@ func settings(p *policyv1alpha1.Profile) (controlplane.Settings, error) {
 			continue
 		}
 		g := p.GetGates()[gate]
-		if g.GetReviewers() != 0 && !countsJudges(gate) {
+		if g.GetReviewers() != 0 && !slices.Contains(judgedGates, gate) {
 			errs = append(errs, fmt.Errorf("the gate %q takes no reviewers setting, because only %s count judges (model-judgment JDG-010)",
 				gate, strings.Join(judgedGates, " and ")))
 			continue
@@ -365,11 +365,6 @@ func settings(p *policyv1alpha1.Profile) (controlplane.Settings, error) {
 // setting says: plan review and the conformance audit (model-judgment JDG-008
 // and JDG-010).
 var judgedGates = []string{"planReview", "conformance"}
-
-// countsJudges reports whether the gate may have a reviewers setting.
-func countsJudges(gate string) bool {
-	return slices.Contains(judgedGates, gate)
-}
 
 // responseOf returns the response of the profile's gate g, or none when
 // it gives none, and whether the gate requires a person's approval. It

@@ -414,7 +414,11 @@ type Invoke struct {
 	// ceiling or that a person allowed for the plan, in place of the commands
 	// of its model role's grant (decisions 0356 and 0361). Only a state that
 	// starts a harness may set it.
-	PlanGrants    bool `protobuf:"varint,12,opt,name=plan_grants,json=planGrants,proto3" json:"plan_grants,omitempty"`
+	PlanGrants bool `protobuf:"varint,12,opt,name=plan_grants,json=planGrants,proto3" json:"plan_grants,omitempty"`
+	// Whether the kernel gives the check the project's checks: its check
+	// commands, its protected paths and the archived change (decision 0375).
+	// Only a state that starts a check may set it.
+	ProjectChecks bool `protobuf:"varint,13,opt,name=project_checks,json=projectChecks,proto3" json:"project_checks,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -529,6 +533,13 @@ func (x *Invoke) GetHandoff() bool {
 func (x *Invoke) GetPlanGrants() bool {
 	if x != nil {
 		return x.PlanGrants
+	}
+	return false
+}
+
+func (x *Invoke) GetProjectChecks() bool {
+	if x != nil {
+		return x.ProjectChecks
 	}
 	return false
 }
@@ -1127,7 +1138,7 @@ const file_pumi_workflow_v1alpha1_workflow_proto_rawDesc = "" +
 	"\x04wait\x18\x05 \x01(\v2\x1c.pumi.workflow.v1alpha1.WaitH\x00R\x04wait\x125\n" +
 	"\x05final\x18\x06 \x01(\v2\x1d.pumi.workflow.v1alpha1.FinalH\x00R\x05final\x12D\n" +
 	"\vtransitions\x18\a \x03(\v2\".pumi.workflow.v1alpha1.TransitionR\vtransitionsB\a\n" +
-	"\x05entry\"\xcc\x04\n" +
+	"\x05entry\"\xf3\x04\n" +
 	"\x06Invoke\x127\n" +
 	"\x04role\x18\x01 \x01(\x0e2#.pumi.workflow.v1alpha1.Invoke.RoleR\x04role\x127\n" +
 	"\x04kind\x18\x02 \x01(\x0e2#.pumi.workflow.v1alpha1.Invoke.KindR\x04kind\x12\x12\n" +
@@ -1145,7 +1156,8 @@ const file_pumi_workflow_v1alpha1_workflow_proto_rawDesc = "" +
 	" \x01(\bR\x0eplanningOutput\x12\x18\n" +
 	"\ahandoff\x18\v \x01(\bR\ahandoff\x12\x1f\n" +
 	"\vplan_grants\x18\f \x01(\bR\n" +
-	"planGrants\";\n" +
+	"planGrants\x12%\n" +
+	"\x0eproject_checks\x18\r \x01(\bR\rprojectChecks\";\n" +
 	"\x04Role\x12\x14\n" +
 	"\x10ROLE_UNSPECIFIED\x10\x00\x12\x0e\n" +
 	"\n" +

@@ -901,6 +901,16 @@ var samples = map[string]func(t *testing.T) ([]*cloudeventsv1.CloudEvent, projec
 			added(t, 1, "p"), reviewRequested(t, 2, "p", "i", planReviewMessage), result(t, 3, "i", nil, out),
 		}, projections.Keys{Plan: "p", Invocation: "i"}
 	},
+	"verify.passed": func(t *testing.T) ([]*cloudeventsv1.CloudEvent, projections.Keys) {
+		return []*cloudeventsv1.CloudEvent{
+			added(t, 1, "p"), checkingRequested(t, 2, "p", "i", "b"), result(t, 3, "i", nil, checkingOutput("t", "b", true)),
+		}, projections.Keys{Plan: "p", HeadTree: "t"}
+	},
+	"paths.protected": func(t *testing.T) ([]*cloudeventsv1.CloudEvent, projections.Keys) {
+		return []*cloudeventsv1.CloudEvent{
+			added(t, 1, "p"), checkingRequested(t, 2, "p", "i", "b"), result(t, 3, "i", nil, checkingOutput("t", "b", true)),
+		}, projections.Keys{Plan: "p", HeadTree: "t"}
+	},
 	"refinement.check": func(t *testing.T) ([]*cloudeventsv1.CloudEvent, projections.Keys) {
 		out := &workflowv1alpha1.RefinementCheckOutput{Verdict: workflowv1alpha1.RefinementCheckOutput_VERDICT_PASS}
 		return []*cloudeventsv1.CloudEvent{

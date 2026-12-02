@@ -140,6 +140,7 @@ func TestRunPassesTheRepository(t *testing.T) {
 		t.Errorf("run() = %d, want 0; stdout: %s; stderr: %s", code, stdout.String(), stderr.String())
 	}
 	want := regexp.MustCompile(`\Aimports: cmd/pumi: third-party modules: \d+ direct.*\n` +
+		`imports: cmd/pumi-checks: .*\n` +
 		`imports: cmd/pumi-gateway: .*\n` +
 		`imports: cmd/pumi-kernel: .*\n` +
 		`imports: cmd/pumi-runner: .*\n` +

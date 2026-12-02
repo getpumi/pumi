@@ -1,0 +1,56 @@
+{
+  "$defs": {
+    "pumi.harness.v1alpha1.ProjectChecks.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "ProjectChecks is what a check program needs to know of the project: its\n check commands, its protected paths and the archived change.",
+      "patternProperties": {
+        "^(archived_change)$": {
+          "default": "",
+          "description": "The name of the plan's change when the input tree is the tree that the\n plan's last archive step that succeeded left; empty otherwise.",
+          "type": "string"
+        },
+        "^(check_commands)$": {
+          "description": "The project's check commands, in order, such as \"make build\".",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "^(protected_paths)$": {
+          "description": "The project's protected path patterns, as globs relative to the\n workspace.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "properties": {
+        "archivedChange": {
+          "default": "",
+          "description": "The name of the plan's change when the input tree is the tree that the\n plan's last archive step that succeeded left; empty otherwise.",
+          "type": "string"
+        },
+        "checkCommands": {
+          "description": "The project's check commands, in order, such as \"make build\".",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "protectedPaths": {
+          "description": "The project's protected path patterns, as globs relative to the\n workspace.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "title": "Project Checks",
+      "type": "object"
+    }
+  },
+  "$id": "pumi.harness.v1alpha1.ProjectChecks.jsonschema.bundle.json",
+  "$ref": "#/$defs/pumi.harness.v1alpha1.ProjectChecks.jsonschema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

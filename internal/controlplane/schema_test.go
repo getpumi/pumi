@@ -261,6 +261,23 @@ func TestEveryGateAndMergeReadUsageAndTheHardCaps(t *testing.T) {
 	}
 }
 
+// TestTheChecksGateReadsOnlyTheBasics: the gate of the checking states reads
+// the two facts of the basics, the usage and the hard caps, and no response,
+// approval, override or attempts, so that no profile setting loosens it
+// (basic-checks BAS-006).
+//
+// Verifies: BAS-006
+func TestTheChecksGateReadsOnlyTheBasics(t *testing.T) {
+	usage := "{costMicrodollars: Long, seconds: Long, tokens: Long}"
+	want := "{hardCaps: " + usage + ", pathsProtected: Set<String>, usage: " + usage + ", verifyPassed: Bool}"
+	if got := recordOf(contexts(t)["checks"]); got != want {
+		t.Errorf("checks: the context is %s, want %s", got, want)
+	}
+	if slices.Contains(policy.SettableGates(), "checks") || !slices.Contains(policy.Gates(), "checks") {
+		t.Error("checks is not a gate that is not settable")
+	}
+}
+
 func TestThePermissionsReadNoFacts(t *testing.T) {
 	// A verdict, an approval, an override or a cancel spends nothing, and
 	// the cancel that a reached cap causes must not be forbidden by the cap

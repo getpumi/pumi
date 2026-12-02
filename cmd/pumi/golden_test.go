@@ -122,6 +122,10 @@ type caseSettings struct {
 	ApprovalRequired map[string]bool   `json:"approvalRequired"`
 	// WarningsCap is the profile's warningsCap.
 	WarningsCap int64 `json:"warningsCap"`
+	// TrunkTree is the tree of the trunk that each plan starts from, which
+	// is the plan's base tree and the base tree of its invocations (decision
+	// 0285); empty gives no trunk, and no base tree.
+	TrunkTree string `json:"trunkTree"`
 }
 
 // archiveStep returns the project's archive step of the settings s.
@@ -201,6 +205,10 @@ type pumi struct {
 	claims map[string]*runnerv1alpha1.ClaimResponse
 	// trunk, when set, is the kernel's Trunk (decision 0209).
 	trunk func(context.Context) (kernel.TrunkHead, error)
+	// level, when set, is the control plane's whole configuration, read from
+	// a lock or a configuration file, in place of the one that the settings
+	// make.
+	level *controlplane.Config
 }
 
 // newClone creates a git repository with one commit and returns its
@@ -280,6 +288,10 @@ func (p *pumi) startPlane() {
 	}
 	p.log = log
 	cfg := planeConfig(p.settings)
+	if p.level != nil {
+		cfg = *p.level
+		cfg.LeaseTimeout, cfg.ClaimWait = time.Hour, claimWaitTime
+	}
 	cfg.Clock = p.clock
 	svc, err := controlplane.New(log, cfg)
 	if err != nil {
@@ -318,6 +330,11 @@ func (p *pumi) startKernel() {
 	if err != nil {
 		p.t.Fatal(err)
 	}
+	trunk := p.trunk
+	if trunk == nil && p.settings.TrunkTree != "" {
+		head := kernel.TrunkHead{Tree: p.settings.TrunkTree, Commit: "commit-of-" + p.settings.TrunkTree}
+		trunk = func(context.Context) (kernel.TrunkHead, error) { return head, nil }
+	}
 	cfg := kernel.Config{
 		Client: p.kernelClient, Workflow: p.wf, Refinement: refinementWf, Base: base(p.settings),
 		Parallelism: planeConfig(p.settings).Settings.Parallelism,
@@ -331,7 +348,7 @@ func (p *pumi) startKernel() {
 			}
 		},
 		Wrote:   func(position uint64) { p.wrote(position) },
-		Trunk:   p.trunk,
+		Trunk:   trunk,
 		Project: kernel.Project{ArchiveStep: p.settings.archiveStep(p.t)},
 		// A plan added with a change tree starts from the tree that names
 		// both trees (decision 0343).

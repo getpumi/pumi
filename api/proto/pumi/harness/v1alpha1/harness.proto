@@ -113,6 +113,23 @@ message Input {
   // at it, so that a check such as the archive step can read the base
   // (decision 0285).
   string base_tree = 4;
+  // The project's checks, given only to a check whose state asks for them
+  // (Invoke.project_checks), so that an adapter that does not know the field
+  // never receives it. Empty for every other invocation.
+  ProjectChecks project_checks = 5;
+}
+
+// ProjectChecks is what a check program needs to know of the project: its
+// check commands, its protected paths and the archived change.
+message ProjectChecks {
+  // The project's check commands, in order, such as "make build".
+  repeated string check_commands = 1;
+  // The project's protected path patterns, as globs relative to the
+  // workspace.
+  repeated string protected_paths = 2;
+  // The name of the plan's change when the input tree is the tree that the
+  // plan's last archive step that succeeded left; empty otherwise.
+  string archived_change = 3;
 }
 
 // Role is the role an invocation runs in. Only the gate role may write

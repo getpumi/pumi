@@ -72,7 +72,7 @@ type Projection struct {
 func All() []Projection {
 	all := []Projection{
 		attempts(), overrides(), warningsOpen(), approvedBy(), usage(), questionsOpen(), specValid(), narrativesValid(),
-		planReview(), planChanges(), refinementCheck(), grantPending(),
+		planReview(), planChanges(), refinementCheck(), grantPending(), verifyPassed(), pathsProtected(),
 	}
 	slices.SortFunc(all, func(a, b Projection) int { return strings.Compare(a.Fact, b.Fact) })
 	return all

@@ -334,6 +334,22 @@ namespace Pumi {
     },
   };
 
+  // The gate of the checking states: VERIFY passed and no protected path
+  // changed, for the plan's tree, guarded by the same invariants as the merge
+  // (decision 0375). It is a gate that a profile gives attempts, and not a
+  // settable gate: it reads no response, approval or override, as
+  // confirmation does, so nothing loosens it.
+  action checks appliesTo {
+    principal: [Kernel],
+    resource: [Plan],
+    context: {
+      hardCaps: Usage,
+      pathsProtected: Set<String>,
+      usage: Usage,
+      verifyPassed: Bool,
+    },
+  };
+
   // The merge, which the invariants guard: VERIFY passed, no protected path
   // changed, and the head is up to date at the tree the facts are keyed to
   // (decision 0142).

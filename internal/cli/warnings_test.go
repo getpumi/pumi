@@ -160,7 +160,7 @@ func TestAPersonOverridesTheScopeGate(t *testing.T) {
 // the confirmation gate, a plan that the log does not have, a plan with no
 // tree and a gate that has not denied the plan, and appends nothing.
 //
-// Verifies: WRN-010
+// Verifies: WRN-010, BAS-006
 func TestOverrideRefuses(t *testing.T) {
 	for _, c := range []struct {
 		args []string
@@ -170,6 +170,7 @@ func TestOverrideRefuses(t *testing.T) {
 		{[]string{"p1", "scope", " "}, "reason"},
 		{[]string{"p1", "retry", "Why."}, "retry"},
 		{[]string{"p1", "confirmation", "Why."}, "confirmation"},
+		{[]string{"p1", "checks", "Why."}, "invariants guard"},
 		{[]string{"p9", "scope", "Why."}, "p9"},
 		{[]string{"p0", "scope", "Why."}, "p0"},
 		{[]string{"p1", "budgets", "Why."}, "budgets"},

@@ -81,9 +81,10 @@ digraph {
 	"archived-budgets-escalated" -> implementing [label="escalation.resolved / resume"];
 	"archived-checking" -> "archived-checking-escalated" [label="cap-reached / escalate\lfailed / escalate\lresult / escalate\l"];
 	"archived-checking" -> "archived-checking" [label="🔄 failed / retry"];
-	"archived-checking" -> "archived-scope" [label="result / advance"];
+	"archived-checking" -> "archived-scope" [label="result / checks"];
+	"archived-checking" -> implementing [label="result / retry"];
 	"archived-checking-escalated" -> "archived-checking-escalated" [label="🔄 escalation.resolved / escalate"];
-	"archived-checking-escalated" -> "archived-checking" [label="escalation.resolved / resume"];
+	"archived-checking-escalated" -> implementing [label="escalation.resolved / resume"];
 	"archived-dco" -> "archived-outside-checks" [label="entered / dco"];
 	"archived-dco" -> "archived-dco-escalated" [label="entered / escalate"];
 	"archived-dco" -> implementing [label="entered / retry"];
@@ -121,9 +122,10 @@ digraph {
 	"budgets-escalated" -> implementing [label="escalation.resolved / resume"];
 	checking -> "checking-escalated" [label="cap-reached / escalate\lfailed / escalate\lresult / escalate\l"];
 	checking -> checking [label="🔄 failed / retry"];
-	checking -> scope [label="result / advance"];
+	checking -> scope [label="result / checks"];
+	checking -> implementing [label="result / retry"];
 	"checking-escalated" -> "checking-escalated" [label="🔄 escalation.resolved / escalate"];
-	"checking-escalated" -> checking [label="escalation.resolved / resume"];
+	"checking-escalated" -> implementing [label="escalation.resolved / resume"];
 	"conformance-audit" -> "conformance-audit-escalated" [label="asked / escalate\lcap-reached / escalate\lfailed / escalate\lin-doubt / escalate\lresult / escalate\l"];
 	"conformance-audit" -> "conformance-audit-asking" [label="asked / requestGrant"];
 	"conformance-audit" -> "conformance-audit" [label="🔄 failed / retry\l🔄 in-doubt / retry\l"];

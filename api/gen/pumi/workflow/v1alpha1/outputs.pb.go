@@ -792,7 +792,10 @@ type CheckingOutput struct {
 	// budgets.breached.
 	BudgetsBreached *v1alpha11.BudgetsBreached `protobuf:"bytes,4,opt,name=budgets_breached,json=budgetsBreached,proto3" json:"budgets_breached,omitempty"`
 	// dco.signed.
-	DcoSigned     *v1alpha11.DcoSigned `protobuf:"bytes,5,opt,name=dco_signed,json=dcoSigned,proto3" json:"dco_signed,omitempty"`
+	DcoSigned *v1alpha11.DcoSigned `protobuf:"bytes,5,opt,name=dco_signed,json=dcoSigned,proto3" json:"dco_signed,omitempty"`
+	// The findings of a check that failed VERIFY or found a protected path,
+	// which the kernel adds to the next implementing task.
+	Findings      []string `protobuf:"bytes,6,rep,name=findings,proto3" json:"findings,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -858,6 +861,13 @@ func (x *CheckingOutput) GetBudgetsBreached() *v1alpha11.BudgetsBreached {
 func (x *CheckingOutput) GetDcoSigned() *v1alpha11.DcoSigned {
 	if x != nil {
 		return x.DcoSigned
+	}
+	return nil
+}
+
+func (x *CheckingOutput) GetFindings() []string {
+	if x != nil {
+		return x.Findings
 	}
 	return nil
 }
@@ -1825,14 +1835,15 @@ const file_pumi_workflow_v1alpha1_outputs_proto_rawDesc = "" +
 	"\x06reason\x18\x04 \x01(\tR\x06reason\"\x82\x01\n" +
 	"\x14ImplementationOutput\x12\x18\n" +
 	"\asummary\x18\x01 \x01(\tR\asummary\x12P\n" +
-	"\x10command_requests\x18\x02 \x03(\v2%.pumi.harness.v1alpha1.CommandRequestR\x0fcommandRequests\"\xfe\x02\n" +
+	"\x10command_requests\x18\x02 \x03(\v2%.pumi.harness.v1alpha1.CommandRequestR\x0fcommandRequests\"\x9a\x03\n" +
 	"\x0eCheckingOutput\x12F\n" +
 	"\rverify_passed\x18\x01 \x01(\v2!.pumi.facts.v1alpha1.VerifyPassedR\fverifyPassed\x12L\n" +
 	"\x0fpaths_protected\x18\x02 \x01(\v2#.pumi.facts.v1alpha1.PathsProtectedR\x0epathsProtected\x12F\n" +
 	"\rpaths_outside\x18\x03 \x01(\v2!.pumi.facts.v1alpha1.PathsOutsideR\fpathsOutside\x12O\n" +
 	"\x10budgets_breached\x18\x04 \x01(\v2$.pumi.facts.v1alpha1.BudgetsBreachedR\x0fbudgetsBreached\x12=\n" +
 	"\n" +
-	"dco_signed\x18\x05 \x01(\v2\x1e.pumi.facts.v1alpha1.DcoSignedR\tdcoSigned\"\xd8\x02\n" +
+	"dco_signed\x18\x05 \x01(\v2\x1e.pumi.facts.v1alpha1.DcoSignedR\tdcoSigned\x12\x1a\n" +
+	"\bfindings\x18\x06 \x03(\tR\bfindings\"\xd8\x02\n" +
 	"\x0fSpecCheckOutput\x12=\n" +
 	"\n" +
 	"spec_valid\x18\x01 \x01(\v2\x1e.pumi.facts.v1alpha1.SpecValidR\tspecValid\x12)\n" +

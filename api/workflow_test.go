@@ -76,8 +76,11 @@ func TestAStateHasANameAParentAGateAnEntryAndOrderedTransitions(t *testing.T) {
 
 func TestAnInvokeEntryNamesTheRoleTheKindTheTaskTheOutputMessageTheModelRoleTheComponentReturnsTreeAndItsInputs(t *testing.T) {
 	inv := (&workflowv1alpha1.Invoke{}).ProtoReflect().Descriptor()
-	if got, want := fieldNames(inv), []string{"component", "coverage", "handoff", "kind", "model_role", "narratives", "output_message", "plan_grants", "planning_output", "returns_tree", "role", "task"}; !slices.Equal(got, want) {
-		t.Fatalf("Invoke has %q, want %q (decisions 0168, 0233, 0272, 0282, 0298, 0317, 0332 and 0356)", got, want)
+	if got, want := fieldNames(inv), []string{"component", "coverage", "handoff", "kind", "model_role", "narratives", "output_message", "plan_grants", "planning_output", "project_checks", "returns_tree", "role", "task"}; !slices.Equal(got, want) {
+		t.Fatalf("Invoke has %q, want %q (decisions 0168, 0233, 0272, 0282, 0298, 0317, 0332, 0356 and 0376)", got, want)
+	}
+	if f := fieldOf(t, inv, "project_checks"); f.Number() != 13 {
+		t.Errorf("Invoke.project_checks is field %d, want 13 (decision 0376)", f.Number())
 	}
 	if f := fieldOf(t, inv, "planning_output"); f.Number() != 10 {
 		t.Errorf("Invoke.planning_output is field %d, want 10 (decision 0332)", f.Number())
@@ -85,7 +88,7 @@ func TestAnInvokeEntryNamesTheRoleTheKindTheTaskTheOutputMessageTheModelRoleTheC
 	if f := fieldOf(t, inv, "handoff"); f.Number() != 11 {
 		t.Errorf("Invoke.handoff is field %d, want 11 (decision 0317)", f.Number())
 	}
-	for _, name := range []string{"narratives", "coverage", "planning_output", "handoff", "plan_grants"} {
+	for _, name := range []string{"narratives", "coverage", "planning_output", "handoff", "plan_grants", "project_checks"} {
 		if f := fieldOf(t, inv, name); f.Kind() != protoreflect.BoolKind || f.IsList() {
 			t.Errorf("Invoke.%s is not a bool", name)
 		}

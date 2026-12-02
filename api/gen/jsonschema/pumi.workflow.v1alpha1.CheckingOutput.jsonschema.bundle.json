@@ -206,6 +206,13 @@
           "$ref": "#/$defs/pumi.facts.v1alpha1.DcoSigned.jsonschema.json",
           "description": "dco.signed."
         },
+        "findings": {
+          "description": "The findings of a check that failed VERIFY or found a protected path,\n which the kernel adds to the next implementing task.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "pathsOutside": {
           "$ref": "#/$defs/pumi.facts.v1alpha1.PathsOutside.jsonschema.json",
           "description": "paths.outside."

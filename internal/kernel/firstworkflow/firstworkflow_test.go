@@ -153,8 +153,8 @@ func TestEveryGateHasAnEscalatedState(t *testing.T) {
 			t.Errorf("the gate state %q has no escalate transition to %q", s.GetName(), esc.GetName())
 		}
 	}
-	if gates != 15 {
-		t.Errorf("the workflow has %d gate states, want 15", gates)
+	if gates != 17 {
+		t.Errorf("the workflow has %d gate states, want 17", gates)
 	}
 }
 
@@ -316,7 +316,7 @@ func TestWalks(t *testing.T) {
 				{result, []string{"plan-review:planReview"}},
 				{result, []string{"implementing:advance"}},
 				{result, []string{"archiving:advance"}},
-				{result, []string{"checking:advance", "scope:scope", "budgets:budgets", "dco:dco", "outside-checks:outsideChecks"}},
+				{result, []string{"checking:checks", "scope:scope", "budgets:budgets", "dco:dco", "outside-checks:outsideChecks"}},
 				{result, []string{"report-coverage:advance"}},
 				{result, []string{"conformance-audit:conformance"}},
 				{approval, []string{"awaiting-approval:mergeApproval", "ready-to-merge:merge"}},
@@ -334,11 +334,11 @@ func TestWalks(t *testing.T) {
 			from:    "implementing",
 			steps: []step{
 				{result, []string{"implementing:advance"}},
-				{result, []string{"checking:advance", "scope:scope", "budgets:budgets", "dco:dco", "outside-checks:outsideChecks"}},
+				{result, []string{"checking:checks", "scope:scope", "budgets:budgets", "dco:dco", "outside-checks:outsideChecks"}},
 				{result, []string{"report-coverage:advance"}},
 				{result, []string{"conformance-audit:conformance"}},
 				{result, []string{"archiving:advance"}},
-				{result, []string{"archived-checking:advance", "archived-scope:scope", "archived-budgets:budgets", "archived-dco:dco", "archived-outside-checks:outsideChecks"}},
+				{result, []string{"archived-checking:checks", "archived-scope:scope", "archived-budgets:budgets", "archived-dco:dco", "archived-outside-checks:outsideChecks"}},
 				{approval, []string{"awaiting-approval:mergeApproval", "ready-to-merge:merge"}},
 			},
 			want: []string{
@@ -353,7 +353,7 @@ func TestWalks(t *testing.T) {
 			from:    "implementing",
 			steps: []step{
 				{result, []string{"implementing:advance"}},
-				{result, []string{"checking:advance", "scope:scope", "budgets:budgets", "dco:dco", "outside-checks:outsideChecks"}},
+				{result, []string{"checking:checks", "scope:scope", "budgets:budgets", "dco:dco", "outside-checks:outsideChecks"}},
 				{result, []string{"report-coverage:advance"}},
 				{result, []string{"conformance-audit:conformance"}},
 			},
@@ -367,10 +367,50 @@ func TestWalks(t *testing.T) {
 			archive: configv1alpha1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE,
 			from:    "archived-checking",
 			steps: []step{
-				{result, []string{"archived-checking:advance", "archived-scope:retry"}},
+				{result, []string{"archived-checking:retry"}},
+				{result, []string{"implementing:advance"}},
+			},
+			want: []string{"archived-checking", "implementing", "checking"},
+		},
+		{
+			name:    "a scope that fails on the archived tree goes back to implementing",
+			archive: configv1alpha1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE,
+			from:    "archived-checking",
+			steps: []step{
+				{result, []string{"archived-checking:checks", "archived-scope:retry"}},
 				{result, []string{"implementing:advance"}},
 			},
 			want: []string{"archived-checking", "archived-scope", "implementing", "checking"},
+		},
+		{
+			name:    "failing tests or a protected path send the plan back to implementing",
+			archive: configv1alpha1.Project_ARCHIVE_STEP_OFF,
+			from:    "checking",
+			steps: []step{
+				{result, []string{"checking:retry"}},
+				{result, []string{"implementing:advance"}},
+				{result, []string{"checking:checks"}},
+			},
+			want: []string{"checking", "implementing", "checking", "scope", "scope-escalated"},
+		},
+		{
+			name: "a checks gate with no attempts left escalates, and the answer goes back to implementing",
+			from: "checking",
+			steps: []step{
+				{result, nil},
+				{resolved, []string{"checking-escalated:resume"}},
+			},
+			want: []string{"checking", "checking-escalated", "implementing"},
+		},
+		{
+			name:    "the checks gate of the archived tree escalates, and the answer goes back to implementing",
+			archive: configv1alpha1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE,
+			from:    "archived-checking",
+			steps: []step{
+				{result, nil},
+				{resolved, []string{"archived-checking-escalated:resume"}},
+			},
+			want: []string{"archived-checking", "archived-checking-escalated", "implementing"},
 		},
 		{
 			name:    "an override of the audit goes to the archive step after the conformance audit",
@@ -447,7 +487,7 @@ func TestWalks(t *testing.T) {
 			name: "an escalation and an override that goes on",
 			from: "checking",
 			steps: []step{
-				{result, []string{"checking:advance"}},
+				{result, []string{"checking:checks"}},
 				{override, []string{"scope-escalated:scope", "budgets:budgets", "dco:dco", "outside-checks:outsideChecks"}},
 			},
 			want: []string{"checking", "scope", "scope-escalated", "budgets", "dco", "outside-checks", "report-coverage"},
@@ -595,6 +635,64 @@ func TestWalks(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestTheChecksGateTakesNoOverrideOrApproval: each checking state goes on only
+// through the checks gate, back to implementing on retry and to its escalated
+// state on escalate, asks the kernel for the project's checks, and its
+// escalated state moves only on a person's answer, to implementing, because
+// the invariants guard the checks gate and nothing loosens it.
+//
+// Verifies: BAS-004, BAS-005, BAS-006
+func TestTheChecksGateTakesNoOverrideOrApproval(t *testing.T) {
+	w := load(t)
+	for name, scope := range map[string]string{"checking": "scope", "archived-checking": "archived-scope"} {
+		state := stateOf(t, w, name)
+		if state.GetGate() != "checks" || !state.GetInvoke().GetProjectChecks() {
+			t.Errorf("%s has the gate %q and project_checks %v, want the gate checks and project_checks true", name, state.GetGate(), state.GetInvoke().GetProjectChecks())
+		}
+		if got, want := onResult(state), []string{"checks>" + scope, "retry>implementing", "escalate>" + name + "-escalated"}; !slices.Equal(got, want) {
+			t.Errorf("the transitions of %q on result are %q, want %q", name, got, want)
+		}
+		for _, trigger := range []workflow.Trigger{override, approval} {
+			checkNoTransitions(t, w, name+"-escalated", trigger)
+		}
+	}
+}
+
+// onResult returns the action and the target of each transition of s on a
+// result, in order, as action>target.
+func onResult(s *workflowv1alpha1.State) []string {
+	got := []string{}
+	for _, tr := range s.GetTransitions() {
+		if tr.GetTrigger().GetResult() != nil {
+			got = append(got, tr.GetAction()+">"+tr.GetTarget())
+		}
+	}
+	return got
+}
+
+// checkNoTransitions fails the test when the state of w has a transition on
+// the trigger.
+func checkNoTransitions(t *testing.T, w *workflow.Workflow, state string, trigger workflow.Trigger) {
+	t.Helper()
+	ts, err := w.NewMachine(configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING, (&storage{state: state}).load, (&storage{}).store).Transitions(context.Background(), trigger)
+	if err != nil || len(ts) != 0 {
+		t.Errorf("%s has the transitions %v, %v on %q, want none", state, ts, err, trigger)
+	}
+}
+
+// stateOf returns the state of w named name, and fails the test when it has
+// none.
+func stateOf(t *testing.T, w *workflow.Workflow, name string) *workflowv1alpha1.State {
+	t.Helper()
+	for _, s := range w.Definition().GetStates() {
+		if s.GetName() == name {
+			return s
+		}
+	}
+	t.Fatalf("the workflow has no state %q", name)
+	return nil
 }
 
 func TestACancelGoesToCancelledFromEveryActiveState(t *testing.T) {

@@ -40,15 +40,16 @@ var Public embed.FS
 // Gates returns the gate actions of the schema that a profile sets, sorted:
 // the actions of decision 0141 for the gates.
 func Gates() []string {
-	return []string{"ambiguity", "budgets", "confirmation", "conformance", "dco", "door", "mergeApproval", "outsideChecks", "planReview", "refinementCheck", "scope", "spec"}
+	return []string{"ambiguity", "budgets", "checks", "confirmation", "conformance", "dco", "door", "mergeApproval", "outsideChecks", "planReview", "refinementCheck", "scope", "spec"}
 }
 
 // SettableGates returns the gates of Gates that a person may override and
 // that a profile gives a response and an approval requirement, sorted: every
 // gate but confirmation, which is itself a person's approval
-// (warn-instead-of-stop WRN-001 and WRN-007).
+// (warn-instead-of-stop WRN-001 and WRN-007), and checks, which the
+// invariants guard, so that nothing loosens it (basic-checks BAS-006).
 func SettableGates() []string {
-	return slices.DeleteFunc(Gates(), func(g string) bool { return g == "confirmation" })
+	return slices.DeleteFunc(Gates(), func(g string) bool { return g == "confirmation" || g == "checks" })
 }
 
 // Caps are hard caps on usage. They are the only floor under every profile

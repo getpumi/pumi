@@ -363,6 +363,120 @@
     "num_errors": 0
   },
   {
+    "name": "checks is allowed when VERIFY passed and no protected path changed",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"checks\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "verifyPassed": true,
+        "pathsProtected": [],
+        "usage": {
+          "tokens": 1000,
+          "costMicrodollars": 2000,
+          "seconds": 60
+        },
+        "hardCaps": {
+          "tokens": 5000000,
+          "costMicrodollars": 50000000,
+          "seconds": 14400
+        }
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "allow",
+    "reason": [
+      "core.checks"
+    ],
+    "num_errors": 0
+  },
+  {
+    "name": "checks is denied when VERIFY failed",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"checks\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "verifyPassed": false,
+        "pathsProtected": [],
+        "usage": {
+          "tokens": 1000,
+          "costMicrodollars": 2000,
+          "seconds": 60
+        },
+        "hardCaps": {
+          "tokens": 5000000,
+          "costMicrodollars": 50000000,
+          "seconds": 14400
+        }
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": [
+      "invariant.verify"
+    ],
+    "num_errors": 0
+  },
+  {
+    "name": "checks is denied when a protected path changed",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"checks\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "verifyPassed": true,
+        "pathsProtected": [
+          "AGENTS.md"
+        ],
+        "usage": {
+          "tokens": 1000,
+          "costMicrodollars": 2000,
+          "seconds": 60
+        },
+        "hardCaps": {
+          "tokens": 5000000,
+          "costMicrodollars": 50000000,
+          "seconds": 14400
+        }
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": [
+      "invariant.protected-paths"
+    ],
+    "num_errors": 0
+  },
+  {
+    "name": "checks is denied over the token cap, although the basics hold",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"checks\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "verifyPassed": true,
+        "pathsProtected": [],
+        "usage": {
+          "tokens": 5000001,
+          "costMicrodollars": 2000,
+          "seconds": 60
+        },
+        "hardCaps": {
+          "tokens": 5000000,
+          "costMicrodollars": 50000000,
+          "seconds": 14400
+        }
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": [
+      "invariant.caps"
+    ],
+    "num_errors": 0
+  },
+  {
     "name": "approve is allowed for a person",
     "request": {
       "principal": "Pumi::Person::\"michael\"",

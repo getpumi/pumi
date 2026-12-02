@@ -893,21 +893,32 @@ states {
 }
 
 # 6. Checking: a check runs VERIFY, the path checks, the metrics and DCO,
-# which produce their facts. To scope on advance; otherwise escalate.
+# which produce their facts, and gets the project's checks from the kernel
+# (decision 0376). The checks gate, which the invariants guard, goes on only
+# when VERIFY passed and no protected path changed (basic-checks BAS-005). To
+# scope on the checks gate; otherwise retry to implementing, with the checks'
+# findings in the next implementing task; otherwise escalate.
 states {
   name: "checking"
   parent: "active"
+  gate: "checks"
   invoke {
     role: ROLE_GATE
     kind: KIND_CHECK
     component: "checks"
     task: "run-checks"
     output_message: "pumi.workflow.v1alpha1.CheckingOutput"
+    project_checks: true
   }
   transitions {
     trigger { result {} }
     target: "scope"
-    action: "advance"
+    action: "checks"
+  }
+  transitions {
+    trigger { result {} }
+    target: "implementing"
+    action: "retry"
   }
   transitions {
     trigger { result {} }
@@ -931,8 +942,10 @@ states {
   }
 }
 
-# Checking, escalated: wait for a person. Checking escalates when advance is
-# denied, as by the hard caps. An answer goes back to checking, decided by
+# Checking, escalated: wait for a person. Checking escalates when the checks
+# gate has no attempts left or is denied by the hard caps. No override or
+# approval moves it: the invariants guard the checks gate. An answer goes back
+# to implementing, as the spec gate's answer goes to planning, decided by
 # resume, which reads the usage and the hard caps; the answer goes into the
 # next invocation's input. A denied resume keeps the plan here.
 states {
@@ -941,7 +954,7 @@ states {
   wait {}
   transitions {
     trigger { event: "dev.getpumi.escalation.resolved" }
-    target: "checking"
+    target: "implementing"
     action: "resume"
   }
   transitions {
@@ -1450,22 +1463,31 @@ states {
 
 # 8a. Archived checking (decision 0278): after the archive step that runs
 # after the conformance audit, every check runs again on the archived tree
-# before approval, in the archived-* states. The check runs as in checking.
-# To archived-scope on advance; otherwise escalate.
+# before approval, in the archived-* states. The check runs as in checking,
+# and the kernel names the plan's change as archived (decision 0376). To
+# archived-scope on the checks gate; otherwise retry to implementing;
+# otherwise escalate.
 states {
   name: "archived-checking"
   parent: "active"
+  gate: "checks"
   invoke {
     role: ROLE_GATE
     kind: KIND_CHECK
     component: "checks"
     task: "run-checks"
     output_message: "pumi.workflow.v1alpha1.CheckingOutput"
+    project_checks: true
   }
   transitions {
     trigger { result {} }
     target: "archived-scope"
-    action: "advance"
+    action: "checks"
+  }
+  transitions {
+    trigger { result {} }
+    target: "implementing"
+    action: "retry"
   }
   transitions {
     trigger { result {} }
@@ -1490,14 +1512,14 @@ states {
 }
 
 # Archived checking, escalated: wait for a person, as checking-escalated.
-# An answer goes back to archived-checking, decided by resume.
+# An answer goes back to implementing, decided by resume.
 states {
   name: "archived-checking-escalated"
   parent: "active"
   wait {}
   transitions {
     trigger { event: "dev.getpumi.escalation.resolved" }
-    target: "archived-checking"
+    target: "implementing"
     action: "resume"
   }
   transitions {

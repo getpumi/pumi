@@ -110,14 +110,17 @@ func TestTheJudgmentGatesHoldAtTheLevelsAProjectRuns(t *testing.T) {
 				return p
 			}
 			for _, c := range []struct {
-				name       string
-				output     string
-				gate       bool
-				retryLevel bool
+				name   string
+				output string
+				gate   bool
+				// retry is whether the retry is allowed, and retryBy a policy
+				// that must be among those that decided it, when not empty.
+				retry   bool
+				retryBy string
 			}{
-				{"the audit passes the tree", auditOKOutput, true, false},
-				{"the audit fails the tree", auditFailOutput, false, true},
-				{"the audit gives no verdict", auditNoVerdict, false, false},
+				{name: "the audit passes the tree", output: auditOKOutput, gate: true},
+				{name: "the audit fails the tree", output: auditFailOutput, retry: true},
+				{name: "the audit gives no verdict", output: auditNoVerdict, retryBy: "gate.conformance.retry"},
 			} {
 				t.Run(c.name, func(t *testing.T) {
 					p := audit(t, c.output)
@@ -126,11 +129,7 @@ func TestTheJudgmentGatesHoldAtTheLevelsAProjectRuns(t *testing.T) {
 						by = "gate.conformance"
 					}
 					expectDecision(t, "the conformance gate", p.decideOn("conformance", casePlan+"/1"), c.gate, by)
-					retry := p.decideOn("retry", casePlan+"/1")
-					expectDecision(t, "the retry", retry, c.retryLevel, "")
-					if c.name == "the audit gives no verdict" && !slices.Contains(retry.GetDeterminingPolicies(), "gate.conformance.retry") {
-						t.Errorf("the retry decided by %q, want gate.conformance.retry among them", retry.GetDeterminingPolicies())
-					}
+					expectDecision(t, "the retry", p.decideOn("retry", casePlan+"/1"), c.retry, c.retryBy)
 				})
 			}
 			opinion := func(t *testing.T, output string) *pumi {

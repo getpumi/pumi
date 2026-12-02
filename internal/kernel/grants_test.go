@@ -165,3 +165,63 @@ func TestWithNoGrantsAnAgentRunKeepsTheBaseCapabilities(t *testing.T) {
 		t.Errorf("the capabilities = %v, want Base's", doc.GetCapabilities())
 	}
 }
+
+// implementersPaths is the lead-in of the list of the paths that the
+// implementing run may write, in the planning task (decision 0381).
+const implementersPaths = "The paths that the run that implements the plan may write"
+
+// TestThePlanningTaskNamesThePathsTheImplementerMayWrite: the planning
+// task lists the implementer's write paths once each, though two states of
+// the first workflow set plan_grants, and the implementing task does not
+// (decision 0381).
+func TestThePlanningTaskNamesThePathsTheImplementerMayWrite(t *testing.T) {
+	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
+	withGrants(k)
+	k.cfg.Grants["implementer"].WritePaths = []string{"cmd/**", "go.mod"}
+	k.cfg.Grants["planner"].WritePaths = []string{"openspec/changes/**"}
+	states := agentStates(t, k.cfg.Workflow)
+	name, inv := roleState(t, states, "planner")
+	task := taskOf(t, mustRequest(t, r, name, inv))
+	_, after, ok := strings.Cut(task, implementersPaths)
+	if !ok {
+		t.Fatalf("the planning task does not name the implementer's write paths:\n%s", task)
+	}
+	_, list, _ := strings.Cut(after, "\n\n")
+	list, _, _ = strings.Cut(list, "\n## ")
+	if want := "- `cmd/**`\n- `go.mod`\n"; list != want {
+		t.Errorf("the list =\n%s\nwant the implementer's write paths once each\n%s", list, want)
+	}
+	name, inv = roleState(t, states, "implementer")
+	if task := taskOf(t, mustRequest(t, r, name, inv)); strings.Contains(task, implementersPaths) {
+		t.Errorf("the implementing task names the implementer's write paths:\n%s", task)
+	}
+}
+
+// TestWithNoGrantsThePlanningTaskNamesTheCeilingsWritePaths: with no grants,
+// the implementing run keeps the ceiling, so the planning task lists the
+// ceiling's write paths (decision 0381).
+func TestWithNoGrantsThePlanningTaskNamesTheCeilingsWritePaths(t *testing.T) {
+	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
+	k.cfg.Base.Capabilities = testCapabilities()
+	k.cfg.Base.Capabilities.WritePaths = []string{"internal/**"}
+	name, inv := roleState(t, agentStates(t, k.cfg.Workflow), "planner")
+	task := taskOf(t, mustRequest(t, r, name, inv))
+	_, after, ok := strings.Cut(task, implementersPaths)
+	if !ok || !strings.Contains(after, "`internal/**`") {
+		t.Errorf("the planning task does not name the ceiling's write paths:\n%s", task)
+	}
+}
+
+// TestAPlanningRequestFailsWhenTheImplementersRoleHasNoGrant: the planning
+// task cannot name the paths of a role that has no grant, so its request
+// fails with an error that names the role, as the implementing request
+// would (decisions 0355 and 0381).
+func TestAPlanningRequestFailsWhenTheImplementersRoleHasNoGrant(t *testing.T) {
+	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
+	withGrants(k)
+	delete(k.cfg.Grants, "implementer")
+	_, err := r.request(t.Context(), "planning", k.states["planning"].GetInvoke(), "cause")
+	if err == nil || !strings.Contains(err.Error(), `"implementer"`) {
+		t.Fatalf("request error = %v, want one that names the role implementer", err)
+	}
+}

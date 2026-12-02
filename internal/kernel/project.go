@@ -219,6 +219,34 @@ func (r *planRun) projectSection(ctx context.Context, tree string) (string, erro
 	return b.String(), nil
 }
 
+// implementersPathsSection returns the section of a planning task that
+// lists the paths that the run that implements the plan may write (decision
+// 0381): the write paths of the capabilities of the model role of each agent
+// state of the plan's workflow that sets plan_grants, each once. A model role
+// with no grant is an error that names the role, as for its own run.
+func (r *planRun) implementersPathsSection() (string, error) {
+	var paths []string
+	for _, s := range r.wf.Definition().GetStates() {
+		inv := s.GetInvoke()
+		if inv == nil || !inv.GetPlanGrants() {
+			continue
+		}
+		caps, err := r.capabilitiesOf(inv.GetModelRole())
+		if err != nil {
+			return "", err
+		}
+		for _, p := range caps.GetWritePaths() {
+			if !slices.Contains(paths, p) {
+				paths = append(paths, p)
+			}
+		}
+	}
+	var b strings.Builder
+	b.WriteString("## The implementer's paths\n")
+	list(&b, "The paths that the run that implements the plan may write; a task that changes a path outside them is for a person:", quoted(paths))
+	return b.String(), nil
+}
+
 // narrativesSection returns the section of the task of an agent run that
 // asks for the narratives (decisions 0271, 0279 and 0298): the narrative of
 // the plan's change and those of the capabilities it touches, by name,

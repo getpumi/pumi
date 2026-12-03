@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -253,25 +254,50 @@ func TestTheBudgetsGateHoldsAtTheDefaultLevelOfAProject(t *testing.T) {
 }
 
 // TestTheBudgetsGateHoldsAtTheOwnLevelOfTheRepository: at the level of the
-// repository's own .pumi/pumi.txtpb, which checks no metric, the budgets gate
-// with no measurement is allowed by gate.budgets (code-metrics MTR-010).
+// repository's own .pumi/pumi.txtpb, which checks the two metrics of the first
+// metrics adapter, a measurement with every unit at the level's thresholds
+// decides the budgets gate allowed by gate.budgets, and one with a unit one
+// over the threshold of either metric denied, with no warning: the own level
+// enforces (code-metrics MTR-010).
 //
 // Verifies: MTR-010
 func TestTheBudgetsGateHoldsAtTheOwnLevelOfTheRepository(t *testing.T) {
 	level := ownLevel(t)
-	if len(level.Settings.MetricThresholds) != 0 {
-		t.Fatalf("the own level's thresholds are %v, want none", level.Settings.MetricThresholds)
+	thresholds := level.Settings.MetricThresholds
+	cyclomatic, params := thresholds["function.cyclomatic_complexity"], thresholds["function.parameters"]
+	if len(thresholds) != 2 || cyclomatic <= 0 || params <= 0 {
+		t.Fatalf("the own level's thresholds are %v, want function.cyclomatic_complexity and function.parameters", thresholds)
 	}
-	p := newPumi(t, nil, caseSettings{}, nil, 0)
-	p.level = &level
-	p.startPlane()
-	p.checked(checksGoodOutput, underCaps)
-	got := p.decide("budgets")
-	if got.GetOutcome() != eventsv1alpha1.DecisionMade_OUTCOME_ALLOW || !slices.Equal(got.GetDeterminingPolicies(), []string{"gate.budgets"}) {
-		t.Errorf("budgets: outcome %v by %q, want an allow by gate.budgets", got.GetOutcome(), got.GetDeterminingPolicies())
+	value := func(n int64) string { return strconv.FormatInt(n, 10) }
+	type budgetsCase struct {
+		name    string
+		report  string
+		outcome eventsv1alpha1.DecisionMade_Outcome
 	}
-	if n := p.warnings(); n != 0 {
-		t.Errorf("the log has %d warnings, want none", n)
+	cases := []budgetsCase{{"every unit at the thresholds", reportOfValues(value(cyclomatic), value(params)), eventsv1alpha1.DecisionMade_OUTCOME_ALLOW}}
+	for _, metric := range slices.Sorted(maps.Keys(thresholds)) {
+		over := map[string]int64{"function.cyclomatic_complexity": cyclomatic, "function.parameters": params}
+		over[metric]++
+		cases = append(cases, budgetsCase{"a unit one over " + metric,
+			reportOfValues(value(over["function.cyclomatic_complexity"]), value(over["function.parameters"])), eventsv1alpha1.DecisionMade_OUTCOME_DENY})
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			p := newPumi(t, nil, caseSettings{}, nil, 0)
+			p.level = &level
+			p.startPlane()
+			p.measured(thresholds, c.report)
+			got := p.decide("budgets")
+			if got.GetOutcome() != c.outcome {
+				t.Errorf("budgets: outcome %v by %q, want %v", got.GetOutcome(), got.GetDeterminingPolicies(), c.outcome)
+			}
+			if c.outcome == eventsv1alpha1.DecisionMade_OUTCOME_ALLOW && !slices.Equal(got.GetDeterminingPolicies(), []string{"gate.budgets"}) {
+				t.Errorf("budgets: allowed by %q, want gate.budgets alone", got.GetDeterminingPolicies())
+			}
+			if n := p.warnings(); n != 0 {
+				t.Errorf("the log has %d warnings, want none", n)
+			}
+		})
 	}
 }
 
@@ -375,5 +401,36 @@ func TestACheckThatOneStateStartsWithoutTheFlagNeedsAProgram(t *testing.T) {
 	err := checkPrograms(cfg, wf, level.Settings.MetricThresholds)
 	if err == nil || !strings.Contains(err.Error(), `"metrics"`) || !strings.Contains(err.Error(), "0272") {
 		t.Errorf("checkPrograms with a check metrics that one state starts without metric_thresholds and no program for it = %v, want the refusal of decision 0272 that names metrics", err)
+	}
+}
+
+// TestTheOwnConfigurationNamesAProgramForItsThresholds: with the first
+// workflow, whose budgets states measure the code, the thresholds of Pumi's
+// own level are met by the metrics program that .pumi/pumi.txtpb names, and
+// the file without it is refused (code-metrics MTR-005).
+//
+// Verifies: MTR-005
+func TestTheOwnConfigurationNamesAProgramForItsThresholds(t *testing.T) {
+	cfg, err := readConfig(ownConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wf, err := firstworkflow.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	thresholds := ownLevel(t).Settings.MetricThresholds
+	// The own file names no program for the other checks of the first
+	// workflow, which Pumi's own workflows do not start, so only the refusal
+	// of MTR-005 is looked for.
+	if err := checkPrograms(cfg, wf, thresholds); err != nil && strings.Contains(err.Error(), "MTR-005") {
+		t.Errorf("checkPrograms = %v, want no refusal of MTR-005", err)
+	}
+	if _, ok := cfg.file.GetChecks()["metrics"]; !ok {
+		t.Fatal("the own file names no program for metrics")
+	}
+	delete(cfg.file.Checks, "metrics")
+	if err := checkPrograms(cfg, wf, thresholds); err == nil || !strings.Contains(err.Error(), "MTR-005") {
+		t.Errorf("checkPrograms without the metrics program = %v, want the refusal of MTR-005", err)
 	}
 }

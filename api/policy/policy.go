@@ -144,7 +144,8 @@ func Actions() []string {
 
 // schemaActions reads the names of the schema's actions once. The workflow
 // loader asks for them for every transition, and reading the schema each
-// time made loading a workflow slow.
+// time made loading a workflow slow. It relies on Schema not being changed:
+// a change to Schema after the first call is not seen.
 var schemaActions = sync.OnceValue(func() []string {
 	names := []string{}
 	for _, m := range actionDecl.FindAllStringSubmatch(Schema, -1) {

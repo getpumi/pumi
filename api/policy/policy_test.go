@@ -207,13 +207,14 @@ func TestSettableGatesAreTheGatesButConfirmationAndChecks(t *testing.T) {
 // Actions reads the schema once: the workflow loader asks for the list for
 // every transition of every workflow it loads, and reading the schema each
 // time made each load of the first workflow take about two seconds under
-// the race detector. Each call returns a new list, so a caller that changes
-// it does not change the next.
+// the race detector.
 func TestActionsReadsTheSchemaOnce(t *testing.T) {
-	Actions()
 	if n := testing.AllocsPerRun(10, func() { Actions() }); n > 1 {
 		t.Errorf("Actions() allocates %v times a call, want at most 1, a copy of the list read once", n)
 	}
+}
+
+func TestActionsReturnsANewListEachCall(t *testing.T) {
 	first := Actions()
 	first[0] = "changed"
 	if got := Actions(); got[0] == "changed" {

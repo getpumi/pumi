@@ -156,12 +156,6 @@ func TestTheScopeGateHoldsAtTheLevelsAProjectRuns(t *testing.T) {
 	for name, load := range levels {
 		t.Run(name, func(t *testing.T) {
 			level := load(t)
-			if _, ok := level.Settings.MaxAttempts["scope"]; !ok {
-				// A decision about a gate with no max_attempts denies, also for a
-				// tree with no path outside (decision 0143), and .pumi/pumi.txtpb,
-				// which only a person changes, gives the scope gate none.
-				t.Skip("the level gives the scope gate no max_attempts, so every scope decision is denied")
-			}
 			for _, c := range []struct {
 				name   string
 				output string

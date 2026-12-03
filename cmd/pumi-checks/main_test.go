@@ -766,3 +766,102 @@ func TestClosingStandardInputStopsTheChecks(t *testing.T) {
 		t.Error("the command after the stopped one ran")
 	}
 }
+
+// outsideOf runs the check program with the declared paths, the plan's change
+// and its archived change on the workspace of base and head, with a command
+// that passes, and returns what it reported with the trees of the workspace.
+func outsideOf(t *testing.T, base, head files, declared []string, change, archived string) (got outcome, baseTree, headTree string) {
+	t.Helper()
+	dir, baseTree, headTree := workspace(t, base, head)
+	pc := &harnessv1alpha1.ProjectChecks{CheckCommands: []string{"echo ok"}, DeclaredPaths: declared, Change: change, ArchivedChange: archived}
+	return check(t, invocation(t, dir, inputOf(baseTree, headTree, pc))), baseTree, headTree
+}
+
+// Verifies: SCP-001
+func TestEveryChangeIsDeclared(t *testing.T) {
+	got, baseTree, headTree := outsideOf(t,
+		files{"openspec/changes/c/tasks.md": "- [ ] 1.1", "internal/kernel/run.go": "a"},
+		files{"openspec/changes/c/tasks.md": "- [x] 1.1", "internal/kernel/run.go": "b"},
+		[]string{"internal/kernel/**", "openspec/changes/c/tasks.md"}, "c", "")
+	p := got.out.GetPathsOutside()
+	if p == nil || len(p.GetValue()) != 0 || p.GetPlan() != "c" || p.GetBaseTree() != baseTree || p.GetHeadTree() != headTree {
+		t.Errorf("paths.outside = %v, want a fact with no paths for the plan c, %s and %s", p, baseTree, headTree)
+	}
+}
+
+// Verifies: SCP-001
+func TestAPathOutsideTheDeclaredPaths(t *testing.T) {
+	got, _, _ := outsideOf(t,
+		files{"internal/kernel/run.go": "a", "cmd/pumi/main.go": "a", "z.txt": "z"},
+		files{"internal/kernel/run.go": "b", "Makefile": "m", "z.txt": "z", "b/new.go": "n"},
+		[]string{"internal/kernel/**"}, "c", "")
+	want := []string{"Makefile", "b/new.go", "cmd/pumi/main.go"}
+	if v := got.out.GetPathsOutside().GetValue(); !slices.Equal(v, want) {
+		t.Errorf("paths.outside = %q, want %q", v, want)
+	}
+}
+
+// Verifies: SCP-001
+func TestThePlansOwnChangeFolderIsInside(t *testing.T) {
+	got, _, _ := outsideOf(t,
+		files{"internal/a.go": "a"},
+		files{"internal/a.go": "a", "openspec/changes/c/specs/x/spec.md": "x", "openspec/changes/c/design.md": "d"},
+		[]string{"internal/**"}, "c", "")
+	if p := got.out.GetPathsOutside(); p == nil || len(p.GetValue()) != 0 {
+		t.Errorf("paths.outside = %v, want a fact with no paths", p)
+	}
+	// Another change's folder is not the plan's.
+	got, _, _ = outsideOf(t,
+		files{"internal/a.go": "a"},
+		files{"internal/a.go": "a", "openspec/changes/c/design.md": "d"},
+		[]string{"internal/**"}, "e", "")
+	if v := got.out.GetPathsOutside().GetValue(); !slices.Equal(v, []string{"openspec/changes/c/design.md"}) {
+		t.Errorf("paths.outside = %q, want openspec/changes/c/design.md", v)
+	}
+}
+
+// Verifies: SCP-001
+func TestNoDeclaredPaths(t *testing.T) {
+	got, _, _ := outsideOf(t,
+		files{"internal/kernel/run.go": "a"},
+		files{"internal/kernel/run.go": "b", "openspec/changes/c/tasks.md": "t"}, nil, "c", "")
+	if v := got.out.GetPathsOutside().GetValue(); !slices.Equal(v, []string{"internal/kernel/run.go"}) {
+		t.Errorf("paths.outside = %q, want internal/kernel/run.go", v)
+	}
+}
+
+// Verifies: SCP-001
+func TestADeclaredPatternThatCannotBeReadFails(t *testing.T) {
+	dir, base, head := workspace(t, files{"a.go": "a"}, files{"a.go": "b"})
+	pc := &harnessv1alpha1.ProjectChecks{CheckCommands: []string{"touch ran"}, DeclaredPaths: []string{"internal/["}, Change: "c"}
+	got := check(t, invocation(t, dir, inputOf(base, head, pc)))
+	if got.status != harnessv1alpha1.Result_STATUS_FAILED || !strings.Contains(got.stderr, "internal/[") {
+		t.Errorf("status %v, log %q, want failed, naming the pattern", got.status, got.stderr)
+	}
+}
+
+// Verifies: SCP-002
+func TestTheArchiveStepsTreeIsInsideThePlan(t *testing.T) {
+	got, _, _ := outsideOf(t, archiveBase, archiveHead(nil), []string{"internal/**"}, "c", "c")
+	if p := got.out.GetPathsOutside(); p == nil || len(p.GetValue()) != 0 {
+		t.Errorf("paths.outside = %v, want a fact with no paths", p)
+	}
+}
+
+// Verifies: SCP-002
+func TestAnotherLivingSpecAfterTheArchiveIsOutside(t *testing.T) {
+	got, _, _ := outsideOf(t, archiveBase, archiveHead(files{"openspec/specs/other/spec.md": "changed"}), []string{"internal/**"}, "c", "c")
+	if v := got.out.GetPathsOutside().GetValue(); !slices.Equal(v, []string{"openspec/specs/other/spec.md"}) {
+		t.Errorf("paths.outside = %q, want only openspec/specs/other/spec.md", v)
+	}
+}
+
+// Verifies: SCP-002
+func TestNoArchivedChangeNamedLeavesTheLivingSpecsOutside(t *testing.T) {
+	got, _, _ := outsideOf(t,
+		files{"openspec/specs/plan-scope/spec.md": "old", "internal/a.go": "a"},
+		files{"openspec/specs/plan-scope/spec.md": "new", "internal/a.go": "a"}, []string{"internal/**"}, "c", "")
+	if v := got.out.GetPathsOutside().GetValue(); !slices.Equal(v, []string{"openspec/specs/plan-scope/spec.md"}) {
+		t.Errorf("paths.outside = %q, want openspec/specs/plan-scope/spec.md", v)
+	}
+}

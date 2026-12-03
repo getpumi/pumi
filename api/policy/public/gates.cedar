@@ -177,6 +177,18 @@ permit (
 )
 when { !context.approvedBy.isEmpty() };
 
+// The scope gate: the kernel may pass it when the plan's last check of the
+// tree reports no changed path outside the plan's declared paths (plan-scope
+// SCP-004). The warn, override and approval policies below decide the paths
+// that the check does report.
+@id("gate.scope")
+permit (
+  principal is Pumi::Kernel,
+  action == Pumi::Action::"scope",
+  resource
+)
+when { context.pathsOutside.isEmpty() };
+
 // A warned gate: the kernel may pass a settable gate whose response in the
 // chosen profile is warn while the project's open warnings are fewer than
 // the profile's warnings cap. When this policy alone allows a decision, the

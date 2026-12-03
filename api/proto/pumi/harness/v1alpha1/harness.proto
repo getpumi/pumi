@@ -134,6 +134,11 @@ message ProjectChecks {
   // decides whether the implementation changes anything. The kernel names it
   // in every input that has project checks.
   string change = 4;
+  // The declared path patterns of the plan's last planning output, as globs
+  // relative to the workspace; none when the plan has none. The check
+  // reports the changed paths outside them and outside the plan's change
+  // folder as paths.outside.
+  repeated string declared_paths = 5;
 }
 
 // Role is the role an invocation runs in. Only the gate role may write

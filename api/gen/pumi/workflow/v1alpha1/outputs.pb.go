@@ -787,7 +787,7 @@ type CheckingOutput struct {
 	VerifyPassed *v1alpha11.VerifyPassed `protobuf:"bytes,1,opt,name=verify_passed,json=verifyPassed,proto3" json:"verify_passed,omitempty"`
 	// paths.protected.
 	PathsProtected *v1alpha11.PathsProtected `protobuf:"bytes,2,opt,name=paths_protected,json=pathsProtected,proto3" json:"paths_protected,omitempty"`
-	// paths.outside.
+	// paths.outside. pumi-checks gives it, as paths_outside.
 	PathsOutside *v1alpha11.PathsOutside `protobuf:"bytes,3,opt,name=paths_outside,json=pathsOutside,proto3" json:"paths_outside,omitempty"`
 	// budgets.breached.
 	BudgetsBreached *v1alpha11.BudgetsBreached `protobuf:"bytes,4,opt,name=budgets_breached,json=budgetsBreached,proto3" json:"budgets_breached,omitempty"`

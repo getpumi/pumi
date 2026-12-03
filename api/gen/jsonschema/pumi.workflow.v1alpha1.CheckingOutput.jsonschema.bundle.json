@@ -186,7 +186,7 @@
         },
         "^(paths_outside)$": {
           "$ref": "#/$defs/pumi.facts.v1alpha1.PathsOutside.jsonschema.json",
-          "description": "paths.outside."
+          "description": "paths.outside. pumi-checks gives it, as paths_outside."
         },
         "^(paths_protected)$": {
           "$ref": "#/$defs/pumi.facts.v1alpha1.PathsProtected.jsonschema.json",
@@ -215,7 +215,7 @@
         },
         "pathsOutside": {
           "$ref": "#/$defs/pumi.facts.v1alpha1.PathsOutside.jsonschema.json",
-          "description": "paths.outside."
+          "description": "paths.outside. pumi-checks gives it, as paths_outside."
         },
         "pathsProtected": {
           "$ref": "#/$defs/pumi.facts.v1alpha1.PathsProtected.jsonschema.json",

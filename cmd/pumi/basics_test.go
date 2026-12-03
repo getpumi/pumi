@@ -141,6 +141,59 @@ func headStateOf(tree string, upToDate bool) projections.Projection {
 	}
 }
 
+// TestTheScopeGateHoldsAtTheLevelsAProjectRuns: at the level that a lock gives,
+// which chooses the public set's profile default, and at the level of the
+// repository's own .pumi/pumi.txtpb, a check's request and result in the log
+// with paths.outside empty decide the scope gate allowed by gate.scope, and
+// with Makefile in it denied (plan-scope SCP-007).
+//
+// Verifies: SCP-007
+func TestTheScopeGateHoldsAtTheLevelsAProjectRuns(t *testing.T) {
+	levels := map[string]func(*testing.T) controlplane.Config{
+		"the public default profile": publicDefaultLevel,
+		"the repository's own file":  ownLevel,
+	}
+	for name, load := range levels {
+		t.Run(name, func(t *testing.T) {
+			level := load(t)
+			if _, ok := level.Settings.MaxAttempts["scope"]; !ok {
+				// A decision about a gate with no max_attempts denies, also for a
+				// tree with no path outside (decision 0143), and .pumi/pumi.txtpb,
+				// which only a person changes, gives the scope gate none.
+				t.Skip("the level gives the scope gate no max_attempts, so every scope decision is denied")
+			}
+			for _, c := range []struct {
+				name   string
+				output string
+				allow  bool
+			}{
+				{"no path outside the plan", checksGoodOutput, true},
+				{"Makefile outside the plan", checksOutsideOutput, false},
+			} {
+				t.Run(c.name, func(t *testing.T) { expectScope(t, level, c.output, c.allow) })
+			}
+		})
+	}
+}
+
+// expectScope fails the test unless the scope gate of plan-a, whose check
+// reported output, is allowed, by gate.scope, when allow is true, and denied
+// otherwise, at the level.
+func expectScope(t *testing.T, level controlplane.Config, output string, allow bool) {
+	t.Helper()
+	p := newPumi(t, nil, caseSettings{}, nil, 0)
+	p.level = &level
+	p.startPlane()
+	p.checked(output, underCaps)
+	got := p.decide("scope")
+	if allowed := got.GetOutcome() == eventsv1alpha1.DecisionMade_OUTCOME_ALLOW; allowed != allow {
+		t.Fatalf("scope: outcome %v by %q, want allow %v", got.GetOutcome(), got.GetDeterminingPolicies(), allow)
+	}
+	if allow && !slices.Contains(got.GetDeterminingPolicies(), "gate.scope") {
+		t.Errorf("scope decided by %q, want gate.scope among them", got.GetDeterminingPolicies())
+	}
+}
+
 // TestTheBasicsHoldAtTheLevelsAProjectRuns: at the level that a lock gives,
 // which chooses the public set's profile default, and at the level of the
 // repository's own .pumi/pumi.txtpb, a check's request and result in the log

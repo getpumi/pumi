@@ -133,11 +133,11 @@ type caseSettings struct {
 	// is the plan's base tree and the base tree of its invocations (decision
 	// 0285); empty gives no trunk, and no base tree.
 	TrunkTree string `json:"trunkTree"`
-	// GateFacts gives the scope, budgets, DCO and outside checks gates the
-	// facts of a change that is in scope, under budget, signed off and has no
-	// outside check to wait for. The producers of those facts come with later
-	// epics, and until then a gate whose fact is missing denies (decision
-	// 0143), so a case that goes through them gets them from here.
+	// GateFacts gives the budgets, DCO and outside checks gates the facts of a
+	// change that is under budget, signed off and has no outside check to wait
+	// for. The producers of those facts come with later epics, and until then
+	// a gate whose fact is missing denies (decision 0143), so a case that goes
+	// through them gets them from here.
 	GateFacts bool `json:"gateFacts"`
 }
 
@@ -159,7 +159,6 @@ func (s caseSettings) gateFacts() []projections.Projection {
 		return nil
 	}
 	return []projections.Projection{
-		fixedFact("paths.outside", &factsv1alpha1.PathsOutside{Plan: casePlan, BaseTree: "tree-0", HeadTree: "tree-1"}),
 		fixedFact("budgets.breached", &factsv1alpha1.BudgetsBreached{Tree: "tree-1", MetricsAdapterVersion: "case"}),
 		fixedFact("dco.signed", &factsv1alpha1.DcoSigned{HeadCommit: "commit-1", Value: true}),
 		fixedFact("outside.checks", &factsv1alpha1.OutsideChecks{HeadCommit: "commit-1"}),

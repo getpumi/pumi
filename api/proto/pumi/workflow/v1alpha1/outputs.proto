@@ -293,7 +293,7 @@ message CheckingOutput {
   pumi.facts.v1alpha1.VerifyPassed verify_passed = 1;
   // paths.protected.
   pumi.facts.v1alpha1.PathsProtected paths_protected = 2;
-  // paths.outside.
+  // paths.outside. pumi-checks gives it, as paths_outside.
   pumi.facts.v1alpha1.PathsOutside paths_outside = 3;
   // budgets.breached.
   pumi.facts.v1alpha1.BudgetsBreached budgets_breached = 4;

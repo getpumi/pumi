@@ -79,6 +79,11 @@ const planReviewAction = "planReview"
 // audit's findings (requirement JDG-003).
 const conformanceAction = "conformance"
 
+// scopeAction is the Cedar action of the scope gate, whose last decision for a
+// plan says whether the next implementing task gets the paths outside the plan
+// (requirement SCP-006).
+const scopeAction = "scope"
+
 // fixedPaths returns the path patterns that an agent run of the plan may not
 // write once plan review has passed the plan: the requirements of the plan's
 // change, in the spec deltas under openspec/changes/<plan>/specs/ (decision
@@ -247,11 +252,14 @@ func (r *planRun) followSpec(out *workflowv1alpha1.SpecCheckOutput, tree string)
 // denies a verify.passed that is false or missing or for another tree than
 // the check's, and a paths.protected that holds a path or is missing or for
 // another tree, so the next implementing task gets the findings in each case
-// (decision 0375).
+// (decision 0375). It also keeps the paths of the output's paths.outside, which
+// the next implementing task lists after the scope gate denied the tree
+// (requirement SCP-006).
 func (r *planRun) followChecks(out *workflowv1alpha1.CheckingOutput, tree string) {
 	v, p := out.GetVerifyPassed(), out.GetPathsProtected()
 	r.checksFailed = !v.GetValue() || v.GetTree() != tree || p == nil || p.GetHeadTree() != tree || len(p.GetValue()) > 0
 	r.checkFindings = out.GetFindings()
+	r.outside = out.GetPathsOutside().GetValue()
 }
 
 // projectSection returns the project section of the task of an agent run
@@ -367,6 +375,9 @@ func (r *planRun) projectChecks(tree string) *harnessv1alpha1.ProjectChecks {
 		// The check leaves this change's folder out when it decides whether the
 		// implementation changes anything (requirement JDG-011).
 		Change: r.plan,
+		// The check reports the changed paths outside them as paths.outside
+		// (requirement SCP-003). A plan with no planning output declares none.
+		DeclaredPaths: slices.Clone(r.declared),
 	}
 	if p.ArchiveStep != configv1alpha1.Project_ARCHIVE_STEP_OFF && r.archived != "" && tree == r.archived {
 		pc.ArchivedChange = r.plan
@@ -433,6 +444,15 @@ func (r *planRun) checksFindingsSection() string {
 	return findingsList("## The checks' findings",
 		"The checks failed the tree as the last implementing run left it. Fix each finding, then report the change again:",
 		r.checkFindings)
+}
+
+// scopeFindingsSection returns the section of the task of an implementing run
+// after the scope gate denied the plan's tree: each path of the last checking
+// result's paths.outside, or none given (requirement SCP-006).
+func (r *planRun) scopeFindingsSection() string {
+	return findingsList("## The scope gate's findings",
+		"The scope gate failed the tree as the last implementing run left it: it changed paths outside the plan's declared paths. Undo each change to a path outside them, then report the change again:",
+		quoted(r.outside))
 }
 
 // auditFindingsSection returns the section of the task of an implementing run

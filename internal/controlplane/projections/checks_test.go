@@ -243,3 +243,85 @@ func TestTheFirstCheckingOutputThatDoesNotParseIsTheError(t *testing.T) {
 		}
 	}
 }
+
+// outsideOutput returns a checking output for the head tree tree with
+// verify.passed and paths.outside paths of the plan plan and the base tree base.
+func outsideOutput(plan, tree, base string, paths ...string) *workflowv1alpha1.CheckingOutput {
+	return &workflowv1alpha1.CheckingOutput{
+		VerifyPassed: &factsv1alpha1.VerifyPassed{Tree: tree, GateVersion: "v1", Value: true},
+		PathsOutside: &factsv1alpha1.PathsOutside{Plan: plan, BaseTree: base, HeadTree: tree, Value: paths},
+	}
+}
+
+// Verifies: SCP-004
+func TestPathsOutsideIsTheLastCheckingResultForTheHeadTree(t *testing.T) {
+	p := byFact(t, "paths.outside")
+	log := []*cloudeventsv1.CloudEvent{
+		added(t, 1, "plan-a"),
+		checkingRequested(t, 2, "plan-a", "inv-1", "base"),
+		checkingRequested(t, 3, "plan-a", "inv-2", "base"),
+		checkingRequested(t, 4, "plan-a", "inv-3", "base"),
+		result(t, 5, "inv-1", nil, outsideOutput("plan-a", "tree-1", "base", "Makefile")),
+		result(t, 6, "inv-2", nil, outsideOutput("plan-a", "tree-1", "base")),
+		result(t, 7, "inv-3", nil, outsideOutput("plan-a", "tree-2", "base", "Makefile")),
+	}
+	// inv-2 is the plan's last check of tree-1 and gives no path outside.
+	want := &factsv1alpha1.PathsOutside{Plan: "plan-a", BaseTree: "base", HeadTree: "tree-1"}
+	if got := project(t, p, projections.Keys{Plan: "plan-a", HeadTree: "tree-1"}, log); !proto.Equal(got, want) {
+		t.Errorf("paths.outside of tree-1 = %v, want %v", got, want)
+	}
+	want = &factsv1alpha1.PathsOutside{Plan: "plan-a", BaseTree: "base", HeadTree: "tree-2", Value: []string{"Makefile"}}
+	if got := project(t, p, projections.Keys{Plan: "plan-a", HeadTree: "tree-2"}, log); !proto.Equal(got, want) {
+		t.Errorf("paths.outside of tree-2 = %v, want %v", got, want)
+	}
+	for name, keys := range map[string]projections.Keys{
+		"no head tree":                {Plan: "plan-a"},
+		"a tree no check was for":     {Plan: "plan-a", HeadTree: "tree-9"},
+		"a plan that was never added": {Plan: "plan-c", HeadTree: "tree-1"},
+	} {
+		if got, _ := p.Project(keys, log); got != nil {
+			t.Errorf("paths.outside with %s = %v, want no fact", name, got)
+		}
+	}
+}
+
+// Verifies: SCP-004
+func TestPathsOutsideIsMissingWhenTheLastCheckGivesNoneOrOneForAnother(t *testing.T) {
+	p := byFact(t, "paths.outside")
+	noFact := &workflowv1alpha1.CheckingOutput{VerifyPassed: &factsv1alpha1.VerifyPassed{Tree: "tree-1", GateVersion: "v1", Value: true}}
+	log := []*cloudeventsv1.CloudEvent{added(t, 1, "plan-a")}
+	for i := range 5 {
+		log = append(log, checkingRequested(t, 2+i, "plan-a", fmt.Sprintf("inv-%d", i+1), "base"))
+	}
+	log = append(log,
+		// tree-1: an earlier check gave a fact and the last gives none.
+		result(t, 10, "inv-1", nil, outsideOutput("plan-a", "tree-1", "base", "Makefile")),
+		result(t, 11, "inv-2", nil, noFact),
+		// tree-2: the fact is for another plan.
+		result(t, 12, "inv-3", nil, outsideOutput("plan-b", "tree-2", "base")),
+		// tree-3: the fact is for another base tree.
+		result(t, 13, "inv-4", nil, outsideOutput("plan-a", "tree-3", "other-base")),
+		// tree-4: the fact is for another head tree.
+		result(t, 14, "inv-5", nil, &workflowv1alpha1.CheckingOutput{
+			VerifyPassed: &factsv1alpha1.VerifyPassed{Tree: "tree-4", GateVersion: "v1", Value: true},
+			PathsOutside: &factsv1alpha1.PathsOutside{Plan: "plan-a", BaseTree: "base", HeadTree: "tree-1"},
+		}),
+	)
+	for _, tree := range []string{"tree-1", "tree-2", "tree-3", "tree-4"} {
+		if got := project(t, p, projections.Keys{Plan: "plan-a", HeadTree: tree}, log); got != nil {
+			t.Errorf("paths.outside of %s = %v, want no fact", tree, got)
+		}
+	}
+}
+
+// Verifies: SCP-004
+func TestPathsOutsideIsMissingWithNoBaseTreeInTheDocument(t *testing.T) {
+	log := []*cloudeventsv1.CloudEvent{
+		added(t, 1, "plan-a"),
+		checkingRequested(t, 2, "plan-a", "inv-1", ""),
+		result(t, 3, "inv-1", nil, outsideOutput("plan-a", "tree-1", "")),
+	}
+	if got, _ := byFact(t, "paths.outside").Project(projections.Keys{Plan: "plan-a", HeadTree: "tree-1"}, log); got != nil {
+		t.Errorf("paths.outside with no base tree = %v, want no fact", got)
+	}
+}

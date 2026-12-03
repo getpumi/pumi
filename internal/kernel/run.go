@@ -176,6 +176,11 @@ type kernel struct {
 	// audit's findings then, so that the rule of the gate lives only in the
 	// policies (requirement JDG-003).
 	auditDenied map[string]bool
+	// scopeDenied holds, by plan, whether the plan's last decision of the scope
+	// gate denied its tree. The next implementing task gets the paths outside
+	// the plan then, so that the rule of the gate lives only in the policies
+	// (requirement SCP-006).
+	scopeDenied map[string]bool
 	// documents holds the document of each invocation that the log
 	// requests, and resolved the external actions in doubt whose
 	// invocation.finished the kernel appended.
@@ -281,6 +286,10 @@ type planRun struct {
 	// task lists (decision 0375).
 	checksFailed  bool
 	checkFindings []string
+	// outside are the paths of the plan's last checking result's paths.outside,
+	// which the next implementing task lists after the scope gate denied the
+	// plan's tree (requirement SCP-006).
+	outside []string
 	// planText is the plan of the plan's last planning output, and changes
 	// its list of changes to the rough definition of done and the
 	// background (decision 0326).
@@ -459,7 +468,7 @@ func newKernel(cfg Config) (*kernel, error) {
 	k := &kernel{
 		cfg: cfg, states: map[string]*workflowv1alpha1.State{}, plans: map[string]*planRun{},
 		invocations: map[string]*planRun{}, finished: map[string]bool{}, refusals: map[string][]*harnessv1alpha1.Refusal{},
-		trees: map[string]string{}, requestedIn: map[string]string{}, bases: map[string]TrunkHead{}, auditDenied: map[string]bool{},
+		trees: map[string]string{}, requestedIn: map[string]string{}, bases: map[string]TrunkHead{}, auditDenied: map[string]bool{}, scopeDenied: map[string]bool{},
 		grantRequests: map[string]*eventsv1alpha1.GrantRequested{}, grantAsked: map[string]bool{}, asks: map[string]*ask{},
 		documents: map[string]*runnerv1alpha1.Invocation{}, resolved: map[string]bool{}, ended: map[string]bool{}, firedBy: map[string]fired{},
 		requestedBy: map[string]bool{}, decisions: map[string][]decision{}, positionOf: map[string]uint64{},
@@ -623,8 +632,11 @@ func (k *kernel) index(entry *controlplanev1alpha1.Entry) {
 				id: e.GetId(), allow: d.GetOutcome() == eventsv1alpha1.DecisionMade_OUTCOME_ALLOW,
 				policies: d.GetDeterminingPolicies(),
 			})
-			if d.GetAction() == conformanceAction {
+			switch d.GetAction() {
+			case conformanceAction:
 				k.auditDenied[d.GetPlan()] = d.GetOutcome() != eventsv1alpha1.DecisionMade_OUTCOME_ALLOW
+			case scopeAction:
+				k.scopeDenied[d.GetPlan()] = d.GetOutcome() != eventsv1alpha1.DecisionMade_OUTCOME_ALLOW
 			}
 		}
 	}
@@ -1808,11 +1820,7 @@ func (r *planRun) agentTask(ctx context.Context, task string, inv *workflowv1alp
 		}
 		section += planning
 	}
-	// An implementing run after the checks gate denied the plan's tree gets the
-	// checks' findings (decision 0375).
-	if inv.GetOutputMessage() == string(implementationOutput) && r.checksFailed {
-		section += "\n" + r.checksFindingsSection()
-	}
+	section += r.gateFindingsSections(inv)
 	section += r.judgmentSections(inv)
 	// An agent run after a person refused commands to its model role, or, for
 	// planning, after the output listed a command that is not one simple
@@ -1834,6 +1842,25 @@ func (r *planRun) agentTask(ctx context.Context, task string, inv *workflowv1alp
 		task += "\n"
 	}
 	return task + "\n" + section, nil
+}
+
+// gateFindingsSections returns the sections of an implementing task after a
+// check's gate denied the plan's tree, each after a blank line: the checks'
+// findings after the checks gate (decision 0375), and the paths outside the
+// plan after the scope gate (requirement SCP-006). It returns nothing for any
+// other task.
+func (r *planRun) gateFindingsSections(inv *workflowv1alpha1.Invoke) string {
+	if inv.GetOutputMessage() != string(implementationOutput) {
+		return ""
+	}
+	var sections string
+	if r.checksFailed {
+		sections += "\n" + r.checksFindingsSection()
+	}
+	if r.k.scopeDenied[r.plan] {
+		sections += "\n" + r.scopeFindingsSection()
+	}
+	return sections
 }
 
 // judgmentSections returns the section of an implementing task after the

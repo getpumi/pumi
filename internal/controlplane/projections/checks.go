@@ -82,6 +82,28 @@ func pathsProtected() Projection {
 	}
 }
 
+// pathsOutside projects paths.outside: the paths_outside of the plan's last
+// check of the head tree (see lastCheck), which must be for the plan, the head
+// tree and the base tree of the check's document, which the document must
+// give. It is missing otherwise (plan-scope SCP-004).
+func pathsOutside() Projection {
+	return Projection{
+		Fact:  "paths.outside",
+		Types: invocationTypes,
+		Project: func(keys Keys, evs []*cloudeventsv1.CloudEvent) (proto.Message, error) {
+			doc, out, err := lastCheck(keys, evs)
+			if err != nil || out == nil {
+				return nil, err
+			}
+			p, base := out.GetPathsOutside(), doc.GetInput().GetBaseTree()
+			if p == nil || p.GetPlan() != keys.Plan || p.GetHeadTree() != keys.HeadTree || base == "" || p.GetBaseTree() != base {
+				return nil, nil
+			}
+			return p, nil
+		},
+	}
+}
+
 // eachChecking calls f, in the order of the results, with the document and
 // the output of each invocation of the plan of keys that has a result and
 // whose document names the checking output as its output message. It calls

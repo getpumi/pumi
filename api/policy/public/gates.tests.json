@@ -2275,5 +2275,169 @@
     "decision": "deny",
     "reason": [],
     "num_errors": 0
+  },
+  {
+    "name": "the scope gate allows a tree with no path outside the plan",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"scope\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 0,
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
+        "maxAttempts": 2,
+        "overrides": [],
+        "usage": {"tokens": 1000, "costMicrodollars": 2000, "seconds": 60},
+        "usageBudget": {"tokens": 1000000, "costMicrodollars": 10000000, "seconds": 3600},
+        "warningsCap": 10,
+        "warningsOpen": 0,
+        "pathsOutside": [],
+        "response": "enforce",
+        "approvalRequired": false,
+        "approvedBy": []
+      }
+    },
+    "entities": "../core.entities.json",
+    "decision": "allow",
+    "reason": [
+      "gate.scope"
+    ],
+    "num_errors": 0
+  },
+  {
+    "name": "an enforced scope gate denies a path outside the plan",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"scope\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 0,
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
+        "maxAttempts": 2,
+        "overrides": [],
+        "usage": {"tokens": 1000, "costMicrodollars": 2000, "seconds": 60},
+        "usageBudget": {"tokens": 1000000, "costMicrodollars": 10000000, "seconds": 3600},
+        "warningsCap": 10,
+        "warningsOpen": 0,
+        "pathsOutside": ["Makefile"],
+        "response": "enforce",
+        "approvalRequired": false,
+        "approvedBy": []
+      }
+    },
+    "entities": "../core.entities.json",
+    "decision": "deny",
+    "reason": [],
+    "num_errors": 0
+  },
+  {
+    "name": "a warned scope gate allows a path outside the plan under the warnings cap",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"scope\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 0,
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
+        "maxAttempts": 2,
+        "overrides": [],
+        "usage": {"tokens": 1000, "costMicrodollars": 2000, "seconds": 60},
+        "usageBudget": {"tokens": 1000000, "costMicrodollars": 10000000, "seconds": 3600},
+        "warningsCap": 10,
+        "warningsOpen": 9,
+        "pathsOutside": ["Makefile"],
+        "response": "warn",
+        "approvalRequired": false,
+        "approvedBy": []
+      }
+    },
+    "entities": "../core.entities.json",
+    "decision": "allow",
+    "reason": [
+      "gate.warn"
+    ],
+    "num_errors": 0
+  },
+  {
+    "name": "a warned scope gate denies a path outside the plan at the warnings cap",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"scope\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 0,
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
+        "maxAttempts": 2,
+        "overrides": [],
+        "usage": {"tokens": 1000, "costMicrodollars": 2000, "seconds": 60},
+        "usageBudget": {"tokens": 1000000, "costMicrodollars": 10000000, "seconds": 3600},
+        "warningsCap": 10,
+        "warningsOpen": 10,
+        "pathsOutside": ["Makefile"],
+        "response": "warn",
+        "approvalRequired": false,
+        "approvedBy": []
+      }
+    },
+    "entities": "../core.entities.json",
+    "decision": "deny",
+    "reason": [],
+    "num_errors": 0
+  },
+  {
+    "name": "an override of the scope gate allows a path outside the plan",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"scope\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 0,
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
+        "maxAttempts": 2,
+        "overrides": ["scope"],
+        "usage": {"tokens": 1000, "costMicrodollars": 2000, "seconds": 60},
+        "usageBudget": {"tokens": 1000000, "costMicrodollars": 10000000, "seconds": 3600},
+        "warningsCap": 10,
+        "warningsOpen": 0,
+        "pathsOutside": ["Makefile"],
+        "response": "enforce",
+        "approvalRequired": false,
+        "approvedBy": []
+      }
+    },
+    "entities": "../core.entities.json",
+    "decision": "allow",
+    "reason": [
+      "gate.override"
+    ],
+    "num_errors": 0
+  },
+  {
+    "name": "the scope gate that requires approval denies a tree nobody approved with no path outside",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"scope\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 0,
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
+        "maxAttempts": 2,
+        "overrides": [],
+        "usage": {"tokens": 1000, "costMicrodollars": 2000, "seconds": 60},
+        "usageBudget": {"tokens": 1000000, "costMicrodollars": 10000000, "seconds": 3600},
+        "warningsCap": 10,
+        "warningsOpen": 0,
+        "pathsOutside": [],
+        "response": "enforce",
+        "approvalRequired": true,
+        "approvedBy": []
+      }
+    },
+    "entities": "../core.entities.json",
+    "decision": "deny",
+    "reason": [
+      "gate.approval"
+    ],
+    "num_errors": 0
   }
 ]

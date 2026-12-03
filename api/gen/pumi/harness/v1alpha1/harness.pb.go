@@ -688,7 +688,12 @@ type ProjectChecks struct {
 	// The name of the plan's change, whose folder the check leaves out when it
 	// decides whether the implementation changes anything. The kernel names it
 	// in every input that has project checks.
-	Change        string `protobuf:"bytes,4,opt,name=change,proto3" json:"change,omitempty"`
+	Change string `protobuf:"bytes,4,opt,name=change,proto3" json:"change,omitempty"`
+	// The declared path patterns of the plan's last planning output, as globs
+	// relative to the workspace; none when the plan has none. The check
+	// reports the changed paths outside them and outside the plan's change
+	// folder as paths.outside.
+	DeclaredPaths []string `protobuf:"bytes,5,rep,name=declared_paths,json=declaredPaths,proto3" json:"declared_paths,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -749,6 +754,13 @@ func (x *ProjectChecks) GetChange() string {
 		return x.Change
 	}
 	return ""
+}
+
+func (x *ProjectChecks) GetDeclaredPaths() []string {
+	if x != nil {
+		return x.DeclaredPaths
+	}
+	return nil
 }
 
 // Capabilities is the capability list of an invocation (decision 0159),
@@ -1615,12 +1627,13 @@ const file_pumi_harness_v1alpha1_harness_proto_rawDesc = "" +
 	"\x04tree\x18\x02 \x01(\tR\x04tree\x12\x12\n" +
 	"\x04task\x18\x03 \x01(\tR\x04task\x12\x1b\n" +
 	"\tbase_tree\x18\x04 \x01(\tR\bbaseTree\x12K\n" +
-	"\x0eproject_checks\x18\x05 \x01(\v2$.pumi.harness.v1alpha1.ProjectChecksR\rprojectChecks\"\xa0\x01\n" +
+	"\x0eproject_checks\x18\x05 \x01(\v2$.pumi.harness.v1alpha1.ProjectChecksR\rprojectChecks\"\xc7\x01\n" +
 	"\rProjectChecks\x12%\n" +
 	"\x0echeck_commands\x18\x01 \x03(\tR\rcheckCommands\x12'\n" +
 	"\x0fprotected_paths\x18\x02 \x03(\tR\x0eprotectedPaths\x12'\n" +
 	"\x0farchived_change\x18\x03 \x01(\tR\x0earchivedChange\x12\x16\n" +
-	"\x06change\x18\x04 \x01(\tR\x06change\"\x9b\x04\n" +
+	"\x06change\x18\x04 \x01(\tR\x06change\x12%\n" +
+	"\x0edeclared_paths\x18\x05 \x03(\tR\rdeclaredPaths\"\x9b\x04\n" +
 	"\fCapabilities\x12\x1f\n" +
 	"\vwrite_paths\x18\x01 \x03(\tR\n" +
 	"writePaths\x12\x1a\n" +

@@ -444,6 +444,17 @@ func TestWalks(t *testing.T) {
 			want: []string{"checking", "implementing", "checking", "scope", "scope-escalated"},
 		},
 		{
+			name:    "a scope gate that denies goes back to implementing with attempts left, and escalates with none",
+			archive: configv1alpha1.Project_ARCHIVE_STEP_OFF,
+			from:    "checking",
+			steps: []step{
+				{result, []string{"checking:checks", "scope:retry"}},
+				{result, []string{"implementing:advance"}},
+				{result, []string{"checking:checks"}},
+			},
+			want: []string{"checking", "scope", "implementing", "checking", "scope", "scope-escalated"},
+		},
+		{
 			name: "a checks gate with no attempts left escalates, and the answer goes back to implementing",
 			from: "checking",
 			steps: []step{

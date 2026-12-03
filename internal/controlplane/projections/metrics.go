@@ -6,7 +6,6 @@ package projections
 import (
 	"fmt"
 
-	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
@@ -18,10 +17,6 @@ import (
 	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
 	"getpumi.dev/pumi/internal/shared"
 )
-
-// metricsOutput is the output message of a measurement by a metrics adapter,
-// which the plan's budgets states request (metrics MTR-001 and MTR-006).
-var metricsOutput = (&metricsv1alpha1.Report{}).ProtoReflect().Descriptor().FullName()
 
 // budgetsBreached projects budgets.breached: the names of the thresholds in
 // the document of the plan's last measurement of the head tree for which a
@@ -41,12 +36,6 @@ func budgetsBreached() Projection {
 		Fact:  "budgets.breached",
 		Types: invocationTypes,
 		Project: func(keys Keys, evs []*cloudeventsv1.CloudEvent) (proto.Message, error) {
-			if keys.HeadTree == "" {
-				return nil, nil
-			}
-			if ok, err := planned(keys.Plan, evs); err != nil || !ok {
-				return nil, err
-			}
 			doc, report, err := lastMeasurement(keys, evs)
 			if err != nil || report == nil || report.GetAdapterVersion() == "" {
 				return nil, err
@@ -63,34 +52,21 @@ func budgetsBreached() Projection {
 
 // lastMeasurement returns the document and the report of the plan's last
 // measurement of the head tree (see budgetsBreached), or no report when
-// there is none. A document of the plan that cannot be read is an error, and
-// so is the first report that does not parse.
+// there is none, no head tree is named or the plan does not exist. A document
+// of the plan that cannot be read is an error, and so is the first report that
+// does not parse.
 func lastMeasurement(keys Keys, evs []*cloudeventsv1.CloudEvent) (*runnerv1alpha1.Invocation, *metricsv1alpha1.Report, error) {
-	docs, err := documentsOf(keys.Plan, evs, metricsOutput)
-	if err != nil {
-		return nil, nil, err
-	}
 	var doc *runnerv1alpha1.Invocation
 	var found *metricsv1alpha1.Report
-	var failure error
-	err = each(evs, events.TypeInvocationResult, func(res *eventsv1alpha1.InvocationResult) {
-		d, ok := docs[res.GetInvocation()]
-		if !ok || failure != nil || res.GetOutput() == "" {
-			return
-		}
-		var report metricsv1alpha1.Report
-		if err := protojson.Unmarshal([]byte(res.GetOutput()), &report); err != nil {
-			failure = fmt.Errorf("the invocation %s: the metrics report does not parse: %w", res.GetInvocation(), err)
-			return
-		}
+	err := eachOutput(keys, evs, "metrics report", func(d *runnerv1alpha1.Invocation, report *metricsv1alpha1.Report) {
 		if d.GetInput().GetTree() == keys.HeadTree && report.GetTree() == keys.HeadTree {
-			doc, found = d, &report
+			doc, found = d, report
 		}
 	})
 	if err != nil {
 		return nil, nil, err
 	}
-	return doc, found, failure
+	return doc, found, nil
 }
 
 // documentsOf returns the documents of the invocations of plan whose

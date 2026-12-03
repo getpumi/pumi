@@ -182,6 +182,7 @@ func (k *kernel) followOutput(res *eventsv1alpha1.InvocationResult) error {
 			return err
 		}
 		r.breaches = shared.MetricBreaches(&out, doc.GetMetricThresholds())
+		r.breachesHead = r.head
 	case narrativesCheckOutput:
 		var out workflowv1alpha1.NarrativesCheckOutput
 		if err := parse(&out, "narratives check's output"); err != nil {
@@ -479,14 +480,23 @@ func (r *planRun) scopeFindingsSection() string {
 // metric, the value and the threshold, and each checked metric that no unit
 // gives, or none given (requirement MTR-009).
 func (r *planRun) budgetsFindingsSection() string {
-	items := make([]string, 0, len(r.breaches))
-	for _, b := range r.breaches {
+	breaches := r.breaches
+	if r.breachesHead != r.head {
+		breaches = nil
+	}
+	items := make([]string, 0, len(breaches))
+	for _, b := range breaches {
 		if b.NoValue {
 			items = append(items, fmt.Sprintf("%s: the report gave no value, and its threshold is %d", code(b.Metric), b.Threshold))
 			continue
 		}
 		items = append(items, fmt.Sprintf("%s %s: %s is %d, over the threshold %d",
 			code(fmt.Sprintf("%s:%d", b.File, b.Line)), code(b.Name), code(b.Metric), b.Value, b.Threshold))
+	}
+	if len(items) == 0 {
+		return findingsList("## The budgets gate's findings",
+			"The budgets gate failed the tree as the last implementing run left it, with no measurement of it to report: the metrics adapter did not measure the tree. Report the change again:",
+			items)
 	}
 	return findingsList("## The budgets gate's findings",
 		"The budgets gate failed the tree as the last implementing run left it: the metrics below are over their thresholds. Bring each value to its threshold or under, then report the change again:",

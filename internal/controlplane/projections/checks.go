@@ -16,10 +16,6 @@ import (
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 )
 
-// checkingOutput is the output message of the checking states, whose
-// verify.passed and paths.protected the checks gate and the merge read.
-var checkingOutput = (&workflowv1alpha1.CheckingOutput{}).ProtoReflect().Descriptor().FullName()
-
 // lastCheck returns the document and the checking output of the plan's last
 // check of the head tree: the last checking result whose verify_passed is for
 // the head tree and names a gate version. verify.passed and paths.protected
@@ -111,20 +107,29 @@ func forCheckedTrees(keys Keys, doc *runnerv1alpha1.Invocation, base, head strin
 	return head == keys.HeadTree && checked != "" && base == checked
 }
 
-// eachChecking calls f, in the order of the results, with the document and
-// the output of each invocation of the plan of keys that has a result and
-// whose document names the checking output as its output message. It calls
-// nothing when no head tree is named or the plan does not exist. A document
-// of the plan that cannot be read is an error, and so is the first output that
-// does not parse.
+// eachChecking calls f with the document and the output of each check of the
+// plan of keys, as eachOutput does for the checking output.
 func eachChecking(keys Keys, evs []*cloudeventsv1.CloudEvent, f func(*runnerv1alpha1.Invocation, *workflowv1alpha1.CheckingOutput)) error {
+	return eachOutput(keys, evs, "checking output", f)
+}
+
+// eachOutput calls f, in the order of the results, with the document and the
+// output of each invocation of the plan of keys that has a result and whose
+// document names the message of P as its output message; what names the
+// output in an error. It calls nothing when no head tree is named or the plan
+// does not exist. A document of the plan that cannot be read is an error, and
+// so is the first output that does not parse.
+func eachOutput[T any, P interface {
+	*T
+	proto.Message
+}](keys Keys, evs []*cloudeventsv1.CloudEvent, what string, f func(*runnerv1alpha1.Invocation, P)) error {
 	if keys.HeadTree == "" {
 		return nil
 	}
 	if ok, err := planned(keys.Plan, evs); err != nil || !ok {
 		return err
 	}
-	docs, err := checkingDocuments(keys.Plan, evs)
+	docs, err := documentsOf(keys.Plan, evs, P(new(T)).ProtoReflect().Descriptor().FullName())
 	if err != nil {
 		return err
 	}
@@ -134,22 +139,15 @@ func eachChecking(keys Keys, evs []*cloudeventsv1.CloudEvent, f func(*runnerv1al
 		if !ok || failure != nil || res.GetOutput() == "" {
 			return
 		}
-		var out workflowv1alpha1.CheckingOutput
-		if err := protojson.Unmarshal([]byte(res.GetOutput()), &out); err != nil {
-			failure = fmt.Errorf("the invocation %s: the checking output does not parse: %w", res.GetInvocation(), err)
+		out := P(new(T))
+		if err := protojson.Unmarshal([]byte(res.GetOutput()), out); err != nil {
+			failure = fmt.Errorf("the invocation %s: the %s does not parse: %w", res.GetInvocation(), what, err)
 			return
 		}
-		f(doc, &out)
+		f(doc, out)
 	})
 	if err != nil {
 		return err
 	}
 	return failure
-}
-
-// checkingDocuments returns the documents of the invocations of plan whose
-// document names the checking output as its output message, by invocation.
-// A document of the plan that cannot be read is an error.
-func checkingDocuments(plan string, evs []*cloudeventsv1.CloudEvent) (map[string]*runnerv1alpha1.Invocation, error) {
-	return documentsOf(plan, evs, checkingOutput)
 }

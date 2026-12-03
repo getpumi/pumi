@@ -4,12 +4,14 @@
 package projections_test
 
 import (
+	"strings"
 	"testing"
 
 	"google.golang.org/protobuf/proto"
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	metricsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/metrics/v1alpha1"
@@ -122,6 +124,11 @@ func TestBudgetsBreachedIsMissingWithoutAMeasurementOfTheHeadTree(t *testing.T) 
 			measurementRequested(t, 2, "plan-a", "m1", "tree-2", bothThresholds),
 			result(t, 3, "m1", nil, reportFor("tree-2", "1.0", under)),
 		},
+		"a measurement of another tree whose report names the head tree": {
+			added(t, 1, "plan-a"),
+			measurementRequested(t, 2, "plan-a", "m1", "tree-2", bothThresholds),
+			result(t, 3, "m1", nil, reportFor("tree-1", "1.0", under)),
+		},
 		"a report of another tree": {
 			added(t, 1, "plan-a"),
 			measurementRequested(t, 2, "plan-a", "m1", "tree-1", bothThresholds),
@@ -194,5 +201,20 @@ func TestBudgetsBreachedUsesTheThresholdsOfTheMeasurementsOwnDocument(t *testing
 	want.Value = nil
 	if got := breachedOf(t, log); !proto.Equal(got, want) {
 		t.Errorf("budgets.breached with no threshold = %v, want %v", got, want)
+	}
+}
+
+// Verifies: MTR-007
+func TestAMetricsReportThatDoesNotParseIsAnErrorThatNamesTheInvocation(t *testing.T) {
+	log := []*cloudeventsv1.CloudEvent{
+		added(t, 1, "plan-a"),
+		measurementRequested(t, 2, "plan-a", "m1", "tree-1", bothThresholds),
+		measurementRequested(t, 3, "plan-a", "m2", "tree-1", bothThresholds),
+		event(t, 4, &eventsv1alpha1.InvocationResult{Invocation: "m1", Output: "{not a report"}),
+		result(t, 5, "m2", nil, reportFor("tree-1", "1.0", unitOf("a.go", 1, "f", 1, 1))),
+	}
+	_, err := byFact(t, "budgets.breached").Project(projections.Keys{Plan: "plan-a", HeadTree: "tree-1"}, log)
+	if err == nil || !strings.HasPrefix(err.Error(), "the invocation m1: the metrics report does not parse") {
+		t.Errorf("budgets.breached with a report that does not parse = %v, want the error of m1", err)
 	}
 }

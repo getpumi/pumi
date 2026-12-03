@@ -52,11 +52,18 @@ func TestTheBudgetsStatesRequestACheckOfTheMetricsProgramWithTheThresholds(t *te
 			t.Errorf("the request of %s has the thresholds %v, want %v", state, doc.GetMetricThresholds(), levelThresholds)
 		}
 	}
-	// The thresholds of the request are a copy: a later change to the map of
-	// the request does not reach the configuration.
-	documentOfState(t, k, r, "budgets").MetricThresholds["function.parameters"] = 99
+}
+
+// The thresholds that the kernel gives an invocation are a copy: a change to
+// them does not reach the configuration. The test calls thresholdsOf itself,
+// because a request's document goes through the event's encoding, which
+// copies the map whatever thresholdsOf does.
+func TestTheThresholdsOfAnInvocationAreACopy(t *testing.T) {
+	k, _ := metricsKernel(t, &scriptClient{}, map[string]int64{"function.parameters": 7})
+	got := k.thresholdsOf(k.states["budgets"].GetInvoke())
+	got["function.parameters"] = 99
 	if k.cfg.MetricThresholds["function.parameters"] != 7 {
-		t.Error("the request shares the thresholds map with the configuration")
+		t.Error("thresholdsOf shares the thresholds map with the configuration")
 	}
 }
 
@@ -289,12 +296,19 @@ func TestImplementingAfterTheBudgetsGateDeniedGetsTheUnitsOverTheirThresholds(t 
 
 // Verifies: MTR-009
 func TestTheBudgetsFindingsNameAMetricThatNoUnitGives(t *testing.T) {
-	k, r := metricsKernel(t, &scriptClient{}, levelThresholds)
+	// The thresholds come from the measurement's document, so a level with
+	// another metric and another threshold than the other tests gets them.
+	k, r := metricsKernel(t, &scriptClient{}, map[string]int64{"function.cyclomatic_complexity": 15, "function.parameters": 5})
 	result(t, k, r, "budgets", `{"tree":"`+inputTree+`","adapter":"lizard","adapterVersion":"1"}`)
 	budgetsDecided(t, k, "p1", false)
 	got := taskOfState(t, k, r, "implementing")
-	if want := "- `function.parameters`: the report gave no value, and its threshold is 7\n"; !strings.Contains(got, budgetsHeading+"\n") || !strings.Contains(got, want) {
-		t.Errorf("the implementing task =\n%s\nwant the section with %q", got, want)
+	for _, want := range []string{
+		"- `function.cyclomatic_complexity`: the report gave no value, and its threshold is 15\n",
+		"- `function.parameters`: the report gave no value, and its threshold is 5\n",
+	} {
+		if !strings.Contains(got, budgetsHeading+"\n") || !strings.Contains(got, want) {
+			t.Errorf("the implementing task =\n%s\nwant the section with %q", got, want)
+		}
 	}
 }
 
@@ -302,7 +316,8 @@ func TestTheBudgetsFindingsNameAMetricThatNoUnitGives(t *testing.T) {
 func TestABudgetsDenialWithNoMeasurementSaysNoneWasGiven(t *testing.T) {
 	k, r := metricsKernel(t, &scriptClient{}, nil)
 	budgetsDecided(t, k, "p1", false)
-	if got := taskOfState(t, k, r, "implementing"); !strings.Contains(got, budgetsHeading+"\n") || !strings.Contains(got, "\n- none given\n") {
+	if got := taskOfState(t, k, r, "implementing"); !strings.Contains(got, budgetsHeading+"\n") || !strings.Contains(got, "\n- none given\n") ||
+		!strings.Contains(got, "the metrics adapter did not measure the tree") || strings.Contains(got, "the metrics below are over their thresholds") {
 		t.Errorf("the implementing task after a budgets denial with no measurement =\n%s\nwant the section with none given", got)
 	}
 }
@@ -331,5 +346,19 @@ func TestAnotherPlansBudgetsDenialGivesThePlanNoBudgetsFindings(t *testing.T) {
 	budgetsDecided(t, k, "p2", false)
 	if got := taskOfState(t, k, r, "implementing"); strings.Contains(got, budgetsHeading) {
 		t.Errorf("the implementing task of p1 after a budgets denial of p2 holds the budgets gate's findings:\n%s", got)
+	}
+}
+
+// Verifies: MTR-009
+func TestABudgetsDenialOfANewerTreeListsNoUnitOfAnOlderMeasurement(t *testing.T) {
+	k, r := metricsKernel(t, &scriptClient{}, levelThresholds)
+	result(t, k, r, "budgets", reportOf("src/b.go:12:Load:8"))
+	budgetsDecided(t, k, "p1", false)
+	// A later implementing run leaves a newer tree, which was not measured
+	// before the gate denied it.
+	r.head = "a-newer-tree"
+	got := taskOfState(t, k, r, "implementing")
+	if strings.Contains(got, "src/b.go:12") || !strings.Contains(got, "the metrics adapter did not measure the tree") {
+		t.Errorf("the implementing task after a denial of an unmeasured newer tree =\n%s\nwant no unit of the older measurement", got)
 	}
 }

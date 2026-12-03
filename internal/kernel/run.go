@@ -110,7 +110,7 @@ type Config struct {
 	// entry below 1, needs one (requirement JDG-008).
 	Reviewers map[string]int64
 	// MetricThresholds holds the level's metric thresholds, by metric name
-	// (metrics MTR-001). The kernel gives them to the invocation of each
+	// (metrics MTR-004). The kernel gives them to the invocation of each
 	// state that sets metric_thresholds, as the document's thresholds. When
 	// there are none, it starts no invocation for such a state and decides
 	// the state's transitions as the plan enters it (MTR-006).
@@ -301,6 +301,11 @@ type planRun struct {
 	// report, which the next implementing task lists after the budgets gate
 	// denied the plan's tree (requirement MTR-009).
 	breaches []shared.MetricBreach
+	// breachesHead is the plan's head tree when the report of breaches
+	// arrived. The findings list breaches only while the head is still that
+	// tree, so a denial of a newer tree that was not measured lists no unit
+	// of an older measurement.
+	breachesHead string
 	// planText is the plan of the plan's last planning output, and changes
 	// its list of changes to the rough definition of done and the
 	// background (decision 0326).
@@ -758,7 +763,7 @@ func (k *kernel) fireFor(ctx context.Context, e *cloudeventsv1.CloudEvent) error
 	}
 	// A state that has nothing to measure starts no invocation, so its result
 	// transitions are decided as the plan enters it (metrics MTR-006).
-	if inv := r.states[r.state].GetInvoke(); trigger == workflow.Entered && k.unmeasured(inv) {
+	if inv := r.states[r.state].GetInvoke(); trigger == workflow.Entered && k.skipsMeasurement(inv) {
 		trigger = workflow.Result
 	} else if trigger == workflow.Result {
 		var err error
@@ -773,17 +778,18 @@ func (k *kernel) fireFor(ctx context.Context, e *cloudeventsv1.CloudEvent) error
 	return r.fire(ctx, e, string(trigger), ts, nil)
 }
 
-// unmeasured reports whether inv is the invocation of a state that measures
-// the code against the level's thresholds, and the level has none: there is
-// nothing to measure, so the kernel starts no invocation for it (metrics
-// MTR-006).
-func (k *kernel) unmeasured(inv *workflowv1alpha1.Invoke) bool {
+// skipsMeasurement reports whether inv is the invocation of a state that
+// measures the code against the level's thresholds, and the level has none:
+// there is nothing to measure, so the kernel starts no invocation for it
+// (metrics MTR-006). It is not the policy gate.budgets.unmeasured, which
+// denies a level that has thresholds and no measurement.
+func (k *kernel) skipsMeasurement(inv *workflowv1alpha1.Invoke) bool {
 	return inv.GetMetricThresholds() && len(k.cfg.MetricThresholds) == 0
 }
 
 // thresholdsOf returns a copy of the level's metric thresholds for the
 // invocation inv when its state sets metric_thresholds, and none otherwise, so
-// that no other adapter gets them (metrics MTR-001 and MTR-006).
+// that no other adapter gets them (metrics MTR-004 and MTR-006).
 func (k *kernel) thresholdsOf(inv *workflowv1alpha1.Invoke) map[string]int64 {
 	if !inv.GetMetricThresholds() {
 		return nil
@@ -1496,7 +1502,7 @@ func (r *planRun) transition(ctx context.Context, e *cloudeventsv1.CloudEvent, t
 		r.reviewed = true
 	}
 	evs := []*cloudeventsv1.CloudEvent{tf}
-	if inv, ok := target.GetEntry().(*workflowv1alpha1.State_Invoke); ok && !r.k.unmeasured(inv.Invoke) {
+	if inv, ok := target.GetEntry().(*workflowv1alpha1.State_Invoke); ok && !r.k.skipsMeasurement(inv.Invoke) {
 		req, err := r.request(ctx, t.Target, inv.Invoke, tf.GetId())
 		if err != nil {
 			return err
@@ -1681,7 +1687,7 @@ func (r *planRun) requestOn(ctx context.Context, state string, inv *workflowv1al
 	}
 	// Only a check of a state that sets metric_thresholds gets the level's
 	// thresholds, which Pumi compares the report to; no adapter gets them
-	// otherwise (metrics MTR-001 and MTR-006).
+	// otherwise (metrics MTR-004 and MTR-006).
 	doc.MetricThresholds = r.k.thresholdsOf(inv)
 	// An agent run may not write the requirements of the change once plan
 	// review has passed the plan, and a check never gets the field (decision

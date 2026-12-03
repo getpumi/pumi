@@ -110,6 +110,9 @@ func fakeMetrics(stdin io.Reader, stdout, stderr io.Writer) int {
 		return 2
 	}
 	_, _ = fmt.Fprintf(stdout, "%s\n", b)
+	if fault == "exits-nonzero" {
+		return 1
+	}
 	return 0
 }
 
@@ -227,6 +230,7 @@ var metricsFaults = []struct{ fault, scenario string }{
 	{"negative-value", scenarioShape},
 	{"missing-metric", scenarioShape},
 	{"extra-metric", scenarioShape},
+	{"exits-nonzero", scenarioShape},
 	{"writes-file", scenarioUnchanged},
 	{"lists-unmeasured", scenarioFiles},
 	{"leaves-out-file", scenarioFiles},
@@ -265,8 +269,10 @@ func TestTheMetricsSuiteHasTheThreeScenarios(t *testing.T) {
 	}
 }
 
-// Verifies: MTR-003
-func TestTheMetricsSuiteAssumesNoLanguage(t *testing.T) {
+// TestTheSampleFilesOfTheTestsAreOfMoreThanOneLanguage checks a fixture of
+// these tests, not the suite: the fake adapter passes every scenario with
+// samples of several languages.
+func TestTheSampleFilesOfTheTestsAreOfMoreThanOneLanguage(t *testing.T) {
 	// The sample files of the tests are of more than one language, and the
 	// fake adapter reads none of them, so a pass says nothing about a language.
 	exts := map[string]bool{}
@@ -286,6 +292,9 @@ func TestRunMetricsRefusesAnAdapterItCannotRun(t *testing.T) {
 		"measures no sample":    func(a *MetricsAdapter) { a.Measured = []string{"not/a/sample.go"} },
 		"measured out of order": func(a *MetricsAdapter) { a.Measured = []string{"src/a.py", "lib/b.rs"} },
 		"no metric":             func(a *MetricsAdapter) { a.Metrics = nil },
+		"measured twice":        func(a *MetricsAdapter) { a.Measured = []string{"lib/b.rs", "lib/b.rs"} },
+		"a metric twice":        func(a *MetricsAdapter) { a.Metrics = []string{metricComplexity, metricComplexity} },
+		"a metric with no name": func(a *MetricsAdapter) { a.Metrics = []string{metricComplexity, ""} },
 	} {
 		a := fakeMetricsAdapterOf("")
 		change(&a)
@@ -315,5 +324,19 @@ func TestTheReportIsMeasuredOnTheInputTreeOfAKindCheckInvocation(t *testing.T) {
 	}
 	if got := inv.GetOutputSchema().GetMessage(); got != "pumi.metrics.v1alpha1.Report" || inv.GetOutputSchema().GetJsonSchema() == "" {
 		t.Errorf("the output schema names %q with its JSON Schema, want pumi.metrics.v1alpha1.Report", got)
+	}
+}
+
+// Verifies: MTR-003
+func TestTheShapeOfAReportRefusesAFileThatIsNotACleanRelativePath(t *testing.T) {
+	a := fakeMetricsAdapterOf("")
+	w := &metricsWorld{a: &a, tree: "t"}
+	for _, f := range []string{"", ".", "..", "/src/a.py", "./src/a.py", "src//a.py", "../a.py"} {
+		r := fakeReport("t", []string{f}, a.Metrics)
+		r.Adapter = "fake"
+		got := reportProblems(w, r)
+		if !slices.ContainsFunc(got, func(p string) bool { return strings.Contains(p, "not a clean path relative to the workspace") }) {
+			t.Errorf("the report that lists %q has the problems %q, want one that says it is not a clean relative path", f, got)
+		}
 	}
 }

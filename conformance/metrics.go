@@ -138,18 +138,19 @@ func newMetricsWorld(t T, a *MetricsAdapter) (*metricsWorld, error) {
 // invocation returns the harness invocation of a check in the gate role
 // whose output schema is the report, on the workspace's tree.
 func (w *metricsWorld) invocation() *harnessv1alpha1.Invocation {
-	inv := &harnessv1alpha1.Invocation{
+	_, schema, err := api.Output(metricsReport)
+	if err != nil {
+		panic(fmt.Sprintf("conformance: %v", err))
+	}
+	return &harnessv1alpha1.Invocation{
 		Invocation:     "pumi-conformance-metrics",
 		IdempotencyKey: "pumi-conformance-metrics",
 		Component:      &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_CHECK, Name: "metrics", Version: "1"},
 		Input:          &harnessv1alpha1.Input{Repo: "pumi-conformance", Tree: w.tree, Task: "measure"},
 		Role:           harnessv1alpha1.Role_ROLE_GATE,
 		Workspace:      w.workspace,
+		OutputSchema:   &harnessv1alpha1.OutputSchema{Message: metricsReport, JsonSchema: schema},
 	}
-	if _, schema, err := api.Output(metricsReport); err == nil {
-		inv.OutputSchema = &harnessv1alpha1.OutputSchema{Message: metricsReport, JsonSchema: schema}
-	}
-	return inv
 }
 
 // metricsScenario is one scenario of the metrics suite. check reads how the
@@ -255,7 +256,7 @@ func reportProblems(w *metricsWorld, r *metricsv1alpha1.Report) []string {
 	for i, f := range r.GetFiles() {
 		listed[f] = true
 		switch {
-		case f == "" || path.IsAbs(f) || path.Clean(f) != f || strings.HasPrefix(f, "../"):
+		case f == "" || f == "." || f == ".." || path.IsAbs(f) || path.Clean(f) != f || strings.HasPrefix(f, "../"):
 			add("the report lists the file %q, which is not a clean path relative to the workspace", f)
 		case i > 0 && r.GetFiles()[i-1] == f:
 			add("the report lists the file %q twice", f)

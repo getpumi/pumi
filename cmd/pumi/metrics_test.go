@@ -6,12 +6,14 @@ package main
 import (
 	"fmt"
 	"io"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
@@ -22,6 +24,7 @@ import (
 	"getpumi.dev/pumi/internal/controlplane"
 	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
 	"getpumi.dev/pumi/internal/kernel/firstworkflow"
+	"getpumi.dev/pumi/internal/kernel/workflow"
 )
 
 // metricsOwnSet is set.txtpb of a project's own set whose profile own checks
@@ -300,5 +303,77 @@ func TestPumiRunRefusesAThresholdWithNoMetricsProgramBeforeTheLogOpens(t *testin
 	}
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {
 		t.Errorf("pumi run made %s before it refused the level (stat: %v)", dir, err)
+	}
+}
+
+// firstWorkflowWith loads the first workflow with the first n places of each
+// old text of its file, or all of them when n is -1, replaced by the new text
+// that follows it in pairs.
+func firstWorkflowWith(t *testing.T, n int, pairs ...string) *workflow.Workflow {
+	t.Helper()
+	files := os.DirFS(filepath.Join("..", "..", "internal", "kernel", "firstworkflow"))
+	b, err := fs.ReadFile(files, "workflow.txtpb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(b)
+	for i := 0; i+1 < len(pairs); i += 2 {
+		if !strings.Contains(text, pairs[i]) {
+			t.Fatalf("the first workflow has no %q", pairs[i])
+		}
+		text = strings.Replace(text, pairs[i], pairs[i+1], n)
+	}
+	wf, err := workflow.Load(overlayFS{FS: files, name: "workflow.txtpb", data: []byte(text)}, "workflow.txtpb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return wf
+}
+
+// overlayFS is FS with the file name holding data.
+type overlayFS struct {
+	fs.FS
+	name string
+	data []byte
+}
+
+func (o overlayFS) Open(name string) (fs.File, error) {
+	if name == o.name {
+		return fstest.MapFS{name: &fstest.MapFile{Data: o.data}}.Open(name)
+	}
+	return o.FS.Open(name)
+}
+
+// Verifies: MTR-005
+func TestACheckNamedMetricsWithoutTheFlagNeedsAProgramLikeAnyOther(t *testing.T) {
+	wf := firstWorkflowWith(t, -1, "    metric_thresholds: true\n", "")
+	cfg, level := metricsLevelThroughSettings(t, `settings { parallelism: 1 }`, builtInPrograms)
+	err := checkPrograms(cfg, wf, level.Settings.MetricThresholds)
+	if err == nil || !strings.Contains(err.Error(), `"metrics"`) || !strings.Contains(err.Error(), "0272") {
+		t.Errorf("checkPrograms with a check metrics that does not set metric_thresholds and no program for it = %v, want the refusal of decision 0272 that names metrics", err)
+	}
+}
+
+// Verifies: MTR-005
+func TestTheFlagExemptsAMeasuringCheckOfAnotherName(t *testing.T) {
+	wf := firstWorkflowWith(t, -1, `component: "metrics"`, `component: "measure"`)
+	cfg, level := metricsLevelThroughSettings(t, `settings { parallelism: 1 }`, builtInPrograms)
+	if err := checkPrograms(cfg, wf, level.Settings.MetricThresholds); err != nil {
+		t.Errorf("checkPrograms with a measuring check measure, no threshold and no program for it = %v, want none", err)
+	}
+	cfg, level = metricsLevelThroughSettings(t, `settings { metric_thresholds { key: "function.parameters" value: 7 } }`, builtInPrograms)
+	err := checkPrograms(cfg, wf, level.Settings.MetricThresholds)
+	if err == nil || !strings.Contains(err.Error(), `component "measure"`) || !strings.Contains(err.Error(), "MTR-005") || strings.Contains(err.Error(), "0272") {
+		t.Errorf("checkPrograms with a measuring check measure, a threshold and no program for it = %v, want the refusal of MTR-005 that names measure", err)
+	}
+}
+
+// Verifies: MTR-005
+func TestACheckThatOneStateStartsWithoutTheFlagNeedsAProgram(t *testing.T) {
+	wf := firstWorkflowWith(t, 1, "    metric_thresholds: true\n", "")
+	cfg, level := metricsLevelThroughSettings(t, `settings { parallelism: 1 }`, builtInPrograms)
+	err := checkPrograms(cfg, wf, level.Settings.MetricThresholds)
+	if err == nil || !strings.Contains(err.Error(), `"metrics"`) || !strings.Contains(err.Error(), "0272") {
+		t.Errorf("checkPrograms with a check metrics that one state starts without metric_thresholds and no program for it = %v, want the refusal of decision 0272 that names metrics", err)
 	}
 }

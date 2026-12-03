@@ -754,6 +754,33 @@ func (w *Workflow) Checks() []string {
 	return checks
 }
 
+// MeasuringChecks returns the component names of the checks that the states
+// start only with metric_thresholds set, sorted, each once. Such a check
+// measures the code, and the configuration needs a program for it only when
+// the level sets a metric threshold (metrics MTR-005 and MTR-006). A component
+// that one state starts without the flag is not among them.
+func (w *Workflow) MeasuringChecks() []string {
+	var measuring, plain []string
+	for _, s := range w.def.GetStates() {
+		inv := s.GetInvoke()
+		c := inv.GetComponent()
+		switch {
+		case c == "":
+		case inv.GetMetricThresholds():
+			if !slices.Contains(measuring, c) {
+				measuring = append(measuring, c)
+			}
+		default:
+			if !slices.Contains(plain, c) {
+				plain = append(plain, c)
+			}
+		}
+	}
+	measuring = slices.DeleteFunc(measuring, func(c string) bool { return slices.Contains(plain, c) })
+	slices.Sort(measuring)
+	return measuring
+}
+
 // ModelRoles returns the model roles that the states that start a harness
 // name, sorted, each once (decision 0233). The configuration of the model
 // gateway must map each of them.

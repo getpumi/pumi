@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
@@ -16,7 +17,9 @@ import (
 	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
+	"getpumi.dev/pumi/internal/kernel/workflow"
 )
 
 // budgetsHeading is the heading of the section that the budgets gate's
@@ -360,5 +363,110 @@ func TestABudgetsDenialOfANewerTreeListsNoUnitOfAnOlderMeasurement(t *testing.T)
 	got := taskOfState(t, k, r, "implementing")
 	if strings.Contains(got, "src/b.go:12") || !strings.Contains(got, "the metrics adapter did not measure the tree") {
 		t.Errorf("the implementing task after a denial of an unmeasured newer tree =\n%s\nwant no unit of the older measurement", got)
+	}
+}
+
+// measuringFirstWorkflow is a workflow whose initial state measures the code.
+const measuringFirstWorkflow = `name: "measure-first"
+version: "1"
+initial: "budgets"
+
+states {
+  name: "budgets"
+  gate: "budgets"
+  invoke {
+    role: ROLE_GATE
+    kind: KIND_CHECK
+    component: "metrics"
+    task: "measure"
+    output_message: "pumi.metrics.v1alpha1.Report"
+    metric_thresholds: true
+  }
+  transitions {
+    trigger { result {} }
+    target: "done"
+    action: "budgets"
+  }
+  transitions {
+    trigger { result {} }
+    target: "stopped"
+    action: "escalate"
+  }
+  transitions {
+    trigger { cap_reached {} }
+    target: "stopped"
+    action: "escalate"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "stopped"
+    action: "escalate"
+  }
+}
+
+states {
+  name: "done"
+  final {}
+}
+
+states {
+  name: "stopped"
+  final {}
+}
+`
+
+// measuringFirstPlan returns the plan p1, added and not started, of a kernel
+// of measuringFirstWorkflow whose level has thresholds, with the client c.
+func measuringFirstPlan(t *testing.T, c *scriptClient, thresholds map[string]int64) *planRun {
+	t.Helper()
+	wf, err := workflow.Load(fstest.MapFS{"workflow.txtpb": &fstest.MapFile{Data: []byte(measuringFirstWorkflow)}}, "workflow.txtpb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	k, err := newKernel(Config{
+		Client: c, Workflow: wf, MetricThresholds: thresholds,
+		Base: &runnerv1alpha1.Invocation{
+			Component: &harnessv1alpha1.Component{Name: "scripted", Version: "1"},
+			Input:     &harnessv1alpha1.Input{Repo: "case", Tree: inputTree},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	follow(t, k, &eventsv1alpha1.PlanAdded{Plan: "p1", Track: "a"}, "add-p1")
+	return k.plans["p1"]
+}
+
+// Verifies: MTR-006
+func TestAPlanThatStartsInAMeasuringStateWithNoThresholdStartsNoInvocationAndDecidesOnEntry(t *testing.T) {
+	c := &scriptClient{}
+	r := measuringFirstPlan(t, c, nil)
+	if err := r.begin(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := typesOf(c.appended), []string{"transition.fired"}; !slices.Equal(got, want) {
+		t.Fatalf("the kernel appended %q as the plan started, want %q: no invocation of the metrics program", got, want)
+	}
+	var fired eventsv1alpha1.TransitionFired
+	if err := unpack(c.appended[0], &fired); err != nil {
+		t.Fatal(err)
+	}
+	if fired.GetFromState() != "budgets" || fired.GetToState() != "done" || fired.GetTrigger() != "result" {
+		t.Errorf("the transition is %v, want budgets to done on its result", &fired)
+	}
+	if got := budgetsDecisions(c); got != 1 {
+		t.Errorf("the budgets gate was decided %d times, want once", got)
+	}
+}
+
+// Verifies: MTR-006
+func TestAPlanThatStartsInAMeasuringStateWithThresholdsGetsARequestAndNoDecision(t *testing.T) {
+	c := &scriptClient{}
+	r := measuringFirstPlan(t, c, levelThresholds)
+	if err := r.begin(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"append:invocation.requested"}; !slices.Equal(c.calls, want) || r.state != "budgets" {
+		t.Errorf("the kernel's calls are %q and the plan is in %s, want %q and budgets", c.calls, r.state, want)
 	}
 }

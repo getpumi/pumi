@@ -306,7 +306,11 @@ func unitProblems(w *metricsWorld, u *metricsv1alpha1.Unit, listed map[string]bo
 
 // checkWorkspaceUnchanged checks that the adapter changed no file of its
 // workspace: the workspace, with every file in it, has the tree it started
-// with (metrics MTR-002 and MTR-003).
+// with (metrics MTR-002 and MTR-003). It compares git trees, so it does not
+// see a write inside .git or to a path that git ignores. That is harmless:
+// the runner removes an invocation's directory, .git included, after each
+// attempt, so such a write reaches nothing Pumi keeps, while every change to
+// the code being measured changes the tree.
 func checkWorkspaceUnchanged(t T, w *metricsWorld, _ *outcome, _ *metricsv1alpha1.Report) {
 	t.Helper()
 	// Every git argument is a constant; the directory varies.

@@ -127,18 +127,21 @@ func checkCheckPrograms(path string, checks map[string]*configv1alpha1.Check) []
 // checkPrograms refuses a workflow that starts a check for which the
 // configuration names no program, with an error that names each such
 // check. A program for a check that the workflow does not start is
-// accepted (decision 0272). The check of the metrics needs a program only when
-// the level sets a metric threshold, whose names are thresholds: with none, the
+// accepted (decision 0272). A check that the states start with
+// metric_thresholds set measures the code, and needs a program only when the
+// level sets a metric threshold, whose names are thresholds: with none, the
 // kernel starts no measurement (metrics MTR-005 and MTR-006).
 func checkPrograms(cfg *config, wf *workflow.Workflow, thresholds map[string]int64) error {
-	var missing []string
-	metricsMissing := false
+	measuring := wf.MeasuringChecks()
+	var missing, measuringMissing []string
 	for _, c := range wf.Checks() {
 		if _, ok := cfg.file.GetChecks()[c]; ok {
 			continue
 		}
-		if c == metricsCheck {
-			metricsMissing = len(thresholds) > 0
+		if slices.Contains(measuring, c) {
+			if len(thresholds) > 0 {
+				measuringMissing = append(measuringMissing, c)
+			}
 			continue
 		}
 		missing = append(missing, strconv.Quote(c))
@@ -147,17 +150,13 @@ func checkPrograms(cfg *config, wf *workflow.Workflow, thresholds map[string]int
 	if len(missing) > 0 {
 		errs = append(errs, fmt.Errorf("the workflow starts the checks %s, for which checks of the configuration file names no program (decision 0272)", strings.Join(missing, ", ")))
 	}
-	if metricsMissing {
-		names := slices.Sorted(maps.Keys(thresholds))
-		errs = append(errs, fmt.Errorf("the level sets a threshold for %s and the workflow measures the code, but checks of the configuration file names no program for the component %q: name a metrics adapter under `checks` for `metrics` or remove the thresholds (metrics MTR-005)",
-			strings.Join(names, ", "), metricsCheck))
+	names := slices.Sorted(maps.Keys(thresholds))
+	for _, c := range measuringMissing {
+		errs = append(errs, fmt.Errorf("the level sets a threshold for %s and the workflow measures the code, but checks of the configuration file names no program for the component %q: name a metrics adapter under `checks` for `%s` or remove the thresholds (metrics MTR-005)",
+			strings.Join(names, ", "), c, c))
 	}
 	return errors.Join(errs...)
 }
-
-// metricsCheck is the component name of the check program that measures the
-// code (metrics MTR-005).
-const metricsCheck = "metrics"
 
 // checkAdapters returns the errors of the adapters of the file at path: it
 // needs one at least, each with an executable, a SHA-256 in lowercase

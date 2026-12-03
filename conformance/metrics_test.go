@@ -110,6 +110,9 @@ func fakeMetrics(stdin io.Reader, stdout, stderr io.Writer) int {
 		return 2
 	}
 	_, _ = fmt.Fprintf(stdout, "%s\n", b)
+	if fault == "line-after-result" {
+		_, _ = fmt.Fprintf(stdout, "%s\n", b)
+	}
 	if fault == "exits-nonzero" {
 		return 1
 	}
@@ -231,6 +234,7 @@ var metricsFaults = []struct{ fault, scenario string }{
 	{"missing-metric", scenarioShape},
 	{"extra-metric", scenarioShape},
 	{"exits-nonzero", scenarioShape},
+	{"line-after-result", scenarioShape},
 	{"writes-file", scenarioUnchanged},
 	{"lists-unmeasured", scenarioFiles},
 	{"leaves-out-file", scenarioFiles},

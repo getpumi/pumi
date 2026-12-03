@@ -762,7 +762,11 @@ func (k *kernel) fireFor(ctx context.Context, e *cloudeventsv1.CloudEvent) error
 		return nil
 	}
 	// A state that has nothing to measure starts no invocation, so its result
-	// transitions are decided as the plan enters it (metrics MTR-006).
+	// transitions are decided as the plan enters it (metrics MTR-006). Only
+	// the entry becomes a result: one of those transitions always fires at
+	// once, so no other trigger finds the plan resting in such a state today,
+	// and the check keeps a later change that lets a plan rest there from
+	// turning a cancel into a result.
 	if inv := r.states[r.state].GetInvoke(); trigger == workflow.Entered && k.skipsMeasurement(inv) {
 		trigger = workflow.Result
 	} else if trigger == workflow.Result {
@@ -1313,14 +1317,16 @@ func (k *kernel) mergedAll(plans []string) bool {
 // the plan.added as its trigger. When the state invokes, it appends the
 // invocation.requested of its first invocation, caused by the plan.added,
 // unless the log has it; then it fires the state's transitions on entry,
-// as for any trigger.
+// as for any trigger. A state that has nothing to measure starts no
+// invocation and fires its transitions on the result instead.
 func (r *planRun) begin(ctx context.Context) error {
 	r.started = true
 	if err := r.readTrunk(ctx); err != nil {
 		return err
 	}
 	initial := r.states[r.state]
-	if inv, ok := initial.GetEntry().(*workflowv1alpha1.State_Invoke); ok && !r.k.requestedBy[r.added] {
+	skips := r.k.skipsMeasurement(initial.GetInvoke())
+	if inv, ok := initial.GetEntry().(*workflowv1alpha1.State_Invoke); ok && !skips && !r.k.requestedBy[r.added] {
 		req, err := r.request(ctx, r.state, inv.Invoke, r.added)
 		if err != nil {
 			return err
@@ -1334,11 +1340,18 @@ func (r *planRun) begin(ctx context.Context) error {
 		r.state = f.to
 		return nil
 	}
-	ts, err := r.m.Transitions(ctx, workflow.Entered)
+	// An initial state that has nothing to measure starts no invocation, so
+	// its result transitions are decided as the plan starts, as on any entry
+	// (metrics MTR-006).
+	trigger := workflow.Entered
+	if skips {
+		trigger = workflow.Result
+	}
+	ts, err := r.m.Transitions(ctx, trigger)
 	if err != nil || len(ts) == 0 {
 		return err
 	}
-	return r.fire(ctx, &cloudeventsv1.CloudEvent{Id: r.added}, string(workflow.Entered), ts, nil)
+	return r.fire(ctx, &cloudeventsv1.CloudEvent{Id: r.added}, string(trigger), ts, nil)
 }
 
 // readTrunk reads the trunk's tree and commit for the plan, unless the

@@ -100,6 +100,25 @@
       "title": "Capabilities",
       "type": "object"
     },
+    "pumi.harness.v1alpha1.Commit.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Commit is a commit object: its name and its content.",
+      "properties": {
+        "name": {
+          "default": "",
+          "description": "The commit's name, its hash in the repository's object format.",
+          "type": "string"
+        },
+        "text": {
+          "default": "",
+          "description": "The commit object's content, as `git cat-file commit` prints it.",
+          "type": "string"
+        }
+      },
+      "title": "Commit",
+      "type": "object"
+    },
     "pumi.harness.v1alpha1.Component.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
@@ -189,6 +208,10 @@
           "description": "The plan's base tree: the trunk's tree when the plan started (decision\n 0209), or empty when the wiring gives no trunk. The runner puts its\n objects in the workspace's .git, with the ref refs/pumi/base pointing\n at it, so that a check such as the archive step can read the base\n (decision 0285).",
           "type": "string"
         },
+        "^(head_commit)$": {
+          "$ref": "#/$defs/pumi.harness.v1alpha1.Commit.jsonschema.json",
+          "description": "The plan's head commit of the input tree, given only to a check whose\n state asks for it (Invoke.head_commit), so that an adapter that does not\n know the field never receives it. Empty for every other invocation."
+        },
         "^(project_checks)$": {
           "$ref": "#/$defs/pumi.harness.v1alpha1.ProjectChecks.jsonschema.json",
           "description": "The project's checks, given only to a check whose state asks for them\n (Invoke.project_checks), so that an adapter that does not know the field\n never receives it. Empty for every other invocation."
@@ -199,6 +222,10 @@
           "default": "",
           "description": "The plan's base tree: the trunk's tree when the plan started (decision\n 0209), or empty when the wiring gives no trunk. The runner puts its\n objects in the workspace's .git, with the ref refs/pumi/base pointing\n at it, so that a check such as the archive step can read the base\n (decision 0285).",
           "type": "string"
+        },
+        "headCommit": {
+          "$ref": "#/$defs/pumi.harness.v1alpha1.Commit.jsonschema.json",
+          "description": "The plan's head commit of the input tree, given only to a check whose\n state asks for it (Invoke.head_commit), so that an adapter that does not\n know the field never receives it. Empty for every other invocation."
         },
         "projectChecks": {
           "$ref": "#/$defs/pumi.harness.v1alpha1.ProjectChecks.jsonschema.json",

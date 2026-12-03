@@ -86,6 +86,13 @@ const conformanceAction = "conformance"
 // (requirement SCP-006).
 const scopeAction = "scope"
 
+// dcoAction and outsideChecksAction are the Cedar actions of the gates whose
+// facts are keyed by the plan's head commit (merge gates MRG-004).
+const (
+	dcoAction           = "dco"
+	outsideChecksAction = "outsideChecks"
+)
+
 // budgetsAction is the Cedar action of the budgets gate, whose last decision for
 // a plan says whether the next implementing task gets the units over their
 // thresholds (requirement MTR-009).

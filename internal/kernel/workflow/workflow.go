@@ -370,6 +370,7 @@ func (l *loader) checkInvoke(state string, inv *workflowv1alpha1.Invoke) {
 	l.checkOutputAndInputs(state, inv)
 	l.checkProjectChecks(state, inv)
 	l.checkMetricThresholds(state, inv)
+	l.checkHeadCommit(state, inv)
 	switch harness := inv.GetKind() == workflowv1alpha1.Invoke_KIND_HARNESS; {
 	case harness && inv.GetModelRole() == "":
 		l.problem("state %q starts a harness and names no model role (decision 0233)", state)
@@ -430,6 +431,14 @@ func (l *loader) checkProjectChecks(state string, inv *workflowv1alpha1.Invoke) 
 func (l *loader) checkMetricThresholds(state string, inv *workflowv1alpha1.Invoke) {
 	if inv.GetMetricThresholds() && inv.GetKind() != workflowv1alpha1.Invoke_KIND_CHECK {
 		l.problem("state %q starts a %s and sets metric_thresholds, which only a check sets (metrics MTR-006)", state, kindName(inv.GetKind()))
+	}
+}
+
+// checkHeadCommit refuses head_commit on a state that does not start a check
+// (merge gates MRG-004).
+func (l *loader) checkHeadCommit(state string, inv *workflowv1alpha1.Invoke) {
+	if inv.GetHeadCommit() && inv.GetKind() != workflowv1alpha1.Invoke_KIND_CHECK {
+		l.problem("state %q starts a %s and sets head_commit, which only a check sets (merge gates MRG-004)", state, kindName(inv.GetKind()))
 	}
 }
 

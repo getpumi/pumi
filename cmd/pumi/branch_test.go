@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"getpumi.dev/pumi/internal/kernel"
 )
 
 // withWritePaths lets the runs of the clone's configuration write under
@@ -52,8 +54,10 @@ func TestTrunkHeadReadsTheCommitAndItsTree(t *testing.T) {
 // TestBranchWritesThePlansLastTreeOnABranch: after a plan's run changes
 // a file, pumi branch writes the result's tree as a commit whose parent is
 // the trunk commit the plan started from, also when the trunk moved since,
-// with a message that names the plan, on the new branch of the clone
-// (decisions 0289, 0313 and 0314).
+// as the plan's head commit, by Pumi, on the new branch of the clone
+// (decisions 0289, 0313 and 0314, merge gates MRG-011).
+//
+// Verifies: MRG-011
 func TestBranchWritesThePlansLastTreeOnABranch(t *testing.T) {
 	c := newCommandClone(t, "tracks", adapterWritesAFile).withWritePaths()
 	base := gitOutput(t, c.dir, exec.CommandContext(t.Context(), "git", "rev-parse", "main"))
@@ -72,11 +76,18 @@ func TestBranchWritesThePlansLastTreeOnABranch(t *testing.T) {
 	if got := gitOutput(t, c.dir, exec.CommandContext(t.Context(), "git", "show", "pumi/a1:"+writtenFilePath)); got+"\n" != writtenFileContent {
 		t.Errorf("the branch's %s holds %q, want the adapter's %q", writtenFilePath, got, writtenFileContent)
 	}
-	if got := gitOutput(t, c.dir, exec.CommandContext(t.Context(), "git", "log", "-1", "--format=%B", "pumi/a1")); strings.TrimSpace(got) != "Plan a1\n\nTrack: a\nInvocation: a1/1" {
-		t.Errorf("the commit's message is %q, want the plan, its track and the invocation", got)
+	if got := gitOutput(t, c.dir, exec.CommandContext(t.Context(), "git", "log", "-1", "--format=%B", "pumi/a1")); strings.TrimSpace(got) != "Plan a1\n\nTrack: a" {
+		t.Errorf("the commit's message is %q, want the plan and its track, with no sign-off for a plan added without one", got)
 	}
-	if got := gitOutput(t, c.dir, exec.CommandContext(t.Context(), "git", "log", "-1", "--format=%ae %ce", "pumi/a1")); got != testPerson+" "+testPerson {
-		t.Errorf("the commit's author and committer are %q, want the clone's git user, %s", got, testPerson)
+	if got := gitOutput(t, c.dir, exec.CommandContext(t.Context(), "git", "log", "-1", "--format=%an <%ae> %cn <%ce>", "pumi/a1")); got != "Pumi <pumi@pumi.invalid> Pumi <pumi@pumi.invalid>" {
+		t.Errorf("the commit's author and committer are %q, want Pumi <pumi@pumi.invalid>", got)
+	}
+	// The commit is the one that the kernel's wiring writes for the same plan
+	// and tree.
+	tree := gitOutput(t, c.dir, exec.CommandContext(t.Context(), "git", "rev-parse", "pumi/a1^{tree}"))
+	name, _, err := headCommit(t.Context(), c.dir, kernel.PlanCommit{Plan: "a1", Track: "a", Parent: base, Tree: tree})
+	if got := gitOutput(t, c.dir, exec.CommandContext(t.Context(), "git", "rev-parse", "pumi/a1")); err != nil || got != name {
+		t.Errorf("the branch points at %s, want %s, the head commit that the kernel's wiring writes (%v)", got, name, err)
 	}
 	if out, err := c.pumi("branch", "--config", c.config, "a1", "pumi/a1"); err == nil || !strings.Contains(err.Error(), "the branch pumi/a1 exists") {
 		t.Errorf("pumi branch onto the branch it wrote = %q, %v; want an error that says the branch exists", out, err)

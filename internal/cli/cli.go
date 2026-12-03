@@ -31,9 +31,9 @@ type Env struct {
 	// Run runs embedded mode with the configuration file config until ctx
 	// is done, writing the runner's output to out.
 	Run func(ctx context.Context, config string, out io.Writer) error
-	// Branch writes b's tree as a commit with b's parent and message on
-	// the new branch b.Name of the clone, and returns the commit (decision
-	// 0289). It fails when the branch exists.
+	// Branch writes the plan's head commit of b's tree on the new branch
+	// b.Name of the clone, and returns the commit (decision 0289 and merge
+	// gates MRG-011). It fails when the branch exists.
 	Branch func(ctx context.Context, b Branch) (string, error)
 	// ReadFile returns the file at path, relative to the root of the
 	// repository, in tree, and whether tree has it. pumi confirm reads the
@@ -44,21 +44,27 @@ type Env struct {
 	// confirm adds each plan with the tree of its change folder
 	// (requirement PLN-003).
 	ChangeTree func(ctx context.Context, tree, folder string) (string, bool, error)
+	// GitUser returns the clone's git user.name and user.email, which pumi add
+	// and pumi confirm record as the sign-off of a plan with --signoff (merge
+	// gates MRG-002). It may return them empty; the commands refuse that.
+	GitUser func(ctx context.Context) (name, email string, err error)
 	// Now returns the time, of which pumi refine keeps the UTC date of the
 	// hand-over (decision 0342). It is time.Now when nil.
 	Now func() time.Time
 }
 
-// Branch is the commit that pumi branch writes on a new branch: a plan's
-// last tree, with the plan's base commit as its parent (decisions 0289,
-// 0313 and 0314).
+// Branch is the commit that pumi branch writes on a new branch: the plan's
+// head commit of the plan's last tree, with the plan's base commit as its
+// parent (decisions 0289, 0313 and 0314, merge gates MRG-001 and MRG-011).
 type Branch struct {
 	// Name is the branch's name, without refs/heads/.
 	Name string
+	// Plan is the plan, and Track its track.
+	Plan, Track string
+	// SignedOffBy is the sign-off of the plan, Name <email>, or empty.
+	SignedOffBy string
 	// Tree is the commit's tree, and Parent its parent.
 	Tree, Parent string
-	// Message is the commit's message.
-	Message string
 }
 
 // Session is the person's session with the control plane.
@@ -85,19 +91,22 @@ Commands:
                                        awaits approval, its approval request with the
                                        changes it made to its definition of done and background;
                                        for a refinement plan, what its check reported
-  add [--config <file>] --track <track> [--depends-on <plan>]... <plan>
-                                       add a plan to a track
+  add [--config <file>] --track <track> [--depends-on <plan>]... [--signoff] <plan>
+                                       add a plan to a track; --signoff signs the plan off
+                                       as the clone's git user, for the Signed-off-by line
+                                       of the plan's commit
   refine [--config <file>] [--track <track>] <file>
                                        hand over a groomed epic: refuse a document that
                                        is missing a part, otherwise add a new track with
                                        the refinement plan refine-<track>; the track is
                                        the file's base name without .md by default
-  confirm [--config <file>] [--depends-on <plan>=[<plan>,...]]... <refinement plan>
+  confirm [--config <file>] [--depends-on <plan>=[<plan>,...]]... [--signoff] <refinement plan>
                                        confirm the plans that a refinement plan wrote and
                                        the order it proposed: record your approval and add
                                        the plans to its track, each with its change; each
                                        --depends-on replaces one plan's dependencies, and
-                                       <plan>= removes them all
+                                       <plan>= removes them all; --signoff signs each plan
+                                       off as the clone's git user
   cancel [--config <file>] <plan>      cancel a plan
   answer [--config <file>] <plan> <answer>...
                                        answer a plan's open escalation
@@ -116,10 +125,14 @@ Commands:
                                        a no sends the plan back to planning with your reason
   log [--config <file>] <invocation>   show an invocation's log: its stored log,
                                        or the recent output of a running one
+  ingest [--config <file>] <commit> <check> <passed|failed|pending>
+                                       bring in the result of a check that pumi does not
+                                       run, for the plan whose head commit <commit> is, until
+                                       the forge does; the plan's outside checks gate reads it
   branch [--config <file>] <plan> <branch>
-                                       write the plan's last tree as a commit on a new
-                                       branch, with the trunk commit it started from
-                                       as the parent
+                                       write the plan's head commit of its last tree on a
+                                       new branch: its tree, the trunk commit it started
+                                       from as the parent, and the plan's sign-off
   role reset [--config <file>] <role>  switch a model role back from its fallback
   version                              show pumi's version
 
@@ -168,7 +181,7 @@ var commands = map[string]func(ctx context.Context, name string, args []string, 
 	},
 	"status": personCommand(0, nil, status),
 	"add": func(ctx context.Context, name string, args []string, env Env) error {
-		var a addFlags
+		a := addFlags{signoff: signoffFlag{gitUser: env.GitUser}}
 		return personCommand(1, a.define, a.add)(ctx, name, args, env)
 	},
 	"refine": func(ctx context.Context, name string, args []string, env Env) error {
@@ -176,7 +189,10 @@ var commands = map[string]func(ctx context.Context, name string, args []string, 
 		return personCommand(1, f.define, f.refine)(ctx, name, args, env)
 	},
 	"confirm": func(ctx context.Context, name string, args []string, env Env) error {
-		f := confirmFlags{dependsOn: dependsOn{}, readFile: env.ReadFile, changeTree: env.ChangeTree}
+		f := confirmFlags{
+			dependsOn: dependsOn{}, readFile: env.ReadFile, changeTree: env.ChangeTree,
+			signoff: signoffFlag{gitUser: env.GitUser},
+		}
 		return personCommand(1, f.define, f.confirm)(ctx, name, args, env)
 	},
 	"cancel":   personCommand(1, nil, cancelPlan),
@@ -185,6 +201,7 @@ var commands = map[string]func(ctx context.Context, name string, args []string, 
 	"review":   personCommand(1, nil, reviewWarning),
 	"override": personCommand(-2, nil, overrideGate),
 	"approve":  personCommand(1, nil, approveTree),
+	"ingest":   personCommand(3, nil, ingest),
 	"grant":    personCommand(-2, nil, grantAnswer),
 	"role": func(ctx context.Context, name string, args []string, env Env) error {
 		if len(args) == 0 || args[0] != "reset" {

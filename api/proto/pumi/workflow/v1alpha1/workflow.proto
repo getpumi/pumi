@@ -137,6 +137,10 @@ message Invoke {
   // state's result transitions on entry (metrics MTR-006). Only a state that
   // starts a check may set it.
   bool metric_thresholds = 14;
+  // Whether the kernel gives the check the plan's head commit of the input
+  // tree, its name and text, in Input.head_commit (merge gates MRG-004). Only
+  // a state that starts a check may set it.
+  bool head_commit = 15;
 }
 
 // Wait is an entry that starts nothing: the state waits for an event.

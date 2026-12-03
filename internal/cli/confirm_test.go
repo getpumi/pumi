@@ -131,9 +131,16 @@ func confirmLog(t *testing.T, state string, plans []proposed) *fakeLog {
 // holds files, and returns its output and error.
 func confirmRun(t *testing.T, log *fakeLog, files map[string]string, args ...string) (string, error) {
 	t.Helper()
+	return confirmRunAs(t, log, files, nil, args...)
+}
+
+// confirmRunAs is confirmRun with the git user that the wiring reads for
+// --signoff.
+func confirmRunAs(t *testing.T, log *fakeLog, files map[string]string, gitUser func(context.Context) (string, string, error), args ...string) (string, error) {
+	t.Helper()
 	var out, stderr bytes.Buffer
 	err := Main(t.Context(), append([]string{"confirm"}, args...), Env{
-		Stdout: &out, Stderr: &stderr,
+		Stdout: &out, Stderr: &stderr, GitUser: gitUser,
 		Connect: func(context.Context, string) (*Session, error) {
 			return &Session{
 				Client: log, View: fakeView{workflow: approvalWorkflow, refinement: refinementWorkflow},

@@ -19,6 +19,8 @@ import (
 // planTrees is what the log says of a plan's trees, for pumi branch.
 type planTrees struct {
 	track string
+	// signedOffBy is the sign-off of the plan's plan.added, or empty.
+	signedOffBy string
 	// commit is the base commit of the plan's first invocation.requested
 	// (decision 0313).
 	commit string
@@ -64,7 +66,7 @@ func (r *treeReader) read(e *cloudeventsv1.CloudEvent) error {
 	switch d := data.(type) {
 	case *eventsv1alpha1.PlanAdded:
 		if d.GetPlan() == r.name && !r.added {
-			r.added, r.track = true, d.GetTrack()
+			r.added, r.track, r.signedOffBy = true, d.GetTrack(), d.GetSignedOffBy()
 		}
 	case *eventsv1alpha1.InvocationRequested:
 		return r.request(e, d)
@@ -147,9 +149,9 @@ func readTrees(ctx context.Context, s *Session, name string) (planTrees, bool, e
 	return r.planTrees, r.added, nil
 }
 
-// writeBranch writes the last tree of the plan args[0] as a commit on the
-// new branch args[1], with the plan's base commit as its parent (decisions
-// 0289, 0313 and 0314).
+// writeBranch writes the plan's head commit of the last tree of the plan
+// args[0] on the new branch args[1], with the plan's base commit as its
+// parent (decisions 0289, 0313 and 0314, merge gates MRG-011).
 func writeBranch(write func(ctx context.Context, b Branch) (string, error)) func(ctx context.Context, s *Session, args []string, w io.Writer) error {
 	return func(ctx context.Context, s *Session, args []string, w io.Writer) error {
 		name, branch := args[0], args[1]
@@ -168,8 +170,7 @@ func writeBranch(write func(ctx context.Context, b Branch) (string, error)) func
 			return fmt.Errorf("the log records no base commit for the plan %s, which started before decision 0313", name)
 		}
 		commit, err := write(ctx, Branch{
-			Name: branch, Tree: p.tree, Parent: p.commit,
-			Message: fmt.Sprintf("Plan %s\n\nTrack: %s\nInvocation: %s\n", name, p.track, p.invocation),
+			Name: branch, Plan: name, Track: p.track, SignedOffBy: p.signedOffBy, Tree: p.tree, Parent: p.commit,
 		})
 		if err != nil {
 			return err

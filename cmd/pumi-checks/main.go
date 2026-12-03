@@ -4,7 +4,9 @@
 // Command pumi-checks is the check program of the component checks (decision
 // 0272): it runs the project's check commands and reports which protected
 // paths the plan's tree changed (decision 0376) and which changed paths are
-// outside the plan's declared paths (plan-scope SCP-001).
+// outside the plan's declared paths (plan-scope SCP-001). Its second task,
+// check-dco, reports whether the plan's head commit, which the kernel gives it
+// in the input's head_commit, is signed off by a person (merge gates MRG-003).
 //
 // The runner starts it as one process per invocation, writes a
 // pumi.harness.v1alpha1.Invocation as one line of protojson to its standard
@@ -56,8 +58,13 @@ func (o *oneByte) Read(p []byte) (int, error) {
 	return o.r.Read(p)
 }
 
-// taskRunChecks is the one task of the program: its task id (decision 0297).
-const taskRunChecks = "run-checks"
+// The task ids of the program (decision 0297): run-checks runs the project's
+// checks, and check-dco reports whether the plan's head commit is signed off
+// (merge gates MRG-003).
+const (
+	taskRunChecks = "run-checks"
+	taskCheckDCO  = "check-dco"
+)
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -120,8 +127,10 @@ func execute(ctx context.Context, inv *harnessv1alpha1.Invocation, log io.Writer
 	}
 	in := inv.GetInput()
 	switch {
+	case in.GetTask() == taskCheckDCO:
+		return checkDCO(in, log)
 	case in.GetTask() != taskRunChecks:
-		return failed("the task %q is not %q, the only task of the program", in.GetTask(), taskRunChecks)
+		return failed("the task %q is neither %q nor %q, the tasks of the program", in.GetTask(), taskRunChecks, taskCheckDCO)
 	case in.GetBaseTree() == "":
 		return failed("the input has no base tree, which the protected paths are compared with")
 	case in.GetTree() == "":

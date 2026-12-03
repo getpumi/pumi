@@ -1,0 +1,26 @@
+{
+  "$defs": {
+    "pumi.harness.v1alpha1.Commit.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Commit is a commit object: its name and its content.",
+      "properties": {
+        "name": {
+          "default": "",
+          "description": "The commit's name, its hash in the repository's object format.",
+          "type": "string"
+        },
+        "text": {
+          "default": "",
+          "description": "The commit object's content, as `git cat-file commit` prints it.",
+          "type": "string"
+        }
+      },
+      "title": "Commit",
+      "type": "object"
+    }
+  },
+  "$id": "pumi.harness.v1alpha1.Commit.jsonschema.bundle.json",
+  "$ref": "#/$defs/pumi.harness.v1alpha1.Commit.jsonschema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

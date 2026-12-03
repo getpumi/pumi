@@ -218,6 +218,62 @@ forbid (
 )
 when { !context.metricsChecked.isEmpty() && !(context has budgetsBreached) };
 
+// The DCO gate: the kernel may pass it when the DCO check reports the plan's
+// head commit signed off by a person (merge gates MRG-005). The warn,
+// override and approval policies below decide a commit that is not.
+@id("gate.dco")
+permit (
+  principal is Pumi::Kernel,
+  action == Pumi::Action::"dco",
+  resource
+)
+when { context.dcoSigned };
+
+// The outside checks gate: the kernel may pass it when every required check,
+// enforced or warned, passed on the head commit (merge gates MRG-008, decision
+// 0140). A level that requires none passes it.
+@id("gate.outsideChecks")
+permit (
+  principal is Pumi::Kernel,
+  action == Pumi::Action::"outsideChecks",
+  resource
+)
+when
+{
+  context.outsideChecks.containsAll(context.outsideChecksEnforced) &&
+  context.outsideChecks.containsAll(context.outsideChecksWarned)
+};
+
+// A warned check that has no pass: the kernel may pass the outside checks gate
+// when every enforced check passed and a warned one did not, while the open
+// warnings are under the cap. This policy alone allowing the decision, the
+// control plane records a warning with it (merge gates MRG-008, decision
+// 0352).
+@id("gate.outsideChecks.warned")
+@response("warn")
+permit (
+  principal is Pumi::Kernel,
+  action == Pumi::Action::"outsideChecks",
+  resource
+)
+when
+{
+  context.outsideChecks.containsAll(context.outsideChecksEnforced) &&
+  !context.outsideChecks.containsAll(context.outsideChecksWarned) &&
+  context.warningsOpen < context.warningsCap
+};
+
+// The merge approval gate: the kernel may pass it when at least one person
+// approved the tree (merge gates MRG-009). A rejection takes a person's
+// approval back, so a tree whose last answers are rejections is denied.
+@id("gate.mergeApproval")
+permit (
+  principal is Pumi::Kernel,
+  action == Pumi::Action::"mergeApproval",
+  resource
+)
+when { !context.approvedBy.isEmpty() };
+
 // A warned gate: the kernel may pass a settable gate whose response in the
 // chosen profile is warn while the project's open warnings are fewer than
 // the profile's warnings cap. When this policy alone allows a decision, the

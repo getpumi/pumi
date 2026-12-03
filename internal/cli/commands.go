@@ -334,6 +334,7 @@ func appendAsPerson(ctx context.Context, s *Session, e *cloudeventsv1.CloudEvent
 type addFlags struct {
 	track     string
 	dependsOn plans
+	signoff   signoffFlag
 }
 
 // plans is a flag that may be given more than once, each time with one
@@ -355,6 +356,7 @@ func (p *plans) Set(v string) error {
 func (a *addFlags) define(fs *flag.FlagSet) {
 	fs.StringVar(&a.track, "track", "", "the track the plan joins (required)")
 	fs.Var(&a.dependsOn, "depends-on", "a plan of the same track that the plan depends on; may be given more than once")
+	a.signoff.define(fs)
 }
 
 // add appends the plan.added of the plan as the person (decisions 0196 and
@@ -365,12 +367,95 @@ func (a *addFlags) add(ctx context.Context, s *Session, args []string, w io.Writ
 		return fmt.Errorf("--track names no track")
 	}
 	name := args[0]
-	e, err := events.New(&eventsv1alpha1.PlanAdded{Plan: name, Track: a.track, DependsOn: a.dependsOn}, attributes(s, name))
+	signedOffBy, err := a.signoff.resolve(ctx)
+	if err != nil {
+		return err
+	}
+	e, err := events.New(&eventsv1alpha1.PlanAdded{Plan: name, Track: a.track, DependsOn: a.dependsOn, SignedOffBy: signedOffBy}, attributes(s, name))
 	if err = appendAsPerson(ctx, s, e, err); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintf(w, "Added the plan %s to the track %s.\n", name, a.track)
 	return err
+}
+
+// results are the results that pumi ingest takes, by the name it is given.
+var results = map[string]eventsv1alpha1.CheckIngested_Result{
+	"passed":  eventsv1alpha1.CheckIngested_RESULT_PASSED,
+	"failed":  eventsv1alpha1.CheckIngested_RESULT_FAILED,
+	"pending": eventsv1alpha1.CheckIngested_RESULT_PENDING,
+}
+
+// isCommitName reports whether s is a commit name: 40 or 64 lower-case hex
+// digits, of the sha1 and the sha256 object format.
+func isCommitName(s string) bool {
+	if len(s) != 40 && len(s) != 64 {
+		return false
+	}
+	for _, c := range []byte(s) {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+// ingest appends the person's check.ingested of the check args[1] for the
+// commit args[0] with the result args[2], until the forge adapter does
+// (merge gates MRG-006). It is about the plan whose DCO check was requested
+// with the commit as its head commit, so that the kernel decides the plan's
+// outside checks gate again.
+func ingest(ctx context.Context, s *Session, args []string, w io.Writer) error {
+	commit, check, word := args[0], strings.TrimSpace(args[1]), args[2]
+	result, ok := results[word]
+	switch {
+	case !ok:
+		return fmt.Errorf("the result %q is not one that pumi takes: passed, failed or pending", word)
+	case !isCommitName(commit):
+		return fmt.Errorf("%q is not a commit: it is not 40 or 64 lower-case hex digits", commit)
+	case check == "":
+		return errors.New("the check has no name")
+	}
+	plan, err := planOfCommit(ctx, s, commit)
+	if err != nil {
+		return err
+	}
+	e, err := events.New(&eventsv1alpha1.CheckIngested{Check: check, Commit: commit, Result: result}, attributes(s, plan))
+	if err = appendAsPerson(ctx, s, e, err); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(w, "Recorded that the check %s %s for the commit %s of the plan %s.\n", check, word, commit, plan)
+	return err
+}
+
+// planOfCommit returns the plan whose last invocation.requested gave commit as
+// the plan's head commit: the plan that the commit is the head commit of. The
+// kernel gives it to the DCO check of each plan (merge gates MRG-004), so the
+// log names the plan once the plan has reached its DCO state.
+func planOfCommit(ctx context.Context, s *Session, commit string) (string, error) {
+	res, err := s.Client.Query(ctx, &controlplanev1alpha1.QueryRequest{Filter: &controlplanev1alpha1.Filter{Types: []string{events.TypeInvocationRequested}}})
+	if err != nil {
+		return "", fmt.Errorf("cannot read the log: %w", err)
+	}
+	plan := ""
+	for _, entry := range res.GetEvents() {
+		var d eventsv1alpha1.InvocationRequested
+		if err := entry.GetEvent().GetProtoData().UnmarshalTo(&d); err != nil {
+			return "", fmt.Errorf("the data of the event %s: %w", entry.GetEvent().GetId(), err)
+		}
+		doc, err := events.Document(&d)
+		if err != nil {
+			return "", fmt.Errorf("the invocation.requested %s: %w", entry.GetEvent().GetId(), err)
+		}
+		if doc.GetInput().GetHeadCommit().GetName() == commit {
+			plan = d.GetPlan()
+		}
+	}
+	if plan == "" {
+		return "", fmt.Errorf("no plan has the head commit %s: the log has no request of a DCO check that names it; "+
+			"it is the commit that pumi branch writes for a plan that has reached its DCO state", commit)
+	}
+	return plan, nil
 }
 
 // cancelPlan appends the person's cancel.requested of the plan, which the

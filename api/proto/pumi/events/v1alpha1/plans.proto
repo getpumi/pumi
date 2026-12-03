@@ -32,6 +32,10 @@ message PlanAdded {
   // the trunk's (decisions 0320 and 0343). A plan.added has a handoff
   // document or a change tree, not both.
   string change_tree = 6;
+  // The sign-off of the person who added the plan, `Name <email>`, or empty.
+  // The plan's head commit carries it as its Signed-off-by line (merge gates
+  // MRG-001).
+  string signed_off_by = 7;
 
   // Handoff is a groomed epic's handoff document, with the parts that pumi
   // refine read from it (decisions 0317, 0323 and 0324).

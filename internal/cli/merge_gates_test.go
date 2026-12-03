@@ -1,0 +1,331 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: The Pumi Authors
+
+package cli
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"getpumi.dev/pumi/api/events"
+	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+)
+
+// The tests of the sign-off, of pumi ingest and of the sign-off that pumi
+// branch passes on (merge gates MRG-002, MRG-006 and MRG-011).
+
+// gitUserOf returns the wiring of a clone whose git user is name and email.
+func gitUserOf(name, email string) func(context.Context) (string, string, error) {
+	return func(context.Context) (string, string, error) { return name, email, nil }
+}
+
+// ann is the git user of the tests.
+var ann = gitUserOf("Ann", "ann@example.com")
+
+// gatesRun runs the command args on log as the person, with the git user
+// that gitUser reads, and returns its output and error.
+func gatesRun(t *testing.T, log controlplanev1alpha1connect.ControlPlaneServiceClient, gitUser func(context.Context) (string, string, error), args ...string) (string, error) {
+	t.Helper()
+	var out, stderr bytes.Buffer
+	err := Main(t.Context(), args, Env{
+		Stdout: &out, Stderr: &stderr, GitUser: gitUser,
+		Connect: func(context.Context, string) (*Session, error) {
+			return &Session{Client: log, Person: "person@example.com", Close: func() error { return nil }}, nil
+		},
+	})
+	return out.String() + stderr.String(), err
+}
+
+// appendedPlans returns the plan.added events that log's appends hold.
+func appendedPlans(t *testing.T, log *fakeLog) []*eventsv1alpha1.PlanAdded {
+	t.Helper()
+	var plans []*eventsv1alpha1.PlanAdded
+	for _, req := range log.appends {
+		for _, e := range req.GetEvents() {
+			var a eventsv1alpha1.PlanAdded
+			if e.GetType() == events.TypePlanAdded && e.GetProtoData().UnmarshalTo(&a) == nil {
+				plans = append(plans, &a)
+			}
+		}
+	}
+	return plans
+}
+
+// Verifies: MRG-002
+func TestAddRecordsTheGitUsersSignOffOnlyWithTheFlag(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"add", "--track", "t", "--signoff", "p"}, "Ann <ann@example.com>"},
+		{[]string{"add", "--track", "t", "p"}, ""},
+	} {
+		log := &fakeLog{t: t}
+		if out, err := gatesRun(t, log, ann, tc.args...); err != nil {
+			t.Fatalf("pumi %v: %v\n%s", tc.args, err, out)
+		}
+		plans := appendedPlans(t, log)
+		if len(plans) != 1 || plans[0].GetPlan() != "p" || plans[0].GetSignedOffBy() != tc.want {
+			t.Errorf("pumi %v appended %v, want the plan p with the sign-off %q", tc.args, plans, tc.want)
+		}
+	}
+}
+
+// Verifies: MRG-002
+func TestAddWithoutTheFlagDoesNotReadTheGitUser(t *testing.T) {
+	log := &fakeLog{t: t}
+	readUser := func(context.Context) (string, string, error) {
+		t.Error("pumi add read the git user without --signoff")
+		return "", "", nil
+	}
+	if out, err := gatesRun(t, log, readUser, "add", "--track", "t", "p"); err != nil {
+		t.Fatalf("pumi add: %v\n%s", err, out)
+	}
+}
+
+// Verifies: MRG-002
+func TestConfirmRecordsTheGitUsersSignOffInEachPlan(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--signoff", "refine-e"}, "Ann <ann@example.com>"},
+		{[]string{"refine-e"}, ""},
+	} {
+		log := confirmLog(t, "confirming", defaultProposal())
+		if out, err := confirmRunAs(t, log, writtenTree(), ann, tc.args...); err != nil {
+			t.Fatalf("pumi confirm %v: %v\n%s", tc.args, err, out)
+		}
+		plans := appendedPlans(t, log)
+		if len(plans) != 2 {
+			t.Fatalf("pumi confirm %v appended %d plans, want two", tc.args, len(plans))
+		}
+		for _, p := range plans {
+			if p.GetSignedOffBy() != tc.want {
+				t.Errorf("pumi confirm %v added %s with the sign-off %q, want %q", tc.args, p.GetPlan(), p.GetSignedOffBy(), tc.want)
+			}
+		}
+	}
+}
+
+// Verifies: MRG-002
+func TestASignOffIsRefusedWhenTheGitUserLacksANameOrAnEmail(t *testing.T) {
+	for name, tc := range map[string]struct {
+		user func(context.Context) (string, string, error)
+		want string
+	}{
+		"no name":        {gitUserOf("", "ann@example.com"), "no name"},
+		"no email":       {gitUserOf("Ann", ""), "no email"},
+		"a blank name":   {gitUserOf("  ", "ann@example.com"), "no name"},
+		"an angle in it": {gitUserOf("Ann <x>", "ann@example.com"), "name"},
+		"a line in it":   {gitUserOf("Ann\nSigned-off-by: Bob <b@example.com>", "ann@example.com"), "name"},
+		"the read fails": {func(context.Context) (string, string, error) { return "", "", errors.New("git is not here") }, "git is not here"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			log := &fakeLog{t: t}
+			out, err := gatesRun(t, log, tc.user, "add", "--track", "t", "--signoff", "p")
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("pumi add --signoff = %v, want an error that says %q\n%s", err, tc.want, out)
+			}
+			if len(log.appends) != 0 {
+				t.Errorf("pumi add --signoff appended %v, want nothing", log.appends)
+			}
+			log = confirmLog(t, "confirming", defaultProposal())
+			if _, err := confirmRunAs(t, log, writtenTree(), tc.user, "--signoff", "refine-e"); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("pumi confirm --signoff = %v, want an error that says %q", err, tc.want)
+			}
+			if len(log.appends) != 0 {
+				t.Errorf("pumi confirm --signoff appended %v, want nothing", log.appends)
+			}
+		})
+	}
+}
+
+// Verifies: MRG-002
+func TestASignOffNeedsTheWiringToReadTheGitUser(t *testing.T) {
+	log := &fakeLog{t: t}
+	out, err := gatesRun(t, log, nil, "add", "--track", "t", "--signoff", "p")
+	if err == nil || len(log.appends) != 0 {
+		t.Errorf("pumi add --signoff with no wiring = %v and %d appends, want an error and none\n%s", err, len(log.appends), out)
+	}
+}
+
+// commit is a commit name of the tests, 40 lower-case hex digits.
+var commit = strings.Repeat("ab", 20)
+
+// dcoRequest returns the invocation.requested of the DCO check inv of plan,
+// with the head commit head as the input's.
+func dcoRequest(t *testing.T, plan, inv, head string) *eventsv1alpha1.InvocationRequested {
+	t.Helper()
+	req := requested(t, plan, inv, "tree-0", "commit-0")
+	doc, err := events.Document(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc.Component.Kind = harnessv1alpha1.Component_KIND_CHECK
+	doc.Input.HeadCommit = &harnessv1alpha1.Commit{Name: head, Text: "the text of " + head}
+	if req, err = events.InvocationRequested(plan, doc); err != nil {
+		t.Fatal(err)
+	}
+	return req
+}
+
+// dcoLog returns a log in which the kernel requested the DCO check of the plan
+// p with the head commit h, after an earlier request with the head commit of
+// an earlier tree, and that of the plan q with another head commit. A request
+// of p's agent run holds no head commit.
+func dcoLog(t *testing.T, h string) *fakeLog {
+	t.Helper()
+	f := &fakeLog{t: t}
+	f.add(events.New(&eventsv1alpha1.PlanAdded{Plan: "p", Track: "t"}, f.next()))
+	f.add(events.New(&eventsv1alpha1.PlanAdded{Plan: "q", Track: "t"}, f.next()))
+	f.add(events.New(requested(t, "p", "p/1", "tree-0", "commit-0"), f.next()))
+	f.add(events.New(dcoRequest(t, "p", "p/2", strings.Repeat("99", 20)), f.next()))
+	f.add(events.New(dcoRequest(t, "q", "q/1", strings.Repeat("cd", 20)), f.next()))
+	f.add(events.New(dcoRequest(t, "p", "p/3", h), f.next()))
+	return f
+}
+
+// decidedLog is dcoLog with the head commit commit.
+func decidedLog(t *testing.T) *fakeLog { return dcoLog(t, commit) }
+
+// ingested returns the check.ingested events that log's appends hold, with
+// the subject of each.
+func ingested(t *testing.T, log *fakeLog) ([]*eventsv1alpha1.CheckIngested, []string) {
+	t.Helper()
+	var data []*eventsv1alpha1.CheckIngested
+	var subjects []string
+	for _, req := range log.appends {
+		for _, e := range req.GetEvents() {
+			var c eventsv1alpha1.CheckIngested
+			if e.GetType() != events.TypeCheckIngested || e.GetProtoData().UnmarshalTo(&c) != nil {
+				t.Fatalf("the append holds %s, want only check.ingested", e.GetType())
+			}
+			if src := e.GetSource(); src != "/person/person@example.com" {
+				t.Errorf("the check.ingested comes from %q, want the person", src)
+			}
+			data = append(data, &c)
+			subjects = append(subjects, e.GetAttributes()["subject"].GetCeString())
+		}
+	}
+	return data, subjects
+}
+
+// Verifies: MRG-006
+func TestIngestAppendsTheResultOfACheckAsThePerson(t *testing.T) {
+	for arg, want := range map[string]eventsv1alpha1.CheckIngested_Result{
+		"passed":  eventsv1alpha1.CheckIngested_RESULT_PASSED,
+		"failed":  eventsv1alpha1.CheckIngested_RESULT_FAILED,
+		"pending": eventsv1alpha1.CheckIngested_RESULT_PENDING,
+	} {
+		t.Run(arg, func(t *testing.T) {
+			log := decidedLog(t)
+			if out, err := gatesRun(t, log, nil, "ingest", commit, "ci", arg); err != nil {
+				t.Fatalf("pumi ingest %s ci %s: %v\n%s", commit, arg, err, out)
+			}
+			data, subjects := ingested(t, log)
+			if len(data) != 1 || data[0].GetCommit() != commit || data[0].GetCheck() != "ci" || data[0].GetResult() != want {
+				t.Fatalf("pumi ingest appended %v, want the check ci for %s with %v", data, commit, want)
+			}
+			if subjects[0] != "p" {
+				t.Errorf("the check.ingested is about %q, want the plan p, whose DCO check was requested with the commit", subjects[0])
+			}
+		})
+	}
+}
+
+// Verifies: MRG-006
+func TestIngestRefusesWhatItCannotTake(t *testing.T) {
+	for name, tc := range map[string]struct {
+		args []string
+		want string
+	}{
+		"a result it does not know": {[]string{commit, "ci", "green"}, "passed, failed or pending"},
+		"a short commit":            {[]string{"c1", "ci", "passed"}, "commit"},
+		"upper-case digits":         {[]string{strings.ToUpper(commit), "ci", "passed"}, "commit"},
+		"a commit of 41 digits":     {[]string{commit + "a", "ci", "passed"}, "commit"},
+		"an empty check":            {[]string{commit, "", "passed"}, "check"},
+		"a blank check":             {[]string{commit, " ", "passed"}, "check"},
+		"a commit no plan has":      {[]string{strings.Repeat("ef", 20), "ci", "passed"}, "no plan"},
+		"too few arguments":         {[]string{commit, "ci"}, "takes 3 arguments"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			log := decidedLog(t)
+			out, err := gatesRun(t, log, nil, append([]string{"ingest"}, tc.args...)...)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("pumi ingest %v = %v, want an error that says %q\n%s", tc.args, err, tc.want, out)
+			}
+			if len(log.appends) != 0 {
+				t.Errorf("pumi ingest %v appended %v, want nothing", tc.args, log.appends)
+			}
+		})
+	}
+}
+
+// Verifies: MRG-006
+func TestIngestTakesACommitOf64Digits(t *testing.T) {
+	long := strings.Repeat("0f", 32)
+	log := dcoLog(t, long)
+	if out, err := gatesRun(t, log, nil, "ingest", long, "ci", "passed"); err != nil {
+		t.Fatalf("pumi ingest: %v\n%s", err, out)
+	}
+	if data, _ := ingested(t, log); len(data) != 1 || data[0].GetCommit() != long {
+		t.Errorf("pumi ingest appended %v, want one result for %s", data, long)
+	}
+}
+
+// signedLog is the log of the plan p of the track t, signed off by Ann, whose
+// one invocation succeeded with the tree tree-1 on the base commit commit-0.
+func signedLog(t *testing.T) *fakeLog {
+	t.Helper()
+	f := &fakeLog{t: t}
+	f.add(events.New(&eventsv1alpha1.PlanAdded{Plan: "p", Track: "t", SignedOffBy: "Ann <ann@example.com>"}, f.next()))
+	f.add(events.New(requested(t, "p", "p/1", "tree-0", "commit-0"), f.next()))
+	f.add(events.New(&eventsv1alpha1.InvocationResult{Invocation: "p/1", Tree: "tree-1"}, f.next()))
+	f.add(events.New(&eventsv1alpha1.InvocationFinished{Invocation: "p/1", Outcome: eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED}, f.next()))
+	return f
+}
+
+// Verifies: MRG-011
+func TestBranchPassesThePlanItsTrackAndItsSignOffToTheWiring(t *testing.T) {
+	b, out, err := branchRun(t, signedLog(t), "p", "pumi/p")
+	if err != nil {
+		t.Fatalf("pumi branch p pumi/p: %v\n%s", err, out)
+	}
+	want := Branch{Name: "pumi/p", Plan: "p", Track: "t", SignedOffBy: "Ann <ann@example.com>", Tree: "tree-1", Parent: "commit-0"}
+	if b == nil || *b != want {
+		t.Fatalf("pumi branch asked for %+v, want %+v", b, want)
+	}
+	for _, s := range []string{"commit-1", "pumi/p", "p/1"} {
+		if !strings.Contains(out, s) {
+			t.Errorf("pumi branch wrote %q, want a line that names %s", out, s)
+		}
+	}
+}
+
+// Verifies: MRG-011
+func TestBranchPassesNoSignOffForAPlanWithNone(t *testing.T) {
+	b, out, err := branchRun(t, planLog(t, "commit-7"), "p", "pumi/p")
+	if err != nil {
+		t.Fatalf("pumi branch p pumi/p: %v\n%s", err, out)
+	}
+	if want := (Branch{Name: "pumi/p", Plan: "p", Track: "t", Tree: "tree-1", Parent: "commit-7"}); b == nil || *b != want {
+		t.Errorf("pumi branch asked for %+v, want %+v, with no sign-off", b, want)
+	}
+}
+
+// Verifies: MRG-006
+func TestTheUsageNamesIngestAndTheSignOffFlag(t *testing.T) {
+	var out, stderr bytes.Buffer
+	_ = Main(t.Context(), nil, Env{Stdout: &out, Stderr: &stderr})
+	for _, s := range []string{"ingest", "--signoff"} {
+		if !strings.Contains(stderr.String(), s) {
+			t.Errorf("the usage does not name %s", s)
+		}
+	}
+}

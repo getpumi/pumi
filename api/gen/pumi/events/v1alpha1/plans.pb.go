@@ -149,7 +149,11 @@ type PlanAdded struct {
 	// folder added at openspec/changes/<plan>, while its base commit stays
 	// the trunk's (decisions 0320 and 0343). A plan.added has a handoff
 	// document or a change tree, not both.
-	ChangeTree    string `protobuf:"bytes,6,opt,name=change_tree,json=changeTree,proto3" json:"change_tree,omitempty"`
+	ChangeTree string `protobuf:"bytes,6,opt,name=change_tree,json=changeTree,proto3" json:"change_tree,omitempty"`
+	// The sign-off of the person who added the plan, `Name <email>`, or empty.
+	// The plan's head commit carries it as its Signed-off-by line (merge gates
+	// MRG-001).
+	SignedOffBy   string `protobuf:"bytes,7,opt,name=signed_off_by,json=signedOffBy,proto3" json:"signed_off_by,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -222,6 +226,13 @@ func (x *PlanAdded) GetHandoff() *PlanAdded_Handoff {
 func (x *PlanAdded) GetChangeTree() string {
 	if x != nil {
 		return x.ChangeTree
+	}
+	return ""
+}
+
+func (x *PlanAdded) GetSignedOffBy() string {
+	if x != nil {
+		return x.SignedOffBy
 	}
 	return ""
 }
@@ -593,7 +604,7 @@ var File_pumi_events_v1alpha1_plans_proto protoreflect.FileDescriptor
 
 const file_pumi_events_v1alpha1_plans_proto_rawDesc = "" +
 	"\n" +
-	" pumi/events/v1alpha1/plans.proto\x12\x14pumi.events.v1alpha1\x1a pumi/events/v1alpha1/basis.proto\"\xd4\x04\n" +
+	" pumi/events/v1alpha1/plans.proto\x12\x14pumi.events.v1alpha1\x1a pumi/events/v1alpha1/basis.proto\"\xf8\x04\n" +
 	"\tPlanAdded\x12\x12\n" +
 	"\x04plan\x18\x01 \x01(\tR\x04plan\x12\x14\n" +
 	"\x05track\x18\x02 \x01(\tR\x05track\x12\x1d\n" +
@@ -603,7 +614,8 @@ const file_pumi_events_v1alpha1_plans_proto_rawDesc = "" +
 	"depends_on\x18\x04 \x03(\tR\tdependsOn\x12A\n" +
 	"\ahandoff\x18\x05 \x01(\v2'.pumi.events.v1alpha1.PlanAdded.HandoffR\ahandoff\x12\x1f\n" +
 	"\vchange_tree\x18\x06 \x01(\tR\n" +
-	"changeTree\x1a\xe7\x01\n" +
+	"changeTree\x12\"\n" +
+	"\rsigned_off_by\x18\a \x01(\tR\vsignedOffBy\x1a\xe7\x01\n" +
 	"\aHandoff\x12\x1a\n" +
 	"\bdocument\x18\x01 \x01(\tR\bdocument\x12%\n" +
 	"\x0eepic_narrative\x18\x02 \x01(\tR\repicNarrative\x12\x1e\n" +

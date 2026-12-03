@@ -47,6 +47,9 @@ func execute(ctx context.Context, dir string, args []string, stdout, stderr io.W
 		Branch: func(ctx context.Context, b cli.Branch) (string, error) {
 			return writeBranch(ctx, dir, b)
 		},
+		GitUser: func(ctx context.Context) (string, string, error) {
+			return gitUser(ctx, dir)
+		},
 		ReadFile: func(ctx context.Context, tree, path string) ([]byte, bool, error) {
 			return readTreeFile(ctx, dir, tree, path)
 		},

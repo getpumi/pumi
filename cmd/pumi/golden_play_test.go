@@ -591,12 +591,28 @@ const (
 	auditNoVerdict      = `{"reason":"The audit could not tell."}`
 )
 
+// The outputs of the DCO check (pumi.workflow.v1alpha1.CheckingOutput) of the
+// head commit commit-1 that the cases' wiring gives every plan: one that is
+// signed off by a person, and one that is not, with its finding (merge gates
+// MRG-003 and MRG-005).
+const (
+	dcoSignedOutput    = `{"dcoSigned":{"headCommit":"commit-1","value":true}}`
+	dcoNotSignedOutput = `{"dcoSigned":{"headCommit":"commit-1"},"findings":["no Signed-off-by line is from a person: the author is Pumi."]}`
+)
+
+// throughDCO are the steps of the first workflow's plan from the checks to the
+// DCO gate, whose check is claimed as plan-a/7 and reports the head commit
+// signed off: the checks pass, and the scope and budgets gates pass.
+var throughDCO = slices.Concat(throughImplementing, []step{
+	reportOutputOf(casePlan+"/6", checksGoodOutput, ""), claimStep,
+})
+
 // throughCoverage are the steps of the first workflow's plan from the door to
-// the conformance audit, which is claimed as plan-a/8: the checks pass, the
-// scope, budgets, DCO and outside checks gates pass by warning, and the
-// coverage report is empty.
-var throughCoverage = slices.Concat(throughImplementing, []step{
-	reportOutputOf(casePlan+"/6", checksGoodOutput, ""), claimStep, reportOutputOf(casePlan+"/7", coverageEmptyOutput, ""), claimStep,
+// the conformance audit, which is claimed as plan-a/9: the checks pass, the
+// scope, budgets, DCO and outside checks gates pass, and the coverage report
+// is empty.
+var throughCoverage = slices.Concat(throughDCO, []step{
+	reportOutputOf(casePlan+"/7", dcoSignedOutput, ""), claimStep, reportOutputOf(casePlan+"/8", coverageEmptyOutput, ""), claimStep,
 })
 
 // throughImplementing are the steps of the first workflow's plan, which has
@@ -689,6 +705,34 @@ func confirmStep(plan, tree string) step {
 	return func(p *pumi) {
 		e, err := events.New(&eventsv1alpha1.ApprovalRecorded{Person: "person", Tree: tree, Answer: eventsv1alpha1.ApprovalRecorded_ANSWER_APPROVED},
 			events.Attributes{ID: "approve-" + plan, Source: personSource, Subject: plan, Tenant: embeddedlog.Tenant})
+		if err != nil {
+			p.t.Fatal(err)
+		}
+		p.appendAsPerson(e)
+	}
+}
+
+// ingestStep brings in the result of the outside check check for the head
+// commit commit-1 of the case's plan as the person, as pumi ingest does (merge
+// gates MRG-006). Each has its own id, by the number of the log's events.
+func ingestStep(check string, result eventsv1alpha1.CheckIngested_Result) step {
+	return func(p *pumi) {
+		id := fmt.Sprintf("ingest-%d", len(p.events())+1)
+		e, err := events.New(&eventsv1alpha1.CheckIngested{Check: check, Commit: "commit-1", Result: result},
+			events.Attributes{ID: id, Source: personSource, Subject: casePlan, Tenant: embeddedlog.Tenant})
+		if err != nil {
+			p.t.Fatal(err)
+		}
+		p.appendAsPerson(e)
+	}
+}
+
+// approvalStep records the person's answer for the tree tree-1 of the case's
+// plan, as pumi approve does for an approval (merge gates MRG-009).
+func approvalStep(answer eventsv1alpha1.ApprovalRecorded_Answer) step {
+	return func(p *pumi) {
+		e, err := events.New(&eventsv1alpha1.ApprovalRecorded{Person: personName, Tree: "tree-1", Answer: answer},
+			events.Attributes{ID: "approval-1", Source: personSource, Subject: casePlan, Tenant: embeddedlog.Tenant})
 		if err != nil {
 			p.t.Fatal(err)
 		}
@@ -1036,11 +1080,12 @@ var seeds = map[string][]step{
 	// is denied by invariant.verify, and the plan goes back to implementing
 	// (JDG-011).
 	"first/checks-nothing-changed": append(slices.Clone(throughImplementing), reportOutputOf(casePlan+"/6", checksNothingOutput, ""), claimStep),
-	// The checks pass and the profile warns at the scope gate, which passes by
-	// gate.scope with no path outside, and then at the budgets gate, whose fact
-	// has no producer yet: the gate is denied before any policy, a warn response
-	// does not rescue it, and the plan escalates (decision 0143, WRN-002).
-	"first/checks-pass-gates-warn": append(slices.Clone(throughImplementing), reportOutputOf(casePlan+"/6", checksGoodOutput, "")),
+	// The checks pass and the profile warns at the scope, budgets, DCO and
+	// outside checks gates, each of which passes by its own policy with no
+	// warning: the DCO check reports the head commit signed off, and no outside
+	// check is required. The plan goes on to the coverage report (WRN-002 and
+	// MRG-005).
+	"first/checks-pass-gates-warn": append(slices.Clone(throughDCO), reportOutputOf(casePlan+"/7", dcoSignedOutput, "")),
 	// The check reports Makefile outside the plan's declared paths: the scope
 	// gate, enforced with two attempts, is denied, the plan goes back to
 	// implementing, whose task holds the scope gate's findings, and the next
@@ -1074,14 +1119,32 @@ var seeds = map[string][]step{
 	// The conformance audit passes the tree: conformance.audit has one
 	// passing verdict, the conformance gate allows, and the plan goes on to
 	// awaiting approval (JDG-001 and JDG-002).
-	"first/audit-passes": append(slices.Clone(throughCoverage), reportOutputOf(casePlan+"/8", auditOKOutput, "")),
+	"first/audit-passes": append(slices.Clone(throughCoverage), reportOutputOf(casePlan+"/9", auditOKOutput, "")),
 	// The audit fails the tree with a reason: the gate denies, the retry goes
 	// back to implementing, whose task holds the reason (JDG-001 to JDG-003).
-	"first/audit-fails": append(slices.Clone(throughCoverage), reportOutputOf(casePlan+"/8", auditFailOutput, ""), claimStep),
+	"first/audit-fails": append(slices.Clone(throughCoverage), reportOutputOf(casePlan+"/9", auditFailOutput, ""), claimStep),
 	// The audit's output holds no verdict: the gate denies, the retry is
 	// forbidden although the gate has attempts left, and the plan escalates
 	// (JDG-002).
-	"first/audit-no-verdict": append(slices.Clone(throughCoverage), reportOutputOf(casePlan+"/8", auditNoVerdict, "")),
+	"first/audit-no-verdict": append(slices.Clone(throughCoverage), reportOutputOf(casePlan+"/9", auditNoVerdict, "")),
+	// The DCO check reports that the head commit has no Signed-off-by line
+	// from a person: the dco gate, enforced, is denied, and the plan escalates
+	// for a person, with no run of implementing (MRG-003 and MRG-005).
+	"first/dco-not-signed": append(slices.Clone(throughDCO), reportOutputOf(casePlan+"/7", dcoNotSignedOutput, "")),
+	// The level requires the outside check ci, enforced. The DCO check passes,
+	// and the outsideChecks gate is denied for the missing result, so the plan
+	// escalates and waits. A person brings in ci failed, which decides the gate
+	// again and keeps the plan where it is, and then ci passed, which passes the
+	// gate by gate.outsideChecks and moves the plan on to the coverage report
+	// (MRG-006 to MRG-008).
+	"first/outside-check-failed": append(slices.Clone(throughDCO),
+		reportOutputOf(casePlan+"/7", dcoSignedOutput, ""), ingestStep("ci", eventsv1alpha1.CheckIngested_RESULT_FAILED),
+		ingestStep("ci", eventsv1alpha1.CheckIngested_RESULT_PASSED)),
+	// A person rejects the tree at awaiting approval: the mergeApproval gate is
+	// denied, the plan goes back to implementing, and its task is a new run
+	// (MRG-009).
+	"first/approval-rejected": append(slices.Clone(throughCoverage), reportOutputOf(casePlan+"/9", auditOKOutput, ""),
+		approvalStep(eventsv1alpha1.ApprovalRecorded_ANSWER_REJECTED), claimStep),
 	// The second opinion agrees with the planning agent on the one open
 	// question: the ambiguity gate allows, and the plan goes back to
 	// planning, whose task holds the answers (JDG-004 to JDG-007).

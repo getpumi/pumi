@@ -70,8 +70,8 @@ Write each test, run it, and record the failing run in a `Seen failing:` line un
 
 ## 9. Checks
 
-- [ ] 9.1 Run `make build`, `make test`, `make lint`, `make imports`, `make spdx`, `make cedar` and `make buf`.
+- [x] 9.1 Run `make build`, `make test`, `make lint`, `make imports`, `make spdx`, `make cedar` and `make buf`.
 
 ## 10. For a person
 
-- [ ] 10.1 In `AGENTS.md`, under "Layout", say that the conformance module also holds the suite for metrics adapters (`RunMetrics`), and that the budgets states of the first workflow run the check program of the component `metrics`, a metrics adapter in its own repository, whose report of every measured unit Pumi compares with the level's thresholds; `cmd/pumi-checks` does not measure.
+- [x] 10.1 In `AGENTS.md`, under "Layout", say that the conformance module also holds the suite for metrics adapters (`RunMetrics`), and that the budgets states of the first workflow run the check program of the component `metrics`, a metrics adapter in its own repository, whose report of every measured unit Pumi compares with the level's thresholds; `cmd/pumi-checks` does not measure.

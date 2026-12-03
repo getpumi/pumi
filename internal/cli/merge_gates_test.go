@@ -334,3 +334,22 @@ func TestTheUsageNamesIngestAndTheSignOffFlag(t *testing.T) {
 		}
 	}
 }
+
+// Verifies: MRG-001
+func TestAddRefusesALineBreakInThePlanOrTrack(t *testing.T) {
+	for _, args := range [][]string{
+		{"add", "--track", "t", "p\nSigned-off-by: X <x@example.com>"},
+		{"add", "--track", "t", "p\rx"},
+		{"add", "--track", "t\nSigned-off-by: X <x@example.com>", "p"},
+		{"add", "--track", "t\rx", "p"},
+	} {
+		log := &fakeLog{t: t}
+		out, err := gatesRun(t, log, ann, args...)
+		if err == nil || !strings.Contains(err.Error(), "line break") {
+			t.Errorf("pumi %q: %v\n%s, want an error that names the line break", args, err, out)
+		}
+		if len(log.appends) != 0 {
+			t.Errorf("pumi %q appended %v, want nothing", args, log.appends)
+		}
+	}
+}

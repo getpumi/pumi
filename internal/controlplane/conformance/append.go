@@ -378,9 +378,10 @@ func addedTo(t *testing.T, plan, track string, dependsOn ...string) *cloudevents
 	return build(t, &eventsv1alpha1.PlanAdded{Plan: plan, Track: track, DependsOn: dependsOn}, plan)
 }
 
-// appendChecksAddedPlans: a plan.added names a plan and a track and has
-// the plan as its subject, or the append is refused with invalid
-// argument. A plan.added of a plan that the log or the same append already
+// appendChecksAddedPlans: a plan.added names a plan and a track, neither
+// with a line break, and has the plan as its subject, or the append is
+// refused with invalid argument; the plan's head commit names both on lines
+// of its message (MRG-001). A plan.added of a plan that the log or the same append already
 // adds, or that depends on a plan not added earlier in the same track, in
 // the log or earlier in the same append, is refused with failed
 // precondition, and nothing of the append is written (decision 0196).
@@ -398,6 +399,10 @@ func appendChecksAddedPlans(t *testing.T, c Clients) {
 		"no plan":                        {build(t, &eventsv1alpha1.PlanAdded{Track: "a"}, "")},
 		"no track":                       {addedTo(t, "a4", "")},
 		"a subject that is not the plan": {other},
+		"a line feed in the plan":        {addedTo(t, "a4\nSigned-off-by: X <x@example.com>", "a")},
+		"a carriage return in the plan":  {addedTo(t, "a4\rx", "a")},
+		"a line feed in the track":       {addedTo(t, "a4", "a\nSigned-off-by: X <x@example.com>")},
+		"a carriage return in the track": {addedTo(t, "a4", "a\rx")},
 	}
 	for name, evs := range invalid {
 		_, err := c(Person).Append(t.Context(), &controlplanev1alpha1.AppendRequest{Events: evs})

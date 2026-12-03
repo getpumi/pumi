@@ -6,6 +6,7 @@ package controlplane
 import (
 	"maps"
 	"slices"
+	"strings"
 
 	"connectrpc.com/connect/v2"
 
@@ -17,7 +18,9 @@ import (
 
 // addedPlans returns the data of each plan.added of evs, by its index in
 // evs. It refuses, with invalid argument, a plan.added that names no plan
-// or no track, or whose subject is not the plan.
+// or no track, whose plan or track holds a line break, which would add a
+// line to the message of the plan's head commit (MRG-001), or whose subject
+// is not the plan.
 func addedPlans(evs []*cloudeventsv1.CloudEvent) (map[int]*eventsv1alpha1.PlanAdded, error) {
 	out := map[int]*eventsv1alpha1.PlanAdded{}
 	for i, e := range evs {
@@ -33,6 +36,9 @@ func addedPlans(evs []*cloudeventsv1.CloudEvent) (map[int]*eventsv1alpha1.PlanAd
 			return nil, connect.Errorf(connect.CodeInvalidArgument, "event %d of the append: the plan.added names no plan", i+1)
 		case a.GetTrack() == "":
 			return nil, connect.Errorf(connect.CodeInvalidArgument, "event %d of the append: the plan.added of %s names no track",
+				i+1, a.GetPlan())
+		case strings.ContainsAny(a.GetPlan()+a.GetTrack(), "\r\n"):
+			return nil, connect.Errorf(connect.CodeInvalidArgument, "event %d of the append: the plan.added of %q holds a line break in its plan or track",
 				i+1, a.GetPlan())
 		case e.GetAttributes()["subject"].GetCeString() != a.GetPlan():
 			return nil, connect.Errorf(connect.CodeInvalidArgument,

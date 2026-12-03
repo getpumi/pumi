@@ -367,6 +367,9 @@ func (a *addFlags) add(ctx context.Context, s *Session, args []string, w io.Writ
 		return fmt.Errorf("--track names no track")
 	}
 	name := args[0]
+	if strings.ContainsAny(name+a.track, "\r\n") {
+		return fmt.Errorf("the plan %q or the track %q holds a line break, which the message of the plan's head commit cannot hold", name, a.track)
+	}
 	signedOffBy, err := a.signoff.resolve(ctx)
 	if err != nil {
 		return err

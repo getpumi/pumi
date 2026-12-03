@@ -67,13 +67,19 @@ func TestEveryCheckThatAsksForTheProjectChecksGetsTheDeclaredPaths(t *testing.T)
 // the kernel index it.
 func scopeDecided(t *testing.T, k *kernel, allow bool) *controlplanev1alpha1.Entry {
 	t.Helper()
+	return scopeDecidedFor(t, k, "p1", allow)
+}
+
+// scopeDecidedFor is scopeDecided for the plan plan.
+func scopeDecidedFor(t *testing.T, k *kernel, plan string, allow bool) *controlplanev1alpha1.Entry {
+	t.Helper()
 	outcome := eventsv1alpha1.DecisionMade_OUTCOME_DENY
 	if allow {
 		outcome = eventsv1alpha1.DecisionMade_OUTCOME_ALLOW
 	}
 	id := fmt.Sprintf("scope-decision-%d", len(k.positionOf))
-	e, err := events.New(&eventsv1alpha1.DecisionMade{Outcome: outcome, Action: "scope", Plan: "p1"},
-		events.Attributes{ID: id, Source: "/controlplane", Subject: "p1", Tenant: "kernel", Cause: "result-" + id})
+	e, err := events.New(&eventsv1alpha1.DecisionMade{Outcome: outcome, Action: "scope", Plan: plan},
+		events.Attributes{ID: id, Source: "/controlplane", Subject: plan, Tenant: "kernel", Cause: "result-" + id})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +108,7 @@ func TestImplementingAfterTheScopeGateDeniedGetsThePathsOutside(t *testing.T) {
 		"",
 		"## The scope gate's findings",
 		"",
-		"The scope gate failed the tree as the last implementing run left it: it changed paths outside the plan's declared paths. Undo each change to a path outside them, then report the change again:",
+		"The scope gate failed the tree as the last implementing run left it: it changed paths outside the plan's declared paths. Undo each change to a path outside them, then report the change again; if the plan needs one of these changes, fail the run with the question instead:",
 		"",
 		"- `Makefile`",
 		"- `cmd/x.go`",
@@ -152,14 +158,11 @@ func TestTheScopeDenialIsFoundAgainAfterARestart(t *testing.T) {
 }
 
 // Verifies: SCP-006
-func TestTheScopeFindingsAreOnlyForTheImplementingTask(t *testing.T) {
+func TestAnotherPlansScopeDenialGivesThePlanNoScopeFindings(t *testing.T) {
 	k, r := firstWorkflowKernel(t, basicsProject(0), treeFiles{})
 	result(t, k, r, "checking", outsideOutput(`"Makefile"`))
-	scopeDecided(t, k, false)
-	// The decision of another plan does not count.
-	k2, r2 := firstWorkflowKernel(t, basicsProject(0), treeFiles{})
-	result(t, k2, r2, "checking", outsideOutput(`"Makefile"`))
-	if got := taskOfState(t, k2, r2, "implementing"); strings.Contains(got, scopeHeading) {
-		t.Errorf("an implementing task with no scope decision holds the scope gate's findings:\n%s", got)
+	scopeDecidedFor(t, k, "p2", false)
+	if got := taskOfState(t, k, r, "implementing"); strings.Contains(got, scopeHeading) {
+		t.Errorf("the implementing task of p1 after a scope denial of p2 holds the scope gate's findings:\n%s", got)
 	}
 }

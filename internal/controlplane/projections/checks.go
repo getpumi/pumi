@@ -73,8 +73,8 @@ func pathsProtected() Projection {
 			if err != nil || out == nil {
 				return nil, err
 			}
-			p, base := out.GetPathsProtected(), doc.GetInput().GetBaseTree()
-			if p == nil || p.GetHeadTree() != keys.HeadTree || base == "" || p.GetBaseTree() != base {
+			p := out.GetPathsProtected()
+			if p == nil || !forCheckedTrees(keys, doc, p.GetBaseTree(), p.GetHeadTree()) {
 				return nil, nil
 			}
 			return p, nil
@@ -95,13 +95,21 @@ func pathsOutside() Projection {
 			if err != nil || out == nil {
 				return nil, err
 			}
-			p, base := out.GetPathsOutside(), doc.GetInput().GetBaseTree()
-			if p == nil || p.GetPlan() != keys.Plan || p.GetHeadTree() != keys.HeadTree || base == "" || p.GetBaseTree() != base {
+			p := out.GetPathsOutside()
+			if p == nil || p.GetPlan() != keys.Plan || !forCheckedTrees(keys, doc, p.GetBaseTree(), p.GetHeadTree()) {
 				return nil, nil
 			}
 			return p, nil
 		},
 	}
+}
+
+// forCheckedTrees reports whether a fact of the trees base and head is for the
+// head tree of keys and for the base tree of doc, the document of the check
+// that gave it, which must give one.
+func forCheckedTrees(keys Keys, doc *runnerv1alpha1.Invocation, base, head string) bool {
+	checked := doc.GetInput().GetBaseTree()
+	return head == keys.HeadTree && checked != "" && base == checked
 }
 
 // eachChecking calls f, in the order of the results, with the document and

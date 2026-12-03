@@ -58,24 +58,34 @@ const nothingFinding = "The implementation changes nothing outside the plan's ch
 
 // changesNothing reports whether every path of changes is under
 // openspec/changes/<change>/, or is left out as the archive of the change named
-// archived, which includes the files of its archived folder (model-judgment
-// JDG-011). With no change named, only the archive can leave a path out, and
-// with no changes at all it reports true.
+// archived, which includes the files that the tree added to its archived
+// folder (model-judgment JDG-011). With no change named, only the archive can
+// leave a path out, and with no changes at all it reports true.
 func changesNothing(changes []shared.DiffTreeChange, change, archived string) bool {
 	left := leftOutByArchive(changes, archived)
 	for _, c := range changes {
-		if left[c.Path] {
-			continue
+		if !plansOwnWork(c, change, archived, left) {
+			return false
 		}
-		if inChange(c.Path, change) {
-			continue
-		}
-		if _, _, ok := archivedFile(c.Path, archived); ok && archived != "" {
-			continue
-		}
-		return false
 	}
 	return true
+}
+
+// plansOwnWork reports whether the change c is the plan's own work, which is never a
+// change of the implementation and never outside the plan: a path in the
+// folder of the change named change, or, when archived names the change, a
+// path in left, the paths that its archive leaves out (see leftOutByArchive),
+// or a file that the tree added (status A) to its archived folder; a file of
+// an older archived folder of a change with the same name that the tree
+// changes or deletes is not (plan-scope SCP-002). archivedFile takes a folder named
+// "<date>-" for the empty name, so with no archived change only the change's
+// folder counts.
+func plansOwnWork(c shared.DiffTreeChange, change, archived string, left map[string]bool) bool {
+	if left[c.Path] || inChange(c.Path, change) {
+		return true
+	}
+	_, _, ok := archivedFile(c.Path, archived)
+	return ok && archived != "" && c.Status == "A"
 }
 
 // inChange reports whether path is in the folder of the change named change,

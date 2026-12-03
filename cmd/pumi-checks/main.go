@@ -136,11 +136,11 @@ func execute(ctx context.Context, inv *harnessv1alpha1.Invocation, log io.Writer
 	}
 	protected, err := protectedPaths(changes, pc.GetProtectedPaths(), pc.GetArchivedChange())
 	if err != nil {
-		return failed("%v", err)
+		return failed("the protected paths: %v", err)
 	}
 	outside, err := outsidePaths(changes, pc.GetDeclaredPaths(), pc.GetChange(), pc.GetArchivedChange())
 	if err != nil {
-		return failed("%v", err)
+		return failed("the plan's declared paths: %v", err)
 	}
 	out := report(in, protected)
 	out.PathsOutside = &factsv1alpha1.PathsOutside{Plan: pc.GetChange(), BaseTree: in.GetBaseTree(), HeadTree: in.GetTree(), Value: outside}

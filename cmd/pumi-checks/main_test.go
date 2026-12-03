@@ -838,6 +838,13 @@ func TestADeclaredPatternThatCannotBeReadFails(t *testing.T) {
 	if got.status != harnessv1alpha1.Result_STATUS_FAILED || !strings.Contains(got.stderr, "internal/[") {
 		t.Errorf("status %v, log %q, want failed, naming the pattern", got.status, got.stderr)
 	}
+	// Also when an earlier pattern matches every changed path, so that no path
+	// is matched against the pattern that cannot be read.
+	pc.DeclaredPaths = []string{"**", "internal/["}
+	got = check(t, invocation(t, dir, inputOf(base, head, pc)))
+	if got.status != harnessv1alpha1.Result_STATUS_FAILED || !strings.Contains(got.stderr, "internal/[") {
+		t.Errorf("after a pattern that matches: status %v, log %q, want failed, naming the pattern", got.status, got.stderr)
+	}
 }
 
 // Verifies: SCP-002
@@ -863,5 +870,15 @@ func TestNoArchivedChangeNamedLeavesTheLivingSpecsOutside(t *testing.T) {
 		files{"openspec/specs/plan-scope/spec.md": "new", "internal/a.go": "a"}, []string{"internal/**"}, "c", "")
 	if v := got.out.GetPathsOutside().GetValue(); !slices.Equal(v, []string{"openspec/specs/plan-scope/spec.md"}) {
 		t.Errorf("paths.outside = %q, want openspec/specs/plan-scope/spec.md", v)
+	}
+}
+
+// Verifies: SCP-002
+func TestAChangedFileOfAnOlderArchivedFolderIsOutside(t *testing.T) {
+	base := files{"internal/a.go": "a", "openspec/changes/archive/2026-11-01-c/proposal.md": "old"}
+	head := files{"internal/a.go": "b", "openspec/changes/archive/2026-11-01-c/proposal.md": "new", "openspec/changes/archive/2026-11-01-c/design.md": "added"}
+	got, _, _ := outsideOf(t, base, head, []string{"internal/**"}, "c", "c")
+	if v := got.out.GetPathsOutside().GetValue(); !slices.Equal(v, []string{"openspec/changes/archive/2026-11-01-c/proposal.md"}) {
+		t.Errorf("paths.outside = %q, want only the changed openspec/changes/archive/2026-11-01-c/proposal.md", v)
 	}
 }

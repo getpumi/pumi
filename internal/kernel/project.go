@@ -451,7 +451,7 @@ func (r *planRun) checksFindingsSection() string {
 // result's paths.outside, or none given (requirement SCP-006).
 func (r *planRun) scopeFindingsSection() string {
 	return findingsList("## The scope gate's findings",
-		"The scope gate failed the tree as the last implementing run left it: it changed paths outside the plan's declared paths. Undo each change to a path outside them, then report the change again:",
+		"The scope gate failed the tree as the last implementing run left it: it changed paths outside the plan's declared paths. Undo each change to a path outside them, then report the change again; if the plan needs one of these changes, fail the run with the question instead:",
 		quoted(r.outside))
 }
 

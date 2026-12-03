@@ -13,8 +13,9 @@ import (
 // match none of the declared patterns (plan-scope SCP-001). It leaves out every
 // path in the folder of the change named change and, when it names an archived
 // change, the paths that the archive leaves out of the protected changes and
-// each file of the change's archived folder (SCP-002). It refuses a pattern
-// that the runner cannot read as a glob.
+// each file that the tree added to the change's archived folder, as
+// plansOwnWork says (SCP-002). It refuses a pattern that the runner cannot
+// read as a glob.
 func outsidePaths(changes []shared.DiffTreeChange, declared []string, change, archived string) ([]string, error) {
 	for _, pattern := range declared {
 		if err := shared.CheckGlob(pattern); err != nil {
@@ -24,10 +25,7 @@ func outsidePaths(changes []shared.DiffTreeChange, declared []string, change, ar
 	left := leftOutByArchive(changes, archived)
 	outside := []string{}
 	for _, c := range changes {
-		if left[c.Path] || inChange(c.Path, change) {
-			continue
-		}
-		if _, _, ok := archivedFile(c.Path, archived); ok && archived != "" {
+		if plansOwnWork(c, change, archived, left) {
 			continue
 		}
 		ok, err := shared.MatchesAny(c.Path, declared)

@@ -1277,6 +1277,7 @@ states {
     task: "check-dco"
     output_message: "pumi.workflow.v1alpha1.CheckingOutput"
     head_commit: true
+    project_checks: true
   }
   transitions {
     trigger { result {} }
@@ -1886,6 +1887,7 @@ states {
     task: "check-dco"
     output_message: "pumi.workflow.v1alpha1.CheckingOutput"
     head_commit: true
+    project_checks: true
   }
   transitions {
     trigger { result {} }

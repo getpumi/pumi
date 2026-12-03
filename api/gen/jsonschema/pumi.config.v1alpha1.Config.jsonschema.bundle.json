@@ -327,6 +327,13 @@
       "additionalProperties": false,
       "description": "Project is the project of the Cedar resource Plan (decision 0141), and the\n project section that the kernel adds to the task of every agent run\n (decision 0250). It is apart from the model configuration.",
       "patternProperties": {
+        "^(agent_emails)$": {
+          "description": "The emails of the project's agent identities, such as\n noreply@anthropic.com. The DCO check does not count a Signed-off-by line\n with one of them as a person's (decision 0405).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "^(archive_step)$": {
           "anyOf": [
             {
@@ -374,6 +381,13 @@
         }
       },
       "properties": {
+        "agentEmails": {
+          "description": "The emails of the project's agent identities, such as\n noreply@anthropic.com. The DCO check does not count a Signed-off-by line\n with one of them as a person's (decision 0405).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "archiveStep": {
           "anyOf": [
             {
@@ -768,6 +782,13 @@
       "additionalProperties": false,
       "description": "ProjectChecks is what a check program needs to know of the project: its\n check commands, its protected paths and the archived change.",
       "patternProperties": {
+        "^(agent_emails)$": {
+          "description": "The emails of the project's agent identities, whose Signed-off-by line\n the DCO check does not count as a person's (decision 0405).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "^(archived_change)$": {
           "default": "",
           "description": "The name of the plan's change when the input tree is the tree that the\n plan's last archive step that succeeded left; empty otherwise.",
@@ -796,6 +817,13 @@
         }
       },
       "properties": {
+        "agentEmails": {
+          "description": "The emails of the project's agent identities, whose Signed-off-by line\n the DCO check does not count as a person's (decision 0405).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "archivedChange": {
           "default": "",
           "description": "The name of the plan's change when the input tree is the tree that the\n plan's last archive step that succeeded left; empty otherwise.",

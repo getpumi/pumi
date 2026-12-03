@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 
 	"google.golang.org/protobuf/encoding/protojson"
@@ -21,8 +22,9 @@ import (
 
 // checkDCO runs the task check-dco: it reports dco.signed for the input's head
 // commit, true when the commit's text has the commit's name and has a
-// Signed-off-by line `Name <email>` whose email is not the author's, as `make
-// dco` requires for an agent author, and false otherwise with a finding that
+// Signed-off-by line `Name <email>` whose email is neither the author's nor one
+// of the project's agent emails, as `make dco` requires for an agent author
+// (decision 0405), and false otherwise with a finding that
 // says why. An input with no head commit, or whose text does not have its name,
 // gives the status failed and a log that says so (merge gates MRG-003).
 func checkDCO(ctx context.Context, in *harnessv1alpha1.Input, log io.Writer) *harnessv1alpha1.Result {
@@ -42,7 +44,7 @@ func checkDCO(ctx context.Context, in *harnessv1alpha1.Input, log io.Writer) *ha
 		return failed("the text of the head commit does not have the name %s", head.GetName())
 	}
 	out := &workflowv1alpha1.CheckingOutput{DcoSigned: &factsv1alpha1.DcoSigned{HeadCommit: head.GetName()}}
-	if finding := unsignedFinding(head.GetText()); finding != "" {
+	if finding := unsignedFinding(head.GetText(), in.GetProjectChecks().GetAgentEmails()); finding != "" {
 		logf(log, "%s", finding)
 		out.Findings = []string{finding}
 	} else {
@@ -57,16 +59,31 @@ func checkDCO(ctx context.Context, in *harnessv1alpha1.Input, log io.Writer) *ha
 
 // unsignedFinding returns why the commit with the text is not signed off by a
 // person, or "" when it is: a Signed-off-by line counts when it has the form
-// "Name <email>" and its email is not the author's (shared.SignOffs).
-func unsignedFinding(text string) string {
+// "Name <email>" and its email is neither the author's nor one of agents, the
+// project's agent emails (shared.SignOffs, decision 0405). Emails are compared
+// without regard to case.
+func unsignedFinding(text string, agents []string) string {
 	header, message, _ := strings.Cut(text, "\n\n")
 	author := authorOf(header)
+	isAgent := func(email string) bool {
+		return strings.EqualFold(email, author.Email) ||
+			slices.ContainsFunc(agents, func(a string) bool { return strings.EqualFold(a, email) })
+	}
+	var refused []string
 	for _, s := range shared.SignOffs(message) {
-		if s.Email != "" && !strings.EqualFold(s.Email, author.Email) {
+		switch {
+		case s.Email == "":
+		case isAgent(s.Email):
+			refused = append(refused, s.Email)
+		default:
 			return ""
 		}
 	}
-	return fmt.Sprintf("no Signed-off-by line is from a person: the commit's author is %s <%s>, and a sign-off counts only when its name and email are given and its email is not the author's", author.Name, author.Email)
+	finding := fmt.Sprintf("no Signed-off-by line is from a person: the commit's author is %s <%s>, and a sign-off counts only when its name and email are given and its email is neither the author's nor a listed agent's", author.Name, author.Email)
+	if len(refused) > 0 {
+		finding += fmt.Sprintf("; the sign-offs of %s are an agent's", strings.Join(refused, ", "))
+	}
+	return finding
 }
 
 // commitName returns the name that git gives a commit with the text, in the

@@ -23,6 +23,7 @@ const projectText = `project {
   check_commands: "make test"
   convention_files: "AGENTS.md"
   convention_files: "docs/missing.md"
+  agent_emails: "noreply@anthropic.com"
 }`
 
 // withProject replaces the project of the clone's configuration file with
@@ -178,8 +179,11 @@ func TestHasFileReadsTheTree(t *testing.T) {
 	}
 }
 
-// TestReadConfigRefusesABadProjectSection: an empty command and a
-// convention file that is not a path inside the repository are refused.
+// TestReadConfigRefusesABadProjectSection: an empty command, a convention
+// file that is not a path inside the repository and an agent email that is
+// not a bare email are refused.
+//
+// Verifies: MRG-003
 func TestReadConfigRefusesABadProjectSection(t *testing.T) {
 	for name, tc := range map[string]struct{ project, want string }{
 		"an empty command":         {`project { name: "case" check_commands: "" }`, "check_commands"},
@@ -188,6 +192,9 @@ func TestReadConfigRefusesABadProjectSection(t *testing.T) {
 		"a file outside the clone": {`project { name: "case" convention_files: "../AGENTS.md" }`, "../AGENTS.md"},
 		"a path that is not clean": {`project { name: "case" convention_files: "docs//style.md" }`, "docs//style.md"},
 		"a path with a backslash":  {`project { name: "case" convention_files: "docs\\style.md" }`, "convention_files"},
+		"an empty agent email":     {`project { name: "case" agent_emails: "" }`, "agent_emails"},
+		"an agent identity":        {`project { name: "case" agent_emails: "Claude <noreply@anthropic.com>" }`, "agent_emails"},
+		"an agent email with no @": {`project { name: "case" agent_emails: "noreply" }`, "agent_emails"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -205,6 +212,9 @@ func TestReadConfigRefusesABadProjectSection(t *testing.T) {
 		t.Fatalf("readConfig of a good project section = %v", err)
 	}
 	p := cfg.project()
+	if strings.Join(p.AgentEmails, ",") != "noreply@anthropic.com" {
+		t.Errorf("the kernel's project has the agent emails %q, want the file's [noreply@anthropic.com] (decision 0405)", p.AgentEmails)
+	}
 	if strings.Join(p.Commands, ",") != "make test" || strings.Join(p.Conventions, ",") != "AGENTS.md,docs/missing.md" ||
 		strings.Join(p.ProtectedPaths, ",") != "docs/constitution.md" {
 		t.Errorf("the kernel's project is %+v, want the file's project section", p)

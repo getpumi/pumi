@@ -36,6 +36,9 @@ type Project struct {
 	// that hold under it, and ARCHIVE_STEP_UNSPECIFIED counts as after
 	// implementing (decision 0296).
 	ArchiveStep configv1alpha1.Project_ArchiveStep
+	// AgentEmails are the emails of the project's agent identities, which
+	// the DCO check does not count as a person's sign-off (decision 0405).
+	AgentEmails []string
 }
 
 // The output messages whose content the kernel keeps for the tasks: the
@@ -404,6 +407,9 @@ func (r *planRun) projectChecks(tree string) *harnessv1alpha1.ProjectChecks {
 		// The check reports the changed paths outside them as paths.outside
 		// (requirement SCP-003). A plan with no planning output declares none.
 		DeclaredPaths: slices.Clone(r.declared),
+		// The DCO check does not count their sign-offs as a person's
+		// (decision 0405).
+		AgentEmails: slices.Clone(p.AgentEmails),
 	}
 	if p.ArchiveStep != configv1alpha1.Project_ARCHIVE_STEP_OFF && r.archived != "" && tree == r.archived {
 		pc.ArchivedChange = r.plan

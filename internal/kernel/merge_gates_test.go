@@ -5,6 +5,7 @@ package kernel
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -58,6 +59,19 @@ func headCommitKernel(t *testing.T, w *headCommitWriter, signoff, commit string)
 	r.started = true
 	r.tree, r.commit = inputTree, commit
 	return k, r
+}
+
+// Verifies: MRG-003
+func TestTheDcoCheckIsGivenTheProjectsAgentEmails(t *testing.T) {
+	w := &headCommitWriter{}
+	k, r := headCommitKernel(t, w, "Ann <ann@example.com>", "c0")
+	k.cfg.Project.AgentEmails = []string{"noreply@anthropic.com"}
+	for _, state := range []string{"dco", "archived-dco"} {
+		doc := documentOfState(t, k, r, state)
+		if got := doc.GetInput().GetProjectChecks().GetAgentEmails(); !slices.Equal(got, []string{"noreply@anthropic.com"}) {
+			t.Errorf("the input of %s has the agent emails %q, want the project's [noreply@anthropic.com]", state, got)
+		}
+	}
 }
 
 // Verifies: MRG-004

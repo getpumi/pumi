@@ -760,6 +760,9 @@ type ProjectChecks struct {
 	// reports the changed paths outside them and outside the plan's change
 	// folder as paths.outside.
 	DeclaredPaths []string `protobuf:"bytes,5,rep,name=declared_paths,json=declaredPaths,proto3" json:"declared_paths,omitempty"`
+	// The emails of the project's agent identities, whose Signed-off-by line
+	// the DCO check does not count as a person's (decision 0405).
+	AgentEmails   []string `protobuf:"bytes,6,rep,name=agent_emails,json=agentEmails,proto3" json:"agent_emails,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -825,6 +828,13 @@ func (x *ProjectChecks) GetChange() string {
 func (x *ProjectChecks) GetDeclaredPaths() []string {
 	if x != nil {
 		return x.DeclaredPaths
+	}
+	return nil
+}
+
+func (x *ProjectChecks) GetAgentEmails() []string {
+	if x != nil {
+		return x.AgentEmails
 	}
 	return nil
 }
@@ -1698,13 +1708,14 @@ const file_pumi_harness_v1alpha1_harness_proto_rawDesc = "" +
 	"headCommit\"0\n" +
 	"\x06Commit\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
-	"\x04text\x18\x02 \x01(\tR\x04text\"\xc7\x01\n" +
+	"\x04text\x18\x02 \x01(\tR\x04text\"\xea\x01\n" +
 	"\rProjectChecks\x12%\n" +
 	"\x0echeck_commands\x18\x01 \x03(\tR\rcheckCommands\x12'\n" +
 	"\x0fprotected_paths\x18\x02 \x03(\tR\x0eprotectedPaths\x12'\n" +
 	"\x0farchived_change\x18\x03 \x01(\tR\x0earchivedChange\x12\x16\n" +
 	"\x06change\x18\x04 \x01(\tR\x06change\x12%\n" +
-	"\x0edeclared_paths\x18\x05 \x03(\tR\rdeclaredPaths\"\x9b\x04\n" +
+	"\x0edeclared_paths\x18\x05 \x03(\tR\rdeclaredPaths\x12!\n" +
+	"\fagent_emails\x18\x06 \x03(\tR\vagentEmails\"\x9b\x04\n" +
 	"\fCapabilities\x12\x1f\n" +
 	"\vwrite_paths\x18\x01 \x03(\tR\n" +
 	"writePaths\x12\x1a\n" +

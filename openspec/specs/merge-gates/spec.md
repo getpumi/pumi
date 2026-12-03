@@ -43,7 +43,7 @@ For a tree of a plan with a base commit, the plan's head commit SHALL be the com
 - **THEN** pumi appends nothing and says that the git user has no name
 
 ### Requirement: [MRG-003] The DCO check reports whether the head commit is signed off
-For the task `check-dco`, `pumi-checks` SHALL report `dco.signed` for the input's head commit: true when the commit's text has that commit name and a Signed-off-by line `Name <email>` whose email is not the author's; false otherwise, with a finding that says why. An input with no head commit, or whose text does not have its name, SHALL give the status failed.
+For the task `check-dco`, `pumi-checks` SHALL report `dco.signed` for the input's head commit: true when the commit's text has that commit name and a Signed-off-by line `Name <email>` whose email is neither the author's nor one of the project's agent emails, in any case; false otherwise, with a finding that says why. An input with no head commit, or whose text does not have its name, SHALL give the status failed.
 
 #### Scenario: Signed off by a person
 - **WHEN** the input's head commit is the head commit of a plan signed off by `Ann <ann@example.com>`
@@ -56,6 +56,10 @@ For the task `check-dco`, `pumi-checks` SHALL report `dco.signed` for the input'
 #### Scenario: Signed off by the author only
 - **WHEN** the head commit's only Signed-off-by line is `Pumi <pumi@pumi.invalid>`
 - **THEN** the output holds `dco.signed` false
+
+#### Scenario: Signed off by a listed agent
+- **WHEN** the project's agent emails hold `noreply@anthropic.com` and the head commit's only Signed-off-by line is `Claude <NoReply@Anthropic.com>`
+- **THEN** the output holds `dco.signed` false, and a finding names that email as an agent's
 
 #### Scenario: Text that is not the commit
 - **WHEN** the input's head commit names a commit that its text does not hash to

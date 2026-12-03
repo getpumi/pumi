@@ -309,6 +309,24 @@ func dcoInput(t *testing.T, head *harnessv1alpha1.Commit) outcome {
 }
 
 // Verifies: MRG-003
+func TestTheDcoCheckDoesNotCountASignOffOfAListedAgent(t *testing.T) {
+	text := shared.HeadCommitText("tree-1", "base-1", "1700000000 +0000", "p1", "a", "Claude <NoReply@Anthropic.com>")
+	name := hashCommit(t, "sha1", text)
+	in := &harnessv1alpha1.Input{
+		Repo: "r", Tree: "tree-1", Task: "check-dco", HeadCommit: &harnessv1alpha1.Commit{Name: name, Text: text},
+		ProjectChecks: &harnessv1alpha1.ProjectChecks{AgentEmails: []string{"noreply@anthropic.com"}},
+	}
+	got := check(t, invocation(t, "", in))
+	signed := got.out.GetDcoSigned()
+	if got.status != harnessv1alpha1.Result_STATUS_COMPLETED || signed.GetValue() || signed.GetHeadCommit() != name {
+		t.Fatalf("status %v, output %v, want completed with dco.signed false for %s", got.status, got.out, name)
+	}
+	if len(got.out.GetFindings()) != 1 || !strings.Contains(got.out.GetFindings()[0], "NoReply@Anthropic.com") {
+		t.Errorf("the findings are %q, want one that names the agent email NoReply@Anthropic.com", got.out.GetFindings())
+	}
+}
+
+// Verifies: MRG-003
 func TestTheDcoCheckReportsAHeadCommitSignedOffByAPersonAsSigned(t *testing.T) {
 	got, name := dcoOf(t, "Ann <ann@example.com>")
 	signed := got.out.GetDcoSigned()

@@ -16,9 +16,11 @@
 # enforces and requires none (warn-instead-of-stop WRN-008). The metrics the
 # profile checks are the two that the first metrics adapter reports, with the
 # thresholds 15 for the cyclomatic complexity of a function and 7 for its
-# parameters, first guesses as well (decision 0046, metrics MTR-004).
+# parameters, first guesses as well (decision 0046, metrics MTR-004). The
+# dco, outsideChecks and mergeApproval gates have permits of their own since
+# 0.7.0 (merge gates MRG-005, MRG-008 and MRG-009).
 name: "public"
-version: "0.6.0"
+version: "0.7.0"
 policies: "gates.cedar"
 profiles {
   key: "default"

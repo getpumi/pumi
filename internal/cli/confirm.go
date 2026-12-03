@@ -170,10 +170,12 @@ type confirmFlags struct {
 	dependsOn  dependsOn
 	readFile   func(ctx context.Context, tree, path string) ([]byte, bool, error)
 	changeTree func(ctx context.Context, tree, folder string) (string, bool, error)
+	signoff    signoffFlag
 }
 
 // define defines the flags of pumi confirm.
 func (f *confirmFlags) define(fs *flag.FlagSet) {
+	f.signoff.define(fs)
 	fs.Var(f.dependsOn, "depends-on",
 		"<plan>=[<plan>,...]: the dependencies of one proposed plan in place of the proposed ones; <plan>= removes them; may be given more than once")
 }
@@ -264,7 +266,11 @@ func (f *confirmFlags) confirm(ctx context.Context, s *Session, args []string, w
 	if err != nil {
 		return err
 	}
-	evs, err := f.events(ctx, s, r, order)
+	signedOffBy, err := f.signoff.resolve(ctx)
+	if err != nil {
+		return err
+	}
+	evs, err := f.events(ctx, s, r, order, signedOffBy)
 	if err != nil {
 		return err
 	}
@@ -407,9 +413,10 @@ func cycleOf(plans []proposedPlan, added map[string]bool) string {
 // approval of the input tree of the writing, which is the tree that the
 // refinement plan's decisions are keyed to, and then the plan.added of each
 // plan of order, in the refinement plan's track, with the tree of its change
-// folder in the writing's result tree. It refuses a plan whose change does
-// not hold the parts of PLN-008.
-func (f *confirmFlags) events(ctx context.Context, s *Session, r *refinementRead, order []proposedPlan) ([]*cloudeventsv1.CloudEvent, error) {
+// folder in the writing's result tree, each signed off by signedOffBy when it
+// is not empty. It refuses a plan whose change does not hold the parts of
+// PLN-008.
+func (f *confirmFlags) events(ctx context.Context, s *Session, r *refinementRead, order []proposedPlan, signedOffBy string) ([]*cloudeventsv1.CloudEvent, error) {
 	subs := map[string]*eventsv1alpha1.PlanAdded_SubNarrative{}
 	for _, sub := range r.handoff.GetSubNarratives() {
 		subs[oneLine(sub.GetTitle())] = sub
@@ -435,7 +442,7 @@ func (f *confirmFlags) events(ctx context.Context, s *Session, r *refinementRead
 			return nil, fmt.Errorf("the result tree of the writing has no change folder %s/ for the plan %s", folder, pp.Plan)
 		}
 		e, err := events.New(&eventsv1alpha1.PlanAdded{
-			Plan: pp.Plan, Track: r.p.track, DependsOn: pp.DependsOn, ChangeTree: tree,
+			Plan: pp.Plan, Track: r.p.track, DependsOn: pp.DependsOn, ChangeTree: tree, SignedOffBy: signedOffBy,
 		}, attributes(s, pp.Plan))
 		if err != nil {
 			return nil, err

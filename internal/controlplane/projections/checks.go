@@ -12,6 +12,7 @@ import (
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
 	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 )
@@ -95,6 +96,34 @@ func pathsOutside() Projection {
 				return nil, nil
 			}
 			return p, nil
+		},
+	}
+}
+
+// dcoSigned projects dco.signed: the dco_signed of the plan's last checking
+// output whose check ran on the head tree and reports one for the head commit
+// of the keys (merge gates MRG-005). It is missing when no head tree or head
+// commit is named, when the plan has no such output, and for another commit,
+// another tree or another plan. A later checking output of the same tree that
+// has no dco_signed, such as the run-checks of the same tree, does not hide it.
+func dcoSigned() Projection {
+	return Projection{
+		Fact:  "dco.signed",
+		Types: invocationTypes,
+		Project: func(keys Keys, evs []*cloudeventsv1.CloudEvent) (proto.Message, error) {
+			if keys.HeadCommit == "" {
+				return nil, nil
+			}
+			var found *factsv1alpha1.DcoSigned
+			err := eachChecking(keys, evs, func(doc *runnerv1alpha1.Invocation, out *workflowv1alpha1.CheckingOutput) {
+				if d := out.GetDcoSigned(); d != nil && d.GetHeadCommit() == keys.HeadCommit && doc.GetInput().GetTree() == keys.HeadTree {
+					found = d
+				}
+			})
+			if err != nil || found == nil {
+				return nil, err
+			}
+			return found, nil
 		},
 	}
 }

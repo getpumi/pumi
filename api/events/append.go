@@ -70,9 +70,11 @@ var appendTable = map[string][]Appender{
 	TypeVerdictRecorded: {AppenderRunnerReportGateRole},
 	// The control plane appends a warned gate's warning with the decision
 	// that let the work go on (decision 0352).
-	TypeWarningRaised:   {AppenderRunnerReportGateRole, AppenderControlPlane},
-	TypeMergePerformed:  {AppenderRunnerReportExternalAction},
-	TypeCheckIngested:   {AppenderRunnerReportExternalAction},
+	TypeWarningRaised:  {AppenderRunnerReportGateRole, AppenderControlPlane},
+	TypeMergePerformed: {AppenderRunnerReportExternalAction},
+	// A person brings in the result of an outside check with pumi ingest until
+	// the forge adapter of epic E11 does (merge gates MRG-006).
+	TypeCheckIngested:   {AppenderPerson, AppenderRunnerReportExternalAction},
 	TypeTrunkUnattested: {AppenderRunnerReportExternalAction},
 	// The runner switches a model role to its fallback in the Report of
 	// the agent run that the provider's limit stopped, and a person

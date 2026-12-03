@@ -235,6 +235,12 @@ var (
 	}
 )
 
+// The triggers of a check that reached a cap and of one that failed.
+var (
+	capReached = workflow.CapReached
+	failed     = workflow.Failed
+)
+
 // walk runs the machine from the state from through steps, as the kernel
 // does: for a trigger it decides the transitions in order with the fake
 // decider and fires the first allowed one, and after each transition it
@@ -318,7 +324,8 @@ func TestWalks(t *testing.T) {
 				{result, []string{"implementing:advance"}},
 				{result, []string{"archiving:advance"}},
 				{result, []string{"checking:checks", "scope:scope"}},
-				{result, []string{"budgets:budgets", "dco:dco", "outside-checks:outsideChecks"}},
+				{result, []string{"budgets:budgets"}},
+				{result, []string{"dco:dco", "outside-checks:outsideChecks"}},
 				{result, []string{"report-coverage:advance"}},
 				{result, []string{"conformance-audit:conformance"}},
 				{approval, []string{"awaiting-approval:mergeApproval", "ready-to-merge:merge"}},
@@ -337,12 +344,14 @@ func TestWalks(t *testing.T) {
 			steps: []step{
 				{result, []string{"implementing:advance"}},
 				{result, []string{"checking:checks", "scope:scope"}},
-				{result, []string{"budgets:budgets", "dco:dco", "outside-checks:outsideChecks"}},
+				{result, []string{"budgets:budgets"}},
+				{result, []string{"dco:dco", "outside-checks:outsideChecks"}},
 				{result, []string{"report-coverage:advance"}},
 				{result, []string{"conformance-audit:conformance"}},
 				{result, []string{"archiving:advance"}},
 				{result, []string{"archived-checking:checks", "archived-scope:scope"}},
-				{result, []string{"archived-budgets:budgets", "archived-dco:dco", "archived-outside-checks:outsideChecks"}},
+				{result, []string{"archived-budgets:budgets"}},
+				{result, []string{"archived-dco:dco", "archived-outside-checks:outsideChecks"}},
 				{approval, []string{"awaiting-approval:mergeApproval", "ready-to-merge:merge"}},
 			},
 			want: []string{
@@ -358,7 +367,8 @@ func TestWalks(t *testing.T) {
 			steps: []step{
 				{result, []string{"implementing:advance"}},
 				{result, []string{"checking:checks", "scope:scope"}},
-				{result, []string{"budgets:budgets", "dco:dco", "outside-checks:outsideChecks"}},
+				{result, []string{"budgets:budgets"}},
+				{result, []string{"dco:dco", "outside-checks:outsideChecks"}},
 				{result, []string{"report-coverage:advance"}},
 				{result, []string{"conformance-audit:conformance"}},
 			},
@@ -401,14 +411,59 @@ func TestWalks(t *testing.T) {
 			want: []string{"archived-checking", "archived-scope", "archived-budgets", "archived-implementing"},
 		},
 		{
-			name:    "a DCO check that fails on the archived tree goes back to archived implementing",
+			name:    "a DCO gate that denies the archived tree escalates, and the implementation is not run again",
 			archive: configv1alpha1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE,
 			from:    "archived-checking",
 			steps: []step{
 				{result, []string{"archived-checking:checks", "archived-scope:scope"}},
-				{result, []string{"archived-budgets:budgets", "archived-dco:retry"}},
+				{result, []string{"archived-budgets:budgets"}},
+				{result, nil},
 			},
-			want: []string{"archived-checking", "archived-scope", "archived-budgets", "archived-dco", "archived-implementing"},
+			want: []string{"archived-checking", "archived-scope", "archived-budgets", "archived-dco", "archived-dco-escalated"},
+		},
+		{
+			name: "a DCO gate that denies the tree escalates",
+			from: "dco",
+			steps: []step{
+				{result, nil},
+			},
+			want: []string{"dco", "dco-escalated"},
+		},
+		{
+			name: "a DCO check that reaches a cap escalates",
+			from: "dco",
+			steps: []step{
+				{capReached, nil},
+			},
+			want: []string{"dco", "dco-escalated"},
+		},
+		{
+			name:    "an archived DCO check that reaches a cap escalates",
+			archive: configv1alpha1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE,
+			from:    "archived-dco",
+			steps: []step{
+				{capReached, nil},
+			},
+			want: []string{"archived-dco", "archived-dco-escalated"},
+		},
+		{
+			name: "a DCO check that fails runs again, and escalates when it has no attempts left",
+			from: "dco",
+			steps: []step{
+				{failed, []string{"dco:retry"}},
+				{failed, nil},
+			},
+			want: []string{"dco", "dco", "dco-escalated"},
+		},
+		{
+			name:    "an archived DCO check that fails runs again, and escalates when it has no attempts left",
+			archive: configv1alpha1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE,
+			from:    "archived-dco",
+			steps: []step{
+				{failed, []string{"archived-dco:retry"}},
+				{failed, nil},
+			},
+			want: []string{"archived-dco", "archived-dco", "archived-dco-escalated"},
 		},
 		{
 			name:    "the answer to an escalated archived scope goes back to archived implementing",
@@ -588,7 +643,8 @@ func TestWalks(t *testing.T) {
 			steps: []step{
 				{result, []string{"checking:checks"}},
 				{override, []string{"scope-escalated:scope"}},
-				{result, []string{"budgets:budgets", "dco:dco", "outside-checks:outsideChecks"}},
+				{result, []string{"budgets:budgets"}},
+				{result, []string{"dco:dco", "outside-checks:outsideChecks"}},
 			},
 			want: []string{"checking", "scope", "scope-escalated", "budgets", "dco", "outside-checks", "report-coverage"},
 		},
@@ -773,7 +829,7 @@ func TestWalks(t *testing.T) {
 			name: "pending outside checks escalate and go on when they pass",
 			from: "dco",
 			steps: []step{
-				{workflow.Entered, []string{"dco:dco"}},
+				{result, []string{"dco:dco"}},
 				{ingested, nil},
 				{ingested, []string{"outside-checks-escalated:outsideChecks"}},
 			},
@@ -909,7 +965,7 @@ func TestArchivedImplementingRunsAsImplementingAndGoesThroughTheArchiveStep(t *t
 	}
 	want := []string{
 		"archived-checking", "archived-checking-escalated", "archived-scope", "archived-scope-escalated",
-		"archived-budgets", "archived-budgets-escalated", "archived-dco", "archived-dco-escalated",
+		"archived-budgets", "archived-budgets-escalated", "archived-dco-escalated",
 		"archived-outside-checks-escalated", "awaiting-approval", "awaiting-approval-escalated",
 		"ready-to-merge", "ready-to-merge-escalated",
 	}
@@ -1046,8 +1102,8 @@ func TestAFailedInvocationRunsAgainThenEscalates(t *testing.T) {
 			t.Errorf("the transitions of %q on failed are %q, want %q", name, got, want)
 		}
 	}
-	if n != 15 {
-		t.Errorf("%d states start an invocation, want 15", n)
+	if n != 17 {
+		t.Errorf("%d states start an invocation, want 17", n)
 	}
 }
 
@@ -1194,6 +1250,8 @@ func TestTheArchiveAndCoverageStatesRunTheSpecCheckProgram(t *testing.T) {
 		"archived-checking": "checks run-checks pumi.workflow.v1alpha1.CheckingOutput false",
 		"budgets":           "metrics measure pumi.metrics.v1alpha1.Report false",
 		"archived-budgets":  "metrics measure pumi.metrics.v1alpha1.Report false",
+		"dco":               "checks check-dco pumi.workflow.v1alpha1.CheckingOutput false",
+		"archived-dco":      "checks check-dco pumi.workflow.v1alpha1.CheckingOutput false",
 	}
 	got := map[string]string{}
 	for _, s := range load(t).Definition().GetStates() {

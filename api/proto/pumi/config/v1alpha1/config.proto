@@ -216,6 +216,10 @@ message Project {
 
   // Where the change is archived.
   ArchiveStep archive_step = 5;
+  // The emails of the project's agent identities, such as
+  // noreply@anthropic.com. The DCO check does not count a Signed-off-by line
+  // with one of them as a person's (decision 0405).
+  repeated string agent_emails = 6;
 }
 
 // Settings are the profile settings that pumi reads from the file

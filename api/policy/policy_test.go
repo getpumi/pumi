@@ -103,7 +103,7 @@ func TestPublicSetIsEmbedded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`name: "public"`, `version: "0.6.0"`, `policies: "gates.cedar"`, `key: "default"`} {
+	for _, want := range []string{`name: "public"`, `version: "0.7.0"`, `policies: "gates.cedar"`, `key: "default"`} {
 		if !strings.Contains(string(set), want) {
 			t.Errorf("the public set's set.txtpb has no %s", want)
 		}

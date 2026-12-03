@@ -391,7 +391,7 @@ func (c *config) project() kernel.Project {
 	}
 	return kernel.Project{
 		Commands: p.GetCheckCommands(), Conventions: p.GetConventionFiles(), ProtectedPaths: p.GetProtectedPaths(),
-		ArchiveStep: step,
+		ArchiveStep: step, AgentEmails: p.GetAgentEmails(),
 	}
 }
 
@@ -412,6 +412,11 @@ func checkProject(path string, p *configv1alpha1.Project) []error {
 	for i, f := range p.GetConventionFiles() {
 		if !isRepoPath(f) {
 			errs = append(errs, fmt.Errorf("the configuration file %s: project.convention_files[%d] %q is not a clean path inside the repository, relative to its root and with forward slashes", path, i, f))
+		}
+	}
+	for i, e := range p.GetAgentEmails() {
+		if !strings.Contains(e, "@") || strings.ContainsAny(e, "<> \t\r\n") {
+			errs = append(errs, fmt.Errorf("the configuration file %s: project.agent_emails[%d] %q is not a bare email, such as noreply@anthropic.com (decision 0405)", path, i, e))
 		}
 	}
 	return errs

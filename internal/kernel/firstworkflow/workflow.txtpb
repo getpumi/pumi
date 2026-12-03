@@ -1260,26 +1260,47 @@ states {
   }
 }
 
-# 7c. DCO: a state that only decides, on entered: every commit has the sign-
-# off that the DCO check requires. To outside-checks on the dco gate;
-# otherwise retry to implementing; otherwise escalate.
+# 7c. DCO: a check runs the task check-dco of the checks program on the plan's
+# head commit of the input tree, which the kernel gives it (head_commit), and
+# reports whether a person signed it off (merge gates MRG-003 and MRG-004). To
+# outside-checks on the dco gate; otherwise escalate, because no agent run can
+# add a person's sign-off, so the implementation is not run again (MRG-005).
+# A failed check runs again on retry; otherwise escalate.
 states {
   name: "dco"
   parent: "active"
   gate: "dco"
-  wait {}
+  invoke {
+    role: ROLE_GATE
+    kind: KIND_CHECK
+    component: "checks"
+    task: "check-dco"
+    output_message: "pumi.workflow.v1alpha1.CheckingOutput"
+    head_commit: true
+    project_checks: true
+  }
   transitions {
-    trigger { entered {} }
+    trigger { result {} }
     target: "outside-checks"
     action: "dco"
   }
   transitions {
-    trigger { entered {} }
-    target: "implementing"
+    trigger { result {} }
+    target: "dco-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { cap_reached {} }
+    target: "dco-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "dco"
     action: "retry"
   }
   transitions {
-    trigger { entered {} }
+    trigger { failed {} }
     target: "dco-escalated"
     action: "escalate"
   }
@@ -1330,7 +1351,9 @@ states {
 # check that Pumi does not run passed on the head commit (decision 0140). To
 # report-coverage on the outsideChecks gate; otherwise escalate. A missing
 # or pending result is not a pass, so it escalates rather than retrying the
-# implementation while the checks run.
+# implementation while the checks run. A person brings a result in with pumi
+# ingest, which appends a check.ingested, until the forge adapter does
+# (merge gates MRG-006 and MRG-008).
 states {
   name: "outside-checks"
   parent: "active"
@@ -1849,26 +1872,45 @@ states {
   }
 }
 
-# 8d. Archived DCO: the dco gate on the archived tree. To
-# archived-outside-checks on the dco gate; otherwise retry to archived
-# implementing (decision 0380); otherwise escalate.
+# 8d. Archived DCO: the DCO check and the dco gate on the archived tree, as
+# dco. To archived-outside-checks on the dco gate; otherwise escalate
+# (merge gates MRG-005); a failed check runs again on retry; otherwise
+# escalate.
 states {
   name: "archived-dco"
   parent: "active"
   gate: "dco"
-  wait {}
+  invoke {
+    role: ROLE_GATE
+    kind: KIND_CHECK
+    component: "checks"
+    task: "check-dco"
+    output_message: "pumi.workflow.v1alpha1.CheckingOutput"
+    head_commit: true
+    project_checks: true
+  }
   transitions {
-    trigger { entered {} }
+    trigger { result {} }
     target: "archived-outside-checks"
     action: "dco"
   }
   transitions {
-    trigger { entered {} }
-    target: "archived-implementing"
+    trigger { result {} }
+    target: "archived-dco-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { cap_reached {} }
+    target: "archived-dco-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "archived-dco"
     action: "retry"
   }
   transitions {
-    trigger { entered {} }
+    trigger { failed {} }
     target: "archived-dco-escalated"
     action: "escalate"
   }
@@ -1984,7 +2026,8 @@ states {
 }
 
 # 9. Awaiting approval: wait for a person. On approval.recorded: to ready to
-# merge on the mergeApproval gate; otherwise, after a rejection, back to
+# merge on the mergeApproval gate, which a person's approval of the tree passes
+# (merge gates MRG-009); otherwise, after a rejection, back to
 # implementing on resume, or to archived implementing under the archive step
 # after the conformance audit (decision 0380); otherwise escalate.
 states {

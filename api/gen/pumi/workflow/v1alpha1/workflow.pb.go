@@ -425,8 +425,12 @@ type Invoke struct {
 	// state's result transitions on entry (metrics MTR-006). Only a state that
 	// starts a check may set it.
 	MetricThresholds bool `protobuf:"varint,14,opt,name=metric_thresholds,json=metricThresholds,proto3" json:"metric_thresholds,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Whether the kernel gives the check the plan's head commit of the input
+	// tree, its name and text, in Input.head_commit (merge gates MRG-004). Only
+	// a state that starts a check may set it.
+	HeadCommit    bool `protobuf:"varint,15,opt,name=head_commit,json=headCommit,proto3" json:"head_commit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Invoke) Reset() {
@@ -553,6 +557,13 @@ func (x *Invoke) GetProjectChecks() bool {
 func (x *Invoke) GetMetricThresholds() bool {
 	if x != nil {
 		return x.MetricThresholds
+	}
+	return false
+}
+
+func (x *Invoke) GetHeadCommit() bool {
+	if x != nil {
+		return x.HeadCommit
 	}
 	return false
 }
@@ -1151,7 +1162,7 @@ const file_pumi_workflow_v1alpha1_workflow_proto_rawDesc = "" +
 	"\x04wait\x18\x05 \x01(\v2\x1c.pumi.workflow.v1alpha1.WaitH\x00R\x04wait\x125\n" +
 	"\x05final\x18\x06 \x01(\v2\x1d.pumi.workflow.v1alpha1.FinalH\x00R\x05final\x12D\n" +
 	"\vtransitions\x18\a \x03(\v2\".pumi.workflow.v1alpha1.TransitionR\vtransitionsB\a\n" +
-	"\x05entry\"\xa0\x05\n" +
+	"\x05entry\"\xc1\x05\n" +
 	"\x06Invoke\x127\n" +
 	"\x04role\x18\x01 \x01(\x0e2#.pumi.workflow.v1alpha1.Invoke.RoleR\x04role\x127\n" +
 	"\x04kind\x18\x02 \x01(\x0e2#.pumi.workflow.v1alpha1.Invoke.KindR\x04kind\x12\x12\n" +
@@ -1171,7 +1182,9 @@ const file_pumi_workflow_v1alpha1_workflow_proto_rawDesc = "" +
 	"\vplan_grants\x18\f \x01(\bR\n" +
 	"planGrants\x12%\n" +
 	"\x0eproject_checks\x18\r \x01(\bR\rprojectChecks\x12+\n" +
-	"\x11metric_thresholds\x18\x0e \x01(\bR\x10metricThresholds\";\n" +
+	"\x11metric_thresholds\x18\x0e \x01(\bR\x10metricThresholds\x12\x1f\n" +
+	"\vhead_commit\x18\x0f \x01(\bR\n" +
+	"headCommit\";\n" +
 	"\x04Role\x12\x14\n" +
 	"\x10ROLE_UNSPECIFIED\x10\x00\x12\x0e\n" +
 	"\n" +

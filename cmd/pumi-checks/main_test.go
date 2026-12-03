@@ -261,6 +261,122 @@ func TestAnUnknownTaskFails(t *testing.T) {
 	}
 }
 
+// dcoOf runs the check program for the task check-dco on the head commit of
+// the plan signed off by signoff, as the kernel gives it, and returns what it
+// wrote.
+func dcoOf(t *testing.T, signoff string) (outcome, string) {
+	t.Helper()
+	text := shared.HeadCommitText("tree-1", "base-1", "1700000000 +0000", "p1", "a", signoff)
+	name := hashCommit(t, "sha1", text)
+	return dcoInput(t, &harnessv1alpha1.Commit{Name: name, Text: text}), name
+}
+
+// hashCommit returns the name that git gives the commit text in a repository
+// of the object format format, with constant git arguments.
+func hashCommit(t *testing.T, format, text string) string {
+	t.Helper()
+	dir := t.TempDir()
+	initCmd := exec.CommandContext(t.Context(), "git", "init", "--quiet", "--object-format=sha1")
+	if format == "sha256" {
+		initCmd = exec.CommandContext(t.Context(), "git", "init", "--quiet", "--object-format=sha256")
+	}
+	if _, err := git(dir, initCmd, ""); err != nil {
+		t.Fatal(err)
+	}
+	out, err := git(dir, exec.CommandContext(t.Context(), "git", "hash-object", "-t", "commit", "--literally", "--stdin"), text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(out)
+}
+
+// Verifies: MRG-003
+func TestTheDcoCheckNamesASha256HeadCommit(t *testing.T) {
+	text := shared.HeadCommitText("tree-1", "base-1", "1700000000 +0000", "p1", "a", "Ann <ann@example.com>")
+	name := hashCommit(t, "sha256", text)
+	got := dcoInput(t, &harnessv1alpha1.Commit{Name: name, Text: text})
+	if got.status != harnessv1alpha1.Result_STATUS_COMPLETED || !got.out.GetDcoSigned().GetValue() || got.out.GetDcoSigned().GetHeadCommit() != name {
+		t.Errorf("status %v, output %v, want completed with dco.signed true for the sha256 commit %s", got.status, got.out, name)
+	}
+}
+
+// dcoInput runs the check program for the task check-dco with the head commit
+// in its input, and in no workspace, which the task does not read.
+func dcoInput(t *testing.T, head *harnessv1alpha1.Commit) outcome {
+	t.Helper()
+	in := &harnessv1alpha1.Input{Repo: "r", Tree: "tree-1", Task: "check-dco", HeadCommit: head}
+	return check(t, invocation(t, "", in))
+}
+
+// Verifies: MRG-003
+func TestTheDcoCheckDoesNotCountASignOffOfAListedAgent(t *testing.T) {
+	text := shared.HeadCommitText("tree-1", "base-1", "1700000000 +0000", "p1", "a", "Claude <NoReply@Anthropic.com>")
+	name := hashCommit(t, "sha1", text)
+	in := &harnessv1alpha1.Input{
+		Repo: "r", Tree: "tree-1", Task: "check-dco", HeadCommit: &harnessv1alpha1.Commit{Name: name, Text: text},
+		ProjectChecks: &harnessv1alpha1.ProjectChecks{AgentEmails: []string{"noreply@anthropic.com"}},
+	}
+	got := check(t, invocation(t, "", in))
+	signed := got.out.GetDcoSigned()
+	if got.status != harnessv1alpha1.Result_STATUS_COMPLETED || signed.GetValue() || signed.GetHeadCommit() != name {
+		t.Fatalf("status %v, output %v, want completed with dco.signed false for %s", got.status, got.out, name)
+	}
+	if len(got.out.GetFindings()) != 1 || !strings.Contains(got.out.GetFindings()[0], "NoReply@Anthropic.com") {
+		t.Errorf("the findings are %q, want one that names the agent email NoReply@Anthropic.com", got.out.GetFindings())
+	}
+}
+
+// Verifies: MRG-003
+func TestTheDcoCheckReportsAHeadCommitSignedOffByAPersonAsSigned(t *testing.T) {
+	got, name := dcoOf(t, "Ann <ann@example.com>")
+	signed := got.out.GetDcoSigned()
+	if got.status != harnessv1alpha1.Result_STATUS_COMPLETED || !signed.GetValue() || signed.GetHeadCommit() != name || len(got.out.GetFindings()) != 0 {
+		t.Errorf("status %v, output %v, want completed with dco.signed true for %s and no finding", got.status, got.out, name)
+	}
+}
+
+// Verifies: MRG-003
+func TestTheDcoCheckReportsNoSignOffAsNotSignedWithAFinding(t *testing.T) {
+	got, name := dcoOf(t, "")
+	signed := got.out.GetDcoSigned()
+	if got.status != harnessv1alpha1.Result_STATUS_COMPLETED || signed.GetValue() || signed.GetHeadCommit() != name {
+		t.Fatalf("status %v, output %v, want completed with dco.signed false for %s", got.status, got.out, name)
+	}
+	if len(got.out.GetFindings()) != 1 || !strings.Contains(got.out.GetFindings()[0], "no Signed-off-by line is from a person") {
+		t.Errorf("the findings are %q, want one that says that no Signed-off-by line is from a person", got.out.GetFindings())
+	}
+}
+
+// Verifies: MRG-003
+func TestTheDcoCheckDoesNotCountASignOffOfTheAuthorOnly(t *testing.T) {
+	got, name := dcoOf(t, shared.PumiIdentity)
+	signed := got.out.GetDcoSigned()
+	if got.status != harnessv1alpha1.Result_STATUS_COMPLETED || signed.GetValue() || signed.GetHeadCommit() != name || len(got.out.GetFindings()) == 0 {
+		t.Errorf("status %v, output %v, want completed with dco.signed false for %s and a finding", got.status, got.out, name)
+	}
+}
+
+// Verifies: MRG-003
+func TestTheDcoCheckFailsOnATextThatIsNotTheCommit(t *testing.T) {
+	text := shared.HeadCommitText("tree-1", "base-1", "1700000000 +0000", "p1", "a", "Ann <ann@example.com>")
+	name := hashCommit(t, "sha1", text+"changed")
+	got := dcoInput(t, &harnessv1alpha1.Commit{Name: name, Text: text})
+	if got.status != harnessv1alpha1.Result_STATUS_FAILED || !strings.Contains(got.stderr, "does not have the name "+name) {
+		t.Errorf("status %v, log %q, want failed with a log that says the text does not have the name", got.status, got.stderr)
+	}
+	if got := dcoInput(t, &harnessv1alpha1.Commit{Name: "abc", Text: text}); got.status != harnessv1alpha1.Result_STATUS_FAILED {
+		t.Errorf("status %v for a name that is not a commit name, want failed", got.status)
+	}
+}
+
+// Verifies: MRG-003
+func TestTheDcoCheckFailsWithNoHeadCommitInTheInput(t *testing.T) {
+	got := dcoInput(t, nil)
+	if got.status != harnessv1alpha1.Result_STATUS_FAILED || !strings.Contains(got.stderr, "the input has no head commit") {
+		t.Errorf("status %v, log %q, want failed with a log that says the input has no head commit", got.status, got.stderr)
+	}
+}
+
 // protectedOf runs the check program with the protected paths and the
 // archived change on the workspace of base and head, with a command that
 // passes, and returns what it reported as paths.protected.
@@ -895,5 +1011,30 @@ func TestAChangedFileOfAnOlderArchivedFolderIsOutside(t *testing.T) {
 	got, _, _ := outsideOf(t, base, head, []string{"internal/**"}, "c", "c")
 	if v := got.out.GetPathsOutside().GetValue(); !slices.Equal(v, []string{"openspec/changes/archive/2026-11-01-c/proposal.md"}) {
 		t.Errorf("paths.outside = %q, want only the changed openspec/changes/archive/2026-11-01-c/proposal.md", v)
+	}
+}
+
+// Verifies: MRG-003
+func TestTheDcoCheckCountsOnlyAWellFormedSignOffWhoseEmailIsNotTheAuthors(t *testing.T) {
+	for line, want := range map[string]bool{
+		"Signed-off-by: Ann <ann@example.com>":         true,
+		"signed-off-by: Ann <ann@example.com>":         true,
+		"Signed-off-by: Pumi <PUMI@pumi.invalid>":      false,
+		"Signed-off-by: <ann@example.com>":             false,
+		"Signed-off-by: Ann":                           false,
+		"Signed-off-by: Ann <>":                        false,
+		"Signed-off-by: Ann <ann@example.com":          false,
+		"Signed-off-by: Ann <ann@example.com> and Bob": false,
+		"Acked-by: Ann <ann@example.com>":              false,
+	} {
+		t.Run(line, func(t *testing.T) {
+			text := "tree tree-1\nparent base-1\nauthor " + shared.PumiIdentity + " 1700000000 +0000\n" +
+				"committer " + shared.PumiIdentity + " 1700000000 +0000\n\nPlan p1\n\n" + line + "\n"
+			name := hashCommit(t, "sha1", text)
+			got := dcoInput(t, &harnessv1alpha1.Commit{Name: name, Text: text})
+			if got.status != harnessv1alpha1.Result_STATUS_COMPLETED || got.out.GetDcoSigned().GetValue() != want {
+				t.Errorf("status %v, output %v, want completed with dco.signed %v", got.status, got.out, want)
+			}
+		})
 	}
 }

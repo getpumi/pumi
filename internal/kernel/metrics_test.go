@@ -157,7 +157,7 @@ func TestAPlanThatEntersTheBudgetsStateWithNoThresholdStartsNoInvocationAndDecid
 			k, r := metricsKernel(t, c, nil)
 			entered := enterBudgets(t, k, r, c, tt.checking)
 			if got, want := typesOf(c.appended), []string{"transition.fired", "transition.fired"}; !slices.Equal(got, want) {
-				t.Fatalf("the kernel appended %q on entering %s, want %q: no invocation of the metrics program", got, tt.state, want)
+				t.Fatalf("the kernel appended %q on entering %s, want %q: no invocation of the metrics program, and the DCO check's invocation comes with the next transition", got, tt.state, want)
 			}
 			if err := k.fireFor(t.Context(), entered); err != nil {
 				t.Fatal(err)
@@ -167,8 +167,9 @@ func TestAPlanThatEntersTheBudgetsStateWithNoThresholdStartsNoInvocationAndDecid
 			if err := k.fireFor(t.Context(), entered); err != nil {
 				t.Fatal(err)
 			}
-			if got := budgetsDecisions(c); got != 1 || len(c.appended) != 3 {
-				t.Errorf("after the trigger again: %d decisions and %d events, want 1 and 3", got, len(c.appended))
+			// The transition into the DCO state also requests its check.
+			if got := budgetsDecisions(c); got != 1 || len(c.appended) != 4 {
+				t.Errorf("after the trigger again: %d decisions and %d events, want 1 and 4", got, len(c.appended))
 			}
 		})
 	}
@@ -231,8 +232,8 @@ func TestARestartAfterTheBudgetsDecisionWithNoThresholdDecidesNothingAgain(t *te
 	if got := budgetsDecisions(c2); got != 0 {
 		t.Errorf("after a restart the budgets gate was decided %d times, want none: %v", got, c2.calls)
 	}
-	if got, want := typesOf(c2.appended), []string{"transition.fired"}; !slices.Equal(got, want) {
-		t.Fatalf("after a restart the kernel appended %q, want the transition that the log's decision allowed", got)
+	if got, want := typesOf(c2.appended), []string{"transition.fired", "invocation.requested"}; !slices.Equal(got, want) {
+		t.Fatalf("after a restart the kernel appended %q, want the transition that the log's decision allowed, with the DCO check it requests", got)
 	}
 	var fired eventsv1alpha1.TransitionFired
 	if err := unpack(c2.appended[0], &fired); err != nil {

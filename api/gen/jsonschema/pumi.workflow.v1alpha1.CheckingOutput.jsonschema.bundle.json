@@ -182,7 +182,7 @@
         },
         "^(dco_signed)$": {
           "$ref": "#/$defs/pumi.facts.v1alpha1.DcoSigned.jsonschema.json",
-          "description": "dco.signed."
+          "description": "dco.signed. pumi-checks gives it for the task check-dco."
         },
         "^(paths_outside)$": {
           "$ref": "#/$defs/pumi.facts.v1alpha1.PathsOutside.jsonschema.json",
@@ -204,7 +204,7 @@
         },
         "dcoSigned": {
           "$ref": "#/$defs/pumi.facts.v1alpha1.DcoSigned.jsonschema.json",
-          "description": "dco.signed."
+          "description": "dco.signed. pumi-checks gives it for the task check-dco."
         },
         "findings": {
           "description": "The findings of a check that failed VERIFY or found a protected path,\n which the kernel adds to the next implementing task.",

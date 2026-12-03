@@ -16,15 +16,12 @@ import (
 	"testing"
 	"time"
 
-	"google.golang.org/protobuf/proto"
-
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
 	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
 	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
 	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
 	"getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1/runnerv1alpha1connect"
@@ -32,7 +29,6 @@ import (
 	"getpumi.dev/pumi/internal/controlplane"
 	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
 	"getpumi.dev/pumi/internal/controlplane/policysets"
-	"getpumi.dev/pumi/internal/controlplane/projections"
 	"getpumi.dev/pumi/internal/kernel"
 	"getpumi.dev/pumi/internal/kernel/refinement"
 	"getpumi.dev/pumi/internal/kernel/workflow"
@@ -133,41 +129,16 @@ type caseSettings struct {
 	// is the plan's base tree and the base tree of its invocations (decision
 	// 0285); empty gives no trunk, and no base tree.
 	TrunkTree string `json:"trunkTree"`
-	// GateFacts gives the DCO and outside checks gates the facts of a change
-	// that is signed off and has no outside check to wait for. The producers of
-	// those facts come with later epics, and until then a gate whose fact is
-	// missing denies (decision 0143), so a case that goes through them gets
-	// them from here. The budgets gate has its fact from the metrics check's
-	// report, and passes with no measurement at a level that checks no metric
-	// (code-metrics MTR-008).
-	GateFacts bool `json:"gateFacts"`
+	// OutsideChecksEnforced and OutsideChecksWarned are the outside checks that
+	// the profile requires, enforced and warned (merge gates MRG-008). With
+	// none, the outsideChecks gate passes by gate.outsideChecks once the plan
+	// has a head commit.
+	OutsideChecksEnforced []string `json:"outsideChecksEnforced"`
+	OutsideChecksWarned   []string `json:"outsideChecksWarned"`
 	// MetricThresholds are the profile's metric thresholds, by metric name,
 	// which the control plane's policies and the kernel read: with none, the
 	// kernel requests no measurement (code-metrics MTR-004 and MTR-006).
 	MetricThresholds map[string]int64 `json:"metricThresholds"`
-}
-
-// fixedFact returns the projection of the fact name that gives msg whatever the
-// keys are.
-func fixedFact(name string, msg proto.Message) projections.Projection {
-	return projections.Projection{
-		Fact:  name,
-		Types: []string{events.TypePlanAdded},
-		Project: func(projections.Keys, []*cloudeventsv1.CloudEvent) (proto.Message, error) {
-			return msg, nil
-		},
-	}
-}
-
-// gateFacts returns the projections of the facts of the settings s' GateFacts.
-func (s caseSettings) gateFacts() []projections.Projection {
-	if !s.GateFacts {
-		return nil
-	}
-	return []projections.Projection{
-		fixedFact("dco.signed", &factsv1alpha1.DcoSigned{HeadCommit: "commit-1", Value: true}),
-		fixedFact("outside.checks", &factsv1alpha1.OutsideChecks{HeadCommit: "commit-1"}),
-	}
 }
 
 // archiveStep returns the project's archive step of the settings s.
@@ -212,13 +183,13 @@ func planeConfig(s caseSettings) controlplane.Config {
 		Settings: controlplane.Settings{
 			Parallelism: s.Parallelism, MaxAttempts: s.MaxAttempts, Reviewers: s.Reviewers,
 			Responses: s.Responses, ApprovalRequired: s.ApprovalRequired, WarningsCap: s.WarningsCap,
-			MetricThresholds: s.MetricThresholds,
+			MetricThresholds:      s.MetricThresholds,
+			OutsideChecksEnforced: s.OutsideChecksEnforced, OutsideChecksWarned: s.OutsideChecksWarned,
 		},
-		HardCaps:         policy.DefaultHardCaps(),
-		Project:          controlplane.Project{Name: "case"},
-		LeaseTimeout:     time.Hour,
-		ClaimWait:        claimWaitTime,
-		ExtraProjections: s.gateFacts(),
+		HardCaps:     policy.DefaultHardCaps(),
+		Project:      controlplane.Project{Name: "case"},
+		LeaseTimeout: time.Hour,
+		ClaimWait:    claimWaitTime,
 	}
 }
 
@@ -399,8 +370,13 @@ func (p *pumi) startKernel() {
 			default:
 			}
 		},
-		Wrote:   func(position uint64) { p.wrote(position) },
-		Trunk:   trunk,
+		Wrote: func(position uint64) { p.wrote(position) },
+		Trunk: trunk,
+		// The cases' plans have the head commit commit-1 for every tree, which
+		// is what their DCO checks report (merge gates MRG-004).
+		HeadCommit: func(context.Context, kernel.PlanCommit) (string, string, error) {
+			return "commit-1", "the text of commit-1", nil
+		},
 		Project: kernel.Project{ArchiveStep: p.settings.archiveStep(p.t)},
 		// A plan added with a change tree starts from the tree that names
 		// both trees (decision 0343).

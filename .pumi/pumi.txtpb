@@ -116,6 +116,12 @@ project {
   check_commands: ["make build", "make test", "make lint", "make imports", "make spdx"]
   convention_files: ["AGENTS.md"]
   archive_step: ARCHIVE_STEP_AFTER_IMPLEMENTING
+  # The agent emails of .pumi/agent-identities.json, whose sign-off the DCO
+  # check does not count as a person's (decision 0405).
+  agent_emails: [
+    "noreply@anthropic.com", "pumi@pumi.invalid",
+    "49699333+dependabot[bot]@users.noreply.github.com", "support@github.com"
+  ]
 }
 
 # The release's default hard caps, written out, with a plan's tokens raised

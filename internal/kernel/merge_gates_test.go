@@ -1,0 +1,249 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: The Pumi Authors
+
+package kernel
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"testing"
+
+	"getpumi.dev/pumi/api/events"
+	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
+	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
+	"getpumi.dev/pumi/internal/kernel/firstworkflow"
+)
+
+// headCommitWriter is a fake wiring of the plan's head commit: it records
+// what it is asked for and names the commit of a tree "head-<tree>", with the
+// text "text-<tree>".
+type headCommitWriter struct {
+	asked []PlanCommit
+}
+
+func (h *headCommitWriter) write(_ context.Context, c PlanCommit) (string, string, error) {
+	h.asked = append(h.asked, c)
+	return "head-" + c.Tree, "text-" + c.Tree + "-" + c.SignedOffBy, nil
+}
+
+// headCommitKernel returns a kernel of the first workflow with the fake
+// wiring w of the head commit and one plan, p1, added with the sign-off
+// signoff, started, whose base tree is the input tree and whose base commit
+// is commit.
+func headCommitKernel(t *testing.T, w *headCommitWriter, signoff, commit string) (*kernel, *planRun) {
+	t.Helper()
+	wf, err := firstworkflow.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := Config{
+		Client: fakeClient{}, Workflow: wf,
+		Base: &runnerv1alpha1.Invocation{
+			Component: &harnessv1alpha1.Component{Name: "scripted", Version: "1"},
+			Input:     &harnessv1alpha1.Input{Repo: "case", Tree: inputTree},
+		},
+	}
+	if w != nil {
+		cfg.HeadCommit = w.write
+	}
+	k, err := newKernel(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	follow(t, k, &eventsv1alpha1.PlanAdded{Plan: "p1", Track: "a", SignedOffBy: signoff}, "add-p1")
+	r := k.plans["p1"]
+	r.started = true
+	r.tree, r.commit = inputTree, commit
+	return k, r
+}
+
+// Verifies: MRG-003
+func TestTheDcoCheckIsGivenTheProjectsAgentEmails(t *testing.T) {
+	w := &headCommitWriter{}
+	k, r := headCommitKernel(t, w, "Ann <ann@example.com>", "c0")
+	k.cfg.Project.AgentEmails = []string{"noreply@anthropic.com"}
+	for _, state := range []string{"dco", "archived-dco"} {
+		doc := documentOfState(t, k, r, state)
+		if got := doc.GetInput().GetProjectChecks().GetAgentEmails(); !slices.Equal(got, []string{"noreply@anthropic.com"}) {
+			t.Errorf("the input of %s has the agent emails %q, want the project's [noreply@anthropic.com]", state, got)
+		}
+	}
+}
+
+// Verifies: MRG-004
+func TestTheDcoStateRequestsTheCheckWithThePlansHeadCommit(t *testing.T) {
+	w := &headCommitWriter{}
+	k, r := headCommitKernel(t, w, "Ann <ann@example.com>", "c0")
+	for _, state := range []string{"dco", "archived-dco"} {
+		inv := k.states[state].GetInvoke()
+		if inv.GetKind().String() != "KIND_CHECK" || inv.GetComponent() != "checks" || inv.GetTask() != "check-dco" || !inv.GetHeadCommit() {
+			t.Fatalf("%s invokes %v, want the check check-dco of the component checks with head_commit", state, inv)
+		}
+		doc := documentOfState(t, k, r, state)
+		if got := doc.GetInput().GetHeadCommit(); got.GetName() != "head-"+inputTree || got.GetText() != "text-"+inputTree+"-Ann <ann@example.com>" {
+			t.Errorf("the input of %s has the head commit %v, want the plan's head commit of %s with its text", state, got, inputTree)
+		}
+		if doc.GetComponent().GetName() != "checks" {
+			t.Errorf("%s requests the component %q, want checks", state, doc.GetComponent().GetName())
+		}
+	}
+	want := PlanCommit{Plan: "p1", Track: "a", SignedOffBy: "Ann <ann@example.com>", Parent: "c0", Tree: inputTree}
+	if len(w.asked) == 0 || w.asked[0] != want {
+		t.Errorf("the wiring was asked for %+v, want %+v", w.asked, want)
+	}
+}
+
+// Verifies: MRG-004
+func TestAStateThatDoesNotAskForTheHeadCommitDoesNotGetIt(t *testing.T) {
+	k, r := headCommitKernel(t, &headCommitWriter{}, "", "c0")
+	for _, state := range []string{"checking", "planning", "implementing", "spec", "budgets"} {
+		if got := documentOfState(t, k, r, state).GetInput().GetHeadCommit(); got != nil {
+			t.Errorf("the input of %s has the head commit %v, want none: the state does not ask for it", state, got)
+		}
+	}
+}
+
+// Verifies: MRG-004
+func TestAPlanWithNoBaseCommitHasNoHeadCommit(t *testing.T) {
+	w := &headCommitWriter{}
+	k, r := headCommitKernel(t, w, "Ann <ann@example.com>", "")
+	if got := documentOfState(t, k, r, "dco").GetInput().GetHeadCommit(); got != nil {
+		t.Errorf("the input of dco has the head commit %v, want none for a plan with no base commit", got)
+	}
+	if len(w.asked) != 0 {
+		t.Errorf("the wiring was asked for %+v, want nothing for a plan with no base commit", w.asked)
+	}
+	k2, r2 := headCommitKernel(t, nil, "Ann <ann@example.com>", "c0")
+	if got := documentOfState(t, k2, r2, "dco").GetInput().GetHeadCommit(); got != nil {
+		t.Errorf("the input of dco has the head commit %v, want none from a wiring that gives none", got)
+	}
+}
+
+// Verifies: MRG-004
+func TestTheDecisionsOfTheDcoAndOutsideChecksGatesNameTheHeadCommit(t *testing.T) {
+	w := &headCommitWriter{}
+	k, r := headCommitKernel(t, w, "", "c0")
+	rec := &decideRecorder{}
+	k.cfg.Client = rec
+	result(t, k, r, "dco", `{}`)
+	for _, action := range []string{"dco", "outsideChecks", "scope"} {
+		if _, err := r.decide(t.Context(), action, "cause"); err == nil {
+			t.Fatal("the recorder's error did not reach the kernel")
+		}
+	}
+	if len(rec.requests) != 3 {
+		t.Fatalf("the kernel sent %d Decide requests, want 3", len(rec.requests))
+	}
+	for i, want := range []string{"head-" + inputTree, "head-" + inputTree, ""} {
+		if got := rec.requests[i].GetKeys().GetHeadCommit(); got != want {
+			t.Errorf("the decision of %s names the head commit %q, want %q", rec.requests[i].GetAction(), got, want)
+		}
+	}
+	if len(w.asked) != 1 {
+		t.Errorf("the wiring was asked for %d head commits of the one tree, want one: the kernel keeps the commit of each tree", len(w.asked))
+	}
+	// No base commit: nothing to name.
+	k2, r2 := headCommitKernel(t, w, "", "")
+	rec2 := &decideRecorder{}
+	k2.cfg.Client = rec2
+	result(t, k2, r2, "dco", `{}`)
+	if _, err := r2.decide(t.Context(), "dco", "cause"); err == nil {
+		t.Fatal("the recorder's error did not reach the kernel")
+	}
+	if got := rec2.requests[0].GetKeys().GetHeadCommit(); got != "" {
+		t.Errorf("the decision of a plan with no base commit names the head commit %q, want none", got)
+	}
+}
+
+// Verifies: MRG-004
+func TestTheHeadCommitIsTheSameAfterARestart(t *testing.T) {
+	k, r := headCommitKernel(t, &headCommitWriter{}, "Ann <ann@example.com>", "c0")
+	evs := succeeded(t, k, r, "implementing", `{"summary":"s"}`, "tree-impl")
+	first := documentOfState(t, k, r, "dco").GetInput().GetHeadCommit()
+	if first.GetName() != "head-tree-impl" {
+		t.Fatalf("the head commit before a restart is %v, want that of the plan's last tree tree-impl", first)
+	}
+	k2, r2 := headCommitKernel(t, &headCommitWriter{}, "Ann <ann@example.com>", "c0")
+	for _, e := range evs {
+		if err := k2.follow(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := documentOfState(t, k2, r2, "dco").GetInput().GetHeadCommit(); got.GetName() != first.GetName() || got.GetText() != first.GetText() {
+		t.Errorf("after a restart the head commit is %v, want %v", got, first)
+	}
+}
+
+// Verifies: MRG-005
+func TestADeniedDcoGateEscalatesAndRequestsNoImplementingRun(t *testing.T) {
+	k, r := headCommitKernel(t, &headCommitWriter{}, "", "c0")
+	rec := &appendRecorder{}
+	k.cfg.Client = rec
+	r.state = "dco"
+	result(t, k, r, "dco", `{}`)
+	trigger, err := events.New(&eventsv1alpha1.InvocationFinished{Invocation: r.invocation, Outcome: eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED},
+		events.Attributes{ID: "finished-" + r.invocation, Source: "/runner", Subject: r.invocation, Tenant: "kernel"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	k.index(&controlplanev1alpha1.Entry{Event: trigger, Position: 10})
+	for i, e := range []*cloudeventsv1.CloudEvent{
+		madeBy(t, "d1", trigger.GetId(), "dco", eventsv1alpha1.DecisionMade_OUTCOME_DENY),
+		madeBy(t, "d2", trigger.GetId(), "escalate", eventsv1alpha1.DecisionMade_OUTCOME_ALLOW, "core.workflow-actions"),
+	} {
+		k.index(&controlplanev1alpha1.Entry{Event: e, Position: uint64(11 + i)})
+	}
+	if err := k.fireFor(t.Context(), trigger); err != nil {
+		t.Fatal(err)
+	}
+	var to, question string
+	requested := false
+	for _, e := range rec.appended {
+		var tf eventsv1alpha1.TransitionFired
+		var raised eventsv1alpha1.EscalationRaised
+		switch {
+		case e.GetType() == events.TypeTransitionFired && unpack(e, &tf) == nil:
+			to = tf.GetToState()
+		case e.GetType() == events.TypeEscalationRaised && unpack(e, &raised) == nil:
+			question = raised.GetQuestion()
+		case e.GetType() == events.TypeInvocationRequested:
+			requested = true
+		}
+	}
+	if to != "dco-escalated" || !strings.Contains(question, "dco denied") || requested {
+		t.Errorf("a denied dco gate moved the plan to %q with the question %q, requested an invocation %v; want dco-escalated, the denial named, and no invocation", to, question, requested)
+	}
+}
+
+// Verifies: MRG-008
+func TestACheckIngestedThatPassesTheLastRequiredCheckMovesTheEscalatedPlanOn(t *testing.T) {
+	k, r := headCommitKernel(t, &headCommitWriter{}, "", "c0")
+	rec := &appendRecorder{}
+	k.cfg.Client = rec
+	r.state = "outside-checks-escalated"
+	result(t, k, r, "dco", `{}`)
+	ingested, err := events.New(&eventsv1alpha1.CheckIngested{Commit: "head-" + inputTree, Check: "ci", Result: eventsv1alpha1.CheckIngested_RESULT_PASSED},
+		events.Attributes{ID: "ingested-1", Source: "/person", Subject: "p1", Tenant: "kernel"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	k.index(&controlplanev1alpha1.Entry{Event: ingested, Position: 10})
+	k.index(&controlplanev1alpha1.Entry{Event: madeBy(t, "d1", ingested.GetId(), "outsideChecks", eventsv1alpha1.DecisionMade_OUTCOME_ALLOW, "gate.outsideChecks"), Position: 11})
+	if err := k.fireFor(t.Context(), ingested); err != nil {
+		t.Fatal(err)
+	}
+	var to string
+	for _, e := range rec.appended {
+		var tf eventsv1alpha1.TransitionFired
+		if e.GetType() == events.TypeTransitionFired && unpack(e, &tf) == nil {
+			to = tf.GetToState()
+		}
+	}
+	if to != "report-coverage" {
+		t.Errorf("a check.ingested that passed the last required check moved the plan to %q, want report-coverage", to)
+	}
+}

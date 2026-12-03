@@ -113,6 +113,11 @@
           },
           "type": "array"
         },
+        "^(signed_off_by)$": {
+          "default": "",
+          "description": "The sign-off of the person who added the plan, `Name \u003cemail\u003e`, or empty.\n The plan's head commit carries it as its Signed-off-by line (merge gates\n MRG-001).",
+          "type": "string"
+        },
         "^(split_from)$": {
           "default": "",
           "description": "The plan this one was split from, or empty.",
@@ -139,6 +144,11 @@
         "plan": {
           "default": "",
           "description": "The plan.",
+          "type": "string"
+        },
+        "signedOffBy": {
+          "default": "",
+          "description": "The sign-off of the person who added the plan, `Name \u003cemail\u003e`, or empty.\n The plan's head commit carries it as its Signed-off-by line (merge gates\n MRG-001).",
           "type": "string"
         },
         "splitFrom": {

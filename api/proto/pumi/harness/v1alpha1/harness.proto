@@ -117,6 +117,18 @@ message Input {
   // (Invoke.project_checks), so that an adapter that does not know the field
   // never receives it. Empty for every other invocation.
   ProjectChecks project_checks = 5;
+  // The plan's head commit of the input tree, given only to a check whose
+  // state asks for it (Invoke.head_commit), so that an adapter that does not
+  // know the field never receives it. Empty for every other invocation.
+  Commit head_commit = 6;
+}
+
+// Commit is a commit object: its name and its content.
+message Commit {
+  // The commit's name, its hash in the repository's object format.
+  string name = 1;
+  // The commit object's content, as `git cat-file commit` prints it.
+  string text = 2;
 }
 
 // ProjectChecks is what a check program needs to know of the project: its
@@ -139,6 +151,9 @@ message ProjectChecks {
   // reports the changed paths outside them and outside the plan's change
   // folder as paths.outside.
   repeated string declared_paths = 5;
+  // The emails of the project's agent identities, whose Signed-off-by line
+  // the DCO check does not count as a person's (decision 0405).
+  repeated string agent_emails = 6;
 }
 
 // Role is the role an invocation runs in. Only the gate role may write

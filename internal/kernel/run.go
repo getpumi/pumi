@@ -89,6 +89,13 @@ type Config struct {
 	// 0313). After a restart a plan keeps the base tree and commit of its
 	// first invocation.requested.
 	Trunk func(ctx context.Context) (TrunkHead, error)
+	// HeadCommit, when set, writes the plan's head commit for a tree in the
+	// clone and returns its name and its text (merge gates MRG-001). The
+	// kernel gives the commit to a check whose state sets head_commit, and
+	// names it in each decision of the dco and outsideChecks gates (MRG-004).
+	// A plan with no base commit, or a wiring that sets none, has no head
+	// commit.
+	HeadCommit func(ctx context.Context, c PlanCommit) (name, text string, err error)
 	// Project is the project section of the configuration, which the
 	// kernel adds to the task of every agent run (decision 0250).
 	Project Project
@@ -230,6 +237,14 @@ type planRun struct {
 	// changeTree is the tree of the plan's change folder that its
 	// plan.added names, or empty (decision 0343).
 	changeTree string
+	// signedOffBy is the sign-off of the person who added the plan, which its
+	// plan.added names, or empty (merge gates MRG-001).
+	signedOffBy string
+	// commits holds the plan's head commits that headCommit wrote, by tree.
+	// The tree is the only key, because the plan, its track, its sign-off and
+	// its base commit, the other inputs of the commit, do not change while the
+	// plan runs.
+	commits map[string]*harnessv1alpha1.Commit
 
 	// plan, track and dependsOn are what its plan.added says, and added
 	// is the id of that event.
@@ -387,6 +402,35 @@ type TrunkHead struct {
 	Tree, Commit string
 }
 
+// PlanCommit is what the wiring writes the plan's head commit from: the plan,
+// its track and its sign-off, `Name <email>` or empty, from its plan.added,
+// the plan's base commit as the parent, and the tree (merge gates MRG-001).
+type PlanCommit struct {
+	Plan, Track, SignedOffBy, Parent, Tree string
+}
+
+// headCommit returns the plan's head commit of tree, or nil when the wiring
+// writes none, the plan has no base commit or tree is empty (merge gates
+// MRG-004). It asks the wiring for each tree's commit once (see commits).
+func (r *planRun) headCommit(ctx context.Context, tree string) (*harnessv1alpha1.Commit, error) {
+	if r.k.cfg.HeadCommit == nil || r.commit == "" || tree == "" {
+		return nil, nil
+	}
+	if c, ok := r.commits[tree]; ok {
+		return c, nil
+	}
+	name, text, err := r.k.cfg.HeadCommit(ctx, PlanCommit{Plan: r.plan, Track: r.track, SignedOffBy: r.signedOffBy, Parent: r.commit, Tree: tree})
+	if err != nil {
+		return nil, fmt.Errorf("cannot write the head commit of the tree %s of the plan %s: %w", tree, r.plan, err)
+	}
+	c := &harnessv1alpha1.Commit{Name: name, Text: text}
+	if r.commits == nil {
+		r.commits = map[string]*harnessv1alpha1.Commit{}
+	}
+	r.commits[tree] = c
+	return c, nil
+}
+
 // Run runs every plan that a plan.added of the log adds on the workflow
 // until ctx is done, and returns ctx's error (decisions 0169, 0170, 0182,
 // 0189 and 0198). It reads the log with Subscribe. On start it reads the
@@ -511,7 +555,7 @@ func newKernel(cfg Config) (*kernel, error) {
 func (k *kernel) newPlan(a *eventsv1alpha1.PlanAdded, id, source string) (*planRun, error) {
 	r := &planRun{
 		k: k, plan: a.GetPlan(), track: a.GetTrack(), dependsOn: a.GetDependsOn(), added: id,
-		wf: k.cfg.Workflow, states: k.states, changeTree: a.GetChangeTree(),
+		wf: k.cfg.Workflow, states: k.states, changeTree: a.GetChangeTree(), signedOffBy: a.GetSignedOffBy(),
 		roleAllowed: map[string][]string{}, roleRefused: map[string][]refusedCommand{},
 	}
 	if a.GetHandoff() != nil {
@@ -1450,12 +1494,22 @@ func (k *kernel) madeFor(id string) []decision {
 // of its facts (decision 0300) and cause as the decision's cause, and
 // returns the decision.
 func (r *planRun) decide(ctx context.Context, action, cause string) (decision, error) {
+	keys := &controlplanev1alpha1.FactKeys{
+		Invocation: r.invocation,
+		HeadTree:   r.k.documents[r.invocation].GetInput().GetTree(),
+	}
+	// The decisions of the dco and outsideChecks gates name the plan's head
+	// commit of the head tree, which their facts are keyed by (merge gates
+	// MRG-004).
+	if action == dcoAction || action == outsideChecksAction {
+		head, err := r.headCommit(ctx, keys.HeadTree)
+		if err != nil {
+			return decision{}, err
+		}
+		keys.HeadCommit = head.GetName()
+	}
 	res, err := r.k.cfg.Client.Decide(ctx, &controlplanev1alpha1.DecideRequest{
-		Action: action, Plan: r.plan, Cause: cause,
-		Keys: &controlplanev1alpha1.FactKeys{
-			Invocation: r.invocation,
-			HeadTree:   r.k.documents[r.invocation].GetInput().GetTree(),
-		},
+		Action: action, Plan: r.plan, Cause: cause, Keys: keys,
 	})
 	if err != nil {
 		return decision{}, fmt.Errorf("cannot decide %s for the plan %s: %w", action, r.plan, err)
@@ -1692,16 +1746,9 @@ func (r *planRun) requestOn(ctx context.Context, state string, inv *workflowv1al
 	// commit its trunk commit, the parent of pumi branch (decision 0313).
 	doc.Input.BaseTree, doc.BaseCommit = r.tree, r.commit
 	doc.Input.Task = task
-	// Only a check that asks for them gets the project's checks, so that an
-	// adapter that does not know the field never receives it (decision 0377).
-	doc.Input.ProjectChecks = nil
-	if inv.GetProjectChecks() {
-		doc.Input.ProjectChecks = r.projectChecks(doc.Input.Tree)
+	if err := r.askedInput(ctx, doc, inv); err != nil {
+		return nil, fmt.Errorf("the invocation of the state %s: %w", state, err)
 	}
-	// Only a check of a state that sets metric_thresholds gets the level's
-	// thresholds, which Pumi compares the report to; no adapter gets them
-	// otherwise (metrics MTR-004 and MTR-006).
-	doc.MetricThresholds = r.k.thresholdsOf(inv)
 	// An agent run may not write the requirements of the change once plan
 	// review has passed the plan, and a check never gets the field (decision
 	// 0328).
@@ -1718,6 +1765,28 @@ func (r *planRun) requestOn(ctx context.Context, state string, inv *workflowv1al
 		return nil, fmt.Errorf("the invocation of the state %s: %w", state, err)
 	}
 	return r.event(data, cause)
+}
+
+// askedInput sets what only an invocation of a state that asks for it gets, so
+// that an adapter that does not know a field never receives it: the project's
+// checks (decision 0377), the level's thresholds, which Pumi compares the
+// report to (metrics MTR-004 and MTR-006), and the plan's head commit of the
+// input tree (merge gates MRG-004).
+func (r *planRun) askedInput(ctx context.Context, doc *runnerv1alpha1.Invocation, inv *workflowv1alpha1.Invoke) error {
+	doc.Input.ProjectChecks = nil
+	if inv.GetProjectChecks() {
+		doc.Input.ProjectChecks = r.projectChecks(doc.Input.Tree)
+	}
+	doc.MetricThresholds = r.k.thresholdsOf(inv)
+	doc.Input.HeadCommit = nil
+	if inv.GetHeadCommit() {
+		head, err := r.headCommit(ctx, doc.Input.Tree)
+		if err != nil {
+			return err
+		}
+		doc.Input.HeadCommit = head
+	}
+	return nil
 }
 
 // followRound records the invocation inv, whose document is doc, in the

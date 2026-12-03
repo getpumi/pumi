@@ -155,7 +155,7 @@ func TestBranchWritesThePlansLastTree(t *testing.T) {
 	if err != nil {
 		t.Fatalf("pumi branch p pumi/p: %v\n%s", err, out)
 	}
-	want := Branch{Name: "pumi/p", Tree: "tree-1", Parent: "commit-0", Message: "Plan p\n\nTrack: t\nInvocation: p/1\n"}
+	want := Branch{Name: "pumi/p", Plan: "p", Track: "t", Tree: "tree-1", Parent: "commit-0"}
 	if b == nil || *b != want {
 		t.Fatalf("pumi branch asked for %+v, want %+v", b, want)
 	}
@@ -257,9 +257,12 @@ func TestBranchWritesTheStoppedTreeThatARetryKept(t *testing.T) {
 			if err != nil {
 				t.Fatalf("pumi branch r pumi/r: %v\n%s", err, out)
 			}
-			want := Branch{Name: "pumi/r", Tree: tc.wantTree, Parent: "commit-0", Message: "Plan r\n\nTrack: t\nInvocation: " + tc.wantInvocation + "\n"}
+			want := Branch{Name: "pumi/r", Plan: "r", Track: "t", Tree: tc.wantTree, Parent: "commit-0"}
 			if b == nil || *b != want {
 				t.Errorf("pumi branch asked for %+v, want %+v", b, want)
+			}
+			if !strings.Contains(out, tc.wantInvocation) {
+				t.Errorf("pumi branch wrote %q, want a line that names %s", out, tc.wantInvocation)
 			}
 		})
 	}
@@ -320,9 +323,12 @@ func TestBranchFollowsTheStoppedRecord(t *testing.T) {
 			if err != nil {
 				t.Fatalf("pumi branch r pumi/r: %v\n%s", err, out)
 			}
-			want := Branch{Name: "pumi/r", Tree: tc.wantTree, Parent: "commit-0", Message: "Plan r\n\nTrack: t\nInvocation: " + tc.wantInvocation + "\n"}
+			want := Branch{Name: "pumi/r", Plan: "r", Track: "t", Tree: tc.wantTree, Parent: "commit-0"}
 			if b == nil || *b != want {
 				t.Errorf("pumi branch asked for %+v, want %+v", b, want)
+			}
+			if !strings.Contains(out, tc.wantInvocation) {
+				t.Errorf("pumi branch wrote %q, want a line that names %s", out, tc.wantInvocation)
 			}
 		})
 	}

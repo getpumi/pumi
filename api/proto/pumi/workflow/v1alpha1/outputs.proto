@@ -299,7 +299,7 @@ message CheckingOutput {
   // budgets.breached. pumi-checks does not give it: Pumi computes it from
   // the metrics adapter's report and the level's thresholds.
   pumi.facts.v1alpha1.BudgetsBreached budgets_breached = 4;
-  // dco.signed.
+  // dco.signed. pumi-checks gives it for the task check-dco.
   pumi.facts.v1alpha1.DcoSigned dco_signed = 5;
   // The findings of a check that failed VERIFY or found a protected path,
   // which the kernel adds to the next implementing task.

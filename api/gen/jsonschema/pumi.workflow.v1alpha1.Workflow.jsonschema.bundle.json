@@ -19,6 +19,11 @@
       "additionalProperties": false,
       "description": "Invoke is an entry that starts an invocation (decision 0168).",
       "patternProperties": {
+        "^(head_commit)$": {
+          "default": false,
+          "description": "Whether the kernel gives the check the plan's head commit of the input\n tree, its name and text, in Input.head_commit (merge gates MRG-004). Only\n a state that starts a check may set it.",
+          "type": "boolean"
+        },
         "^(metric_thresholds)$": {
           "default": false,
           "description": "Whether the kernel puts the level's metric thresholds in the invocation\n document of the check, which the log records with the measurement. With\n no threshold set, the kernel requests no invocation and decides the\n state's result transitions on entry (metrics MTR-006). Only a state that\n starts a check may set it.",
@@ -69,6 +74,11 @@
         "handoff": {
           "default": false,
           "description": "Whether the kernel adds the parts of the handoff document that the\n refinement plan's plan.added keeps to the task of an agent run: the epic\n narrative, the background and each sub-narrative with its parts, and\n nothing else of the document (decisions 0317 and 0322). Only a state that\n starts a harness may set it.",
+          "type": "boolean"
+        },
+        "headCommit": {
+          "default": false,
+          "description": "Whether the kernel gives the check the plan's head commit of the input\n tree, its name and text, in Input.head_commit (merge gates MRG-004). Only\n a state that starts a check may set it.",
           "type": "boolean"
         },
         "kind": {

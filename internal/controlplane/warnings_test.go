@@ -362,6 +362,9 @@ func failingGate(t *testing.T, gate, response string, approval bool, data ...pro
 	// The level checks the metric that the budgets gate's fact says is over,
 	// so that the budgets gate's own check fails (metrics MTR-008).
 	s.cfg.Settings.MetricThresholds = map[string]int64{"size": 1}
+	// The level requires the outside check ci, which no result passed, so that
+	// the outside checks gate's own check fails (merge gates MRG-008).
+	s.cfg.Settings.OutsideChecksEnforced = []string{"ci"}
 	s.cfg.Settings.WarningsCap = 5
 	s.cfg.Settings.Responses = map[string]string{gate: response}
 	s.cfg.Settings.ApprovalRequired = map[string]bool{gate: approval}
@@ -475,6 +478,7 @@ func checkOverride(t *testing.T, gate, tree string, allow bool) {
 	}
 	s.cfg.Settings.MaxAttempts = map[string]int64{gate: 2}
 	s.cfg.Settings.MetricThresholds = map[string]int64{"size": 1}
+	s.cfg.Settings.OutsideChecksEnforced = []string{"ci"}
 	write(t, s, "plan-a", &eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"},
 		&eventsv1alpha1.OverrideRecorded{Person: "michael", Decision: "d", Gate: gate, Tree: "tree-1", Reason: "r", Plan: "plan-a"})
 	q := question{action: gate, plan: "plan-a", keys: projections.Keys{Invocation: "i", HeadTree: tree, HeadCommit: "commit-1"}}

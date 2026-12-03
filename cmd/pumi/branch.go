@@ -11,11 +11,12 @@ import (
 	"strings"
 
 	"getpumi.dev/pumi/internal/cli"
+	"getpumi.dev/pumi/internal/kernel"
 )
 
-// writeBranch writes b's tree as a commit with b's parent and message, by
-// the clone's git user, on the new branch b.Name of the clone that dir is
-// in, and returns the commit (decisions 0289, 0313 and 0314). It fails when
+// writeBranch writes the plan's head commit of b's tree, with b's parent, by
+// Pumi, on the new branch b.Name of the clone that dir is in, and returns the
+// commit (decisions 0289, 0313 and 0314, merge gates MRG-011). It fails when
 // the branch exists. The git arguments are constant, because gosec reports
 // a command built from variables (G204); the names and the commit go on
 // standard input.
@@ -39,16 +40,11 @@ func writeBranch(ctx context.Context, dir string, b cli.Branch) (string, error) 
 	case lines[2] != ref+" missing":
 		return "", fmt.Errorf("the branch %s exists", b.Name)
 	}
-	author, err := gitRun(dir, "", exec.CommandContext(ctx, "git", "var", "GIT_AUTHOR_IDENT"))
-	if err != nil {
-		return "", err
-	}
-	committer, err := gitRun(dir, "", exec.CommandContext(ctx, "git", "var", "GIT_COMMITTER_IDENT"))
-	if err != nil {
-		return "", err
-	}
-	object := fmt.Sprintf("tree %s\nparent %s\nauthor %s\ncommitter %s\n\n%s", b.Tree, b.Parent, author, committer, b.Message)
-	commit, err := gitRun(dir, object, exec.CommandContext(ctx, "git", "hash-object", "-t", "commit", "-w", "--stdin"))
+	// The commit is the plan's head commit, which the kernel's wiring writes
+	// for the same plan and tree (merge gates MRG-011).
+	commit, _, err := headCommit(ctx, dir, kernel.PlanCommit{
+		Plan: b.Plan, Track: b.Track, SignedOffBy: b.SignedOffBy, Parent: b.Parent, Tree: b.Tree,
+	})
 	if err != nil {
 		return "", err
 	}

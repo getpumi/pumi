@@ -327,6 +327,13 @@
       "additionalProperties": false,
       "description": "Project is the project of the Cedar resource Plan (decision 0141), and the\n project section that the kernel adds to the task of every agent run\n (decision 0250). It is apart from the model configuration.",
       "patternProperties": {
+        "^(agent_emails)$": {
+          "description": "The emails of the project's agent identities, such as\n noreply@anthropic.com. The DCO check does not count a Signed-off-by line\n with one of them as a person's (decision 0405).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "^(archive_step)$": {
           "anyOf": [
             {
@@ -374,6 +381,13 @@
         }
       },
       "properties": {
+        "agentEmails": {
+          "description": "The emails of the project's agent identities, such as\n noreply@anthropic.com. The DCO check does not count a Signed-off-by line\n with one of them as a person's (decision 0405).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "archiveStep": {
           "anyOf": [
             {
@@ -649,6 +663,25 @@
       "title": "Capabilities",
       "type": "object"
     },
+    "pumi.harness.v1alpha1.Commit.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Commit is a commit object: its name and its content.",
+      "properties": {
+        "name": {
+          "default": "",
+          "description": "The commit's name, its hash in the repository's object format.",
+          "type": "string"
+        },
+        "text": {
+          "default": "",
+          "description": "The commit object's content, as `git cat-file commit` prints it.",
+          "type": "string"
+        }
+      },
+      "title": "Commit",
+      "type": "object"
+    },
     "pumi.harness.v1alpha1.Component.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
@@ -702,6 +735,10 @@
           "description": "The plan's base tree: the trunk's tree when the plan started (decision\n 0209), or empty when the wiring gives no trunk. The runner puts its\n objects in the workspace's .git, with the ref refs/pumi/base pointing\n at it, so that a check such as the archive step can read the base\n (decision 0285).",
           "type": "string"
         },
+        "^(head_commit)$": {
+          "$ref": "#/$defs/pumi.harness.v1alpha1.Commit.jsonschema.json",
+          "description": "The plan's head commit of the input tree, given only to a check whose\n state asks for it (Invoke.head_commit), so that an adapter that does not\n know the field never receives it. Empty for every other invocation."
+        },
         "^(project_checks)$": {
           "$ref": "#/$defs/pumi.harness.v1alpha1.ProjectChecks.jsonschema.json",
           "description": "The project's checks, given only to a check whose state asks for them\n (Invoke.project_checks), so that an adapter that does not know the field\n never receives it. Empty for every other invocation."
@@ -712,6 +749,10 @@
           "default": "",
           "description": "The plan's base tree: the trunk's tree when the plan started (decision\n 0209), or empty when the wiring gives no trunk. The runner puts its\n objects in the workspace's .git, with the ref refs/pumi/base pointing\n at it, so that a check such as the archive step can read the base\n (decision 0285).",
           "type": "string"
+        },
+        "headCommit": {
+          "$ref": "#/$defs/pumi.harness.v1alpha1.Commit.jsonschema.json",
+          "description": "The plan's head commit of the input tree, given only to a check whose\n state asks for it (Invoke.head_commit), so that an adapter that does not\n know the field never receives it. Empty for every other invocation."
         },
         "projectChecks": {
           "$ref": "#/$defs/pumi.harness.v1alpha1.ProjectChecks.jsonschema.json",
@@ -741,6 +782,13 @@
       "additionalProperties": false,
       "description": "ProjectChecks is what a check program needs to know of the project: its\n check commands, its protected paths and the archived change.",
       "patternProperties": {
+        "^(agent_emails)$": {
+          "description": "The emails of the project's agent identities, whose Signed-off-by line\n the DCO check does not count as a person's (decision 0405).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "^(archived_change)$": {
           "default": "",
           "description": "The name of the plan's change when the input tree is the tree that the\n plan's last archive step that succeeded left; empty otherwise.",
@@ -769,6 +817,13 @@
         }
       },
       "properties": {
+        "agentEmails": {
+          "description": "The emails of the project's agent identities, whose Signed-off-by line\n the DCO check does not count as a person's (decision 0405).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "archivedChange": {
           "default": "",
           "description": "The name of the plan's change when the input tree is the tree that the\n plan's last archive step that succeeded left; empty otherwise.",

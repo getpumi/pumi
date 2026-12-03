@@ -89,9 +89,9 @@ digraph {
 	"archived-checking" -> "archived-implementing" [label="result / retry"];
 	"archived-checking-escalated" -> "archived-checking-escalated" [label="🔄 escalation.resolved / escalate"];
 	"archived-checking-escalated" -> "archived-implementing" [label="escalation.resolved / resume"];
-	"archived-dco" -> "archived-outside-checks" [label="entered / dco"];
-	"archived-dco" -> "archived-dco-escalated" [label="entered / escalate"];
-	"archived-dco" -> "archived-implementing" [label="entered / retry"];
+	"archived-dco" -> "archived-dco-escalated" [label="cap-reached / escalate\lfailed / escalate\lresult / escalate\l"];
+	"archived-dco" -> "archived-dco" [label="🔄 failed / retry"];
+	"archived-dco" -> "archived-outside-checks" [label="result / dco"];
 	"archived-dco-escalated" -> "archived-outside-checks" [label="approval.recorded / dco\loverride.recorded / dco\l"];
 	"archived-dco-escalated" -> "archived-dco-escalated" [label="🔄 approval.recorded / escalate\l🔄 escalation.resolved / escalate\l🔄 override.recorded / escalate\l"];
 	"archived-dco-escalated" -> "archived-implementing" [label="escalation.resolved / resume"];
@@ -154,9 +154,9 @@ digraph {
 	"conformance-audit-escalated" -> "awaiting-approval" [label="approval.recorded / conformance [after_implementing, off]\loverride.recorded / conformance [after_implementing, off]\l"];
 	"conformance-audit-escalated" -> "conformance-audit-escalated" [label="🔄 approval.recorded / escalate\l🔄 escalation.resolved / escalate\l🔄 override.recorded / escalate\l"];
 	"conformance-audit-escalated" -> implementing [label="escalation.resolved / resume"];
-	dco -> "outside-checks" [label="entered / dco"];
-	dco -> "dco-escalated" [label="entered / escalate"];
-	dco -> implementing [label="entered / retry"];
+	dco -> "dco-escalated" [label="cap-reached / escalate\lfailed / escalate\lresult / escalate\l"];
+	dco -> dco [label="🔄 failed / retry"];
+	dco -> "outside-checks" [label="result / dco"];
 	"dco-escalated" -> "outside-checks" [label="approval.recorded / dco\loverride.recorded / dco\l"];
 	"dco-escalated" -> "dco-escalated" [label="🔄 approval.recorded / escalate\l🔄 escalation.resolved / escalate\l🔄 override.recorded / escalate\l"];
 	"dco-escalated" -> implementing [label="escalation.resolved / resume"];

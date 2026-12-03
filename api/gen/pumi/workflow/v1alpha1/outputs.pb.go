@@ -793,7 +793,7 @@ type CheckingOutput struct {
 	// budgets.breached. pumi-checks does not give it: Pumi computes it from
 	// the metrics adapter's report and the level's thresholds.
 	BudgetsBreached *v1alpha11.BudgetsBreached `protobuf:"bytes,4,opt,name=budgets_breached,json=budgetsBreached,proto3" json:"budgets_breached,omitempty"`
-	// dco.signed.
+	// dco.signed. pumi-checks gives it for the task check-dco.
 	DcoSigned *v1alpha11.DcoSigned `protobuf:"bytes,5,opt,name=dco_signed,json=dcoSigned,proto3" json:"dco_signed,omitempty"`
 	// The findings of a check that failed VERIFY or found a protected path,
 	// which the kernel adds to the next implementing task.

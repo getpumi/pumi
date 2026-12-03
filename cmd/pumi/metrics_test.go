@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -253,25 +254,45 @@ func TestTheBudgetsGateHoldsAtTheDefaultLevelOfAProject(t *testing.T) {
 }
 
 // TestTheBudgetsGateHoldsAtTheOwnLevelOfTheRepository: at the level of the
-// repository's own .pumi/pumi.txtpb, which checks no metric, the budgets gate
-// with no measurement is allowed by gate.budgets (code-metrics MTR-010).
+// repository's own .pumi/pumi.txtpb, which checks the two metrics of the first
+// metrics adapter, a measurement with every unit at the level's thresholds
+// decides the budgets gate allowed by gate.budgets, and one with a unit one
+// over the threshold of function.parameters denied, with no warning: the own
+// level enforces (code-metrics MTR-010).
 //
 // Verifies: MTR-010
 func TestTheBudgetsGateHoldsAtTheOwnLevelOfTheRepository(t *testing.T) {
 	level := ownLevel(t)
-	if len(level.Settings.MetricThresholds) != 0 {
-		t.Fatalf("the own level's thresholds are %v, want none", level.Settings.MetricThresholds)
+	thresholds := level.Settings.MetricThresholds
+	cyclomatic, params := thresholds["function.cyclomatic_complexity"], thresholds["function.parameters"]
+	if len(thresholds) != 2 || cyclomatic <= 0 || params <= 0 {
+		t.Fatalf("the own level's thresholds are %v, want function.cyclomatic_complexity and function.parameters", thresholds)
 	}
-	p := newPumi(t, nil, caseSettings{}, nil, 0)
-	p.level = &level
-	p.startPlane()
-	p.checked(checksGoodOutput, underCaps)
-	got := p.decide("budgets")
-	if got.GetOutcome() != eventsv1alpha1.DecisionMade_OUTCOME_ALLOW || !slices.Equal(got.GetDeterminingPolicies(), []string{"gate.budgets"}) {
-		t.Errorf("budgets: outcome %v by %q, want an allow by gate.budgets", got.GetOutcome(), got.GetDeterminingPolicies())
-	}
-	if n := p.warnings(); n != 0 {
-		t.Errorf("the log has %d warnings, want none", n)
+	value := func(n int64) string { return strconv.FormatInt(n, 10) }
+	for _, c := range []struct {
+		name    string
+		report  string
+		outcome eventsv1alpha1.DecisionMade_Outcome
+	}{
+		{"every unit at the thresholds", reportOfValues(value(cyclomatic), value(params)), eventsv1alpha1.DecisionMade_OUTCOME_ALLOW},
+		{"a unit one over function.parameters", reportOfValues(value(cyclomatic), value(params+1)), eventsv1alpha1.DecisionMade_OUTCOME_DENY},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p := newPumi(t, nil, caseSettings{}, nil, 0)
+			p.level = &level
+			p.startPlane()
+			p.measured(thresholds, c.report)
+			got := p.decide("budgets")
+			if got.GetOutcome() != c.outcome {
+				t.Errorf("budgets: outcome %v by %q, want %v", got.GetOutcome(), got.GetDeterminingPolicies(), c.outcome)
+			}
+			if c.outcome == eventsv1alpha1.DecisionMade_OUTCOME_ALLOW && !slices.Equal(got.GetDeterminingPolicies(), []string{"gate.budgets"}) {
+				t.Errorf("budgets: allowed by %q, want gate.budgets alone", got.GetDeterminingPolicies())
+			}
+			if n := p.warnings(); n != 0 {
+				t.Errorf("the log has %d warnings, want none", n)
+			}
+		})
 	}
 }
 

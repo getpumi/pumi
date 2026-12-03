@@ -6,7 +6,7 @@
 # schema is pumi.config.v1alpha1.Config (decision 0207); a path in it is relative
 # to this file's directory.
 #
-# The two adapters are built at the commits below, from a clone of each
+# The three adapters are built at the commits below, from a clone of each
 # repository at that commit with no changes, with the toolchain of its
 # go.mod (decision 0308):
 #
@@ -17,11 +17,15 @@
 #
 #   getpumi/adapter-claude-code 8f1aec449ca6575961138251c7fb25156a2d3195
 #   getpumi/adapter-openspec    18900b45019ee23b99321c96960f52640269c37f
+#   getpumi/adapter-lizard      3c7e9387a868a922ae70e83311ede56bc52ec18c
 #
 # The Claude Code adapter runs the claude on the PATH, which must be the
 # version that getpumi/adapter-claude-code's .devcontainer/install-tools.sh
 # pins, and the OpenSpec adapter runs the openspec on the PATH, which must be
 # the version that getpumi/adapter-openspec's .devcontainer/openspec pins.
+# The lizard adapter runs the python3 on the PATH, which must import the
+# lizard and the packages that getpumi/adapter-lizard's
+# .devcontainer/lizard/requirements.txt pins.
 
 # The spec-only workflow (decision 0288). For a run through planning,
 # implementing and the archive step (decision 0293), name
@@ -135,6 +139,11 @@ settings {
   max_attempts { key: "outsideChecks" value: 2 }
   max_attempts { key: "mergeApproval" value: 2 }
   max_attempts { key: "in-doubt" value: 2 }
+  # The level enforces the two metrics of the lizard adapter at the highest
+  # values it measured on the whole tree of getpumi/pumi at 5dbed71, so that
+  # no function grows more tangled than the most tangled one (decision 0398).
+  metric_thresholds { key: "function.cyclomatic_complexity" value: 47 }
+  metric_thresholds { key: "function.parameters" value: 16 }
 }
 
 models {
@@ -178,5 +187,15 @@ checks {
   value {
     executable: "../bin/adapters/adapter-openspec"
     sha256: "dae73926a9297f56288df25b4c9b474ba1edcc8bb02850cb2dd6ebc199065ca8"
+  }
+}
+
+# The lizard adapter as the metrics program, which the budgets states run
+# (decisions 0394 and 0395).
+checks {
+  key: "metrics"
+  value {
+    executable: "../bin/adapters/adapter-lizard"
+    sha256: "23cee930e6b85a19408ec38b0aea95ed2f56fd9689f66a376805d7e88f8f23e5"
   }
 }

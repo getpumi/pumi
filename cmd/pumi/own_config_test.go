@@ -128,7 +128,7 @@ func TestTheOwnWorkflowsLoad(t *testing.T) {
 			if got, want := stateNames(wf), slices.Sorted(slices.Values(c.stages)); !slices.Equal(got, want) {
 				t.Errorf("the states are %q, want %q", got, want)
 			}
-			if err := checkPrograms(cfg, wf); err != nil {
+			if err := checkPrograms(cfg, wf, nil); err != nil {
 				t.Errorf("checkPrograms = %v, want a program for each check", err)
 			}
 			checkAttempts(t, cfg, wf)

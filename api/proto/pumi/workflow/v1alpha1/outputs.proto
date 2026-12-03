@@ -286,8 +286,9 @@ message ImplementationOutput {
 
 // CheckingOutput is the structured output of the checking stage of the
 // first workflow (decision 0171): the facts that VERIFY, the path checks,
-// the metrics and DCO produce, which the scope, budgets and DCO gates and
-// the merge read.
+// and DCO produce, which the scope and DCO gates and the merge read. The
+// budgets gate's fact is not here: the metrics adapter's report gives it
+// (metrics MTR-007).
 message CheckingOutput {
   // verify.passed.
   pumi.facts.v1alpha1.VerifyPassed verify_passed = 1;
@@ -295,7 +296,8 @@ message CheckingOutput {
   pumi.facts.v1alpha1.PathsProtected paths_protected = 2;
   // paths.outside. pumi-checks gives it, as paths_outside.
   pumi.facts.v1alpha1.PathsOutside paths_outside = 3;
-  // budgets.breached.
+  // budgets.breached. pumi-checks does not give it: Pumi computes it from
+  // the metrics adapter's report and the level's thresholds.
   pumi.facts.v1alpha1.BudgetsBreached budgets_breached = 4;
   // dco.signed.
   pumi.facts.v1alpha1.DcoSigned dco_signed = 5;

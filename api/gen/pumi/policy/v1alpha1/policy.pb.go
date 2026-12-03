@@ -262,9 +262,14 @@ type Profile struct {
 	OutsideChecksWarned []string `protobuf:"bytes,5,rep,name=outside_checks_warned,json=outsideChecksWarned,proto3" json:"outside_checks_warned,omitempty"`
 	// The settings of each gate, by the gate's Cedar action, such as
 	// planReview.
-	Gates         map[string]*GateSettings `protobuf:"bytes,6,rep,name=gates,proto3" json:"gates,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Gates map[string]*GateSettings `protobuf:"bytes,6,rep,name=gates,proto3" json:"gates,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// The thresholds of the metrics that the level checks, by metric name,
+	// such as function.parameters; a value over a threshold breaches it. A
+	// profile that sets none checks no metric. A threshold below 0 or with no
+	// name is refused (metrics MTR-004).
+	MetricThresholds map[string]int64 `protobuf:"bytes,7,rep,name=metric_thresholds,json=metricThresholds,proto3" json:"metric_thresholds,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *Profile) Reset() {
@@ -335,6 +340,13 @@ func (x *Profile) GetOutsideChecksWarned() []string {
 func (x *Profile) GetGates() map[string]*GateSettings {
 	if x != nil {
 		return x.Gates
+	}
+	return nil
+}
+
+func (x *Profile) GetMetricThresholds() map[string]int64 {
+	if x != nil {
+		return x.MetricThresholds
 	}
 	return nil
 }
@@ -509,18 +521,22 @@ const file_pumi_policy_v1alpha1_policy_proto_rawDesc = "" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12\x16\n" +
 	"\x06digest\x18\x03 \x01(\tR\x06digest\x12\x1c\n" +
-	"\tdirectory\x18\x04 \x01(\tR\tdirectory\"\x8b\x03\n" +
+	"\tdirectory\x18\x04 \x01(\tR\tdirectory\"\xb2\x04\n" +
 	"\aProfile\x12 \n" +
 	"\vparallelism\x18\x01 \x01(\x05R\vparallelism\x12!\n" +
 	"\fwarnings_cap\x18\x02 \x01(\x03R\vwarningsCap\x121\n" +
 	"\x15in_doubt_max_attempts\x18\x03 \x01(\x03R\x12inDoubtMaxAttempts\x126\n" +
 	"\x17outside_checks_enforced\x18\x04 \x03(\tR\x15outsideChecksEnforced\x122\n" +
 	"\x15outside_checks_warned\x18\x05 \x03(\tR\x13outsideChecksWarned\x12>\n" +
-	"\x05gates\x18\x06 \x03(\v2(.pumi.policy.v1alpha1.Profile.GatesEntryR\x05gates\x1a\\\n" +
+	"\x05gates\x18\x06 \x03(\v2(.pumi.policy.v1alpha1.Profile.GatesEntryR\x05gates\x12`\n" +
+	"\x11metric_thresholds\x18\a \x03(\v23.pumi.policy.v1alpha1.Profile.MetricThresholdsEntryR\x10metricThresholds\x1a\\\n" +
 	"\n" +
 	"GatesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x128\n" +
-	"\x05value\x18\x02 \x01(\v2\".pumi.policy.v1alpha1.GateSettingsR\x05value:\x028\x01\"\xf9\x01\n" +
+	"\x05value\x18\x02 \x01(\v2\".pumi.policy.v1alpha1.GateSettingsR\x05value:\x028\x01\x1aC\n" +
+	"\x15MetricThresholdsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\"\xf9\x01\n" +
 	"\fGateSettings\x12!\n" +
 	"\fmax_attempts\x18\x01 \x01(\x03R\vmaxAttempts\x12\x1c\n" +
 	"\treviewers\x18\x02 \x01(\x03R\treviewers\x12?\n" +
@@ -551,7 +567,7 @@ func file_pumi_policy_v1alpha1_policy_proto_rawDescGZIP() []byte {
 }
 
 var file_pumi_policy_v1alpha1_policy_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_pumi_policy_v1alpha1_policy_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_pumi_policy_v1alpha1_policy_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_pumi_policy_v1alpha1_policy_proto_goTypes = []any{
 	(Response)(0),          // 0: pumi.policy.v1alpha1.Response
 	(*PolicySet)(nil),      // 1: pumi.policy.v1alpha1.PolicySet
@@ -561,22 +577,24 @@ var file_pumi_policy_v1alpha1_policy_proto_goTypes = []any{
 	(*Lock)(nil),           // 5: pumi.policy.v1alpha1.Lock
 	nil,                    // 6: pumi.policy.v1alpha1.PolicySet.ProfilesEntry
 	nil,                    // 7: pumi.policy.v1alpha1.Profile.GatesEntry
-	(*v1alpha1.Usage)(nil), // 8: pumi.harness.v1alpha1.Usage
+	nil,                    // 8: pumi.policy.v1alpha1.Profile.MetricThresholdsEntry
+	(*v1alpha1.Usage)(nil), // 9: pumi.harness.v1alpha1.Usage
 }
 var file_pumi_policy_v1alpha1_policy_proto_depIdxs = []int32{
 	6, // 0: pumi.policy.v1alpha1.PolicySet.profiles:type_name -> pumi.policy.v1alpha1.PolicySet.ProfilesEntry
 	2, // 1: pumi.policy.v1alpha1.PolicySet.public:type_name -> pumi.policy.v1alpha1.SetRef
 	7, // 2: pumi.policy.v1alpha1.Profile.gates:type_name -> pumi.policy.v1alpha1.Profile.GatesEntry
-	8, // 3: pumi.policy.v1alpha1.GateSettings.usage_budget:type_name -> pumi.harness.v1alpha1.Usage
-	0, // 4: pumi.policy.v1alpha1.GateSettings.response:type_name -> pumi.policy.v1alpha1.Response
-	2, // 5: pumi.policy.v1alpha1.Lock.sets:type_name -> pumi.policy.v1alpha1.SetRef
-	3, // 6: pumi.policy.v1alpha1.PolicySet.ProfilesEntry.value:type_name -> pumi.policy.v1alpha1.Profile
-	4, // 7: pumi.policy.v1alpha1.Profile.GatesEntry.value:type_name -> pumi.policy.v1alpha1.GateSettings
-	8, // [8:8] is the sub-list for method output_type
-	8, // [8:8] is the sub-list for method input_type
-	8, // [8:8] is the sub-list for extension type_name
-	8, // [8:8] is the sub-list for extension extendee
-	0, // [0:8] is the sub-list for field type_name
+	8, // 3: pumi.policy.v1alpha1.Profile.metric_thresholds:type_name -> pumi.policy.v1alpha1.Profile.MetricThresholdsEntry
+	9, // 4: pumi.policy.v1alpha1.GateSettings.usage_budget:type_name -> pumi.harness.v1alpha1.Usage
+	0, // 5: pumi.policy.v1alpha1.GateSettings.response:type_name -> pumi.policy.v1alpha1.Response
+	2, // 6: pumi.policy.v1alpha1.Lock.sets:type_name -> pumi.policy.v1alpha1.SetRef
+	3, // 7: pumi.policy.v1alpha1.PolicySet.ProfilesEntry.value:type_name -> pumi.policy.v1alpha1.Profile
+	4, // 8: pumi.policy.v1alpha1.Profile.GatesEntry.value:type_name -> pumi.policy.v1alpha1.GateSettings
+	9, // [9:9] is the sub-list for method output_type
+	9, // [9:9] is the sub-list for method input_type
+	9, // [9:9] is the sub-list for extension type_name
+	9, // [9:9] is the sub-list for extension extendee
+	0, // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_pumi_policy_v1alpha1_policy_proto_init() }
@@ -590,7 +608,7 @@ func file_pumi_policy_v1alpha1_policy_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pumi_policy_v1alpha1_policy_proto_rawDesc), len(file_pumi_policy_v1alpha1_policy_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   7,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

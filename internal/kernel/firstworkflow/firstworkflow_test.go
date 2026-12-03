@@ -317,7 +317,8 @@ func TestWalks(t *testing.T) {
 				{result, []string{"plan-review:planReview"}},
 				{result, []string{"implementing:advance"}},
 				{result, []string{"archiving:advance"}},
-				{result, []string{"checking:checks", "scope:scope", "budgets:budgets", "dco:dco", "outside-checks:outsideChecks"}},
+				{result, []string{"checking:checks", "scope:scope"}},
+				{result, []string{"budgets:budgets", "dco:dco", "outside-checks:outsideChecks"}},
 				{result, []string{"report-coverage:advance"}},
 				{result, []string{"conformance-audit:conformance"}},
 				{approval, []string{"awaiting-approval:mergeApproval", "ready-to-merge:merge"}},
@@ -335,11 +336,13 @@ func TestWalks(t *testing.T) {
 			from:    "implementing",
 			steps: []step{
 				{result, []string{"implementing:advance"}},
-				{result, []string{"checking:checks", "scope:scope", "budgets:budgets", "dco:dco", "outside-checks:outsideChecks"}},
+				{result, []string{"checking:checks", "scope:scope"}},
+				{result, []string{"budgets:budgets", "dco:dco", "outside-checks:outsideChecks"}},
 				{result, []string{"report-coverage:advance"}},
 				{result, []string{"conformance-audit:conformance"}},
 				{result, []string{"archiving:advance"}},
-				{result, []string{"archived-checking:checks", "archived-scope:scope", "archived-budgets:budgets", "archived-dco:dco", "archived-outside-checks:outsideChecks"}},
+				{result, []string{"archived-checking:checks", "archived-scope:scope"}},
+				{result, []string{"archived-budgets:budgets", "archived-dco:dco", "archived-outside-checks:outsideChecks"}},
 				{approval, []string{"awaiting-approval:mergeApproval", "ready-to-merge:merge"}},
 			},
 			want: []string{
@@ -354,7 +357,8 @@ func TestWalks(t *testing.T) {
 			from:    "implementing",
 			steps: []step{
 				{result, []string{"implementing:advance"}},
-				{result, []string{"checking:checks", "scope:scope", "budgets:budgets", "dco:dco", "outside-checks:outsideChecks"}},
+				{result, []string{"checking:checks", "scope:scope"}},
+				{result, []string{"budgets:budgets", "dco:dco", "outside-checks:outsideChecks"}},
 				{result, []string{"report-coverage:advance"}},
 				{result, []string{"conformance-audit:conformance"}},
 			},
@@ -391,7 +395,8 @@ func TestWalks(t *testing.T) {
 			archive: configv1alpha1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE,
 			from:    "archived-checking",
 			steps: []step{
-				{result, []string{"archived-checking:checks", "archived-scope:scope", "archived-budgets:retry"}},
+				{result, []string{"archived-checking:checks", "archived-scope:scope"}},
+				{result, []string{"archived-budgets:retry"}},
 			},
 			want: []string{"archived-checking", "archived-scope", "archived-budgets", "archived-implementing"},
 		},
@@ -400,7 +405,8 @@ func TestWalks(t *testing.T) {
 			archive: configv1alpha1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE,
 			from:    "archived-checking",
 			steps: []step{
-				{result, []string{"archived-checking:checks", "archived-scope:scope", "archived-budgets:budgets", "archived-dco:retry"}},
+				{result, []string{"archived-checking:checks", "archived-scope:scope"}},
+				{result, []string{"archived-budgets:budgets", "archived-dco:retry"}},
 			},
 			want: []string{"archived-checking", "archived-scope", "archived-budgets", "archived-dco", "archived-implementing"},
 		},
@@ -453,6 +459,27 @@ func TestWalks(t *testing.T) {
 				{result, []string{"checking:checks"}},
 			},
 			want: []string{"checking", "scope", "implementing", "checking", "scope", "scope-escalated"},
+		},
+		{
+			name:    "a budgets gate that denies with attempts left goes back to implementing",
+			archive: configv1alpha1.Project_ARCHIVE_STEP_OFF,
+			from:    "budgets",
+			steps:   []step{{result, []string{"budgets:retry"}}},
+			want:    []string{"budgets", "implementing"},
+		},
+		{
+			name:    "a budgets gate that denies with no attempts left escalates",
+			archive: configv1alpha1.Project_ARCHIVE_STEP_OFF,
+			from:    "budgets",
+			steps:   []step{{result, nil}},
+			want:    []string{"budgets", "budgets-escalated"},
+		},
+		{
+			name:    "an archived budgets gate that denies with no attempts left escalates",
+			archive: configv1alpha1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE,
+			from:    "archived-budgets",
+			steps:   []step{{result, nil}},
+			want:    []string{"archived-budgets", "archived-budgets-escalated"},
 		},
 		{
 			name: "a checks gate with no attempts left escalates, and the answer goes back to implementing",
@@ -560,7 +587,8 @@ func TestWalks(t *testing.T) {
 			from: "checking",
 			steps: []step{
 				{result, []string{"checking:checks"}},
-				{override, []string{"scope-escalated:scope", "budgets:budgets", "dco:dco", "outside-checks:outsideChecks"}},
+				{override, []string{"scope-escalated:scope"}},
+				{result, []string{"budgets:budgets", "dco:dco", "outside-checks:outsideChecks"}},
 			},
 			want: []string{"checking", "scope", "scope-escalated", "budgets", "dco", "outside-checks", "report-coverage"},
 		},
@@ -812,6 +840,34 @@ func TestTheChecksGateTakesNoOverrideOrApproval(t *testing.T) {
 	}
 }
 
+// TestTheBudgetsStatesRunTheMetricsProgramWithTheThresholds: the budgets
+// state and the archived budgets state each start a check of the component
+// metrics that gets the level's thresholds, and decide the budgets gate on its
+// result: on to dco when the gate allows, back to implementing on retry and to
+// the escalated state on escalate, which moves only on a person's answer, an
+// override or an approval.
+//
+// Verifies: MTR-006
+func TestTheBudgetsStatesRunTheMetricsProgramWithTheThresholds(t *testing.T) {
+	w := load(t)
+	for name, next := range map[string]struct{ dco, fix string }{
+		"budgets":          {"dco", "implementing"},
+		"archived-budgets": {"archived-dco", "archived-implementing"},
+	} {
+		state := stateOf(t, w, name)
+		inv := state.GetInvoke()
+		if state.GetGate() != "budgets" || inv.GetComponent() != "metrics" || !inv.GetMetricThresholds() || inv.GetRole() != workflowv1alpha1.Invoke_ROLE_GATE {
+			t.Errorf("%s has the gate %q and invokes %v, want the gate budgets and a gate check of metrics with metric_thresholds", name, state.GetGate(), inv)
+		}
+		if state.GetWait() != nil {
+			t.Errorf("%s waits, want it to start a check", name)
+		}
+		if got, want := onResult(state), []string{"budgets>" + next.dco, "retry>" + next.fix, "escalate>" + name + "-escalated"}; !slices.Equal(got, want) {
+			t.Errorf("the transitions of %q on result are %q, want %q", name, got, want)
+		}
+	}
+}
+
 // TestArchivedImplementingRunsAsImplementingAndGoesThroughTheArchiveStep:
 // archived implementing starts the same agent run as implementing, and its
 // result goes to the archive step, except under the archive step off, which
@@ -990,8 +1046,8 @@ func TestAFailedInvocationRunsAgainThenEscalates(t *testing.T) {
 			t.Errorf("the transitions of %q on failed are %q, want %q", name, got, want)
 		}
 	}
-	if n != 13 {
-		t.Errorf("%d states start an invocation, want 13", n)
+	if n != 15 {
+		t.Errorf("%d states start an invocation, want 15", n)
 	}
 }
 
@@ -1061,8 +1117,8 @@ func TestEachAgentStateHasAModelRoleOfItsOwn(t *testing.T) {
 // Verifies: PRQ-001
 func TestTheChecksNameTheirComponents(t *testing.T) {
 	w := load(t)
-	if got := w.Checks(); !slices.Equal(got, []string{"checks", "spec"}) {
-		t.Errorf("Checks() = %q, want [checks spec]", got)
+	if got := w.Checks(); !slices.Equal(got, []string{"checks", "metrics", "spec"}) {
+		t.Errorf("Checks() = %q, want [checks metrics spec]", got)
 	}
 	want := map[string]string{
 		"door": "pumi.workflow.v1alpha1.NarrativesCheckOutput",
@@ -1136,6 +1192,8 @@ func TestTheArchiveAndCoverageStatesRunTheSpecCheckProgram(t *testing.T) {
 		"checking":          "checks run-checks pumi.workflow.v1alpha1.CheckingOutput false",
 		"report-coverage":   "spec report-coverage pumi.workflow.v1alpha1.CoverageReport false",
 		"archived-checking": "checks run-checks pumi.workflow.v1alpha1.CheckingOutput false",
+		"budgets":           "metrics measure pumi.metrics.v1alpha1.Report false",
+		"archived-budgets":  "metrics measure pumi.metrics.v1alpha1.Report false",
 	}
 	got := map[string]string{}
 	for _, s := range load(t).Definition().GetStates() {

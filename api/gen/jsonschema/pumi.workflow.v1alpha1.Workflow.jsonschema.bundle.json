@@ -19,6 +19,11 @@
       "additionalProperties": false,
       "description": "Invoke is an entry that starts an invocation (decision 0168).",
       "patternProperties": {
+        "^(metric_thresholds)$": {
+          "default": false,
+          "description": "Whether the kernel puts the level's metric thresholds in the invocation\n document of the check, which the log records with the measurement. With\n no threshold set, the kernel requests no invocation and decides the\n state's result transitions on entry (metrics MTR-006). Only a state that\n starts a check may set it.",
+          "type": "boolean"
+        },
         "^(model_role)$": {
           "default": "",
           "description": "The model role of an agent run, such as \"implementer\", which the\n configuration maps to a model and a fallback model at the model\n gateway. A state that starts a harness names one; a state that starts\n a check or an external action names none (decision 0233).",
@@ -89,6 +94,11 @@
           "default": 0,
           "description": "The kind of component.",
           "title": "Kind"
+        },
+        "metricThresholds": {
+          "default": false,
+          "description": "Whether the kernel puts the level's metric thresholds in the invocation\n document of the check, which the log records with the measurement. With\n no threshold set, the kernel requests no invocation and decides the\n state's result transitions on entry (metrics MTR-006). Only a state that\n starts a check may set it.",
+          "type": "boolean"
         },
         "modelRole": {
           "default": "",

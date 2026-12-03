@@ -12,4 +12,6 @@ If the input has a section titled "The checks' findings", the checks failed the 
 
 If the input has a section titled "The scope gate's findings", the change touched paths outside the plan's declared paths, and the section names each one. Undo each change to a path outside the declared paths. If the plan needs the change to a path outside them, stop and fail the run with the question instead.
 
+If the input has a section titled "The budgets gate's findings", the code has a metric over its threshold, and the section names each unit with its file, line and name, the metric, its value and its threshold, and each checked metric that the measurement gave no value for. Change the code so that each value is at or under its threshold. Do not change a threshold or the metrics program to pass the gate.
+
 If the input has a section titled "The conformance audit's findings", the conformance audit failed the tree that your last run left: it names why the audit failed. Fix each finding before you report the change again.

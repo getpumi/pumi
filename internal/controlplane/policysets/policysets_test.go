@@ -5,6 +5,7 @@ package policysets
 
 import (
 	"fmt"
+	"maps"
 	"strings"
 	"testing"
 
@@ -142,6 +143,74 @@ func TestAProfileOfTheProjectsOwnSet(t *testing.T) {
 	}
 	if strings.Join(names, " ") != "public/gates.cedar own/forbid.cedar" {
 		t.Errorf("the policies are %q, want the public set's and then own's", names)
+	}
+}
+
+// Verifies: MTR-004
+func TestTheThresholdsOfTheChosenProfileReachTheSettings(t *testing.T) {
+	f := withOwnGates(t, `    gates { key: "spec" value { max_attempts: 1 } }
+    metric_thresholds { key: "function.parameters" value: 5 }
+`)
+	level, err := load(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := level.Settings.MetricThresholds, map[string]int64{"function.parameters": 5}; !maps.Equal(got, want) {
+		t.Errorf("the metric thresholds are %v, want %v", got, want)
+	}
+	// A profile that sets none checks no metric.
+	level, err = load(repo(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := level.Settings.MetricThresholds; len(got) != 0 {
+		t.Errorf("the metric thresholds are %v, want none", got)
+	}
+}
+
+// Verifies: MTR-004
+func TestAThresholdBelowZeroOrWithNoNameIsRefusedNamingIt(t *testing.T) {
+	for _, c := range []struct {
+		name, threshold string
+		want            []string
+	}{
+		{"below zero", `metric_thresholds { key: "function.parameters" value: -1 }`, []string{"function.parameters", "-1"}},
+		{"no name", `metric_thresholds { key: "" value: 3 }`, []string{"no name", "3"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := load(withOwnGates(t, "    gates { key: \"spec\" value { max_attempts: 1 } }\n    "+c.threshold+"\n"))
+			if err == nil {
+				t.Fatal("load = nil, want a refusal")
+			}
+			for _, want := range c.want {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("the refusal %q does not hold %q", err, want)
+				}
+			}
+		})
+	}
+	// A threshold of 0 is allowed: every value over 0 breaches it.
+	level, err := load(withOwnGates(t, "    gates { key: \"spec\" value { max_attempts: 1 } }\n    metric_thresholds { key: \"function.parameters\" value: 0 }\n"))
+	if err != nil {
+		t.Fatalf("a threshold of 0 is refused: %v", err)
+	}
+	if got, want := level.Settings.MetricThresholds, map[string]int64{"function.parameters": 0}; !maps.Equal(got, want) {
+		t.Errorf("the metric thresholds are %v, want %v", got, want)
+	}
+}
+
+// Verifies: MTR-004
+func TestTheDefaultProfileChecksTwoMetricsAndTheBudgetsGateWarns(t *testing.T) {
+	level, err := load(lockOfDefault(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]int64{"function.cyclomatic_complexity": 15, "function.parameters": 7}
+	if got := level.Settings.MetricThresholds; !maps.Equal(got, want) {
+		t.Errorf("the thresholds of default are %v, want %v", got, want)
+	}
+	if got := level.Settings.Responses["budgets"]; got != "warn" {
+		t.Errorf("the budgets gate's response is %q, want warn", got)
 	}
 }
 
@@ -316,8 +385,8 @@ func TestOnlyPlanReviewAndTheAuditCountJudges(t *testing.T) {
 // Verifies: LVL-001
 func TestThePublicPinIsTheBundledSet(t *testing.T) {
 	version, digest := publicPin(t)
-	if version != "0.5.0" || !strings.HasPrefix(digest, "sha256:") || len(digest) != len("sha256:")+64 {
-		t.Errorf("the public set is %s %s, want version 0.5.0 and a sha256 digest", version, digest)
+	if version != "0.6.0" || !strings.HasPrefix(digest, "sha256:") || len(digest) != len("sha256:")+64 {
+		t.Errorf("the public set is %s %s, want version 0.6.0 and a sha256 digest", version, digest)
 	}
 	policies, err := PublicPolicies()
 	if err != nil {

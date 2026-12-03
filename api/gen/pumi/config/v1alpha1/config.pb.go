@@ -895,9 +895,14 @@ type Settings struct {
 	// maxAttempts by gate, by the gate's Cedar action such as planReview, and
 	// by "in-doubt" for the retry of an invocation in doubt from a state with
 	// no gate (decision 0044).
-	MaxAttempts   map[string]int64 `protobuf:"bytes,2,rep,name=max_attempts,json=maxAttempts,proto3" json:"max_attempts,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	MaxAttempts map[string]int64 `protobuf:"bytes,2,rep,name=max_attempts,json=maxAttempts,proto3" json:"max_attempts,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
+	// The thresholds of the metrics that the level checks, by metric name,
+	// such as function.parameters, when the file names no lock; a value over
+	// a threshold breaches it. A threshold below 0 or with no name is refused
+	// (metrics MTR-004).
+	MetricThresholds map[string]int64 `protobuf:"bytes,3,rep,name=metric_thresholds,json=metricThresholds,proto3" json:"metric_thresholds,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *Settings) Reset() {
@@ -940,6 +945,13 @@ func (x *Settings) GetParallelism() int32 {
 func (x *Settings) GetMaxAttempts() map[string]int64 {
 	if x != nil {
 		return x.MaxAttempts
+	}
+	return nil
+}
+
+func (x *Settings) GetMetricThresholds() map[string]int64 {
+	if x != nil {
+		return x.MetricThresholds
 	}
 	return nil
 }
@@ -1027,11 +1039,15 @@ const file_pumi_config_v1alpha1_config_proto_rawDesc = "" +
 	"\x18ARCHIVE_STEP_UNSPECIFIED\x10\x00\x12#\n" +
 	"\x1fARCHIVE_STEP_AFTER_IMPLEMENTING\x10\x01\x12\"\n" +
 	"\x1eARCHIVE_STEP_AFTER_CONFORMANCE\x10\x02\x12\x14\n" +
-	"\x10ARCHIVE_STEP_OFF\x10\x03\"\xc0\x01\n" +
+	"\x10ARCHIVE_STEP_OFF\x10\x03\"\xe8\x02\n" +
 	"\bSettings\x12 \n" +
 	"\vparallelism\x18\x01 \x01(\x05R\vparallelism\x12R\n" +
-	"\fmax_attempts\x18\x02 \x03(\v2/.pumi.config.v1alpha1.Settings.MaxAttemptsEntryR\vmaxAttempts\x1a>\n" +
+	"\fmax_attempts\x18\x02 \x03(\v2/.pumi.config.v1alpha1.Settings.MaxAttemptsEntryR\vmaxAttempts\x12a\n" +
+	"\x11metric_thresholds\x18\x03 \x03(\v24.pumi.config.v1alpha1.Settings.MetricThresholdsEntryR\x10metricThresholds\x1a>\n" +
 	"\x10MaxAttemptsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\x1aC\n" +
+	"\x15MetricThresholdsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01B\xd7\x01\n" +
 	"\x18com.pumi.config.v1alpha1B\vConfigProtoP\x01Z<getpumi.dev/pumi/api/gen/pumi/config/v1alpha1;configv1alpha1\xa2\x02\x03PCX\xaa\x02\x14Pumi.Config.V1alpha1\xca\x02\x14Pumi\\Config\\V1alpha1\xe2\x02 Pumi\\Config\\V1alpha1\\GPBMetadata\xea\x02\x16Pumi::Config::V1alpha1b\x06proto3"
@@ -1049,7 +1065,7 @@ func file_pumi_config_v1alpha1_config_proto_rawDescGZIP() []byte {
 }
 
 var file_pumi_config_v1alpha1_config_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_pumi_config_v1alpha1_config_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
+var file_pumi_config_v1alpha1_config_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_pumi_config_v1alpha1_config_proto_goTypes = []any{
 	(Adapter_CredentialMode)(0),    // 0: pumi.config.v1alpha1.Adapter.CredentialMode
 	(Project_ArchiveStep)(0),       // 1: pumi.config.v1alpha1.Project.ArchiveStep
@@ -1069,14 +1085,15 @@ var file_pumi_config_v1alpha1_config_proto_goTypes = []any{
 	nil,                            // 15: pumi.config.v1alpha1.Models.RolesEntry
 	nil,                            // 16: pumi.config.v1alpha1.Gateway.ModelRolesEntry
 	nil,                            // 17: pumi.config.v1alpha1.Settings.MaxAttemptsEntry
-	(*v1alpha1.Invocation)(nil),    // 18: pumi.runner.v1alpha1.Invocation
-	(*v1alpha11.Usage)(nil),        // 19: pumi.harness.v1alpha1.Usage
-	(*v1alpha11.Capabilities)(nil), // 20: pumi.harness.v1alpha1.Capabilities
+	nil,                            // 18: pumi.config.v1alpha1.Settings.MetricThresholdsEntry
+	(*v1alpha1.Invocation)(nil),    // 19: pumi.runner.v1alpha1.Invocation
+	(*v1alpha11.Usage)(nil),        // 20: pumi.harness.v1alpha1.Usage
+	(*v1alpha11.Capabilities)(nil), // 21: pumi.harness.v1alpha1.Capabilities
 }
 var file_pumi_config_v1alpha1_config_proto_depIdxs = []int32{
-	18, // 0: pumi.config.v1alpha1.Config.base:type_name -> pumi.runner.v1alpha1.Invocation
+	19, // 0: pumi.config.v1alpha1.Config.base:type_name -> pumi.runner.v1alpha1.Invocation
 	10, // 1: pumi.config.v1alpha1.Config.project:type_name -> pumi.config.v1alpha1.Project
-	19, // 2: pumi.config.v1alpha1.Config.hard_caps:type_name -> pumi.harness.v1alpha1.Usage
+	20, // 2: pumi.config.v1alpha1.Config.hard_caps:type_name -> pumi.harness.v1alpha1.Usage
 	11, // 3: pumi.config.v1alpha1.Config.settings:type_name -> pumi.config.v1alpha1.Settings
 	8,  // 4: pumi.config.v1alpha1.Config.gateway:type_name -> pumi.config.v1alpha1.Gateway
 	4,  // 5: pumi.config.v1alpha1.Config.models:type_name -> pumi.config.v1alpha1.Models
@@ -1090,16 +1107,17 @@ var file_pumi_config_v1alpha1_config_proto_depIdxs = []int32{
 	16, // 13: pumi.config.v1alpha1.Gateway.model_roles:type_name -> pumi.config.v1alpha1.Gateway.ModelRolesEntry
 	1,  // 14: pumi.config.v1alpha1.Project.archive_step:type_name -> pumi.config.v1alpha1.Project.ArchiveStep
 	17, // 15: pumi.config.v1alpha1.Settings.max_attempts:type_name -> pumi.config.v1alpha1.Settings.MaxAttemptsEntry
-	3,  // 16: pumi.config.v1alpha1.Config.ChecksEntry.value:type_name -> pumi.config.v1alpha1.Check
-	20, // 17: pumi.config.v1alpha1.Config.GrantsEntry.value:type_name -> pumi.harness.v1alpha1.Capabilities
-	5,  // 18: pumi.config.v1alpha1.Models.AdaptersEntry.value:type_name -> pumi.config.v1alpha1.Adapter
-	6,  // 19: pumi.config.v1alpha1.Models.RolesEntry.value:type_name -> pumi.config.v1alpha1.Role
-	9,  // 20: pumi.config.v1alpha1.Gateway.ModelRolesEntry.value:type_name -> pumi.config.v1alpha1.ModelRole
-	21, // [21:21] is the sub-list for method output_type
-	21, // [21:21] is the sub-list for method input_type
-	21, // [21:21] is the sub-list for extension type_name
-	21, // [21:21] is the sub-list for extension extendee
-	0,  // [0:21] is the sub-list for field type_name
+	18, // 16: pumi.config.v1alpha1.Settings.metric_thresholds:type_name -> pumi.config.v1alpha1.Settings.MetricThresholdsEntry
+	3,  // 17: pumi.config.v1alpha1.Config.ChecksEntry.value:type_name -> pumi.config.v1alpha1.Check
+	21, // 18: pumi.config.v1alpha1.Config.GrantsEntry.value:type_name -> pumi.harness.v1alpha1.Capabilities
+	5,  // 19: pumi.config.v1alpha1.Models.AdaptersEntry.value:type_name -> pumi.config.v1alpha1.Adapter
+	6,  // 20: pumi.config.v1alpha1.Models.RolesEntry.value:type_name -> pumi.config.v1alpha1.Role
+	9,  // 21: pumi.config.v1alpha1.Gateway.ModelRolesEntry.value:type_name -> pumi.config.v1alpha1.ModelRole
+	22, // [22:22] is the sub-list for method output_type
+	22, // [22:22] is the sub-list for method input_type
+	22, // [22:22] is the sub-list for extension type_name
+	22, // [22:22] is the sub-list for extension extendee
+	0,  // [0:22] is the sub-list for field type_name
 }
 
 func init() { file_pumi_config_v1alpha1_config_proto_init() }
@@ -1113,7 +1131,7 @@ func file_pumi_config_v1alpha1_config_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pumi_config_v1alpha1_config_proto_rawDesc), len(file_pumi_config_v1alpha1_config_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   16,
+			NumMessages:   17,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

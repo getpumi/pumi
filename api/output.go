@@ -13,6 +13,7 @@ import (
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	metricsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/metrics/v1alpha1"
 	policyv1alpha1 "getpumi.dev/pumi/api/gen/pumi/policy/v1alpha1"
 	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
@@ -36,6 +37,7 @@ var packages = []protoreflect.FileDescriptor{
 	eventsv1alpha1.File_pumi_events_v1alpha1_invocations_proto,
 	factsv1alpha1.File_pumi_facts_v1alpha1_code_proto,
 	harnessv1alpha1.File_pumi_harness_v1alpha1_harness_proto,
+	metricsv1alpha1.File_pumi_metrics_v1alpha1_metrics_proto,
 	policyv1alpha1.File_pumi_policy_v1alpha1_policy_proto,
 	runnerv1alpha1.File_pumi_runner_v1alpha1_runner_proto,
 	workflowv1alpha1.File_pumi_workflow_v1alpha1_workflow_proto,

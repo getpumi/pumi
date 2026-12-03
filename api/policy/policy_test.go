@@ -39,7 +39,7 @@ func TestSettings(t *testing.T) {
 	}
 	// The settings of decisions 0044, 0138 and 0140 that a gate reads, with
 	// the response and the approval requirement (warn-instead-of-stop WRN-001).
-	want := []string{"approvalRequired", "maxAttempts", "outsideChecksEnforced", "outsideChecksWarned", "response", "reviewers", "usageBudget", "warningsCap"}
+	want := []string{"approvalRequired", "maxAttempts", "metricsChecked", "outsideChecksEnforced", "outsideChecksWarned", "response", "reviewers", "usageBudget", "warningsCap"}
 	if !slices.Equal(names, want) {
 		t.Errorf("Settings() names = %q, want %q", names, want)
 	}
@@ -103,7 +103,7 @@ func TestPublicSetIsEmbedded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`name: "public"`, `version: "0.5.0"`, `policies: "gates.cedar"`, `key: "default"`} {
+	for _, want := range []string{`name: "public"`, `version: "0.6.0"`, `policies: "gates.cedar"`, `key: "default"`} {
 		if !strings.Contains(string(set), want) {
 			t.Errorf("the public set's set.txtpb has no %s", want)
 		}

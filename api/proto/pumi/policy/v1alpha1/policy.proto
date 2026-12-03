@@ -59,6 +59,11 @@ message Profile {
   // The settings of each gate, by the gate's Cedar action, such as
   // planReview.
   map<string, GateSettings> gates = 6;
+  // The thresholds of the metrics that the level checks, by metric name,
+  // such as function.parameters; a value over a threshold breaches it. A
+  // profile that sets none checks no metric. A threshold below 0 or with no
+  // name is refused (metrics MTR-004).
+  map<string, int64> metric_thresholds = 7;
 }
 
 // GateSettings are the settings of one gate.

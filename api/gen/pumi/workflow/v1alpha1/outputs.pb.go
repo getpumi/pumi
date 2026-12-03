@@ -779,8 +779,9 @@ func (x *ImplementationOutput) GetCommandRequests() []*v1alpha1.CommandRequest {
 
 // CheckingOutput is the structured output of the checking stage of the
 // first workflow (decision 0171): the facts that VERIFY, the path checks,
-// the metrics and DCO produce, which the scope, budgets and DCO gates and
-// the merge read.
+// and DCO produce, which the scope and DCO gates and the merge read. The
+// budgets gate's fact is not here: the metrics adapter's report gives it
+// (metrics MTR-007).
 type CheckingOutput struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// verify.passed.
@@ -789,7 +790,8 @@ type CheckingOutput struct {
 	PathsProtected *v1alpha11.PathsProtected `protobuf:"bytes,2,opt,name=paths_protected,json=pathsProtected,proto3" json:"paths_protected,omitempty"`
 	// paths.outside. pumi-checks gives it, as paths_outside.
 	PathsOutside *v1alpha11.PathsOutside `protobuf:"bytes,3,opt,name=paths_outside,json=pathsOutside,proto3" json:"paths_outside,omitempty"`
-	// budgets.breached.
+	// budgets.breached. pumi-checks does not give it: Pumi computes it from
+	// the metrics adapter's report and the level's thresholds.
 	BudgetsBreached *v1alpha11.BudgetsBreached `protobuf:"bytes,4,opt,name=budgets_breached,json=budgetsBreached,proto3" json:"budgets_breached,omitempty"`
 	// dco.signed.
 	DcoSigned *v1alpha11.DcoSigned `protobuf:"bytes,5,opt,name=dco_signed,json=dcoSigned,proto3" json:"dco_signed,omitempty"`

@@ -172,9 +172,14 @@ func TestEveryContextAttributeIsAFactOrASetting(t *testing.T) {
 // still decides when the check gave no fact (decision 0322), and the people
 // who approved the tree, which a retry reads only when the request names a
 // tree (warn-instead-of-stop WRN-006), and the conformance audit, which a
-// retry reads only in the audit's state (model-judgment JDG-001 and JDG-002).
+// retry reads only in the audit's state (model-judgment JDG-001 and JDG-002),
+// and the budgets that the metrics adapter's report puts over their
+// thresholds: a level that checks no metric has no measurement, so the
+// budgets gate reads the fact optionally and a forbid policy denies a level
+// that checks a metric and has none (metrics MTR-008).
 var optionalFacts = map[string]bool{
 	"planReview": true, "planChanges": true, "refinementCheck": true, "approvedBy": true, "conformanceAudit": true,
+	"budgetsBreached": true,
 }
 
 // checkAttribute returns what is wrong with the context attribute name, or

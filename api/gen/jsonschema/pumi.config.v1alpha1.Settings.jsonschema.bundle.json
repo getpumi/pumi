@@ -22,6 +22,24 @@
             "type": "string"
           },
           "type": "object"
+        },
+        "^(metric_thresholds)$": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              }
+            ]
+          },
+          "description": "The thresholds of the metrics that the level checks, by metric name,\n such as function.parameters, when the file names no lock; a value over\n a threshold breaches it. A threshold below 0 or with no name is refused\n (metrics MTR-004).",
+          "propertyNames": {
+            "type": "string"
+          },
+          "type": "object"
         }
       },
       "properties": {
@@ -38,6 +56,24 @@
             ]
           },
           "description": "maxAttempts by gate, by the gate's Cedar action such as planReview, and\n by \"in-doubt\" for the retry of an invocation in doubt from a state with\n no gate (decision 0044).",
+          "propertyNames": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "metricThresholds": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              }
+            ]
+          },
+          "description": "The thresholds of the metrics that the level checks, by metric name,\n such as function.parameters, when the file names no lock; a value over\n a threshold breaches it. A threshold below 0 or with no name is refused\n (metrics MTR-004).",
           "propertyNames": {
             "type": "string"
           },

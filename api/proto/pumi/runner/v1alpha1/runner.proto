@@ -149,6 +149,14 @@ message Invocation {
   // base_commit does, because the harness adapters reject unknown fields. A
   // check never gets it.
   repeated string fixed_paths = 15;
+  // The thresholds of the metrics that the level checks, by metric name,
+  // such as function.parameters, in the document of a measurement by a
+  // metrics adapter (decision 0103, metrics MTR-006). The log records them
+  // with the measurement, and Pumi compares the adapter's report with them.
+  // They stay in the runner's document, as base_commit does: the harness
+  // invocation that the adapter reads carries no threshold, because the
+  // adapter only measures (MTR-002).
+  map<string, int64> metric_thresholds = 16;
 }
 
 // HeartbeatRequest is the request of Heartbeat.

@@ -61,14 +61,14 @@ func TestEachCheckOfTheWorkflowNeedsAProgram(t *testing.T) {
 	if err != nil {
 		t.Fatalf("readConfig = %v, want the file read", err)
 	}
-	if err := checkPrograms(cfg, wf); err != nil {
+	if err := checkPrograms(cfg, wf, nil); err != nil {
 		t.Errorf("checkPrograms with a program for each check and one more = %v, want none", err)
 	}
 	cfg, err = readConfig(writeTestConfig(t, models(signedIn, keyed, implementer, checks)+" "+programText("checks", `executable: "/opt/pumi-checks" sha256: "`+validSHA+`"`)))
 	if err != nil {
 		t.Fatalf("readConfig = %v, want the file read", err)
 	}
-	err = checkPrograms(cfg, wf)
+	err = checkPrograms(cfg, wf, nil)
 	if err == nil || !strings.Contains(err.Error(), `"spec"`) || strings.Contains(err.Error(), `"checks"`) || !strings.Contains(err.Error(), "0272") {
 		t.Errorf("checkPrograms with no program for spec = %v, want an error that names spec alone", err)
 	}

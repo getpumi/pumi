@@ -8,7 +8,6 @@ import (
 
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/reflect/protoreflect"
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
@@ -152,23 +151,5 @@ func eachChecking(keys Keys, evs []*cloudeventsv1.CloudEvent, f func(*runnerv1al
 // document names the checking output as its output message, by invocation.
 // A document of the plan that cannot be read is an error.
 func checkingDocuments(plan string, evs []*cloudeventsv1.CloudEvent) (map[string]*runnerv1alpha1.Invocation, error) {
-	docs := map[string]*runnerv1alpha1.Invocation{}
-	var failure error
-	err := each(evs, events.TypeInvocationRequested, func(r *eventsv1alpha1.InvocationRequested) {
-		if r.GetPlan() != plan || failure != nil {
-			return
-		}
-		doc, err := events.Document(r)
-		if err != nil {
-			failure = fmt.Errorf("the invocation %s: %w", r.GetInvocation(), err)
-			return
-		}
-		if protoreflect.FullName(doc.GetOutputMessage()) == checkingOutput {
-			docs[r.GetInvocation()] = doc
-		}
-	})
-	if err != nil {
-		return nil, err
-	}
-	return docs, failure
+	return documentsOf(plan, evs, checkingOutput)
 }

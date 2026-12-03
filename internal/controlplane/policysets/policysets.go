@@ -328,7 +328,11 @@ func settings(p *policyv1alpha1.Profile) (controlplane.Settings, error) {
 	if p.GetInDoubtMaxAttempts() > 0 {
 		s.MaxAttempts[projections.InDoubt] = p.GetInDoubtMaxAttempts()
 	}
-	var errs []error
+	// errors.Join leaves out a nil error, so a profile whose thresholds hold
+	// is not refused (metrics MTR-004).
+	var thresholdErr error
+	s.MetricThresholds, thresholdErr = MetricThresholds(p.GetMetricThresholds())
+	errs := []error{thresholdErr}
 	for _, gate := range slices.Sorted(maps.Keys(p.GetGates())) {
 		if !slices.Contains(policy.Gates(), gate) {
 			errs = append(errs, fmt.Errorf("the schema has no gate %q", gate))
@@ -359,6 +363,30 @@ func settings(p *policyv1alpha1.Profile) (controlplane.Settings, error) {
 		}
 	}
 	return s, errors.Join(errs...)
+}
+
+// MetricThresholds returns a copy of the metric thresholds of a profile or of
+// the settings section of a configuration file, by metric name, or an error
+// that names each threshold below 0 and each one with no name (metrics
+// MTR-004). It returns no map for no threshold. A threshold of 0 is allowed:
+// every value over 0 breaches it.
+func MetricThresholds(in map[string]int64) (map[string]int64, error) {
+	if len(in) == 0 {
+		return nil, nil
+	}
+	out := make(map[string]int64, len(in))
+	var errs []error
+	for _, name := range slices.Sorted(maps.Keys(in)) {
+		switch {
+		case name == "":
+			errs = append(errs, fmt.Errorf("a metric threshold of %d has no name", in[name]))
+		case in[name] < 0:
+			errs = append(errs, fmt.Errorf("the threshold of the metric %q is %d, which is below 0", name, in[name]))
+		default:
+			out[name] = in[name]
+		}
+	}
+	return out, errors.Join(errs...)
 }
 
 // judgedGates are the gates whose state runs as many judges as the reviewers

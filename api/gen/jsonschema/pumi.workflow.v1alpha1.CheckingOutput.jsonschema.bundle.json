@@ -3,7 +3,7 @@
     "pumi.facts.v1alpha1.BudgetsBreached.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
-      "description": "BudgetsBreached is budgets.breached: the names of the metrics over the\n profile's thresholds.",
+      "description": "BudgetsBreached is budgets.breached: the names of the metrics over the\n profile's thresholds. Pumi computes it from the metrics adapter's report\n and the thresholds of the measurement's document (metrics MTR-007); the\n adapter does not give it.",
       "patternProperties": {
         "^(metrics_adapter_version)$": {
           "default": "",
@@ -174,11 +174,11 @@
     "pumi.workflow.v1alpha1.CheckingOutput.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
-      "description": "CheckingOutput is the structured output of the checking stage of the\n first workflow (decision 0171): the facts that VERIFY, the path checks,\n the metrics and DCO produce, which the scope, budgets and DCO gates and\n the merge read.",
+      "description": "CheckingOutput is the structured output of the checking stage of the\n first workflow (decision 0171): the facts that VERIFY, the path checks,\n and DCO produce, which the scope and DCO gates and the merge read. The\n budgets gate's fact is not here: the metrics adapter's report gives it\n (metrics MTR-007).",
       "patternProperties": {
         "^(budgets_breached)$": {
           "$ref": "#/$defs/pumi.facts.v1alpha1.BudgetsBreached.jsonschema.json",
-          "description": "budgets.breached."
+          "description": "budgets.breached. pumi-checks does not give it: Pumi computes it from\n the metrics adapter's report and the level's thresholds."
         },
         "^(dco_signed)$": {
           "$ref": "#/$defs/pumi.facts.v1alpha1.DcoSigned.jsonschema.json",
@@ -200,7 +200,7 @@
       "properties": {
         "budgetsBreached": {
           "$ref": "#/$defs/pumi.facts.v1alpha1.BudgetsBreached.jsonschema.json",
-          "description": "budgets.breached."
+          "description": "budgets.breached. pumi-checks does not give it: Pumi computes it from\n the metrics adapter's report and the level's thresholds."
         },
         "dcoSigned": {
           "$ref": "#/$defs/pumi.facts.v1alpha1.DcoSigned.jsonschema.json",

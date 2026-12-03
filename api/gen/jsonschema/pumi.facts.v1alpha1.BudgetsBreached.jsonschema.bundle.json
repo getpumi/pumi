@@ -3,7 +3,7 @@
     "pumi.facts.v1alpha1.BudgetsBreached.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
-      "description": "BudgetsBreached is budgets.breached: the names of the metrics over the\n profile's thresholds.",
+      "description": "BudgetsBreached is budgets.breached: the names of the metrics over the\n profile's thresholds. Pumi computes it from the metrics adapter's report\n and the thresholds of the measurement's document (metrics MTR-007); the\n adapter does not give it.",
       "patternProperties": {
         "^(metrics_adapter_version)$": {
           "default": "",

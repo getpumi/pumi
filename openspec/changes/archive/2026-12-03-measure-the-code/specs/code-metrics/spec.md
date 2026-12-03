@@ -11,21 +11,21 @@ Agreed by 215039+WalkingDisaster@users.noreply.github.com on 2026-11-30.
 ## ADDED Requirements
 
 ### Requirement: [MTR-001] The metrics report format
-The `api` module SHALL define the metrics report, `pumi.metrics.v1alpha1.Report`: the tree measured, the adapter's name and version, the files measured, relative to the workspace, sorted and each once, and for each metric its name, its largest value in the tree as a whole number, and where that value is. No field SHALL assume a language. An invocation document SHALL be able to name the report as its output message.
+The `api` module SHALL define the metrics report, `pumi.metrics.v1alpha1.Report`: the tree measured, the adapter's name and version, the files measured, relative to the workspace, sorted and each once, and every measured unit with its file, line and name and its value as a whole number for each metric the adapter reports. No field SHALL assume a language. An invocation document SHALL be able to name the report as its output message.
 
 #### Scenario: The report is an output message
 - **WHEN** the api module is asked for the output message `pumi.metrics.v1alpha1.Report`
 - **THEN** it gives the message's type and the JSON Schema that `make generate` wrote for it
 
 #### Scenario: Files of several languages
-- **WHEN** a report lists the files `lib/b.rs` and `src/a.py` and the metrics `function.cyclomatic_complexity` with 4 at `src/a.py:3 f` and `function.parameters` with 2
-- **THEN** it reads back from its protojson with the same tree, adapter, files and metrics
+- **WHEN** a report lists the files `lib/b.rs` and `src/a.py`, the unit `f` at `src/a.py` line 3 with `function.cyclomatic_complexity` 4 and `function.parameters` 2, and the unit `g` at `lib/b.rs` line 10 with 1 and 0
+- **THEN** it reads back from its protojson with the same tree, adapter, files and units
 
 ### Requirement: [MTR-002] The metrics adapter contract
 A metrics adapter SHALL be a check program with the process contract of decision 0272: it reads one harness invocation, measures the files of its workspace that it can read, changes no file there, and writes a completed result whose output is a report for the input tree. The harness invocation SHALL carry no threshold: the adapter only measures, and Pumi compares.
 
 #### Scenario: An adapter that keeps the contract
-- **WHEN** the metrics conformance suite runs a fake metrics adapter that reports the input tree, its name and version, the files it says it measures and each of its metrics, and changes no file
+- **WHEN** the metrics conformance suite runs a fake metrics adapter that reports the input tree, its name and version, the files it says it measures and units in them with a value for each of its metrics, and changes no file
 - **THEN** every scenario of the suite passes
 
 #### Scenario: No threshold reaches the adapter
@@ -36,7 +36,7 @@ A metrics adapter SHALL be a check program with the process contract of decision
 The `conformance` module SHALL have a suite that a metrics adapter's tests run with the adapter's executable, sample files, the files among them it says it measures and the metrics it reports. It SHALL fail an adapter whose result is not a completed report of the required shape for the input tree, that changes a file of its workspace, or whose report's files are not exactly the files it says it measures. It SHALL assume no language.
 
 #### Scenario: The report's shape
-- **WHEN** a fake adapter's report names another tree, has no adapter version, lists a metric twice or leaves out a metric it says it reports
+- **WHEN** a fake adapter's result is not completed, or its report names another tree, has no adapter name or version, files out of order or twice, or no unit, or has a unit in a file the report does not list, with no name, a line below 1, a value below 0, or a metric set other than the metrics it says it reports
 - **THEN** the scenario of the report's shape fails, and the scenario of the files passes
 
 #### Scenario: A file changed
@@ -93,18 +93,18 @@ The `budgets` and `archived-budgets` states of the first workflow SHALL each sta
 - **THEN** it decides the state's result transitions once
 
 ### Requirement: [MTR-007] Pumi computes the metrics over their thresholds
-`budgets.breached` SHALL be, sorted, the names of the thresholds in the document of the plan's last measurement of the head tree whose report has a value over the threshold or leaves the metric out, for the report's tree and adapter version. It SHALL be missing when the plan has no measurement whose document's input tree and report's tree are the head tree, or when that report names no adapter version.
+`budgets.breached` SHALL be, sorted and each once, the names of the thresholds in the document of the plan's last measurement of the head tree for which a unit of its report has a value over the threshold, or no unit gives a value, keyed to the report's tree and adapter version. It SHALL be missing when the plan has no measurement whose document's input tree and report's tree are the head tree, or when that report names no adapter version.
 
 #### Scenario: Under every threshold
-- **WHEN** the thresholds are `function.cyclomatic_complexity` 15 and `function.parameters` 7, and the report gives 15 and 7
+- **WHEN** the thresholds are `function.cyclomatic_complexity` 15 and `function.parameters` 7, and the report's units are `f` with 15 and 7 and `g` with 3 and 2
 - **THEN** `budgets.breached` is empty
 
 #### Scenario: Over a threshold
-- **WHEN** the same thresholds, and the report gives 16 and 3
-- **THEN** `budgets.breached` holds `function.cyclomatic_complexity`
+- **WHEN** the same thresholds, and the report's units are `f` with 16 and 3, `g` with 17 and 2, and `h` with 1 and 0
+- **THEN** `budgets.breached` holds `function.cyclomatic_complexity` once
 
 #### Scenario: A checked metric the report leaves out
-- **WHEN** the same thresholds, and the report gives only `function.cyclomatic_complexity` 3 and an unchecked metric at 99
+- **WHEN** the same thresholds, and every unit of the report gives only `function.cyclomatic_complexity` 3 and an unchecked metric at 99
 - **THEN** `budgets.breached` holds `function.parameters`
 
 #### Scenario: No measurement of the tree
@@ -139,11 +139,15 @@ A policy of the public set SHALL pass the budgets gate when `budgets.breached` i
 - **THEN** the budgets gate passes, by the policy `gate.budgets`
 
 ### Requirement: [MTR-009] The implementer is told which metrics are over
-After the budgets gate denied the plan's tree, each implementing task SHALL have a section `## The budgets gate's findings` that lists each metric of the plan's last measurement that breached, with its value, its threshold and where the value is, or that the report left it out, until a later budgets decision for the plan allows. Any other task SHALL have no such section.
+After the budgets gate denied the plan's tree, each implementing task SHALL have a section `## The budgets gate's findings` that lists every unit of the plan's last measurement with a value over a threshold, with its file, line and name, the metric, the value and the threshold, and each checked metric that no unit gives, until a later budgets decision for the plan allows. Any other task SHALL have no such section.
 
 #### Scenario: The retry after a breach
-- **WHEN** the report gave `function.parameters` 9 at `src/a.go:3 Run` over the threshold 7, the budgets gate denied the tree, and the plan goes back to implementing
-- **THEN** the implementing task's section `## The budgets gate's findings` names `function.parameters`, 9, the threshold 7 and `src/a.go:3 Run`
+- **WHEN** the threshold of `function.parameters` is 7, the report gave the unit `Run` at `src/a.go` line 3 with 9 and the unit `Load` at `src/b.go` line 12 with 8, the budgets gate denied the tree, and the plan goes back to implementing
+- **THEN** the implementing task's section `## The budgets gate's findings` names both units with their files, lines, values, `function.parameters` and the threshold 7
+
+#### Scenario: A checked metric no unit gives
+- **WHEN** the threshold of `function.parameters` is 7, no unit of the report gives it, and the budgets gate denied the tree
+- **THEN** the implementing task's section `## The budgets gate's findings` says that the report gave no value for `function.parameters`
 
 #### Scenario: After the budgets gate passed
 - **WHEN** a later measurement was under every threshold and the budgets gate passed
@@ -157,7 +161,7 @@ After the budgets gate denied the plan's tree, each implementing task SHALL have
 MTR-008 SHALL hold for a run whose lock chooses the public set's profile `default` and whose configuration names a metrics program, and for a run with Pumi's own configuration file, `.pumi/pumi.txtpb`, as it stands on trunk, whose level checks no metric.
 
 #### Scenario: The default level
-- **WHEN** the lock chooses the public set's profile `default`, and in turn the report gives values under the thresholds and `function.parameters` 9
+- **WHEN** the lock chooses the public set's profile `default`, and in turn the report's units are all under the thresholds and one unit gives `function.parameters` 9
 - **THEN** the budgets gate passes by `gate.budgets`, and then passes with a warning by `gate.warn`
 
 #### Scenario: Pumi's own level

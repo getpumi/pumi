@@ -212,6 +212,24 @@
           "default": 0,
           "description": "maxAttempts of the retry of an invocation in doubt from a state with\n no gate (decision 0201)."
         },
+        "^(metric_thresholds)$": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              }
+            ]
+          },
+          "description": "The thresholds of the metrics that the level checks, by metric name,\n such as function.parameters; a value over a threshold breaches it. A\n profile that sets none checks no metric. A threshold below 0 or with no\n name is refused (metrics MTR-004).",
+          "propertyNames": {
+            "type": "string"
+          },
+          "type": "object"
+        },
         "^(outside_checks_enforced)$": {
           "description": "The required outside checks whose response is enforce (decision 0140).",
           "items": {
@@ -263,6 +281,24 @@
           ],
           "default": 0,
           "description": "maxAttempts of the retry of an invocation in doubt from a state with\n no gate (decision 0201)."
+        },
+        "metricThresholds": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              }
+            ]
+          },
+          "description": "The thresholds of the metrics that the level checks, by metric name,\n such as function.parameters; a value over a threshold breaches it. A\n profile that sets none checks no metric. A threshold below 0 or with no\n name is refused (metrics MTR-004).",
+          "propertyNames": {
+            "type": "string"
+          },
+          "type": "object"
         },
         "outsideChecksEnforced": {
           "description": "The required outside checks whose response is enforce (decision 0140).",

@@ -561,6 +561,18 @@ const checksNothingOutput = `{"verifyPassed":{"tree":"tree-1","gateVersion":"pum
 	`"pathsOutside":{"plan":"plan-a","baseTree":"tree-0","headTree":"tree-1"},` +
 	`"findings":["The implementation changes nothing outside the plan's change: every changed path is in the change's own folder or is the archive step's work, or nothing changed at all, so nothing shows that the code does what the change says."]}`
 
+// The outputs of the metrics check (pumi.metrics.v1alpha1.Report) of the tree
+// tree-1: one with a unit at function.parameters 9, over the threshold 7, and
+// one with every unit under the thresholds (code-metrics MTR-001 and MTR-007).
+const (
+	metricsOverOutput = `{"tree":"tree-1","adapter":"lizard","adapterVersion":"1.17","files":["src/a.go","src/b.go"],"units":[` +
+		`{"file":"src/a.go","line":3,"name":"Run","values":{"function.cyclomatic_complexity":"4","function.parameters":"9"}},` +
+		`{"file":"src/b.go","line":12,"name":"Load","values":{"function.cyclomatic_complexity":"2","function.parameters":"7"}}]}`
+	metricsUnderOutput = `{"tree":"tree-1","adapter":"lizard","adapterVersion":"1.17","files":["src/a.go","src/b.go"],"units":[` +
+		`{"file":"src/a.go","line":3,"name":"Run","values":{"function.cyclomatic_complexity":"4","function.parameters":"5"}},` +
+		`{"file":"src/b.go","line":12,"name":"Load","values":{"function.cyclomatic_complexity":"2","function.parameters":"7"}}]}`
+)
+
 // The outputs of planning with one open question, and of the second opinion
 // that answers it and agrees or does not (requirements JDG-004 and JDG-005).
 const (
@@ -1042,6 +1054,23 @@ var seeds = map[string][]step{
 	// profile's response for the scope gate is warn: the gate passes by
 	// gate.warn with a warning.raised (SCP-005).
 	"first/scope-outside-warned": append(slices.Clone(throughImplementing), reportOutputOf(casePlan+"/6", checksOutsideOutput, "")),
+	// The level sets thresholds, so the budgets state requests a measurement
+	// with them in its document. The report gives a unit at function.parameters
+	// 9 over 7, the budgets gate, enforced with two attempts, is denied, the plan
+	// goes back to implementing, whose task holds the budgets gate's findings,
+	// and the next measurement is under every threshold and passes by
+	// gate.budgets (MTR-006, MTR-008 and MTR-009).
+	"first/budgets-breached": slices.Concat(throughImplementing, []step{
+		reportOutputOf(casePlan+"/6", checksGoodOutput, ""), claimStep, reportOutputOf(casePlan+"/7", metricsOverOutput, ""),
+		claimStep, reportOf(casePlan+"/8", underCaps), claimStep, reportOutputOf(casePlan+"/9", checksGoodOutput, ""),
+		claimStep, reportOutputOf(casePlan+"/10", metricsUnderOutput, ""),
+	}),
+	// The same report, and the profile's response for the budgets gate is warn:
+	// the gate passes by gate.warn with a warning.raised, and the plan goes on
+	// (MTR-008).
+	"first/budgets-breached-warned": slices.Concat(throughImplementing, []step{
+		reportOutputOf(casePlan+"/6", checksGoodOutput, ""), claimStep, reportOutputOf(casePlan+"/7", metricsOverOutput, ""),
+	}),
 	// The conformance audit passes the tree: conformance.audit has one
 	// passing verdict, the conformance gate allows, and the plan goes on to
 	// awaiting approval (JDG-001 and JDG-002).

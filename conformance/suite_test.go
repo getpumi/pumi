@@ -18,6 +18,9 @@ func TestMain(m *testing.M) {
 	if os.Getenv(fakeEnv) != "" {
 		os.Exit(fakeAdapter(os.Stdin, os.Stdout, os.Stderr))
 	}
+	if os.Getenv(fakeMetricsEnv) != "" {
+		os.Exit(fakeMetrics(os.Stdin, os.Stdout, os.Stderr))
+	}
 	os.Exit(m.Run())
 }
 
@@ -163,11 +166,18 @@ func playProbe(t *testing.T, a *Adapter, name string) *probe {
 	if s.name == "" {
 		t.Fatalf("no scenario %q", name)
 	}
+	return runProbe(t, func(p *probe) { play(p, a, s) })
+}
+
+// runProbe runs run with a new probe in a goroutine of its own, and returns the
+// probe once the cleanups that run registered have run, in reverse order.
+func runProbe(t *testing.T, run func(p *probe)) *probe {
+	t.Helper()
 	p := &probe{t: t}
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		play(p, a, s)
+		run(p)
 	}()
 	<-done
 	for i := len(p.cleanups) - 1; i >= 0; i-- {

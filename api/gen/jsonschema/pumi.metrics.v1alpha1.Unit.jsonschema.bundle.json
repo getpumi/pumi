@@ -1,0 +1,57 @@
+{
+  "$defs": {
+    "pumi.metrics.v1alpha1.Unit.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Unit is one measured unit of a file, such as a function.",
+      "properties": {
+        "file": {
+          "default": "",
+          "description": "The file of the unit, one of the files of the report.",
+          "type": "string"
+        },
+        "line": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The line of the unit in its file, counted from 1."
+        },
+        "name": {
+          "default": "",
+          "description": "The name of the unit.",
+          "type": "string"
+        },
+        "values": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              }
+            ]
+          },
+          "description": "The value of each metric, by the metric's name, such as\n function.cyclomatic_complexity. A value counts from 0, and the map has a\n value for each metric the adapter reports.",
+          "propertyNames": {
+            "type": "string"
+          },
+          "type": "object"
+        }
+      },
+      "title": "Unit",
+      "type": "object"
+    }
+  },
+  "$id": "pumi.metrics.v1alpha1.Unit.jsonschema.bundle.json",
+  "$ref": "#/$defs/pumi.metrics.v1alpha1.Unit.jsonschema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

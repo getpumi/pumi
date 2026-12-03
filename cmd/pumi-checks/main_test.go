@@ -267,11 +267,37 @@ func TestAnUnknownTaskFails(t *testing.T) {
 func dcoOf(t *testing.T, signoff string) (outcome, string) {
 	t.Helper()
 	text := shared.HeadCommitText("tree-1", "base-1", "1700000000 +0000", "p1", "a", signoff)
-	name, err := shared.CommitName(text, 40)
+	name := hashCommit(t, "sha1", text)
+	return dcoInput(t, &harnessv1alpha1.Commit{Name: name, Text: text}), name
+}
+
+// hashCommit returns the name that git gives the commit text in a repository
+// of the object format format, with constant git arguments.
+func hashCommit(t *testing.T, format, text string) string {
+	t.Helper()
+	dir := t.TempDir()
+	initCmd := exec.CommandContext(t.Context(), "git", "init", "--quiet", "--object-format=sha1")
+	if format == "sha256" {
+		initCmd = exec.CommandContext(t.Context(), "git", "init", "--quiet", "--object-format=sha256")
+	}
+	if _, err := git(dir, initCmd, ""); err != nil {
+		t.Fatal(err)
+	}
+	out, err := git(dir, exec.CommandContext(t.Context(), "git", "hash-object", "-t", "commit", "--literally", "--stdin"), text)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return dcoInput(t, &harnessv1alpha1.Commit{Name: name, Text: text}), name
+	return strings.TrimSpace(out)
+}
+
+// Verifies: MRG-003
+func TestTheDcoCheckNamesASha256HeadCommit(t *testing.T) {
+	text := shared.HeadCommitText("tree-1", "base-1", "1700000000 +0000", "p1", "a", "Ann <ann@example.com>")
+	name := hashCommit(t, "sha256", text)
+	got := dcoInput(t, &harnessv1alpha1.Commit{Name: name, Text: text})
+	if got.status != harnessv1alpha1.Result_STATUS_COMPLETED || !got.out.GetDcoSigned().GetValue() || got.out.GetDcoSigned().GetHeadCommit() != name {
+		t.Errorf("status %v, output %v, want completed with dco.signed true for the sha256 commit %s", got.status, got.out, name)
+	}
 }
 
 // dcoInput runs the check program for the task check-dco with the head commit
@@ -315,10 +341,7 @@ func TestTheDcoCheckDoesNotCountASignOffOfTheAuthorOnly(t *testing.T) {
 // Verifies: MRG-003
 func TestTheDcoCheckFailsOnATextThatIsNotTheCommit(t *testing.T) {
 	text := shared.HeadCommitText("tree-1", "base-1", "1700000000 +0000", "p1", "a", "Ann <ann@example.com>")
-	name, err := shared.CommitName(text+"changed", 40)
-	if err != nil {
-		t.Fatal(err)
-	}
+	name := hashCommit(t, "sha1", text+"changed")
 	got := dcoInput(t, &harnessv1alpha1.Commit{Name: name, Text: text})
 	if got.status != harnessv1alpha1.Result_STATUS_FAILED || !strings.Contains(got.stderr, "does not have the name "+name) {
 		t.Errorf("status %v, log %q, want failed with a log that says the text does not have the name", got.status, got.stderr)

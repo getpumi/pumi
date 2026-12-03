@@ -76,8 +76,8 @@ func TestAStateHasANameAParentAGateAnEntryAndOrderedTransitions(t *testing.T) {
 
 func TestAnInvokeEntryNamesTheRoleTheKindTheTaskTheOutputMessageTheModelRoleTheComponentReturnsTreeAndItsInputs(t *testing.T) {
 	inv := (&workflowv1alpha1.Invoke{}).ProtoReflect().Descriptor()
-	if got, want := fieldNames(inv), []string{"component", "coverage", "handoff", "kind", "metric_thresholds", "model_role", "narratives", "output_message", "plan_grants", "planning_output", "project_checks", "returns_tree", "role", "task"}; !slices.Equal(got, want) {
-		t.Fatalf("Invoke has %q, want %q (decisions 0168, 0233, 0272, 0282, 0298, 0317, 0332, 0356, 0377 and 0400)", got, want)
+	if got, want := fieldNames(inv), []string{"component", "coverage", "handoff", "head_commit", "kind", "metric_thresholds", "model_role", "narratives", "output_message", "plan_grants", "planning_output", "project_checks", "returns_tree", "role", "task"}; !slices.Equal(got, want) {
+		t.Fatalf("Invoke has %q, want %q (decisions 0168, 0233, 0272, 0282, 0298, 0317, 0332, 0356, 0377, 0400 and 0402)", got, want)
 	}
 	if f := fieldOf(t, inv, "project_checks"); f.Number() != 13 {
 		t.Errorf("Invoke.project_checks is field %d, want 13 (decision 0377)", f.Number())

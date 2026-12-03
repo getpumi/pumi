@@ -128,7 +128,7 @@ func execute(ctx context.Context, inv *harnessv1alpha1.Invocation, log io.Writer
 	in := inv.GetInput()
 	switch {
 	case in.GetTask() == taskCheckDCO:
-		return checkDCO(in, log)
+		return checkDCO(ctx, in, log)
 	case in.GetTask() != taskRunChecks:
 		return failed("the task %q is neither %q nor %q, the tasks of the program", in.GetTask(), taskRunChecks, taskCheckDCO)
 	case in.GetBaseTree() == "":

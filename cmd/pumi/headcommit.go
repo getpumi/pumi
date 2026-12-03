@@ -31,14 +31,6 @@ func headCommit(ctx context.Context, dir string, c kernel.PlanCommit) (name, tex
 	if err != nil {
 		return "", "", err
 	}
-	// The text must hash to the name, as the DCO check requires.
-	want, err := shared.CommitName(text, len(name))
-	if err != nil {
-		return "", "", fmt.Errorf("git named the head commit %s: %w", name, err)
-	}
-	if want != name {
-		return "", "", fmt.Errorf("git named the head commit %s, which its text does not hash to", name)
-	}
 	return name, text, nil
 }
 

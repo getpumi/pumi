@@ -4,8 +4,11 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
+	"os"
+	"os/exec"
 	"strings"
 
 	"google.golang.org/protobuf/encoding/protojson"
@@ -13,7 +16,6 @@ import (
 	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
-	"getpumi.dev/pumi/internal/shared"
 )
 
 // checkDCO runs the task check-dco: it reports dco.signed for the input's head
@@ -22,7 +24,7 @@ import (
 // dco` requires for an agent author, and false otherwise with a finding that
 // says why. An input with no head commit, or whose text does not have its name,
 // gives the status failed and a log that says so (merge gates MRG-003).
-func checkDCO(in *harnessv1alpha1.Input, log io.Writer) *harnessv1alpha1.Result {
+func checkDCO(ctx context.Context, in *harnessv1alpha1.Input, log io.Writer) *harnessv1alpha1.Result {
 	failed := func(format string, a ...any) *harnessv1alpha1.Result {
 		logf(log, format, a...)
 		return &harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_FAILED}
@@ -31,7 +33,11 @@ func checkDCO(in *harnessv1alpha1.Input, log io.Writer) *harnessv1alpha1.Result 
 	if head.GetName() == "" || head.GetText() == "" {
 		return failed("the input has no head commit, which the sign-off is read from")
 	}
-	if name, err := shared.CommitName(head.GetText(), len(head.GetName())); err != nil || name != head.GetName() {
+	name, err := commitName(ctx, head.GetText(), len(head.GetName()))
+	if err != nil {
+		return failed("cannot name the head commit %s: %v", head.GetName(), err)
+	}
+	if name != head.GetName() {
 		return failed("the text of the head commit does not have the name %s", head.GetName())
 	}
 	out := &workflowv1alpha1.CheckingOutput{DcoSigned: &factsv1alpha1.DcoSigned{HeadCommit: head.GetName()}}
@@ -64,6 +70,36 @@ func unsignedFinding(text string) string {
 		}
 	}
 	return fmt.Sprintf("no Signed-off-by line is from a person: the commit's author is %s, and a sign-off counts only when its name and email are given and its email is not the author's", author.display())
+}
+
+// commitName returns the name that git gives a commit with the text, in the
+// object format whose names have length hexadecimal digits: 40 for sha1 and
+// 64 for sha256. It asks git in an empty repository of that format, because
+// the workspace's format need not be the clone's; the git arguments stay
+// constant (gosec G204).
+func commitName(ctx context.Context, text string, length int) (string, error) {
+	var initCmd *exec.Cmd
+	switch length {
+	case 40:
+		initCmd = exec.CommandContext(ctx, "git", "init", "--quiet", "--object-format=sha1")
+	case 64:
+		initCmd = exec.CommandContext(ctx, "git", "init", "--quiet", "--object-format=sha256")
+	default:
+		return "", fmt.Errorf("a commit name of %d digits is neither sha1's 40 nor sha256's 64", length)
+	}
+	dir, err := os.MkdirTemp("", "pumi-checks-dco-")
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	if _, err := git(dir, initCmd, ""); err != nil {
+		return "", err
+	}
+	out, err := git(dir, exec.CommandContext(ctx, "git", "hash-object", "-t", "commit", "--literally", "--stdin"), text)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(out), nil
 }
 
 // lineWithPrefix returns the first line of text that starts with prefix.

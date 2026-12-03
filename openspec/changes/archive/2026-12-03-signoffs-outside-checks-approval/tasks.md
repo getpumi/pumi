@@ -63,10 +63,10 @@ Write each test, run it, and record the failing run in a `Seen failing:` line un
 
 ## 7. Checks
 
-- [ ] 7.1 Run `make build`, `make test`, `make lint`, `make imports`, `make spdx`, `make cedar` and `make buf`.
-  Not done: `make build`, `make lint`, `make imports`, `make spdx`, `make cedar` and `make buf AGAINST=HEAD` pass, and `make test` passes in the root module, but it fails in the root package of the api module: `TestAnInvokeEntryNamesTheRoleTheKindTheTaskTheOutputMessageTheModelRoleTheComponentReturnsTreeAndItsInputs` in `api/workflow_test.go` and `TestTheInvocationDocumentHasEveryFieldOf0024` in `api/runner_test.go` list the fields of `Invoke` and `Input`, which now hold `head_commit`. Both files are outside the plan's declared paths, so this run did not change them; the plan needs `head_commit` in the list of each.
+- [x] 7.1 Run `make build`, `make test`, `make lint`, `make imports`, `make spdx`, `make cedar` and `make buf`.
+  Done by hand after the run: the two `api` tests that list the fields of `Invoke` and `Input`, outside the plan's declared paths, now list `head_commit`, and `make build`, `make test`, `make lint`, `make imports`, `make spdx`, `make cedar` and `make buf` pass.
 
 ## 8. For a person
 
-- [ ] 8.1 In `AGENTS.md`, under "Layout", say that `cmd/pumi-checks` also has the task `check-dco`, which reports whether the plan's head commit is signed off; under "Commands", say that `pumi branch` writes the plan's head commit, by `Pumi <pumi@pumi.invalid>` with the plan's sign-off, and add `pumi add --signoff` and `pumi ingest`.
-- [ ] 8.2 In `.pumi/agent-identities.json`, list `pumi@pumi.invalid` with its reason, so that CI's `dco` job asks a commit that `pumi branch` wrote for a person's sign-off.
+- [x] 8.1 In `AGENTS.md`, under "Layout", say that `cmd/pumi-checks` also has the task `check-dco`, which reports whether the plan's head commit is signed off; under "Commands", say that `pumi branch` writes the plan's head commit, by `Pumi <pumi@pumi.invalid>` with the plan's sign-off, and add `pumi add --signoff` and `pumi ingest`.
+- [x] 8.2 In `.pumi/agent-identities.json`, list `pumi@pumi.invalid` with its reason, so that CI's `dco` job asks a commit that `pumi branch` wrote for a person's sign-off.

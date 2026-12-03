@@ -7,6 +7,7 @@ import (
 	"embed"
 	"regexp"
 	"slices"
+	"sync"
 )
 
 // Schema is the Cedar schema, pumi.cedarschema.
@@ -135,15 +136,23 @@ var actionDecl = regexp.MustCompile(`(?m)^\s*action\s+([A-Za-z_][A-Za-z0-9_]*)\s
 // Actions returns the names of the actions that the schema declares,
 // sorted. The workflow loader refuses a transition guarded by any other
 // name (decision 0168). The control plane's tests check the list against
-// the schema as cedar-go reads it.
+// the schema as cedar-go reads it. It reads the schema once and returns a
+// new copy of the list each time.
 func Actions() []string {
+	return slices.Clone(schemaActions())
+}
+
+// schemaActions reads the names of the schema's actions once. The workflow
+// loader asks for them for every transition, and reading the schema each
+// time made loading a workflow slow.
+var schemaActions = sync.OnceValue(func() []string {
 	names := []string{}
 	for _, m := range actionDecl.FindAllStringSubmatch(Schema, -1) {
 		names = append(names, m[1])
 	}
 	slices.Sort(names)
 	return slices.Compact(names)
-}
+})
 
 // AlwaysAllowed returns the actions that are always allowed for the kernel
 // unless an invariant forbids it, sorted: each reads no facts, and a core

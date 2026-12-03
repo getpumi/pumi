@@ -831,19 +831,34 @@ func TestNoDeclaredPaths(t *testing.T) {
 }
 
 // Verifies: SCP-001
-func TestADeclaredPatternThatCannotBeReadFails(t *testing.T) {
+func TestADeclaredPatternThatCannotBeReadIsReported(t *testing.T) {
 	dir, base, head := workspace(t, files{"a.go": "a"}, files{"a.go": "b"})
 	pc := &harnessv1alpha1.ProjectChecks{CheckCommands: []string{"touch ran"}, DeclaredPaths: []string{"internal/["}, Change: "c"}
 	got := check(t, invocation(t, dir, inputOf(base, head, pc)))
-	if got.status != harnessv1alpha1.Result_STATUS_FAILED || !strings.Contains(got.stderr, "internal/[") {
-		t.Errorf("status %v, log %q, want failed, naming the pattern", got.status, got.stderr)
+	if got.status != harnessv1alpha1.Result_STATUS_COMPLETED {
+		t.Fatalf("status %v, log %q, want completed", got.status, got.stderr)
 	}
-	// Also when an earlier pattern matches every changed path, so that no path
-	// is matched against the pattern that cannot be read.
+	if v := got.out.GetPathsOutside().GetValue(); !slices.Equal(v, []string{"a.go"}) {
+		t.Errorf("paths.outside = %q, want a.go, which the pattern that cannot be read does not match", v)
+	}
+	if !slices.ContainsFunc(got.out.GetFindings(), func(f string) bool { return strings.Contains(f, `"internal/["`) }) {
+		t.Errorf("findings %q, want one that names the pattern", got.out.GetFindings())
+	}
+	if _, err := os.Stat(filepath.Join(dir, "ran")); err != nil {
+		t.Errorf("the check commands did not run: %v", err)
+	}
+	if !got.out.GetVerifyPassed().GetValue() {
+		t.Errorf("verify.passed = %v, want true", got.out.GetVerifyPassed())
+	}
+	// Also when an earlier pattern matches every changed path: nothing is
+	// outside, and the finding still names the pattern.
 	pc.DeclaredPaths = []string{"**", "internal/["}
 	got = check(t, invocation(t, dir, inputOf(base, head, pc)))
-	if got.status != harnessv1alpha1.Result_STATUS_FAILED || !strings.Contains(got.stderr, "internal/[") {
-		t.Errorf("after a pattern that matches: status %v, log %q, want failed, naming the pattern", got.status, got.stderr)
+	if v := got.out.GetPathsOutside().GetValue(); got.status != harnessv1alpha1.Result_STATUS_COMPLETED || len(v) != 0 {
+		t.Errorf("after a pattern that matches: status %v, paths.outside %q, want completed with no path", got.status, v)
+	}
+	if !slices.ContainsFunc(got.out.GetFindings(), func(f string) bool { return strings.Contains(f, `"internal/["`) }) {
+		t.Errorf("after a pattern that matches: findings %q, want one that names the pattern", got.out.GetFindings())
 	}
 }
 

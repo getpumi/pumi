@@ -138,11 +138,12 @@ func execute(ctx context.Context, inv *harnessv1alpha1.Invocation, log io.Writer
 	if err != nil {
 		return failed("the protected paths: %v", err)
 	}
-	outside, err := outsidePaths(changes, pc.GetDeclaredPaths(), pc.GetChange(), pc.GetArchivedChange())
-	if err != nil {
-		return failed("the plan's declared paths: %v", err)
-	}
+	outside, unreadable := outsidePaths(changes, pc.GetDeclaredPaths(), pc.GetChange(), pc.GetArchivedChange())
 	out := report(in, protected)
+	for _, f := range unreadable {
+		logf(log, "%s", f)
+	}
+	out.Findings = append(out.Findings, unreadable...)
 	out.PathsOutside = &factsv1alpha1.PathsOutside{Plan: pc.GetChange(), BaseTree: in.GetBaseTree(), HeadTree: in.GetTree(), Value: outside}
 	// An implementation that changes nothing outside the plan's change does not
 	// pass, whatever the commands say (model-judgment JDG-011).

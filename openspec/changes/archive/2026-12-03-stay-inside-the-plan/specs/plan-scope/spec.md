@@ -11,7 +11,7 @@ Agreed by 215039+WalkingDisaster@users.noreply.github.com on 2026-11-30.
 ## ADDED Requirements
 
 ### Requirement: [SCP-001] The check program reports the paths outside the plan
-For `run-checks`, `pumi-checks` SHALL report `paths.outside` for the input's change, base tree and input tree: each path added, changed or deleted between the trees that matches none of the declared path patterns of its input, read as the runner reads write paths, sorted. A path in the plan's own change folder, `openspec/changes/<change>/`, SHALL never count. A declared pattern that it cannot read SHALL give the status failed.
+For `run-checks`, `pumi-checks` SHALL report `paths.outside` for the input's change, base tree and input tree: each path added, changed or deleted between the trees that matches none of the declared path patterns of its input, read as the runner reads write paths, sorted. A path in the plan's own change folder, `openspec/changes/<change>/`, SHALL never count. A declared pattern that it cannot read SHALL match no path, and a finding SHALL name it.
 
 #### Scenario: Every change is declared
 - **WHEN** the declared paths are `internal/kernel/**` and `openspec/changes/c/tasks.md`, the change is `c`, and the input tree changes `internal/kernel/run.go` and `openspec/changes/c/tasks.md`
@@ -30,8 +30,8 @@ For `run-checks`, `pumi-checks` SHALL report `paths.outside` for the input's cha
 - **THEN** `paths.outside` holds `internal/kernel/run.go`
 
 #### Scenario: A pattern that cannot be read
-- **WHEN** a declared path pattern is `internal/[`
-- **THEN** the program reports the status failed, naming the pattern
+- **WHEN** the declared path patterns are `internal/[`, and the input tree changes `a.go`
+- **THEN** the program completes, `paths.outside` holds `a.go`, a finding names `internal/[`, and the check commands run
 
 ### Requirement: [SCP-002] The archive step's work is inside the plan
 When the input names the plan's change as archived, `paths.outside` SHALL leave out what BAS-003 leaves out of `paths.protected`, and each file of the change's archived folder, added under `openspec/changes/archive/` with a date before the change's name. Every other change outside the declared paths SHALL count.

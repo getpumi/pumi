@@ -39,3 +39,10 @@ Michael answered planning's questions on 2026-12-02, each by choosing planning's
 
 - **q1, what always counts as inside the plan:** the plan's own change folder and, on the archived tree, the archive's own work. `pumi-checks` leaves out every path under `openspec/changes/<plan>/`. When the input names the change as archived, it also leaves out what BAS-003 leaves out of `paths.protected` and the files of the change's archived folder. Every other changed path must match a declared pattern.
 - **q2, who checks the declared paths:** only the scope gate. The runner keeps limiting an agent's writes to its model role's write paths, and the scope check after implementing decides, as the profile's response says, whether a path outside stops the plan or passes it with a warning.
+
+## Changes after the run
+
+Michael decided two changes on 2026-12-03, after the run, from the implementer's question and the code review trial:
+
+- **The scope gate's attempts.** `.pumi/pumi.txtpb` gives the scope gate two attempts, as it gives every other gate, because a gate with no `max_attempts` denies every tree (decision 0143), and SCP-007 needs the gate to pass at Pumi's own level.
+- **A declared path that cannot be read.** It matches no path and is named in the findings, and the check commands and the protected-path check still run, in place of the status failed, so that one bad pattern from planning does not stop every check of the plan (SCP-001, decision 0393 in getpumi/design).

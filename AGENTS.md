@@ -30,7 +30,7 @@ There are three Go modules ([0057](https://github.com/getpumi/design/blob/main/d
 In the core module:
 
 - `cmd/pumi`, `cmd/pumi-server`, `cmd/pumi-kernel`, `cmd/pumi-runner` and `cmd/pumi-gateway` are the `main` packages of the five deployables ([0058](https://github.com/getpumi/design/blob/main/decisions/0058-core-deployables.md)).
-- `cmd/pumi-checks` is the check program of the component `checks`, which the checking states of the full workflow run: it runs the project's check commands and the protected-path check on the plan's tree. The runner starts it; it is not a deployable ([0376](https://github.com/getpumi/design/blob/main/decisions/0376-check-program-is-cmd-pumi-checks.md)).
+- `cmd/pumi-checks` is the check program of the component `checks`, which the checking states of the full workflow run: it runs the project's check commands and the protected-path check on the plan's tree, and lists the changed paths outside the plan's declared paths, which the scope gate reads ([0391](https://github.com/getpumi/design/blob/main/decisions/0391-scope-check-counts-the-change-folder-and-its-archive-as-inside.md)). The runner starts it; it is not a deployable ([0376](https://github.com/getpumi/design/blob/main/decisions/0376-check-program-is-cmd-pumi-checks.md)).
 - `internal/kernel`, `internal/controlplane`, `internal/runner`, `internal/gateway` and `internal/cli` are the components.
 - `internal/shared` is the one shared leaf package.
 - `internal/checks/<name>/` holds the logic of the project's own checks, and `internal/checks/cmd/<name>/` holds the `main` package that make runs with `go run`. The checks are not part of the binaries ([0107](https://github.com/getpumi/design/blob/main/decisions/0107-checks-in-internal-checks.md)).

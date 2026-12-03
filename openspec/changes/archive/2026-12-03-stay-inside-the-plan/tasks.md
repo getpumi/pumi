@@ -5,7 +5,7 @@ SPDX-FileCopyrightText: The Pumi Authors
 ## 1. Schema (SCP-001, SCP-003)
 
 - [x] 1.1 In `api/proto/pumi/harness/v1alpha1/harness.proto`, add `repeated string declared_paths = 5` to `ProjectChecks`: the declared path patterns of the plan's last planning output, as globs relative to the workspace, none when the plan has none; the check reports the changed paths outside them and outside the plan's change folder as `paths.outside`. Say in the comment of `CheckingOutput` in `api/proto/pumi/workflow/v1alpha1/outputs.proto` that `pumi-checks` gives `paths_outside`.
-- [ ] 1.2 Run `make generate` and `make buf`.
+- [x] 1.2 Run `make generate` and `make buf`.
 
 ## 2. Tests of the definition of done, written first (SCP-001 to SCP-007)
 
@@ -52,4 +52,4 @@ Write each test, run it, and record the failing run in a `Seen failing:` line un
 
 ## 8. For a person
 
-- [ ] 8.1 In `AGENTS.md`, under "Layout", say that `cmd/pumi-checks` also lists the changed paths outside the plan's declared paths, which the scope gate reads.
+- [x] 8.1 In `AGENTS.md`, under "Layout", say that `cmd/pumi-checks` also lists the changed paths outside the plan's declared paths, which the scope gate reads.

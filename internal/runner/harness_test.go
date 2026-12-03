@@ -100,6 +100,30 @@ func TestAHarnessInvocationCarriesTheRest(t *testing.T) {
 	}
 }
 
+// Verifies: MTR-002
+func TestAHarnessInvocationCarriesNoMetricThreshold(t *testing.T) {
+	doc := document()
+	doc.MetricThresholds = map[string]int64{"function.parameters": 7}
+	inv, err := HarnessInvocation(doc, resolved())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The harness invocation has no field for a threshold, and the line that
+	// the runner writes to the adapter names none.
+	line, err := protojson.Marshal(inv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"metricThresholds", "metric_thresholds", "function.parameters"} {
+		if strings.Contains(string(line), name) {
+			t.Errorf("the line written to the adapter holds %q, but the adapter only measures and gets no threshold: %s", name, line)
+		}
+	}
+	if !proto.Equal(inv.GetInput(), doc.GetInput()) {
+		t.Errorf("the input is %v, want the document's %v", inv.GetInput(), doc.GetInput())
+	}
+}
+
 func TestAHarnessInvocationSharesNothingWithTheDocument(t *testing.T) {
 	doc := document()
 	inv, err := HarnessInvocation(doc, resolved())

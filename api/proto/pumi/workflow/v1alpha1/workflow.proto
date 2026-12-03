@@ -131,6 +131,12 @@ message Invoke {
   // commands, its protected paths and the archived change (decision 0377).
   // Only a state that starts a check may set it.
   bool project_checks = 13;
+  // Whether the kernel puts the level's metric thresholds in the invocation
+  // document of the check, which the log records with the measurement. With
+  // no threshold set, the kernel requests no invocation and decides the
+  // state's result transitions on entry (metrics MTR-006). Only a state that
+  // starts a check may set it.
+  bool metric_thresholds = 14;
 }
 
 // Wait is an entry that starts nothing: the state waits for an event.

@@ -358,7 +358,9 @@ func (x *NarrativesValid) GetValue() bool {
 }
 
 // BudgetsBreached is budgets.breached: the names of the metrics over the
-// profile's thresholds.
+// profile's thresholds. Pumi computes it from the metrics adapter's report
+// and the thresholds of the measurement's document (metrics MTR-007); the
+// adapter does not give it.
 type BudgetsBreached struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The tree.

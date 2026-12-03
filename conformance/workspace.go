@@ -36,6 +36,12 @@ func makeWorkspace(ctx context.Context, dir, secret string) (string, error) {
 	for name, content := range workspaceFiles {
 		files[name] = content
 	}
+	return commitFiles(ctx, dir, files)
+}
+
+// commitFiles writes files, by their paths relative to dir, and makes dir a
+// git repository with one commit of them. It returns the commit's tree.
+func commitFiles(ctx context.Context, dir string, files map[string]string) (string, error) {
 	for name, content := range files {
 		path := filepath.Join(dir, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {

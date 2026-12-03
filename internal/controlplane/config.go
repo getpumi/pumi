@@ -4,6 +4,8 @@
 package controlplane
 
 import (
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/cedar-policy/cedar-go"
@@ -105,6 +107,12 @@ type Settings struct {
 	// gate's Cedar action. A gate with no entry requires no approval
 	// (warn-instead-of-stop WRN-006).
 	ApprovalRequired map[string]bool
+	// MetricThresholds are the thresholds of the metrics that the level
+	// checks, by metric name: a value over its threshold breaches it. Its
+	// names are metricsChecked, which the budgets gate reads (metrics
+	// MTR-004 and MTR-008). The wiring gives the thresholds to the kernel,
+	// which puts them in the document of a measurement (MTR-006).
+	MetricThresholds map[string]int64
 	// Parallelism is the parallelism setting: how many plans run at once
 	// across all tracks (decisions 0172 and 0189). No action of the Cedar
 	// schema reads it; the wiring gives it to the kernel. 0 counts as 1.
@@ -135,6 +143,7 @@ func (s Settings) values(gate string) map[string]cedar.Value {
 	}
 	values := map[string]cedar.Value{
 		"approvalRequired":      cedar.Boolean(s.ApprovalRequired[gate]),
+		"metricsChecked":        stringSet(slices.Sorted(maps.Keys(s.MetricThresholds))),
 		"outsideChecksEnforced": stringSet(s.OutsideChecksEnforced),
 		"outsideChecksWarned":   stringSet(s.OutsideChecksWarned),
 		"response":              cedar.String(response),

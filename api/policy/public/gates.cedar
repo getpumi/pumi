@@ -189,6 +189,35 @@ permit (
 )
 when { context.pathsOutside.isEmpty() };
 
+// The budgets gate: the kernel may pass it when the level checks no metric,
+// which has no measurement, or when the metrics adapter's report puts no
+// metric over its threshold, so that budgets.breached is given and empty
+// (metrics MTR-008). The warn, override and approval policies below decide
+// the metrics that are over.
+@id("gate.budgets")
+permit (
+  principal is Pumi::Kernel,
+  action == Pumi::Action::"budgets",
+  resource
+)
+when
+{
+  context.metricsChecked.isEmpty() ||
+  (context has budgetsBreached && context.budgetsBreached.isEmpty())
+};
+
+// A level that checks a metric denies a tree that has no budgets.breached,
+// because the tree was not measured, also under warn and against an
+// override: only a measurement of the tree passes the gate, so that a missing
+// measurement never passes as a warning (decision 0143, metrics MTR-008).
+@id("gate.budgets.unmeasured")
+forbid (
+  principal,
+  action == Pumi::Action::"budgets",
+  resource
+)
+when { !context.metricsChecked.isEmpty() && !(context has budgetsBreached) };
+
 // A warned gate: the kernel may pass a settable gate whose response in the
 // chosen profile is warn while the project's open warnings are fewer than
 // the profile's warnings cap. When this policy alone allows a decision, the

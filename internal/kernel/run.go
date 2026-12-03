@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -108,6 +109,12 @@ type Config struct {
 	// kernel fires the state's result transition. A gate with no entry, or an
 	// entry below 1, needs one (requirement JDG-008).
 	Reviewers map[string]int64
+	// MetricThresholds holds the level's metric thresholds, by metric name
+	// (metrics MTR-004). The kernel gives them to the invocation of each
+	// state that sets metric_thresholds, as the document's thresholds. When
+	// there are none, it starts no invocation for such a state and decides
+	// the state's transitions as the plan enters it (MTR-006).
+	MetricThresholds map[string]int64
 	// Wrote, when set, is called after each write of the kernel to the log,
 	// an Append or a Decide, with the position of its last event. The
 	// golden cases restart at each of them (decision 0182).
@@ -290,6 +297,15 @@ type planRun struct {
 	// which the next implementing task lists after the scope gate denied the
 	// plan's tree (requirement SCP-006).
 	outside []string
+	// breaches are the breaches of the thresholds by the plan's last metrics
+	// report, which the next implementing task lists after the budgets gate
+	// denied the plan's tree (requirement MTR-009).
+	breaches []shared.MetricBreach
+	// breachesHead is the plan's head tree when the report of breaches
+	// arrived. The findings list breaches only while the head is still that
+	// tree, so a denial of a newer tree that was not measured lists no unit
+	// of an older measurement.
+	breachesHead string
 	// planText is the plan of the plan's last planning output, and changes
 	// its list of changes to the rough definition of done and the
 	// background (decision 0326).
@@ -745,7 +761,15 @@ func (k *kernel) fireFor(ctx context.Context, e *cloudeventsv1.CloudEvent) error
 	if !ok {
 		return nil
 	}
-	if trigger == workflow.Result {
+	// A state that has nothing to measure starts no invocation, so its result
+	// transitions are decided as the plan enters it (metrics MTR-006). Only
+	// the entry becomes a result: one of those transitions always fires at
+	// once, so no other trigger finds the plan resting in such a state today,
+	// and the check keeps a later change that lets a plan rest there from
+	// turning a cancel into a result.
+	if inv := r.states[r.state].GetInvoke(); trigger == workflow.Entered && k.skipsMeasurement(inv) {
+		trigger = workflow.Result
+	} else if trigger == workflow.Result {
 		var err error
 		if trigger, err = r.checkResult(ctx, e); err != nil || trigger == "" {
 			return err
@@ -756,6 +780,25 @@ func (k *kernel) fireFor(ctx context.Context, e *cloudeventsv1.CloudEvent) error
 		return err
 	}
 	return r.fire(ctx, e, string(trigger), ts, nil)
+}
+
+// skipsMeasurement reports whether inv is the invocation of a state that
+// measures the code against the level's thresholds, and the level has none:
+// there is nothing to measure, so the kernel starts no invocation for it
+// (metrics MTR-006). It is not the policy gate.budgets.unmeasured, which
+// denies a level that has thresholds and no measurement.
+func (k *kernel) skipsMeasurement(inv *workflowv1alpha1.Invoke) bool {
+	return inv.GetMetricThresholds() && len(k.cfg.MetricThresholds) == 0
+}
+
+// thresholdsOf returns a copy of the level's metric thresholds for the
+// invocation inv when its state sets metric_thresholds, and none otherwise, so
+// that no other adapter gets them (metrics MTR-004 and MTR-006).
+func (k *kernel) thresholdsOf(inv *workflowv1alpha1.Invoke) map[string]int64 {
+	if !inv.GetMetricThresholds() {
+		return nil
+	}
+	return maps.Clone(k.cfg.MetricThresholds)
 }
 
 // checkResult checks the result e of the plan's last invocation and returns
@@ -1274,14 +1317,16 @@ func (k *kernel) mergedAll(plans []string) bool {
 // the plan.added as its trigger. When the state invokes, it appends the
 // invocation.requested of its first invocation, caused by the plan.added,
 // unless the log has it; then it fires the state's transitions on entry,
-// as for any trigger.
+// as for any trigger. A state that has nothing to measure starts no
+// invocation and fires its transitions on the result instead.
 func (r *planRun) begin(ctx context.Context) error {
 	r.started = true
 	if err := r.readTrunk(ctx); err != nil {
 		return err
 	}
 	initial := r.states[r.state]
-	if inv, ok := initial.GetEntry().(*workflowv1alpha1.State_Invoke); ok && !r.k.requestedBy[r.added] {
+	skips := r.k.skipsMeasurement(initial.GetInvoke())
+	if inv, ok := initial.GetEntry().(*workflowv1alpha1.State_Invoke); ok && !skips && !r.k.requestedBy[r.added] {
 		req, err := r.request(ctx, r.state, inv.Invoke, r.added)
 		if err != nil {
 			return err
@@ -1295,11 +1340,18 @@ func (r *planRun) begin(ctx context.Context) error {
 		r.state = f.to
 		return nil
 	}
-	ts, err := r.m.Transitions(ctx, workflow.Entered)
+	// An initial state that has nothing to measure starts no invocation, so
+	// its result transitions are decided as the plan starts, as on any entry
+	// (metrics MTR-006).
+	trigger := workflow.Entered
+	if skips {
+		trigger = workflow.Result
+	}
+	ts, err := r.m.Transitions(ctx, trigger)
 	if err != nil || len(ts) == 0 {
 		return err
 	}
-	return r.fire(ctx, &cloudeventsv1.CloudEvent{Id: r.added}, string(workflow.Entered), ts, nil)
+	return r.fire(ctx, &cloudeventsv1.CloudEvent{Id: r.added}, string(trigger), ts, nil)
 }
 
 // readTrunk reads the trunk's tree and commit for the plan, unless the
@@ -1463,7 +1515,7 @@ func (r *planRun) transition(ctx context.Context, e *cloudeventsv1.CloudEvent, t
 		r.reviewed = true
 	}
 	evs := []*cloudeventsv1.CloudEvent{tf}
-	if inv, ok := target.GetEntry().(*workflowv1alpha1.State_Invoke); ok {
+	if inv, ok := target.GetEntry().(*workflowv1alpha1.State_Invoke); ok && !r.k.skipsMeasurement(inv.Invoke) {
 		req, err := r.request(ctx, t.Target, inv.Invoke, tf.GetId())
 		if err != nil {
 			return err
@@ -1646,6 +1698,10 @@ func (r *planRun) requestOn(ctx context.Context, state string, inv *workflowv1al
 	if inv.GetProjectChecks() {
 		doc.Input.ProjectChecks = r.projectChecks(doc.Input.Tree)
 	}
+	// Only a check of a state that sets metric_thresholds gets the level's
+	// thresholds, which Pumi compares the report to; no adapter gets them
+	// otherwise (metrics MTR-004 and MTR-006).
+	doc.MetricThresholds = r.k.thresholdsOf(inv)
 	// An agent run may not write the requirements of the change once plan
 	// review has passed the plan, and a check never gets the field (decision
 	// 0328).
@@ -1842,9 +1898,10 @@ func (r *planRun) agentTask(ctx context.Context, task string, inv *workflowv1alp
 // gateFindingsSections returns the sections of an implementing task after a
 // check failed the plan's tree, each after a blank line: the checks' findings
 // when the last check failed the tree as the checks gate would (decision
-// 0375), and the paths outside the plan after the scope gate's last decision
-// denied it (requirement SCP-006). It returns nothing for any
-// other task.
+// 0375), the paths outside the plan after the scope gate's last decision
+// denied it (requirement SCP-006), and the metrics over their thresholds after
+// the budgets gate's last decision denied it (requirement MTR-009). It returns
+// nothing for any other task.
 func (r *planRun) gateFindingsSections(inv *workflowv1alpha1.Invoke) string {
 	if inv.GetOutputMessage() != string(implementationOutput) {
 		return ""
@@ -1855,6 +1912,9 @@ func (r *planRun) gateFindingsSections(inv *workflowv1alpha1.Invoke) string {
 	}
 	if r.k.denied[planGate{r.plan, scopeAction}] {
 		sections += "\n" + r.scopeFindingsSection()
+	}
+	if r.k.denied[planGate{r.plan, budgetsAction}] {
+		sections += "\n" + r.budgetsFindingsSection()
 	}
 	return sections
 }

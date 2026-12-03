@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: The Pumi Authors
+
+syntax = "proto3";
+
+// The metrics report and the contract of a metrics adapter (decisions 0060,
+// 0062 and 0103, metrics MTR-001 and MTR-002).
+//
+// A metrics adapter is a check program with the process contract of decision
+// 0272: it reads one harness invocation on standard input, measures the files
+// of its workspace that it can read, changes no file there, and writes one
+// completed result on standard output whose output is a Report for the input
+// tree of the invocation. It lives in its own repository, and its tests run
+// the metrics suite of the conformance module. It gets no threshold: it only
+// measures, and Pumi compares the report with the level's thresholds, which
+// the invocation the runner derives from the invocation document does not
+// carry.
+//
+// Nothing in the report names a language. The first metrics adapter's units
+// are functions, and it reports two metrics for each of them:
+// function.cyclomatic_complexity, the cyclomatic complexity of the function,
+// and function.parameters, the number of its parameters.
+package pumi.metrics.v1alpha1;
+
+// Report is what a metrics adapter measured on a tree: the output of its
+// result.
+message Report {
+  // The tree measured, which is the input tree of the invocation.
+  string tree = 1;
+  // The name of the metrics adapter.
+  string adapter = 2;
+  // The version of the metrics adapter.
+  string adapter_version = 3;
+  // The files measured, relative to the workspace, sorted and each once.
+  repeated string files = 4;
+  // The units measured, such as the functions of the files.
+  repeated Unit units = 5;
+}
+
+// Unit is one measured unit of a file, such as a function.
+message Unit {
+  // The file of the unit, one of the files of the report.
+  string file = 1;
+  // The line of the unit in its file, counted from 1.
+  int64 line = 2;
+  // The name of the unit.
+  string name = 3;
+  // The value of each metric, by the metric's name, such as
+  // function.cyclomatic_complexity. A value counts from 0, and the map has a
+  // value for each metric the adapter reports.
+  map<string, int64> values = 4;
+}

@@ -1,0 +1,206 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: The Pumi Authors
+
+package controlplane
+
+import (
+	"slices"
+	"testing"
+
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
+
+	"getpumi.dev/pumi/api/events"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	metricsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/metrics/v1alpha1"
+	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
+	"getpumi.dev/pumi/internal/controlplane/projections"
+)
+
+// budgetsKeys are the keys of the budgets gate's decisions about plan-a at its
+// head tree tree-1.
+var budgetsKeys = projections.Keys{Invocation: "m1", HeadTree: "tree-1", BaseTree: basicsBase}
+
+// bothThresholds are the thresholds of the public set's profile default.
+var bothThresholds = map[string]int64{"function.cyclomatic_complexity": 15, "function.parameters": 7}
+
+// measurement returns the events of a measurement of plan-a by a metrics
+// adapter: its request, a check of the tree under the thresholds, and its
+// result, a report of the tree whose one unit has the values given.
+func measurement(t *testing.T, tree string, thresholds map[string]int64, cyclomatic, params int64) []proto.Message {
+	t.Helper()
+	requested, err := events.InvocationRequested("plan-a", &runnerv1alpha1.Invocation{
+		Invocation: "m1", IdempotencyKey: "key-m1", Role: harnessv1alpha1.Role_ROLE_GATE,
+		Component:        &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_CHECK, Name: "metrics", Version: "1"},
+		Input:            &harnessv1alpha1.Input{Repo: "r", Tree: tree, Task: "measure"},
+		OutputMessage:    "pumi.metrics.v1alpha1.Report",
+		MetricThresholds: thresholds,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := protojson.Marshal(&metricsv1alpha1.Report{
+		Tree: tree, Adapter: "lizard", AdapterVersion: "1.0", Files: []string{"src/a.go"},
+		Units: []*metricsv1alpha1.Unit{{File: "src/a.go", Line: 3, Name: "Run", Values: map[string]int64{
+			"function.cyclomatic_complexity": cyclomatic, "function.parameters": params,
+		}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return []proto.Message{requested, &eventsv1alpha1.InvocationResult{Invocation: "m1", Output: string(raw)}}
+}
+
+// budgetsService returns a service that decides with the public set's
+// policies and the real projections over the log, but for usage, whose log
+// holds plan-a and the events given. The level checks the thresholds, and the
+// profile gives the budgets gate the response and the approval requirement
+// given, 2 attempts and a warnings cap of 2.
+func budgetsService(t *testing.T, thresholds map[string]int64, response string, approval bool, log ...proto.Message) *Service {
+	t.Helper()
+	s := gateService(t,
+		fixed("usage", &factsv1alpha1.Usage{Invocation: "i", Plan: "plan-a", Value: &factsv1alpha1.Usage_Totals{Tokens: 10}}),
+	)
+	s.cfg.Settings.MaxAttempts = map[string]int64{"budgets": 2}
+	s.cfg.Settings.WarningsCap = 2
+	s.cfg.Settings.Responses = map[string]string{"budgets": response}
+	s.cfg.Settings.ApprovalRequired = map[string]bool{"budgets": approval}
+	s.cfg.Settings.MetricThresholds = thresholds
+	write(t, s, "plan-a", append([]proto.Message{&eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"}}, log...)...)
+	return s
+}
+
+// decideBudgets decides the budgets gate of plan-a as the kernel and appends
+// the decision, as the Decide handler does.
+func decideBudgets(t *testing.T, s *Service) (Decision, *eventsv1alpha1.DecisionMade) {
+	t.Helper()
+	return decideAndAppend(t, s, question{action: "budgets", plan: "plan-a", keys: budgetsKeys})
+}
+
+// Verifies: MTR-008
+func TestTheBudgetsGatePassesATreeUnderEveryThreshold(t *testing.T) {
+	s := budgetsService(t, bothThresholds, "enforce", false, measurement(t, "tree-1", bothThresholds, 15, 7)...)
+	got, data := decideBudgets(t, s)
+	if !got.Allow || !slices.Equal(data.GetDeterminingPolicies(), []string{"gate.budgets"}) {
+		t.Errorf("allow %v by %q (reasons %q), want an allow by gate.budgets", got.Allow, data.GetDeterminingPolicies(), got.Reasons)
+	}
+	if _, ids := warningsIn(t, s); len(ids) != 0 {
+		t.Errorf("the log has %d warnings, want none", len(ids))
+	}
+}
+
+// Verifies: MTR-008
+func TestTheBudgetsGateDeniesAMetricOverItsThresholdUnderEnforce(t *testing.T) {
+	s := budgetsService(t, bothThresholds, "enforce", false, measurement(t, "tree-1", bothThresholds, 3, 9)...)
+	got, data := decideBudgets(t, s)
+	if got.Allow || slices.Contains(data.GetDeterminingPolicies(), "gate.budgets") {
+		t.Errorf("allow %v by %q, want a denial", got.Allow, data.GetDeterminingPolicies())
+	}
+	if _, ids := warningsIn(t, s); len(ids) != 0 {
+		t.Errorf("the log has %d warnings, want none", len(ids))
+	}
+}
+
+// Verifies: MTR-008
+func TestAMetricOverItsThresholdPassesWarnedUnderTheWarnResponse(t *testing.T) {
+	s := budgetsService(t, bothThresholds, "warn", false, measurement(t, "tree-1", bothThresholds, 3, 9)...)
+	got, data := decideBudgets(t, s)
+	if !got.Allow || !slices.Equal(data.GetDeterminingPolicies(), []string{"gate.warn"}) {
+		t.Fatalf("allow %v by %q (reasons %q), want an allow by gate.warn", got.Allow, data.GetDeterminingPolicies(), got.Reasons)
+	}
+	warnings, ids := warningsIn(t, s)
+	if len(ids) != 1 {
+		t.Fatalf("the log has %d warnings, want 1", len(ids))
+	}
+	if w := warnings[ids[0]]; w.GetGate() != "budgets" || w.GetPlan() != "plan-a" || w.GetTree() != "tree-1" {
+		t.Errorf("the warning is %v, want the budgets gate, plan-a and tree-1", w)
+	}
+}
+
+// Verifies: MTR-008
+func TestAMetricOverItsThresholdIsDeniedUnderTheWarnResponseAtTheWarningsCap(t *testing.T) {
+	s := budgetsService(t, bothThresholds, "warn", false, measurement(t, "tree-1", bothThresholds, 3, 9)...)
+	raise(t, s)
+	raise(t, s)
+	got, _ := decideBudgets(t, s)
+	if got.Allow {
+		t.Error("the budgets gate passed at the warnings cap")
+	}
+	if _, ids := warningsIn(t, s); len(ids) != 2 {
+		t.Errorf("the log has %d warnings, want 2", len(ids))
+	}
+}
+
+// Verifies: MTR-008
+func TestAPersonsOverridePassesAMetricOverItsThresholdWithNoWarning(t *testing.T) {
+	log := append(measurement(t, "tree-1", bothThresholds, 3, 9),
+		&eventsv1alpha1.OverrideRecorded{Person: "michael", Decision: "d", Gate: "budgets", Tree: "tree-1", Reason: "r", Plan: "plan-a"})
+	s := budgetsService(t, bothThresholds, "enforce", false, log...)
+	got, data := decideBudgets(t, s)
+	if !got.Allow || !slices.Contains(data.GetDeterminingPolicies(), "gate.override") {
+		t.Errorf("allow %v by %q (reasons %q), want an allow by gate.override", got.Allow, data.GetDeterminingPolicies(), got.Reasons)
+	}
+	if _, ids := warningsIn(t, s); len(ids) != 0 {
+		t.Errorf("the log has %d warnings, want none", len(ids))
+	}
+}
+
+// Verifies: MTR-008
+func TestTheApprovalRequiredForTheBudgetsGateDeniesATreeNobodyApproved(t *testing.T) {
+	s := budgetsService(t, bothThresholds, "enforce", true, measurement(t, "tree-1", bothThresholds, 1, 1)...)
+	got, data := decideBudgets(t, s)
+	if got.Allow || !slices.Contains(data.GetDeterminingPolicies(), "gate.approval") {
+		t.Errorf("allow %v by %q, want a denial by gate.approval", got.Allow, data.GetDeterminingPolicies())
+	}
+	approve(t, s, "tree-1")
+	if got, _ := decideBudgets(t, s); !got.Allow {
+		t.Errorf("after the approval the budgets gate denies: %q", got.Reasons)
+	}
+}
+
+// Verifies: MTR-008
+func TestTheBudgetsGateDeniesATreeThatWasNotMeasuredAlsoUnderWarn(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		log  []proto.Message
+	}{
+		{"no measurement", nil},
+		{"a measurement of another tree", measurement(t, "tree-0", bothThresholds, 1, 1)},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			s := budgetsService(t, bothThresholds, "warn", false, tt.log...)
+			got, data := decideBudgets(t, s)
+			if got.Allow || !slices.Contains(data.GetDeterminingPolicies(), "gate.budgets.unmeasured") {
+				t.Errorf("allow %v by %q, want a denial by gate.budgets.unmeasured", got.Allow, data.GetDeterminingPolicies())
+			}
+			if _, ids := warningsIn(t, s); len(ids) != 0 {
+				t.Errorf("the log has %d warnings, want none", len(ids))
+			}
+		})
+	}
+}
+
+// Verifies: MTR-008
+func TestTheBudgetsGatePassesALevelThatChecksNoMetricWithNoMeasurement(t *testing.T) {
+	s := budgetsService(t, nil, "enforce", false)
+	got, data := decideBudgets(t, s)
+	if !got.Allow || !slices.Equal(data.GetDeterminingPolicies(), []string{"gate.budgets"}) {
+		t.Errorf("allow %v by %q (reasons %q), want an allow by gate.budgets", got.Allow, data.GetDeterminingPolicies(), got.Reasons)
+	}
+}
+
+// Verifies: MTR-008
+func TestARetryAfterABudgetsDenialNeedsAttemptsLeft(t *testing.T) {
+	into := &eventsv1alpha1.TransitionFired{Plan: "plan-a", FromState: "scope", ToState: "budgets", Trigger: "t", Gate: "budgets"}
+	s := budgetsService(t, bothThresholds, "enforce", false, append(measurement(t, "tree-1", bothThresholds, 3, 9), into)...)
+	if got, _ := decideAsKernel(t, s, question{action: "retry", plan: "plan-a", keys: budgetsKeys}); !got.Allow {
+		t.Errorf("the retry with an attempt left is denied: %q", got.Reasons)
+	}
+	write(t, s, "plan-a", into)
+	if got, data := decideAsKernel(t, s, question{action: "retry", plan: "plan-a", keys: budgetsKeys}); got.Allow ||
+		!slices.Contains(data.GetDeterminingPolicies(), "core.attempts-left") {
+		t.Errorf("the retry with no attempt left: allow %v by %q, want a denial by core.attempts-left", got.Allow, data.GetDeterminingPolicies())
+	}
+}

@@ -17,7 +17,9 @@ import (
 	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	metricsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/metrics/v1alpha1"
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
+	"getpumi.dev/pumi/internal/shared"
 )
 
 // Project is the project section of the configuration (decision 0250).
@@ -83,6 +85,16 @@ const conformanceAction = "conformance"
 // plan says whether the next implementing task gets the paths outside the plan
 // (requirement SCP-006).
 const scopeAction = "scope"
+
+// budgetsAction is the Cedar action of the budgets gate, whose last decision for
+// a plan says whether the next implementing task gets the units over their
+// thresholds (requirement MTR-009).
+const budgetsAction = "budgets"
+
+// metricsReport is the output of the metrics program, whose units over the
+// level's thresholds the next implementing task lists after the budgets gate
+// denied the tree (requirement MTR-009).
+var metricsReport = (&metricsv1alpha1.Report{}).ProtoReflect().Descriptor().FullName()
 
 // fixedPaths returns the path patterns that an agent run of the plan may not
 // write once plan review has passed the plan: the requirements of the plan's
@@ -164,6 +176,13 @@ func (k *kernel) followOutput(res *eventsv1alpha1.InvocationResult) error {
 			return err
 		}
 		r.followChecks(&out, doc.GetInput().GetTree())
+	case metricsReport:
+		var out metricsv1alpha1.Report
+		if err := parse(&out, "metrics report"); err != nil {
+			return err
+		}
+		r.breaches = shared.MetricBreaches(&out, doc.GetMetricThresholds())
+		r.breachesHead = r.head
 	case narrativesCheckOutput:
 		var out workflowv1alpha1.NarrativesCheckOutput
 		if err := parse(&out, "narratives check's output"); err != nil {
@@ -453,6 +472,35 @@ func (r *planRun) scopeFindingsSection() string {
 	return findingsList("## The scope gate's findings",
 		"The scope gate failed the tree as the last implementing run left it: it changed paths outside the plan's declared paths. Undo each change to a path outside them, then report the change again; if the plan needs one of these changes, fail the run with the question instead:",
 		quoted(r.outside))
+}
+
+// budgetsFindingsSection returns the section of the task of an implementing run
+// after the budgets gate denied the plan's tree: each unit of the last
+// measurement with a value over a threshold, with its file, line and name, the
+// metric, the value and the threshold, and each checked metric that no unit
+// gives, or none given (requirement MTR-009).
+func (r *planRun) budgetsFindingsSection() string {
+	breaches := r.breaches
+	if r.breachesHead != r.head {
+		breaches = nil
+	}
+	items := make([]string, 0, len(breaches))
+	for _, b := range breaches {
+		if b.NoValue {
+			items = append(items, fmt.Sprintf("%s: the report gave no value, and its threshold is %d", code(b.Metric), b.Threshold))
+			continue
+		}
+		items = append(items, fmt.Sprintf("%s %s: %s is %d, over the threshold %d",
+			code(fmt.Sprintf("%s:%d", b.File, b.Line)), code(b.Name), code(b.Metric), b.Value, b.Threshold))
+	}
+	if len(items) == 0 {
+		return findingsList("## The budgets gate's findings",
+			"The budgets gate failed the tree as the last implementing run left it, with no measurement of it to report: the metrics adapter did not measure the tree. Report the change again:",
+			items)
+	}
+	return findingsList("## The budgets gate's findings",
+		"The budgets gate failed the tree as the last implementing run left it: the metrics below are over their thresholds. Bring each value to its threshold or under, then report the change again:",
+		items)
 }
 
 // auditFindingsSection returns the section of the task of an implementing run

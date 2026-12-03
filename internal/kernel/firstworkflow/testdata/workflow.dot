@@ -76,9 +76,10 @@ digraph {
 	cancelled [label="cancelled"];
 	merged [label="merged"];
 	active -> cancelled [label="cancel.requested / cancel"];
-	"archived-budgets" -> "archived-dco" [label="entered / budgets"];
-	"archived-budgets" -> "archived-budgets-escalated" [label="entered / escalate"];
-	"archived-budgets" -> "archived-implementing" [label="entered / retry"];
+	"archived-budgets" -> "archived-budgets-escalated" [label="cap-reached / escalate\lfailed / escalate\lresult / escalate\l"];
+	"archived-budgets" -> "archived-budgets" [label="🔄 failed / retry"];
+	"archived-budgets" -> "archived-dco" [label="result / budgets"];
+	"archived-budgets" -> "archived-implementing" [label="result / retry"];
 	"archived-budgets-escalated" -> "archived-dco" [label="approval.recorded / budgets\loverride.recorded / budgets\l"];
 	"archived-budgets-escalated" -> "archived-budgets-escalated" [label="🔄 approval.recorded / escalate\l🔄 escalation.resolved / escalate\l🔄 override.recorded / escalate\l"];
 	"archived-budgets-escalated" -> "archived-implementing" [label="escalation.resolved / resume"];
@@ -128,9 +129,10 @@ digraph {
 	"awaiting-approval-escalated" -> "ready-to-merge" [label="approval.recorded / mergeApproval\loverride.recorded / mergeApproval\l"];
 	"awaiting-approval-escalated" -> "archived-implementing" [label="escalation.resolved / resume [after_conformance]"];
 	"awaiting-approval-escalated" -> implementing [label="escalation.resolved / resume [after_implementing, off]"];
-	budgets -> dco [label="entered / budgets"];
-	budgets -> "budgets-escalated" [label="entered / escalate"];
-	budgets -> implementing [label="entered / retry"];
+	budgets -> "budgets-escalated" [label="cap-reached / escalate\lfailed / escalate\lresult / escalate\l"];
+	budgets -> budgets [label="🔄 failed / retry"];
+	budgets -> dco [label="result / budgets"];
+	budgets -> implementing [label="result / retry"];
 	"budgets-escalated" -> dco [label="approval.recorded / budgets\loverride.recorded / budgets\l"];
 	"budgets-escalated" -> "budgets-escalated" [label="🔄 approval.recorded / escalate\l🔄 escalation.resolved / escalate\l🔄 override.recorded / escalate\l"];
 	"budgets-escalated" -> implementing [label="escalation.resolved / resume"];

@@ -425,6 +425,24 @@
           "description": "The environment, as the digest of a devcontainer image. The invocation\n runs in a fresh container from it.",
           "type": "string"
         },
+        "^(metric_thresholds)$": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              }
+            ]
+          },
+          "description": "The thresholds of the metrics that the level checks, by metric name,\n such as function.parameters, in the document of a measurement by a\n metrics adapter (decision 0103, metrics MTR-006). The log records them\n with the measurement, and Pumi compares the adapter's report with them.\n They stay in the runner's document, as base_commit does: the harness\n invocation that the adapter reads carries no threshold, because the\n adapter only measures (MTR-002).",
+          "propertyNames": {
+            "type": "string"
+          },
+          "type": "object"
+        },
         "^(model_role)$": {
           "default": "",
           "description": "The model role of an agent run, from the workflow state that started\n it (decision 0233).",
@@ -514,6 +532,24 @@
           "default": 0,
           "description": "The isolation level.",
           "title": "Isolation"
+        },
+        "metricThresholds": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              }
+            ]
+          },
+          "description": "The thresholds of the metrics that the level checks, by metric name,\n such as function.parameters, in the document of a measurement by a\n metrics adapter (decision 0103, metrics MTR-006). The log records them\n with the measurement, and Pumi compares the adapter's report with them.\n They stay in the runner's document, as base_commit does: the harness\n invocation that the adapter reads carries no threshold, because the\n adapter only measures (MTR-002).",
+          "propertyNames": {
+            "type": "string"
+          },
+          "type": "object"
         },
         "modelRole": {
           "default": "",

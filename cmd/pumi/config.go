@@ -127,18 +127,35 @@ func checkCheckPrograms(path string, checks map[string]*configv1alpha1.Check) []
 // checkPrograms refuses a workflow that starts a check for which the
 // configuration names no program, with an error that names each such
 // check. A program for a check that the workflow does not start is
-// accepted (decision 0272).
-func checkPrograms(cfg *config, wf *workflow.Workflow) error {
-	var missing []string
+// accepted (decision 0272). A check that the states start with
+// metric_thresholds set measures the code, and needs a program only when the
+// level sets a metric threshold, whose names are thresholds: with none, the
+// kernel starts no measurement (metrics MTR-005 and MTR-006).
+func checkPrograms(cfg *config, wf *workflow.Workflow, thresholds map[string]int64) error {
+	measuring := wf.MeasuringChecks()
+	var missing, measuringMissing []string
 	for _, c := range wf.Checks() {
-		if _, ok := cfg.file.GetChecks()[c]; !ok {
-			missing = append(missing, strconv.Quote(c))
+		if _, ok := cfg.file.GetChecks()[c]; ok {
+			continue
 		}
+		if slices.Contains(measuring, c) {
+			if len(thresholds) > 0 {
+				measuringMissing = append(measuringMissing, c)
+			}
+			continue
+		}
+		missing = append(missing, strconv.Quote(c))
 	}
+	var errs []error
 	if len(missing) > 0 {
-		return fmt.Errorf("the workflow starts the checks %s, for which checks of the configuration file names no program (decision 0272)", strings.Join(missing, ", "))
+		errs = append(errs, fmt.Errorf("the workflow starts the checks %s, for which checks of the configuration file names no program (decision 0272)", strings.Join(missing, ", ")))
 	}
-	return nil
+	names := slices.Sorted(maps.Keys(thresholds))
+	for _, c := range measuringMissing {
+		errs = append(errs, fmt.Errorf("the level sets a threshold for %s and the workflow measures the code, but checks of the configuration file names no program for the component %q: name a metrics adapter under `checks` for `%s` or remove the thresholds (metrics MTR-005)",
+			strings.Join(names, ", "), c, c))
+	}
+	return errors.Join(errs...)
 }
 
 // checkAdapters returns the errors of the adapters of the file at path: it
@@ -321,9 +338,14 @@ func (c *config) plane(ctx context.Context, dir string) (controlplane.Config, er
 			return controlplane.Config{}, err
 		}
 		plane.Policies = policies
+		thresholds, err := policysets.MetricThresholds(c.file.GetSettings().GetMetricThresholds())
+		if err != nil {
+			return controlplane.Config{}, fmt.Errorf("the settings section of the configuration file: metric_thresholds: %w", err)
+		}
 		plane.Settings = controlplane.Settings{
-			MaxAttempts: c.file.GetSettings().GetMaxAttempts(),
-			Parallelism: int(c.file.GetSettings().GetParallelism()),
+			MaxAttempts:      c.file.GetSettings().GetMaxAttempts(),
+			Parallelism:      int(c.file.GetSettings().GetParallelism()),
+			MetricThresholds: thresholds,
 		}
 		return plane, nil
 	}

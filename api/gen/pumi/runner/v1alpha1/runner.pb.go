@@ -332,9 +332,17 @@ type Invocation struct {
 	// allowed paths (decision 0159). It stays in the runner's document, as
 	// base_commit does, because the harness adapters reject unknown fields. A
 	// check never gets it.
-	FixedPaths    []string `protobuf:"bytes,15,rep,name=fixed_paths,json=fixedPaths,proto3" json:"fixed_paths,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	FixedPaths []string `protobuf:"bytes,15,rep,name=fixed_paths,json=fixedPaths,proto3" json:"fixed_paths,omitempty"`
+	// The thresholds of the metrics that the level checks, by metric name,
+	// such as function.parameters, in the document of a measurement by a
+	// metrics adapter (decision 0103, metrics MTR-006). The log records them
+	// with the measurement, and Pumi compares the adapter's report with them.
+	// They stay in the runner's document, as base_commit does: the harness
+	// invocation that the adapter reads carries no threshold, because the
+	// adapter only measures (MTR-002).
+	MetricThresholds map[string]int64 `protobuf:"bytes,16,rep,name=metric_thresholds,json=metricThresholds,proto3" json:"metric_thresholds,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *Invocation) Reset() {
@@ -468,6 +476,13 @@ func (x *Invocation) GetBaseCommit() string {
 func (x *Invocation) GetFixedPaths() []string {
 	if x != nil {
 		return x.FixedPaths
+	}
+	return nil
+}
+
+func (x *Invocation) GetMetricThresholds() map[string]int64 {
+	if x != nil {
+		return x.MetricThresholds
 	}
 	return nil
 }
@@ -830,7 +845,7 @@ type HeartbeatResponse_Cancel struct {
 
 func (x *HeartbeatResponse_Cancel) Reset() {
 	*x = HeartbeatResponse_Cancel{}
-	mi := &file_pumi_runner_v1alpha1_runner_proto_msgTypes[10]
+	mi := &file_pumi_runner_v1alpha1_runner_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -842,7 +857,7 @@ func (x *HeartbeatResponse_Cancel) String() string {
 func (*HeartbeatResponse_Cancel) ProtoMessage() {}
 
 func (x *HeartbeatResponse_Cancel) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_runner_v1alpha1_runner_proto_msgTypes[10]
+	mi := &file_pumi_runner_v1alpha1_runner_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -882,7 +897,7 @@ const file_pumi_runner_v1alpha1_runner_proto_rawDesc = "" +
 	"invocation\x12!\n" +
 	"\flease_number\x18\x03 \x01(\x03R\vleaseNumber\x12>\n" +
 	"\rlease_timeout\x18\x04 \x01(\v2\x19.google.protobuf.DurationR\fleaseTimeout\x12.\n" +
-	"\x13model_role_switched\x18\x05 \x01(\bR\x11modelRoleSwitched\"\x99\x06\n" +
+	"\x13model_role_switched\x18\x05 \x01(\bR\x11modelRoleSwitched\"\xc3\a\n" +
 	"\n" +
 	"Invocation\x12\x1e\n" +
 	"\n" +
@@ -905,7 +920,11 @@ const file_pumi_runner_v1alpha1_runner_proto_rawDesc = "" +
 	"\vbase_commit\x18\x0e \x01(\tR\n" +
 	"baseCommit\x12\x1f\n" +
 	"\vfixed_paths\x18\x0f \x03(\tR\n" +
-	"fixedPaths\"W\n" +
+	"fixedPaths\x12c\n" +
+	"\x11metric_thresholds\x18\x10 \x03(\v26.pumi.runner.v1alpha1.Invocation.MetricThresholdsEntryR\x10metricThresholds\x1aC\n" +
+	"\x15MetricThresholdsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\"W\n" +
 	"\tIsolation\x12\x19\n" +
 	"\x15ISOLATION_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13ISOLATION_CONTAINER\x10\x01\x12\x16\n" +
@@ -957,7 +976,7 @@ func file_pumi_runner_v1alpha1_runner_proto_rawDescGZIP() []byte {
 }
 
 var file_pumi_runner_v1alpha1_runner_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_pumi_runner_v1alpha1_runner_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_pumi_runner_v1alpha1_runner_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_pumi_runner_v1alpha1_runner_proto_goTypes = []any{
 	(Invocation_Isolation)(0),                 // 0: pumi.runner.v1alpha1.Invocation.Isolation
 	(*ProtocolVersion)(nil),                   // 1: pumi.runner.v1alpha1.ProtocolVersion
@@ -970,46 +989,48 @@ var file_pumi_runner_v1alpha1_runner_proto_goTypes = []any{
 	(*ReportResponse)(nil),                    // 8: pumi.runner.v1alpha1.ReportResponse
 	(*SendLogRequest)(nil),                    // 9: pumi.runner.v1alpha1.SendLogRequest
 	(*SendLogResponse)(nil),                   // 10: pumi.runner.v1alpha1.SendLogResponse
-	(*HeartbeatResponse_Cancel)(nil),          // 11: pumi.runner.v1alpha1.HeartbeatResponse.Cancel
-	(*durationpb.Duration)(nil),               // 12: google.protobuf.Duration
-	(*v1alpha1.Component)(nil),                // 13: pumi.harness.v1alpha1.Component
-	(*v1alpha1.Input)(nil),                    // 14: pumi.harness.v1alpha1.Input
-	(v1alpha1.Role)(0),                        // 15: pumi.harness.v1alpha1.Role
-	(*v1alpha1.Capabilities)(nil),             // 16: pumi.harness.v1alpha1.Capabilities
-	(*v1alpha1.Usage)(nil),                    // 17: pumi.harness.v1alpha1.Usage
-	(*v1alpha11.InvocationResult)(nil),        // 18: pumi.events.v1alpha1.InvocationResult
-	(*v1.CloudEvent)(nil),                     // 19: io.cloudevents.v1.CloudEvent
-	(v1alpha11.InvocationFinished_Outcome)(0), // 20: pumi.events.v1alpha1.InvocationFinished.Outcome
+	nil,                                       // 11: pumi.runner.v1alpha1.Invocation.MetricThresholdsEntry
+	(*HeartbeatResponse_Cancel)(nil),          // 12: pumi.runner.v1alpha1.HeartbeatResponse.Cancel
+	(*durationpb.Duration)(nil),               // 13: google.protobuf.Duration
+	(*v1alpha1.Component)(nil),                // 14: pumi.harness.v1alpha1.Component
+	(*v1alpha1.Input)(nil),                    // 15: pumi.harness.v1alpha1.Input
+	(v1alpha1.Role)(0),                        // 16: pumi.harness.v1alpha1.Role
+	(*v1alpha1.Capabilities)(nil),             // 17: pumi.harness.v1alpha1.Capabilities
+	(*v1alpha1.Usage)(nil),                    // 18: pumi.harness.v1alpha1.Usage
+	(*v1alpha11.InvocationResult)(nil),        // 19: pumi.events.v1alpha1.InvocationResult
+	(*v1.CloudEvent)(nil),                     // 20: io.cloudevents.v1.CloudEvent
+	(v1alpha11.InvocationFinished_Outcome)(0), // 21: pumi.events.v1alpha1.InvocationFinished.Outcome
 }
 var file_pumi_runner_v1alpha1_runner_proto_depIdxs = []int32{
 	1,  // 0: pumi.runner.v1alpha1.ClaimRequest.protocol_versions:type_name -> pumi.runner.v1alpha1.ProtocolVersion
 	1,  // 1: pumi.runner.v1alpha1.ClaimResponse.protocol_version:type_name -> pumi.runner.v1alpha1.ProtocolVersion
 	4,  // 2: pumi.runner.v1alpha1.ClaimResponse.invocation:type_name -> pumi.runner.v1alpha1.Invocation
-	12, // 3: pumi.runner.v1alpha1.ClaimResponse.lease_timeout:type_name -> google.protobuf.Duration
-	13, // 4: pumi.runner.v1alpha1.Invocation.component:type_name -> pumi.harness.v1alpha1.Component
-	14, // 5: pumi.runner.v1alpha1.Invocation.input:type_name -> pumi.harness.v1alpha1.Input
-	15, // 6: pumi.runner.v1alpha1.Invocation.role:type_name -> pumi.harness.v1alpha1.Role
-	16, // 7: pumi.runner.v1alpha1.Invocation.capabilities:type_name -> pumi.harness.v1alpha1.Capabilities
-	17, // 8: pumi.runner.v1alpha1.Invocation.budget:type_name -> pumi.harness.v1alpha1.Usage
+	13, // 3: pumi.runner.v1alpha1.ClaimResponse.lease_timeout:type_name -> google.protobuf.Duration
+	14, // 4: pumi.runner.v1alpha1.Invocation.component:type_name -> pumi.harness.v1alpha1.Component
+	15, // 5: pumi.runner.v1alpha1.Invocation.input:type_name -> pumi.harness.v1alpha1.Input
+	16, // 6: pumi.runner.v1alpha1.Invocation.role:type_name -> pumi.harness.v1alpha1.Role
+	17, // 7: pumi.runner.v1alpha1.Invocation.capabilities:type_name -> pumi.harness.v1alpha1.Capabilities
+	18, // 8: pumi.runner.v1alpha1.Invocation.budget:type_name -> pumi.harness.v1alpha1.Usage
 	0,  // 9: pumi.runner.v1alpha1.Invocation.isolation:type_name -> pumi.runner.v1alpha1.Invocation.Isolation
-	11, // 10: pumi.runner.v1alpha1.HeartbeatResponse.cancel:type_name -> pumi.runner.v1alpha1.HeartbeatResponse.Cancel
-	12, // 11: pumi.runner.v1alpha1.HeartbeatResponse.lease_timeout:type_name -> google.protobuf.Duration
-	18, // 12: pumi.runner.v1alpha1.ReportRequest.result:type_name -> pumi.events.v1alpha1.InvocationResult
-	19, // 13: pumi.runner.v1alpha1.ReportRequest.events:type_name -> io.cloudevents.v1.CloudEvent
-	20, // 14: pumi.runner.v1alpha1.ReportRequest.outcome:type_name -> pumi.events.v1alpha1.InvocationFinished.Outcome
-	2,  // 15: pumi.runner.v1alpha1.RunnerService.Claim:input_type -> pumi.runner.v1alpha1.ClaimRequest
-	5,  // 16: pumi.runner.v1alpha1.RunnerService.Heartbeat:input_type -> pumi.runner.v1alpha1.HeartbeatRequest
-	7,  // 17: pumi.runner.v1alpha1.RunnerService.Report:input_type -> pumi.runner.v1alpha1.ReportRequest
-	9,  // 18: pumi.runner.v1alpha1.RunnerService.SendLog:input_type -> pumi.runner.v1alpha1.SendLogRequest
-	3,  // 19: pumi.runner.v1alpha1.RunnerService.Claim:output_type -> pumi.runner.v1alpha1.ClaimResponse
-	6,  // 20: pumi.runner.v1alpha1.RunnerService.Heartbeat:output_type -> pumi.runner.v1alpha1.HeartbeatResponse
-	8,  // 21: pumi.runner.v1alpha1.RunnerService.Report:output_type -> pumi.runner.v1alpha1.ReportResponse
-	10, // 22: pumi.runner.v1alpha1.RunnerService.SendLog:output_type -> pumi.runner.v1alpha1.SendLogResponse
-	19, // [19:23] is the sub-list for method output_type
-	15, // [15:19] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	11, // 10: pumi.runner.v1alpha1.Invocation.metric_thresholds:type_name -> pumi.runner.v1alpha1.Invocation.MetricThresholdsEntry
+	12, // 11: pumi.runner.v1alpha1.HeartbeatResponse.cancel:type_name -> pumi.runner.v1alpha1.HeartbeatResponse.Cancel
+	13, // 12: pumi.runner.v1alpha1.HeartbeatResponse.lease_timeout:type_name -> google.protobuf.Duration
+	19, // 13: pumi.runner.v1alpha1.ReportRequest.result:type_name -> pumi.events.v1alpha1.InvocationResult
+	20, // 14: pumi.runner.v1alpha1.ReportRequest.events:type_name -> io.cloudevents.v1.CloudEvent
+	21, // 15: pumi.runner.v1alpha1.ReportRequest.outcome:type_name -> pumi.events.v1alpha1.InvocationFinished.Outcome
+	2,  // 16: pumi.runner.v1alpha1.RunnerService.Claim:input_type -> pumi.runner.v1alpha1.ClaimRequest
+	5,  // 17: pumi.runner.v1alpha1.RunnerService.Heartbeat:input_type -> pumi.runner.v1alpha1.HeartbeatRequest
+	7,  // 18: pumi.runner.v1alpha1.RunnerService.Report:input_type -> pumi.runner.v1alpha1.ReportRequest
+	9,  // 19: pumi.runner.v1alpha1.RunnerService.SendLog:input_type -> pumi.runner.v1alpha1.SendLogRequest
+	3,  // 20: pumi.runner.v1alpha1.RunnerService.Claim:output_type -> pumi.runner.v1alpha1.ClaimResponse
+	6,  // 21: pumi.runner.v1alpha1.RunnerService.Heartbeat:output_type -> pumi.runner.v1alpha1.HeartbeatResponse
+	8,  // 22: pumi.runner.v1alpha1.RunnerService.Report:output_type -> pumi.runner.v1alpha1.ReportResponse
+	10, // 23: pumi.runner.v1alpha1.RunnerService.SendLog:output_type -> pumi.runner.v1alpha1.SendLogResponse
+	20, // [20:24] is the sub-list for method output_type
+	16, // [16:20] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_pumi_runner_v1alpha1_runner_proto_init() }
@@ -1023,7 +1044,7 @@ func file_pumi_runner_v1alpha1_runner_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pumi_runner_v1alpha1_runner_proto_rawDesc), len(file_pumi_runner_v1alpha1_runner_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   11,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

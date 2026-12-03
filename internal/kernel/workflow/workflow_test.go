@@ -155,6 +155,7 @@ func TestTheLoaderRefuses(t *testing.T) {
 		{"handoff-on-check", []string{`state "review"`, "check", "handoff", "only an agent run", "0322"}},
 		{"plan-grants-on-check", []string{`state "review"`, "check", "plan_grants", "only an agent run", "0356"}},
 		{"project-checks-on-harness", []string{`state "planning"`, "harness", "project_checks", "only a check", "0377"}},
+		{"metric-thresholds-on-harness", []string{`state "planning"`, "harness", "metric_thresholds", "only a check", "MTR-006"}},
 		{"check-task-of-an-agent-run", []string{`state "review"`, `task "plan"`, "not a check", "0297"}},
 		{"asked-on-check", []string{`state "review", transition 1`, `"asked"`, "check", "harness", "0357"}},
 		{"asked-on-wait", []string{`state "planning-escalated", transition 1`, `"asked"`, "starts no harness", "0357"}},
@@ -179,8 +180,8 @@ func TestEveryFixtureIsTested(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(names) != 48 {
-		t.Errorf("testdata has %d workflow fixtures, want the three valid ones and 45 refusals: %q", len(names), names)
+	if len(names) != 49 {
+		t.Errorf("testdata has %d workflow fixtures, want the three valid ones and 46 refusals: %q", len(names), names)
 	}
 }
 

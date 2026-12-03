@@ -133,12 +133,18 @@ type caseSettings struct {
 	// is the plan's base tree and the base tree of its invocations (decision
 	// 0285); empty gives no trunk, and no base tree.
 	TrunkTree string `json:"trunkTree"`
-	// GateFacts gives the budgets, DCO and outside checks gates the facts of a
-	// change that is under budget, signed off and has no outside check to wait
-	// for. The producers of those facts come with later epics, and until then
-	// a gate whose fact is missing denies (decision 0143), so a case that goes
-	// through them gets them from here.
+	// GateFacts gives the DCO and outside checks gates the facts of a change
+	// that is signed off and has no outside check to wait for. The producers of
+	// those facts come with later epics, and until then a gate whose fact is
+	// missing denies (decision 0143), so a case that goes through them gets
+	// them from here. The budgets gate has its fact from the metrics check's
+	// report, and passes with no measurement at a level that checks no metric
+	// (code-metrics MTR-008).
 	GateFacts bool `json:"gateFacts"`
+	// MetricThresholds are the profile's metric thresholds, by metric name,
+	// which the control plane's policies and the kernel read: with none, the
+	// kernel requests no measurement (code-metrics MTR-004 and MTR-006).
+	MetricThresholds map[string]int64 `json:"metricThresholds"`
 }
 
 // fixedFact returns the projection of the fact name that gives msg whatever the
@@ -159,7 +165,6 @@ func (s caseSettings) gateFacts() []projections.Projection {
 		return nil
 	}
 	return []projections.Projection{
-		fixedFact("budgets.breached", &factsv1alpha1.BudgetsBreached{Tree: "tree-1", MetricsAdapterVersion: "case"}),
 		fixedFact("dco.signed", &factsv1alpha1.DcoSigned{HeadCommit: "commit-1", Value: true}),
 		fixedFact("outside.checks", &factsv1alpha1.OutsideChecks{HeadCommit: "commit-1"}),
 	}
@@ -207,6 +212,7 @@ func planeConfig(s caseSettings) controlplane.Config {
 		Settings: controlplane.Settings{
 			Parallelism: s.Parallelism, MaxAttempts: s.MaxAttempts, Reviewers: s.Reviewers,
 			Responses: s.Responses, ApprovalRequired: s.ApprovalRequired, WarningsCap: s.WarningsCap,
+			MetricThresholds: s.MetricThresholds,
 		},
 		HardCaps:         policy.DefaultHardCaps(),
 		Project:          controlplane.Project{Name: "case"},
@@ -381,6 +387,9 @@ func (p *pumi) startKernel() {
 		Client: p.kernelClient, Workflow: p.wf, Refinement: refinementWf, Base: base(p.settings),
 		Parallelism: planeConfig(p.settings).Settings.Parallelism,
 		Reviewers:   settings.Reviewers,
+		// The kernel gives the thresholds to the measurement of the budgets
+		// states, and requests none with no threshold (code-metrics MTR-006).
+		MetricThresholds: settings.MetricThresholds,
 		Resolve: func(context.Context, *runnerv1alpha1.Invocation) (bool, error) {
 			return p.settings.ActionHappened, nil
 		},

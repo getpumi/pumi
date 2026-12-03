@@ -227,4 +227,9 @@ message Settings {
   // by "in-doubt" for the retry of an invocation in doubt from a state with
   // no gate (decision 0044).
   map<string, int64> max_attempts = 2;
+  // The thresholds of the metrics that the level checks, by metric name,
+  // such as function.parameters, when the file names no lock; a value over
+  // a threshold breaches it. A threshold below 0 or with no name is refused
+  // (metrics MTR-004).
+  map<string, int64> metric_thresholds = 3;
 }

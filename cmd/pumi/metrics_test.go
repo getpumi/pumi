@@ -1,0 +1,379 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: The Pumi Authors
+
+package main
+
+import (
+	"fmt"
+	"io"
+	"io/fs"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"getpumi.dev/pumi/api/events"
+	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
+	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
+	"getpumi.dev/pumi/internal/controlplane"
+	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
+	"getpumi.dev/pumi/internal/kernel/firstworkflow"
+	"getpumi.dev/pumi/internal/kernel/workflow"
+)
+
+// metricsOwnSet is set.txtpb of a project's own set whose profile own checks
+// the metric function.parameters at 7.
+func metricsOwnSet(t *testing.T) string {
+	t.Helper()
+	version, digest := publicPin(t)
+	return fmt.Sprintf(`name: "own"
+version: "0.1.0"
+public { name: "public" version: %q digest: %q }
+profiles {
+  key: "own"
+  value {
+    metric_thresholds { key: "function.parameters" value: 7 }
+  }
+}
+`, version, digest)
+}
+
+// metricsLevelThroughALock returns the configuration file and the level of a
+// project whose lock chooses a profile that sets the threshold
+// function.parameters 7, with the check programs of programs.
+func metricsLevelThroughALock(t *testing.T, programs string) (*config, controlplane.Config) {
+	t.Helper()
+	c := newLevelClone(t)
+	set := metricsOwnSet(t)
+	c.write("policy/own/set.txtpb", set)
+	c.write("pumi.lock.txtpb", levelLock(t, set))
+	c.commit()
+	c.write("pumi.txtpb", levelConfig("policy_lock: \"pumi.lock.txtpb\"\n"+programs+"\n"))
+	return readLevel(t, c)
+}
+
+// metricsLevelThroughSettings returns the configuration and the level of a
+// project that names no lock and sets thresholds in its settings section.
+func metricsLevelThroughSettings(t *testing.T, settings, programs string) (*config, controlplane.Config) {
+	t.Helper()
+	c := newLevelClone(t)
+	c.write("pumi.txtpb", levelConfig(settings+"\n"+programs+"\n"))
+	return readLevel(t, c)
+}
+
+// readLevel reads the configuration file of c and its level.
+func readLevel(t *testing.T, c *levelClone) (*config, controlplane.Config) {
+	t.Helper()
+	cfg, err := readConfig(c.config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	level, err := cfg.plane(t.Context(), c.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cfg, level
+}
+
+// metricsProgram is a check program entry for the component metrics.
+var metricsProgram = programText("metrics", `executable: "/opt/adapter-metrics" sha256: "`+validSHA+`"`)
+
+const refusal = "name a metrics adapter under `checks` for `metrics` or remove the thresholds"
+
+// Verifies: MTR-005
+func TestALevelWithAThresholdAndNoMetricsProgramIsRefused(t *testing.T) {
+	wf, err := firstworkflow.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	levels := map[string]func(t *testing.T, programs string) (*config, controlplane.Config){
+		"a lock": metricsLevelThroughALock,
+		"the settings section": func(t *testing.T, programs string) (*config, controlplane.Config) {
+			return metricsLevelThroughSettings(t, `settings { metric_thresholds { key: "function.parameters" value: 7 } }`, programs)
+		},
+	}
+	for name, load := range levels {
+		t.Run(name, func(t *testing.T) {
+			cfg, level := load(t, builtInPrograms)
+			if got := level.Settings.MetricThresholds; !maps.Equal(got, map[string]int64{"function.parameters": 7}) {
+				t.Fatalf("the level's thresholds are %v, want function.parameters 7", got)
+			}
+			err := checkPrograms(cfg, wf, level.Settings.MetricThresholds)
+			if err == nil || !strings.Contains(err.Error(), refusal) || strings.Contains(err.Error(), `"spec"`) || strings.Contains(err.Error(), `"checks"`) {
+				t.Errorf("checkPrograms with a threshold and no program for metrics = %v, want a refusal that says %q", err, refusal)
+			}
+			// The same level with a program for metrics is accepted.
+			cfg, level = load(t, builtInPrograms+" "+metricsProgram)
+			if err := checkPrograms(cfg, wf, level.Settings.MetricThresholds); err != nil {
+				t.Errorf("checkPrograms with a threshold and a program for metrics = %v, want none", err)
+			}
+		})
+	}
+}
+
+// Verifies: MTR-005
+func TestALevelWithNoThresholdNeedsNoMetricsProgram(t *testing.T) {
+	wf, err := firstworkflow.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, level := metricsLevelThroughSettings(t, `settings { parallelism: 1 }`, builtInPrograms)
+	if len(level.Settings.MetricThresholds) != 0 {
+		t.Fatalf("the level's thresholds are %v, want none", level.Settings.MetricThresholds)
+	}
+	if err := checkPrograms(cfg, wf, level.Settings.MetricThresholds); err != nil {
+		t.Errorf("checkPrograms with no threshold and no program for metrics = %v, want none", err)
+	}
+	// A program for a check that the level does not need is accepted.
+	cfg, level = metricsLevelThroughSettings(t, `settings { parallelism: 1 }`, builtInPrograms+" "+metricsProgram)
+	if err := checkPrograms(cfg, wf, level.Settings.MetricThresholds); err != nil {
+		t.Errorf("checkPrograms with no threshold and a program for metrics = %v, want none", err)
+	}
+}
+
+// Verifies: MTR-005
+func TestAnotherMissingProgramIsStillNamedWhenTheLevelHasNoThreshold(t *testing.T) {
+	wf, err := firstworkflow.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, level := metricsLevelThroughSettings(t, `settings { parallelism: 1 }`, programText("checks", `executable: "/opt/pumi-checks" sha256: "`+validSHA+`"`))
+	err = checkPrograms(cfg, wf, level.Settings.MetricThresholds)
+	if err == nil || !strings.Contains(err.Error(), `"spec"`) || strings.Contains(err.Error(), `"metrics"`) {
+		t.Errorf("checkPrograms with no program for spec = %v, want an error that names spec alone", err)
+	}
+}
+
+// Verifies: MTR-004
+func TestAThresholdOfTheSettingsSectionThatCannotHoldIsRefused(t *testing.T) {
+	c := newLevelClone(t)
+	c.write("pumi.txtpb", levelConfig(`settings { metric_thresholds { key: "function.parameters" value: -1 } }
+`))
+	cfg, err := readConfig(c.config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cfg.plane(t.Context(), c.dir); err == nil || !strings.Contains(err.Error(), "function.parameters") || !strings.Contains(err.Error(), "below 0") {
+		t.Errorf("the level of a settings section with a threshold of -1 = %v, want a refusal that names the metric and says below 0", err)
+	}
+}
+
+// measured adds plan-a and has a measurement of it, plan-a/1, a check of the
+// component metrics with the thresholds in its document, claimed and reported
+// as succeeded with the output.
+func (p *pumi) measured(thresholds map[string]int64, output string) {
+	p.t.Helper()
+	addPlanA(p)
+	data, err := events.InvocationRequested(casePlan, &runnerv1alpha1.Invocation{
+		Invocation: casePlan + "/1", IdempotencyKey: casePlan + "/1", Role: harnessv1alpha1.Role_ROLE_GATE,
+		Component:        &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_CHECK, Name: "metrics", Version: "1"},
+		Input:            &harnessv1alpha1.Input{Repo: "case", Tree: "tree-1", BaseTree: "tree-0", Task: "measure"},
+		OutputMessage:    "pumi.metrics.v1alpha1.Report",
+		MetricThresholds: thresholds,
+	})
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	e, err := events.New(data, events.Attributes{ID: "request-1", Source: "/kernel", Subject: casePlan, Tenant: embeddedlog.Tenant})
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	if _, err := p.kernelClient.Append(p.t.Context(), &controlplanev1alpha1.AppendRequest{Events: []*cloudeventsv1.CloudEvent{e}}); err != nil {
+		p.t.Fatal(err)
+	}
+	p.claim()
+	p.report(&eventsv1alpha1.InvocationResult{Invocation: casePlan + "/1", Usage: underCaps, Output: output},
+		eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED, p.claims[casePlan+"/1"].GetLeaseNumber())
+}
+
+// reportOfValues is the report of the tree tree-1 whose one unit has the
+// values cyclomatic and params.
+func reportOfValues(cyclomatic, params string) string {
+	return `{"tree":"tree-1","adapter":"lizard","adapterVersion":"1","files":["src/a.go"],"units":[` +
+		`{"file":"src/a.go","line":3,"name":"Run","values":{"function.cyclomatic_complexity":` + cyclomatic + `,"function.parameters":` + params + `}}]}`
+}
+
+// warnings returns the number of warning.raised events in the log.
+func (p *pumi) warnings() int {
+	n := 0
+	for _, e := range p.events() {
+		if e.GetType() == events.TypeWarningRaised {
+			n++
+		}
+	}
+	return n
+}
+
+// TestTheBudgetsGateHoldsAtTheDefaultLevelOfAProject: at the level that a lock
+// gives, which chooses the public set's profile default, a measurement request
+// and result in the log with every unit under the thresholds decide the budgets
+// gate allowed by gate.budgets, and with a unit at function.parameters 9 allowed
+// by gate.warn with a warning (code-metrics MTR-010).
+//
+// Verifies: MTR-010
+func TestTheBudgetsGateHoldsAtTheDefaultLevelOfAProject(t *testing.T) {
+	level := publicDefaultLevel(t)
+	if want := map[string]int64{"function.cyclomatic_complexity": 15, "function.parameters": 7}; !maps.Equal(level.Settings.MetricThresholds, want) {
+		t.Fatalf("the level's thresholds are %v, want %v", level.Settings.MetricThresholds, want)
+	}
+	for _, c := range []struct {
+		name     string
+		report   string
+		by       string
+		warnings int
+	}{
+		{"every unit under the thresholds", reportOfValues("15", "7"), "gate.budgets", 0},
+		{"a unit at function.parameters 9", reportOfValues("3", "9"), "gate.warn", 1},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p := newPumi(t, nil, caseSettings{}, nil, 0)
+			p.level = &level
+			p.startPlane()
+			p.measured(level.Settings.MetricThresholds, c.report)
+			got := p.decide("budgets")
+			// The warn response also permits a tree that passes, so the gate's own
+			// policy is among the policies that decide it; a tree that is over a
+			// threshold passes by gate.warn alone, which raises the warning.
+			alone := c.warnings > 0
+			if got.GetOutcome() != eventsv1alpha1.DecisionMade_OUTCOME_ALLOW || !slices.Contains(got.GetDeterminingPolicies(), c.by) ||
+				alone != (len(got.GetDeterminingPolicies()) == 1) {
+				t.Errorf("budgets: outcome %v by %q, want an allow by %s (alone: %v)", got.GetOutcome(), got.GetDeterminingPolicies(), c.by, alone)
+			}
+			if n := p.warnings(); n != c.warnings {
+				t.Errorf("the log has %d warnings, want %d", n, c.warnings)
+			}
+		})
+	}
+}
+
+// TestTheBudgetsGateHoldsAtTheOwnLevelOfTheRepository: at the level of the
+// repository's own .pumi/pumi.txtpb, which checks no metric, the budgets gate
+// with no measurement is allowed by gate.budgets (code-metrics MTR-010).
+//
+// Verifies: MTR-010
+func TestTheBudgetsGateHoldsAtTheOwnLevelOfTheRepository(t *testing.T) {
+	level := ownLevel(t)
+	if len(level.Settings.MetricThresholds) != 0 {
+		t.Fatalf("the own level's thresholds are %v, want none", level.Settings.MetricThresholds)
+	}
+	p := newPumi(t, nil, caseSettings{}, nil, 0)
+	p.level = &level
+	p.startPlane()
+	p.checked(checksGoodOutput, underCaps)
+	got := p.decide("budgets")
+	if got.GetOutcome() != eventsv1alpha1.DecisionMade_OUTCOME_ALLOW || !slices.Equal(got.GetDeterminingPolicies(), []string{"gate.budgets"}) {
+		t.Errorf("budgets: outcome %v by %q, want an allow by gate.budgets", got.GetOutcome(), got.GetDeterminingPolicies())
+	}
+	if n := p.warnings(); n != 0 {
+		t.Errorf("the log has %d warnings, want none", n)
+	}
+}
+
+// TestPumiRunRefusesAThresholdWithNoMetricsProgramBeforeTheLogOpens: pumi run
+// with a level that sets a threshold, the first workflow and no program for
+// metrics stops with the refusal and opens no log (code-metrics MTR-005).
+//
+// Verifies: MTR-005
+func TestPumiRunRefusesAThresholdWithNoMetricsProgramBeforeTheLogOpens(t *testing.T) {
+	first, err := filepath.Abs(filepath.Join("..", "..", "internal", "kernel", "firstworkflow", "workflow.txtpb"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := newLevelClone(t)
+	// The first workflow, and every model role on the adapter a, so that the
+	// level's thresholds are the first thing pumi run refuses.
+	config := levelConfig(`settings { metric_thresholds { key: "function.parameters" value: 7 } }` + "\n" + builtInPrograms + "\n")
+	config = strings.Replace(config, `workflow: "workflow.txtpb"`, `workflow: "`+first+`"`, 1)
+	config = strings.Replace(config, `check_adapter: "a"`, `check_adapter: "a"
+  default_role { adapter: "a" model: "m" }`, 1)
+	c.write("pumi.txtpb", config)
+	err = runEmbedded(t.Context(), c.dir, c.config, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), refusal) {
+		t.Fatalf("pumi run = %v, want the refusal %q", err, refusal)
+	}
+	dir, err := embeddedlog.DirOf(t.Context(), c.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Errorf("pumi run made %s before it refused the level (stat: %v)", dir, err)
+	}
+}
+
+// firstWorkflowWith loads the first workflow with the first n places of each
+// old text of its file, or all of them when n is -1, replaced by the new text
+// that follows it in pairs.
+func firstWorkflowWith(t *testing.T, n int, pairs ...string) *workflow.Workflow {
+	t.Helper()
+	files := os.DirFS(filepath.Join("..", "..", "internal", "kernel", "firstworkflow"))
+	b, err := fs.ReadFile(files, "workflow.txtpb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(b)
+	for i := 0; i+1 < len(pairs); i += 2 {
+		if !strings.Contains(text, pairs[i]) {
+			t.Fatalf("the first workflow has no %q", pairs[i])
+		}
+		text = strings.Replace(text, pairs[i], pairs[i+1], n)
+	}
+	wf, err := workflow.Load(overlayFS{FS: files, name: "workflow.txtpb", data: []byte(text)}, "workflow.txtpb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return wf
+}
+
+// overlayFS is FS with the file name holding data.
+type overlayFS struct {
+	fs.FS
+	name string
+	data []byte
+}
+
+func (o overlayFS) Open(name string) (fs.File, error) {
+	if name == o.name {
+		return fstest.MapFS{name: &fstest.MapFile{Data: o.data}}.Open(name)
+	}
+	return o.FS.Open(name)
+}
+
+// Verifies: MTR-005
+func TestACheckNamedMetricsWithoutTheFlagNeedsAProgramLikeAnyOther(t *testing.T) {
+	wf := firstWorkflowWith(t, -1, "    metric_thresholds: true\n", "")
+	cfg, level := metricsLevelThroughSettings(t, `settings { parallelism: 1 }`, builtInPrograms)
+	err := checkPrograms(cfg, wf, level.Settings.MetricThresholds)
+	if err == nil || !strings.Contains(err.Error(), `"metrics"`) || !strings.Contains(err.Error(), "0272") {
+		t.Errorf("checkPrograms with a check metrics that does not set metric_thresholds and no program for it = %v, want the refusal of decision 0272 that names metrics", err)
+	}
+}
+
+// Verifies: MTR-005
+func TestTheFlagExemptsAMeasuringCheckOfAnotherName(t *testing.T) {
+	wf := firstWorkflowWith(t, -1, `component: "metrics"`, `component: "measure"`)
+	cfg, level := metricsLevelThroughSettings(t, `settings { parallelism: 1 }`, builtInPrograms)
+	if err := checkPrograms(cfg, wf, level.Settings.MetricThresholds); err != nil {
+		t.Errorf("checkPrograms with a measuring check measure, no threshold and no program for it = %v, want none", err)
+	}
+	cfg, level = metricsLevelThroughSettings(t, `settings { metric_thresholds { key: "function.parameters" value: 7 } }`, builtInPrograms)
+	err := checkPrograms(cfg, wf, level.Settings.MetricThresholds)
+	if err == nil || !strings.Contains(err.Error(), `component "measure"`) || !strings.Contains(err.Error(), "MTR-005") || strings.Contains(err.Error(), "0272") {
+		t.Errorf("checkPrograms with a measuring check measure, a threshold and no program for it = %v, want the refusal of MTR-005 that names measure", err)
+	}
+}
+
+// Verifies: MTR-005
+func TestACheckThatOneStateStartsWithoutTheFlagNeedsAProgram(t *testing.T) {
+	wf := firstWorkflowWith(t, 1, "    metric_thresholds: true\n", "")
+	cfg, level := metricsLevelThroughSettings(t, `settings { parallelism: 1 }`, builtInPrograms)
+	err := checkPrograms(cfg, wf, level.Settings.MetricThresholds)
+	if err == nil || !strings.Contains(err.Error(), `"metrics"`) || !strings.Contains(err.Error(), "0272") {
+		t.Errorf("checkPrograms with a check metrics that one state starts without metric_thresholds and no program for it = %v, want the refusal of decision 0272 that names metrics", err)
+	}
+}

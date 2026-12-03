@@ -13,9 +13,12 @@
 # warnings cap of 10, parallelism 3 and no outside checks. The responses and
 # approvals are the draft table's too: the coupling and size budgets gate
 # warns, merge approval requires a person's approval, and every other gate
-# enforces and requires none (warn-instead-of-stop WRN-008).
+# enforces and requires none (warn-instead-of-stop WRN-008). The metrics the
+# profile checks are the two that the first metrics adapter reports, with the
+# thresholds 15 for the cyclomatic complexity of a function and 7 for its
+# parameters, first guesses as well (decision 0046, metrics MTR-004).
 name: "public"
-version: "0.5.0"
+version: "0.6.0"
 policies: "gates.cedar"
 profiles {
   key: "default"
@@ -23,6 +26,8 @@ profiles {
     parallelism: 3
     warnings_cap: 10
     in_doubt_max_attempts: 2
+    metric_thresholds { key: "function.cyclomatic_complexity" value: 15 }
+    metric_thresholds { key: "function.parameters" value: 7 }
     gates {
       key: "ambiguity"
       value {

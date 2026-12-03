@@ -1027,8 +1027,8 @@ states {
   }
 }
 
-# 6. Checking: a check runs VERIFY, the path checks, the metrics and DCO,
-# which produce their facts, and gets the project's checks from the kernel
+# 6. Checking: a check runs VERIFY, the path checks and DCO, which produce
+# their facts, and gets the project's checks from the kernel
 # (decision 0377). The checks gate, which the invariants guard, goes on only
 # when VERIFY passed and no protected path changed (basic-checks BAS-005). To
 # scope on the checks gate; otherwise retry to implementing, with the checks'
@@ -1167,26 +1167,53 @@ states {
   }
 }
 
-# 7b. Budgets: a state that only decides, on entered: no metric is over the
-# profile's thresholds. To dco on the budgets gate; otherwise retry to
-# implementing; otherwise escalate.
+# 7b. Budgets: a check runs the metrics program over the tree, which gives a
+# report of the code's measurements, and gets the level's thresholds from the
+# kernel (metrics MTR-006). The budgets gate decides on the result: no metric
+# is over its threshold (MTR-008). A level with no threshold starts no check,
+# and the kernel decides the transitions as the state is entered. To dco on
+# the budgets gate; otherwise retry to implementing, with the metrics over
+# their thresholds in the next implementing task (MTR-009); otherwise
+# escalate.
 states {
   name: "budgets"
   parent: "active"
   gate: "budgets"
-  wait {}
+  invoke {
+    role: ROLE_GATE
+    kind: KIND_CHECK
+    component: "metrics"
+    task: "measure"
+    output_message: "pumi.metrics.v1alpha1.Report"
+    metric_thresholds: true
+  }
   transitions {
-    trigger { entered {} }
+    trigger { result {} }
     target: "dco"
     action: "budgets"
   }
   transitions {
-    trigger { entered {} }
+    trigger { result {} }
     target: "implementing"
     action: "retry"
   }
   transitions {
-    trigger { entered {} }
+    trigger { result {} }
+    target: "budgets-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { cap_reached {} }
+    target: "budgets-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "budgets"
+    action: "retry"
+  }
+  transitions {
+    trigger { failed {} }
     target: "budgets-escalated"
     action: "escalate"
   }
@@ -1736,26 +1763,48 @@ states {
   }
 }
 
-# 8c. Archived budgets: the budgets gate on the archived tree. To
-# archived-dco on the budgets gate; otherwise retry to archived
+# 8c. Archived budgets: the metrics check and the budgets gate on the archived
+# tree. To archived-dco on the budgets gate; otherwise retry to archived
 # implementing (decision 0380); otherwise escalate.
 states {
   name: "archived-budgets"
   parent: "active"
   gate: "budgets"
-  wait {}
+  invoke {
+    role: ROLE_GATE
+    kind: KIND_CHECK
+    component: "metrics"
+    task: "measure"
+    output_message: "pumi.metrics.v1alpha1.Report"
+    metric_thresholds: true
+  }
   transitions {
-    trigger { entered {} }
+    trigger { result {} }
     target: "archived-dco"
     action: "budgets"
   }
   transitions {
-    trigger { entered {} }
+    trigger { result {} }
     target: "archived-implementing"
     action: "retry"
   }
   transitions {
-    trigger { entered {} }
+    trigger { result {} }
+    target: "archived-budgets-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { cap_reached {} }
+    target: "archived-budgets-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "archived-budgets"
+    action: "retry"
+  }
+  transitions {
+    trigger { failed {} }
     target: "archived-budgets-escalated"
     action: "escalate"
   }

@@ -25,4 +25,17 @@
 //
 // Each scenario is a subtest of Run, named after the scenario, so that an
 // adapter's tests can run one with go test -run.
+//
+// A metrics adapter, a check program that measures the files of its
+// workspace and reports each measured unit (decision 0103, metrics MTR-002),
+// runs RunMetrics instead, with its executable, sample files, the files among
+// them it says it measures and the metrics it reports. RunMetrics starts the
+// adapter as the runner starts a check, with a harness invocation of a check
+// in the gate role whose output schema is pumi.metrics.v1alpha1.Report, and
+// has three scenarios, each a subtest: the shape of the report (a completed
+// result for the input tree, the adapter's name and version, sorted files
+// each once, at least one unit, and for each unit a listed file, a name, a
+// line from 1 and a value from 0 for exactly the adapter's metrics), the
+// unchanged workspace, and the files measured, exactly the files the adapter
+// says it measures. The suite assumes no language.
 package conformance

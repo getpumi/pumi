@@ -73,12 +73,20 @@ func scopeDecided(t *testing.T, k *kernel, allow bool) *controlplanev1alpha1.Ent
 // scopeDecidedFor is scopeDecided for the plan plan.
 func scopeDecidedFor(t *testing.T, k *kernel, plan string, allow bool) *controlplanev1alpha1.Entry {
 	t.Helper()
+	return gateDecidedFor(t, k, "scope", plan, allow)
+}
+
+// gateDecidedFor returns the entry of a decision of the gate's action for plan,
+// which allows when allow is true and denies otherwise, and lets the kernel
+// index it.
+func gateDecidedFor(t *testing.T, k *kernel, action, plan string, allow bool) *controlplanev1alpha1.Entry {
+	t.Helper()
 	outcome := eventsv1alpha1.DecisionMade_OUTCOME_DENY
 	if allow {
 		outcome = eventsv1alpha1.DecisionMade_OUTCOME_ALLOW
 	}
-	id := fmt.Sprintf("scope-decision-%d", len(k.positionOf))
-	e, err := events.New(&eventsv1alpha1.DecisionMade{Outcome: outcome, Action: "scope", Plan: plan},
+	id := fmt.Sprintf("%s-decision-%d", action, len(k.positionOf))
+	e, err := events.New(&eventsv1alpha1.DecisionMade{Outcome: outcome, Action: action, Plan: plan},
 		events.Attributes{ID: id, Source: "/controlplane", Subject: plan, Tenant: "kernel", Cause: "result-" + id})
 	if err != nil {
 		t.Fatal(err)

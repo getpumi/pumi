@@ -111,7 +111,12 @@ func openPerson(ctx context.Context, dir string, cfg *config, id controlplane.Id
 		return nil, err
 	}
 	closeAll := func() error { return errors.Join(blobs.Close(), log.Close()) }
-	svc, _, err := newPlane(ctx, dir, log, blobs, cfg)
+	level, err := cfg.plane(ctx, dir)
+	if err != nil {
+		_ = closeAll()
+		return nil, err
+	}
+	svc, _, err := newPlane(level, log, blobs, cfg)
 	if err != nil {
 		_ = closeAll()
 		return nil, err
@@ -127,15 +132,12 @@ func openPerson(ctx context.Context, dir string, cfg *config, id controlplane.Id
 	}, nil
 }
 
-// newPlane returns the embedded control plane on log with the level of the
-// configuration file cfg, read from the trunk of the clone that dir is in
-// (choose-how-strict LVL-005), which reads stored logs from blobs and gives
-// the file's workflow, and the configuration it is wired with.
-func newPlane(ctx context.Context, dir string, log *embeddedlog.Log, blobs blobstore.Store, cfg *config) (*controlplane.Service, controlplane.Config, error) {
-	plane, err := cfg.plane(ctx, dir)
-	if err != nil {
-		return nil, controlplane.Config{}, err
-	}
+// newPlane returns the embedded control plane on log with the level plane of
+// the configuration file cfg, which cfg.plane read from the trunk of the clone
+// (choose-how-strict LVL-005), which reads stored logs from blobs and gives the
+// file's workflow. It adds them to plane, which the caller keeps, so that the
+// level is read once.
+func newPlane(plane controlplane.Config, log *embeddedlog.Log, blobs blobstore.Store, cfg *config) (*controlplane.Service, controlplane.Config, error) {
 	wf, err := cfg.workflow()
 	if err != nil {
 		return nil, controlplane.Config{}, err
@@ -187,7 +189,15 @@ func runEmbedded(ctx context.Context, dir, configPath string, out io.Writer) err
 	if err != nil {
 		return err
 	}
-	if err := checkWorkflows(cfg, wf, refinementWf); err != nil {
+	// The level is read once, from the trunk's commit, when pumi run starts
+	// (choose-how-strict LVL-005), before the log opens, so that a level that
+	// sets a metric threshold with no metrics program is refused first
+	// (code-metrics MTR-005).
+	level, err := cfg.plane(ctx, dir)
+	if err != nil {
+		return err
+	}
+	if err := checkWorkflows(cfg, wf, refinementWf, level.Settings.MetricThresholds); err != nil {
 		return err
 	}
 	id, err := person(ctx, dir)
@@ -207,9 +217,7 @@ func runEmbedded(ctx context.Context, dir, configPath string, out io.Writer) err
 		return err
 	}
 	defer func() { _ = blobs.Close() }()
-	// The level is read once, from the trunk's commit, when pumi run starts
-	// (choose-how-strict LVL-005).
-	svc, plane, err := newPlane(ctx, dir, log, blobs, cfg)
+	svc, plane, err := newPlane(level, log, blobs, cfg)
 	if err != nil {
 		return err
 	}
@@ -263,6 +271,10 @@ func runEmbedded(ctx context.Context, dir, configPath string, out io.Writer) err
 				AddChange: func(ctx context.Context, tree, change string) (string, error) {
 					return addChange(ctx, dir, tree, change)
 				},
+
+				// The kernel gives the level's thresholds to the measurement
+				// (code-metrics MTR-006).
+				MetricThresholds: plane.Settings.MetricThresholds,
 			})
 		},
 	}
@@ -272,12 +284,14 @@ func runEmbedded(ctx context.Context, dir, configPath string, out io.Writer) err
 // checkWorkflows refuses, before pumi run opens the log, a workflow or the
 // refinement workflow that the configuration cannot run: a model role that
 // resolveRoles cannot resolve, a check with no program, and an agent run of a
-// model role with no grant (decisions 0257, 0272 and 0355).
-func checkWorkflows(cfg *config, wf, refinementWf *workflow.Workflow) error {
+// model role with no grant (decisions 0257, 0272 and 0355), and a level that
+// sets a metric threshold, in thresholds, when the configuration names no
+// program for the metrics (code-metrics MTR-005).
+func checkWorkflows(cfg *config, wf, refinementWf *workflow.Workflow, thresholds map[string]int64) error {
 	if err := resolveRoles(cfg, wf, refinementWf); err != nil {
 		return err
 	}
-	if err := checkPrograms(cfg, wf); err != nil {
+	if err := checkPrograms(cfg, wf, thresholds); err != nil {
 		return err
 	}
 	return checkGrants(cfg, wf, refinementWf)

@@ -4,8 +4,9 @@
 package main
 
 import (
+	"bufio"
+	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"os/exec"
 	"strings"
@@ -35,54 +36,31 @@ func headCommit(ctx context.Context, dir string, c kernel.PlanCommit) (name, tex
 }
 
 // committerDate returns the committer date of the commit parent of the clone
-// that dir is in, as "<seconds> <zone>".
+// that dir is in, as "<seconds> <zone>". git cat-file reads the name on
+// standard input, so its arguments are constant (gosec G204).
 func committerDate(ctx context.Context, dir, parent string) (string, error) {
-	out, err := gitRun(dir, parent+"^{commit}\n", exec.CommandContext(ctx, "git", "cat-file", "--batch"))
+	cmd := exec.CommandContext(ctx, "git", "cat-file", "--batch")
+	cmd.Dir = dir
+	cmd.Stdin = strings.NewReader(parent + "^{commit}\n")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("git cat-file: %w: %s", err, strings.TrimSpace(stderr.String()))
+	}
+	typ, content, err := batchObject(bufio.NewReader(bytes.NewReader(out)))
 	if err != nil {
 		return "", err
 	}
-	header, body, _ := strings.Cut(out, "\n")
-	if strings.HasSuffix(header, " missing") || !strings.Contains(header, " commit ") {
+	if typ != "commit" {
 		return "", fmt.Errorf("the clone has no commit %s", parent)
 	}
-	for line := range strings.SplitSeq(body, "\n") {
-		if line == "" {
-			break
-		}
-		if rest, ok := strings.CutPrefix(line, "committer "); ok {
-			fields := strings.Fields(rest)
-			if len(fields) < 3 {
-				break
-			}
+	header, _, _ := strings.Cut(string(content), "\n\n")
+	for line := range strings.Lines(header) {
+		rest, ok := strings.CutPrefix(strings.TrimSuffix(line, "\n"), "committer ")
+		if fields := strings.Fields(rest); ok && len(fields) >= 3 {
 			return strings.Join(fields[len(fields)-2:], " "), nil
 		}
 	}
 	return "", fmt.Errorf("the commit %s has no committer line", parent)
-}
-
-// gitUser returns the git user.name and user.email of the clone that dir is
-// in, which may be empty (merge gates MRG-002). git config exits with 1 for a
-// key that is not set, which is no error here.
-func gitUser(ctx context.Context, dir string) (name, email string, err error) {
-	name, err = gitConfig(dir, exec.CommandContext(ctx, "git", "config", "--get", "user.name"))
-	if err != nil {
-		return "", "", err
-	}
-	email, err = gitConfig(dir, exec.CommandContext(ctx, "git", "config", "--get", "user.email"))
-	return name, email, err
-}
-
-// gitConfig runs cmd, a git config --get, in dir and returns its output, or
-// empty when git config says the key is not set.
-func gitConfig(dir string, cmd *exec.Cmd) (string, error) {
-	cmd.Dir = dir
-	out, err := cmd.Output()
-	var exit *exec.ExitError
-	if errors.As(err, &exit) && exit.ExitCode() == 1 {
-		return "", nil
-	}
-	if err != nil {
-		return "", fmt.Errorf("git config: %w", err)
-	}
-	return strings.TrimSpace(string(out)), nil
 }

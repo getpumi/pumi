@@ -238,10 +238,13 @@ type planRun struct {
 	// plan.added names, or empty (decision 0343).
 	changeTree string
 	// signedOffBy is the sign-off of the person who added the plan, which its
-	// plan.added names, or empty, and commits the plan's head commits by
-	// tree (merge gates MRG-001).
+	// plan.added names, or empty (merge gates MRG-001).
 	signedOffBy string
-	commits     map[string]*harnessv1alpha1.Commit
+	// commits holds the plan's head commits that headCommit wrote, by tree.
+	// The tree is the only key, because the plan, its track, its sign-off and
+	// its base commit, the other inputs of the commit, do not change while the
+	// plan runs.
+	commits map[string]*harnessv1alpha1.Commit
 
 	// plan, track and dependsOn are what its plan.added says, and added
 	// is the id of that event.
@@ -407,8 +410,8 @@ type PlanCommit struct {
 }
 
 // headCommit returns the plan's head commit of tree, or nil when the wiring
-// writes none or the plan has no base commit (merge gates MRG-004). It writes
-// each tree's commit once.
+// writes none, the plan has no base commit or tree is empty (merge gates
+// MRG-004). It asks the wiring for each tree's commit once (see commits).
 func (r *planRun) headCommit(ctx context.Context, tree string) (*harnessv1alpha1.Commit, error) {
 	if r.k.cfg.HeadCommit == nil || r.commit == "" || tree == "" {
 		return nil, nil

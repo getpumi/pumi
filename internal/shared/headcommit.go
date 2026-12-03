@@ -8,9 +8,15 @@ import (
 	"strings"
 )
 
-// PumiIdentity is the author and committer of the plan's head commit, which
-// the runner's workspace commit uses too (decision 0081, merge gates MRG-001).
-const PumiIdentity = "Pumi <pumi@pumi.invalid>"
+// PumiName and PumiEmail are the name and email of Pumi as the author and
+// committer of the commits it writes: the plan's head commit and the runner's
+// workspace commit (decision 0081, merge gates MRG-001), and PumiIdentity is
+// both as a commit's author line gives them.
+const (
+	PumiName     = "Pumi"
+	PumiEmail    = "pumi@pumi.invalid"
+	PumiIdentity = PumiName + " <" + PumiEmail + ">"
+)
 
 // HeadCommitText returns the text of the plan's head commit, as `git cat-file
 // commit` prints a commit: the tree, the one parent, the author and committer

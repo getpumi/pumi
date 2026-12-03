@@ -16,6 +16,7 @@ import (
 	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
+	"getpumi.dev/pumi/internal/shared"
 )
 
 // checkDCO runs the task check-dco: it reports dco.signed for the input's head
@@ -55,21 +56,17 @@ func checkDCO(ctx context.Context, in *harnessv1alpha1.Input, log io.Writer) *ha
 }
 
 // unsignedFinding returns why the commit with the text is not signed off by a
-// person, or "" when it is.
+// person, or "" when it is: a Signed-off-by line counts when it has the form
+// "Name <email>" and its email is not the author's (shared.SignOffs).
 func unsignedFinding(text string) string {
 	header, message, _ := strings.Cut(text, "\n\n")
-	author := identityOf(strings.TrimPrefix(lineWithPrefix(header, "author "), "author "))
-	for _, line := range strings.Split(message, "\n") {
-		key := "signed-off-by:"
-		if len(line) < len(key) || !strings.EqualFold(line[:len(key)], key) {
-			continue
-		}
-		s := identityOf(line[len(key):])
-		if s.name != "" && s.email != "" && !strings.EqualFold(s.email, author.email) {
+	author := authorOf(header)
+	for _, s := range shared.SignOffs(message) {
+		if s.Email != "" && !strings.EqualFold(s.Email, author.Email) {
 			return ""
 		}
 	}
-	return fmt.Sprintf("no Signed-off-by line is from a person: the commit's author is %s, and a sign-off counts only when its name and email are given and its email is not the author's", author.display())
+	return fmt.Sprintf("no Signed-off-by line is from a person: the commit's author is %s <%s>, and a sign-off counts only when its name and email are given and its email is not the author's", author.Name, author.Email)
 }
 
 // commitName returns the name that git gives a commit with the text, in the
@@ -112,20 +109,10 @@ func lineWithPrefix(text, prefix string) string {
 	return ""
 }
 
-// identity is a name and an email.
-type identity struct{ name, email string }
-
-func (i identity) display() string { return i.name + " <" + i.email + ">" }
-
-// identityOf reads `Name <email>` from the start of value, which may be
-// followed by a date, as an author line is. A value that does not have that
-// form gives an identity with no name and no email.
-func identityOf(value string) identity {
-	value = strings.TrimSpace(value)
-	open := strings.Index(value, "<")
-	end := strings.Index(value, ">")
-	if open < 0 || end < open {
-		return identity{}
-	}
-	return identity{name: strings.TrimSpace(value[:open]), email: strings.TrimSpace(value[open+1 : end])}
+// authorOf returns the identity of the author line of a commit's header,
+// "author Name <email> <seconds> <zone>", or an empty one when the header has
+// no author line of that form.
+func authorOf(header string) shared.SignOff {
+	line := strings.TrimPrefix(lineWithPrefix(header, "author "), "author ")
+	return shared.ParseIdentity(line[:strings.LastIndex(line, ">")+1])
 }

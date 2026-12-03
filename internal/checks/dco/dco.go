@@ -17,6 +17,8 @@ import (
 	"fmt"
 	"os/exec"
 	"strings"
+
+	"getpumi.dev/pumi/internal/shared"
 )
 
 // Identity is one agent identity from .pumi/agent-identities.json. Adding one
@@ -130,11 +132,11 @@ func Check(commits []Commit, agents []Identity) []Finding {
 
 // check returns the problem with one commit, or "" when it passes.
 func check(c Commit, agents []Identity) string {
-	signoffs := signoffs(c.Message)
+	signoffs := shared.SignOffs(c.Message)
 	author := fmt.Sprintf("%s <%s>", c.AuthorName, c.AuthorEmail)
 	if isAgentEmail(c.AuthorEmail, agents) {
 		for _, s := range signoffs {
-			if s.email != "" && !isAgentEmail(s.email, agents) {
+			if s.Email != "" && !isAgentEmail(s.Email, agents) {
 				return ""
 			}
 		}
@@ -144,7 +146,7 @@ func check(c Commit, agents []Identity) string {
 		return "no Signed-off-by line; add one that matches the author " + author + ", such as with git rebase --signoff"
 	}
 	for _, s := range signoffs {
-		if s.name == c.AuthorName && strings.EqualFold(s.email, c.AuthorEmail) {
+		if s.Name == c.AuthorName && strings.EqualFold(s.Email, c.AuthorEmail) {
 			return ""
 		}
 	}
@@ -158,45 +160,6 @@ func isAgentEmail(email string, agents []Identity) bool {
 		}
 	}
 	return false
-}
-
-// signoff is the identity in one Signed-off-by line. name and email are empty
-// when the line does not have the form "Name <email>".
-type signoff struct {
-	name, email string
-}
-
-// signoffs returns the Signed-off-by lines of a commit message, in order. A
-// line counts when it starts with the key "Signed-off-by:", in any case, as git
-// compares trailer keys without regard to case. The lines may be anywhere in
-// the message, as git commit --signoff puts them in the last paragraph but a
-// person may add one by hand.
-func signoffs(message string) []signoff {
-	const key = "signed-off-by:"
-	var out []signoff
-	for line := range strings.Lines(message) {
-		line = strings.TrimRight(line, "\r\n")
-		if len(line) < len(key) || !strings.EqualFold(line[:len(key)], key) {
-			continue
-		}
-		out = append(out, parseIdentity(strings.TrimSpace(line[len(key):])))
-	}
-	return out
-}
-
-// parseIdentity parses "Name <email>". It returns an empty signoff when value
-// has another form.
-func parseIdentity(value string) signoff {
-	name, rest, ok := strings.Cut(value, "<")
-	if !ok || !strings.HasSuffix(rest, ">") {
-		return signoff{}
-	}
-	email := strings.TrimSuffix(rest, ">")
-	name = strings.TrimSpace(name)
-	if name == "" || email == "" || strings.ContainsAny(email, "<>") {
-		return signoff{}
-	}
-	return signoff{name: name, email: email}
 }
 
 // logFormat makes git log print each commit as five fields separated by the

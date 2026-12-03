@@ -159,8 +159,8 @@ func (r repository) checkout(ctx context.Context, tree, base, work, index string
 // The author and committer of the workspace's one commit, and its
 // message.
 const (
-	workspaceCommitName    = "Pumi"
-	workspaceCommitEmail   = "pumi@pumi.invalid"
+	workspaceCommitName    = shared.PumiName
+	workspaceCommitEmail   = shared.PumiEmail
 	workspaceCommitMessage = "The input tree of the invocation\n"
 )
 

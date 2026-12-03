@@ -39,6 +39,10 @@ func TestDcoSignedIsTheLastCheckingOutputOfTheHeadTreeForTheHeadCommit(t *testin
 		// A later run of the checks of the same tree, which gives no dco_signed,
 		// does not hide the DCO check's.
 		result(t, 12, "inv-5", nil, checkingOutput("tree-1", "base", true)),
+		// A check that names no head commit gives no fact, also to keys that
+		// name none.
+		checkingRequested(t, 13, "plan-a", "inv-6", "base"),
+		result(t, 14, "inv-6", nil, dcoOutput("", true)),
 	}
 	for commit, value := range map[string]bool{"h1": true, "h2": false} {
 		want := &factsv1alpha1.DcoSigned{HeadCommit: commit, Value: value}

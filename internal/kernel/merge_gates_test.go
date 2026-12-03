@@ -129,6 +129,9 @@ func TestTheDecisionsOfTheDcoAndOutsideChecksGatesNameTheHeadCommit(t *testing.T
 			t.Errorf("the decision of %s names the head commit %q, want %q", rec.requests[i].GetAction(), got, want)
 		}
 	}
+	if len(w.asked) != 1 {
+		t.Errorf("the wiring was asked for %d head commits of the one tree, want one: the kernel keeps the commit of each tree", len(w.asked))
+	}
 	// No base commit: nothing to name.
 	k2, r2 := headCommitKernel(t, w, "", "")
 	rec2 := &decideRecorder{}

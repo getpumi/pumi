@@ -995,3 +995,28 @@ func TestAChangedFileOfAnOlderArchivedFolderIsOutside(t *testing.T) {
 		t.Errorf("paths.outside = %q, want only the changed openspec/changes/archive/2026-11-01-c/proposal.md", v)
 	}
 }
+
+// Verifies: MRG-003
+func TestTheDcoCheckCountsOnlyAWellFormedSignOffWhoseEmailIsNotTheAuthors(t *testing.T) {
+	for line, want := range map[string]bool{
+		"Signed-off-by: Ann <ann@example.com>":         true,
+		"signed-off-by: Ann <ann@example.com>":         true,
+		"Signed-off-by: Pumi <PUMI@pumi.invalid>":      false,
+		"Signed-off-by: <ann@example.com>":             false,
+		"Signed-off-by: Ann":                           false,
+		"Signed-off-by: Ann <>":                        false,
+		"Signed-off-by: Ann <ann@example.com":          false,
+		"Signed-off-by: Ann <ann@example.com> and Bob": false,
+		"Acked-by: Ann <ann@example.com>":              false,
+	} {
+		t.Run(line, func(t *testing.T) {
+			text := "tree tree-1\nparent base-1\nauthor " + shared.PumiIdentity + " 1700000000 +0000\n" +
+				"committer " + shared.PumiIdentity + " 1700000000 +0000\n\nPlan p1\n\n" + line + "\n"
+			name := hashCommit(t, "sha1", text)
+			got := dcoInput(t, &harnessv1alpha1.Commit{Name: name, Text: text})
+			if got.status != harnessv1alpha1.Result_STATUS_COMPLETED || got.out.GetDcoSigned().GetValue() != want {
+				t.Errorf("status %v, output %v, want completed with dco.signed %v", got.status, got.out, want)
+			}
+		})
+	}
+}

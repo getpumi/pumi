@@ -119,12 +119,14 @@ func TestASignOffIsRefusedWhenTheGitUserLacksANameOrAnEmail(t *testing.T) {
 		user func(context.Context) (string, string, error)
 		want string
 	}{
-		"no name":        {gitUserOf("", "ann@example.com"), "no name"},
-		"no email":       {gitUserOf("Ann", ""), "no email"},
-		"a blank name":   {gitUserOf("  ", "ann@example.com"), "no name"},
-		"an angle in it": {gitUserOf("Ann <x>", "ann@example.com"), "name"},
-		"a line in it":   {gitUserOf("Ann\nSigned-off-by: Bob <b@example.com>", "ann@example.com"), "name"},
-		"the read fails": {func(context.Context) (string, string, error) { return "", "", errors.New("git is not here") }, "git is not here"},
+		"no name":               {gitUserOf("", "ann@example.com"), "no name"},
+		"no email":              {gitUserOf("Ann", ""), "no email"},
+		"a blank name":          {gitUserOf("  ", "ann@example.com"), "no name"},
+		"an angle in it":        {gitUserOf("Ann <x>", "ann@example.com"), "name"},
+		"a line in it":          {gitUserOf("Ann\nSigned-off-by: Bob <b@example.com>", "ann@example.com"), "name"},
+		"a blank in the email":  {gitUserOf("Ann", "ann @example.com"), "email"},
+		"an angle in the email": {gitUserOf("Ann", "ann@example.com>"), "email"},
+		"the read fails":        {func(context.Context) (string, string, error) { return "", "", errors.New("git is not here") }, "git is not here"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			log := &fakeLog{t: t}
@@ -246,9 +248,10 @@ func TestIngestRefusesWhatItCannotTake(t *testing.T) {
 		want string
 	}{
 		"a result it does not know": {[]string{commit, "ci", "green"}, "passed, failed or pending"},
-		"a short commit":            {[]string{"c1", "ci", "passed"}, "commit"},
-		"upper-case digits":         {[]string{strings.ToUpper(commit), "ci", "passed"}, "commit"},
-		"a commit of 41 digits":     {[]string{commit + "a", "ci", "passed"}, "commit"},
+		"a short commit":            {[]string{"c1", "ci", "passed"}, "lower-case hex digits"},
+		"upper-case digits":         {[]string{strings.ToUpper(commit), "ci", "passed"}, "lower-case hex digits"},
+		"letters that are not hex":  {[]string{strings.Repeat("g", 40), "ci", "passed"}, "lower-case hex digits"},
+		"a commit of 41 digits":     {[]string{commit + "a", "ci", "passed"}, "lower-case hex digits"},
 		"an empty check":            {[]string{commit, "", "passed"}, "check"},
 		"a blank check":             {[]string{commit, " ", "passed"}, "check"},
 		"a commit no plan has":      {[]string{strings.Repeat("ef", 20), "ci", "passed"}, "no plan"},
@@ -319,7 +322,9 @@ func TestBranchPassesNoSignOffForAPlanWithNone(t *testing.T) {
 	}
 }
 
-// Verifies: MRG-006
+// TestTheUsageNamesIngestAndTheSignOffFlag checks only that the usage text
+// names the command and the flag, not what either does, so it verifies no
+// requirement.
 func TestTheUsageNamesIngestAndTheSignOffFlag(t *testing.T) {
 	var out, stderr bytes.Buffer
 	_ = Main(t.Context(), nil, Env{Stdout: &out, Stderr: &stderr})

@@ -12,5 +12,5 @@ Decision 0398 sets Pumi's own level to enforce the two metrics of getpumi/adapte
 
 ## What Changes
 
-- MTR-010 of `code-metrics` says that Pumi's own level enforces a threshold for each metric of the first metrics adapter, and its scenario checks a pass at the thresholds and a denial one over them, reading the thresholds from the file rather than restating them (decision 0373).
+- MTR-010 of `code-metrics` says that Pumi's own level enforces a threshold for each metric that the `metrics` program of `.pumi/pumi.txtpb` reports, and its scenario checks a pass at the thresholds and a denial one over them, reading the thresholds from the file rather than restating them (decision 0373).
 - `.pumi/pumi.txtpb` pins getpumi/adapter-lizard as the program of `metrics` and sets the two thresholds.

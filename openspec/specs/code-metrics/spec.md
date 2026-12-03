@@ -156,7 +156,7 @@ After the budgets gate denied the plan's tree, each implementing task SHALL have
 - **THEN** the next implementing task has the section `## The budgets gate's findings`
 
 ### Requirement: [MTR-010] The same at both levels
-MTR-008 SHALL hold for a run whose lock chooses the public set's profile `default` and whose configuration names a metrics program, and for a run with Pumi's own configuration file, `.pumi/pumi.txtpb`, as it stands on trunk, whose level enforces a threshold for each metric that the first metrics adapter reports.
+MTR-008 SHALL hold for a run whose lock chooses the public set's profile `default` and whose configuration names a metrics program, and for a run with Pumi's own configuration file, `.pumi/pumi.txtpb`, as it stands on trunk, whose level enforces a threshold for each metric that the `metrics` program it names reports.
 
 #### Scenario: The default level
 - **WHEN** the lock chooses the public set's profile `default`, and in turn the report's units are all under the thresholds and one unit gives `function.parameters` 9

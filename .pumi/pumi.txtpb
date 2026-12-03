@@ -190,8 +190,10 @@ checks {
   }
 }
 
-# The lizard adapter as the metrics program, which the budgets states run
-# (decisions 0394 and 0395).
+# The lizard adapter as the metrics program, which the budgets states of the
+# first workflow run (decisions 0394 and 0395). The spec and build workflows
+# above have no budgets state, so Pumi's own runs measure nothing until they
+# move onto the full workflow.
 checks {
   key: "metrics"
   value {

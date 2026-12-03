@@ -9,7 +9,9 @@
 # "-test.shuffle <seed>" when a test fails. Run "make test SHUFFLE=<seed>" to
 # repeat that order.
 SHUFFLE ?= on
-TEST_FLAGS := -race -shuffle=$(SHUFFLE) -count=1
+# The golden cases of cmd/pumi replay each run from every write position, so
+# that package takes more than go test's default 10 minutes on CI's runners.
+TEST_FLAGS := -race -shuffle=$(SHUFFLE) -count=1 -timeout=30m
 
 # GO_OLDER is the older supported Go release, on which the api and
 # conformance modules are also tested (decisions 0085, 0117 and 0244). The

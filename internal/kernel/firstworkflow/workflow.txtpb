@@ -1100,8 +1100,10 @@ states {
 }
 
 # 7a. Scope: a state that only decides, on entered: no changed path is outside
-# the plan's declared paths. To budgets on the scope gate; otherwise retry to
-# implementing; otherwise escalate.
+# the plan's declared paths. The check gives paths.outside (plan-scope SCP-001),
+# and the scope gate reads it (SCP-004). To budgets on the scope gate;
+# otherwise retry to implementing, with the paths outside in the next
+# implementing task (SCP-006); otherwise escalate.
 states {
   name: "scope"
   parent: "active"

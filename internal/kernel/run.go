@@ -171,11 +171,12 @@ type kernel struct {
 	// invocation.requested in the log, which a plan keeps after a restart
 	// (decisions 0209 and 0313).
 	bases map[string]TrunkHead
-	// auditDenied holds, by plan, whether the plan's last decision of the
-	// conformance gate denied its tree. The next implementing task gets the
-	// audit's findings then, so that the rule of the gate lives only in the
-	// policies (requirement JDG-003).
-	auditDenied map[string]bool
+	// denied holds, by plan and gate, whether the plan's last decision of the
+	// gate denied its tree. After a denial of the conformance gate the next
+	// implementing task gets the audit's findings (requirement JDG-003), and
+	// after a denial of the scope gate the paths outside the plan (SCP-006),
+	// so that the rule of each gate lives only in the policies.
+	denied map[planGate]bool
 	// documents holds the document of each invocation that the log
 	// requests, and resolved the external actions in doubt whose
 	// invocation.finished the kernel appended.
@@ -196,6 +197,10 @@ type kernel struct {
 	// last is the position of the last event the kernel has handled.
 	last uint64
 }
+
+// planGate names a gate's decisions about one plan: the plan and the gate's
+// Cedar action.
+type planGate struct{ plan, action string }
 
 // planRun is the state of the run of one plan: the plan's state and what
 // the log says about it.
@@ -281,6 +286,10 @@ type planRun struct {
 	// task lists (decision 0375).
 	checksFailed  bool
 	checkFindings []string
+	// outside are the paths of the plan's last checking result's paths.outside,
+	// which the next implementing task lists after the scope gate denied the
+	// plan's tree (requirement SCP-006).
+	outside []string
 	// planText is the plan of the plan's last planning output, and changes
 	// its list of changes to the rough definition of done and the
 	// background (decision 0326).
@@ -459,7 +468,7 @@ func newKernel(cfg Config) (*kernel, error) {
 	k := &kernel{
 		cfg: cfg, states: map[string]*workflowv1alpha1.State{}, plans: map[string]*planRun{},
 		invocations: map[string]*planRun{}, finished: map[string]bool{}, refusals: map[string][]*harnessv1alpha1.Refusal{},
-		trees: map[string]string{}, requestedIn: map[string]string{}, bases: map[string]TrunkHead{}, auditDenied: map[string]bool{},
+		trees: map[string]string{}, requestedIn: map[string]string{}, bases: map[string]TrunkHead{}, denied: map[planGate]bool{},
 		grantRequests: map[string]*eventsv1alpha1.GrantRequested{}, grantAsked: map[string]bool{}, asks: map[string]*ask{},
 		documents: map[string]*runnerv1alpha1.Invocation{}, resolved: map[string]bool{}, ended: map[string]bool{}, firedBy: map[string]fired{},
 		requestedBy: map[string]bool{}, decisions: map[string][]decision{}, positionOf: map[string]uint64{},
@@ -587,8 +596,8 @@ func (k *kernel) start(ctx context.Context, known []*controlplanev1alpha1.Entry)
 
 // index records what the kernel needs to know of e ahead of handling it:
 // its position, and, for a transition.fired, an invocation.requested of
-// the kernel and a decision, the event that caused it, and, for a decision
-// of the conformance gate, whether it denied its plan's tree, and, for an
+// the kernel and a decision, the event that caused it, and, for a decision,
+// whether it denied its plan's tree, by gate, and, for an
 // invocation.finished of the kernel, that it resolved the invocation, so
 // that the lease.expired before it does not ask the adapter again, and, for
 // a grant.requested, that its invocation has a request, so that the kernel
@@ -623,9 +632,7 @@ func (k *kernel) index(entry *controlplanev1alpha1.Entry) {
 				id: e.GetId(), allow: d.GetOutcome() == eventsv1alpha1.DecisionMade_OUTCOME_ALLOW,
 				policies: d.GetDeterminingPolicies(),
 			})
-			if d.GetAction() == conformanceAction {
-				k.auditDenied[d.GetPlan()] = d.GetOutcome() != eventsv1alpha1.DecisionMade_OUTCOME_ALLOW
-			}
+			k.denied[planGate{d.GetPlan(), d.GetAction()}] = d.GetOutcome() != eventsv1alpha1.DecisionMade_OUTCOME_ALLOW
 		}
 	}
 }
@@ -1808,11 +1815,7 @@ func (r *planRun) agentTask(ctx context.Context, task string, inv *workflowv1alp
 		}
 		section += planning
 	}
-	// An implementing run after the checks gate denied the plan's tree gets the
-	// checks' findings (decision 0375).
-	if inv.GetOutputMessage() == string(implementationOutput) && r.checksFailed {
-		section += "\n" + r.checksFindingsSection()
-	}
+	section += r.gateFindingsSections(inv)
 	section += r.judgmentSections(inv)
 	// An agent run after a person refused commands to its model role, or, for
 	// planning, after the output listed a command that is not one simple
@@ -1836,6 +1839,26 @@ func (r *planRun) agentTask(ctx context.Context, task string, inv *workflowv1alp
 	return task + "\n" + section, nil
 }
 
+// gateFindingsSections returns the sections of an implementing task after a
+// check failed the plan's tree, each after a blank line: the checks' findings
+// when the last check failed the tree as the checks gate would (decision
+// 0375), and the paths outside the plan after the scope gate's last decision
+// denied it (requirement SCP-006). It returns nothing for any
+// other task.
+func (r *planRun) gateFindingsSections(inv *workflowv1alpha1.Invoke) string {
+	if inv.GetOutputMessage() != string(implementationOutput) {
+		return ""
+	}
+	var sections string
+	if r.checksFailed {
+		sections += "\n" + r.checksFindingsSection()
+	}
+	if r.k.denied[planGate{r.plan, scopeAction}] {
+		sections += "\n" + r.scopeFindingsSection()
+	}
+	return sections
+}
+
 // judgmentSections returns the section of an implementing task after the
 // conformance gate denied the plan's tree, which gives the audit's reasons
 // (requirement JDG-003), and the section of the second opinion's task, which
@@ -1844,7 +1867,7 @@ func (r *planRun) agentTask(ctx context.Context, task string, inv *workflowv1alp
 func (r *planRun) judgmentSections(inv *workflowv1alpha1.Invoke) string {
 	switch inv.GetOutputMessage() {
 	case string(implementationOutput):
-		if r.k.auditDenied[r.plan] {
+		if r.k.denied[planGate{r.plan, conformanceAction}] {
 			return "\n" + r.auditFindingsSection()
 		}
 	case string(secondOpinionOutput):

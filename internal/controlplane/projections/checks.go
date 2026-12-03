@@ -73,13 +73,43 @@ func pathsProtected() Projection {
 			if err != nil || out == nil {
 				return nil, err
 			}
-			p, base := out.GetPathsProtected(), doc.GetInput().GetBaseTree()
-			if p == nil || p.GetHeadTree() != keys.HeadTree || base == "" || p.GetBaseTree() != base {
+			p := out.GetPathsProtected()
+			if p == nil || !forCheckedTrees(keys, doc, p.GetBaseTree(), p.GetHeadTree()) {
 				return nil, nil
 			}
 			return p, nil
 		},
 	}
+}
+
+// pathsOutside projects paths.outside: the paths_outside of the plan's last
+// check of the head tree (see lastCheck), which must be for the plan, the head
+// tree and the base tree of the check's document, which the document must
+// give. It is missing otherwise (plan-scope SCP-004).
+func pathsOutside() Projection {
+	return Projection{
+		Fact:  "paths.outside",
+		Types: invocationTypes,
+		Project: func(keys Keys, evs []*cloudeventsv1.CloudEvent) (proto.Message, error) {
+			doc, out, err := lastCheck(keys, evs)
+			if err != nil || out == nil {
+				return nil, err
+			}
+			p := out.GetPathsOutside()
+			if p == nil || p.GetPlan() != keys.Plan || !forCheckedTrees(keys, doc, p.GetBaseTree(), p.GetHeadTree()) {
+				return nil, nil
+			}
+			return p, nil
+		},
+	}
+}
+
+// forCheckedTrees reports whether a fact of the trees base and head is for the
+// head tree of keys and for the base tree of doc, the document of the check
+// that gave it, which must give one.
+func forCheckedTrees(keys Keys, doc *runnerv1alpha1.Invocation, base, head string) bool {
+	checked := doc.GetInput().GetBaseTree()
+	return head == keys.HeadTree && checked != "" && base == checked
 }
 
 // eachChecking calls f, in the order of the results, with the document and

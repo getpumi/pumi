@@ -534,20 +534,31 @@ const (
 // The outputs of the checks (pumi.workflow.v1alpha1.CheckingOutput) of the
 // tree tree-1 whose base tree is tree-0: verify.passed true and no protected
 // path, verify.passed false with a finding, and verify.passed true with a
-// protected path changed (decisions 0375 and 0376).
+// protected path changed (decisions 0375 and 0376). Each gives paths.outside
+// for the case plan with no path (plan-scope SCP-001).
 const (
-	checksGoodOutput = `{"verifyPassed":{"tree":"tree-1","gateVersion":"pumi-checks v0.1.0","value":true},"pathsProtected":{"baseTree":"tree-0","headTree":"tree-1"}}`
+	checksGoodOutput = `{"verifyPassed":{"tree":"tree-1","gateVersion":"pumi-checks v0.1.0","value":true},"pathsProtected":{"baseTree":"tree-0","headTree":"tree-1"},` +
+		`"pathsOutside":{"plan":"plan-a","baseTree":"tree-0","headTree":"tree-1"}}`
 	checksFailOutput = `{"verifyPassed":{"tree":"tree-1","gateVersion":"pumi-checks v0.1.0"},"pathsProtected":{"baseTree":"tree-0","headTree":"tree-1"},` +
+		`"pathsOutside":{"plan":"plan-a","baseTree":"tree-0","headTree":"tree-1"},` +
 		`"findings":["The check command make test exited with status 1; the last lines of its output:\nFAIL"]}`
 	checksProtectedOutput = `{"verifyPassed":{"tree":"tree-1","gateVersion":"pumi-checks v0.1.0","value":true},` +
 		`"pathsProtected":{"baseTree":"tree-0","headTree":"tree-1","value":[".github/workflows/ci.yml"]},` +
+		`"pathsOutside":{"plan":"plan-a","baseTree":"tree-0","headTree":"tree-1"},` +
 		`"findings":["The change touches protected paths, which no change may touch: .github/workflows/ci.yml"]}`
 )
+
+// The output of the checks of a tree that passes VERIFY and protects every
+// path but changes Makefile, which the plan does not declare (plan-scope
+// SCP-001).
+const checksOutsideOutput = `{"verifyPassed":{"tree":"tree-1","gateVersion":"pumi-checks v0.1.0","value":true},"pathsProtected":{"baseTree":"tree-0","headTree":"tree-1"},` +
+	`"pathsOutside":{"plan":"plan-a","baseTree":"tree-0","headTree":"tree-1","value":["Makefile"]}}`
 
 // The output of the checks of an implementation that changes nothing outside
 // the plan's change: verify.passed false with the finding of the check program
 // (requirement JDG-011).
 const checksNothingOutput = `{"verifyPassed":{"tree":"tree-1","gateVersion":"pumi-checks v0.1.0"},"pathsProtected":{"baseTree":"tree-0","headTree":"tree-1"},` +
+	`"pathsOutside":{"plan":"plan-a","baseTree":"tree-0","headTree":"tree-1"},` +
 	`"findings":["The implementation changes nothing outside the plan's change: every changed path is in the change's own folder or is the archive step's work, or nothing changed at all, so nothing shows that the code does what the change says."]}`
 
 // The outputs of planning with one open question, and of the second opinion
@@ -1013,10 +1024,24 @@ var seeds = map[string][]step{
 	// is denied by invariant.verify, and the plan goes back to implementing
 	// (JDG-011).
 	"first/checks-nothing-changed": append(slices.Clone(throughImplementing), reportOutputOf(casePlan+"/6", checksNothingOutput, ""), claimStep),
-	// The checks pass and the profile warns at the scope gate, whose fact has
-	// no producer yet: the gate is denied before any policy, a warn response
+	// The checks pass and the profile warns at the scope gate, which passes by
+	// gate.scope with no path outside, and then at the budgets gate, whose fact
+	// has no producer yet: the gate is denied before any policy, a warn response
 	// does not rescue it, and the plan escalates (decision 0143, WRN-002).
 	"first/checks-pass-gates-warn": append(slices.Clone(throughImplementing), reportOutputOf(casePlan+"/6", checksGoodOutput, "")),
+	// The check reports Makefile outside the plan's declared paths: the scope
+	// gate, enforced with two attempts, is denied, the plan goes back to
+	// implementing, whose task holds the scope gate's findings, and the next
+	// check, which reports no path outside, passes the scope gate by gate.scope
+	// (SCP-004 and SCP-006).
+	"first/scope-outside": slices.Concat(throughImplementing, []step{
+		reportOutputOf(casePlan+"/6", checksOutsideOutput, ""), claimStep, reportOf(casePlan+"/7", underCaps), claimStep,
+		reportOutputOf(casePlan+"/8", checksGoodOutput, ""),
+	}),
+	// The check reports Makefile outside the plan's declared paths and the
+	// profile's response for the scope gate is warn: the gate passes by
+	// gate.warn with a warning.raised (SCP-005).
+	"first/scope-outside-warned": append(slices.Clone(throughImplementing), reportOutputOf(casePlan+"/6", checksOutsideOutput, "")),
 	// The conformance audit passes the tree: conformance.audit has one
 	// passing verdict, the conformance gate allows, and the plan goes on to
 	// awaiting approval (JDG-001 and JDG-002).

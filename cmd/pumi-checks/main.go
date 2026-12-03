@@ -3,14 +3,16 @@
 
 // Command pumi-checks is the check program of the component checks (decision
 // 0272): it runs the project's check commands and reports which protected
-// paths the plan's tree changed (decision 0376).
+// paths the plan's tree changed (decision 0376) and which changed paths are
+// outside the plan's declared paths (plan-scope SCP-001).
 //
 // The runner starts it as one process per invocation, writes a
 // pumi.harness.v1alpha1.Invocation as one line of protojson to its standard
 // input, and reads one line from its standard output, a Line that holds the
 // Result, whose output is the protojson of a CheckingOutput. Standard error
 // is the log. The kernel gives it the project's check commands, its
-// protected paths and the archived change in the input's project_checks
+// protected paths, the plan's declared paths and the archived change in the
+// input's project_checks
 // (decisions 0377 and 0378).
 //
 // Standard input stays open after the invocation line, and the runner closes
@@ -34,6 +36,7 @@ import (
 
 	"google.golang.org/protobuf/encoding/protojson"
 
+	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	"getpumi.dev/pumi/internal/shared"
 )
@@ -133,9 +136,15 @@ func execute(ctx context.Context, inv *harnessv1alpha1.Invocation, log io.Writer
 	}
 	protected, err := protectedPaths(changes, pc.GetProtectedPaths(), pc.GetArchivedChange())
 	if err != nil {
-		return failed("%v", err)
+		return failed("the protected paths: %v", err)
 	}
+	outside, unreadable := outsidePaths(changes, pc.GetDeclaredPaths(), pc.GetChange(), pc.GetArchivedChange())
 	out := report(in, protected)
+	for _, f := range unreadable {
+		logf(log, "%s", f)
+	}
+	out.Findings = append(out.Findings, unreadable...)
+	out.PathsOutside = &factsv1alpha1.PathsOutside{Plan: pc.GetChange(), BaseTree: in.GetBaseTree(), HeadTree: in.GetTree(), Value: outside}
 	// An implementation that changes nothing outside the plan's change does not
 	// pass, whatever the commands say (model-judgment JDG-011).
 	if changesNothing(changes, pc.GetChange(), pc.GetArchivedChange()) {

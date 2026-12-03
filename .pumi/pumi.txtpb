@@ -129,6 +129,7 @@ settings {
   max_attempts { key: "refinementCheck" value: 2 }
   max_attempts { key: "conformance" value: 2 }
   max_attempts { key: "ambiguity" value: 2 }
+  max_attempts { key: "scope" value: 2 }
   max_attempts { key: "in-doubt" value: 2 }
 }
 

@@ -1270,6 +1270,11 @@ var samples = map[string]func(t *testing.T) ([]*cloudeventsv1.CloudEvent, projec
 			added(t, 1, "p"), checkingRequested(t, 2, "p", "i", "b"), result(t, 3, "i", nil, checkingOutput("t", "b", true)),
 		}, projections.Keys{Plan: "p", HeadTree: "t"}
 	},
+	"paths.outside": func(t *testing.T) ([]*cloudeventsv1.CloudEvent, projections.Keys) {
+		return []*cloudeventsv1.CloudEvent{
+			added(t, 1, "p"), checkingRequested(t, 2, "p", "i", "b"), result(t, 3, "i", nil, outsideOutput("p", "t", "b")),
+		}, projections.Keys{Plan: "p", HeadTree: "t"}
+	},
 	"paths.protected": func(t *testing.T) ([]*cloudeventsv1.CloudEvent, projections.Keys) {
 		return []*cloudeventsv1.CloudEvent{
 			added(t, 1, "p"), checkingRequested(t, 2, "p", "i", "b"), result(t, 3, "i", nil, checkingOutput("t", "b", true)),

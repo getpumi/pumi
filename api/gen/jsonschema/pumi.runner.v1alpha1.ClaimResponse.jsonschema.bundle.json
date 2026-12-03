@@ -210,6 +210,13 @@
           },
           "type": "array"
         },
+        "^(declared_paths)$": {
+          "description": "The declared path patterns of the plan's last planning output, as globs\n relative to the workspace; none when the plan has none. The check\n reports the changed paths outside them and outside the plan's change\n folder as paths.outside.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "^(protected_paths)$": {
           "description": "The project's protected path patterns, as globs relative to the\n workspace.",
           "items": {
@@ -231,6 +238,13 @@
         },
         "checkCommands": {
           "description": "The project's check commands, in order, such as \"make build\".",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "declaredPaths": {
+          "description": "The declared path patterns of the plan's last planning output, as globs\n relative to the workspace; none when the plan has none. The check\n reports the changed paths outside them and outside the plan's change\n folder as paths.outside.",
           "items": {
             "type": "string"
           },

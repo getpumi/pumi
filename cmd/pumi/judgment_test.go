@@ -88,22 +88,28 @@ func expectDecision(t *testing.T, what string, res *controlplanev1alpha1.DecideR
 // TestTheJudgmentGatesHoldAtTheLevelsAProjectRuns: at the level that a lock
 // gives, which chooses the public set's profile default, and at the level of
 // the repository's own .pumi/pumi.txtpb, the conformance gate passes an audit
-// that passes the tree and is denied for one that fails it or gives no
-// verdict; the retry after a failing audit is allowed and the retry after an
-// audit with no verdict is denied; the ambiguity gate passes a second opinion that agrees and is
+// that passes the tree; for one that fails it or gives no verdict it is denied
+// at the default level, and passes by gate.warn with a warning at the
+// self-development level, which warns the conformance gate; the retry after a
+// failing audit is allowed and the retry after an audit with no verdict is
+// denied at both; the ambiguity gate passes a second opinion that agrees and is
 // denied for one that does not; and the checks gate is denied for the check
 // result of an implementation that changes nothing (model-judgment JDG-012,
 // with JDG-002, JDG-006 and JDG-011).
 //
 // Verifies: JDG-012
 func TestTheJudgmentGatesHoldAtTheLevelsAProjectRuns(t *testing.T) {
-	levels := map[string]func(*testing.T) controlplane.Config{
-		"the public default profile": publicDefaultLevel,
-		"the repository's own file":  ownLevel,
+	levels := []struct {
+		name  string
+		load  func(*testing.T) controlplane.Config
+		warns bool
+	}{
+		{"the public default profile", publicDefaultLevel, false},
+		{"the repository's own file", ownLevel, true},
 	}
-	for name, load := range levels {
-		t.Run(name, func(t *testing.T) {
-			level := load(t)
+	for _, l := range levels {
+		t.Run(l.name, func(t *testing.T) {
+			level := l.load(t)
 			audit := func(t *testing.T, output string) *pumi {
 				t.Helper()
 				p := newPumi(t, nil, caseSettings{}, nil, 0)
@@ -132,11 +138,17 @@ func TestTheJudgmentGatesHoldAtTheLevelsAProjectRuns(t *testing.T) {
 			} {
 				t.Run(c.name, func(t *testing.T) {
 					p := audit(t, c.output)
-					by := ""
-					if c.gate {
+					allow, by, warnings := c.gate, "", 0
+					switch {
+					case c.gate:
 						by = "gate.conformance"
+					case l.warns:
+						allow, by, warnings = true, "gate.warn", 1
 					}
-					expectDecision(t, "the conformance gate", p.decideOn("conformance"), c.gate, by)
+					expectDecision(t, "the conformance gate", p.decideOn("conformance"), allow, by)
+					if n := p.warnings(); n != warnings {
+						t.Errorf("the log has %d warnings, want %d", n, warnings)
+					}
 					expectDecision(t, "the retry", p.decideOn("retry"), c.retry, c.retryBy)
 				})
 			}

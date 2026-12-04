@@ -5,9 +5,13 @@ package main
 
 import (
 	"fmt"
+	"io/fs"
+	"os"
+	"path"
 	"slices"
 	"testing"
 
+	"google.golang.org/protobuf/encoding/prototext"
 	"google.golang.org/protobuf/proto"
 
 	"getpumi.dev/pumi/api/events"
@@ -16,6 +20,7 @@ import (
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	policyv1alpha1 "getpumi.dev/pumi/api/gen/pumi/policy/v1alpha1"
 	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
 	"getpumi.dev/pumi/internal/controlplane"
 	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
@@ -37,19 +42,91 @@ func publicDefaultLevel(t *testing.T) controlplane.Config {
 	return level
 }
 
+// ownRepositoryRoot is the root of the repository, from this package's
+// directory.
+const ownRepositoryRoot = "../.."
+
 // ownLevel loads the level of the repository's own configuration file,
-// .pumi/pumi.txtpb.
+// .pumi/pumi.txtpb, as pumi run does: it reads the file, parses the lock that
+// it names from the repository, copies the lock and every file of the
+// directory of each set that the lock pins with a directory into a new clone
+// at the same paths, commits them on main, and loads the level from that
+// trunk (own-level OWN-001).
 func ownLevel(t *testing.T) controlplane.Config {
 	t.Helper()
 	cfg, err := readConfig(ownConfig)
 	if err != nil {
 		t.Fatal(err)
 	}
-	level, err := cfg.plane(t.Context(), t.TempDir())
+	lockPath := cfg.file.GetPolicyLock()
+	if lockPath == "" {
+		t.Fatalf("%s names no lock", ownConfig)
+	}
+	src := openRoot(t, ownRepositoryRoot)
+	c := newLevelClone(t)
+	dst := openRoot(t, c.dir)
+	copyOwnFile(t, src, dst, lockPath)
+	lockText, err := src.ReadFile(lockPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lock := &policyv1alpha1.Lock{}
+	if err := prototext.Unmarshal(lockText, lock); err != nil {
+		t.Fatalf("the lock %s does not parse: %v", lockPath, err)
+	}
+	for _, s := range lock.GetSets() {
+		if s.GetDirectory() != "" {
+			copyOwnDirectory(t, src, dst, s.GetDirectory())
+		}
+	}
+	c.commit()
+	level, err := cfg.plane(t.Context(), c.dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return level
+}
+
+// openRoot opens the directory dir as a root, which the test closes.
+func openRoot(t *testing.T, dir string) *os.Root {
+	t.Helper()
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = root.Close() })
+	return root
+}
+
+// copyOwnFile copies the file at name of the root src to the same path of the
+// root dst, with the directories of the path.
+func copyOwnFile(t *testing.T, src, dst *os.Root, name string) {
+	t.Helper()
+	data, err := src.ReadFile(name)
+	if err != nil {
+		t.Fatalf("cannot read %s of the repository: %v", name, err)
+	}
+	if err := dst.MkdirAll(path.Dir(name), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := dst.WriteFile(name, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// copyOwnDirectory copies every file of the directory dir of the root src to
+// the same paths of the root dst.
+func copyOwnDirectory(t *testing.T, src, dst *os.Root, dir string) {
+	t.Helper()
+	err := fs.WalkDir(src.FS(), dir, func(name string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			copyOwnFile(t, src, dst, name)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatalf("cannot copy the directory %s of the repository: %v", dir, err)
+	}
 }
 
 // checkingRequest appends the request of a check of plan-a, plan-a/1, whose
@@ -142,38 +219,43 @@ func headStateOf(tree string, upToDate bool) projections.Projection {
 }
 
 // TestTheScopeGateHoldsAtTheLevelsAProjectRuns: at the level that a lock gives,
-// which chooses the public set's profile default, and at the level of the
-// repository's own .pumi/pumi.txtpb, a check's request and result in the log
-// with paths.outside empty decide the scope gate allowed by gate.scope, and
-// with Makefile in it denied (plan-scope SCP-007).
+// which chooses the public set's profile default, a check's request and result
+// in the log with paths.outside empty decide the scope gate allowed by
+// gate.scope, and with Makefile in it denied; at the level of the repository's
+// own .pumi/pumi.txtpb, the self-development level, which warns the scope gate,
+// Makefile outside the plan passes by gate.warn with one warning.raised
+// (plan-scope SCP-007).
 //
 // Verifies: SCP-007
 func TestTheScopeGateHoldsAtTheLevelsAProjectRuns(t *testing.T) {
-	levels := map[string]func(*testing.T) controlplane.Config{
-		"the public default profile": publicDefaultLevel,
-		"the repository's own file":  ownLevel,
+	levels := []struct {
+		name  string
+		load  func(*testing.T) controlplane.Config
+		warns bool
+	}{
+		{"the public default profile", publicDefaultLevel, false},
+		{"the repository's own file", ownLevel, true},
 	}
-	for name, load := range levels {
-		t.Run(name, func(t *testing.T) {
-			level := load(t)
-			for _, c := range []struct {
-				name   string
-				output string
-				allow  bool
-			}{
-				{"no path outside the plan", checksGoodOutput, true},
-				{"Makefile outside the plan", checksOutsideOutput, false},
-			} {
-				t.Run(c.name, func(t *testing.T) { expectScope(t, level, c.output, c.allow) })
-			}
+	for _, l := range levels {
+		t.Run(l.name, func(t *testing.T) {
+			level := l.load(t)
+			t.Run("no path outside the plan", func(t *testing.T) { expectScope(t, level, checksGoodOutput, true, "gate.scope", 0) })
+			t.Run("Makefile outside the plan", func(t *testing.T) {
+				if l.warns {
+					expectScope(t, level, checksOutsideOutput, true, "gate.warn", 1)
+				} else {
+					expectScope(t, level, checksOutsideOutput, false, "", 0)
+				}
+			})
 		})
 	}
 }
 
 // expectScope fails the test unless the scope gate of plan-a, whose check
-// reported output, is allowed, by gate.scope, when allow is true, and denied
-// otherwise, at the level.
-func expectScope(t *testing.T, level controlplane.Config, output string, allow bool) {
+// reported output, is allowed when allow is true, and denied otherwise, at the
+// level, by the policy by among those that decided it when it is not empty,
+// with as many warnings in the log as warnings.
+func expectScope(t *testing.T, level controlplane.Config, output string, allow bool, by string, warnings int) {
 	t.Helper()
 	p := newPumi(t, nil, caseSettings{}, nil, 0)
 	p.level = &level
@@ -183,8 +265,11 @@ func expectScope(t *testing.T, level controlplane.Config, output string, allow b
 	if allowed := got.GetOutcome() == eventsv1alpha1.DecisionMade_OUTCOME_ALLOW; allowed != allow {
 		t.Fatalf("scope: outcome %v by %q, want allow %v", got.GetOutcome(), got.GetDeterminingPolicies(), allow)
 	}
-	if allow && !slices.Contains(got.GetDeterminingPolicies(), "gate.scope") {
-		t.Errorf("scope decided by %q, want gate.scope among them", got.GetDeterminingPolicies())
+	if by != "" && !slices.Contains(got.GetDeterminingPolicies(), by) {
+		t.Errorf("scope decided by %q, want %s among them", got.GetDeterminingPolicies(), by)
+	}
+	if n := p.warnings(); n != warnings {
+		t.Errorf("the log has %d warnings, want %d", n, warnings)
 	}
 }
 

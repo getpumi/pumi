@@ -98,6 +98,26 @@ permit (
 )
 when { context.overrides.contains("planReview") };
 
+// A plan review that disagrees with a listed change, or a plan that lists a
+// change to a recorded decision, is left to a person at every level: the
+// planReview gate is denied, also when its response is warn and the open
+// warnings are under the cap, so that gate.warn does not pass it with a
+// warning, unless a person overrode the gate for the tree (plan-requirements
+// PRQ-004, PRQ-005 and PRQ-007). Under enforce it changes no outcome, only the
+// policies that a denial names.
+@id("gate.planReview.changes")
+forbid (
+  principal,
+  action == Pumi::Action::"planReview",
+  resource
+)
+when
+{
+  !context.planChanges.disagreed.isEmpty() ||
+  !context.planChanges.decisions.isEmpty()
+}
+unless { context.overrides.contains("planReview") };
+
 // A plan whose plan review did not fail it is not retried: when the review
 // passed the plan but the gate denied it, because plan review disagrees with
 // a listed change, or the review gave no verdict, a person decides, so the

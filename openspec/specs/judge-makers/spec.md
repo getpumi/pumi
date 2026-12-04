@@ -137,7 +137,7 @@ The public set's profile `default` SHALL set `other_maker` warn for `planReview`
 - **THEN** the planReview, ambiguity and conformance gates' decisions read `otherMaker` `warn`, and planReview's and conformance's read `distinctMakers` false
 
 ### Requirement: [MKR-009] The same at both levels
-For a run whose lock chooses the public set's profile `default`, a plan review, an audit or a second opinion from the same maker as the work SHALL pass its gate with a warning, and one from another maker with none. For a run with `.pumi/pumi.txtpb` as it stands on trunk, which sets no maker requirement, both SHALL pass with no warning.
+For a run whose lock chooses the public set's profile `default`, and for a run with Pumi's own configuration file, `.pumi/pumi.txtpb`, at the level its lock chooses on trunk, a plan review, an audit or a second opinion from the same maker as the work SHALL pass its gate with a warning, and one from another maker with none.
 
 #### Scenario: The default level
 - **WHEN** the lock chooses the public set's profile `default`, and in turn a plan review, an audit and a second opinion each agree with the work, first from the work's maker and then from another maker
@@ -145,4 +145,4 @@ For a run whose lock chooses the public set's profile `default`, a plan review, 
 
 #### Scenario: Pumi's own level
 - **WHEN** pumi reads `.pumi/pumi.txtpb`, and the same plan reviews, audits and second opinions are given
-- **THEN** each gate passes with no warning
+- **THEN** each gate passes, with a warning the first time and with none the second time

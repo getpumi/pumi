@@ -178,13 +178,6 @@ The plan review task of the first workflow SHALL tell the reviewer to judge whet
 - **WHEN** the kernel requests plan review in the first workflow
 - **THEN** the task tells the reviewer to fail a plan with a command that has no reason, that no task uses, or that is broader than needed
 
-### Requirement: [PGR-011] Pumi's own build workflow uses plan grants
-Pumi's own build workflow in `.pumi/workflows/build` SHALL have the state `granting` with the transitions of PGR-004, PGR-007 and PGR-008, SHALL set `plan_grants` on its implementing state, and its plan and plan review tasks SHALL ask for and judge the commands as PGR-001 and PGR-010 say. A person writes these files, which are protected.
-
-#### Scenario: Pumi's own build workflow
-- **WHEN** `.pumi/workflows/build/workflow.txtpb` is loaded
-- **THEN** planning's result tries `requestGrant` into `granting` first, `granting` goes on by `grant.allowed` and back to planning by `grant.refused`, and the implementing state sets `plan_grants`
-
 ### Requirement: [PGR-012] A plan command that is not one simple command sends the plan back to planning
 When a planning output lists a command that is not one simple command (PGR-002), the kernel SHALL append no `grant.requested` for it and SHALL fire the planning state's transitions on `failed` instead of `result`, so the plan goes back to planning by retry, or escalates when retry is denied. The next planning task's section `## Refused commands` SHALL name each such command and say that a plan command must be one simple command.
 

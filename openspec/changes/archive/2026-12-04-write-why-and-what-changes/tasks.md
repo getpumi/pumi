@@ -32,3 +32,10 @@ Write these first and run each to see it fail. Record each failing run in a `See
 ## 4. Checks
 
 - [x] 4.1 Run `make build`, `make test`, `make lint`, `make imports` and `make spdx`; all pass.
+
+## 5. After the run (by hand, in the build thread)
+
+- [x] 5.1 Decision 0420 changed after the run: `pumi confirm` does not check the length of a `## Why`, because OpenSpec 2.2.0's spec check does not limit it. Remove `whyMin`, `whyMax` and the count from `internal/cli/confirm.go`, refuse a missing or empty `## Why` or `## What Changes` with one loop, drop the length from the task text, and change PLN-014 and PLN-015 and their scenarios. Replace the length cases of `TestConfirmRefusesAChangeWithoutWhyOrWhatChanges` with an empty Why, assert the wording of each refusal, and replace `TestConfirmAcceptsAWhyAtEitherBound` with `TestConfirmAcceptsAWhyOfAnyLength` (6 and 5,000 characters).
+  Seen failing: `go test getpumi.dev/pumi/internal/cli -run 'TestConfirmRefusesAChangeWithoutWhyOrWhatChanges|TestConfirmAcceptsAWhyOfAnyLength'`: TestConfirmAcceptsAWhyOfAnyLength ("holds 6 characters, not 50 to 1,000"), and the no What Changes, empty What Changes and empty Why cases of TestConfirmRefusesAChangeWithoutWhyOrWhatChanges (the length refusal came first)
+- [x] 5.2 Apply the code review's findings: `narrativeOf` calls `sectionOf` (entry W); `TestTheTaskOfTheWritingAsksForWhyAndWhatChanges` reads only the sentence that asks for the two sections (entry L); the `Verifies:` line of `TestAPersonConfirmsTheWrittenPlansThroughPumiRun` drops PLN-014, which its fake does not exercise (entry M).
+- [x] 5.3 Write the refinement golden cases of `cmd/pumi` again with `-update`, and run `make build`, `make test`, `make lint`, `make imports` and `make spdx`.

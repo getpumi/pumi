@@ -247,13 +247,24 @@ func TestTheTaskOfTheWritingAsksForWhyAndWhatChanges(t *testing.T) {
 	if !ok {
 		t.Fatal("the workflow has no text for the task write-changes")
 	}
-	for _, want := range []string{"## Why", "## What Changes", "50 to 1,000 characters", "rough definition of done"} {
-		if !strings.Contains(task, want) {
-			t.Errorf("the task text does not mention %q", want)
+	// Only the sentence that asks for the two sections counts: the rest of
+	// the task names the rough definition of done and the intended
+	// difference too.
+	start := strings.Index(task, "two more sections")
+	if start < 0 {
+		t.Fatal("the task text does not ask for two more sections")
+	}
+	ask := task[start:]
+	if end := strings.IndexByte(ask, '\n'); end >= 0 {
+		ask = ask[:end]
+	}
+	for _, want := range []string{"`## Why`", "one paragraph", "`## What Changes`", "rough definition of done"} {
+		if !strings.Contains(ask, want) {
+			t.Errorf("the ask for the two sections, %q, does not mention %q", ask, want)
 		}
 	}
-	if i, j := strings.Index(task, "Intended difference:"), strings.Index(task, "## Why"); i < 0 || j < i {
-		t.Errorf("## Why is at %d, Intended difference: at %d; want the sections after the intended difference", j, i)
+	if i := strings.Index(task[:start], "`Intended difference:` paragraph"); i < 0 {
+		t.Errorf("the task text names the intended difference only after the ask for the two sections; want the sections after it")
 	}
 }
 

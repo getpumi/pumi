@@ -362,13 +362,10 @@ func TestConfirmRefusesAChangeWithoutWhyOrWhatChanges(t *testing.T) {
 		why, changes string
 		want         []string
 	}{
-		{"no Why", "-", "- A change.", []string{"start-plans", "## Why"}},
-		{"no What Changes", strings.Repeat("w", 60), "-", []string{"start-plans", "## What Changes"}},
-		{"an empty What Changes", strings.Repeat("w", 60), " \n\t", []string{"start-plans", "## What Changes"}},
-		{"an empty Why", "", "- A change.", []string{"start-plans", "## Why"}},
-		{"a Why of 49 characters", strings.Repeat("w", 49), "- A change.", []string{"start-plans", "## Why"}},
-		{"a Why of 25 two-byte characters", strings.Repeat("é", 25), "- A change.", []string{"start-plans", "## Why"}},
-		{"a Why of 1,001 characters", strings.Repeat("w", 1001), "- A change.", []string{"start-plans", "## Why"}},
+		{"no Why", "-", "- A change.", []string{"start-plans", "has no ## Why"}},
+		{"no What Changes", "Plans start.", "-", []string{"start-plans", "has no ## What Changes"}},
+		{"an empty What Changes", "Plans start.", " \n\t", []string{"start-plans", "## What Changes section", "is empty"}},
+		{"an empty Why", " \n\t", "- A change.", []string{"start-plans", "## Why section", "is empty"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -392,13 +389,13 @@ func TestConfirmRefusesAChangeWithoutWhyOrWhatChanges(t *testing.T) {
 	}
 }
 
-// Verifies: PLN-015, PLN-014
-func TestConfirmAcceptsAWhyAtEitherBound(t *testing.T) {
+// Verifies: PLN-015
+func TestConfirmAcceptsAWhyOfAnyLength(t *testing.T) {
 	line := "Agreed by person@example.com on 2026-11-30."
 	files := writtenTree()
-	files["openspec/changes/start-plans/proposal.md"] = proposalWith("Plans start at\nonce.", "", line, strings.Repeat("é", 50), "- A change.")
+	files["openspec/changes/start-plans/proposal.md"] = proposalWith("Plans start at\nonce.", "", line, "Short.", "- A change.")
 	files["openspec/changes/order-plans/proposal.md"] = proposalWith("Plans run in order.", "Order is loose.", line,
-		"\n  "+strings.Repeat("w", 1000)+"  \n", "- A change.")
+		"\n  "+strings.Repeat("w", 5000)+"  \n", "- A change.")
 	log := confirmLog(t, "confirming", defaultProposal())
 	if _, err := confirmRun(t, log, files, "refine-e"); err != nil {
 		t.Fatalf("pumi confirm: %v", err)

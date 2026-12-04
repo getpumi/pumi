@@ -273,7 +273,7 @@ func (c *commandClone) checkStartsWithItsChange(plan string) {
 // refined, and the first plan starts from the trunk's tree with its change
 // folder and the trunk's commit (decision 0345).
 //
-// Verifies: PLN-001, PLN-002, PLN-003, PLN-004, PLN-005, PLN-006, PLN-011, PLN-013, PLN-014, PLN-015, HND-004
+// Verifies: PLN-001, PLN-002, PLN-003, PLN-004, PLN-005, PLN-006, PLN-011, PLN-013, PLN-015, HND-004
 func TestAPersonConfirmsTheWrittenPlansThroughPumiRun(t *testing.T) {
 	c, r := confirmClone(t)
 	c.checkWriting()

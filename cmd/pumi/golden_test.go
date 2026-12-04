@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -224,6 +225,12 @@ type pumi struct {
 	// a lock or a configuration file, in place of the one that the settings
 	// make.
 	level *controlplane.Config
+	// seen are the events that events has read, in log order. The log is
+	// only appended to and its positions count from 1 with no gap, and
+	// events reads every event with no filter, so len(seen) is the position
+	// of the last event read and events asks only for those after it. Only
+	// the test's goroutine calls events, so seen needs no lock.
+	seen []*cloudeventsv1.CloudEvent
 }
 
 // newClone creates a git repository with one commit and returns its
@@ -430,15 +437,14 @@ func (p *pumi) head() uint64 {
 // events returns every event of the log, in order.
 func (p *pumi) events() []*cloudeventsv1.CloudEvent {
 	p.t.Helper()
-	res, err := p.reader.Query(p.t.Context(), &controlplanev1alpha1.QueryRequest{})
+	res, err := p.reader.Query(p.t.Context(), &controlplanev1alpha1.QueryRequest{After: uint64(len(p.seen))})
 	if err != nil {
 		p.t.Fatal(err)
 	}
-	out := make([]*cloudeventsv1.CloudEvent, 0, len(res.GetEvents()))
 	for _, e := range res.GetEvents() {
-		out = append(out, e.GetEvent())
+		p.seen = append(p.seen, e.GetEvent())
 	}
-	return out
+	return slices.Clone(p.seen)
 }
 
 // waitIdle waits until the kernel has handled every event of the log and

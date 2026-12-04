@@ -5,6 +5,7 @@ package controlplane
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/cedar-policy/cedar-go"
@@ -78,15 +79,20 @@ type makerCase struct {
 	reviewers  int64
 	warnCap    int64
 	// open is the number of warnings that are open before the decision.
-	open  int
-	work  []proto.Message
-	round [][]proto.Message
+	open int
+	// response is the gate's response, empty when the profile gives none.
+	response string
+	work     []proto.Message
+	round    [][]proto.Message
 	// allow is whether the gate allows, by the policies that determine it, and
 	// warnings the gates that the log's warnings name after the decision, which
 	// are those of a warned decision.
 	allow    bool
 	by       []string
 	warnings []string
+	// message is a text that the message of each warning of the case's gate
+	// holds, when it is not empty.
+	message string
 	// retry is "allowed" or "denied" when the retry of the gate's state is
 	// asked as well, and empty when it is not.
 	retry string
@@ -103,6 +109,9 @@ func (c makerCase) run(t *testing.T) {
 	s.cfg.Settings.WarningsCap = c.warnCap
 	if c.otherMaker != "" {
 		s.cfg.Settings.OtherMaker = map[string]string{c.gate: c.otherMaker}
+	}
+	if c.response != "" {
+		s.cfg.Settings.Responses = map[string]string{c.gate: c.response}
 	}
 	if c.distinct {
 		s.cfg.Settings.DistinctMakers = map[string]bool{c.gate: true}
@@ -121,6 +130,19 @@ func (c makerCase) run(t *testing.T) {
 	if got.Warned != (len(c.warnings) > 0) {
 		t.Errorf("the decision is warned: %v, want %v", got.Warned, len(c.warnings) > 0)
 	}
+	c.checkWarnings(t, s)
+	if c.retry != "" {
+		retry, _ := decideAsKernel(t, s, question{action: "retry", plan: "plan-a", keys: keys})
+		if retry.Allow != (c.retry == "allowed") {
+			t.Errorf("the retry: allow %v (reasons %q), want %s", retry.Allow, retry.Reasons, c.retry)
+		}
+	}
+}
+
+// checkWarnings fails the test unless the log's warnings of the case's gate
+// are the case's warnings, each holding the case's message when it has one.
+func (c makerCase) checkWarnings(t *testing.T, s *Service) {
+	t.Helper()
 	var warned []string
 	for _, gate := range warnedGates(t, s) {
 		if gate == c.gate {
@@ -130,10 +152,13 @@ func (c makerCase) run(t *testing.T) {
 	if !slices.Equal(warned, c.warnings) {
 		t.Errorf("the log has the warnings of %q, want %q", warned, c.warnings)
 	}
-	if c.retry != "" {
-		retry, _ := decideAsKernel(t, s, question{action: "retry", plan: "plan-a", keys: keys})
-		if retry.Allow != (c.retry == "allowed") {
-			t.Errorf("the retry: allow %v (reasons %q), want %s", retry.Allow, retry.Reasons, c.retry)
+	if c.message == "" {
+		return
+	}
+	found, _ := warningsIn(t, s)
+	for _, w := range found {
+		if w.GetGate() == c.gate && !strings.Contains(w.GetMessage(), c.message) {
+			t.Errorf("the warning's message is %q, want it to hold %q", w.GetMessage(), c.message)
 		}
 	}
 }
@@ -202,9 +227,19 @@ func TestAGateThatWarnsOnASameMakerPassCountsItWithAWarning(t *testing.T) {
 		return c
 	}
 	sameMaker := func(gate string) []string { return []string{"gate." + gate + ".sameMaker"} }
+	// The warning says that the gate passed the tree, but that not every
+	// judge that passed it is known to be of another maker, rather than that
+	// it did not pass it.
+	const passedBySameMaker = "passed the tree tree-1 of the plan plan-a, but not every judge that passed it is known to be of another maker than the work's"
 	runMakerCases(t, []makerCase{
 		warn(makerCase{
 			name: "a plan review from the same maker", gate: "planReview", reviewers: 1, allow: true, by: sameMaker("planReview"), warnings: []string{"planReview"},
+			message: passedBySameMaker,
+			work:    plannedByAnthropic(t), round: [][]proto.Message{reviewBy(t, "i-1", "Anthropic", pass)},
+		}),
+		warn(makerCase{
+			name: "a plan review from the same maker at a warned gate", gate: "planReview", response: "warn", reviewers: 1, allow: true,
+			by: []string{"gate.planReview.sameMaker", "gate.warn"}, warnings: []string{"planReview"}, message: passedBySameMaker,
 			work: plannedByAnthropic(t), round: [][]proto.Message{reviewBy(t, "i-1", "Anthropic", pass)},
 		}),
 		warn(makerCase{
@@ -217,7 +252,8 @@ func TestAGateThatWarnsOnASameMakerPassCountsItWithAWarning(t *testing.T) {
 		}),
 		warn(makerCase{
 			name: "an audit from the same maker", gate: "conformance", reviewers: 1, allow: true, by: sameMaker("conformance"), warnings: []string{"conformance"},
-			work: implementedByAnthropic(t), round: [][]proto.Message{auditBy(t, "i-1", "Anthropic", auditPass)},
+			message: passedBySameMaker,
+			work:    implementedByAnthropic(t), round: [][]proto.Message{auditBy(t, "i-1", "Anthropic", auditPass)},
 		}),
 		warn(makerCase{
 			name: "the warnings are at the cap", gate: "conformance", reviewers: 1, warnCap: 1, open: 1,
@@ -225,7 +261,8 @@ func TestAGateThatWarnsOnASameMakerPassCountsItWithAWarning(t *testing.T) {
 		}),
 		warn(makerCase{
 			name: "a second opinion from the same maker", gate: "ambiguity", allow: true, by: sameMaker("ambiguity"), warnings: []string{"ambiguity"},
-			work: plannedByAnthropic(t), round: [][]proto.Message{opinionBy(t, "Anthropic")},
+			message: passedBySameMaker,
+			work:    plannedByAnthropic(t), round: [][]proto.Message{opinionBy(t, "Anthropic")},
 		}),
 		warn(makerCase{
 			name: "a second opinion from another maker", gate: "ambiguity", allow: true, by: []string{"gate.ambiguity"},
@@ -236,11 +273,11 @@ func TestAGateThatWarnsOnASameMakerPassCountsItWithAWarning(t *testing.T) {
 			work: plannedByAnthropic(t), round: [][]proto.Message{reviewBy(t, "i-1", "Anthropic", fail)},
 		}),
 		warn(makerCase{
-			name: "a judge that recorded no maker", gate: "planReview", reviewers: 1, allow: true, by: sameMaker("planReview"), warnings: []string{"planReview"},
+			name: "a judge that recorded no maker", message: passedBySameMaker, gate: "planReview", reviewers: 1, allow: true, by: sameMaker("planReview"), warnings: []string{"planReview"},
 			work: plannedByAnthropic(t), round: [][]proto.Message{reviewBy(t, "i-1", "", pass)},
 		}),
 		warn(makerCase{
-			name: "two reviews, one from another maker", gate: "planReview", reviewers: 2, allow: true, by: sameMaker("planReview"), warnings: []string{"planReview"},
+			name: "two reviews, one from another maker", message: passedBySameMaker, gate: "planReview", reviewers: 2, allow: true, by: sameMaker("planReview"), warnings: []string{"planReview"},
 			work: plannedByAnthropic(t), round: [][]proto.Message{reviewBy(t, "i-1", "Anthropic", pass), reviewBy(t, "i-2", "OpenAI", pass)},
 		}),
 	})

@@ -24,3 +24,11 @@ Epic: [getpumi/pumi#226](https://github.com/getpumi/pumi/issues/226), E17, built
 ## Rough definition of done
 
 a judge with read access on either harness reads the files of the workspace and runs nothing beyond what read access allows; the conformance auditor of Pumi's own workflow is told that the change is already archived and where, and does not fail a tree for the archive step's output.
+
+## Answers to planning's questions
+
+Michael answered the questions of the first planning run on 2026-12-04:
+
+- The part of getpumi/adapter-codex#7 that Pumi builds is a scenario of the adapter conformance suite in which a run with only the read kind must read a workspace file; the Codex fix is in getpumi/adapter-codex, and Pumi pins no Codex adapter (decision 0440).
+- The task section names the archive folder by its pattern, `openspec/changes/archive/<date>-<plan>/` with the date as YYYY-MM-DD.
+- Every agent run whose input tree is the tree that the plan's last archive step that succeeded left gets the section, whatever its role (decision 0441).

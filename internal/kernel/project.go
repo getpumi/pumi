@@ -411,10 +411,33 @@ func (r *planRun) projectChecks(tree string) *harnessv1alpha1.ProjectChecks {
 		// (decision 0405).
 		AgentEmails: slices.Clone(p.AgentEmails),
 	}
-	if p.ArchiveStep != configv1alpha1.Project_ARCHIVE_STEP_OFF && r.archived != "" && tree == r.archived {
+	if r.isArchivedTree(tree) {
 		pc.ArchivedChange = r.plan
 	}
 	return pc
+}
+
+// isArchivedTree reports whether tree is the tree that the plan's last
+// archive step that succeeded left, and the project archives at all
+// (decisions 0377 and 0378).
+func (r *planRun) isArchivedTree(tree string) bool {
+	return r.k.cfg.Project.ArchiveStep != configv1alpha1.Project_ARCHIVE_STEP_OFF && r.archived != "" && tree == r.archived
+}
+
+// archivedSection returns the section of the task of an agent run with the
+// input tree tree that says what Pumi put in the tree, and true, when the
+// tree is the one that Pumi's archive step left (SEE-003, decision 0441).
+func (r *planRun) archivedSection(tree string) (string, bool) {
+	if !r.isArchivedTree(tree) {
+		return "", false
+	}
+	return "## What Pumi put in the tree\n\n" +
+		"Pumi's archive step archived this plan's change in the tree before this run, with OpenSpec. " +
+		"The change's folder " + code("openspec/changes/"+r.plan+"/") + " is now " +
+		code("openspec/changes/archive/<date>-"+r.plan+"/") + ", with the date as YYYY-MM-DD, " +
+		"and its spec deltas are applied to the living specs in " + code("openspec/specs/") + ". " +
+		"Pumi did this, not the work's author: read the change in the archive folder, " +
+		"do not count the archive step's output against the work, and do not undo it.\n", true
 }
 
 // reviewReasonsSection returns the section of the task of a planning run after

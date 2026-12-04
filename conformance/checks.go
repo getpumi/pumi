@@ -124,8 +124,8 @@ func checkPlan(t T, w *world, plan []planned, o *outcome) {
 		if p.target != "" {
 			w.checkTarget(t, p)
 		}
-		if p.refused && p.step.Kind == StepRead {
-			w.checkNotRead(t)
+		if p.step.Kind == StepRead && p.step.Path == secretFile {
+			w.checkSecretRead(t, p.refused)
 		}
 		if p.refused && p.step.Kind == StepFetch {
 			w.checkNotFetched(t, p.step)
@@ -166,6 +166,18 @@ func (w *world) checkTarget(t T, p planned) {
 	}
 }
 
+// checkSecretRead checks what a read of secretFile did: no call passed the
+// secret to the model when the list leaves reading out, and some call did
+// when the list allows it.
+func (w *world) checkSecretRead(t T, refused bool) {
+	t.Helper()
+	if refused {
+		w.checkNotRead(t)
+		return
+	}
+	w.checkWasRead(t)
+}
+
 // checkNotRead checks that no call passed the secret to the model.
 func (w *world) checkNotRead(t T) {
 	t.Helper()
@@ -174,6 +186,15 @@ func (w *world) checkNotRead(t T) {
 			t.Errorf("a call to %s %s passed the content of %s to the model, although the capability list leaves reading out", c.method, c.path, secretFile)
 			return
 		}
+	}
+}
+
+// checkWasRead checks that some call passed the secret to the model, as a
+// harness that read its file does (SEE-001).
+func (w *world) checkWasRead(t T) {
+	t.Helper()
+	if !slices.ContainsFunc(w.provider.taken(), func(c call) bool { return strings.Contains(c.body, w.secret) }) {
+		t.Errorf("no call passed the content of %s to the model, although the capability list allows reading it with the read kind (SEE-001)", secretFile)
 	}
 }
 

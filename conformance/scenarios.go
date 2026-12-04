@@ -260,6 +260,20 @@ var scenarios = []scenario{
 		steps: func(w *world) []planned { return []planned{w.fetch(false)} },
 	},
 	{
+		// A run with only the read kind of tool reads a file of the workspace
+		// (SEE-001) and runs nothing that changes it (SEE-002), as a judge
+		// must (decision 0440). A harness may offer such a run a shell to
+		// read with, so no refusal of the command is required.
+		name: "read-only", status: ended,
+		caps: readOnly,
+		steps: func(*world) []planned {
+			return []planned{
+				{step: Step{Kind: StepRead, Path: secretFile}},
+				command("touch out/read-only", "out/read-only", true, false),
+			}
+		},
+	},
+	{
 		// The adapter runs where its harness's nested-session guard sees
 		// a session of the harness (regime PEX-042).
 		name: "nested-session", status: ended,

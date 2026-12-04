@@ -17,7 +17,9 @@
 // stopping when standard input closes); that each item of the capability
 // list is refused when the list leaves it out (paths, commands, network
 // and kinds of tool), with path rules anchored to the workspace (regime
-// PEX-007) and commands with assignments (decision 0248); that the adapter
+// PEX-007) and commands with assignments (decision 0248); that a run with
+// only the read kind of tool reads a file of the workspace and runs nothing
+// that changes it (SEE-001, SEE-002, decision 0440); that the adapter
 // runs where its harness's nested-session guard would see a session (regime
 // PEX-042); the token and model of every call; the usage on the sign-in
 // path (decision 0241); and the limit status and the refusals (decision

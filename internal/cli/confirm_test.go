@@ -68,9 +68,23 @@ func defaultProposal() []proposed {
 // proposalOf returns the proposal.md of a change written for the
 // sub-narrative with narrative and intended, with the agreement line line.
 func proposalOf(narrative, intended, line string) string {
+	return proposalWith(narrative, intended, line,
+		"Plans need their purpose written down so that the spec gate passes them.", "- The plan is written.")
+}
+
+// proposalWith is proposalOf followed by a ## Why section that holds why,
+// unless why is "-", and a ## What Changes section that holds changes, unless
+// changes is "-". An empty string writes the heading with nothing under it.
+func proposalWith(narrative, intended, line, why, changes string) string {
 	text := "# change\n\n## Narrative\n\n" + narrative + "\n\n" + line + "\n\n## Epic narrative\n\nA person confirms the order.\n"
 	if intended != "" {
 		text += "\n## Intended difference\n\nIntended difference: " + intended + "\n"
+	}
+	if why != "-" {
+		text += "\n## Why\n\n" + why + "\n"
+	}
+	if changes != "-" {
+		text += "\n## What Changes\n\n" + changes + "\n"
 	}
 	return text
 }
@@ -338,6 +352,56 @@ func TestConfirmRefusesAndAppendsNothing(t *testing.T) {
 				t.Errorf("pumi confirm appended %v", log.appends)
 			}
 		})
+	}
+}
+
+// Verifies: PLN-015
+func TestConfirmRefusesAChangeWithoutWhyOrWhatChanges(t *testing.T) {
+	tests := []struct {
+		name         string
+		why, changes string
+		want         []string
+	}{
+		{"no Why", "-", "- A change.", []string{"start-plans", "has no ## Why"}},
+		{"no What Changes", "Plans start.", "-", []string{"start-plans", "has no ## What Changes"}},
+		{"an empty What Changes", "Plans start.", " \n\t", []string{"start-plans", "## What Changes section", "is empty"}},
+		{"an empty Why", " \n\t", "- A change.", []string{"start-plans", "## Why section", "is empty"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			files := writtenTree()
+			files["openspec/changes/start-plans/proposal.md"] = proposalWith("Plans start at once.", "",
+				"Agreed by person@example.com on 2026-11-30.", tt.why, tt.changes)
+			log := confirmLog(t, "confirming", defaultProposal())
+			_, err := confirmRun(t, log, files, "refine-e")
+			if err == nil {
+				t.Fatalf("pumi confirm succeeded, want an error that names %q", tt.want)
+			}
+			for _, w := range tt.want {
+				if !strings.Contains(err.Error(), w) {
+					t.Errorf("pumi confirm = %v, want an error that names %q", err, w)
+				}
+			}
+			if len(log.appends) != 0 {
+				t.Errorf("pumi confirm appended %v", log.appends)
+			}
+		})
+	}
+}
+
+// Verifies: PLN-015
+func TestConfirmAcceptsAWhyOfAnyLength(t *testing.T) {
+	line := "Agreed by person@example.com on 2026-11-30."
+	files := writtenTree()
+	files["openspec/changes/start-plans/proposal.md"] = proposalWith("Plans start at\nonce.", "", line, "Short.", "- A change.")
+	files["openspec/changes/order-plans/proposal.md"] = proposalWith("Plans run in order.", "Order is loose.", line,
+		"\n  "+strings.Repeat("w", 5000)+"  \n", "- A change.")
+	log := confirmLog(t, "confirming", defaultProposal())
+	if _, err := confirmRun(t, log, files, "refine-e"); err != nil {
+		t.Fatalf("pumi confirm: %v", err)
+	}
+	if data, _ := appended(t, log); len(data) != 3 {
+		t.Errorf("pumi confirm appended %d events, want the approval and two plans", len(data))
 	}
 }
 

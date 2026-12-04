@@ -49,6 +49,8 @@ func refines(inv *harnessv1alpha1.Invocation) string {
 		if d := sub["Its `Intended difference:` paragraph, or none:"]; d != "none" {
 			proposal += "\n## Intended difference\n\nIntended difference: " + d + "\n"
 		}
+		proposal += "\n## Why\n\nThe plan carries out its sub-narrative, as the epic narrative asks of it.\n" +
+			"\n## What Changes\n\n- " + sub["Its rough definition of done (its `Done when:` paragraph):"] + "\n"
 		design := "# " + name + "\n\n## Background\n\n" + parts.background + "\n\n## Done when\n\n" +
 			sub["Its rough definition of done (its `Done when:` paragraph):"] + "\n"
 		for file, text := range map[string]string{"proposal.md": proposal, "design.md": design} {
@@ -255,6 +257,11 @@ func (c *commandClone) checkStartsWithItsChange(plan string) {
 	if err != nil || !ok || !strings.Contains(string(text), "A person gives the epic to Pumi.") {
 		c.t.Errorf("the proposal of %s in its base tree is %q, %v, %v", plan, text, ok, err)
 	}
+	for _, want := range []string{"## Why", "## What Changes"} {
+		if !strings.Contains(string(text), want) {
+			c.t.Errorf("the proposal of %s in its base tree does not hold %q", plan, want)
+		}
+	}
 }
 
 // TestAPersonConfirmsTheWrittenPlansThroughPumiRun: the refinement plan's
@@ -266,7 +273,7 @@ func (c *commandClone) checkStartsWithItsChange(plan string) {
 // refined, and the first plan starts from the trunk's tree with its change
 // folder and the trunk's commit (decision 0345).
 //
-// Verifies: PLN-001, PLN-002, PLN-003, PLN-004, PLN-005, PLN-006, PLN-011, PLN-013, HND-004
+// Verifies: PLN-001, PLN-002, PLN-003, PLN-004, PLN-005, PLN-006, PLN-011, PLN-013, PLN-015, HND-004
 func TestAPersonConfirmsTheWrittenPlansThroughPumiRun(t *testing.T) {
 	c, r := confirmClone(t)
 	c.checkWriting()

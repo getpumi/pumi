@@ -237,6 +237,37 @@ func TestRefinementWorkflowNamesTheModelRoleOfItsCheck(t *testing.T) {
 	}
 }
 
+// Verifies: PLN-014
+func TestTheTaskOfTheWritingAsksForWhyAndWhatChanges(t *testing.T) {
+	wf, err := refinement.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, ok := wf.Task("write-changes")
+	if !ok {
+		t.Fatal("the workflow has no text for the task write-changes")
+	}
+	// Only the sentence that asks for the two sections counts: the rest of
+	// the task names the rough definition of done and the intended
+	// difference too.
+	start := strings.Index(task, "two more sections")
+	if start < 0 {
+		t.Fatal("the task text does not ask for two more sections")
+	}
+	ask := task[start:]
+	if end := strings.IndexByte(ask, '\n'); end >= 0 {
+		ask = ask[:end]
+	}
+	for _, want := range []string{"`## Why`", "one paragraph", "`## What Changes`", "rough definition of done"} {
+		if !strings.Contains(ask, want) {
+			t.Errorf("the ask for the two sections, %q, does not mention %q", ask, want)
+		}
+	}
+	if i := strings.Index(task[:start], "`Intended difference:` paragraph"); i < 0 {
+		t.Errorf("the task text names the intended difference only after the ask for the two sections; want the sections after it")
+	}
+}
+
 // Verifies: PLN-001, PLN-008, PLN-002
 func TestTheTaskOfTheWritingNamesThePartsOfAChange(t *testing.T) {
 	wf, err := refinement.Load()

@@ -226,7 +226,10 @@ type pumi struct {
 	// make.
 	level *controlplane.Config
 	// seen are the events that events has read, in log order. The log is
-	// only appended to, so events reads only the events after them.
+	// only appended to and its positions count from 1 with no gap, and
+	// events reads every event with no filter, so len(seen) is the position
+	// of the last event read and events asks only for those after it. Only
+	// the test's goroutine calls events, so seen needs no lock.
 	seen []*cloudeventsv1.CloudEvent
 }
 

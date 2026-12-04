@@ -6,18 +6,22 @@
 # schema is pumi.config.v1alpha1.Config (decision 0207); a path in it is relative
 # to this file's directory.
 #
-# The three adapters are built at the commits below, from a clone of each
-# repository at that commit with no changes, with the toolchain of its
-# go.mod (decision 0308):
+# The three adapters and the check program pumi-checks are built at the
+# commits below, from a clone of each repository at that commit with no
+# changes, with the toolchain of its go.mod (decisions 0308 and 0413):
 #
 #   CGO_ENABLED=0 go build -trimpath -o <pumi clone>/bin/adapters/ ./cmd/...
 #
-# A -trimpath build has the same SHA-256 in any directory, so the hashes
-# below hold for every such build on linux/amd64.
+# and for getpumi/pumi only ./cmd/pumi-checks in place of ./cmd/.... A
+# -trimpath build has the same SHA-256 in any directory, so the hashes below
+# hold for every such build on linux/amd64. pumi-checks is pinned at a commit
+# of getpumi/pumi, not built from the clone being changed, whose build has a
+# new SHA-256 at every commit; the pin moves when cmd/pumi-checks changes.
 #
 #   getpumi/adapter-claude-code 8f1aec449ca6575961138251c7fb25156a2d3195
 #   getpumi/adapter-openspec    18900b45019ee23b99321c96960f52640269c37f
 #   getpumi/adapter-lizard      3c7e9387a868a922ae70e83311ede56bc52ec18c
+#   getpumi/pumi                a07e88ad8f2bca613dc04d3cfec1f54c6392c727
 #
 # The Claude Code adapter runs the claude on the PATH, which must be the
 # version that getpumi/adapter-claude-code's .devcontainer/install-tools.sh
@@ -27,11 +31,16 @@
 # lizard and the packages that getpumi/adapter-lizard's
 # .devcontainer/lizard/requirements.txt pins.
 
-# The spec-only workflow (decision 0288). For a run through planning,
-# implementing and the archive step (decision 0293), name
-# "workflows/build/workflow.txtpb" here.
-workflow: "workflows/spec/workflow.txtpb"
+# The full workflow: the first workflow up to merge approval (decisions 0347
+# and 0412). For a spec-only run (decision 0288), name
+# "workflows/spec/workflow.txtpb" here.
+workflow: "workflows/full/workflow.txtpb"
 trunk: "main"
+
+# The lock, read from the trunk commit, which chooses the profile
+# self-development of Pumi's own set (decision 0411). It takes the place of
+# a settings section, which a file with a lock may not have.
+policy_lock: ".pumi/pumi.lock.txtpb"
 
 # The base of every invocation document, the project, the hard caps and the
 # settings (decision 0310). Its capabilities are the ceiling, the most any
@@ -84,6 +93,20 @@ grants {
   }
 }
 grants {
+  key: "auditor"
+  value {
+    network { access: ACCESS_GATEWAY }
+    tools: [TOOL_KIND_READ]
+  }
+}
+grants {
+  key: "second-opinion"
+  value {
+    network { access: ACCESS_GATEWAY }
+    tools: [TOOL_KIND_READ]
+  }
+}
+grants {
   key: "refinement-checker"
   value {
     network { access: ACCESS_GATEWAY }
@@ -128,30 +151,6 @@ project {
 # to 100 million (decision 0330).
 hard_caps { tokens: 100000000 cost_microdollars: 50000000 seconds: 14400 }
 
-settings {
-  parallelism: 1
-  # A decision about a gate with no max_attempts denies (decision 0143), and
-  # a retry from a state with no gate reads in-doubt (decisions 0201 and
-  # 0237): one retry each before the plan escalates (decision 0310).
-  max_attempts { key: "door" value: 2 }
-  max_attempts { key: "spec" value: 2 }
-  max_attempts { key: "planReview" value: 2 }
-  max_attempts { key: "refinementCheck" value: 2 }
-  max_attempts { key: "conformance" value: 2 }
-  max_attempts { key: "ambiguity" value: 2 }
-  max_attempts { key: "scope" value: 2 }
-  max_attempts { key: "budgets" value: 2 }
-  max_attempts { key: "dco" value: 2 }
-  max_attempts { key: "outsideChecks" value: 2 }
-  max_attempts { key: "mergeApproval" value: 2 }
-  max_attempts { key: "in-doubt" value: 2 }
-  # The level enforces the two metrics of the lizard adapter at the highest
-  # values it measured on the whole tree of getpumi/pumi at 5dbed71, so that
-  # no function grows more tangled than the most tangled one (decision 0398).
-  metric_thresholds { key: "function.cyclomatic_complexity" value: 47 }
-  metric_thresholds { key: "function.parameters" value: 16 }
-}
-
 models {
   # Claude Code on the sign-in path, in the thread's cloud container
   # (decisions 0240 and 0291).
@@ -172,6 +171,16 @@ models {
   }
   roles {
     key: "plan-reviewer"
+    value { adapter: "claude-code" model: "claude-opus-5-5" }
+  }
+  # The conformance auditor and the second opinion on Opus, like the plan
+  # reviewer (decision 0416).
+  roles {
+    key: "auditor"
+    value { adapter: "claude-code" model: "claude-opus-5-5" }
+  }
+  roles {
+    key: "second-opinion"
     value { adapter: "claude-code" model: "claude-opus-5-5" }
   }
   # Refinement's check on Opus (decision 0340), which the built-in
@@ -197,13 +206,22 @@ checks {
 }
 
 # The lizard adapter as the metrics program, which the budgets states of the
-# first workflow run (decisions 0394 and 0395). The spec and build workflows
-# above have no budgets state, so Pumi's own runs measure nothing until they
-# move onto the full workflow.
+# full workflow run (decisions 0394 and 0395).
 checks {
   key: "metrics"
   value {
     executable: "../bin/adapters/adapter-lizard"
     sha256: "23cee930e6b85a19408ec38b0aea95ed2f56fd9689f66a376805d7e88f8f23e5"
+  }
+}
+
+# pumi-checks as the program of the component checks, which the checking and
+# dco states of the full workflow run (decisions 0376 and 0413), built at the
+# getpumi/pumi commit of the comment at the top.
+checks {
+  key: "checks"
+  value {
+    executable: "../bin/adapters/pumi-checks"
+    sha256: "bb0c45d9ce01deb33001f4a0997c84c684db74bf64195c6b458a9d42b53e9805"
   }
 }

@@ -15,13 +15,16 @@ import (
 	"strings"
 	"testing"
 
-	"getpumi.dev/pumi/api/events"
+	"google.golang.org/protobuf/proto"
+
 	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
+	"getpumi.dev/pumi/api/policy"
+	"getpumi.dev/pumi/internal/controlplane"
+	"getpumi.dev/pumi/internal/kernel/firstworkflow"
 	"getpumi.dev/pumi/internal/kernel/refinement"
 	"getpumi.dev/pumi/internal/kernel/workflow"
-	"getpumi.dev/pumi/internal/kernel/workflow/workflowtest"
 )
 
 // ownConfig is the configuration file of Pumi's own runs (decisions 0290,
@@ -29,11 +32,11 @@ import (
 const ownConfig = "../../.pumi/pumi.txtpb"
 
 // The workflow files of Pumi's own runs, relative to the configuration
-// file's directory: one with only the spec state (decision 0288) and one
-// with the spec, planning, implementing and archive states (decision 0293).
+// file's directory: one with only the spec state (decision 0288) and the full
+// workflow, the first workflow up to merge approval (own-level OWN-003).
 const (
-	ownSpecWorkflow  = "workflows/spec/workflow.txtpb"
-	ownBuildWorkflow = "workflows/build/workflow.txtpb"
+	ownSpecWorkflow = "workflows/spec/workflow.txtpb"
+	ownFullWorkflow = "workflows/full/workflow.txtpb"
 )
 
 // TestTheOwnConfigurationIsRead: the configuration file of Pumi's own runs
@@ -76,49 +79,25 @@ func TestTheOwnConfigurationIsRead(t *testing.T) {
 	}
 }
 
-// TestTheOwnConfigurationKeepsItsSettings: Pumi's own configuration file
-// names no lock, so pumi takes maxAttempts and parallelism from its
-// settings section and decides with the public set's policies.
-//
-// Verifies: LVL-010
-func TestTheOwnConfigurationKeepsItsSettings(t *testing.T) {
-	cfg, err := readConfig(ownConfig)
-	if err != nil {
-		t.Fatal(err)
-	}
-	level, err := cfg.plane(t.Context(), t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := level.Settings
-	if s.Parallelism != int(cfg.file.GetSettings().GetParallelism()) || s.MaxAttempts["spec"] != cfg.file.GetSettings().GetMaxAttempts()["spec"] || s.MaxAttempts["spec"] == 0 {
-		t.Errorf("the settings are %+v, want the file's settings section", s)
-	}
-	if len(level.Policies) != 1 || level.Policies[0].Name != "public/gates.cedar" {
-		t.Errorf("the policies are %v, want the public set's", level.Policies)
-	}
-}
-
 // TestTheOwnWorkflowsLoad: each workflow file of Pumi's own runs loads
 // with the workflow loader, from the directory of the configuration file,
 // has the states its decision gives it, and starts only checks for which
-// the configuration names a program (decisions 0288, 0293 and 0272).
+// the configuration names a program (decisions 0288 and 0272, own-level
+// OWN-003). The full workflow's states are those of the first workflow up to
+// awaiting-approval-escalated, and done and cancelled.
 func TestTheOwnWorkflowsLoad(t *testing.T) {
 	cases := []struct {
 		file   string
 		stages []string
 	}{
 		{ownSpecWorkflow, []string{"spec", "spec-escalated", "done", "cancelled"}},
-		{ownBuildWorkflow, []string{
-			"door", "door-escalated", "planning", "planning-escalated", "granting", "planning-asking", "spec", "spec-escalated",
-			"plan-review", "plan-review-escalated", "plan-review-asking", "implementing", "implementing-escalated", "implementing-asking",
-			"archiving", "archiving-escalated", "done", "cancelled",
-		}},
+		{ownFullWorkflow, ownFullStates(t)},
 	}
 	cfg, err := readConfig(ownConfig)
 	if err != nil {
 		t.Fatalf("readConfig = %v, want the file read", err)
 	}
+	level := ownLevel(t)
 	for _, c := range cases {
 		t.Run(c.file, func(t *testing.T) {
 			p := filepath.Join(cfg.dir, c.file)
@@ -129,15 +108,41 @@ func TestTheOwnWorkflowsLoad(t *testing.T) {
 			if got, want := stateNames(wf), slices.Sorted(slices.Values(c.stages)); !slices.Equal(got, want) {
 				t.Errorf("the states are %q, want %q", got, want)
 			}
-			if err := checkPrograms(cfg, wf, nil); err != nil {
-				t.Errorf("checkPrograms = %v, want a program for each check", err)
-			}
-			checkAttempts(t, cfg, wf)
-			checkOwnRoles(t, cfg, wf)
-			if err := checkGrants(cfg, wf); err != nil {
-				t.Errorf("checkGrants = %v, want a grant for each model role (GRT-003)", err)
-			}
+			checkOwnWorkflow(t, cfg, level, wf)
 		})
+	}
+}
+
+// ownFullStates returns the names of the states that Pumi's own full workflow
+// has: those of the first workflow but the merge states, and done.
+func ownFullStates(t *testing.T) []string {
+	t.Helper()
+	first, err := firstworkflow.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	full := []string{"done"}
+	for _, name := range stateNames(first) {
+		if !slices.Contains(ownMergeStates, name) {
+			full = append(full, name)
+		}
+	}
+	return full
+}
+
+// checkOwnWorkflow fails the test unless wf starts only checks for which the
+// configuration names a program, with the thresholds of the level, has the
+// level's attempts for its gates, and names a model role and a grant for each
+// model role it asks for (decision 0272, GRT-003).
+func checkOwnWorkflow(t *testing.T, cfg *config, level controlplane.Config, wf *workflow.Workflow) {
+	t.Helper()
+	if err := checkPrograms(cfg, wf, level.Settings.MetricThresholds); err != nil {
+		t.Errorf("checkPrograms = %v, want a program for each check", err)
+	}
+	checkAttempts(t, level.Settings.MaxAttempts, wf)
+	checkOwnRoles(t, cfg, wf)
+	if err := checkGrants(cfg, wf); err != nil {
+		t.Errorf("checkGrants = %v, want a grant for each model role (GRT-003)", err)
 	}
 }
 
@@ -152,24 +157,20 @@ func checkOwnRoles(t *testing.T, cfg *config, wf *workflow.Workflow) {
 	}
 }
 
-// TestTheOwnBuildWorkflowPlansTheRequirements: Pumi's own build workflow
+// ownMergeStates are the states of the first workflow that Pumi's own full
+// workflow does not have: the merge is epic E11's (own-level OWN-003). The
+// first is the state whose place done takes.
+var ownMergeStates = []string{"ready-to-merge", "ready-to-merge-escalated", "merging", "merging-escalated", "merged"}
+
+// TestTheOwnFullWorkflowPlansTheRequirements: Pumi's own full workflow
 // starts at the door check, runs the spec gate after planning, back to
 // planning when it fails, and has plan review answer on the plan with the
 // planning output and the narratives, as the first workflow does
 // (decisions 0318, 0326 and 0327).
 //
 // Verifies: PRQ-001, PRQ-002, PRQ-004
-func TestTheOwnBuildWorkflowPlansTheRequirements(t *testing.T) {
-	cfg, err := readConfig(ownConfig)
-	if err != nil {
-		t.Fatalf("readConfig = %v, want the file read", err)
-	}
-	p := filepath.Join(cfg.dir, ownBuildWorkflow)
-	wf, err := workflow.Load(os.DirFS(filepath.Dir(p)), filepath.Base(p))
-	if err != nil {
-		t.Fatalf("workflow.Load = %v, want the workflow loaded", err)
-	}
-	def := wf.Definition()
+func TestTheOwnFullWorkflowPlansTheRequirements(t *testing.T) {
+	def := ownFullWorkflowLoaded(t).Definition()
 	if def.GetInitial() != "door" {
 		t.Errorf("the initial state is %q, want door", def.GetInitial())
 	}
@@ -230,22 +231,22 @@ func stateNames(wf *workflow.Workflow) []string {
 	return names
 }
 
-// checkAttempts fails the test unless the configuration sets max_attempts
-// for each gate of wf and, when a state with no gate starts an invocation,
-// for in-doubt. A decision about a gate with no maxAttempts denies
-// (decision 0143), and a retry from a state with no gate reads the
+// checkAttempts fails the test unless attempts, the maxAttempts of a level by
+// gate, has an entry above 0 for each gate of wf that is a gate of the schema
+// (policy.Gates), such as merge is not, and, when a state with no gate starts
+// an invocation, for in-doubt. A decision about a gate with no maxAttempts
+// denies (decision 0143), and a retry from a state with no gate reads the
 // in-doubt attempts (decisions 0201 and 0237).
-func checkAttempts(t *testing.T, cfg *config, wf *workflow.Workflow) {
+func checkAttempts(t *testing.T, attempts map[string]int64, wf *workflow.Workflow) {
 	t.Helper()
-	attempts := cfg.file.GetSettings().GetMaxAttempts()
 	for _, s := range wf.Definition().GetStates() {
 		// The confirmation gate reads only approvedBy and is never retried,
 		// so it has no attempts (decision 0345).
-		if g := s.GetGate(); g != "" && g != "confirmation" && attempts[g] <= 0 {
-			t.Errorf("the state %s has the gate %s, for which the configuration sets no max_attempts", s.GetName(), g)
+		if g := s.GetGate(); g != "" && g != "confirmation" && slices.Contains(policy.Gates(), g) && attempts[g] <= 0 {
+			t.Errorf("the state %s has the gate %s, for which the level sets no max_attempts", s.GetName(), g)
 		}
 		if s.GetGate() == "" && s.GetInvoke() != nil && attempts["in-doubt"] <= 0 {
-			t.Errorf("the state %s retries with the in-doubt attempts, for which the configuration sets no max_attempts", s.GetName())
+			t.Errorf("the state %s retries with the in-doubt attempts, for which the level sets no max_attempts", s.GetName())
 		}
 	}
 }
@@ -257,8 +258,8 @@ func TestTheOwnConfigurationNamesAnOwnWorkflow(t *testing.T) {
 	if err != nil {
 		t.Fatalf("readConfig = %v, want the file read", err)
 	}
-	if w := cfg.file.GetWorkflow(); w != ownSpecWorkflow && w != ownBuildWorkflow {
-		t.Errorf("the workflow is %q, want %q or %q", w, ownSpecWorkflow, ownBuildWorkflow)
+	if w := cfg.file.GetWorkflow(); w != ownSpecWorkflow && w != ownFullWorkflow {
+		t.Errorf("the workflow is %q, want %q or %q", w, ownSpecWorkflow, ownFullWorkflow)
 	}
 }
 
@@ -313,64 +314,93 @@ func TestTheOwnConfigurationServesTheRefinementWorkflow(t *testing.T) {
 	if err != nil {
 		t.Fatalf("refinement.Load = %v", err)
 	}
-	checkAttempts(t, cfg, wf)
+	checkAttempts(t, ownLevel(t).Settings.MaxAttempts, wf)
 	checkOwnRoles(t, cfg, wf)
 	if err := checkGrants(cfg, wf); err != nil {
 		t.Errorf("checkGrants = %v, want a grant for each model role of the refinement workflow (GRT-003)", err)
 	}
 }
 
-// TestTheOwnBuildWorkflowUsesPlanGrants: in Pumi's own build workflow,
-// planning's result first tries requestGrant into granting; a yes goes on as
-// planning's result would have, to planning-escalated on ask (this workflow
-// has no second opinion) or to the spec gate on advance; a no goes back to
-// planning by resume; implementing alone sets plan_grants; and the plan and
-// plan review tasks ask for and judge the commands (decisions 0356 and 0361).
+// TestTheOwnFullWorkflowIsTheFirstWorkflowUpToMergeApproval: each state of the
+// first workflow but ready-to-merge, ready-to-merge-escalated, merging,
+// merging-escalated and merged is in Pumi's own full workflow, equal to it once
+// each transition target ready-to-merge is read as done; the full workflow has
+// no other state but done, which is final and does not mark the plan merged;
+// and it passes the checks of the programs the configuration names, the model
+// roles and the grants. Its plan and plan review tasks treat commands as
+// PGR-001 and PGR-010 say (own-level OWN-003).
 //
-// Verifies: PGR-011
-func TestTheOwnBuildWorkflowUsesPlanGrants(t *testing.T) {
-	wf := ownBuildWorkflowLoaded(t)
-	for _, c := range []struct {
-		state   string
-		trigger workflow.Trigger
-		want    []string
-	}{
-		{"planning", workflow.Result, []string{"granting:requestGrant", "planning-escalated:ask", "spec:advance", "planning-escalated:escalate"}},
-		{"granting", workflow.Event(events.TypeGrantAllowed), []string{"planning-escalated:ask", "spec:advance", "granting:escalate"}},
-		{"granting", workflow.Event(events.TypeGrantRefused), []string{"planning:resume", "granting:escalate"}},
-	} {
-		if got := transitionsOn(wf, c.state, c.trigger); !slices.Equal(got, c.want) {
-			t.Errorf("%s on %s moves %q, want %q", c.state, c.trigger, got, c.want)
+// Verifies: OWN-003
+func TestTheOwnFullWorkflowIsTheFirstWorkflowUpToMergeApproval(t *testing.T) {
+	first, err := firstworkflow.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	full := ownFullWorkflowLoaded(t)
+	own := map[string]*workflowv1alpha1.State{}
+	for _, s := range full.Definition().GetStates() {
+		own[s.GetName()] = s
+	}
+	for _, want := range first.Definition().GetStates() {
+		if !slices.Contains(ownMergeStates, want.GetName()) {
+			checkStateAsInTheFirstWorkflow(t, own[want.GetName()], want)
+			delete(own, want.GetName())
 		}
 	}
-	var setting []string
-	for _, s := range wf.Definition().GetStates() {
-		if s.GetInvoke().GetPlanGrants() {
-			setting = append(setting, s.GetName())
+	for name := range own {
+		if name != "done" {
+			t.Errorf("the full workflow has the state %s, which the first workflow does not have before ready-to-merge", name)
 		}
 	}
-	if !slices.Equal(setting, []string{"implementing"}) {
-		t.Errorf("the states that set plan_grants are %q, want implementing alone", setting)
+	checkDoneState(t, own["done"])
+	cfg, err := readConfig(ownConfig)
+	if err != nil {
+		t.Fatal(err)
 	}
-	checkTaskMentions(t, wf, "plan", "the commands:", "one simple command", "reason", "Refused commands")
-	checkTaskMentions(t, wf, "review-plan", "no reason", "no task", "broader than")
+	checkOwnWorkflow(t, cfg, ownLevel(t), full)
+	checkTaskMentions(t, full, "plan", "the commands:", "one simple command", "reason", "Refused commands")
+	checkTaskMentions(t, full, "review-plan", "no reason", "no task", "broader than")
 }
 
-// TestTheOwnBuildWorkflowLetsItsAgentsAsk: planning, plan review and
-// implementing each try requestGrant into their own asking state first on
-// asked and otherwise escalate, and each asking state goes back to its state
-// by resume on either answer, as in the first workflow.
-//
-// Verifies: ASK-012
-func TestTheOwnBuildWorkflowLetsItsAgentsAsk(t *testing.T) {
-	wf := ownBuildWorkflowLoaded(t)
-	for _, name := range []string{"planning", "plan-review", "implementing"} {
-		workflowtest.CheckAsking(t, wf, name, name+"-escalated")
+// checkStateAsInTheFirstWorkflow fails the test unless got, a state of Pumi's
+// own full workflow, is nil when it has none, or equals want, the state of the
+// first workflow with the same name, once each transition target ready-to-merge
+// is read as done.
+func checkStateAsInTheFirstWorkflow(t *testing.T, got, want *workflowv1alpha1.State) {
+	t.Helper()
+	if got == nil {
+		t.Errorf("the full workflow has no state %s of the first workflow", want.GetName())
+		return
+	}
+	read, ok := proto.Clone(want).(*workflowv1alpha1.State)
+	if !ok {
+		t.Fatalf("the clone of the state %s is not a state", want.GetName())
+	}
+	for _, tr := range read.GetTransitions() {
+		if tr.GetTarget() == ownMergeStates[0] {
+			tr.Target = "done"
+		}
+	}
+	if !proto.Equal(got, read) {
+		t.Errorf("the state %s is %v, want the first workflow's %v", want.GetName(), got, read)
+	}
+}
+
+// checkDoneState fails the test unless done is a final state that does not mark
+// the plan merged.
+func checkDoneState(t *testing.T, done *workflowv1alpha1.State) {
+	t.Helper()
+	if done == nil {
+		t.Error("the full workflow has no state done")
+		return
+	}
+	if done.GetFinal() == nil || done.GetFinal().GetMerged() || done.GetInvoke() != nil || len(done.GetTransitions()) != 0 {
+		t.Errorf("the state done is %v, want a final state that does not mark the plan merged", done)
 	}
 }
 
 // TestTheOwnTasksTellOnlyRunnersHowToRunCommands: a task text of Pumi's
-// build workflow that tells its agent how to run commands belongs to an
+// full workflow that tells its agent how to run commands belongs to an
 // agent state whose model role's grant has the tool for running commands,
 // so that no agent is asked for what its grant does not give it (decision
 // 0373).
@@ -379,7 +409,7 @@ func TestTheOwnTasksTellOnlyRunnersHowToRunCommands(t *testing.T) {
 	if err != nil {
 		t.Fatalf("readConfig = %v, want the file read", err)
 	}
-	wf := ownBuildWorkflowLoaded(t)
+	wf := ownFullWorkflowLoaded(t)
 	// The test finds a task that tells its agent how to run commands by this
 	// phrase of the advice in plan.md and implement.md; advice in other words
 	// is not found (decision 0373 removed the tests of exact sentences).
@@ -407,31 +437,19 @@ func TestTheOwnTasksTellOnlyRunnersHowToRunCommands(t *testing.T) {
 	}
 }
 
-// ownBuildWorkflowLoaded loads the build workflow of Pumi's own runs.
-func ownBuildWorkflowLoaded(t *testing.T) *workflow.Workflow {
+// ownFullWorkflowLoaded loads the full workflow of Pumi's own runs.
+func ownFullWorkflowLoaded(t *testing.T) *workflow.Workflow {
 	t.Helper()
 	cfg, err := readConfig(ownConfig)
 	if err != nil {
 		t.Fatalf("readConfig = %v, want the file read", err)
 	}
-	p := filepath.Join(cfg.dir, ownBuildWorkflow)
+	p := filepath.Join(cfg.dir, ownFullWorkflow)
 	wf, err := workflow.Load(os.DirFS(filepath.Dir(p)), filepath.Base(p))
 	if err != nil {
 		t.Fatalf("workflow.Load = %v, want the workflow loaded", err)
 	}
 	return wf
-}
-
-// transitionsOn returns, as target:action, the transitions of wf's state on
-// trigger, in order.
-func transitionsOn(wf *workflow.Workflow, state string, trigger workflow.Trigger) []string {
-	var out []string
-	for _, tr := range wf.Transitions() {
-		if tr.State == state && tr.Trigger == trigger {
-			out = append(out, tr.Target+":"+tr.Action)
-		}
-	}
-	return out
 }
 
 // checkTaskMentions fails the test unless wf's task id mentions each of

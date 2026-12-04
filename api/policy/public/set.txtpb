@@ -21,9 +21,13 @@
 # 0.7.0 (merge gates MRG-005, MRG-008 and MRG-009). Since 0.8.0 the plan
 # review, ambiguity and conformance gates warn on a verdict from the same maker
 # as the work it judges (other_maker: OTHER_MAKER_WARN), and no gate requires
-# distinct makers (judge-from-another-maker MKR-008).
+# distinct makers (judge-from-another-maker MKR-008). Since 0.9.0 the policy
+# gate.planReview.changes denies the plan review gate when the review
+# disagreed with a listed change or the plan lists a change to a recorded
+# decision, also under the response warn, unless a person overrode the gate
+# (plan-requirements PRQ-007).
 name: "public"
-version: "0.8.0"
+version: "0.9.0"
 policies: "gates.cedar"
 profiles {
   key: "default"

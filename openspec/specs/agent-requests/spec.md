@@ -176,10 +176,3 @@ When the plan's current agent run succeeds with an output that asks for a comman
 #### Scenario: The answer
 - **WHEN** a person runs `pumi grant p1 yes` while p1 waits in `implementing-asking`
 - **THEN** the log holds a `grant.allowed` from that person that names p1 and the request of p1/7
-
-### Requirement: [ASK-012] Pumi's own build workflow lets its agents ask
-Pumi's own build workflow in `.pumi/workflows/build` SHALL give its `planning`, `plan-review` and `implementing` states the transitions of ASK-005 on `asked`, with the wait states `planning-asking`, `plan-review-asking` and `implementing-asking`. A person writes these files, which are protected.
-
-#### Scenario: Pumi's own build workflow
-- **WHEN** `.pumi/workflows/build/workflow.txtpb` is loaded
-- **THEN** each of `planning`, `plan-review` and `implementing` tries `requestGrant` into its `-asking` state first on `asked` and otherwise escalates, and each `-asking` state goes back to its state by `resume` on `grant.allowed` and on `grant.refused`

@@ -68,18 +68,26 @@ models {
 ` + rest
 }
 
-// levelClone is a clone whose configuration file names the lock
-// pumi.lock.txtpb, which the trunk main does not hold yet.
+// levelClone is a clone that a test of a level writes and commits its lock
+// and sets to. When it is made by newLevelClone, its configuration file names
+// the lock pumi.lock.txtpb, which the trunk main does not hold yet.
 type levelClone struct {
 	t      *testing.T
 	dir    string
 	config string
 }
 
-// newLevelClone returns a new levelClone.
+// newBareLevelClone returns a new levelClone with no configuration file.
+func newBareLevelClone(t *testing.T) *levelClone {
+	t.Helper()
+	return &levelClone{t: t, dir: newClone(t)}
+}
+
+// newLevelClone returns a new levelClone whose configuration file names the
+// lock pumi.lock.txtpb.
 func newLevelClone(t *testing.T) *levelClone {
 	t.Helper()
-	c := &levelClone{t: t, dir: newClone(t)}
+	c := newBareLevelClone(t)
 	c.config = filepath.Join(c.dir, "pumi.txtpb")
 	c.write("pumi.txtpb", levelConfig(`policy_lock: "pumi.lock.txtpb"
 `))

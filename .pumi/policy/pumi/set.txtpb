@@ -1,0 +1,136 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: The Pumi Authors
+
+# Pumi's own set (decision 0411, own-repository-level OWN-001): the profile
+# self-development, which Pumi's own runs choose through .pumi/pumi.lock.txtpb.
+# It has no policy file; it takes the public set's policies, which it names by
+# version and digest. The schema is pumi.policy.v1alpha1.PolicySet.
+#
+# The profile is the draft of profiles.md (decision 0046): plan review, scope
+# and the conformance audit warn, the coupling and size budgets and every
+# other settable gate enforce, only merge approval requires a person's
+# approval, the warnings cap is 20 and parallelism is off. Like the public
+# default, plan review, ambiguity and conformance warn on a judge from the
+# same maker as the work (decision 0259). The values the draft does not give
+# are those of .pumi/pumi.txtpb before the lock (decision 0416): 2 attempts
+# for every gate and for in-doubt, 1 reviewer for plan review and
+# conformance, the thresholds of decision 0398, each gate's usage budget at
+# the project's hard caps, and no outside checks, because CI and Michael's
+# review decide merges (decision 0065).
+name: "pumi"
+version: "0.1.0"
+public {
+  name: "public"
+  version: "0.9.0"
+  digest: "sha256:df5fb260476d66476bd1686fbc1a45a3c093d0fa816411f388aa9e5cae1337d0"
+}
+profiles {
+  key: "self-development"
+  value {
+    parallelism: 1
+    warnings_cap: 20
+    in_doubt_max_attempts: 2
+    metric_thresholds { key: "function.cyclomatic_complexity" value: 47 }
+    metric_thresholds { key: "function.parameters" value: 16 }
+    gates {
+      key: "ambiguity"
+      value {
+        max_attempts: 2
+        usage_budget { tokens: 100000000 cost_microdollars: 50000000 seconds: 14400 }
+        other_maker: OTHER_MAKER_WARN
+      }
+    }
+    gates {
+      key: "budgets"
+      value {
+        max_attempts: 2
+        usage_budget { tokens: 100000000 cost_microdollars: 50000000 seconds: 14400 }
+      }
+    }
+    gates {
+      key: "checks"
+      value {
+        max_attempts: 2
+        usage_budget { tokens: 100000000 cost_microdollars: 50000000 seconds: 14400 }
+      }
+    }
+    gates {
+      key: "confirmation"
+      value {
+        max_attempts: 2
+        usage_budget { tokens: 100000000 cost_microdollars: 50000000 seconds: 14400 }
+      }
+    }
+    gates {
+      key: "conformance"
+      value {
+        max_attempts: 2
+        reviewers: 1
+        usage_budget { tokens: 100000000 cost_microdollars: 50000000 seconds: 14400 }
+        response: RESPONSE_WARN
+        other_maker: OTHER_MAKER_WARN
+      }
+    }
+    gates {
+      key: "dco"
+      value {
+        max_attempts: 2
+        usage_budget { tokens: 100000000 cost_microdollars: 50000000 seconds: 14400 }
+      }
+    }
+    gates {
+      key: "door"
+      value {
+        max_attempts: 2
+        usage_budget { tokens: 100000000 cost_microdollars: 50000000 seconds: 14400 }
+      }
+    }
+    gates {
+      key: "mergeApproval"
+      value {
+        max_attempts: 2
+        usage_budget { tokens: 100000000 cost_microdollars: 50000000 seconds: 14400 }
+        approval_required: true
+      }
+    }
+    gates {
+      key: "outsideChecks"
+      value {
+        max_attempts: 2
+        usage_budget { tokens: 100000000 cost_microdollars: 50000000 seconds: 14400 }
+      }
+    }
+    gates {
+      key: "planReview"
+      value {
+        max_attempts: 2
+        reviewers: 1
+        usage_budget { tokens: 100000000 cost_microdollars: 50000000 seconds: 14400 }
+        response: RESPONSE_WARN
+        other_maker: OTHER_MAKER_WARN
+      }
+    }
+    gates {
+      key: "refinementCheck"
+      value {
+        max_attempts: 2
+        usage_budget { tokens: 100000000 cost_microdollars: 50000000 seconds: 14400 }
+      }
+    }
+    gates {
+      key: "scope"
+      value {
+        max_attempts: 2
+        usage_budget { tokens: 100000000 cost_microdollars: 50000000 seconds: 14400 }
+        response: RESPONSE_WARN
+      }
+    }
+    gates {
+      key: "spec"
+      value {
+        max_attempts: 2
+        usage_budget { tokens: 100000000 cost_microdollars: 50000000 seconds: 14400 }
+      }
+    }
+  }
+}

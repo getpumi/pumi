@@ -518,7 +518,9 @@
     },
     "entities": "../core.entities.json",
     "decision": "deny",
-    "reason": [],
+    "reason": [
+      "gate.planReview.changes"
+    ],
     "num_errors": 0
   },
   {
@@ -579,7 +581,9 @@
     },
     "entities": "../core.entities.json",
     "decision": "deny",
-    "reason": [],
+    "reason": [
+      "gate.planReview.changes"
+    ],
     "num_errors": 0
   },
   {
@@ -823,6 +827,200 @@
     "decision": "allow",
     "reason": [
       "gate.planReview.override"
+    ],
+    "num_errors": 0
+  },
+  {
+    "name": "gate.planReview.changes denies a passing review that does not agree with a change under the response warn",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"planReview\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 0,
+        "hardCaps": {
+          "tokens": 5000000,
+          "costMicrodollars": 50000000,
+          "seconds": 14400
+        },
+        "maxAttempts": 1,
+        "overrides": [],
+        "usage": {
+          "tokens": 1000,
+          "costMicrodollars": 2000,
+          "seconds": 60
+        },
+        "usageBudget": {
+          "tokens": 1000000,
+          "costMicrodollars": 10000000,
+          "seconds": 3600
+        },
+        "warningsCap": 10,
+        "warningsOpen": 0,
+        "otherMaker": "off",
+        "distinctMakers": false,
+        "planReview": {
+          "pass": 1,
+          "fail": 0,
+          "models": [
+            "plan-reviewer"
+          ],
+          "otherMakerPass": 0,
+          "passMakers": 0,
+          "otherMakerPassMakers": 0,
+          "makers": [],
+          "workMakers": []
+        },
+        "planChanges": {
+          "disagreed": [
+            "c1"
+          ],
+          "decisions": [],
+          "models": [
+            "plan-reviewer"
+          ]
+        },
+        "reviewers": 0,
+        "response": "warn",
+        "approvalRequired": false,
+        "approvedBy": []
+      }
+    },
+    "entities": "../core.entities.json",
+    "decision": "deny",
+    "reason": [
+      "gate.planReview.changes"
+    ],
+    "num_errors": 0
+  },
+  {
+    "name": "gate.planReview.changes denies a change to a recorded decision that plan review agrees with under the response warn",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"planReview\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 0,
+        "hardCaps": {
+          "tokens": 5000000,
+          "costMicrodollars": 50000000,
+          "seconds": 14400
+        },
+        "maxAttempts": 1,
+        "overrides": [],
+        "usage": {
+          "tokens": 1000,
+          "costMicrodollars": 2000,
+          "seconds": 60
+        },
+        "usageBudget": {
+          "tokens": 1000000,
+          "costMicrodollars": 10000000,
+          "seconds": 3600
+        },
+        "warningsCap": 10,
+        "warningsOpen": 0,
+        "otherMaker": "off",
+        "distinctMakers": false,
+        "planReview": {
+          "pass": 1,
+          "fail": 0,
+          "models": [
+            "plan-reviewer"
+          ],
+          "otherMakerPass": 0,
+          "passMakers": 0,
+          "otherMakerPassMakers": 0,
+          "makers": [],
+          "workMakers": []
+        },
+        "planChanges": {
+          "disagreed": [],
+          "decisions": [
+            "0277"
+          ],
+          "models": [
+            "plan-reviewer"
+          ]
+        },
+        "reviewers": 0,
+        "response": "warn",
+        "approvalRequired": false,
+        "approvedBy": []
+      }
+    },
+    "entities": "../core.entities.json",
+    "decision": "deny",
+    "reason": [
+      "gate.planReview.changes"
+    ],
+    "num_errors": 0
+  },
+  {
+    "name": "gate.planReview.changes allows a disagreement and a change to a recorded decision when a person overrode the gate under the response warn",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"planReview\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 0,
+        "hardCaps": {
+          "tokens": 5000000,
+          "costMicrodollars": 50000000,
+          "seconds": 14400
+        },
+        "maxAttempts": 1,
+        "overrides": [
+          "planReview"
+        ],
+        "usage": {
+          "tokens": 1000,
+          "costMicrodollars": 2000,
+          "seconds": 60
+        },
+        "usageBudget": {
+          "tokens": 1000000,
+          "costMicrodollars": 10000000,
+          "seconds": 3600
+        },
+        "warningsCap": 10,
+        "warningsOpen": 0,
+        "otherMaker": "off",
+        "distinctMakers": false,
+        "planReview": {
+          "pass": 1,
+          "fail": 0,
+          "models": [
+            "plan-reviewer"
+          ],
+          "otherMakerPass": 0,
+          "passMakers": 0,
+          "otherMakerPassMakers": 0,
+          "makers": [],
+          "workMakers": []
+        },
+        "planChanges": {
+          "disagreed": [
+            "c1"
+          ],
+          "decisions": [
+            "0277"
+          ],
+          "models": [
+            "plan-reviewer"
+          ]
+        },
+        "reviewers": 0,
+        "response": "warn",
+        "approvalRequired": false,
+        "approvedBy": []
+      }
+    },
+    "entities": "../core.entities.json",
+    "decision": "allow",
+    "reason": [
+      "gate.planReview.override",
+      "gate.warn"
     ],
     "num_errors": 0
   },

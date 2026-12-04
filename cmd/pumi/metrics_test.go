@@ -202,13 +202,8 @@ func reportOfValues(cyclomatic, params string) string {
 
 // warnings returns the number of warning.raised events in the log.
 func (p *pumi) warnings() int {
-	n := 0
-	for _, e := range p.events() {
-		if e.GetType() == events.TypeWarningRaised {
-			n++
-		}
-	}
-	return n
+	p.t.Helper()
+	return len(p.warnedGates())
 }
 
 // TestTheBudgetsGateHoldsAtTheDefaultLevelOfAProject: at the level that a lock

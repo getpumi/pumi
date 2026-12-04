@@ -264,8 +264,8 @@ func TestThePlanReviewGateIsDecidedByItsPolicy(t *testing.T) {
 		policies             []string
 	}{
 		{"a passing review that agrees with every change", 1, 0, nil, nil, nil, true, []string{"gate.planReview"}},
-		{"a passing review that does not agree with a change", 1, 0, []string{"c1"}, nil, nil, false, nil},
-		{"a passing review that agrees with a change to a recorded decision", 1, 0, nil, []string{"0277"}, nil, false, nil},
+		{"a passing review that does not agree with a change", 1, 0, []string{"c1"}, nil, nil, false, []string{"gate.planReview.changes"}},
+		{"a passing review that agrees with a change to a recorded decision", 1, 0, nil, []string{"0277"}, nil, false, []string{"gate.planReview.changes"}},
 		{"a failing review", 0, 1, nil, nil, nil, false, nil},
 		{"a review with no verdict", 0, 0, nil, nil, nil, false, nil},
 		{"a disagreement that a person overrode", 1, 0, []string{"c1"}, []string{"0277"}, []string{"planReview"}, true, []string{"gate.planReview.override"}},
@@ -283,6 +283,89 @@ func TestThePlanReviewGateIsDecidedByItsPolicy(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestAWarnedPlanReviewStillLeavesItsChangesToAPerson: with the public set's
+// policies, the response warn for planReview and a warnings cap of 10, a review
+// that disagrees with a listed change, or a plan that lists a change to a
+// recorded decision, is denied by gate.planReview.changes with no warning and
+// the retry is denied, unless a person overrode the gate; a review that fails a
+// plan with no such change passes by gate.warn with a warning; and the enforced
+// gate is denied as before, by the same policy (plan-requirements PRQ-007).
+//
+// Verifies: PRQ-007
+func TestAWarnedPlanReviewStillLeavesItsChangesToAPerson(t *testing.T) {
+	tests := []struct {
+		name                 string
+		response             string
+		pass, fail           int64
+		disagreed, decisions []string
+		overrides            []string
+		allow                bool
+		policies             []string
+		warnings             int
+		retryDenied          bool
+	}{
+		{"a warned review that disagrees with a change", "warn", 1, 0, []string{"c1"}, nil, nil,
+			false, []string{"gate.planReview.changes"}, 0, true},
+		{"a warned review of a change to a recorded decision", "warn", 1, 0, nil, []string{"0277"}, nil,
+			false, []string{"gate.planReview.changes"}, 0, true},
+		{"a person overrode the gate", "warn", 1, 0, []string{"c1"}, nil, []string{"planReview"},
+			true, []string{"gate.planReview.override", "gate.warn"}, 0, false},
+		{"a warned review that fails a plan with no such change", "warn", 0, 1, nil, nil, nil,
+			true, []string{"gate.warn"}, 1, false},
+		{"an enforced gate", "enforce", 1, 0, []string{"c1"}, nil, nil,
+			false, []string{"gate.planReview.changes"}, 0, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := warnedReviewService(t, tt.response, tt.overrides, reviewFacts(tt.pass, tt.fail, tt.disagreed, tt.decisions))
+			got, data := decideAndAppend(t, s, question{action: "planReview", plan: "plan-a", keys: projections.Keys{Invocation: "i", HeadTree: "tree-1"}})
+			if got.Allow != tt.allow || !slices.Equal(data.GetDeterminingPolicies(), tt.policies) {
+				t.Errorf("allow %v by %q (reasons %q), want %v by %q", got.Allow, data.GetDeterminingPolicies(), got.Reasons, tt.allow, tt.policies)
+			}
+			expectPlanReviewWarnings(t, s, tt.warnings)
+			if tt.retryDenied {
+				retried, _ := decideAndAppend(t, s, question{action: "retry", plan: "plan-a", keys: projections.Keys{Invocation: "i", HeadTree: "tree-1"}})
+				if retried.Allow {
+					t.Errorf("the retry is allowed by %q, want it denied so that the plan escalates", retried.DeterminingPolicies)
+				}
+			}
+		})
+	}
+}
+
+// expectPlanReviewWarnings fails the test unless the log of s holds n warnings,
+// each for the planReview gate.
+func expectPlanReviewWarnings(t *testing.T, s *Service, n int) {
+	t.Helper()
+	warnings, ids := warningsIn(t, s)
+	if len(ids) != n {
+		t.Errorf("the log has %d warnings, want %d", len(ids), n)
+	}
+	for _, w := range warnings {
+		if w.GetGate() != "planReview" {
+			t.Errorf("the warning is for the gate %q, want planReview", w.GetGate())
+		}
+	}
+}
+
+// warnedReviewService returns a service with the public set's policies, the
+// facts of a plan review, the overrides given and a usage far under the caps,
+// whose profile gives planReview 3 attempts, the response given and a warnings
+// cap of 10, with plan-a added and in its plan review state.
+func warnedReviewService(t *testing.T, response string, overrides []string, review []projections.Projection) *Service {
+	t.Helper()
+	s := gateService(t, append(review,
+		fixed("overrides", &factsv1alpha1.Overrides{Plan: "plan-a", Tree: "tree-1", Value: overrides}),
+		fixed("usage", &factsv1alpha1.Usage{Invocation: "i", Plan: "plan-a", Value: &factsv1alpha1.Usage_Totals{Tokens: 10}}),
+	)...)
+	s.cfg.Settings.MaxAttempts = map[string]int64{"planReview": 3}
+	s.cfg.Settings.WarningsCap = 10
+	s.cfg.Settings.Responses = map[string]string{"planReview": response}
+	write(t, s, "plan-a", &eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"},
+		&eventsv1alpha1.TransitionFired{Plan: "plan-a", FromState: "planning", ToState: "plan-review", Trigger: "t", Gate: "planReview"})
+	return s
 }
 
 // TestARetryAfterPlanReviewIsForbiddenUnlessTheReviewFailed: a plan whose

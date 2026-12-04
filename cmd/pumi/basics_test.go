@@ -37,21 +37,6 @@ func publicDefaultLevel(t *testing.T) controlplane.Config {
 	return level
 }
 
-// ownLevel loads the level of the repository's own configuration file,
-// .pumi/pumi.txtpb.
-func ownLevel(t *testing.T) controlplane.Config {
-	t.Helper()
-	cfg, err := readConfig(ownConfig)
-	if err != nil {
-		t.Fatal(err)
-	}
-	level, err := cfg.plane(t.Context(), t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	return level
-}
-
 // checkingRequest appends the request of a check of plan-a, plan-a/1, whose
 // input has the tree tree-1 and the base tree tree-0, as the kernel does.
 func (p *pumi) checkingRequest() {
@@ -142,38 +127,43 @@ func headStateOf(tree string, upToDate bool) projections.Projection {
 }
 
 // TestTheScopeGateHoldsAtTheLevelsAProjectRuns: at the level that a lock gives,
-// which chooses the public set's profile default, and at the level of the
-// repository's own .pumi/pumi.txtpb, a check's request and result in the log
-// with paths.outside empty decide the scope gate allowed by gate.scope, and
-// with Makefile in it denied (plan-scope SCP-007).
+// which chooses the public set's profile default, a check's request and result
+// in the log with paths.outside empty decide the scope gate allowed by
+// gate.scope, and with Makefile in it denied; at the level of the repository's
+// own .pumi/pumi.txtpb, the self-development level, which warns the scope gate,
+// Makefile outside the plan passes by gate.warn with one warning.raised
+// (plan-scope SCP-007).
 //
 // Verifies: SCP-007
 func TestTheScopeGateHoldsAtTheLevelsAProjectRuns(t *testing.T) {
-	levels := map[string]func(*testing.T) controlplane.Config{
-		"the public default profile": publicDefaultLevel,
-		"the repository's own file":  ownLevel,
+	levels := []struct {
+		name       string
+		load       func(*testing.T) controlplane.Config
+		warnsScope bool
+	}{
+		{"the public default profile", publicDefaultLevel, false},
+		{"the repository's own file", ownLevel, true},
 	}
-	for name, load := range levels {
-		t.Run(name, func(t *testing.T) {
-			level := load(t)
-			for _, c := range []struct {
-				name   string
-				output string
-				allow  bool
-			}{
-				{"no path outside the plan", checksGoodOutput, true},
-				{"Makefile outside the plan", checksOutsideOutput, false},
-			} {
-				t.Run(c.name, func(t *testing.T) { expectScope(t, level, c.output, c.allow) })
-			}
+	for _, l := range levels {
+		t.Run(l.name, func(t *testing.T) {
+			level := l.load(t)
+			t.Run("no path outside the plan", func(t *testing.T) { expectScope(t, level, checksGoodOutput, true, "gate.scope", 0) })
+			t.Run("Makefile outside the plan", func(t *testing.T) {
+				if l.warnsScope {
+					expectScope(t, level, checksOutsideOutput, true, "gate.warn", 1)
+				} else {
+					expectScope(t, level, checksOutsideOutput, false, "", 0)
+				}
+			})
 		})
 	}
 }
 
 // expectScope fails the test unless the scope gate of plan-a, whose check
-// reported output, is allowed, by gate.scope, when allow is true, and denied
-// otherwise, at the level.
-func expectScope(t *testing.T, level controlplane.Config, output string, allow bool) {
+// reported output, is allowed when allow is true, and denied otherwise, at the
+// level, by the policy by among those that decided it when it is not empty,
+// with as many warnings in the log as warnings.
+func expectScope(t *testing.T, level controlplane.Config, output string, allow bool, by string, warnings int) {
 	t.Helper()
 	p := newPumi(t, nil, caseSettings{}, nil, 0)
 	p.level = &level
@@ -183,8 +173,11 @@ func expectScope(t *testing.T, level controlplane.Config, output string, allow b
 	if allowed := got.GetOutcome() == eventsv1alpha1.DecisionMade_OUTCOME_ALLOW; allowed != allow {
 		t.Fatalf("scope: outcome %v by %q, want allow %v", got.GetOutcome(), got.GetDeterminingPolicies(), allow)
 	}
-	if allow && !slices.Contains(got.GetDeterminingPolicies(), "gate.scope") {
-		t.Errorf("scope decided by %q, want gate.scope among them", got.GetDeterminingPolicies())
+	if by != "" && !slices.Contains(got.GetDeterminingPolicies(), by) {
+		t.Errorf("scope decided by %q, want %s among them", got.GetDeterminingPolicies(), by)
+	}
+	if n := p.warnings(); n != warnings {
+		t.Errorf("the log has %d warnings, want %d", n, warnings)
 	}
 }
 

@@ -59,6 +59,12 @@ func (j makerJudge) decidedBy(t *testing.T, level controlplane.Config, judgeMake
 	if warned {
 		want, warnings = []string{j.policy + ".sameMaker"}, 1
 	}
+	// A level that warns the gate has gate.warn among the policies that
+	// allow, as it holds whatever the work is.
+	if level.Settings.Responses[j.gate] == "warn" {
+		want = append(want, "gate.warn")
+	}
+	slices.Sort(want)
 	if got.GetOutcome() != eventsv1alpha1.DecisionMade_OUTCOME_ALLOW || !slices.Equal(got.GetDeterminingPolicies(), want) {
 		t.Errorf("the %s gate: outcome %v by %q, want an allow by %q", j.gate, got.GetOutcome(), got.GetDeterminingPolicies(), want)
 	}
@@ -68,11 +74,12 @@ func (j makerJudge) decidedBy(t *testing.T, level controlplane.Config, judgeMake
 }
 
 // TestTheMakerRequirementHoldsAtTheLevelsAProjectRuns: at the level that a
-// lock gives, which chooses the public set's profile default, a plan review,
-// an audit and a second opinion from the same maker as the work pass their
-// gates with a warning, and one from another maker with none; at the level of
-// the repository's own .pumi/pumi.txtpb, which sets no maker requirement, both
-// pass with no warning (judge-from-another-maker MKR-009, with MKR-008).
+// lock gives, which chooses the public set's profile default, and at the level
+// of the repository's own .pumi/pumi.txtpb, the self-development level, which
+// warns on a judge of the work's maker as the default level does, a plan
+// review, an audit and a second opinion from the same maker as the work pass
+// their gates with a warning, and one from another maker with none
+// (judge-from-another-maker MKR-009, with MKR-008).
 //
 // Verifies: MKR-009
 func TestTheMakerRequirementHoldsAtTheLevelsAProjectRuns(t *testing.T) {
@@ -82,7 +89,7 @@ func TestTheMakerRequirementHoldsAtTheLevelsAProjectRuns(t *testing.T) {
 		warns bool
 	}{
 		{"the public default profile", publicDefaultLevel, true},
-		{"the repository's own file", ownLevel, false},
+		{"the repository's own file", ownLevel, true},
 	}
 	for _, l := range levels {
 		for _, j := range makerJudges {

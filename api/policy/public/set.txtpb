@@ -18,9 +18,12 @@
 # thresholds 15 for the cyclomatic complexity of a function and 7 for its
 # parameters, first guesses as well (decision 0046, metrics MTR-004). The
 # dco, outsideChecks and mergeApproval gates have permits of their own since
-# 0.7.0 (merge gates MRG-005, MRG-008 and MRG-009).
+# 0.7.0 (merge gates MRG-005, MRG-008 and MRG-009). Since 0.8.0 the plan
+# review, ambiguity and conformance gates warn on a verdict from the same maker
+# as the work it judges (other_maker: OTHER_MAKER_WARN), and no gate requires
+# distinct makers (judge-from-another-maker MKR-008).
 name: "public"
-version: "0.7.0"
+version: "0.8.0"
 policies: "gates.cedar"
 profiles {
   key: "default"
@@ -35,6 +38,7 @@ profiles {
       value {
         max_attempts: 2
         usage_budget { tokens: 5000000 cost_microdollars: 50000000 seconds: 14400 }
+        other_maker: OTHER_MAKER_WARN
       }
     }
     gates {
@@ -65,6 +69,7 @@ profiles {
         max_attempts: 2
         reviewers: 1
         usage_budget { tokens: 5000000 cost_microdollars: 50000000 seconds: 14400 }
+        other_maker: OTHER_MAKER_WARN
       }
     }
     gates {
@@ -102,6 +107,7 @@ profiles {
         max_attempts: 3
         reviewers: 1
         usage_budget { tokens: 5000000 cost_microdollars: 50000000 seconds: 14400 }
+        other_maker: OTHER_MAKER_WARN
       }
     }
     gates {

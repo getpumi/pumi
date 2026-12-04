@@ -320,6 +320,8 @@ func settings(p *policyv1alpha1.Profile) (controlplane.Settings, error) {
 		UsageBudget:           map[string]policy.Caps{},
 		Responses:             map[string]string{},
 		ApprovalRequired:      map[string]bool{},
+		OtherMaker:            map[string]string{},
+		DistinctMakers:        map[string]bool{},
 		OutsideChecksEnforced: slices.Clone(p.GetOutsideChecksEnforced()),
 		OutsideChecksWarned:   slices.Clone(p.GetOutsideChecksWarned()),
 		WarningsCap:           p.GetWarningsCap(),
@@ -339,15 +341,15 @@ func settings(p *policyv1alpha1.Profile) (controlplane.Settings, error) {
 			continue
 		}
 		g := p.GetGates()[gate]
-		if g.GetReviewers() != 0 && !slices.Contains(judgedGates, gate) {
-			errs = append(errs, fmt.Errorf("the gate %q takes no reviewers setting, because only %s count judges (model-judgment JDG-010)",
-				gate, strings.Join(judgedGates, " and ")))
+		if err := refusedSetting(gate, g); err != nil {
+			errs = append(errs, err)
 			continue
 		}
 		if g.GetMaxAttempts() > 0 {
 			s.MaxAttempts[gate] = g.GetMaxAttempts()
 		}
 		s.Reviewers[gate] = g.GetReviewers()
+		setMakers(gate, g, &s)
 		u := g.GetUsageBudget()
 		s.UsageBudget[gate] = policy.Caps{Tokens: u.GetTokens(), CostMicrodollars: u.GetCostMicrodollars(), Seconds: u.GetSeconds()}
 		response, approval, err := responseOf(gate, g)
@@ -393,6 +395,57 @@ func MetricThresholds(in map[string]int64) (map[string]int64, error) {
 // setting says: plan review and the conformance audit (model-judgment JDG-008
 // and JDG-010).
 var judgedGates = []string{"planReview", "conformance"}
+
+// makerGates are the gates that take the other_maker setting, and distinctGates
+// those that take distinct_makers: the gates that judge the work of an earlier
+// state (judge-from-another-maker MKR-001).
+var (
+	makerGates    = []string{"planReview", "ambiguity", "conformance"}
+	distinctGates = []string{"planReview", "conformance"}
+)
+
+// refusedSetting returns the error that names the gate when the gate's settings
+// g hold a setting that the gate does not take: reviewers for a gate that is no
+// judge (model-judgment JDG-010), other_maker for a gate other than planReview,
+// ambiguity and conformance, and distinct_makers for a gate other than
+// planReview and conformance (judge-from-another-maker MKR-001), and an
+// other_maker value that is not in the enum.
+func refusedSetting(gate string, g *policyv1alpha1.GateSettings) error {
+	if g.GetReviewers() != 0 && !slices.Contains(judgedGates, gate) {
+		return fmt.Errorf("the gate %q takes no reviewers setting, because only %s count judges (model-judgment JDG-010)",
+			gate, strings.Join(judgedGates, " and "))
+	}
+	// A value this release does not know, such as one a later release adds, is
+	// refused, so that it is never read as no requirement.
+	if _, known := policyv1alpha1.OtherMaker_name[int32(g.GetOtherMaker())]; !known {
+		return fmt.Errorf("the gate %q has the other_maker value %d, which is none of %s",
+			gate, g.GetOtherMaker(), strings.Join(slices.Sorted(maps.Values(policyv1alpha1.OtherMaker_name)), ", "))
+	}
+	if g.GetOtherMaker() != policyv1alpha1.OtherMaker_OTHER_MAKER_UNSPECIFIED && !slices.Contains(makerGates, gate) {
+		return fmt.Errorf("the gate %q takes no other_maker setting, because only %s judge the work of an earlier state",
+			gate, strings.Join(makerGates, ", "))
+	}
+	if g.GetDistinctMakers() && !slices.Contains(distinctGates, gate) {
+		return fmt.Errorf("the gate %q takes no distinct_makers setting, because only %s count judges",
+			gate, strings.Join(distinctGates, " and "))
+	}
+	return nil
+}
+
+// setMakers reads the other_maker and distinct_makers settings of the gate's
+// settings g into s (judge-from-another-maker MKR-001).
+func setMakers(gate string, g *policyv1alpha1.GateSettings, s *controlplane.Settings) {
+	switch g.GetOtherMaker() {
+	case policyv1alpha1.OtherMaker_OTHER_MAKER_ENFORCE:
+		s.OtherMaker[gate] = controlplane.Enforce
+	case policyv1alpha1.OtherMaker_OTHER_MAKER_WARN:
+		s.OtherMaker[gate] = controlplane.Warn
+	case policyv1alpha1.OtherMaker_OTHER_MAKER_UNSPECIFIED:
+	}
+	if g.GetDistinctMakers() {
+		s.DistinctMakers[gate] = true
+	}
+}
 
 // responseOf returns the response of the profile's gate g, or none when
 // it gives none, and whether the gate requires a person's approval. It

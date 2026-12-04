@@ -20,11 +20,20 @@ namespace Pumi {
   };
 
   // The passing and failing independent verdicts of a model-judgment gate,
-  // with the model of each (decision 0137).
+  // with the model of each (decision 0137), and the makers of the verdicts
+  // and of the judged work: the passing verdicts from another maker than the
+  // work's, the distinct recorded makers of the passing verdicts and of those
+  // from another maker, the maker of each counted verdict, and the makers of
+  // the work (judge-from-another-maker MKR-002 and MKR-003).
   type Counts = {
     fail: Long,
+    makers: Set<String>,
     models: Set<String>,
+    otherMakerPass: Long,
+    otherMakerPassMakers: Long,
     pass: Long,
+    passMakers: Long,
+    workMakers: Set<String>,
   };
 
   // The listed changes of a plan that its plan review did not agree with, by
@@ -123,6 +132,8 @@ namespace Pumi {
   // Plan review: enough independent passing verdicts and no failing one
   // (decisions 0137 and 0138), and its agreement with every listed change
   // of the plan, none of them to a recorded decision (decision 0326).
+  // otherMaker and distinctMakers are the profile's makers requirements
+  // (judge-from-another-maker MKR-001).
   action planReview appliesTo {
     principal: [Kernel],
     resource: [Plan],
@@ -130,8 +141,10 @@ namespace Pumi {
       approvalRequired: Bool,
       approvedBy: Set<String>,
       attempts: Long,
+      distinctMakers: Bool,
       hardCaps: Usage,
       maxAttempts: Long,
+      otherMaker: String,
       overrides: Set<String>,
       planChanges: PlanChanges,
       planReview: Counts,
@@ -168,21 +181,27 @@ namespace Pumi {
 
   // Ambiguity escalation: what the second opinion on the planning output's
   // open questions came to: the number of questions, the ids of those it did
-  // not answer or agree with, and its model.
+  // not answer or agree with, its model, and whether it is from another maker
+  // than the planning runs before it, with the makers (judge-from-another-maker
+  // MKR-004). otherMaker is the profile's requirement of another maker.
   action ambiguity appliesTo {
     principal: [Kernel],
     resource: [Plan],
     context: {
       ambiguityOpinions: {
         disagreed: Set<String>,
+        fromOtherMaker: Bool,
+        makers: Set<String>,
         models: Set<String>,
         questions: Long,
+        workMakers: Set<String>,
       },
       approvalRequired: Bool,
       approvedBy: Set<String>,
       attempts: Long,
       hardCaps: Usage,
       maxAttempts: Long,
+      otherMaker: String,
       overrides: Set<String>,
       response: String,
       usage: Usage,
@@ -238,7 +257,8 @@ namespace Pumi {
   };
 
   // The conformance audit: enough independent passing verdicts and no
-  // failing one (decisions 0137 and 0138).
+  // failing one (decisions 0137 and 0138). otherMaker and distinctMakers are
+  // the profile's makers requirements (judge-from-another-maker MKR-001).
   action conformance appliesTo {
     principal: [Kernel],
     resource: [Plan],
@@ -247,8 +267,10 @@ namespace Pumi {
       approvedBy: Set<String>,
       attempts: Long,
       conformanceAudit: Counts,
+      distinctMakers: Bool,
       hardCaps: Usage,
       maxAttempts: Long,
+      otherMaker: String,
       overrides: Set<String>,
       response: String,
       reviewers: Long,

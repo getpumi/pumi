@@ -107,6 +107,15 @@ type Settings struct {
 	// gate's Cedar action. A gate with no entry requires no approval
 	// (warn-instead-of-stop WRN-006).
 	ApprovalRequired map[string]bool
+	// OtherMaker is otherMaker for the gates planReview, ambiguity and
+	// conformance, by the gate's Cedar action: enforce or warn. A gate with no
+	// entry has it off, and the configuration file's settings section gives
+	// none (judge-from-another-maker MKR-001).
+	OtherMaker map[string]string
+	// DistinctMakers is distinctMakers for the gates planReview and
+	// conformance, by the gate's Cedar action. A gate with no entry has it
+	// false (judge-from-another-maker MKR-001).
+	DistinctMakers map[string]bool
 	// MetricThresholds are the thresholds of the metrics that the level
 	// checks, by metric name: a value over its threshold breaches it. Its
 	// names are metricsChecked, which the budgets gate reads (metrics
@@ -131,19 +140,31 @@ const (
 	Warn    = "warn"
 )
 
+// Off is the otherMaker of a gate that the profile gives no requirement of
+// another maker (judge-from-another-maker MKR-001). Enforce and Warn are its
+// other values.
+const Off = "off"
+
 // values returns the settings of a decision about gate as Cedar values, by
-// their context names. maxAttempts, reviewers, usageBudget, response and
-// approvalRequired are the gate's own; maxAttempts is left out when the
-// gate has none. A retry's gate is the gate it retries, so a retry reads
+// their context names. maxAttempts, reviewers, usageBudget, response,
+// approvalRequired, otherMaker and distinctMakers are the gate's own;
+// maxAttempts is left out when the gate has none, otherMaker is off and
+// distinctMakers false when the gate has none. A retry's gate is the gate it retries, so a retry reads
 // that gate's approvalRequired, and the in-doubt retry reads none.
 func (s Settings) values(gate string) map[string]cedar.Value {
 	response := s.Responses[gate]
 	if response == "" {
 		response = Enforce
 	}
+	otherMaker := s.OtherMaker[gate]
+	if otherMaker == "" {
+		otherMaker = Off
+	}
 	values := map[string]cedar.Value{
 		"approvalRequired":      cedar.Boolean(s.ApprovalRequired[gate]),
+		"distinctMakers":        cedar.Boolean(s.DistinctMakers[gate]),
 		"metricsChecked":        stringSet(slices.Sorted(maps.Keys(s.MetricThresholds))),
+		"otherMaker":            cedar.String(otherMaker),
 		"outsideChecksEnforced": stringSet(s.OutsideChecksEnforced),
 		"outsideChecksWarned":   stringSet(s.OutsideChecksWarned),
 		"response":              cedar.String(response),

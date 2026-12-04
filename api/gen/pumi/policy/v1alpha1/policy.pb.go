@@ -30,6 +30,60 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// OtherMaker is whether a gate needs a verdict from a maker other than the
+// judged work's (MKR-001).
+type OtherMaker int32
+
+const (
+	// No requirement.
+	OtherMaker_OTHER_MAKER_UNSPECIFIED OtherMaker = 0
+	// A verdict from the same maker does not count (MKR-005).
+	OtherMaker_OTHER_MAKER_ENFORCE OtherMaker = 1
+	// A verdict from the same maker counts with a warning (MKR-006).
+	OtherMaker_OTHER_MAKER_WARN OtherMaker = 2
+)
+
+// Enum value maps for OtherMaker.
+var (
+	OtherMaker_name = map[int32]string{
+		0: "OTHER_MAKER_UNSPECIFIED",
+		1: "OTHER_MAKER_ENFORCE",
+		2: "OTHER_MAKER_WARN",
+	}
+	OtherMaker_value = map[string]int32{
+		"OTHER_MAKER_UNSPECIFIED": 0,
+		"OTHER_MAKER_ENFORCE":     1,
+		"OTHER_MAKER_WARN":        2,
+	}
+)
+
+func (x OtherMaker) Enum() *OtherMaker {
+	p := new(OtherMaker)
+	*p = x
+	return p
+}
+
+func (x OtherMaker) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (OtherMaker) Descriptor() protoreflect.EnumDescriptor {
+	return file_pumi_policy_v1alpha1_policy_proto_enumTypes[0].Descriptor()
+}
+
+func (OtherMaker) Type() protoreflect.EnumType {
+	return &file_pumi_policy_v1alpha1_policy_proto_enumTypes[0]
+}
+
+func (x OtherMaker) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use OtherMaker.Descriptor instead.
+func (OtherMaker) EnumDescriptor() ([]byte, []int) {
+	return file_pumi_policy_v1alpha1_policy_proto_rawDescGZIP(), []int{0}
+}
+
 // Response is what a settable gate does when its own policy does not pass
 // a tree (decision 0044).
 type Response int32
@@ -69,11 +123,11 @@ func (x Response) String() string {
 }
 
 func (Response) Descriptor() protoreflect.EnumDescriptor {
-	return file_pumi_policy_v1alpha1_policy_proto_enumTypes[0].Descriptor()
+	return file_pumi_policy_v1alpha1_policy_proto_enumTypes[1].Descriptor()
 }
 
 func (Response) Type() protoreflect.EnumType {
-	return &file_pumi_policy_v1alpha1_policy_proto_enumTypes[0]
+	return &file_pumi_policy_v1alpha1_policy_proto_enumTypes[1]
 }
 
 func (x Response) Number() protoreflect.EnumNumber {
@@ -82,7 +136,7 @@ func (x Response) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Response.Descriptor instead.
 func (Response) EnumDescriptor() ([]byte, []int) {
-	return file_pumi_policy_v1alpha1_policy_proto_rawDescGZIP(), []int{0}
+	return file_pumi_policy_v1alpha1_policy_proto_rawDescGZIP(), []int{1}
 }
 
 // PolicySet is a set's set.txtpb, in the directory that holds the set's
@@ -369,8 +423,18 @@ type GateSettings struct {
 	// Whether passing the gate also needs a person's approval of the tree
 	// (warn-instead-of-stop WRN-006).
 	ApprovalRequired bool `protobuf:"varint,5,opt,name=approval_required,json=approvalRequired,proto3" json:"approval_required,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Whether the gate needs a verdict from a maker other than the judged
+	// work's, and what it does without one (MKR-001). Only the gates
+	// planReview, ambiguity and conformance take it; pumi refuses it for any
+	// other gate. Unset is off.
+	OtherMaker OtherMaker `protobuf:"varint,6,opt,name=other_maker,json=otherMaker,proto3,enum=pumi.policy.v1alpha1.OtherMaker" json:"other_maker,omitempty"`
+	// Whether the gate needs its passing verdicts to come from at least as many
+	// distinct makers as its reviewers setting (MKR-001 and MKR-007). Only the
+	// gates planReview and conformance take it; pumi refuses it for any other
+	// gate.
+	DistinctMakers bool `protobuf:"varint,7,opt,name=distinct_makers,json=distinctMakers,proto3" json:"distinct_makers,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *GateSettings) Reset() {
@@ -434,6 +498,20 @@ func (x *GateSettings) GetResponse() Response {
 func (x *GateSettings) GetApprovalRequired() bool {
 	if x != nil {
 		return x.ApprovalRequired
+	}
+	return false
+}
+
+func (x *GateSettings) GetOtherMaker() OtherMaker {
+	if x != nil {
+		return x.OtherMaker
+	}
+	return OtherMaker_OTHER_MAKER_UNSPECIFIED
+}
+
+func (x *GateSettings) GetDistinctMakers() bool {
+	if x != nil {
+		return x.DistinctMakers
 	}
 	return false
 }
@@ -536,18 +614,26 @@ const file_pumi_policy_v1alpha1_policy_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2\".pumi.policy.v1alpha1.GateSettingsR\x05value:\x028\x01\x1aC\n" +
 	"\x15MetricThresholdsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\"\xf9\x01\n" +
+	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\"\xe5\x02\n" +
 	"\fGateSettings\x12!\n" +
 	"\fmax_attempts\x18\x01 \x01(\x03R\vmaxAttempts\x12\x1c\n" +
 	"\treviewers\x18\x02 \x01(\x03R\treviewers\x12?\n" +
 	"\fusage_budget\x18\x03 \x01(\v2\x1c.pumi.harness.v1alpha1.UsageR\vusageBudget\x12:\n" +
 	"\bresponse\x18\x04 \x01(\x0e2\x1e.pumi.policy.v1alpha1.ResponseR\bresponse\x12+\n" +
-	"\x11approval_required\x18\x05 \x01(\bR\x10approvalRequired\"s\n" +
+	"\x11approval_required\x18\x05 \x01(\bR\x10approvalRequired\x12A\n" +
+	"\vother_maker\x18\x06 \x01(\x0e2 .pumi.policy.v1alpha1.OtherMakerR\n" +
+	"otherMaker\x12'\n" +
+	"\x0fdistinct_makers\x18\a \x01(\bR\x0edistinctMakers\"s\n" +
 	"\x04Lock\x12\x18\n" +
 	"\aprofile\x18\x01 \x01(\tR\aprofile\x12\x1f\n" +
 	"\vprofile_set\x18\x02 \x01(\tR\n" +
 	"profileSet\x120\n" +
-	"\x04sets\x18\x03 \x03(\v2\x1c.pumi.policy.v1alpha1.SetRefR\x04sets*M\n" +
+	"\x04sets\x18\x03 \x03(\v2\x1c.pumi.policy.v1alpha1.SetRefR\x04sets*X\n" +
+	"\n" +
+	"OtherMaker\x12\x1b\n" +
+	"\x17OTHER_MAKER_UNSPECIFIED\x10\x00\x12\x17\n" +
+	"\x13OTHER_MAKER_ENFORCE\x10\x01\x12\x14\n" +
+	"\x10OTHER_MAKER_WARN\x10\x02*M\n" +
 	"\bResponse\x12\x18\n" +
 	"\x14RESPONSE_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10RESPONSE_ENFORCE\x10\x01\x12\x11\n" +
@@ -566,35 +652,37 @@ func file_pumi_policy_v1alpha1_policy_proto_rawDescGZIP() []byte {
 	return file_pumi_policy_v1alpha1_policy_proto_rawDescData
 }
 
-var file_pumi_policy_v1alpha1_policy_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_pumi_policy_v1alpha1_policy_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
 var file_pumi_policy_v1alpha1_policy_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_pumi_policy_v1alpha1_policy_proto_goTypes = []any{
-	(Response)(0),          // 0: pumi.policy.v1alpha1.Response
-	(*PolicySet)(nil),      // 1: pumi.policy.v1alpha1.PolicySet
-	(*SetRef)(nil),         // 2: pumi.policy.v1alpha1.SetRef
-	(*Profile)(nil),        // 3: pumi.policy.v1alpha1.Profile
-	(*GateSettings)(nil),   // 4: pumi.policy.v1alpha1.GateSettings
-	(*Lock)(nil),           // 5: pumi.policy.v1alpha1.Lock
-	nil,                    // 6: pumi.policy.v1alpha1.PolicySet.ProfilesEntry
-	nil,                    // 7: pumi.policy.v1alpha1.Profile.GatesEntry
-	nil,                    // 8: pumi.policy.v1alpha1.Profile.MetricThresholdsEntry
-	(*v1alpha1.Usage)(nil), // 9: pumi.harness.v1alpha1.Usage
+	(OtherMaker)(0),        // 0: pumi.policy.v1alpha1.OtherMaker
+	(Response)(0),          // 1: pumi.policy.v1alpha1.Response
+	(*PolicySet)(nil),      // 2: pumi.policy.v1alpha1.PolicySet
+	(*SetRef)(nil),         // 3: pumi.policy.v1alpha1.SetRef
+	(*Profile)(nil),        // 4: pumi.policy.v1alpha1.Profile
+	(*GateSettings)(nil),   // 5: pumi.policy.v1alpha1.GateSettings
+	(*Lock)(nil),           // 6: pumi.policy.v1alpha1.Lock
+	nil,                    // 7: pumi.policy.v1alpha1.PolicySet.ProfilesEntry
+	nil,                    // 8: pumi.policy.v1alpha1.Profile.GatesEntry
+	nil,                    // 9: pumi.policy.v1alpha1.Profile.MetricThresholdsEntry
+	(*v1alpha1.Usage)(nil), // 10: pumi.harness.v1alpha1.Usage
 }
 var file_pumi_policy_v1alpha1_policy_proto_depIdxs = []int32{
-	6, // 0: pumi.policy.v1alpha1.PolicySet.profiles:type_name -> pumi.policy.v1alpha1.PolicySet.ProfilesEntry
-	2, // 1: pumi.policy.v1alpha1.PolicySet.public:type_name -> pumi.policy.v1alpha1.SetRef
-	7, // 2: pumi.policy.v1alpha1.Profile.gates:type_name -> pumi.policy.v1alpha1.Profile.GatesEntry
-	8, // 3: pumi.policy.v1alpha1.Profile.metric_thresholds:type_name -> pumi.policy.v1alpha1.Profile.MetricThresholdsEntry
-	9, // 4: pumi.policy.v1alpha1.GateSettings.usage_budget:type_name -> pumi.harness.v1alpha1.Usage
-	0, // 5: pumi.policy.v1alpha1.GateSettings.response:type_name -> pumi.policy.v1alpha1.Response
-	2, // 6: pumi.policy.v1alpha1.Lock.sets:type_name -> pumi.policy.v1alpha1.SetRef
-	3, // 7: pumi.policy.v1alpha1.PolicySet.ProfilesEntry.value:type_name -> pumi.policy.v1alpha1.Profile
-	4, // 8: pumi.policy.v1alpha1.Profile.GatesEntry.value:type_name -> pumi.policy.v1alpha1.GateSettings
-	9, // [9:9] is the sub-list for method output_type
-	9, // [9:9] is the sub-list for method input_type
-	9, // [9:9] is the sub-list for extension type_name
-	9, // [9:9] is the sub-list for extension extendee
-	0, // [0:9] is the sub-list for field type_name
+	7,  // 0: pumi.policy.v1alpha1.PolicySet.profiles:type_name -> pumi.policy.v1alpha1.PolicySet.ProfilesEntry
+	3,  // 1: pumi.policy.v1alpha1.PolicySet.public:type_name -> pumi.policy.v1alpha1.SetRef
+	8,  // 2: pumi.policy.v1alpha1.Profile.gates:type_name -> pumi.policy.v1alpha1.Profile.GatesEntry
+	9,  // 3: pumi.policy.v1alpha1.Profile.metric_thresholds:type_name -> pumi.policy.v1alpha1.Profile.MetricThresholdsEntry
+	10, // 4: pumi.policy.v1alpha1.GateSettings.usage_budget:type_name -> pumi.harness.v1alpha1.Usage
+	1,  // 5: pumi.policy.v1alpha1.GateSettings.response:type_name -> pumi.policy.v1alpha1.Response
+	0,  // 6: pumi.policy.v1alpha1.GateSettings.other_maker:type_name -> pumi.policy.v1alpha1.OtherMaker
+	3,  // 7: pumi.policy.v1alpha1.Lock.sets:type_name -> pumi.policy.v1alpha1.SetRef
+	4,  // 8: pumi.policy.v1alpha1.PolicySet.ProfilesEntry.value:type_name -> pumi.policy.v1alpha1.Profile
+	5,  // 9: pumi.policy.v1alpha1.Profile.GatesEntry.value:type_name -> pumi.policy.v1alpha1.GateSettings
+	10, // [10:10] is the sub-list for method output_type
+	10, // [10:10] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_pumi_policy_v1alpha1_policy_proto_init() }
@@ -607,7 +695,7 @@ func file_pumi_policy_v1alpha1_policy_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pumi_policy_v1alpha1_policy_proto_rawDesc), len(file_pumi_policy_v1alpha1_policy_proto_rawDesc)),
-			NumEnums:      1,
+			NumEnums:      2,
 			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   0,

@@ -361,9 +361,24 @@ type PlanReview_Counts struct {
 	Pass int64 `protobuf:"varint,1,opt,name=pass,proto3" json:"pass,omitempty"`
 	// The failing verdicts.
 	Fail int64 `protobuf:"varint,2,opt,name=fail,proto3" json:"fail,omitempty"`
-	// The model of each counted verdict, so a policy can require a
-	// different model later.
-	Models        []string `protobuf:"bytes,3,rep,name=models,proto3" json:"models,omitempty"`
+	// The model role of each counted verdict, as every model-judged fact
+	// records its model (decision 0137).
+	Models []string `protobuf:"bytes,3,rep,name=models,proto3" json:"models,omitempty"`
+	// The passing verdicts from another maker than the judged work's (MKR-003
+	// and MKR-002).
+	OtherMakerPass int64 `protobuf:"varint,4,opt,name=other_maker_pass,json=otherMakerPass,proto3" json:"other_maker_pass,omitempty"`
+	// The number of distinct recorded makers of the passing verdicts
+	// (MKR-003).
+	PassMakers int64 `protobuf:"varint,5,opt,name=pass_makers,json=passMakers,proto3" json:"pass_makers,omitempty"`
+	// The number of distinct recorded makers of the passing verdicts from
+	// another maker (MKR-003).
+	OtherMakerPassMakers int64 `protobuf:"varint,6,opt,name=other_maker_pass_makers,json=otherMakerPassMakers,proto3" json:"other_maker_pass_makers,omitempty"`
+	// The maker of each counted verdict, sorted, with no empty or repeated
+	// maker (MKR-003).
+	Makers []string `protobuf:"bytes,7,rep,name=makers,proto3" json:"makers,omitempty"`
+	// The makers of the judged work, sorted, with no empty or repeated maker
+	// (MKR-002 and MKR-003).
+	WorkMakers    []string `protobuf:"bytes,8,rep,name=work_makers,json=workMakers,proto3" json:"work_makers,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -415,6 +430,41 @@ func (x *PlanReview_Counts) GetFail() int64 {
 func (x *PlanReview_Counts) GetModels() []string {
 	if x != nil {
 		return x.Models
+	}
+	return nil
+}
+
+func (x *PlanReview_Counts) GetOtherMakerPass() int64 {
+	if x != nil {
+		return x.OtherMakerPass
+	}
+	return 0
+}
+
+func (x *PlanReview_Counts) GetPassMakers() int64 {
+	if x != nil {
+		return x.PassMakers
+	}
+	return 0
+}
+
+func (x *PlanReview_Counts) GetOtherMakerPassMakers() int64 {
+	if x != nil {
+		return x.OtherMakerPassMakers
+	}
+	return 0
+}
+
+func (x *PlanReview_Counts) GetMakers() []string {
+	if x != nil {
+		return x.Makers
+	}
+	return nil
+}
+
+func (x *PlanReview_Counts) GetWorkMakers() []string {
+	if x != nil {
+		return x.WorkMakers
 	}
 	return nil
 }
@@ -564,7 +614,15 @@ type AmbiguityOpinions_Opinions struct {
 	Disagreed []string `protobuf:"bytes,2,rep,name=disagreed,proto3" json:"disagreed,omitempty"`
 	// The model role of the second opinion, so that the fact records its
 	// model as every model-judged fact does (decision 0137).
-	Models        []string `protobuf:"bytes,3,rep,name=models,proto3" json:"models,omitempty"`
+	Models []string `protobuf:"bytes,3,rep,name=models,proto3" json:"models,omitempty"`
+	// Whether the second opinion is from another maker than the planning runs
+	// before it (MKR-004 and MKR-002).
+	FromOtherMaker bool `protobuf:"varint,4,opt,name=from_other_maker,json=fromOtherMaker,proto3" json:"from_other_maker,omitempty"`
+	// The recorded maker of the second opinion (MKR-004).
+	Makers []string `protobuf:"bytes,5,rep,name=makers,proto3" json:"makers,omitempty"`
+	// The makers of the planning runs before the second opinion, sorted, with
+	// no empty or repeated maker (MKR-004).
+	WorkMakers    []string `protobuf:"bytes,6,rep,name=work_makers,json=workMakers,proto3" json:"work_makers,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -620,6 +678,27 @@ func (x *AmbiguityOpinions_Opinions) GetModels() []string {
 	return nil
 }
 
+func (x *AmbiguityOpinions_Opinions) GetFromOtherMaker() bool {
+	if x != nil {
+		return x.FromOtherMaker
+	}
+	return false
+}
+
+func (x *AmbiguityOpinions_Opinions) GetMakers() []string {
+	if x != nil {
+		return x.Makers
+	}
+	return nil
+}
+
+func (x *AmbiguityOpinions_Opinions) GetWorkMakers() []string {
+	if x != nil {
+		return x.WorkMakers
+	}
+	return nil
+}
+
 // Counts are the verdicts counted.
 type ConformanceAudit_Counts struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -627,9 +706,24 @@ type ConformanceAudit_Counts struct {
 	Pass int64 `protobuf:"varint,1,opt,name=pass,proto3" json:"pass,omitempty"`
 	// The failing verdicts.
 	Fail int64 `protobuf:"varint,2,opt,name=fail,proto3" json:"fail,omitempty"`
-	// The model of each counted verdict, so a policy can require a
-	// different model later.
-	Models        []string `protobuf:"bytes,3,rep,name=models,proto3" json:"models,omitempty"`
+	// The model role of each counted verdict, as every model-judged fact
+	// records its model (decision 0137).
+	Models []string `protobuf:"bytes,3,rep,name=models,proto3" json:"models,omitempty"`
+	// The passing verdicts from another maker than the judged work's (MKR-003
+	// and MKR-002).
+	OtherMakerPass int64 `protobuf:"varint,4,opt,name=other_maker_pass,json=otherMakerPass,proto3" json:"other_maker_pass,omitempty"`
+	// The number of distinct recorded makers of the passing verdicts
+	// (MKR-003).
+	PassMakers int64 `protobuf:"varint,5,opt,name=pass_makers,json=passMakers,proto3" json:"pass_makers,omitempty"`
+	// The number of distinct recorded makers of the passing verdicts from
+	// another maker (MKR-003).
+	OtherMakerPassMakers int64 `protobuf:"varint,6,opt,name=other_maker_pass_makers,json=otherMakerPassMakers,proto3" json:"other_maker_pass_makers,omitempty"`
+	// The maker of each counted verdict, sorted, with no empty or repeated
+	// maker (MKR-003).
+	Makers []string `protobuf:"bytes,7,rep,name=makers,proto3" json:"makers,omitempty"`
+	// The makers of the judged work, sorted, with no empty or repeated maker
+	// (MKR-002 and MKR-003).
+	WorkMakers    []string `protobuf:"bytes,8,rep,name=work_makers,json=workMakers,proto3" json:"work_makers,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -685,20 +779,62 @@ func (x *ConformanceAudit_Counts) GetModels() []string {
 	return nil
 }
 
+func (x *ConformanceAudit_Counts) GetOtherMakerPass() int64 {
+	if x != nil {
+		return x.OtherMakerPass
+	}
+	return 0
+}
+
+func (x *ConformanceAudit_Counts) GetPassMakers() int64 {
+	if x != nil {
+		return x.PassMakers
+	}
+	return 0
+}
+
+func (x *ConformanceAudit_Counts) GetOtherMakerPassMakers() int64 {
+	if x != nil {
+		return x.OtherMakerPassMakers
+	}
+	return 0
+}
+
+func (x *ConformanceAudit_Counts) GetMakers() []string {
+	if x != nil {
+		return x.Makers
+	}
+	return nil
+}
+
+func (x *ConformanceAudit_Counts) GetWorkMakers() []string {
+	if x != nil {
+		return x.WorkMakers
+	}
+	return nil
+}
+
 var File_pumi_facts_v1alpha1_review_proto protoreflect.FileDescriptor
 
 const file_pumi_facts_v1alpha1_review_proto_rawDesc = "" +
 	"\n" +
-	" pumi/facts/v1alpha1/review.proto\x12\x13pumi.facts.v1alpha1\x1a!pumi/facts/v1alpha1/options.proto\"\x8a\x02\n" +
+	" pumi/facts/v1alpha1/review.proto\x12\x13pumi.facts.v1alpha1\x1a!pumi/facts/v1alpha1/options.proto\"\xc6\x03\n" +
 	"\n" +
 	"PlanReview\x12\x18\n" +
 	"\x04plan\x18\x01 \x01(\tB\x04\x88\xb5\x18\x01R\x04plan\x12\x18\n" +
 	"\x04tree\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\x04tree\x12B\n" +
-	"\x05value\x18\x03 \x01(\v2&.pumi.facts.v1alpha1.PlanReview.CountsB\x04\x88\xb5\x18\x02R\x05value\x1aH\n" +
+	"\x05value\x18\x03 \x01(\v2&.pumi.facts.v1alpha1.PlanReview.CountsB\x04\x88\xb5\x18\x02R\x05value\x1a\x83\x02\n" +
 	"\x06Counts\x12\x12\n" +
 	"\x04pass\x18\x01 \x01(\x03R\x04pass\x12\x12\n" +
 	"\x04fail\x18\x02 \x01(\x03R\x04fail\x12\x16\n" +
-	"\x06models\x18\x03 \x03(\tR\x06models::\x82\xb5\x186\n" +
+	"\x06models\x18\x03 \x03(\tR\x06models\x12(\n" +
+	"\x10other_maker_pass\x18\x04 \x01(\x03R\x0eotherMakerPass\x12\x1f\n" +
+	"\vpass_makers\x18\x05 \x01(\x03R\n" +
+	"passMakers\x125\n" +
+	"\x17other_maker_pass_makers\x18\x06 \x01(\x03R\x14otherMakerPassMakers\x12\x16\n" +
+	"\x06makers\x18\a \x03(\tR\x06makers\x12\x1f\n" +
+	"\vwork_makers\x18\b \x03(\tR\n" +
+	"workMakers::\x82\xb5\x186\n" +
 	"\vplan.review\x12\x06Record\x1a\x1dindependent reviewer verdicts \x02\"\xa8\x02\n" +
 	"\vPlanChanges\x12\x18\n" +
 	"\x04plan\x18\x01 \x01(\tB\x04\x88\xb5\x18\x01R\x04plan\x12$\n" +
@@ -721,26 +857,37 @@ const file_pumi_facts_v1alpha1_review_proto_rawDesc = "" +
 	"\x04pass\x18\x01 \x01(\bR\x04pass\x12\x1b\n" +
 	"\tsend_back\x18\x02 \x01(\bR\bsendBack\x12\x16\n" +
 	"\x06models\x18\x03 \x03(\tR\x06models::\x82\xb5\x186\n" +
-	"\x10refinement.check\x12\x06Record\x1a\x18refinement check verdict \x02\"\xbc\x02\n" +
+	"\x10refinement.check\x12\x06Record\x1a\x18refinement check verdict \x02\"\xa0\x03\n" +
 	"\x11AmbiguityOpinions\x12\x18\n" +
 	"\x04plan\x18\x01 \x01(\tB\x04\x88\xb5\x18\x01R\x04plan\x12$\n" +
 	"\n" +
 	"invocation\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\n" +
 	"invocation\x12K\n" +
-	"\x05value\x18\x03 \x01(\v2/.pumi.facts.v1alpha1.AmbiguityOpinions.OpinionsB\x04\x88\xb5\x18\x02R\x05value\x1a^\n" +
+	"\x05value\x18\x03 \x01(\v2/.pumi.facts.v1alpha1.AmbiguityOpinions.OpinionsB\x04\x88\xb5\x18\x02R\x05value\x1a\xc1\x01\n" +
 	"\bOpinions\x12\x1c\n" +
 	"\tquestions\x18\x01 \x01(\x03R\tquestions\x12\x1c\n" +
 	"\tdisagreed\x18\x02 \x03(\tR\tdisagreed\x12\x16\n" +
-	"\x06models\x18\x03 \x03(\tR\x06models::\x82\xb5\x186\n" +
-	"\x12ambiguity.opinions\x12\x06Record\x1a\x16second opinion answers \x02\"\x9b\x02\n" +
+	"\x06models\x18\x03 \x03(\tR\x06models\x12(\n" +
+	"\x10from_other_maker\x18\x04 \x01(\bR\x0efromOtherMaker\x12\x16\n" +
+	"\x06makers\x18\x05 \x03(\tR\x06makers\x12\x1f\n" +
+	"\vwork_makers\x18\x06 \x03(\tR\n" +
+	"workMakers::\x82\xb5\x186\n" +
+	"\x12ambiguity.opinions\x12\x06Record\x1a\x16second opinion answers \x02\"\xd7\x03\n" +
 	"\x10ConformanceAudit\x12\x18\n" +
 	"\x04plan\x18\x01 \x01(\tB\x04\x88\xb5\x18\x01R\x04plan\x12\x18\n" +
 	"\x04tree\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\x04tree\x12H\n" +
-	"\x05value\x18\x03 \x01(\v2,.pumi.facts.v1alpha1.ConformanceAudit.CountsB\x04\x88\xb5\x18\x02R\x05value\x1aH\n" +
+	"\x05value\x18\x03 \x01(\v2,.pumi.facts.v1alpha1.ConformanceAudit.CountsB\x04\x88\xb5\x18\x02R\x05value\x1a\x83\x02\n" +
 	"\x06Counts\x12\x12\n" +
 	"\x04pass\x18\x01 \x01(\x03R\x04pass\x12\x12\n" +
 	"\x04fail\x18\x02 \x01(\x03R\x04fail\x12\x16\n" +
-	"\x06models\x18\x03 \x03(\tR\x06models:?\x82\xb5\x18;\n" +
+	"\x06models\x18\x03 \x03(\tR\x06models\x12(\n" +
+	"\x10other_maker_pass\x18\x04 \x01(\x03R\x0eotherMakerPass\x12\x1f\n" +
+	"\vpass_makers\x18\x05 \x01(\x03R\n" +
+	"passMakers\x125\n" +
+	"\x17other_maker_pass_makers\x18\x06 \x01(\x03R\x14otherMakerPassMakers\x12\x16\n" +
+	"\x06makers\x18\a \x03(\tR\x06makers\x12\x1f\n" +
+	"\vwork_makers\x18\b \x03(\tR\n" +
+	"workMakers:?\x82\xb5\x18;\n" +
 	"\x11conformance.audit\x12\x06Record\x1a\x1cindependent auditor verdicts \x02B\xd0\x01\n" +
 	"\x17com.pumi.facts.v1alpha1B\vReviewProtoP\x01Z:getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1;factsv1alpha1\xa2\x02\x03PFX\xaa\x02\x13Pumi.Facts.V1alpha1\xca\x02\x13Pumi\\Facts\\V1alpha1\xe2\x02\x1fPumi\\Facts\\V1alpha1\\GPBMetadata\xea\x02\x15Pumi::Facts::V1alpha1b\x06proto3"
 

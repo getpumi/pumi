@@ -822,38 +822,172 @@ func sign[V comparable](v, pass, fail V) int {
 // output at all, which counts as neither (model-judgment JDG-001).
 type verdictsOf func(output string) (int, error)
 
+// work is the judged work of a judge's run: the makers that the results of the
+// work's runs recorded, and whether a judge can be from another maker than
+// them (judge-from-another-maker MKR-002).
+type work struct {
+	// makers are the recorded makers of the work's runs, sorted, with no
+	// repeated maker.
+	makers []string
+	// known is true when there is a work run and every work run recorded a
+	// maker.
+	known bool
+}
+
+// workBefore returns the work of the invocation of keys: the plan's runs with
+// a result, requested before that invocation in the log, whose output message
+// is output. A run that has more than one result counts by its last. The runs
+// of earlier rounds count, as do retries, runs continued from a stopped run's
+// tree and runs after a fallback (judge-from-another-maker MKR-002). The
+// events must include the types invocation.requested and invocation.result.
+func workBefore(keys Keys, evs []*cloudeventsv1.CloudEvent, output protoreflect.FullName) (work, error) {
+	isWork := map[string]bool{}
+	makerOf := map[string]string{}
+	for _, e := range evs {
+		var reached bool
+		var err error
+		switch e.GetType() {
+		case events.TypeInvocationRequested:
+			reached, err = noteRequest(keys, e, output, isWork)
+		case events.TypeInvocationResult:
+			err = noteWorkResult(e, isWork, makerOf)
+		}
+		if err != nil || reached {
+			return workOf(makerOf), err
+		}
+	}
+	return workOf(makerOf), nil
+}
+
+// noteRequest records in isOutput whether the invocation that the
+// invocation.requested e asks for is a run of the plan of keys whose output
+// message is output, and reports whether e is the request of the invocation of
+// keys. workBefore and lastPlanningBefore read the log before a run with it.
+func noteRequest(keys Keys, e *cloudeventsv1.CloudEvent, output protoreflect.FullName, isOutput map[string]bool) (bool, error) {
+	var req eventsv1alpha1.InvocationRequested
+	if err := data(e, &req); err != nil {
+		return false, err
+	}
+	if req.GetPlan() != keys.Plan {
+		return false, nil
+	}
+	if req.GetInvocation() == keys.Invocation {
+		return true, nil
+	}
+	doc, err := events.Document(&req)
+	if err != nil {
+		return false, err
+	}
+	isOutput[req.GetInvocation()] = protoreflect.FullName(doc.GetOutputMessage()) == output
+	return false, nil
+}
+
+// noteWorkResult records in makerOf the maker that the invocation.result e
+// recorded, when its invocation is a run of isWork.
+func noteWorkResult(e *cloudeventsv1.CloudEvent, isWork map[string]bool, makerOf map[string]string) error {
+	var res eventsv1alpha1.InvocationResult
+	if err := data(e, &res); err != nil {
+		return err
+	}
+	if isWork[res.GetInvocation()] {
+		makerOf[res.GetInvocation()] = res.GetMaker()
+	}
+	return nil
+}
+
+// workOf returns the work whose runs recorded the makers, by invocation.
+func workOf(makerOf map[string]string) work {
+	w := work{known: len(makerOf) > 0}
+	for _, maker := range makerOf {
+		if maker == "" {
+			w.known = false
+			continue
+		}
+		w.makers = append(w.makers, maker)
+	}
+	slices.Sort(w.makers)
+	w.makers = slices.Compact(w.makers)
+	return w
+}
+
+// fromOther reports whether a judge that recorded maker is from another maker
+// than the work: it recorded a maker, the work is known, and none of the work
+// recorded the same one (judge-from-another-maker MKR-002).
+func (w work) fromOther(maker string) bool {
+	return maker != "" && w.known && !slices.Contains(w.makers, maker)
+}
+
+// recorded returns the makers, sorted, with the empty makers and the repeated
+// ones left out.
+func recorded(makers []string) []string {
+	out := slices.DeleteFunc(slices.Clone(makers), func(m string) bool { return m == "" })
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// tally is what tallyRound counts of a round of judges.
+type tally struct {
+	// pass and fail are the passing and failing verdicts, and models the model
+	// role of each counted verdict.
+	pass, fail int64
+	models     []string
+	// otherPass is the passing verdicts from another maker than the work's.
+	otherPass int64
+	// passMakers and otherPassMakers are the distinct recorded makers of the
+	// passing verdicts, and of those from another maker.
+	passMakers, otherPassMakers int64
+	// makers are the recorded makers of the counted verdicts and workMakers
+	// those of the work (judge-from-another-maker MKR-003).
+	makers, workMakers []string
+}
+
 // tallyRound counts the verdicts of the round of the invocation of keys for
 // the head tree: each run of the round with a result whose output message is
 // output and whose input tree is the head tree counts once, with its model
-// role in models. It returns false, so that a fact projected from it is
-// missing (decision 0143), when no head tree or invocation is named, and when
-// the invocation is not such a run of the plan with a result. An output that
-// does not parse is an error.
-func tallyRound(keys Keys, evs []*cloudeventsv1.CloudEvent, output protoreflect.FullName, verdict verdictsOf) (pass, fail int64, models []string, ok bool, err error) {
+// role in models and its maker in makers, and as from another maker than the
+// plan's runs of the output message workOutput requested before the round's
+// last run (judge-from-another-maker MKR-002 and MKR-003). It returns false,
+// so that a fact projected from it is missing (decision 0143), when no head
+// tree or invocation is named, and when the invocation is not such a run of the
+// plan with a result. An output that does not parse is an error.
+func tallyRound(keys Keys, evs []*cloudeventsv1.CloudEvent, output, workOutput protoreflect.FullName, verdict verdictsOf) (t tally, ok bool, err error) {
 	if keys.HeadTree == "" {
-		return 0, 0, nil, false, nil
+		return tally{}, false, nil
 	}
 	round, ok, err := judgedRound(keys, evs, output)
 	if err != nil || !ok {
-		return 0, 0, nil, false, err
+		return tally{}, false, err
 	}
+	w, err := workBefore(keys, evs, workOutput)
+	if err != nil {
+		return tally{}, false, err
+	}
+	var passed, passedOther []string
 	for _, r := range round {
 		if !r.counted(output, keys.HeadTree) {
 			continue
 		}
 		v, err := verdict(r.res.GetOutput())
 		if err != nil {
-			return 0, 0, nil, false, fmt.Errorf("the invocation %s: %w", keys.Invocation, err)
+			return tally{}, false, fmt.Errorf("the invocation %s: %w", keys.Invocation, err)
 		}
 		switch {
 		case v > 0:
-			pass++
+			t.pass++
+			passed = append(passed, r.res.GetMaker())
+			if w.fromOther(r.res.GetMaker()) {
+				t.otherPass++
+				passedOther = append(passedOther, r.res.GetMaker())
+			}
 		case v < 0:
-			fail++
+			t.fail++
 		}
-		models = append(models, r.doc.GetModelRole())
+		t.models = append(t.models, r.doc.GetModelRole())
+		t.makers = append(t.makers, r.res.GetMaker())
 	}
-	return pass, fail, models, true, nil
+	t.passMakers, t.otherPassMakers = int64(len(recorded(passed))), int64(len(recorded(passedOther)))
+	t.makers, t.workMakers = recorded(t.makers), w.makers
+	return t, true, nil
 }
 
 // planReviewOutput is the output message of a plan review invocation.
@@ -874,14 +1008,17 @@ func reviewOutput(text string) (*workflowv1alpha1.PlanReviewOutput, error) {
 // JDG-009). A pass is a passing verdict and a fail a failing one; a verdict
 // that is neither counts as neither, so the planReview gate denies and a retry
 // that reads the fact is forbidden. models holds the model role of each
-// counted review. It is missing when no invocation or head tree is named and
-// when the invocation is not a plan review of the plan with a result.
+// counted review, and the other counts name the makers of the reviews and of
+// the planning runs before the round, as tallyRound counts them
+// (judge-from-another-maker MKR-003). It is missing when no invocation or head
+// tree is named and when the invocation is not a plan review of the plan with
+// a result.
 func planReview() Projection {
 	return Projection{
 		Fact:  "plan.review",
 		Types: roundTypes,
 		Project: func(keys Keys, evs []*cloudeventsv1.CloudEvent) (proto.Message, error) {
-			pass, fail, models, ok, err := tallyRound(keys, evs, planReviewOutput, func(text string) (int, error) {
+			t, ok, err := tallyRound(keys, evs, planReviewOutput, planningOutput, func(text string) (int, error) {
 				out, err := reviewOutput(text)
 				if err != nil {
 					return 0, err
@@ -891,7 +1028,10 @@ func planReview() Projection {
 			if err != nil || !ok {
 				return nil, err
 			}
-			return &factsv1alpha1.PlanReview{Plan: keys.Plan, Tree: keys.HeadTree, Value: &factsv1alpha1.PlanReview_Counts{Pass: pass, Fail: fail, Models: models}}, nil
+			return &factsv1alpha1.PlanReview{Plan: keys.Plan, Tree: keys.HeadTree, Value: &factsv1alpha1.PlanReview_Counts{
+				Pass: t.pass, Fail: t.fail, Models: t.models, OtherMakerPass: t.otherPass, PassMakers: t.passMakers,
+				OtherMakerPassMakers: t.otherPassMakers, Makers: t.makers, WorkMakers: t.workMakers,
+			}}, nil
 		},
 	}
 }
@@ -899,6 +1039,11 @@ func planReview() Projection {
 // auditOutput is the output message of a conformance audit invocation, which
 // is the verdict itself.
 var auditOutput = (&eventsv1alpha1.VerdictRecorded{}).ProtoReflect().Descriptor().FullName()
+
+// implementationOutput is the output message of an implementing invocation,
+// the work that the conformance audit judges (judge-from-another-maker
+// MKR-002).
+var implementationOutput = (&workflowv1alpha1.ImplementationOutput{}).ProtoReflect().Descriptor().FullName()
 
 // conformanceGate is the gate of the conformance audit, which the retry of its
 // state has as its gate key.
@@ -910,7 +1055,9 @@ const conformanceGate = "conformance"
 // model-judgment JDG-001). The tree, gate, plan and model that the auditor
 // writes in its output are not read: the tree is the run's input tree and the
 // model its model role. A pass counts as passing, a fail as failing and any
-// other verdict, or none, as neither. It is missing when no invocation or head
+// other verdict, or none, as neither. The maker counts compare the audits with
+// the implementing runs before the round, as tallyRound counts them
+// (judge-from-another-maker MKR-003). It is missing when no invocation or head
 // tree is named, when the invocation is not an audit run of the plan with a
 // result, and for a gate key other than the audit's, so that the retry of
 // another state is not given it.
@@ -922,7 +1069,7 @@ func conformanceAudit() Projection {
 			if keys.Gate != conformanceGate {
 				return nil, nil
 			}
-			pass, fail, models, ok, err := tallyRound(keys, evs, auditOutput, func(text string) (int, error) {
+			t, ok, err := tallyRound(keys, evs, auditOutput, implementationOutput, func(text string) (int, error) {
 				var out eventsv1alpha1.VerdictRecorded
 				if err := readJudged(text, &out, "audit's output"); err != nil {
 					return 0, err
@@ -932,7 +1079,10 @@ func conformanceAudit() Projection {
 			if err != nil || !ok {
 				return nil, err
 			}
-			return &factsv1alpha1.ConformanceAudit{Plan: keys.Plan, Tree: keys.HeadTree, Value: &factsv1alpha1.ConformanceAudit_Counts{Pass: pass, Fail: fail, Models: models}}, nil
+			return &factsv1alpha1.ConformanceAudit{Plan: keys.Plan, Tree: keys.HeadTree, Value: &factsv1alpha1.ConformanceAudit_Counts{
+				Pass: t.pass, Fail: t.fail, Models: t.models, OtherMakerPass: t.otherPass, PassMakers: t.passMakers,
+				OtherMakerPassMakers: t.otherPassMakers, Makers: t.makers, WorkMakers: t.workMakers,
+			}}, nil
 		},
 	}
 }
@@ -940,10 +1090,11 @@ func conformanceAudit() Projection {
 // ambiguityOpinions projects ambiguity.opinions for the named second opinion
 // run (decision 0385, model-judgment JDG-005): the number of open questions of
 // the plan's last planning output before the run, the ids of those that the
-// run did not answer or did not agree with, sorted and once each, and the
-// model role of the run. A question the run answered more than once is agreed
-// only when every answer to it agrees. It is missing when the invocation is
-// not a second opinion of the plan with a result.
+// run did not answer or did not agree with (disagreedOf), the model role of
+// the run, and its recorded maker, the makers of the planning runs before it
+// and whether it is from another maker than them (judge-from-another-maker
+// MKR-004). It is missing when the invocation is not a second opinion of the
+// plan with a result.
 func ambiguityOpinions() Projection {
 	return Projection{
 		Fact:  "ambiguity.opinions",
@@ -958,24 +1109,49 @@ func ambiguityOpinions() Projection {
 			if err != nil {
 				return nil, err
 			}
-			agreed := map[string]bool{}
-			for _, a := range out.GetAnswers() {
-				prior, answered := agreed[a.GetQuestionId()]
-				agreed[a.GetQuestionId()] = a.GetAgrees() && (!answered || prior)
+			planned, maker, err := secondOpinionMaker(keys, evs)
+			if err != nil {
+				return nil, err
 			}
 			value := &factsv1alpha1.AmbiguityOpinions_Opinions{
-				Questions: int64(len(planning.GetQuestions())), Disagreed: []string{}, Models: []string{doc.GetModelRole()},
+				Questions: int64(len(planning.GetQuestions())), Disagreed: disagreedOf(&out, planning), Models: []string{doc.GetModelRole()},
+				FromOtherMaker: planned.fromOther(maker), Makers: recorded([]string{maker}), WorkMakers: planned.makers,
 			}
-			for _, q := range planning.GetQuestions() {
-				if !agreed[q.GetId()] {
-					value.Disagreed = append(value.Disagreed, q.GetId())
-				}
-			}
-			slices.Sort(value.Disagreed)
-			value.Disagreed = slices.Compact(value.Disagreed)
 			return &factsv1alpha1.AmbiguityOpinions{Plan: keys.Plan, Invocation: keys.Invocation, Value: value}, nil
 		},
 	}
+}
+
+// disagreedOf returns the ids of the questions of the planning output that the
+// second opinion did not answer or did not agree with, sorted and once each. A
+// question that the opinion answered more than once is agreed only when every
+// answer to it agrees.
+func disagreedOf(out *workflowv1alpha1.SecondOpinion, planning *workflowv1alpha1.PlanningOutput) []string {
+	agreed := map[string]bool{}
+	for _, a := range out.GetAnswers() {
+		prior, answered := agreed[a.GetQuestionId()]
+		agreed[a.GetQuestionId()] = a.GetAgrees() && (!answered || prior)
+	}
+	disagreed := []string{}
+	for _, q := range planning.GetQuestions() {
+		if !agreed[q.GetId()] {
+			disagreed = append(disagreed, q.GetId())
+		}
+	}
+	slices.Sort(disagreed)
+	return slices.Compact(disagreed)
+}
+
+// secondOpinionMaker returns the work of the planning runs before the second
+// opinion of keys and the maker that its result recorded
+// (judge-from-another-maker MKR-004).
+func secondOpinionMaker(keys Keys, evs []*cloudeventsv1.CloudEvent) (planned work, maker string, err error) {
+	planned, err = workBefore(keys, evs, planningOutput)
+	if err != nil {
+		return work{}, "", err
+	}
+	_, res, _, err := ofPlan(keys.Plan, keys.Invocation, evs)
+	return planned, res.GetMaker(), err
 }
 
 // reviewsOf returns the plan review outputs of the runs of the round that
@@ -1221,7 +1397,7 @@ func lastPlanningBefore(keys Keys, evs []*cloudeventsv1.CloudEvent) (*workflowv1
 	for _, e := range evs {
 		switch e.GetType() {
 		case events.TypeInvocationRequested:
-			reached, err := notePlanning(keys, e, isPlanning)
+			reached, err := noteRequest(keys, e, planningOutput, isPlanning)
 			if err != nil || reached {
 				return last, err
 			}
@@ -1236,28 +1412,6 @@ func lastPlanningBefore(keys Keys, evs []*cloudeventsv1.CloudEvent) (*workflowv1
 		}
 	}
 	return last, nil
-}
-
-// notePlanning records in isPlanning whether the invocation that the
-// invocation.requested e asks for is a planning invocation of the plan of
-// keys, and reports whether e is the request of the invocation of keys.
-func notePlanning(keys Keys, e *cloudeventsv1.CloudEvent, isPlanning map[string]bool) (bool, error) {
-	var req eventsv1alpha1.InvocationRequested
-	if err := data(e, &req); err != nil {
-		return false, err
-	}
-	if req.GetPlan() != keys.Plan {
-		return false, nil
-	}
-	if req.GetInvocation() == keys.Invocation {
-		return true, nil
-	}
-	doc, err := events.Document(&req)
-	if err != nil {
-		return false, err
-	}
-	isPlanning[req.GetInvocation()] = protoreflect.FullName(doc.GetOutputMessage()) == planningOutput
-	return false, nil
 }
 
 // planningResult returns the planning output of the invocation.result e,

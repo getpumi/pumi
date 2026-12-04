@@ -4,6 +4,54 @@
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
       "description": "Counts are the verdicts counted.",
+      "patternProperties": {
+        "^(other_maker_pass)$": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The passing verdicts from another maker than the judged work's (MKR-003\n and MKR-002)."
+        },
+        "^(other_maker_pass_makers)$": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The number of distinct recorded makers of the passing verdicts from\n another maker (MKR-003)."
+        },
+        "^(pass_makers)$": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The number of distinct recorded makers of the passing verdicts\n (MKR-003)."
+        },
+        "^(work_makers)$": {
+          "description": "The makers of the judged work, sorted, with no empty or repeated maker\n (MKR-002 and MKR-003).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
       "properties": {
         "fail": {
           "anyOf": [
@@ -18,12 +66,45 @@
           "default": 0,
           "description": "The failing verdicts."
         },
-        "models": {
-          "description": "The model of each counted verdict, so a policy can require a\n different model later.",
+        "makers": {
+          "description": "The maker of each counted verdict, sorted, with no empty or repeated\n maker (MKR-003).",
           "items": {
             "type": "string"
           },
           "type": "array"
+        },
+        "models": {
+          "description": "The model role of each counted verdict, as every model-judged fact\n records its model (decision 0137).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "otherMakerPass": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The passing verdicts from another maker than the judged work's (MKR-003\n and MKR-002)."
+        },
+        "otherMakerPassMakers": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The number of distinct recorded makers of the passing verdicts from\n another maker (MKR-003)."
         },
         "pass": {
           "anyOf": [
@@ -37,6 +118,26 @@
           ],
           "default": 0,
           "description": "The passing verdicts."
+        },
+        "passMakers": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The number of distinct recorded makers of the passing verdicts\n (MKR-003)."
+        },
+        "workMakers": {
+          "description": "The makers of the judged work, sorted, with no empty or repeated maker\n (MKR-002 and MKR-003).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         }
       },
       "title": "Counts",

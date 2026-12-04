@@ -24,8 +24,9 @@ import (
 // judgedRun appends, as the kernel does, the transition of plan-a into the
 // state of the gate, when the gate is not empty, and the request of the
 // invocation inv, a run in the role role whose output message is message, on
-// the input tree tree-1, then claims it and reports it succeeded with output.
-func (p *pumi) judgedRun(gate, inv, message string, role harnessv1alpha1.Role, output string) {
+// the input tree tree-1, then claims it and reports it succeeded with output,
+// as a run of a model of the maker, or of none when maker is empty.
+func (p *pumi) judgedRun(gate, inv, message string, role harnessv1alpha1.Role, maker, output string) {
 	p.t.Helper()
 	var evs []*cloudeventsv1.CloudEvent
 	if gate != "" {
@@ -54,17 +55,17 @@ func (p *pumi) judgedRun(gate, inv, message string, role harnessv1alpha1.Role, o
 		p.t.Fatal(err)
 	}
 	p.claim()
-	p.report(&eventsv1alpha1.InvocationResult{Invocation: inv, Usage: underCaps, Output: output},
+	p.report(&eventsv1alpha1.InvocationResult{Invocation: inv, Usage: underCaps, Output: output, Maker: maker},
 		eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED, p.claims[inv].GetLeaseNumber())
 }
 
-// decideOn returns the kernel's decision of action for plan-a with the
-// invocation inv as the plan's last, on the head tree tree-1.
-func (p *pumi) decideOn(action, inv string) *controlplanev1alpha1.DecideResponse {
+// decideOn returns the kernel's decision of action for plan-a with its second
+// invocation, plan-a/2, as the plan's last, on the head tree tree-1.
+func (p *pumi) decideOn(action string) *controlplanev1alpha1.DecideResponse {
 	p.t.Helper()
 	res, err := p.kernelClient.Decide(p.t.Context(), &controlplanev1alpha1.DecideRequest{
 		Action: action, Plan: casePlan,
-		Keys: &controlplanev1alpha1.FactKeys{BaseTree: "tree-0", HeadTree: "tree-1", Invocation: inv},
+		Keys: &controlplanev1alpha1.FactKeys{BaseTree: "tree-0", HeadTree: "tree-1", Invocation: casePlan + "/2"},
 	})
 	if err != nil {
 		p.t.Fatalf("the decision of %s: %v", action, err)
@@ -109,7 +110,11 @@ func TestTheJudgmentGatesHoldAtTheLevelsAProjectRuns(t *testing.T) {
 				p.level = &level
 				p.startPlane()
 				addPlanA(p)
-				p.judgedRun("conformance", casePlan+"/1", "pumi.events.v1alpha1.VerdictRecorded", harnessv1alpha1.Role_ROLE_GATE, output)
+				// The audit is from another maker than the implementing run, so the
+				// default level, which warns on a verdict from the same maker, passes
+				// it with no warning (judge-from-another-maker MKR-009).
+				p.judgedRun("", casePlan+"/1", "pumi.workflow.v1alpha1.ImplementationOutput", harnessv1alpha1.Role_ROLE_AGENT, "Anthropic", `{"summary":"Done."}`)
+				p.judgedRun("conformance", casePlan+"/2", "pumi.events.v1alpha1.VerdictRecorded", harnessv1alpha1.Role_ROLE_GATE, "OpenAI", output)
 				return p
 			}
 			for _, c := range []struct {
@@ -131,8 +136,8 @@ func TestTheJudgmentGatesHoldAtTheLevelsAProjectRuns(t *testing.T) {
 					if c.gate {
 						by = "gate.conformance"
 					}
-					expectDecision(t, "the conformance gate", p.decideOn("conformance", casePlan+"/1"), c.gate, by)
-					expectDecision(t, "the retry", p.decideOn("retry", casePlan+"/1"), c.retry, c.retryBy)
+					expectDecision(t, "the conformance gate", p.decideOn("conformance"), c.gate, by)
+					expectDecision(t, "the retry", p.decideOn("retry"), c.retry, c.retryBy)
 				})
 			}
 			opinion := func(t *testing.T, output string) *pumi {
@@ -141,17 +146,17 @@ func TestTheJudgmentGatesHoldAtTheLevelsAProjectRuns(t *testing.T) {
 				p.level = &level
 				p.startPlane()
 				addPlanA(p)
-				p.judgedRun("", casePlan+"/1", "pumi.workflow.v1alpha1.PlanningOutput", harnessv1alpha1.Role_ROLE_AGENT, planningOutputAQuestion)
-				p.judgedRun("ambiguity", casePlan+"/2", "pumi.workflow.v1alpha1.SecondOpinion", harnessv1alpha1.Role_ROLE_AGENT, output)
+				p.judgedRun("", casePlan+"/1", "pumi.workflow.v1alpha1.PlanningOutput", harnessv1alpha1.Role_ROLE_AGENT, "Anthropic", planningOutputAQuestion)
+				p.judgedRun("ambiguity", casePlan+"/2", "pumi.workflow.v1alpha1.SecondOpinion", harnessv1alpha1.Role_ROLE_AGENT, "OpenAI", output)
 				return p
 			}
 			t.Run("the second opinion agrees", func(t *testing.T) {
 				p := opinion(t, opinionAgrees)
-				expectDecision(t, "the ambiguity gate", p.decideOn("ambiguity", casePlan+"/2"), true, "gate.ambiguity")
+				expectDecision(t, "the ambiguity gate", p.decideOn("ambiguity"), true, "gate.ambiguity")
 			})
 			t.Run("the second opinion disagrees", func(t *testing.T) {
 				p := opinion(t, opinionDisagrees)
-				expectDecision(t, "the ambiguity gate", p.decideOn("ambiguity", casePlan+"/2"), false, "")
+				expectDecision(t, "the ambiguity gate", p.decideOn("ambiguity"), false, "")
 			})
 			t.Run("the implementation changes nothing", func(t *testing.T) {
 				p := newPumi(t, nil, caseSettings{}, nil, 0)

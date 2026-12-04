@@ -73,6 +73,11 @@
           "description": "Whether passing the gate also needs a person's approval of the tree\n (warn-instead-of-stop WRN-006).",
           "type": "boolean"
         },
+        "^(distinct_makers)$": {
+          "default": false,
+          "description": "Whether the gate needs its passing verdicts to come from at least as many\n distinct makers as its reviewers setting (MKR-001 and MKR-007). Only the\n gates planReview and conformance take it; pumi refuses it for any other\n gate.",
+          "type": "boolean"
+        },
         "^(max_attempts)$": {
           "anyOf": [
             {
@@ -86,6 +91,29 @@
           "default": 0,
           "description": "The attempts the gate gets before it escalates to a person. A gate\n with none denies a decision that reads it (decision 0143)."
         },
+        "^(other_maker)$": {
+          "anyOf": [
+            {
+              "pattern": "^OTHER_MAKER_UNSPECIFIED$",
+              "type": "string"
+            },
+            {
+              "enum": [
+                "OTHER_MAKER_ENFORCE",
+                "OTHER_MAKER_WARN"
+              ],
+              "type": "string"
+            },
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            }
+          ],
+          "default": 0,
+          "description": "Whether the gate needs a verdict from a maker other than the judged\n work's, and what it does without one (MKR-001). Only the gates\n planReview, ambiguity and conformance take it; pumi refuses it for any\n other gate. Unset is off.",
+          "title": "Other Maker"
+        },
         "^(usage_budget)$": {
           "$ref": "#/$defs/pumi.harness.v1alpha1.Usage.jsonschema.json",
           "description": "The gate's token, cost and time budget, under the hard caps."
@@ -95,6 +123,11 @@
         "approvalRequired": {
           "default": false,
           "description": "Whether passing the gate also needs a person's approval of the tree\n (warn-instead-of-stop WRN-006).",
+          "type": "boolean"
+        },
+        "distinctMakers": {
+          "default": false,
+          "description": "Whether the gate needs its passing verdicts to come from at least as many\n distinct makers as its reviewers setting (MKR-001 and MKR-007). Only the\n gates planReview and conformance take it; pumi refuses it for any other\n gate.",
           "type": "boolean"
         },
         "maxAttempts": {
@@ -109,6 +142,29 @@
           ],
           "default": 0,
           "description": "The attempts the gate gets before it escalates to a person. A gate\n with none denies a decision that reads it (decision 0143)."
+        },
+        "otherMaker": {
+          "anyOf": [
+            {
+              "pattern": "^OTHER_MAKER_UNSPECIFIED$",
+              "type": "string"
+            },
+            {
+              "enum": [
+                "OTHER_MAKER_ENFORCE",
+                "OTHER_MAKER_WARN"
+              ],
+              "type": "string"
+            },
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            }
+          ],
+          "default": 0,
+          "description": "Whether the gate needs a verdict from a maker other than the judged\n work's, and what it does without one (MKR-001). Only the gates\n planReview, ambiguity and conformance take it; pumi refuses it for any\n other gate. Unset is off.",
+          "title": "Other Maker"
         },
         "response": {
           "anyOf": [

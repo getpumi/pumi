@@ -30,8 +30,12 @@ when { context.specValid || context.overrides.contains("spec") };
 // plan, with at least as many passing reviews as the reviewers setting and
 // none failing, agreed with every change that the planning output lists, and
 // no listed change is to a recorded decision (decisions 0137, 0138 and
-// 0326). The profile settings and the other policies of the gate are
-// epic E10's.
+// 0326). Under otherMaker enforce only a pass from another maker than the
+// judged work's counts, and with distinctMakers the passes must come from at
+// least as many distinct makers as the reviewers setting; under warn a pass
+// counts only when every pass is from another maker, and the policy below
+// passes the rest with a warning. A failing review denies the gate under every
+// setting (judge-from-another-maker MKR-005 to MKR-007).
 @id("gate.planReview")
 permit (
   principal is Pumi::Kernel,
@@ -40,11 +44,47 @@ permit (
 )
 when
 {
-  context.planReview.pass > 0 &&
-  context.planReview.pass >= context.reviewers &&
   context.planReview.fail == 0 &&
   context.planChanges.disagreed.isEmpty() &&
-  context.planChanges.decisions.isEmpty()
+  context.planChanges.decisions.isEmpty() &&
+  ((context.otherMaker == "enforce" &&
+    context.planReview.otherMakerPass > 0 &&
+    context.planReview.otherMakerPass >= context.reviewers &&
+    (!context.distinctMakers ||
+     context.planReview.otherMakerPassMakers >= context.reviewers)) ||
+   (context.otherMaker != "enforce" &&
+    context.planReview.pass > 0 &&
+    context.planReview.pass >= context.reviewers &&
+    (!context.distinctMakers ||
+     context.planReview.passMakers >= context.reviewers) &&
+    (context.otherMaker != "warn" ||
+     context.planReview.otherMakerPass == context.planReview.pass)))
+};
+
+// A plan review from the same maker, under otherMaker warn: the kernel may
+// pass the plan review gate when the review would pass it with every pass
+// counted but a counted pass is not from another maker, while the open
+// warnings are under the cap. This policy alone allowing the decision, the
+// control plane records a warning with it (judge-from-another-maker MKR-006).
+@id("gate.planReview.sameMaker")
+@response("warn")
+permit (
+  principal is Pumi::Kernel,
+  action == Pumi::Action::"planReview",
+  resource
+)
+when
+{
+  context.otherMaker == "warn" &&
+  context.planReview.fail == 0 &&
+  context.planChanges.disagreed.isEmpty() &&
+  context.planChanges.decisions.isEmpty() &&
+  context.planReview.pass > 0 &&
+  context.planReview.pass >= context.reviewers &&
+  (!context.distinctMakers ||
+   context.planReview.passMakers >= context.reviewers) &&
+  context.planReview.otherMakerPass != context.planReview.pass &&
+  context.warningsOpen < context.warningsCap
 };
 
 // A person overrode the plan review gate for the tree (decision 0139), as
@@ -87,7 +127,11 @@ when { context has planChanges && !context.planChanges.decisions.isEmpty() };
 // planning output's open questions counts at least one question and agrees
 // with the planning agent on every question, so that the plan goes back to
 // planning with both answers; otherwise the plan escalates to a person
-// (decisions 0171 and 0385, model-judgment JDG-006).
+// (decisions 0171 and 0385, model-judgment JDG-006). Under otherMaker off the
+// second opinion may be from any maker; under enforce and warn it must be from
+// another maker than the planning runs, and the policy below passes one that
+// is not, under warn, with a warning (judge-from-another-maker MKR-005 and
+// MKR-006).
 @id("gate.ambiguity")
 permit (
   principal is Pumi::Kernel,
@@ -97,13 +141,37 @@ permit (
 when
 {
   context.ambiguityOpinions.questions > 0 &&
-  context.ambiguityOpinions.disagreed.isEmpty()
+  context.ambiguityOpinions.disagreed.isEmpty() &&
+  (context.otherMaker == "off" || context.ambiguityOpinions.fromOtherMaker)
+};
+
+// A second opinion from the same maker, under otherMaker warn: the kernel may
+// pass the ambiguity gate when the second opinion agrees on every question but
+// is not from another maker, while the open warnings are under the cap. This
+// policy alone allowing the decision, the control plane records a warning with
+// it (judge-from-another-maker MKR-006).
+@id("gate.ambiguity.sameMaker")
+@response("warn")
+permit (
+  principal is Pumi::Kernel,
+  action == Pumi::Action::"ambiguity",
+  resource
+)
+when
+{
+  context.otherMaker == "warn" &&
+  context.ambiguityOpinions.questions > 0 &&
+  context.ambiguityOpinions.disagreed.isEmpty() &&
+  !context.ambiguityOpinions.fromOtherMaker &&
+  context.warningsOpen < context.warningsCap
 };
 
 // The conformance gate: the kernel may pass it when the audit of the tree
 // has at least one passing verdict, at least as many as the reviewers
-// setting, and no failing one, as the plan review gate counts its reviews
-// (decisions 0137, 0138 and 0387, model-judgment JDG-002).
+// setting, and no failing one, as the plan review gate counts its reviews,
+// with the makers requirements of the plan review gate (decisions 0137, 0138
+// and 0387, model-judgment JDG-002, judge-from-another-maker MKR-005 to
+// MKR-007).
 @id("gate.conformance")
 permit (
   principal is Pumi::Kernel,
@@ -112,9 +180,43 @@ permit (
 )
 when
 {
+  context.conformanceAudit.fail == 0 &&
+  ((context.otherMaker == "enforce" &&
+    context.conformanceAudit.otherMakerPass > 0 &&
+    context.conformanceAudit.otherMakerPass >= context.reviewers &&
+    (!context.distinctMakers ||
+     context.conformanceAudit.otherMakerPassMakers >= context.reviewers)) ||
+   (context.otherMaker != "enforce" &&
+    context.conformanceAudit.pass > 0 &&
+    context.conformanceAudit.pass >= context.reviewers &&
+    (!context.distinctMakers ||
+     context.conformanceAudit.passMakers >= context.reviewers) &&
+    (context.otherMaker != "warn" ||
+     context.conformanceAudit.otherMakerPass == context.conformanceAudit.pass)))
+};
+
+// An audit from the same maker, under otherMaker warn: the kernel may pass the
+// conformance gate when the audit would pass it with every pass counted but a
+// counted pass is not from another maker, while the open warnings are under
+// the cap. This policy alone allowing the decision, the control plane records
+// a warning with it (judge-from-another-maker MKR-006).
+@id("gate.conformance.sameMaker")
+@response("warn")
+permit (
+  principal is Pumi::Kernel,
+  action == Pumi::Action::"conformance",
+  resource
+)
+when
+{
+  context.otherMaker == "warn" &&
+  context.conformanceAudit.fail == 0 &&
   context.conformanceAudit.pass > 0 &&
   context.conformanceAudit.pass >= context.reviewers &&
-  context.conformanceAudit.fail == 0
+  (!context.distinctMakers ||
+   context.conformanceAudit.passMakers >= context.reviewers) &&
+  context.conformanceAudit.otherMakerPass != context.conformanceAudit.pass &&
+  context.warningsOpen < context.warningsCap
 };
 
 // A tree whose audit did not fail it is not retried: when the gate denied it

@@ -83,6 +83,27 @@ message GateSettings {
   // Whether passing the gate also needs a person's approval of the tree
   // (warn-instead-of-stop WRN-006).
   bool approval_required = 5;
+  // Whether the gate needs a verdict from a maker other than the judged
+  // work's, and what it does without one (MKR-001). Only the gates
+  // planReview, ambiguity and conformance take it; pumi refuses it for any
+  // other gate. Unset is off.
+  OtherMaker other_maker = 6;
+  // Whether the gate needs its passing verdicts to come from at least as many
+  // distinct makers as its reviewers setting (MKR-001 and MKR-007). Only the
+  // gates planReview and conformance take it; pumi refuses it for any other
+  // gate.
+  bool distinct_makers = 7;
+}
+
+// OtherMaker is whether a gate needs a verdict from a maker other than the
+// judged work's (MKR-001).
+enum OtherMaker {
+  // No requirement.
+  OTHER_MAKER_UNSPECIFIED = 0;
+  // A verdict from the same maker does not count (MKR-005).
+  OTHER_MAKER_ENFORCE = 1;
+  // A verdict from the same maker counts with a warning (MKR-006).
+  OTHER_MAKER_WARN = 2;
 }
 
 // Response is what a settable gate does when its own policy does not pass

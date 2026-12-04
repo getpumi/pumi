@@ -118,8 +118,10 @@ type Setting struct {
 func Settings() []Setting {
 	return []Setting{
 		{"approvalRequired", "Bool", "Whether passing a settable gate also needs a person's approval of the tree, set for each gate; a retry reads the setting of the gate it retries (warn-instead-of-stop WRN-006)."},
+		{"distinctMakers", "Bool", "Whether the passing verdicts of the plan review gate and of the conformance gate must come from at least as many distinct recorded makers as the gate's reviewers setting, set for each of the two gates; false when the profile gives none (judge-from-another-maker MKR-001 and MKR-007)."},
 		{"maxAttempts", "Long", "The attempts a gate gets before it escalates to a person, set for each gate; a retry reads the setting of the gate it retries (decisions 0044 and 0169)."},
 		{"metricsChecked", "Set<String>", "The names of the metrics the level checks, the keys of the profile's metric thresholds (metrics MTR-004 and MTR-008)."},
+		{"otherMaker", "String", "Whether the plan review, ambiguity and conformance gates need a verdict from a maker other than the judged work's, off, enforce or warn, set for each of the three gates; off when the profile gives none (judge-from-another-maker MKR-001, MKR-005 and MKR-006)."},
 		{"outsideChecksEnforced", "Set<String>", "The required outside checks whose response is enforce: checks Pumi does not run that must pass on the head commit (decision 0140)."},
 		{"outsideChecksWarned", "Set<String>", "The required outside checks whose response is warn (decision 0140)."},
 		{"response", "String", "What a settable gate does when its own policy does not pass the tree, enforce or warn, set for each gate; enforce when the profile gives none (warn-instead-of-stop WRN-001)."},

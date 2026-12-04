@@ -23,9 +23,24 @@ message PlanReview {
     int64 pass = 1;
     // The failing verdicts.
     int64 fail = 2;
-    // The model of each counted verdict, so a policy can require a
-    // different model later.
+    // The model role of each counted verdict, as every model-judged fact
+    // records its model (decision 0137).
     repeated string models = 3;
+    // The passing verdicts from another maker than the judged work's (MKR-003
+    // and MKR-002).
+    int64 other_maker_pass = 4;
+    // The number of distinct recorded makers of the passing verdicts
+    // (MKR-003).
+    int64 pass_makers = 5;
+    // The number of distinct recorded makers of the passing verdicts from
+    // another maker (MKR-003).
+    int64 other_maker_pass_makers = 6;
+    // The maker of each counted verdict, sorted, with no empty or repeated
+    // maker (MKR-003).
+    repeated string makers = 7;
+    // The makers of the judged work, sorted, with no empty or repeated maker
+    // (MKR-002 and MKR-003).
+    repeated string work_makers = 8;
   }
 
   // The plan.
@@ -124,6 +139,14 @@ message AmbiguityOpinions {
     // The model role of the second opinion, so that the fact records its
     // model as every model-judged fact does (decision 0137).
     repeated string models = 3;
+    // Whether the second opinion is from another maker than the planning runs
+    // before it (MKR-004 and MKR-002).
+    bool from_other_maker = 4;
+    // The recorded maker of the second opinion (MKR-004).
+    repeated string makers = 5;
+    // The makers of the planning runs before the second opinion, sorted, with
+    // no empty or repeated maker (MKR-004).
+    repeated string work_makers = 6;
   }
 
   // The plan.
@@ -150,9 +173,24 @@ message ConformanceAudit {
     int64 pass = 1;
     // The failing verdicts.
     int64 fail = 2;
-    // The model of each counted verdict, so a policy can require a
-    // different model later.
+    // The model role of each counted verdict, as every model-judged fact
+    // records its model (decision 0137).
     repeated string models = 3;
+    // The passing verdicts from another maker than the judged work's (MKR-003
+    // and MKR-002).
+    int64 other_maker_pass = 4;
+    // The number of distinct recorded makers of the passing verdicts
+    // (MKR-003).
+    int64 pass_makers = 5;
+    // The number of distinct recorded makers of the passing verdicts from
+    // another maker (MKR-003).
+    int64 other_maker_pass_makers = 6;
+    // The maker of each counted verdict, sorted, with no empty or repeated
+    // maker (MKR-003).
+    repeated string makers = 7;
+    // The makers of the judged work, sorted, with no empty or repeated maker
+    // (MKR-002 and MKR-003).
+    repeated string work_makers = 8;
   }
 
   // The plan.

@@ -4,9 +4,35 @@
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
       "description": "Opinions is what the second opinion came to.",
+      "patternProperties": {
+        "^(from_other_maker)$": {
+          "default": false,
+          "description": "Whether the second opinion is from another maker than the planning runs\n before it (MKR-004 and MKR-002).",
+          "type": "boolean"
+        },
+        "^(work_makers)$": {
+          "description": "The makers of the planning runs before the second opinion, sorted, with\n no empty or repeated maker (MKR-004).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
       "properties": {
         "disagreed": {
           "description": "The ids of the questions that the second opinion did not answer or did\n not agree with, sorted.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "fromOtherMaker": {
+          "default": false,
+          "description": "Whether the second opinion is from another maker than the planning runs\n before it (MKR-004 and MKR-002).",
+          "type": "boolean"
+        },
+        "makers": {
+          "description": "The recorded maker of the second opinion (MKR-004).",
           "items": {
             "type": "string"
           },
@@ -31,6 +57,13 @@
           ],
           "default": 0,
           "description": "The number of open questions of the plan's last planning output before\n the second opinion."
+        },
+        "workMakers": {
+          "description": "The makers of the planning runs before the second opinion, sorted, with\n no empty or repeated maker (MKR-004).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         }
       },
       "title": "Opinions",

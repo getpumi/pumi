@@ -114,8 +114,8 @@ func TestTheDefaultProfileSetsEachGatesResponseAndApproval(t *testing.T) {
 			t.Errorf("%s: response %s, approval %v, want %s and %v", gate, response, s.ApprovalRequired[gate], wantResponse, wantApproval)
 		}
 	}
-	if version, _ := publicPin(t); version != "0.7.0" {
-		t.Errorf("the public set's version is %s, want 0.7.0", version)
+	if version, _ := publicPin(t); version != "0.8.0" {
+		t.Errorf("the public set's version is %s, want 0.8.0", version)
 	}
 	if s.MaxAttempts["checks"] != 2 {
 		t.Errorf("the default profile gives the checks gate %d attempts, want 2", s.MaxAttempts["checks"])

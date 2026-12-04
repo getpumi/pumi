@@ -218,10 +218,14 @@ func TestTheWorkflowActionsReadWhatTheirDecisionsSay(t *testing.T) {
 	// approvals (warn-instead-of-stop WRN-001 and WRN-006); escalate reads nothing; advance and resume read the usage
 	// and the hard caps; ask reads questions.open (decisions 0169 and 0171).
 	usage := "{costMicrodollars: Long, seconds: Long, tokens: Long}"
+	// The counts of plan.review and conformance.audit, with the makers of
+	// judge-from-another-maker MKR-003.
+	counts := "{fail: Long, makers: Set<String>, models: Set<String>, otherMakerPass: Long, otherMakerPassMakers: Long, " +
+		"pass: Long, passMakers: Long, workMakers: Set<String>}"
 	want := map[string]string{
-		"retry": "{approvalRequired: Bool, approvedBy?: Set<String>, attempts: Long, conformanceAudit?: {fail: Long, models: Set<String>, pass: Long}, " +
+		"retry": "{approvalRequired: Bool, approvedBy?: Set<String>, attempts: Long, conformanceAudit?: " + counts + ", " +
 			"hardCaps: " + usage + ", maxAttempts: Long, planChanges?: {decisions: Set<String>, disagreed: Set<String>, models: Set<String>}, " +
-			"planReview?: {fail: Long, models: Set<String>, pass: Long}, response: String, usage: " + usage + "}",
+			"planReview?: " + counts + ", response: String, usage: " + usage + "}",
 		"escalate": "{}",
 		"advance":  "{hardCaps: " + usage + ", usage: " + usage + "}",
 		"resume":   "{hardCaps: " + usage + ", usage: " + usage + "}",

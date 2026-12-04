@@ -166,9 +166,12 @@ func TestCatalogVersionAndBudget(t *testing.T) {
 	// A prerelease version 0.y.z until Pumi is stable, from 0.1.0, with z
 	// raised by the facts that break nothing (decisions 0334, 0335 and 0363).
 	// The reshaped ambiguity.opinions breaks the fact, so the version goes to
-	// 0.2.0 (model-judgment JDG-005).
-	if CatalogVersion != "0.2.0" {
-		t.Errorf("CatalogVersion = %q, want 0.2.0", CatalogVersion)
+	// 0.2.0 (model-judgment JDG-005). The makers that plan.review,
+	// conformance.audit and ambiguity.opinions add are fields added to facts,
+	// which break none, so z goes to 1 (judge-from-another-maker MKR-003 and
+	// MKR-004).
+	if CatalogVersion != "0.2.1" {
+		t.Errorf("CatalogVersion = %q, want 0.2.1", CatalogVersion)
 	}
 	// The budget of decision 0017, raised to 21 by decision 0363.
 	if Budget != 21 {
@@ -481,8 +484,8 @@ func TestValueTypeIsTheCedarType(t *testing.T) {
 		"verify.passed":      "Bool",
 		"attempts":           "Long",
 		"approved.by":        "Set<String>",
-		"plan.review":        "{fail: Long, models: Set<String>, pass: Long}",
-		"ambiguity.opinions": "{disagreed: Set<String>, models: Set<String>, questions: Long}",
+		"plan.review":        "{fail: Long, makers: Set<String>, models: Set<String>, otherMakerPass: Long, otherMakerPassMakers: Long, pass: Long, passMakers: Long, workMakers: Set<String>}",
+		"ambiguity.opinions": "{disagreed: Set<String>, fromOtherMaker: Bool, makers: Set<String>, models: Set<String>, questions: Long, workMakers: Set<String>}",
 		"usage":              "{costMicrodollars: Long, seconds: Long, tokens: Long}",
 		"head.state":         "{commit: String, tree: String, upToDate: Bool}",
 	}

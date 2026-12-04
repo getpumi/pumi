@@ -237,6 +237,26 @@ func TestRefinementWorkflowNamesTheModelRoleOfItsCheck(t *testing.T) {
 	}
 }
 
+// Verifies: PLN-014
+func TestTheTaskOfTheWritingAsksForWhyAndWhatChanges(t *testing.T) {
+	wf, err := refinement.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, ok := wf.Task("write-changes")
+	if !ok {
+		t.Fatal("the workflow has no text for the task write-changes")
+	}
+	for _, want := range []string{"## Why", "## What Changes", "50 to 1,000 characters", "rough definition of done"} {
+		if !strings.Contains(task, want) {
+			t.Errorf("the task text does not mention %q", want)
+		}
+	}
+	if i, j := strings.Index(task, "Intended difference:"), strings.Index(task, "## Why"); i < 0 || j < i {
+		t.Errorf("## Why is at %d, Intended difference: at %d; want the sections after the intended difference", j, i)
+	}
+}
+
 // Verifies: PLN-001, PLN-008, PLN-002
 func TestTheTaskOfTheWritingNamesThePartsOfAChange(t *testing.T) {
 	wf, err := refinement.Load()

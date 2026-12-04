@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
@@ -29,6 +30,14 @@ import (
 const (
 	refiningOutputName = "pumi.workflow.v1alpha1.RefiningOutput"
 	confirmationGate   = "confirmation"
+)
+
+// whyMin and whyMax bound the characters of the ## Why section of a proposal,
+// as OpenSpec 2.2.0's strict validation does (decisions 0275 and 0350,
+// requirement PLN-015).
+const (
+	whyMin = 50
+	whyMax = 1000
 )
 
 // changeName is the form of an OpenSpec change's name, which is its plan's
@@ -234,7 +243,9 @@ func readRefinement(ctx context.Context, s *Session, name string) (*refinementRe
 // confirmation, a proposal that does not give one plan for each
 // sub-narrative, a name that is not a change name or that the log has, an
 // order with a dependency that is not a plan of the proposal or with a
-// cycle, and a written change without the parts of PLN-008. Otherwise it
+// cycle, and a written change without the parts of PLN-008 or without a
+// ## Why of 50 to 1,000 characters and a ## What Changes (PLN-014 and
+// PLN-015). Otherwise it
 // appends, in one append that holds only while the refinement plan is where
 // it read it, the person's approval of the tree that the plan's decisions are
 // keyed to and a plan.added for each plan, with its change tree, in
@@ -415,7 +426,7 @@ func cycleOf(plans []proposedPlan, added map[string]bool) string {
 // plan of order, in the refinement plan's track, with the tree of its change
 // folder in the writing's result tree, each signed off by signedOffBy when it
 // is not empty. It refuses a plan whose change does not hold the parts of
-// PLN-008.
+// PLN-008, or the ## Why and ## What Changes of PLN-014 and PLN-015.
 func (f *confirmFlags) events(ctx context.Context, s *Session, r *refinementRead, order []proposedPlan, signedOffBy string) ([]*cloudeventsv1.CloudEvent, error) {
 	subs := map[string]*eventsv1alpha1.PlanAdded_SubNarrative{}
 	for _, sub := range r.handoff.GetSubNarratives() {
@@ -457,7 +468,10 @@ func (f *confirmFlags) events(ctx context.Context, s *Session, r *refinementRead
 // sub-narrative sub word for word, followed by line, and holds the epic
 // narrative and sub's intended difference, if any, and its design.md holds
 // the background and sub's rough definition of done (requirements PLN-008
-// and PLN-012). White space may differ.
+// and PLN-012). It also refuses a proposal with no ## Why or no ## What
+// Changes, an empty ## What Changes, or a ## Why of fewer than whyMin or more
+// than whyMax characters (requirements PLN-014 and PLN-015). White space may
+// differ.
 func (f *confirmFlags) checkChange(ctx context.Context, r *refinementRead, plan, folder string,
 	sub *eventsv1alpha1.PlanAdded_SubNarrative, line string,
 ) error {
@@ -484,7 +498,30 @@ func (f *confirmFlags) checkChange(ctx context.Context, r *refinementRead, plan,
 	case !holds(designText, sub.GetDoneWhen()):
 		return fmt.Errorf("the design of the plan %s does not hold the rough definition of done of its sub-narrative", plan)
 	}
+	why, hasWhy := sectionOf(proposalText, "Why")
+	changes, hasChanges := sectionOf(proposalText, "What Changes")
+	switch n := utf8.RuneCountInString(why); {
+	case !hasWhy:
+		return fmt.Errorf("the proposal of the plan %s has no ## Why section", plan)
+	case n < whyMin || n > whyMax:
+		return fmt.Errorf("the ## Why section of the proposal of the plan %s holds %d characters, not 50 to 1,000", plan, n)
+	case !hasChanges:
+		return fmt.Errorf("the proposal of the plan %s has no ## What Changes section", plan)
+	case changes == "":
+		return fmt.Errorf("the ## What Changes section of the proposal of the plan %s is empty", plan)
+	}
 	return nil
+}
+
+// sectionOf returns the trimmed body of the first ## title section of text,
+// outside code blocks, and whether there is one.
+func sectionOf(text, title string) (string, bool) {
+	for _, b := range blocksOf(text) {
+		if b.section == title && b.sub == "" {
+			return b.body, true
+		}
+	}
+	return "", false
 }
 
 // file returns the file at path of the writing's result tree, or refuses

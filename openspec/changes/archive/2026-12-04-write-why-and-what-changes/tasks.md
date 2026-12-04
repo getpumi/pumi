@@ -1,0 +1,34 @@
+<!--
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: The Pumi Authors
+-->
+## 1. Tests of the definition of done (PLN-014, PLN-015)
+
+Write these first and run each to see it fail. Record each failing run in a `Seen failing:` line under its task, as the earlier changes do.
+
+- [x] 1.1 In `internal/kernel/refinement/refinement_test.go`, add `TestTheTaskOfTheWritingAsksForWhyAndWhatChanges` with a `Verifies: PLN-014` line. It loads the workflow with `refinement.Load()`, takes the task `write-changes`, and checks that the text holds `## Why`, `## What Changes`, `50 to 1,000 characters` and `rough definition of done`, and that `## Why` comes after `Intended difference:` in the text (the sections follow the narrative, the epic narrative and the intended difference).
+  Seen failing: `go test getpumi.dev/pumi/internal/kernel/refinement -run TestTheTaskOfTheWritingAsksForWhyAndWhatChanges`: TestTheTaskOfTheWritingAsksForWhyAndWhatChanges (the task text does not mention `## Why`, `## What Changes` or `50 to 1,000 characters`)
+- [x] 1.2 In `internal/cli/confirm_test.go`:
+  - Add `proposalWith(narrative, intended, line, why, changes string) string`, which writes what `proposalOf` writes and then, when `why` is not `"-"`, a `## Why` section holding `why`, and, when `changes` is not `"-"`, a `## What Changes` section holding `changes` (`"-"` leaves the section out, `""` writes the heading with nothing under it). Make `proposalOf` call it with a valid Why of more than 50 characters, such as `"Plans need their purpose written down so that the spec gate passes them."`, and `"- The plan is written."` as What Changes, so that `writtenTree` and the existing tests stay valid after the code of group 2. Keep the case "no epic narrative" of `TestConfirmRefusesAndAppendsNothing` as it is.
+  - Add `TestConfirmRefusesAChangeWithoutWhyOrWhatChanges` with a `Verifies: PLN-015` line, table driven like `TestConfirmRefusesAndAppendsNothing`, each case replacing `openspec/changes/start-plans/proposal.md` of `writtenTree()` with `proposalWith("Plans start at once.", "", "Agreed by person@example.com on 2026-11-30.", why, changes)`. Cases: no Why (`why` `"-"`), want `start-plans` and `## Why`; no What Changes (`changes` `"-"`), want `start-plans` and `## What Changes`; an empty What Changes (`changes` `" \n\t"`), want `start-plans` and `## What Changes`; an empty Why (`why` `""`), want `start-plans` and `## Why`; a Why of 49 characters (`strings.Repeat("w", 49)`), want `start-plans` and `## Why`; a Why of 25 `é` (50 bytes), want `start-plans` and `## Why`; a Why of 1,001 characters, want `start-plans` and `## Why`. Each case checks that the error holds both wanted strings and that the log has no append.
+  - Add `TestConfirmAcceptsAWhyAtEitherBound` with a `Verifies: PLN-015, PLN-014` line: the proposal of `start-plans` has a Why of `strings.Repeat("é", 50)` and that of `order-plans` (with its intended difference `Order is loose.`) a Why of `"\n  " + strings.Repeat("w", 1000) + "  \n"`; `pumi confirm refine-e` succeeds and its one append holds the approval and both plans.
+  Seen failing: `go test getpumi.dev/pumi/internal/cli -run 'TestConfirmRefusesAChangeWithoutWhyOrWhatChanges|TestConfirmAcceptsAWhyAtEitherBound'`: all seven cases of TestConfirmRefusesAChangeWithoutWhyOrWhatChanges fail with "pumi confirm succeeded, want an error"; the bound test passes before the code
+- [x] 1.3 In `cmd/pumi/confirm_test.go`, make the mode `adapterRefines` (`refines`) write, after the intended difference, a `## Why` section with a fixed sentence of 50 to 1,000 characters, such as `"The plan carries out its sub-narrative, as the epic narrative asks of it."`, and a `## What Changes` section with one bullet, `"- "` followed by the sub-narrative's rough definition of done, so that `TestAPersonConfirmsTheWrittenPlansThroughPumiRun` keeps passing after the code of group 2. In `checkStartsWithItsChange`, check also that the proposal in the base tree holds `## Why` and `## What Changes`, and add `PLN-014` and `PLN-015` to the `Verifies:` line of `TestAPersonConfirmsTheWrittenPlansThroughPumiRun`. This test passes before the code too: it shows that a change with both sections goes through `pumi run` and `pumi confirm`.
+
+## 2. The code (PLN-014, PLN-015)
+
+- [x] 2.1 In `internal/kernel/refinement/write-changes.md`, in the bullet of `proposal.md`, add after the intended difference: a `## Why` section, one paragraph that says why the plan exists, from its sub-narrative, in 50 to 1,000 characters, and a `## What Changes` section, a few bullets of what the plan changes, from its sub-narrative and its rough definition of done; say that OpenSpec's strict validation requires both. In the last paragraph, add that a proposal without either section, with an empty one, or with a `## Why` outside 50 to 1,000 characters stops the confirmation. Keep every phrase that `TestTheTaskOfTheWritingNamesThePartsOfAChange` looks for, and add no line that ends with a colon followed by a quoted block, which the test adapter of `cmd/pumi` would read as a part of the task.
+- [x] 2.2 In `internal/cli/confirm.go`:
+  - Add the constants `whyMin = 50` and `whyMax = 1000`, with a comment that names decisions 0275 and 0350 and PLN-015.
+  - Add `sectionOf(text, title string) (string, bool)`, which returns the body of the first `## <title>` section of `text` that `blocksOf` finds outside code blocks, already trimmed, and whether there is one.
+  - In `checkChange`, after the existing cases, so that their reasons stay as they are, refuse: a proposal with no `## Why` (`the proposal of the plan %s has no ## Why section`); one with no `## What Changes` (`the proposal of the plan %s has no ## What Changes section`); an empty `## What Changes` (`the ## What Changes section of the proposal of the plan %s is empty`); and a `## Why` whose `utf8.RuneCountInString` of the trimmed body is below `whyMin` or above `whyMax` (`the ## Why section of the proposal of the plan %s holds %d characters, not 50 to 1,000`), which covers an empty one. Check Why before What Changes.
+  - Update the comments of `checkChange`, `events` and `confirm` to name PLN-014 and PLN-015 with the parts they check.
+- [x] 2.3 Run the tests of tasks 1.1 to 1.3 and the other tests of `internal/cli`, `internal/kernel/refinement` and `cmd/pumi` except the golden cases; all pass.
+
+## 3. Golden cases
+
+- [x] 3.1 Run `go test ./cmd/pumi -run TestGoldenCases -update`, which writes the cases in `cmd/pumi/testdata/golden/tracks/refinement-*/` again with the document hash of the new task text. Check with `git status` that only files under `cmd/pumi/testdata/golden/tracks/refinement-*/` changed among the golden cases, then run `go test ./cmd/pumi -run TestGoldenCases` without `-update`; it passes.
+
+## 4. Checks
+
+- [x] 4.1 Run `make build`, `make test`, `make lint`, `make imports` and `make spdx`; all pass.

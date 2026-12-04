@@ -273,9 +273,9 @@ func ownLevel(t *testing.T) controlplane.Config {
 		t.Fatalf("%s names no lock", ownConfig)
 	}
 	src := openRoot(t, ownRepositoryRoot)
-	// A bare clone: newLevelClone would also commit a test configuration
-	// file that this level does not read.
-	c := &levelClone{t: t, dir: newClone(t)}
+	// The level is read from .pumi/pumi.txtpb, so the clone needs no
+	// configuration file of its own.
+	c := newBareLevelClone(t)
 	dst := openRoot(t, c.dir)
 	copyOwnFile(t, src, dst, lockPath)
 	lockText, err := src.ReadFile(lockPath)

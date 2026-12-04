@@ -38,13 +38,15 @@ func withOwnGates(t *testing.T, gates string) files {
 // TestAProfileGivesEachGateAResponseAndApproval: the profile own warns the
 // scope gate and requires a person's approval for plan review; the settings
 // carry both, and a gate the profile does not set has neither, so it
-// enforces and needs no approval.
+// enforces and needs no approval. A gate whose response is RESPONSE_UNSPECIFIED
+// has no response either.
 //
-// Verifies: WRN-001
+// Verifies: WRN-001, WRN-014
 func TestAProfileGivesEachGateAResponseAndApproval(t *testing.T) {
 	f := withOwnGates(t, `    gates { key: "scope" value { max_attempts: 2 response: RESPONSE_WARN } }
     gates { key: "planReview" value { max_attempts: 2 approval_required: true } }
     gates { key: "spec" value { max_attempts: 2 response: RESPONSE_ENFORCE } }
+    gates { key: "budgets" value { max_attempts: 2 response: RESPONSE_UNSPECIFIED } }
 `)
 	level, err := load(f)
 	if err != nil {
@@ -58,6 +60,9 @@ func TestAProfileGivesEachGateAResponseAndApproval(t *testing.T) {
 		t.Errorf("approvals = %v, want plan review only", s.ApprovalRequired)
 	}
 	if _, ok := s.Responses["budgets"]; ok {
+		t.Error("a gate with an unspecified response has a response")
+	}
+	if _, ok := s.Responses["mergeApproval"]; ok {
 		t.Error("a gate that the profile does not set has a response")
 	}
 }
@@ -91,7 +96,7 @@ func TestTheConfirmationGateTakesNoResponseOrApproval(t *testing.T) {
 // approval for merge approval, and enforces every other settable gate with
 // no other approval, as profiles.md drafts it.
 //
-// Verifies: WRN-008
+// Verifies: WRN-008, WRN-014
 func TestTheDefaultProfileSetsEachGatesResponseAndApproval(t *testing.T) {
 	level, err := load(lockOfDefault(t))
 	if err != nil {
@@ -153,5 +158,29 @@ func TestTheChecksGateTakesNoResponseOrApproval(t *testing.T) {
 	}
 	if got := level.Settings.MaxAttempts["checks"]; got != 4 {
 		t.Errorf("the checks gate has %d attempts, want 4", got)
+	}
+}
+
+// TestAResponseValueThisReleaseDoesNotKnowIsRefused: a response value that is
+// none of the values this release knows is refused, naming the gate and the
+// value, and never read as enforce. That known values still load is pinned by
+// TestAProfileGivesEachGateAResponseAndApproval and
+// TestTheDefaultProfileSetsEachGatesResponseAndApproval.
+//
+// Verifies: WRN-014
+func TestAResponseValueThisReleaseDoesNotKnowIsRefused(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		gates string
+		want  []string
+	}{
+		{"a settable gate", `    gates { key: "scope" value { max_attempts: 2 response: 3 } }
+`, []string{"scope", "response value 3", "RESPONSE_ENFORCE", "RESPONSE_UNSPECIFIED", "RESPONSE_WARN"}},
+		{"the confirmation gate", `    gates { key: "confirmation" value { max_attempts: 2 response: 3 } }
+`, []string{"confirmation", "response value 3"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			wantRefusal(t, withOwnGates(t, tt.gates), tt.want)
+		})
 	}
 }

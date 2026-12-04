@@ -6,6 +6,7 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"os"
@@ -442,5 +443,50 @@ func checkTaskMentions(t *testing.T, wf *workflow.Workflow, id string, wants ...
 		if !strings.Contains(task, want) {
 			t.Errorf("the task %s does not mention %q", id, want)
 		}
+	}
+}
+
+// ownAgentIdentities is the file of agent identities that make dco reads
+// (decision 0081), from this package's directory. The test reads its JSON
+// itself, because cmd/pumi may not import internal/checks/dco (decision
+// 0123).
+const ownAgentIdentities = "../../.pumi/agent-identities.json"
+
+// TestTheOwnAgentEmailsAreTheAgentIdentities: the agent emails of the
+// configuration of Pumi's own runs, which the DCO gate does not count as a
+// person's sign-off (decision 0405), are the emails of the agent identities
+// that make dco reads, so the two lists cannot drift apart.
+func TestTheOwnAgentEmailsAreTheAgentIdentities(t *testing.T) {
+	cfg, err := readConfig(ownConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(ownAgentIdentities)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file struct {
+		Identities []struct {
+			Email string `json:"email"`
+		} `json:"identities"`
+	}
+	if err := json.Unmarshal(data, &file); err != nil {
+		t.Fatalf("%s: %v", ownAgentIdentities, err)
+	}
+	identities := []string{}
+	for _, id := range file.Identities {
+		identities = append(identities, strings.ToLower(id.Email))
+	}
+	emails := []string{}
+	for _, e := range cfg.file.GetProject().GetAgentEmails() {
+		emails = append(emails, strings.ToLower(e))
+	}
+	if len(identities) == 0 {
+		t.Fatalf("%s lists no agent identity", ownAgentIdentities)
+	}
+	slices.Sort(identities)
+	slices.Sort(emails)
+	if !slices.Equal(emails, identities) {
+		t.Errorf("the project's agent_emails in %s are %q, want the emails of %s, %q", ownConfig, emails, ownAgentIdentities, identities)
 	}
 }

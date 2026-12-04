@@ -155,3 +155,62 @@ func TestTheChecksGateTakesNoResponseOrApproval(t *testing.T) {
 		t.Errorf("the checks gate has %d attempts, want 4", got)
 	}
 }
+
+// TestAResponseValueThisReleaseDoesNotKnowIsRefused: a response value that is
+// none of the values this release knows is refused, naming the gate and the
+// value, and never read as enforce.
+//
+// Verifies: WRN-014
+func TestAResponseValueThisReleaseDoesNotKnowIsRefused(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		gates string
+		want  []string
+	}{
+		{"a settable gate", `    gates { key: "scope" value { max_attempts: 2 response: 3 } }
+`, []string{"scope", "response value 3", "RESPONSE_ENFORCE", "RESPONSE_UNSPECIFIED", "RESPONSE_WARN"}},
+		{"the confirmation gate", `    gates { key: "confirmation" value { max_attempts: 2 response: 3 } }
+`, []string{"confirmation", "response value 3"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := load(withOwnGates(t, tt.gates))
+			requireErrorContaining(t, err, tt.want)
+		})
+	}
+	t.Run("known values load", testKnownResponsesLoad)
+	t.Run("the default profile loads", func(t *testing.T) {
+		if _, err := load(lockOfDefault(t)); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+// requireErrorContaining fails the test unless err holds every string of want.
+func requireErrorContaining(t *testing.T, err error, want []string) {
+	t.Helper()
+	if err == nil {
+		t.Fatal("load = nil, want a refusal")
+	}
+	for _, w := range want {
+		if !strings.Contains(err.Error(), w) {
+			t.Errorf("load error = %q, want it to contain %q", err, w)
+		}
+	}
+}
+
+func testKnownResponsesLoad(t *testing.T) {
+	level, err := load(withOwnGates(t, `    gates { key: "scope" value { max_attempts: 2 response: RESPONSE_WARN } }
+    gates { key: "spec" value { max_attempts: 2 response: RESPONSE_ENFORCE } }
+    gates { key: "budgets" value { max_attempts: 2 response: RESPONSE_UNSPECIFIED } }
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := level.Settings.Responses
+	if r["scope"] != "warn" || r["spec"] != "enforce" {
+		t.Errorf("responses = %v, want scope warn and spec enforce", r)
+	}
+	if _, ok := r["budgets"]; ok {
+		t.Error("budgets has a response, want none")
+	}
+}

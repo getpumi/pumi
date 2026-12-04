@@ -409,8 +409,16 @@ var (
 // judge (model-judgment JDG-010), other_maker for a gate other than planReview,
 // ambiguity and conformance, and distinct_makers for a gate other than
 // planReview and conformance (judge-from-another-maker MKR-001), and an
-// other_maker value that is not in the enum.
+// other_maker value that is not in the enum. It refuses a response value that
+// is not in the enum for any gate, so that the error names the value also for
+// a gate that takes no response (warn-instead-of-stop WRN-014).
 func refusedSetting(gate string, g *policyv1alpha1.GateSettings) error {
+	// A response this release does not know is refused, so that it is never
+	// read as enforce.
+	if _, known := policyv1alpha1.Response_name[int32(g.GetResponse())]; !known {
+		return fmt.Errorf("the gate %q has the response value %d, which is none of %s",
+			gate, g.GetResponse(), strings.Join(slices.Sorted(maps.Values(policyv1alpha1.Response_name)), ", "))
+	}
 	if g.GetReviewers() != 0 && !slices.Contains(judgedGates, gate) {
 		return fmt.Errorf("the gate %q takes no reviewers setting, because only %s count judges (model-judgment JDG-010)",
 			gate, strings.Join(judgedGates, " and "))
@@ -450,7 +458,9 @@ func setMakers(gate string, g *policyv1alpha1.GateSettings, s *controlplane.Sett
 // responseOf returns the response of the profile's gate g, or none when
 // it gives none, and whether the gate requires a person's approval. It
 // refuses either for a gate that is not settable, which is the confirmation
-// gate, naming it (warn-instead-of-stop WRN-001 and WRN-007).
+// gate, naming it (warn-instead-of-stop WRN-001 and WRN-007). A response value
+// that this release does not know is refused earlier, by refusedSetting
+// (WRN-014), so the switch below sees only known values.
 func responseOf(gate string, g *policyv1alpha1.GateSettings) (string, bool, error) {
 	response := g.GetResponse()
 	if !slices.Contains(policy.SettableGates(), gate) {

@@ -5,13 +5,9 @@ package main
 
 import (
 	"fmt"
-	"io/fs"
-	"os"
-	"path"
 	"slices"
 	"testing"
 
-	"google.golang.org/protobuf/encoding/prototext"
 	"google.golang.org/protobuf/proto"
 
 	"getpumi.dev/pumi/api/events"
@@ -20,7 +16,6 @@ import (
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	policyv1alpha1 "getpumi.dev/pumi/api/gen/pumi/policy/v1alpha1"
 	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
 	"getpumi.dev/pumi/internal/controlplane"
 	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
@@ -40,93 +35,6 @@ func publicDefaultLevel(t *testing.T) controlplane.Config {
 		t.Fatal(err)
 	}
 	return level
-}
-
-// ownRepositoryRoot is the root of the repository, from this package's
-// directory.
-const ownRepositoryRoot = "../.."
-
-// ownLevel loads the level of the repository's own configuration file,
-// .pumi/pumi.txtpb, as pumi run does: it reads the file, parses the lock that
-// it names from the repository, copies the lock and every file of the
-// directory of each set that the lock pins with a directory into a new clone
-// at the same paths, commits them on main, and loads the level from that
-// trunk (own-level OWN-001).
-func ownLevel(t *testing.T) controlplane.Config {
-	t.Helper()
-	cfg, err := readConfig(ownConfig)
-	if err != nil {
-		t.Fatal(err)
-	}
-	lockPath := cfg.file.GetPolicyLock()
-	if lockPath == "" {
-		t.Fatalf("%s names no lock", ownConfig)
-	}
-	src := openRoot(t, ownRepositoryRoot)
-	c := newLevelClone(t)
-	dst := openRoot(t, c.dir)
-	copyOwnFile(t, src, dst, lockPath)
-	lockText, err := src.ReadFile(lockPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	lock := &policyv1alpha1.Lock{}
-	if err := prototext.Unmarshal(lockText, lock); err != nil {
-		t.Fatalf("the lock %s does not parse: %v", lockPath, err)
-	}
-	for _, s := range lock.GetSets() {
-		if s.GetDirectory() != "" {
-			copyOwnDirectory(t, src, dst, s.GetDirectory())
-		}
-	}
-	c.commit()
-	level, err := cfg.plane(t.Context(), c.dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return level
-}
-
-// openRoot opens the directory dir as a root, which the test closes.
-func openRoot(t *testing.T, dir string) *os.Root {
-	t.Helper()
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = root.Close() })
-	return root
-}
-
-// copyOwnFile copies the file at name of the root src to the same path of the
-// root dst, with the directories of the path.
-func copyOwnFile(t *testing.T, src, dst *os.Root, name string) {
-	t.Helper()
-	data, err := src.ReadFile(name)
-	if err != nil {
-		t.Fatalf("cannot read %s of the repository: %v", name, err)
-	}
-	if err := dst.MkdirAll(path.Dir(name), 0o750); err != nil {
-		t.Fatal(err)
-	}
-	if err := dst.WriteFile(name, data, 0o600); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// copyOwnDirectory copies every file of the directory dir of the root src to
-// the same paths of the root dst.
-func copyOwnDirectory(t *testing.T, src, dst *os.Root, dir string) {
-	t.Helper()
-	err := fs.WalkDir(src.FS(), dir, func(name string, d fs.DirEntry, err error) error {
-		if err == nil && !d.IsDir() {
-			copyOwnFile(t, src, dst, name)
-		}
-		return err
-	})
-	if err != nil {
-		t.Fatalf("cannot copy the directory %s of the repository: %v", dir, err)
-	}
 }
 
 // checkingRequest appends the request of a check of plan-a, plan-a/1, whose
@@ -229,9 +137,9 @@ func headStateOf(tree string, upToDate bool) projections.Projection {
 // Verifies: SCP-007
 func TestTheScopeGateHoldsAtTheLevelsAProjectRuns(t *testing.T) {
 	levels := []struct {
-		name  string
-		load  func(*testing.T) controlplane.Config
-		warns bool
+		name       string
+		load       func(*testing.T) controlplane.Config
+		warnsScope bool
 	}{
 		{"the public default profile", publicDefaultLevel, false},
 		{"the repository's own file", ownLevel, true},
@@ -241,7 +149,7 @@ func TestTheScopeGateHoldsAtTheLevelsAProjectRuns(t *testing.T) {
 			level := l.load(t)
 			t.Run("no path outside the plan", func(t *testing.T) { expectScope(t, level, checksGoodOutput, true, "gate.scope", 0) })
 			t.Run("Makefile outside the plan", func(t *testing.T) {
-				if l.warns {
+				if l.warnsScope {
 					expectScope(t, level, checksOutsideOutput, true, "gate.warn", 1)
 				} else {
 					expectScope(t, level, checksOutsideOutput, false, "", 0)

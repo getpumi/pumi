@@ -4,6 +4,9 @@
 package main
 
 import (
+	"io/fs"
+	"os"
+	"path"
 	"slices"
 	"testing"
 
@@ -165,7 +168,11 @@ func checkPlanReviewAtLevel(t *testing.T, level controlplane.Config, warns bool)
 		expectDecision(t, "the planReview gate", p.decideOn("planReview"), true, "gate.planReview")
 		p.expectWarnings()
 	})
-	t.Run("the planReview gate and a review that fails the plan", func(t *testing.T) {
+	name := "the planReview gate denies a review that fails the plan"
+	if warns {
+		name = "the planReview gate passes a review that fails the plan by gate.warn with a warning"
+	}
+	t.Run(name, func(t *testing.T) {
 		p := planReviewRun(t, level, ownReviewFailsOutput)
 		if !warns {
 			expectDecision(t, "the planReview gate", p.decideOn("planReview"), false, "")
@@ -212,9 +219,9 @@ func checkPlanReviewAtTheCap(t *testing.T, level controlplane.Config) {
 // Verifies: OWN-004
 func TestTheJudgmentGatesOfTheRunHoldAtBothLevels(t *testing.T) {
 	levels := []struct {
-		name string
-		load func(*testing.T) controlplane.Config
-		own  bool
+		name            string
+		load            func(*testing.T) controlplane.Config
+		warnsPlanReview bool
 	}{
 		{"the public default profile", publicDefaultLevel, false},
 		{"the repository's own file", ownLevel, true},
@@ -237,10 +244,99 @@ func TestTheJudgmentGatesOfTheRunHoldAtBothLevels(t *testing.T) {
 					checkOfGate(t, level, c.gate, c.message, c.fail, false, "")
 				})
 			}
-			checkPlanReviewAtLevel(t, level, l.own)
-			if l.own {
+			checkPlanReviewAtLevel(t, level, l.warnsPlanReview)
+			if l.warnsPlanReview {
 				t.Run("the planReview gate at the warnings cap", func(t *testing.T) { checkPlanReviewAtTheCap(t, level) })
 			}
 		})
+	}
+}
+
+// ownRepositoryRoot is the root of the repository, from this package's
+// directory.
+const ownRepositoryRoot = "../.."
+
+// ownLevel loads the level of the repository's own configuration file,
+// .pumi/pumi.txtpb, as pumi run does: it reads the file, parses the lock that
+// it names from the repository, copies the lock and every file of the
+// directory of each set that the lock pins with a directory into a new clone
+// at the same paths, commits them on main, and loads the level from that
+// trunk (own-level OWN-001).
+func ownLevel(t *testing.T) controlplane.Config {
+	t.Helper()
+	cfg, err := readConfig(ownConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lockPath := cfg.file.GetPolicyLock()
+	if lockPath == "" {
+		t.Fatalf("%s names no lock", ownConfig)
+	}
+	src := openRoot(t, ownRepositoryRoot)
+	// A bare clone: newLevelClone would also commit a test configuration
+	// file that this level does not read.
+	c := &levelClone{t: t, dir: newClone(t)}
+	dst := openRoot(t, c.dir)
+	copyOwnFile(t, src, dst, lockPath)
+	lockText, err := src.ReadFile(lockPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lock := &policyv1alpha1.Lock{}
+	if err := prototext.Unmarshal(lockText, lock); err != nil {
+		t.Fatalf("the lock %s does not parse: %v", lockPath, err)
+	}
+	for _, s := range lock.GetSets() {
+		if s.GetDirectory() != "" {
+			copyOwnDirectory(t, src, dst, s.GetDirectory())
+		}
+	}
+	c.commit()
+	level, err := cfg.plane(t.Context(), c.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return level
+}
+
+// openRoot opens the directory dir as a root, which the test closes.
+func openRoot(t *testing.T, dir string) *os.Root {
+	t.Helper()
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = root.Close() })
+	return root
+}
+
+// copyOwnFile copies the file at name of the root src to the same path of the
+// root dst, with the directories of the path.
+func copyOwnFile(t *testing.T, src, dst *os.Root, name string) {
+	t.Helper()
+	data, err := src.ReadFile(name)
+	if err != nil {
+		t.Fatalf("cannot read %s of the repository: %v", name, err)
+	}
+	if err := dst.MkdirAll(path.Dir(name), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := dst.WriteFile(name, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// copyOwnDirectory copies every file of the directory dir of the root src to
+// the same paths of the root dst.
+func copyOwnDirectory(t *testing.T, src, dst *os.Root, dir string) {
+	t.Helper()
+	err := fs.WalkDir(src.FS(), dir, func(name string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			copyOwnFile(t, src, dst, name)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatalf("cannot copy the directory %s of the repository: %v", dir, err)
 	}
 }

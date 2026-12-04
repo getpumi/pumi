@@ -158,7 +158,8 @@ func checkOwnRoles(t *testing.T, cfg *config, wf *workflow.Workflow) {
 }
 
 // ownMergeStates are the states of the first workflow that Pumi's own full
-// workflow does not have: the merge is epic E11's (own-level OWN-003).
+// workflow does not have: the merge is epic E11's (own-level OWN-003). The
+// first is the state whose place done takes.
 var ownMergeStates = []string{"ready-to-merge", "ready-to-merge-escalated", "merging", "merging-escalated", "merged"}
 
 // TestTheOwnFullWorkflowPlansTheRequirements: Pumi's own full workflow
@@ -376,7 +377,7 @@ func checkStateAsInTheFirstWorkflow(t *testing.T, got, want *workflowv1alpha1.St
 		t.Fatalf("the clone of the state %s is not a state", want.GetName())
 	}
 	for _, tr := range read.GetTransitions() {
-		if tr.GetTarget() == "ready-to-merge" {
+		if tr.GetTarget() == ownMergeStates[0] {
 			tr.Target = "done"
 		}
 	}

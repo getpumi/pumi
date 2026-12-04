@@ -100,9 +100,9 @@ func expectDecision(t *testing.T, what string, res *controlplanev1alpha1.DecideR
 // Verifies: JDG-012
 func TestTheJudgmentGatesHoldAtTheLevelsAProjectRuns(t *testing.T) {
 	levels := []struct {
-		name  string
-		load  func(*testing.T) controlplane.Config
-		warns bool
+		name             string
+		load             func(*testing.T) controlplane.Config
+		warnsConformance bool
 	}{
 		{"the public default profile", publicDefaultLevel, false},
 		{"the repository's own file", ownLevel, true},
@@ -142,7 +142,7 @@ func TestTheJudgmentGatesHoldAtTheLevelsAProjectRuns(t *testing.T) {
 					switch {
 					case c.gate:
 						by = "gate.conformance"
-					case l.warns:
+					case l.warnsConformance:
 						allow, by, warnings = true, "gate.warn", 1
 					}
 					expectDecision(t, "the conformance gate", p.decideOn("conformance"), allow, by)

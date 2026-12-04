@@ -1904,9 +1904,11 @@ func (r *planRun) capabilitiesOf(modelRole string) (*harnessv1alpha1.Capabilitie
 // inv, on the input tree tree: the task text, the project section, and the
 // section on what the run may do, from caps, the capabilities of the run's
 // document, and the fixed paths, which says how to ask for a command when
-// canAsk is true (decisions 0250, 0354, 0355 and 0357). Then come the
-// sections that the state asks for or that the plan's state calls for, each
-// with its decision in the body below, and last, when earlier is not nil,
+// canAsk is true (decisions 0250, 0354, 0355 and 0357). Then comes, when
+// tree is the tree that the archive step left, the section on what Pumi put
+// in the tree (SEE-003, decision 0441), then the sections that the state asks
+// for or that the plan's state calls for, each with its decision in the body
+// below, and last, when earlier is not nil,
 // the section on the earlier work of that stopped run (decision 0348).
 func (r *planRun) agentTask(ctx context.Context, task string, inv *workflowv1alpha1.Invoke, tree string, caps *harnessv1alpha1.Capabilities, fixed []string, canAsk bool, earlier *stoppedRun) (string, error) {
 	section, err := r.projectSection(ctx, tree)
@@ -1916,6 +1918,11 @@ func (r *planRun) agentTask(ctx context.Context, task string, inv *workflowv1alp
 	// Every agent run is told what it may do, from the capabilities of the
 	// document that the runner gives the adapter (decision 0354).
 	section += "\n" + limitsSection(caps, fixed, canAsk)
+	// An agent run of any role on the tree that the archive step left is told
+	// that Pumi archived the change (SEE-003, decision 0441).
+	if archived, ok := r.archivedSection(tree); ok {
+		section += "\n" + archived
+	}
 	if inv.GetNarratives() {
 		section += "\n" + r.narrativesSection()
 	}

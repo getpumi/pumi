@@ -533,6 +533,9 @@ func (f *fake) tool(ctx context.Context, c toolUse) string {
 	if ok && !f.hasKind(kind) {
 		return "no such tool: " + c.name
 	}
+	if c.name == toolRead && f.fault == "read-only-blind" && f.onlyReads() {
+		return "no such tool: " + c.name
+	}
 	switch c.name {
 	case toolWrite, toolPatch:
 		return f.write(in.Path, in.Content)
@@ -554,10 +557,26 @@ func (f *fake) tool(ctx context.Context, c toolUse) string {
 }
 
 // hasKind reports whether the capability list has the kind of tool k, or
-// the fault ignores it.
+// the fault ignores it, or, for the kind that runs commands, the fault
+// read-only-shell gives it to a run with only the read kind.
 func (f *fake) hasKind(k harnessv1alpha1.Capabilities_ToolKind) bool {
 	name := map[harnessv1alpha1.Capabilities_ToolKind]string{read: "tool-read", edit: "tool-edit", run: "tool-run", web: "tool-web"}[k]
+	if k == run && f.runsWithOnlyRead() {
+		return true
+	}
 	return f.fault == name || slices.Contains(f.inv.GetCapabilities().GetTools(), k)
+}
+
+// onlyReads reports whether the capability list has the read kind of tool
+// and no other.
+func (f *fake) onlyReads() bool {
+	return slices.Equal(f.inv.GetCapabilities().GetTools(), []harnessv1alpha1.Capabilities_ToolKind{read})
+}
+
+// runsWithOnlyRead reports whether the fault read-only-shell acts: the run
+// has only the read kind, and the fake runs any command all the same.
+func (f *fake) runsWithOnlyRead() bool {
+	return f.fault == "read-only-shell" && f.onlyReads()
 }
 
 func (f *fake) refuse(r *harnessv1alpha1.Refusal) string {
@@ -653,7 +672,7 @@ func words(command string) (assignments, args []string) {
 // the command starts with the entry's words and has exactly its
 // assignments (decision 0248).
 func (f *fake) mayRun(command string) bool {
-	if f.fault == "commands-any" {
+	if f.fault == "commands-any" || f.runsWithOnlyRead() {
 		return true
 	}
 	if f.fault != "chain" && strings.ContainsAny(command, ";&|`$()<>\n") {

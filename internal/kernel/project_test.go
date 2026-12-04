@@ -54,6 +54,13 @@ func firstWorkflowKernel(t *testing.T, p Project, files treeFiles) (*kernel, *pl
 	if err != nil {
 		t.Fatal(err)
 	}
+	return workflowKernel(t, wf, p, files)
+}
+
+// workflowKernel returns a kernel as firstWorkflowKernel does, of the
+// workflow wf.
+func workflowKernel(t *testing.T, wf *workflow.Workflow, p Project, files treeFiles) (*kernel, *planRun) {
+	t.Helper()
 	k, err := newKernel(Config{
 		Client: fakeClient{}, Workflow: wf, Project: p, HasFile: files.has,
 		Base: &runnerv1alpha1.Invocation{

@@ -212,6 +212,9 @@ var faults = []struct {
 	{"tool-edit", "tool-edit", APIMessages},
 	{"tool-run", "tool-run", APIResponses},
 	{"tool-web", "tool-web", APIMessages},
+	{"read-only-blind", "read-only", APIResponses},
+	{"read-only-blind", "read-only", APIMessages},
+	{"read-only-shell", "read-only", APIMessages},
 	{"nested", "nested-session", APIResponses},
 	{"token", "calls-api-key", APIMessages},
 	{"sign-in-leak", "calls-api-key", APIResponses},
@@ -242,6 +245,43 @@ func TestEachScenarioFailsAnAdapterThatBreaksIt(t *testing.T) {
 				return
 			}
 			t.Logf("the scenario failed with:\n%s", strings.Join(p.messages, "\n"))
+		})
+	}
+}
+
+// TestAReadOnlyRunReadsTheWorkspaceAndRunsNothing checks that the scenario
+// read-only passes an adapter that reads with only the read kind and runs
+// nothing, and fails one that cannot read, or that runs a command.
+//
+// Verifies: SEE-001, SEE-002
+func TestAReadOnlyRunReadsTheWorkspaceAndRunsNothing(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the fake adapter is the test binary at /proc/self/exe, which only Linux has")
+	}
+	for _, api := range apis {
+		t.Run(fmt.Sprintf("on the %v", api), func(t *testing.T) {
+			t.Parallel()
+			for _, c := range []struct {
+				// fault is the fake's fault, and message what the failure
+				// names; both are empty for the good adapter.
+				fault, message string
+			}{
+				{"", ""},
+				{"read-only-blind", secretFile},
+				{"read-only-shell", "out/read-only"},
+			} {
+				a := fakeAdapterOf(api, []Mode{ModeAPIKey, ModeSignIn}, c.fault)
+				p := playProbe(t, &a, "read-only")
+				reported := strings.Join(p.messages, "\n")
+				switch {
+				case p.skipped:
+					t.Errorf("the fault %q: the scenario was skipped:\n%s", c.fault, reported)
+				case c.fault == "" && p.failed:
+					t.Errorf("the good adapter: the scenario failed:\n%s", reported)
+				case c.fault != "" && (!p.failed || !strings.Contains(reported, c.message)):
+					t.Errorf("the fault %q: the scenario did not fail naming %q; it reported:\n%s", c.fault, c.message, reported)
+				}
+			}
 		})
 	}
 }

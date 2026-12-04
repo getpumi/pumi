@@ -415,9 +415,8 @@ var (
 func refusedSetting(gate string, g *policyv1alpha1.GateSettings) error {
 	// A response this release does not know is refused, so that it is never
 	// read as enforce.
-	if _, known := policyv1alpha1.Response_name[int32(g.GetResponse())]; !known {
-		return fmt.Errorf("the gate %q has the response value %d, which is none of %s",
-			gate, g.GetResponse(), strings.Join(slices.Sorted(maps.Values(policyv1alpha1.Response_name)), ", "))
+	if err := unknownValue(gate, "response", int32(g.GetResponse()), policyv1alpha1.Response_name); err != nil {
+		return err
 	}
 	if g.GetReviewers() != 0 && !slices.Contains(judgedGates, gate) {
 		return fmt.Errorf("the gate %q takes no reviewers setting, because only %s count judges (model-judgment JDG-010)",
@@ -425,9 +424,8 @@ func refusedSetting(gate string, g *policyv1alpha1.GateSettings) error {
 	}
 	// A value this release does not know, such as one a later release adds, is
 	// refused, so that it is never read as no requirement.
-	if _, known := policyv1alpha1.OtherMaker_name[int32(g.GetOtherMaker())]; !known {
-		return fmt.Errorf("the gate %q has the other_maker value %d, which is none of %s",
-			gate, g.GetOtherMaker(), strings.Join(slices.Sorted(maps.Values(policyv1alpha1.OtherMaker_name)), ", "))
+	if err := unknownValue(gate, "other_maker", int32(g.GetOtherMaker()), policyv1alpha1.OtherMaker_name); err != nil {
+		return err
 	}
 	if g.GetOtherMaker() != policyv1alpha1.OtherMaker_OTHER_MAKER_UNSPECIFIED && !slices.Contains(makerGates, gate) {
 		return fmt.Errorf("the gate %q takes no other_maker setting, because only %s judge the work of an earlier state",
@@ -438,6 +436,20 @@ func refusedSetting(gate string, g *policyv1alpha1.GateSettings) error {
 			gate, strings.Join(distinctGates, " and "))
 	}
 	return nil
+}
+
+// unknownValue returns the error that names the gate, the setting, the value
+// and the values this release knows when value is not a key of names, the
+// generated name map of the setting's enum, and nil otherwise. A value that a
+// later release adds is refused this way, so that it is never read as the
+// enum's unspecified value (judge-from-another-maker MKR-001,
+// warn-instead-of-stop WRN-014).
+func unknownValue(gate, setting string, value int32, names map[int32]string) error {
+	if _, known := names[value]; known {
+		return nil
+	}
+	return fmt.Errorf("the gate %q has the %s value %d, which is none of %s",
+		gate, setting, value, strings.Join(slices.Sorted(maps.Values(names)), ", "))
 }
 
 // setMakers reads the other_maker and distinct_makers settings of the gate's

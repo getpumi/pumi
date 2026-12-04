@@ -38,13 +38,15 @@ func withOwnGates(t *testing.T, gates string) files {
 // TestAProfileGivesEachGateAResponseAndApproval: the profile own warns the
 // scope gate and requires a person's approval for plan review; the settings
 // carry both, and a gate the profile does not set has neither, so it
-// enforces and needs no approval.
+// enforces and needs no approval. A gate whose response is RESPONSE_UNSPECIFIED
+// has no response either.
 //
-// Verifies: WRN-001
+// Verifies: WRN-001, WRN-014
 func TestAProfileGivesEachGateAResponseAndApproval(t *testing.T) {
 	f := withOwnGates(t, `    gates { key: "scope" value { max_attempts: 2 response: RESPONSE_WARN } }
     gates { key: "planReview" value { max_attempts: 2 approval_required: true } }
     gates { key: "spec" value { max_attempts: 2 response: RESPONSE_ENFORCE } }
+    gates { key: "budgets" value { max_attempts: 2 response: RESPONSE_UNSPECIFIED } }
 `)
 	level, err := load(f)
 	if err != nil {
@@ -58,6 +60,9 @@ func TestAProfileGivesEachGateAResponseAndApproval(t *testing.T) {
 		t.Errorf("approvals = %v, want plan review only", s.ApprovalRequired)
 	}
 	if _, ok := s.Responses["budgets"]; ok {
+		t.Error("a gate with an unspecified response has a response")
+	}
+	if _, ok := s.Responses["mergeApproval"]; ok {
 		t.Error("a gate that the profile does not set has a response")
 	}
 }
@@ -91,7 +96,7 @@ func TestTheConfirmationGateTakesNoResponseOrApproval(t *testing.T) {
 // approval for merge approval, and enforces every other settable gate with
 // no other approval, as profiles.md drafts it.
 //
-// Verifies: WRN-008
+// Verifies: WRN-008, WRN-014
 func TestTheDefaultProfileSetsEachGatesResponseAndApproval(t *testing.T) {
 	level, err := load(lockOfDefault(t))
 	if err != nil {
@@ -158,7 +163,9 @@ func TestTheChecksGateTakesNoResponseOrApproval(t *testing.T) {
 
 // TestAResponseValueThisReleaseDoesNotKnowIsRefused: a response value that is
 // none of the values this release knows is refused, naming the gate and the
-// value, and never read as enforce.
+// value, and never read as enforce. That known values still load is pinned by
+// TestAProfileGivesEachGateAResponseAndApproval and
+// TestTheDefaultProfileSetsEachGatesResponseAndApproval.
 //
 // Verifies: WRN-014
 func TestAResponseValueThisReleaseDoesNotKnowIsRefused(t *testing.T) {
@@ -173,44 +180,7 @@ func TestAResponseValueThisReleaseDoesNotKnowIsRefused(t *testing.T) {
 `, []string{"confirmation", "response value 3"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := load(withOwnGates(t, tt.gates))
-			requireErrorContaining(t, err, tt.want)
+			wantRefusal(t, withOwnGates(t, tt.gates), tt.want)
 		})
-	}
-	t.Run("known values load", testKnownResponsesLoad)
-	t.Run("the default profile loads", func(t *testing.T) {
-		if _, err := load(lockOfDefault(t)); err != nil {
-			t.Fatal(err)
-		}
-	})
-}
-
-// requireErrorContaining fails the test unless err holds every string of want.
-func requireErrorContaining(t *testing.T, err error, want []string) {
-	t.Helper()
-	if err == nil {
-		t.Fatal("load = nil, want a refusal")
-	}
-	for _, w := range want {
-		if !strings.Contains(err.Error(), w) {
-			t.Errorf("load error = %q, want it to contain %q", err, w)
-		}
-	}
-}
-
-func testKnownResponsesLoad(t *testing.T) {
-	level, err := load(withOwnGates(t, `    gates { key: "scope" value { max_attempts: 2 response: RESPONSE_WARN } }
-    gates { key: "spec" value { max_attempts: 2 response: RESPONSE_ENFORCE } }
-    gates { key: "budgets" value { max_attempts: 2 response: RESPONSE_UNSPECIFIED } }
-`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	r := level.Settings.Responses
-	if r["scope"] != "warn" || r["spec"] != "enforce" {
-		t.Errorf("responses = %v, want scope warn and spec enforce", r)
-	}
-	if _, ok := r["budgets"]; ok {
-		t.Error("budgets has a response, want none")
 	}
 }

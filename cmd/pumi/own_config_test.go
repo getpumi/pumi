@@ -447,7 +447,9 @@ func checkTaskMentions(t *testing.T, wf *workflow.Workflow, id string, wants ...
 }
 
 // ownAgentIdentities is the file of agent identities that make dco reads
-// (decision 0081), from this package's directory.
+// (decision 0081), from this package's directory. The test reads its JSON
+// itself, because cmd/pumi may not import internal/checks/dco (decision
+// 0123).
 const ownAgentIdentities = "../../.pumi/agent-identities.json"
 
 // TestTheOwnAgentEmailsAreTheAgentIdentities: the agent emails of the
@@ -479,9 +481,12 @@ func TestTheOwnAgentEmailsAreTheAgentIdentities(t *testing.T) {
 	for _, e := range cfg.file.GetProject().GetAgentEmails() {
 		emails = append(emails, strings.ToLower(e))
 	}
+	if len(identities) == 0 {
+		t.Fatalf("%s lists no agent identity", ownAgentIdentities)
+	}
 	slices.Sort(identities)
 	slices.Sort(emails)
-	if !slices.Equal(slices.Compact(emails), slices.Compact(identities)) {
+	if !slices.Equal(emails, identities) {
 		t.Errorf("the project's agent_emails in %s are %q, want the emails of %s, %q", ownConfig, emails, ownAgentIdentities, identities)
 	}
 }

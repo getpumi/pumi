@@ -4,7 +4,7 @@ SPDX-FileCopyrightText: The Pumi Authors
 -->
 Audit the change against the OpenSpec change and the approved plan. Check that the tree does what the spec deltas require and that nothing in it goes beyond the plan. Report a pass or a fail verdict for the tree, and give the reason in `reason`. After a fail, the reason is what the next implementing run is told, so name each requirement or file that fails and why.
 
-The tasks in the group `For a person` of the change's `tasks.md` change protected paths, which a person does after the run, so they are unticked and their paths are unchanged in the tree. Do not fail the tree for them.
+The tasks in the group `For a person` of the change's `tasks.md` change protected paths or paths outside the implementer's paths, which a person does after the run, so they are unticked and their paths are unchanged in the tree. Do not fail the tree for them.
 
 When the spec can be read more than one way, the narrative is the final authority: the narratives of the change and of the capabilities it touches are given in the input. Judge the tree as the narrative reads.
 

@@ -59,8 +59,10 @@ type Decision struct {
 	Reasons []string
 	// Warned is true when the request is allowed only by policies annotated
 	// @response("warn"): a warned gate that its own policy and any override
-	// did not pass, whose warning the control plane records with the
-	// decision (warn-instead-of-stop WRN-002, decision 0352).
+	// did not pass, or a judged gate whose judges passed the tree but not all
+	// from another maker (gate.<gate>.sameMaker), whose warning the control
+	// plane records with the decision (warn-instead-of-stop WRN-002,
+	// judge-from-another-maker MKR-006, decision 0352).
 	Warned bool
 }
 
@@ -194,8 +196,9 @@ func (d *Decider) Decide(req Request) Decision {
 	// Cedar names every permit that held among the determining policies of
 	// an allow, so a gate's own policy or a person's override that passes
 	// the tree is among them, and the decision is not warned. Only the
-	// public set's gate.warn carries @response("warn"): a project's own set
-	// cannot add a permit (requirement LVL-009).
+	// public set's policies carry @response("warn"), gate.warn,
+	// gate.<gate>.sameMaker and gate.outsideChecks.warned: a project's own
+	// set cannot add a permit (requirement LVL-009).
 	decision.Warned = decision.Allow && len(decision.DeterminingPolicies) > 0 &&
 		!slices.ContainsFunc(decision.DeterminingPolicies, func(id string) bool { return !d.warn[id] })
 	return decision

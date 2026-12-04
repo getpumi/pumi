@@ -206,8 +206,8 @@ func (s *Service) warningOf(d decided, q question, tree string, attrs []string, 
 		return nil, err
 	}
 	format := "the gate %s did not pass the tree %s of the plan %s, and the profile warns it, so the work went on; it read %s"
-	if sameMakerOnly(d.decision.DeterminingPolicies) {
-		format = "the gate %s passed the tree %s of the plan %s, but only by judges of the work's own maker, and the profile warns that, so the work went on; it read %s"
+	if allowedBySameMaker(d.decision.DeterminingPolicies) {
+		format = "the gate %s passed the tree %s of the plan %s, but not every judge that passed it is known to be of another maker than the work's, and the profile warns that, so the work went on; it read %s"
 	}
 	e, err := events.New(&eventsv1alpha1.WarningRaised{
 		Gate:     q.action,
@@ -223,12 +223,14 @@ func (s *Service) warningOf(d decided, q question, tree string, attrs []string, 
 	return e, nil
 }
 
-// sameMakerOnly reports whether a warned decision was allowed by a policy
+// allowedBySameMaker reports whether a warned decision was allowed by a policy
 // that counts a judge's pass from the work's own maker, the policies
 // gate.<gate>.sameMaker: their conditions hold only when the judges passed
-// the tree and the sole shortfall is that the pass is not from another maker
-// (judge-from-another-maker MKR-006).
-func sameMakerOnly(determining []string) bool {
+// the tree and the sole shortfall is that not every judge that passed it is
+// known to be of another maker than the work's (judge-from-another-maker
+// MKR-006). It reports true also when
+// gate.warn, under a warned response, allows the decision as well.
+func allowedBySameMaker(determining []string) bool {
 	return slices.ContainsFunc(determining, func(id string) bool { return strings.HasSuffix(id, ".sameMaker") })
 }
 

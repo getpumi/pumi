@@ -118,6 +118,9 @@ func TestAWarnedGateLetsTheWorkGoOn(t *testing.T) {
 		strings.Contains(w.GetMessage(), "usage") || strings.Contains(w.GetMessage(), "overrides") {
 		t.Errorf("the warning's message is %q, want it to name the fact spec.valid with its value, and no fact that every gate reads", w.GetMessage())
 	}
+	if !strings.Contains(w.GetMessage(), "the gate spec did not pass the tree tree-1") {
+		t.Errorf("the warning's message is %q, want it to say that the gate did not pass the tree", w.GetMessage())
+	}
 }
 
 // TestOnlyAWarnedGateThatTheCheckFailsRecordsAWarning: a warned gate that

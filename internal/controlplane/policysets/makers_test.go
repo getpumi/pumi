@@ -40,6 +40,14 @@ func TestAMakerSettingForAnotherGateIsRefusedNamingTheGate(t *testing.T) {
 }
 
 // Verifies: MKR-001
+func TestAnOtherMakerValueThisReleaseDoesNotKnowIsRefused(t *testing.T) {
+	_, err := load(withOwnGates(t, "    gates { key: \"planReview\" value { max_attempts: 2 other_maker: 3 } }\n"))
+	if err == nil || !strings.Contains(err.Error(), "planReview") || !strings.Contains(err.Error(), "other_maker value 3") {
+		t.Errorf("load = %v, want a refusal that names the gate planReview and the other_maker value 3", err)
+	}
+}
+
+// Verifies: MKR-001
 func TestAProfileGivesTheMakerSettingsToTheGatesThatTakeThem(t *testing.T) {
 	level, err := load(withOwnGates(t, `    gates { key: "planReview" value { max_attempts: 2 other_maker: OTHER_MAKER_ENFORCE distinct_makers: true } }
     gates { key: "ambiguity" value { max_attempts: 2 other_maker: OTHER_MAKER_WARN } }

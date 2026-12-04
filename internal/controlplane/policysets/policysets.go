@@ -408,11 +408,18 @@ var (
 // g hold a setting that the gate does not take: reviewers for a gate that is no
 // judge (model-judgment JDG-010), other_maker for a gate other than planReview,
 // ambiguity and conformance, and distinct_makers for a gate other than
-// planReview and conformance (judge-from-another-maker MKR-001).
+// planReview and conformance (judge-from-another-maker MKR-001), and an
+// other_maker value that is not in the enum.
 func refusedSetting(gate string, g *policyv1alpha1.GateSettings) error {
 	if g.GetReviewers() != 0 && !slices.Contains(judgedGates, gate) {
 		return fmt.Errorf("the gate %q takes no reviewers setting, because only %s count judges (model-judgment JDG-010)",
 			gate, strings.Join(judgedGates, " and "))
+	}
+	// A value this release does not know, such as one a later release adds, is
+	// refused, so that it is never read as no requirement.
+	if _, known := policyv1alpha1.OtherMaker_name[int32(g.GetOtherMaker())]; !known {
+		return fmt.Errorf("the gate %q has the other_maker value %d, which is none of %s",
+			gate, g.GetOtherMaker(), strings.Join(slices.Sorted(maps.Values(policyv1alpha1.OtherMaker_name)), ", "))
 	}
 	if g.GetOtherMaker() != policyv1alpha1.OtherMaker_OTHER_MAKER_UNSPECIFIED && !slices.Contains(makerGates, gate) {
 		return fmt.Errorf("the gate %q takes no other_maker setting, because only %s judge the work of an earlier state",

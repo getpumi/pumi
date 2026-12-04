@@ -134,15 +134,50 @@ func TestPlanReviewNamesTheMakersOfTheReviewsAndOfThePlanningRuns(t *testing.T) 
 			&factsv1alpha1.PlanReview_Counts{Pass: 1, Models: roles, PassMakers: 1, Makers: []string{"OpenAI"}},
 		},
 		{
+			// The run with a result makes the work known, so only the run with
+			// no result could make the review not from another maker.
 			"a planning run with no result yet is not work",
 			[]*cloudeventsv1.CloudEvent{
 				added(t, 1, "plan-a"),
-				requested(t, 2, "plan-a", "inv-1", planning),
-				fired(t, 3, "plan-a", "planReview"),
-				reviewRequested(t, 4, "plan-a", "inv-2", planReviewMessage), madeBy(t, 5, "inv-2", "OpenAI", pass),
+				requested(t, 2, "plan-a", "inv-1", planning), madeBy(t, 3, "inv-1", "Anthropic", plan),
+				requested(t, 4, "plan-a", "inv-2", planning),
+				fired(t, 5, "plan-a", "planReview"),
+				reviewRequested(t, 6, "plan-a", "inv-3", planReviewMessage), madeBy(t, 7, "inv-3", "OpenAI", pass),
+			},
+			"inv-3",
+			&factsv1alpha1.PlanReview_Counts{
+				Pass: 1, Models: roles, OtherMakerPass: 1, PassMakers: 1, OtherMakerPassMakers: 1,
+				Makers: []string{"OpenAI"}, WorkMakers: []string{"Anthropic"},
+			},
+		},
+		{
+			"a planning run with two results counts by its last",
+			[]*cloudeventsv1.CloudEvent{
+				added(t, 1, "plan-a"),
+				requested(t, 2, "plan-a", "inv-1", planning), madeBy(t, 3, "inv-1", "OpenAI", plan), madeBy(t, 4, "inv-1", "Anthropic", plan),
+				fired(t, 5, "plan-a", "planReview"),
+				reviewRequested(t, 6, "plan-a", "inv-2", planReviewMessage), madeBy(t, 7, "inv-2", "OpenAI", pass),
 			},
 			"inv-2",
-			&factsv1alpha1.PlanReview_Counts{Pass: 1, Models: roles, PassMakers: 1, Makers: []string{"OpenAI"}},
+			&factsv1alpha1.PlanReview_Counts{
+				Pass: 1, Models: roles, OtherMakerPass: 1, PassMakers: 1, OtherMakerPassMakers: 1,
+				Makers: []string{"OpenAI"}, WorkMakers: []string{"Anthropic"},
+			},
+		},
+		{
+			"a planning run of another plan is not work",
+			[]*cloudeventsv1.CloudEvent{
+				added(t, 1, "plan-a"), added(t, 2, "plan-b"),
+				requested(t, 3, "plan-a", "inv-1", planning), madeBy(t, 4, "inv-1", "Anthropic", plan),
+				requested(t, 5, "plan-b", "inv-2", planning), madeBy(t, 6, "inv-2", "OpenAI", plan),
+				fired(t, 7, "plan-a", "planReview"),
+				reviewRequested(t, 8, "plan-a", "inv-3", planReviewMessage), madeBy(t, 9, "inv-3", "OpenAI", pass),
+			},
+			"inv-3",
+			&factsv1alpha1.PlanReview_Counts{
+				Pass: 1, Models: roles, OtherMakerPass: 1, PassMakers: 1, OtherMakerPassMakers: 1,
+				Makers: []string{"OpenAI"}, WorkMakers: []string{"Anthropic"},
+			},
 		},
 		{
 			"a planning run in an earlier round still counts as work, and a check does not",

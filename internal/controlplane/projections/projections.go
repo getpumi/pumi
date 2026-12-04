@@ -848,7 +848,7 @@ func workBefore(keys Keys, evs []*cloudeventsv1.CloudEvent, output protoreflect.
 		var err error
 		switch e.GetType() {
 		case events.TypeInvocationRequested:
-			reached, err = noteWorkRequest(keys, e, output, isWork)
+			reached, err = noteRequest(keys, e, output, isWork)
 		case events.TypeInvocationResult:
 			err = noteWorkResult(e, isWork, makerOf)
 		}
@@ -859,11 +859,11 @@ func workBefore(keys Keys, evs []*cloudeventsv1.CloudEvent, output protoreflect.
 	return workOf(makerOf), nil
 }
 
-// noteWorkRequest records in isWork whether the invocation that the
+// noteRequest records in isOutput whether the invocation that the
 // invocation.requested e asks for is a run of the plan of keys whose output
 // message is output, and reports whether e is the request of the invocation of
-// keys.
-func noteWorkRequest(keys Keys, e *cloudeventsv1.CloudEvent, output protoreflect.FullName, isWork map[string]bool) (bool, error) {
+// keys. workBefore and lastPlanningBefore read the log before a run with it.
+func noteRequest(keys Keys, e *cloudeventsv1.CloudEvent, output protoreflect.FullName, isOutput map[string]bool) (bool, error) {
 	var req eventsv1alpha1.InvocationRequested
 	if err := data(e, &req); err != nil {
 		return false, err
@@ -878,7 +878,7 @@ func noteWorkRequest(keys Keys, e *cloudeventsv1.CloudEvent, output protoreflect
 	if err != nil {
 		return false, err
 	}
-	isWork[req.GetInvocation()] = protoreflect.FullName(doc.GetOutputMessage()) == output
+	isOutput[req.GetInvocation()] = protoreflect.FullName(doc.GetOutputMessage()) == output
 	return false, nil
 }
 
@@ -1008,8 +1008,11 @@ func reviewOutput(text string) (*workflowv1alpha1.PlanReviewOutput, error) {
 // JDG-009). A pass is a passing verdict and a fail a failing one; a verdict
 // that is neither counts as neither, so the planReview gate denies and a retry
 // that reads the fact is forbidden. models holds the model role of each
-// counted review. It is missing when no invocation or head tree is named and
-// when the invocation is not a plan review of the plan with a result.
+// counted review, and the other counts name the makers of the reviews and of
+// the planning runs before the round, as tallyRound counts them
+// (judge-from-another-maker MKR-003). It is missing when no invocation or head
+// tree is named and when the invocation is not a plan review of the plan with
+// a result.
 func planReview() Projection {
 	return Projection{
 		Fact:  "plan.review",
@@ -1052,7 +1055,9 @@ const conformanceGate = "conformance"
 // model-judgment JDG-001). The tree, gate, plan and model that the auditor
 // writes in its output are not read: the tree is the run's input tree and the
 // model its model role. A pass counts as passing, a fail as failing and any
-// other verdict, or none, as neither. It is missing when no invocation or head
+// other verdict, or none, as neither. The maker counts compare the audits with
+// the implementing runs before the round, as tallyRound counts them
+// (judge-from-another-maker MKR-003). It is missing when no invocation or head
 // tree is named, when the invocation is not an audit run of the plan with a
 // result, and for a gate key other than the audit's, so that the retry of
 // another state is not given it.
@@ -1085,10 +1090,11 @@ func conformanceAudit() Projection {
 // ambiguityOpinions projects ambiguity.opinions for the named second opinion
 // run (decision 0385, model-judgment JDG-005): the number of open questions of
 // the plan's last planning output before the run, the ids of those that the
-// run did not answer or did not agree with, sorted and once each, and the
-// model role of the run. A question the run answered more than once is agreed
-// only when every answer to it agrees. It is missing when the invocation is
-// not a second opinion of the plan with a result.
+// run did not answer or did not agree with (disagreedOf), the model role of
+// the run, and its recorded maker, the makers of the planning runs before it
+// and whether it is from another maker than them (judge-from-another-maker
+// MKR-004). It is missing when the invocation is not a second opinion of the
+// plan with a result.
 func ambiguityOpinions() Projection {
 	return Projection{
 		Fact:  "ambiguity.opinions",
@@ -1391,7 +1397,7 @@ func lastPlanningBefore(keys Keys, evs []*cloudeventsv1.CloudEvent) (*workflowv1
 	for _, e := range evs {
 		switch e.GetType() {
 		case events.TypeInvocationRequested:
-			reached, err := notePlanning(keys, e, isPlanning)
+			reached, err := noteRequest(keys, e, planningOutput, isPlanning)
 			if err != nil || reached {
 				return last, err
 			}
@@ -1406,28 +1412,6 @@ func lastPlanningBefore(keys Keys, evs []*cloudeventsv1.CloudEvent) (*workflowv1
 		}
 	}
 	return last, nil
-}
-
-// notePlanning records in isPlanning whether the invocation that the
-// invocation.requested e asks for is a planning invocation of the plan of
-// keys, and reports whether e is the request of the invocation of keys.
-func notePlanning(keys Keys, e *cloudeventsv1.CloudEvent, isPlanning map[string]bool) (bool, error) {
-	var req eventsv1alpha1.InvocationRequested
-	if err := data(e, &req); err != nil {
-		return false, err
-	}
-	if req.GetPlan() != keys.Plan {
-		return false, nil
-	}
-	if req.GetInvocation() == keys.Invocation {
-		return true, nil
-	}
-	doc, err := events.Document(&req)
-	if err != nil {
-		return false, err
-	}
-	isPlanning[req.GetInvocation()] = protoreflect.FullName(doc.GetOutputMessage()) == planningOutput
-	return false, nil
 }
 
 // planningResult returns the planning output of the invocation.result e,

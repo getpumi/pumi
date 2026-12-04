@@ -4008,5 +4008,420 @@
     "decision": "allow",
     "reason": ["gate.override"],
     "num_errors": 0
+  },
+  {
+    "name": "plan review under enforce with no reviewers setting denies a passing review from the same maker",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"planReview\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 0,
+        "hardCaps": {
+          "tokens": 5000000,
+          "costMicrodollars": 50000000,
+          "seconds": 14400
+        },
+        "maxAttempts": 2,
+        "overrides": [],
+        "usage": {
+          "tokens": 1000,
+          "costMicrodollars": 2000,
+          "seconds": 60
+        },
+        "usageBudget": {
+          "tokens": 1000000,
+          "costMicrodollars": 10000000,
+          "seconds": 3600
+        },
+        "warningsCap": 10,
+        "warningsOpen": 0,
+        "otherMaker": "enforce",
+        "distinctMakers": false,
+        "planReview": {
+          "pass": 1,
+          "fail": 0,
+          "models": [
+            "plan-reviewer"
+          ],
+          "otherMakerPass": 0,
+          "passMakers": 1,
+          "otherMakerPassMakers": 0,
+          "makers": [
+            "Anthropic"
+          ],
+          "workMakers": [
+            "Anthropic"
+          ]
+        },
+        "planChanges": {
+          "disagreed": [],
+          "decisions": [],
+          "models": [
+            "plan-reviewer"
+          ]
+        },
+        "reviewers": 0,
+        "response": "enforce",
+        "approvalRequired": false,
+        "approvedBy": []
+      }
+    },
+    "entities": "../core.entities.json",
+    "decision": "deny",
+    "reason": [],
+    "num_errors": 0
+  },
+  {
+    "name": "the conformance gate under enforce with no reviewers setting denies a passing audit from the same maker",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"conformance\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 0,
+        "hardCaps": {
+          "tokens": 5000000,
+          "costMicrodollars": 50000000,
+          "seconds": 14400
+        },
+        "maxAttempts": 2,
+        "overrides": [],
+        "usage": {
+          "tokens": 1000,
+          "costMicrodollars": 2000,
+          "seconds": 60
+        },
+        "usageBudget": {
+          "tokens": 1000000,
+          "costMicrodollars": 10000000,
+          "seconds": 3600
+        },
+        "warningsCap": 10,
+        "warningsOpen": 0,
+        "otherMaker": "enforce",
+        "distinctMakers": false,
+        "conformanceAudit": {
+          "pass": 1,
+          "fail": 0,
+          "models": [
+            "auditor"
+          ],
+          "otherMakerPass": 0,
+          "passMakers": 1,
+          "otherMakerPassMakers": 0,
+          "makers": [
+            "Anthropic"
+          ],
+          "workMakers": [
+            "Anthropic"
+          ]
+        },
+        "reviewers": 0,
+        "response": "enforce",
+        "approvalRequired": false,
+        "approvedBy": []
+      }
+    },
+    "entities": "../core.entities.json",
+    "decision": "deny",
+    "reason": [],
+    "num_errors": 0
+  },
+  {
+    "name": "plan review under warn denies a passing review from the same maker beside a failing one",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"planReview\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 0,
+        "hardCaps": {
+          "tokens": 5000000,
+          "costMicrodollars": 50000000,
+          "seconds": 14400
+        },
+        "maxAttempts": 2,
+        "overrides": [],
+        "usage": {
+          "tokens": 1000,
+          "costMicrodollars": 2000,
+          "seconds": 60
+        },
+        "usageBudget": {
+          "tokens": 1000000,
+          "costMicrodollars": 10000000,
+          "seconds": 3600
+        },
+        "warningsCap": 10,
+        "warningsOpen": 0,
+        "otherMaker": "warn",
+        "distinctMakers": false,
+        "planReview": {
+          "pass": 1,
+          "fail": 1,
+          "models": [
+            "plan-reviewer"
+          ],
+          "otherMakerPass": 0,
+          "passMakers": 1,
+          "otherMakerPassMakers": 0,
+          "makers": [
+            "Anthropic"
+          ],
+          "workMakers": [
+            "Anthropic"
+          ]
+        },
+        "planChanges": {
+          "disagreed": [],
+          "decisions": [],
+          "models": [
+            "plan-reviewer"
+          ]
+        },
+        "reviewers": 1,
+        "response": "enforce",
+        "approvalRequired": false,
+        "approvedBy": []
+      }
+    },
+    "entities": "../core.entities.json",
+    "decision": "deny",
+    "reason": [],
+    "num_errors": 0
+  },
+  {
+    "name": "the conformance gate under warn denies a passing audit from the same maker beside a failing one",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"conformance\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 0,
+        "hardCaps": {
+          "tokens": 5000000,
+          "costMicrodollars": 50000000,
+          "seconds": 14400
+        },
+        "maxAttempts": 2,
+        "overrides": [],
+        "usage": {
+          "tokens": 1000,
+          "costMicrodollars": 2000,
+          "seconds": 60
+        },
+        "usageBudget": {
+          "tokens": 1000000,
+          "costMicrodollars": 10000000,
+          "seconds": 3600
+        },
+        "warningsCap": 10,
+        "warningsOpen": 0,
+        "otherMaker": "warn",
+        "distinctMakers": false,
+        "conformanceAudit": {
+          "pass": 1,
+          "fail": 1,
+          "models": [
+            "auditor"
+          ],
+          "otherMakerPass": 0,
+          "passMakers": 1,
+          "otherMakerPassMakers": 0,
+          "makers": [
+            "Anthropic"
+          ],
+          "workMakers": [
+            "Anthropic"
+          ]
+        },
+        "reviewers": 1,
+        "response": "enforce",
+        "approvalRequired": false,
+        "approvedBy": []
+      }
+    },
+    "entities": "../core.entities.json",
+    "decision": "deny",
+    "reason": [],
+    "num_errors": 0
+  },
+  {
+    "name": "plan review under warn with distinct makers denies two passes from one maker of the work's",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"planReview\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 0,
+        "hardCaps": {
+          "tokens": 5000000,
+          "costMicrodollars": 50000000,
+          "seconds": 14400
+        },
+        "maxAttempts": 2,
+        "overrides": [],
+        "usage": {
+          "tokens": 1000,
+          "costMicrodollars": 2000,
+          "seconds": 60
+        },
+        "usageBudget": {
+          "tokens": 1000000,
+          "costMicrodollars": 10000000,
+          "seconds": 3600
+        },
+        "warningsCap": 10,
+        "warningsOpen": 0,
+        "otherMaker": "warn",
+        "distinctMakers": true,
+        "planReview": {
+          "pass": 2,
+          "fail": 0,
+          "models": [
+            "plan-reviewer",
+            "plan-reviewer"
+          ],
+          "otherMakerPass": 0,
+          "passMakers": 1,
+          "otherMakerPassMakers": 0,
+          "makers": [
+            "Anthropic"
+          ],
+          "workMakers": [
+            "Anthropic"
+          ]
+        },
+        "planChanges": {
+          "disagreed": [],
+          "decisions": [],
+          "models": [
+            "plan-reviewer",
+            "plan-reviewer"
+          ]
+        },
+        "reviewers": 2,
+        "response": "enforce",
+        "approvalRequired": false,
+        "approvedBy": []
+      }
+    },
+    "entities": "../core.entities.json",
+    "decision": "deny",
+    "reason": [],
+    "num_errors": 0
+  },
+  {
+    "name": "the conformance gate under warn with distinct makers denies two passes from one maker of the work's",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"conformance\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 0,
+        "hardCaps": {
+          "tokens": 5000000,
+          "costMicrodollars": 50000000,
+          "seconds": 14400
+        },
+        "maxAttempts": 2,
+        "overrides": [],
+        "usage": {
+          "tokens": 1000,
+          "costMicrodollars": 2000,
+          "seconds": 60
+        },
+        "usageBudget": {
+          "tokens": 1000000,
+          "costMicrodollars": 10000000,
+          "seconds": 3600
+        },
+        "warningsCap": 10,
+        "warningsOpen": 0,
+        "otherMaker": "warn",
+        "distinctMakers": true,
+        "conformanceAudit": {
+          "pass": 2,
+          "fail": 0,
+          "models": [
+            "auditor"
+          ],
+          "otherMakerPass": 0,
+          "passMakers": 1,
+          "otherMakerPassMakers": 0,
+          "makers": [
+            "Anthropic"
+          ],
+          "workMakers": [
+            "Anthropic"
+          ]
+        },
+        "reviewers": 2,
+        "response": "enforce",
+        "approvalRequired": false,
+        "approvedBy": []
+      }
+    },
+    "entities": "../core.entities.json",
+    "decision": "deny",
+    "reason": [],
+    "num_errors": 0
+  },
+  {
+    "name": "the conformance gate under enforce with distinct makers denies two passes from another maker that is one maker",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"conformance\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "attempts": 0,
+        "hardCaps": {
+          "tokens": 5000000,
+          "costMicrodollars": 50000000,
+          "seconds": 14400
+        },
+        "maxAttempts": 2,
+        "overrides": [],
+        "usage": {
+          "tokens": 1000,
+          "costMicrodollars": 2000,
+          "seconds": 60
+        },
+        "usageBudget": {
+          "tokens": 1000000,
+          "costMicrodollars": 10000000,
+          "seconds": 3600
+        },
+        "warningsCap": 10,
+        "warningsOpen": 0,
+        "otherMaker": "enforce",
+        "distinctMakers": true,
+        "conformanceAudit": {
+          "pass": 2,
+          "fail": 0,
+          "models": [
+            "auditor"
+          ],
+          "otherMakerPass": 2,
+          "passMakers": 1,
+          "otherMakerPassMakers": 1,
+          "makers": [
+            "OpenAI"
+          ],
+          "workMakers": [
+            "Anthropic"
+          ]
+        },
+        "reviewers": 2,
+        "response": "enforce",
+        "approvalRequired": false,
+        "approvedBy": []
+      }
+    },
+    "entities": "../core.entities.json",
+    "decision": "deny",
+    "reason": [],
+    "num_errors": 0
   }
 ]

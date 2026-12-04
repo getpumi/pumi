@@ -557,7 +557,8 @@ func (f *fake) tool(ctx context.Context, c toolUse) string {
 }
 
 // hasKind reports whether the capability list has the kind of tool k, or
-// the fault ignores it.
+// the fault ignores it, or, for the kind that runs commands, the fault
+// read-only-shell gives it to a run with only the read kind.
 func (f *fake) hasKind(k harnessv1alpha1.Capabilities_ToolKind) bool {
 	name := map[harnessv1alpha1.Capabilities_ToolKind]string{read: "tool-read", edit: "tool-edit", run: "tool-run", web: "tool-web"}[k]
 	if k == run && f.runsWithOnlyRead() {

@@ -69,6 +69,15 @@ func TestAnAgentRunOnTheArchivedTreeIsToldTheChangeIsArchived(t *testing.T) {
 		succeeded(t, k, r, "implementing", out, "tree-fix")
 		checkNoArchivedSection(t, k, r, "implementing")
 	})
+	t.Run("no archive step has succeeded yet", func(t *testing.T) {
+		k, r := archiving(t, configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING)
+		// Before any archive step, no tree, not even an empty name, is the
+		// archived tree.
+		if _, ok := r.archivedSection(""); ok {
+			t.Error("the tree \"\" got the section before any archive step succeeded")
+		}
+		checkNoArchivedSection(t, k, r, "implementing")
+	})
 	t.Run("the archive step off", func(t *testing.T) {
 		k, r := archiving(t, configv1alpha1.Project_ARCHIVE_STEP_OFF)
 		succeeded(t, k, r, "implementing", out, "tree-impl")

@@ -20,3 +20,13 @@ Epic: [getpumi/pumi#10](https://github.com/getpumi/pumi/issues/10). The design i
 ## Rough definition of done
 
 a same-maker verdict does not count when strict and counts with a warning when lenient, as getpumi/pumi#131 lists.
+
+## Answers to planning's questions
+
+Michael answered planning's five questions on 2026-12-04, after a first planning run, each with planning's own answer. The decision records are in getpumi/design.
+
+- **The judged work's makers.** The work a judge checks is every run of the plan whose output message is `PlanningOutput` (for plan review and the second opinion) or `ImplementationOutput` (for the conformance audit), with a result, requested before the judge's run: retries, runs continued from a stopped run's tree and runs after a fallback included. A judge is from another maker only when its maker differs from the maker of every one of them.
+- **An unrecorded maker.** A maker that was not recorded is not another maker. A judge counts as from another maker only when the judge recorded a maker, at least one work run exists, and every work run recorded a maker.
+- **Enforce discounts passes, not failures.** Under enforce, only same-maker passing verdicts do not count toward the passes the gate needs. A failing verdict from any maker still denies the gate and allows the retry, so the retry policies stay as they are.
+- **Plan review's agreements.** `plan.changes` is unchanged: a change counts as agreed only when every review of the round agrees with it, same-maker reviews included.
+- **Pumi's own runs.** The configuration file's settings section gets no maker setting, so without a lock the other-maker requirement is off and the distinct-makers requirement is false. Pumi's own runs pass a same-maker judge with no warning.

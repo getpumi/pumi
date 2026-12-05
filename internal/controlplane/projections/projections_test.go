@@ -411,6 +411,42 @@ func TestUsageOfAnInvocationInDoubtIsItsWholeBudget(t *testing.T) {
 	}
 }
 
+// Decision 0456: a judge's run whose verdict did not count reported what it
+// used, so it is charged that, not its whole budget.
+func TestUsageOfAVerdictThatDidNotCountIsWhatItReported(t *testing.T) {
+	p := byFact(t, "usage")
+	data, err := events.InvocationRequested("plan-a", &runnerv1alpha1.Invocation{
+		Invocation: "inv-1", IdempotencyKey: "inv-1", Role: harnessv1alpha1.Role_ROLE_GATE,
+		Component:     &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_AGENT_RUN, Name: "agent", Version: "1"},
+		Input:         &harnessv1alpha1.Input{Repo: "r", Tree: "tree-1"},
+		OutputMessage: planReviewMessage, ModelRole: "plan-reviewer",
+		Budget: &harnessv1alpha1.Usage{Tokens: 500, CostMicrodollars: 600, Seconds: 700},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := protojson.Marshal(review(workflowv1alpha1.PlanReviewOutput_VERDICT_PASS, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	used := &eventsv1alpha1.InvocationResult_Usage{Tokens: 10, CostMicrodollars: 20, Seconds: 30}
+	for name, ec := range map[string]*eventsv1alpha1.InvocationResult_EvidenceCheck{
+		"an evidence check with a problem": {Quotes: 1, Problems: []string{"a misquote"}},
+		"no evidence check":                nil,
+	} {
+		log := []*cloudeventsv1.CloudEvent{
+			added(t, 1, "plan-a"), event(t, 2, data),
+			event(t, 3, &eventsv1alpha1.LeaseGranted{Lease: "inv-1", Number: 1}),
+			event(t, 4, &eventsv1alpha1.InvocationResult{Invocation: "inv-1", Output: string(raw), Usage: used, EvidenceCheck: ec}),
+			event(t, 5, &eventsv1alpha1.LeaseReleased{Lease: "inv-1", Number: 1}),
+		}
+		want := &factsv1alpha1.Usage{Invocation: "inv-1", Plan: "plan-a", Value: &factsv1alpha1.Usage_Totals{Tokens: 10, CostMicrodollars: 20, Seconds: 30}}
+		if got := project(t, p, projections.Keys{Plan: "plan-a", Invocation: "inv-1"}, log); !proto.Equal(got, want) {
+			t.Errorf("usage of a judge's result with %s = %v, want what it reported %v (decision 0456)", name, got, want)
+		}
+	}
+}
+
 func TestQuestionsOpenCountsTheQuestionsOfThePlanningOutput(t *testing.T) {
 	p := byFact(t, "questions.open")
 	two := &workflowv1alpha1.PlanningOutput{Plan: "p", Questions: []*workflowv1alpha1.PlanningOutput_Question{

@@ -374,7 +374,8 @@ func verdictResult(doc *runnerv1alpha1.Invocation, res *eventsv1alpha1.Invocatio
 // that exists is zero (decision 0175). An invocation in doubt, whose last
 // lease ended with no result, counts as having spent its whole budget, the
 // budget of its document (decisions 0191 and 0199). Any other invocation
-// that has no result yet, or one that is not the plan's, has no usage.
+// that has no result yet, or one that is not the plan's, has no usage. A
+// judge's result that is no verdict counts what it used (decision 0456).
 func usage() Projection {
 	return Projection{
 		Fact:  "usage",
@@ -392,10 +393,21 @@ func usage() Projection {
 }
 
 // invocationUsage returns the usage of the invocation of keys: what its
-// result says it used or, when it is in doubt, its whole budget.
+// result says it used or, when it is in doubt, its whole budget. A judge's
+// result that is no verdict still says what the run used, so it counts that
+// (decision 0456).
 func invocationUsage(keys Keys, evs []*cloudeventsv1.CloudEvent) (proto.Message, error) {
-	req, res, ok, err := ofPlan(keys.Plan, keys.Invocation, evs)
+	req, _, ok, err := ofPlan(keys.Plan, keys.Invocation, evs)
 	if err != nil || !ok {
+		return nil, err
+	}
+	var res *eventsv1alpha1.InvocationResult
+	err = each(evs, events.TypeInvocationResult, func(r *eventsv1alpha1.InvocationResult) {
+		if r.GetInvocation() == keys.Invocation {
+			res = r
+		}
+	})
+	if err != nil {
 		return nil, err
 	}
 	if res != nil {

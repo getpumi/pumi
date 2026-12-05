@@ -100,6 +100,46 @@ func TestPlanReviewGetsThePlanningOutputWithItsChanges(t *testing.T) {
 	}
 }
 
+// TestPlanReviewIsToldOfTheChangesALaterPlanningLeftOut: each change of an
+// earlier planning output that a later one leaves out or words otherwise is
+// listed to plan review as withdrawn, below the changes it answers, until a
+// later output makes it again (decision 0457).
+func TestPlanReviewIsToldOfTheChangesALaterPlanningLeftOut(t *testing.T) {
+	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
+	const heading = "The changes that an earlier planning output made and the last one left out or worded otherwise, which the plan no longer makes:"
+	planned(t, k, r, `{"plan":"Build it.","changes":[`+
+		`{"id":"c1","part":"PART_BACKGROUND","change":"Quote the handoff.","reason":"Judges read it."},`+
+		`{"id":"c2","change":"Use the log.","reason":"It is there."}]}`)
+	if got := taskOfState(t, k, r, "plan-review"); strings.Contains(got, heading) {
+		t.Errorf("the plan review's task after the first planning lists withdrawn changes:\n%s", got)
+	}
+	planned(t, k, r, `{"plan":"Build it again.","changes":[{"id":"c2","change":"Use the log, worded otherwise.","reason":"It is there."}]}`)
+	want := strings.Join([]string{
+		"",
+		heading,
+		"",
+		"- `c1`: background: Quote the handoff.; reason: Judges read it.; not to a recorded decision",
+		"- `c2`: background: Use the log.; reason: It is there.; not to a recorded decision",
+		"",
+	}, "\n")
+	if got := taskOfState(t, k, r, "plan-review"); !strings.Contains(got, want) {
+		t.Errorf("the plan review's task after a planning that left changes out =\n%s\nwant it to hold\n%s", got, want)
+	}
+	planned(t, k, r, `{"plan":"Build it a third time.","changes":[`+
+		`{"id":"c1","part":"PART_BACKGROUND","change":"Quote the handoff.","reason":"Judges read it."}]}`)
+	want = strings.Join([]string{
+		"",
+		heading,
+		"",
+		"- `c2`: background: Use the log.; reason: It is there.; not to a recorded decision",
+		"- `c2`: background: Use the log, worded otherwise.; reason: It is there.; not to a recorded decision",
+		"",
+	}, "\n")
+	if got := taskOfState(t, k, r, "plan-review"); !strings.Contains(got, want) {
+		t.Errorf("the plan review's task after a planning that made c1 again =\n%s\nwant it to hold\n%s", got, want)
+	}
+}
+
 // TestPlanningAfterAFailedSpecCheckGetsTheFindings: when the spec check of
 // the change as planning left it fails, the next planning task lists the
 // check's findings, or says it gave none, also when spec.valid is for

@@ -19,6 +19,7 @@ import (
 	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
+	"getpumi.dev/pumi/internal/shared"
 )
 
 // waiting is the state that pumi status shows for a plan that has not
@@ -58,6 +59,9 @@ type plan struct {
 	// changes are the changes of the plan's last planning output to its
 	// rough definition of done and its background (decision 0326).
 	changes []change
+	// withdrawn are the changes that an earlier planning output made and the
+	// last left out or worded otherwise (decision 0457).
+	withdrawn []change
 	// grants are the plan's grant requests, in order, and grant the last that
 	// no answer names, its open request, or nil (requirement PGR-006).
 	grants []*requestOfGrant
@@ -192,6 +196,7 @@ func (p *plan) readResult(d *eventsv1alpha1.InvocationResult) error {
 	if err := json.Unmarshal([]byte(d.GetOutput()), &out); err != nil {
 		return fmt.Errorf("the planning output of %s does not parse: %w", d.GetInvocation(), err)
 	}
+	p.withdrawn = shared.Withdrawn(p.withdrawn, p.changes, out.Changes, func(a, b change) bool { return a == b })
 	p.changes = out.Changes
 	return nil
 }
@@ -294,9 +299,18 @@ func writeApprovalRequest(w io.Writer, p *plan) {
 	_, _ = fmt.Fprintf(w, "\nApproval request: %s\nTree to approve: %s\nChanges to the definition of done and the background:\n", p.name, p.inputTree)
 	if len(p.changes) == 0 {
 		_, _ = fmt.Fprintln(w, "- none")
-		return
 	}
-	for _, c := range p.changes {
+	writeChanges(w, p.changes)
+	if len(p.withdrawn) > 0 {
+		_, _ = fmt.Fprintln(w, "Changes an earlier planning output made and the last one left out or worded otherwise, which the plan no longer makes:")
+		writeChanges(w, p.withdrawn)
+	}
+}
+
+// writeChanges writes each change of changes with the part it changes, what
+// and why and the recorded decision it is to, or none.
+func writeChanges(w io.Writer, changes []change) {
+	for _, c := range changes {
 		part, decision := "background", "none"
 		if c.Part == "PART_DEFINITION_OF_DONE" {
 			part = "definition of done"

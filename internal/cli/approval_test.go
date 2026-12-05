@@ -126,3 +126,45 @@ func TestStatusShowsTheChangesWithTheApprovalRequest(t *testing.T) {
 		t.Errorf("pumi status wrote an approval request for a plan in a state of no mergeApproval gate:\n%s", out)
 	}
 }
+
+// TestTheApprovalRequestListsTheChangesALaterPlanningLeftOut: the approval
+// request lists each change that an earlier planning output of the plan made
+// and its last left out or worded otherwise, and a plan with none lists no
+// such changes (decision 0457).
+func TestTheApprovalRequestListsTheChangesALaterPlanningLeftOut(t *testing.T) {
+	f := &fakeLog{t: t}
+	f.add(events.New(&eventsv1alpha1.PlanAdded{Plan: "p", Track: "t"}, f.next()))
+	f.add(events.New(&eventsv1alpha1.PlanAdded{Plan: "q", Track: "t"}, f.next()))
+	f.add(events.New(planning(t, "p", "p/1"), f.next()))
+	f.add(events.New(&eventsv1alpha1.InvocationResult{Invocation: "p/1", Output: `{"plan":"p","changes":[` +
+		`{"id":"c1","part":"PART_BACKGROUND","change":"Quote the\nhandoff.","reason":"Judges read it."},` +
+		`{"id":"c2","change":"Use the log.","reason":"It is there."}]}`}, f.next()))
+	f.add(events.New(planning(t, "p", "p/2"), f.next()))
+	f.add(events.New(&eventsv1alpha1.InvocationResult{Invocation: "p/2", Output: `{"plan":"p","changes":[` +
+		`{"id":"c2","change":"Use the log.","reason":"It is there."}]}`}, f.next()))
+	f.add(events.New(&eventsv1alpha1.TransitionFired{Plan: "p", FromState: "planning", ToState: "waiting-for-you", Trigger: "result"}, f.next()))
+	f.add(events.New(planning(t, "q", "q/1"), f.next()))
+	f.add(events.New(&eventsv1alpha1.InvocationResult{Invocation: "q/1", Output: `{"plan":"q","changes":[{"id":"c9","change":"Other."}]}`}, f.next()))
+	f.add(events.New(&eventsv1alpha1.TransitionFired{Plan: "q", FromState: "planning", ToState: "waiting-for-you", Trigger: "result"}, f.next()))
+	out := statusRun(t, f, approvalWorkflow)
+	want := strings.Join([]string{
+		"",
+		"Approval request: p",
+		"Tree to approve: tree-0",
+		"Changes to the definition of done and the background:",
+		"- background: Use the log.",
+		"  Reason: It is there.",
+		"  Decision: none",
+		"Changes an earlier planning output made and the last one left out or worded otherwise, which the plan no longer makes:",
+		"- background: Quote the handoff.",
+		"  Reason: Judges read it.",
+		"  Decision: none",
+		"",
+	}, "\n")
+	if !strings.Contains(out, want) {
+		t.Errorf("pumi status wrote\n%s\nwant it to hold\n%s", out, want)
+	}
+	if strings.Count(out, "left out or worded otherwise") != 1 {
+		t.Errorf("pumi status wrote withdrawn changes for a plan with none:\n%s", out)
+	}
+}

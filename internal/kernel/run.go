@@ -330,6 +330,9 @@ type planRun struct {
 	// background (decision 0326).
 	planText string
 	changes  []*workflowv1alpha1.PlanningOutput_Change
+	// withdrawn are the changes that an earlier planning output of the plan
+	// made and its last left out or worded otherwise (decision 0457).
+	withdrawn []*workflowv1alpha1.PlanningOutput_Change
 	// commands are the commands of the plan's last planning output, which
 	// the invocation commandsBy gave, and allowed the commands that a person
 	// allowed for the plan, each exactly as written, and refused those that

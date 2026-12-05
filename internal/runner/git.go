@@ -115,25 +115,52 @@ func (r repository) checkTree(ctx context.Context, tree string) error {
 	return nil
 }
 
-// checkout checks the tree out into the new directory work, with the
+// workspaceTrees are the trees of a workspace: the input tree, which is
+// checked out, and the trees that a check program reads from the
+// workspace's .git, each at a ref of its own, when they are not empty.
+type workspaceTrees struct {
+	// Input is the tree that the workspace holds.
+	Input string
+	// Base is the plan's base tree, at refs/pumi/base (decision 0285).
+	Base string
+	// Archived is the tree that the plan's last archive step left, at
+	// refs/pumi/archived (decision 0443).
+	Archived string
+}
+
+// workspaceRef is a tree that the workspace's .git holds at a ref.
+type workspaceRef struct {
+	name, ref, tree string
+}
+
+// refs returns the trees of t that the workspace's .git holds at a ref,
+// leaving out the empty ones.
+func (t workspaceTrees) refs() []workspaceRef {
+	var refs []workspaceRef
+	for _, w := range []workspaceRef{
+		{name: "base", ref: "refs/pumi/base", tree: t.Base},
+		{name: "archived", ref: "refs/pumi/archived", tree: t.Archived},
+	} {
+		if w.tree != "" {
+			refs = append(refs, w)
+		}
+	}
+	return refs
+}
+
+// checkout checks the input tree out into the new directory work, with the
 // index file index, which must be outside work, and gives the workspace a
-// .git of its own with one commit of the tree (decision 0247). When base
-// is not empty, the workspace's .git also holds the objects of the base
-// tree, with the ref refs/pumi/base pointing at it (decision 0285), and
-// when archived is not empty, the objects of the archived tree, with the
-// ref refs/pumi/archived pointing at it (decision 0443).
-func (r repository) checkout(ctx context.Context, tree, base, archived, work, index string) error {
+// .git of its own with one commit of the tree (decision 0247). The
+// workspace's .git also holds the objects of each other tree of trees that
+// is not empty, with its ref pointing at it.
+func (r repository) checkout(ctx context.Context, trees workspaceTrees, work, index string) error {
+	tree := trees.Input
 	if err := r.checkTree(ctx, tree); err != nil {
 		return err
 	}
-	if base != "" {
-		if err := r.checkTree(ctx, base); err != nil {
-			return fmt.Errorf("the base tree: %w", err)
-		}
-	}
-	if archived != "" {
-		if err := r.checkTree(ctx, archived); err != nil {
-			return fmt.Errorf("the archived tree: %w", err)
+	for _, w := range trees.refs() {
+		if err := r.checkTree(ctx, w.tree); err != nil {
+			return fmt.Errorf("the %s tree: %w", w.name, err)
 		}
 	}
 	// The raw diff from the empty tree lists every file of the tree, with
@@ -157,7 +184,7 @@ func (r repository) checkout(ctx context.Context, tree, base, archived, work, in
 	if _, err := r.run(exec.CommandContext(ctx, "git", "checkout-index", "--all", "--quiet"), work, index, nil); err != nil {
 		return err
 	}
-	if err := r.workspaceGit(ctx, tree, base, archived, work, info); err != nil {
+	if err := r.workspaceGit(ctx, trees, work, info); err != nil {
 		return fmt.Errorf("the workspace's .git could not be made: %w", err)
 	}
 	return nil
@@ -182,28 +209,24 @@ const (
 // runs. The runner never runs a git command on it afterwards, so nothing
 // the agent does in it, such as a commit or a hook, reaches the resulting
 // tree or the project's repository.
-func (r repository) workspaceGit(ctx context.Context, tree, base, archived, work string, info []byte) error {
+func (r repository) workspaceGit(ctx context.Context, trees workspaceTrees, work string, info []byte) error {
 	ws := workspaceRepository{work: work, gitDir: filepath.Join(work, ".git"), objectFormat: r.objectFormat}
 	if _, err := ws.run(exec.CommandContext(ctx, "git", "init", "--quiet", "--template=", "--initial-branch=main"), false, nil); err != nil {
 		return err
 	}
-	// The pack of every object of the tree, and of the base and archived
-	// trees when there are, goes from the project's repository to the
-	// workspace's, which keeps the pack.
-	trees := tree + "\n"
+	// The pack of every object of the input tree, and of the trees at
+	// refs, goes from the project's repository to the workspace's, which
+	// keeps the pack.
+	revs := trees.Input + "\n"
 	refs := ""
-	if base != "" {
-		trees += base + "\n"
-		refs += "update refs/pumi/base " + base + "\n"
-	}
-	if archived != "" {
-		trees += archived + "\n"
-		refs += "update refs/pumi/archived " + archived + "\n"
+	for _, w := range trees.refs() {
+		revs += w.tree + "\n"
+		refs += "update " + w.ref + " " + w.tree + "\n"
 	}
 	pack := exec.CommandContext(ctx, "git", "pack-objects", "--revs", "--stdout", "--quiet")
 	pack.Env = append(os.Environ(), "GIT_DIR="+r.gitDir)
 	pack.Dir = r.gitDir
-	pack.Stdin = strings.NewReader(trees)
+	pack.Stdin = strings.NewReader(revs)
 	var packErr bytes.Buffer
 	pack.Stderr = &packErr
 	out, err := pack.StdoutPipe()

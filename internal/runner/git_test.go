@@ -102,7 +102,7 @@ func checkedOut(t *testing.T, r *testRepo) (repository, string, string) {
 	}
 	dir := t.TempDir()
 	work, index := filepath.Join(dir, "workspace"), filepath.Join(dir, "index")
-	if err := g.checkout(t.Context(), r.tree, "", "", work, index); err != nil {
+	if err := g.checkout(t.Context(), workspaceTrees{Input: r.tree}, work, index); err != nil {
 		t.Fatal(err)
 	}
 	return g, work, index
@@ -182,7 +182,7 @@ func TestACheckoutOfAMissingTreeFails(t *testing.T) {
 	}
 	dir := t.TempDir()
 	for _, tree := range []string{"0123456789abcdef0123456789abcdef01234567", "not a tree", "HEAD", ""} {
-		if err := g.checkout(t.Context(), tree, "", "", filepath.Join(dir, "w"), filepath.Join(dir, "i")); err == nil {
+		if err := g.checkout(t.Context(), workspaceTrees{Input: tree}, filepath.Join(dir, "w"), filepath.Join(dir, "i")); err == nil {
 			t.Errorf("the checkout of %q gives no error", tree)
 		}
 	}
@@ -205,7 +205,7 @@ func TestTheWorkspaceGitHoldsTheBaseTree(t *testing.T) {
 	}
 	dir := t.TempDir()
 	work := filepath.Join(dir, "workspace")
-	if err := g.checkout(t.Context(), r.tree, base, "", work, filepath.Join(dir, "index")); err != nil {
+	if err := g.checkout(t.Context(), workspaceTrees{Input: r.tree, Base: base}, work, filepath.Join(dir, "index")); err != nil {
 		t.Fatal(err)
 	}
 	if got := strings.TrimSpace(inWorkspace(t, work, exec.CommandContext(t.Context(), "git", "rev-parse", "refs/pumi/base"))); got != base {
@@ -246,7 +246,7 @@ func TestTheWorkspaceGitHoldsTheArchivedTree(t *testing.T) {
 	}
 	dir := t.TempDir()
 	work := filepath.Join(dir, "workspace")
-	if err := g.checkout(t.Context(), r.tree, base, archived, work, filepath.Join(dir, "index")); err != nil {
+	if err := g.checkout(t.Context(), workspaceTrees{Input: r.tree, Base: base, Archived: archived}, work, filepath.Join(dir, "index")); err != nil {
 		t.Fatal(err)
 	}
 	if got := strings.TrimSpace(inWorkspace(t, work, exec.CommandContext(t.Context(), "git", "rev-parse", "refs/pumi/archived"))); got != archived {
@@ -267,7 +267,8 @@ func TestTheWorkspaceGitHoldsTheArchivedTree(t *testing.T) {
 }
 
 // TestACheckoutWithAMissingArchivedTreeFails: an archived tree that the
-// repository does not have fails the checkout, as a missing base tree does.
+// repository does not have, or a name that is not a tree's, fails the
+// checkout, as a missing base tree does.
 func TestACheckoutWithAMissingArchivedTreeFails(t *testing.T) {
 	r := newTestRepo(t)
 	g, err := openRepository(t.Context(), r.dir)
@@ -275,8 +276,11 @@ func TestACheckoutWithAMissingArchivedTreeFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	if err := g.checkout(t.Context(), r.tree, r.tree, "0123456789abcdef0123456789abcdef01234567", filepath.Join(dir, "w"), filepath.Join(dir, "i")); err == nil {
-		t.Error("the checkout with a missing archived tree gives no error")
+	for _, archived := range []string{"0123456789abcdef0123456789abcdef01234567", "HEAD"} {
+		trees := workspaceTrees{Input: r.tree, Base: r.tree, Archived: archived}
+		if err := g.checkout(t.Context(), trees, filepath.Join(dir, archived[:4]), filepath.Join(dir, archived[:4]+"-index")); err == nil {
+			t.Errorf("the checkout with the archived tree %q gives no error", archived)
+		}
 	}
 }
 
@@ -300,7 +304,7 @@ func TestACheckoutWithAMissingBaseTreeFails(t *testing.T) {
 	}
 	dir := t.TempDir()
 	for _, base := range []string{"0123456789abcdef0123456789abcdef01234567", "HEAD"} {
-		if err := g.checkout(t.Context(), r.tree, base, "", filepath.Join(dir, base[:4]), filepath.Join(dir, base[:4]+"-index")); err == nil {
+		if err := g.checkout(t.Context(), workspaceTrees{Input: r.tree, Base: base}, filepath.Join(dir, base[:4]), filepath.Join(dir, base[:4]+"-index")); err == nil {
 			t.Errorf("the checkout with the base %q gives no error", base)
 		}
 	}
@@ -591,7 +595,7 @@ func TestAnEmptyInputTree(t *testing.T) {
 	}
 	dir := t.TempDir()
 	work, index := filepath.Join(dir, "workspace"), filepath.Join(dir, "index")
-	if err := g.checkout(t.Context(), g.emptyTree, "", "", work, index); err != nil {
+	if err := g.checkout(t.Context(), workspaceTrees{Input: g.emptyTree}, work, index); err != nil {
 		t.Fatal(err)
 	}
 	if got := strings.TrimSpace(inWorkspace(t, work, exec.CommandContext(t.Context(), "git", "rev-parse", "HEAD^{tree}"))); got != g.emptyTree {

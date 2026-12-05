@@ -1692,9 +1692,6 @@ func (r *planRun) request(ctx context.Context, state string, inv *workflowv1alph
 	return r.requestOn(ctx, state, inv, cause, "")
 }
 
-// requestOn returns the invocation.requested of request, on the input tree
-// tree when it is not empty: the later runs of a round start from the tree of
-// the round's first run, whatever the plan's tree became (requirement JDG-008).
 // archivedTreeFor returns the tree that the plan's last archive step that
 // succeeded left when doc is the archive step's, against which a later
 // round compares the workspace, and "" for any other document (decision
@@ -1706,6 +1703,9 @@ func (r *planRun) archivedTreeFor(doc *runnerv1alpha1.Invocation) string {
 	return r.archived
 }
 
+// requestOn returns the invocation.requested of request, on the input tree
+// tree when it is not empty: the later runs of a round start from the tree of
+// the round's first run, whatever the plan's tree became (requirement JDG-008).
 func (r *planRun) requestOn(ctx context.Context, state string, inv *workflowv1alpha1.Invoke, cause, tree string) (*cloudeventsv1.CloudEvent, error) {
 	task, ok := r.wf.Task(inv.GetTask())
 	if !ok {

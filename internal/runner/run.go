@@ -676,7 +676,7 @@ func (r *run) start(ctx context.Context, work, index string) (*execution, protor
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := r.repo.checkout(ctx, r.doc.GetInput().GetTree(), r.doc.GetInput().GetBaseTree(), r.doc.GetArchivedTree(), work, index); err != nil {
+	if err := r.repo.checkout(ctx, workspaceTrees{Input: r.doc.GetInput().GetTree(), Base: r.doc.GetInput().GetBaseTree(), Archived: r.doc.GetArchivedTree()}, work, index); err != nil {
 		return nil, nil, fmt.Errorf("the input tree could not be checked out: %w", err)
 	}
 	var mt protoreflect.MessageType

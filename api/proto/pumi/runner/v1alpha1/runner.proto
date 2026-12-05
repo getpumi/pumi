@@ -14,6 +14,7 @@ package pumi.runner.v1alpha1;
 import "google/protobuf/duration.proto";
 import "io/cloudevents/v1/cloudevents.proto";
 import "pumi/events/v1alpha1/invocations.proto";
+import "pumi/events/v1alpha1/plans.proto";
 import "pumi/harness/v1alpha1/harness.proto";
 
 // RunnerService is the service that runners call. The control plane serves
@@ -164,6 +165,12 @@ message Invocation {
   // workspace. It stays in the runner's document, as base_commit does,
   // because the harness adapters reject unknown fields.
   string archived_tree = 17;
+  // The handoff document of the plan, in the document of a run whose state
+  // gives its task the document, so that the runner can check the quotes of
+  // it that the run's output cites (requirement EVD-002). It stays in the
+  // runner's document, as base_commit does: the adapter reads the document's
+  // parts in its task.
+  pumi.events.v1alpha1.PlanAdded.Handoff handoff = 18;
 }
 
 // HeartbeatRequest is the request of Heartbeat.

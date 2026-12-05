@@ -11,35 +11,41 @@ import (
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 )
 
+// epicPoints is the list of points of a refinement check's output: one passing
+// point with a quote of the epic narrative of completeEpic, which the runner
+// checks (judging-evidence EVD-002).
+const epicPoints = `"points":[{"point":"Each piece belongs.","outcome":"OUTCOME_PASS","evidence":[` +
+	`{"handoffQuote":{"part":"PART_EPIC_NARRATIVE","text":"A groomed epic reaches Pumi as a story."}}]}]`
+
 // The outputs of the refinement check that the tests below have the test
 // adapter report, as protojson. The quotes are parts of completeEpic.
 const (
 	// checkAccepts passes the epic with a note for planning.
-	checkAccepts = `{"verdict":"VERDICT_PASS","reason":"Each piece belongs to the story.","notes":["The term story is not defined."]}`
+	checkAccepts = `{"verdict":"VERDICT_PASS","reason":"Each piece belongs to the story.","notes":["The term story is not defined."],` + epicPoints + `}`
 	// checkSendsBack sends the epic back with a contradiction that quotes
 	// the epic narrative and a sub-narrative.
 	checkSendsBack = `{"verdict":"VERDICT_SEND_BACK","reason":"Two parts cannot both hold.","findings":[{"kind":"KIND_CONTRADICTION",` +
 		`"quotes":[{"part":"PART_EPIC_NARRATIVE","text":"A groomed epic reaches Pumi as a story."},` +
 		`{"part":"PART_SUB_NARRATIVE","subNarrative":"Handing over","text":"A person gives the epic to Pumi."}],` +
-		`"planCouldNot":"A plan could not serve both parts."}],"notes":["The background is short."]}`
+		`"planCouldNot":"A plan could not serve both parts."}],"notes":["The background is short."],` + epicPoints + `}`
 	// checkQuotesOtherWhiteSpace sends the epic back with a quote of the
 	// epic narrative whose white space differs from the document's.
 	checkQuotesOtherWhiteSpace = `{"verdict":"VERDICT_SEND_BACK","findings":[{"kind":"KIND_GAP",` +
 		`"quotes":[{"part":"PART_EPIC_NARRATIVE","text":"A groomed  epic\nreaches Pumi as a story."}],` +
-		`"planCouldNot":"No plan serves this part."}]}`
+		`"planCouldNot":"No plan serves this part."}],` + epicPoints + `}`
 	// checkQuotesWhatTheDocumentDoesNotHold sends the epic back with a quote
 	// that the document does not hold.
 	checkQuotesWhatTheDocumentDoesNotHold = `{"verdict":"VERDICT_SEND_BACK","findings":[{"kind":"KIND_GAP",` +
-		`"quotes":[{"part":"PART_EPIC_NARRATIVE","text":"Pumi builds the plans at once."}],"planCouldNot":"No plan serves this part."}]}`
+		`"quotes":[{"part":"PART_EPIC_NARRATIVE","text":"Pumi builds the plans at once."}],"planCouldNot":"No plan serves this part."}],` + epicPoints + `}`
 	// checkQuotesTheWrongPart sends the epic back with a quote of the
 	// background that names the epic narrative.
 	checkQuotesTheWrongPart = `{"verdict":"VERDICT_SEND_BACK","findings":[{"kind":"KIND_GAP",` +
-		`"quotes":[{"part":"PART_EPIC_NARRATIVE","text":"Grooming happens outside Pumi."}],"planCouldNot":"No plan serves this part."}]}`
+		`"quotes":[{"part":"PART_EPIC_NARRATIVE","text":"Grooming happens outside Pumi."}],"planCouldNot":"No plan serves this part."}],` + epicPoints + `}`
 	// checkGivesNoVerdict reports neither a pass nor a send-back.
-	checkGivesNoVerdict = `{"reason":"I could not decide."}`
+	checkGivesNoVerdict = `{"reason":"I could not decide.",` + epicPoints + `}`
 	// checkAcceptsWithAFinding passes the epic but holds a finding.
 	checkAcceptsWithAFinding = `{"verdict":"VERDICT_PASS","findings":[{"kind":"KIND_GAP",` +
-		`"quotes":[{"part":"PART_EPIC_NARRATIVE","text":"A groomed epic reaches Pumi as a story."}],"planCouldNot":"No plan serves this part."}]}`
+		`"quotes":[{"part":"PART_EPIC_NARRATIVE","text":"A groomed epic reaches Pumi as a story."}],"planCouldNot":"No plan serves this part."}],` + epicPoints + `}`
 )
 
 // checkClone returns a running clone whose test adapter reports output as

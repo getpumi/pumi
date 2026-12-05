@@ -1,5 +1,51 @@
 {
   "$defs": {
+    "pumi.events.v1alpha1.InvocationResult.EvidenceCheck.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "EvidenceCheck is what the runner found when it checked the quotes of a\n judge's output against the judged tree and ran its commands again\n (decision 0424, requirements EVD-002 to EVD-004). It is nested, because\n each top-level message of this package but Basis is the data of an event.",
+      "properties": {
+        "commands": {
+          "anyOf": [
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The commands that the output cites."
+        },
+        "problems": {
+          "description": "What did not hold, each naming the quote or the command. A result with\n any is no verdict.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "quotes": {
+          "anyOf": [
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The quotes that the output cites, of files and of the handoff document."
+        }
+      },
+      "title": "Evidence Check",
+      "type": "object"
+    },
     "pumi.events.v1alpha1.InvocationResult.OutputFile.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
@@ -94,6 +140,10 @@
       "additionalProperties": false,
       "description": "InvocationResult is the data of dev.getpumi.invocation.result: what the\n invocation produced.",
       "patternProperties": {
+        "^(evidence_check)$": {
+          "$ref": "#/$defs/pumi.events.v1alpha1.InvocationResult.EvidenceCheck.jsonschema.json",
+          "description": "What the runner found when it checked the evidence of an agent run's\n output (decision 0424). Unset for an output that holds no evidence and\n for a run that did not succeed or that stopped to ask for commands. A\n judge's result with output and none is no verdict."
+        },
         "^(log_blob_hash)$": {
           "default": "",
           "description": "The hash of the blob that holds the full log (decision 0034).",
@@ -108,6 +158,10 @@
         }
       },
       "properties": {
+        "evidenceCheck": {
+          "$ref": "#/$defs/pumi.events.v1alpha1.InvocationResult.EvidenceCheck.jsonschema.json",
+          "description": "What the runner found when it checked the evidence of an agent run's\n output (decision 0424). Unset for an output that holds no evidence and\n for a run that did not succeed or that stopped to ask for commands. A\n judge's result with output and none is no verdict."
+        },
         "invocation": {
           "default": "",
           "description": "The invocation.",

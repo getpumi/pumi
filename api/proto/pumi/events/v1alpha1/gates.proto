@@ -43,6 +43,9 @@ message VerdictRecorded {
   // The reason for the verdict, which the kernel gives the next implementing
   // run after a fail.
   string reason = 9;
+  // The points that the auditor judged, each with its proof (decisions 0423
+  // to 0425). A verdict from a machine lists none.
+  repeated pumi.harness.v1alpha1.Point points = 10;
 }
 
 // WarningRaised is the data of dev.getpumi.warning.raised: a warned gate's

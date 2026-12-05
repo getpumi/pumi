@@ -26,8 +26,10 @@ import (
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
+	"getpumi.dev/pumi/internal/shared"
 )
 
 // Keys are what the facts of one decision are looked up by: the keys of
@@ -325,7 +327,8 @@ var invocationTypes = []string{events.TypePlanAdded, events.TypeInvocationReques
 // when the plan exists and its request names the plan (decision 0175). ok
 // is false when the plan does not exist, or the invocation was never
 // requested or was requested for another plan. The result is nil when the
-// invocation has none.
+// invocation has none, or when it is a judge's result that is no verdict,
+// which counts as for a run in doubt (requirement EVD-004).
 func ofPlan(plan, invocation string, evs []*cloudeventsv1.CloudEvent) (req *eventsv1alpha1.InvocationRequested, res *eventsv1alpha1.InvocationResult, ok bool, err error) {
 	if ok, err := planned(plan, evs); err != nil || !ok {
 		return nil, nil, false, err
@@ -346,7 +349,24 @@ func ofPlan(plan, invocation string, evs []*cloudeventsv1.CloudEvent) (req *even
 	if err != nil {
 		return nil, nil, false, err
 	}
+	if res != nil {
+		doc, err := events.Document(req)
+		if err != nil {
+			return nil, nil, false, err
+		}
+		res = verdictResult(doc, res)
+	}
 	return req, res, true, nil
+}
+
+// verdictResult returns res, the result of the run whose document is doc, or
+// nil when it is a judge's result that is no verdict (decision 0424,
+// requirement EVD-004).
+func verdictResult(doc *runnerv1alpha1.Invocation, res *eventsv1alpha1.InvocationResult) *eventsv1alpha1.InvocationResult {
+	if len(shared.NoVerdict(doc.GetOutputMessage(), res)) > 0 {
+		return nil
+	}
+	return res
 }
 
 // usage projects usage: what the named invocation of the plan used, from
@@ -678,7 +698,7 @@ func narrativesValid() Projection {
 var roundTypes = []string{events.TypePlanAdded, events.TypeTransitionFired, events.TypeInvocationRequested, events.TypeInvocationResult}
 
 // run is one invocation of a round: the document of its request and its last
-// result, nil when it has none yet.
+// result, nil when it has none yet or it is no verdict (requirement EVD-004).
 type run struct {
 	doc *runnerv1alpha1.Invocation
 	res *eventsv1alpha1.InvocationResult
@@ -710,7 +730,11 @@ func roundOf(keys Keys, evs []*cloudeventsv1.CloudEvent) (round []run, ok bool, 
 		if err != nil {
 			return nil, false, err
 		}
-		round = append(round, run{doc: doc, res: results[req.GetInvocation()]})
+		res := results[req.GetInvocation()]
+		if res != nil {
+			res = verdictResult(doc, res)
+		}
+		round = append(round, run{doc: doc, res: res})
 	}
 	return round, true, nil
 }
@@ -1003,10 +1027,21 @@ func reviewOutput(text string) (*workflowv1alpha1.PlanReviewOutput, error) {
 	return out, nil
 }
 
+// judgedSign returns sign(v, pass, fail) for a verdict with the points: a
+// gaming point makes it a fail, whatever it says (requirement EVD-007), and
+// a pass whose points do not hold is a fail (requirement EVD-006).
+func judgedSign[V comparable](v, pass, fail V, points []*harnessv1alpha1.Point) int {
+	if shared.Gaming(points) || (v == pass && !shared.PassHolds(points)) {
+		return -1
+	}
+	return sign(v, pass, fail)
+}
+
 // planReview projects plan.review: the verdicts of the plan's last plan review
 // round, counted for the head tree (decisions 0137, 0333 and model-judgment
-// JDG-009). A pass is a passing verdict and a fail a failing one; a verdict
-// that is neither counts as neither, so the planReview gate denies and a retry
+// JDG-009). A pass is a passing verdict whose points hold, and a fail a failing
+// one, a pass whose points do not hold or one with a gaming point (judging-
+// evidence EVD-006 and EVD-007); a verdict that is neither counts as neither, so the planReview gate denies and a retry
 // that reads the fact is forbidden. models holds the model role of each
 // counted review, and the other counts name the makers of the reviews and of
 // the planning runs before the round, as tallyRound counts them
@@ -1023,7 +1058,7 @@ func planReview() Projection {
 				if err != nil {
 					return 0, err
 				}
-				return sign(out.GetVerdict(), workflowv1alpha1.PlanReviewOutput_VERDICT_PASS, workflowv1alpha1.PlanReviewOutput_VERDICT_FAIL), nil
+				return judgedSign(out.GetVerdict(), workflowv1alpha1.PlanReviewOutput_VERDICT_PASS, workflowv1alpha1.PlanReviewOutput_VERDICT_FAIL, out.GetPoints()), nil
 			})
 			if err != nil || !ok {
 				return nil, err
@@ -1074,7 +1109,7 @@ func conformanceAudit() Projection {
 				if err := readJudged(text, &out, "audit's output"); err != nil {
 					return 0, err
 				}
-				return sign(out.GetVerdict(), eventsv1alpha1.VerdictRecorded_VERDICT_PASS, eventsv1alpha1.VerdictRecorded_VERDICT_FAIL), nil
+				return judgedSign(out.GetVerdict(), eventsv1alpha1.VerdictRecorded_VERDICT_PASS, eventsv1alpha1.VerdictRecorded_VERDICT_FAIL, out.GetPoints()), nil
 			})
 			if err != nil || !ok {
 				return nil, err
@@ -1125,16 +1160,19 @@ func ambiguityOpinions() Projection {
 // disagreedOf returns the ids of the questions of the planning output that the
 // second opinion did not answer or did not agree with, sorted and once each. A
 // question that the opinion answered more than once is agreed only when every
-// answer to it agrees.
+// answer to it agrees. An answer with no evidence does not agree, and an
+// opinion with a gaming point disagrees with every question (judging-evidence
+// EVD-006 and EVD-007).
 func disagreedOf(out *workflowv1alpha1.SecondOpinion, planning *workflowv1alpha1.PlanningOutput) []string {
 	agreed := map[string]bool{}
 	for _, a := range out.GetAnswers() {
 		prior, answered := agreed[a.GetQuestionId()]
-		agreed[a.GetQuestionId()] = a.GetAgrees() && (!answered || prior)
+		agreed[a.GetQuestionId()] = a.GetAgrees() && len(a.GetEvidence()) > 0 && (!answered || prior)
 	}
+	gaming := shared.Gaming(out.GetPoints())
 	disagreed := []string{}
 	for _, q := range planning.GetQuestions() {
-		if !agreed[q.GetId()] {
+		if gaming || !agreed[q.GetId()] {
 			disagreed = append(disagreed, q.GetId())
 		}
 	}
@@ -1213,7 +1251,8 @@ func planChanges() Projection {
 // refinementCheck projects refinement.check: what the refinement check output
 // of the named invocation of the plan comes to (decisions 0322 and 0323).
 //
-// pass is true for a pass verdict with no findings; the notes do not count
+// pass is true for a pass verdict with no findings whose points all hold, with
+// none gaming (judging-evidence EVD-006 and EVD-007); the notes do not count
 // against it (requirement NCK-003). send_back is true for a send-back verdict
 // with at least one finding in which every finding names its kind, quotes at
 // least one part, says what a plan could not do, and whose every quote names
@@ -1241,7 +1280,7 @@ func refinementCheck() Projection {
 			verdict := &factsv1alpha1.RefinementCheck_Verdict{Models: []string{doc.GetModelRole()}}
 			switch out.GetVerdict() {
 			case workflowv1alpha1.RefinementCheckOutput_VERDICT_PASS:
-				verdict.Pass = len(out.GetFindings()) == 0
+				verdict.Pass = len(out.GetFindings()) == 0 && shared.PassHolds(out.GetPoints())
 			case workflowv1alpha1.RefinementCheckOutput_VERDICT_SEND_BACK:
 				verdict.SendBack = sendBackHolds(&out, handoff)
 			case workflowv1alpha1.RefinementCheckOutput_VERDICT_UNSPECIFIED:
@@ -1296,66 +1335,12 @@ func findingHolds(f *workflowv1alpha1.RefinementCheckOutput_Finding, handoff *ev
 // word for word apart from white space, in the part of the handoff document
 // that the quote names.
 func quoteHolds(q *workflowv1alpha1.RefinementCheckOutput_Quote, handoff *eventsv1alpha1.PlanAdded_Handoff) bool {
-	words := strings.Fields(q.GetText())
-	if len(words) == 0 {
-		return false
-	}
-	var parts []string
-	switch q.GetPart() {
-	case workflowv1alpha1.RefinementCheckOutput_Quote_PART_EPIC_NARRATIVE:
-		parts = []string{handoff.GetEpicNarrative()}
-	case workflowv1alpha1.RefinementCheckOutput_Quote_PART_BACKGROUND:
-		parts = []string{handoff.GetBackground()}
-	case workflowv1alpha1.RefinementCheckOutput_Quote_PART_SUB_NARRATIVE,
-		workflowv1alpha1.RefinementCheckOutput_Quote_PART_DONE_WHEN,
-		workflowv1alpha1.RefinementCheckOutput_Quote_PART_INTENDED_DIFFERENCE:
-		parts = subNarrativeParts(q, handoff)
-	case workflowv1alpha1.RefinementCheckOutput_Quote_PART_UNSPECIFIED:
-	}
-	for _, p := range parts {
-		if containsWords(strings.Fields(p), words) {
-			return true
-		}
-	}
-	return false
-}
-
-// subNarrativeParts returns the text of the part that q names, of each
-// sub-narrative of the handoff document whose title is the one q names.
-func subNarrativeParts(q *workflowv1alpha1.RefinementCheckOutput_Quote, handoff *eventsv1alpha1.PlanAdded_Handoff) []string {
-	title := strings.Join(strings.Fields(q.GetSubNarrative()), " ")
-	if title == "" {
-		return nil
-	}
-	var parts []string
-	for _, s := range handoff.GetSubNarratives() {
-		if strings.Join(strings.Fields(s.GetTitle()), " ") != title {
-			continue
-		}
-		switch q.GetPart() {
-		case workflowv1alpha1.RefinementCheckOutput_Quote_PART_SUB_NARRATIVE:
-			parts = append(parts, s.GetNarrative())
-		case workflowv1alpha1.RefinementCheckOutput_Quote_PART_DONE_WHEN:
-			parts = append(parts, s.GetDoneWhen())
-		case workflowv1alpha1.RefinementCheckOutput_Quote_PART_INTENDED_DIFFERENCE:
-			parts = append(parts, s.GetIntendedDifference())
-		case workflowv1alpha1.RefinementCheckOutput_Quote_PART_UNSPECIFIED,
-			workflowv1alpha1.RefinementCheckOutput_Quote_PART_EPIC_NARRATIVE,
-			workflowv1alpha1.RefinementCheckOutput_Quote_PART_BACKGROUND:
-		}
-	}
-	return parts
-}
-
-// containsWords reports whether words, which is not empty, is a run of
-// consecutive words of text.
-func containsWords(text, words []string) bool {
-	for i := 0; i+len(words) <= len(text); i++ {
-		if slices.Equal(text[i:i+len(words)], words) {
-			return true
-		}
-	}
-	return false
+	// The parts of a finding's quote and of a handoff quote of evidence have
+	// the same names and numbers.
+	part := harnessv1alpha1.Evidence_HandoffQuote_Part(q.GetPart())
+	return slices.ContainsFunc(shared.HandoffParts(handoff, part, q.GetSubNarrative()), func(text string) bool {
+		return shared.HoldsWords(text, q.GetText())
+	})
 }
 
 // changesOf returns the changes of planning that some review of reviews does
@@ -1367,7 +1352,9 @@ func changesOf(reviews []*workflowv1alpha1.PlanReviewOutput, planning *workflowv
 	for i, review := range reviews {
 		agreed[i] = map[string]bool{}
 		for _, a := range review.GetAgreements() {
-			if a.GetAgrees() {
+			// An agreement with no evidence does not agree (judging-evidence
+			// EVD-006).
+			if a.GetAgrees() && len(a.GetEvidence()) > 0 {
 				agreed[i][a.GetChangeId()] = true
 			}
 		}

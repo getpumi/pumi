@@ -43,7 +43,7 @@ func succeeded(t *testing.T, k *kernel, r *planRun, state, out, tree string) []*
 	}
 	attrs := events.Attributes{Source: "/runner", Subject: r.invocation, Tenant: "kernel"}
 	attrs.ID = "result-" + r.invocation
-	res, err := events.New(&eventsv1alpha1.InvocationResult{Invocation: r.invocation, Output: out, Tree: tree}, attrs)
+	res, err := events.New(&eventsv1alpha1.InvocationResult{Invocation: r.invocation, Output: out, Tree: tree, EvidenceCheck: &eventsv1alpha1.InvocationResult_EvidenceCheck{}}, attrs)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -198,15 +198,15 @@ func TestPlanningAfterPlanReviewGetsItsReasons(t *testing.T) {
 	if got := taskOfState(t, k, r, "planning"); strings.Contains(got, "## Plan review's reasons") {
 		t.Errorf("the planning task before any plan review holds its reasons:\n%s", got)
 	}
-	result(t, k, r, "plan-review", `{"verdict":"VERDICT_PASS","reason":"Good.","agreements":[`+
-		`{"changeId":"c1","agrees":true,"reason":"Fine."},{"changeId":"c2","agrees":true},{"changeId":"c3","agrees":true}]}`)
+	result(t, k, r, "plan-review", `{"verdict":"VERDICT_PASS","reason":"Good.",`+provedJSON+`,"agreements":[`+
+		`{"changeId":"c1","agrees":true,"reason":"Fine.",`+proofJSON+`},{"changeId":"c2","agrees":true,`+proofJSON+`},{"changeId":"c3","agrees":true,`+proofJSON+`}]}`)
 	if got := taskOfState(t, k, r, "planning"); strings.Contains(got, "## Plan review's reasons") {
 		t.Errorf("the planning task after a passing review that agreed with every change holds reasons:\n%s", got)
 	}
 	// A passing review that does not agree with a change also gives its
 	// reasons, each on one line, or says it gave none.
 	planned(t, k, r, `{"plan":"Build it.","changes":[{"id":"c1","change":"A."},{"id":"c2","change":"B."}]}`)
-	result(t, k, r, "plan-review", `{"verdict":"VERDICT_PASS","reason":"Good.","agreements":[`+
+	result(t, k, r, "plan-review", `{"verdict":"VERDICT_PASS","reason":"Good.",`+provedJSON+`,"agreements":[`+
 		`{"changeId":"c1","agrees":false,"reason":"Not\nwanted."},{"changeId":"c2","agrees":false}]}`)
 	passing := strings.Join([]string{
 		"",
@@ -223,7 +223,7 @@ func TestPlanningAfterPlanReviewGetsItsReasons(t *testing.T) {
 	}
 	planned(t, k, r, `{"plan":"Build it.","changes":[{"id":"c1","change":"A."},{"id":"c2","change":"B."},{"id":"c3","change":"C."}]}`)
 	result(t, k, r, "plan-review", `{"verdict":"VERDICT_FAIL","reason":"Task 2.2 declares no test.","agreements":[`+
-		`{"changeId":"c1","agrees":true,"reason":"Fine."},{"changeId":"c2","agrees":false,"reason":"Not in the narrative."}]}`)
+		`{"changeId":"c1","agrees":true,"reason":"Fine.",`+proofJSON+`},{"changeId":"c2","agrees":false,"reason":"Not in the narrative."}]}`)
 	want := strings.Join([]string{
 		"",
 		"## Plan review's reasons",

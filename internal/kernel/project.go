@@ -18,6 +18,7 @@ import (
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	metricsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/metrics/v1alpha1"
+	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 	"getpumi.dev/pumi/internal/shared"
 )
@@ -158,18 +159,14 @@ func (k *kernel) inState(state, declared string) bool {
 func (k *kernel) followOutput(res *eventsv1alpha1.InvocationResult) error {
 	r, ok := k.invocations[res.GetInvocation()]
 	doc := k.documents[res.GetInvocation()]
-	if !ok || doc == nil || res.GetOutput() == "" {
+	if !ok || doc == nil {
 		return nil
 	}
-	if k.followAsk(res, doc) {
+	k.results[res.GetInvocation()] = res
+	if res.GetOutput() == "" || k.followAsk(res, doc) || k.followNoVerdict(r, res.GetInvocation()) {
 		return nil
 	}
-	// An agent run that reports an output used the person's answer; a run
-	// that stopped with no output or to ask for commands leaves it for the run
-	// that continues its work (decision 0170).
-	if doc.GetComponent().GetKind() == harnessv1alpha1.Component_KIND_AGENT_RUN {
-		r.answer = ""
-	}
+	r.useAnswer(doc)
 	parse := func(m proto.Message, what string) error { return parseOutput(res, m, what) }
 	switch protoreflect.FullName(doc.GetOutputMessage()) {
 	case planningOutput, planReviewOutput:
@@ -210,6 +207,42 @@ func (k *kernel) followOutput(res *eventsv1alpha1.InvocationResult) error {
 		r.coverage = &out
 	}
 	return nil
+}
+
+// useAnswer drops the person's answer when the run of doc, which reported an
+// output, is an agent run, which used it. A run that stopped with no output or
+// to ask for commands, or whose verdict was not counted, leaves it for the run
+// that continues its work (decision 0170).
+func (r *planRun) useAnswer(doc *runnerv1alpha1.Invocation) {
+	if doc.GetComponent().GetKind() == harnessv1alpha1.Component_KIND_AGENT_RUN {
+		r.answer = ""
+	}
+}
+
+// followNoVerdict reports whether the result of the invocation of r is no
+// verdict, which is left out, as for a run in doubt, and keeps its problems
+// for the next run of its state (requirements EVD-004 and EVD-005).
+func (k *kernel) followNoVerdict(r *planRun, invocation string) bool {
+	problems := k.noVerdict(invocation)
+	if len(problems) == 0 {
+		return false
+	}
+	r.uncounted[k.requestedIn[invocation]] = problems
+	return true
+}
+
+// uncountedSection returns the section of the task of the next run of the
+// state after a result that was no verdict, which lists each problem of that
+// result, after a blank line, or nothing for any other run (requirement
+// EVD-005).
+func (r *planRun) uncountedSection(state string) string {
+	problems := r.uncounted[state]
+	if len(problems) == 0 {
+		return ""
+	}
+	return "\n" + findingsList("## Why Pumi did not count your last verdict",
+		"Pumi checked the evidence of your last verdict and did not count it. Judge the work again, with evidence that holds:",
+		problems)
 }
 
 // followPlanning keeps the output of res, the result of a planning run or of
@@ -446,15 +479,20 @@ func (r *planRun) archivedSection(tree string) (string, bool) {
 // reviewReasonsSection returns the section of the task of a planning run after
 // plan review, and true, when a plan review since the plan's last planning
 // output failed the plan or did not agree with one of its listed changes: the
-// reason of each failing review, and each listed change that a review did not
-// agree with, with the review's reason, or none given (decision 0388).
+// reason of each failing review, with the points that failed it (requirement
+// EVD-008), and each listed change that a review did not agree with, with the
+// review's reason, or none given (decision 0388). A pass whose points do not
+// hold, and a review with a gaming point, count as failing (requirements
+// EVD-006 and EVD-007), and an agreement with no evidence does not agree.
 func (r *planRun) reviewReasonsSection() (string, bool) {
 	var reasons []string
 	objected := false
 	for _, review := range r.reviews {
-		if review.GetVerdict() == workflowv1alpha1.PlanReviewOutput_VERDICT_FAIL {
+		if countsAsFail(review.GetVerdict() == workflowv1alpha1.PlanReviewOutput_VERDICT_FAIL,
+			review.GetVerdict() == workflowv1alpha1.PlanReviewOutput_VERDICT_PASS, review.GetPoints()) {
 			objected = true
 			reasons = append(reasons, review.GetReason())
+			reasons = append(reasons, shared.FailedPoints(review.GetPoints())...)
 		}
 		answers := map[string]*workflowv1alpha1.PlanReviewOutput_Agreement{}
 		for _, a := range review.GetAgreements() {
@@ -473,6 +511,9 @@ func (r *planRun) reviewReasonsSection() (string, bool) {
 					reason = "no reason given"
 				}
 				reasons = append(reasons, "the change "+code(c.GetId())+": "+reason)
+			case len(a.GetEvidence()) == 0:
+				objected = true
+				reasons = append(reasons, "the change "+code(c.GetId())+": plan review agreed with no evidence, so it does not agree")
 			}
 		}
 	}
@@ -544,18 +585,29 @@ func (r *planRun) budgetsFindingsSection() string {
 
 // auditFindingsSection returns the section of the task of an implementing run
 // after the conformance gate denied the plan's tree: the reason of each failing
-// verdict of the last audit round, or none given, as the checks' findings go
-// to the same run (requirement JDG-003).
+// verdict of the last audit round, with the points that failed it, or none
+// given, as the checks' findings go to the same run (requirements JDG-003 and
+// EVD-008). A pass whose points do not hold, and a verdict with a gaming
+// point, count as failing (requirements EVD-006 and EVD-007).
 func (r *planRun) auditFindingsSection() string {
 	var reasons []string
 	for _, v := range r.audit {
-		if v.GetVerdict() == eventsv1alpha1.VerdictRecorded_VERDICT_FAIL {
+		if countsAsFail(v.GetVerdict() == eventsv1alpha1.VerdictRecorded_VERDICT_FAIL,
+			v.GetVerdict() == eventsv1alpha1.VerdictRecorded_VERDICT_PASS, v.GetPoints()) {
 			reasons = append(reasons, v.GetReason())
+			reasons = append(reasons, shared.FailedPoints(v.GetPoints())...)
 		}
 	}
 	return findingsList("## The conformance audit's findings",
 		"The conformance audit failed the tree as the last implementing run left it. Fix each finding, then report the change again:",
 		reasons)
+}
+
+// countsAsFail reports whether a verdict of plan review or of the audit, which
+// says fail or pass, counts as a fail: it says fail, one of its points is
+// gaming, or it says pass and its points do not hold (decision 0425).
+func countsAsFail(fail, pass bool, points []*harnessv1alpha1.Point) bool {
+	return fail || shared.Gaming(points) || (pass && !shared.PassHolds(points))
 }
 
 // openQuestionsSection returns the section of the task of the second opinion:
@@ -575,7 +627,9 @@ func (r *planRun) openQuestionsSection() string {
 // secondOpinionSection returns the section of the task of a planning run after
 // a second opinion: each question with the planning agent's answer, the second
 // opinion's answer, and whether they agree. A question that the second opinion
-// did not answer does not agree (requirement JDG-007).
+// did not answer does not agree (requirement JDG-007), nor does an answer with
+// no evidence, or any answer of an opinion with a gaming point (requirements
+// EVD-006 and EVD-007).
 func (r *planRun) secondOpinionSection() string {
 	answers := map[string]*workflowv1alpha1.SecondOpinion_Answer{}
 	for _, a := range r.opinion.GetAnswers() {
@@ -586,7 +640,7 @@ func (r *planRun) secondOpinionSection() string {
 		item := questionItem(q)
 		if a, ok := answers[q.GetId()]; ok {
 			item += "; the second opinion's answer: " + oneLine(a.GetAnswer()) + "; they "
-			if !a.GetAgrees() {
+			if !a.GetAgrees() || len(a.GetEvidence()) == 0 || shared.Gaming(r.opinion.GetPoints()) {
 				item += "do not "
 			}
 			item += "agree"

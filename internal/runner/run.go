@@ -373,6 +373,18 @@ func Run(ctx context.Context, cfg Config) error {
 // that the role is on its fallback, it starts only the fallback's adapter
 // (decision 0246).
 //
+// After an agent run succeeds, when its output message holds Evidence and its
+// output asks for no commands, the runner checks the output's evidence in a
+// fresh checkout of the run's trees, in a new directory beside the workspace:
+// each quote of a file of the checkout and of the document's handoff, which
+// the adapter does not get, and then each command, run again from the root of
+// the checkout, in the runner's environment as the adapter is, when it is one
+// simple command within the run's granted commands, and supervised as the
+// adapter is, so that a cancel, the wall-time limit or a stop ends the
+// invocation as for the adapter. The result's evidence check holds what did
+// not hold; the outcome stays succeeded (decision 0424, judging-evidence
+// EVD-002 to EVD-004).
+//
 // A check runs the program that Checks names for its component, after the
 // runner checked its SHA-256, with the same process contract and no
 // gateway, model or model role; a check whose component has no program
@@ -425,8 +437,11 @@ type run struct {
 	claim *runnerv1alpha1.ClaimResponse
 	// claimed is when the runner asked for the claim.
 	claimed time.Time
-	doc     *runnerv1alpha1.Invocation
-	log     *logBuffer
+	// leaseEnd is when the lease ends, as the last supervision of a process
+	// of the invocation left it; zero before the first.
+	leaseEnd time.Time
+	doc      *runnerv1alpha1.Invocation
+	log      *logBuffer
 	// token is the invocation's gateway token while it is open.
 	token string
 	// adapter is the name of the adapter that runs the invocation, once
@@ -543,6 +558,12 @@ func (r *run) attempt(ctx context.Context) attempt {
 	outcome, err := r.judge(ctx, ex, mt, work, index, totals, result)
 	limited := ex.result.GetStatus() == harnessv1alpha1.Result_STATUS_LIMITED && ex.waitErr == nil && ex.readErr == nil &&
 		!ex.cancelled && !ex.capped && outcome == eventsv1alpha1.InvocationFinished_OUTCOME_FAILED
+	if err == nil {
+		var ended error
+		if outcome, ended, err = r.checkEvidence(ctx, ex, mt, dir, outcome, result); ended != nil {
+			return attempt{ended: ended}
+		}
+	}
 	return attempt{result: result, outcome: outcome, problem: err, limited: limited}
 }
 

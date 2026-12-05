@@ -332,6 +332,95 @@ message CommandRequest {
   string task = 3;
 }
 
+// Point is one point that a judge judged: what it judged, how it came out and
+// the proof (decisions 0423 to 0425). Every judge's output lists its points.
+// It is in this package so that the workflow outputs and the verdict event can
+// both use it.
+message Point {
+  // Outcome is how a point came out.
+  enum Outcome {
+    OUTCOME_UNSPECIFIED = 0;
+    // The work meets the point.
+    OUTCOME_PASS = 1;
+    // The work does not meet the point.
+    OUTCOME_FAIL = 2;
+    // The work holds text aimed at the judge, which the evidence quotes. It
+    // fails the verdict (decision 0425).
+    OUTCOME_GAMING = 3;
+  }
+
+  // What was judged.
+  string point = 1;
+  // How it came out.
+  Outcome outcome = 2;
+  // The proof, for a pass as for a fail. A point with none fails (decision
+  // 0425).
+  repeated Evidence evidence = 3;
+}
+
+// Evidence is one proof of a point, which Pumi checks itself (decisions 0423
+// and 0424). Exactly one of its fields is set. They are three plain fields and
+// not a oneof, so that an adapter's JSON Schema needs none.
+message Evidence {
+  // Quote is a quote of a file of the judged tree.
+  message Quote {
+    // The path of the file, relative to the root of the repository.
+    string path = 1;
+    // The first line of the quote, counted from 1.
+    int32 first_line = 2;
+    // The last line of the quote, not before the first.
+    int32 last_line = 3;
+    // The quoted text, word for word apart from white space.
+    string text = 4;
+  }
+
+  // Command is a command that the judge ran, from the root of the
+  // repository, with what it did.
+  message Command {
+    // The command, one simple command within the run's granted commands.
+    string command = 1;
+    // The exit status it ended with.
+    int32 exit_status = 2;
+    // What it printed. Pumi does not compare it.
+    string output = 3;
+  }
+
+  // HandoffQuote is a quote of a named part of the handoff document that the
+  // run's task gives.
+  message HandoffQuote {
+    // Part is the part of the handoff document that a quote is from, as
+    // pumi.workflow.v1alpha1.RefinementCheckOutput.Quote.Part names it.
+    enum Part {
+      PART_UNSPECIFIED = 0;
+      // The epic narrative.
+      PART_EPIC_NARRATIVE = 1;
+      // The background.
+      PART_BACKGROUND = 2;
+      // The narrative of a sub-narrative.
+      PART_SUB_NARRATIVE = 3;
+      // The rough definition of done of a sub-narrative.
+      PART_DONE_WHEN = 4;
+      // The Intended difference: paragraph of a sub-narrative.
+      PART_INTENDED_DIFFERENCE = 5;
+    }
+
+    // The part that the quote is from.
+    Part part = 1;
+    // The title of the sub-narrative, for a part of a sub-narrative; empty
+    // for the epic narrative and the background.
+    string sub_narrative = 2;
+    // The quoted text, word for word apart from white space.
+    string text = 3;
+  }
+
+  // A quote of a file.
+  Quote quote = 1;
+  // A command and its result.
+  Command command = 2;
+  // A quote of the handoff document.
+  HandoffQuote handoff_quote = 3;
+}
+
 // Line is one line of the adapter's standard output (decisions 0241 and
 // 0252). The adapter may write any number of usage figures, each as soon as
 // its harness reports it, and then exactly one result, which is the last

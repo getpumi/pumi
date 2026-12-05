@@ -18,9 +18,20 @@ import (
 	"getpumi.dev/pumi/internal/controlplane/projections"
 )
 
+// proof is the evidence of a point or an answer: a quote.
+func proof() []*harnessv1alpha1.Evidence {
+	return []*harnessv1alpha1.Evidence{{Quote: &harnessv1alpha1.Evidence_Quote{Path: "main.go", FirstLine: 1, LastLine: 1, Text: "package main"}}}
+}
+
+// passed is a list of one passing point with its evidence.
+func passed() []*harnessv1alpha1.Point {
+	return []*harnessv1alpha1.Point{{Point: "A point.", Outcome: harnessv1alpha1.Point_OUTCOME_PASS, Evidence: proof()}}
+}
+
 // judgeRun returns the events of the invocation inv of plan-a, which runs the output
 // message output in the gate role as the model role role on the input tree
-// tree-1, and, when out is not nil, its result with out as its output.
+// tree-1, and, when out is not nil, its result with out as its output and an
+// evidence check with no problem.
 func judgeRun(t *testing.T, inv, output, role string, out proto.Message) []proto.Message {
 	t.Helper()
 	req, err := events.InvocationRequested("plan-a", &runnerv1alpha1.Invocation{
@@ -38,7 +49,7 @@ func judgeRun(t *testing.T, inv, output, role string, out proto.Message) []proto
 		if err != nil {
 			t.Fatal(err)
 		}
-		evs = append(evs, &eventsv1alpha1.InvocationResult{Invocation: inv, Output: string(text)})
+		evs = append(evs, &eventsv1alpha1.InvocationResult{Invocation: inv, Output: string(text), EvidenceCheck: &eventsv1alpha1.InvocationResult_EvidenceCheck{}})
 	}
 	return evs
 }
@@ -51,7 +62,7 @@ func entered(gate string) proto.Message {
 // auditRun returns the events of the audit run inv with the verdict v.
 func auditRun(t *testing.T, inv string, v eventsv1alpha1.VerdictRecorded_Verdict) []proto.Message {
 	t.Helper()
-	return judgeRun(t, inv, "pumi.events.v1alpha1.VerdictRecorded", "auditor", &eventsv1alpha1.VerdictRecorded{Verdict: v})
+	return judgeRun(t, inv, "pumi.events.v1alpha1.VerdictRecorded", "auditor", &eventsv1alpha1.VerdictRecorded{Verdict: v, Points: passed()})
 }
 
 // writeRounds writes the runs of round, each the events of one run, for plan-a
@@ -176,7 +187,7 @@ func secondOpinion(t *testing.T, answers ...*workflowv1alpha1.SecondOpinion_Answ
 // Verifies: JDG-006
 func TestTheAmbiguityGateDecidesOnTheSecondOpinion(t *testing.T) {
 	answer := func(id string, agrees bool) *workflowv1alpha1.SecondOpinion_Answer {
-		return &workflowv1alpha1.SecondOpinion_Answer{QuestionId: id, Answer: "x", Agrees: agrees}
+		return &workflowv1alpha1.SecondOpinion_Answer{QuestionId: id, Answer: "x", Agrees: agrees, Evidence: proof()}
 	}
 	tests := []struct {
 		name      string

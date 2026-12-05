@@ -181,6 +181,9 @@ type kernel struct {
 	// asks holds the request of each agent run whose output asks for commands,
 	// by invocation (decision 0357).
 	asks map[string]*ask
+	// results holds the invocation.result of each invocation of a plan, which
+	// says whether a judge's result is a verdict (requirement EVD-004).
+	results map[string]*eventsv1alpha1.InvocationResult
 	// bases holds the base tree and commit of each plan's first
 	// invocation.requested in the log, which a plan keeps after a restart
 	// (decisions 0209 and 0313).
@@ -372,6 +375,10 @@ type planRun struct {
 	// planning output, whose reasons the next planning task lists (decision
 	// 0388).
 	reviews []*workflowv1alpha1.PlanReviewOutput
+	// uncounted holds, by state, the problems of the state's last result that
+	// was no verdict, which the task of its next run lists, until that run is
+	// requested (requirement EVD-005).
+	uncounted map[string][]string
 	// answer is a person's answer to the plan's last escalation, which the
 	// tasks of the plan's agent runs give until one of them reports an output,
 	// so that the retry of a run that stopped also gets it (decision 0170).
@@ -536,7 +543,7 @@ func newKernel(cfg Config) (*kernel, error) {
 		invocations: map[string]*planRun{}, finished: map[string]bool{}, refusals: map[string][]*harnessv1alpha1.Refusal{},
 		trees: map[string]string{}, requestedIn: map[string]string{}, bases: map[string]TrunkHead{}, denied: map[planGate]bool{},
 		grantRequests: map[string]*eventsv1alpha1.GrantRequested{}, grantAsked: map[string]bool{}, asks: map[string]*ask{},
-		documents: map[string]*runnerv1alpha1.Invocation{}, resolved: map[string]bool{}, ended: map[string]bool{}, firedBy: map[string]fired{},
+		results: map[string]*eventsv1alpha1.InvocationResult{}, documents: map[string]*runnerv1alpha1.Invocation{}, resolved: map[string]bool{}, ended: map[string]bool{}, firedBy: map[string]fired{},
 		requestedBy: map[string]bool{}, decisions: map[string][]decision{}, positionOf: map[string]uint64{},
 	}
 	for _, s := range cfg.Workflow.Definition().GetStates() {
@@ -562,7 +569,7 @@ func (k *kernel) newPlan(a *eventsv1alpha1.PlanAdded, id, source string) (*planR
 	r := &planRun{
 		k: k, plan: a.GetPlan(), track: a.GetTrack(), dependsOn: a.GetDependsOn(), added: id,
 		wf: k.cfg.Workflow, states: k.states, changeTree: a.GetChangeTree(), signedOffBy: a.GetSignedOffBy(),
-		roleAllowed: map[string][]string{}, roleRefused: map[string][]refusedCommand{},
+		roleAllowed: map[string][]string{}, roleRefused: map[string][]refusedCommand{}, uncounted: map[string][]string{},
 	}
 	if a.GetHandoff() != nil {
 		if k.cfg.Refinement == nil {
@@ -852,10 +859,12 @@ func (k *kernel) thresholdsOf(inv *workflowv1alpha1.Invoke) map[string]int64 {
 }
 
 // checkResult checks the result e of the plan's last invocation and returns
-// the trigger to fire: what checkAsk and checkCommands say, and, for a state
-// judged by several runs whose round is not complete, none, after it asked for
-// the next run. A state judged by several runs fires its result transition on
-// the last result only (requirement JDG-008).
+// the trigger to fire: what checkAsk and checkCommands say; in-doubt for a
+// judge's result that is no verdict, so that the judge runs again (decisions
+// 0201 and 0424, requirement EVD-004); and, for a state judged by several runs
+// whose round is not complete, none, after it asked for the next run. A state
+// judged by several runs fires its result transition on the last result only
+// (requirement JDG-008).
 func (r *planRun) checkResult(ctx context.Context, e *cloudeventsv1.CloudEvent) (workflow.Trigger, error) {
 	trigger, err := r.checkAsk(ctx, e)
 	if err != nil || trigger != workflow.Result {
@@ -864,11 +873,20 @@ func (r *planRun) checkResult(ctx context.Context, e *cloudeventsv1.CloudEvent) 
 	if trigger, err = r.checkCommands(ctx, e); err != nil || trigger != workflow.Result {
 		return trigger, err
 	}
+	if len(r.k.noVerdict(r.invocation)) > 0 {
+		return workflow.InDoubt, nil
+	}
 	more, err := r.requestJudge(ctx, e)
 	if err != nil || more {
 		return "", err
 	}
 	return workflow.Result, nil
+}
+
+// noVerdict returns the problems that make the result of the invocation no
+// verdict, or none (requirement EVD-004).
+func (k *kernel) noVerdict(invocation string) []string {
+	return shared.NoVerdict(k.documents[invocation].GetOutputMessage(), k.results[invocation])
 }
 
 // checkAsk checks whether the result e of the plan's last invocation is an
@@ -1024,6 +1042,9 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 			r.requests++
 			k.invocations[req.GetInvocation()] = r
 			k.requestedIn[req.GetInvocation()] = r.state
+			// The run that was just requested has the problems of the last
+			// verdict in its task (requirement EVD-005).
+			delete(r.uncounted, r.state)
 			r.startAuditRound(doc)
 			r.followRound(req.GetInvocation(), doc)
 		}
@@ -1092,6 +1113,12 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 						invocation: f.GetInvocation(), tree: tree, outcome: f.GetOutcome(), state: state, asked: true,
 					}
 				}
+				return nil
+			}
+			// A result that is no verdict leaves the plan's tree and the
+			// stopped record as they were, as a run in doubt does
+			// (requirement EVD-004).
+			if len(k.noVerdict(f.GetInvocation())) > 0 {
 				return nil
 			}
 			switch {
@@ -1666,6 +1693,14 @@ func (r *planRun) question(trigger string, denials []string) string {
 
 // reason returns the question of the escalation without the refusals.
 func (r *planRun) reason(trigger string, denials []string) string {
+	if problems := r.k.noVerdict(r.invocation); trigger == InDoubt && len(problems) > 0 {
+		q := fmt.Sprintf("The verdict of the invocation %s of the state %s was not counted: %s (decision 0424).",
+			r.invocation, r.state, strings.Join(problems, "; "))
+		if len(denials) > 0 {
+			q += " Running it again was denied: " + strings.Join(denials, ", then ") + " (decision 0201)."
+		}
+		return q
+	}
 	if trigger == InDoubt {
 		if len(denials) == 0 {
 			return fmt.Sprintf("The lease of the invocation %s of the state %s ended with no result, so it may have run (decisions 0191 and 0199).",
@@ -1798,14 +1833,21 @@ func (r *planRun) requestOn(ctx context.Context, state string, inv *workflowv1al
 // askedInput sets what only an invocation of a state that asks for it gets, so
 // that an adapter that does not know a field never receives it: the project's
 // checks (decision 0377), the level's thresholds, which Pumi compares the
-// report to (metrics MTR-004 and MTR-006), and the plan's head commit of the
-// input tree (merge gates MRG-004).
+// report to (metrics MTR-004 and MTR-006), the handoff document, which stays
+// in the runner's document (requirement EVD-002), and the plan's head commit
+// of the input tree (merge gates MRG-004).
 func (r *planRun) askedInput(ctx context.Context, doc *runnerv1alpha1.Invocation, inv *workflowv1alpha1.Invoke) error {
 	doc.Input.ProjectChecks = nil
 	if inv.GetProjectChecks() {
 		doc.Input.ProjectChecks = r.projectChecks(doc.Input.Tree)
 	}
 	doc.MetricThresholds = r.k.thresholdsOf(inv)
+	// The runner checks the quotes of the handoff document that the run's
+	// output cites (requirement EVD-002).
+	doc.Handoff = nil
+	if inv.GetHandoff() {
+		doc.Handoff = proto.CloneOf(r.handoff)
+	}
 	doc.Input.HeadCommit = nil
 	if inv.GetHeadCommit() {
 		head, err := r.headCommit(ctx, doc.Input.Tree)
@@ -1993,6 +2035,9 @@ func (r *planRun) agentTask(ctx context.Context, task string, state *workflowv1a
 	if refused, ok := r.refusedSection(inv.GetModelRole(), inv.GetOutputMessage() == string(planningOutput)); ok {
 		section += "\n" + refused
 	}
+	// The next run of a state whose last result was no verdict is told why
+	// (requirement EVD-005).
+	section += r.uncountedSection(state.GetName())
 	// The first agent run after a person answered the plan's escalation gets
 	// the answer (decision 0170).
 	if r.answer != "" {

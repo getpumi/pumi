@@ -80,7 +80,7 @@ func TestImplementingAfterAFailingAuditGetsItsReasons(t *testing.T) {
 		}
 	}
 	enteredAudit(t, k)
-	result(t, k, r, "conformance-audit", `{"verdict":"VERDICT_PASS"}`)
+	result(t, k, r, "conformance-audit", `{"verdict":"VERDICT_PASS",`+provedJSON+`}`)
 	gateDecided(t, k, true)
 	if got := taskOfState(t, k, r, "implementing"); strings.Contains(got, auditHeading) {
 		t.Errorf("the implementing task after a later round passed holds the audit's findings:\n%s", got)
@@ -102,7 +102,7 @@ func TestOnlyTheFailingVerdictsOfTheRoundGiveReasons(t *testing.T) {
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	k.cfg.Reviewers = map[string]int64{"conformance": 2}
 	enteredAudit(t, k)
-	result(t, k, r, "conformance-audit", `{"verdict":"VERDICT_PASS","reason":"all good"}`)
+	result(t, k, r, "conformance-audit", `{"verdict":"VERDICT_PASS","reason":"all good",`+provedJSON+`}`)
 	result(t, k, r, "conformance-audit", `{"verdict":"VERDICT_FAIL","reason":"BAR-001 has no test"}`)
 	gateDecided(t, k, false)
 	got := taskOfState(t, k, r, "implementing")
@@ -145,7 +145,7 @@ func TestPlanningAfterTheSecondOpinionGetsItsAnswers(t *testing.T) {
 	if got := taskOfState(t, k, r, "planning"); strings.Contains(got, secondOpinionHeading) {
 		t.Errorf("the planning task before the second opinion holds it:\n%s", got)
 	}
-	result(t, k, r, "second-opinion", `{"answers":[{"questionId":"q1","answer":"yes","agrees":true},{"questionId":"q2","answer":"maybe"}]}`)
+	result(t, k, r, "second-opinion", `{"answers":[{"questionId":"q1","answer":"yes","agrees":true,`+proofJSON+`},{"questionId":"q2","answer":"maybe"}]}`)
 	want := strings.Join([]string{
 		"",
 		"## The second opinion",
@@ -174,7 +174,7 @@ func TestPlanningAfterTheSecondOpinionGetsItsAnswers(t *testing.T) {
 func TestAQuestionTheSecondOpinionDidNotAnswerDoesNotAgree(t *testing.T) {
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	planned(t, k, r, twoQuestions)
-	result(t, k, r, "second-opinion", `{"answers":[{"questionId":"q1","answer":"yes","agrees":true}]}`)
+	result(t, k, r, "second-opinion", `{"answers":[{"questionId":"q1","answer":"yes","agrees":true,`+proofJSON+`}]}`)
 	want := "- `q2`: Is b?; the planning agent's answer: no, b; the second opinion gave no answer; they do not agree\n"
 	if got := taskOfState(t, k, r, "planning"); !strings.Contains(got, want) {
 		t.Errorf("the planning task =\n%s\nwant it to hold\n%s", got, want)
@@ -427,7 +427,7 @@ func TestAPassingAuditThatTheGateDeniesGivesTheSection(t *testing.T) {
 	// A project set's policy can deny a round that the public set passes.
 	c := &scriptClient{}
 	k, r := auditKernel(t, c, "conformance")
-	got := implementingTask(t, audited(t, k, r, c, `{"verdict":"VERDICT_PASS","reason":"all good"}`))
+	got := implementingTask(t, audited(t, k, r, c, `{"verdict":"VERDICT_PASS","reason":"all good",`+provedJSON+`}`))
 	if !strings.Contains(got, auditHeading+"\n") || !strings.Contains(got, "\n- none given\n") {
 		t.Errorf("the implementing task after the gate denied a passing round =\n%s\nwant the audit's findings with none given", got)
 	}
@@ -482,7 +482,7 @@ func TestReviewAPassingFirstAuditRequestsTheSecond(t *testing.T) {
 	k, r := grantKernel(t, c)
 	k.cfg.Reviewers = map[string]int64{"conformance": 2}
 	r.state = "conformance-audit"
-	evs := succeeded(t, k, r, "conformance-audit", `{"verdict":"VERDICT_PASS"}`, "")
+	evs := succeeded(t, k, r, "conformance-audit", `{"verdict":"VERDICT_PASS",`+provedJSON+`}`, "")
 	if err := k.fireFor(t.Context(), evs[2]); err != nil {
 		t.Fatal(err)
 	}

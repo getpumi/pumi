@@ -231,7 +231,7 @@ func planned(t *testing.T, k *kernel, r *planRun, out string) {
 	if err := k.follow(req); err != nil {
 		t.Fatal(err)
 	}
-	res, err := events.New(&eventsv1alpha1.InvocationResult{Invocation: r.invocation, Output: out},
+	res, err := events.New(&eventsv1alpha1.InvocationResult{Invocation: r.invocation, Output: out, EvidenceCheck: &eventsv1alpha1.InvocationResult_EvidenceCheck{}},
 		events.Attributes{ID: "result-" + r.invocation, Source: "/runner", Subject: r.invocation, Tenant: "kernel"})
 	if err != nil {
 		t.Fatal(err)
@@ -342,7 +342,7 @@ func result(t *testing.T, k *kernel, r *planRun, state, out string) {
 	if err := k.follow(req); err != nil {
 		t.Fatal(err)
 	}
-	res, err := events.New(&eventsv1alpha1.InvocationResult{Invocation: r.invocation, Output: out},
+	res, err := events.New(&eventsv1alpha1.InvocationResult{Invocation: r.invocation, Output: out, EvidenceCheck: &eventsv1alpha1.InvocationResult_EvidenceCheck{}},
 		events.Attributes{ID: "result-" + r.invocation, Source: "/runner", Subject: r.invocation, Tenant: "kernel"})
 	if err != nil {
 		t.Fatal(err)

@@ -1,5 +1,101 @@
 {
   "$defs": {
+    "pumi.events.v1alpha1.PlanAdded.Handoff.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Handoff is a groomed epic's handoff document, with the parts that pumi\n refine read from it (decisions 0317, 0323 and 0324).",
+      "patternProperties": {
+        "^(epic_narrative)$": {
+          "default": "",
+          "description": "The text of the `## Epic narrative` section.",
+          "type": "string"
+        },
+        "^(handed_over_on)$": {
+          "default": "",
+          "description": "The UTC date of the hand-over, as YYYY-MM-DD, which the agreement\n line of each change that the refinement plan writes names (decision\n 0342), or empty.",
+          "type": "string"
+        },
+        "^(sub_narratives)$": {
+          "description": "The sub-narratives of the `## Sub-narratives` section, in the order\n of the document.",
+          "items": {
+            "$ref": "#/$defs/pumi.events.v1alpha1.PlanAdded.SubNarrative.jsonschema.json"
+          },
+          "type": "array"
+        }
+      },
+      "properties": {
+        "background": {
+          "default": "",
+          "description": "The text of the `## Background` section.",
+          "type": "string"
+        },
+        "document": {
+          "default": "",
+          "description": "The whole document, as Markdown, so that every section is kept.",
+          "type": "string"
+        },
+        "epicNarrative": {
+          "default": "",
+          "description": "The text of the `## Epic narrative` section.",
+          "type": "string"
+        },
+        "handedOverOn": {
+          "default": "",
+          "description": "The UTC date of the hand-over, as YYYY-MM-DD, which the agreement\n line of each change that the refinement plan writes names (decision\n 0342), or empty.",
+          "type": "string"
+        },
+        "subNarratives": {
+          "description": "The sub-narratives of the `## Sub-narratives` section, in the order\n of the document.",
+          "items": {
+            "$ref": "#/$defs/pumi.events.v1alpha1.PlanAdded.SubNarrative.jsonschema.json"
+          },
+          "type": "array"
+        }
+      },
+      "title": "Handoff",
+      "type": "object"
+    },
+    "pumi.events.v1alpha1.PlanAdded.SubNarrative.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "SubNarrative is one `### \u003ctitle\u003e` of the `## Sub-narratives` section.",
+      "patternProperties": {
+        "^(done_when)$": {
+          "default": "",
+          "description": "The rough definition of done: the `Done when:` paragraph, without\n its label.",
+          "type": "string"
+        },
+        "^(intended_difference)$": {
+          "default": "",
+          "description": "The `Intended difference:` paragraph, without its label, or empty.",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "doneWhen": {
+          "default": "",
+          "description": "The rough definition of done: the `Done when:` paragraph, without\n its label.",
+          "type": "string"
+        },
+        "intendedDifference": {
+          "default": "",
+          "description": "The `Intended difference:` paragraph, without its label, or empty.",
+          "type": "string"
+        },
+        "narrative": {
+          "default": "",
+          "description": "The narrative: its text before the `Done when:` paragraph.",
+          "type": "string"
+        },
+        "title": {
+          "default": "",
+          "description": "The title.",
+          "type": "string"
+        }
+      },
+      "title": "Sub Narrative",
+      "type": "object"
+    },
     "pumi.harness.v1alpha1.Capabilities.Network.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
@@ -468,6 +564,10 @@
             "type": "string"
           },
           "type": "array"
+        },
+        "handoff": {
+          "$ref": "#/$defs/pumi.events.v1alpha1.PlanAdded.Handoff.jsonschema.json",
+          "description": "The handoff document of the plan, in the document of a run whose state\n gives its task the document, so that the runner can check the quotes of\n it that the run's output cites (requirement EVD-002). It stays in the\n runner's document, as base_commit does: the adapter reads the document's\n parts in its task."
         },
         "idempotencyKey": {
           "default": "",

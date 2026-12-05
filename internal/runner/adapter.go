@@ -86,6 +86,10 @@ func (r *run) execute(ctx context.Context, path string, inv *harnessv1alpha1.Inv
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
 	s := &supervisor{run: r, process: cmd.Process, stdin: stdin, written: written, done: done}
+	s.wall = time.Duration(r.budget.GetSeconds()) * time.Second
+	if r.meter != nil {
+		s.metered = r.meter.stop
+	}
 	ex := s.supervise(ctx)
 	ex.elapsed = time.Since(started)
 	ex.result, ex.readErr = stdout.end()
@@ -96,8 +100,8 @@ func (r *run) execute(ctx context.Context, path string, inv *harnessv1alpha1.Inv
 	return ex, nil
 }
 
-// supervisor sends heartbeats and log batches while the adapter runs, and
-// stops it when it must.
+// supervisor sends heartbeats and log batches while the adapter, or a command
+// that the runner runs again, runs, and stops it when it must.
 type supervisor struct {
 	run     *run
 	process *os.Process
@@ -113,8 +117,14 @@ type supervisor struct {
 	batches    <-chan time.Time
 	// kill fires when the grace period after the stop request ends.
 	kill <-chan time.Time
-	// limit fires when the wall time reaches the budget's seconds; nil
-	// when the budget sets none.
+	// wall is the wall time left of the budget, or zero when the budget sets
+	// none.
+	wall time.Duration
+	// beatFirst makes the supervisor send a heartbeat at once, so that a
+	// cancel that arrived since the last one stops a short command too.
+	beatFirst bool
+	// limit fires when the wall time left has passed; nil when there is no
+	// limit.
 	limit <-chan time.Time
 	// metered is closed when the runner's count of the usage figures on
 	// the sign-in path says that the run must stop; nil on any other path
@@ -132,16 +142,21 @@ func (s *supervisor) supervise(ctx context.Context) *execution {
 	s.logs = time.NewTicker(s.run.cfg.LogInterval)
 	defer s.logs.Stop()
 	s.beats, s.batches = s.beat.C, s.logs.C
-	s.leaseEnd = s.run.claimed.Add(s.run.claim.GetLeaseTimeout().AsDuration())
-	if seconds := s.run.budget.GetSeconds(); seconds > 0 {
-		limit := time.NewTimer(time.Duration(seconds) * time.Second)
+	// The lease as an earlier supervision of this invocation left it, or as
+	// the claim gave it.
+	if s.leaseEnd = s.run.leaseEnd; s.leaseEnd.IsZero() {
+		s.leaseEnd = s.run.claimed.Add(s.run.claim.GetLeaseTimeout().AsDuration())
+	}
+	defer func() { s.run.leaseEnd = s.leaseEnd }()
+	if s.wall > 0 {
+		limit := time.NewTimer(s.wall)
 		defer limit.Stop()
 		s.limit = limit.C
 	}
-	if m := s.run.meter; m != nil {
-		s.metered = m.stop
-	}
 	stopped := ctx.Done()
+	if s.beatFirst {
+		s.heartbeat(ctx)
+	}
 	for {
 		select {
 		case err := <-s.done:

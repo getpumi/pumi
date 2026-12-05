@@ -49,7 +49,7 @@ func implementedByAnthropic(t *testing.T) []proto.Message {
 // reviewBy is a plan review run inv with the verdict v that records the maker.
 func reviewBy(t *testing.T, inv, maker string, v workflowv1alpha1.PlanReviewOutput_Verdict) []proto.Message {
 	t.Helper()
-	return byMaker(maker, judgeRun(t, inv, planReviewMessage, "plan-reviewer", &workflowv1alpha1.PlanReviewOutput{Verdict: v}))
+	return byMaker(maker, judgeRun(t, inv, planReviewMessage, "plan-reviewer", &workflowv1alpha1.PlanReviewOutput{Verdict: v, Points: passed()}))
 }
 
 // auditBy is an audit run inv with the verdict v that records the maker.
@@ -62,7 +62,7 @@ func auditBy(t *testing.T, inv, maker string, v eventsv1alpha1.VerdictRecorded_V
 // maker.
 func opinionBy(t *testing.T, maker string) []proto.Message {
 	t.Helper()
-	answers := []*workflowv1alpha1.SecondOpinion_Answer{{QuestionId: "q1", Answer: "a", Agrees: true}}
+	answers := []*workflowv1alpha1.SecondOpinion_Answer{{QuestionId: "q1", Answer: "a", Agrees: true, Evidence: proof()}}
 	return byMaker(maker, judgeRun(t, "i-1", "pumi.workflow.v1alpha1.SecondOpinion", "second-opinion", &workflowv1alpha1.SecondOpinion{Answers: answers}))
 }
 

@@ -247,6 +247,9 @@ func groupedModes(mode string, in *bufio.Reader, done string, usage *harnessv1al
 	if mode == "limited but the fallback" {
 		return limitedButTheFallback(done, usage), true
 	}
+	if mode == "judge" {
+		return judged(usage), true
+	}
 	if status, ok := figureModes(mode, in, done, usage); ok {
 		return status, true
 	}

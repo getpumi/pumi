@@ -96,7 +96,7 @@ func TestEveryGateHasItsAttemptsAtBothLevels(t *testing.T) {
 const (
 	ownDoorValidOutput    = `{"narrativesValid":{"tree":"tree-1","specAdapterVersion":"adapter-openspec v0.1.0, openspec 2.2.0","value":true},"changeNarrative":"A narrative."}`
 	ownDoorNotValidOutput = `{"narrativesValid":{"tree":"tree-1","specAdapterVersion":"adapter-openspec v0.1.0, openspec 2.2.0"}}`
-	ownReviewFailsOutput  = `{"verdict":"VERDICT_FAIL","reason":"The plan does not serve the narrative."}`
+	ownReviewFailsOutput  = `{"verdict":"VERDICT_FAIL","reason":"The plan does not serve the narrative.",` + pointsField + `}`
 )
 
 // warnedGates returns the gates that the warning.raised events of the log name.

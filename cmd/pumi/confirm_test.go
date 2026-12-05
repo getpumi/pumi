@@ -32,7 +32,7 @@ const writingSection = "## The plans to write"
 func refines(inv *harnessv1alpha1.Invocation) string {
 	task := inv.GetInput().GetTask()
 	if !strings.Contains(task, writingSection) {
-		return `{"verdict":"VERDICT_PASS","reason":"Each piece belongs to the story."}`
+		return `{"verdict":"VERDICT_PASS","reason":"Each piece belongs to the story.",` + epicPoints + `}`
 	}
 	parts := taskParts(task)
 	type plan struct {

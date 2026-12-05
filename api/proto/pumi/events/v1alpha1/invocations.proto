@@ -62,6 +62,20 @@ message InvocationResult {
     int64 seconds = 3;
   }
 
+  // EvidenceCheck is what the runner found when it checked the quotes of a
+  // judge's output against the judged tree and ran its commands again
+  // (decision 0424, requirements EVD-002 to EVD-004). It is nested, because
+  // each top-level message of this package but Basis is the data of an event.
+  message EvidenceCheck {
+    // The quotes that the output cites, of files and of the handoff document.
+    int32 quotes = 1;
+    // The commands that the output cites.
+    int32 commands = 2;
+    // What did not hold, each naming the quote or the command. A result with
+    // any is no verdict.
+    repeated string problems = 3;
+  }
+
   // The invocation.
   string invocation = 1;
   // The output files.
@@ -86,6 +100,11 @@ message InvocationResult {
   // fallback's model when the fallback on another adapter ran (decisions
   // 0246 and 0261). Empty for an invocation that runs no model.
   string maker = 8;
+  // What the runner found when it checked the evidence of an agent run's
+  // output (decision 0424). Unset for an output that holds no evidence and
+  // for a run that did not succeed or that stopped to ask for commands. A
+  // judge's result with output and none is no verdict.
+  EvidenceCheck evidence_check = 9;
 }
 
 // InvocationFinished is the data of dev.getpumi.invocation.finished: the

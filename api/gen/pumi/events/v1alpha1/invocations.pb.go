@@ -266,7 +266,12 @@ type InvocationResult struct {
 	// from the list-price table: of the model role's model, or of its
 	// fallback's model when the fallback on another adapter ran (decisions
 	// 0246 and 0261). Empty for an invocation that runs no model.
-	Maker         string `protobuf:"bytes,8,opt,name=maker,proto3" json:"maker,omitempty"`
+	Maker string `protobuf:"bytes,8,opt,name=maker,proto3" json:"maker,omitempty"`
+	// What the runner found when it checked the evidence of an agent run's
+	// output (decision 0424). Unset for an output that holds no evidence and
+	// for a run that did not succeed or that stopped to ask for commands. A
+	// judge's result with output and none is no verdict.
+	EvidenceCheck *InvocationResult_EvidenceCheck `protobuf:"bytes,9,opt,name=evidence_check,json=evidenceCheck,proto3" json:"evidence_check,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -355,6 +360,13 @@ func (x *InvocationResult) GetMaker() string {
 		return x.Maker
 	}
 	return ""
+}
+
+func (x *InvocationResult) GetEvidenceCheck() *InvocationResult_EvidenceCheck {
+	if x != nil {
+		return x.EvidenceCheck
+	}
+	return nil
 }
 
 // InvocationFinished is the data of dev.getpumi.invocation.finished: the
@@ -608,6 +620,74 @@ func (x *InvocationResult_Usage) GetSeconds() int64 {
 	return 0
 }
 
+// EvidenceCheck is what the runner found when it checked the quotes of a
+// judge's output against the judged tree and ran its commands again
+// (decision 0424, requirements EVD-002 to EVD-004). It is nested, because
+// each top-level message of this package but Basis is the data of an event.
+type InvocationResult_EvidenceCheck struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The quotes that the output cites, of files and of the handoff document.
+	Quotes int32 `protobuf:"varint,1,opt,name=quotes,proto3" json:"quotes,omitempty"`
+	// The commands that the output cites.
+	Commands int32 `protobuf:"varint,2,opt,name=commands,proto3" json:"commands,omitempty"`
+	// What did not hold, each naming the quote or the command. A result with
+	// any is no verdict.
+	Problems      []string `protobuf:"bytes,3,rep,name=problems,proto3" json:"problems,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *InvocationResult_EvidenceCheck) Reset() {
+	*x = InvocationResult_EvidenceCheck{}
+	mi := &file_pumi_events_v1alpha1_invocations_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InvocationResult_EvidenceCheck) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InvocationResult_EvidenceCheck) ProtoMessage() {}
+
+func (x *InvocationResult_EvidenceCheck) ProtoReflect() protoreflect.Message {
+	mi := &file_pumi_events_v1alpha1_invocations_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InvocationResult_EvidenceCheck.ProtoReflect.Descriptor instead.
+func (*InvocationResult_EvidenceCheck) Descriptor() ([]byte, []int) {
+	return file_pumi_events_v1alpha1_invocations_proto_rawDescGZIP(), []int{2, 2}
+}
+
+func (x *InvocationResult_EvidenceCheck) GetQuotes() int32 {
+	if x != nil {
+		return x.Quotes
+	}
+	return 0
+}
+
+func (x *InvocationResult_EvidenceCheck) GetCommands() int32 {
+	if x != nil {
+		return x.Commands
+	}
+	return 0
+}
+
+func (x *InvocationResult_EvidenceCheck) GetProblems() []string {
+	if x != nil {
+		return x.Problems
+	}
+	return nil
+}
+
 var File_pumi_events_v1alpha1_invocations_proto protoreflect.FileDescriptor
 
 const file_pumi_events_v1alpha1_invocations_proto_rawDesc = "" +
@@ -626,7 +706,7 @@ const file_pumi_events_v1alpha1_invocations_proto_rawDesc = "" +
 	"invocation\x18\x01 \x01(\tR\n" +
 	"invocation\x12\x16\n" +
 	"\x06runner\x18\x02 \x01(\tR\x06runner\x12!\n" +
-	"\flease_number\x18\x03 \x01(\x03R\vleaseNumber\"\x95\x04\n" +
+	"\flease_number\x18\x03 \x01(\x03R\vleaseNumber\"\xd3\x05\n" +
 	"\x10InvocationResult\x12\x1e\n" +
 	"\n" +
 	"invocation\x18\x01 \x01(\tR\n" +
@@ -637,7 +717,8 @@ const file_pumi_events_v1alpha1_invocations_proto_rawDesc = "" +
 	"\x04tree\x18\x05 \x01(\tR\x04tree\x12\x16\n" +
 	"\x06output\x18\x06 \x01(\tR\x06output\x12:\n" +
 	"\brefusals\x18\a \x03(\v2\x1e.pumi.harness.v1alpha1.RefusalR\brefusals\x12\x14\n" +
-	"\x05maker\x18\b \x01(\tR\x05maker\x1a=\n" +
+	"\x05maker\x18\b \x01(\tR\x05maker\x12[\n" +
+	"\x0eevidence_check\x18\t \x01(\v24.pumi.events.v1alpha1.InvocationResult.EvidenceCheckR\revidenceCheck\x1a=\n" +
 	"\n" +
 	"OutputFile\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12\x1b\n" +
@@ -645,7 +726,11 @@ const file_pumi_events_v1alpha1_invocations_proto_rawDesc = "" +
 	"\x05Usage\x12\x16\n" +
 	"\x06tokens\x18\x01 \x01(\x03R\x06tokens\x12+\n" +
 	"\x11cost_microdollars\x18\x02 \x01(\x03R\x10costMicrodollars\x12\x18\n" +
-	"\aseconds\x18\x03 \x01(\x03R\aseconds\"\xa2\x02\n" +
+	"\aseconds\x18\x03 \x01(\x03R\aseconds\x1a_\n" +
+	"\rEvidenceCheck\x12\x16\n" +
+	"\x06quotes\x18\x01 \x01(\x05R\x06quotes\x12\x1a\n" +
+	"\bcommands\x18\x02 \x01(\x05R\bcommands\x12\x1a\n" +
+	"\bproblems\x18\x03 \x03(\tR\bproblems\"\xa2\x02\n" +
 	"\x12InvocationFinished\x12\x1e\n" +
 	"\n" +
 	"invocation\x18\x01 \x01(\tR\n" +
@@ -680,30 +765,32 @@ func file_pumi_events_v1alpha1_invocations_proto_rawDescGZIP() []byte {
 }
 
 var file_pumi_events_v1alpha1_invocations_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_pumi_events_v1alpha1_invocations_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_pumi_events_v1alpha1_invocations_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_pumi_events_v1alpha1_invocations_proto_goTypes = []any{
-	(InvocationFinished_Outcome)(0),     // 0: pumi.events.v1alpha1.InvocationFinished.Outcome
-	(*InvocationRequested)(nil),         // 1: pumi.events.v1alpha1.InvocationRequested
-	(*InvocationStarted)(nil),           // 2: pumi.events.v1alpha1.InvocationStarted
-	(*InvocationResult)(nil),            // 3: pumi.events.v1alpha1.InvocationResult
-	(*InvocationFinished)(nil),          // 4: pumi.events.v1alpha1.InvocationFinished
-	(*CancelRequested)(nil),             // 5: pumi.events.v1alpha1.CancelRequested
-	(*InvocationResult_OutputFile)(nil), // 6: pumi.events.v1alpha1.InvocationResult.OutputFile
-	(*InvocationResult_Usage)(nil),      // 7: pumi.events.v1alpha1.InvocationResult.Usage
-	(*v1alpha1.Refusal)(nil),            // 8: pumi.harness.v1alpha1.Refusal
-	(*Basis)(nil),                       // 9: pumi.events.v1alpha1.Basis
+	(InvocationFinished_Outcome)(0),        // 0: pumi.events.v1alpha1.InvocationFinished.Outcome
+	(*InvocationRequested)(nil),            // 1: pumi.events.v1alpha1.InvocationRequested
+	(*InvocationStarted)(nil),              // 2: pumi.events.v1alpha1.InvocationStarted
+	(*InvocationResult)(nil),               // 3: pumi.events.v1alpha1.InvocationResult
+	(*InvocationFinished)(nil),             // 4: pumi.events.v1alpha1.InvocationFinished
+	(*CancelRequested)(nil),                // 5: pumi.events.v1alpha1.CancelRequested
+	(*InvocationResult_OutputFile)(nil),    // 6: pumi.events.v1alpha1.InvocationResult.OutputFile
+	(*InvocationResult_Usage)(nil),         // 7: pumi.events.v1alpha1.InvocationResult.Usage
+	(*InvocationResult_EvidenceCheck)(nil), // 8: pumi.events.v1alpha1.InvocationResult.EvidenceCheck
+	(*v1alpha1.Refusal)(nil),               // 9: pumi.harness.v1alpha1.Refusal
+	(*Basis)(nil),                          // 10: pumi.events.v1alpha1.Basis
 }
 var file_pumi_events_v1alpha1_invocations_proto_depIdxs = []int32{
-	6, // 0: pumi.events.v1alpha1.InvocationResult.output_files:type_name -> pumi.events.v1alpha1.InvocationResult.OutputFile
-	7, // 1: pumi.events.v1alpha1.InvocationResult.usage:type_name -> pumi.events.v1alpha1.InvocationResult.Usage
-	8, // 2: pumi.events.v1alpha1.InvocationResult.refusals:type_name -> pumi.harness.v1alpha1.Refusal
-	0, // 3: pumi.events.v1alpha1.InvocationFinished.outcome:type_name -> pumi.events.v1alpha1.InvocationFinished.Outcome
-	9, // 4: pumi.events.v1alpha1.CancelRequested.basis:type_name -> pumi.events.v1alpha1.Basis
-	5, // [5:5] is the sub-list for method output_type
-	5, // [5:5] is the sub-list for method input_type
-	5, // [5:5] is the sub-list for extension type_name
-	5, // [5:5] is the sub-list for extension extendee
-	0, // [0:5] is the sub-list for field type_name
+	6,  // 0: pumi.events.v1alpha1.InvocationResult.output_files:type_name -> pumi.events.v1alpha1.InvocationResult.OutputFile
+	7,  // 1: pumi.events.v1alpha1.InvocationResult.usage:type_name -> pumi.events.v1alpha1.InvocationResult.Usage
+	9,  // 2: pumi.events.v1alpha1.InvocationResult.refusals:type_name -> pumi.harness.v1alpha1.Refusal
+	8,  // 3: pumi.events.v1alpha1.InvocationResult.evidence_check:type_name -> pumi.events.v1alpha1.InvocationResult.EvidenceCheck
+	0,  // 4: pumi.events.v1alpha1.InvocationFinished.outcome:type_name -> pumi.events.v1alpha1.InvocationFinished.Outcome
+	10, // 5: pumi.events.v1alpha1.CancelRequested.basis:type_name -> pumi.events.v1alpha1.Basis
+	6,  // [6:6] is the sub-list for method output_type
+	6,  // [6:6] is the sub-list for method input_type
+	6,  // [6:6] is the sub-list for extension type_name
+	6,  // [6:6] is the sub-list for extension extendee
+	0,  // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_pumi_events_v1alpha1_invocations_proto_init() }
@@ -718,7 +805,7 @@ func file_pumi_events_v1alpha1_invocations_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pumi_events_v1alpha1_invocations_proto_rawDesc), len(file_pumi_events_v1alpha1_invocations_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   7,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

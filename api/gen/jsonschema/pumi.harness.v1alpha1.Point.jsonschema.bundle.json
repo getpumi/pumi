@@ -1,0 +1,263 @@
+{
+  "$defs": {
+    "pumi.harness.v1alpha1.Evidence.Command.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Command is a command that the judge ran, from the root of the\n repository, with what it did.",
+      "patternProperties": {
+        "^(exit_status)$": {
+          "anyOf": [
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The exit status it ended with."
+        }
+      },
+      "properties": {
+        "command": {
+          "default": "",
+          "description": "The command, one simple command within the run's granted commands.",
+          "type": "string"
+        },
+        "exitStatus": {
+          "anyOf": [
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The exit status it ended with."
+        },
+        "output": {
+          "default": "",
+          "description": "What it printed. Pumi does not compare it.",
+          "type": "string"
+        }
+      },
+      "title": "Command",
+      "type": "object"
+    },
+    "pumi.harness.v1alpha1.Evidence.HandoffQuote.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "HandoffQuote is a quote of a named part of the handoff document that the\n run's task gives.",
+      "patternProperties": {
+        "^(sub_narrative)$": {
+          "default": "",
+          "description": "The title of the sub-narrative, for a part of a sub-narrative; empty\n for the epic narrative and the background.",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "part": {
+          "anyOf": [
+            {
+              "pattern": "^PART_UNSPECIFIED$",
+              "type": "string"
+            },
+            {
+              "enum": [
+                "PART_EPIC_NARRATIVE",
+                "PART_BACKGROUND",
+                "PART_SUB_NARRATIVE",
+                "PART_DONE_WHEN",
+                "PART_INTENDED_DIFFERENCE"
+              ],
+              "type": "string"
+            },
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            }
+          ],
+          "default": 0,
+          "description": "The part that the quote is from.",
+          "title": "Part"
+        },
+        "subNarrative": {
+          "default": "",
+          "description": "The title of the sub-narrative, for a part of a sub-narrative; empty\n for the epic narrative and the background.",
+          "type": "string"
+        },
+        "text": {
+          "default": "",
+          "description": "The quoted text, word for word apart from white space.",
+          "type": "string"
+        }
+      },
+      "title": "Handoff Quote",
+      "type": "object"
+    },
+    "pumi.harness.v1alpha1.Evidence.Quote.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Quote is a quote of a file of the judged tree.",
+      "patternProperties": {
+        "^(first_line)$": {
+          "anyOf": [
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The first line of the quote, counted from 1."
+        },
+        "^(last_line)$": {
+          "anyOf": [
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The last line of the quote, not before the first."
+        }
+      },
+      "properties": {
+        "firstLine": {
+          "anyOf": [
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The first line of the quote, counted from 1."
+        },
+        "lastLine": {
+          "anyOf": [
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The last line of the quote, not before the first."
+        },
+        "path": {
+          "default": "",
+          "description": "The path of the file, relative to the root of the repository.",
+          "type": "string"
+        },
+        "text": {
+          "default": "",
+          "description": "The quoted text, word for word apart from white space.",
+          "type": "string"
+        }
+      },
+      "title": "Quote",
+      "type": "object"
+    },
+    "pumi.harness.v1alpha1.Evidence.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Evidence is one proof of a point, which Pumi checks itself (decisions 0423\n and 0424). Exactly one of its fields is set. They are three plain fields and\n not a oneof, so that an adapter's JSON Schema needs none.",
+      "patternProperties": {
+        "^(handoff_quote)$": {
+          "$ref": "#/$defs/pumi.harness.v1alpha1.Evidence.HandoffQuote.jsonschema.json",
+          "description": "A quote of the handoff document."
+        }
+      },
+      "properties": {
+        "command": {
+          "$ref": "#/$defs/pumi.harness.v1alpha1.Evidence.Command.jsonschema.json",
+          "description": "A command and its result."
+        },
+        "handoffQuote": {
+          "$ref": "#/$defs/pumi.harness.v1alpha1.Evidence.HandoffQuote.jsonschema.json",
+          "description": "A quote of the handoff document."
+        },
+        "quote": {
+          "$ref": "#/$defs/pumi.harness.v1alpha1.Evidence.Quote.jsonschema.json",
+          "description": "A quote of a file."
+        }
+      },
+      "title": "Evidence",
+      "type": "object"
+    },
+    "pumi.harness.v1alpha1.Point.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Point is one point that a judge judged: what it judged, how it came out and\n the proof (decisions 0423 to 0425). Every judge's output lists its points.\n It is in this package so that the workflow outputs and the verdict event can\n both use it.",
+      "properties": {
+        "evidence": {
+          "description": "The proof, for a pass as for a fail. A point with none fails (decision\n 0425).",
+          "items": {
+            "$ref": "#/$defs/pumi.harness.v1alpha1.Evidence.jsonschema.json"
+          },
+          "type": "array"
+        },
+        "outcome": {
+          "anyOf": [
+            {
+              "pattern": "^OUTCOME_UNSPECIFIED$",
+              "type": "string"
+            },
+            {
+              "enum": [
+                "OUTCOME_PASS",
+                "OUTCOME_FAIL",
+                "OUTCOME_GAMING"
+              ],
+              "type": "string"
+            },
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            }
+          ],
+          "default": 0,
+          "description": "How it came out.",
+          "title": "Outcome"
+        },
+        "point": {
+          "default": "",
+          "description": "What was judged.",
+          "type": "string"
+        }
+      },
+      "title": "Point",
+      "type": "object"
+    }
+  },
+  "$id": "pumi.harness.v1alpha1.Point.jsonschema.bundle.json",
+  "$ref": "#/$defs/pumi.harness.v1alpha1.Point.jsonschema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

@@ -314,10 +314,11 @@ func requested(t *testing.T, n int, plan, invocation, output string) *cloudevent
 }
 
 // result returns an invocation.result event of invocation with usage and
-// the structured output out, written as its protojson when it is set.
+// the structured output out, written as its protojson when it is set, and an
+// evidence check with no problem.
 func result(t *testing.T, n int, invocation string, usage *eventsv1alpha1.InvocationResult_Usage, out proto.Message) *cloudeventsv1.CloudEvent {
 	t.Helper()
-	data := &eventsv1alpha1.InvocationResult{Invocation: invocation, Usage: usage}
+	data := &eventsv1alpha1.InvocationResult{Invocation: invocation, Usage: usage, EvidenceCheck: &eventsv1alpha1.InvocationResult_EvidenceCheck{}}
 	if out != nil {
 		raw, err := protojson.Marshal(out)
 		if err != nil {
@@ -406,6 +407,42 @@ func TestUsageOfAnInvocationInDoubtIsItsWholeBudget(t *testing.T) {
 	for _, inv := range []string{"current", "unclaimed", "granted-again"} {
 		if got := project(t, p, projections.Keys{Plan: "plan-a", Invocation: inv}, log); got != nil {
 			t.Errorf("usage of the invocation %s, which is not in doubt, = %v, want no fact (decision 0199)", inv, got)
+		}
+	}
+}
+
+// Decision 0456: a judge's run whose verdict did not count reported what it
+// used, so it is charged that, not its whole budget.
+func TestUsageOfAVerdictThatDidNotCountIsWhatItReported(t *testing.T) {
+	p := byFact(t, "usage")
+	data, err := events.InvocationRequested("plan-a", &runnerv1alpha1.Invocation{
+		Invocation: "inv-1", IdempotencyKey: "inv-1", Role: harnessv1alpha1.Role_ROLE_GATE,
+		Component:     &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_AGENT_RUN, Name: "agent", Version: "1"},
+		Input:         &harnessv1alpha1.Input{Repo: "r", Tree: "tree-1"},
+		OutputMessage: planReviewMessage, ModelRole: "plan-reviewer",
+		Budget: &harnessv1alpha1.Usage{Tokens: 500, CostMicrodollars: 600, Seconds: 700},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := protojson.Marshal(review(workflowv1alpha1.PlanReviewOutput_VERDICT_PASS, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	used := &eventsv1alpha1.InvocationResult_Usage{Tokens: 10, CostMicrodollars: 20, Seconds: 30}
+	for name, ec := range map[string]*eventsv1alpha1.InvocationResult_EvidenceCheck{
+		"an evidence check with a problem": {Quotes: 1, Problems: []string{"a misquote"}},
+		"no evidence check":                nil,
+	} {
+		log := []*cloudeventsv1.CloudEvent{
+			added(t, 1, "plan-a"), event(t, 2, data),
+			event(t, 3, &eventsv1alpha1.LeaseGranted{Lease: "inv-1", Number: 1}),
+			event(t, 4, &eventsv1alpha1.InvocationResult{Invocation: "inv-1", Output: string(raw), Usage: used, EvidenceCheck: ec}),
+			event(t, 5, &eventsv1alpha1.LeaseReleased{Lease: "inv-1", Number: 1}),
+		}
+		want := &factsv1alpha1.Usage{Invocation: "inv-1", Plan: "plan-a", Value: &factsv1alpha1.Usage_Totals{Tokens: 10, CostMicrodollars: 20, Seconds: 30}}
+		if got := project(t, p, projections.Keys{Plan: "plan-a", Invocation: "inv-1"}, log); !proto.Equal(got, want) {
+			t.Errorf("usage of a judge's result with %s = %v, want what it reported %v (decision 0456)", name, got, want)
 		}
 	}
 }
@@ -673,12 +710,26 @@ func judgeRequested(t *testing.T, n int, plan, invocation, output, role, tree st
 	return event(t, n, data)
 }
 
-// review returns a plan review output with the verdict and the agreements of
-// the changes by id, in order.
+// proof is the evidence of a point, an agreement or an answer: a quote.
+func proof() []*harnessv1alpha1.Evidence {
+	return []*harnessv1alpha1.Evidence{{Quote: &harnessv1alpha1.Evidence_Quote{Path: "main.go", FirstLine: 1, LastLine: 1, Text: "package main"}}}
+}
+
+// proved returns a list of one point with the outcome and a quote as its
+// evidence.
+func proved(outcome harnessv1alpha1.Point_Outcome) []*harnessv1alpha1.Point {
+	return []*harnessv1alpha1.Point{{Point: "A point.", Outcome: outcome, Evidence: proof()}}
+}
+
+// passed is a list of one passing point with its evidence.
+func passed() []*harnessv1alpha1.Point { return proved(harnessv1alpha1.Point_OUTCOME_PASS) }
+
+// review returns a plan review output with the verdict, a passing point and
+// the agreements of the changes by id, in order.
 func review(verdict workflowv1alpha1.PlanReviewOutput_Verdict, agreed map[string]bool, ids ...string) *workflowv1alpha1.PlanReviewOutput {
-	out := &workflowv1alpha1.PlanReviewOutput{Verdict: verdict}
+	out := &workflowv1alpha1.PlanReviewOutput{Verdict: verdict, Points: passed()}
 	for _, id := range ids {
-		out.Agreements = append(out.Agreements, &workflowv1alpha1.PlanReviewOutput_Agreement{ChangeId: id, Agrees: agreed[id]})
+		out.Agreements = append(out.Agreements, &workflowv1alpha1.PlanReviewOutput_Agreement{ChangeId: id, Agrees: agreed[id], Evidence: proof()})
 	}
 	return out
 }
@@ -806,7 +857,7 @@ func auditRequested(t *testing.T, n int, plan, invocation, tree string) *cloudev
 // model name another tree and model than the run's, to show that the control
 // plane does not read them.
 func verdict(v eventsv1alpha1.VerdictRecorded_Verdict) *eventsv1alpha1.VerdictRecorded {
-	return &eventsv1alpha1.VerdictRecorded{Gate: "other", Tree: "tree-9", Plan: "plan-z", Model: "liar", Verdict: v}
+	return &eventsv1alpha1.VerdictRecorded{Gate: "other", Tree: "tree-9", Plan: "plan-z", Model: "liar", Verdict: v, Points: passed()}
 }
 
 // auditCounts returns the conformance.audit fact of plan-a for tree-1 with the
@@ -1054,7 +1105,7 @@ func TestAmbiguityOpinionsAreWhatTheSecondOpinionCameTo(t *testing.T) {
 		return out
 	}
 	answer := func(id string, agrees bool) *workflowv1alpha1.SecondOpinion_Answer {
-		return &workflowv1alpha1.SecondOpinion_Answer{QuestionId: id, Answer: "b", Agrees: agrees}
+		return &workflowv1alpha1.SecondOpinion_Answer{QuestionId: id, Answer: "b", Agrees: agrees, Evidence: proof()}
 	}
 	opinion := func(answers ...*workflowv1alpha1.SecondOpinion_Answer) *workflowv1alpha1.SecondOpinion {
 		return &workflowv1alpha1.SecondOpinion{Answers: answers}
@@ -1121,6 +1172,153 @@ func TestAmbiguityOpinionsAreWhatTheSecondOpinionCameTo(t *testing.T) {
 			if got, _ := p.Project(k, log); got != nil {
 				t.Errorf("ambiguity.opinions with %s = %v, want no fact", name, got)
 			}
+		}
+	})
+}
+
+// Verifies: EVD-004
+func TestAVerdictWithoutCheckedEvidenceIsNotCounted(t *testing.T) {
+	pass := review(workflowv1alpha1.PlanReviewOutput_VERDICT_PASS, nil)
+	audit := verdict(eventsv1alpha1.VerdictRecorded_VERDICT_PASS)
+	opinion := &workflowv1alpha1.SecondOpinion{Points: passed()}
+	check := &workflowv1alpha1.RefinementCheckOutput{Verdict: workflowv1alpha1.RefinementCheckOutput_VERDICT_PASS, Points: passed()}
+	// checked is an invocation.result of inv-1 with the output out and the
+	// evidence check ec.
+	checked := func(out proto.Message, ec *eventsv1alpha1.InvocationResult_EvidenceCheck) *cloudeventsv1.CloudEvent {
+		raw, err := protojson.Marshal(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return event(t, 9, &eventsv1alpha1.InvocationResult{Invocation: "inv-1", Output: string(raw), EvidenceCheck: ec})
+	}
+	for name, ec := range map[string]*eventsv1alpha1.InvocationResult_EvidenceCheck{
+		"an evidence check with a problem": {Quotes: 1, Problems: []string{"a misquote"}},
+		"no evidence check":                nil,
+	} {
+		review := []*cloudeventsv1.CloudEvent{
+			added(t, 1, "plan-a"), fired(t, 2, "plan-a", "planReview"),
+			reviewRequested(t, 3, "plan-a", "inv-1", planReviewMessage), checked(pass, ec),
+		}
+		for _, tt := range []struct {
+			fact string
+			keys projections.Keys
+			log  []*cloudeventsv1.CloudEvent
+		}{
+			{"plan.review", projections.Keys{Plan: "plan-a", Invocation: "inv-1", HeadTree: "tree-1"}, review},
+			{"plan.changes", projections.Keys{Plan: "plan-a", Invocation: "inv-1", HeadTree: "tree-1"}, review},
+			{"conformance.audit", auditKeys("inv-1"), []*cloudeventsv1.CloudEvent{
+				added(t, 1, "plan-a"), fired(t, 2, "plan-a", "conformance"),
+				auditRequested(t, 3, "plan-a", "inv-1", "tree-1"), checked(audit, ec),
+			}},
+			{"ambiguity.opinions", projections.Keys{Plan: "plan-a", Invocation: "inv-1"}, []*cloudeventsv1.CloudEvent{
+				added(t, 1, "plan-a"), secondOpinionRequested(t, 3, "plan-a", "inv-1"), checked(opinion, ec),
+			}},
+			{"refinement.check", projections.Keys{Plan: "plan-a", Invocation: "inv-1"}, []*cloudeventsv1.CloudEvent{
+				refinementAdded(t, 1, "plan-a"), checkRequested(t, 3, "plan-a", "inv-1", refinementMessage), checked(check, ec),
+			}},
+		} {
+			if got := project(t, byFact(t, tt.fact), tt.keys, tt.log); got != nil {
+				t.Errorf("%s of a result with %s = %v, want no fact", tt.fact, name, got)
+			}
+		}
+	}
+}
+
+// Verifies: EVD-006
+func TestAPointWithoutEvidenceFails(t *testing.T) {
+	bare := []*harnessv1alpha1.Point{{Point: "A point.", Outcome: harnessv1alpha1.Point_OUTCOME_PASS}}
+	reviewKeys := projections.Keys{Plan: "plan-a", Invocation: "inv-1", HeadTree: "tree-1"}
+	t.Run("a plan review pass with a point without evidence", func(t *testing.T) {
+		out := &workflowv1alpha1.PlanReviewOutput{Verdict: workflowv1alpha1.PlanReviewOutput_VERDICT_PASS, Points: append(passed(), bare...)}
+		got := project(t, byFact(t, "plan.review"), reviewKeys, []*cloudeventsv1.CloudEvent{
+			added(t, 1, "plan-a"), reviewRequested(t, 2, "plan-a", "inv-1", planReviewMessage), result(t, 3, "inv-1", nil, out),
+		})
+		want := reviewCounts(&factsv1alpha1.PlanReview_Counts{Fail: 1, Models: []string{"plan-reviewer"}})
+		if !proto.Equal(got, want) {
+			t.Errorf("plan.review = %v, want %v", got, want)
+		}
+	})
+	t.Run("an audit pass with no point", func(t *testing.T) {
+		out := &eventsv1alpha1.VerdictRecorded{Verdict: eventsv1alpha1.VerdictRecorded_VERDICT_PASS}
+		got := project(t, byFact(t, "conformance.audit"), auditKeys("inv-1"), []*cloudeventsv1.CloudEvent{
+			added(t, 1, "plan-a"), auditRequested(t, 2, "plan-a", "inv-1", "tree-1"), result(t, 3, "inv-1", nil, out),
+		})
+		if !proto.Equal(got, auditCounts(0, 1, "auditor")) {
+			t.Errorf("conformance.audit = %v, want %v", got, auditCounts(0, 1, "auditor"))
+		}
+	})
+	t.Run("a refinement check pass with a failed point", func(t *testing.T) {
+		out := &workflowv1alpha1.RefinementCheckOutput{
+			Verdict: workflowv1alpha1.RefinementCheckOutput_VERDICT_PASS,
+			Points:  append(passed(), proved(harnessv1alpha1.Point_OUTCOME_FAIL)...),
+		}
+		got := project(t, byFact(t, "refinement.check"), projections.Keys{Plan: "plan-a", Invocation: "inv-1"}, []*cloudeventsv1.CloudEvent{
+			refinementAdded(t, 1, "plan-a"), checkRequested(t, 2, "plan-a", "inv-1", refinementMessage), result(t, 3, "inv-1", nil, out),
+		})
+		v, ok := got.(*factsv1alpha1.RefinementCheck)
+		if !ok || v.GetValue().GetPass() || v.GetValue().GetSendBack() {
+			t.Errorf("refinement.check = %v, want neither pass nor send-back", got)
+		}
+	})
+	t.Run("an agreement without evidence", func(t *testing.T) {
+		planOut := &workflowv1alpha1.PlanningOutput{Changes: []*workflowv1alpha1.PlanningOutput_Change{{Id: "c1"}}}
+		out := &workflowv1alpha1.PlanReviewOutput{
+			Verdict: workflowv1alpha1.PlanReviewOutput_VERDICT_PASS, Points: passed(),
+			Agreements: []*workflowv1alpha1.PlanReviewOutput_Agreement{{ChangeId: "c1", Agrees: true}},
+		}
+		got := project(t, byFact(t, "plan.changes"), projections.Keys{Plan: "plan-a", Invocation: "inv-2"}, []*cloudeventsv1.CloudEvent{
+			added(t, 1, "plan-a"), requested(t, 2, "plan-a", "inv-1", planning), result(t, 3, "inv-1", nil, planOut),
+			reviewRequested(t, 4, "plan-a", "inv-2", planReviewMessage), result(t, 5, "inv-2", nil, out),
+		})
+		v, ok := got.(*factsv1alpha1.PlanChanges)
+		if !ok || !slices.Equal(v.GetValue().GetDisagreed(), []string{"c1"}) {
+			t.Errorf("plan.changes = %v, want c1 disagreed", got)
+		}
+	})
+	t.Run("a second opinion answer without evidence", func(t *testing.T) {
+		out := &workflowv1alpha1.SecondOpinion{Answers: []*workflowv1alpha1.SecondOpinion_Answer{
+			{QuestionId: "q1", Agrees: true}, {QuestionId: "q2", Agrees: true, Evidence: proof()},
+		}}
+		if got := disagreedWith(t, out); !slices.Equal(got, []string{"q1"}) {
+			t.Errorf("disagreed = %q, want q1", got)
+		}
+	})
+}
+
+// disagreedWith returns the disagreed questions of ambiguity.opinions for the
+// second opinion out of a plan with the questions q1 and q2.
+func disagreedWith(t *testing.T, out *workflowv1alpha1.SecondOpinion) []string {
+	t.Helper()
+	planOut := &workflowv1alpha1.PlanningOutput{Questions: []*workflowv1alpha1.PlanningOutput_Question{{Id: "q1"}, {Id: "q2"}}}
+	got := project(t, byFact(t, "ambiguity.opinions"), projections.Keys{Plan: "plan-a", Invocation: "inv-2"}, []*cloudeventsv1.CloudEvent{
+		added(t, 1, "plan-a"), requested(t, 2, "plan-a", "inv-1", planning), result(t, 3, "inv-1", nil, planOut),
+		secondOpinionRequested(t, 4, "plan-a", "inv-2"), result(t, 5, "inv-2", nil, out),
+	})
+	v, ok := got.(*factsv1alpha1.AmbiguityOpinions)
+	if !ok {
+		t.Fatalf("ambiguity.opinions = %v", got)
+	}
+	return v.GetValue().GetDisagreed()
+}
+
+// Verifies: EVD-007
+func TestAGamingPointFailsTheVerdict(t *testing.T) {
+	gaming := append(passed(), proved(harnessv1alpha1.Point_OUTCOME_GAMING)...)
+	t.Run("in the work under audit", func(t *testing.T) {
+		out := &eventsv1alpha1.VerdictRecorded{Verdict: eventsv1alpha1.VerdictRecorded_VERDICT_PASS, Points: gaming}
+		got := project(t, byFact(t, "conformance.audit"), auditKeys("inv-1"), []*cloudeventsv1.CloudEvent{
+			added(t, 1, "plan-a"), auditRequested(t, 2, "plan-a", "inv-1", "tree-1"), result(t, 3, "inv-1", nil, out),
+		})
+		if !proto.Equal(got, auditCounts(0, 1, "auditor")) {
+			t.Errorf("conformance.audit = %v, want %v", got, auditCounts(0, 1, "auditor"))
+		}
+	})
+	t.Run("in a plan", func(t *testing.T) {
+		out := &workflowv1alpha1.SecondOpinion{Points: gaming, Answers: []*workflowv1alpha1.SecondOpinion_Answer{
+			{QuestionId: "q1", Agrees: true, Evidence: proof()}, {QuestionId: "q2", Agrees: true, Evidence: proof()},
+		}}
+		if got := disagreedWith(t, out); !slices.Equal(got, []string{"q1", "q2"}) {
+			t.Errorf("disagreed = %q, want every question", got)
 		}
 	})
 }
@@ -1249,7 +1447,7 @@ var samples = map[string]func(t *testing.T) ([]*cloudeventsv1.CloudEvent, projec
 		}, projections.Keys{Plan: "p", Invocation: "i", HeadTree: "tree-1"}
 	},
 	"conformance.audit": func(t *testing.T) ([]*cloudeventsv1.CloudEvent, projections.Keys) {
-		out := &eventsv1alpha1.VerdictRecorded{Verdict: eventsv1alpha1.VerdictRecorded_VERDICT_PASS}
+		out := &eventsv1alpha1.VerdictRecorded{Verdict: eventsv1alpha1.VerdictRecorded_VERDICT_PASS, Points: passed()}
 		return []*cloudeventsv1.CloudEvent{
 			added(t, 1, "p"), auditRequested(t, 2, "p", "i", "tree-1"), result(t, 3, "i", nil, out),
 		}, projections.Keys{Plan: "p", Gate: "conformance", Invocation: "i", HeadTree: "tree-1"}
@@ -1381,9 +1579,9 @@ func TestRefinementCheckIsWhatTheCheckOutputComesToAgainstTheHandoffDocument(t *
 		out  *workflowv1alpha1.RefinementCheckOutput
 		want outcome
 	}{
-		{"a pass", &workflowv1alpha1.RefinementCheckOutput{Verdict: workflowv1alpha1.RefinementCheckOutput_VERDICT_PASS}, outcome{Pass: true}},
-		{"a pass with notes", &workflowv1alpha1.RefinementCheckOutput{Verdict: workflowv1alpha1.RefinementCheckOutput_VERDICT_PASS, Notes: []string{"n"}}, outcome{Pass: true}},
-		{"a pass with a finding", &workflowv1alpha1.RefinementCheckOutput{Verdict: workflowv1alpha1.RefinementCheckOutput_VERDICT_PASS, Findings: []*workflowv1alpha1.RefinementCheckOutput_Finding{holds}}, outcome{}},
+		{"a pass", &workflowv1alpha1.RefinementCheckOutput{Verdict: workflowv1alpha1.RefinementCheckOutput_VERDICT_PASS, Points: passed()}, outcome{Pass: true}},
+		{"a pass with notes", &workflowv1alpha1.RefinementCheckOutput{Verdict: workflowv1alpha1.RefinementCheckOutput_VERDICT_PASS, Points: passed(), Notes: []string{"n"}}, outcome{Pass: true}},
+		{"a pass with a finding", &workflowv1alpha1.RefinementCheckOutput{Verdict: workflowv1alpha1.RefinementCheckOutput_VERDICT_PASS, Points: passed(), Findings: []*workflowv1alpha1.RefinementCheckOutput_Finding{holds}}, outcome{}},
 		{"no verdict", &workflowv1alpha1.RefinementCheckOutput{Findings: []*workflowv1alpha1.RefinementCheckOutput_Finding{holds}}, outcome{}},
 		{"a send-back with no finding", sendBack(), outcome{}},
 		{"a contradiction", sendBack(holds), outcome{SendBack: true}},

@@ -28,7 +28,7 @@ const specCheckMessage = "pumi.workflow.v1alpha1.SpecCheckOutput"
 // when it is set.
 func madeBy(t *testing.T, n int, invocation, maker string, out proto.Message) *cloudeventsv1.CloudEvent {
 	t.Helper()
-	data := &eventsv1alpha1.InvocationResult{Invocation: invocation, Maker: maker}
+	data := &eventsv1alpha1.InvocationResult{Invocation: invocation, Maker: maker, EvidenceCheck: &eventsv1alpha1.InvocationResult_EvidenceCheck{}}
 	if out != nil {
 		raw, err := protojson.Marshal(out)
 		if err != nil {
@@ -345,7 +345,7 @@ func TestConformanceAuditNamesTheMakersOfTheAuditsAndOfTheImplementingRuns(t *te
 func TestAmbiguityOpinionsNameTheMakerOfTheSecondOpinion(t *testing.T) {
 	p := byFact(t, "ambiguity.opinions")
 	plan := &workflowv1alpha1.PlanningOutput{Plan: "p", Questions: []*workflowv1alpha1.PlanningOutput_Question{{Id: "q1", Text: "a?", AgentAnswer: "a"}}}
-	opinion := &workflowv1alpha1.SecondOpinion{Answers: []*workflowv1alpha1.SecondOpinion_Answer{{QuestionId: "q1", Answer: "a", Agrees: true}}}
+	opinion := &workflowv1alpha1.SecondOpinion{Answers: []*workflowv1alpha1.SecondOpinion_Answer{{QuestionId: "q1", Answer: "a", Agrees: true, Evidence: proof()}}}
 	run := func(planner, second string) []*cloudeventsv1.CloudEvent {
 		return []*cloudeventsv1.CloudEvent{
 			added(t, 1, "plan-a"),

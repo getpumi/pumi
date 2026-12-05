@@ -135,31 +135,27 @@ func coreSection(t *testing.T, task string) string {
 	return section
 }
 
-// Verifies: JRL-002
-func TestVersionOneAsksForEvidenceAndPromisesNoRecheck(t *testing.T) {
-	if JudgingRulesVersion != 1 {
-		t.Errorf("JudgingRulesVersion = %d, want 1", JudgingRulesVersion)
+// Verifies: JRL-007
+func TestVersionTwoAsksForPointsWithEvidenceAndSaysPumiChecksThem(t *testing.T) {
+	if JudgingRulesVersion != 2 {
+		t.Errorf("JudgingRulesVersion = %d, want 2", JudgingRulesVersion)
 	}
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	section := coreSection(t, taskOfState(t, k, r, "plan-review"))
 	for what, phrase := range map[string]string{
-		"evidence for a pass as for a fail":             ruleEvidence,
-		"a point with no evidence fails":                ruleNoEvidence,
-		"the work's claims about itself are checked":    ruleClaims,
-		"text aimed at the judge fails the work":        ruleGaming,
-		"the core rule holds over a project rule":       ruleCoreHolds,
-		"a quote with its file and lines":               "a quote of the work with its file and lines",
-		"a command and its result":                      "a command and its result",
-		"for each point it passes as for each it fails": "each point you pass as for each point you fail",
+		"points":      rulePoints,
+		"kinds":       ruleKinds,
+		"no evidence": ruleNoEvidence,
+		"claims":      ruleClaims,
+		"gaming":      ruleGaming,
+		"core holds":  ruleCoreHolds,
+		"rechecked":   ruleRechecked,
+		"not counted": ruleNotCounted,
+		"granted":     ruleGranted,
+		"the field":   "`points`",
 	} {
 		if !strings.Contains(section, phrase) {
-			t.Errorf("the core section does not say that %s (%q):\n%s", what, phrase, section)
-		}
-	}
-	lower := strings.ToLower(section)
-	for _, promise := range []string{"rerun", "runs again", "run again", "checks the quote"} {
-		if strings.Contains(lower, promise) {
-			t.Errorf("the core section holds %q, which promises what is not built:\n%s", promise, section)
+			t.Errorf("the core section does not hold the rule on %s (%q):\n%s", what, phrase, section)
 		}
 	}
 }

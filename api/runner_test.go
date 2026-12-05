@@ -144,6 +144,22 @@ func TestTheInvocationResultCarriesTheRefusals(t *testing.T) {
 	}
 }
 
+// Verifies: EVD-004
+func TestTheInvocationResultCarriesTheEvidenceCheck(t *testing.T) {
+	result := (&eventsv1alpha1.InvocationResult{}).ProtoReflect().Descriptor()
+	check := fieldOf(t, result, "evidence_check").Message()
+	if check == nil || check.FullName() != "pumi.events.v1alpha1.InvocationResult.EvidenceCheck" {
+		t.Fatal("InvocationResult.evidence_check is not a pumi.events.v1alpha1.InvocationResult.EvidenceCheck")
+	}
+	if got, want := fieldNames(check), []string{"commands", "problems", "quotes"}; !slices.Equal(got, want) {
+		t.Errorf("EvidenceCheck has %q, want %q", got, want)
+	}
+	doc := (&runnerv1alpha1.Invocation{}).ProtoReflect().Descriptor()
+	if m := fieldOf(t, doc, "handoff").Message(); m == nil || m.FullName() != "pumi.events.v1alpha1.PlanAdded.Handoff" {
+		t.Error("Invocation.handoff is not a pumi.events.v1alpha1.PlanAdded.Handoff")
+	}
+}
+
 func TestSendLogCarriesTheLeaseNumberAndTheOutput(t *testing.T) {
 	m := runnerService(t).Methods().ByName("SendLog")
 	if m == nil {
@@ -165,7 +181,8 @@ func TestTheInvocationDocumentHasEveryFieldOf0024(t *testing.T) {
 	doc := (&runnerv1alpha1.Invocation{}).ProtoReflect().Descriptor()
 	want := []string{
 		"archived_tree", "base_commit", "budget", "capabilities", "component", "credential_handles", "fixed_paths",
-		"idempotency_key", "image_digest", "input", "invocation", "isolation", "metric_thresholds", "model_role", "output_message", "returns_tree", "role",
+		"handoff", "idempotency_key", "image_digest", "input", "invocation", "isolation", "metric_thresholds", "model_role", "output_message", "returns_tree",
+		"role",
 	}
 	if got := fieldNames(doc); !slices.Equal(got, want) {
 		t.Errorf("the invocation document has %q, want %q (decisions 0024, 0233, 0282, 0316, 0328, 0396 and 0443)", got, want)

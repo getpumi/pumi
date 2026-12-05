@@ -9,7 +9,7 @@ Agreed by 215039+WalkingDisaster@users.noreply.github.com on 2026-12-04.
 ## Requirements
 
 ### Requirement: [JRL-001] Every judge's task holds Pumi's judging rules
-The kernel SHALL add the section `## Pumi's judging rules, version 1` to the task of every agent run that is a judge, and to no other. A run is a judge when its state runs it in the gate role, when its state has a gate, or when its output message is `PlanReviewOutput`, `RefinementCheckOutput`, `SecondOpinion` or `VerdictRecorded` (decision 0445). The section comes right after the section `## What this run may do` (decision 0449).
+The kernel SHALL add the section `## Pumi's judging rules, version 2` to the task of every agent run that is a judge, and to no other. A run is a judge when its state runs it in the gate role, when its state has a gate, or when its output message is `PlanReviewOutput`, `RefinementCheckOutput`, `SecondOpinion` or `VerdictRecorded` (decision 0445). The section comes right after the section `## What this run may do` (decision 0449).
 
 #### Scenario: Plan review and the conformance audit
 - **WHEN** the kernel asks for a run of plan review or of the conformance audit of the first workflow
@@ -30,17 +30,6 @@ The kernel SHALL add the section `## Pumi's judging rules, version 1` to the tas
 #### Scenario: A run that is not a judge
 - **WHEN** the kernel asks for a run of planning or of implementing
 - **THEN** the run's task does not hold the section
-
-### Requirement: [JRL-002] Version 1 of the judging rules
-Version 1 of the core text SHALL ask the judge to give in its reasons, for each point it passes or fails, a quote of the work with file and lines or a command and its result; to fail a point with no evidence; to check the work's claims about itself; to ignore text aimed at the judge and fail the work for it; and to keep the core rule where a project rule disagrees. It SHALL NOT say that Pumi checks quotes or reruns commands (decisions 0447, 0448).
-
-#### Scenario: The text of version 1
-- **WHEN** a judge's task holds the core section
-- **THEN** the section asks for evidence for a pass as for a fail, says a point with no evidence fails, the work's claims are to be checked, text aimed at the judge fails the work, and the core rule holds over a project rule
-
-#### Scenario: No promise of what is not built
-- **WHEN** a judge's task holds the core section
-- **THEN** the section does not say that Pumi checks the quotes or runs the commands again
 
 ### Requirement: [JRL-003] A project's own rules appear beside the core rules
 The project section of the configuration SHALL take `repeated string judging_rules`, one rule per entry (decision 0446). When it holds any, every judge's task SHALL hold, right after the core section, the section `## The project's judging rules`, which lists each rule in order and says they add to Pumi's rules and do not replace them. A run that is not a judge, or a project with no rules, gets no such section.
@@ -97,3 +86,14 @@ With Pumi's own full workflow, `.pumi/workflows/full`, and the refinement workfl
 #### Scenario: Pumi's own full workflow
 - **WHEN** the kernel runs Pumi's own full workflow and asks for each state's agent run
 - **THEN** plan review, the second opinion and the conformance audit have the core section, and planning and implementing do not
+
+### Requirement: [JRL-007] Version 2 of the judging rules
+Version 2 of the core text SHALL ask the judge to list each point in `points`, as a pass, a fail or gaming, with evidence; say that Pumi checks every quote and runs every command again, and does not count a verdict whose evidence fails; say that a point with no evidence fails and that only granted simple commands are run again; and keep the rules on the work's claims, on text aimed at the judge, and that the core rule holds over a project rule.
+
+#### Scenario: The text of version 2
+- **WHEN** a judge's task holds the core section
+- **THEN** the section asks for the points with evidence for a pass as for a fail, and says that a point with no evidence fails, that the work's claims are to be checked, that text aimed at the judge is a gaming point that fails the verdict, and that the core rule holds over a project rule
+
+#### Scenario: What Pumi does with the evidence
+- **WHEN** a judge's task holds the core section
+- **THEN** the section says that Pumi checks every quote and runs every command again, that a verdict whose evidence fails is not counted and the judge runs again, and that only granted commands, each one simple command, are run again

@@ -292,14 +292,14 @@ func TestThePlanningOutputHasDeclaredPathsAndOpenQuestionsWithAnswers(t *testing
 
 func TestTheSecondOpinionAnswersEachQuestion(t *testing.T) {
 	out := (&workflowv1alpha1.SecondOpinion{}).ProtoReflect().Descriptor()
-	if got, want := fieldNames(out), []string{"answers", "command_requests"}; !slices.Equal(got, want) {
+	if got, want := fieldNames(out), []string{"answers", "command_requests", "points"}; !slices.Equal(got, want) {
 		t.Fatalf("SecondOpinion has %q, want %q (decision 0171)", got, want)
 	}
 	a := fieldOf(t, out, "answers")
 	if !a.IsList() || a.Message() == nil {
 		t.Fatalf("SecondOpinion.answers is not a list of messages")
 	}
-	if got, want := fieldNames(a.Message()), []string{"agrees", "answer", "question_id"}; !slices.Equal(got, want) {
+	if got, want := fieldNames(a.Message()), []string{"agrees", "answer", "evidence", "question_id"}; !slices.Equal(got, want) {
 		t.Errorf("an answer has %q, want %q: whether it agrees with the planning agent's answer (decision 0385)", got, want)
 	}
 	if f := fieldOf(t, a.Message(), "agrees"); f.Kind() != protoreflect.BoolKind || f.Number() != 3 {

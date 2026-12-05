@@ -6,6 +6,7 @@ syntax = "proto3";
 package pumi.workflow.v1alpha1;
 
 import "pumi/facts/v1alpha1/code.proto";
+import "pumi/harness/v1alpha1/evidence.proto";
 import "pumi/harness/v1alpha1/harness.proto";
 
 // PlanningOutput is the structured output of the planning stage of the first
@@ -126,6 +127,9 @@ message PlanReviewOutput {
     bool agrees = 2;
     // Why.
     string reason = 3;
+    // The proof of the answer. An agreement with none does not agree
+    // (decision 0425).
+    repeated pumi.harness.v1alpha1.Evidence evidence = 4;
   }
 
   // The verdict.
@@ -139,6 +143,9 @@ message PlanReviewOutput {
   // task it serves (decision 0357). An output that lists any is a request,
   // and the rest of the output is only as far as the work got.
   repeated pumi.harness.v1alpha1.CommandRequest command_requests = 4;
+  // The points that plan review judged, each with its proof (decisions 0423
+  // to 0425).
+  repeated pumi.harness.v1alpha1.Point points = 5;
 }
 
 // RefinementCheckOutput is the structured output of the check of a refinement
@@ -216,6 +223,9 @@ message RefinementCheckOutput {
   // task it serves (decision 0357). An output that lists any is a request,
   // and the rest of the output is only as far as the work got.
   repeated pumi.harness.v1alpha1.CommandRequest command_requests = 5;
+  // The points that the check judged, each with its proof (decisions 0423 to
+  // 0425).
+  repeated pumi.harness.v1alpha1.Point points = 6;
 }
 
 // SecondOpinion is the structured output of the second opinion stage of the
@@ -231,6 +241,9 @@ message SecondOpinion {
     // Whether the answer agrees with the planning agent's own answer to the
     // question. It is false when the second opinion cannot answer.
     bool agrees = 3;
+    // The proof of the answer. An answer with none does not agree (decision
+    // 0425).
+    repeated pumi.harness.v1alpha1.Evidence evidence = 4;
   }
 
   // The answers, one for each question.
@@ -239,6 +252,9 @@ message SecondOpinion {
   // task it serves (decision 0357). An output that lists any is a request,
   // and the rest of the output is only as far as the work got.
   repeated pumi.harness.v1alpha1.CommandRequest command_requests = 2;
+  // The points that the second opinion judged, each with its proof
+  // (decisions 0423 to 0425).
+  repeated pumi.harness.v1alpha1.Point points = 3;
 }
 
 // RefiningOutput is the structured output of the writing of a refinement

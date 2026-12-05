@@ -55,7 +55,7 @@ func (p *pumi) judgedRun(gate, inv, message string, role harnessv1alpha1.Role, m
 		p.t.Fatal(err)
 	}
 	p.claim()
-	p.report(&eventsv1alpha1.InvocationResult{Invocation: inv, Usage: underCaps, Output: output, Maker: maker},
+	p.report(&eventsv1alpha1.InvocationResult{Invocation: inv, Usage: underCaps, Output: output, Maker: maker, EvidenceCheck: &eventsv1alpha1.InvocationResult_EvidenceCheck{}},
 		eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED, p.claims[inv].GetLeaseNumber())
 }
 
@@ -241,7 +241,7 @@ func roundAtLevel(t *testing.T, level controlplane.Config) {
 			t.Fatalf("%s has the output message %q and the tree %q, want review %d of %d on tree-1",
 				inv, doc.GetOutputMessage(), doc.GetInput().GetTree(), i+1, want)
 		}
-		p.doSteps(reportOutputOf(inv, reviewAgrees, ""), claimStep)
+		p.doSteps(reportJudgeOf(inv, reviewAgrees), claimStep)
 	}
 	next := fmt.Sprintf("%s/%d", casePlan, 4+want)
 	if got := p.claims[next].GetInvocation().GetModelRole(); got != "implementer" {

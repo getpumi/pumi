@@ -1131,6 +1131,10 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 			}
 			r.stopped = nil
 		case eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED:
+			// The runner checks the evidence only of a run that succeeded,
+			// so a run that did not succeed is not told that its verdict was
+			// not counted (requirement EVD-005).
+			delete(r.uncounted, state)
 			// Only an agent run's stop with a tree is work that a retry
 			// continues; a stop with no tree, or a check's, does not
 			// replace the stopped record (decision 0351).
@@ -1141,6 +1145,7 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 		// leaves the stopped record as it is.
 		case eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED, eventsv1alpha1.InvocationFinished_OUTCOME_RESOLVED_ON_RECOVERY,
 			eventsv1alpha1.InvocationFinished_OUTCOME_UNSPECIFIED:
+			delete(r.uncounted, state)
 		}
 		return nil
 	},

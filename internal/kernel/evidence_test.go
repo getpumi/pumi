@@ -44,6 +44,12 @@ const implementationText = `{"summary":"done"}`
 // invocation.finished, and returns the invocation.finished.
 func judged(t *testing.T, k *kernel, r *planRun, state, out, tree string, ec *eventsv1alpha1.InvocationResult_EvidenceCheck) *cloudeventsv1.CloudEvent {
 	t.Helper()
+	return judgedWith(t, k, r, state, out, tree, ec, eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED)
+}
+
+// judgedWith is judged with the outcome of the run.
+func judgedWith(t *testing.T, k *kernel, r *planRun, state, out, tree string, ec *eventsv1alpha1.InvocationResult_EvidenceCheck, outcome eventsv1alpha1.InvocationFinished_Outcome) *cloudeventsv1.CloudEvent {
+	t.Helper()
 	req, err := r.request(t.Context(), state, k.states[state].GetInvoke(), "cause")
 	if err != nil {
 		t.Fatal(err)
@@ -63,7 +69,7 @@ func judged(t *testing.T, k *kernel, r *planRun, state, out, tree string, ec *ev
 		return e
 	}
 	of(&eventsv1alpha1.InvocationResult{Invocation: r.invocation, Output: out, Tree: tree, EvidenceCheck: ec}, "result-")
-	return of(&eventsv1alpha1.InvocationFinished{Invocation: r.invocation, Outcome: eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED}, "finished-")
+	return of(&eventsv1alpha1.InvocationFinished{Invocation: r.invocation, Outcome: outcome}, "finished-")
 }
 
 // Verifies: EVD-004
@@ -111,6 +117,24 @@ func TestTheJudgeThatRunsAgainIsToldWhy(t *testing.T) {
 	judged(t, k, r, "plan-review", provedReview, "", &eventsv1alpha1.InvocationResult_EvidenceCheck{})
 	if got := taskOfState(t, k, r, "plan-review"); strings.Contains(got, uncountedHeading) {
 		t.Errorf("the task after a counted verdict holds %q:\n%s", uncountedHeading, got)
+	}
+}
+
+// Verifies: EVD-005
+func TestAJudgeRunThatDidNotSucceedIsNotToldItsVerdictWasNotCounted(t *testing.T) {
+	// The runner checks the evidence only of a run that succeeded, so the
+	// result of a run that failed or was cancelled has no evidence check; the
+	// next run's task must not say that Pumi checked it.
+	for _, outcome := range []eventsv1alpha1.InvocationFinished_Outcome{
+		eventsv1alpha1.InvocationFinished_OUTCOME_FAILED,
+		eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED,
+		eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED,
+	} {
+		k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
+		judgedWith(t, k, r, "plan-review", provedReview, "", nil, outcome)
+		if got := taskOfState(t, k, r, "plan-review"); strings.Contains(got, uncountedHeading) {
+			t.Errorf("the task after a plan review that ended %s holds %q:\n%s", outcome, uncountedHeading, got)
+		}
 	}
 }
 

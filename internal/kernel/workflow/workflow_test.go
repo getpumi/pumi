@@ -145,6 +145,9 @@ func TestATaskWithAJudgingRulesHeadingIsRefused(t *testing.T) {
 		"a mention in a paragraph":            {"Follow Pumi's judging rules below.\n", false},
 		"a code block by its indent":          {"    ## Pumi's judging rules\n", false},
 		"seven number signs":                  {"####### Pumi's judging rules\n", false},
+		"a typographic apostrophe":            {"## Pumi’s judging rules\n", true},
+		"two spaces between words":            {"## Pumi's  judging rules\n", true},
+		"emphasis around the title":           {"## **Pumi's judging rules**\n", true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := Load(fstest.MapFS{

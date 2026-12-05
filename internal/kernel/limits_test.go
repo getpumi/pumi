@@ -54,12 +54,11 @@ func testCapabilities() *harnessv1alpha1.Capabilities {
 // limitsOf returns the section on what the run may do of task, up to its end
 // or the next section, and whether the task has it.
 func limitsOf(task string) (string, bool) {
-	_, rest, ok := strings.Cut(task, "\n"+limitsHeading)
+	// The section ends at the next heading, whichever it is.
+	section, ok := sectionOf(task, strings.TrimSuffix(limitsHeading, "\n"))
 	if !ok {
 		return "", false
 	}
-	// The section ends at the next heading, whichever it is.
-	section, _, _ := strings.Cut(rest, "\n## ")
 	return limitsHeading + section, true
 }
 

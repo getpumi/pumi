@@ -1888,7 +1888,7 @@ func (r *planRun) prepareAgent(ctx context.Context, doc *runnerv1alpha1.Invocati
 	// come last, for the rest of the plan (decision 0357).
 	r.grantRole(doc, inv.GetModelRole())
 	canAsk := r.canAsk(state) && canAskIn(inv.GetOutputMessage())
-	text, err := r.agentTask(ctx, task, inv, isJudge(r.states[state]), doc.GetInput().GetTree(), doc.GetCapabilities(), doc.GetFixedPaths(), canAsk, earlier)
+	text, err := r.agentTask(ctx, task, r.states[state], doc.GetInput().GetTree(), doc.GetCapabilities(), doc.GetFixedPaths(), canAsk, earlier)
 	if err != nil {
 		return err
 	}
@@ -1928,20 +1928,21 @@ func (r *planRun) capabilitiesOf(modelRole string) (*harnessv1alpha1.Capabilitie
 	return grant, nil
 }
 
-// agentTask returns the task of an agent run that the state starts with
-// inv, on the input tree tree: the task text, the project section, and the
-// section on what the run may do, from caps, the capabilities of the run's
-// document, and the fixed paths, which says how to ask for a command when
-// canAsk is true (decisions 0250, 0354, 0355 and 0357). Then come, when
-// judge is true, the section with Pumi's judging rules and, when the project
-// has rules of its own, the section with them (JRL-001 and JRL-003, decisions
-// 0422 and 0449). Then comes, when
-// tree is the tree that the archive step left, the section on what Pumi put
-// in the tree (SEE-003, decision 0441), then the sections that the state asks
-// for or that the plan's state calls for, each with its decision in the body
-// below, and last, when earlier is not nil,
-// the section on the earlier work of that stopped run (decision 0348).
-func (r *planRun) agentTask(ctx context.Context, task string, inv *workflowv1alpha1.Invoke, judge bool, tree string, caps *harnessv1alpha1.Capabilities, fixed []string, canAsk bool, earlier *stoppedRun) (string, error) {
+// agentTask returns the task of an agent run that state starts with its
+// invocation, on the input tree tree: the task text, the project section,
+// and the section on what the run may do, from caps, the capabilities of the
+// run's document, and the fixed paths, which says how to ask for a command
+// when canAsk is true (decisions 0250, 0354, 0355 and 0357). Then come, when
+// the run is a judge (decision 0445), the section with Pumi's judging rules
+// and, when the project has rules of its own, the section with them (JRL-001
+// and JRL-003, decisions 0422 and 0449). Then comes, when tree is the tree
+// that the archive step left, the section on what Pumi put in the tree
+// (SEE-003, decision 0441), then the sections that the state asks for or
+// that the plan's state calls for, each with its decision in the body below,
+// and last, when earlier is not nil, the section on the earlier work of that
+// stopped run (decision 0348).
+func (r *planRun) agentTask(ctx context.Context, task string, state *workflowv1alpha1.State, tree string, caps *harnessv1alpha1.Capabilities, fixed []string, canAsk bool, earlier *stoppedRun) (string, error) {
+	inv := state.GetInvoke()
 	section, err := r.projectSection(ctx, tree)
 	if err != nil {
 		return "", err
@@ -1952,7 +1953,7 @@ func (r *planRun) agentTask(ctx context.Context, task string, inv *workflowv1alp
 	// Every judge gets Pumi's judging rules and then the project's, before the
 	// sections that depend on the state, so that no workflow or project can
 	// leave them out (JRL-001 and JRL-003, decisions 0422, 0445 and 0449).
-	if judge {
+	if isJudge(state) {
 		section += "\n" + judgingSections(r.k.cfg.Project.JudgingRules)
 	}
 	// An agent run of any role on the tree that the archive step left is told

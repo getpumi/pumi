@@ -165,13 +165,37 @@ var apiFiles = []protoreflect.FileDescriptor{
 // file, so that an id cannot name a file outside the workflow's directory.
 var taskID = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
+// CoreJudgingTitle and ProjectJudgingTitle are the titles of the two sections
+// on judging that the kernel adds to a judge's task (decision 0447). They are
+// written here, where the loader refuses a task heading that starts with one,
+// and the kernel writes its headings from them.
+const (
+	CoreJudgingTitle    = "Pumi's judging rules"
+	ProjectJudgingTitle = "The project's judging rules"
+)
+
+// judgingTitles is the alternation of the two titles, for judgingHeading and
+// JudgingTitle. It also matches the forms a reader takes for the same words:
+// a typographic apostrophe and more than one space or tab between the words.
+var judgingTitles = "(?:" + titlePattern(CoreJudgingTitle) + "|" + titlePattern(ProjectJudgingTitle) + ")"
+
+// titlePattern returns the regular expression of title, with each apostrophe
+// also matching a typographic one and each space any run of spaces and tabs.
+func titlePattern(title string) string {
+	return strings.NewReplacer("'", "['’]", " ", `[ \t]+`).Replace(regexp.QuoteMeta(title))
+}
+
+// JudgingTitle matches a text that names either title, in any case, which a
+// project's judging rule may not do (decision 0447).
+var JudgingTitle = regexp.MustCompile(`(?i)` + judgingTitles)
+
 // judgingHeading matches a Markdown heading, of any level, whose text starts
 // with the title of Pumi's judging rules or of the project's, in any case: an
 // ATX heading, or a line with the title that an underline of = or - follows,
 // with no blank line between. The kernel adds those sections to a judge's task
 // itself, so a task text may not have one of its own (JRL-005, decision 0447).
-var judgingHeading = regexp.MustCompile(`(?im)^ {0,3}(?:#{1,6}[ \t]+(?:Pumi's|The project's) judging rules|` +
-	`(?:Pumi's|The project's) judging rules.*\n(?:.*[^ \t\r\n].*\n)*? {0,3}(?:=+|-+)[ \t\r]*$)`)
+var judgingHeading = regexp.MustCompile(`(?im)^ {0,3}(?:#{1,6}[ \t]+[*_]*` + judgingTitles + `|` +
+	`[*_]*` + judgingTitles + `.*\n(?:.*[^ \t\r\n].*\n)*? {0,3}(?:=+|-+)[ \t\r]*$)`)
 
 // taskHeader is the SPDX header that every task text file starts with
 // (decision 0068). It is not part of the task's text.

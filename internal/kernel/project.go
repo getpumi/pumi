@@ -72,9 +72,6 @@ var (
 	// planning task lists after a review failed the plan or did not agree
 	// with one of its changes (decision 0388).
 	planReviewOutput = (&workflowv1alpha1.PlanReviewOutput{}).ProtoReflect().Descriptor().FullName()
-	// refinementCheckOutput is the output of the refinement check, a judge
-	// (requirement JRL-001).
-	refinementCheckOutput = (&workflowv1alpha1.RefinementCheckOutput{}).ProtoReflect().Descriptor().FullName()
 )
 
 // personSource is the start of the source of an event that a person

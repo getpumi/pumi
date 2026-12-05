@@ -12,6 +12,7 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
+	"getpumi.dev/pumi/internal/kernel/workflow"
 )
 
 // JudgingRulesVersion is the version of Pumi's judging rules, the core text
@@ -20,10 +21,11 @@ import (
 const JudgingRulesVersion = 1
 
 // coreRulesTitle and projectRulesTitle are the titles of the two sections on
-// judging, which a project's rule may not name (decision 0447).
+// judging, which a project's rule may not name and a task's heading may not
+// start with (decision 0447).
 const (
-	coreRulesTitle    = "Pumi's judging rules"
-	projectRulesTitle = "The project's judging rules"
+	coreRulesTitle    = workflow.CoreJudgingTitle
+	projectRulesTitle = workflow.ProjectJudgingTitle
 )
 
 // The rules of version 1 of the core text (requirement JRL-002). It asks for
@@ -41,6 +43,10 @@ const (
 	ruleCoreHolds = "A project may add rules of its own. Where a project rule disagrees with these rules, " +
 		"these rules hold."
 )
+
+// refinementCheckOutput is the output of the refinement check, a judge
+// (requirement JRL-001).
+var refinementCheckOutput = (&workflowv1alpha1.RefinementCheckOutput{}).ProtoReflect().Descriptor().FullName()
 
 // judgingMessages are the output messages of the judges, whose runs are
 // judges wherever a workflow puts them (requirement JRL-001).
@@ -78,7 +84,8 @@ func judgingSections(rules []string) string {
 // CheckJudgingRule returns why the project's judging rule is refused, or nil
 // (requirement JRL-004, decision 0447): a rule that is empty or only spaces,
 // that holds a line break, which could start a section of its own, or that
-// names the title of either section on judging, in any case.
+// names the title of either section on judging, in any case and in the forms
+// that workflow.JudgingTitle also matches.
 func CheckJudgingRule(rule string) error {
 	if strings.TrimSpace(rule) == "" {
 		return errors.New("the rule is empty")
@@ -86,11 +93,8 @@ func CheckJudgingRule(rule string) error {
 	if strings.ContainsAny(rule, "\n\r") {
 		return errors.New("the rule holds a line break; a rule is one line")
 	}
-	lower := strings.ToLower(rule)
-	for _, title := range []string{coreRulesTitle, projectRulesTitle} {
-		if strings.Contains(lower, strings.ToLower(title)) {
-			return errors.New("the rule names " + strconv.Quote(title) + "; a rule adds to the judging rules and cannot remove or replace them")
-		}
+	if title := workflow.JudgingTitle.FindString(rule); title != "" {
+		return errors.New("the rule names " + strconv.Quote(title) + "; a rule adds to the judging rules and cannot remove or replace them")
 	}
 	return nil
 }

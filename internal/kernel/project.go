@@ -39,6 +39,9 @@ type Project struct {
 	// AgentEmails are the emails of the project's agent identities, which
 	// the DCO check does not count as a person's sign-off (decision 0405).
 	AgentEmails []string
+	// JudgingRules are the project's own judging rules, one line each, which
+	// every judge's task lists after Pumi's judging rules (decision 0446).
+	JudgingRules []string
 }
 
 // The output messages whose content the kernel keeps for the tasks: the

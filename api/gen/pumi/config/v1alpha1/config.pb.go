@@ -820,7 +820,13 @@ type Project struct {
 	// The emails of the project's agent identities, such as
 	// noreply@anthropic.com. The DCO check does not count a Signed-off-by line
 	// with one of them as a person's (decision 0405).
-	AgentEmails   []string `protobuf:"bytes,6,rep,name=agent_emails,json=agentEmails,proto3" json:"agent_emails,omitempty"`
+	AgentEmails []string `protobuf:"bytes,6,rep,name=agent_emails,json=agentEmails,proto3" json:"agent_emails,omitempty"`
+	// The project's own judging rules, one rule per entry, which every judge's
+	// task lists right after Pumi's judging rules. They add to Pumi's rules and
+	// cannot replace them: an empty rule, a rule with a line break and a rule
+	// that names "Pumi's judging rules" or "The project's judging rules" in any
+	// case are refused (decisions 0446 and 0447).
+	JudgingRules  []string `protobuf:"bytes,7,rep,name=judging_rules,json=judgingRules,proto3" json:"judging_rules,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -893,6 +899,13 @@ func (x *Project) GetArchiveStep() Project_ArchiveStep {
 func (x *Project) GetAgentEmails() []string {
 	if x != nil {
 		return x.AgentEmails
+	}
+	return nil
+}
+
+func (x *Project) GetJudgingRules() []string {
+	if x != nil {
+		return x.JudgingRules
 	}
 	return nil
 }
@@ -1039,14 +1052,15 @@ const file_pumi_config_v1alpha1_config_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2\x1f.pumi.config.v1alpha1.ModelRoleR\x05value:\x028\x01\"=\n" +
 	"\tModelRole\x12\x14\n" +
 	"\x05model\x18\x01 \x01(\tR\x05model\x12\x1a\n" +
-	"\bfallback\x18\x02 \x01(\tR\bfallback\"\x96\x03\n" +
+	"\bfallback\x18\x02 \x01(\tR\bfallback\"\xbb\x03\n" +
 	"\aProject\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12'\n" +
 	"\x0fprotected_paths\x18\x02 \x03(\tR\x0eprotectedPaths\x12%\n" +
 	"\x0echeck_commands\x18\x03 \x03(\tR\rcheckCommands\x12)\n" +
 	"\x10convention_files\x18\x04 \x03(\tR\x0fconventionFiles\x12L\n" +
 	"\farchive_step\x18\x05 \x01(\x0e2).pumi.config.v1alpha1.Project.ArchiveStepR\varchiveStep\x12!\n" +
-	"\fagent_emails\x18\x06 \x03(\tR\vagentEmails\"\x8a\x01\n" +
+	"\fagent_emails\x18\x06 \x03(\tR\vagentEmails\x12#\n" +
+	"\rjudging_rules\x18\a \x03(\tR\fjudgingRules\"\x8a\x01\n" +
 	"\vArchiveStep\x12\x1c\n" +
 	"\x18ARCHIVE_STEP_UNSPECIFIED\x10\x00\x12#\n" +
 	"\x1fARCHIVE_STEP_AFTER_IMPLEMENTING\x10\x01\x12\"\n" +

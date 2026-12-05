@@ -24,3 +24,13 @@ Epic: [getpumi/pumi#226](https://github.com/getpumi/pumi/issues/226), E17, built
 ## Rough definition of done
 
 the instructions of every judge's run, including the second opinion, hold the core rules; a project's added rules appear beside them; a project or workflow that tries to remove or replace the core rules is refused.
+
+## Answers to planning's questions
+
+Michael chose these answers on 2026-12-05, after the first run of this plan, where planning asked the questions and answered them itself. They are decisions 0445 to 0449 of getpumi/design, in this order.
+
+- **Which runs are judges.** A harness run is a judge when its state runs it in the gate role, when its state has a gate, or when its output message is one of the judges' messages (`PlanReviewOutput`, `RefinementCheckOutput`, `SecondOpinion`, `VerdictRecorded`). No workflow field marks a judge.
+- **Where a project's rules live.** Inline in the configuration, as `repeated string judging_rules` in the project section, one line per rule. They are not read from a file of the judged tree.
+- **What is refused.** A project rule that is empty, holds a line break, or names "Pumi's judging rules" or "The project's judging rules" in any case; and a workflow task text that holds a Markdown heading starting with either title. The core text also says that the core rule holds where a project rule disagrees.
+- **Version 1 of the core text.** It asks for evidence in the verdict's reasons and states the rules of skepticism, and promises no checking of quotes or rerunning of commands, which are not built yet. The later change of this epic that builds them raises the version.
+- **Place in the task.** The core section comes right after the section on what the run may do (the limits section), before the sections that depend on the state; the project's section comes right after it.

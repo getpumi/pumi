@@ -220,6 +220,13 @@ func fakeAdapter(mode string) int {
 		out, err := cmd.CombinedOutput()
 		fmt.Fprintf(os.Stderr, "%sthe base's README.md: %q, %v\n", fakeAdapterPrefix, out, err)
 		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: specCheckOutput})
+	case "read archived":
+		// A check program that reads a file of the archived tree from the
+		// workspace's .git (decision 0443).
+		cmd := exec.CommandContext(context.Background(), "git", "show", "refs/pumi/archived:README.md")
+		out, err := cmd.CombinedOutput()
+		fmt.Fprintf(os.Stderr, "%sthe archived tree's README.md: %q, %v\n", fakeAdapterPrefix, out, err)
+		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: specCheckOutput})
 	case "ignore stop":
 		_, _ = in.ReadString(0)
 		fmt.Fprintln(os.Stderr, fakeAdapterPrefix+"standard input closed")

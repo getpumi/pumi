@@ -19,7 +19,7 @@
 # new SHA-256 at every commit; the pin moves when cmd/pumi-checks changes.
 #
 #   getpumi/adapter-claude-code 8f1aec449ca6575961138251c7fb25156a2d3195
-#   getpumi/adapter-openspec    18900b45019ee23b99321c96960f52640269c37f
+#   getpumi/adapter-openspec    7d49e33c57836c065110c9359baebacb4b71dcd7
 #   getpumi/adapter-lizard      3c7e9387a868a922ae70e83311ede56bc52ec18c
 #   getpumi/pumi                a07e88ad8f2bca613dc04d3cfec1f54c6392c727
 #
@@ -201,7 +201,7 @@ checks {
   key: "spec"
   value {
     executable: "../bin/adapters/adapter-openspec"
-    sha256: "dae73926a9297f56288df25b4c9b474ba1edcc8bb02850cb2dd6ebc199065ca8"
+    sha256: "25d0229936f983ec2302d2a2ab307a0ceed101ee950e0e41a7f03a04708b261e"
   }
 }
 

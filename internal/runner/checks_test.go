@@ -135,6 +135,22 @@ func TestACheckProgramReadsTheBaseTree(t *testing.T) {
 	}
 }
 
+// TestACheckProgramReadsTheArchivedTree: the runner puts the document's
+// archived tree in the workspace's .git, where the archive step reads it
+// (decision 0443).
+func TestACheckProgramReadsTheArchivedTree(t *testing.T) {
+	f, _ := newCheckFixture(t, "read archived")
+	f.service.claim.Invocation.ArchivedTree = f.repo.tree
+	report := f.runOne(t)
+	log := f.service.log()
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
+		t.Fatalf("the outcome is %v, want succeeded; the log is\n%s", report.GetOutcome(), log)
+	}
+	if want := fakeAdapterPrefix + `the archived tree's README.md: "read me\n", <nil>`; !strings.Contains(log, want) {
+		t.Errorf("the log does not hold %q; it is\n%s", want, log)
+	}
+}
+
 // TestACheckProgramWhoseHashDiffersIsRefused: the runner checks the
 // program's SHA-256 before it starts it and refuses one that does not
 // match, naming the check and both hashes (decisions 0245 and 0272).

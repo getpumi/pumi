@@ -157,6 +157,13 @@ message Invocation {
   // invocation that the adapter reads carries no threshold, because the
   // adapter only measures (MTR-002).
   map<string, int64> metric_thresholds = 16;
+  // The tree that the plan's last archive step that succeeded left, in the
+  // document of a later round of the archive step, or empty (decision
+  // 0443). The runner puts its objects in the workspace's .git with the ref
+  // refs/pumi/archived, against which the archive step compares the
+  // workspace. It stays in the runner's document, as base_commit does,
+  // because the harness adapters reject unknown fields.
+  string archived_tree = 17;
 }
 
 // HeartbeatRequest is the request of Heartbeat.

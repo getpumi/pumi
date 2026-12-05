@@ -131,3 +131,60 @@ func TestPumisOwnAuditAfterTheArchiveStepIsToldTheChangeIsArchived(t *testing.T)
 		}
 	}
 }
+
+// archivedTreeOf returns the archived tree that the document of the next
+// invocation of state names.
+func archivedTreeOf(t *testing.T, k *kernel, r *planRun, state string) string {
+	t.Helper()
+	return documentOfState(t, k, r, state).GetArchivedTree()
+}
+
+// checkNoArchivedTree checks that the documents of the next invocations of
+// the states name no archived tree.
+func checkNoArchivedTree(t *testing.T, k *kernel, r *planRun, states ...string) {
+	t.Helper()
+	for _, state := range states {
+		if got := archivedTreeOf(t, k, r, state); got != "" {
+			t.Errorf("the document of %s names the archived tree %q, want none", state, got)
+		}
+	}
+}
+
+// TestALaterArchiveStepIsGivenTheArchivedTree: the document of the archive
+// step names the tree that the plan's last archive step that succeeded
+// left, and no other document names one (decision 0443).
+func TestALaterArchiveStepIsGivenTheArchivedTree(t *testing.T) {
+	const out = `{"summary":"s"}`
+	t.Run("the first archive step", func(t *testing.T) {
+		k, r := firstWorkflowKernel(t, basicsProject(configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING), treeFiles{})
+		succeeded(t, k, r, "implementing", out, "tree-impl")
+		if got := archivedTreeOf(t, k, r, "archiving"); got != "" {
+			t.Errorf("the first archive step is given the archived tree %q, want none", got)
+		}
+	})
+	t.Run("a later round", func(t *testing.T) {
+		k, r := firstWorkflowKernel(t, basicsProject(configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING), treeFiles{})
+		succeeded(t, k, r, "implementing", out, "tree-impl")
+		succeeded(t, k, r, "archiving", "", "tree-archived")
+		succeeded(t, k, r, "implementing", out, "tree-fix")
+		if got := archivedTreeOf(t, k, r, "archiving"); got != "tree-archived" {
+			t.Errorf("the later archive step is given the archived tree %q, want tree-archived", got)
+		}
+		checkNoArchivedTree(t, k, r, "implementing", "checking", "conformance-audit")
+	})
+	t.Run("after a restart", func(t *testing.T) {
+		k, r := firstWorkflowKernel(t, basicsProject(configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING), treeFiles{})
+		evs := succeeded(t, k, r, "implementing", out, "tree-impl")
+		evs = append(evs, succeeded(t, k, r, "archiving", "", "tree-archived")...)
+		evs = append(evs, succeeded(t, k, r, "implementing", out, "tree-fix")...)
+		k2, r2 := firstWorkflowKernel(t, basicsProject(configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING), treeFiles{})
+		for _, e := range evs {
+			if err := k2.follow(e); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := archivedTreeOf(t, k2, r2, "archiving"); got != "tree-archived" {
+			t.Errorf("after a restart the later archive step is given the archived tree %q, want tree-archived", got)
+		}
+	})
+}

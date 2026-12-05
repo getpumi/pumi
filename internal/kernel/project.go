@@ -39,6 +39,9 @@ type Project struct {
 	// AgentEmails are the emails of the project's agent identities, which
 	// the DCO check does not count as a person's sign-off (decision 0405).
 	AgentEmails []string
+	// JudgingRules are the project's own judging rules, one line each, which
+	// every judge's task lists after Pumi's judging rules (decision 0446).
+	JudgingRules []string
 }
 
 // The output messages whose content the kernel keeps for the tasks: the
@@ -69,6 +72,9 @@ var (
 	// planning task lists after a review failed the plan or did not agree
 	// with one of its changes (decision 0388).
 	planReviewOutput = (&workflowv1alpha1.PlanReviewOutput{}).ProtoReflect().Descriptor().FullName()
+	// refinementCheckOutput is the output of the refinement check, a judge
+	// (requirement JRL-001).
+	refinementCheckOutput = (&workflowv1alpha1.RefinementCheckOutput{}).ProtoReflect().Descriptor().FullName()
 )
 
 // personSource is the start of the source of an event that a person

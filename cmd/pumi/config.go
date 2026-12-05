@@ -391,14 +391,15 @@ func (c *config) project() kernel.Project {
 	}
 	return kernel.Project{
 		Commands: p.GetCheckCommands(), Conventions: p.GetConventionFiles(), ProtectedPaths: p.GetProtectedPaths(),
-		ArchiveStep: step, AgentEmails: p.GetAgentEmails(),
+		ArchiveStep: step, AgentEmails: p.GetAgentEmails(), JudgingRules: p.GetJudgingRules(),
 	}
 }
 
 // checkProject returns the errors of the project section p of the file at
 // path (decision 0250): an empty command, a convention file that is not a
-// clean path inside the repository, with forward slashes, and an archive
-// step that is unknown (decision 0278).
+// clean path inside the repository, with forward slashes, an archive
+// step that is unknown (decision 0278), and a judging rule that
+// kernel.CheckJudgingRule refuses (decision 0447).
 func checkProject(path string, p *configv1alpha1.Project) []error {
 	var errs []error
 	for i, c := range p.GetCheckCommands() {
@@ -417,6 +418,11 @@ func checkProject(path string, p *configv1alpha1.Project) []error {
 	for i, e := range p.GetAgentEmails() {
 		if !strings.Contains(e, "@") || strings.ContainsAny(e, "<> \t\r\n") {
 			errs = append(errs, fmt.Errorf("the configuration file %s: project.agent_emails[%d] %q is not a bare email, such as noreply@anthropic.com (decision 0405)", path, i, e))
+		}
+	}
+	for i, rule := range p.GetJudgingRules() {
+		if err := kernel.CheckJudgingRule(rule); err != nil {
+			errs = append(errs, fmt.Errorf("the configuration file %s: project.judging_rules[%d] %q: %w (decision 0447)", path, i, rule, err))
 		}
 	}
 	return errs

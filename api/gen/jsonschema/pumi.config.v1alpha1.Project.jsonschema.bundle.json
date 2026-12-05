@@ -50,6 +50,13 @@
           },
           "type": "array"
         },
+        "^(judging_rules)$": {
+          "description": "The project's own judging rules, one rule per entry, which every judge's\n task lists right after Pumi's judging rules. They add to Pumi's rules and\n cannot replace them: an empty rule, a rule with a line break and a rule\n that names \"Pumi's judging rules\" or \"The project's judging rules\" in any\n case are refused (decisions 0446 and 0447).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "^(protected_paths)$": {
           "description": "The project's protected path patterns.",
           "items": {
@@ -99,6 +106,13 @@
         },
         "conventionFiles": {
           "description": "The files that hold the project's conventions, such as AGENTS.md,\n relative to the root of the repository. The task names a file that the\n input tree does not hold as missing.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "judgingRules": {
+          "description": "The project's own judging rules, one rule per entry, which every judge's\n task lists right after Pumi's judging rules. They add to Pumi's rules and\n cannot replace them: an empty rule, a rule with a line break and a rule\n that names \"Pumi's judging rules\" or \"The project's judging rules\" in any\n case are refused (decisions 0446 and 0447).",
           "items": {
             "type": "string"
           },

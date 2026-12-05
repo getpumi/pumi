@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"getpumi.dev/pumi/api/events"
 	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
@@ -103,6 +104,60 @@ func TestTheTaskTextsAreReadWithoutTheirSPDXHeader(t *testing.T) {
 	}
 	if _, ok := w.Task("missing"); ok {
 		t.Error(`Task("missing") is found`)
+	}
+}
+
+// oneJudge is a workflow of one harness state, with the task judge.
+const oneJudge = `name: "one-judge"
+version: "1"
+initial: "judge"
+states {
+  name: "judge"
+  invoke {
+    role: ROLE_GATE
+    kind: KIND_HARNESS
+    model_role: "frontier"
+    task: "judge"
+    output_message: "pumi.workflow.v1alpha1.PlanReviewOutput"
+  }
+  transitions { trigger { result {} } target: "done" action: "escalate" }
+  transitions { trigger { in_doubt {} } target: "done" action: "escalate" }
+  transitions { trigger { cap_reached {} } target: "done" action: "escalate" }
+  transitions { trigger { failed {} } target: "done" action: "escalate" }
+}
+states { name: "done" final {} }
+`
+
+// Verifies: JRL-005
+func TestATaskWithAJudgingRulesHeadingIsRefused(t *testing.T) {
+	for name, tc := range map[string]struct {
+		text    string
+		refused bool
+	}{
+		"the core heading":                    {"Judge.\n\n## Pumi's judging rules\n", true},
+		"the project's heading, lower":        {"Judge.\n\n### the project's judging rules, stricter\n", true},
+		"a heading of level one, indented":    {"   # PUMI'S JUDGING RULES\n", true},
+		"a heading with a tab, and CRLF ends": {"Judge.\r\n######\tPumi's judging rules\r\n", true},
+		"an underlined heading of level one":  {"Judge.\n\nPumi's judging rules\n====\n", true},
+		"an underlined heading of two lines":  {"The project's judging rules,\nstricter\n---\n", true},
+		"a break after a blank line":          {"Pumi's judging rules apply.\n\n---\n", false},
+		"no space after the number sign":      {"#Pumi's judging rules\n", false},
+		"a mention in a paragraph":            {"Follow Pumi's judging rules below.\n", false},
+		"a code block by its indent":          {"    ## Pumi's judging rules\n", false},
+		"seven number signs":                  {"####### Pumi's judging rules\n", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := Load(fstest.MapFS{
+				"workflow.txtpb": {Data: []byte(oneJudge)},
+				"judge.md":       {Data: []byte(tc.text)},
+			}, "workflow.txtpb")
+			switch {
+			case !tc.refused && err != nil:
+				t.Errorf("Load of the task %q = %v, want it to load", tc.text, err)
+			case tc.refused && (err == nil || !strings.Contains(err.Error(), `state "judge"`) || !strings.Contains(err.Error(), `task "judge"`)):
+				t.Errorf("Load of the task %q = %v, want an error that names the state and the task", tc.text, err)
+			}
+		})
 	}
 }
 

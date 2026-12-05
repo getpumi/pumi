@@ -526,6 +526,11 @@ func newKernel(cfg Config) (*kernel, error) {
 	case len(cfg.Project.Conventions) > 0 && cfg.HasFile == nil:
 		return nil, errors.New("the project lists convention files and the kernel has no HasFile to read whether the input tree holds them (decision 0250)")
 	}
+	for i, rule := range cfg.Project.JudgingRules {
+		if err := CheckJudgingRule(rule); err != nil {
+			return nil, fmt.Errorf("the project's judging_rules[%d] %q: %w (decision 0447)", i, rule, err)
+		}
+	}
 	k := &kernel{
 		cfg: cfg, states: map[string]*workflowv1alpha1.State{}, plans: map[string]*planRun{},
 		invocations: map[string]*planRun{}, finished: map[string]bool{}, refusals: map[string][]*harnessv1alpha1.Refusal{},
@@ -1883,7 +1888,7 @@ func (r *planRun) prepareAgent(ctx context.Context, doc *runnerv1alpha1.Invocati
 	// come last, for the rest of the plan (decision 0357).
 	r.grantRole(doc, inv.GetModelRole())
 	canAsk := r.canAsk(state) && canAskIn(inv.GetOutputMessage())
-	text, err := r.agentTask(ctx, task, inv, doc.GetInput().GetTree(), doc.GetCapabilities(), doc.GetFixedPaths(), canAsk, earlier)
+	text, err := r.agentTask(ctx, task, inv, isJudge(r.states[state]), doc.GetInput().GetTree(), doc.GetCapabilities(), doc.GetFixedPaths(), canAsk, earlier)
 	if err != nil {
 		return err
 	}
@@ -1927,13 +1932,16 @@ func (r *planRun) capabilitiesOf(modelRole string) (*harnessv1alpha1.Capabilitie
 // inv, on the input tree tree: the task text, the project section, and the
 // section on what the run may do, from caps, the capabilities of the run's
 // document, and the fixed paths, which says how to ask for a command when
-// canAsk is true (decisions 0250, 0354, 0355 and 0357). Then comes, when
+// canAsk is true (decisions 0250, 0354, 0355 and 0357). Then come, when
+// judge is true, the section with Pumi's judging rules and, when the project
+// has rules of its own, the section with them (JRL-001 and JRL-003, decisions
+// 0422 and 0449). Then comes, when
 // tree is the tree that the archive step left, the section on what Pumi put
 // in the tree (SEE-003, decision 0441), then the sections that the state asks
 // for or that the plan's state calls for, each with its decision in the body
 // below, and last, when earlier is not nil,
 // the section on the earlier work of that stopped run (decision 0348).
-func (r *planRun) agentTask(ctx context.Context, task string, inv *workflowv1alpha1.Invoke, tree string, caps *harnessv1alpha1.Capabilities, fixed []string, canAsk bool, earlier *stoppedRun) (string, error) {
+func (r *planRun) agentTask(ctx context.Context, task string, inv *workflowv1alpha1.Invoke, judge bool, tree string, caps *harnessv1alpha1.Capabilities, fixed []string, canAsk bool, earlier *stoppedRun) (string, error) {
 	section, err := r.projectSection(ctx, tree)
 	if err != nil {
 		return "", err
@@ -1941,6 +1949,12 @@ func (r *planRun) agentTask(ctx context.Context, task string, inv *workflowv1alp
 	// Every agent run is told what it may do, from the capabilities of the
 	// document that the runner gives the adapter (decision 0354).
 	section += "\n" + limitsSection(caps, fixed, canAsk)
+	// Every judge gets Pumi's judging rules and then the project's, before the
+	// sections that depend on the state, so that no workflow or project can
+	// leave them out (JRL-001 and JRL-003, decisions 0422, 0445 and 0449).
+	if judge {
+		section += "\n" + judgingSections(r.k.cfg.Project.JudgingRules)
+	}
 	// An agent run of any role on the tree that the archive step left is told
 	// that Pumi archived the change (SEE-003, decision 0441).
 	if archived, ok := r.archivedSection(tree); ok {

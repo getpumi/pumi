@@ -364,6 +364,11 @@
       "additionalProperties": false,
       "description": "Invocation is the invocation document: a self-contained record of one\n invocation, with credential handles but never secrets (decision 0024).\n The kernel writes it, and invocation.requested records its hash. The\n runner derives the harness invocation (pumi.harness.v1alpha1.Invocation) from it\n (decision 0158).",
       "patternProperties": {
+        "^(archived_tree)$": {
+          "default": "",
+          "description": "The tree that the plan's last archive step that succeeded left, in the\n document of a later round of the archive step, or empty (decision\n 0443). The runner puts its objects in the workspace's .git with the ref\n refs/pumi/archived, against which the archive step compares the\n workspace. It stays in the runner's document, as base_commit does,\n because the harness adapters reject unknown fields.",
+          "type": "string"
+        },
         "^(base_commit)$": {
           "default": "",
           "description": "The trunk's commit when the plan started, whose tree is the input's\n base_tree (decisions 0313 and 0316), or empty when the wiring gives no\n trunk. It stays in the runner's document: the harness invocation that\n an adapter reads does not carry it. pumi branch writes the plan's last\n tree as a commit with this parent (decision 0314).",
@@ -428,6 +433,11 @@
         }
       },
       "properties": {
+        "archivedTree": {
+          "default": "",
+          "description": "The tree that the plan's last archive step that succeeded left, in the\n document of a later round of the archive step, or empty (decision\n 0443). The runner puts its objects in the workspace's .git with the ref\n refs/pumi/archived, against which the archive step compares the\n workspace. It stays in the runner's document, as base_commit does,\n because the harness adapters reject unknown fields.",
+          "type": "string"
+        },
         "baseCommit": {
           "default": "",
           "description": "The trunk's commit when the plan started, whose tree is the input's\n base_tree (decisions 0313 and 0316), or empty when the wiring gives no\n trunk. It stays in the runner's document: the harness invocation that\n an adapter reads does not carry it. pumi branch writes the plan's last\n tree as a commit with this parent (decision 0314).",

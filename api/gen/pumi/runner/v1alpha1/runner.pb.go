@@ -341,8 +341,15 @@ type Invocation struct {
 	// invocation that the adapter reads carries no threshold, because the
 	// adapter only measures (MTR-002).
 	MetricThresholds map[string]int64 `protobuf:"bytes,16,rep,name=metric_thresholds,json=metricThresholds,proto3" json:"metric_thresholds,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// The tree that the plan's last archive step that succeeded left, in the
+	// document of a later round of the archive step, or empty (decision
+	// 0443). The runner puts its objects in the workspace's .git with the ref
+	// refs/pumi/archived, against which the archive step compares the
+	// workspace. It stays in the runner's document, as base_commit does,
+	// because the harness adapters reject unknown fields.
+	ArchivedTree  string `protobuf:"bytes,17,opt,name=archived_tree,json=archivedTree,proto3" json:"archived_tree,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Invocation) Reset() {
@@ -485,6 +492,13 @@ func (x *Invocation) GetMetricThresholds() map[string]int64 {
 		return x.MetricThresholds
 	}
 	return nil
+}
+
+func (x *Invocation) GetArchivedTree() string {
+	if x != nil {
+		return x.ArchivedTree
+	}
+	return ""
 }
 
 // HeartbeatRequest is the request of Heartbeat.
@@ -897,7 +911,7 @@ const file_pumi_runner_v1alpha1_runner_proto_rawDesc = "" +
 	"invocation\x12!\n" +
 	"\flease_number\x18\x03 \x01(\x03R\vleaseNumber\x12>\n" +
 	"\rlease_timeout\x18\x04 \x01(\v2\x19.google.protobuf.DurationR\fleaseTimeout\x12.\n" +
-	"\x13model_role_switched\x18\x05 \x01(\bR\x11modelRoleSwitched\"\xc3\a\n" +
+	"\x13model_role_switched\x18\x05 \x01(\bR\x11modelRoleSwitched\"\xe8\a\n" +
 	"\n" +
 	"Invocation\x12\x1e\n" +
 	"\n" +
@@ -921,7 +935,8 @@ const file_pumi_runner_v1alpha1_runner_proto_rawDesc = "" +
 	"baseCommit\x12\x1f\n" +
 	"\vfixed_paths\x18\x0f \x03(\tR\n" +
 	"fixedPaths\x12c\n" +
-	"\x11metric_thresholds\x18\x10 \x03(\v26.pumi.runner.v1alpha1.Invocation.MetricThresholdsEntryR\x10metricThresholds\x1aC\n" +
+	"\x11metric_thresholds\x18\x10 \x03(\v26.pumi.runner.v1alpha1.Invocation.MetricThresholdsEntryR\x10metricThresholds\x12#\n" +
+	"\rarchived_tree\x18\x11 \x01(\tR\farchivedTree\x1aC\n" +
 	"\x15MetricThresholdsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\"W\n" +

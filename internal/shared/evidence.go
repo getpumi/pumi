@@ -56,6 +56,21 @@ func PassHolds(points []*harnessv1alpha1.Point) bool {
 	return len(points) > 0
 }
 
+// VerdictFails reports whether a verdict that says fail or pass counts as a
+// fail: it says fail, one of its points is gaming, or it says pass and its
+// points do not hold (decision 0425, requirements EVD-006 and EVD-007). The
+// kernel and the projections both judge a verdict by it.
+func VerdictFails(fail, pass bool, points []*harnessv1alpha1.Point) bool {
+	return fail || Gaming(points) || (pass && !PassHolds(points))
+}
+
+// Agrees reports whether an agreement of plan review or an answer of the
+// second opinion agrees: it says so and gives evidence (decision 0425,
+// requirement EVD-006).
+func Agrees(agrees bool, evidence []*harnessv1alpha1.Evidence) bool {
+	return agrees && len(evidence) > 0
+}
+
 // Gaming reports whether a point is gaming, which fails the verdict whatever
 // it says (decision 0425, requirement EVD-007).
 func Gaming(points []*harnessv1alpha1.Point) bool {

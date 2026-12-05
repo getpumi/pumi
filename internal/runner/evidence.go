@@ -24,15 +24,12 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
-// evidenceName is the full name of the message of one proof of a point.
-var evidenceName = (&harnessv1alpha1.Evidence{}).ProtoReflect().Descriptor().FullName()
-
 // The environment variable that gives the shell the command of an evidence,
 // so that the arguments of the shell stay constant.
 const evidenceCommandEnv = "PUMI_EVIDENCE_COMMAND"
 
 // checkEvidence checks the evidence of the output of an agent run that
-// succeeded, when the output message holds Evidence and the output does not
+// succeeded, when the output message is a judge's and the output does not
 // ask for commands, and puts what it found in result (decision 0424,
 // requirements EVD-002 to EVD-004). It returns the outcome of the invocation,
 // which stays outcome unless a command's rerun ends the invocation as the
@@ -46,10 +43,10 @@ const evidenceCommandEnv = "PUMI_EVIDENCE_COMMAND"
 // after another, so that a command sees what an earlier one left. Each runs
 // in the runner's environment, as the adapter does, with the command in
 // PUMI_EVIDENCE_COMMAND.
-func (r *run) checkEvidence(ctx context.Context, ex *execution, mt protoreflect.MessageType, dir string, outcome eventsv1alpha1.InvocationFinished_Outcome, result *eventsv1alpha1.InvocationResult) (eventsv1alpha1.InvocationFinished_Outcome, error, error) {
+func (r *run) checkEvidence(ctx context.Context, ex *execution, mt protoreflect.MessageType, dir string, outcome eventsv1alpha1.InvocationFinished_Outcome, result *eventsv1alpha1.InvocationResult) (final eventsv1alpha1.InvocationFinished_Outcome, ended, problem error) {
 	if outcome != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED ||
 		r.doc.GetComponent().GetKind() != harnessv1alpha1.Component_KIND_AGENT_RUN ||
-		mt == nil || result.GetOutput() == "" || !holdsEvidence(mt.Descriptor(), map[protoreflect.FullName]bool{}) {
+		mt == nil || result.GetOutput() == "" || !slices.Contains(shared.JudgeOutputs, string(mt.Descriptor().FullName())) {
 		return outcome, nil, nil
 	}
 	msg := mt.New().Interface()
@@ -69,7 +66,7 @@ func (r *run) checkEvidence(ctx context.Context, ex *execution, mt protoreflect.
 	}
 	c := &evidenceCheck{run: r, work: work, check: &eventsv1alpha1.InvocationResult_EvidenceCheck{}, spent: ex.elapsed}
 	evidence := evidenceOf(msg.ProtoReflect())
-	if err := c.quotes(evidence); err != nil {
+	if err := c.kindsAndQuotes(evidence); err != nil {
 		return eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, nil, err
 	}
 	stopped, err := c.commands(ctx, evidence)
@@ -94,24 +91,6 @@ func (r *run) checkEvidence(ctx context.Context, ex *execution, mt protoreflect.
 	return outcome, nil, nil
 }
 
-// holdsEvidence reports whether a message of the descriptor md can hold an
-// Evidence, in a field of its own or of a message it holds.
-func holdsEvidence(md protoreflect.MessageDescriptor, seen map[protoreflect.FullName]bool) bool {
-	if md.FullName() == evidenceName {
-		return true
-	}
-	if seen[md.FullName()] {
-		return false
-	}
-	seen[md.FullName()] = true
-	for i := range md.Fields().Len() {
-		if m := md.Fields().Get(i).Message(); m != nil && holdsEvidence(m, seen) {
-			return true
-		}
-	}
-	return false
-}
-
 // asksForCommands reports whether the output m lists command requests, which
 // makes it a request and not a verdict (decision 0357).
 func asksForCommands(m protoreflect.Message) bool {
@@ -120,7 +99,8 @@ func asksForCommands(m protoreflect.Message) bool {
 }
 
 // evidenceOf returns every Evidence that the message m holds, in the order of
-// its fields and of their lists.
+// its fields and of their lists. It skips maps: no judge's output holds
+// Evidence in one.
 func evidenceOf(m protoreflect.Message) []*harnessv1alpha1.Evidence {
 	if e, ok := m.Interface().(*harnessv1alpha1.Evidence); ok {
 		return []*harnessv1alpha1.Evidence{e}
@@ -169,11 +149,11 @@ func kinds(e *harnessv1alpha1.Evidence) int {
 	return n
 }
 
-// quotes counts the evidence, adds a problem when there is none and for each
-// evidence that holds no kind or more than one, and checks each quote of a
-// file in the checkout and of the handoff document (requirements EVD-002 and
-// EVD-004).
-func (c *evidenceCheck) quotes(evidence []*harnessv1alpha1.Evidence) error {
+// kindsAndQuotes counts the evidence, adds a problem when there is none and
+// for each evidence that holds no kind or more than one, and checks each quote
+// of a file in the checkout and of the handoff document (requirements EVD-002
+// and EVD-004).
+func (c *evidenceCheck) kindsAndQuotes(evidence []*harnessv1alpha1.Evidence) error {
 	if len(evidence) == 0 {
 		c.problem("the output cites no evidence")
 		return nil

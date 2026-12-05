@@ -341,12 +341,7 @@ func ofPlan(plan, invocation string, evs []*cloudeventsv1.CloudEvent) (req *even
 	if err != nil || req == nil || req.GetPlan() != plan {
 		return nil, nil, false, err
 	}
-	err = each(evs, events.TypeInvocationResult, func(r *eventsv1alpha1.InvocationResult) {
-		if r.GetInvocation() == invocation {
-			res = r
-		}
-	})
-	if err != nil {
+	if res, err = lastResult(invocation, evs); err != nil {
 		return nil, nil, false, err
 	}
 	if res != nil {
@@ -357,6 +352,17 @@ func ofPlan(plan, invocation string, evs []*cloudeventsv1.CloudEvent) (req *even
 		res = verdictResult(doc, res)
 	}
 	return req, res, true, nil
+}
+
+// lastResult returns the last invocation.result of the invocation in evs, or
+// nil when it has none.
+func lastResult(invocation string, evs []*cloudeventsv1.CloudEvent) (res *eventsv1alpha1.InvocationResult, err error) {
+	err = each(evs, events.TypeInvocationResult, func(r *eventsv1alpha1.InvocationResult) {
+		if r.GetInvocation() == invocation {
+			res = r
+		}
+	})
+	return res, err
 }
 
 // verdictResult returns res, the result of the run whose document is doc, or
@@ -401,12 +407,8 @@ func invocationUsage(keys Keys, evs []*cloudeventsv1.CloudEvent) (proto.Message,
 	if err != nil || !ok {
 		return nil, err
 	}
-	var res *eventsv1alpha1.InvocationResult
-	err = each(evs, events.TypeInvocationResult, func(r *eventsv1alpha1.InvocationResult) {
-		if r.GetInvocation() == keys.Invocation {
-			res = r
-		}
-	})
+	// Not ofPlan's result, which leaves out a result that is no verdict.
+	res, err := lastResult(keys.Invocation, evs)
 	if err != nil {
 		return nil, err
 	}
@@ -1043,7 +1045,7 @@ func reviewOutput(text string) (*workflowv1alpha1.PlanReviewOutput, error) {
 // gaming point makes it a fail, whatever it says (requirement EVD-007), and
 // a pass whose points do not hold is a fail (requirement EVD-006).
 func judgedSign[V comparable](v, pass, fail V, points []*harnessv1alpha1.Point) int {
-	if shared.Gaming(points) || (v == pass && !shared.PassHolds(points)) {
+	if shared.VerdictFails(v == fail, v == pass, points) {
 		return -1
 	}
 	return sign(v, pass, fail)
@@ -1179,7 +1181,7 @@ func disagreedOf(out *workflowv1alpha1.SecondOpinion, planning *workflowv1alpha1
 	agreed := map[string]bool{}
 	for _, a := range out.GetAnswers() {
 		prior, answered := agreed[a.GetQuestionId()]
-		agreed[a.GetQuestionId()] = a.GetAgrees() && len(a.GetEvidence()) > 0 && (!answered || prior)
+		agreed[a.GetQuestionId()] = shared.Agrees(a.GetAgrees(), a.GetEvidence()) && (!answered || prior)
 	}
 	gaming := shared.Gaming(out.GetPoints())
 	disagreed := []string{}
@@ -1366,7 +1368,7 @@ func changesOf(reviews []*workflowv1alpha1.PlanReviewOutput, planning *workflowv
 		for _, a := range review.GetAgreements() {
 			// An agreement with no evidence does not agree (judging-evidence
 			// EVD-006).
-			if a.GetAgrees() && len(a.GetEvidence()) > 0 {
+			if shared.Agrees(a.GetAgrees(), a.GetEvidence()) {
 				agreed[i][a.GetChangeId()] = true
 			}
 		}

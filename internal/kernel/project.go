@@ -488,7 +488,7 @@ func (r *planRun) reviewReasonsSection() (string, bool) {
 	var reasons []string
 	objected := false
 	for _, review := range r.reviews {
-		if countsAsFail(review.GetVerdict() == workflowv1alpha1.PlanReviewOutput_VERDICT_FAIL,
+		if shared.VerdictFails(review.GetVerdict() == workflowv1alpha1.PlanReviewOutput_VERDICT_FAIL,
 			review.GetVerdict() == workflowv1alpha1.PlanReviewOutput_VERDICT_PASS, review.GetPoints()) {
 			objected = true
 			reasons = append(reasons, review.GetReason())
@@ -511,7 +511,7 @@ func (r *planRun) reviewReasonsSection() (string, bool) {
 					reason = "no reason given"
 				}
 				reasons = append(reasons, "the change "+code(c.GetId())+": "+reason)
-			case len(a.GetEvidence()) == 0:
+			case !shared.Agrees(a.GetAgrees(), a.GetEvidence()):
 				objected = true
 				reasons = append(reasons, "the change "+code(c.GetId())+": plan review agreed with no evidence, so it does not agree")
 			}
@@ -592,7 +592,7 @@ func (r *planRun) budgetsFindingsSection() string {
 func (r *planRun) auditFindingsSection() string {
 	var reasons []string
 	for _, v := range r.audit {
-		if countsAsFail(v.GetVerdict() == eventsv1alpha1.VerdictRecorded_VERDICT_FAIL,
+		if shared.VerdictFails(v.GetVerdict() == eventsv1alpha1.VerdictRecorded_VERDICT_FAIL,
 			v.GetVerdict() == eventsv1alpha1.VerdictRecorded_VERDICT_PASS, v.GetPoints()) {
 			reasons = append(reasons, v.GetReason())
 			reasons = append(reasons, shared.FailedPoints(v.GetPoints())...)
@@ -601,13 +601,6 @@ func (r *planRun) auditFindingsSection() string {
 	return findingsList("## The conformance audit's findings",
 		"The conformance audit failed the tree as the last implementing run left it. Fix each finding, then report the change again:",
 		reasons)
-}
-
-// countsAsFail reports whether a verdict of plan review or of the audit, which
-// says fail or pass, counts as a fail: it says fail, one of its points is
-// gaming, or it says pass and its points do not hold (decision 0425).
-func countsAsFail(fail, pass bool, points []*harnessv1alpha1.Point) bool {
-	return fail || shared.Gaming(points) || (pass && !shared.PassHolds(points))
 }
 
 // openQuestionsSection returns the section of the task of the second opinion:
@@ -640,7 +633,7 @@ func (r *planRun) secondOpinionSection() string {
 		item := questionItem(q)
 		if a, ok := answers[q.GetId()]; ok {
 			item += "; the second opinion's answer: " + oneLine(a.GetAnswer()) + "; they "
-			if !a.GetAgrees() || len(a.GetEvidence()) == 0 || shared.Gaming(r.opinion.GetPoints()) {
+			if !shared.Agrees(a.GetAgrees(), a.GetEvidence()) || shared.Gaming(r.opinion.GetPoints()) {
 				item += "do not "
 			}
 			item += "agree"

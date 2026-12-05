@@ -127,3 +127,20 @@ func TestAPlanReviewWithEveryKindOfEvidenceRoundTrips(t *testing.T) {
 		t.Errorf("the round trip gave %v, want %v", got, want)
 	}
 }
+
+// The projection of refinement.check turns the part of a finding's quote into
+// the part of a handoff quote by its number, so the two enums must have the
+// same names and numbers.
+func TestTheHandoffQuotePartsOfAFindingAndOfEvidenceAreTheSame(t *testing.T) {
+	finding := workflowv1alpha1.RefinementCheckOutput_Quote_PART_UNSPECIFIED.Descriptor()
+	evidence := harnessv1alpha1.Evidence_HandoffQuote_PART_UNSPECIFIED.Descriptor()
+	if finding.Values().Len() != evidence.Values().Len() {
+		t.Fatalf("%s has %d values and %s %d, want the same", finding.FullName(), finding.Values().Len(), evidence.FullName(), evidence.Values().Len())
+	}
+	for i := range finding.Values().Len() {
+		f, e := finding.Values().Get(i), evidence.Values().Get(i)
+		if f.Name() != e.Name() || f.Number() != e.Number() {
+			t.Errorf("%s is %s = %d, but %s is %s = %d", finding.FullName(), f.Name(), f.Number(), evidence.FullName(), e.Name(), e.Number())
+		}
+	}
+}

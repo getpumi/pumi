@@ -2,7 +2,7 @@
 SPDX-License-Identifier: Apache-2.0
 SPDX-FileCopyrightText: The Pumi Authors
 -->
-Make the change that the approved plan describes, in the workspace. Change only the declared paths of the plan. Follow the project's conventions given in the input, and run the project's own checks where you can.
+Make the change that the approved plan describes, in the workspace. Change only the declared paths of the plan. Do not move code or reshape the change to stay inside them: when the change needs a path outside them, stop and fail the run with the question. Follow the project's conventions given in the input, and run the project's own checks where you can.
 
 Write the tests first. Run them before you write the code that makes them pass, and see them fail because the behavior is missing (decision 0119). Put the command you ran and its failing output in your summary, because the final change cannot show the order. When you see a new test fail, write at once, under its task in the change's `tasks.md`, a line `Seen failing: <command>: <the failing tests>`. Your summary is lost if your run stops at a cap, and the line stays in the tree.
 

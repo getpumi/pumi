@@ -129,8 +129,9 @@ func TestStatusShowsTheChangesWithTheApprovalRequest(t *testing.T) {
 
 // TestTheApprovalRequestListsTheChangesALaterPlanningLeftOut: the approval
 // request lists each change that an earlier planning output of the plan made
-// and its last left out or worded otherwise, and a plan with none lists no
-// such changes (decision 0457).
+// and a later one left out or worded otherwise, over all its outputs, and a
+// plan whose last output makes each such change again lists none (decision
+// 0457).
 func TestTheApprovalRequestListsTheChangesALaterPlanningLeftOut(t *testing.T) {
 	f := &fakeLog{t: t}
 	f.add(events.New(&eventsv1alpha1.PlanAdded{Plan: "p", Track: "t"}, f.next()))
@@ -142,9 +143,16 @@ func TestTheApprovalRequestListsTheChangesALaterPlanningLeftOut(t *testing.T) {
 	f.add(events.New(planning(t, "p", "p/2"), f.next()))
 	f.add(events.New(&eventsv1alpha1.InvocationResult{Invocation: "p/2", Output: `{"plan":"p","changes":[` +
 		`{"id":"c2","change":"Use the log.","reason":"It is there."}]}`}, f.next()))
+	f.add(events.New(planning(t, "p", "p/3"), f.next()))
+	f.add(events.New(&eventsv1alpha1.InvocationResult{Invocation: "p/3", Output: `{"plan":"p","changes":[` +
+		`{"id":"c3","change":"Read the tree.","reason":"It holds the files."}]}`}, f.next()))
 	f.add(events.New(&eventsv1alpha1.TransitionFired{Plan: "p", FromState: "planning", ToState: "waiting-for-you", Trigger: "result"}, f.next()))
 	f.add(events.New(planning(t, "q", "q/1"), f.next()))
 	f.add(events.New(&eventsv1alpha1.InvocationResult{Invocation: "q/1", Output: `{"plan":"q","changes":[{"id":"c9","change":"Other."}]}`}, f.next()))
+	f.add(events.New(planning(t, "q", "q/2"), f.next()))
+	f.add(events.New(&eventsv1alpha1.InvocationResult{Invocation: "q/2", Output: `{"plan":"q","changes":[{"id":"c8","change":"Else."}]}`}, f.next()))
+	f.add(events.New(planning(t, "q", "q/3"), f.next()))
+	f.add(events.New(&eventsv1alpha1.InvocationResult{Invocation: "q/3", Output: `{"plan":"q","changes":[{"id":"c9","change":"Other."},{"id":"c8","change":"Else."}]}`}, f.next()))
 	f.add(events.New(&eventsv1alpha1.TransitionFired{Plan: "q", FromState: "planning", ToState: "waiting-for-you", Trigger: "result"}, f.next()))
 	out := statusRun(t, f, approvalWorkflow)
 	want := strings.Join([]string{
@@ -152,12 +160,15 @@ func TestTheApprovalRequestListsTheChangesALaterPlanningLeftOut(t *testing.T) {
 		"Approval request: p",
 		"Tree to approve: tree-0",
 		"Changes to the definition of done and the background:",
-		"- background: Use the log.",
-		"  Reason: It is there.",
+		"- background: Read the tree.",
+		"  Reason: It holds the files.",
 		"  Decision: none",
 		"Changes an earlier planning output made and the last one left out or worded otherwise, which the plan no longer makes:",
 		"- background: Quote the handoff.",
 		"  Reason: Judges read it.",
+		"  Decision: none",
+		"- background: Use the log.",
+		"  Reason: It is there.",
 		"  Decision: none",
 		"",
 	}, "\n")

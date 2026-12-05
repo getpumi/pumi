@@ -264,6 +264,11 @@ func (r *planRun) followPlanning(res *eventsv1alpha1.InvocationResult, output pr
 		return err
 	}
 	r.declared, r.noTest, r.planned = out.GetDeclaredPaths(), out.GetNoTest(), true
+	// The output replaces the plan whole; an earlier change it leaves out is
+	// listed as withdrawn (decision 0457).
+	r.withdrawn = shared.Withdrawn(r.withdrawn, r.changes, out.GetChanges(), func(a, b *workflowv1alpha1.PlanningOutput_Change) bool {
+		return proto.Equal(a, b)
+	})
 	r.planText, r.changes = out.GetPlan(), out.GetChanges()
 	r.commands, r.commandsBy = out.GetCommands(), res.GetInvocation()
 	r.questions, r.opinionFresh = out.GetQuestions(), false
@@ -747,6 +752,13 @@ func (r *planRun) planningOutputSection() string {
 		items = append(items, describeChange(c))
 	}
 	list(&b, "The plan's changes to its rough definition of done and to its background, each to be answered by its id:", items)
+	if len(r.withdrawn) > 0 {
+		withdrawn := make([]string, 0, len(r.withdrawn))
+		for _, c := range r.withdrawn {
+			withdrawn = append(withdrawn, describeChange(c))
+		}
+		list(&b, "The changes that an earlier planning output made and the last one left out or worded otherwise, which the plan no longer makes:", withdrawn)
+	}
 	commands := make([]string, 0, len(r.commands))
 	for _, c := range r.commands {
 		commands = append(commands, describeCommand(c))

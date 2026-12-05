@@ -10,6 +10,8 @@ import (
 
 	"google.golang.org/protobuf/encoding/prototext"
 
+	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
+
 	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
 	"getpumi.dev/pumi/internal/kernel/workflow"
 )
@@ -185,6 +187,56 @@ func TestALaterArchiveStepIsGivenTheArchivedTree(t *testing.T) {
 		}
 		if got := archivedTreeOf(t, k2, r2, "archiving"); got != "tree-archived" {
 			t.Errorf("after a restart the later archive step is given the archived tree %q, want tree-archived", got)
+		}
+	})
+}
+
+// TestALaterArchiveRoundWithNoTreeMakesItsInputTreeArchived: a later archive round
+// that succeeds with no tree of its own found the workspace's openspec/
+// folder equal to the tree that the last archive step left, but for the
+// ticks of the archived tasks.md (decision 0443), so the tree it
+// passed is the archived tree for the checks and the runs after it
+// (decision 0444).
+func TestALaterArchiveRoundWithNoTreeMakesItsInputTreeArchived(t *testing.T) {
+	const out = `{"summary":"s"}`
+	rounds := func(t *testing.T) (*kernel, *planRun, []*cloudeventsv1.CloudEvent) {
+		t.Helper()
+		k, r := firstWorkflowKernel(t, basicsProject(configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING), treeFiles{})
+		evs := succeeded(t, k, r, "implementing", out, "tree-impl")
+		evs = append(evs, succeeded(t, k, r, "archiving", "", "tree-archived")...)
+		evs = append(evs, succeeded(t, k, r, "implementing", out, "tree-fix")...)
+		evs = append(evs, succeeded(t, k, r, "archiving", "", "")...)
+		return k, r, evs
+	}
+	check := func(t *testing.T, k *kernel, r *planRun) {
+		t.Helper()
+		doc := documentOfState(t, k, r, "checking")
+		if got := doc.GetInput().GetProjectChecks().GetArchivedChange(); got != "p1" || doc.GetInput().GetTree() != "tree-fix" {
+			t.Errorf("the checks after the later archive round run on %q with the archived change %q, want tree-fix and p1",
+				doc.GetInput().GetTree(), got)
+		}
+		checkArchivedSection(t, k, r, "conformance-audit")
+	}
+	t.Run("in the run", func(t *testing.T) {
+		k, r, _ := rounds(t)
+		check(t, k, r)
+	})
+	t.Run("after a restart", func(t *testing.T) {
+		_, _, evs := rounds(t)
+		k2, r2 := firstWorkflowKernel(t, basicsProject(configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING), treeFiles{})
+		for _, e := range evs {
+			if err := k2.follow(e); err != nil {
+				t.Fatal(err)
+			}
+		}
+		check(t, k2, r2)
+	})
+	t.Run("a first archive step with no tree", func(t *testing.T) {
+		k, r := firstWorkflowKernel(t, basicsProject(configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING), treeFiles{})
+		succeeded(t, k, r, "implementing", out, "tree-impl")
+		succeeded(t, k, r, "archiving", "", "")
+		if got := documentOfState(t, k, r, "checking").GetInput().GetProjectChecks().GetArchivedChange(); got != "" {
+			t.Errorf("the checks after a first archive step with no tree name the archived change %q, want none", got)
 		}
 	})
 }

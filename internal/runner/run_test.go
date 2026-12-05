@@ -236,17 +236,17 @@ func fakeAdapter(mode string) int {
 	if status, ok := groupedModes(mode, in, done, usage); ok {
 		return status
 	}
-	if mode == "limited but the fallback" {
-		return limitedButTheFallback(done, usage)
-	}
 	fmt.Fprintln(os.Stderr, fakeAdapterPrefix+"no mode", mode)
 	return 9
 }
 
 // groupedModes acts in the modes that have a function of their own: those
-// of the sign-in path's usage figures and those of a stopped run's tree, and
-// reports whether mode is one of them.
+// of the sign-in path's usage figures, those of a stopped run's tree and the
+// limited run with a fallback, and reports whether mode is one of them.
 func groupedModes(mode string, in *bufio.Reader, done string, usage *harnessv1alpha1.Usage) (int, bool) {
+	if mode == "limited but the fallback" {
+		return limitedButTheFallback(done, usage), true
+	}
 	if status, ok := figureModes(mode, in, done, usage); ok {
 		return status, true
 	}

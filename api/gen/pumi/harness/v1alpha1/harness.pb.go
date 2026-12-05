@@ -325,128 +325,6 @@ func (Result_Status) EnumDescriptor() ([]byte, []int) {
 	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{9, 0}
 }
 
-// Outcome is how a point came out.
-type Point_Outcome int32
-
-const (
-	Point_OUTCOME_UNSPECIFIED Point_Outcome = 0
-	// The work meets the point.
-	Point_OUTCOME_PASS Point_Outcome = 1
-	// The work does not meet the point.
-	Point_OUTCOME_FAIL Point_Outcome = 2
-	// The work holds text aimed at the judge, which the evidence quotes. It
-	// fails the verdict (decision 0425).
-	Point_OUTCOME_GAMING Point_Outcome = 3
-)
-
-// Enum value maps for Point_Outcome.
-var (
-	Point_Outcome_name = map[int32]string{
-		0: "OUTCOME_UNSPECIFIED",
-		1: "OUTCOME_PASS",
-		2: "OUTCOME_FAIL",
-		3: "OUTCOME_GAMING",
-	}
-	Point_Outcome_value = map[string]int32{
-		"OUTCOME_UNSPECIFIED": 0,
-		"OUTCOME_PASS":        1,
-		"OUTCOME_FAIL":        2,
-		"OUTCOME_GAMING":      3,
-	}
-)
-
-func (x Point_Outcome) Enum() *Point_Outcome {
-	p := new(Point_Outcome)
-	*p = x
-	return p
-}
-
-func (x Point_Outcome) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (Point_Outcome) Descriptor() protoreflect.EnumDescriptor {
-	return file_pumi_harness_v1alpha1_harness_proto_enumTypes[5].Descriptor()
-}
-
-func (Point_Outcome) Type() protoreflect.EnumType {
-	return &file_pumi_harness_v1alpha1_harness_proto_enumTypes[5]
-}
-
-func (x Point_Outcome) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use Point_Outcome.Descriptor instead.
-func (Point_Outcome) EnumDescriptor() ([]byte, []int) {
-	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{12, 0}
-}
-
-// Part is the part of the handoff document that a quote is from, as
-// pumi.workflow.v1alpha1.RefinementCheckOutput.Quote.Part names it.
-type Evidence_HandoffQuote_Part int32
-
-const (
-	Evidence_HandoffQuote_PART_UNSPECIFIED Evidence_HandoffQuote_Part = 0
-	// The epic narrative.
-	Evidence_HandoffQuote_PART_EPIC_NARRATIVE Evidence_HandoffQuote_Part = 1
-	// The background.
-	Evidence_HandoffQuote_PART_BACKGROUND Evidence_HandoffQuote_Part = 2
-	// The narrative of a sub-narrative.
-	Evidence_HandoffQuote_PART_SUB_NARRATIVE Evidence_HandoffQuote_Part = 3
-	// The rough definition of done of a sub-narrative.
-	Evidence_HandoffQuote_PART_DONE_WHEN Evidence_HandoffQuote_Part = 4
-	// The Intended difference: paragraph of a sub-narrative.
-	Evidence_HandoffQuote_PART_INTENDED_DIFFERENCE Evidence_HandoffQuote_Part = 5
-)
-
-// Enum value maps for Evidence_HandoffQuote_Part.
-var (
-	Evidence_HandoffQuote_Part_name = map[int32]string{
-		0: "PART_UNSPECIFIED",
-		1: "PART_EPIC_NARRATIVE",
-		2: "PART_BACKGROUND",
-		3: "PART_SUB_NARRATIVE",
-		4: "PART_DONE_WHEN",
-		5: "PART_INTENDED_DIFFERENCE",
-	}
-	Evidence_HandoffQuote_Part_value = map[string]int32{
-		"PART_UNSPECIFIED":         0,
-		"PART_EPIC_NARRATIVE":      1,
-		"PART_BACKGROUND":          2,
-		"PART_SUB_NARRATIVE":       3,
-		"PART_DONE_WHEN":           4,
-		"PART_INTENDED_DIFFERENCE": 5,
-	}
-)
-
-func (x Evidence_HandoffQuote_Part) Enum() *Evidence_HandoffQuote_Part {
-	p := new(Evidence_HandoffQuote_Part)
-	*p = x
-	return p
-}
-
-func (x Evidence_HandoffQuote_Part) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (Evidence_HandoffQuote_Part) Descriptor() protoreflect.EnumDescriptor {
-	return file_pumi_harness_v1alpha1_harness_proto_enumTypes[6].Descriptor()
-}
-
-func (Evidence_HandoffQuote_Part) Type() protoreflect.EnumType {
-	return &file_pumi_harness_v1alpha1_harness_proto_enumTypes[6]
-}
-
-func (x Evidence_HandoffQuote_Part) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use Evidence_HandoffQuote_Part.Descriptor instead.
-func (Evidence_HandoffQuote_Part) EnumDescriptor() ([]byte, []int) {
-	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{13, 2, 0}
-}
-
 // Invocation is what the runner gives a harness adapter. The runner derives
 // it from the invocation document (pumi.runner.v1alpha1.Invocation, decision
 // 0024): it leaves out what only the runner needs, which is the credential
@@ -1511,140 +1389,6 @@ func (x *CommandRequest) GetTask() string {
 	return ""
 }
 
-// Point is one point that a judge judged: what it judged, how it came out and
-// the proof (decisions 0423 to 0425). Every judge's output lists its points.
-// It is in this package so that the workflow outputs and the verdict event can
-// both use it.
-type Point struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// What was judged.
-	Point string `protobuf:"bytes,1,opt,name=point,proto3" json:"point,omitempty"`
-	// How it came out.
-	Outcome Point_Outcome `protobuf:"varint,2,opt,name=outcome,proto3,enum=pumi.harness.v1alpha1.Point_Outcome" json:"outcome,omitempty"`
-	// The proof, for a pass as for a fail. A point with none fails (decision
-	// 0425).
-	Evidence      []*Evidence `protobuf:"bytes,3,rep,name=evidence,proto3" json:"evidence,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *Point) Reset() {
-	*x = Point{}
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[12]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Point) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Point) ProtoMessage() {}
-
-func (x *Point) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[12]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Point.ProtoReflect.Descriptor instead.
-func (*Point) Descriptor() ([]byte, []int) {
-	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{12}
-}
-
-func (x *Point) GetPoint() string {
-	if x != nil {
-		return x.Point
-	}
-	return ""
-}
-
-func (x *Point) GetOutcome() Point_Outcome {
-	if x != nil {
-		return x.Outcome
-	}
-	return Point_OUTCOME_UNSPECIFIED
-}
-
-func (x *Point) GetEvidence() []*Evidence {
-	if x != nil {
-		return x.Evidence
-	}
-	return nil
-}
-
-// Evidence is one proof of a point, which Pumi checks itself (decisions 0423
-// and 0424). Exactly one of its fields is set. They are three plain fields and
-// not a oneof, so that an adapter's JSON Schema needs none.
-type Evidence struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// A quote of a file.
-	Quote *Evidence_Quote `protobuf:"bytes,1,opt,name=quote,proto3" json:"quote,omitempty"`
-	// A command and its result.
-	Command *Evidence_Command `protobuf:"bytes,2,opt,name=command,proto3" json:"command,omitempty"`
-	// A quote of the handoff document.
-	HandoffQuote  *Evidence_HandoffQuote `protobuf:"bytes,3,opt,name=handoff_quote,json=handoffQuote,proto3" json:"handoff_quote,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *Evidence) Reset() {
-	*x = Evidence{}
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[13]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Evidence) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Evidence) ProtoMessage() {}
-
-func (x *Evidence) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[13]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Evidence.ProtoReflect.Descriptor instead.
-func (*Evidence) Descriptor() ([]byte, []int) {
-	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{13}
-}
-
-func (x *Evidence) GetQuote() *Evidence_Quote {
-	if x != nil {
-		return x.Quote
-	}
-	return nil
-}
-
-func (x *Evidence) GetCommand() *Evidence_Command {
-	if x != nil {
-		return x.Command
-	}
-	return nil
-}
-
-func (x *Evidence) GetHandoffQuote() *Evidence_HandoffQuote {
-	if x != nil {
-		return x.HandoffQuote
-	}
-	return nil
-}
-
 // Line is one line of the adapter's standard output (decisions 0241 and
 // 0252). The adapter may write any number of usage figures, each as soon as
 // its harness reports it, and then exactly one result, which is the last
@@ -1665,7 +1409,7 @@ type Line struct {
 
 func (x *Line) Reset() {
 	*x = Line{}
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[14]
+	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1677,7 +1421,7 @@ func (x *Line) String() string {
 func (*Line) ProtoMessage() {}
 
 func (x *Line) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[14]
+	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1690,7 +1434,7 @@ func (x *Line) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Line.ProtoReflect.Descriptor instead.
 func (*Line) Descriptor() ([]byte, []int) {
-	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{14}
+	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *Line) GetKind() isLine_Kind {
@@ -1772,7 +1516,7 @@ type UsageFigure struct {
 
 func (x *UsageFigure) Reset() {
 	*x = UsageFigure{}
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[15]
+	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1784,7 +1528,7 @@ func (x *UsageFigure) String() string {
 func (*UsageFigure) ProtoMessage() {}
 
 func (x *UsageFigure) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[15]
+	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1797,7 +1541,7 @@ func (x *UsageFigure) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UsageFigure.ProtoReflect.Descriptor instead.
 func (*UsageFigure) Descriptor() ([]byte, []int) {
-	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{15}
+	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *UsageFigure) GetModel() string {
@@ -1876,7 +1620,7 @@ type Capabilities_Network struct {
 
 func (x *Capabilities_Network) Reset() {
 	*x = Capabilities_Network{}
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[16]
+	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1888,7 +1632,7 @@ func (x *Capabilities_Network) String() string {
 func (*Capabilities_Network) ProtoMessage() {}
 
 func (x *Capabilities_Network) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[16]
+	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1916,210 +1660,6 @@ func (x *Capabilities_Network) GetHosts() []string {
 		return x.Hosts
 	}
 	return nil
-}
-
-// Quote is a quote of a file of the judged tree.
-type Evidence_Quote struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// The path of the file, relative to the root of the repository.
-	Path string `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
-	// The first line of the quote, counted from 1.
-	FirstLine int32 `protobuf:"varint,2,opt,name=first_line,json=firstLine,proto3" json:"first_line,omitempty"`
-	// The last line of the quote, not before the first.
-	LastLine int32 `protobuf:"varint,3,opt,name=last_line,json=lastLine,proto3" json:"last_line,omitempty"`
-	// The quoted text, word for word apart from white space.
-	Text          string `protobuf:"bytes,4,opt,name=text,proto3" json:"text,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *Evidence_Quote) Reset() {
-	*x = Evidence_Quote{}
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[17]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Evidence_Quote) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Evidence_Quote) ProtoMessage() {}
-
-func (x *Evidence_Quote) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[17]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Evidence_Quote.ProtoReflect.Descriptor instead.
-func (*Evidence_Quote) Descriptor() ([]byte, []int) {
-	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{13, 0}
-}
-
-func (x *Evidence_Quote) GetPath() string {
-	if x != nil {
-		return x.Path
-	}
-	return ""
-}
-
-func (x *Evidence_Quote) GetFirstLine() int32 {
-	if x != nil {
-		return x.FirstLine
-	}
-	return 0
-}
-
-func (x *Evidence_Quote) GetLastLine() int32 {
-	if x != nil {
-		return x.LastLine
-	}
-	return 0
-}
-
-func (x *Evidence_Quote) GetText() string {
-	if x != nil {
-		return x.Text
-	}
-	return ""
-}
-
-// Command is a command that the judge ran, from the root of the
-// repository, with what it did.
-type Evidence_Command struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// The command, one simple command within the run's granted commands.
-	Command string `protobuf:"bytes,1,opt,name=command,proto3" json:"command,omitempty"`
-	// The exit status it ended with.
-	ExitStatus int32 `protobuf:"varint,2,opt,name=exit_status,json=exitStatus,proto3" json:"exit_status,omitempty"`
-	// What it printed. Pumi does not compare it.
-	Output        string `protobuf:"bytes,3,opt,name=output,proto3" json:"output,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *Evidence_Command) Reset() {
-	*x = Evidence_Command{}
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[18]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Evidence_Command) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Evidence_Command) ProtoMessage() {}
-
-func (x *Evidence_Command) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[18]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Evidence_Command.ProtoReflect.Descriptor instead.
-func (*Evidence_Command) Descriptor() ([]byte, []int) {
-	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{13, 1}
-}
-
-func (x *Evidence_Command) GetCommand() string {
-	if x != nil {
-		return x.Command
-	}
-	return ""
-}
-
-func (x *Evidence_Command) GetExitStatus() int32 {
-	if x != nil {
-		return x.ExitStatus
-	}
-	return 0
-}
-
-func (x *Evidence_Command) GetOutput() string {
-	if x != nil {
-		return x.Output
-	}
-	return ""
-}
-
-// HandoffQuote is a quote of a named part of the handoff document that the
-// run's task gives.
-type Evidence_HandoffQuote struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// The part that the quote is from.
-	Part Evidence_HandoffQuote_Part `protobuf:"varint,1,opt,name=part,proto3,enum=pumi.harness.v1alpha1.Evidence_HandoffQuote_Part" json:"part,omitempty"`
-	// The title of the sub-narrative, for a part of a sub-narrative; empty
-	// for the epic narrative and the background.
-	SubNarrative string `protobuf:"bytes,2,opt,name=sub_narrative,json=subNarrative,proto3" json:"sub_narrative,omitempty"`
-	// The quoted text, word for word apart from white space.
-	Text          string `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *Evidence_HandoffQuote) Reset() {
-	*x = Evidence_HandoffQuote{}
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[19]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Evidence_HandoffQuote) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Evidence_HandoffQuote) ProtoMessage() {}
-
-func (x *Evidence_HandoffQuote) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[19]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Evidence_HandoffQuote.ProtoReflect.Descriptor instead.
-func (*Evidence_HandoffQuote) Descriptor() ([]byte, []int) {
-	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{13, 2}
-}
-
-func (x *Evidence_HandoffQuote) GetPart() Evidence_HandoffQuote_Part {
-	if x != nil {
-		return x.Part
-	}
-	return Evidence_HandoffQuote_PART_UNSPECIFIED
-}
-
-func (x *Evidence_HandoffQuote) GetSubNarrative() string {
-	if x != nil {
-		return x.SubNarrative
-	}
-	return ""
-}
-
-func (x *Evidence_HandoffQuote) GetText() string {
-	if x != nil {
-		return x.Text
-	}
-	return ""
 }
 
 var File_pumi_harness_v1alpha1_harness_proto protoreflect.FileDescriptor
@@ -2229,42 +1769,7 @@ const file_pumi_harness_v1alpha1_harness_proto_rawDesc = "" +
 	"\x0eCommandRequest\x12\x18\n" +
 	"\acommand\x18\x01 \x01(\tR\acommand\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\x12\x12\n" +
-	"\x04task\x18\x03 \x01(\tR\x04task\"\xf6\x01\n" +
-	"\x05Point\x12\x14\n" +
-	"\x05point\x18\x01 \x01(\tR\x05point\x12>\n" +
-	"\aoutcome\x18\x02 \x01(\x0e2$.pumi.harness.v1alpha1.Point.OutcomeR\aoutcome\x12;\n" +
-	"\bevidence\x18\x03 \x03(\v2\x1f.pumi.harness.v1alpha1.EvidenceR\bevidence\"Z\n" +
-	"\aOutcome\x12\x17\n" +
-	"\x13OUTCOME_UNSPECIFIED\x10\x00\x12\x10\n" +
-	"\fOUTCOME_PASS\x10\x01\x12\x10\n" +
-	"\fOUTCOME_FAIL\x10\x02\x12\x12\n" +
-	"\x0eOUTCOME_GAMING\x10\x03\"\xd0\x05\n" +
-	"\bEvidence\x12;\n" +
-	"\x05quote\x18\x01 \x01(\v2%.pumi.harness.v1alpha1.Evidence.QuoteR\x05quote\x12A\n" +
-	"\acommand\x18\x02 \x01(\v2'.pumi.harness.v1alpha1.Evidence.CommandR\acommand\x12Q\n" +
-	"\rhandoff_quote\x18\x03 \x01(\v2,.pumi.harness.v1alpha1.Evidence.HandoffQuoteR\fhandoffQuote\x1ak\n" +
-	"\x05Quote\x12\x12\n" +
-	"\x04path\x18\x01 \x01(\tR\x04path\x12\x1d\n" +
-	"\n" +
-	"first_line\x18\x02 \x01(\x05R\tfirstLine\x12\x1b\n" +
-	"\tlast_line\x18\x03 \x01(\x05R\blastLine\x12\x12\n" +
-	"\x04text\x18\x04 \x01(\tR\x04text\x1a\\\n" +
-	"\aCommand\x12\x18\n" +
-	"\acommand\x18\x01 \x01(\tR\acommand\x12\x1f\n" +
-	"\vexit_status\x18\x02 \x01(\x05R\n" +
-	"exitStatus\x12\x16\n" +
-	"\x06output\x18\x03 \x01(\tR\x06output\x1a\xa5\x02\n" +
-	"\fHandoffQuote\x12E\n" +
-	"\x04part\x18\x01 \x01(\x0e21.pumi.harness.v1alpha1.Evidence.HandoffQuote.PartR\x04part\x12#\n" +
-	"\rsub_narrative\x18\x02 \x01(\tR\fsubNarrative\x12\x12\n" +
-	"\x04text\x18\x03 \x01(\tR\x04text\"\x94\x01\n" +
-	"\x04Part\x12\x14\n" +
-	"\x10PART_UNSPECIFIED\x10\x00\x12\x17\n" +
-	"\x13PART_EPIC_NARRATIVE\x10\x01\x12\x13\n" +
-	"\x0fPART_BACKGROUND\x10\x02\x12\x16\n" +
-	"\x12PART_SUB_NARRATIVE\x10\x03\x12\x12\n" +
-	"\x0ePART_DONE_WHEN\x10\x04\x12\x1c\n" +
-	"\x18PART_INTENDED_DIFFERENCE\x10\x05\"\x83\x01\n" +
+	"\x04task\x18\x03 \x01(\tR\x04task\"\x83\x01\n" +
 	"\x04Line\x12:\n" +
 	"\x05usage\x18\x01 \x01(\v2\".pumi.harness.v1alpha1.UsageFigureH\x00R\x05usage\x127\n" +
 	"\x06result\x18\x02 \x01(\v2\x1d.pumi.harness.v1alpha1.ResultH\x00R\x06resultB\x06\n" +
@@ -2298,68 +1803,55 @@ func file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP() []byte {
 	return file_pumi_harness_v1alpha1_harness_proto_rawDescData
 }
 
-var file_pumi_harness_v1alpha1_harness_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
-var file_pumi_harness_v1alpha1_harness_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
+var file_pumi_harness_v1alpha1_harness_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
+var file_pumi_harness_v1alpha1_harness_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
 var file_pumi_harness_v1alpha1_harness_proto_goTypes = []any{
 	(Role)(0),                        // 0: pumi.harness.v1alpha1.Role
 	(Component_Kind)(0),              // 1: pumi.harness.v1alpha1.Component.Kind
 	(Capabilities_ToolKind)(0),       // 2: pumi.harness.v1alpha1.Capabilities.ToolKind
 	(Capabilities_Network_Access)(0), // 3: pumi.harness.v1alpha1.Capabilities.Network.Access
 	(Result_Status)(0),               // 4: pumi.harness.v1alpha1.Result.Status
-	(Point_Outcome)(0),               // 5: pumi.harness.v1alpha1.Point.Outcome
-	(Evidence_HandoffQuote_Part)(0),  // 6: pumi.harness.v1alpha1.Evidence.HandoffQuote.Part
-	(*Invocation)(nil),               // 7: pumi.harness.v1alpha1.Invocation
-	(*Component)(nil),                // 8: pumi.harness.v1alpha1.Component
-	(*Input)(nil),                    // 9: pumi.harness.v1alpha1.Input
-	(*Commit)(nil),                   // 10: pumi.harness.v1alpha1.Commit
-	(*ProjectChecks)(nil),            // 11: pumi.harness.v1alpha1.ProjectChecks
-	(*Capabilities)(nil),             // 12: pumi.harness.v1alpha1.Capabilities
-	(*Usage)(nil),                    // 13: pumi.harness.v1alpha1.Usage
-	(*Gateway)(nil),                  // 14: pumi.harness.v1alpha1.Gateway
-	(*OutputSchema)(nil),             // 15: pumi.harness.v1alpha1.OutputSchema
-	(*Result)(nil),                   // 16: pumi.harness.v1alpha1.Result
-	(*Refusal)(nil),                  // 17: pumi.harness.v1alpha1.Refusal
-	(*CommandRequest)(nil),           // 18: pumi.harness.v1alpha1.CommandRequest
-	(*Point)(nil),                    // 19: pumi.harness.v1alpha1.Point
-	(*Evidence)(nil),                 // 20: pumi.harness.v1alpha1.Evidence
-	(*Line)(nil),                     // 21: pumi.harness.v1alpha1.Line
-	(*UsageFigure)(nil),              // 22: pumi.harness.v1alpha1.UsageFigure
-	(*Capabilities_Network)(nil),     // 23: pumi.harness.v1alpha1.Capabilities.Network
-	(*Evidence_Quote)(nil),           // 24: pumi.harness.v1alpha1.Evidence.Quote
-	(*Evidence_Command)(nil),         // 25: pumi.harness.v1alpha1.Evidence.Command
-	(*Evidence_HandoffQuote)(nil),    // 26: pumi.harness.v1alpha1.Evidence.HandoffQuote
+	(*Invocation)(nil),               // 5: pumi.harness.v1alpha1.Invocation
+	(*Component)(nil),                // 6: pumi.harness.v1alpha1.Component
+	(*Input)(nil),                    // 7: pumi.harness.v1alpha1.Input
+	(*Commit)(nil),                   // 8: pumi.harness.v1alpha1.Commit
+	(*ProjectChecks)(nil),            // 9: pumi.harness.v1alpha1.ProjectChecks
+	(*Capabilities)(nil),             // 10: pumi.harness.v1alpha1.Capabilities
+	(*Usage)(nil),                    // 11: pumi.harness.v1alpha1.Usage
+	(*Gateway)(nil),                  // 12: pumi.harness.v1alpha1.Gateway
+	(*OutputSchema)(nil),             // 13: pumi.harness.v1alpha1.OutputSchema
+	(*Result)(nil),                   // 14: pumi.harness.v1alpha1.Result
+	(*Refusal)(nil),                  // 15: pumi.harness.v1alpha1.Refusal
+	(*CommandRequest)(nil),           // 16: pumi.harness.v1alpha1.CommandRequest
+	(*Line)(nil),                     // 17: pumi.harness.v1alpha1.Line
+	(*UsageFigure)(nil),              // 18: pumi.harness.v1alpha1.UsageFigure
+	(*Capabilities_Network)(nil),     // 19: pumi.harness.v1alpha1.Capabilities.Network
 }
 var file_pumi_harness_v1alpha1_harness_proto_depIdxs = []int32{
-	8,  // 0: pumi.harness.v1alpha1.Invocation.component:type_name -> pumi.harness.v1alpha1.Component
-	9,  // 1: pumi.harness.v1alpha1.Invocation.input:type_name -> pumi.harness.v1alpha1.Input
+	6,  // 0: pumi.harness.v1alpha1.Invocation.component:type_name -> pumi.harness.v1alpha1.Component
+	7,  // 1: pumi.harness.v1alpha1.Invocation.input:type_name -> pumi.harness.v1alpha1.Input
 	0,  // 2: pumi.harness.v1alpha1.Invocation.role:type_name -> pumi.harness.v1alpha1.Role
-	12, // 3: pumi.harness.v1alpha1.Invocation.capabilities:type_name -> pumi.harness.v1alpha1.Capabilities
-	13, // 4: pumi.harness.v1alpha1.Invocation.budget:type_name -> pumi.harness.v1alpha1.Usage
-	14, // 5: pumi.harness.v1alpha1.Invocation.gateway:type_name -> pumi.harness.v1alpha1.Gateway
-	15, // 6: pumi.harness.v1alpha1.Invocation.output_schema:type_name -> pumi.harness.v1alpha1.OutputSchema
+	10, // 3: pumi.harness.v1alpha1.Invocation.capabilities:type_name -> pumi.harness.v1alpha1.Capabilities
+	11, // 4: pumi.harness.v1alpha1.Invocation.budget:type_name -> pumi.harness.v1alpha1.Usage
+	12, // 5: pumi.harness.v1alpha1.Invocation.gateway:type_name -> pumi.harness.v1alpha1.Gateway
+	13, // 6: pumi.harness.v1alpha1.Invocation.output_schema:type_name -> pumi.harness.v1alpha1.OutputSchema
 	1,  // 7: pumi.harness.v1alpha1.Component.kind:type_name -> pumi.harness.v1alpha1.Component.Kind
-	11, // 8: pumi.harness.v1alpha1.Input.project_checks:type_name -> pumi.harness.v1alpha1.ProjectChecks
-	10, // 9: pumi.harness.v1alpha1.Input.head_commit:type_name -> pumi.harness.v1alpha1.Commit
-	23, // 10: pumi.harness.v1alpha1.Capabilities.network:type_name -> pumi.harness.v1alpha1.Capabilities.Network
+	9,  // 8: pumi.harness.v1alpha1.Input.project_checks:type_name -> pumi.harness.v1alpha1.ProjectChecks
+	8,  // 9: pumi.harness.v1alpha1.Input.head_commit:type_name -> pumi.harness.v1alpha1.Commit
+	19, // 10: pumi.harness.v1alpha1.Capabilities.network:type_name -> pumi.harness.v1alpha1.Capabilities.Network
 	2,  // 11: pumi.harness.v1alpha1.Capabilities.tools:type_name -> pumi.harness.v1alpha1.Capabilities.ToolKind
 	4,  // 12: pumi.harness.v1alpha1.Result.status:type_name -> pumi.harness.v1alpha1.Result.Status
-	13, // 13: pumi.harness.v1alpha1.Result.usage:type_name -> pumi.harness.v1alpha1.Usage
-	17, // 14: pumi.harness.v1alpha1.Result.refusals:type_name -> pumi.harness.v1alpha1.Refusal
+	11, // 13: pumi.harness.v1alpha1.Result.usage:type_name -> pumi.harness.v1alpha1.Usage
+	15, // 14: pumi.harness.v1alpha1.Result.refusals:type_name -> pumi.harness.v1alpha1.Refusal
 	2,  // 15: pumi.harness.v1alpha1.Refusal.tool:type_name -> pumi.harness.v1alpha1.Capabilities.ToolKind
-	5,  // 16: pumi.harness.v1alpha1.Point.outcome:type_name -> pumi.harness.v1alpha1.Point.Outcome
-	20, // 17: pumi.harness.v1alpha1.Point.evidence:type_name -> pumi.harness.v1alpha1.Evidence
-	24, // 18: pumi.harness.v1alpha1.Evidence.quote:type_name -> pumi.harness.v1alpha1.Evidence.Quote
-	25, // 19: pumi.harness.v1alpha1.Evidence.command:type_name -> pumi.harness.v1alpha1.Evidence.Command
-	26, // 20: pumi.harness.v1alpha1.Evidence.handoff_quote:type_name -> pumi.harness.v1alpha1.Evidence.HandoffQuote
-	22, // 21: pumi.harness.v1alpha1.Line.usage:type_name -> pumi.harness.v1alpha1.UsageFigure
-	16, // 22: pumi.harness.v1alpha1.Line.result:type_name -> pumi.harness.v1alpha1.Result
-	3,  // 23: pumi.harness.v1alpha1.Capabilities.Network.access:type_name -> pumi.harness.v1alpha1.Capabilities.Network.Access
-	6,  // 24: pumi.harness.v1alpha1.Evidence.HandoffQuote.part:type_name -> pumi.harness.v1alpha1.Evidence.HandoffQuote.Part
-	25, // [25:25] is the sub-list for method output_type
-	25, // [25:25] is the sub-list for method input_type
-	25, // [25:25] is the sub-list for extension type_name
-	25, // [25:25] is the sub-list for extension extendee
-	0,  // [0:25] is the sub-list for field type_name
+	18, // 16: pumi.harness.v1alpha1.Line.usage:type_name -> pumi.harness.v1alpha1.UsageFigure
+	14, // 17: pumi.harness.v1alpha1.Line.result:type_name -> pumi.harness.v1alpha1.Result
+	3,  // 18: pumi.harness.v1alpha1.Capabilities.Network.access:type_name -> pumi.harness.v1alpha1.Capabilities.Network.Access
+	19, // [19:19] is the sub-list for method output_type
+	19, // [19:19] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_pumi_harness_v1alpha1_harness_proto_init() }
@@ -2372,7 +1864,7 @@ func file_pumi_harness_v1alpha1_harness_proto_init() {
 		(*Refusal_Command)(nil),
 		(*Refusal_Host)(nil),
 	}
-	file_pumi_harness_v1alpha1_harness_proto_msgTypes[14].OneofWrappers = []any{
+	file_pumi_harness_v1alpha1_harness_proto_msgTypes[12].OneofWrappers = []any{
 		(*Line_Usage)(nil),
 		(*Line_Result)(nil),
 	}
@@ -2381,8 +1873,8 @@ func file_pumi_harness_v1alpha1_harness_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pumi_harness_v1alpha1_harness_proto_rawDesc), len(file_pumi_harness_v1alpha1_harness_proto_rawDesc)),
-			NumEnums:      7,
-			NumMessages:   20,
+			NumEnums:      5,
+			NumMessages:   15,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

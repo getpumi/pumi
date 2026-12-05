@@ -5,6 +5,7 @@ syntax = "proto3";
 
 package pumi.events.v1alpha1;
 
+import "pumi/harness/v1alpha1/evidence.proto";
 import "pumi/harness/v1alpha1/harness.proto";
 
 // VerdictRecorded is the data of dev.getpumi.verdict.recorded: a gate's

@@ -6,6 +6,7 @@ syntax = "proto3";
 package pumi.workflow.v1alpha1;
 
 import "pumi/facts/v1alpha1/code.proto";
+import "pumi/harness/v1alpha1/evidence.proto";
 import "pumi/harness/v1alpha1/harness.proto";
 
 // PlanningOutput is the structured output of the planning stage of the first

@@ -153,6 +153,7 @@ var apiFiles = []protoreflect.FileDescriptor{
 	factsv1alpha1.File_pumi_facts_v1alpha1_options_proto,
 	factsv1alpha1.File_pumi_facts_v1alpha1_review_proto,
 	factsv1alpha1.File_pumi_facts_v1alpha1_workflow_proto,
+	harnessv1alpha1.File_pumi_harness_v1alpha1_evidence_proto,
 	harnessv1alpha1.File_pumi_harness_v1alpha1_harness_proto,
 	metricsv1alpha1.File_pumi_metrics_v1alpha1_metrics_proto,
 	policyv1alpha1.File_pumi_policy_v1alpha1_policy_proto,

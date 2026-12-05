@@ -367,7 +367,7 @@ var File_pumi_events_v1alpha1_gates_proto protoreflect.FileDescriptor
 
 const file_pumi_events_v1alpha1_gates_proto_rawDesc = "" +
 	"\n" +
-	" pumi/events/v1alpha1/gates.proto\x12\x14pumi.events.v1alpha1\x1a#pumi/harness/v1alpha1/harness.proto\"\xd7\x03\n" +
+	" pumi/events/v1alpha1/gates.proto\x12\x14pumi.events.v1alpha1\x1a$pumi/harness/v1alpha1/evidence.proto\x1a#pumi/harness/v1alpha1/harness.proto\"\xd7\x03\n" +
 	"\x0fVerdictRecorded\x12\x12\n" +
 	"\x04gate\x18\x01 \x01(\tR\x04gate\x12!\n" +
 	"\fgate_version\x18\x02 \x01(\tR\vgateVersion\x12\x12\n" +

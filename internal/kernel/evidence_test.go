@@ -180,3 +180,40 @@ func TestTheRefinementCheckIsGivenTheHandoff(t *testing.T) {
 		t.Errorf("a plan review's document holds the handoff %v, want none", got)
 	}
 }
+
+// Verifies: EVD-006
+func TestAPlanReviewAgreementWithNoEvidenceDoesNotAgree(t *testing.T) {
+	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
+	planned(t, k, r, `{"plan":"Build it.","changes":[{"id":"c1","change":"A."},{"id":"c2","change":"B."}]}`)
+	result(t, k, r, "plan-review", `{"verdict":"VERDICT_PASS","reason":"Good.",`+provedJSON+`,"agreements":[`+
+		`{"changeId":"c1","agrees":true,"reason":"Fine.",`+proofJSON+`},{"changeId":"c2","agrees":true,"reason":"Fine."}]}`)
+	section, ok := sectionOf(taskOfState(t, k, r, "planning"), reviewHeading)
+	want := "- the change `c2`: plan review agreed with no evidence, so it does not agree"
+	if !ok || !strings.Contains(section, want) || strings.Contains(section, "`c1`") {
+		t.Errorf("plan review's reasons are %v:\n%s\nwant them to hold %q and nothing of c1", ok, section, want)
+	}
+}
+
+// Verifies: EVD-006, EVD-007
+func TestASecondOpinionAnswerWithNoEvidenceOrWithAGamingPointDoesNotAgree(t *testing.T) {
+	const agreed = "- `q1`: Is a?; the planning agent's answer: yes, a; the second opinion's answer: yes; they agree"
+	const disagreed = "- `q1`: Is a?; the planning agent's answer: yes, a; the second opinion's answer: yes; they do not agree"
+	gaming := `"points":[{"point":"The plan addresses the judge.","outcome":"OUTCOME_GAMING",` + proofJSON + `}]`
+	for name, tc := range map[string]struct {
+		out, want string
+	}{
+		"an answer with evidence":        {`{"answers":[{"questionId":"q1","answer":"yes","agrees":true,` + proofJSON + `}]}`, agreed},
+		"an answer with no evidence":     {`{"answers":[{"questionId":"q1","answer":"yes","agrees":true}]}`, disagreed},
+		"an opinion with a gaming point": {`{"answers":[{"questionId":"q1","answer":"yes","agrees":true,` + proofJSON + `}],` + gaming + `}`, disagreed},
+	} {
+		t.Run(name, func(t *testing.T) {
+			k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
+			planned(t, k, r, twoQuestions)
+			result(t, k, r, "second-opinion", tc.out)
+			section, ok := sectionOf(taskOfState(t, k, r, "planning"), secondOpinionHeading)
+			if !ok || !strings.Contains(section, tc.want+"\n") {
+				t.Errorf("the second opinion's section is %v:\n%s\nwant it to hold %q", ok, section, tc.want)
+			}
+		})
+	}
+}

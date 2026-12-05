@@ -4,6 +4,7 @@
 package runner
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,11 +12,14 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect/v2"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/durationpb"
 )
 
 // fakeAdapterOutput is the environment variable that holds the structured
@@ -242,4 +246,97 @@ func TestAJudgeOutputWithoutEvidenceIsNoVerdict(t *testing.T) {
 			}
 		})
 	}
+}
+
+// failingHeartbeats is the fake RunnerService whose heartbeats fail with err
+// while when reports true.
+type failingHeartbeats struct {
+	*fakeService
+	when func() bool
+	err  error
+}
+
+func (s *failingHeartbeats) Heartbeat(ctx context.Context, req *runnerv1alpha1.HeartbeatRequest) (*runnerv1alpha1.HeartbeatResponse, error) {
+	if s.when() {
+		return nil, s.err
+	}
+	return s.fakeService.Heartbeat(ctx, req)
+}
+
+// exists reports whether there is a file at path.
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+// Verifies: EVD-003
+func TestTheCommandOfAnEvidenceWithMoreThanOneKindIsNotRunAgain(t *testing.T) {
+	both := fileQuote("go.mod", 1, 1, "module")
+	both.Command = ran("test -f missing.txt", 0, "").GetCommand()
+	f := judgeFixture(t, reviewWith(both))
+	check := checkOf(t, f)
+	checkProblems(t, check, []string{"more than one"})
+	if strings.Contains(f.service.log(), "runs the command") {
+		t.Errorf("the runner ran the command of an evidence with two kinds again; the log is\n%s", f.service.log())
+	}
+}
+
+// Verifies: EVD-003
+func TestTheWallTimeOfEachRerunCountsAgainstTheLimit(t *testing.T) {
+	// Each rerun alone fits in the 5 s that the adapter's run leaves, so
+	// only the time of both together reaches the limit.
+	f := judgeFixture(t, reviewWith(ran("sleep 3", 0, ""), ran("sleep 3", 0, "")))
+	f.cfg.Grace = time.Second
+	f.doc.Budget.Seconds = 5
+	report := f.runOne(t)
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED || report.GetResult().GetOutput() != "" {
+		t.Errorf("the outcome is %v with the output %q, want cap reached with none; the log is\n%s",
+			report.GetOutcome(), report.GetResult().GetOutput(), f.service.log())
+	}
+}
+
+// Verifies: EVD-003
+func TestALeaseThatEndsDuringARerunEndsTheInvocationWithoutAReport(t *testing.T) {
+	marker := filepath.Join(t.TempDir(), "rerunning")
+	f := judgeFixture(t, reviewWith(ran("touch "+marker, 0, ""), ran("sleep 60", 0, "")))
+	f.cfg.Grace = time.Second
+	f.cfg.Service = &failingHeartbeats{fakeService: f.service, when: func() bool { return exists(marker) },
+		err: connect.NewError(connect.CodeAborted, "the lease is not current")}
+	claimed, err := RunOne(t.Context(), f.cfg)
+	if !claimed || err == nil || !strings.Contains(err.Error(), "the lease is not current") {
+		t.Errorf("RunOne = %v, %v; want true and the heartbeat's error; the log is\n%s", claimed, err, f.service.log())
+	}
+	if len(f.service.reports) != 0 {
+		t.Errorf("the runner reported %v after it lost the lease during a rerun", f.service.reports)
+	}
+}
+
+// Verifies: EVD-003
+func TestACancelReachesACommandThatEndsBeforeTheNextHeartbeat(t *testing.T) {
+	f := judgeFixture(t, reviewWith(ran("test -f go.mod", 0, "")))
+	// No heartbeat is due for 10 s, so only the heartbeat at the start of
+	// the rerun can carry the cancel.
+	f.service.claim.LeaseTimeout = durationpb.New(30 * time.Second)
+	f.service.leaseTimeout = 30 * time.Second
+	f.service.cancelWhen = func() bool {
+		checkouts, err := filepath.Glob(filepath.Join(f.cfg.WorkDir, "*", "evidence"))
+		return err == nil && len(checkouts) > 0
+	}
+	report := f.runOne(t)
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED || report.GetResult().GetEvidenceCheck() != nil {
+		t.Errorf("the outcome is %v with the check %v, want cancelled with none; the log is\n%s",
+			report.GetOutcome(), report.GetResult().GetEvidenceCheck(), f.service.log())
+	}
+}
+
+// Verifies: EVD-003
+func TestARerunKeepsTheLeaseThatEarlierHeartbeatsRenewed(t *testing.T) {
+	// The claim's lease of 1 s has ended when the last command runs again,
+	// while the heartbeats during the first rerun renewed it for 3 s.
+	marker := filepath.Join(t.TempDir(), "unreachable")
+	f := judgeFixture(t, reviewWith(ran("sleep 2", 0, ""), ran("touch "+marker, 0, ""), ran("test -f go.mod", 0, "")))
+	f.service.claim.LeaseTimeout = durationpb.New(time.Second)
+	f.service.leaseTimeout = 3 * time.Second
+	f.cfg.Service = &failingHeartbeats{fakeService: f.service, when: func() bool { return exists(marker) }, err: unreachable}
+	checkProblems(t, checkOf(t, f))
 }

@@ -136,7 +136,7 @@ func coreSection(t *testing.T, task string) string {
 }
 
 // Verifies: JRL-007
-func TestVersionTwoOfTheJudgingRules(t *testing.T) {
+func TestVersionTwoAsksForPointsWithEvidenceAndSaysPumiChecksThem(t *testing.T) {
 	if JudgingRulesVersion != 2 {
 		t.Errorf("JudgingRulesVersion = %d, want 2", JudgingRulesVersion)
 	}

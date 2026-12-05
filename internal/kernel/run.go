@@ -1063,8 +1063,10 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 			case doc.GetReturnsTree() && doc.GetArchivedTree() != "":
 				// A later archive round that leaves no tree found the
 				// workspace's openspec/ folder equal to the archived
-				// tree's, so the tree it passed is archived too (decision
-				// 0444).
+				// tree's, but for the ticks of the archived tasks.md
+				// (decision 0443), so the tree it passed is archived too
+				// (decision 0444). The kernel relies on the archive
+				// step's program for that comparison.
 				r.archived = doc.GetInput().GetTree()
 			}
 			if a := k.asks[f.GetInvocation()]; a != nil {

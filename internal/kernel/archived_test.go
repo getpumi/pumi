@@ -191,12 +191,13 @@ func TestALaterArchiveStepIsGivenTheArchivedTree(t *testing.T) {
 	})
 }
 
-// TestALaterArchiveRoundWithNoTreeKeepsTheTreeArchived: a later archive round
+// TestALaterArchiveRoundWithNoTreeMakesItsInputTreeArchived: a later archive round
 // that succeeds with no tree of its own found the workspace's openspec/
-// folder equal to the tree that the last archive step left, so the tree it
+// folder equal to the tree that the last archive step left, but for the
+// ticks of the archived tasks.md (decision 0443), so the tree it
 // passed is the archived tree for the checks and the runs after it
 // (decision 0444).
-func TestALaterArchiveRoundWithNoTreeKeepsTheTreeArchived(t *testing.T) {
+func TestALaterArchiveRoundWithNoTreeMakesItsInputTreeArchived(t *testing.T) {
 	const out = `{"summary":"s"}`
 	rounds := func(t *testing.T) (*kernel, *planRun, []*cloudeventsv1.CloudEvent) {
 		t.Helper()

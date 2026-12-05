@@ -300,7 +300,8 @@ type planRun struct {
 	findings   []string
 	// archived is the tree that the plan's last archive step that succeeded
 	// left: the tree of the last succeeded check whose state returns the
-	// workspace's tree (decisions 0278 and 0282). A check whose input tree is
+	// workspace's tree (decisions 0278 and 0282), or the input tree of a later
+	// archive round that left no tree (decision 0444). A check whose input tree is
 	// that tree is given the plan's change as archived (decision 0378).
 	archived string
 	// checksFailed is whether the plan's last checking result did not pass its
@@ -1055,8 +1056,16 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 		case eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED:
 			// The tree that a succeeded archive step left, which the checks
 			// that start from it need to know (decision 0378).
-			if ok && k.documents[f.GetInvocation()].GetReturnsTree() {
+			doc := k.documents[f.GetInvocation()]
+			switch {
+			case ok && doc.GetReturnsTree():
 				r.archived = tree
+			case doc.GetReturnsTree() && doc.GetArchivedTree() != "":
+				// A later archive round that leaves no tree found the
+				// workspace's openspec/ folder equal to the archived
+				// tree's, so the tree it passed is archived too (decision
+				// 0444).
+				r.archived = doc.GetInput().GetTree()
 			}
 			if a := k.asks[f.GetInvocation()]; a != nil {
 				// A run that asks for commands stopped: its tree is not the

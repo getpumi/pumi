@@ -22,7 +22,7 @@
 #   getpumi/adapter-codex       b184e838e4fc99808f56b4ec817716220c5c13d7
 #   getpumi/adapter-openspec    7d49e33c57836c065110c9359baebacb4b71dcd7
 #   getpumi/adapter-lizard      3c7e9387a868a922ae70e83311ede56bc52ec18c
-#   getpumi/pumi                a07e88ad8f2bca613dc04d3cfec1f54c6392c727
+#   getpumi/pumi                e62edbbffbc1a92da6a2e8b42d5167a40ec3009b
 #
 # The Claude Code adapter runs the claude on the PATH, which must be the
 # version that getpumi/adapter-claude-code's .devcontainer/install-tools.sh
@@ -286,6 +286,6 @@ checks {
   key: "checks"
   value {
     executable: "../bin/adapters/pumi-checks"
-    sha256: "bb0c45d9ce01deb33001f4a0997c84c684db74bf64195c6b458a9d42b53e9805"
+    sha256: "fd07be2c46961929d54369e4aebd5ad053b869ef88f39795ed2370979136c981"
   }
 }

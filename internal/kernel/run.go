@@ -864,7 +864,7 @@ func (k *kernel) fireFor(ctx context.Context, e *cloudeventsv1.CloudEvent) error
 	if err != nil || len(ts) == 0 {
 		return err
 	}
-	return r.fire(ctx, e, string(trigger), ts, nil)
+	return r.fire(ctx, e, string(trigger), ts)
 }
 
 // skipsMeasurement reports whether inv is the invocation of a state that
@@ -1492,7 +1492,7 @@ func (r *planRun) begin(ctx context.Context) error {
 	if err != nil || len(ts) == 0 {
 		return err
 	}
-	return r.fire(ctx, &cloudeventsv1.CloudEvent{Id: r.added}, string(trigger), ts, nil)
+	return r.fire(ctx, &cloudeventsv1.CloudEvent{Id: r.added}, string(trigger), ts)
 }
 
 // readTrunk reads the trunk's tree and commit for the plan, unless the
@@ -1536,13 +1536,14 @@ func (r *planRun) readTrunk(ctx context.Context) error {
 // first one allowed. A decision that the log already has for e is used
 // instead of a new one, so that a kernel that stopped between a decision
 // and its transition makes no decision twice (decision 0187). When every
-// transition is denied, nothing fires. denials names the actions that
-// were denied before ts, each with the policies that denied it, for the
-// question of an escalation (warn-instead-of-stop WRN-012). It does not ask for
+// transition is denied, nothing fires. Each denied action is named with
+// the policies that denied it, for the question of an escalation
+// (warn-instead-of-stop WRN-012). It does not ask for
 // arbitrate when the state's gate is not judged by a model or no model role may
 // challenge and rule the dispute, and names why in place of a denial, so that
 // the next transition fires (arbitration ARB-001 and ARB-006).
-func (r *planRun) fire(ctx context.Context, e *cloudeventsv1.CloudEvent, trigger string, ts []workflow.Transition, denials []string) error {
+func (r *planRun) fire(ctx context.Context, e *cloudeventsv1.CloudEvent, trigger string, ts []workflow.Transition) error {
+	var denials []string
 	made := r.k.madeFor(e.GetId())
 	i := 0
 	for _, t := range ts {
@@ -2312,7 +2313,7 @@ func (r *planRun) recoverInDoubt(ctx context.Context) error {
 		return fmt.Errorf("the invocation %s of the state %s is in doubt, and the state has no transition on %s (decision 0200)",
 			inv, r.state, workflow.InDoubt)
 	}
-	return r.fire(ctx, &cloudeventsv1.CloudEvent{Id: r.requested}, InDoubt, ts, nil)
+	return r.fire(ctx, &cloudeventsv1.CloudEvent{Id: r.requested}, InDoubt, ts)
 }
 
 // ask asks the adapter of the plan's external action in doubt whether the

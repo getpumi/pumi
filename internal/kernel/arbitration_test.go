@@ -678,7 +678,7 @@ func TestAWorkflowThatListsArbitrateOnAMeasuredGateIsNotAskedForIt(t *testing.T)
 		d.c.calls = nil
 		e := &cloudeventsv1.CloudEvent{Id: "result-" + state}
 		ts := []workflow.Transition{{State: state, Target: "arguing", Action: arbitrateAction}}
-		if err := d.r.fire(t.Context(), e, "failed", ts, nil); err != nil {
+		if err := d.r.fire(t.Context(), e, "failed", ts); err != nil {
 			t.Fatal(err)
 		}
 		if slices.Contains(d.c.calls, "decide:"+arbitrateAction) {

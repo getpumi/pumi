@@ -252,7 +252,7 @@ func TestReadConfigRefusesAGrantThatCannotReachItsModels(t *testing.T) {
 	}
 }
 
-// Verifies: GRT-003, ARB-015
+// Verifies: GRT-003, ARB-015, BSO-008
 func TestCheckGrantsRefusesAWorkflowWithARoleThatHasNoGrant(t *testing.T) {
 	wf, err := firstworkflow.Load()
 	if err != nil {
@@ -273,6 +273,7 @@ func TestCheckGrantsRefusesAWorkflowWithARoleThatHasNoGrant(t *testing.T) {
 		"the refinement workflow's role": "refinement-checker",
 		"a role with only a default":     "implementer",
 		"the arbitrator":                 "arbitrator",
+		"the compare run":                "comparer",
 	} {
 		t.Run(name, func(t *testing.T) {
 			err := checkGrants(configWithGrantsFor(t, all, without), wf, refinementWf)

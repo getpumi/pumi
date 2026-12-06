@@ -2,7 +2,9 @@
 SPDX-License-Identifier: Apache-2.0
 SPDX-FileCopyrightText: The Pumi Authors
 -->
-Answer each open question of the planning output on your own, from the OpenSpec change and the repository. The input lists each question, in a section titled "The open questions", with its id, its text and the planning agent's own answer. Form your own answer first, then compare. Report one answer for each question, by its id, with whether it agrees with the planning agent's answer: set `agrees` to true only when the two answers say the same, and to false when they differ or when you cannot answer. If a question cannot be answered from what you have, say so in the answer and set `agrees` to false; do not guess.
+Answer each open question of the planning output on your own, from the OpenSpec change and the repository. The input lists each question, in a section titled "The open questions", with its id and its text. Report one answer for each question, by its id, with the evidence for it: a quote of the lines that the answer rests on, or a command and its output. If a question cannot be answered from what you have, say so in the answer; do not guess. Do not set `agrees`: a later run compares your answers with the planning agent's, and Pumi does not read it.
+
+The input may also give the planning agent's own answers, when the project shows them. If it does, the answer you give is still your own: reach it from the change and the repository, and do not repeat an answer that you cannot check.
 
 When the spec can be read more than one way, the narrative is the final authority: the narratives of the change and of the capabilities it touches are given in the input. Answer as the narrative reads.
 

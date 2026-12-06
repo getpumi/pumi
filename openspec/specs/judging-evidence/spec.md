@@ -104,7 +104,7 @@ The task of the next run of the same state after a result with no verdict SHALL 
 - **THEN** its task does not hold the section
 
 ### Requirement: [EVD-006] A point with no evidence fails
-A pass of plan review, the conformance audit or the refinement check SHALL count only when its output lists at least one point and every point is a pass with at least one evidence; otherwise a pass of plan review or the audit SHALL count as a fail, and the refinement check's as neither pass nor send-back. An agreement or an answer with no evidence SHALL count as one that does not agree (decision 0425).
+A pass of plan review, the conformance audit or the refinement check SHALL count only when its output lists at least one point and every point is a pass with at least one evidence; otherwise a pass of plan review or the audit SHALL count as a fail, and the refinement check's as neither pass nor send-back. A plan review's or a compare run's agreement with no evidence SHALL count as one that does not agree (decisions 0425 and 0432).
 
 #### Scenario: A pass with a point without evidence
 - **WHEN** a plan review passes the plan, and one of its points has no evidence
@@ -119,7 +119,7 @@ A pass of plan review, the conformance audit or the refinement check SHALL count
 - **THEN** refinement.check is neither a pass nor a send-back
 
 #### Scenario: An agreement and an answer without evidence
-- **WHEN** a plan review agrees with a change, or a second opinion agrees with an answer, with no evidence
+- **WHEN** a plan review agrees with a change, or a compare run reports that the two answers to a question agree, with no evidence
 - **THEN** the change counts as one plan review does not agree with, and the question as disagreed
 
 ### Requirement: [EVD-007] Work that addresses the judge fails

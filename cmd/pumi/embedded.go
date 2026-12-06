@@ -269,7 +269,10 @@ func runEmbedded(ctx context.Context, dir, configPath string, out io.Writer) err
 				Models:      kernelModels(cfg),
 				Parallelism: plane.Settings.Parallelism,
 				Reviewers:   plane.Settings.Reviewers,
-				Trunk:       func(ctx context.Context) (kernel.TrunkHead, error) { return trunkHead(ctx, dir, cfg.file.GetTrunk()) },
+				// Whether the second opinion's task shows the planning agent's
+				// answers (blind-second-opinion BSO-002).
+				AnswersShown: plane.Settings.AnswersShown,
+				Trunk:        func(ctx context.Context) (kernel.TrunkHead, error) { return trunkHead(ctx, dir, cfg.file.GetTrunk()) },
 				HeadCommit: func(ctx context.Context, c kernel.PlanCommit) (string, string, error) {
 					return headCommit(ctx, dir, c)
 				},

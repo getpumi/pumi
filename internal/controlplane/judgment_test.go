@@ -171,49 +171,57 @@ func TestARetryOutsideTheAuditsStateIsNotGivenTheAudit(t *testing.T) {
 }
 
 // secondOpinion returns the events of a planning run that lists the questions
-// q1 and q2, and of the second opinion that answers them as answers say.
-func secondOpinion(t *testing.T, answers ...*workflowv1alpha1.SecondOpinion_Answer) []proto.Message {
+// q1 and q2, of the second opinion that answers them as answers say, and of the
+// compare run that compares them as comparisons say.
+func secondOpinion(t *testing.T, answers []*workflowv1alpha1.SecondOpinion_Answer, comparisons ...*workflowv1alpha1.AnswerComparison_Comparison) []proto.Message {
 	t.Helper()
 	planning := &workflowv1alpha1.PlanningOutput{Plan: "p", Questions: []*workflowv1alpha1.PlanningOutput_Question{
 		{Id: "q1", Text: "a?", AgentAnswer: "a"}, {Id: "q2", Text: "b?", AgentAnswer: "b"},
 	}}
 	evs := judgeRun(t, "i-1", "pumi.workflow.v1alpha1.PlanningOutput", "planner", planning)
-	return append(evs, judgeRun(t, "i-2", "pumi.workflow.v1alpha1.SecondOpinion", "second-opinion", &workflowv1alpha1.SecondOpinion{Answers: answers})...)
+	evs = append(evs, judgeRun(t, "i-2", "pumi.workflow.v1alpha1.SecondOpinion", "second-opinion", &workflowv1alpha1.SecondOpinion{Answers: answers})...)
+	return append(evs, judgeRun(t, "i-3", "pumi.workflow.v1alpha1.AnswerComparison", "comparer", &workflowv1alpha1.AnswerComparison{Comparisons: comparisons})...)
 }
 
-// TestTheAmbiguityGateDecidesOnTheSecondOpinion: with the public set's
-// policies and the projection of ambiguity.opinions, the ambiguity gate allows
-// a second opinion that agrees with the planning agent on every question,
-// denies one that disagrees or does not answer a question, and a person's
-// override passes it.
+// TestTheAmbiguityGateDecidesOnTheCompareRun: with the public set's policies
+// and the projection of ambiguity.opinions, the ambiguity gate allows a compare
+// run that reports with evidence that the second opinion agrees with the
+// planning agent on every question, denies one that reports a difference or a
+// question that the second opinion did not answer, and a person's override
+// passes it.
 //
 // Verifies: JDG-006
-func TestTheAmbiguityGateDecidesOnTheSecondOpinion(t *testing.T) {
-	answer := func(id string, agrees bool) *workflowv1alpha1.SecondOpinion_Answer {
-		return &workflowv1alpha1.SecondOpinion_Answer{QuestionId: id, Answer: "x", Agrees: agrees, Evidence: proof()}
+func TestTheAmbiguityGateDecidesOnTheCompareRun(t *testing.T) {
+	answer := func(id string) *workflowv1alpha1.SecondOpinion_Answer {
+		return &workflowv1alpha1.SecondOpinion_Answer{QuestionId: id, Answer: "x", Evidence: proof()}
 	}
+	compare := func(id string, agrees bool) *workflowv1alpha1.AnswerComparison_Comparison {
+		return &workflowv1alpha1.AnswerComparison_Comparison{QuestionId: id, Agrees: agrees, Reason: "r", Evidence: proof()}
+	}
+	both := []*workflowv1alpha1.SecondOpinion_Answer{answer("q1"), answer("q2")}
 	tests := []struct {
-		name      string
-		answers   []*workflowv1alpha1.SecondOpinion_Answer
-		overrides bool
-		allow     bool
-		policies  []string
+		name        string
+		answers     []*workflowv1alpha1.SecondOpinion_Answer
+		comparisons []*workflowv1alpha1.AnswerComparison_Comparison
+		overrides   bool
+		allow       bool
+		policies    []string
 	}{
-		{"the opinions agree", []*workflowv1alpha1.SecondOpinion_Answer{answer("q1", true), answer("q2", true)}, false, true, []string{"gate.ambiguity"}},
-		{"the opinions disagree", []*workflowv1alpha1.SecondOpinion_Answer{answer("q1", true), answer("q2", false)}, false, false, nil},
-		{"a question is not answered", []*workflowv1alpha1.SecondOpinion_Answer{answer("q1", true)}, false, false, nil},
-		{"a person overrides", []*workflowv1alpha1.SecondOpinion_Answer{answer("q1", false)}, true, true, []string{"gate.override"}},
+		{"the opinions agree", both, []*workflowv1alpha1.AnswerComparison_Comparison{compare("q1", true), compare("q2", true)}, false, true, []string{"gate.ambiguity"}},
+		{"the opinions disagree", both, []*workflowv1alpha1.AnswerComparison_Comparison{compare("q1", true), compare("q2", false)}, false, false, nil},
+		{"a question is not answered", both[:1], []*workflowv1alpha1.AnswerComparison_Comparison{compare("q1", true), compare("q2", true)}, false, false, nil},
+		{"a person overrides", both, []*workflowv1alpha1.AnswerComparison_Comparison{compare("q1", false)}, true, true, []string{"gate.override"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s := gateService(t)
 			usageFact(s)
 			write(t, s, "plan-a", &eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"}, entered("ambiguity"))
-			write(t, s, "plan-a", secondOpinion(t, tt.answers...)...)
+			write(t, s, "plan-a", secondOpinion(t, tt.answers, tt.comparisons...)...)
 			if tt.overrides {
 				write(t, s, "plan-a", &eventsv1alpha1.OverrideRecorded{Person: "michael", Decision: "d", Gate: "ambiguity", Tree: "tree-1", Reason: "r", Plan: "plan-a"})
 			}
-			keys := projections.Keys{Invocation: "i-2", HeadTree: "tree-1"}
+			keys := projections.Keys{Invocation: "i-3", HeadTree: "tree-1"}
 			got, data := decideAsKernel(t, s, question{action: "ambiguity", plan: "plan-a", keys: keys})
 			if got.Allow != tt.allow || !slices.Equal(data.GetDeterminingPolicies(), tt.policies) {
 				t.Errorf("allow %v by %q (reasons %q), want %v by %q", got.Allow, data.GetDeterminingPolicies(), got.Reasons, tt.allow, tt.policies)

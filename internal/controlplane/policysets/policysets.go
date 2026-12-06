@@ -435,6 +435,11 @@ func refusedSetting(gate string, g *policyv1alpha1.GateSettings) error {
 		return fmt.Errorf("the gate %q takes no distinct_makers setting, because only %s count judges",
 			gate, strings.Join(distinctGates, " and "))
 	}
+	// Only the gate ambiguity has a second opinion whose answers can be shown
+	// (blind-second-opinion BSO-002).
+	if g.GetShowAnswers() && gate != "ambiguity" {
+		return fmt.Errorf("the gate %q takes no show_answers setting, because only ambiguity has a second opinion (blind-second-opinion BSO-002)", gate)
+	}
 	return nil
 }
 
@@ -453,8 +458,13 @@ func unknownValue(gate, setting string, value int32, names map[int32]string) err
 }
 
 // setMakers reads the other_maker and distinct_makers settings of the gate's
-// settings g into s (judge-from-another-maker MKR-001).
+// settings g into s (judge-from-another-maker MKR-001), and its show_answers
+// setting, which only the gate ambiguity may have (refusedSetting,
+// blind-second-opinion BSO-002).
 func setMakers(gate string, g *policyv1alpha1.GateSettings, s *controlplane.Settings) {
+	if g.GetShowAnswers() {
+		s.AnswersShown = true
+	}
 	switch g.GetOtherMaker() {
 	case policyv1alpha1.OtherMaker_OTHER_MAKER_ENFORCE:
 		s.OtherMaker[gate] = controlplane.Enforce

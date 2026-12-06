@@ -40,7 +40,7 @@ func load(t *testing.T) *workflow.Workflow {
 // stages are the states of decision 0171, in order, without the superstate
 // and the escalated states.
 var stages = []string{
-	"door", "planning", "spec", "second-opinion", "plan-review", "implementing", "archiving", "checking",
+	"door", "planning", "spec", "second-opinion", "comparing", "plan-review", "implementing", "archiving", "checking",
 	"scope", "budgets", "dco", "outside-checks", "report-coverage", "conformance-audit",
 	"archived-checking", "archived-scope", "archived-budgets", "archived-dco", "archived-outside-checks",
 	"awaiting-approval", "ready-to-merge", "merging", "merged", "cancelled",
@@ -188,8 +188,8 @@ func TestEveryTaskHasItsTextFile(t *testing.T) {
 			t.Errorf("the text file %s is embedded, but no state names its task", name)
 		}
 	}
-	if len(texts) != 9 {
-		t.Errorf("%d task texts are embedded, want 9: %q", len(texts), texts)
+	if len(texts) != 10 {
+		t.Errorf("%d task texts are embedded, want 10: %q", len(texts), texts)
 	}
 }
 
@@ -720,10 +720,11 @@ func TestWalks(t *testing.T) {
 			from: "planning",
 			steps: []step{
 				{result, []string{"planning:ask"}},
-				{result, []string{"second-opinion:ambiguity"}},
+				{result, []string{"second-opinion:advance"}},
+				{result, []string{"comparing:ambiguity"}},
 				{result, []string{"planning:advance"}},
 			},
-			want: []string{"planning", "second-opinion", "planning", "spec"},
+			want: []string{"planning", "second-opinion", "comparing", "planning", "spec"},
 		},
 		{
 			name: "a second opinion that escalates",
@@ -1133,8 +1134,8 @@ func TestAFailedInvocationRunsAgainThenEscalates(t *testing.T) {
 			t.Errorf("the transitions of %q on failed are %q, want %q", name, got, want)
 		}
 	}
-	if n != 26 {
-		t.Errorf("%d states start an invocation, want 26", n)
+	if n != 27 {
+		t.Errorf("%d states start an invocation, want 27", n)
 	}
 }
 
@@ -1146,7 +1147,7 @@ var arbitrations = []struct {
 	passed              []string
 }{
 	{"plan-review", "planReview", "planning", []string{"planReview>implementing"}},
-	{"second-opinion", "ambiguity", "planning", []string{"ambiguity>planning"}},
+	{"comparing", "ambiguity", "planning", []string{"ambiguity>planning"}},
 	{"conformance-audit", "conformance", "implementing", []string{"conformance>awaiting-approval", "conformance>archiving"}},
 }
 
@@ -1207,7 +1208,7 @@ func TestJudgedDisputesGoToArbitration(t *testing.T) {
 		}, []string{"plan-review", "plan-review-advocating", "plan-review-challenging", "plan-review-ruling", "implementing"}},
 		{"a ruling against", "plan-review-ruling", []step{{result, []string{"plan-review-ruling:rework"}}}, []string{"plan-review-ruling", "planning"}},
 		{"a ruling that escalates", "conformance-audit-ruling", []step{{result, nil}}, []string{"conformance-audit-ruling", "conformance-audit-escalated"}},
-		{"no verdict", "second-opinion", []step{{workflow.InDoubt, []string{"second-opinion:arbitrate"}}}, []string{"second-opinion", "second-opinion-advocating"}},
+		{"no verdict", "comparing", []step{{workflow.InDoubt, []string{"comparing:arbitrate"}}}, []string{"comparing", "comparing-advocating"}},
 	}
 	for _, tt := range walks {
 		if got := walk(t, w, after, tt.from, tt.steps); !slices.Equal(got, tt.want) {
@@ -1258,6 +1259,102 @@ func checkArbitrationRun(t *testing.T, w *workflow.Workflow, state, modelRole st
 	}
 }
 
+// TestTheSecondOpinionIsComparedBeforeTheGate: the second opinion has no gate
+// and goes on to comparing, whose compare run decides the ambiguity gate and
+// whose disputes go to arbitration (decision 0432).
+//
+// Verifies: BSO-003, ARB-001
+func TestTheSecondOpinionIsComparedBeforeTheGate(t *testing.T) {
+	w := load(t)
+	so := stateOf(t, w, "second-opinion")
+	if so.GetGate() != "" {
+		t.Errorf("second-opinion has the gate %q, want none", so.GetGate())
+	}
+	inv := so.GetInvoke()
+	if inv.GetRole() != workflowv1alpha1.Invoke_ROLE_AGENT || inv.GetKind() != workflowv1alpha1.Invoke_KIND_HARNESS ||
+		inv.GetModelRole() != "second-opinion" || inv.GetTask() != "answer-questions" ||
+		inv.GetOutputMessage() != "pumi.workflow.v1alpha1.SecondOpinion" || !inv.GetNarratives() {
+		t.Errorf("the second opinion invokes %v, want an agent run of second-opinion with answer-questions, SecondOpinion and the narratives", inv)
+	}
+	checkMoves(t, w, "second-opinion", map[workflow.Trigger][]string{
+		result:              {"advance>comparing", "escalate>second-opinion-escalated"},
+		workflow.InDoubt:    {"retry>second-opinion", "escalate>second-opinion-escalated"},
+		workflow.Failed:     {"retry>second-opinion", "escalate>second-opinion-escalated"},
+		workflow.CapReached: {"escalate>second-opinion-escalated"},
+	})
+	checkMoves(t, w, "second-opinion-escalated", map[workflow.Trigger][]string{
+		resolved: {"resume>planning", "escalate>second-opinion-escalated"},
+	})
+	checkNoTransitions(t, w, "second-opinion-escalated", override)
+	checkNoTransitions(t, w, "second-opinion-escalated", approval)
+
+	cmp := stateOf(t, w, "comparing")
+	inv = cmp.GetInvoke()
+	if cmp.GetGate() != "ambiguity" || inv.GetRole() != workflowv1alpha1.Invoke_ROLE_GATE || inv.GetKind() != workflowv1alpha1.Invoke_KIND_HARNESS ||
+		inv.GetModelRole() != "comparer" || inv.GetTask() != "compare-answers" ||
+		inv.GetOutputMessage() != "pumi.workflow.v1alpha1.AnswerComparison" || inv.GetNarratives() {
+		t.Errorf("comparing is %v, want the gate ambiguity and a gate run of comparer with compare-answers, AnswerComparison and no narratives", cmp)
+	}
+	checkMoves(t, w, "comparing", map[workflow.Trigger][]string{
+		result:              {"ambiguity>planning", "arbitrate>comparing-advocating", "escalate>comparing-escalated"},
+		workflow.InDoubt:    {"retry>comparing", "arbitrate>comparing-advocating", "escalate>comparing-escalated"},
+		workflow.Asked:      {"requestGrant>comparing-asking", "escalate>comparing-escalated"},
+		workflow.CapReached: {"escalate>comparing-escalated"},
+		workflow.Failed:     {"retry>comparing", "escalate>comparing-escalated"},
+	})
+	checkMoves(t, w, "comparing-escalated", map[workflow.Trigger][]string{
+		override: {"ambiguity>planning", "escalate>comparing-escalated"},
+		approval: {"ambiguity>planning", "escalate>comparing-escalated"},
+		resolved: {"resume>planning", "escalate>comparing-escalated"},
+	})
+	checkComparingWalks(t, w)
+}
+
+// checkMoves fails the test unless the transitions of the state on each trigger
+// are, in order, as action>target as moves says.
+func checkMoves(t *testing.T, w *workflow.Workflow, state string, moves map[workflow.Trigger][]string) {
+	t.Helper()
+	for trigger, want := range moves {
+		if got := declared(w, state, trigger); !slices.Equal(got, want) {
+			t.Errorf("the transitions of %s on %s are %q, want %q", state, trigger, got, want)
+		}
+	}
+}
+
+// checkComparingWalks walks a plan through the second opinion and the compare
+// run (blind-second-opinion BSO-003).
+func checkComparingWalks(t *testing.T, w *workflow.Workflow) {
+	t.Helper()
+	after := configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING
+	for _, tt := range []struct {
+		name  string
+		from  string
+		steps []step
+		want  []string
+	}{
+		{"a compared second opinion", "planning", []step{
+			{result, []string{"planning:ask"}},
+			{result, []string{"second-opinion:advance"}},
+			{result, []string{"comparing:ambiguity"}},
+		}, []string{"planning", "second-opinion", "comparing", "planning"}},
+		{"answers that differ, argued out", "planning", []step{
+			{result, []string{"planning:ask"}},
+			{result, []string{"second-opinion:advance"}},
+			{result, []string{"comparing:arbitrate"}},
+			{result, []string{"comparing-advocating:advance"}},
+			{result, []string{"comparing-challenging:advance"}},
+			{result, []string{"comparing-ruling:ambiguity"}},
+		}, []string{"planning", "second-opinion", "comparing", "comparing-advocating", "comparing-challenging", "comparing-ruling", "planning"}},
+		{"a second opinion in doubt with no attempts left", "second-opinion", []step{
+			{workflow.InDoubt, nil},
+		}, []string{"second-opinion", "second-opinion-escalated"}},
+	} {
+		if got := walk(t, w, after, tt.from, tt.steps); !slices.Equal(got, tt.want) {
+			t.Errorf("%s: the plan visits %q, want %q", tt.name, got, tt.want)
+		}
+	}
+}
+
 // TestOnlyMergedHasMerged: a plan that depends on another starts only when
 // that plan is in a final state that has merged (decision 0197), which in
 // the first workflow is merged and not cancelled.
@@ -1302,7 +1399,7 @@ func TestTheGraphIsCurrent(t *testing.T) {
 // implementer's, as implementing does (decision 0380).
 func TestEachAgentStateHasAModelRoleOfItsOwn(t *testing.T) {
 	want := map[string]string{
-		"planning": "planner", "second-opinion": "second-opinion", "plan-review": "plan-reviewer",
+		"planning": "planner", "second-opinion": "second-opinion", "comparing": "comparer", "plan-review": "plan-reviewer",
 		"implementing": "implementer", "conformance-audit": "auditor", "archived-implementing": "implementer",
 	}
 	for _, a := range arbitrations {
@@ -1557,7 +1654,7 @@ func TestEveryAgentStateAsksForAGrantAndWaitsForAPersonWhenItsAgentAsks(t *testi
 	w := load(t)
 	granted := workflow.Event(events.TypeGrantAllowed)
 	refused := workflow.Event(events.TypeGrantRefused)
-	for _, name := range []string{"planning", "second-opinion", "plan-review", "implementing", "archived-implementing", "conformance-audit"} {
+	for _, name := range []string{"planning", "second-opinion", "comparing", "plan-review", "implementing", "archived-implementing", "conformance-audit"} {
 		workflowtest.CheckAsking(t, w, name, name+"-escalated")
 	}
 	walks := []struct {

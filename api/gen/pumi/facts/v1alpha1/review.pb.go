@@ -222,10 +222,10 @@ func (x *RefinementCheck) GetValue() *RefinementCheck_Verdict {
 	return nil
 }
 
-// AmbiguityOpinions is ambiguity.opinions: what the second opinion on the
-// planning output's open questions came to. A gate decision has no question
-// key, so the fact is keyed by the plan and the second opinion's invocation
-// and counts the questions.
+// AmbiguityOpinions is ambiguity.opinions: what the compare run of the second
+// opinion on the planning output's open questions came to (JDG-005, decision
+// 0432). A gate decision has no question key, so the fact is keyed by the plan
+// and the compare run's invocation and counts the questions.
 type AmbiguityOpinions struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The plan.
@@ -675,8 +675,8 @@ type AmbiguityOpinions_Opinions struct {
 	// The number of open questions of the plan's last planning output before
 	// the second opinion.
 	Questions int64 `protobuf:"varint,1,opt,name=questions,proto3" json:"questions,omitempty"`
-	// The ids of the questions that the second opinion did not answer or did
-	// not agree with, sorted.
+	// The ids of the questions that the second opinion did not answer or that
+	// the compare run did not find to agree, sorted.
 	Disagreed []string `protobuf:"bytes,2,rep,name=disagreed,proto3" json:"disagreed,omitempty"`
 	// The model role of the second opinion, so that the fact records its
 	// model as every model-judged fact does (decision 0137).

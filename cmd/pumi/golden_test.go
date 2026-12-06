@@ -370,6 +370,9 @@ func (p *pumi) startKernel() {
 		Parallelism: planeConfig(p.settings).Settings.Parallelism,
 		Reviewers:   settings.Reviewers,
 		Models:      p.settings.Models,
+		// The level's show_answers setting, blind by default (blind-second-opinion
+		// BSO-002).
+		AnswersShown: settings.AnswersShown,
 		// The kernel gives the thresholds to the measurement of the budgets
 		// states, and requests none with no threshold (code-metrics MTR-006).
 		MetricThresholds: settings.MetricThresholds,

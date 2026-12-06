@@ -140,8 +140,8 @@ func TestEveryAgentTaskOfTheFirstWorkflowHasTheProjectSection(t *testing.T) {
 	files := treeFiles{"AGENTS.md": true, "docs/style.md": true}
 	k, r := firstWorkflowKernel(t, testProject, files)
 	states := agentStates(t, k.cfg.Workflow)
-	want := []string{"archived-implementing", "conformance-audit", "implementing", "plan-review", "planning", "second-opinion"}
-	for _, judged := range []string{"conformance-audit", "plan-review", "second-opinion"} {
+	want := []string{"archived-implementing", "comparing", "conformance-audit", "implementing", "plan-review", "planning", "second-opinion"}
+	for _, judged := range []string{"comparing", "conformance-audit", "plan-review"} {
 		want = append(want, judged+"-advocating", judged+"-challenging", judged+"-ruling")
 	}
 	slices.Sort(want)

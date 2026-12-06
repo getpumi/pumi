@@ -141,6 +141,10 @@ func TestEveryAgentTaskOfTheFirstWorkflowHasTheProjectSection(t *testing.T) {
 	k, r := firstWorkflowKernel(t, testProject, files)
 	states := agentStates(t, k.cfg.Workflow)
 	want := []string{"archived-implementing", "conformance-audit", "implementing", "plan-review", "planning", "second-opinion"}
+	for _, judged := range []string{"conformance-audit", "plan-review", "second-opinion"} {
+		want = append(want, judged+"-advocating", judged+"-challenging", judged+"-ruling")
+	}
+	slices.Sort(want)
 	if got := slices.Sorted(maps.Keys(states)); !slices.Equal(got, want) {
 		t.Fatalf("the first workflow's agent states are %v, want %v", got, want)
 	}
@@ -169,23 +173,28 @@ func TestEveryAgentTaskOfTheFirstWorkflowHasTheProjectSection(t *testing.T) {
 	}, "\n")
 	// The base capabilities are empty here, so the section on what the run
 	// may do follows the project section with each list none (decision 0354).
-	// Every agent state of the first workflow has a transition on asked, so
-	// each section also says how to ask for commands (decision 0357).
-	askingLimits := strings.TrimSuffix(emptyLimits, closingWords) + askingWords + closingWords
-	checkAgentTasks(t, r, states, before+"\n"+askingLimits, "before planning")
+	// Every agent state of the first workflow but those of an arbitration has a
+	// transition on asked, so each of their sections also says how to ask for
+	// commands (decision 0357).
+	checkAgentTasks(t, r, states, before+"\n", "before planning")
 	planned(t, k, r, `{"plan":"p","declaredPaths":["internal/a/**","cmd/a/main.go"]}`)
 	after := strings.Replace(before, "- none yet: the plan has not declared its paths",
 		"- `internal/a/**`\n- `cmd/a/main.go`", 1)
-	checkAgentTasks(t, r, states, after+"\n"+askingLimits, "after planning")
+	checkAgentTasks(t, r, states, after+"\n", "after planning")
 	checkOtherTasks(t, r)
 }
 
 // checkAgentTasks checks that the task of each of the agent states is its
-// task text followed by section, and then by nothing or by other sections,
-// such as the narratives, which other tests check.
-func checkAgentTasks(t *testing.T, r *planRun, states map[string]*workflowv1alpha1.Invoke, section, when string) {
+// task text followed by project and the section on what the run may do, which
+// says how to ask unless the run is one of an arbitration, and then by nothing
+// or by other sections, such as the narratives, which other tests check.
+func checkAgentTasks(t *testing.T, r *planRun, states map[string]*workflowv1alpha1.Invoke, project, when string) {
 	t.Helper()
 	for name, inv := range states {
+		section := project + strings.TrimSuffix(emptyLimits, closingWords) + askingWords + closingWords
+		if isArbitration(inv.GetOutputMessage()) {
+			section = project + emptyLimits
+		}
 		req, err := r.request(t.Context(), name, inv, "cause")
 		if err != nil {
 			t.Fatal(err)

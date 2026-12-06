@@ -23,8 +23,8 @@ var Invariants string
 // Core are the core policies of the workflow actions, core.cedar: the
 // permits that let the kernel escalate, retry, advance, resume and ask, and
 // the forbid policies of the retry limit and of ask (decisions 0169 to
-// 0171). The control plane adds them, with the invariants, to every policy
-// set.
+// 0171), and the policies of arbitration (decisions 0426 to 0431). The control
+// plane adds them, with the invariants, to every policy set.
 //
 //go:embed core.cedar
 var Core string

@@ -262,7 +262,11 @@ func runEmbedded(ctx context.Context, dir, configPath string, out io.Writer) err
 		func() error {
 			return kernel.Run(ctx, kernel.Config{
 				Client: kernelClient, Workflow: wf, Refinement: refinementWf, Base: cfg.file.GetBase(),
-				Grants:      cfg.file.GetGrants(),
+				Grants: cfg.file.GetGrants(),
+				// The kernel chooses the model roles of an arbitration's
+				// challenger and arbitrator by their models and makers
+				// (arbitration ARB-006).
+				Models:      kernelModels(cfg),
 				Parallelism: plane.Settings.Parallelism,
 				Reviewers:   plane.Settings.Reviewers,
 				Trunk:       func(ctx context.Context) (kernel.TrunkHead, error) { return trunkHead(ctx, dir, cfg.file.GetTrunk()) },
@@ -395,6 +399,17 @@ func hasFile(ctx context.Context, dir, tree, path string) (bool, error) {
 		return false, fmt.Errorf("the clone has no tree %s", tree)
 	}
 	return lines[1] == "blob", nil
+}
+
+// kernelModels returns the model and maker of each model role of cfg for the
+// kernel, with the maker from the gateway's list-price table, as the runner's
+// Maker takes it (arbitration ARB-006, decision 0428).
+func kernelModels(cfg *config) map[string]kernel.Model {
+	out := map[string]kernel.Model{}
+	for name, r := range modelRoles(cfg) {
+		out[name] = kernel.Model{Model: r.Model, Maker: gateway.MakerOf(r.Model)}
+	}
+	return out
 }
 
 // runnerConfig returns the configuration of the in-process runner for the

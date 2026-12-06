@@ -49,6 +49,42 @@ message VerdictRecorded {
   repeated pumi.harness.v1alpha1.Point points = 10;
 }
 
+// ArbitrationRuled is the data of dev.getpumi.arbitration.ruled: the ruling of
+// an arbitration, which only the kernel appends (requirement ARB-008,
+// decisions 0426 to 0430). The arbitration fact is projected from it.
+message ArbitrationRuled {
+  // The plan.
+  string plan = 1;
+  // The matter: the disputed gate.
+  string matter = 2;
+  // The disputed tree.
+  string tree = 3;
+  // The disputed invocation, the one whose judgment is argued.
+  string disputed = 4;
+  // The invocation of the advocate.
+  string case_invocation = 5;
+  // The invocation of the challenger.
+  string challenge_invocation = 6;
+  // The invocation of the arbitrator.
+  string ruling_invocation = 7;
+  // Whether the ruling is for the work.
+  bool for_work = 8;
+  // The reason for the ruling.
+  string reason = 9;
+  // The points of the ruling, each with its proof.
+  repeated pumi.harness.v1alpha1.Point points = 10;
+  // The model roles of the challenger and the arbitrator, in that order.
+  repeated string models = 11;
+  // The recorded makers of the challenger and the arbitrator, in that order,
+  // empty for a run that recorded none.
+  repeated string makers = 12;
+  // The makers of the disputed runs, sorted, with no empty or repeated maker.
+  repeated string work_makers = 13;
+  // Whether the challenger and the arbitrator are both of other makers than
+  // every disputed run.
+  bool other_makers = 14;
+}
+
 // WarningRaised is the data of dev.getpumi.warning.raised: a warned gate's
 // warning. The control plane appends it with the decision.made of a warned
 // gate that let the work go on (decision 0352).

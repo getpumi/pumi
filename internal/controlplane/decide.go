@@ -197,8 +197,9 @@ func (d *Decider) Decide(req Request) Decision {
 	// an allow, so a gate's own policy or a person's override that passes
 	// the tree is among them, and the decision is not warned. Only the
 	// public set's policies carry @response("warn"), gate.warn,
-	// gate.<gate>.sameMaker and gate.outsideChecks.warned: a project's own
-	// set cannot add a permit (requirement LVL-009).
+	// gate.<gate>.sameMaker and gate.outsideChecks.warned, and the core
+	// policy core.arbitration.sameMaker (arbitration ARB-010): a project's
+	// own set cannot add a permit (requirement LVL-009).
 	decision.Warned = decision.Allow && len(decision.DeterminingPolicies) > 0 &&
 		!slices.ContainsFunc(decision.DeterminingPolicies, func(id string) bool { return !d.warn[id] })
 	return decision

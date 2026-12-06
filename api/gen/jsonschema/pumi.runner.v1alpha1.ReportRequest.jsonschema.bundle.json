@@ -151,6 +151,87 @@
       "title": "Cloud Event",
       "type": "object"
     },
+    "pumi.events.v1alpha1.InvocationResult.EvidenceCheck.Rerun.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Rerun is one command of the evidence of an arbitration's side that Pumi\n ran again (requirement ARB-004, decision 0427).",
+      "patternProperties": {
+        "^(claimed_exit_status)$": {
+          "anyOf": [
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The exit status that the side gave."
+        },
+        "^(exit_status)$": {
+          "anyOf": [
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The exit status of Pumi's rerun."
+        }
+      },
+      "properties": {
+        "claimedExitStatus": {
+          "anyOf": [
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The exit status that the side gave."
+        },
+        "command": {
+          "default": "",
+          "description": "The command.",
+          "type": "string"
+        },
+        "exitStatus": {
+          "anyOf": [
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The exit status of Pumi's rerun."
+        },
+        "output": {
+          "default": "",
+          "description": "The last 4,000 bytes of the output of Pumi's rerun.",
+          "type": "string"
+        }
+      },
+      "title": "Rerun",
+      "type": "object"
+    },
     "pumi.events.v1alpha1.InvocationResult.EvidenceCheck.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
@@ -172,7 +253,7 @@
           "description": "The commands that the output cites."
         },
         "problems": {
-          "description": "What did not hold, each naming the quote or the command. A result with\n any is no verdict.",
+          "description": "What did not hold, each naming the quote or the command. A judge's\n result with any is no verdict.",
           "items": {
             "type": "string"
           },
@@ -192,6 +273,13 @@
           ],
           "default": 0,
           "description": "The quotes that the output cites, of files and of the handoff document."
+        },
+        "reruns": {
+          "description": "The commands of the evidence of an arbitration's side that Pumi ran\n again, in order. A judge's check records none.",
+          "items": {
+            "$ref": "#/$defs/pumi.events.v1alpha1.InvocationResult.EvidenceCheck.Rerun.jsonschema.json"
+          },
+          "type": "array"
         }
       },
       "title": "Evidence Check",
@@ -326,6 +414,11 @@
         "maker": {
           "default": "",
           "description": "The maker of the model of an agent run, such as Anthropic or OpenAI,\n from the list-price table: of the model role's model, or of its\n fallback's model when the fallback on another adapter ran (decisions\n 0246 and 0261). Empty for an invocation that runs no model.",
+          "type": "string"
+        },
+        "model": {
+          "default": "",
+          "description": "The model of an agent run: the model role's model, or its fallback's when\n the fallback on another adapter ran (requirement ARB-007, decision 0428).\n Empty for an invocation that runs no model.",
           "type": "string"
         },
         "output": {

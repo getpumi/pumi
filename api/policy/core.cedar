@@ -6,7 +6,9 @@
 // requestGrant among them (decision 0361), and invariant.caps still forbids
 // retry, advance and resume over the hard caps. The forbid policies hold the
 // retry limit, the rule for ask and the rule for requestGrant, so that no
-// lower policy set can loosen them.
+// lower policy set can loosen them. The policies of arbitration, at the end,
+// let the kernel argue a disputed judged gate, pass it on a ruling and send the
+// work back (decisions 0426 to 0431).
 // The kernel escalates a plan to a person. escalate reads no facts, so it
 // is the transition that is always allowed (decision 0169).
 @id("core.escalate")
@@ -100,3 +102,109 @@ forbid (
   resource
 )
 unless { context.grantPending > 0 };
+
+// The kernel argues a disputed judged gate in place of a person (requirement
+// ARB-001, decision 0426).
+@id("core.arbitrate")
+permit (
+  principal is Pumi::Kernel,
+  action == Pumi::Action::"arbitrate",
+  resource
+);
+
+// A gate is argued out once per plan, whatever the tree: a later dispute over
+// the same gate goes to a person (requirement ARB-012).
+@id("core.arbitration.once")
+forbid (
+  principal,
+  action == Pumi::Action::"arbitrate",
+  resource
+)
+when { context has arbitration };
+
+// A change to a recorded decision is not argued: it waits for a person
+// (requirement ARB-013, plan-requirements PRQ-005, decision 0431).
+@id("core.arbitration.decisions")
+forbid (
+  principal,
+  action == Pumi::Action::"arbitrate",
+  resource
+)
+when { context has planChanges && !context.planChanges.decisions.isEmpty() };
+
+// A ruling for the work from other makers, on the decided tree and with no
+// recorded decision, passes the judged gate that was in dispute. No core policy
+// passes another gate on a ruling (requirement ARB-010, decisions 0428 and
+// 0429).
+@id("core.arbitration")
+permit (
+  principal is Pumi::Kernel,
+  action in
+    [Pumi::Action::"planReview",
+     Pumi::Action::"ambiguity",
+     Pumi::Action::"conformance"],
+  resource
+)
+when
+{
+  context has arbitration &&
+  context.arbitration.forWork &&
+  context.arbitration.tree == resource.tree &&
+  context.arbitration.otherMakers &&
+  context.arbitration.decisions.isEmpty()
+};
+
+// A ruling for the work that is not from other makers passes the disputed gate
+// with a warning, which the control plane records, while the open warnings are
+// under the cap (requirement ARB-010, decision 0428).
+@id("core.arbitration.sameMaker")
+@response("warn")
+permit (
+  principal is Pumi::Kernel,
+  action in
+    [Pumi::Action::"planReview",
+     Pumi::Action::"ambiguity",
+     Pumi::Action::"conformance"],
+  resource
+)
+when
+{
+  context has arbitration &&
+  context.arbitration.forWork &&
+  context.arbitration.tree == resource.tree &&
+  !context.arbitration.otherMakers &&
+  context.arbitration.decisions.isEmpty() &&
+  context.warningsOpen < context.warningsCap
+};
+
+// A judged gate with no judgment never passes on its own, also under a warned
+// response: only with an arbitration of the gate on the decided tree is a
+// missing judgment not forbidden (requirement ARB-014).
+@id("core.arbitration.unjudged")
+forbid (
+  principal,
+  action in
+    [Pumi::Action::"planReview",
+     Pumi::Action::"ambiguity",
+     Pumi::Action::"conformance"],
+  resource
+)
+when
+{
+  (action == Pumi::Action::"planReview" &&
+   !(context has planReview && context has planChanges)) ||
+  (action == Pumi::Action::"ambiguity" && !(context has ambiguityOpinions)) ||
+  (action == Pumi::Action::"conformance" && !(context has conformanceAudit))
+}
+unless { context has arbitration && context.arbitration.tree == resource.tree };
+
+// A ruling against the work sends the plan back to where the work is done
+// (requirement ARB-011, decision 0429).
+@id("core.rework")
+permit (
+  principal is Pumi::Kernel,
+  action == Pumi::Action::"rework",
+  resource
+)
+when
+{ !context.arbitration.forWork && context.arbitration.tree == resource.tree };

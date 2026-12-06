@@ -104,7 +104,7 @@ func TestPublicSetIsEmbedded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`name: "public"`, `version: "0.9.0"`, `policies: "gates.cedar"`, `key: "default"`} {
+	for _, want := range []string{`name: "public"`, `version: "0.10.0"`, `policies: "gates.cedar"`, `key: "default"`} {
 		if !strings.Contains(string(set), want) {
 			t.Errorf("the public set's set.txtpb has no %s", want)
 		}
@@ -159,9 +159,9 @@ func TestActionsAreTheActionsTheSchemaDeclares(t *testing.T) {
 	// The control plane's tests check the same list against the schema as
 	// cedar-go reads it; this test shows the names and their order.
 	want := []string{
-		"advance", "ambiguity", "approve", "ask", "budgets", "cancel", "checks", "confirmation", "conformance", "dco", "door", "escalate",
+		"advance", "ambiguity", "approve", "arbitrate", "ask", "budgets", "cancel", "checks", "confirmation", "conformance", "dco", "door", "escalate",
 		"merge", "mergeApproval", "outsideChecks", "override", "planReview", "refinementCheck", "requestGrant", "resume", "retry",
-		"scope", "sendBack", "spec", "writeVerdict",
+		"rework", "scope", "sendBack", "spec", "writeVerdict",
 	}
 	if got := Actions(); !slices.Equal(got, want) {
 		t.Errorf("Actions() = %q, want %q", got, want)

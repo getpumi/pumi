@@ -6,7 +6,7 @@
 # schema is pumi.config.v1alpha1.Config (decision 0207); a path in it is relative
 # to this file's directory.
 #
-# The three adapters and the check program pumi-checks are built at the
+# The four adapters and the check program pumi-checks are built at the
 # commits below, from a clone of each repository at that commit with no
 # changes, with the toolchain of its go.mod (decisions 0308 and 0413):
 #
@@ -19,13 +19,15 @@
 # new SHA-256 at every commit; the pin moves when cmd/pumi-checks changes.
 #
 #   getpumi/adapter-claude-code 8f1aec449ca6575961138251c7fb25156a2d3195
+#   getpumi/adapter-codex       b184e838e4fc99808f56b4ec817716220c5c13d7
 #   getpumi/adapter-openspec    7d49e33c57836c065110c9359baebacb4b71dcd7
 #   getpumi/adapter-lizard      3c7e9387a868a922ae70e83311ede56bc52ec18c
 #   getpumi/pumi                a07e88ad8f2bca613dc04d3cfec1f54c6392c727
 #
 # The Claude Code adapter runs the claude on the PATH, which must be the
 # version that getpumi/adapter-claude-code's .devcontainer/install-tools.sh
-# pins, and the OpenSpec adapter runs the openspec on the PATH, which must be
+# pins, the Codex adapter runs the codex on the PATH, which must be the
+# version that getpumi/adapter-codex's .devcontainer/install-tools.sh pins, and the OpenSpec adapter runs the openspec on the PATH, which must be
 # the version that getpumi/adapter-openspec's .devcontainer/openspec pins.
 # The lizard adapter runs the python3 on the PATH, which must import the
 # lizard and the packages that getpumi/adapter-lizard's
@@ -128,6 +130,41 @@ grants {
     tools: [TOOL_KIND_READ, TOOL_KIND_EDIT, TOOL_KIND_RUN_COMMANDS]
   }
 }
+# The arbitration's roles (decisions 0427, 0439 and 0461): the advocate and
+# the challenger read, run the project's check commands and write in their
+# workspace, a copy whose tree never becomes the plan's, with the
+# implementer's write paths and network; the arbitrator only reads.
+grants {
+  key: "advocate"
+  value {
+    write_paths: ["api/**", "cmd/**", "conformance/**", "internal/**", "openspec/**", "go.mod", "go.sum"]
+    commands: ["make build", "make test", "make lint", "make imports", "make spdx"]
+    network {
+      access: ACCESS_HOSTS
+      hosts: ["proxy.golang.org", "sum.golang.org"]
+    }
+    tools: [TOOL_KIND_READ, TOOL_KIND_EDIT, TOOL_KIND_RUN_COMMANDS]
+  }
+}
+grants {
+  key: "challenger"
+  value {
+    write_paths: ["api/**", "cmd/**", "conformance/**", "internal/**", "openspec/**", "go.mod", "go.sum"]
+    commands: ["make build", "make test", "make lint", "make imports", "make spdx"]
+    network {
+      access: ACCESS_HOSTS
+      hosts: ["proxy.golang.org", "sum.golang.org"]
+    }
+    tools: [TOOL_KIND_READ, TOOL_KIND_EDIT, TOOL_KIND_RUN_COMMANDS]
+  }
+}
+grants {
+  key: "arbitrator"
+  value {
+    network { access: ACCESS_GATEWAY }
+    tools: [TOOL_KIND_READ]
+  }
+}
 
 project {
   name: "pumi"
@@ -162,6 +199,16 @@ models {
       credential_mode: CREDENTIAL_MODE_SIGN_IN
     }
   }
+  # Codex on the sign-in path, a ChatGPT sign-in on the machine that runs
+  # pumi run (decision 0459: a judge on Codex reads through its shell).
+  adapters {
+    key: "codex"
+    value {
+      executable: "../bin/adapters/adapter-codex"
+      sha256: "7e92fc3f91a873e899cb45c3d3b835a969ef34761b54bbe3f0530d719d7714af"
+      credential_mode: CREDENTIAL_MODE_SIGN_IN
+    }
+  }
   # The planner on Opus and the implementer on Sonnet (decision 0309), and
   # the plan reviewer on Opus (decision 0329). The sign-in path has no
   # gateway, so there is no fallback.
@@ -192,6 +239,22 @@ models {
   roles {
     key: "implementer"
     value { adapter: "claude-code" model: "claude-sonnet-5-5" }
+  }
+  # The arbitration (decisions 0428, 0466 and 0467): the advocate on Opus,
+  # and the challenger and the arbitrator on Codex, another maker than every
+  # other role, so that the kernel, which tries a role's own model first,
+  # chooses them for every dispute.
+  roles {
+    key: "advocate"
+    value { adapter: "claude-code" model: "claude-opus-5-5" }
+  }
+  roles {
+    key: "challenger"
+    value { adapter: "codex" model: "gpt-6.2-sol" }
+  }
+  roles {
+    key: "arbitrator"
+    value { adapter: "codex" model: "gpt-6.2-sol" }
   }
   check_adapter: "claude-code"
 }

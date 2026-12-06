@@ -57,7 +57,7 @@ var refinementCheckOutput = (&workflowv1alpha1.RefinementCheckOutput{}).ProtoRef
 
 // judgingMessages are the output messages of the judges, whose runs are
 // judges wherever a workflow puts them (requirement JRL-001).
-var judgingMessages = []protoreflect.FullName{planReviewOutput, refinementCheckOutput, secondOpinionOutput, verdictOutput}
+var judgingMessages = []protoreflect.FullName{planReviewOutput, refinementCheckOutput, secondOpinionOutput, verdictOutput, rulingOutput}
 
 // isJudge reports whether the run that the state starts is a judge: an agent
 // run in the gate role, of a state with a gate, or with the output message of

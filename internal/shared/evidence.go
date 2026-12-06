@@ -6,6 +6,7 @@ package shared
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
@@ -13,14 +14,26 @@ import (
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 )
 
-// JudgeOutputs are the full names of the output messages of the four judges:
-// plan review, the refinement check, the second opinion and the conformance
-// audit (judging-evidence EVD-001).
+// JudgeOutputs are the full names of the output messages of the judges: plan
+// review, the refinement check, the second opinion, the conformance audit
+// (judging-evidence EVD-001) and the arbitrator's ruling (arbitration ARB-005,
+// decision 0427).
 var JudgeOutputs = []string{
 	string((&workflowv1alpha1.PlanReviewOutput{}).ProtoReflect().Descriptor().FullName()),
 	string((&workflowv1alpha1.RefinementCheckOutput{}).ProtoReflect().Descriptor().FullName()),
 	string((&workflowv1alpha1.SecondOpinion{}).ProtoReflect().Descriptor().FullName()),
 	string((&eventsv1alpha1.VerdictRecorded{}).ProtoReflect().Descriptor().FullName()),
+	string((&workflowv1alpha1.ArbitrationRuling{}).ProtoReflect().Descriptor().FullName()),
+}
+
+// ArbitrationSides are the full names of the output messages of the two sides
+// of an arbitration, the advocate's case and the challenger's challenge. The
+// runner checks their evidence as a judge's, and runs their experiments again,
+// but a problem in them does not make a result no verdict (arbitration ARB-004,
+// decision 0427).
+var ArbitrationSides = []string{
+	string((&workflowv1alpha1.ArbitrationCase{}).ProtoReflect().Descriptor().FullName()),
+	string((&workflowv1alpha1.ArbitrationChallenge{}).ProtoReflect().Descriptor().FullName()),
 }
 
 // uncheckedProblem is the problem of a judge's result that has no evidence
@@ -176,4 +189,29 @@ func HandoffParts(handoff *eventsv1alpha1.PlanAdded_Handoff, part harnessv1alpha
 		}
 	}
 	return parts
+}
+
+// misquoteText is the middle of the problem of a quote whose text is not on its
+// lines.
+const misquoteText = " is not on those lines: "
+
+// QuoteWhat names the quote q in the problems of an evidence check, each of
+// which starts with it (requirement EVD-002).
+func QuoteWhat(q *harnessv1alpha1.Evidence_Quote) string {
+	return fmt.Sprintf("the quote of %s lines %d-%d", q.GetPath(), q.GetFirstLine(), q.GetLastLine())
+}
+
+// Misquote returns the problem of the quote q whose text is not on its lines
+// (requirement EVD-002).
+func Misquote(q *harnessv1alpha1.Evidence_Quote) string {
+	return QuoteWhat(q) + misquoteText + strconv.Quote(q.GetText())
+}
+
+// QuoteFailed reports whether problem is a problem of the quote q: its
+// misquote, or a problem of its path and lines that is no misquote, which every
+// quote of that path and those lines has (requirement EVD-002, arbitration
+// ARB-005).
+func QuoteFailed(problem string, q *harnessv1alpha1.Evidence_Quote) bool {
+	what := QuoteWhat(q)
+	return problem == Misquote(q) || (strings.HasPrefix(problem, what+" ") && !strings.HasPrefix(problem, what+misquoteText))
 }

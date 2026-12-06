@@ -209,13 +209,14 @@ func (k *kernel) followOutput(res *eventsv1alpha1.InvocationResult) error {
 	return nil
 }
 
-// useAnswer drops the person's answer when the run of doc, which reported an
-// output, is an agent run, which used it. A run that stopped with no output or
-// to ask for commands, or whose verdict was not counted, leaves it for the run
-// that continues its work (decision 0170).
+// useAnswer drops the person's answer, and the ruling against the work, when
+// the run of doc, which reported an output, is an agent run, which used them. A
+// run that stopped with no output or to ask for commands, or whose verdict was
+// not counted, leaves them for the run that continues its work (decision 0170,
+// arbitration ARB-011).
 func (r *planRun) useAnswer(doc *runnerv1alpha1.Invocation) {
 	if doc.GetComponent().GetKind() == harnessv1alpha1.Component_KIND_AGENT_RUN {
-		r.answer = ""
+		r.answer, r.rework = "", nil
 	}
 }
 

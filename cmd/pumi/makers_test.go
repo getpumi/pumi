@@ -4,12 +4,15 @@
 package main
 
 import (
+	"maps"
 	"slices"
 	"testing"
 
+	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	"getpumi.dev/pumi/internal/controlplane"
+	"getpumi.dev/pumi/internal/kernel"
 )
 
 // makerJudge is a gate that judges the work of an earlier run: the work's run,
@@ -100,5 +103,24 @@ func TestTheMakerRequirementHoldsAtTheLevelsAProjectRuns(t *testing.T) {
 				j.decidedBy(t, l.load(t), "OpenAI", false)
 			})
 		}
+	}
+}
+
+// TestTheKernelGetsTheModelAndMakerOfEachRole: pumi run gives the kernel the
+// model of each model role of the configuration and its maker, from which it
+// chooses the challenger's and the arbitrator's model roles.
+//
+// Verifies: ARB-006
+func TestTheKernelGetsTheModelAndMakerOfEachRole(t *testing.T) {
+	cfg := &config{file: &configv1alpha1.Config{Models: &configv1alpha1.Models{Roles: map[string]*configv1alpha1.Role{
+		"arbitrator": {Adapter: "claude-code", Model: "claude-opus-5-5"},
+		"z-other":    {Adapter: "codex", Model: "gpt-6.2-sol"},
+	}}}}
+	want := map[string]kernel.Model{
+		"arbitrator": {Model: "claude-opus-5-5", Maker: "Anthropic"},
+		"z-other":    {Model: "gpt-6.2-sol", Maker: "OpenAI"},
+	}
+	if got := kernelModels(cfg); !maps.Equal(got, want) {
+		t.Errorf("kernelModels = %v, want %v", got, want)
 	}
 }

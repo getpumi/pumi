@@ -212,6 +212,173 @@ func (x *VerdictRecorded) GetPoints() []*v1alpha1.Point {
 	return nil
 }
 
+// ArbitrationRuled is the data of dev.getpumi.arbitration.ruled: the ruling of
+// an arbitration, which only the kernel appends (requirement ARB-008,
+// decisions 0426 to 0430). The arbitration fact is projected from it.
+type ArbitrationRuled struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The plan.
+	Plan string `protobuf:"bytes,1,opt,name=plan,proto3" json:"plan,omitempty"`
+	// The matter: the disputed gate.
+	Matter string `protobuf:"bytes,2,opt,name=matter,proto3" json:"matter,omitempty"`
+	// The disputed tree.
+	Tree string `protobuf:"bytes,3,opt,name=tree,proto3" json:"tree,omitempty"`
+	// The disputed invocation, the one whose judgment is argued.
+	Disputed string `protobuf:"bytes,4,opt,name=disputed,proto3" json:"disputed,omitempty"`
+	// The invocation of the advocate.
+	CaseInvocation string `protobuf:"bytes,5,opt,name=case_invocation,json=caseInvocation,proto3" json:"case_invocation,omitempty"`
+	// The invocation of the challenger.
+	ChallengeInvocation string `protobuf:"bytes,6,opt,name=challenge_invocation,json=challengeInvocation,proto3" json:"challenge_invocation,omitempty"`
+	// The invocation of the arbitrator.
+	RulingInvocation string `protobuf:"bytes,7,opt,name=ruling_invocation,json=rulingInvocation,proto3" json:"ruling_invocation,omitempty"`
+	// Whether the ruling is for the work.
+	ForWork bool `protobuf:"varint,8,opt,name=for_work,json=forWork,proto3" json:"for_work,omitempty"`
+	// The reason for the ruling.
+	Reason string `protobuf:"bytes,9,opt,name=reason,proto3" json:"reason,omitempty"`
+	// The points of the ruling, each with its proof.
+	Points []*v1alpha1.Point `protobuf:"bytes,10,rep,name=points,proto3" json:"points,omitempty"`
+	// The model roles of the challenger and the arbitrator, in that order.
+	Models []string `protobuf:"bytes,11,rep,name=models,proto3" json:"models,omitempty"`
+	// The recorded makers of the challenger and the arbitrator, in that order,
+	// empty for a run that recorded none.
+	Makers []string `protobuf:"bytes,12,rep,name=makers,proto3" json:"makers,omitempty"`
+	// The makers of the disputed runs, sorted, with no empty or repeated maker.
+	WorkMakers []string `protobuf:"bytes,13,rep,name=work_makers,json=workMakers,proto3" json:"work_makers,omitempty"`
+	// Whether the challenger and the arbitrator are both of other makers than
+	// every disputed run.
+	OtherMakers   bool `protobuf:"varint,14,opt,name=other_makers,json=otherMakers,proto3" json:"other_makers,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ArbitrationRuled) Reset() {
+	*x = ArbitrationRuled{}
+	mi := &file_pumi_events_v1alpha1_gates_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ArbitrationRuled) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ArbitrationRuled) ProtoMessage() {}
+
+func (x *ArbitrationRuled) ProtoReflect() protoreflect.Message {
+	mi := &file_pumi_events_v1alpha1_gates_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ArbitrationRuled.ProtoReflect.Descriptor instead.
+func (*ArbitrationRuled) Descriptor() ([]byte, []int) {
+	return file_pumi_events_v1alpha1_gates_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *ArbitrationRuled) GetPlan() string {
+	if x != nil {
+		return x.Plan
+	}
+	return ""
+}
+
+func (x *ArbitrationRuled) GetMatter() string {
+	if x != nil {
+		return x.Matter
+	}
+	return ""
+}
+
+func (x *ArbitrationRuled) GetTree() string {
+	if x != nil {
+		return x.Tree
+	}
+	return ""
+}
+
+func (x *ArbitrationRuled) GetDisputed() string {
+	if x != nil {
+		return x.Disputed
+	}
+	return ""
+}
+
+func (x *ArbitrationRuled) GetCaseInvocation() string {
+	if x != nil {
+		return x.CaseInvocation
+	}
+	return ""
+}
+
+func (x *ArbitrationRuled) GetChallengeInvocation() string {
+	if x != nil {
+		return x.ChallengeInvocation
+	}
+	return ""
+}
+
+func (x *ArbitrationRuled) GetRulingInvocation() string {
+	if x != nil {
+		return x.RulingInvocation
+	}
+	return ""
+}
+
+func (x *ArbitrationRuled) GetForWork() bool {
+	if x != nil {
+		return x.ForWork
+	}
+	return false
+}
+
+func (x *ArbitrationRuled) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *ArbitrationRuled) GetPoints() []*v1alpha1.Point {
+	if x != nil {
+		return x.Points
+	}
+	return nil
+}
+
+func (x *ArbitrationRuled) GetModels() []string {
+	if x != nil {
+		return x.Models
+	}
+	return nil
+}
+
+func (x *ArbitrationRuled) GetMakers() []string {
+	if x != nil {
+		return x.Makers
+	}
+	return nil
+}
+
+func (x *ArbitrationRuled) GetWorkMakers() []string {
+	if x != nil {
+		return x.WorkMakers
+	}
+	return nil
+}
+
+func (x *ArbitrationRuled) GetOtherMakers() bool {
+	if x != nil {
+		return x.OtherMakers
+	}
+	return false
+}
+
 // WarningRaised is the data of dev.getpumi.warning.raised: a warned gate's
 // warning. The control plane appends it with the decision.made of a warned
 // gate that let the work go on (decision 0352).
@@ -237,7 +404,7 @@ type WarningRaised struct {
 
 func (x *WarningRaised) Reset() {
 	*x = WarningRaised{}
-	mi := &file_pumi_events_v1alpha1_gates_proto_msgTypes[1]
+	mi := &file_pumi_events_v1alpha1_gates_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -249,7 +416,7 @@ func (x *WarningRaised) String() string {
 func (*WarningRaised) ProtoMessage() {}
 
 func (x *WarningRaised) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_events_v1alpha1_gates_proto_msgTypes[1]
+	mi := &file_pumi_events_v1alpha1_gates_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -262,7 +429,7 @@ func (x *WarningRaised) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WarningRaised.ProtoReflect.Descriptor instead.
 func (*WarningRaised) Descriptor() ([]byte, []int) {
-	return file_pumi_events_v1alpha1_gates_proto_rawDescGZIP(), []int{1}
+	return file_pumi_events_v1alpha1_gates_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *WarningRaised) GetGate() string {
@@ -321,7 +488,7 @@ type WarningReviewed struct {
 
 func (x *WarningReviewed) Reset() {
 	*x = WarningReviewed{}
-	mi := &file_pumi_events_v1alpha1_gates_proto_msgTypes[2]
+	mi := &file_pumi_events_v1alpha1_gates_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -333,7 +500,7 @@ func (x *WarningReviewed) String() string {
 func (*WarningReviewed) ProtoMessage() {}
 
 func (x *WarningReviewed) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_events_v1alpha1_gates_proto_msgTypes[2]
+	mi := &file_pumi_events_v1alpha1_gates_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -346,7 +513,7 @@ func (x *WarningReviewed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WarningReviewed.ProtoReflect.Descriptor instead.
 func (*WarningReviewed) Descriptor() ([]byte, []int) {
-	return file_pumi_events_v1alpha1_gates_proto_rawDescGZIP(), []int{2}
+	return file_pumi_events_v1alpha1_gates_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *WarningReviewed) GetWarning() string {
@@ -385,7 +552,24 @@ const file_pumi_events_v1alpha1_gates_proto_rawDesc = "" +
 	"\aVerdict\x12\x17\n" +
 	"\x13VERDICT_UNSPECIFIED\x10\x00\x12\x10\n" +
 	"\fVERDICT_PASS\x10\x01\x12\x10\n" +
-	"\fVERDICT_FAIL\x10\x02\"\x9b\x01\n" +
+	"\fVERDICT_FAIL\x10\x02\"\xd4\x03\n" +
+	"\x10ArbitrationRuled\x12\x12\n" +
+	"\x04plan\x18\x01 \x01(\tR\x04plan\x12\x16\n" +
+	"\x06matter\x18\x02 \x01(\tR\x06matter\x12\x12\n" +
+	"\x04tree\x18\x03 \x01(\tR\x04tree\x12\x1a\n" +
+	"\bdisputed\x18\x04 \x01(\tR\bdisputed\x12'\n" +
+	"\x0fcase_invocation\x18\x05 \x01(\tR\x0ecaseInvocation\x121\n" +
+	"\x14challenge_invocation\x18\x06 \x01(\tR\x13challengeInvocation\x12+\n" +
+	"\x11ruling_invocation\x18\a \x01(\tR\x10rulingInvocation\x12\x19\n" +
+	"\bfor_work\x18\b \x01(\bR\aforWork\x12\x16\n" +
+	"\x06reason\x18\t \x01(\tR\x06reason\x124\n" +
+	"\x06points\x18\n" +
+	" \x03(\v2\x1c.pumi.harness.v1alpha1.PointR\x06points\x12\x16\n" +
+	"\x06models\x18\v \x03(\tR\x06models\x12\x16\n" +
+	"\x06makers\x18\f \x03(\tR\x06makers\x12\x1f\n" +
+	"\vwork_makers\x18\r \x03(\tR\n" +
+	"workMakers\x12!\n" +
+	"\fother_makers\x18\x0e \x01(\bR\votherMakers\"\x9b\x01\n" +
 	"\rWarningRaised\x12\x12\n" +
 	"\x04gate\x18\x01 \x01(\tR\x04gate\x12\x12\n" +
 	"\x04tree\x18\x02 \x01(\tR\x04tree\x12\x18\n" +
@@ -412,24 +596,26 @@ func file_pumi_events_v1alpha1_gates_proto_rawDescGZIP() []byte {
 }
 
 var file_pumi_events_v1alpha1_gates_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_pumi_events_v1alpha1_gates_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_pumi_events_v1alpha1_gates_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_pumi_events_v1alpha1_gates_proto_goTypes = []any{
 	(VerdictRecorded_Verdict)(0),    // 0: pumi.events.v1alpha1.VerdictRecorded.Verdict
 	(*VerdictRecorded)(nil),         // 1: pumi.events.v1alpha1.VerdictRecorded
-	(*WarningRaised)(nil),           // 2: pumi.events.v1alpha1.WarningRaised
-	(*WarningReviewed)(nil),         // 3: pumi.events.v1alpha1.WarningReviewed
-	(*v1alpha1.CommandRequest)(nil), // 4: pumi.harness.v1alpha1.CommandRequest
-	(*v1alpha1.Point)(nil),          // 5: pumi.harness.v1alpha1.Point
+	(*ArbitrationRuled)(nil),        // 2: pumi.events.v1alpha1.ArbitrationRuled
+	(*WarningRaised)(nil),           // 3: pumi.events.v1alpha1.WarningRaised
+	(*WarningReviewed)(nil),         // 4: pumi.events.v1alpha1.WarningReviewed
+	(*v1alpha1.CommandRequest)(nil), // 5: pumi.harness.v1alpha1.CommandRequest
+	(*v1alpha1.Point)(nil),          // 6: pumi.harness.v1alpha1.Point
 }
 var file_pumi_events_v1alpha1_gates_proto_depIdxs = []int32{
 	0, // 0: pumi.events.v1alpha1.VerdictRecorded.verdict:type_name -> pumi.events.v1alpha1.VerdictRecorded.Verdict
-	4, // 1: pumi.events.v1alpha1.VerdictRecorded.command_requests:type_name -> pumi.harness.v1alpha1.CommandRequest
-	5, // 2: pumi.events.v1alpha1.VerdictRecorded.points:type_name -> pumi.harness.v1alpha1.Point
-	3, // [3:3] is the sub-list for method output_type
-	3, // [3:3] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	5, // 1: pumi.events.v1alpha1.VerdictRecorded.command_requests:type_name -> pumi.harness.v1alpha1.CommandRequest
+	6, // 2: pumi.events.v1alpha1.VerdictRecorded.points:type_name -> pumi.harness.v1alpha1.Point
+	6, // 3: pumi.events.v1alpha1.ArbitrationRuled.points:type_name -> pumi.harness.v1alpha1.Point
+	4, // [4:4] is the sub-list for method output_type
+	4, // [4:4] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_pumi_events_v1alpha1_gates_proto_init() }
@@ -443,7 +629,7 @@ func file_pumi_events_v1alpha1_gates_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pumi_events_v1alpha1_gates_proto_rawDesc), len(file_pumi_events_v1alpha1_gates_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   3,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

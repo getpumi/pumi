@@ -21,8 +21,8 @@ name: "pumi"
 version: "0.1.0"
 public {
   name: "public"
-  version: "0.9.0"
-  digest: "sha256:df5fb260476d66476bd1686fbc1a45a3c093d0fa816411f388aa9e5cae1337d0"
+  version: "0.10.0"
+  digest: "sha256:ec9a52bdd21f80f942d74f92bd3b929d8474c8ba530b8343a77b3c561aae459d"
 }
 profiles {
   key: "self-development"

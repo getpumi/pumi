@@ -84,8 +84,8 @@ func writeRounds(t *testing.T, s *Service, round [][]proto.Message) projections.
 // the projection of conformance.audit, the conformance gate allows an audit
 // that has at least one passing verdict, at least as many as the reviewers
 // setting and none failing; a failing audit is retried while the gate has
-// attempts and escalates with none; an audit with no verdict is denied and not
-// retried.
+// attempts and with none goes to arbitration; an audit with no verdict is denied
+// and not retried, and goes to arbitration.
 //
 // Verifies: JDG-002
 func TestTheConformanceGateDecidesOnTheAudit(t *testing.T) {
@@ -144,6 +144,9 @@ func TestTheConformanceGateDecidesOnTheAudit(t *testing.T) {
 			got, data = decideAsKernel(t, s, question{action: "retry", plan: "plan-a", keys: keys})
 			if got.Allow != tt.retry || (tt.retryBy != nil && !slices.Equal(data.GetDeterminingPolicies(), tt.retryBy)) {
 				t.Errorf("the retry: allow %v by %q (reasons %q), want %v by %q", got.Allow, data.GetDeterminingPolicies(), got.Reasons, tt.retry, tt.retryBy)
+			}
+			if !tt.gate && !tt.retry {
+				expectArbitrate(t, s, keys)
 			}
 		})
 	}
@@ -214,6 +217,9 @@ func TestTheAmbiguityGateDecidesOnTheSecondOpinion(t *testing.T) {
 			got, data := decideAsKernel(t, s, question{action: "ambiguity", plan: "plan-a", keys: keys})
 			if got.Allow != tt.allow || !slices.Equal(data.GetDeterminingPolicies(), tt.policies) {
 				t.Errorf("allow %v by %q (reasons %q), want %v by %q", got.Allow, data.GetDeterminingPolicies(), got.Reasons, tt.allow, tt.policies)
+			}
+			if !tt.allow {
+				expectArbitrate(t, s, keys)
 			}
 		})
 	}

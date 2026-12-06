@@ -28,11 +28,13 @@ import (
 // and a change that breaks a fact, such as the new keys and value of
 // ambiguity.opinions, raises y (decision 0385). Adding fields to a fact, such as
 // the makers of plan.review, conformance.audit and ambiguity.opinions, breaks
-// no fact and raises z (judge-from-another-maker MKR-003 and MKR-004).
-const CatalogVersion = "0.2.1"
+// no fact and raises z (judge-from-another-maker MKR-003 and MKR-004). The new
+// fact arbitration breaks none and raises z too (requirement ARB-016).
+const CatalogVersion = "0.2.2"
 
-// Budget is the most facts the v1alpha1 catalog may hold (decision 0017).
-const Budget = 21
+// Budget is the most facts the v1alpha1 catalog may hold (decisions 0017 and
+// 0430).
+const Budget = 22
 
 // pkg is the protobuf package of the catalog, and options the message in it
 // that is not a fact.

@@ -188,8 +188,8 @@ func TestEveryTaskHasItsTextFile(t *testing.T) {
 			t.Errorf("the text file %s is embedded, but no state names its task", name)
 		}
 	}
-	if len(texts) != 6 {
-		t.Errorf("%d task texts are embedded, want 6: %q", len(texts), texts)
+	if len(texts) != 9 {
+		t.Errorf("%d task texts are embedded, want 9: %q", len(texts), texts)
 	}
 }
 
@@ -1080,7 +1080,8 @@ func TestACancelGoesToCancelledFromEveryActiveState(t *testing.T) {
 
 // TestAFailedInvocationRunsAgainThenEscalates: every state that starts an
 // invocation goes back to itself on failed, guarded by retry, and to its
-// escalated state when retry is denied (decision 0235).
+// escalated state when retry is denied (decision 0235). An arbitration state
+// escalates to the escalated state of the state it arbitrates (ARB-002).
 func TestAFailedInvocationRunsAgainThenEscalates(t *testing.T) {
 	w := load(t)
 	n := 0
@@ -1098,12 +1099,132 @@ func TestAFailedInvocationRunsAgainThenEscalates(t *testing.T) {
 		for _, tr := range ts {
 			got = append(got, tr.Action+">"+tr.Target)
 		}
-		if want := []string{"retry>" + name, "escalate>" + name + "-escalated"}; !slices.Equal(got, want) {
+		if want := []string{"retry>" + name, "escalate>" + arbitratedBy(name) + "-escalated"}; !slices.Equal(got, want) {
 			t.Errorf("the transitions of %q on failed are %q, want %q", name, got, want)
 		}
 	}
-	if n != 17 {
-		t.Errorf("%d states start an invocation, want 17", n)
+	if n != 26 {
+		t.Errorf("%d states start an invocation, want 26", n)
+	}
+}
+
+// arbitrations are the three judged states, each with the escalated state of
+// its arbitration, its gate's action and next state, and where a ruling
+// against the work goes.
+var arbitrations = []struct {
+	state, gate, rework string
+	passed              []string
+}{
+	{"plan-review", "planReview", "planning", []string{"planReview>implementing"}},
+	{"second-opinion", "ambiguity", "planning", []string{"ambiguity>planning"}},
+	{"conformance-audit", "conformance", "implementing", []string{"conformance>awaiting-approval", "conformance>archiving"}},
+}
+
+// arbitratedBy returns the state that the arbitration state name arbitrates, or
+// name itself for any other state.
+func arbitratedBy(name string) string {
+	for _, suffix := range []string{"-advocating", "-challenging", "-ruling"} {
+		if s, ok := strings.CutSuffix(name, suffix); ok {
+			return s
+		}
+	}
+	return name
+}
+
+// declared returns, as action>target, the transitions of the state on the
+// trigger, in file order, under every archive step.
+func declared(w *workflow.Workflow, state string, trigger workflow.Trigger) []string {
+	got := []string{}
+	for _, tr := range w.Transitions() {
+		if tr.State == state && tr.Trigger == trigger {
+			got = append(got, tr.Action+">"+tr.Target)
+		}
+	}
+	return got
+}
+
+// Verifies: ARB-001, ARB-002
+func TestJudgedDisputesGoToArbitration(t *testing.T) {
+	w := load(t)
+	for _, a := range arbitrations {
+		advocating, challenging, ruling := a.state+"-advocating", a.state+"-challenging", a.state+"-ruling"
+		escalated := a.state + "-escalated"
+		checkDisputedState(t, w, a.state)
+		checkArbitrationRun(t, w, advocating, "advocate", workflowv1alpha1.Invoke_ROLE_AGENT, "pumi.workflow.v1alpha1.ArbitrationCase", "argue-case")
+		checkArbitrationRun(t, w, challenging, "challenger", workflowv1alpha1.Invoke_ROLE_AGENT, "pumi.workflow.v1alpha1.ArbitrationChallenge", "challenge-case")
+		checkArbitrationRun(t, w, ruling, "arbitrator", workflowv1alpha1.Invoke_ROLE_GATE, "pumi.workflow.v1alpha1.ArbitrationRuling", "rule-on-case")
+		checkArbitrationMoves(t, w, advocating, escalated, []string{"advance>" + challenging, "escalate>" + escalated})
+		checkArbitrationMoves(t, w, challenging, escalated, []string{"advance>" + ruling, "escalate>" + escalated})
+		checkArbitrationMoves(t, w, ruling, escalated, append(slices.Clone(a.passed), "rework>"+a.rework, "escalate>"+escalated))
+	}
+	for _, tr := range w.Transitions() {
+		if slices.Contains([]string{"spec", "scope", "budgets", "archived-scope", "archived-budgets"}, tr.State) && tr.Action == "arbitrate" {
+			t.Errorf("%s has an arbitrate transition to %s, and a measured gate is not argued", tr.State, tr.Target)
+		}
+	}
+	after := configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING
+	walks := []struct {
+		name  string
+		from  string
+		steps []step
+		want  []string
+	}{
+		{"a disagreeing review ruled for", "plan-review", []step{
+			{result, []string{"plan-review:arbitrate"}},
+			{result, []string{"plan-review-advocating:advance"}},
+			{result, []string{"plan-review-challenging:advance"}},
+			{result, []string{"plan-review-ruling:planReview"}},
+		}, []string{"plan-review", "plan-review-advocating", "plan-review-challenging", "plan-review-ruling", "implementing"}},
+		{"a ruling against", "plan-review-ruling", []step{{result, []string{"plan-review-ruling:rework"}}}, []string{"plan-review-ruling", "planning"}},
+		{"a ruling that escalates", "conformance-audit-ruling", []step{{result, nil}}, []string{"conformance-audit-ruling", "conformance-audit-escalated"}},
+		{"no verdict", "second-opinion", []step{{workflow.InDoubt, []string{"second-opinion:arbitrate"}}}, []string{"second-opinion", "second-opinion-advocating"}},
+	}
+	for _, tt := range walks {
+		if got := walk(t, w, after, tt.from, tt.steps); !slices.Equal(got, tt.want) {
+			t.Errorf("%s: the plan visits %q, want %q", tt.name, got, tt.want)
+		}
+	}
+}
+
+// checkDisputedState fails the test unless the judged state tries arbitrate
+// before escalate, on result and on in-doubt.
+func checkDisputedState(t *testing.T, w *workflow.Workflow, state string) {
+	t.Helper()
+	argue := []string{"arbitrate>" + state + "-advocating", "escalate>" + state + "-escalated"}
+	got := declared(w, state, result)
+	if len(got) < 2 || !slices.Equal(got[len(got)-2:], argue) {
+		t.Errorf("the transitions of %s on result are %q, want them to end with %q", state, got, argue)
+	}
+	want := append([]string{"retry>" + state}, argue...)
+	if got := declared(w, state, workflow.InDoubt); !slices.Equal(got, want) {
+		t.Errorf("the transitions of %s on in-doubt are %q, want %q", state, got, want)
+	}
+}
+
+// checkArbitrationMoves fails the test unless the arbitration state moves on
+// result as onResult says, runs again on failed and on in-doubt and otherwise
+// escalates to escalated, as it does on cap reached.
+func checkArbitrationMoves(t *testing.T, w *workflow.Workflow, state, escalated string, onResult []string) {
+	t.Helper()
+	again := []string{"retry>" + state, "escalate>" + escalated}
+	for trigger, want := range map[workflow.Trigger][]string{
+		result: onResult, failed: again, workflow.InDoubt: again, capReached: {"escalate>" + escalated},
+	} {
+		if got := declared(w, state, trigger); !slices.Equal(got, want) {
+			t.Errorf("the transitions of %s on %s are %q, want %q", state, trigger, got, want)
+		}
+	}
+}
+
+// checkArbitrationRun fails the test unless the state starts an agent run of
+// the model role in the role, with the output message and the task, in no gate.
+func checkArbitrationRun(t *testing.T, w *workflow.Workflow, state, modelRole string, role workflowv1alpha1.Invoke_Role, output, task string) {
+	t.Helper()
+	s := stateOf(t, w, state)
+	inv := s.GetInvoke()
+	if s.GetGate() != "" || inv.GetKind() != workflowv1alpha1.Invoke_KIND_HARNESS || inv.GetRole() != role ||
+		inv.GetModelRole() != modelRole || inv.GetOutputMessage() != output || inv.GetTask() != task {
+		t.Errorf("the state %s is %v, want an agent run of %s in %v with %s and the task %s", state, s, modelRole, role, output, task)
 	}
 }
 
@@ -1153,6 +1274,9 @@ func TestEachAgentStateHasAModelRoleOfItsOwn(t *testing.T) {
 	want := map[string]string{
 		"planning": "planner", "second-opinion": "second-opinion", "plan-review": "plan-reviewer",
 		"implementing": "implementer", "conformance-audit": "auditor", "archived-implementing": "implementer",
+	}
+	for _, a := range arbitrations {
+		want[a.state+"-advocating"], want[a.state+"-challenging"], want[a.state+"-ruling"] = "advocate", "challenger", "arbitrator"
 	}
 	got := map[string]string{}
 	for _, s := range load(t).Definition().GetStates() {

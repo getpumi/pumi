@@ -46,9 +46,14 @@ var want = map[string]struct {
 	"plan.changes":       {"Record", []string{"plan", "invocation"}, factsv1alpha1.Source_SOURCE_MODEL},
 	"refinement.check":   {"Record", []string{"plan", "invocation"}, factsv1alpha1.Source_SOURCE_MODEL},
 	"grant.pending":      {"Long", []string{"plan", "invocation"}, factsv1alpha1.Source_SOURCE_MACHINE},
+	"arbitration":        {"Record", []string{"plan", "matter"}, factsv1alpha1.Source_SOURCE_MODEL},
 }
 
+// Verifies: ARB-016
 func TestCatalogIsTheV1Catalog(t *testing.T) {
+	if Budget != 22 || CatalogVersion != "0.2.2" {
+		t.Errorf("the budget is %d and the catalog version %s, want 22 and 0.2.2 (decision 0430)", Budget, CatalogVersion)
+	}
 	catalog, err := Catalog()
 	if err != nil {
 		t.Fatal(err)
@@ -71,11 +76,10 @@ func TestCatalogIsTheV1Catalog(t *testing.T) {
 	}
 	// The 16 facts of decision 0136, questions.open (decision 0171),
 	// narratives.valid and plan.changes (decisions 0327 and 0333) and
-	// refinement.check (decisions 0322 and 0323) and grant.pending
-	// (decisions 0356 and 0363), at the budget of 21 (decisions 0017 and
-	// 0363).
-	if len(names) != 21 || len(names) != len(want) || len(names) > Budget {
-		t.Errorf("the catalog has %d facts %q, want the 21 of decisions 0136, 0171, 0322, 0327, 0333 and 0363", len(names), names)
+	// refinement.check (decisions 0322 and 0323), grant.pending (decisions 0356
+	// and 0363) and arbitration (decision 0430), at the budget of 22.
+	if len(names) != 22 || len(names) != len(want) || len(names) > Budget {
+		t.Errorf("the catalog has %d facts %q, want the 22 of decisions 0136, 0171, 0322, 0327, 0333, 0363 and 0430", len(names), names)
 	}
 	if !slices.IsSorted(names) {
 		t.Errorf("Catalog() is not sorted by name: %q", names)
@@ -169,13 +173,14 @@ func TestCatalogVersionAndBudget(t *testing.T) {
 	// 0.2.0 (model-judgment JDG-005). The makers that plan.review,
 	// conformance.audit and ambiguity.opinions add are fields added to facts,
 	// which break none, so z goes to 1 (judge-from-another-maker MKR-003 and
-	// MKR-004).
-	if CatalogVersion != "0.2.1" {
-		t.Errorf("CatalogVersion = %q, want 0.2.1", CatalogVersion)
+	// MKR-004). The fact arbitration is new, which breaks none, so z goes to 2
+	// (requirement ARB-016).
+	if CatalogVersion != "0.2.2" {
+		t.Errorf("CatalogVersion = %q, want 0.2.2", CatalogVersion)
 	}
-	// The budget of decision 0017, raised to 21 by decision 0363.
-	if Budget != 21 {
-		t.Errorf("Budget = %d, want 21", Budget)
+	// The budget of decision 0017, raised to 22 by decision 0430.
+	if Budget != 22 {
+		t.Errorf("Budget = %d, want 22", Budget)
 	}
 }
 
@@ -419,12 +424,12 @@ func facts(t *testing.T, n int) []protoreflect.MessageDescriptor {
 }
 
 func TestFromMessagesKeepsTheBudget(t *testing.T) {
-	if _, err := FromMessages(facts(t, 21)); err != nil {
-		t.Errorf("FromMessages(21 facts) = %v, want no error", err)
+	if _, err := FromMessages(facts(t, 22)); err != nil {
+		t.Errorf("FromMessages(22 facts) = %v, want no error", err)
 	}
-	_, err := FromMessages(facts(t, 22))
-	if err == nil || !strings.Contains(err.Error(), "21") {
-		t.Errorf("FromMessages(22 facts) = %v, want an error that names the budget of 21", err)
+	_, err := FromMessages(facts(t, 23))
+	if err == nil || !strings.Contains(err.Error(), "22") {
+		t.Errorf("FromMessages(23 facts) = %v, want an error that names the budget of 22", err)
 	}
 }
 

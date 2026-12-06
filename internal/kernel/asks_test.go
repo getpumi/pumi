@@ -143,8 +143,8 @@ func TestEveryAgentStateThatCanAskTellsTheAgentHowToAsk(t *testing.T) {
 	k, r := firstWorkflowKernel(t, testProject, treeFiles{"AGENTS.md": true})
 	k.cfg.Base.Capabilities = testCapabilities()
 	states := agentStates(t, k.cfg.Workflow)
-	if len(states) != 6 {
-		t.Fatalf("the first workflow has %d agent states, want 6", len(states))
+	if len(states) != 15 {
+		t.Fatalf("the first workflow has %d agent states, want 15", len(states))
 	}
 	for name, inv := range states {
 		section, ok := limitsOf(taskOf(t, mustRequest(t, r, name, inv)))
@@ -152,14 +152,29 @@ func TestEveryAgentStateThatCanAskTellsTheAgentHowToAsk(t *testing.T) {
 			t.Errorf("the task of %s has no section on what the run may do", name)
 			continue
 		}
-		for _, want := range []string{"`commandRequests`", "the reason", "the task", "A person answers", askingWords} {
-			if !strings.Contains(section, want) {
-				t.Errorf("the section of %s does not hold %q:\n%s", name, want, section)
-			}
+		checkAskingSection(t, name, section, !isArbitration(inv.GetOutputMessage()))
+	}
+}
+
+// checkAskingSection fails the test unless the section of the state name says
+// how to ask for commands when canAsk is true, and says nothing about it when
+// it is false: a run of an arbitration cannot ask, as its output lists no
+// command requests and its state has no transition on asked.
+func checkAskingSection(t *testing.T, name, section string, canAsk bool) {
+	t.Helper()
+	if !canAsk {
+		if strings.Contains(section, "commandRequests") {
+			t.Errorf("the section of %s says how to ask:\n%s", name, section)
 		}
-		if !strings.HasSuffix(section, closingWords) {
-			t.Errorf("the section of %s does not end with the closing words:\n%s", name, section)
+		return
+	}
+	for _, want := range []string{"`commandRequests`", "the reason", "the task", "A person answers", askingWords} {
+		if !strings.Contains(section, want) {
+			t.Errorf("the section of %s does not hold %q:\n%s", name, want, section)
 		}
+	}
+	if !strings.HasSuffix(section, closingWords) {
+		t.Errorf("the section of %s does not end with the closing words:\n%s", name, section)
 	}
 }
 

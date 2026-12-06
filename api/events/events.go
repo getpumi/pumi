@@ -67,6 +67,9 @@ const (
 	TypeGrantRequested = TypePrefix + "grant.requested"
 	TypeGrantAllowed   = TypePrefix + "grant.allowed"
 	TypeGrantRefused   = TypePrefix + "grant.refused"
+	// TypeArbitrationRuled is the 26th event type, which carries the ruling of
+	// an arbitration (requirement ARB-008, decision 0430).
+	TypeArbitrationRuled = TypePrefix + "arbitration.ruled"
 )
 
 // The names of Pumi's extension attributes (decision 0133).
@@ -113,6 +116,7 @@ var dataOf = map[string]proto.Message{
 	TypeGrantRequested:      &eventsv1alpha1.GrantRequested{},
 	TypeGrantAllowed:        &eventsv1alpha1.GrantAllowed{},
 	TypeGrantRefused:        &eventsv1alpha1.GrantRefused{},
+	TypeArbitrationRuled:    &eventsv1alpha1.ArbitrationRuled{},
 }
 
 // typeOf gives the type of each data message, by its full name.

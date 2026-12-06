@@ -25,7 +25,8 @@ import (
 )
 
 // v1Types are the 21 event types of decision 0135 and the 22nd of
-// decision 0246, and the three grant types of decision 0361.
+// decision 0246, the three grant types of decision 0361 and arbitration.ruled
+// (requirement ARB-016).
 var v1Types = []string{
 	"plan.added", "transition.fired", "decision.made",
 	"lease.granted", "lease.released", "lease.expired",
@@ -35,6 +36,7 @@ var v1Types = []string{
 	"merge.performed", "trunk.unattested", "check.ingested",
 	"model_role.switched",
 	"grant.requested", "grant.allowed", "grant.refused",
+	"arbitration.ruled",
 }
 
 func TestTypesAreTheV1Types(t *testing.T) {
@@ -46,9 +48,37 @@ func TestTypesAreTheV1Types(t *testing.T) {
 	if got := Types(); !slices.Equal(got, want) {
 		t.Errorf("Types() = %q, want %q", got, want)
 	}
-	// The budget of decision 0017.
-	if n := len(Types()); n > 25 {
-		t.Errorf("%d event types, more than the budget of 25 (decision 0017)", n)
+	// The budget of decision 0017, raised for arbitration (requirement
+	// ARB-016).
+	if n := len(Types()); n > 28 {
+		t.Errorf("%d event types, more than the budget of 28 (decision 0017)", n)
+	}
+}
+
+// Verifies: ARB-016
+func TestOnlyTheKernelRulesAnArbitration(t *testing.T) {
+	if got, want := Appenders(TypeArbitrationRuled), []Appender{AppenderKernel}; !slices.Equal(got, want) {
+		t.Errorf("Appenders(arbitration.ruled) = %q, want %q", got, want)
+	}
+	data, err := Data(TypeArbitrationRuled)
+	if err != nil {
+		t.Fatal(err)
+	}
+	md := data.ProtoReflect().Descriptor()
+	if md.FullName() != "pumi.events.v1alpha1.ArbitrationRuled" {
+		t.Errorf("the data of arbitration.ruled is %s, want pumi.events.v1alpha1.ArbitrationRuled", md.FullName())
+	}
+	got := []string{}
+	for i := range md.Fields().Len() {
+		got = append(got, string(md.Fields().Get(i).Name()))
+	}
+	slices.Sort(got)
+	want := []string{
+		"case_invocation", "challenge_invocation", "disputed", "for_work", "makers", "matter", "models",
+		"other_makers", "plan", "points", "reason", "ruling_invocation", "tree", "work_makers",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("ArbitrationRuled has %q, want %q", got, want)
 	}
 }
 
@@ -406,6 +436,9 @@ func value(t *testing.T, m protoreflect.Message, fd protoreflect.FieldDescriptor
 	}
 	if fd.Kind() == protoreflect.BytesKind {
 		return protoreflect.ValueOfBytes([]byte("value-of-" + string(fd.Name())))
+	}
+	if fd.Kind() == protoreflect.BoolKind {
+		return protoreflect.ValueOfBool(true)
 	}
 	if fd.Kind() == protoreflect.Int64Kind {
 		return protoreflect.ValueOfInt64(int64(fd.Number()) + 40)

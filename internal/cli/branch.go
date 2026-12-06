@@ -30,6 +30,8 @@ type planTrees struct {
 	// started from and left as it was, named for the stopped run (decisions
 	// 0315 and 0348).
 	tree, invocation string
+	// base is the input tree of the plan's first invocation, its base tree.
+	base string
 }
 
 // treeReader reads what the events of the log say of one plan's trees.
@@ -73,6 +75,15 @@ func (r *treeReader) read(e *cloudeventsv1.CloudEvent) error {
 	case *eventsv1alpha1.InvocationResult:
 		if r.ours[d.GetInvocation()] && d.GetTree() != "" {
 			r.trees[d.GetInvocation()] = d.GetTree()
+		}
+	case *eventsv1alpha1.EscalationResolved:
+		// A person's answer to the wait for the plan's tasks for a person
+		// gives the plan its tree, which the checks start from (decision
+		// 0470, requirement PRS-003). pumi answer gives a tree only in that
+		// wait, and the kernel takes none from another answer.
+		if d.GetTree() != "" && e.GetAttributes()["subject"].GetCeString() == r.name {
+			r.tree, r.invocation = d.GetTree(), "the answer "+e.GetId()
+			r.stoppedTree, r.stoppedInvocation = "", ""
 		}
 	case *eventsv1alpha1.InvocationFinished:
 		r.finish(d)
@@ -127,7 +138,7 @@ func (r *treeReader) request(e *cloudeventsv1.CloudEvent, d *eventsv1alpha1.Invo
 		return nil
 	}
 	r.requested = true
-	r.commit = doc.GetBaseCommit()
+	r.commit, r.base = doc.GetBaseCommit(), doc.GetInput().GetTree()
 	return nil
 }
 
@@ -136,6 +147,7 @@ func (r *treeReader) request(e *cloudeventsv1.CloudEvent, d *eventsv1alpha1.Invo
 func readTrees(ctx context.Context, s *Session, name string) (planTrees, bool, error) {
 	res, err := s.Client.Query(ctx, &controlplanev1alpha1.QueryRequest{Filter: &controlplanev1alpha1.Filter{Types: []string{
 		events.TypePlanAdded, events.TypeInvocationRequested, events.TypeInvocationResult, events.TypeInvocationFinished,
+		events.TypeEscalationResolved,
 	}}})
 	if err != nil {
 		return planTrees{}, false, fmt.Errorf("cannot read the log: %w", err)

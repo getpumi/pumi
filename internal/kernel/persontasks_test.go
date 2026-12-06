@@ -4,6 +4,7 @@
 package kernel
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -164,7 +165,7 @@ func TestAfterARestartThePersonsTreeIsStillThePlans(t *testing.T) {
 }
 
 // Verifies: PRS-002
-func TestAPlanThatWaitsForItsTasksForAPersonCanWaitThereAgain(t *testing.T) {
+func TestTheWaitIsNotSkippedWhileThePlanIsInIt(t *testing.T) {
 	d := newDispute(t, nil)
 	if to, _ := firedTo(t, implemented(d, planWithTasks)); to != tasksWait {
 		t.Fatalf("after implementing the plan went to %q, want %q", to, tasksWait)
@@ -173,5 +174,113 @@ func TestAPlanThatWaitsForItsTasksForAPersonCanWaitThereAgain(t *testing.T) {
 	// kernel must not skip while the plan is in it.
 	if d.r.skipsPersonWait(tasksWait) {
 		t.Error("the kernel skips the wait for the tasks for a person while the plan waits there")
+	}
+}
+
+// noTasks is a planning output with no tasks for a person.
+const noTasks = `{"plan":"Build it.","declaredPaths":["internal/**"]}`
+
+// Verifies: PRS-002
+func TestAPlanWhoseLastPlanningOutputListsNoTasksDoesNotWait(t *testing.T) {
+	d := newDispute(t, nil)
+	d.request("planning")
+	d.finish(&eventsv1alpha1.InvocationResult{Output: planWithTasks, Tree: "tree-plan"})
+	if to, _ := firedTo(t, implemented(d, noTasks)); to == tasksWait || to == "" {
+		t.Errorf("after implementing the plan went to %q, want the next state: only the last planning output counts", to)
+	}
+}
+
+// Verifies: PRS-002
+func TestADeniedResumeKeepsThePlanInTheWait(t *testing.T) {
+	d := newDispute(t, nil)
+	implemented(d, planWithTasks)
+	e, err := events.New(&eventsv1alpha1.EscalationResolved{Escalation: "escalation", Person: "michael", Answer: "Done.", Tree: "tree-person"},
+		events.Attributes{ID: "answer", Source: "/person", Subject: d.r.plan, Tenant: "kernel"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.follow(e)
+	if to, question := firedTo(t, d.fire(e, "resume")); to != tasksWait || !strings.Contains(question, "5.1:") {
+		t.Errorf("after a denied resume the plan went to %q asking %q, want %q with the tasks again", to, question, tasksWait)
+	}
+}
+
+// Verifies: PRS-002
+func TestARestartBetweenTheDecisionAndTheTransitionStillSkipsTheWait(t *testing.T) {
+	d := newDispute(t, nil)
+	want, _ := firedTo(t, implemented(d, noTasks))
+	// The log as a kernel that stopped after its decisions, before the
+	// transition, left it.
+	var log []*cloudeventsv1.CloudEvent
+	for _, e := range d.log {
+		if e.GetType() == events.TypeTransitionFired {
+			break
+		}
+		log = append(log, e)
+	}
+	again := newDispute(t, nil)
+	for _, e := range log {
+		again.follow(e)
+	}
+	again.r.state = "implementing"
+	var finished *cloudeventsv1.CloudEvent
+	for _, e := range log {
+		if e.GetType() == events.TypeInvocationFinished {
+			finished = e
+		}
+	}
+	if err := again.k.fireFor(t.Context(), finished); err != nil {
+		t.Fatal(err)
+	}
+	if len(again.c.made) != 0 {
+		t.Errorf("after a restart the kernel made %d decisions again, want it to use the logged ones", len(again.c.made))
+	}
+	if got, _ := firedTo(t, again.c.appended); got != want {
+		t.Errorf("after a restart the plan went to %q, want %q as before", got, want)
+	}
+}
+
+// Verifies: PRS-003, PRS-004
+func TestASecondAnswerAddsToTheFirstAnswersChanges(t *testing.T) {
+	d := newDispute(t, nil)
+	implemented(d, planWithTasks)
+	answer := func(id, tree string, changes ...*harnessv1alpha1.PersonChange) *cloudeventsv1.CloudEvent {
+		e, err := events.New(&eventsv1alpha1.EscalationResolved{Escalation: "escalation", Person: "michael", Answer: "Done.", Tree: tree, TreeChanges: changes},
+			events.Attributes{ID: id, Source: "/person", Subject: d.r.plan, Tenant: "kernel"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		d.follow(e)
+		return e
+	}
+	d.fire(answer("answer-1", "tree-person-1",
+		&harnessv1alpha1.PersonChange{Path: ".pumi/a", Object: "a1"}, &harnessv1alpha1.PersonChange{Path: ".pumi/b", Object: "b1"}), "resume")
+	resolveTo, _ := firedTo(t, d.fire(answer("answer-2", "tree-person-2", &harnessv1alpha1.PersonChange{Path: ".pumi/b", Object: "b2"})))
+	if resolveTo == tasksWait || resolveTo == "" {
+		t.Fatalf("after the second answer the plan went to %q", resolveTo)
+	}
+	var got []string
+	for _, c := range documentOfState(t, d.k, d.r, "checking").GetInput().GetProjectChecks().GetPersonChanges() {
+		got = append(got, c.GetPath()+"="+c.GetObject())
+	}
+	slices.Sort(got)
+	if want := []string{".pumi/a=a1", ".pumi/b=b2"}; !slices.Equal(got, want) {
+		t.Errorf("the checks are given %q, want %q: the first answer's changes with the second's over them", got, want)
+	}
+}
+
+// Verifies: PRS-002
+func TestTheQuestionOfAPlanWithNoTreeNamesItsBaseTree(t *testing.T) {
+	d := newDispute(t, nil)
+	d.r.tree = "tree-base"
+	d.request("planning")
+	d.finish(&eventsv1alpha1.InvocationResult{Output: planWithTasks})
+	d.request("implementing")
+	to, question := firedTo(t, d.fire(d.finish(&eventsv1alpha1.InvocationResult{Output: `{"summary":"s"}`})))
+	if to != tasksWait {
+		t.Fatalf("after implementing the plan went to %q", to)
+	}
+	if d.r.tree == "" || !strings.Contains(question, "Write the plan's tree "+d.r.tree+" on") {
+		t.Errorf("the question does not name the plan's base tree %q:\n%s", d.r.tree, question)
 	}
 }

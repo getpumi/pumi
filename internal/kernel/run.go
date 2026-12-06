@@ -1562,7 +1562,10 @@ func (r *planRun) fire(ctx context.Context, e *cloudeventsv1.CloudEvent, trigger
 		switch {
 		// The wait for the tasks for a person is taken only when the plan
 		// has tasks for a person that it has not waited for (requirement
-		// PRS-002); the log says which, so a replay skips the same.
+		// PRS-002); the log says which, so a replay skips the same. It
+		// comes before the logged decisions, which hold none for a skipped
+		// transition: after it, a restart would give the wait the decision
+		// of the next transition.
 		case r.skipsPersonWait(t.Target):
 			continue
 		case i < len(made) && (t.Action != arbitrateAction || made[i].action == arbitrateAction):

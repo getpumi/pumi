@@ -144,3 +144,23 @@ func TestTreeChangesListsEachPathThePersonChangedWithItsObject(t *testing.T) {
 		t.Error("treeChanges of a commit the clone does not have = nil, want an error")
 	}
 }
+
+// Verifies: PRS-003
+func TestTreeChangesListsAMovedFileAtBothPaths(t *testing.T) {
+	dir := newClone(t)
+	from := committedTree(t, dir, map[string]string{".pumi/old.md": "same\n"})
+	git(t, dir, exec.CommandContext(t.Context(), "git", "mv", ".pumi/old.md", ".pumi/new.md"))
+	committedTree(t, dir, nil)
+	commit := gitOutput(t, dir, exec.CommandContext(t.Context(), "git", "rev-parse", "HEAD"))
+	_, changes, err := treeChanges(t.Context(), dir, from, commit)
+	if err != nil {
+		t.Fatalf("treeChanges: %v", err)
+	}
+	var paths []string
+	for _, c := range changes {
+		paths = append(paths, c.GetPath())
+	}
+	if want := []string{".pumi/new.md", ".pumi/old.md"}; strings.Join(paths, " ") != strings.Join(want, " ") {
+		t.Errorf("treeChanges listed %q for a moved file, want both paths %q", paths, want)
+	}
+}

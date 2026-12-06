@@ -4,9 +4,11 @@
 package kernel
 
 import (
+	"slices"
 	"strings"
 
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 )
 
 // This file holds the kernel's part of the tasks for a person (decision 0470):
@@ -44,14 +46,24 @@ func (r *planRun) followPersonWait(to string) {
 
 // followPersonAnswer takes the tree of the person's answer a, given while the
 // plan waits for its tasks for a person, as the plan's head, and keeps the
-// paths it changed for the checks (requirements PRS-003 and PRS-004). An
-// answer with no tree, or to another escalation, changes neither.
+// paths it changed for the checks (requirements PRS-003 and PRS-004). The
+// wait's own escalation is the only one open while the plan is in the wait,
+// so an answer given while the plan is elsewhere is to another escalation;
+// such an answer, or one with no tree, changes neither. A second answer, after
+// a denied resume kept the plan in the wait, is compared with the first
+// answer's tree, so its changes are added to the first's, a path that both
+// changed keeping the later object.
 func (r *planRun) followPersonAnswer(a *eventsv1alpha1.EscalationResolved) {
 	if !r.waitingForPerson || a.GetTree() == "" {
 		return
 	}
 	r.head, r.stopped = a.GetTree(), nil
-	r.personChanges = a.GetTreeChanges()
+	later := map[string]bool{}
+	for _, c := range a.GetTreeChanges() {
+		later[c.GetPath()] = true
+	}
+	r.personChanges = append(slices.DeleteFunc(slices.Clone(r.personChanges),
+		func(c *harnessv1alpha1.PersonChange) bool { return later[c.GetPath()] }), a.GetTreeChanges()...)
 }
 
 // personQuestion returns the question of the wait for the plan's tasks for a
@@ -64,7 +76,13 @@ func (r *planRun) personQuestion() string {
 		tasks = append(tasks, task.GetTask()+": "+strings.TrimSuffix(oneLine(task.GetText()), "."))
 	}
 	b.WriteString(strings.Join(tasks, "; ") + ".")
-	b.WriteString(" Write the plan's tree " + r.head + " on a branch of the clone with `pumi branch " + r.plan +
+	// The plan's tree is its head, or its base tree before any invocation
+	// changed it, as its invocations start.
+	tree := r.head
+	if tree == "" {
+		tree = r.tree
+	}
+	b.WriteString(" Write the plan's tree " + tree + " on a branch of the clone with `pumi branch " + r.plan +
 		" <branch>`, do them there, commit the result, and answer with `pumi answer --tree <commit> " + r.plan +
 		" <answer>`. An answer with no tree goes on with the plan's tree as it is.")
 	return b.String()

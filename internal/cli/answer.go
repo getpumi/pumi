@@ -68,7 +68,7 @@ func (f *answerFlags) answer(ctx context.Context, s *Session, args []string, w i
 }
 
 // readTree puts in data the tree of the commit --tree names and the paths
-// it changes from the plan's last tree, and refuses a plan whose state is
+// it changes from the plan's tree, and refuses a plan whose state is
 // not a wait for its tasks for a person.
 func (f *answerFlags) readTree(ctx context.Context, s *Session, name, state string, data *eventsv1alpha1.EscalationResolved) error {
 	wf, err := s.View.GetWorkflow(ctx, &controlplanev1alpha1.GetWorkflowRequest{})
@@ -85,13 +85,19 @@ func (f *answerFlags) readTree(ctx context.Context, s *Session, name, state stri
 		return fmt.Errorf("the plan %s does not wait for its tasks for a person, so --tree has no use", name)
 	}
 	trees, ok, err := readTrees(ctx, s, name)
-	switch {
-	case err != nil:
+	if err != nil {
 		return err
-	case !ok || trees.tree == "":
-		return fmt.Errorf("the plan %s has no tree yet", name)
 	}
-	tree, changes, err := f.treeChanges(ctx, trees.tree, f.tree)
+	// The plan's tree is its last tree, or its base tree before any
+	// invocation changed it, as the kernel starts its invocations.
+	from := trees.tree
+	if from == "" {
+		from = trees.base
+	}
+	if !ok || from == "" {
+		return fmt.Errorf("the log has no tree of the plan %s", name)
+	}
+	tree, changes, err := f.treeChanges(ctx, from, f.tree)
 	if err != nil {
 		return fmt.Errorf("cannot read the tree of %s: %w", f.tree, err)
 	}

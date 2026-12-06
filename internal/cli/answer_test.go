@@ -92,3 +92,36 @@ func TestATreeIsRefusedWhenThePlanDoesNotWaitForItsTasksForAPerson(t *testing.T)
 		t.Errorf("appended %d requests, want none", len(log.appends))
 	}
 }
+
+// Verifies: PRS-003
+func TestBranchWritesThePersonsTreeAfterTheChecksPassedIt(t *testing.T) {
+	f := waitingIn(t, "tasks-for-a-person")
+	a := f.next()
+	a.Subject = "p"
+	f.add(events.New(&eventsv1alpha1.EscalationResolved{Escalation: "event-12", Person: "x", Answer: "Done.", Tree: "tree-person"}, a))
+	f.add(events.New(requested(t, "p", "p/4", "tree-person", "commit-0"), f.next()))
+	f.add(events.New(&eventsv1alpha1.InvocationResult{Invocation: "p/4"}, f.next()))
+	f.add(events.New(&eventsv1alpha1.InvocationFinished{Invocation: "p/4", Outcome: eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED}, f.next()))
+	b, out, err := branchRun(t, f, "p", "pumi/p")
+	if err != nil || b == nil || b.Tree != "tree-person" {
+		t.Errorf("pumi branch after the person's tree wrote %+v (%s, %v), want the tree tree-person", b, out, err)
+	}
+}
+
+// Verifies: PRS-003
+func TestAnAnswerToAPlanWithNoResultTreeComparesItsBaseTree(t *testing.T) {
+	f := &fakeLog{t: t}
+	f.add(events.New(&eventsv1alpha1.PlanAdded{Plan: "p", Track: "t"}, f.next()))
+	f.add(events.New(requested(t, "p", "p/1", "tree-0", "commit-0"), f.next()))
+	f.add(events.New(&eventsv1alpha1.InvocationResult{Invocation: "p/1"}, f.next()))
+	f.add(events.New(&eventsv1alpha1.InvocationFinished{Invocation: "p/1", Outcome: eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED}, f.next()))
+	f.add(events.New(&eventsv1alpha1.TransitionFired{Plan: "p", FromState: "implementing", ToState: "tasks-for-a-person"}, f.next()))
+	f.add(events.New(&eventsv1alpha1.EscalationRaised{Plan: "p", Question: "Do the tasks."}, f.next()))
+	asked, out, err := answerRun(t, f, nil, "--tree", "abc123", "p", "Done.")
+	if err != nil {
+		t.Fatalf("pumi answer: %v; %s", err, out)
+	}
+	if asked != [2]string{"tree-0", "abc123"} {
+		t.Errorf("the wiring compared %q, want the plan's base tree tree-0 with abc123", asked)
+	}
+}

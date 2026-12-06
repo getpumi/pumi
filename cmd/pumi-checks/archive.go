@@ -197,7 +197,9 @@ func deltaOf(rel string) (string, bool) {
 // leftOutByPerson returns the paths of changes that a person's tree for the
 // plan's tasks for a person changed, and that still have the object the
 // person gave them (decision 0470, requirement PRS-005). A path that an agent
-// changed again after the person is not left out.
+// changed again after the person is not left out. Both names come from the
+// same repository, so a deleted path has the same name of zeros on both
+// sides.
 func leftOutByPerson(changes []shared.DiffTreeChange, person []*harnessv1alpha1.PersonChange) map[string]bool {
 	given := map[string]string{}
 	for _, p := range person {
@@ -205,21 +207,9 @@ func leftOutByPerson(changes []shared.DiffTreeChange, person []*harnessv1alpha1.
 	}
 	left := map[string]bool{}
 	for _, c := range changes {
-		if object, ok := given[c.Path]; ok && sameObject(object, c.NewObject) {
+		if object, ok := given[c.Path]; ok && object == c.NewObject {
 			left[c.Path] = true
 		}
 	}
 	return left
-}
-
-// sameObject reports whether two object names name the same object, where a
-// name of only zeros, whatever its length, is a path that the tree does not
-// have.
-func sameObject(a, b string) bool {
-	return a == b || (allZeros(a) && allZeros(b))
-}
-
-// allZeros reports whether name is not empty and only zeros.
-func allZeros(name string) bool {
-	return name != "" && strings.Trim(name, "0") == ""
 }

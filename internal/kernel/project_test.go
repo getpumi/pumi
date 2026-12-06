@@ -389,7 +389,10 @@ func TestTheNarrativesReachTheSecondOpinionPlanReviewAndTheAudit(t *testing.T) {
 	if want := []string{"conformance-audit", "plan-review", "second-opinion"}; !slices.Equal(asking, want) {
 		t.Fatalf("the states that ask for the narratives are %v, want %v", asking, want)
 	}
-	before := "\n## The narratives\n\nThe narrative is the final authority when the spec can be read more than one way.\n\n- none yet: the spec check has not given them\n"
+	before := "\n## The narratives\n\nThe narrative is the final authority when the spec can be read more than one way.\n" +
+		"Each narrative below is in a file of the tree: the change's in the change's `proposal.md`, " +
+		"and a capability's in its `spec.md` under `openspec/specs/`. Quote a narrative from that file, " +
+		"as a quote of a file of the judged tree; it is not a part of a handoff document.\n\n- none yet: the spec check has not given them\n"
 	for _, state := range asking {
 		if got := taskOfState(t, k, r, state); !strings.Contains(got, before) {
 			t.Errorf("the task of %s before the spec check =\n%s\nwant it to hold\n%s", state, got, before)
@@ -401,6 +404,9 @@ func TestTheNarrativesReachTheSecondOpinionPlanReviewAndTheAudit(t *testing.T) {
 		"## The narratives",
 		"",
 		"The narrative is the final authority when the spec can be read more than one way.",
+		"Each narrative below is in a file of the tree: the change's in the change's `proposal.md`, " +
+			"and a capability's in its `spec.md` under `openspec/specs/`. Quote a narrative from that file, " +
+			"as a quote of a file of the judged tree; it is not a part of a handoff document.",
 		"",
 		"The narrative of the plan's change:",
 		"",
@@ -497,6 +503,23 @@ func TestACheckGetsItsTaskIDAsItsTask(t *testing.T) {
 	for state, want := range map[string]string{"door": "check-narratives", "spec": "validate-spec", "report-coverage": "report-coverage", "archiving": "archive-change", "checking": "run-checks"} {
 		if got := taskOfState(t, k, r, state); got != want {
 			t.Errorf("the task of %s = %q, want %q", state, got, want)
+		}
+	}
+}
+
+// Verifies: EVD-009
+// TestTheNarrativesSayWhereAJudgeQuotesThemFrom: the narratives section tells
+// a judge to quote a narrative from its file in the tree, not as a part of a
+// handoff document, which the judge does not have (decision 0471).
+func TestTheNarrativesSayWhereAJudgeQuotesThemFrom(t *testing.T) {
+	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
+	result(t, k, r, "spec", `{"specValid":{"value":true},"changeNarrative":"Plans carry their narrative.","capabilityNarratives":{"kernel":"The kernel moves plans."}}`)
+	want := "Each narrative below is in a file of the tree: the change's in the change's `proposal.md`, " +
+		"and a capability's in its `spec.md` under `openspec/specs/`. Quote a narrative from that file, " +
+		"as a quote of a file of the judged tree; it is not a part of a handoff document."
+	for _, state := range []string{"second-opinion", "plan-review", "conformance-audit"} {
+		if got := taskOfState(t, k, r, state); !strings.Contains(got, want) {
+			t.Errorf("the task of %s does not say where to quote the narratives from:\n%s", state, got)
 		}
 	}
 }

@@ -1,0 +1,26 @@
+{
+  "$defs": {
+    "pumi.harness.v1alpha1.PersonChange.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "PersonChange is one path that a person's tree changed, with its object in\n that tree, all zeros when the person deleted it (decision 0470).",
+      "properties": {
+        "object": {
+          "default": "",
+          "description": "The object of the path in the person's tree.",
+          "type": "string"
+        },
+        "path": {
+          "default": "",
+          "description": "The path, relative to the root of the tree.",
+          "type": "string"
+        }
+      },
+      "title": "Person Change",
+      "type": "object"
+    }
+  },
+  "$id": "pumi.harness.v1alpha1.PersonChange.jsonschema.bundle.json",
+  "$ref": "#/$defs/pumi.harness.v1alpha1.PersonChange.jsonschema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

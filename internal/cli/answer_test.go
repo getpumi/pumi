@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: The Pumi Authors
+
+package cli
+
+import (
+	"bytes"
+	"context"
+	"strings"
+	"testing"
+
+	"getpumi.dev/pumi/api/events"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
+)
+
+// personWorkflow is a workflow with a wait for the tasks for a person.
+var personWorkflow = &workflowv1alpha1.Workflow{
+	Initial: "implementing",
+	States: []*workflowv1alpha1.State{
+		{Name: "implementing"},
+		{Name: "implementing-escalated", Entry: &workflowv1alpha1.State_Wait{Wait: &workflowv1alpha1.Wait{}}},
+		{Name: "tasks-for-a-person", Entry: &workflowv1alpha1.State_Wait{Wait: &workflowv1alpha1.Wait{TasksForAPerson: true}}},
+	},
+}
+
+// waitingIn is the log of planLog's plan p, whose last tree is tree-1, after
+// it entered state and raised an escalation there.
+func waitingIn(t *testing.T, state string) *fakeLog {
+	t.Helper()
+	f := planLog(t, "commit-0")
+	f.add(events.New(&eventsv1alpha1.TransitionFired{Plan: "p", FromState: "implementing", ToState: state}, f.next()))
+	f.add(events.New(&eventsv1alpha1.EscalationRaised{Plan: "p", Question: "Do the tasks."}, f.next()))
+	return f
+}
+
+// answerRun runs pumi answer with args on log, with a wiring whose tree
+// changes are changes, and returns the trees that it was asked to compare,
+// the output and the error.
+func answerRun(t *testing.T, log *fakeLog, changes []*harnessv1alpha1.PersonChange, args ...string) ([2]string, string, error) {
+	t.Helper()
+	var asked [2]string
+	var out, stderr bytes.Buffer
+	err := Main(t.Context(), append([]string{"answer"}, args...), Env{
+		Stdout: &out, Stderr: &stderr,
+		Connect: func(context.Context, string) (*Session, error) {
+			return &Session{Client: log, View: fakeView{workflow: personWorkflow}, Person: "person@example.com", Close: func() error { return nil }}, nil
+		},
+		TreeChanges: func(_ context.Context, from, to string) (string, []*harnessv1alpha1.PersonChange, error) {
+			asked = [2]string{from, to}
+			return "tree-person", changes, nil
+		},
+	})
+	return asked, out.String() + stderr.String(), err
+}
+
+// Verifies: PRS-003
+func TestAnAnswerWithATreeGivesThePlanTheTreeAndItsChanges(t *testing.T) {
+	log := waitingIn(t, "tasks-for-a-person")
+	changes := []*harnessv1alpha1.PersonChange{{Path: ".pumi/pumi.txtpb", Object: "blob-1"}}
+	asked, out, err := answerRun(t, log, changes, "--tree", "abc123", "p", "Done.")
+	if err != nil {
+		t.Fatalf("pumi answer: %v; %s", err, out)
+	}
+	if asked != [2]string{"tree-1", "abc123"} {
+		t.Errorf("the wiring compared %q, want the plan's last tree tree-1 with abc123", asked)
+	}
+	data, _ := appendedEvents(t, log)
+	if len(data) != 1 {
+		t.Fatalf("appended %d events, want one escalation.resolved", len(data))
+	}
+	got, ok := data[0].(*eventsv1alpha1.EscalationResolved)
+	if !ok || got.GetEscalation() != "event-12" || got.GetPerson() != "person@example.com" || got.GetAnswer() != "Done." ||
+		got.GetTree() != "tree-person" || len(got.GetTreeChanges()) != 1 ||
+		got.GetTreeChanges()[0].GetPath() != ".pumi/pumi.txtpb" || got.GetTreeChanges()[0].GetObject() != "blob-1" {
+		t.Errorf("appended %v, want the answer to event-12 with the tree tree-person and its one change", data[0])
+	}
+	if !strings.Contains(out, "tree-person") {
+		t.Errorf("the output %q does not name the tree", out)
+	}
+}
+
+// Verifies: PRS-003
+func TestATreeIsRefusedWhenThePlanDoesNotWaitForItsTasksForAPerson(t *testing.T) {
+	log := waitingIn(t, "implementing-escalated")
+	_, out, err := answerRun(t, log, nil, "--tree", "abc123", "p", "Done.")
+	if err == nil || !strings.Contains(err.Error(), "does not wait for its tasks for a person") {
+		t.Errorf("pumi answer --tree in implementing-escalated: %v, %s; want a refusal", err, out)
+	}
+	if len(log.appends) != 0 {
+		t.Errorf("appended %d requests, want none", len(log.appends))
+	}
+}
+
+// Verifies: PRS-003
+func TestBranchWritesThePersonsTreeAfterTheChecksPassedIt(t *testing.T) {
+	f := waitingIn(t, "tasks-for-a-person")
+	a := f.next()
+	a.Subject = "p"
+	f.add(events.New(&eventsv1alpha1.EscalationResolved{Escalation: "event-12", Person: "x", Answer: "Done.", Tree: "tree-person"}, a))
+	f.add(events.New(requested(t, "p", "p/4", "tree-person", "commit-0"), f.next()))
+	f.add(events.New(&eventsv1alpha1.InvocationResult{Invocation: "p/4"}, f.next()))
+	f.add(events.New(&eventsv1alpha1.InvocationFinished{Invocation: "p/4", Outcome: eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED}, f.next()))
+	b, out, err := branchRun(t, f, "p", "pumi/p")
+	if err != nil || b == nil || b.Tree != "tree-person" {
+		t.Errorf("pumi branch after the person's tree wrote %+v (%s, %v), want the tree tree-person", b, out, err)
+	}
+}
+
+// Verifies: PRS-003
+func TestAnAnswerToAPlanWithNoResultTreeComparesItsBaseTree(t *testing.T) {
+	f := &fakeLog{t: t}
+	f.add(events.New(&eventsv1alpha1.PlanAdded{Plan: "p", Track: "t"}, f.next()))
+	f.add(events.New(requested(t, "p", "p/1", "tree-0", "commit-0"), f.next()))
+	f.add(events.New(&eventsv1alpha1.InvocationResult{Invocation: "p/1"}, f.next()))
+	f.add(events.New(&eventsv1alpha1.InvocationFinished{Invocation: "p/1", Outcome: eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED}, f.next()))
+	f.add(events.New(&eventsv1alpha1.TransitionFired{Plan: "p", FromState: "implementing", ToState: "tasks-for-a-person"}, f.next()))
+	f.add(events.New(&eventsv1alpha1.EscalationRaised{Plan: "p", Question: "Do the tasks."}, f.next()))
+	asked, out, err := answerRun(t, f, nil, "--tree", "abc123", "p", "Done.")
+	if err != nil {
+		t.Fatalf("pumi answer: %v; %s", err, out)
+	}
+	if asked != [2]string{"tree-0", "abc123"} {
+		t.Errorf("the wiring compared %q, want the plan's base tree tree-0 with abc123", asked)
+	}
+}

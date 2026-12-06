@@ -106,9 +106,16 @@ func TestAnInvokeEntryNamesTheRoleTheKindTheTaskTheOutputMessageTheModelRoleTheC
 	}
 }
 
-func TestWaitCarriesNothing(t *testing.T) {
-	if md := (&workflowv1alpha1.Wait{}).ProtoReflect().Descriptor(); md.Fields().Len() != 0 {
-		t.Errorf("%s has %d fields, want none", md.FullName(), md.Fields().Len())
+// Verifies: PRS-001
+// TestWaitCarriesOnlyTasksForAPerson: a wait says only whether the plan waits
+// there for its tasks for a person (decision 0470).
+func TestWaitCarriesOnlyTasksForAPerson(t *testing.T) {
+	md := (&workflowv1alpha1.Wait{}).ProtoReflect().Descriptor()
+	if got, want := fieldNames(md), []string{"tasks_for_a_person"}; !slices.Equal(got, want) {
+		t.Fatalf("%s has %q, want %q", md.FullName(), got, want)
+	}
+	if f := fieldOf(t, md, "tasks_for_a_person"); f.Kind() != protoreflect.BoolKind || f.IsList() {
+		t.Errorf("Wait.tasks_for_a_person is not a bool")
 	}
 }
 
@@ -258,8 +265,8 @@ func TestTextFormatRefusesTwoEntriesOrTwoTriggerKinds(t *testing.T) {
 
 func TestThePlanningOutputHasDeclaredPathsAndOpenQuestionsWithAnswers(t *testing.T) {
 	out := (&workflowv1alpha1.PlanningOutput{}).ProtoReflect().Descriptor()
-	if got, want := fieldNames(out), []string{"changes", "command_requests", "commands", "declared_paths", "no_test", "plan", "questions"}; !slices.Equal(got, want) {
-		t.Fatalf("PlanningOutput has %q, want %q (decisions 0171, 0295, 0326 and 0356)", got, want)
+	if got, want := fieldNames(out), []string{"changes", "command_requests", "commands", "declared_paths", "no_test", "plan", "questions", "tasks_for_a_person"}; !slices.Equal(got, want) {
+		t.Fatalf("PlanningOutput has %q, want %q (decisions 0171, 0295, 0326, 0356 and 0470)", got, want)
 	}
 	c := fieldOf(t, out, "changes")
 	if !c.IsList() || c.Message() == nil {
@@ -287,6 +294,18 @@ func TestThePlanningOutputHasDeclaredPathsAndOpenQuestionsWithAnswers(t *testing
 	}
 	if got, want := fieldNames(q.Message()), []string{"agent_answer", "id", "text"}; !slices.Equal(got, want) {
 		t.Errorf("a question has %q, want %q: each with the agent's own answer (decision 0171)", got, want)
+	}
+}
+
+// Verifies: PRS-001
+func TestThePlanningOutputListsTheTasksForAPerson(t *testing.T) {
+	out := (&workflowv1alpha1.PlanningOutput{}).ProtoReflect().Descriptor()
+	p := fieldOf(t, out, "tasks_for_a_person")
+	if !p.IsList() || p.Message() == nil {
+		t.Fatalf("PlanningOutput.tasks_for_a_person is not a list of messages")
+	}
+	if got, want := fieldNames(p.Message()), []string{"task", "text"}; !slices.Equal(got, want) {
+		t.Errorf("a task for a person has %q, want %q (decision 0470)", got, want)
 	}
 }
 

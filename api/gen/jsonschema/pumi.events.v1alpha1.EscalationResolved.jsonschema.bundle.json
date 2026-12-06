@@ -4,6 +4,15 @@
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
       "description": "EscalationResolved is the data of dev.getpumi.escalation.resolved: the\n person's answer.",
+      "patternProperties": {
+        "^(tree_changes)$": {
+          "description": "The paths that tree changes from the plan's head, each with its object\n in tree, which the checks leave out of the protected paths and of the\n paths outside the declared paths (decision 0470).",
+          "items": {
+            "$ref": "#/$defs/pumi.harness.v1alpha1.PersonChange.jsonschema.json"
+          },
+          "type": "array"
+        }
+      },
       "properties": {
         "answer": {
           "default": "",
@@ -19,9 +28,40 @@
           "default": "",
           "description": "The person who answered.",
           "type": "string"
+        },
+        "tree": {
+          "default": "",
+          "description": "The tree that the person gives the plan with the answer, when the plan\n waits for its tasks for a person: the plan's head with those tasks done\n (decision 0470). Empty otherwise.",
+          "type": "string"
+        },
+        "treeChanges": {
+          "description": "The paths that tree changes from the plan's head, each with its object\n in tree, which the checks leave out of the protected paths and of the\n paths outside the declared paths (decision 0470).",
+          "items": {
+            "$ref": "#/$defs/pumi.harness.v1alpha1.PersonChange.jsonschema.json"
+          },
+          "type": "array"
         }
       },
       "title": "Escalation Resolved",
+      "type": "object"
+    },
+    "pumi.harness.v1alpha1.PersonChange.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "PersonChange is one path that a person's tree changed, with its object in\n that tree, all zeros when the person deleted it (decision 0470).",
+      "properties": {
+        "object": {
+          "default": "",
+          "description": "The object of the path in the person's tree.",
+          "type": "string"
+        },
+        "path": {
+          "default": "",
+          "description": "The path, relative to the root of the tree.",
+          "type": "string"
+        }
+      },
+      "title": "Person Change",
       "type": "object"
     }
   },

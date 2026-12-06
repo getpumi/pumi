@@ -1038,3 +1038,52 @@ func TestTheDcoCheckCountsOnlyAWellFormedSignOffWhoseEmailIsNotTheAuthors(t *tes
 		})
 	}
 }
+
+// blobOf returns the name of the blob of content in the repository of dir.
+func blobOf(t *testing.T, dir, content string) string {
+	t.Helper()
+	return gitIn(t, dir, exec.CommandContext(t.Context(), "git", "hash-object", "--stdin"), content)
+}
+
+// zeroObject is the object of a path that a tree does not have.
+const zeroObject = "0000000000000000000000000000000000000000"
+
+// Verifies: PRS-005
+func TestAPersonsChangeIsNotAProtectedPathOrOutsideTheDeclaredPaths(t *testing.T) {
+	base := files{".pumi/a.txtpb": "a", ".pumi/gone.md": "g", "x.go": "a"}
+	head := files{".pumi/a.txtpb": "b", ".pumi/new.md": "n", ".pumi/later.md": "agent", "x.go": "b", "y.go": "c"}
+	dir, baseTree, headTree := workspace(t, base, head)
+	pc := &harnessv1alpha1.ProjectChecks{
+		CheckCommands: []string{"echo ok"}, ProtectedPaths: []string{".pumi/**"}, Change: "c", DeclaredPaths: []string{"x.go"},
+		PersonChanges: []*harnessv1alpha1.PersonChange{
+			{Path: ".pumi/a.txtpb", Object: blobOf(t, dir, "b")},
+			{Path: ".pumi/new.md", Object: blobOf(t, dir, "n")},
+			// The agent changed this path again after the person.
+			{Path: ".pumi/later.md", Object: blobOf(t, dir, "person")},
+		},
+	}
+	got := check(t, invocation(t, dir, inputOf(baseTree, headTree, pc)))
+	if v, want := got.out.GetPathsProtected().GetValue(), []string{".pumi/gone.md", ".pumi/later.md"}; !slices.Equal(v, want) {
+		t.Errorf("paths.protected = %q, want %q: only the changes that are not the person's", v, want)
+	}
+	if v, want := got.out.GetPathsOutside().GetValue(), []string{".pumi/gone.md", ".pumi/later.md", "y.go"}; !slices.Equal(v, want) {
+		t.Errorf("paths.outside = %q, want %q", v, want)
+	}
+}
+
+// Verifies: PRS-005
+func TestAPersonsDeletionIsNotAProtectedPath(t *testing.T) {
+	base := files{".pumi/gone.md": "g", "x.go": "a"}
+	dir, baseTree, headTree := workspace(t, base, files{"x.go": "b"})
+	pc := &harnessv1alpha1.ProjectChecks{
+		CheckCommands: []string{"echo ok"}, ProtectedPaths: []string{".pumi/**"}, Change: "c", DeclaredPaths: []string{"x.go"},
+		PersonChanges: []*harnessv1alpha1.PersonChange{{Path: ".pumi/gone.md", Object: zeroObject}},
+	}
+	got := check(t, invocation(t, dir, inputOf(baseTree, headTree, pc)))
+	if v := got.out.GetPathsProtected().GetValue(); len(v) != 0 {
+		t.Errorf("paths.protected = %q, want none: the person deleted the file", v)
+	}
+	if v := got.out.GetPathsOutside().GetValue(); len(v) != 0 {
+		t.Errorf("paths.outside = %q, want none", v)
+	}
+}

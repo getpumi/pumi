@@ -43,6 +43,7 @@ digraph {
 		"conformance-audit-challenging" [label="conformance-audit-challenging"];
 		"conformance-audit-ruling" [label="conformance-audit-ruling"];
 		implementing [label="implementing"];
+		"tasks-for-a-person" [label="tasks-for-a-person"];
 		"implementing-escalated" [label="implementing-escalated"];
 		"implementing-asking" [label="implementing-asking"];
 		"archived-implementing" [label="archived-implementing"];
@@ -196,6 +197,7 @@ digraph {
 	implementing -> implementing [label="🔄 failed / retry\l🔄 in-doubt / retry\l"];
 	implementing -> checking [label="result / advance [after_conformance, off]"];
 	implementing -> archiving [label="result / advance [after_implementing]"];
+	implementing -> "tasks-for-a-person" [label="result / escalate"];
 	"implementing-asking" -> "implementing-asking" [label="🔄 grant.allowed / escalate\l🔄 grant.refused / escalate\l"];
 	"implementing-asking" -> implementing [label="grant.allowed / resume\lgrant.refused / resume\l"];
 	"implementing-escalated" -> "implementing-escalated" [label="🔄 escalation.resolved / escalate"];
@@ -285,4 +287,7 @@ digraph {
 	"spec-escalated" -> "spec-escalated" [label="🔄 approval.recorded / escalate\l🔄 escalation.resolved / escalate\l🔄 override.recorded / escalate\l"];
 	"spec-escalated" -> "plan-review" [label="approval.recorded / spec\loverride.recorded / spec\l"];
 	"spec-escalated" -> planning [label="escalation.resolved / resume"];
+	"tasks-for-a-person" -> "tasks-for-a-person" [label="🔄 escalation.resolved / escalate"];
+	"tasks-for-a-person" -> checking [label="escalation.resolved / resume [after_conformance, off]"];
+	"tasks-for-a-person" -> archiving [label="escalation.resolved / resume [after_implementing]"];
 }

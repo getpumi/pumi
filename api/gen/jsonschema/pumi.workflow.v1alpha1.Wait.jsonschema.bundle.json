@@ -4,7 +4,20 @@
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
       "description": "Wait is an entry that starts nothing: the state waits for an event.",
-      "properties": {},
+      "patternProperties": {
+        "^(tasks_for_a_person)$": {
+          "default": false,
+          "description": "Whether the plan waits here for a person to do its tasks for a person,\n the tasks of its last planning output that change protected paths or\n paths that no agent may write (decision 0470). The kernel takes a\n transition into such a state only when that output lists tasks for a\n person and the plan has not waited for them before, and the answer\n that resolves the wait may give the plan a tree.",
+          "type": "boolean"
+        }
+      },
+      "properties": {
+        "tasksForAPerson": {
+          "default": false,
+          "description": "Whether the plan waits here for a person to do its tasks for a person,\n the tasks of its last planning output that change protected paths or\n paths that no agent may write (decision 0470). The kernel takes a\n transition into such a state only when that output lists tasks for a\n person and the plan has not waited for them before, and the answer\n that resolves the wait may give the plan a tree.",
+          "type": "boolean"
+        }
+      },
       "title": "Wait",
       "type": "object"
     }

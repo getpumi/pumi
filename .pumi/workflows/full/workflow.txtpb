@@ -1243,6 +1243,14 @@ states {
     plan_grants: true
     output_message: "pumi.workflow.v1alpha1.ImplementationOutput"
   }
+  # The plan waits for its tasks for a person, once, when its last planning
+  # output lists any; the kernel skips this transition otherwise (decision
+  # 0470).
+  transitions {
+    trigger { result {} }
+    target: "tasks-for-a-person"
+    action: "escalate"
+  }
   transitions {
     trigger { result {} }
     target: "archiving"
@@ -1293,6 +1301,37 @@ states {
   transitions {
     trigger { failed {} }
     target: "implementing-escalated"
+    action: "escalate"
+  }
+}
+
+# Tasks for a person (decision 0470): wait for a person to do the tasks of
+# the plan's last planning output that change protected paths or paths that
+# no agent may write. The person answers with the plan's head and those tasks
+# done as a tree, which becomes the plan's head; the checks leave the paths
+# that the person's tree changed out of the protected paths and of the paths
+# outside the declared paths while they keep the person's objects. The answer
+# goes on as implementing's result would, decided by resume, which reads the
+# usage and the hard caps; a denied resume keeps the plan here.
+states {
+  name: "tasks-for-a-person"
+  parent: "active"
+  wait { tasks_for_a_person: true }
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "archiving"
+    action: "resume"
+    archive_steps: ARCHIVE_STEP_AFTER_IMPLEMENTING
+  }
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "checking"
+    action: "resume"
+    archive_steps: [ARCHIVE_STEP_AFTER_CONFORMANCE, ARCHIVE_STEP_OFF]
+  }
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "tasks-for-a-person"
     action: "escalate"
   }
 }

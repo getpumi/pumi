@@ -310,6 +310,25 @@
       "title": "Input",
       "type": "object"
     },
+    "pumi.harness.v1alpha1.PersonChange.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "PersonChange is one path that a person's tree changed, with its object in\n that tree, all zeros when the person deleted it (decision 0470).",
+      "properties": {
+        "object": {
+          "default": "",
+          "description": "The object of the path in the person's tree.",
+          "type": "string"
+        },
+        "path": {
+          "default": "",
+          "description": "The path, relative to the root of the tree.",
+          "type": "string"
+        }
+      },
+      "title": "Person Change",
+      "type": "object"
+    },
     "pumi.harness.v1alpha1.ProjectChecks.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
@@ -338,6 +357,13 @@
           "description": "The declared path patterns of the plan's last planning output, as globs\n relative to the workspace; none when the plan has none. The check\n reports the changed paths outside them and outside the plan's change\n folder as paths.outside.",
           "items": {
             "type": "string"
+          },
+          "type": "array"
+        },
+        "^(person_changes)$": {
+          "description": "The changes that a person's answer brought into the plan for its tasks\n for a person (decision 0470). The check leaves a changed path out of the\n protected paths and of the paths outside the declared paths when the\n input tree has at that path the object that the person's change gave\n it. None when no person brought a tree.",
+          "items": {
+            "$ref": "#/$defs/pumi.harness.v1alpha1.PersonChange.jsonschema.json"
           },
           "type": "array"
         },
@@ -378,6 +404,13 @@
           "description": "The declared path patterns of the plan's last planning output, as globs\n relative to the workspace; none when the plan has none. The check\n reports the changed paths outside them and outside the plan's change\n folder as paths.outside.",
           "items": {
             "type": "string"
+          },
+          "type": "array"
+        },
+        "personChanges": {
+          "description": "The changes that a person's answer brought into the plan for its tasks\n for a person (decision 0470). The check leaves a changed path out of the\n protected paths and of the paths outside the declared paths when the\n input tree has at that path the object that the person's change gave\n it. None when no person brought a tree.",
+          "items": {
+            "$ref": "#/$defs/pumi.harness.v1alpha1.PersonChange.jsonschema.json"
           },
           "type": "array"
         },

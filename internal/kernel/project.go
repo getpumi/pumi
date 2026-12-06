@@ -265,6 +265,7 @@ func (r *planRun) followPlanning(res *eventsv1alpha1.InvocationResult, output pr
 		return err
 	}
 	r.declared, r.noTest, r.planned = out.GetDeclaredPaths(), out.GetNoTest(), true
+	r.tasksForAPerson = out.GetTasksForAPerson()
 	// The output replaces the plan whole; an earlier change it leaves out is
 	// listed as withdrawn (decision 0457).
 	r.withdrawn = shared.Withdrawn(r.withdrawn, r.changes, out.GetChanges(), func(a, b *workflowv1alpha1.PlanningOutput_Change) bool {
@@ -405,6 +406,11 @@ func (r *planRun) implementersPathsSection() (string, error) {
 func (r *planRun) narrativesSection() string {
 	var b strings.Builder
 	b.WriteString("## The narratives\n\nThe narrative is the final authority when the spec can be read more than one way.\n")
+	// A judge that took a narrative here for a part of a handoff document
+	// quoted it as one and gave no verdict (decision 0471).
+	b.WriteString("Each narrative below is in a file of the tree: the change's in the change's `proposal.md`, " +
+		"and a capability's in its `spec.md` under `openspec/specs/`. Quote a narrative from that file, " +
+		"as a quote of a file of the judged tree; it is not a part of a handoff document.\n")
 	var change string
 	var caps map[string]string
 	switch {
@@ -452,6 +458,9 @@ func (r *planRun) projectChecks(tree string) *harnessv1alpha1.ProjectChecks {
 		// The DCO check does not count their sign-offs as a person's
 		// (decision 0405).
 		AgentEmails: slices.Clone(p.AgentEmails),
+		// The check leaves the paths that a person's tree changed out of the
+		// protected paths and of the paths outside (requirement PRS-004).
+		PersonChanges: r.personChanges,
 	}
 	if r.isArchivedTree(tree) {
 		pc.ArchivedChange = r.plan

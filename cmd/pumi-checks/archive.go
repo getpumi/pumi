@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	"getpumi.dev/pumi/internal/shared"
 )
 
@@ -191,4 +192,24 @@ func deltaOf(rel string) (string, bool) {
 		return "", false
 	}
 	return segments[1], true
+}
+
+// leftOutByPerson returns the paths of changes that a person's tree for the
+// plan's tasks for a person changed, and that still have the object the
+// person gave them (decision 0470, requirement PRS-005). A path that an agent
+// changed again after the person is not left out. Both names come from the
+// same repository, so a deleted path has the same name of zeros on both
+// sides.
+func leftOutByPerson(changes []shared.DiffTreeChange, person []*harnessv1alpha1.PersonChange) map[string]bool {
+	given := map[string]string{}
+	for _, p := range person {
+		given[p.GetPath()] = p.GetObject()
+	}
+	left := map[string]bool{}
+	for _, c := range changes {
+		if object, ok := given[c.Path]; ok && object == c.NewObject {
+			left[c.Path] = true
+		}
+	}
+	return left
 }

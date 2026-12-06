@@ -222,6 +222,11 @@ type step struct {
 	allow   []string
 }
 
+// personTasks, in the allowed actions of a step, says that the plan's last
+// planning output lists tasks for a person that it has not waited for, so the
+// kernel takes the transition into the wait for them (decision 0470).
+const personTasks = "tasks for a person"
+
 // Triggers of the steps.
 var (
 	result    = workflow.Result
@@ -248,7 +253,7 @@ var (
 // states visited, from included.
 func walk(t *testing.T, w *workflow.Workflow, archive configv1alpha1.Project_ArchiveStep, from string, steps []step) []string {
 	t.Helper()
-	known := map[string]bool{}
+	known := map[string]bool{personTasks: true}
 	for _, tr := range w.Transitions() {
 		known[tr.State+":"+tr.Action] = true
 	}
@@ -261,9 +266,7 @@ func walk(t *testing.T, w *workflow.Workflow, archive configv1alpha1.Project_Arc
 				t.Fatalf("step %d allows %q, which is no transition of the workflow", i+1, a)
 			}
 		}
-		allowed := func(tr workflow.Transition) bool {
-			return slices.Contains(policy.AlwaysAllowed(), tr.Action) || slices.Contains(st.allow, tr.State+":"+tr.Action)
-		}
+		allowed := allowedBy(w, st.allow)
 		if !fire(t, m, st.trigger, allowed) {
 			t.Fatalf("step %d: the state %q has no transition on %q; visited %q", i+1, s.state, st.trigger, visited)
 		}
@@ -276,6 +279,24 @@ func walk(t *testing.T, w *workflow.Workflow, archive configv1alpha1.Project_Arc
 		}
 	}
 	return visited
+}
+
+// allowedBy returns whether the fake decider allows a transition of w when a
+// step allows allow: an action that is always allowed or one that allow
+// names. Like the kernel, it takes a transition into a wait for the tasks
+// for a person only when the plan has such tasks, which allow says with
+// personTasks (decision 0470).
+func allowedBy(w *workflow.Workflow, allow []string) func(workflow.Transition) bool {
+	waitsForPerson := map[string]bool{}
+	for _, st := range w.Definition().GetStates() {
+		waitsForPerson[st.GetName()] = st.GetWait().GetTasksForAPerson()
+	}
+	return func(tr workflow.Transition) bool {
+		if waitsForPerson[tr.Target] && !slices.Contains(allow, personTasks) {
+			return false
+		}
+		return slices.Contains(policy.AlwaysAllowed(), tr.Action) || slices.Contains(allow, tr.State+":"+tr.Action)
+	}
 }
 
 // fire fires the first allowed transition on trigger, and reports whether
@@ -834,6 +855,15 @@ func TestWalks(t *testing.T) {
 				{ingested, []string{"outside-checks-escalated:outsideChecks"}},
 			},
 			want: []string{"dco", "outside-checks", "outside-checks-escalated", "outside-checks-escalated", "report-coverage"},
+		},
+		{
+			name: "a plan with tasks for a person waits for them after implementing, then goes on to the checks",
+			from: "implementing",
+			steps: []step{
+				{result, []string{personTasks}},
+				{resolved, []string{"tasks-for-a-person:resume"}},
+			},
+			want: []string{"implementing", "tasks-for-a-person", "archiving"},
 		},
 		{
 			name: "the hard caps stop a plan between stages",

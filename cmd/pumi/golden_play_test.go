@@ -697,6 +697,98 @@ func evidenceSeeds() map[string][]step {
 	}
 }
 
+// arbitrationCases is the directory of goldenDir of the cases on arbitration,
+// which run on the first workflow with the models of their settings.
+const arbitrationCases = "arbitration"
+
+// The outputs of the runs of an arbitration, and the planning output whose
+// change is to the recorded decision 0277.
+const (
+	argueOutput         = `{"claim":"The work holds.",` + pointsField + `}`
+	challengeOutput     = `{"summary":"The case has a hole.",` + pointsField + `}`
+	rulingForOutput     = `{"ruling":"RULING_FOR_THE_WORK","reason":"The case holds.",` + pointsField + `}`
+	rulingAgainstOutput = `{"ruling":"RULING_AGAINST_THE_WORK","reason":"FOO-002 has no code.",` + pointsField + `}`
+	planningOutput0277  = `{"plan":"Build it.","declaredPaths":["internal/**"],"changes":[{"id":"c1","part":"PART_BACKGROUND","change":"Drop the check.","reason":"It is simpler.","decision":"0277"}]}`
+)
+
+// The model and maker that the scripted runner records for a run of an
+// arbitration: of another maker than the work's, or of its own.
+var (
+	otherMaker = [2]string{"gpt-6.2-sol", "OpenAI"}
+	sameMaker  = [2]string{"claude-fable-5-2", "Anthropic"}
+)
+
+// reportArguedOf reports the claimed invocation, a run of an arbitration, as
+// succeeded with output, the model and maker of ran and an evidence check with
+// the problems.
+func reportArguedOf(invocation, output string, ran [2]string, problems ...string) step {
+	return func(p *pumi) {
+		c, ok := p.claims[invocation]
+		if !ok {
+			p.t.Fatalf("the seed reports %s, which the runner did not claim", invocation)
+		}
+		p.report(&eventsv1alpha1.InvocationResult{
+			Invocation: invocation, Usage: underCaps, Output: output, Model: ran[0], Maker: ran[1],
+			EvidenceCheck: &eventsv1alpha1.InvocationResult_EvidenceCheck{Quotes: 1, Problems: problems},
+		}, eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED, c.GetLeaseNumber())
+	}
+}
+
+// argued are the steps of the advocate's and the challenger's runs of an
+// arbitration whose advocate is the invocation n of the plan, up to the claim of
+// the arbitrator's run, n+2.
+func argued(n int, ran [2]string) []step {
+	invocation := func(i int) string { return fmt.Sprintf("%s/%d", casePlan, i) }
+	return []step{
+		claimStep, reportArguedOf(invocation(n), argueOutput, ran),
+		claimStep, reportArguedOf(invocation(n+1), challengeOutput, ran),
+		claimStep,
+	}
+}
+
+// disagreedReview are the steps of the first workflow's plan up to a plan
+// review, plan-a/4, that passes the plan and does not agree with its change.
+func disagreedReview() []step {
+	return append(throughPlanning(planningOutputAChange),
+		reportOutputOf(casePlan+"/3", plannedSpecValid, ""), claimStep, reportJudgeOf(casePlan+"/4", reviewNoAgreement))
+}
+
+// auditRuledAgainst are the steps of the first workflow's plan whose audit,
+// plan-a/9, fails the tree with no attempts left and whose arbitration rules
+// against the work, up to the claim of the next implementing run, plan-a/13.
+func auditRuledAgainst() []step {
+	return slices.Concat(throughCoverage, []step{reportJudgeOf(casePlan+"/9", auditFailOutput)}, argued(10, otherMaker),
+		[]step{reportArguedOf(casePlan+"/12", rulingAgainstOutput, otherMaker), claimStep})
+}
+
+// arbitrationSeeds returns the seeds of the cases on arbitration.
+//
+// Verifies: ARB-001, ARB-006, ARB-008, ARB-010, ARB-011, ARB-012, ARB-013
+func arbitrationSeeds() map[string][]step {
+	return map[string][]step{
+		"arbitration/plan-review-ruled-for": slices.Concat(disagreedReview(), argued(5, otherMaker),
+			[]step{reportArguedOf(casePlan+"/7", rulingForOutput, otherMaker), claimStep}),
+		"arbitration/same-maker-warned": slices.Concat(disagreedReview(), argued(5, sameMaker),
+			[]step{reportArguedOf(casePlan+"/7", rulingForOutput, sameMaker), claimStep}),
+		"arbitration/audit-ruled-against": auditRuledAgainst(),
+		// The next implementing run, the checks, the DCO check and the coverage
+		// report pass, and the second audit fails the tree again.
+		"arbitration/argued-once": append(auditRuledAgainst(),
+			reportOf(casePlan+"/13", underCaps), claimStep, reportOutputOf(casePlan+"/14", checksGoodOutput, ""),
+			claimStep, reportOutputOf(casePlan+"/15", dcoSignedOutput, ""),
+			claimStep, reportOutputOf(casePlan+"/16", coverageEmptyOutput, ""),
+			claimStep, reportJudgeOf(casePlan+"/17", auditFailOutput)),
+		"arbitration/no-ruling": slices.Concat(throughCoverage, []step{reportJudgeOf(casePlan+"/9", auditFailOutput)}, argued(10, otherMaker),
+			[]step{
+				reportArguedOf(casePlan+"/12", rulingForOutput, otherMaker, misquoted),
+				claimStep, reportArguedOf(casePlan+"/13", rulingForOutput, otherMaker, misquoted),
+			}),
+		"arbitration/recorded-decision": append(throughPlanning(planningOutput0277),
+			reportOutputOf(casePlan+"/3", plannedSpecValid, ""), claimStep, reportJudgeOf(casePlan+"/4", reviewAgrees)),
+		"arbitration/no-other-model": disagreedReview(),
+	}
+}
+
 // throughPlanning are the steps of the first workflow's plan up to its spec
 // check: the door check passes, and planning reports planningOutput with
 // the tree tree-1.
@@ -1315,7 +1407,7 @@ func TestGoldenCases(t *testing.T) {
 // first, and otherwise the workflow of the directory of workflowsDir of
 // that name.
 func loadCaseWorkflow(dir string) (*workflow.Workflow, error) {
-	if dir == firstWorkflowCases || dir == evidenceCases {
+	if dir == firstWorkflowCases || dir == evidenceCases || dir == arbitrationCases {
 		return firstworkflow.Load()
 	}
 	return workflow.Load(os.DirFS(filepath.Join(workflowsDir, dir)), "workflow.txtpb")
@@ -1334,6 +1426,9 @@ func runCase(t *testing.T, dir, name string) {
 		steps, ok := seeds[name]
 		if !ok {
 			steps, ok = evidenceSeeds()[name]
+		}
+		if !ok {
+			steps, ok = arbitrationSeeds()[name]
 		}
 		if !ok {
 			t.Fatalf("the case %s has no seed", name)

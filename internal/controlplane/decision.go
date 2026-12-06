@@ -136,6 +136,60 @@ func CorePolicies() []PolicyFile {
 // 0169).
 const retry = "retry"
 
+// arbitrate and rework are the workflow actions of arbitration: arbitrate is
+// about the gate of the state the plan is in, as retry is, and rework about the
+// matter of the plan's last ruling (requirements ARB-009 and ARB-011).
+const (
+	arbitrate = "arbitrate"
+	rework    = "rework"
+)
+
+// matterOf returns the matter whose arbitration the decision of action for plan
+// reads, as of the position at: for arbitrate the gate of the state the plan is
+// in, for rework the matter of the plan's last arbitration.ruled, and for every
+// other action the action itself, which is a gate (requirement ARB-009).
+func (s *Service) matterOf(at uint64, action, plan string) (string, error) {
+	switch action {
+	case arbitrate:
+		return s.gateOf(at, plan)
+	case rework:
+		return s.ruledMatter(at, plan)
+	}
+	return action, nil
+}
+
+// ruledMatter returns the matter of the plan's last arbitration.ruled as of the
+// position at, or "" when it has none.
+func (s *Service) ruledMatter(at uint64, plan string) (string, error) {
+	var ruled eventsv1alpha1.ArbitrationRuled
+	matter := ""
+	err := s.eachUpTo(at, events.TypeArbitrationRuled, &ruled, func() {
+		if ruled.GetPlan() == plan {
+			matter = ruled.GetMatter()
+		}
+	})
+	return matter, err
+}
+
+// eachUpTo reads the data of each event of the type typ of the log up to the
+// position at, in order, into data, and calls f after each.
+func (s *Service) eachUpTo(at uint64, typ string, data proto.Message, f func()) error {
+	found, _, err := s.log.Read(embeddedlog.Filter{Types: []string{typ}})
+	if err != nil {
+		return err
+	}
+	for _, e := range found {
+		if e.Position > at {
+			break
+		}
+		if err := e.Event.GetProtoData().UnmarshalTo(data); err != nil {
+			return fmt.Errorf("the data of the event %s: %w", e.Event.GetId(), err)
+		}
+		f()
+	}
+	return nil
+}
+
 // knows reports whether the schema has the action.
 func (s *Service) knows(action string) bool {
 	_, ok := s.decider.contextAttributes(actionUID(action))
@@ -185,6 +239,11 @@ func (s *Service) decide(at uint64, hash string, p principal, q question) (decid
 			keys.Gate = projections.InDoubt
 		}
 	}
+	matter, err := s.matterOf(at, q.action, q.plan)
+	if err != nil {
+		return decided{}, err
+	}
+	keys.Matter = matter
 	context, basis, err := s.context(at, attrs, keys)
 	if err != nil {
 		return decided{}, err
@@ -206,7 +265,10 @@ func (s *Service) warningOf(d decided, q question, tree string, attrs []string, 
 		return nil, err
 	}
 	format := "the gate %s did not pass the tree %s of the plan %s, and the profile warns it, so the work went on; it read %s"
-	if allowedBySameMaker(d.decision.DeterminingPolicies) {
+	switch {
+	case slices.Contains(d.decision.DeterminingPolicies, arbitrationSameMaker):
+		format = "the arbitration of the gate %s ruled for the work on the tree %s of the plan %s, but its challenger and arbitrator are not known to be of other makers than the disputed runs, so the work went on; it read %s"
+	case allowedBySameMaker(d.decision.DeterminingPolicies):
 		format = "the gate %s passed the tree %s of the plan %s, but not every judge that passed it is known to be of another maker than the work's, and the profile warns that, so the work went on; it read %s"
 	}
 	e, err := events.New(&eventsv1alpha1.WarningRaised{
@@ -222,6 +284,10 @@ func (s *Service) warningOf(d decided, q question, tree string, attrs []string, 
 	}
 	return e, nil
 }
+
+// arbitrationSameMaker is the core policy that passes a disputed gate on a
+// ruling for the work that is not from other makers (requirement ARB-010).
+const arbitrationSameMaker = "core.arbitration.sameMaker"
 
 // allowedBySameMaker reports whether a warned decision was allowed by a policy
 // that counts a judge's pass from the work's own maker, the policies
@@ -395,24 +461,14 @@ func (s *Service) added(at uint64, plan string) (bool, error) {
 // transition or its state has no gate, and then a retry reads the in-doubt
 // attempts and maxAttempts (decision 0201).
 func (s *Service) gateOf(at uint64, plan string) (string, error) {
-	found, _, err := s.log.Read(embeddedlog.Filter{Types: []string{events.TypeTransitionFired}})
-	if err != nil {
-		return "", err
-	}
+	var fired eventsv1alpha1.TransitionFired
 	gate := ""
-	for _, e := range found {
-		if e.Position > at {
-			break
-		}
-		var fired eventsv1alpha1.TransitionFired
-		if err := e.Event.GetProtoData().UnmarshalTo(&fired); err != nil {
-			return "", fmt.Errorf("the data of the event %s: %w", e.Event.GetId(), err)
-		}
+	err := s.eachUpTo(at, events.TypeTransitionFired, &fired, func() {
 		if fired.GetPlan() == plan {
 			gate = fired.GetGate()
 		}
-	}
-	return gate, nil
+	})
+	return gate, err
 }
 
 // context returns the context of a request whose action declares attrs,

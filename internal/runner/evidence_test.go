@@ -17,6 +17,7 @@ import (
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
+	"getpumi.dev/pumi/internal/shared"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/durationpb"
@@ -26,9 +27,20 @@ import (
 // output that the fake adapter writes in the mode judge.
 const fakeAdapterOutput = "PUMI_FAKE_ADAPTER_OUTPUT"
 
-// judged acts in the mode judge: it completes with the output that
+// fakeAdapterWrites is the environment variable that, when it is set, makes the
+// fake adapter write experimentFile into its workspace in the mode judge.
+const fakeAdapterWrites = "PUMI_FAKE_ADAPTER_WRITES"
+
+// experimentFile is the file that a side's run writes as an experiment.
+const experimentFile = "internal/runner/x_test.go"
+
+// judged acts in the mode judge: it writes experimentFile when
+// fakeAdapterWrites is set, and completes with the output that
 // fakeAdapterOutput holds.
 func judged(usage *harnessv1alpha1.Usage) int {
+	if os.Getenv(fakeAdapterWrites) != "" {
+		write(experimentFile, "package runner\n")
+	}
 	return result(&harnessv1alpha1.Result{
 		Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: os.Getenv(fakeAdapterOutput), Usage: usage,
 	})
@@ -105,6 +117,120 @@ func checkProblems(t *testing.T, check *eventsv1alpha1.InvocationResult_Evidence
 				t.Errorf("the problem %q does not hold %q", problems[i], w)
 			}
 		}
+	}
+}
+
+// caseWith returns an arbitration case whose one point cites evidence.
+func caseWith(evidence ...*harnessv1alpha1.Evidence) *workflowv1alpha1.ArbitrationCase {
+	return &workflowv1alpha1.ArbitrationCase{Claim: "The work holds.", Points: reviewWith(evidence...).GetPoints()}
+}
+
+// checkRerun fails the test unless the check records one rerun of command, with
+// the claimed and the rerun exit status.
+func checkRerun(t *testing.T, check *eventsv1alpha1.InvocationResult_EvidenceCheck, command string, claimed, status int32) {
+	t.Helper()
+	reruns := check.GetReruns()
+	if len(reruns) != 1 || reruns[0].GetCommand() != command || reruns[0].GetClaimedExitStatus() != claimed || reruns[0].GetExitStatus() != status {
+		t.Errorf("the reruns are %v, want %q claimed %d and exited %d", reruns, command, claimed, status)
+	}
+}
+
+// Verifies: ARB-004
+func TestTheSidesExperimentsRunAgainOnTheirOwnTree(t *testing.T) {
+	const file = experimentFile
+	const command = "test -f " + file
+	t.Run("on the run's result tree", func(t *testing.T) {
+		t.Setenv(fakeAdapterWrites, "yes")
+		check := checkOf(t, judgeFixture(t, caseWith(ran(command, 0, ""))))
+		checkProblems(t, check)
+		checkRerun(t, check, command, 0, 0)
+	})
+	t.Run("the output of the rerun", func(t *testing.T) {
+		check := checkOf(t, judgeFixture(t, caseWith(ran("printf %s%s re run", 0, "other text"))))
+		checkProblems(t, check)
+		if got := check.GetReruns(); len(got) != 1 || got[0].GetOutput() != "rerun" {
+			t.Errorf("the reruns are %v, want the output %q", got, "rerun")
+		}
+	})
+	t.Run("on the disputed tree with no result tree", func(t *testing.T) {
+		report := judgeFixture(t, caseWith(ran(command, 0, ""))).runOne(t)
+		if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
+			t.Errorf("the outcome is %v, want succeeded: a side's problem is no failure", report.GetOutcome())
+		}
+		check := report.GetResult().GetEvidenceCheck()
+		checkProblems(t, check, []string{command, "status 1"})
+		checkRerun(t, check, command, 0, 1)
+	})
+	t.Run("a quote is checked in the disputed tree", func(t *testing.T) {
+		t.Setenv(fakeAdapterWrites, "yes")
+		check := checkOf(t, judgeFixture(t, caseWith(fileQuote(file, 1, 1, "package runner"))))
+		checkProblems(t, check, []string{file})
+	})
+	t.Run("a challenge", func(t *testing.T) {
+		t.Setenv(fakeAdapterWrites, "yes")
+		check := checkOf(t, judgeFixture(t, &workflowv1alpha1.ArbitrationChallenge{
+			Summary: "s", Points: reviewWith(ran(command, 1, "")).GetPoints(),
+		}))
+		checkProblems(t, check, []string{command, "status 0"})
+		checkRerun(t, check, command, 1, 0)
+	})
+}
+
+// Verifies: ARB-004
+func TestARerunKeepsTheEndOfItsOutput(t *testing.T) {
+	check := checkOf(t, judgeFixture(t, caseWith(ran("printf %05000d%s 1 END", 0, ""))))
+	checkProblems(t, check)
+	reruns := check.GetReruns()
+	if len(reruns) != 1 {
+		t.Fatalf("the reruns are %v, want one", reruns)
+	}
+	if got := reruns[0].GetOutput(); len(got) != 4000 || !strings.HasSuffix(got, "1END") {
+		t.Errorf("the output has %d bytes and ends %q, want the last 4000", len(got), got[max(len(got)-8, 0):])
+	}
+}
+
+// Verifies: ARB-007
+func TestEveryAgentRunRecordsItsModel(t *testing.T) {
+	for name, tc := range map[string]struct {
+		mode, want string
+	}{
+		"the role's model": {"success", roleModel},
+		"the fallback ran": {"limited but the fallback", fallbackModel},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t, tc.mode)
+			f.withFallback(t, false)
+			if got := f.runOne(t).GetResult().GetModel(); got != tc.want {
+				t.Errorf("the result's model is %q, want %q", got, tc.want)
+			}
+		})
+	}
+	t.Run("a check has none", func(t *testing.T) {
+		f := newFixture(t, "success")
+		f.withFallback(t, false)
+		f.service.claim.Invocation.Component.Kind = harnessv1alpha1.Component_KIND_CHECK
+		f.service.claim.Invocation.ModelRole = ""
+		f.service.claim.Invocation.Capabilities.Network.Access = harnessv1alpha1.Capabilities_Network_ACCESS_NONE
+		if got := f.runOne(t).GetResult().GetModel(); got != "" {
+			t.Errorf("the check's result names the model %q, want none", got)
+		}
+	})
+}
+
+// Verifies: ARB-005
+func TestARulingIsAJudgesOutput(t *testing.T) {
+	f := judgeFixture(t, &workflowv1alpha1.ArbitrationRuling{
+		Ruling: workflowv1alpha1.ArbitrationRuling_RULING_FOR_THE_WORK, Reason: "r",
+		Points: reviewWith(fileQuote("main.go", 1, 1, "func main")).GetPoints(),
+	})
+	report := f.runOne(t)
+	result := report.GetResult()
+	checkProblems(t, result.GetEvidenceCheck(), []string{"main.go"})
+	if len(result.GetEvidenceCheck().GetReruns()) != 0 {
+		t.Errorf("a judge's check records reruns: %v", result.GetEvidenceCheck().GetReruns())
+	}
+	if got := shared.NoVerdict(f.doc.GetOutputMessage(), result); len(got) != 1 {
+		t.Errorf("NoVerdict = %q, want the problem of the misquote", got)
 	}
 }
 

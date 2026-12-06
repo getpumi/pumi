@@ -1,0 +1,80 @@
+{
+  "$defs": {
+    "pumi.facts.v1alpha1.Arbitration.Ruling.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Ruling is what the arbitration came to.",
+      "patternProperties": {
+        "^(for_work)$": {
+          "default": false,
+          "description": "Whether the ruling is for the work.",
+          "type": "boolean"
+        },
+        "^(other_makers)$": {
+          "default": false,
+          "description": "Whether the challenger and the arbitrator are of other makers than every\n disputed run.",
+          "type": "boolean"
+        }
+      },
+      "properties": {
+        "decisions": {
+          "description": "For the matter planReview, the recorded decisions that the changes of the\n plan's last planning output before the ruling are to, sorted.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "forWork": {
+          "default": false,
+          "description": "Whether the ruling is for the work.",
+          "type": "boolean"
+        },
+        "models": {
+          "description": "The model roles of the challenger and the arbitrator, as every\n model-judged fact records its model (decision 0137).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "otherMakers": {
+          "default": false,
+          "description": "Whether the challenger and the arbitrator are of other makers than every\n disputed run.",
+          "type": "boolean"
+        },
+        "tree": {
+          "default": "",
+          "description": "The disputed tree.",
+          "type": "string"
+        }
+      },
+      "title": "Ruling",
+      "type": "object"
+    },
+    "pumi.facts.v1alpha1.Arbitration.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Arbitration is arbitration: the ruling of the plan's last arbitration of one\n matter, a disputed gate (requirement ARB-009, decision 0430). The ruling is a\n model's judgment, so the fact records its models.",
+      "properties": {
+        "matter": {
+          "default": "",
+          "description": "The matter: the disputed gate.",
+          "type": "string"
+        },
+        "plan": {
+          "default": "",
+          "description": "The plan.",
+          "type": "string"
+        },
+        "value": {
+          "$ref": "#/$defs/pumi.facts.v1alpha1.Arbitration.Ruling.jsonschema.json",
+          "description": "The ruling."
+        }
+      },
+      "title": "Arbitration",
+      "type": "object"
+    }
+  },
+  "$id": "pumi.facts.v1alpha1.Arbitration.jsonschema.bundle.json",
+  "$ref": "#/$defs/pumi.facts.v1alpha1.Arbitration.jsonschema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

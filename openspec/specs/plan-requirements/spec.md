@@ -42,7 +42,7 @@ Plan review SHALL judge the change's requirements against the narrative, and a p
 - **THEN** the change to the requirement does not go on without an escalation that a person resolves
 
 ### Requirement: [PRQ-004] Changes to the definition of done and the background
-The planning output SHALL list each change the plan made to its rough definition of done and to its background. A change SHALL go on only when plan review agrees with it; when plan review does not agree, the plan SHALL wait for a person.
+The planning output SHALL list each change the plan made to its rough definition of done and to its background. A change SHALL go on only when plan review agrees with it or an arbitration rules for the work (ARB-010); when plan review does not agree, the plan SHALL go to arbitration (ARB-001), and wait for a person when arbitration is denied or gives no ruling for the work.
 
 #### Scenario: Plan review agrees with a change
 - **WHEN** the plan lists a change to its definition of done and plan review agrees with it
@@ -50,6 +50,10 @@ The planning output SHALL list each change the plan made to its rough definition
 
 #### Scenario: Plan review does not agree with a change
 - **WHEN** the plan lists a change to its background and plan review does not agree with it
+- **THEN** the plan goes to arbitration
+
+#### Scenario: Arbitration gives no ruling
+- **WHEN** plan review does not agree with a change and the arbitration of the dispute ends with no ruling
 - **THEN** the plan waits for a person
 
 ### Requirement: [PRQ-005] A change to a recorded decision waits for a person
@@ -71,7 +75,7 @@ A policy of the public set SHALL deny the planReview gate, with no warning, when
 
 #### Scenario: A warned review that disagrees with a change
 - **WHEN** the planReview gate warns, no warning is open, and the round's one review passes the plan and does not agree with the listed change `c1`
-- **THEN** the planReview gate is denied by `gate.planReview.changes`, no `warning.raised` is appended, the retry is denied, and the plan escalates
+- **THEN** the planReview gate is denied by `gate.planReview.changes`, no `warning.raised` is appended, the retry is denied, and the plan goes to arbitration
 
 #### Scenario: A warned review of a change to a recorded decision
 - **WHEN** the planReview gate warns, no warning is open, and the planning output lists a change to the decision 0277 that the review agrees with

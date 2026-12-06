@@ -157,6 +157,42 @@ message AmbiguityOpinions {
   Opinions value = 3 [(role) = ROLE_VALUE];
 }
 
+// Arbitration is arbitration: the ruling of the plan's last arbitration of one
+// matter, a disputed gate (requirement ARB-009, decision 0430). The ruling is a
+// model's judgment, so the fact records its models.
+message Arbitration {
+  option (fact) = {
+    name: "arbitration"
+    cedar_type: "Record"
+    producer: "arbitration ruling"
+    source: SOURCE_MODEL
+  };
+
+  // Ruling is what the arbitration came to.
+  message Ruling {
+    // Whether the ruling is for the work.
+    bool for_work = 1;
+    // Whether the challenger and the arbitrator are of other makers than every
+    // disputed run.
+    bool other_makers = 2;
+    // The disputed tree.
+    string tree = 3;
+    // The model roles of the challenger and the arbitrator, as every
+    // model-judged fact records its model (decision 0137).
+    repeated string models = 4;
+    // For the matter planReview, the recorded decisions that the changes of the
+    // plan's last planning output before the ruling are to, sorted.
+    repeated string decisions = 5;
+  }
+
+  // The plan.
+  string plan = 1 [(role) = ROLE_KEY];
+  // The matter: the disputed gate.
+  string matter = 2 [(role) = ROLE_KEY];
+  // The ruling.
+  Ruling value = 3 [(role) = ROLE_VALUE];
+}
+
 // ConformanceAudit is conformance.audit: the passing and failing independent
 // auditor verdicts on the tree (decision 0137).
 message ConformanceAudit {

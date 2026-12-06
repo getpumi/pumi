@@ -86,7 +86,7 @@ A judge's result SHALL be no verdict when it has no evidence check or its check 
 
 #### Scenario: No verdict after every try
 - **WHEN** every try of a plan review allowed by its attempts ends with no verdict
-- **THEN** the plan escalates
+- **THEN** the plan goes to arbitration (ARB-001), and escalates when `arbitrate` is denied
 
 #### Scenario: Not a judge
 - **WHEN** an implementing run's result carries no evidence check

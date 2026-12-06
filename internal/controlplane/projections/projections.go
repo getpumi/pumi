@@ -42,6 +42,9 @@ type Keys struct {
 	// retry, the gate of the state the plan is in, which it retries
 	// (decision 0169).
 	Gate string
+	// Matter is the disputed gate that the arbitration fact of the decision is
+	// about (requirement ARB-009, decision 0430).
+	Matter string
 	// Project is the project.
 	Project string
 	// BaseTree is the base tree.
@@ -75,7 +78,7 @@ func All() []Projection {
 	all := []Projection{
 		attempts(), overrides(), warningsOpen(), approvedBy(), usage(), questionsOpen(), specValid(), narrativesValid(),
 		planReview(), planChanges(), refinementCheck(), grantPending(), verifyPassed(), pathsProtected(), pathsOutside(),
-		conformanceAudit(), ambiguityOpinions(), budgetsBreached(), dcoSigned(), outsideChecks(),
+		conformanceAudit(), ambiguityOpinions(), budgetsBreached(), dcoSigned(), outsideChecks(), arbitration(),
 	}
 	slices.SortFunc(all, func(a, b Projection) int { return strings.Compare(a.Fact, b.Fact) })
 	return all

@@ -257,6 +257,50 @@ message SecondOpinion {
   repeated pumi.harness.v1alpha1.Point points = 3;
 }
 
+// ArbitrationCase is the structured output of the advocate of an arbitration
+// (requirement ARB-002, decisions 0426 to 0428): the case that the disputed
+// work should pass.
+message ArbitrationCase {
+  // What the advocate argues, as Markdown.
+  string claim = 1;
+  // The points of the case, each with its proof. Pumi runs each command of the
+  // proof again (requirement ARB-004, decision 0427).
+  repeated pumi.harness.v1alpha1.Point points = 2;
+}
+
+// ArbitrationChallenge is the structured output of the challenger of an
+// arbitration (requirement ARB-002, decisions 0426 to 0428): the holes in the
+// advocate's case.
+message ArbitrationChallenge {
+  // What the challenge comes to, as Markdown.
+  string summary = 1;
+  // The points of the challenge, each with its proof. Pumi runs each command
+  // of the proof again (requirement ARB-004, decision 0427).
+  repeated pumi.harness.v1alpha1.Point points = 2;
+}
+
+// ArbitrationRuling is the structured output of the arbitrator of an
+// arbitration (requirement ARB-002, decisions 0426 to 0428): the ruling for or
+// against the disputed work. It is a judge's output (requirement ARB-005).
+message ArbitrationRuling {
+  // Ruling is whom the arbitrator rules for.
+  enum Ruling {
+    RULING_UNSPECIFIED = 0;
+    // The work passes.
+    RULING_FOR_THE_WORK = 1;
+    // The work does not pass.
+    RULING_AGAINST_THE_WORK = 2;
+  }
+
+  // The ruling. An unspecified one is no ruling.
+  Ruling ruling = 1;
+  // The reason for the ruling.
+  string reason = 2;
+  // The points that the arbitrator judged, each with its proof, as every
+  // judge gives them (decisions 0423 to 0425).
+  repeated pumi.harness.v1alpha1.Point points = 3;
+}
+
 // RefiningOutput is the structured output of the writing of a refinement
 // plan (decisions 0342 and 0344): the plans whose OpenSpec changes the agent
 // wrote, one for each sub-narrative of the handoff document, in the order

@@ -71,9 +71,26 @@ message InvocationResult {
     int32 quotes = 1;
     // The commands that the output cites.
     int32 commands = 2;
-    // What did not hold, each naming the quote or the command. A result with
-    // any is no verdict.
+    // What did not hold, each naming the quote or the command. A judge's
+    // result with any is no verdict.
     repeated string problems = 3;
+
+    // Rerun is one command of the evidence of an arbitration's side that Pumi
+    // ran again (requirement ARB-004, decision 0427).
+    message Rerun {
+      // The command.
+      string command = 1;
+      // The exit status that the side gave.
+      int32 claimed_exit_status = 2;
+      // The exit status of Pumi's rerun.
+      int32 exit_status = 3;
+      // The last 4,000 bytes of the output of Pumi's rerun.
+      string output = 4;
+    }
+
+    // The commands of the evidence of an arbitration's side that Pumi ran
+    // again, in order. A judge's check records none.
+    repeated Rerun reruns = 4;
   }
 
   // The invocation.
@@ -105,6 +122,10 @@ message InvocationResult {
   // for a run that did not succeed or that stopped to ask for commands. A
   // judge's result with output and none is no verdict.
   EvidenceCheck evidence_check = 9;
+  // The model of an agent run: the model role's model, or its fallback's when
+  // the fallback on another adapter ran (requirement ARB-007, decision 0428).
+  // Empty for an invocation that runs no model.
+  string model = 10;
 }
 
 // InvocationFinished is the data of dev.getpumi.invocation.finished: the

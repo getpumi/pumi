@@ -292,8 +292,11 @@ func TestThePlanReviewGateIsDecidedByItsPolicy(t *testing.T) {
 // the retry is denied, unless a person overrode the gate; a review that fails a
 // plan with no such change passes by gate.warn with a warning; and the enforced
 // gate is denied as before, by the same policy (plan-requirements PRQ-007).
+// Where the retry is denied, a disagreement then goes to arbitration, and a
+// change to a recorded decision waits for a person (arbitration ARB-001 and
+// ARB-013).
 //
-// Verifies: PRQ-007
+// Verifies: PRQ-004, PRQ-007
 func TestAWarnedPlanReviewStillLeavesItsChangesToAPerson(t *testing.T) {
 	tests := []struct {
 		name                 string
@@ -326,12 +329,25 @@ func TestAWarnedPlanReviewStillLeavesItsChangesToAPerson(t *testing.T) {
 			}
 			expectPlanReviewWarnings(t, s, tt.warnings)
 			if tt.retryDenied {
-				retried, _ := decideAndAppend(t, s, question{action: "retry", plan: "plan-a", keys: projections.Keys{Invocation: "i", HeadTree: "tree-1"}})
-				if retried.Allow {
-					t.Errorf("the retry is allowed by %q, want it denied so that the plan escalates", retried.DeterminingPolicies)
-				}
+				expectNoRetry(t, s, len(tt.decisions) == 0)
 			}
 		})
+	}
+}
+
+// expectNoRetry fails the test unless the retry of the plan review of plan-a is
+// denied, and arbitrate is then allowed when argue is true and denied when it
+// is false.
+func expectNoRetry(t *testing.T, s *Service, argue bool) {
+	t.Helper()
+	keys := projections.Keys{Invocation: "i", HeadTree: "tree-1"}
+	retried, _ := decideAndAppend(t, s, question{action: "retry", plan: "plan-a", keys: keys})
+	if retried.Allow {
+		t.Errorf("the retry is allowed by %q, want it denied so that the plan goes on to arbitration", retried.DeterminingPolicies)
+	}
+	argued, _ := decideAndAppend(t, s, question{action: "arbitrate", plan: "plan-a", keys: keys})
+	if argued.Allow != argue {
+		t.Errorf("arbitrate: allow %v by %q (reasons %q), want %v", argued.Allow, argued.DeterminingPolicies, argued.Reasons, argue)
 	}
 }
 

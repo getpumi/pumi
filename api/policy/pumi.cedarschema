@@ -54,6 +54,19 @@ namespace Pumi {
     sendBack: Bool,
   };
 
+  // What the plan's last arbitration of one matter, a disputed gate, came to
+  // (requirement ARB-009, decision 0430): the recorded decisions that a plan
+  // review dispute's changes are to, whether the ruling is for the work, the
+  // model roles of the challenger and the arbitrator, whether both are of
+  // other makers than the disputed runs, and the disputed tree.
+  type Arbitration = {
+    decisions: Set<String>,
+    forWork: Bool,
+    models: Set<String>,
+    otherMakers: Bool,
+    tree: String,
+  };
+
   // A person, with their roles.
   entity Person = {
     roles: Set<String>,
@@ -133,21 +146,25 @@ namespace Pumi {
   // (decisions 0137 and 0138), and its agreement with every listed change
   // of the plan, none of them to a recorded decision (decision 0326).
   // otherMaker and distinctMakers are the profile's makers requirements
-  // (judge-from-another-maker MKR-001).
+  // (judge-from-another-maker MKR-001). planReview and planChanges are
+  // optional, because a decision after an arbitration's ruling has no plan
+  // review to read, and arbitration, the ruling of the gate's arbitration, is
+  // given when the plan has one (requirements ARB-010 and ARB-014).
   action planReview appliesTo {
     principal: [Kernel],
     resource: [Plan],
     context: {
       approvalRequired: Bool,
       approvedBy: Set<String>,
+      arbitration?: Arbitration,
       attempts: Long,
       distinctMakers: Bool,
       hardCaps: Usage,
       maxAttempts: Long,
       otherMaker: String,
       overrides: Set<String>,
-      planChanges: PlanChanges,
-      planReview: Counts,
+      planChanges?: PlanChanges,
+      planReview?: Counts,
       response: String,
       reviewers: Long,
       usage: Usage,
@@ -184,11 +201,12 @@ namespace Pumi {
   // not answer or agree with, its model, and whether it is from another maker
   // than the planning runs before it, with the makers (judge-from-another-maker
   // MKR-004). otherMaker is the profile's requirement of another maker.
+  // ambiguityOpinions is optional and arbitration given as in planReview.
   action ambiguity appliesTo {
     principal: [Kernel],
     resource: [Plan],
     context: {
-      ambiguityOpinions: {
+      ambiguityOpinions?: {
         disagreed: Set<String>,
         fromOtherMaker: Bool,
         makers: Set<String>,
@@ -198,6 +216,7 @@ namespace Pumi {
       },
       approvalRequired: Bool,
       approvedBy: Set<String>,
+      arbitration?: Arbitration,
       attempts: Long,
       hardCaps: Usage,
       maxAttempts: Long,
@@ -259,14 +278,16 @@ namespace Pumi {
   // The conformance audit: enough independent passing verdicts and no
   // failing one (decisions 0137 and 0138). otherMaker and distinctMakers are
   // the profile's makers requirements (judge-from-another-maker MKR-001).
+  // conformanceAudit is optional and arbitration given as in planReview.
   action conformance appliesTo {
     principal: [Kernel],
     resource: [Plan],
     context: {
       approvalRequired: Bool,
       approvedBy: Set<String>,
+      arbitration?: Arbitration,
       attempts: Long,
-      conformanceAudit: Counts,
+      conformanceAudit?: Counts,
       distinctMakers: Bool,
       hardCaps: Usage,
       maxAttempts: Long,
@@ -477,6 +498,38 @@ namespace Pumi {
     resource: [Plan],
     context: {
       questionsOpen: Long,
+    },
+  };
+
+  // Arguing a judged gate that is still denied with no retry allowed, or whose
+  // every try gave no verdict (requirement ARB-001, decision 0426). arbitration
+  // is given when the plan has a ruling for the matter, the gate of the state
+  // it is in, and planChanges when its last invocation is a plan review with a
+  // result, so that the core policies can forbid a second arbitration of a
+  // gate and an argument about a recorded decision (requirements ARB-012 and
+  // ARB-013). It spends money, so it reads the usage and the hard caps.
+  action arbitrate appliesTo {
+    principal: [Kernel],
+    resource: [Plan],
+    context: {
+      arbitration?: Arbitration,
+      hardCaps: Usage,
+      planChanges?: PlanChanges,
+      usage: Usage,
+    },
+  };
+
+  // Sending the plan back to where the work is done after a ruling against the
+  // work (requirement ARB-011, decision 0429). arbitration is the ruling of the
+  // matter of the plan's last arbitration, and is required, so that no ruling
+  // denies it.
+  action rework appliesTo {
+    principal: [Kernel],
+    resource: [Plan],
+    context: {
+      arbitration: Arbitration,
+      hardCaps: Usage,
+      usage: Usage,
     },
   };
 

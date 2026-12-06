@@ -25,9 +25,14 @@
 # gate.planReview.changes denies the plan review gate when the review
 # disagreed with a listed change or the plan lists a change to a recorded
 # decision, also under the response warn, unless a person overrode the gate
-# (plan-requirements PRQ-007).
+# (plan-requirements PRQ-007). Since 0.10.0 the policies of the plan review,
+# ambiguity and conformance gates read their judged facts only when they are
+# there, because a decision after an arbitration has none, and the policy
+# gate.arbitration.lost denies such a decision, also under the response warn,
+# after a ruling that is against the work or lists a recorded decision, unless
+# a person overrode the gate (arbitration ARB-011, ARB-013 and ARB-014).
 name: "public"
-version: "0.9.0"
+version: "0.10.0"
 policies: "gates.cedar"
 profiles {
   key: "default"

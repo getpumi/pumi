@@ -33,6 +33,11 @@ type scriptClient struct {
 	failDecide bool
 	made       map[uint64]*cloudeventsv1.CloudEvent
 	position   uint64
+	// policies are the determining policies that a decision of each action
+	// names, and keyed the invocation that the keys of the last decision of
+	// each action named.
+	policies map[string][]string
+	keyed    map[string]string
 }
 
 func (c *scriptClient) Append(_ context.Context, req *controlplanev1alpha1.AppendRequest) (*controlplanev1alpha1.AppendResponse, error) {
@@ -56,7 +61,12 @@ func (c *scriptClient) Decide(_ context.Context, req *controlplanev1alpha1.Decid
 		outcome = eventsv1alpha1.DecisionMade_OUTCOME_DENY
 	}
 	c.position++
-	e, err := events.New(&eventsv1alpha1.DecisionMade{Outcome: outcome, Action: req.GetAction(), Plan: req.GetPlan()},
+	if c.keyed == nil {
+		c.keyed = map[string]string{}
+	}
+	c.keyed[req.GetAction()] = req.GetKeys().GetInvocation()
+	policies := c.policies[req.GetAction()]
+	e, err := events.New(&eventsv1alpha1.DecisionMade{Outcome: outcome, Action: req.GetAction(), Plan: req.GetPlan(), DeterminingPolicies: policies},
 		events.Attributes{ID: "decision-" + req.GetAction() + "-" + req.GetCause(), Source: "/controlplane", Subject: req.GetPlan(), Tenant: "kernel", Cause: req.GetCause()})
 	if err != nil {
 		return nil, err
@@ -65,7 +75,7 @@ func (c *scriptClient) Decide(_ context.Context, req *controlplanev1alpha1.Decid
 		c.made = map[uint64]*cloudeventsv1.CloudEvent{}
 	}
 	c.made[c.position] = e
-	return &controlplanev1alpha1.DecideResponse{Position: c.position, Outcome: outcome}, nil
+	return &controlplanev1alpha1.DecideResponse{Position: c.position, Outcome: outcome, DeterminingPolicies: policies}, nil
 }
 
 func (c *scriptClient) Query(_ context.Context, req *controlplanev1alpha1.QueryRequest) (*controlplanev1alpha1.QueryResponse, error) {

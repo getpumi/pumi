@@ -145,7 +145,8 @@ func TestTheSectionMatchesTheCapabilitiesOfTheRecordedDocument(t *testing.T) {
 		if !ok {
 			t.Fatalf("the task of %s has no section", name)
 		}
-		if want := limitsSection(doc.GetCapabilities(), doc.GetFixedPaths(), true); section != want {
+		// A run of an arbitration cannot ask for commands.
+		if want := limitsSection(doc.GetCapabilities(), doc.GetFixedPaths(), !isArbitration(inv.GetOutputMessage())); section != want {
 			t.Errorf("the section of %s =\n%s\nwant the one written from the recorded capabilities:\n%s", name, section, want)
 		}
 		want := slices.Concat(doc.GetCapabilities().GetCommands(), doc.GetCapabilities().GetWritePaths(), doc.GetCapabilities().GetNetwork().GetHosts())

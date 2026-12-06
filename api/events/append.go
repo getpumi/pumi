@@ -87,6 +87,9 @@ var appendTable = map[string][]Appender{
 	TypeGrantAllowed:   {AppenderPerson},
 	TypeGrantRefused:   {AppenderPerson},
 
+	// Only the kernel records an arbitration's ruling (requirement ARB-016).
+	TypeArbitrationRuled: {AppenderKernel},
+
 	TypeDecisionMade:  {AppenderControlPlane},
 	TypeLeaseGranted:  {AppenderControlPlane},
 	TypeLeaseReleased: {AppenderControlPlane},

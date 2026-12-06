@@ -106,6 +106,24 @@ func (l *logBuffer) release(final bool) {
 	}
 }
 
+// hide returns p with each credential value masked, as in the log, for output
+// that leaves the runner outside the log.
+func (l *logBuffer) hide(p []byte) []byte {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	var masked []byte
+	for i := 0; i < len(p); {
+		if n := l.secretAt(p[i:]); n > 0 {
+			masked = append(masked, maskedCredential...)
+			i += n
+			continue
+		}
+		masked = append(masked, p[i])
+		i++
+	}
+	return masked
+}
+
 // secretAt returns the length of the longest value that p starts with, or
 // 0 when it starts with none.
 func (l *logBuffer) secretAt(p []byte) int {

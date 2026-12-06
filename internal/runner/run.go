@@ -527,7 +527,7 @@ type attempt struct {
 // attempt runs the adapter once in a new directory, which it removes
 // after, and judges how it ended.
 func (r *run) attempt(ctx context.Context) attempt {
-	result := &eventsv1alpha1.InvocationResult{Invocation: r.doc.GetInvocation(), Maker: r.maker()}
+	result := &eventsv1alpha1.InvocationResult{Invocation: r.doc.GetInvocation(), Maker: r.maker(), Model: r.model()}
 	r.adapter, r.meter = "", nil
 	dir, err := os.MkdirTemp(r.cfg.WorkDir, "invocation-")
 	if err != nil {
@@ -578,11 +578,22 @@ func (r *run) maker() string {
 	if r.cfg.Maker == nil || r.doc.GetComponent().GetKind() != harnessv1alpha1.Component_KIND_AGENT_RUN {
 		return ""
 	}
+	return r.cfg.Maker(r.model())
+}
+
+// model returns the model that the run of an agent run is given: the model of
+// its model role, or of the role's fallback on another adapter when the role is
+// on it. It returns nothing for any other kind of invocation (requirement
+// ARB-007, decision 0428).
+func (r *run) model() string {
+	if r.doc.GetComponent().GetKind() != harnessv1alpha1.Component_KIND_AGENT_RUN {
+		return ""
+	}
 	role := r.doc.GetModelRole()
 	if r.onFallback {
-		return r.cfg.Maker(r.cfg.Fallbacks[role].Model)
+		return r.cfg.Fallbacks[role].Model
 	}
-	return r.cfg.Maker(r.cfg.Models[role].Model)
+	return r.cfg.Models[role].Model
 }
 
 // switchEvent returns the model_role.switched of the invocation's model

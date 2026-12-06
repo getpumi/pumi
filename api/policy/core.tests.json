@@ -505,5 +505,557 @@
       "invariant.people-decide"
     ],
     "num_errors": 0
+  },
+  {
+    "name": "arbitrate is allowed for a plan with no ruling on the gate",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"arbitrate\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "usage": {"tokens": 1000, "costMicrodollars": 2000, "seconds": 60},
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
+        "planChanges": {"disagreed": ["c1"], "decisions": [], "models": ["plan-reviewer"]}
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "allow",
+    "reason": ["core.arbitrate"],
+    "num_errors": 0
+  },
+  {
+    "name": "arbitrate is denied once the gate has a ruling, whatever its tree",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"arbitrate\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "usage": {"tokens": 1000, "costMicrodollars": 2000, "seconds": 60},
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
+        "arbitration": {"decisions": [], "forWork": false, "models": ["arbitrator"], "otherMakers": true, "tree": "t0"}
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": ["core.arbitration.once"],
+    "num_errors": 0
+  },
+  {
+    "name": "arbitrate is denied for a change to a recorded decision",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"arbitrate\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "usage": {"tokens": 1000, "costMicrodollars": 2000, "seconds": 60},
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
+        "planChanges": {"disagreed": [], "decisions": ["0277"], "models": ["plan-reviewer"]}
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": ["core.arbitration.decisions"],
+    "num_errors": 0
+  },
+  {
+    "name": "arbitrate over a hard cap is denied",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"arbitrate\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "usage": {"tokens": 6000000, "costMicrodollars": 2000, "seconds": 60},
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400}
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": ["invariant.caps"],
+    "num_errors": 0
+  },
+  {
+    "name": "rework is allowed for a ruling against the work on the tree",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"rework\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "usage": {"tokens": 1000, "costMicrodollars": 2000, "seconds": 60},
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
+        "arbitration": {"decisions": [], "forWork": false, "models": ["arbitrator"], "otherMakers": false, "tree": "t1"}
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "allow",
+    "reason": ["core.rework"],
+    "num_errors": 0
+  },
+  {
+    "name": "rework is denied for a ruling for the work",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"rework\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "usage": {"tokens": 1000, "costMicrodollars": 2000, "seconds": 60},
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
+        "arbitration": {"decisions": [], "forWork": true, "models": ["arbitrator"], "otherMakers": true, "tree": "t1"}
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": [],
+    "num_errors": 0
+  },
+  {
+    "name": "rework is denied for a ruling on another tree",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"rework\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "usage": {"tokens": 1000, "costMicrodollars": 2000, "seconds": 60},
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
+        "arbitration": {"decisions": [], "forWork": false, "models": ["arbitrator"], "otherMakers": true, "tree": "t0"}
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": [],
+    "num_errors": 0
+  },
+  {
+    "name": "rework over a hard cap is denied",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"rework\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "usage": {"tokens": 6000000, "costMicrodollars": 2000, "seconds": 60},
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
+        "arbitration": {"decisions": [], "forWork": false, "models": ["arbitrator"], "otherMakers": true, "tree": "t1"}
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": ["invariant.caps"],
+    "num_errors": 0
+  },
+  {
+    "name": "planReview is allowed for a ruling for the work from other makers",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"planReview\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "approvalRequired": false, "approvedBy": [], "attempts": 1, "maxAttempts": 1, "overrides": [],
+        "usage": {"tokens": 1000, "costMicrodollars": 2000, "seconds": 60},
+        "usageBudget": {"tokens": 1000000, "costMicrodollars": 10000000, "seconds": 3600},
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
+        "warningsCap": 10, "warningsOpen": 0, "response": "enforce", "otherMaker": "off", "distinctMakers": false, "reviewers": 1,
+        "arbitration": {"decisions": [], "forWork": true, "models": ["challenger", "arbitrator"], "otherMakers": true, "tree": "t1"}
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "allow",
+    "reason": ["core.arbitration"],
+    "num_errors": 0
+  },
+  {
+    "name": "planReview is allowed with a warning for a ruling for the work from the same maker",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"planReview\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "approvalRequired": false, "approvedBy": [], "attempts": 1, "maxAttempts": 1, "overrides": [],
+        "usage": {"tokens": 1000, "costMicrodollars": 2000, "seconds": 60},
+        "usageBudget": {"tokens": 1000000, "costMicrodollars": 10000000, "seconds": 3600},
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
+        "warningsCap": 10, "warningsOpen": 9, "response": "enforce", "otherMaker": "off", "distinctMakers": false, "reviewers": 1,
+        "arbitration": {"decisions": [], "forWork": true, "models": ["arbitrator"], "otherMakers": false, "tree": "t1"}
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "allow",
+    "reason": ["core.arbitration.sameMaker"],
+    "num_errors": 0
+  },
+  {
+    "name": "planReview is denied for a ruling from the same maker at the warnings cap",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"planReview\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "approvalRequired": false, "approvedBy": [], "attempts": 1, "maxAttempts": 1, "overrides": [],
+        "usage": {"tokens": 1000, "costMicrodollars": 2000, "seconds": 60},
+        "usageBudget": {"tokens": 1000000, "costMicrodollars": 10000000, "seconds": 3600},
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
+        "warningsCap": 10, "warningsOpen": 10, "response": "enforce", "otherMaker": "off", "distinctMakers": false, "reviewers": 1,
+        "arbitration": {"decisions": [], "forWork": true, "models": ["arbitrator"], "otherMakers": false, "tree": "t1"}
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": [],
+    "num_errors": 0
+  },
+  {
+    "name": "planReview with no judgment is denied for a ruling on another tree",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"planReview\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "approvalRequired": false, "approvedBy": [], "attempts": 1, "maxAttempts": 1, "overrides": [],
+        "usage": {"tokens": 1000, "costMicrodollars": 2000, "seconds": 60},
+        "usageBudget": {"tokens": 1000000, "costMicrodollars": 10000000, "seconds": 3600},
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
+        "warningsCap": 10, "warningsOpen": 0, "response": "enforce", "otherMaker": "off", "distinctMakers": false, "reviewers": 1,
+        "arbitration": {"decisions": [], "forWork": true, "models": ["arbitrator"], "otherMakers": true, "tree": "t0"}
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": ["core.arbitration.unjudged"],
+    "num_errors": 0
+  },
+  {
+    "name": "planReview is denied for a ruling against the work",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"planReview\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "approvalRequired": false, "approvedBy": [], "attempts": 1, "maxAttempts": 1, "overrides": [],
+        "usage": {"tokens": 1000, "costMicrodollars": 2000, "seconds": 60},
+        "usageBudget": {"tokens": 1000000, "costMicrodollars": 10000000, "seconds": 3600},
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
+        "warningsCap": 10, "warningsOpen": 0, "response": "enforce", "otherMaker": "off", "distinctMakers": false, "reviewers": 1,
+        "arbitration": {"decisions": [], "forWork": false, "models": ["arbitrator"], "otherMakers": true, "tree": "t1"}
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": [],
+    "num_errors": 0
+  },
+  {
+    "name": "planReview is denied for a ruling that lists a recorded decision",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"planReview\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "approvalRequired": false, "approvedBy": [], "attempts": 1, "maxAttempts": 1, "overrides": [],
+        "usage": {"tokens": 1000, "costMicrodollars": 2000, "seconds": 60},
+        "usageBudget": {"tokens": 1000000, "costMicrodollars": 10000000, "seconds": 3600},
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
+        "warningsCap": 10, "warningsOpen": 0, "response": "enforce", "otherMaker": "off", "distinctMakers": false, "reviewers": 1,
+        "arbitration": {"decisions": ["0277"], "forWork": true, "models": ["arbitrator"], "otherMakers": true, "tree": "t1"}
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": [],
+    "num_errors": 0
+  },
+  {
+    "name": "planReview with no judgment is denied under the response warn",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"planReview\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "approvalRequired": false, "approvedBy": [], "attempts": 1, "maxAttempts": 1, "overrides": [],
+        "usage": {"tokens": 1000, "costMicrodollars": 2000, "seconds": 60},
+        "usageBudget": {"tokens": 1000000, "costMicrodollars": 10000000, "seconds": 3600},
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
+        "warningsCap": 10, "warningsOpen": 0, "response": "warn", "otherMaker": "off", "distinctMakers": false, "reviewers": 1
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": ["core.arbitration.unjudged"],
+    "num_errors": 0
+  },
+  {
+    "name": "ambiguity is allowed for a ruling for the work from other makers",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"ambiguity\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "approvalRequired": false, "approvedBy": [], "attempts": 1, "maxAttempts": 1, "overrides": [],
+        "usage": {"tokens": 1000, "costMicrodollars": 2000, "seconds": 60},
+        "usageBudget": {"tokens": 1000000, "costMicrodollars": 10000000, "seconds": 3600},
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
+        "warningsCap": 10, "warningsOpen": 0, "response": "enforce", "otherMaker": "off",
+        "arbitration": {"decisions": [], "forWork": true, "models": ["arbitrator"], "otherMakers": true, "tree": "t1"}
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "allow",
+    "reason": ["core.arbitration"],
+    "num_errors": 0
+  },
+  {
+    "name": "ambiguity is allowed with a warning for a ruling for the work from the same maker",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"ambiguity\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "approvalRequired": false, "approvedBy": [], "attempts": 1, "maxAttempts": 1, "overrides": [],
+        "usage": {"tokens": 1000, "costMicrodollars": 2000, "seconds": 60},
+        "usageBudget": {"tokens": 1000000, "costMicrodollars": 10000000, "seconds": 3600},
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
+        "warningsCap": 10, "warningsOpen": 0, "response": "enforce", "otherMaker": "off",
+        "arbitration": {"decisions": [], "forWork": true, "models": ["arbitrator"], "otherMakers": false, "tree": "t1"}
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "allow",
+    "reason": ["core.arbitration.sameMaker"],
+    "num_errors": 0
+  },
+  {
+    "name": "ambiguity is denied for a ruling from the same maker at the warnings cap",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"ambiguity\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "approvalRequired": false, "approvedBy": [], "attempts": 1, "maxAttempts": 1, "overrides": [],
+        "usage": {"tokens": 1000, "costMicrodollars": 2000, "seconds": 60},
+        "usageBudget": {"tokens": 1000000, "costMicrodollars": 10000000, "seconds": 3600},
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
+        "warningsCap": 10, "warningsOpen": 10, "response": "enforce", "otherMaker": "off",
+        "arbitration": {"decisions": [], "forWork": true, "models": ["arbitrator"], "otherMakers": false, "tree": "t1"}
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": [],
+    "num_errors": 0
+  },
+  {
+    "name": "ambiguity with no judgment is denied for a ruling on another tree",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"ambiguity\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "approvalRequired": false, "approvedBy": [], "attempts": 1, "maxAttempts": 1, "overrides": [],
+        "usage": {"tokens": 1000, "costMicrodollars": 2000, "seconds": 60},
+        "usageBudget": {"tokens": 1000000, "costMicrodollars": 10000000, "seconds": 3600},
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
+        "warningsCap": 10, "warningsOpen": 0, "response": "enforce", "otherMaker": "off",
+        "arbitration": {"decisions": [], "forWork": true, "models": ["arbitrator"], "otherMakers": true, "tree": "t0"}
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": ["core.arbitration.unjudged"],
+    "num_errors": 0
+  },
+  {
+    "name": "ambiguity is denied for a ruling against the work",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"ambiguity\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "approvalRequired": false, "approvedBy": [], "attempts": 1, "maxAttempts": 1, "overrides": [],
+        "usage": {"tokens": 1000, "costMicrodollars": 2000, "seconds": 60},
+        "usageBudget": {"tokens": 1000000, "costMicrodollars": 10000000, "seconds": 3600},
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
+        "warningsCap": 10, "warningsOpen": 0, "response": "enforce", "otherMaker": "off",
+        "arbitration": {"decisions": [], "forWork": false, "models": ["arbitrator"], "otherMakers": true, "tree": "t1"}
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": [],
+    "num_errors": 0
+  },
+  {
+    "name": "ambiguity is denied for a ruling that lists a recorded decision",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"ambiguity\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "approvalRequired": false, "approvedBy": [], "attempts": 1, "maxAttempts": 1, "overrides": [],
+        "usage": {"tokens": 1000, "costMicrodollars": 2000, "seconds": 60},
+        "usageBudget": {"tokens": 1000000, "costMicrodollars": 10000000, "seconds": 3600},
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
+        "warningsCap": 10, "warningsOpen": 0, "response": "enforce", "otherMaker": "off",
+        "arbitration": {"decisions": ["0277"], "forWork": true, "models": ["arbitrator"], "otherMakers": true, "tree": "t1"}
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": [],
+    "num_errors": 0
+  },
+  {
+    "name": "ambiguity with no judgment is denied under the response warn",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"ambiguity\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "approvalRequired": false, "approvedBy": [], "attempts": 1, "maxAttempts": 1, "overrides": [],
+        "usage": {"tokens": 1000, "costMicrodollars": 2000, "seconds": 60},
+        "usageBudget": {"tokens": 1000000, "costMicrodollars": 10000000, "seconds": 3600},
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
+        "warningsCap": 10, "warningsOpen": 0, "response": "warn", "otherMaker": "off"
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": ["core.arbitration.unjudged"],
+    "num_errors": 0
+  },
+  {
+    "name": "conformance is allowed for a ruling for the work from other makers",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"conformance\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "approvalRequired": false, "approvedBy": [], "attempts": 1, "maxAttempts": 1, "overrides": [],
+        "usage": {"tokens": 1000, "costMicrodollars": 2000, "seconds": 60},
+        "usageBudget": {"tokens": 1000000, "costMicrodollars": 10000000, "seconds": 3600},
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
+        "warningsCap": 10, "warningsOpen": 0, "response": "enforce", "otherMaker": "off", "distinctMakers": false, "reviewers": 1,
+        "arbitration": {"decisions": [], "forWork": true, "models": ["arbitrator"], "otherMakers": true, "tree": "t1"}
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "allow",
+    "reason": ["core.arbitration"],
+    "num_errors": 0
+  },
+  {
+    "name": "conformance is allowed with a warning for a ruling for the work from the same maker",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"conformance\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "approvalRequired": false, "approvedBy": [], "attempts": 1, "maxAttempts": 1, "overrides": [],
+        "usage": {"tokens": 1000, "costMicrodollars": 2000, "seconds": 60},
+        "usageBudget": {"tokens": 1000000, "costMicrodollars": 10000000, "seconds": 3600},
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
+        "warningsCap": 10, "warningsOpen": 0, "response": "enforce", "otherMaker": "off", "distinctMakers": false, "reviewers": 1,
+        "arbitration": {"decisions": [], "forWork": true, "models": ["arbitrator"], "otherMakers": false, "tree": "t1"}
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "allow",
+    "reason": ["core.arbitration.sameMaker"],
+    "num_errors": 0
+  },
+  {
+    "name": "conformance is denied for a ruling from the same maker at the warnings cap",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"conformance\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "approvalRequired": false, "approvedBy": [], "attempts": 1, "maxAttempts": 1, "overrides": [],
+        "usage": {"tokens": 1000, "costMicrodollars": 2000, "seconds": 60},
+        "usageBudget": {"tokens": 1000000, "costMicrodollars": 10000000, "seconds": 3600},
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
+        "warningsCap": 10, "warningsOpen": 10, "response": "enforce", "otherMaker": "off", "distinctMakers": false, "reviewers": 1,
+        "arbitration": {"decisions": [], "forWork": true, "models": ["arbitrator"], "otherMakers": false, "tree": "t1"}
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": [],
+    "num_errors": 0
+  },
+  {
+    "name": "conformance with no judgment is denied for a ruling on another tree",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"conformance\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "approvalRequired": false, "approvedBy": [], "attempts": 1, "maxAttempts": 1, "overrides": [],
+        "usage": {"tokens": 1000, "costMicrodollars": 2000, "seconds": 60},
+        "usageBudget": {"tokens": 1000000, "costMicrodollars": 10000000, "seconds": 3600},
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
+        "warningsCap": 10, "warningsOpen": 0, "response": "enforce", "otherMaker": "off", "distinctMakers": false, "reviewers": 1,
+        "arbitration": {"decisions": [], "forWork": true, "models": ["arbitrator"], "otherMakers": true, "tree": "t0"}
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": ["core.arbitration.unjudged"],
+    "num_errors": 0
+  },
+  {
+    "name": "conformance is denied for a ruling against the work",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"conformance\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "approvalRequired": false, "approvedBy": [], "attempts": 1, "maxAttempts": 1, "overrides": [],
+        "usage": {"tokens": 1000, "costMicrodollars": 2000, "seconds": 60},
+        "usageBudget": {"tokens": 1000000, "costMicrodollars": 10000000, "seconds": 3600},
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
+        "warningsCap": 10, "warningsOpen": 0, "response": "enforce", "otherMaker": "off", "distinctMakers": false, "reviewers": 1,
+        "arbitration": {"decisions": [], "forWork": false, "models": ["arbitrator"], "otherMakers": true, "tree": "t1"}
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": [],
+    "num_errors": 0
+  },
+  {
+    "name": "conformance is denied for a ruling that lists a recorded decision",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"conformance\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "approvalRequired": false, "approvedBy": [], "attempts": 1, "maxAttempts": 1, "overrides": [],
+        "usage": {"tokens": 1000, "costMicrodollars": 2000, "seconds": 60},
+        "usageBudget": {"tokens": 1000000, "costMicrodollars": 10000000, "seconds": 3600},
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
+        "warningsCap": 10, "warningsOpen": 0, "response": "enforce", "otherMaker": "off", "distinctMakers": false, "reviewers": 1,
+        "arbitration": {"decisions": ["0277"], "forWork": true, "models": ["arbitrator"], "otherMakers": true, "tree": "t1"}
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": [],
+    "num_errors": 0
+  },
+  {
+    "name": "conformance with no judgment is denied under the response warn",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"conformance\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "approvalRequired": false, "approvedBy": [], "attempts": 1, "maxAttempts": 1, "overrides": [],
+        "usage": {"tokens": 1000, "costMicrodollars": 2000, "seconds": 60},
+        "usageBudget": {"tokens": 1000000, "costMicrodollars": 10000000, "seconds": 3600},
+        "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
+        "warningsCap": 10, "warningsOpen": 0, "response": "warn", "otherMaker": "off", "distinctMakers": false, "reviewers": 1
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": ["core.arbitration.unjudged"],
+    "num_errors": 0
   }
 ]

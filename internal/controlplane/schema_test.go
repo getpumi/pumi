@@ -176,10 +176,14 @@ func TestEveryContextAttributeIsAFactOrASetting(t *testing.T) {
 // and the budgets that the metrics adapter's report puts over their
 // thresholds: a level that checks no metric has no measurement, so the
 // budgets gate reads the fact optionally and a forbid policy denies a level
-// that checks a metric and has none (metrics MTR-008).
+// that checks a metric and has none (metrics MTR-008). The judged facts of the
+// gates planReview, ambiguity and conformance are optional too, because a
+// decision after an arbitration has none and a forbid policy denies a missing
+// judgment, and so is arbitration, which most plans have none of (arbitration
+// ARB-014).
 var optionalFacts = map[string]bool{
 	"planReview": true, "planChanges": true, "refinementCheck": true, "approvedBy": true, "conformanceAudit": true,
-	"budgetsBreached": true,
+	"budgetsBreached": true, "ambiguityOpinions": true, "arbitration": true,
 }
 
 // checkAttribute returns what is wrong with the context attribute name, or
@@ -210,7 +214,7 @@ var permissions = []string{"approve", "cancel", "override", "writeVerdict"}
 
 // workflowActions are the actions of 0169 and 0171 that the workflow's
 // transitions name besides the gates.
-var workflowActions = []string{"advance", "ask", "escalate", "requestGrant", "resume", "retry", "sendBack"}
+var workflowActions = []string{"advance", "arbitrate", "ask", "escalate", "requestGrant", "resume", "retry", "rework", "sendBack"}
 
 func TestTheWorkflowActionsReadWhatTheirDecisionsSay(t *testing.T) {
 	// retry reads the attempts and the gate's maxAttempts, the usage and the
@@ -222,7 +226,13 @@ func TestTheWorkflowActionsReadWhatTheirDecisionsSay(t *testing.T) {
 	// judge-from-another-maker MKR-003.
 	counts := "{fail: Long, makers: Set<String>, models: Set<String>, otherMakerPass: Long, otherMakerPassMakers: Long, " +
 		"pass: Long, passMakers: Long, workMakers: Set<String>}"
+	// arbitrate and rework read the arbitration, the usage and the hard caps,
+	// and arbitrate also the plan's changes (arbitration ARB-012 to ARB-014).
+	arbitration := "{decisions: Set<String>, forWork: Bool, models: Set<String>, otherMakers: Bool, tree: String}"
 	want := map[string]string{
+		"arbitrate": "{arbitration?: " + arbitration + ", hardCaps: " + usage +
+			", planChanges?: {decisions: Set<String>, disagreed: Set<String>, models: Set<String>}, usage: " + usage + "}",
+		"rework": "{arbitration: " + arbitration + ", hardCaps: " + usage + ", usage: " + usage + "}",
 		"retry": "{approvalRequired: Bool, approvedBy?: Set<String>, attempts: Long, conformanceAudit?: " + counts + ", " +
 			"hardCaps: " + usage + ", maxAttempts: Long, planChanges?: {decisions: Set<String>, disagreed: Set<String>, models: Set<String>}, " +
 			"planReview?: " + counts + ", response: String, usage: " + usage + "}",

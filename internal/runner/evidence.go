@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -28,10 +29,18 @@ import (
 // so that the arguments of the shell stay constant.
 const evidenceCommandEnv = "PUMI_EVIDENCE_COMMAND"
 
+// rerunOutputLimit is the most bytes of the output of a command that the check
+// of a side's evidence records, the last ones (arbitration ARB-004).
+const rerunOutputLimit = 4000
+
 // checkEvidence checks the evidence of the output of an agent run that
-// succeeded, when the output message is a judge's and the output does not
-// ask for commands, and puts what it found in result (decision 0424,
-// requirements EVD-002 to EVD-004). It returns the outcome of the invocation,
+// succeeded, when the output message is a judge's or that of a side of an
+// arbitration and the output does not ask for commands, and puts what it found
+// in result (decisions 0424 and 0427, requirements EVD-002 to EVD-004 and
+// ARB-004). For a side, the quotes are checked in the checkout of the input
+// trees, and the commands run in a checkout of the result's tree when it has
+// one, so that an experiment on a patched copy runs again, and each rerun is
+// recorded. It returns the outcome of the invocation,
 // which stays outcome unless a command's rerun ends the invocation as the
 // adapter's run would: cancelled or cap reached, with no structured output;
 // ended is the error that ends the invocation without a report, and problem
@@ -44,9 +53,8 @@ const evidenceCommandEnv = "PUMI_EVIDENCE_COMMAND"
 // in the runner's environment, as the adapter does, with the command in
 // PUMI_EVIDENCE_COMMAND.
 func (r *run) checkEvidence(ctx context.Context, ex *execution, mt protoreflect.MessageType, dir string, outcome eventsv1alpha1.InvocationFinished_Outcome, result *eventsv1alpha1.InvocationResult) (final eventsv1alpha1.InvocationFinished_Outcome, ended, problem error) {
-	if outcome != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED ||
-		r.doc.GetComponent().GetKind() != harnessv1alpha1.Component_KIND_AGENT_RUN ||
-		mt == nil || result.GetOutput() == "" || !slices.Contains(shared.JudgeOutputs, string(mt.Descriptor().FullName())) {
+	checked, side := r.checkedOutput(mt, outcome, result)
+	if !checked {
 		return outcome, nil, nil
 	}
 	msg := mt.New().Interface()
@@ -64,9 +72,20 @@ func (r *run) checkEvidence(ctx context.Context, ex *execution, mt protoreflect.
 		}
 		return eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, nil, fmt.Errorf("the input tree could not be checked out to check the evidence: %w", err)
 	}
-	c := &evidenceCheck{run: r, work: work, check: &eventsv1alpha1.InvocationResult_EvidenceCheck{}, spent: ex.elapsed}
+	c := &evidenceCheck{run: r, work: work, check: &eventsv1alpha1.InvocationResult_EvidenceCheck{}, spent: ex.elapsed, record: side}
 	evidence := evidenceOf(msg.ProtoReflect())
 	if err := c.kindsAndQuotes(evidence); err != nil {
+		return eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, nil, err
+	}
+	// A side's experiments run on its own result tree, when it has one.
+	experiments := ""
+	if side {
+		experiments = result.GetTree()
+	}
+	if err := c.moveTo(ctx, trees, experiments, dir); err != nil {
+		if ctx.Err() != nil {
+			return outcome, ctx.Err(), nil
+		}
 		return eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, nil, err
 	}
 	stopped, err := c.commands(ctx, evidence)
@@ -89,6 +108,37 @@ func (r *run) checkEvidence(ctx context.Context, ex *execution, mt protoreflect.
 	r.log.note("the runner checked the evidence of the output: %d quotes and %d commands, %d problems (decision 0424)",
 		c.check.GetQuotes(), c.check.GetCommands(), len(c.check.GetProblems()))
 	return outcome, nil, nil
+}
+
+// checkedOutput reports whether the runner checks the evidence of the output of
+// result, whose message is mt, and whether it is the output of a side of an
+// arbitration: of an agent run that succeeded with a judge's output or a
+// side's.
+func (r *run) checkedOutput(mt protoreflect.MessageType, outcome eventsv1alpha1.InvocationFinished_Outcome, result *eventsv1alpha1.InvocationResult) (checked, side bool) {
+	if outcome != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED ||
+		r.doc.GetComponent().GetKind() != harnessv1alpha1.Component_KIND_AGENT_RUN ||
+		mt == nil || result.GetOutput() == "" {
+		return false, false
+	}
+	name := string(mt.Descriptor().FullName())
+	side = slices.Contains(shared.ArbitrationSides, name)
+	return side || slices.Contains(shared.JudgeOutputs, name), side
+}
+
+// moveTo checks the tree input out, with the other trees of trees, into a new
+// directory below dir, in which the commands run from then on: a side's own
+// result tree, with its experiments (arbitration ARB-004). With no input, the
+// commands run where the quotes were checked.
+func (c *evidenceCheck) moveTo(ctx context.Context, trees workspaceTrees, input, dir string) error {
+	if input == "" {
+		return nil
+	}
+	trees.Input = input
+	c.work = filepath.Join(dir, "reruns")
+	if err := c.run.repo.checkout(ctx, trees, c.work, filepath.Join(dir, "reruns-index")); err != nil {
+		return fmt.Errorf("the result's tree could not be checked out to run the experiments again: %w", err)
+	}
+	return nil
 }
 
 // asksForCommands reports whether the output m lists command requests, which
@@ -131,6 +181,33 @@ type evidenceCheck struct {
 	// spent is the wall time of the adapter's run and of the commands run
 	// again, which counts against the wall-time limit.
 	spent time.Duration
+	// record is set for a side of an arbitration, whose reruns the check
+	// records (arbitration ARB-004).
+	record bool
+}
+
+// tail is a writer that keeps the end of what is written to it.
+type tail struct{ kept []byte }
+
+// Write keeps the last bytes of what was written, at least twice the limit of
+// a recorded output, so that a credential at the start of the recorded part is
+// still whole when it is masked.
+func (t *tail) Write(p []byte) (int, error) {
+	t.kept = append(t.kept, p...)
+	if len(t.kept) > 2*rerunOutputLimit {
+		t.kept = append(t.kept[:0], t.kept[len(t.kept)-2*rerunOutputLimit:]...)
+	}
+	return len(p), nil
+}
+
+// output returns the last bytes of the output, with the credentials masked as
+// in the log, as text that an event can hold.
+func (t *tail) output(log *logBuffer) string {
+	masked := log.hide(t.kept)
+	if len(masked) > rerunOutputLimit {
+		masked = masked[len(masked)-rerunOutputLimit:]
+	}
+	return strings.ToValidUTF8(string(masked), "?")
 }
 
 // problem adds a problem to the check.
@@ -259,18 +336,35 @@ func (c *evidenceCheck) commands(ctx context.Context, evidence []*harnessv1alpha
 			c.problem("the command `%s` was not run again: it is not one simple command within the commands the run was granted", command)
 			continue
 		}
-		ex, status, err := c.rerun(ctx, command)
+		var out tail
+		ex, status, err := c.rerun(ctx, command, &out)
 		if err != nil {
 			return nil, err
 		}
 		if ex.stoppedInvocation() {
 			return ex, nil
 		}
+		if c.record {
+			c.recordRerun(cmd, status, out.output(c.run.log))
+		}
 		if status != int(cmd.GetExitStatus()) {
 			c.problem("the command `%s` exited with status %d when run again, not %d as the judge gave", command, status, cmd.GetExitStatus())
 		}
 	}
 	return nil, nil
+}
+
+// recordRerun adds to the check the rerun of the command of cmd, which exited
+// with status and wrote output (arbitration ARB-004).
+func (c *evidenceCheck) recordRerun(cmd *harnessv1alpha1.Evidence_Command, status int, output string) {
+	rerun := &eventsv1alpha1.InvocationResult_EvidenceCheck_Rerun{
+		Command: cmd.GetCommand(), ClaimedExitStatus: cmd.GetExitStatus(), ExitStatus: -1, Output: output,
+	}
+	// An exit status fits an int32; -1 is that of a process that a signal ended.
+	if status >= math.MinInt32 && status <= math.MaxInt32 {
+		rerun.ExitStatus = int32(status)
+	}
+	c.check.Reruns = append(c.check.Reruns, rerun)
 }
 
 // stoppedInvocation reports whether the supervision of a process ended the
@@ -280,9 +374,10 @@ func (ex *execution) stoppedInvocation() bool {
 }
 
 // rerun runs command from the root of the checkout, in its own process group,
-// with its output to the log, supervised as the adapter is, and returns how it
-// ended and its exit status (requirement EVD-003, decision 0424).
-func (c *evidenceCheck) rerun(ctx context.Context, command string) (*execution, int, error) {
+// with its output to the log and to out, supervised as the adapter is, and
+// returns how it ended and its exit status (requirement EVD-003, decision
+// 0424).
+func (c *evidenceCheck) rerun(ctx context.Context, command string, out io.Writer) (*execution, int, error) {
 	r := c.run
 	var left time.Duration
 	if seconds := r.budget.GetSeconds(); seconds > 0 {
@@ -296,7 +391,9 @@ func (c *evidenceCheck) rerun(ctx context.Context, command string) (*execution, 
 	cmd := exec.CommandContext(context.WithoutCancel(ctx), "sh", "-c", `eval "$PUMI_EVIDENCE_COMMAND"`)
 	cmd.Dir = c.work
 	cmd.Env = append(os.Environ(), evidenceCommandEnv+"="+command)
-	cmd.Stdout, cmd.Stderr, cmd.WaitDelay = r.log, r.log, r.cfg.Grace
+	// One writer for both, so that os/exec writes to it from one goroutine.
+	output := io.MultiWriter(r.log, out)
+	cmd.Stdout, cmd.Stderr, cmd.WaitDelay = output, output, r.cfg.Grace
 	ownGroup(cmd)
 	if err := cmd.Start(); err != nil {
 		return nil, 0, fmt.Errorf("the command `%s` could not be run again: %w", command, err)

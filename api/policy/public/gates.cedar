@@ -44,6 +44,8 @@ permit (
 )
 when
 {
+  context has planReview &&
+  context has planChanges &&
   context.planReview.fail == 0 &&
   context.planChanges.disagreed.isEmpty() &&
   context.planChanges.decisions.isEmpty() &&
@@ -76,6 +78,8 @@ permit (
 when
 {
   context.otherMaker == "warn" &&
+  context has planReview &&
+  context has planChanges &&
   context.planReview.fail == 0 &&
   context.planChanges.disagreed.isEmpty() &&
   context.planChanges.decisions.isEmpty() &&
@@ -104,7 +108,8 @@ when { context.overrides.contains("planReview") };
 // warnings are under the cap, so that gate.warn does not pass it with a
 // warning, unless a person overrode the gate for the tree (plan-requirements
 // PRQ-004, PRQ-005 and PRQ-007). Under enforce it changes no outcome, only the
-// policies that a denial names.
+// policies that a denial names. A decision after an arbitration has no plan
+// changes to read; gate.arbitration.lost below holds there.
 @id("gate.planReview.changes")
 forbid (
   principal,
@@ -113,10 +118,46 @@ forbid (
 )
 when
 {
-  !context.planChanges.disagreed.isEmpty() ||
-  !context.planChanges.decisions.isEmpty()
+  context has planChanges &&
+  (!context.planChanges.disagreed.isEmpty() ||
+   !context.planChanges.decisions.isEmpty())
 }
 unless { context.overrides.contains("planReview") };
+
+// A decision with no judgment to read, after a ruling on the tree that is
+// against the work or that lists a recorded decision, is denied also under a
+// warned response, so that gate.warn does not pass what the arbitration did not
+// let through: a ruling against the work warns nothing (arbitration ARB-011 and
+// ARB-013, plan-requirements PRQ-004 and PRQ-005). A person's override passes
+// it.
+@id("gate.arbitration.lost")
+forbid (
+  principal,
+  action in
+    [Pumi::Action::"planReview",
+     Pumi::Action::"ambiguity",
+     Pumi::Action::"conformance"],
+  resource
+)
+when
+{
+  context has arbitration &&
+  context.arbitration.tree == resource.tree &&
+  (!context.arbitration.forWork || !context.arbitration.decisions.isEmpty()) &&
+  ((action == Pumi::Action::"planReview" &&
+    !(context has planReview && context has planChanges)) ||
+   (action == Pumi::Action::"ambiguity" && !(context has ambiguityOpinions)) ||
+   (action == Pumi::Action::"conformance" && !(context has conformanceAudit)))
+}
+unless
+{
+  (action == Pumi::Action::"planReview" &&
+   context.overrides.contains("planReview")) ||
+  (action == Pumi::Action::"ambiguity" &&
+   context.overrides.contains("ambiguity")) ||
+  (action == Pumi::Action::"conformance" &&
+   context.overrides.contains("conformance"))
+};
 
 // A plan whose plan review did not fail it is not retried: when the review
 // passed the plan but the gate denied it, because plan review disagrees with
@@ -160,6 +201,7 @@ permit (
 )
 when
 {
+  context has ambiguityOpinions &&
   context.ambiguityOpinions.questions > 0 &&
   context.ambiguityOpinions.disagreed.isEmpty() &&
   (context.otherMaker == "off" || context.ambiguityOpinions.fromOtherMaker)
@@ -180,6 +222,7 @@ permit (
 when
 {
   context.otherMaker == "warn" &&
+  context has ambiguityOpinions &&
   context.ambiguityOpinions.questions > 0 &&
   context.ambiguityOpinions.disagreed.isEmpty() &&
   !context.ambiguityOpinions.fromOtherMaker &&
@@ -200,6 +243,7 @@ permit (
 )
 when
 {
+  context has conformanceAudit &&
   context.conformanceAudit.fail == 0 &&
   ((context.otherMaker == "enforce" &&
     context.conformanceAudit.otherMakerPass > 0 &&
@@ -230,6 +274,7 @@ permit (
 when
 {
   context.otherMaker == "warn" &&
+  context has conformanceAudit &&
   context.conformanceAudit.fail == 0 &&
   context.conformanceAudit.pass > 0 &&
   context.conformanceAudit.pass >= context.reviewers &&

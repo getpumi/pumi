@@ -144,15 +144,25 @@ func TestTheInvocationResultCarriesTheRefusals(t *testing.T) {
 	}
 }
 
-// Verifies: EVD-004
+// Verifies: EVD-004, ARB-004, ARB-007
 func TestTheInvocationResultCarriesTheEvidenceCheck(t *testing.T) {
 	result := (&eventsv1alpha1.InvocationResult{}).ProtoReflect().Descriptor()
+	if f := fieldOf(t, result, "model"); f.Kind() != protoreflect.StringKind || f.IsList() || f.Number() != 10 {
+		t.Error("InvocationResult.model is not a string with the number 10")
+	}
 	check := fieldOf(t, result, "evidence_check").Message()
 	if check == nil || check.FullName() != "pumi.events.v1alpha1.InvocationResult.EvidenceCheck" {
 		t.Fatal("InvocationResult.evidence_check is not a pumi.events.v1alpha1.InvocationResult.EvidenceCheck")
 	}
-	if got, want := fieldNames(check), []string{"commands", "problems", "quotes"}; !slices.Equal(got, want) {
+	if got, want := fieldNames(check), []string{"commands", "problems", "quotes", "reruns"}; !slices.Equal(got, want) {
 		t.Errorf("EvidenceCheck has %q, want %q", got, want)
+	}
+	reruns := fieldOf(t, check, "reruns")
+	if !reruns.IsList() || reruns.Message() == nil || reruns.Message().FullName() != "pumi.events.v1alpha1.InvocationResult.EvidenceCheck.Rerun" {
+		t.Fatal("EvidenceCheck.reruns is not a list of EvidenceCheck.Rerun")
+	}
+	if got, want := fieldNames(reruns.Message()), []string{"claimed_exit_status", "command", "exit_status", "output"}; !slices.Equal(got, want) {
+		t.Errorf("EvidenceCheck.Rerun has %q, want %q", got, want)
 	}
 	doc := (&runnerv1alpha1.Invocation{}).ProtoReflect().Descriptor()
 	if m := fieldOf(t, doc, "handoff").Message(); m == nil || m.FullName() != "pumi.events.v1alpha1.PlanAdded.Handoff" {

@@ -13,14 +13,26 @@ import (
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 )
 
-// JudgeOutputs are the full names of the output messages of the four judges:
-// plan review, the refinement check, the second opinion and the conformance
-// audit (judging-evidence EVD-001).
+// JudgeOutputs are the full names of the output messages of the judges: plan
+// review, the refinement check, the second opinion, the conformance audit
+// (judging-evidence EVD-001) and the arbitrator's ruling (arbitration ARB-005,
+// decision 0427).
 var JudgeOutputs = []string{
 	string((&workflowv1alpha1.PlanReviewOutput{}).ProtoReflect().Descriptor().FullName()),
 	string((&workflowv1alpha1.RefinementCheckOutput{}).ProtoReflect().Descriptor().FullName()),
 	string((&workflowv1alpha1.SecondOpinion{}).ProtoReflect().Descriptor().FullName()),
 	string((&eventsv1alpha1.VerdictRecorded{}).ProtoReflect().Descriptor().FullName()),
+	string((&workflowv1alpha1.ArbitrationRuling{}).ProtoReflect().Descriptor().FullName()),
+}
+
+// ArbitrationSides are the full names of the output messages of the two sides
+// of an arbitration, the advocate's case and the challenger's challenge. The
+// runner checks their evidence as a judge's, and runs their experiments again,
+// but a problem in them does not make a result no verdict (arbitration ARB-004,
+// decision 0427).
+var ArbitrationSides = []string{
+	string((&workflowv1alpha1.ArbitrationCase{}).ProtoReflect().Descriptor().FullName()),
+	string((&workflowv1alpha1.ArbitrationChallenge{}).ProtoReflect().Descriptor().FullName()),
 }
 
 // uncheckedProblem is the problem of a judge's result that has no evidence

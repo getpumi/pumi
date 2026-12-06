@@ -307,6 +307,36 @@ func TestTheSecondOpinionAnswersEachQuestion(t *testing.T) {
 	}
 }
 
+// Verifies: ARB-002
+func TestTheArbitrationOutputs(t *testing.T) {
+	for name, fields := range map[string][]string{
+		"pumi.workflow.v1alpha1.ArbitrationCase":      {"claim", "points"},
+		"pumi.workflow.v1alpha1.ArbitrationChallenge": {"points", "summary"},
+		"pumi.workflow.v1alpha1.ArbitrationRuling":    {"points", "reason", "ruling"},
+	} {
+		mt, schema, err := Output(name)
+		if err != nil {
+			t.Errorf("Output(%q): %v", name, err)
+			continue
+		}
+		if got := fieldNames(mt.Descriptor()); !slices.Equal(got, fields) {
+			t.Errorf("%s has %q, want %q", name, got, fields)
+		}
+		f := fieldOf(t, mt.Descriptor(), "points")
+		if !f.IsList() || f.Message() == nil || f.Message().FullName() != "pumi.harness.v1alpha1.Point" {
+			t.Errorf("%s.points is not a list of pumi.harness.v1alpha1.Point", name)
+		}
+		if !bundleHasProperty(t, name, schema, "points") {
+			t.Errorf("the JSON Schema of %s has no property points", name)
+		}
+	}
+	ruling := fieldOf(t, (&workflowv1alpha1.ArbitrationRuling{}).ProtoReflect().Descriptor(), "ruling")
+	want := []string{"RULING_UNSPECIFIED", "RULING_FOR_THE_WORK", "RULING_AGAINST_THE_WORK"}
+	if got := valueNames(ruling.Enum()); !slices.Equal(got, want) {
+		t.Errorf("ArbitrationRuling.Ruling is %q, want %q", got, want)
+	}
+}
+
 func TestTheOutputMessagesRoundTripThroughProtojson(t *testing.T) {
 	for _, m := range []proto.Message{
 		&workflowv1alpha1.PlanningOutput{

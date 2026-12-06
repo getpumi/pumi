@@ -140,6 +140,10 @@ type caseSettings struct {
 	// which the control plane's policies and the kernel read: with none, the
 	// kernel requests no measurement (code-metrics MTR-004 and MTR-006).
 	MetricThresholds map[string]int64 `json:"metricThresholds"`
+	// Models is the model and maker of each model role, from which the kernel
+	// chooses the model roles of an arbitration's challenger and arbitrator
+	// (arbitration ARB-006); with none, no dispute is argued.
+	Models map[string]kernel.Model `json:"models"`
 }
 
 // archiveStep returns the project's archive step of the settings s.
@@ -365,6 +369,7 @@ func (p *pumi) startKernel() {
 		Client: p.kernelClient, Workflow: p.wf, Refinement: refinementWf, Base: base(p.settings),
 		Parallelism: planeConfig(p.settings).Settings.Parallelism,
 		Reviewers:   settings.Reviewers,
+		Models:      p.settings.Models,
 		// The kernel gives the thresholds to the measurement of the budgets
 		// states, and requests none with no threshold (code-metrics MTR-006).
 		MetricThresholds: settings.MetricThresholds,

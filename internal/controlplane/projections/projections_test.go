@@ -1400,6 +1400,11 @@ func checkMessage(t *testing.T, p projections.Projection, f facts.Fact) {
 // samples give events and keys for which each registered projection gives
 // its fact.
 var samples = map[string]func(t *testing.T) ([]*cloudeventsv1.CloudEvent, projections.Keys){
+	"arbitration": func(t *testing.T) ([]*cloudeventsv1.CloudEvent, projections.Keys) {
+		return []*cloudeventsv1.CloudEvent{
+			added(t, 1, "p"), event(t, 2, &eventsv1alpha1.ArbitrationRuled{Plan: "p", Matter: "g", Tree: "t"}),
+		}, projections.Keys{Plan: "p", Matter: "g"}
+	},
 	"attempts": func(t *testing.T) ([]*cloudeventsv1.CloudEvent, projections.Keys) {
 		return []*cloudeventsv1.CloudEvent{added(t, 1, "p"), fired(t, 2, "p", "g")}, projections.Keys{Plan: "p", Gate: "g"}
 	},

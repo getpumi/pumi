@@ -70,6 +70,11 @@ type Config struct {
 	// the commands of the grant with the project's check commands and the
 	// plan's commands, and keeps the rest (decision 0356).
 	Grants map[string]*harnessv1alpha1.Capabilities
+	// Models is the model and maker of each configured model role, by the
+	// role's name, from which the kernel chooses the model role of an
+	// arbitration's challenger and arbitrator (arbitration ARB-006, decision
+	// 0428). With none, no dispute is argued, and each goes to a person.
+	Models map[string]Model
 	// Parallelism is the parallelism setting of the control plane: how many
 	// plans run at once across all tracks (decisions 0172 and 0189). 0
 	// counts as 1.
@@ -137,8 +142,9 @@ type fired struct {
 
 // decision is what the kernel keeps of a decision.made.
 type decision struct {
-	id    string
-	allow bool
+	id     string
+	action string
+	allow  bool
 	// policies are the ids of the policies that determined the outcome,
 	// which an escalation's question names (warn-instead-of-stop WRN-012).
 	policies []string
@@ -181,6 +187,10 @@ type kernel struct {
 	// asks holds the request of each agent run whose output asks for commands,
 	// by invocation (decision 0357).
 	asks map[string]*ask
+	// ruled holds the invocations of arbitrators whose arbitration.ruled the
+	// log has, so that a restart does not append it again (arbitration
+	// ARB-008).
+	ruled map[string]bool
 	// results holds the invocation.result of each invocation of a plan, which
 	// says whether a judge's result is a verdict (requirement EVD-004).
 	results map[string]*eventsv1alpha1.InvocationResult
@@ -386,6 +396,15 @@ type planRun struct {
 	// tasks of the plan's agent runs give until one of them reports an output,
 	// so that the retry of a run that stopped also gets it (decision 0170).
 	answer string
+	// runs are the plan's invocations, in the order they were requested.
+	runs []string
+	// dispute is the plan's last arbitration, or nil before any (arbitration
+	// ARB-003).
+	dispute *dispute
+	// rework is the ruling against the work, which the tasks of the plan's
+	// agent runs give until one of them reports an output, as a person's
+	// answer (arbitration ARB-011).
+	rework *workflowv1alpha1.ArbitrationRuling
 }
 
 // refusedCommand is a command that a person refused for a plan, with the
@@ -547,7 +566,7 @@ func newKernel(cfg Config) (*kernel, error) {
 		trees: map[string]string{}, requestedIn: map[string]string{}, bases: map[string]TrunkHead{}, denied: map[planGate]bool{},
 		grantRequests: map[string]*eventsv1alpha1.GrantRequested{}, grantAsked: map[string]bool{}, asks: map[string]*ask{},
 		results: map[string]*eventsv1alpha1.InvocationResult{}, documents: map[string]*runnerv1alpha1.Invocation{}, resolved: map[string]bool{}, ended: map[string]bool{}, firedBy: map[string]fired{},
-		requestedBy: map[string]bool{}, decisions: map[string][]decision{}, positionOf: map[string]uint64{},
+		requestedBy: map[string]bool{}, decisions: map[string][]decision{}, positionOf: map[string]uint64{}, ruled: map[string]bool{},
 	}
 	for _, s := range cfg.Workflow.Definition().GetStates() {
 		k.states[s.GetName()] = s
@@ -699,13 +718,13 @@ func (k *kernel) index(entry *controlplanev1alpha1.Entry) {
 			k.requestedBy[cause] = true
 		}
 		k.indexBase(e)
-	case events.TypeInvocationFinished, events.TypeGrantRequested:
+	case events.TypeInvocationFinished, events.TypeGrantRequested, events.TypeArbitrationRuled:
 		k.indexOfKernel(e)
 	case events.TypeDecisionMade:
 		var d eventsv1alpha1.DecisionMade
 		if unpack(e, &d) == nil {
 			k.decisions[cause] = append(k.decisions[cause], decision{
-				id: e.GetId(), allow: d.GetOutcome() == eventsv1alpha1.DecisionMade_OUTCOME_ALLOW,
+				id: e.GetId(), action: d.GetAction(), allow: d.GetOutcome() == eventsv1alpha1.DecisionMade_OUTCOME_ALLOW,
 				policies: d.GetDeterminingPolicies(),
 			})
 			k.denied[planGate{d.GetPlan(), d.GetAction()}] = d.GetOutcome() != eventsv1alpha1.DecisionMade_OUTCOME_ALLOW
@@ -714,7 +733,8 @@ func (k *kernel) index(entry *controlplanev1alpha1.Entry) {
 }
 
 // indexOfKernel records that an invocation.finished of the kernel resolved
-// its invocation, and that a grant.requested of the kernel exists for its
+// its invocation, that an arbitration.ruled exists for its arbitrator's
+// invocation, and that a grant.requested of the kernel exists for its
 // invocation. The request comes after the result it is for, so a restart
 // that reads the log in order must know of it before it handles that result
 // (decision 0361).
@@ -732,6 +752,11 @@ func (k *kernel) indexOfKernel(e *cloudeventsv1.CloudEvent) {
 		var g eventsv1alpha1.GrantRequested
 		if unpack(e, &g) == nil {
 			k.grantAsked[g.GetInvocation()] = true
+		}
+	case events.TypeArbitrationRuled:
+		var a eventsv1alpha1.ArbitrationRuled
+		if unpack(e, &a) == nil {
+			k.ruled[a.GetRulingInvocation()] = true
 		}
 	}
 }
@@ -867,7 +892,8 @@ func (k *kernel) thresholdsOf(inv *workflowv1alpha1.Invoke) map[string]int64 {
 // 0201 and 0424, requirement EVD-004); and, for a state judged by several runs
 // whose round is not complete, none, after it asked for the next run. A state
 // judged by several runs fires its result transition on the last result only
-// (requirement JDG-008).
+// (requirement JDG-008). An arbitrator's ruling that is a verdict is recorded
+// first (arbitration ARB-008).
 func (r *planRun) checkResult(ctx context.Context, e *cloudeventsv1.CloudEvent) (workflow.Trigger, error) {
 	trigger, err := r.checkAsk(ctx, e)
 	if err != nil || trigger != workflow.Result {
@@ -878,6 +904,11 @@ func (r *planRun) checkResult(ctx context.Context, e *cloudeventsv1.CloudEvent) 
 	}
 	if len(r.k.noVerdict(r.invocation)) > 0 {
 		return workflow.InDoubt, nil
+	}
+	// The arbitrator's ruling is recorded before the transitions are decided
+	// on it (arbitration ARB-008).
+	if err := r.recordRuling(ctx, e); err != nil {
+		return "", err
 	}
 	more, err := r.requestJudge(ctx, e)
 	if err != nil || more {
@@ -1043,6 +1074,10 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 		if r, ok := k.plans[req.GetPlan()]; ok {
 			r.invocation, r.requested = req.GetInvocation(), e.GetId()
 			r.requests++
+			r.runs = append(r.runs, req.GetInvocation())
+			if r.dispute != nil {
+				r.dispute.followRun(req.GetInvocation(), doc.GetOutputMessage())
+			}
 			k.invocations[req.GetInvocation()] = r
 			k.requestedIn[req.GetInvocation()] = r.state
 			// The run that was just requested has the problems of the last
@@ -1079,6 +1114,15 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 		delete(k.requestedIn, f.GetInvocation())
 		r, found := k.invocations[f.GetInvocation()]
 		if !found {
+			return nil
+		}
+		// The tree of a run of an arbitration, such as a copy that a side ran
+		// experiments on, is never the plan's head or a stopped run's tree
+		// (arbitration ARB-002).
+		if isArbitration(k.documents[f.GetInvocation()].GetOutputMessage()) {
+			if len(k.noVerdict(f.GetInvocation())) == 0 {
+				delete(r.uncounted, state)
+			}
 			return nil
 		}
 		switch f.GetOutcome() {
@@ -1171,6 +1215,8 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 			return err
 		}
 		k.followReview(&tf)
+		// Before the round ends: a dispute keeps the round's judges.
+		k.followArbitration(&tf, e.GetAttributes()[events.ExtensionCause].GetCeString())
 		// A new entry into a state starts a new round of its runs.
 		if r, ok := k.plans[tf.GetPlan()]; ok {
 			r.round, r.roundTree = nil, ""
@@ -1492,14 +1538,23 @@ func (r *planRun) readTrunk(ctx context.Context) error {
 // and its transition makes no decision twice (decision 0187). When every
 // transition is denied, nothing fires. denials names the actions that
 // were denied before ts, each with the policies that denied it, for the
-// question of an escalation (warn-instead-of-stop WRN-012).
+// question of an escalation (warn-instead-of-stop WRN-012). It does not ask for
+// arbitrate when no model role may challenge and rule the dispute, and names
+// why in place of a denial, so that the next transition fires (arbitration
+// ARB-006).
 func (r *planRun) fire(ctx context.Context, e *cloudeventsv1.CloudEvent, trigger string, ts []workflow.Transition, denials []string) error {
 	made := r.k.madeFor(e.GetId())
-	for i, t := range ts {
+	i := 0
+	for _, t := range ts {
 		var d decision
-		if i < len(made) {
+		switch {
+		case i < len(made) && (t.Action != arbitrateAction || made[i].action == arbitrateAction):
 			d = made[i]
-		} else {
+			i++
+		case t.Action == arbitrateAction && !r.canArbitrate():
+			denials = append(denials, noArbiter)
+			continue
+		default:
 			var err error
 			if d, err = r.decide(ctx, t.Action, e.GetId()); err != nil {
 				return err
@@ -1545,9 +1600,13 @@ func (k *kernel) madeFor(id string) []decision {
 // of its facts (decision 0300) and cause as the decision's cause, and
 // returns the decision.
 func (r *planRun) decide(ctx context.Context, action, cause string) (decision, error) {
+	invocation := r.invocation
+	if disputed := r.decidedOn(action); disputed != "" {
+		invocation = disputed
+	}
 	keys := &controlplanev1alpha1.FactKeys{
-		Invocation: r.invocation,
-		HeadTree:   r.k.documents[r.invocation].GetInput().GetTree(),
+		Invocation: invocation,
+		HeadTree:   r.k.documents[invocation].GetInput().GetTree(),
 	}
 	// The decisions of the dco and outsideChecks gates name the plan's head
 	// commit of the head tree, which their facts are keyed by (merge gates
@@ -1575,7 +1634,7 @@ func (r *planRun) decide(ctx context.Context, action, cause string) (decision, e
 	r.k.wrote(writeEnd(q.GetEvents()))
 	r.k.index(q.GetEvents()[0])
 	return decision{
-		id: q.GetEvents()[0].GetEvent().GetId(), allow: res.GetOutcome() == eventsv1alpha1.DecisionMade_OUTCOME_ALLOW,
+		id: q.GetEvents()[0].GetEvent().GetId(), action: action, allow: res.GetOutcome() == eventsv1alpha1.DecisionMade_OUTCOME_ALLOW,
 		policies: res.GetDeterminingPolicies(),
 	}, nil
 }
@@ -1618,6 +1677,15 @@ func (r *planRun) transition(ctx context.Context, e *cloudeventsv1.CloudEvent, t
 	// write the requirements (decision 0328).
 	if t.Action == planReviewAction {
 		r.reviewed = true
+	}
+	// The invocation that this transition requests is the first that is told
+	// of the dispute, or of the ruling against the work (arbitration ARB-003
+	// and ARB-011).
+	switch t.Action {
+	case arbitrateAction:
+		r.openDispute(r.state, e.GetId())
+	case reworkAction:
+		r.openRework()
 	}
 	evs := []*cloudeventsv1.CloudEvent{tf}
 	if inv, ok := target.GetEntry().(*workflowv1alpha1.State_Invoke); ok && !r.k.skipsMeasurement(inv.Invoke) {
@@ -1812,6 +1880,7 @@ func (r *planRun) requestOn(ctx context.Context, state string, inv *workflowv1al
 	if tree != "" && earlier == nil {
 		doc.Input.Tree = tree
 	}
+	r.disputedTree(doc, inv.GetOutputMessage())
 	// The base tree is the plan's tree, which a check such as the archive
 	// step reads from the workspace's .git (decision 0285), and the base
 	// commit its trunk commit, the parent of pumi branch (decision 0313).
@@ -1830,7 +1899,20 @@ func (r *planRun) requestOn(ctx context.Context, state string, inv *workflowv1al
 		}
 	}
 	doc.OutputMessage = inv.GetOutputMessage()
-	doc.ModelRole = inv.GetModelRole()
+	return r.requestedEvent(state, inv, doc, cause)
+}
+
+// requestedEvent returns the invocation.requested of the document doc of the
+// invocation that state starts with inv, caused by cause, with the model role
+// of the run: the state's own, except for a challenger's and an arbitrator's
+// run, which takes the model role that the kernel chooses and keeps the grant
+// of the state's own (arbitration ARB-006).
+func (r *planRun) requestedEvent(state string, inv *workflowv1alpha1.Invoke, doc *runnerv1alpha1.Invocation, cause string) (*cloudeventsv1.CloudEvent, error) {
+	modelRole, err := r.arbiterOf(inv.GetOutputMessage(), inv.GetModelRole())
+	if err != nil {
+		return nil, fmt.Errorf("the invocation of the state %s: %w", state, err)
+	}
+	doc.ModelRole = modelRole
 	data, err := events.InvocationRequested(r.plan, doc)
 	if err != nil {
 		return nil, fmt.Errorf("the invocation of the state %s: %w", state, err)
@@ -2037,6 +2119,11 @@ func (r *planRun) agentTask(ctx context.Context, task string, state *workflowv1a
 	}
 	section += r.gateFindingsSections(inv)
 	section += r.judgmentSections(inv)
+	// A run of an arbitration is told the dispute and what came before it
+	// (arbitration ARB-003), and an agent run after a ruling against the work
+	// gets it (ARB-011).
+	section += r.arbitrationSections(inv)
+	section += r.reworkSection()
 	// An agent run after a person refused commands to its model role, or, for
 	// planning, after the output listed a command that is not one simple
 	// command, gets them with the reasons (decisions 0356, 0357 and 0361).

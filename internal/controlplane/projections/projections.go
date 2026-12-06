@@ -886,7 +886,7 @@ type work struct {
 // tree and runs after a fallback (judge-from-another-maker MKR-002). The
 // events must include the types invocation.requested and invocation.result.
 func workBefore(keys Keys, evs []*cloudeventsv1.CloudEvent, output protoreflect.FullName) (work, error) {
-	isWork := map[string]bool{}
+	isWork := map[string]*runnerv1alpha1.Invocation{}
 	makerOf := map[string]string{}
 	for _, e := range evs {
 		var reached bool
@@ -904,11 +904,12 @@ func workBefore(keys Keys, evs []*cloudeventsv1.CloudEvent, output protoreflect.
 	return workOf(makerOf), nil
 }
 
-// noteRequest records in isOutput whether the invocation that the
-// invocation.requested e asks for is a run of the plan of keys whose output
-// message is output, and reports whether e is the request of the invocation of
-// keys. workBefore and lastPlanningBefore read the log before a run with it.
-func noteRequest(keys Keys, e *cloudeventsv1.CloudEvent, output protoreflect.FullName, isOutput map[string]bool) (bool, error) {
+// noteRequest records in docs the document of the invocation that the
+// invocation.requested e asks for, when it is a run of the plan of keys whose
+// output message is output, and reports whether e is the request of the
+// invocation of keys. workBefore, lastPlanningBefore and
+// lastSecondOpinionBefore read the log before a run with it.
+func noteRequest(keys Keys, e *cloudeventsv1.CloudEvent, output protoreflect.FullName, docs map[string]*runnerv1alpha1.Invocation) (bool, error) {
 	var req eventsv1alpha1.InvocationRequested
 	if err := data(e, &req); err != nil {
 		return false, err
@@ -923,18 +924,22 @@ func noteRequest(keys Keys, e *cloudeventsv1.CloudEvent, output protoreflect.Ful
 	if err != nil {
 		return false, err
 	}
-	isOutput[req.GetInvocation()] = protoreflect.FullName(doc.GetOutputMessage()) == output
+	if protoreflect.FullName(doc.GetOutputMessage()) == output {
+		docs[req.GetInvocation()] = doc
+	} else {
+		delete(docs, req.GetInvocation())
+	}
 	return false, nil
 }
 
 // noteWorkResult records in makerOf the maker that the invocation.result e
 // recorded, when its invocation is a run of isWork.
-func noteWorkResult(e *cloudeventsv1.CloudEvent, isWork map[string]bool, makerOf map[string]string) error {
+func noteWorkResult(e *cloudeventsv1.CloudEvent, isWork map[string]*runnerv1alpha1.Invocation, makerOf map[string]string) error {
 	var res eventsv1alpha1.InvocationResult
 	if err := data(e, &res); err != nil {
 		return err
 	}
-	if isWork[res.GetInvocation()] {
+	if isWork[res.GetInvocation()] != nil {
 		makerOf[res.GetInvocation()] = res.GetMaker()
 	}
 	return nil
@@ -1212,7 +1217,7 @@ func lastSecondOpinionBefore(keys Keys, evs []*cloudeventsv1.CloudEvent) (second
 	for _, e := range evs {
 		switch e.GetType() {
 		case events.TypeInvocationRequested:
-			reached, err := noteSecondOpinion(keys, e, docs)
+			reached, err := noteRequest(keys, e, secondOpinionOutput, docs)
 			if err != nil || reached {
 				return last, err
 			}
@@ -1227,30 +1232,6 @@ func lastSecondOpinionBefore(keys Keys, evs []*cloudeventsv1.CloudEvent) (second
 		}
 	}
 	return last, nil
-}
-
-// noteSecondOpinion records in docs the document of the invocation that the
-// invocation.requested e asks for, when it is a second opinion of the plan of
-// keys, and reports whether e is the request of the invocation of keys.
-func noteSecondOpinion(keys Keys, e *cloudeventsv1.CloudEvent, docs map[string]*runnerv1alpha1.Invocation) (bool, error) {
-	var req eventsv1alpha1.InvocationRequested
-	if err := data(e, &req); err != nil {
-		return false, err
-	}
-	if req.GetPlan() != keys.Plan {
-		return false, nil
-	}
-	if req.GetInvocation() == keys.Invocation {
-		return true, nil
-	}
-	doc, err := events.Document(&req)
-	if err != nil {
-		return false, err
-	}
-	if protoreflect.FullName(doc.GetOutputMessage()) == secondOpinionOutput {
-		docs[req.GetInvocation()] = doc
-	}
-	return false, nil
 }
 
 // secondOpinionResult returns the second opinion that the invocation.result e
@@ -1465,7 +1446,7 @@ func changesOf(reviews []*workflowv1alpha1.PlanReviewOutput, planning *workflowv
 // the plan that has one and a result before the request of the invocation
 // of keys, in log order, or nil when there is none.
 func lastPlanningBefore(keys Keys, evs []*cloudeventsv1.CloudEvent) (*workflowv1alpha1.PlanningOutput, error) {
-	isPlanning := map[string]bool{}
+	isPlanning := map[string]*runnerv1alpha1.Invocation{}
 	var last *workflowv1alpha1.PlanningOutput
 	for _, e := range evs {
 		switch e.GetType() {
@@ -1490,12 +1471,12 @@ func lastPlanningBefore(keys Keys, evs []*cloudeventsv1.CloudEvent) (*workflowv1
 // planningResult returns the planning output of the invocation.result e,
 // or nil when its invocation is not a planning invocation of isPlanning, it
 // has no output, or the output lists command requests.
-func planningResult(e *cloudeventsv1.CloudEvent, isPlanning map[string]bool) (*workflowv1alpha1.PlanningOutput, error) {
+func planningResult(e *cloudeventsv1.CloudEvent, isPlanning map[string]*runnerv1alpha1.Invocation) (*workflowv1alpha1.PlanningOutput, error) {
 	var res eventsv1alpha1.InvocationResult
 	if err := data(e, &res); err != nil {
 		return nil, err
 	}
-	if !isPlanning[res.GetInvocation()] || res.GetOutput() == "" {
+	if isPlanning[res.GetInvocation()] == nil || res.GetOutput() == "" {
 		return nil, nil
 	}
 	var out workflowv1alpha1.PlanningOutput

@@ -154,6 +154,21 @@ message ProjectChecks {
   // The emails of the project's agent identities, whose Signed-off-by line
   // the DCO check does not count as a person's (decision 0405).
   repeated string agent_emails = 6;
+  // The changes that a person's answer brought into the plan for its tasks
+  // for a person (decision 0470). The check leaves a changed path out of the
+  // protected paths and of the paths outside the declared paths when the
+  // input tree has at that path the object that the person's change gave
+  // it. None when no person brought a tree.
+  repeated PersonChange person_changes = 7;
+}
+
+// PersonChange is one path that a person's tree changed, with its object in
+// that tree, all zeros when the person deleted it (decision 0470).
+message PersonChange {
+  // The path, relative to the root of the tree.
+  string path = 1;
+  // The object of the path in the person's tree.
+  string object = 2;
 }
 
 // Role is the role an invocation runs in. Only the gate role may write

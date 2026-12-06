@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	"getpumi.dev/pumi/internal/shared"
 )
 
@@ -44,6 +45,12 @@ type Env struct {
 	// confirm adds each plan with the tree of its change folder
 	// (requirement PLN-003).
 	ChangeTree func(ctx context.Context, tree, folder string) (string, bool, error)
+	// TreeChanges returns the tree of the commit to, a commit of the clone,
+	// and each path whose object differs between the tree from and that
+	// tree, with its object in that tree, or all zeros where that tree has
+	// none. pumi answer --tree reads with it what the person changed for
+	// the plan's tasks for a person (decision 0470).
+	TreeChanges func(ctx context.Context, from, to string) (string, []*harnessv1alpha1.PersonChange, error)
 	// GitUser returns the clone's git user.name and user.email, which pumi add
 	// and pumi confirm record as the sign-off of a plan with --signoff (merge
 	// gates MRG-002). It may return them empty; the commands refuse that.
@@ -108,8 +115,10 @@ Commands:
                                        <plan>= removes them all; --signoff signs each plan
                                        off as the clone's git user
   cancel [--config <file>] <plan>      cancel a plan
-  answer [--config <file>] <plan> <answer>...
-                                       answer a plan's open escalation
+  answer [--config <file>] [--tree <commit>] <plan> <answer>...
+                                       answer a plan's open escalation; --tree gives a
+                                       plan that waits for its tasks for a person the
+                                       tree of the commit that holds them
   warnings [--config <file>]           list the open warnings of gates that warned
                                        instead of stopping
   review [--config <file>] <warning>   record your review of a warning, which closes it
@@ -195,8 +204,11 @@ var commands = map[string]func(ctx context.Context, name string, args []string, 
 		}
 		return personCommand(1, f.define, f.confirm)(ctx, name, args, env)
 	},
-	"cancel":   personCommand(1, nil, cancelPlan),
-	"answer":   personCommand(-2, nil, answer),
+	"cancel": personCommand(1, nil, cancelPlan),
+	"answer": func(ctx context.Context, name string, args []string, env Env) error {
+		f := answerFlags{treeChanges: env.TreeChanges}
+		return personCommand(-2, f.define, f.answer)(ctx, name, args, env)
+	},
 	"warnings": personCommand(0, nil, listWarnings),
 	"review":   personCommand(1, nil, reviewWarning),
 	"override": personCommand(-2, nil, overrideGate),

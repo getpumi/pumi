@@ -35,6 +35,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"slices"
 
 	"google.golang.org/protobuf/encoding/protojson"
 
@@ -143,11 +144,16 @@ func execute(ctx context.Context, inv *harnessv1alpha1.Invocation, log io.Writer
 	if err != nil {
 		return failed("%v", err)
 	}
-	protected, err := protectedPaths(changes, pc.GetProtectedPaths(), pc.GetArchivedChange())
+	// A change that a person's tree for the plan's tasks for a person made is
+	// neither a protected change nor outside the declared paths (decision
+	// 0470, requirement PRS-005).
+	byPerson := leftOutByPerson(changes, pc.GetPersonChanges())
+	notByPerson := slices.DeleteFunc(slices.Clone(changes), func(c shared.DiffTreeChange) bool { return byPerson[c.Path] })
+	protected, err := protectedPaths(notByPerson, pc.GetProtectedPaths(), pc.GetArchivedChange())
 	if err != nil {
 		return failed("the protected paths: %v", err)
 	}
-	outside, unreadable := outsidePaths(changes, pc.GetDeclaredPaths(), pc.GetChange(), pc.GetArchivedChange())
+	outside, unreadable := outsidePaths(notByPerson, pc.GetDeclaredPaths(), pc.GetChange(), pc.GetArchivedChange())
 	out := report(in, protected)
 	for _, f := range unreadable {
 		logf(log, "%s", f)

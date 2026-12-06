@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	"getpumi.dev/pumi/internal/shared"
 )
 
@@ -191,4 +192,34 @@ func deltaOf(rel string) (string, bool) {
 		return "", false
 	}
 	return segments[1], true
+}
+
+// leftOutByPerson returns the paths of changes that a person's tree for the
+// plan's tasks for a person changed, and that still have the object the
+// person gave them (decision 0470, requirement PRS-005). A path that an agent
+// changed again after the person is not left out.
+func leftOutByPerson(changes []shared.DiffTreeChange, person []*harnessv1alpha1.PersonChange) map[string]bool {
+	given := map[string]string{}
+	for _, p := range person {
+		given[p.GetPath()] = p.GetObject()
+	}
+	left := map[string]bool{}
+	for _, c := range changes {
+		if object, ok := given[c.Path]; ok && sameObject(object, c.NewObject) {
+			left[c.Path] = true
+		}
+	}
+	return left
+}
+
+// sameObject reports whether two object names name the same object, where a
+// name of only zeros, whatever its length, is a path that the tree does not
+// have.
+func sameObject(a, b string) bool {
+	return a == b || (allZeros(a) && allZeros(b))
+}
+
+// allZeros reports whether name is not empty and only zeros.
+func allZeros(name string) bool {
+	return name != "" && strings.Trim(name, "0") == ""
 }

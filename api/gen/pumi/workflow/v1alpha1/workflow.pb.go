@@ -570,9 +570,16 @@ func (x *Invoke) GetHeadCommit() bool {
 
 // Wait is an entry that starts nothing: the state waits for an event.
 type Wait struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Whether the plan waits here for a person to do its tasks for a person,
+	// the tasks of its last planning output that change protected paths or
+	// paths that no agent may write (decision 0470). The kernel takes a
+	// transition into such a state only when that output lists tasks for a
+	// person and the plan has not waited for them before, and the answer
+	// that resolves the wait may give the plan a tree.
+	TasksForAPerson bool `protobuf:"varint,1,opt,name=tasks_for_a_person,json=tasksForAPerson,proto3" json:"tasks_for_a_person,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *Wait) Reset() {
@@ -603,6 +610,13 @@ func (x *Wait) ProtoReflect() protoreflect.Message {
 // Deprecated: Use Wait.ProtoReflect.Descriptor instead.
 func (*Wait) Descriptor() ([]byte, []int) {
 	return file_pumi_workflow_v1alpha1_workflow_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *Wait) GetTasksForAPerson() bool {
+	if x != nil {
+		return x.TasksForAPerson
+	}
+	return false
 }
 
 // Final is an entry that finishes the plan.
@@ -1195,8 +1209,9 @@ const file_pumi_workflow_v1alpha1_workflow_proto_rawDesc = "" +
 	"\fKIND_HARNESS\x10\x01\x12\x0e\n" +
 	"\n" +
 	"KIND_CHECK\x10\x02\x12\x18\n" +
-	"\x14KIND_EXTERNAL_ACTION\x10\x03\"\x06\n" +
-	"\x04Wait\"\x1f\n" +
+	"\x14KIND_EXTERNAL_ACTION\x10\x03\"3\n" +
+	"\x04Wait\x12+\n" +
+	"\x12tasks_for_a_person\x18\x01 \x01(\bR\x0ftasksForAPerson\"\x1f\n" +
 	"\x05Final\x12\x16\n" +
 	"\x06merged\x18\x01 \x01(\bR\x06merged\"\xc7\x01\n" +
 	"\n" +

@@ -10,6 +10,7 @@
 package eventsv1alpha1
 
 import (
+	v1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -204,7 +205,15 @@ type EscalationResolved struct {
 	// The person who answered.
 	Person string `protobuf:"bytes,2,opt,name=person,proto3" json:"person,omitempty"`
 	// The answer.
-	Answer        string `protobuf:"bytes,3,opt,name=answer,proto3" json:"answer,omitempty"`
+	Answer string `protobuf:"bytes,3,opt,name=answer,proto3" json:"answer,omitempty"`
+	// The tree that the person gives the plan with the answer, when the plan
+	// waits for its tasks for a person: the plan's head with those tasks done
+	// (decision 0470). Empty otherwise.
+	Tree string `protobuf:"bytes,4,opt,name=tree,proto3" json:"tree,omitempty"`
+	// The paths that tree changes from the plan's head, each with its object
+	// in tree, which the checks leave out of the protected paths and of the
+	// paths outside the declared paths (decision 0470).
+	TreeChanges   []*v1alpha1.PersonChange `protobuf:"bytes,5,rep,name=tree_changes,json=treeChanges,proto3" json:"tree_changes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -258,6 +267,20 @@ func (x *EscalationResolved) GetAnswer() string {
 		return x.Answer
 	}
 	return ""
+}
+
+func (x *EscalationResolved) GetTree() string {
+	if x != nil {
+		return x.Tree
+	}
+	return ""
+}
+
+func (x *EscalationResolved) GetTreeChanges() []*v1alpha1.PersonChange {
+	if x != nil {
+		return x.TreeChanges
+	}
+	return nil
 }
 
 // OverrideRecorded is the data of dev.getpumi.override.recorded: a person
@@ -357,7 +380,7 @@ var File_pumi_events_v1alpha1_people_proto protoreflect.FileDescriptor
 
 const file_pumi_events_v1alpha1_people_proto_rawDesc = "" +
 	"\n" +
-	"!pumi/events/v1alpha1/people.proto\x12\x14pumi.events.v1alpha1\"\xd1\x01\n" +
+	"!pumi/events/v1alpha1/people.proto\x12\x14pumi.events.v1alpha1\x1a#pumi/harness/v1alpha1/harness.proto\"\xd1\x01\n" +
 	"\x10ApprovalRecorded\x12\x16\n" +
 	"\x06person\x18\x01 \x01(\tR\x06person\x12\x12\n" +
 	"\x04tree\x18\x02 \x01(\tR\x04tree\x12E\n" +
@@ -368,13 +391,15 @@ const file_pumi_events_v1alpha1_people_proto_rawDesc = "" +
 	"\x0fANSWER_REJECTED\x10\x02\"B\n" +
 	"\x10EscalationRaised\x12\x12\n" +
 	"\x04plan\x18\x01 \x01(\tR\x04plan\x12\x1a\n" +
-	"\bquestion\x18\x02 \x01(\tR\bquestion\"d\n" +
+	"\bquestion\x18\x02 \x01(\tR\bquestion\"\xc0\x01\n" +
 	"\x12EscalationResolved\x12\x1e\n" +
 	"\n" +
 	"escalation\x18\x01 \x01(\tR\n" +
 	"escalation\x12\x16\n" +
 	"\x06person\x18\x02 \x01(\tR\x06person\x12\x16\n" +
-	"\x06answer\x18\x03 \x01(\tR\x06answer\"\x9a\x01\n" +
+	"\x06answer\x18\x03 \x01(\tR\x06answer\x12\x12\n" +
+	"\x04tree\x18\x04 \x01(\tR\x04tree\x12F\n" +
+	"\ftree_changes\x18\x05 \x03(\v2#.pumi.harness.v1alpha1.PersonChangeR\vtreeChanges\"\x9a\x01\n" +
 	"\x10OverrideRecorded\x12\x16\n" +
 	"\x06person\x18\x01 \x01(\tR\x06person\x12\x1a\n" +
 	"\bdecision\x18\x02 \x01(\tR\bdecision\x12\x12\n" +
@@ -399,19 +424,21 @@ func file_pumi_events_v1alpha1_people_proto_rawDescGZIP() []byte {
 var file_pumi_events_v1alpha1_people_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_pumi_events_v1alpha1_people_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_pumi_events_v1alpha1_people_proto_goTypes = []any{
-	(ApprovalRecorded_Answer)(0), // 0: pumi.events.v1alpha1.ApprovalRecorded.Answer
-	(*ApprovalRecorded)(nil),     // 1: pumi.events.v1alpha1.ApprovalRecorded
-	(*EscalationRaised)(nil),     // 2: pumi.events.v1alpha1.EscalationRaised
-	(*EscalationResolved)(nil),   // 3: pumi.events.v1alpha1.EscalationResolved
-	(*OverrideRecorded)(nil),     // 4: pumi.events.v1alpha1.OverrideRecorded
+	(ApprovalRecorded_Answer)(0),  // 0: pumi.events.v1alpha1.ApprovalRecorded.Answer
+	(*ApprovalRecorded)(nil),      // 1: pumi.events.v1alpha1.ApprovalRecorded
+	(*EscalationRaised)(nil),      // 2: pumi.events.v1alpha1.EscalationRaised
+	(*EscalationResolved)(nil),    // 3: pumi.events.v1alpha1.EscalationResolved
+	(*OverrideRecorded)(nil),      // 4: pumi.events.v1alpha1.OverrideRecorded
+	(*v1alpha1.PersonChange)(nil), // 5: pumi.harness.v1alpha1.PersonChange
 }
 var file_pumi_events_v1alpha1_people_proto_depIdxs = []int32{
 	0, // 0: pumi.events.v1alpha1.ApprovalRecorded.answer:type_name -> pumi.events.v1alpha1.ApprovalRecorded.Answer
-	1, // [1:1] is the sub-list for method output_type
-	1, // [1:1] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	5, // 1: pumi.events.v1alpha1.EscalationResolved.tree_changes:type_name -> pumi.harness.v1alpha1.PersonChange
+	2, // [2:2] is the sub-list for method output_type
+	2, // [2:2] is the sub-list for method input_type
+	2, // [2:2] is the sub-list for extension type_name
+	2, // [2:2] is the sub-list for extension extendee
+	0, // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_pumi_events_v1alpha1_people_proto_init() }

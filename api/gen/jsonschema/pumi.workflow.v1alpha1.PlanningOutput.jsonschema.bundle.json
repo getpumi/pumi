@@ -157,6 +157,25 @@
       "title": "Question",
       "type": "object"
     },
+    "pumi.workflow.v1alpha1.PlanningOutput.TaskForAPerson.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "TaskForAPerson is one task that only a person may do.",
+      "properties": {
+        "task": {
+          "default": "",
+          "description": "The task of the change's tasks.md, such as \"5.1\".",
+          "type": "string"
+        },
+        "text": {
+          "default": "",
+          "description": "What the task does, in one line.",
+          "type": "string"
+        }
+      },
+      "title": "Task ForA Person",
+      "type": "object"
+    },
     "pumi.workflow.v1alpha1.PlanningOutput.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
@@ -180,6 +199,13 @@
           "description": "The requirements that the plan gives no test, each with the reason.\n The kernel adds the reasons to the coverage report before the\n conformance audit, which judges each of them (decision 0295).",
           "items": {
             "$ref": "#/$defs/pumi.workflow.v1alpha1.PlanningOutput.NoTest.jsonschema.json"
+          },
+          "type": "array"
+        },
+        "^(tasks_for_a_person)$": {
+          "description": "The tasks of the change's tasks.md that only a person may do, because\n they change protected paths or paths that no agent may write. After\n implementing, the plan waits for a person to do them before the checks\n (decision 0470).",
+          "items": {
+            "$ref": "#/$defs/pumi.workflow.v1alpha1.PlanningOutput.TaskForAPerson.jsonschema.json"
           },
           "type": "array"
         }
@@ -229,6 +255,13 @@
           "description": "The open questions. With none, the plan goes to plan review; with any,\n to a second opinion.",
           "items": {
             "$ref": "#/$defs/pumi.workflow.v1alpha1.PlanningOutput.Question.jsonschema.json"
+          },
+          "type": "array"
+        },
+        "tasksForAPerson": {
+          "description": "The tasks of the change's tasks.md that only a person may do, because\n they change protected paths or paths that no agent may write. After\n implementing, the plan waits for a person to do them before the checks\n (decision 0470).",
+          "items": {
+            "$ref": "#/$defs/pumi.workflow.v1alpha1.PlanningOutput.TaskForAPerson.jsonschema.json"
           },
           "type": "array"
         }

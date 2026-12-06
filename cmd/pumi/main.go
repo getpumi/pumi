@@ -20,6 +20,7 @@ import (
 	"syscall"
 	"time"
 
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	"getpumi.dev/pumi/internal/cli"
 )
 
@@ -55,6 +56,9 @@ func execute(ctx context.Context, dir string, args []string, stdout, stderr io.W
 		},
 		ChangeTree: func(ctx context.Context, tree, folder string) (string, bool, error) {
 			return changeTree(ctx, dir, tree, folder)
+		},
+		TreeChanges: func(ctx context.Context, from, to string) (string, []*harnessv1alpha1.PersonChange, error) {
+			return treeChanges(ctx, dir, from, to)
 		},
 		Now: time.Now,
 	})

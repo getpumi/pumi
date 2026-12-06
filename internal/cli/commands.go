@@ -496,30 +496,6 @@ func cancelPlan(ctx context.Context, s *Session, args []string, w io.Writer) err
 	return err
 }
 
-// answer appends the person's escalation.resolved of the plan's open
-// escalation, with the arguments after the plan as the answer.
-func answer(ctx context.Context, s *Session, args []string, w io.Writer) error {
-	name, text := args[0], strings.Join(args[1:], " ")
-	_, byName, err := readPlans(ctx, s)
-	if err != nil {
-		return err
-	}
-	p, ok := byName[name]
-	switch {
-	case !ok:
-		return fmt.Errorf("the log has no plan %s", name)
-	case p.escalation == "":
-		return fmt.Errorf("the plan %s has no open escalation", name)
-	}
-	data := &eventsv1alpha1.EscalationResolved{Escalation: p.escalation, Person: s.Person, Answer: text}
-	e, err := events.New(data, attributes(s, name))
-	if err = appendAsPerson(ctx, s, e, err); err != nil {
-		return err
-	}
-	_, err = fmt.Fprintf(w, "Answered the escalation %s of the plan %s.\n", p.escalation, name)
-	return err
-}
-
 // printLog writes the log of the invocation to w: its recent output while
 // it runs, with a note to notes that it is not the whole log, or else its
 // stored full log (decision 0232), or a line that says it has none yet.

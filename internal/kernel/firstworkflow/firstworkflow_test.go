@@ -222,6 +222,11 @@ type step struct {
 	allow   []string
 }
 
+// personTasks, in the allowed actions of a step, says that the plan's last
+// planning output lists tasks for a person that it has not waited for, so the
+// kernel takes the transition into the wait for them (decision 0470).
+const personTasks = "tasks for a person"
+
 // Triggers of the steps.
 var (
 	result    = workflow.Result
@@ -248,9 +253,13 @@ var (
 // states visited, from included.
 func walk(t *testing.T, w *workflow.Workflow, archive configv1alpha1.Project_ArchiveStep, from string, steps []step) []string {
 	t.Helper()
-	known := map[string]bool{}
+	known := map[string]bool{personTasks: true}
 	for _, tr := range w.Transitions() {
 		known[tr.State+":"+tr.Action] = true
+	}
+	waitsForPerson := map[string]bool{}
+	for _, st := range w.Definition().GetStates() {
+		waitsForPerson[st.GetName()] = st.GetWait().GetTasksForAPerson()
 	}
 	s := &storage{state: from}
 	m := w.NewMachine(archive, s.load, s.store)
@@ -262,6 +271,11 @@ func walk(t *testing.T, w *workflow.Workflow, archive configv1alpha1.Project_Arc
 			}
 		}
 		allowed := func(tr workflow.Transition) bool {
+			// The kernel takes a transition into a wait for the tasks for a
+			// person only when the plan has such tasks (decision 0470).
+			if waitsForPerson[tr.Target] && !slices.Contains(st.allow, personTasks) {
+				return false
+			}
 			return slices.Contains(policy.AlwaysAllowed(), tr.Action) || slices.Contains(st.allow, tr.State+":"+tr.Action)
 		}
 		if !fire(t, m, st.trigger, allowed) {
@@ -834,6 +848,15 @@ func TestWalks(t *testing.T) {
 				{ingested, []string{"outside-checks-escalated:outsideChecks"}},
 			},
 			want: []string{"dco", "outside-checks", "outside-checks-escalated", "outside-checks-escalated", "report-coverage"},
+		},
+		{
+			name: "a plan with tasks for a person waits for them after implementing, then goes on to the checks",
+			from: "implementing",
+			steps: []step{
+				{result, []string{personTasks}},
+				{resolved, []string{"tasks-for-a-person:resume"}},
+			},
+			want: []string{"implementing", "tasks-for-a-person", "archiving"},
 		},
 		{
 			name: "the hard caps stop a plan between stages",

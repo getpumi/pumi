@@ -317,6 +317,15 @@ type planRun struct {
 	// archive round that left no tree (decision 0444). A check whose input tree is
 	// that tree is given the plan's change as archived (decision 0378).
 	archived string
+	// tasksForAPerson are the tasks for a person of the plan's last planning
+	// output; personAsked is whether the plan has waited for them, and
+	// waitingForPerson whether it waits for them now; personChanges are the
+	// paths that the tree of the person's answer changed, which the checks
+	// are given (decision 0470).
+	tasksForAPerson  []*workflowv1alpha1.PlanningOutput_TaskForAPerson
+	personAsked      bool
+	waitingForPerson bool
+	personChanges    []*harnessv1alpha1.PersonChange
 	// checksFailed is whether the plan's last checking result did not pass its
 	// input tree, and checkFindings its findings, which the next implementing
 	// task lists (decision 0375).
@@ -1097,6 +1106,7 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 		// run (decision 0170).
 		if r, ok := k.plans[subjectOf(e)]; ok {
 			r.answer = a.GetAnswer()
+			r.followPersonAnswer(&a)
 		}
 		return nil
 	},
@@ -1220,6 +1230,7 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 		// A new entry into a state starts a new round of its runs.
 		if r, ok := k.plans[tf.GetPlan()]; ok {
 			r.round, r.roundTree = nil, ""
+			r.followPersonWait(tf.GetToState())
 		}
 		return nil
 	},
@@ -1549,6 +1560,11 @@ func (r *planRun) fire(ctx context.Context, e *cloudeventsv1.CloudEvent, trigger
 	for _, t := range ts {
 		var d decision
 		switch {
+		// The wait for the tasks for a person is taken only when the plan
+		// has tasks for a person that it has not waited for (requirement
+		// PRS-002); the log says which, so a replay skips the same.
+		case r.skipsPersonWait(t.Target):
+			continue
 		case i < len(made) && (t.Action != arbitrateAction || made[i].action == arbitrateAction):
 			d = made[i]
 			i++
@@ -1710,7 +1726,11 @@ func (r *planRun) transition(ctx context.Context, e *cloudeventsv1.CloudEvent, t
 		evs = append(evs, stop)
 	}
 	if t.Action == escalate {
-		raised, err := r.event(&eventsv1alpha1.EscalationRaised{Plan: r.plan, Question: r.question(trigger, denials)}, tf.GetId())
+		question := r.question(trigger, denials)
+		if r.waitsForPerson(t.Target) {
+			question = r.personQuestion()
+		}
+		raised, err := r.event(&eventsv1alpha1.EscalationRaised{Plan: r.plan, Question: question}, tf.GetId())
 		if err != nil {
 			return err
 		}

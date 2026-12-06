@@ -103,6 +103,19 @@ message PlanningOutput {
   // task it serves (decision 0357). An output that lists any is a request,
   // and the rest of the output is only as far as the work got.
   repeated pumi.harness.v1alpha1.CommandRequest command_requests = 7;
+  // The tasks of the change's tasks.md that only a person may do, because
+  // they change protected paths or paths that no agent may write. After
+  // implementing, the plan waits for a person to do them before the checks
+  // (decision 0470).
+  repeated TaskForAPerson tasks_for_a_person = 8;
+
+  // TaskForAPerson is one task that only a person may do.
+  message TaskForAPerson {
+    // The task of the change's tasks.md, such as "5.1".
+    string task = 1;
+    // What the task does, in one line.
+    string text = 2;
+  }
 }
 
 // PlanReviewOutput is the structured output of the plan review stage of the

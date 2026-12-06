@@ -5,6 +5,8 @@ syntax = "proto3";
 
 package pumi.events.v1alpha1;
 
+import "pumi/harness/v1alpha1/harness.proto";
+
 // ApprovalRecorded is the data of dev.getpumi.approval.recorded: a person
 // approves or rejects.
 message ApprovalRecorded {
@@ -41,6 +43,14 @@ message EscalationResolved {
   string person = 2;
   // The answer.
   string answer = 3;
+  // The tree that the person gives the plan with the answer, when the plan
+  // waits for its tasks for a person: the plan's head with those tasks done
+  // (decision 0470). Empty otherwise.
+  string tree = 4;
+  // The paths that tree changes from the plan's head, each with its object
+  // in tree, which the checks leave out of the protected paths and of the
+  // paths outside the declared paths (decision 0470).
+  repeated pumi.harness.v1alpha1.PersonChange tree_changes = 5;
 }
 
 // OverrideRecorded is the data of dev.getpumi.override.recorded: a person

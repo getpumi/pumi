@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	"getpumi.dev/pumi/internal/shared"
 )
 
@@ -138,4 +139,38 @@ func indexInfo(raw string) (string, error) {
 		return "", nil
 	}
 	return shared.IndexInfo(raw)
+}
+
+// treeChanges returns the tree of the commit to in the clone at dir, and
+// each path whose object differs between the tree from and that tree, with
+// its object there, all zeros where that tree has none. pumi answer --tree
+// gives a plan that waits for its tasks for a person the person's tree with
+// these changes (decision 0470).
+func treeChanges(ctx context.Context, dir, from, to string) (string, []*harnessv1alpha1.PersonChange, error) {
+	tree, err := objectOf(ctx, dir, to+"^{tree}", "tree")
+	switch {
+	case err != nil:
+		return "", nil, err
+	case tree == "":
+		return "", nil, fmt.Errorf("the clone has no commit %s", to)
+	}
+	cmd := exec.CommandContext(ctx, "git", "diff-tree", "--stdin", "-r", "-z", "--no-renames")
+	raw, err := gitRun(dir, from+" "+tree+"\n", cmd)
+	if err != nil {
+		return "", nil, err
+	}
+	if !strings.Contains(raw, "\n") {
+		// gitRun drops the newline after the input line when no path
+		// follows.
+		return tree, nil, nil
+	}
+	diff, err := shared.ParseDiffTree(raw)
+	if err != nil {
+		return "", nil, err
+	}
+	changes := make([]*harnessv1alpha1.PersonChange, 0, len(diff))
+	for _, c := range diff {
+		changes = append(changes, &harnessv1alpha1.PersonChange{Path: c.Path, Object: c.NewObject})
+	}
+	return tree, changes, nil
 }

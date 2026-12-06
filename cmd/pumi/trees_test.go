@@ -105,3 +105,40 @@ func TestAddChangeAddsTheChangeFolderToTheTrunksTree(t *testing.T) {
 		t.Errorf("the change's proposal is %q in the new tree", text)
 	}
 }
+
+// Verifies: PRS-003
+func TestTreeChangesListsEachPathThePersonChangedWithItsObject(t *testing.T) {
+	dir := newClone(t)
+	from := committedTree(t, dir, map[string]string{".pumi/pumi.txtpb": "a\n", "gone.txt": "g\n", "same.txt": "s\n"})
+	git(t, dir, exec.CommandContext(t.Context(), "git", "rm", "--quiet", "gone.txt"))
+	to := committedTree(t, dir, map[string]string{".pumi/pumi.txtpb": "b\n", "new/file.txt": "n\n"})
+	commit := gitOutput(t, dir, exec.CommandContext(t.Context(), "git", "rev-parse", "HEAD"))
+	tree, changes, err := treeChanges(t.Context(), dir, from, commit)
+	if err != nil {
+		t.Fatalf("treeChanges: %v", err)
+	}
+	if tree != to {
+		t.Errorf("treeChanges gave the tree %s, want the commit's tree %s", tree, to)
+	}
+	blob := func(path string) string {
+		return gitOutput(t, dir, exec.CommandContext(t.Context(), "git", "rev-parse", "HEAD:"+path))
+	}
+	var got []string
+	for _, c := range changes {
+		got = append(got, c.GetPath()+" "+c.GetObject())
+	}
+	want := []string{
+		".pumi/pumi.txtpb " + blob(".pumi/pumi.txtpb"),
+		"gone.txt " + strings.Repeat("0", len(to)),
+		"new/file.txt " + blob("new/file.txt"),
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("treeChanges listed\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if _, changes, err := treeChanges(t.Context(), dir, to, commit); err != nil || len(changes) != 0 {
+		t.Errorf("treeChanges of the same tree = %v, %v, want no changes", changes, err)
+	}
+	if _, _, err := treeChanges(t.Context(), dir, from, "no-such-commit"); err == nil {
+		t.Error("treeChanges of a commit the clone does not have = nil, want an error")
+	}
+}

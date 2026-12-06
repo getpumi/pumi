@@ -80,21 +80,7 @@ func (l *logBuffer) end() {
 // and the output. Unless final, it keeps back the end of the held output
 // when that is the start of a value. The caller holds mu.
 func (l *logBuffer) release(final bool) {
-	var masked []byte
-	i := 0
-	for i < len(l.held) {
-		rest := l.held[i:]
-		if n := l.secretAt(rest); n > 0 {
-			masked = append(masked, maskedCredential...)
-			i += n
-			continue
-		}
-		if !final && l.startsSecret(rest) {
-			break
-		}
-		masked = append(masked, l.held[i])
-		i++
-	}
+	masked, i := l.maskOf(l.held, final)
 	l.held = append(l.held[:0], l.held[i:]...)
 	if len(masked) == 0 {
 		return
@@ -111,17 +97,28 @@ func (l *logBuffer) release(final bool) {
 func (l *logBuffer) hide(p []byte) []byte {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	var masked []byte
-	for i := 0; i < len(p); {
-		if n := l.secretAt(p[i:]); n > 0 {
+	masked, _ := l.maskOf(p, true)
+	return masked
+}
+
+// maskOf returns p with each credential value masked, and how many bytes of p
+// it used. Unless final, it stops before the end of p when that is the start
+// of a value. The caller holds mu.
+func (l *logBuffer) maskOf(p []byte, final bool) (masked []byte, used int) {
+	for used < len(p) {
+		rest := p[used:]
+		if n := l.secretAt(rest); n > 0 {
 			masked = append(masked, maskedCredential...)
-			i += n
+			used += n
 			continue
 		}
-		masked = append(masked, p[i])
-		i++
+		if !final && l.startsSecret(rest) {
+			break
+		}
+		masked = append(masked, p[used])
+		used++
 	}
-	return masked
+	return masked, used
 }
 
 // secretAt returns the length of the longest value that p starts with, or

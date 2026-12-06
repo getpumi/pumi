@@ -264,7 +264,7 @@ func (c *evidenceCheck) kindsAndQuotes(evidence []*harnessv1alpha1.Evidence) err
 // after the last, and its text, apart from white space, is a run of
 // consecutive words of those lines (requirement EVD-002).
 func (c *evidenceCheck) quote(root *os.Root, q *harnessv1alpha1.Evidence_Quote) {
-	what := fmt.Sprintf("the quote of %s lines %d-%d", q.GetPath(), q.GetFirstLine(), q.GetLastLine())
+	what := shared.QuoteWhat(q)
 	lines, err := linesOf(root, q.GetPath())
 	if err != nil {
 		c.problem("%s names no file of the tree: %v", what, err)
@@ -275,7 +275,7 @@ func (c *evidenceCheck) quote(root *os.Root, q *harnessv1alpha1.Evidence_Quote) 
 	case first < 1 || first > last || last > len(lines):
 		c.problem("%s names lines that are not there; the file has %d", what, len(lines))
 	case !shared.HoldsWords(strings.Join(lines[first-1:last], "\n"), q.GetText()):
-		c.problem("%s is not on those lines: %q", what, q.GetText())
+		c.problem("%s", shared.Misquote(q))
 	}
 }
 
@@ -348,7 +348,7 @@ func (c *evidenceCheck) commands(ctx context.Context, evidence []*harnessv1alpha
 			c.recordRerun(cmd, status, out.output(c.run.log))
 		}
 		if status != int(cmd.GetExitStatus()) {
-			c.problem("the command `%s` exited with status %d when run again, not %d as the judge gave", command, status, cmd.GetExitStatus())
+			c.problem("the command `%s` exited with status %d when run again, not %d as the output gave", command, status, cmd.GetExitStatus())
 		}
 	}
 	return nil, nil

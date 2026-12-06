@@ -15,7 +15,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strconv"
 	"strings"
 
 	"google.golang.org/protobuf/encoding/protojson"
@@ -25,7 +24,6 @@ import (
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 	"getpumi.dev/pumi/internal/shared"
 )
@@ -178,10 +176,24 @@ func (r *planRun) arbiterRole(own string, ran disputedRuns) string {
 	return ""
 }
 
-// canArbitrate reports whether some model role may challenge and rule the
-// dispute of the plan's state (requirement ARB-006).
-func (r *planRun) canArbitrate() bool {
-	return r.arbiterRole("", r.disputedBy(r.states[r.state].GetGate())) != ""
+// notJudged is why the kernel does not ask for arbitrate for a gate whose
+// verdict is not a model's judgment, such as spec, scope or budgets, whatever
+// the workflow says: a failure there goes to a person (requirement ARB-001,
+// the person's answer q1 in the change disputes-are-argued-out).
+const notJudged = "arbitrate not asked, as the gate %s is not judged by a model, so a person decides"
+
+// noArbitration returns why the dispute of the plan's state cannot be argued,
+// or "" when it can: its gate is one that a model judges, and some model role
+// may challenge and rule it (requirements ARB-001 and ARB-006).
+func (r *planRun) noArbitration() string {
+	matter := r.states[r.state].GetGate()
+	if _, judged := disputedOutputs[matter]; !judged {
+		return fmt.Sprintf(notJudged, code(matter))
+	}
+	if r.arbiterRole("", r.disputedBy(matter)) == "" {
+		return noArbiter
+	}
+	return ""
 }
 
 // openDispute records the dispute that a transition on arbitrate from the state
@@ -236,7 +248,7 @@ func (k *kernel) followArbitration(tf *eventsv1alpha1.TransitionFired, cause str
 // when it has none that parses.
 func (k *kernel) rulingOf(invocation string) *workflowv1alpha1.ArbitrationRuling {
 	out := &workflowv1alpha1.ArbitrationRuling{}
-	if res := k.results[invocation]; res.GetOutput() == "" || protojson.Unmarshal([]byte(res.GetOutput()), out) != nil {
+	if res := k.results[invocation]; res.GetOutput() == "" || !readOutput(res.GetOutput(), out) {
 		return nil
 	}
 	return out
@@ -305,12 +317,14 @@ func (r *planRun) decidedOn(action string) string {
 	return d.invocation
 }
 
-// disputedTree gives the document of a run of an arbitration, whose output
-// message is output, the disputed tree as its input tree (arbitration ARB-002).
-func (r *planRun) disputedTree(doc *runnerv1alpha1.Invocation, output string) {
+// disputedTree returns the input tree of a run of an arbitration, whose output
+// message is output: the disputed tree, or "" for any other run (arbitration
+// ARB-002).
+func (r *planRun) disputedTree(output string) string {
 	if r.dispute != nil && isArbitration(output) {
-		doc.Input.Tree = r.dispute.tree
+		return r.dispute.tree
 	}
+	return ""
 }
 
 // arbiterOf gives the document of a challenger's or an arbitrator's run the
@@ -489,13 +503,8 @@ func (s *shown) line(e *harnessv1alpha1.Evidence) string {
 	case e.GetCommand() != nil:
 		return s.command(e.GetCommand())
 	case e.GetQuote() != nil:
-		q := e.GetQuote()
-		what := fmt.Sprintf("the quote of %s lines %d-%d", q.GetPath(), q.GetFirstLine(), q.GetLastLine())
-		misquoted := what + " is not on those lines: " + strconv.Quote(q.GetText())
-		for _, p := range s.problems {
-			if p == misquoted || (strings.HasPrefix(p, what+" ") && !strings.HasPrefix(p, what+" is not on those lines")) {
-				return evidenceLine(e) + " (this quote did not hold)"
-			}
+		if slices.ContainsFunc(s.problems, func(p string) bool { return shared.QuoteFailed(p, e.GetQuote()) }) {
+			return evidenceLine(e) + " (this quote did not hold)"
 		}
 	}
 	return evidenceLine(e)
@@ -531,12 +540,12 @@ func (r *planRun) sideSection(heading, id string, checked bool) string {
 	switch protoreflect.FullName(r.k.documents[id].GetOutputMessage()) {
 	case caseOutput:
 		var out workflowv1alpha1.ArbitrationCase
-		if protojson.Unmarshal([]byte(res.GetOutput()), &out) == nil {
+		if readOutput(res.GetOutput(), &out) {
 			text, points = out.GetClaim(), out.GetPoints()
 		}
 	case challengeOutput:
 		var out workflowv1alpha1.ArbitrationChallenge
-		if protojson.Unmarshal([]byte(res.GetOutput()), &out) == nil {
+		if readOutput(res.GetOutput(), &out) {
 			text, points = out.GetSummary(), out.GetPoints()
 		}
 	}
@@ -572,15 +581,7 @@ func (r *planRun) reworkSection() string {
 	if r.rework == nil {
 		return ""
 	}
-	var b strings.Builder
-	b.WriteString("\n## The arbitration's ruling\n\nAn arbitration ruled against the work. Address its reason and points:\n\n")
-	reason := oneLine(r.rework.GetReason())
-	if reason == "" {
-		reason = "none given"
-	}
-	b.WriteString("- " + reason + "\n")
-	for _, line := range pointLines(r.rework.GetPoints()) {
-		b.WriteString("- " + line + "\n")
-	}
-	return b.String()
+	return findingsList("\n## The arbitration's ruling",
+		"An arbitration ruled against the work. Address its reason and points:",
+		append([]string{oneLine(r.rework.GetReason())}, pointLines(r.rework.GetPoints())...))
 }

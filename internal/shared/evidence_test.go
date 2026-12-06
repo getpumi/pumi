@@ -154,3 +154,26 @@ func TestAGamingPointQuotesEachKindOfEvidenceOnOneLine(t *testing.T) {
 		t.Errorf("FailedPoints of a gaming point with no evidence = %q, want it to say no evidence", got)
 	}
 }
+
+// Verifies: EVD-002, ARB-005
+func TestAProblemBelongsToTheQuoteItNames(t *testing.T) {
+	q := &harnessv1alpha1.Evidence_Quote{Path: "main.go", FirstLine: 1, LastLine: 2, Text: "func main"}
+	other := &harnessv1alpha1.Evidence_Quote{Path: "main.go", FirstLine: 1, LastLine: 2, Text: "package main"}
+	for _, tc := range []struct {
+		name, problem string
+		want          bool
+	}{
+		{"its misquote", Misquote(q), true},
+		{"the misquote of another quote of the same lines", Misquote(other), false},
+		{"a file that is not there", QuoteWhat(q) + " names no file of the tree: x", true},
+		{"lines that are not there", QuoteWhat(q) + " names lines that are not there; the file has 1", true},
+		{"another range", QuoteWhat(&harnessv1alpha1.Evidence_Quote{Path: "main.go", FirstLine: 1, LastLine: 20}) + " names lines that are not there; the file has 1", false},
+		{"a command's problem", "the command `go test` exited with status 1 when run again, not 0 as the output gave", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := QuoteFailed(tc.problem, q); got != tc.want {
+				t.Errorf("QuoteFailed(%q) = %v, want %v", tc.problem, got, tc.want)
+			}
+		})
+	}
+}

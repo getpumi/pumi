@@ -1539,9 +1539,9 @@ func (r *planRun) readTrunk(ctx context.Context) error {
 // transition is denied, nothing fires. denials names the actions that
 // were denied before ts, each with the policies that denied it, for the
 // question of an escalation (warn-instead-of-stop WRN-012). It does not ask for
-// arbitrate when no model role may challenge and rule the dispute, and names
-// why in place of a denial, so that the next transition fires (arbitration
-// ARB-006).
+// arbitrate when the state's gate is not judged by a model or no model role may
+// challenge and rule the dispute, and names why in place of a denial, so that
+// the next transition fires (arbitration ARB-001 and ARB-006).
 func (r *planRun) fire(ctx context.Context, e *cloudeventsv1.CloudEvent, trigger string, ts []workflow.Transition, denials []string) error {
 	made := r.k.madeFor(e.GetId())
 	i := 0
@@ -1551,8 +1551,8 @@ func (r *planRun) fire(ctx context.Context, e *cloudeventsv1.CloudEvent, trigger
 		case i < len(made) && (t.Action != arbitrateAction || made[i].action == arbitrateAction):
 			d = made[i]
 			i++
-		case t.Action == arbitrateAction && !r.canArbitrate():
-			denials = append(denials, noArbiter)
+		case t.Action == arbitrateAction && r.noArbitration() != "":
+			denials = append(denials, r.noArbitration())
 			continue
 		default:
 			var err error
@@ -1880,7 +1880,9 @@ func (r *planRun) requestOn(ctx context.Context, state string, inv *workflowv1al
 	if tree != "" && earlier == nil {
 		doc.Input.Tree = tree
 	}
-	r.disputedTree(doc, inv.GetOutputMessage())
+	if disputed := r.disputedTree(inv.GetOutputMessage()); disputed != "" {
+		doc.Input.Tree = disputed
+	}
 	// The base tree is the plan's tree, which a check such as the archive
 	// step reads from the workspace's .git (decision 0285), and the base
 	// commit its trunk commit, the parent of pumi branch (decision 0313).

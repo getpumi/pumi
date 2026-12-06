@@ -1020,6 +1020,120 @@
     "num_errors": 0
   },
   {
+    "name": "conformance with a failing audit is denied for a ruling for the work on another tree",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"conformance\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "approvalRequired": false,
+        "approvedBy": [],
+        "attempts": 1,
+        "maxAttempts": 1,
+        "overrides": [],
+        "usage": {
+          "tokens": 1000,
+          "costMicrodollars": 2000,
+          "seconds": 60
+        },
+        "usageBudget": {
+          "tokens": 1000000,
+          "costMicrodollars": 10000000,
+          "seconds": 3600
+        },
+        "hardCaps": {
+          "tokens": 5000000,
+          "costMicrodollars": 50000000,
+          "seconds": 14400
+        },
+        "warningsCap": 10,
+        "warningsOpen": 0,
+        "response": "enforce",
+        "otherMaker": "off",
+        "distinctMakers": false,
+        "reviewers": 1,
+        "arbitration": {
+          "decisions": [],
+          "forWork": true,
+          "models": [
+            "arbitrator"
+          ],
+          "otherMakers": true,
+          "tree": "t0"
+        },
+        "conformanceAudit": {
+          "fail": 1,
+          "makers": [
+            "Anthropic"
+          ],
+          "models": [
+            "auditor"
+          ],
+          "otherMakerPass": 0,
+          "otherMakerPassMakers": 0,
+          "pass": 0,
+          "passMakers": 0,
+          "workMakers": [
+            "Anthropic"
+          ]
+        }
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": [],
+    "num_errors": 0
+  },
+  {
+    "name": "conformance is denied for a ruling against the work from the same maker",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"conformance\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "approvalRequired": false,
+        "approvedBy": [],
+        "attempts": 1,
+        "maxAttempts": 1,
+        "overrides": [],
+        "usage": {
+          "tokens": 1000,
+          "costMicrodollars": 2000,
+          "seconds": 60
+        },
+        "usageBudget": {
+          "tokens": 1000000,
+          "costMicrodollars": 10000000,
+          "seconds": 3600
+        },
+        "hardCaps": {
+          "tokens": 5000000,
+          "costMicrodollars": 50000000,
+          "seconds": 14400
+        },
+        "warningsCap": 10,
+        "warningsOpen": 0,
+        "response": "enforce",
+        "otherMaker": "off",
+        "distinctMakers": false,
+        "reviewers": 1,
+        "arbitration": {
+          "decisions": [],
+          "forWork": false,
+          "models": [
+            "arbitrator"
+          ],
+          "otherMakers": false,
+          "tree": "t1"
+        }
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": [],
+    "num_errors": 0
+  },
+  {
     "name": "conformance is denied for a ruling that lists a recorded decision",
     "request": {
       "principal": "Pumi::Kernel::\"kernel\"",

@@ -466,3 +466,15 @@ func TestARerunKeepsTheLeaseThatEarlierHeartbeatsRenewed(t *testing.T) {
 	f.cfg.Service = &failingHeartbeats{fakeService: f.service, when: func() bool { return exists(marker) }, err: unreachable}
 	checkProblems(t, checkOf(t, f))
 }
+
+// Verifies: ARB-004
+func TestARerunsRecordedOutputHasItsCredentialsMasked(t *testing.T) {
+	check := checkOf(t, judgeFixture(t, caseWith(ran("printf %s "+testToken, 0, ""))))
+	reruns := check.GetReruns()
+	if len(reruns) != 1 {
+		t.Fatalf("the reruns are %v, want one", reruns)
+	}
+	if got := reruns[0].GetOutput(); strings.Contains(got, testToken) || !strings.Contains(got, maskedCredential) {
+		t.Errorf("the recorded output is %q, want the gateway token masked", got)
+	}
+}

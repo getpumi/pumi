@@ -6,6 +6,7 @@ package shared
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
@@ -188,4 +189,29 @@ func HandoffParts(handoff *eventsv1alpha1.PlanAdded_Handoff, part harnessv1alpha
 		}
 	}
 	return parts
+}
+
+// misquoteText is the middle of the problem of a quote whose text is not on its
+// lines.
+const misquoteText = " is not on those lines: "
+
+// QuoteWhat names the quote q in the problems of an evidence check, each of
+// which starts with it (requirement EVD-002).
+func QuoteWhat(q *harnessv1alpha1.Evidence_Quote) string {
+	return fmt.Sprintf("the quote of %s lines %d-%d", q.GetPath(), q.GetFirstLine(), q.GetLastLine())
+}
+
+// Misquote returns the problem of the quote q whose text is not on its lines
+// (requirement EVD-002).
+func Misquote(q *harnessv1alpha1.Evidence_Quote) string {
+	return QuoteWhat(q) + misquoteText + strconv.Quote(q.GetText())
+}
+
+// QuoteFailed reports whether problem is a problem of the quote q: its
+// misquote, or a problem of its path and lines that is no misquote, which every
+// quote of that path and those lines has (requirement EVD-002, arbitration
+// ARB-005).
+func QuoteFailed(problem string, q *harnessv1alpha1.Evidence_Quote) bool {
+	what := QuoteWhat(q)
+	return problem == Misquote(q) || (strings.HasPrefix(problem, what+" ") && !strings.HasPrefix(problem, what+misquoteText))
 }

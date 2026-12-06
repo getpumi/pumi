@@ -122,6 +122,17 @@ func TestARulingAgainstTheWorkReworks(t *testing.T) {
 }
 
 // Verifies: ARB-011
+func TestReworkReadsTheMatterOfThePlansOwnLastRuling(t *testing.T) {
+	s := planReviewDispute(t, "")
+	write(t, s, "plan-a", arbitrationRuns(t)...)
+	write(t, s, "plan-a", ruled("planReview", false, true))
+	other := ruled("conformance", true, true)
+	other.Plan = "plan-b"
+	write(t, s, "plan-b", &eventsv1alpha1.PlanAdded{Plan: "plan-b", Track: "main"}, other)
+	checkDecision(t, s, "rework", rulingKeys, true, "core.rework")
+}
+
+// Verifies: ARB-011
 func TestARulingForTheWorkIsNotReworked(t *testing.T) {
 	s := planReviewDispute(t, "")
 	write(t, s, "plan-a", arbitrationRuns(t)...)

@@ -302,6 +302,19 @@ func TestTheModelOfTheChallengerAndTheArbitrator(t *testing.T) {
 		d.fire(d.finish(proved(caseText, opus)))
 		d.checkChosen("conformance-audit-challenging", "zeta", "go test")
 	})
+	t.Run("the disputed runs of a second opinion", func(t *testing.T) {
+		// Planning ran on opus and the second opinion on sonnet, so neither
+		// may rule, and fable may.
+		d := newDispute(t, modelsOf(map[string]string{"arbitrator": sonnet, "challenger": sonnet, "zeta": fable}))
+		d.request("planning")
+		d.finish(proved(twoQuestions, opus))
+		d.request("second-opinion")
+		fin := d.finish(proved(`{"answers":[{"questionId":"q1","answer":"no","agrees":false,`+proofJSON+`}]}`, sonnet))
+		d.fire(fin, "ambiguity", "retry")
+		d.c.policies = nil
+		d.fire(d.finish(proved(caseText, opus)))
+		d.checkChosen("second-opinion-challenging", "zeta", "go test")
+	})
 	t.Run("a result that records no model", func(t *testing.T) {
 		d := newDispute(t, modelsOf(map[string]string{"plan-reviewer": sol, "z-other": sol, "zeta": fable}))
 		d.request("planning")
@@ -353,7 +366,7 @@ func TestEachRunIsToldTheDispute(t *testing.T) {
 	res := proved(caseText, opus)
 	res.EvidenceCheck = &eventsv1alpha1.InvocationResult_EvidenceCheck{
 		Commands: 1,
-		Problems: []string{"the command `go test ./x` exited with status 1 when run again, not 0 as the judge gave"},
+		Problems: []string{"the command `go test ./x` exited with status 1 when run again, not 0 as the output gave"},
 		Reruns:   []*eventsv1alpha1.InvocationResult_EvidenceCheck_Rerun{{Command: "go test ./x", ClaimedExitStatus: 0, ExitStatus: 1, Output: "FAIL"}},
 	}
 	d.fire(d.finish(res))
@@ -576,5 +589,82 @@ func TestARulingAgainstTheWorkIsInTheNextTasks(t *testing.T) {
 	d.finish(proved(implementationText, opus))
 	if got := taskOfState(t, d.k, d.r, "implementing"); strings.Contains(got, rulingHeading) {
 		t.Errorf("the implementing task after an output holds the ruling:\n%s", got)
+	}
+}
+
+// Verifies: ARB-008
+func TestARulingIsFromOtherMakersOnlyWhenEveryMakerIsKnown(t *testing.T) {
+	t.Run("a disputed run with no known maker", func(t *testing.T) {
+		models := modelsOf(map[string]string{"z-other": sol})
+		models["plan-reviewer"] = Model{Model: "unlisted-model"}
+		d := newDispute(t, models)
+		d.request("planning")
+		d.finish(proved(changingPlan, opus))
+		d.request("plan-review")
+		res := proved(soundReview, "unlisted-model")
+		res.Maker = ""
+		d.c.policies = map[string][]string{"planReview": {"gate.planReview.changes"}, "retry": {"gate.planReview.retry"}}
+		d.fire(d.finish(res), "planReview", "retry")
+		d.argue()
+		evs := d.fire(d.finish(proved(forWork, sol)))
+		if got := ruledOf(t, evs); len(got) != 1 || got[0].GetOtherMakers() {
+			t.Errorf("the ruling is %v, want one not from other makers, as a disputed run's maker is not known", got)
+		}
+	})
+	t.Run("an arbitrator whose result records no maker", func(t *testing.T) {
+		res := proved(forWork, sol)
+		res.Maker = ""
+		_, _, evs := ruledOn(t, res)
+		if got := ruledOf(t, evs); len(got) != 1 || got[0].GetOtherMakers() {
+			t.Errorf("the ruling is %v, want one not from other makers, as the arbitrator's maker is not known", got)
+		}
+	})
+}
+
+// Verifies: ARB-005
+func TestTheArbitratorSeesWhichQuotesDidNotHold(t *testing.T) {
+	d := newDispute(t, modelsOf(map[string]string{"z-other": sol}))
+	d.disputeReview()
+	d.c.policies = nil
+	d.fire(d.finish(proved(caseText, opus)))
+	quotes := `{"summary":"the case has a hole","points":[{"point":"The test is missing.","outcome":"OUTCOME_FAIL","evidence":[` +
+		`{"quote":{"path":"main.go","firstLine":1,"lastLine":2,"text":"not there"}},` +
+		`{"quote":{"path":"go.mod","firstLine":1,"lastLine":1,"text":"module"}}]}]}`
+	res := proved(quotes, sol)
+	res.EvidenceCheck.Quotes = 2
+	res.EvidenceCheck.Problems = []string{`the quote of main.go lines 1-2 is not on those lines: "not there"`}
+	d.fire(d.finish(res))
+	_, _, task, _ := d.documentIn("plan-review-ruling")
+	section, _ := sectionOf(task, challengeHeading)
+	for _, tc := range []struct {
+		quote string
+		held  bool
+	}{{"main.go:1-2", false}, {"go.mod:1-1", true}} {
+		var line string
+		for l := range strings.SplitSeq(section, "\n") {
+			if strings.Contains(l, "quote of "+tc.quote) {
+				line = l
+			}
+		}
+		if line == "" || strings.Contains(line, "did not hold") == tc.held {
+			t.Errorf("the line of the quote of %s is %q, want it marked as not held: %v", tc.quote, line, !tc.held)
+		}
+	}
+}
+
+// Verifies: ARB-001
+func TestAMeasuredGateIsNeverArguedWhateverTheWorkflowSays(t *testing.T) {
+	d := newDispute(t, modelsOf(map[string]string{"z-other": sol}))
+	for _, state := range []string{"spec", "scope", "budgets"} {
+		d.r.state = state
+		if got := d.r.noArbitration(); !strings.Contains(got, "not judged by a model") {
+			t.Errorf("in %s the kernel would ask for arbitrate (%q), want a reason that the gate is not judged by a model", state, got)
+		}
+	}
+	for _, state := range []string{"plan-review", "second-opinion", "conformance-audit"} {
+		d.r.state = state
+		if got := d.r.noArbitration(); got != "" {
+			t.Errorf("in %s the kernel would not ask for arbitrate: %q", state, got)
+		}
 	}
 }

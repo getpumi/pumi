@@ -295,6 +295,11 @@ func TestThePlanningOutputHasDeclaredPathsAndOpenQuestionsWithAnswers(t *testing
 	if got, want := fieldNames(q.Message()), []string{"agent_answer", "id", "text"}; !slices.Equal(got, want) {
 		t.Errorf("a question has %q, want %q: each with the agent's own answer (decision 0171)", got, want)
 	}
+}
+
+// Verifies: PRS-001
+func TestThePlanningOutputListsTheTasksForAPerson(t *testing.T) {
+	out := (&workflowv1alpha1.PlanningOutput{}).ProtoReflect().Descriptor()
 	p := fieldOf(t, out, "tasks_for_a_person")
 	if !p.IsList() || p.Message() == nil {
 		t.Fatalf("PlanningOutput.tasks_for_a_person is not a list of messages")

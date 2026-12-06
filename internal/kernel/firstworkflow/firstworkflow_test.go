@@ -257,10 +257,6 @@ func walk(t *testing.T, w *workflow.Workflow, archive configv1alpha1.Project_Arc
 	for _, tr := range w.Transitions() {
 		known[tr.State+":"+tr.Action] = true
 	}
-	waitsForPerson := map[string]bool{}
-	for _, st := range w.Definition().GetStates() {
-		waitsForPerson[st.GetName()] = st.GetWait().GetTasksForAPerson()
-	}
 	s := &storage{state: from}
 	m := w.NewMachine(archive, s.load, s.store)
 	visited := []string{from}
@@ -270,14 +266,7 @@ func walk(t *testing.T, w *workflow.Workflow, archive configv1alpha1.Project_Arc
 				t.Fatalf("step %d allows %q, which is no transition of the workflow", i+1, a)
 			}
 		}
-		allowed := func(tr workflow.Transition) bool {
-			// The kernel takes a transition into a wait for the tasks for a
-			// person only when the plan has such tasks (decision 0470).
-			if waitsForPerson[tr.Target] && !slices.Contains(st.allow, personTasks) {
-				return false
-			}
-			return slices.Contains(policy.AlwaysAllowed(), tr.Action) || slices.Contains(st.allow, tr.State+":"+tr.Action)
-		}
+		allowed := allowedBy(w, st.allow)
 		if !fire(t, m, st.trigger, allowed) {
 			t.Fatalf("step %d: the state %q has no transition on %q; visited %q", i+1, s.state, st.trigger, visited)
 		}
@@ -290,6 +279,24 @@ func walk(t *testing.T, w *workflow.Workflow, archive configv1alpha1.Project_Arc
 		}
 	}
 	return visited
+}
+
+// allowedBy returns whether the fake decider allows a transition of w when a
+// step allows allow: an action that is always allowed or one that allow
+// names. Like the kernel, it takes a transition into a wait for the tasks
+// for a person only when the plan has such tasks, which allow says with
+// personTasks (decision 0470).
+func allowedBy(w *workflow.Workflow, allow []string) func(workflow.Transition) bool {
+	waitsForPerson := map[string]bool{}
+	for _, st := range w.Definition().GetStates() {
+		waitsForPerson[st.GetName()] = st.GetWait().GetTasksForAPerson()
+	}
+	return func(tr workflow.Transition) bool {
+		if waitsForPerson[tr.Target] && !slices.Contains(allow, personTasks) {
+			return false
+		}
+		return slices.Contains(policy.AlwaysAllowed(), tr.Action) || slices.Contains(allow, tr.State+":"+tr.Action)
+	}
 }
 
 // fire fires the first allowed transition on trigger, and reports whether

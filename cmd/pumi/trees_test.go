@@ -121,7 +121,9 @@ func TestTreeChangesListsEachPathThePersonChangedWithItsObject(t *testing.T) {
 		t.Errorf("treeChanges gave the tree %s, want the commit's tree %s", tree, to)
 	}
 	blob := func(path string) string {
-		return gitOutput(t, dir, exec.CommandContext(t.Context(), "git", "rev-parse", "HEAD:"+path))
+		cmd := exec.CommandContext(t.Context(), "git", "cat-file", "--batch-check=%(objectname)")
+		cmd.Stdin = strings.NewReader("HEAD:" + path + "\n")
+		return gitOutput(t, dir, cmd)
 	}
 	var got []string
 	for _, c := range changes {

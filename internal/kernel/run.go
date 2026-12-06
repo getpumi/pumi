@@ -1726,11 +1726,9 @@ func (r *planRun) transition(ctx context.Context, e *cloudeventsv1.CloudEvent, t
 		evs = append(evs, stop)
 	}
 	if t.Action == escalate {
-		question := r.question(trigger, denials)
-		if r.waitsForPerson(t.Target) {
-			question = r.personQuestion()
-		}
-		raised, err := r.event(&eventsv1alpha1.EscalationRaised{Plan: r.plan, Question: question}, tf.GetId())
+		raised, err := r.event(&eventsv1alpha1.EscalationRaised{
+			Plan: r.plan, Question: r.escalationQuestion(trigger, t.Target, denials),
+		}, tf.GetId())
 		if err != nil {
 			return err
 		}
@@ -1741,6 +1739,16 @@ func (r *planRun) transition(ctx context.Context, e *cloudeventsv1.CloudEvent, t
 	}
 	r.k.firedBy[e.GetId()] = fired{id: tf.GetId(), plan: r.plan, to: t.Target}
 	return r.m.Fire(ctx, t.Index)
+}
+
+// escalationQuestion returns the question of an escalation into the state
+// target: the tasks for a person when target waits for them (requirement
+// PRS-002), and otherwise what question says of trigger and denials.
+func (r *planRun) escalationQuestion(trigger, target string, denials []string) string {
+	if r.waitsForPerson(target) {
+		return r.personQuestion()
+	}
+	return r.question(trigger, denials)
 }
 
 // runningInvocation reports whether the plan's last invocation was

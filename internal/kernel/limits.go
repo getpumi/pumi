@@ -24,13 +24,19 @@ func limitsSection(c *harnessv1alpha1.Capabilities, fixed []string, canAsk bool)
 	b.WriteString("## What this run may do\n")
 
 	// A command is useless without the tool that runs it, so the run is told
-	// that it may run none and no command is listed.
+	// that it may run none, or, when it reads files, only commands that read,
+	// and no command is listed.
 	commands := c.GetCommands()
 	if !runs {
 		commands = nil
 	}
 	list(&b, "The commands you may run:", quoted(commands))
 	switch {
+	case !runs && slices.Contains(c.GetTools(), harnessv1alpha1.Capabilities_TOOL_KIND_READ):
+		// Some harnesses, such as Codex, read files only through a shell,
+		// which their adapter limits to commands that read (decision 0459).
+		b.WriteString("\nYou have no tool for running commands. If you read files through a shell, run only commands that read, " +
+			"such as `cat`, `sed -n`, `grep`, `ls`, `find`, `git show` and `git diff`, and no other command.\n")
 	case !runs:
 		b.WriteString("\nYou may run no commands, because you have no tool for running commands.\n")
 	case len(commands) > 0:

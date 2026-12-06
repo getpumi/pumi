@@ -208,6 +208,61 @@ func TestAPlanThatEditsItsLevelIsJudgedByTrunks(t *testing.T) {
 	}
 }
 
+// writeShown writes the own set whose ambiguity gate sets show_answers when
+// shown is true, and its lock, to the working tree.
+func (c *levelClone) writeShown(shown bool) {
+	c.t.Helper()
+	version, digest := publicPin(c.t)
+	set := fmt.Sprintf(`name: "own"
+version: "0.1.0"
+public { name: "public" version: %q digest: %q }
+profiles {
+  key: "own"
+  value {
+    parallelism: 2
+    gates { key: "ambiguity" value { max_attempts: 2 show_answers: %t } }
+  }
+}
+`, version, digest, shown)
+	c.write("policy/own/set.txtpb", set)
+	c.write("pumi.lock.txtpb", levelLock(c.t, set))
+}
+
+// Verifies: BSO-007
+func TestShowingTheAnswersIsJudgedByTrunksLevel(t *testing.T) {
+	c := newLevelClone(t)
+	c.writeShown(false)
+	c.commit()
+	before, err := c.level()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if before.Settings.AnswersShown {
+		t.Fatal("the trunk's level shows the answers, want it blind")
+	}
+	// A plan's branch shows the answers in the ambiguity gate's settings.
+	git(t, c.dir, exec.CommandContext(t.Context(), "git", "checkout", "--quiet", "-b", "plan"))
+	c.writeShown(true)
+	c.commit()
+	during, err := c.level()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if during.Settings.AnswersShown {
+		t.Error("with the plan's change on its branch, the level shows the answers, want the trunk's blind level")
+	}
+	// The change is on trunk: the next level shows them.
+	git(t, c.dir, exec.CommandContext(t.Context(), "git", "checkout", "--quiet", "main"))
+	git(t, c.dir, exec.CommandContext(t.Context(), "git", "merge", "--quiet", "--ff-only", "plan"))
+	after, err := c.level()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !after.Settings.AnswersShown {
+		t.Error("after the change is on trunk, the level is blind, want it to show the answers")
+	}
+}
+
 // digest returns the policy set digest that the control plane of level
 // records in each decision.made.
 func digest(t *testing.T, level controlplane.Config) string {

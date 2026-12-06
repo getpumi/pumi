@@ -44,7 +44,7 @@ func modelOf(name string) Model {
 // workflow is on opus, with the roles of other on their models.
 func modelsOf(other map[string]string) map[string]Model {
 	models := map[string]Model{}
-	for _, role := range []string{"planner", "second-opinion", "plan-reviewer", "implementer", "auditor", "advocate", "challenger", "arbitrator"} {
+	for _, role := range []string{"planner", "second-opinion", "comparer", "plan-reviewer", "implementer", "auditor", "advocate", "challenger", "arbitrator"} {
 		models[role] = modelOf(opus)
 	}
 	for role, name := range other {
@@ -303,18 +303,21 @@ func TestTheModelOfTheChallengerAndTheArbitrator(t *testing.T) {
 		d.fire(d.finish(proved(caseText, opus)))
 		d.checkChosen("conformance-audit-challenging", "zeta", "go test")
 	})
-	t.Run("the disputed runs of a second opinion", func(t *testing.T) {
-		// Planning ran on opus and the second opinion on sonnet, so neither
-		// may rule, and fable may.
-		d := newDispute(t, modelsOf(map[string]string{"arbitrator": sonnet, "challenger": sonnet, "zeta": fable}))
+	t.Run("the runs of an ambiguity dispute", func(t *testing.T) {
+		// Planning ran on opus, the second opinion on sonnet and the compare
+		// run on sol, so none of them may rule, not even the role whose model
+		// only the compare run recorded, and fable may.
+		d := newDispute(t, modelsOf(map[string]string{"arbitrator": sonnet, "challenger": sonnet, "comparer": sol, "y-sol": sol, "zeta": fable}))
 		d.request("planning")
 		d.finish(proved(twoQuestions, opus))
 		d.request("second-opinion")
-		fin := d.finish(proved(`{"answers":[{"questionId":"q1","answer":"no","agrees":false,`+proofJSON+`}]}`, sonnet))
+		d.finish(proved(`{"answers":[{"questionId":"q1","answer":"no",`+proofJSON+`}]}`, sonnet))
+		d.request("comparing")
+		fin := d.finish(proved(`{"comparisons":[{"questionId":"q1","agree":false,"reason":"they differ"}]}`, sol))
 		d.fire(fin, "ambiguity", "retry")
 		d.c.policies = nil
 		d.fire(d.finish(proved(caseText, opus)))
-		d.checkChosen("second-opinion-challenging", "zeta", "go test")
+		d.checkChosen("comparing-challenging", "zeta", "go test")
 	})
 	t.Run("a result that records no model", func(t *testing.T) {
 		d := newDispute(t, modelsOf(map[string]string{"plan-reviewer": sol, "z-other": sol, "zeta": fable}))
@@ -351,6 +354,31 @@ func checkNoSection(t *testing.T, task, heading string) {
 	t.Helper()
 	if _, ok := sectionOf(task, heading); ok {
 		t.Errorf("the task holds %q:\n%s", heading, task)
+	}
+}
+
+// Verifies: BSO-009
+func TestAnAmbiguityDisputeShowsBothAnswers(t *testing.T) {
+	d := newDispute(t, modelsOf(map[string]string{"z-other": sol}))
+	d.request("planning")
+	d.finish(proved(`{"plan":"p","questions":[{"id":"q1","text":"Which order?","agentAnswer":"File order."},`+
+		`{"id":"q2","text":"Which case?","agentAnswer":"Snake case."}]}`, opus))
+	d.request("second-opinion")
+	d.finish(proved(`{"answers":[{"questionId":"q1","answer":"Name order.",`+proofJSON+`},{"questionId":"q2","answer":"Snake case.","agrees":true,`+proofJSON+`}]}`, opus))
+	d.request("comparing")
+	fin := d.finish(proved(`{"comparisons":[{"questionId":"q1","agree":false,"reason":"the orders differ"},`+
+		`{"questionId":"q2","agree":true,"reason":"both say snake case"}],`+provedJSON+`}`, opus))
+	d.c.policies = map[string][]string{"ambiguity": {"gate.ambiguity.opinions"}, "retry": {"gate.ambiguity.retry"}}
+	d.fire(fin, "ambiguity", "retry")
+	_, _, task, _ := d.documentIn("comparing-advocating")
+	checkHeld(t, task, disputeHeading, "ambiguity",
+		"the question `q1`: Which order?; the planning agent's answer: File order.; the second opinion's answer: Name order.; the compare run found that they do not agree: the orders differ",
+		"the question `q2`: Which case?; the planning agent's answer: Snake case.; the second opinion's answer: Snake case.; the compare run found that they do not agree (it agreed with no evidence): both say snake case",
+		"the point The work holds.")
+	// Pumi does not read the second opinion's agrees (BSO-001): the dispute
+	// says only what the compare run found.
+	if section, _ := sectionOf(task, disputeHeading); strings.Contains(section, "the second opinion agrees") || strings.Contains(section, "the second opinion does not agree") {
+		t.Errorf("the dispute reads the second opinion's agrees:\n%s", section)
 	}
 }
 
@@ -669,7 +697,7 @@ func TestAMeasuredGateIsNeverArguedWhateverTheWorkflowSays(t *testing.T) {
 			t.Errorf("in %s the kernel would ask for arbitrate (%q), want a reason that the gate is not judged by a model", state, got)
 		}
 	}
-	for _, state := range []string{"plan-review", "second-opinion", "conformance-audit"} {
+	for _, state := range []string{"plan-review", "comparing", "conformance-audit"} {
 		d.r.state = state
 		if got := d.r.noArbitration(); got != "" {
 			t.Errorf("in %s the kernel would not ask for arbitrate: %q", state, got)

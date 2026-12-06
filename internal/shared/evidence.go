@@ -15,13 +15,15 @@ import (
 )
 
 // JudgeOutputs are the full names of the output messages of the judges: plan
-// review, the refinement check, the second opinion, the conformance audit
+// review, the refinement check, the second opinion, the compare run
+// (blind-second-opinion BSO-005, decision 0432), the conformance audit
 // (judging-evidence EVD-001) and the arbitrator's ruling (arbitration ARB-005,
 // decision 0427).
 var JudgeOutputs = []string{
 	string((&workflowv1alpha1.PlanReviewOutput{}).ProtoReflect().Descriptor().FullName()),
 	string((&workflowv1alpha1.RefinementCheckOutput{}).ProtoReflect().Descriptor().FullName()),
 	string((&workflowv1alpha1.SecondOpinion{}).ProtoReflect().Descriptor().FullName()),
+	string((&workflowv1alpha1.AnswerComparison{}).ProtoReflect().Descriptor().FullName()),
 	string((&eventsv1alpha1.VerdictRecorded{}).ProtoReflect().Descriptor().FullName()),
 	string((&workflowv1alpha1.ArbitrationRuling{}).ProtoReflect().Descriptor().FullName()),
 }
@@ -77,9 +79,10 @@ func VerdictFails(fail, pass bool, points []*harnessv1alpha1.Point) bool {
 	return fail || Gaming(points) || (pass && !PassHolds(points))
 }
 
-// Agrees reports whether an agreement of plan review or an answer of the
-// second opinion agrees: it says so and gives evidence (decision 0425,
-// requirement EVD-006).
+// Agrees reports whether an agreement of plan review or a comparison of the
+// compare run agrees: it says so and gives evidence (decisions 0425 and 0432,
+// requirements EVD-006 and BSO-005). Pumi does not read a second opinion's
+// agrees (BSO-001).
 func Agrees(agrees bool, evidence []*harnessv1alpha1.Evidence) bool {
 	return agrees && len(evidence) > 0
 }

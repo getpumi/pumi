@@ -58,12 +58,17 @@ func auditBy(t *testing.T, inv, maker string, v eventsv1alpha1.VerdictRecorded_V
 	return byMaker(maker, auditRun(t, inv, v))
 }
 
-// opinionBy is the second opinion run i-1 that agrees on q1 and records the
-// maker.
-func opinionBy(t *testing.T, maker string) []proto.Message {
+// opinionBy is the round of the second opinion run i-1, which answers q1 and
+// records the maker, and of the compare run i-2, which reports that the answers
+// to q1 agree.
+func opinionBy(t *testing.T, maker string) [][]proto.Message {
 	t.Helper()
-	answers := []*workflowv1alpha1.SecondOpinion_Answer{{QuestionId: "q1", Answer: "a", Agrees: true, Evidence: proof()}}
-	return byMaker(maker, judgeRun(t, "i-1", "pumi.workflow.v1alpha1.SecondOpinion", "second-opinion", &workflowv1alpha1.SecondOpinion{Answers: answers}))
+	answers := []*workflowv1alpha1.SecondOpinion_Answer{{QuestionId: "q1", Answer: "a", Evidence: proof()}}
+	compared := &workflowv1alpha1.AnswerComparison{Comparisons: []*workflowv1alpha1.AnswerComparison_Comparison{{QuestionId: "q1", Agree: true, Reason: "r", Evidence: proof()}}}
+	return [][]proto.Message{
+		byMaker(maker, judgeRun(t, "i-1", "pumi.workflow.v1alpha1.SecondOpinion", "second-opinion", &workflowv1alpha1.SecondOpinion{Answers: answers})),
+		judgeRun(t, "i-2", "pumi.workflow.v1alpha1.AnswerComparison", "comparer", compared),
+	}
 }
 
 // makerCase is a gate of plan-a that the profile's maker settings decide: plan-a
@@ -206,11 +211,11 @@ func TestAGateThatEnforcesAnotherMakerDoesNotCountASameMakerPass(t *testing.T) {
 		}),
 		enforce(makerCase{
 			name: "a second opinion from the same maker", gate: "ambiguity",
-			work: plannedByAnthropic(t), round: [][]proto.Message{opinionBy(t, "Anthropic")},
+			work: plannedByAnthropic(t), round: opinionBy(t, "Anthropic"),
 		}),
 		enforce(makerCase{
 			name: "a second opinion from another maker", gate: "ambiguity", allow: true, by: []string{"gate.ambiguity"},
-			work: plannedByAnthropic(t), round: [][]proto.Message{opinionBy(t, "OpenAI")},
+			work: plannedByAnthropic(t), round: opinionBy(t, "OpenAI"),
 		}),
 	})
 }
@@ -262,11 +267,11 @@ func TestAGateThatWarnsOnASameMakerPassCountsItWithAWarning(t *testing.T) {
 		warn(makerCase{
 			name: "a second opinion from the same maker", gate: "ambiguity", allow: true, by: sameMaker("ambiguity"), warnings: []string{"ambiguity"},
 			message: passedBySameMaker,
-			work:    plannedByAnthropic(t), round: [][]proto.Message{opinionBy(t, "Anthropic")},
+			work:    plannedByAnthropic(t), round: opinionBy(t, "Anthropic"),
 		}),
 		warn(makerCase{
 			name: "a second opinion from another maker", gate: "ambiguity", allow: true, by: []string{"gate.ambiguity"},
-			work: plannedByAnthropic(t), round: [][]proto.Message{opinionBy(t, "OpenAI")},
+			work: plannedByAnthropic(t), round: opinionBy(t, "OpenAI"),
 		}),
 		warn(makerCase{
 			name: "a same-maker review fails the plan", gate: "planReview", reviewers: 1, retry: "allowed",

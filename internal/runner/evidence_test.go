@@ -234,6 +234,27 @@ func TestARulingIsAJudgesOutput(t *testing.T) {
 	}
 }
 
+// Verifies: BSO-005
+func TestTheCompareRunsEvidenceIsChecked(t *testing.T) {
+	comparison := func(e *harnessv1alpha1.Evidence) *workflowv1alpha1.AnswerComparison {
+		return &workflowv1alpha1.AnswerComparison{Comparisons: []*workflowv1alpha1.AnswerComparison_Comparison{
+			{QuestionId: "q1", Agree: true, Reason: "r", Evidence: []*harnessv1alpha1.Evidence{e}},
+		}}
+	}
+	f := judgeFixture(t, comparison(fileQuote("main.go", 1, 1, "func main")))
+	result := f.runOne(t).GetResult()
+	checkProblems(t, result.GetEvidenceCheck(), []string{"main.go"})
+	if got := shared.NoVerdict(f.doc.GetOutputMessage(), result); len(got) != 1 {
+		t.Errorf("NoVerdict = %q, want the problem of the misquote", got)
+	}
+	f = judgeFixture(t, comparison(fileQuote("go.mod", 1, 1, "  example.com/x ")))
+	result = f.runOne(t).GetResult()
+	checkProblems(t, result.GetEvidenceCheck())
+	if got := shared.NoVerdict(f.doc.GetOutputMessage(), result); len(got) != 0 {
+		t.Errorf("NoVerdict of a comparison whose quotes hold = %q, want none", got)
+	}
+}
+
 // Verifies: EVD-002
 func TestTheRunnerChecksEachQuote(t *testing.T) {
 	t.Run("a quote that holds", func(t *testing.T) {

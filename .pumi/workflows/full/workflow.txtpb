@@ -17,9 +17,10 @@
 #
 # The task texts beside this file are Pumi's own: plan, implement and
 # review-plan from the earlier build workflow, and answer-questions,
-# audit-conformance and the arbitration's argue-case, challenge-case and
-# rule-on-case from the first workflow, the last two with review-plan's
-# sentence on reading with the harness's tools.
+# compare-answers, audit-conformance and the arbitration's argue-case,
+# challenge-case and rule-on-case from the first workflow, answer-questions,
+# compare-answers and the last two with review-plan's sentence on reading
+# with the harness's tools.
 #
 # For a trigger, the kernel asks the control plane about each transition of
 # that trigger in the order listed here and fires the first one allowed. The
@@ -63,8 +64,10 @@
 # verdict, arbitrate goes to the state's arbitration before escalate. An
 # arbitration is three states, <state>-advocating, <state>-challenging and
 # <state>-ruling, each run once on the disputed tree; the ruling state decides
-# the disputed gate and then rework. The measured gates, spec, scope and
-# budgets, are not argued, and a gate is argued out once per plan.
+# the disputed gate and then rework. The ambiguity gate's state is comparing,
+# the compare run that follows the blind second opinion (decision 0432). The
+# measured gates, spec, scope and budgets, are not argued, and a gate is argued
+# out once per plan.
 #
 # The archive step of the project places the archive state (decisions 0278
 # and 0296): a transition that lists archive_steps holds only under them.
@@ -451,17 +454,16 @@ states {
   }
 }
 
-# 3. Second opinion: an independent invocation answers each open question of
-# the planning output; its task lists the questions with the planning agent's
-# answers, and its output says for each whether it agrees (JDG-004). Back to
-# planning on the ambiguity gate, which needs every question answered and
-# agreed with, and the planning task then gets the answers (JDG-006, JDG-007);
-# otherwise escalate, and a person decides. Ambiguity is escalated only
-# from planning in the MVP (decision 0171).
+# 3. Second opinion, blind (decision 0432, BSO-001): an independent invocation
+# answers each open question of the planning output on its own; its task lists
+# the questions and, only when the profile shows the answers (BSO-002), the
+# planning agent's answers (JDG-004). It has no gate. It goes on to comparing
+# on advance, which the hard caps stop between stages; otherwise escalate, and
+# a person answers. A run that fails or is in doubt runs again on retry, and
+# the second opinion is not argued: the compare run's gate is (BSO-003).
 states {
   name: "second-opinion"
   parent: "active"
-  gate: "ambiguity"
   invoke {
     role: ROLE_AGENT
     kind: KIND_HARNESS
@@ -472,13 +474,8 @@ states {
   }
   transitions {
     trigger { result {} }
-    target: "planning"
-    action: "ambiguity"
-  }
-  transitions {
-    trigger { result {} }
-    target: "second-opinion-advocating"
-    action: "arbitrate"
+    target: "comparing"
+    action: "advance"
   }
   transitions {
     trigger { result {} }
@@ -502,11 +499,6 @@ states {
   }
   transitions {
     trigger { in_doubt {} }
-    target: "second-opinion-advocating"
-    action: "arbitrate"
-  }
-  transitions {
-    trigger { in_doubt {} }
     target: "second-opinion-escalated"
     action: "escalate"
   }
@@ -527,14 +519,110 @@ states {
   }
 }
 
-# Second opinion, escalated: wait for a person (decision 0170). An override
-# goes on to planning, decided again by the ambiguity gate, which now reads
-# the override. An answer goes back to planning, decided by resume, which
-# reads the usage and the hard caps; the answer goes into the next
-# invocation's input. Each trigger ends in escalate, so a denied decision
-# keeps the plan here.
+# Second opinion, escalated: wait for a person's answer (decision 0170). It
+# has no gate, so no override or approval decides anything here. An answer goes
+# back to planning, decided by resume, which reads the usage and the hard caps;
+# the answer goes into the next invocation's input. Each trigger ends in
+# escalate, so a denied decision keeps the plan here.
 states {
   name: "second-opinion-escalated"
+  parent: "active"
+  wait {}
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "planning"
+    action: "resume"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "second-opinion-escalated"
+    action: "escalate"
+  }
+}
+
+# 3b. Comparing (gate role, decision 0432, BSO-003 to BSO-005): a fresh compare
+# run reads the planning agent's answers and the second opinion's, and says for
+# each question whether they agree, with evidence from the tree that both rest
+# on, as a judge does (BSO-005). To planning on the ambiguity gate, which needs
+# every question answered and agreed with, and the planning task then gets both
+# answers (JDG-006, JDG-007); otherwise arbitrate, where the answers that differ
+# are argued out, and escalate, where a person decides (ARB-001). It gets no
+# narratives: it compares answers, not the narrative against the requirements.
+states {
+  name: "comparing"
+  parent: "active"
+  gate: "ambiguity"
+  invoke {
+    role: ROLE_GATE
+    kind: KIND_HARNESS
+    model_role: "comparer"
+    task: "compare-answers"
+    output_message: "pumi.workflow.v1alpha1.AnswerComparison"
+  }
+  transitions {
+    trigger { result {} }
+    target: "planning"
+    action: "ambiguity"
+  }
+  transitions {
+    trigger { result {} }
+    target: "comparing-advocating"
+    action: "arbitrate"
+  }
+  transitions {
+    trigger { result {} }
+    target: "comparing-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { asked {} }
+    target: "comparing-asking"
+    action: "requestGrant"
+  }
+  transitions {
+    trigger { asked {} }
+    target: "comparing-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "comparing"
+    action: "retry"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "comparing-advocating"
+    action: "arbitrate"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "comparing-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { cap_reached {} }
+    target: "comparing-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "comparing"
+    action: "retry"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "comparing-escalated"
+    action: "escalate"
+  }
+}
+
+# Comparing, escalated: wait for a person (decision 0170). An override goes on
+# to planning, decided again by the ambiguity gate, which now reads the
+# override. An answer goes back to planning, decided by resume, which reads the
+# usage and the hard caps; the answer goes into the next invocation's input.
+# Each trigger ends in escalate, so a denied decision keeps the plan here.
+states {
+  name: "comparing-escalated"
   parent: "active"
   wait {}
   transitions {
@@ -544,7 +632,7 @@ states {
   }
   transitions {
     trigger { event: "dev.getpumi.override.recorded" }
-    target: "second-opinion-escalated"
+    target: "comparing-escalated"
     action: "escalate"
   }
   transitions {
@@ -554,7 +642,7 @@ states {
   }
   transitions {
     trigger { event: "dev.getpumi.approval.recorded" }
-    target: "second-opinion-escalated"
+    target: "comparing-escalated"
     action: "escalate"
   }
   transitions {
@@ -564,7 +652,36 @@ states {
   }
   transitions {
     trigger { event: "dev.getpumi.escalation.resolved" }
-    target: "second-opinion-escalated"
+    target: "comparing-escalated"
+    action: "escalate"
+  }
+}
+
+# Comparing, asking (decision 0357): wait for a person to answer the compare
+# run's request for commands. Either answer goes back to comparing by resume; a
+# denied decision keeps the plan here.
+states {
+  name: "comparing-asking"
+  parent: "active"
+  wait {}
+  transitions {
+    trigger { event: "dev.getpumi.grant.allowed" }
+    target: "comparing"
+    action: "resume"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.grant.allowed" }
+    target: "comparing-asking"
+    action: "escalate"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.grant.refused" }
+    target: "comparing"
+    action: "resume"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.grant.refused" }
+    target: "comparing-asking"
     action: "escalate"
   }
 }
@@ -914,10 +1031,10 @@ states {
   }
 }
 
-# Second opinion, advocating (arbitration ARB-002): as plan review's
-# advocating, for a dispute over the second opinion.
+# Comparing, advocating (arbitration ARB-002): as plan review's advocating, for
+# a dispute over the compare run's judgment of the answers (decision 0432).
 states {
-  name: "second-opinion-advocating"
+  name: "comparing-advocating"
   parent: "active"
   invoke {
     role: ROLE_AGENT
@@ -928,45 +1045,45 @@ states {
   }
   transitions {
     trigger { result {} }
-    target: "second-opinion-challenging"
+    target: "comparing-challenging"
     action: "advance"
   }
   transitions {
     trigger { result {} }
-    target: "second-opinion-escalated"
+    target: "comparing-escalated"
     action: "escalate"
   }
   transitions {
     trigger { in_doubt {} }
-    target: "second-opinion-advocating"
+    target: "comparing-advocating"
     action: "retry"
   }
   transitions {
     trigger { in_doubt {} }
-    target: "second-opinion-escalated"
+    target: "comparing-escalated"
     action: "escalate"
   }
   transitions {
     trigger { cap_reached {} }
-    target: "second-opinion-escalated"
+    target: "comparing-escalated"
     action: "escalate"
   }
   transitions {
     trigger { failed {} }
-    target: "second-opinion-advocating"
+    target: "comparing-advocating"
     action: "retry"
   }
   transitions {
     trigger { failed {} }
-    target: "second-opinion-escalated"
+    target: "comparing-escalated"
     action: "escalate"
   }
 }
 
-# Second opinion, challenging (arbitration ARB-002): as plan review's
+# Comparing, challenging (arbitration ARB-002): as plan review's
 # challenging.
 states {
-  name: "second-opinion-challenging"
+  name: "comparing-challenging"
   parent: "active"
   invoke {
     role: ROLE_AGENT
@@ -977,46 +1094,46 @@ states {
   }
   transitions {
     trigger { result {} }
-    target: "second-opinion-ruling"
+    target: "comparing-ruling"
     action: "advance"
   }
   transitions {
     trigger { result {} }
-    target: "second-opinion-escalated"
+    target: "comparing-escalated"
     action: "escalate"
   }
   transitions {
     trigger { in_doubt {} }
-    target: "second-opinion-challenging"
+    target: "comparing-challenging"
     action: "retry"
   }
   transitions {
     trigger { in_doubt {} }
-    target: "second-opinion-escalated"
+    target: "comparing-escalated"
     action: "escalate"
   }
   transitions {
     trigger { cap_reached {} }
-    target: "second-opinion-escalated"
+    target: "comparing-escalated"
     action: "escalate"
   }
   transitions {
     trigger { failed {} }
-    target: "second-opinion-challenging"
+    target: "comparing-challenging"
     action: "retry"
   }
   transitions {
     trigger { failed {} }
-    target: "second-opinion-escalated"
+    target: "comparing-escalated"
     action: "escalate"
   }
 }
 
-# Second opinion, ruling (arbitration ARB-002): the arbitrator rules; the kernel
+# Comparing, ruling (arbitration ARB-002): the arbitrator rules; the kernel
 # decides the ambiguity gate, which a ruling for the work passes, back to
 # planning, then rework, back to planning with the ruling; otherwise escalate.
 states {
-  name: "second-opinion-ruling"
+  name: "comparing-ruling"
   parent: "active"
   invoke {
     role: ROLE_GATE
@@ -1037,32 +1154,32 @@ states {
   }
   transitions {
     trigger { result {} }
-    target: "second-opinion-escalated"
+    target: "comparing-escalated"
     action: "escalate"
   }
   transitions {
     trigger { in_doubt {} }
-    target: "second-opinion-ruling"
+    target: "comparing-ruling"
     action: "retry"
   }
   transitions {
     trigger { in_doubt {} }
-    target: "second-opinion-escalated"
+    target: "comparing-escalated"
     action: "escalate"
   }
   transitions {
     trigger { cap_reached {} }
-    target: "second-opinion-escalated"
+    target: "comparing-escalated"
     action: "escalate"
   }
   transitions {
     trigger { failed {} }
-    target: "second-opinion-ruling"
+    target: "comparing-ruling"
     action: "retry"
   }
   transitions {
     trigger { failed {} }
-    target: "second-opinion-escalated"
+    target: "comparing-escalated"
     action: "escalate"
   }
 }

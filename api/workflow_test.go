@@ -326,6 +326,40 @@ func TestTheSecondOpinionAnswersEachQuestion(t *testing.T) {
 	}
 }
 
+// Verifies: BSO-005
+func TestTheAnswerComparison(t *testing.T) {
+	const name = "pumi.workflow.v1alpha1.AnswerComparison"
+	mt, schema, err := Output(name)
+	if err != nil {
+		t.Fatalf("Output(%q): %v", name, err)
+	}
+	out := mt.Descriptor()
+	if got, want := fieldNames(out), []string{"command_requests", "comparisons", "points"}; !slices.Equal(got, want) {
+		t.Fatalf("AnswerComparison has %q, want %q (decision 0432)", got, want)
+	}
+	c := fieldOf(t, out, "comparisons")
+	if !c.IsList() || c.Message() == nil {
+		t.Fatalf("AnswerComparison.comparisons is not a list of messages")
+	}
+	if got, want := fieldNames(c.Message()), []string{"agree", "evidence", "question_id", "reason"}; !slices.Equal(got, want) {
+		t.Errorf("a comparison has %q, want %q", got, want)
+	}
+	if f := fieldOf(t, c.Message(), "agree"); f.Kind() != protoreflect.BoolKind {
+		t.Errorf("AnswerComparison.Comparison.agree is not a bool")
+	}
+	e := fieldOf(t, c.Message(), "evidence")
+	if !e.IsList() || e.Message() == nil || e.Message().FullName() != "pumi.harness.v1alpha1.Evidence" {
+		t.Errorf("AnswerComparison.Comparison.evidence is not a list of pumi.harness.v1alpha1.Evidence")
+	}
+	p := fieldOf(t, out, "points")
+	if !p.IsList() || p.Message() == nil || p.Message().FullName() != "pumi.harness.v1alpha1.Point" {
+		t.Errorf("AnswerComparison.points is not a list of pumi.harness.v1alpha1.Point")
+	}
+	if !bundleHasProperty(t, name, schema, "points") {
+		t.Errorf("the JSON Schema of %s has no property points", name)
+	}
+}
+
 // Verifies: ARB-002
 func TestTheArbitrationOutputs(t *testing.T) {
 	for name, fields := range map[string][]string{
@@ -368,6 +402,7 @@ func TestTheOutputMessagesRoundTripThroughProtojson(t *testing.T) {
 			},
 		},
 		&workflowv1alpha1.SecondOpinion{Answers: []*workflowv1alpha1.SecondOpinion_Answer{{QuestionId: "q1", Answer: "File order."}}},
+		&workflowv1alpha1.AnswerComparison{Comparisons: []*workflowv1alpha1.AnswerComparison_Comparison{{QuestionId: "q1", Agree: true, Reason: "Both say file order."}}},
 		&workflowv1alpha1.PlanReviewOutput{
 			Verdict: workflowv1alpha1.PlanReviewOutput_VERDICT_PASS,
 			Reason:  "The requirements serve the narrative.",

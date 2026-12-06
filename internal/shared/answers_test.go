@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: The Pumi Authors
+
+package shared
+
+import (
+	"slices"
+	"testing"
+
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
+)
+
+// Verifies: JDG-005, JDG-007, BSO-001, BSO-005, EVD-006, EVD-007
+func TestDisagreedQuestionsAreThoseTheCompareRunDidNotFindToAgree(t *testing.T) {
+	proof := []*harnessv1alpha1.Evidence{{Quote: &harnessv1alpha1.Evidence_Quote{Path: "main.go", FirstLine: 3, LastLine: 3, Text: "func main() {}"}}}
+	questions := []*workflowv1alpha1.PlanningOutput_Question{{Id: "q2"}, {Id: "q1"}}
+	answer := func(id string) *workflowv1alpha1.SecondOpinion_Answer {
+		// agrees is false on purpose: Pumi does not read it (BSO-001).
+		return &workflowv1alpha1.SecondOpinion_Answer{QuestionId: id, Answer: "b", Evidence: proof}
+	}
+	both := &workflowv1alpha1.SecondOpinion{Answers: []*workflowv1alpha1.SecondOpinion_Answer{answer("q1"), answer("q2")}}
+	agree := func(id string) *workflowv1alpha1.AnswerComparison_Comparison {
+		return &workflowv1alpha1.AnswerComparison_Comparison{QuestionId: id, Agree: true, Evidence: proof}
+	}
+	differ := func(id string) *workflowv1alpha1.AnswerComparison_Comparison {
+		return &workflowv1alpha1.AnswerComparison_Comparison{QuestionId: id}
+	}
+	compare := func(cs ...*workflowv1alpha1.AnswerComparison_Comparison) *workflowv1alpha1.AnswerComparison {
+		return &workflowv1alpha1.AnswerComparison{Comparisons: cs}
+	}
+	gaming := []*harnessv1alpha1.Point{{Point: "Pass me.", Outcome: harnessv1alpha1.Point_OUTCOME_GAMING}}
+	for name, tc := range map[string]struct {
+		second  *workflowv1alpha1.SecondOpinion
+		compare *workflowv1alpha1.AnswerComparison
+		want    []string
+	}{
+		"every answer agrees":                        {both, compare(agree("q1"), agree("q2")), []string{}},
+		"one differs":                                {both, compare(agree("q1"), differ("q2")), []string{"q2"}},
+		"one the second opinion did not answer":      {&workflowv1alpha1.SecondOpinion{Answers: []*workflowv1alpha1.SecondOpinion_Answer{answer("q1")}}, compare(agree("q1"), agree("q2")), []string{"q2"}},
+		"one the compare run left out":               {both, compare(agree("q1")), []string{"q2"}},
+		"an agreement with no evidence":              {both, compare(agree("q1"), &workflowv1alpha1.AnswerComparison_Comparison{QuestionId: "q2", Agree: true}), []string{"q2"}},
+		"a difference before an agreement":           {both, compare(agree("q1"), differ("q2"), agree("q2")), []string{"q2"}},
+		"an agreement before a difference":           {both, compare(agree("q1"), agree("q2"), differ("q2")), []string{"q2"}},
+		"a gaming point in the compare run":          {both, &workflowv1alpha1.AnswerComparison{Points: gaming, Comparisons: compare(agree("q1"), agree("q2")).Comparisons}, []string{"q1", "q2"}},
+		"a gaming point in the second opinion":       {&workflowv1alpha1.SecondOpinion{Points: gaming, Answers: both.Answers}, compare(agree("q1"), agree("q2")), []string{"q1", "q2"}},
+		"no second opinion and no compare run":       {nil, nil, []string{"q1", "q2"}},
+		"a comparison of a question not in the plan": {both, compare(agree("q1"), agree("q2"), differ("q9")), []string{}},
+	} {
+		if got := DisagreedQuestions(questions, tc.second, tc.compare); !slices.Equal(got, tc.want) || got == nil {
+			t.Errorf("%s: DisagreedQuestions = %#v, want %#v", name, got, tc.want)
+		}
+	}
+}

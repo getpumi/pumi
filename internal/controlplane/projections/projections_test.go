@@ -5,6 +5,7 @@ package projections_test
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"testing"
 
@@ -1079,11 +1080,11 @@ func TestPlanChangesAreDisagreedWhenAnyReviewOfTheRoundDoesNotAgree(t *testing.T
 const secondOpinionMessage = "pumi.workflow.v1alpha1.SecondOpinion"
 
 // secondOpinionRequested returns an invocation.requested event of invocation
-// for plan, a second opinion run in the agent role for the model role
+// for plan-a, a second opinion run in the agent role for the model role
 // second-opinion.
-func secondOpinionRequested(t *testing.T, n int, plan, invocation string) *cloudeventsv1.CloudEvent {
+func secondOpinionRequested(t *testing.T, n int, invocation string) *cloudeventsv1.CloudEvent {
 	t.Helper()
-	data, err := events.InvocationRequested(plan, &runnerv1alpha1.Invocation{
+	data, err := events.InvocationRequested("plan-a", &runnerv1alpha1.Invocation{
 		Invocation: invocation, IdempotencyKey: "key-" + invocation, Role: harnessv1alpha1.Role_ROLE_AGENT,
 		Component:     &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_AGENT_RUN, Name: "agent", Version: "1"},
 		OutputMessage: secondOpinionMessage, ModelRole: "second-opinion",
@@ -1094,9 +1095,50 @@ func secondOpinionRequested(t *testing.T, n int, plan, invocation string) *cloud
 	return event(t, n, data)
 }
 
-// Verifies: JDG-005
-func TestAmbiguityOpinionsAreWhatTheSecondOpinionCameTo(t *testing.T) {
-	p := byFact(t, "ambiguity.opinions")
+// compareMessage is the output message of the compare run.
+const compareMessage = "pumi.workflow.v1alpha1.AnswerComparison"
+
+// compareRequested returns an invocation.requested event of invocation for plan,
+// a compare run in the gate role for the model role comparer.
+func compareRequested(t *testing.T, n int, plan, invocation string) *cloudeventsv1.CloudEvent {
+	t.Helper()
+	data, err := events.InvocationRequested(plan, &runnerv1alpha1.Invocation{
+		Invocation: invocation, IdempotencyKey: "key-" + invocation, Role: harnessv1alpha1.Role_ROLE_GATE,
+		Component:     &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_AGENT_RUN, Name: "agent", Version: "1"},
+		OutputMessage: compareMessage, ModelRole: "comparer",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return event(t, n, data)
+}
+
+// compared returns a compare run's output with a comparison for each question
+// of ids that agrees when agrees says so, with evidence.
+func compared(agrees map[string]bool) *workflowv1alpha1.AnswerComparison {
+	out := &workflowv1alpha1.AnswerComparison{}
+	for _, id := range slices.Sorted(maps.Keys(agrees)) {
+		out.Comparisons = append(out.Comparisons, &workflowv1alpha1.AnswerComparison_Comparison{
+			QuestionId: id, Agree: agrees[id], Reason: "r", Evidence: proof(),
+		})
+	}
+	return out
+}
+
+// ambiguityLog holds the helpers that build the logs of the tests of
+// ambiguity.opinions: a planning output with its open questions, a second
+// opinion and its answers, a plan's run through the compare run, and the fact
+// it gives.
+type ambiguityLog struct {
+	questions func(ids ...string) *workflowv1alpha1.PlanningOutput
+	answer    func(id string, agrees bool) *workflowv1alpha1.SecondOpinion_Answer
+	opinion   func(answers ...*workflowv1alpha1.SecondOpinion_Answer) *workflowv1alpha1.SecondOpinion
+	run       func(plan *workflowv1alpha1.PlanningOutput, second, compare proto.Message) []*cloudeventsv1.CloudEvent
+	want      func(n int64, disagreed ...string) *factsv1alpha1.AmbiguityOpinions
+}
+
+func newAmbiguityLog(t *testing.T) ambiguityLog {
+	t.Helper()
 	questions := func(ids ...string) *workflowv1alpha1.PlanningOutput {
 		out := &workflowv1alpha1.PlanningOutput{Plan: "p"}
 		for _, id := range ids {
@@ -1110,35 +1152,90 @@ func TestAmbiguityOpinionsAreWhatTheSecondOpinionCameTo(t *testing.T) {
 	opinion := func(answers ...*workflowv1alpha1.SecondOpinion_Answer) *workflowv1alpha1.SecondOpinion {
 		return &workflowv1alpha1.SecondOpinion{Answers: answers}
 	}
-	run := func(plan *workflowv1alpha1.PlanningOutput, second proto.Message) []*cloudeventsv1.CloudEvent {
+	run := func(plan *workflowv1alpha1.PlanningOutput, second, compare proto.Message) []*cloudeventsv1.CloudEvent {
 		return []*cloudeventsv1.CloudEvent{
 			added(t, 1, "plan-a"),
 			requested(t, 2, "plan-a", "inv-1", planning), result(t, 3, "inv-1", nil, plan),
-			secondOpinionRequested(t, 4, "plan-a", "inv-2"), result(t, 5, "inv-2", nil, second),
+			secondOpinionRequested(t, 4, "inv-2"), result(t, 5, "inv-2", nil, second),
+			compareRequested(t, 6, "plan-a", "inv-3"), result(t, 7, "inv-3", nil, compare),
 		}
 	}
 	want := func(n int64, disagreed ...string) *factsv1alpha1.AmbiguityOpinions {
-		return &factsv1alpha1.AmbiguityOpinions{Plan: "plan-a", Invocation: "inv-2", Value: &factsv1alpha1.AmbiguityOpinions_Opinions{
-			Questions: n, Disagreed: disagreed, Models: []string{"second-opinion"},
+		return &factsv1alpha1.AmbiguityOpinions{Plan: "plan-a", Invocation: "inv-3", Value: &factsv1alpha1.AmbiguityOpinions_Opinions{
+			Questions: n, Disagreed: disagreed, Models: []string{"second-opinion", "comparer"},
 		}}
 	}
-	keys := projections.Keys{Plan: "plan-a", Invocation: "inv-2"}
+	return ambiguityLog{questions: questions, answer: answer, opinion: opinion, run: run, want: want}
+}
+
+// Verifies: JDG-005, BSO-001, BSO-005
+func TestAmbiguityOpinionsAreWhatTheCompareRunCameTo(t *testing.T) {
+	p := byFact(t, "ambiguity.opinions")
+	a := newAmbiguityLog(t)
+	questions, answer, opinion, run, want := a.questions, a.answer, a.opinion, a.run, a.want
+	gaming := append(passed(), proved(harnessv1alpha1.Point_OUTCOME_GAMING)...)
+	keys := projections.Keys{Plan: "plan-a", Invocation: "inv-3"}
 	for _, tt := range []struct {
 		name string
 		log  []*cloudeventsv1.CloudEvent
 		want *factsv1alpha1.AmbiguityOpinions
 	}{
-		{"every answer agrees", run(questions("q1", "q2"), opinion(answer("q1", true), answer("q2", true))), want(2)},
 		{
-			"one answer disagrees and one is missing",
-			run(questions("q1", "q2", "q3"), opinion(answer("q1", true), answer("q2", false))),
+			"every answer agrees",
+			run(questions("q1", "q2"), opinion(answer("q1", false), answer("q2", false)), compared(map[string]bool{"q1": true, "q2": true})),
+			want(2),
+		},
+		{
+			"one answer differs and one is missing",
+			run(questions("q1", "q2", "q3"), opinion(answer("q1", true), answer("q2", true)), compared(map[string]bool{"q1": true, "q2": false, "q3": true})),
 			want(3, "q2", "q3"),
 		},
-		{"the ids are sorted", run(questions("q2", "q1"), opinion(answer("q2", false))), want(2, "q1", "q2")},
-		{"an answer to an unknown question counts for none", run(questions("q1"), opinion(answer("q9", true))), want(1, "q1")},
-		{"an answer that disagrees beside one that agrees", run(questions("q1"), opinion(answer("q1", true), answer("q1", false))), want(1, "q1")},
-		{"a second opinion with no answers", run(questions("q1"), opinion()), want(1, "q1")},
-		{"no question", run(questions(), opinion()), want(0)},
+		{
+			"a second opinion's agrees that the compare run contradicts",
+			run(questions("q1"), opinion(answer("q1", true)), compared(map[string]bool{"q1": false})),
+			want(1, "q1"),
+		},
+		{
+			"a question the compare run left out",
+			run(questions("q1", "q2"), opinion(answer("q1", true), answer("q2", true)), compared(map[string]bool{"q1": true})),
+			want(2, "q2"),
+		},
+		{
+			"an agreement with no evidence",
+			run(questions("q1"), opinion(answer("q1", true)),
+				&workflowv1alpha1.AnswerComparison{Comparisons: []*workflowv1alpha1.AnswerComparison_Comparison{{QuestionId: "q1", Agree: true}}}),
+			want(1, "q1"),
+		},
+		{
+			"a gaming point in the compare run's output",
+			run(questions("q1", "q2"), opinion(answer("q1", true), answer("q2", true)),
+				&workflowv1alpha1.AnswerComparison{Points: gaming, Comparisons: compared(map[string]bool{"q1": true, "q2": true}).Comparisons}),
+			want(2, "q1", "q2"),
+		},
+		{
+			"a gaming point in the second opinion",
+			run(questions("q1", "q2"), &workflowv1alpha1.SecondOpinion{Points: gaming, Answers: opinion(answer("q1", true), answer("q2", true)).Answers},
+				compared(map[string]bool{"q1": true, "q2": true})),
+			want(2, "q1", "q2"),
+		},
+		{
+			"the ids are sorted",
+			run(questions("q2", "q1"), opinion(answer("q2", true)), compared(map[string]bool{"q2": false})),
+			want(2, "q1", "q2"),
+		},
+		{
+			"a comparison of an unknown question counts for none",
+			run(questions("q1"), opinion(answer("q1", true)), compared(map[string]bool{"q9": true})),
+			want(1, "q1"),
+		},
+		{
+			"a comparison that differs beside one that agrees",
+			run(questions("q1"), opinion(answer("q1", true)), &workflowv1alpha1.AnswerComparison{Comparisons: []*workflowv1alpha1.AnswerComparison_Comparison{
+				{QuestionId: "q1", Agree: true, Evidence: proof()}, {QuestionId: "q1", Agree: false},
+			}}),
+			want(1, "q1"),
+		},
+		{"no question", run(questions(), opinion(), compared(nil)), want(0)},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := project(t, p, keys, tt.log); !proto.Equal(got, tt.want) {
@@ -1147,24 +1244,33 @@ func TestAmbiguityOpinionsAreWhatTheSecondOpinionCameTo(t *testing.T) {
 		})
 	}
 	t.Run("the planning output before the run is the one counted", func(t *testing.T) {
-		log := run(questions("q1", "q2"), opinion(answer("q1", true), answer("q2", true)))
-		log = append(log, requested(t, 6, "plan-a", "inv-3", planning), result(t, 7, "inv-3", nil, questions("q1", "q2", "q3", "q4")))
+		log := run(questions("q1", "q2"), opinion(answer("q1", true), answer("q2", true)), compared(map[string]bool{"q1": true, "q2": true}))
+		log = append(log, requested(t, 8, "plan-a", "inv-4", planning), result(t, 9, "inv-4", nil, questions("q1", "q2", "q3", "q4")))
 		if got := project(t, p, keys, log); !proto.Equal(got, want(2)) {
 			t.Errorf("ambiguity.opinions = %v, want %v", got, want(2))
 		}
 	})
-	t.Run("not a second opinion", func(t *testing.T) {
+	t.Run("the last second opinion before the run is the one compared", func(t *testing.T) {
+		log := run(questions("q1"), opinion(answer("q1", true)), compared(map[string]bool{"q1": true}))
+		log = slices.Insert(log, 5, secondOpinionRequested(t, 10, "inv-2b"), result(t, 11, "inv-2b", nil, opinion()))
+		if got := project(t, p, keys, log); !proto.Equal(got, want(1, "q1")) {
+			t.Errorf("ambiguity.opinions = %v, want %v", got, want(1, "q1"))
+		}
+	})
+	t.Run("not a compare run", func(t *testing.T) {
 		log := []*cloudeventsv1.CloudEvent{
 			added(t, 1, "plan-a"), added(t, 2, "plan-b"),
 			reviewRequested(t, 3, "plan-a", "inv-1", planReviewMessage),
 			result(t, 4, "inv-1", nil, review(workflowv1alpha1.PlanReviewOutput_VERDICT_PASS, nil)),
-			secondOpinionRequested(t, 5, "plan-a", "inv-2"),
-			secondOpinionRequested(t, 6, "plan-b", "inv-3"), result(t, 7, "inv-3", nil, opinion()),
+			compareRequested(t, 5, "plan-a", "inv-2"),
+			compareRequested(t, 6, "plan-b", "inv-3"), result(t, 7, "inv-3", nil, compared(nil)),
+			secondOpinionRequested(t, 8, "inv-4"), result(t, 9, "inv-4", nil, opinion()),
 		}
 		for name, k := range map[string]projections.Keys{
 			"a plan review":                      {Plan: "plan-a", Invocation: "inv-1"},
-			"a second opinion with no result":    {Plan: "plan-a", Invocation: "inv-2"},
-			"another plan's second opinion":      {Plan: "plan-a", Invocation: "inv-3"},
+			"a compare run with no result":       {Plan: "plan-a", Invocation: "inv-2"},
+			"another plan's compare run":         {Plan: "plan-a", Invocation: "inv-3"},
+			"a second opinion":                   {Plan: "plan-a", Invocation: "inv-4"},
 			"no invocation named":                {Plan: "plan-a"},
 			"an invocation that was never asked": {Plan: "plan-a", Invocation: "inv-9"},
 			"a plan that was never added":        {Plan: "plan-c", Invocation: "inv-3"},
@@ -1176,11 +1282,50 @@ func TestAmbiguityOpinionsAreWhatTheSecondOpinionCameTo(t *testing.T) {
 	})
 }
 
+// Verifies: JDG-005
+func TestALaterSecondOpinionIsNotTheOneCompared(t *testing.T) {
+	p := byFact(t, "ambiguity.opinions")
+	a := newAmbiguityLog(t)
+	questions, answer, opinion, run, want := a.questions, a.answer, a.opinion, a.run, a.want
+	keys := projections.Keys{Plan: "plan-a", Invocation: "inv-3"}
+	// A later second opinion is left out when it is no verdict, when it asks
+	// for commands, or when it comes after the compare run, so the answer to q1
+	// that counts is the earlier one, which the compare run agreed with.
+	later := func(n int, inv string, res *cloudeventsv1.CloudEvent) []*cloudeventsv1.CloudEvent {
+		return []*cloudeventsv1.CloudEvent{secondOpinionRequested(t, n, inv), res}
+	}
+	noVerdict := func(n int, inv string) *cloudeventsv1.CloudEvent {
+		raw, err := protojson.Marshal(opinion())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return event(t, n, &eventsv1alpha1.InvocationResult{Invocation: inv, Output: string(raw),
+			EvidenceCheck: &eventsv1alpha1.InvocationResult_EvidenceCheck{Quotes: 1, Problems: []string{"a misquote"}}})
+	}
+	asking := &workflowv1alpha1.SecondOpinion{CommandRequests: []*harnessv1alpha1.CommandRequest{{Command: "make license", Reason: "r", Task: "3.1"}}}
+	for name, at := range map[string]struct {
+		pos    int
+		events []*cloudeventsv1.CloudEvent
+	}{
+		"a second opinion that is no verdict":     {5, later(10, "inv-2b", noVerdict(11, "inv-2b"))},
+		"a second opinion that asks for commands": {5, later(10, "inv-2b", result(t, 11, "inv-2b", nil, asking))},
+		"a second opinion after the compare run":  {7, later(10, "inv-2b", result(t, 11, "inv-2b", nil, opinion()))},
+	} {
+		t.Run(name+" is not the one compared", func(t *testing.T) {
+			log := run(questions("q1"), opinion(answer("q1", false)), compared(map[string]bool{"q1": true}))
+			log = slices.Insert(log, at.pos, at.events...)
+			if got := project(t, p, keys, log); !proto.Equal(got, want(1)) {
+				t.Errorf("ambiguity.opinions = %v, want %v", got, want(1))
+			}
+		})
+	}
+}
+
 // Verifies: EVD-004
 func TestAVerdictWithoutCheckedEvidenceIsNotCounted(t *testing.T) {
 	pass := review(workflowv1alpha1.PlanReviewOutput_VERDICT_PASS, nil)
 	audit := verdict(eventsv1alpha1.VerdictRecorded_VERDICT_PASS)
-	opinion := &workflowv1alpha1.SecondOpinion{Points: passed()}
+	comparison := &workflowv1alpha1.AnswerComparison{Points: passed()}
 	check := &workflowv1alpha1.RefinementCheckOutput{Verdict: workflowv1alpha1.RefinementCheckOutput_VERDICT_PASS, Points: passed()}
 	// checked is an invocation.result of inv-1 with the output out and the
 	// evidence check ec.
@@ -1211,7 +1356,7 @@ func TestAVerdictWithoutCheckedEvidenceIsNotCounted(t *testing.T) {
 				auditRequested(t, 3, "plan-a", "inv-1", "tree-1"), checked(audit, ec),
 			}},
 			{"ambiguity.opinions", projections.Keys{Plan: "plan-a", Invocation: "inv-1"}, []*cloudeventsv1.CloudEvent{
-				added(t, 1, "plan-a"), secondOpinionRequested(t, 3, "plan-a", "inv-1"), checked(opinion, ec),
+				added(t, 1, "plan-a"), compareRequested(t, 3, "plan-a", "inv-1"), checked(comparison, ec),
 			}},
 			{"refinement.check", projections.Keys{Plan: "plan-a", Invocation: "inv-1"}, []*cloudeventsv1.CloudEvent{
 				refinementAdded(t, 1, "plan-a"), checkRequested(t, 3, "plan-a", "inv-1", refinementMessage), checked(check, ec),
@@ -1275,24 +1420,34 @@ func TestAPointWithoutEvidenceFails(t *testing.T) {
 			t.Errorf("plan.changes = %v, want c1 disagreed", got)
 		}
 	})
-	t.Run("a second opinion answer without evidence", func(t *testing.T) {
-		out := &workflowv1alpha1.SecondOpinion{Answers: []*workflowv1alpha1.SecondOpinion_Answer{
-			{QuestionId: "q1", Agrees: true}, {QuestionId: "q2", Agrees: true, Evidence: proof()},
+	t.Run("a compare run's agreement without evidence", func(t *testing.T) {
+		out := &workflowv1alpha1.AnswerComparison{Comparisons: []*workflowv1alpha1.AnswerComparison_Comparison{
+			{QuestionId: "q1", Agree: true}, {QuestionId: "q2", Agree: true, Evidence: proof()},
 		}}
-		if got := disagreedWith(t, out); !slices.Equal(got, []string{"q1"}) {
+		if got := disagreedWith(t, answeredBoth(), out); !slices.Equal(got, []string{"q1"}) {
 			t.Errorf("disagreed = %q, want q1", got)
 		}
 	})
 }
 
+// answeredBoth is a second opinion that answers the questions q1 and q2 with
+// evidence.
+func answeredBoth() *workflowv1alpha1.SecondOpinion {
+	return &workflowv1alpha1.SecondOpinion{Answers: []*workflowv1alpha1.SecondOpinion_Answer{
+		{QuestionId: "q1", Answer: "a", Evidence: proof()}, {QuestionId: "q2", Answer: "b", Evidence: proof()},
+	}}
+}
+
 // disagreedWith returns the disagreed questions of ambiguity.opinions for the
-// second opinion out of a plan with the questions q1 and q2.
-func disagreedWith(t *testing.T, out *workflowv1alpha1.SecondOpinion) []string {
+// second opinion and the compare run's output out of a plan with the questions
+// q1 and q2.
+func disagreedWith(t *testing.T, second *workflowv1alpha1.SecondOpinion, out *workflowv1alpha1.AnswerComparison) []string {
 	t.Helper()
 	planOut := &workflowv1alpha1.PlanningOutput{Questions: []*workflowv1alpha1.PlanningOutput_Question{{Id: "q1"}, {Id: "q2"}}}
-	got := project(t, byFact(t, "ambiguity.opinions"), projections.Keys{Plan: "plan-a", Invocation: "inv-2"}, []*cloudeventsv1.CloudEvent{
+	got := project(t, byFact(t, "ambiguity.opinions"), projections.Keys{Plan: "plan-a", Invocation: "inv-3"}, []*cloudeventsv1.CloudEvent{
 		added(t, 1, "plan-a"), requested(t, 2, "plan-a", "inv-1", planning), result(t, 3, "inv-1", nil, planOut),
-		secondOpinionRequested(t, 4, "plan-a", "inv-2"), result(t, 5, "inv-2", nil, out),
+		secondOpinionRequested(t, 4, "inv-2"), result(t, 5, "inv-2", nil, second),
+		compareRequested(t, 6, "plan-a", "inv-3"), result(t, 7, "inv-3", nil, out),
 	})
 	v, ok := got.(*factsv1alpha1.AmbiguityOpinions)
 	if !ok {
@@ -1313,11 +1468,17 @@ func TestAGamingPointFailsTheVerdict(t *testing.T) {
 			t.Errorf("conformance.audit = %v, want %v", got, auditCounts(0, 1, "auditor"))
 		}
 	})
-	t.Run("in a plan", func(t *testing.T) {
-		out := &workflowv1alpha1.SecondOpinion{Points: gaming, Answers: []*workflowv1alpha1.SecondOpinion_Answer{
-			{QuestionId: "q1", Agrees: true, Evidence: proof()}, {QuestionId: "q2", Agrees: true, Evidence: proof()},
-		}}
-		if got := disagreedWith(t, out); !slices.Equal(got, []string{"q1", "q2"}) {
+	t.Run("in a plan's compare run", func(t *testing.T) {
+		out := compared(map[string]bool{"q1": true, "q2": true})
+		out.Points = gaming
+		if got := disagreedWith(t, answeredBoth(), out); !slices.Equal(got, []string{"q1", "q2"}) {
+			t.Errorf("disagreed = %q, want every question", got)
+		}
+	})
+	t.Run("in a plan's second opinion", func(t *testing.T) {
+		second := answeredBoth()
+		second.Points = gaming
+		if got := disagreedWith(t, second, compared(map[string]bool{"q1": true, "q2": true})); !slices.Equal(got, []string{"q1", "q2"}) {
 			t.Errorf("disagreed = %q, want every question", got)
 		}
 	})
@@ -1459,7 +1620,7 @@ var samples = map[string]func(t *testing.T) ([]*cloudeventsv1.CloudEvent, projec
 	},
 	"ambiguity.opinions": func(t *testing.T) ([]*cloudeventsv1.CloudEvent, projections.Keys) {
 		return []*cloudeventsv1.CloudEvent{
-			added(t, 1, "p"), secondOpinionRequested(t, 2, "p", "i"), result(t, 3, "i", nil, &workflowv1alpha1.SecondOpinion{}),
+			added(t, 1, "p"), compareRequested(t, 2, "p", "i"), result(t, 3, "i", nil, &workflowv1alpha1.AnswerComparison{}),
 		}, projections.Keys{Plan: "p", Invocation: "i"}
 	},
 	"plan.changes": func(t *testing.T) ([]*cloudeventsv1.CloudEvent, projections.Keys) {

@@ -22,6 +22,10 @@ type makerJudge struct {
 	workMessage, workOutput   string
 	judgeMessage, judgeOutput string
 	judgeRole                 harnessv1alpha1.Role
+	// opinion is the output of the second opinion that the judge, the compare
+	// run, follows, when the judged maker is the second opinion's; empty for a
+	// judge that follows the work directly.
+	opinion string
 }
 
 // makerJudges are the gates that the maker requirement holds for: plan review
@@ -41,7 +45,8 @@ var makerJudges = []makerJudge{
 	{
 		gate: "ambiguity", policy: "gate.ambiguity",
 		workMessage: "pumi.workflow.v1alpha1.PlanningOutput", workOutput: planningOutputAQuestion,
-		judgeMessage: "pumi.workflow.v1alpha1.SecondOpinion", judgeRole: harnessv1alpha1.Role_ROLE_AGENT, judgeOutput: opinionAgrees,
+		judgeMessage: "pumi.workflow.v1alpha1.AnswerComparison", judgeRole: harnessv1alpha1.Role_ROLE_GATE, judgeOutput: compareAgrees,
+		opinion: opinionSameAnswer,
 	},
 }
 
@@ -56,8 +61,16 @@ func (j makerJudge) decidedBy(t *testing.T, level controlplane.Config, judgeMake
 	p.startPlane()
 	addPlanA(p)
 	p.judgedRun("", casePlan+"/1", j.workMessage, harnessv1alpha1.Role_ROLE_AGENT, "Anthropic", j.workOutput)
-	p.judgedRun(j.gate, casePlan+"/2", j.judgeMessage, j.judgeRole, judgeMaker, j.judgeOutput)
-	got := p.decideOn(j.gate)
+	last := casePlan + "/2"
+	if j.opinion != "" {
+		// The second opinion is the run whose maker the gate compares with the
+		// work's; the compare run after it decides the gate (blind-second-opinion
+		// BSO-003).
+		p.judgedRun("", last, "pumi.workflow.v1alpha1.SecondOpinion", harnessv1alpha1.Role_ROLE_AGENT, judgeMaker, j.opinion)
+		last = casePlan + "/3"
+	}
+	p.judgedRun(j.gate, last, j.judgeMessage, j.judgeRole, judgeMaker, j.judgeOutput)
+	got := p.decideOnInvocation(j.gate, last)
 	want, warnings := []string{j.policy}, 0
 	if warned {
 		want, warnings = []string{j.policy + ".sameMaker"}, 1
@@ -122,5 +135,24 @@ func TestTheKernelGetsTheModelAndMakerOfEachRole(t *testing.T) {
 	}
 	if got := kernelModels(cfg); !maps.Equal(got, want) {
 		t.Errorf("kernelModels = %v, want %v", got, want)
+	}
+}
+
+// TestTheKernelGetsTheLevelsSettings: pumi run gives the kernel the settings of
+// the level that the control plane read, among them whether the second
+// opinion's task shows the planning agent's answers.
+//
+// Verifies: BSO-002, BSO-007
+func TestTheKernelGetsTheLevelsSettings(t *testing.T) {
+	cfg := &config{file: &configv1alpha1.Config{}}
+	for _, shown := range []bool{true, false} {
+		plane := controlplane.Config{Settings: controlplane.Settings{AnswersShown: shown, Parallelism: 3}}
+		got := kernelConfig(cfg, plane)
+		if got.AnswersShown != shown {
+			t.Errorf("with a level whose AnswersShown is %v, the kernel's AnswersShown is %v", shown, got.AnswersShown)
+		}
+		if got.Parallelism != 3 {
+			t.Errorf("the kernel's Parallelism is %d, want 3", got.Parallelism)
+		}
 	}
 }

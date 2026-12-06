@@ -100,6 +100,7 @@ func TestNoVerdictListsTheProblemsOfAJudgesResultWithAnOutput(t *testing.T) {
 		"pumi.workflow.v1alpha1.PlanReviewOutput",
 		"pumi.workflow.v1alpha1.RefinementCheckOutput",
 		"pumi.workflow.v1alpha1.SecondOpinion",
+		"pumi.workflow.v1alpha1.AnswerComparison",
 		"pumi.events.v1alpha1.VerdictRecorded",
 	} {
 		if !slices.Contains(JudgeOutputs, judge) {

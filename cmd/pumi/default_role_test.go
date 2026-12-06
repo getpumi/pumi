@@ -26,7 +26,7 @@ import (
 
 // builtInRoles are the model roles of the built-in workflow (decision
 // 0256), with those of its arbitrations (arbitration ARB-015).
-var builtInRoles = []string{"advocate", "arbitrator", "auditor", "challenger", "implementer", "plan-reviewer", "planner", "second-opinion"}
+var builtInRoles = []string{"advocate", "arbitrator", "auditor", "challenger", "comparer", "implementer", "plan-reviewer", "planner", "second-opinion"}
 
 // defaultOnClaude is a default role on claude-code that falls back to
 // codex.
@@ -82,7 +82,7 @@ func TestTheRolesTheConfigurationListsAreNotTheDefault(t *testing.T) {
 	want := map[string]string{
 		"planner": "claude-code", "second-opinion": "claude-code", "implementer": "claude-code",
 		"plan-reviewer": "codex", "auditor": "codex",
-		"advocate": "claude-code", "challenger": "claude-code", "arbitrator": "claude-code",
+		"advocate": "claude-code", "challenger": "claude-code", "arbitrator": "claude-code", "comparer": "claude-code",
 	}
 	if got := cfg.roleAdapters(); !maps.Equal(got, want) {
 		t.Errorf("the roles' adapters are %v, want %v", got, want)
@@ -144,7 +144,8 @@ func TestTheDefaultServesTheRefinementCheckerAndWithNoneItIsRefused(t *testing.T
 		`roles { key: "auditor" value { adapter: "claude-code" model: "claude-opus-5-5" } } ` +
 		`roles { key: "advocate" value { adapter: "claude-code" model: "claude-opus-5-5" } } ` +
 		`roles { key: "challenger" value { adapter: "claude-code" model: "claude-opus-5-5" } } ` +
-		`roles { key: "arbitrator" value { adapter: "claude-code" model: "claude-opus-5-5" } }`
+		`roles { key: "arbitrator" value { adapter: "claude-code" model: "claude-opus-5-5" } } ` +
+		`roles { key: "comparer" value { adapter: "claude-code" model: "claude-opus-5-5" } }`
 	cfg, err = readConfig(writeTestConfig(t, models(signedIn, keyed, listed, checks)))
 	if err != nil {
 		t.Fatal(err)

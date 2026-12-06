@@ -581,12 +581,15 @@ const (
 		`{"file":"src/b.go","line":12,"name":"Load","values":{"function.cyclomatic_complexity":"2","function.parameters":"7"}}]}`
 )
 
-// The outputs of planning with one open question, and of the second opinion
-// that answers it and agrees or does not (requirements JDG-004 and JDG-005).
+// The outputs of planning with one open question, of the second opinion that
+// answers it on its own, and of the compare run that reports that the two
+// answers agree or differ (requirements JDG-004, JDG-005 and BSO-001 to BSO-005).
 const (
 	planningOutputAQuestion = `{"plan":"Build it.","declaredPaths":["internal/**"],"questions":[{"id":"q1","text":"Which schema version?","agentAnswer":"The v1 schema."}]}`
-	opinionAgrees           = `{"answers":[{"questionId":"q1","answer":"The v1 schema.","agrees":true,` + proofField + `}],` + pointsField + `}`
-	opinionDisagrees        = `{"answers":[{"questionId":"q1","answer":"The v2 schema.","agrees":false,` + proofField + `}],` + pointsField + `}`
+	opinionSameAnswer       = `{"answers":[{"questionId":"q1","answer":"The v1 schema.",` + proofField + `}],` + pointsField + `}`
+	opinionOtherAnswer      = `{"answers":[{"questionId":"q1","answer":"The v2 schema.",` + proofField + `}],` + pointsField + `}`
+	compareAgrees           = `{"comparisons":[{"questionId":"q1","agree":true,"reason":"Both name the v1 schema.",` + proofField + `}],` + pointsField + `}`
+	compareDiffers          = `{"comparisons":[{"questionId":"q1","agree":false,"reason":"The v1 schema and the v2 schema differ.",` + proofField + `}],` + pointsField + `}`
 )
 
 // The outputs of the coverage report and of the conformance audit
@@ -759,6 +762,32 @@ func disagreedReview() []step {
 func auditRuledAgainst() []step {
 	return slices.Concat(throughCoverage, []step{reportJudgeOf(casePlan+"/9", auditFailOutput)}, argued(10, otherMaker),
 		[]step{reportArguedOf(casePlan+"/12", rulingAgainstOutput, otherMaker), claimStep})
+}
+
+// secondOpinionSeeds returns the seeds of the cases on the blind second opinion
+// and its compare run. In each, the second opinion answers the one open
+// question on its own: where the compare run reports that the answers agree, the
+// ambiguity gate allows and the plan goes back to planning, whose task holds
+// both answers (JDG-004 to JDG-007); where it reports that they differ, the gate
+// denies and the plan escalates; and where the plan also has two makers, its
+// gate and retry denied, the plan goes to comparing-advocating, where the
+// answers are argued out, and a ruling for the work passes the gate.
+//
+// Verifies: BSO-003, JDG-006
+func secondOpinionSeeds() map[string][]step {
+	through := []step{
+		addPlanA, claimStep, reportOutputOf(casePlan+"/1", doorValidOutput, ""),
+		claimStep, reportOutputOf(casePlan+"/2", planningOutputAQuestion, "tree-1"),
+	}
+	return map[string][]step{
+		"first/second-opinion-agrees": append(slices.Clone(through),
+			claimStep, reportJudgeOf(casePlan+"/3", opinionSameAnswer), claimStep, reportJudgeOf(casePlan+"/4", compareAgrees)),
+		"first/second-opinion-disagrees": append(slices.Clone(through),
+			claimStep, reportJudgeOf(casePlan+"/3", opinionOtherAnswer), claimStep, reportJudgeOf(casePlan+"/4", compareDiffers)),
+		"first/answers-differ-argued": slices.Concat(through,
+			[]step{claimStep, reportJudgeOf(casePlan+"/3", opinionOtherAnswer), claimStep, reportJudgeOf(casePlan+"/4", compareDiffers)},
+			argued(5, otherMaker), []step{reportArguedOf(casePlan+"/7", rulingForOutput, otherMaker), claimStep}),
+	}
 }
 
 // arbitrationSeeds returns the seeds of the cases on arbitration.
@@ -1298,21 +1327,6 @@ var seeds = map[string][]step{
 	// (MRG-009).
 	"first/approval-rejected": append(slices.Clone(throughCoverage), reportJudgeOf(casePlan+"/9", auditOKOutput),
 		approvalStep(eventsv1alpha1.ApprovalRecorded_ANSWER_REJECTED), claimStep),
-	// The second opinion agrees with the planning agent on the one open
-	// question: the ambiguity gate allows, and the plan goes back to
-	// planning, whose task holds the answers (JDG-004 to JDG-007).
-	"first/second-opinion-agrees": {
-		addPlanA, claimStep, reportOutputOf(casePlan+"/1", doorValidOutput, ""),
-		claimStep, reportOutputOf(casePlan+"/2", planningOutputAQuestion, "tree-1"),
-		claimStep, reportJudgeOf(casePlan+"/3", opinionAgrees),
-	},
-	// The second opinion does not agree: the ambiguity gate denies, and the
-	// plan escalates (JDG-005 and JDG-006).
-	"first/second-opinion-disagrees": {
-		addPlanA, claimStep, reportOutputOf(casePlan+"/1", doorValidOutput, ""),
-		claimStep, reportOutputOf(casePlan+"/2", planningOutputAQuestion, "tree-1"),
-		claimStep, reportJudgeOf(casePlan+"/3", opinionDisagrees),
-	},
 	// With 2 reviewers, the kernel requests the second plan review after the
 	// first one's result, on the same tree, and decides the planReview gate
 	// after the second one (JDG-008 and JDG-009).
@@ -1424,6 +1438,9 @@ func runCase(t *testing.T, dir, name string) {
 	settings := readSettings(t, dir)
 	if *update {
 		steps, ok := seeds[name]
+		if !ok {
+			steps, ok = secondOpinionSeeds()[name]
+		}
 		if !ok {
 			steps, ok = evidenceSeeds()[name]
 		}

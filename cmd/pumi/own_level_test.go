@@ -54,6 +54,17 @@ func TestPumisOwnConfigurationNamesItsLevel(t *testing.T) {
 	}
 }
 
+// TestTheOwnLevelAnswersBlind: the level of .pumi/pumi.txtpb, loaded from a
+// clone of the repository's trunk, leaves show_answers of the ambiguity gate
+// unset, so the second opinion is blind (blind-second-opinion BSO-006).
+//
+// Verifies: BSO-006
+func TestTheOwnLevelAnswersBlind(t *testing.T) {
+	if ownLevel(t).Settings.AnswersShown {
+		t.Error("Pumi's own level shows the answers, want it blind (decision 0432)")
+	}
+}
+
 // TestEveryGateHasItsAttemptsAtBothLevels: at the level that a lock gives,
 // which chooses the public set's profile default, and at Pumi's own level, each
 // gate of the schema but confirmation that a state decides in the first

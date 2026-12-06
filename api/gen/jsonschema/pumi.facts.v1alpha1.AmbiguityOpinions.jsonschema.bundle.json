@@ -3,7 +3,7 @@
     "pumi.facts.v1alpha1.AmbiguityOpinions.Opinions.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
-      "description": "Opinions is what the second opinion came to.",
+      "description": "Opinions is what the compare run came to on the second opinion's answers.",
       "patternProperties": {
         "^(from_other_maker)$": {
           "default": false,
@@ -20,7 +20,7 @@
       },
       "properties": {
         "disagreed": {
-          "description": "The ids of the questions that the second opinion did not answer or did\n not agree with, sorted.",
+          "description": "The ids of the questions that the second opinion did not answer or that\n the compare run did not find to agree, sorted.",
           "items": {
             "type": "string"
           },
@@ -39,7 +39,7 @@
           "type": "array"
         },
         "models": {
-          "description": "The model role of the second opinion, so that the fact records its\n model as every model-judged fact does (decision 0137).",
+          "description": "The model roles of the second opinion and the compare run, so that the\n fact records their models as every model-judged fact does (decision\n 0137).",
           "items": {
             "type": "string"
           },
@@ -56,7 +56,7 @@
             }
           ],
           "default": 0,
-          "description": "The number of open questions of the plan's last planning output before\n the second opinion."
+          "description": "The number of open questions of the plan's last planning output before\n the compare run."
         },
         "workMakers": {
           "description": "The makers of the planning runs before the second opinion, sorted, with\n no empty or repeated maker (MKR-004).",
@@ -72,7 +72,7 @@
     "pumi.facts.v1alpha1.AmbiguityOpinions.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
-      "description": "AmbiguityOpinions is ambiguity.opinions: what the second opinion on the\n planning output's open questions came to. A gate decision has no question\n key, so the fact is keyed by the plan and the second opinion's invocation\n and counts the questions.",
+      "description": "AmbiguityOpinions is ambiguity.opinions: what the compare run of the second\n opinion on the planning output's open questions came to (JDG-005, decision\n 0432). A gate decision has no question key, so the fact is keyed by the plan\n and the compare run's invocation and counts the questions.",
       "properties": {
         "invocation": {
           "default": "",

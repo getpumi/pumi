@@ -114,6 +114,11 @@
           "description": "Whether the gate needs a verdict from a maker other than the judged\n work's, and what it does without one (MKR-001). Only the gates\n planReview, ambiguity and conformance take it; pumi refuses it for any\n other gate. Unset is off.",
           "title": "Other Maker"
         },
+        "^(show_answers)$": {
+          "default": false,
+          "description": "Whether the second opinion's task shows the planning agent's answers\n (BSO-002). Only the gate ambiguity takes it; pumi refuses it for any other\n gate. Unset is blind. Setting it loosens the gate, so a plan that sets it\n is judged by trunk's level (BSO-007, decision 0432).",
+          "type": "boolean"
+        },
         "^(usage_budget)$": {
           "$ref": "#/$defs/pumi.harness.v1alpha1.Usage.jsonschema.json",
           "description": "The gate's token, cost and time budget, under the hard caps."
@@ -201,6 +206,11 @@
           ],
           "default": 0,
           "description": "The independent passing verdicts the gate needs (decision 0138)."
+        },
+        "showAnswers": {
+          "default": false,
+          "description": "Whether the second opinion's task shows the planning agent's answers\n (BSO-002). Only the gate ambiguity takes it; pumi refuses it for any other\n gate. Unset is blind. Setting it loosens the gate, so a plan that sets it\n is judged by trunk's level (BSO-007, decision 0432).",
+          "type": "boolean"
         },
         "usageBudget": {
           "$ref": "#/$defs/pumi.harness.v1alpha1.Usage.jsonschema.json",

@@ -252,10 +252,11 @@ message SecondOpinion {
     // The answer.
     string answer = 2;
     // Whether the answer agrees with the planning agent's own answer to the
-    // question. It is false when the second opinion cannot answer.
+    // question. Pumi no longer reads it: the compare run decides agreement
+    // (requirement BSO-001, decision 0432).
     bool agrees = 3;
-    // The proof of the answer. An answer with none does not agree (decision
-    // 0425).
+    // The proof of the answer, which the compare run reads beside the
+    // answer (requirement BSO-004, decision 0425).
     repeated pumi.harness.v1alpha1.Evidence evidence = 4;
   }
 
@@ -267,6 +268,35 @@ message SecondOpinion {
   repeated pumi.harness.v1alpha1.CommandRequest command_requests = 2;
   // The points that the second opinion judged, each with its proof
   // (decisions 0423 to 0425).
+  repeated pumi.harness.v1alpha1.Point points = 3;
+}
+
+// AnswerComparison is the structured output of the compare run of the first
+// workflow (requirement BSO-005, decision 0432): for each open question,
+// whether the planning agent's answer and the second opinion's agree. It is a
+// judge's output.
+message AnswerComparison {
+  // Comparison is the comparison of the two answers to one question.
+  message Comparison {
+    // The id of the question in the planning output.
+    string question_id = 1;
+    // Whether the two answers say the same in substance. An agreement with no
+    // evidence does not agree (decision 0425).
+    bool agree = 2;
+    // Why.
+    string reason = 3;
+    // The proof of the comparison.
+    repeated pumi.harness.v1alpha1.Evidence evidence = 4;
+  }
+
+  // The comparisons, one for each question.
+  repeated Comparison comparisons = 1;
+  // The commands the run stopped to ask for, each with its reason and the
+  // task it serves (decision 0357). An output that lists any is a request,
+  // and the rest of the output is only as far as the work got.
+  repeated pumi.harness.v1alpha1.CommandRequest command_requests = 2;
+  // The points that the compare run judged, each with its proof (decisions
+  // 0423 to 0425).
   repeated pumi.harness.v1alpha1.Point points = 3;
 }
 

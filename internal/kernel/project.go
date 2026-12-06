@@ -69,6 +69,10 @@ var (
 	// JDG-007).
 	secondOpinionOutput = (&workflowv1alpha1.SecondOpinion{}).ProtoReflect().Descriptor().FullName()
 	verdictOutput       = (&eventsv1alpha1.VerdictRecorded{}).ProtoReflect().Descriptor().FullName()
+	// answerComparisonOutput is the output of the compare run, whose task lists
+	// the answers to compare and whose comparisons the next planning task lists
+	// (requirements BSO-004, BSO-005 and JDG-007, decision 0432).
+	answerComparisonOutput = (&workflowv1alpha1.AnswerComparison{}).ProtoReflect().Descriptor().FullName()
 	// planReviewOutput is the output of plan review, whose reasons the next
 	// planning task lists after a review failed the plan or did not agree
 	// with one of its changes (decision 0388).
@@ -171,7 +175,7 @@ func (k *kernel) followOutput(res *eventsv1alpha1.InvocationResult) error {
 	switch protoreflect.FullName(doc.GetOutputMessage()) {
 	case planningOutput, planReviewOutput:
 		return r.followPlanning(res, protoreflect.FullName(doc.GetOutputMessage()))
-	case secondOpinionOutput, verdictOutput:
+	case secondOpinionOutput, answerComparisonOutput, verdictOutput:
 		return r.followJudgment(res, protoreflect.FullName(doc.GetOutputMessage()))
 	case specCheckOutput:
 		var out workflowv1alpha1.SpecCheckOutput
@@ -273,23 +277,35 @@ func (r *planRun) followPlanning(res *eventsv1alpha1.InvocationResult, output pr
 	})
 	r.planText, r.changes = out.GetPlan(), out.GetChanges()
 	r.commands, r.commandsBy = out.GetCommands(), res.GetInvocation()
-	r.questions, r.opinionFresh = out.GetQuestions(), false
+	// A new planning output starts the second opinion and the comparison again
+	// (requirements BSO-004 and JDG-007).
+	r.questions, r.opinion, r.comparison, r.comparisonFresh = out.GetQuestions(), nil, nil, false
 	r.reviews = nil
 	return nil
 }
 
-// followJudgment keeps the output of res, the result of a second opinion or of
-// a conformance audit run, as output names: the second opinion's answers, which
-// the next planning task lists, or the audit's verdict with its reason, which
-// the next implementing task lists after the conformance gate denied the tree
-// (requirements JDG-003 and JDG-007).
+// followJudgment keeps the output of res, the result of a second opinion, of a
+// compare run or of a conformance audit run, as output names: the second
+// opinion's answers, which the compare run's task lists, the compare run's
+// comparisons, which the next planning task lists with the answers, or the
+// audit's verdict with its reason, which the next implementing task lists after
+// the conformance gate denied the tree (requirements BSO-004, JDG-003 and
+// JDG-007).
 func (r *planRun) followJudgment(res *eventsv1alpha1.InvocationResult, output protoreflect.FullName) error {
-	if output == secondOpinionOutput {
+	switch output {
+	case secondOpinionOutput:
 		var out workflowv1alpha1.SecondOpinion
 		if err := parseOutput(res, &out, "second opinion"); err != nil {
 			return err
 		}
-		r.opinion, r.opinionFresh = &out, true
+		r.opinion = &out
+		return nil
+	case answerComparisonOutput:
+		var out workflowv1alpha1.AnswerComparison
+		if err := parseOutput(res, &out, "compare run's output"); err != nil {
+			return err
+		}
+		r.comparison, r.comparisonFresh = &out, true
 		return nil
 	}
 	var out eventsv1alpha1.VerdictRecorded
@@ -619,48 +635,88 @@ func (r *planRun) auditFindingsSection() string {
 }
 
 // openQuestionsSection returns the section of the task of the second opinion:
-// each open question of the plan's last planning output with its id, its text
-// and the planning agent's own answer (requirement JDG-004).
+// each open question of the plan's last planning output with its id and its
+// text, and the planning agent's own answer only when the level shows the
+// answers (requirements JDG-004, BSO-001 and BSO-002, decision 0432). The
+// second opinion is blind by default, so that its answer is its own.
 func (r *planRun) openQuestionsSection() string {
 	items := make([]string, 0, len(r.questions))
 	for _, q := range r.questions {
-		items = append(items, questionItem(q))
+		if r.k.cfg.AnswersShown {
+			items = append(items, questionItem(q))
+		} else {
+			items = append(items, code(q.GetId())+": "+oneLine(q.GetText()))
+		}
 	}
 	var b strings.Builder
 	b.WriteString("## The open questions\n")
-	list(&b, "Answer each question by its id, and say whether your answer agrees with the planning agent's answer:", items)
+	list(&b, "Answer each question by its id, on your own, with your answer and the evidence for it:", items)
 	return b.String()
 }
 
-// secondOpinionSection returns the section of the task of a planning run after
-// a second opinion: each question with the planning agent's answer, the second
-// opinion's answer, and whether they agree. A question that the second opinion
-// did not answer does not agree (requirement JDG-007), nor does an answer with
-// no evidence, or any answer of an opinion with a gaming point (requirements
-// EVD-006 and EVD-007).
-func (r *planRun) secondOpinionSection() string {
-	answers := map[string]*workflowv1alpha1.SecondOpinion_Answer{}
-	for _, a := range r.opinion.GetAnswers() {
-		answers[a.GetQuestionId()] = a
-	}
+// answersToCompareSection returns the section of the task of the compare run:
+// each open question of the plan's last planning output with the planning
+// agent's answer and the second opinion's answer with its evidence, or that the
+// second opinion gave none (requirement BSO-004). The second opinion is the
+// plan's last after the planning output whose result was a verdict, as no
+// verdict is left out when it is followed.
+func (r *planRun) answersToCompareSection() string {
+	answers := r.opinionAnswers()
 	items := make([]string, 0, len(r.questions))
 	for _, q := range r.questions {
 		item := questionItem(q)
 		if a, ok := answers[q.GetId()]; ok {
-			item += "; the second opinion's answer: " + oneLine(a.GetAnswer()) + "; they "
-			if !shared.Agrees(a.GetAgrees(), a.GetEvidence()) || shared.Gaming(r.opinion.GetPoints()) {
-				item += "do not "
+			item += "; the second opinion's answer: " + oneLine(a.GetAnswer())
+			for _, e := range a.GetEvidence() {
+				item += "; " + evidenceLine(e)
 			}
-			item += "agree"
 		} else {
-			item += "; the second opinion gave no answer; they do not agree"
+			item += "; the second opinion gave no answer"
 		}
 		items = append(items, item)
 	}
 	var b strings.Builder
-	b.WriteString("## The second opinion\n")
-	list(&b, "The second opinion answered each open question of your last plan. Take its answers into account and plan again:", items)
+	b.WriteString("## The answers to compare\n")
+	list(&b, "Say for each question, by its id, whether the two answers say the same in substance:", items)
 	return b.String()
+}
+
+// secondOpinionSection returns the section of the task of a planning run after
+// a compare run: each question with the planning agent's answer, the second
+// opinion's answer, and whether the compare run found them to agree, as
+// shared.DisagreedQuestions decides for the gate (requirements JDG-005,
+// JDG-007, BSO-005, EVD-006 and EVD-007).
+func (r *planRun) secondOpinionSection() string {
+	answers := r.opinionAnswers()
+	disagreed := shared.DisagreedQuestions(r.questions, r.opinion, r.comparison)
+	items := make([]string, 0, len(r.questions))
+	for _, q := range r.questions {
+		item := questionItem(q)
+		a, answered := answers[q.GetId()]
+		if !answered {
+			items = append(items, item+"; the second opinion gave no answer; they do not agree")
+			continue
+		}
+		item += "; the second opinion's answer: " + oneLine(a.GetAnswer()) + "; they "
+		if slices.Contains(disagreed, q.GetId()) {
+			item += "do not "
+		}
+		items = append(items, item+"agree")
+	}
+	var b strings.Builder
+	b.WriteString("## The second opinion\n")
+	list(&b, "The second opinion answered each open question of your last plan, and a compare run said whether the two answers agree. Take its answers into account and plan again:", items)
+	return b.String()
+}
+
+// opinionAnswers returns the answers of the plan's last second opinion by the
+// id of their question; the last answer to a question is the one kept.
+func (r *planRun) opinionAnswers() map[string]*workflowv1alpha1.SecondOpinion_Answer {
+	answers := map[string]*workflowv1alpha1.SecondOpinion_Answer{}
+	for _, a := range r.opinion.GetAnswers() {
+		answers[a.GetQuestionId()] = a
+	}
+	return answers
 }
 
 // questionItem returns one line about the open question q: its id, its text

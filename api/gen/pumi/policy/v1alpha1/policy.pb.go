@@ -433,8 +433,13 @@ type GateSettings struct {
 	// gates planReview and conformance take it; pumi refuses it for any other
 	// gate.
 	DistinctMakers bool `protobuf:"varint,7,opt,name=distinct_makers,json=distinctMakers,proto3" json:"distinct_makers,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Whether the second opinion's task shows the planning agent's answers
+	// (BSO-002). Only the gate ambiguity takes it; pumi refuses it for any other
+	// gate. Unset is blind. Setting it loosens the gate, so a plan that sets it
+	// is judged by trunk's level (BSO-007, decision 0432).
+	ShowAnswers   bool `protobuf:"varint,8,opt,name=show_answers,json=showAnswers,proto3" json:"show_answers,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GateSettings) Reset() {
@@ -512,6 +517,13 @@ func (x *GateSettings) GetOtherMaker() OtherMaker {
 func (x *GateSettings) GetDistinctMakers() bool {
 	if x != nil {
 		return x.DistinctMakers
+	}
+	return false
+}
+
+func (x *GateSettings) GetShowAnswers() bool {
+	if x != nil {
+		return x.ShowAnswers
 	}
 	return false
 }
@@ -614,7 +626,7 @@ const file_pumi_policy_v1alpha1_policy_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2\".pumi.policy.v1alpha1.GateSettingsR\x05value:\x028\x01\x1aC\n" +
 	"\x15MetricThresholdsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\"\xe5\x02\n" +
+	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\"\x88\x03\n" +
 	"\fGateSettings\x12!\n" +
 	"\fmax_attempts\x18\x01 \x01(\x03R\vmaxAttempts\x12\x1c\n" +
 	"\treviewers\x18\x02 \x01(\x03R\treviewers\x12?\n" +
@@ -623,7 +635,8 @@ const file_pumi_policy_v1alpha1_policy_proto_rawDesc = "" +
 	"\x11approval_required\x18\x05 \x01(\bR\x10approvalRequired\x12A\n" +
 	"\vother_maker\x18\x06 \x01(\x0e2 .pumi.policy.v1alpha1.OtherMakerR\n" +
 	"otherMaker\x12'\n" +
-	"\x0fdistinct_makers\x18\a \x01(\bR\x0edistinctMakers\"s\n" +
+	"\x0fdistinct_makers\x18\a \x01(\bR\x0edistinctMakers\x12!\n" +
+	"\fshow_answers\x18\b \x01(\bR\vshowAnswers\"s\n" +
 	"\x04Lock\x12\x18\n" +
 	"\aprofile\x18\x01 \x01(\tR\aprofile\x12\x1f\n" +
 	"\vprofile_set\x18\x02 \x01(\tR\n" +

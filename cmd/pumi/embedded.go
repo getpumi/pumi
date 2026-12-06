@@ -260,32 +260,41 @@ func runEmbedded(ctx context.Context, dir, configPath string, out io.Writer) err
 			return runner.Run(ctx, rcfg)
 		},
 		func() error {
-			return kernel.Run(ctx, kernel.Config{
-				Client: kernelClient, Workflow: wf, Refinement: refinementWf, Base: cfg.file.GetBase(),
-				Grants: cfg.file.GetGrants(),
-				// The kernel chooses the model roles of an arbitration's
-				// challenger and arbitrator by their models and makers
-				// (arbitration ARB-006).
-				Models:      kernelModels(cfg),
-				Parallelism: plane.Settings.Parallelism,
-				Reviewers:   plane.Settings.Reviewers,
-				Trunk:       func(ctx context.Context) (kernel.TrunkHead, error) { return trunkHead(ctx, dir, cfg.file.GetTrunk()) },
-				HeadCommit: func(ctx context.Context, c kernel.PlanCommit) (string, string, error) {
-					return headCommit(ctx, dir, c)
-				},
-				Project: cfg.project(),
-				HasFile: func(ctx context.Context, tree, path string) (bool, error) { return hasFile(ctx, dir, tree, path) },
-				AddChange: func(ctx context.Context, tree, change string) (string, error) {
-					return addChange(ctx, dir, tree, change)
-				},
-
-				// The kernel gives the level's thresholds to the measurement
-				// (code-metrics MTR-006).
-				MetricThresholds: plane.Settings.MetricThresholds,
-			})
+			kc := kernelConfig(cfg, plane)
+			kc.Client, kc.Workflow, kc.Refinement = kernelClient, wf, refinementWf
+			kc.Trunk = func(ctx context.Context) (kernel.TrunkHead, error) { return trunkHead(ctx, dir, cfg.file.GetTrunk()) }
+			kc.HeadCommit = func(ctx context.Context, c kernel.PlanCommit) (string, string, error) {
+				return headCommit(ctx, dir, c)
+			}
+			kc.HasFile = func(ctx context.Context, tree, path string) (bool, error) { return hasFile(ctx, dir, tree, path) }
+			kc.AddChange = func(ctx context.Context, tree, change string) (string, error) {
+				return addChange(ctx, dir, tree, change)
+			}
+			return kernel.Run(ctx, kc)
 		},
 	}
 	return runAll(cancel, parts)
+}
+
+// kernelConfig returns the part of the kernel's configuration that pumi run
+// takes from the configuration file and from the settings of the level that
+// the control plane read; the caller adds the client, the workflows and the
+// functions that reach the clone.
+func kernelConfig(cfg *config, plane controlplane.Config) kernel.Config {
+	return kernel.Config{
+		Base: cfg.file.GetBase(), Grants: cfg.file.GetGrants(), Project: cfg.project(),
+		// The kernel chooses the model roles of an arbitration's challenger
+		// and arbitrator by their models and makers (arbitration ARB-006).
+		Models:      kernelModels(cfg),
+		Parallelism: plane.Settings.Parallelism,
+		Reviewers:   plane.Settings.Reviewers,
+		// Whether the second opinion's task shows the planning agent's answers
+		// (blind-second-opinion BSO-002).
+		AnswersShown: plane.Settings.AnswersShown,
+		// The kernel gives the level's thresholds to the measurement
+		// (code-metrics MTR-006).
+		MetricThresholds: plane.Settings.MetricThresholds,
+	}
 }
 
 // checkWorkflows refuses, before pumi run opens the log, a workflow or the

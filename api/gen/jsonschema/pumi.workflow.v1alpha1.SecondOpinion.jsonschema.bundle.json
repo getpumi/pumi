@@ -294,7 +294,7 @@
       "properties": {
         "agrees": {
           "default": false,
-          "description": "Whether the answer agrees with the planning agent's own answer to the\n question. It is false when the second opinion cannot answer.",
+          "description": "Whether the answer agrees with the planning agent's own answer to the\n question. Pumi no longer reads it: the compare run decides agreement\n (requirement BSO-001, decision 0432).",
           "type": "boolean"
         },
         "answer": {
@@ -303,7 +303,7 @@
           "type": "string"
         },
         "evidence": {
-          "description": "The proof of the answer. An answer with none does not agree (decision\n 0425).",
+          "description": "The proof of the answer, which the compare run reads beside the\n answer (requirement BSO-004, decision 0425).",
           "items": {
             "$ref": "#/$defs/pumi.harness.v1alpha1.Evidence.jsonschema.json"
           },

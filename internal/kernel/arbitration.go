@@ -61,7 +61,7 @@ var (
 // judge's and those of the work that it judges (requirement ARB-007).
 var disputedOutputs = map[string][]protoreflect.FullName{
 	planReviewAction:  {planningOutput, planReviewOutput},
-	"ambiguity":       {planningOutput, secondOpinionOutput},
+	"ambiguity":       {planningOutput, secondOpinionOutput, answerComparisonOutput},
 	conformanceAction: {implementationOutput, verdictOutput},
 }
 
@@ -397,8 +397,50 @@ func (r *planRun) judgment(id string) string {
 		verdict, lines = auditJudgment(res.GetOutput())
 	case secondOpinionOutput:
 		lines = opinionJudgment(res.GetOutput())
+	case answerComparisonOutput:
+		lines = r.comparisonJudgment(res.GetOutput())
 	}
 	return "- the run " + id + ":" + verdict + "\n" + indented(lines)
+}
+
+// comparisonJudgment returns a line for each question that a compare run's
+// output compared, with the planning agent's answer, the second opinion's
+// answer, whether the compare run found them to agree and its reason, and a line
+// for each point (requirement BSO-009).
+func (r *planRun) comparisonJudgment(text string) []string {
+	var out workflowv1alpha1.AnswerComparison
+	if !readOutput(text, &out) {
+		return nil
+	}
+	questions := map[string]*workflowv1alpha1.PlanningOutput_Question{}
+	for _, q := range r.questions {
+		questions[q.GetId()] = q
+	}
+	answers := r.opinionAnswers()
+	var lines []string
+	for _, c := range out.GetComparisons() {
+		id := c.GetQuestionId()
+		line := "the question " + code(id)
+		if q, ok := questions[id]; ok {
+			line += ": " + oneLine(q.GetText()) + "; the planning agent's answer: " + oneLine(q.GetAgentAnswer())
+		}
+		if a, ok := answers[id]; ok {
+			line += "; the second opinion's answer: " + oneLine(a.GetAnswer())
+		} else {
+			line += "; the second opinion gave no answer"
+		}
+		line += "; the compare run found that they "
+		if !shared.Agrees(c.GetAgree(), c.GetEvidence()) {
+			line += "do not "
+		}
+		line += "agree"
+		if c.GetAgree() && !shared.Agrees(c.GetAgree(), c.GetEvidence()) {
+			line += " (it agreed with no evidence)"
+		}
+		line += ": " + oneLine(c.GetReason())
+		lines = append(lines, line)
+	}
+	return append(lines, pointLines(out.GetPoints())...)
 }
 
 // readOutput reads the output text into m, and reports whether it parses.
@@ -438,7 +480,8 @@ func auditJudgment(text string) (verdict string, lines []string) {
 }
 
 // opinionJudgment returns a line for each answer and point of a second
-// opinion's output.
+// opinion's output. It does not read an answer's agrees: only the compare run
+// decides agreement (requirement BSO-001, decision 0432).
 func opinionJudgment(text string) []string {
 	var out workflowv1alpha1.SecondOpinion
 	if !readOutput(text, &out) {
@@ -446,7 +489,7 @@ func opinionJudgment(text string) []string {
 	}
 	var lines []string
 	for _, a := range out.GetAnswers() {
-		lines = append(lines, "the question "+code(a.GetQuestionId())+": the second opinion "+agreement(a.GetAgrees(), a.GetEvidence())+": "+oneLine(a.GetAnswer()))
+		lines = append(lines, "the question "+code(a.GetQuestionId())+": the second opinion's answer: "+oneLine(a.GetAnswer()))
 	}
 	return append(lines, pointLines(out.GetPoints())...)
 }

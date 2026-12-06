@@ -109,6 +109,14 @@ grants {
     tools: [TOOL_KIND_READ]
   }
 }
+# The compare run of the blind second opinion (decision 0432) only reads.
+grants {
+  key: "comparer"
+  value {
+    network { access: ACCESS_GATEWAY }
+    tools: [TOOL_KIND_READ]
+  }
+}
 grants {
   key: "refinement-checker"
   value {
@@ -229,6 +237,12 @@ models {
   }
   roles {
     key: "second-opinion"
+    value { adapter: "claude-code" model: "claude-opus-5-5" }
+  }
+  # The compare run of the blind second opinion (decision 0432) on Opus,
+  # like the other judges.
+  roles {
+    key: "comparer"
     value { adapter: "claude-code" model: "claude-opus-5-5" }
   }
   # Refinement's check on Opus (decision 0340), which the built-in

@@ -349,6 +349,9 @@ func settings(p *policyv1alpha1.Profile) (controlplane.Settings, error) {
 			s.MaxAttempts[gate] = g.GetMaxAttempts()
 		}
 		s.Reviewers[gate] = g.GetReviewers()
+		// Only the gate ambiguity gets this far with show_answers
+		// (refusedSetting, blind-second-opinion BSO-002).
+		s.AnswersShown = s.AnswersShown || g.GetShowAnswers()
 		setMakers(gate, g, &s)
 		u := g.GetUsageBudget()
 		s.UsageBudget[gate] = policy.Caps{Tokens: u.GetTokens(), CostMicrodollars: u.GetCostMicrodollars(), Seconds: u.GetSeconds()}
@@ -434,6 +437,11 @@ func refusedSetting(gate string, g *policyv1alpha1.GateSettings) error {
 	if g.GetDistinctMakers() && !slices.Contains(distinctGates, gate) {
 		return fmt.Errorf("the gate %q takes no distinct_makers setting, because only %s count judges",
 			gate, strings.Join(distinctGates, " and "))
+	}
+	// Only the gate ambiguity has a second opinion whose answers can be shown
+	// (blind-second-opinion BSO-002).
+	if g.GetShowAnswers() && gate != "ambiguity" {
+		return fmt.Errorf("the gate %q takes no show_answers setting, because only ambiguity has a second opinion (blind-second-opinion BSO-002)", gate)
 	}
 	return nil
 }

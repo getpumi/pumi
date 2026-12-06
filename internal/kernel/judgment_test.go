@@ -226,7 +226,7 @@ func TestPlanningAfterTheCompareRunGetsBothAnswers(t *testing.T) {
 	if got := taskOfState(t, k, r, "planning"); strings.Contains(got, secondOpinionHeading) {
 		t.Errorf("the planning task after the second opinion and before the compare run holds it:\n%s", got)
 	}
-	result(t, k, r, "comparing", `{"comparisons":[{"questionId":"q1","agrees":true,"reason":"Both say yes.",`+proofJSON+`},{"questionId":"q2","agrees":false,"reason":"No versus maybe."}],`+provedJSON+`}`)
+	result(t, k, r, "comparing", `{"comparisons":[{"questionId":"q1","agree":true,"reason":"Both say yes.",`+proofJSON+`},{"questionId":"q2","agree":false,"reason":"No versus maybe."}],`+provedJSON+`}`)
 	want := strings.Join([]string{
 		"",
 		"## The second opinion",
@@ -256,7 +256,7 @@ func TestAQuestionTheSecondOpinionDidNotAnswerDoesNotAgree(t *testing.T) {
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	planned(t, k, r, twoQuestions)
 	result(t, k, r, "second-opinion", `{"answers":[{"questionId":"q1","answer":"yes",`+proofJSON+`}]}`)
-	result(t, k, r, "comparing", `{"comparisons":[{"questionId":"q1","agrees":true,"reason":"Same.",`+proofJSON+`},{"questionId":"q2","agrees":true,"reason":"Same.",`+proofJSON+`}]}`)
+	result(t, k, r, "comparing", `{"comparisons":[{"questionId":"q1","agree":true,"reason":"Same.",`+proofJSON+`},{"questionId":"q2","agree":true,"reason":"Same.",`+proofJSON+`}]}`)
 	want := "- `q2`: Is b?; the planning agent's answer: no, b; the second opinion gave no answer; they do not agree\n"
 	if got := taskOfState(t, k, r, "planning"); !strings.Contains(got, want) {
 		t.Errorf("the planning task =\n%s\nwant it to hold\n%s", got, want)

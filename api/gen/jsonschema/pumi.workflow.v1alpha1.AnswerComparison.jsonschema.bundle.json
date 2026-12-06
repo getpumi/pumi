@@ -292,7 +292,7 @@
         }
       },
       "properties": {
-        "agrees": {
+        "agree": {
           "default": false,
           "description": "Whether the two answers say the same in substance. An agreement with no\n evidence does not agree (decision 0425).",
           "type": "boolean"

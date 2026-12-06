@@ -282,7 +282,7 @@ message AnswerComparison {
     string question_id = 1;
     // Whether the two answers say the same in substance. An agreement with no
     // evidence does not agree (decision 0425).
-    bool agrees = 2;
+    bool agree = 2;
     // Why.
     string reason = 3;
     // The proof of the comparison.

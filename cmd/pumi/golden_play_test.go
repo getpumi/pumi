@@ -588,8 +588,8 @@ const (
 	planningOutputAQuestion = `{"plan":"Build it.","declaredPaths":["internal/**"],"questions":[{"id":"q1","text":"Which schema version?","agentAnswer":"The v1 schema."}]}`
 	opinionSameAnswer       = `{"answers":[{"questionId":"q1","answer":"The v1 schema.",` + proofField + `}],` + pointsField + `}`
 	opinionOtherAnswer      = `{"answers":[{"questionId":"q1","answer":"The v2 schema.",` + proofField + `}],` + pointsField + `}`
-	compareAgrees           = `{"comparisons":[{"questionId":"q1","agrees":true,"reason":"Both name the v1 schema.",` + proofField + `}],` + pointsField + `}`
-	compareDiffers          = `{"comparisons":[{"questionId":"q1","agrees":false,"reason":"The v1 schema and the v2 schema differ.",` + proofField + `}],` + pointsField + `}`
+	compareAgrees           = `{"comparisons":[{"questionId":"q1","agree":true,"reason":"Both name the v1 schema.",` + proofField + `}],` + pointsField + `}`
+	compareDiffers          = `{"comparisons":[{"questionId":"q1","agree":false,"reason":"The v1 schema and the v2 schema differ.",` + proofField + `}],` + pointsField + `}`
 )
 
 // The outputs of the coverage report and of the conformance audit

@@ -196,7 +196,7 @@ func TestTheAmbiguityGateDecidesOnTheCompareRun(t *testing.T) {
 		return &workflowv1alpha1.SecondOpinion_Answer{QuestionId: id, Answer: "x", Evidence: proof()}
 	}
 	compare := func(id string, agrees bool) *workflowv1alpha1.AnswerComparison_Comparison {
-		return &workflowv1alpha1.AnswerComparison_Comparison{QuestionId: id, Agrees: agrees, Reason: "r", Evidence: proof()}
+		return &workflowv1alpha1.AnswerComparison_Comparison{QuestionId: id, Agree: agrees, Reason: "r", Evidence: proof()}
 	}
 	both := []*workflowv1alpha1.SecondOpinion_Answer{answer("q1"), answer("q2")}
 	tests := []struct {

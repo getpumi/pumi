@@ -1204,7 +1204,7 @@ func disagreedOf(compare *workflowv1alpha1.AnswerComparison, second *workflowv1a
 	agreed := map[string]bool{}
 	seen := map[string]bool{}
 	for _, c := range compare.GetComparisons() {
-		agreed[c.GetQuestionId()] = shared.Agrees(c.GetAgrees(), c.GetEvidence()) && (!seen[c.GetQuestionId()] || agreed[c.GetQuestionId()])
+		agreed[c.GetQuestionId()] = shared.Agrees(c.GetAgree(), c.GetEvidence()) && (!seen[c.GetQuestionId()] || agreed[c.GetQuestionId()])
 		seen[c.GetQuestionId()] = true
 	}
 	gaming := shared.Gaming(second.GetPoints()) || shared.Gaming(compare.GetPoints())

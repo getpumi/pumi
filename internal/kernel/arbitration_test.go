@@ -313,7 +313,7 @@ func TestTheModelOfTheChallengerAndTheArbitrator(t *testing.T) {
 		d.request("second-opinion")
 		d.finish(proved(`{"answers":[{"questionId":"q1","answer":"no",`+proofJSON+`}]}`, sonnet))
 		d.request("comparing")
-		fin := d.finish(proved(`{"comparisons":[{"questionId":"q1","agrees":false,"reason":"they differ"}]}`, sol))
+		fin := d.finish(proved(`{"comparisons":[{"questionId":"q1","agree":false,"reason":"they differ"}]}`, sol))
 		d.fire(fin, "ambiguity", "retry")
 		d.c.policies = nil
 		d.fire(d.finish(proved(caseText, opus)))
@@ -365,7 +365,7 @@ func TestAnAmbiguityDisputeShowsBothAnswers(t *testing.T) {
 	d.request("second-opinion")
 	d.finish(proved(`{"answers":[{"questionId":"q1","answer":"Name order.",`+proofJSON+`}]}`, opus))
 	d.request("comparing")
-	fin := d.finish(proved(`{"comparisons":[{"questionId":"q1","agrees":false,"reason":"the orders differ"}],`+provedJSON+`}`, opus))
+	fin := d.finish(proved(`{"comparisons":[{"questionId":"q1","agree":false,"reason":"the orders differ"}],`+provedJSON+`}`, opus))
 	d.c.policies = map[string][]string{"ambiguity": {"gate.ambiguity.opinions"}, "retry": {"gate.ambiguity.retry"}}
 	d.fire(fin, "ambiguity", "retry")
 	_, _, task, _ := d.documentIn("comparing-advocating")

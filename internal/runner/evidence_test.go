@@ -238,7 +238,7 @@ func TestARulingIsAJudgesOutput(t *testing.T) {
 func TestTheCompareRunsEvidenceIsChecked(t *testing.T) {
 	comparison := func(e *harnessv1alpha1.Evidence) *workflowv1alpha1.AnswerComparison {
 		return &workflowv1alpha1.AnswerComparison{Comparisons: []*workflowv1alpha1.AnswerComparison_Comparison{
-			{QuestionId: "q1", Agrees: true, Reason: "r", Evidence: []*harnessv1alpha1.Evidence{e}},
+			{QuestionId: "q1", Agree: true, Reason: "r", Evidence: []*harnessv1alpha1.Evidence{e}},
 		}}
 	}
 	f := judgeFixture(t, comparison(fileQuote("main.go", 1, 1, "func main")))

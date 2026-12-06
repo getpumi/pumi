@@ -64,7 +64,7 @@ func auditBy(t *testing.T, inv, maker string, v eventsv1alpha1.VerdictRecorded_V
 func opinionBy(t *testing.T, maker string) [][]proto.Message {
 	t.Helper()
 	answers := []*workflowv1alpha1.SecondOpinion_Answer{{QuestionId: "q1", Answer: "a", Evidence: proof()}}
-	compared := &workflowv1alpha1.AnswerComparison{Comparisons: []*workflowv1alpha1.AnswerComparison_Comparison{{QuestionId: "q1", Agrees: true, Reason: "r", Evidence: proof()}}}
+	compared := &workflowv1alpha1.AnswerComparison{Comparisons: []*workflowv1alpha1.AnswerComparison_Comparison{{QuestionId: "q1", Agree: true, Reason: "r", Evidence: proof()}}}
 	return [][]proto.Message{
 		byMaker(maker, judgeRun(t, "i-1", "pumi.workflow.v1alpha1.SecondOpinion", "second-opinion", &workflowv1alpha1.SecondOpinion{Answers: answers})),
 		judgeRun(t, "i-2", "pumi.workflow.v1alpha1.AnswerComparison", "comparer", compared),

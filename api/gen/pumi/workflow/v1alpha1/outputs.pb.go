@@ -2039,7 +2039,7 @@ type AnswerComparison_Comparison struct {
 	QuestionId string `protobuf:"bytes,1,opt,name=question_id,json=questionId,proto3" json:"question_id,omitempty"`
 	// Whether the two answers say the same in substance. An agreement with no
 	// evidence does not agree (decision 0425).
-	Agrees bool `protobuf:"varint,2,opt,name=agrees,proto3" json:"agrees,omitempty"`
+	Agree bool `protobuf:"varint,2,opt,name=agree,proto3" json:"agree,omitempty"`
 	// Why.
 	Reason string `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
 	// The proof of the comparison.
@@ -2085,9 +2085,9 @@ func (x *AnswerComparison_Comparison) GetQuestionId() string {
 	return ""
 }
 
-func (x *AnswerComparison_Comparison) GetAgrees() bool {
+func (x *AnswerComparison_Comparison) GetAgree() bool {
 	if x != nil {
-		return x.Agrees
+		return x.Agree
 	}
 	return false
 }
@@ -2341,16 +2341,16 @@ const file_pumi_workflow_v1alpha1_outputs_proto_rawDesc = "" +
 	"questionId\x12\x16\n" +
 	"\x06answer\x18\x02 \x01(\tR\x06answer\x12\x16\n" +
 	"\x06agrees\x18\x03 \x01(\bR\x06agrees\x12;\n" +
-	"\bevidence\x18\x04 \x03(\v2\x1f.pumi.harness.v1alpha1.EvidenceR\bevidence\"\x8e\x03\n" +
+	"\bevidence\x18\x04 \x03(\v2\x1f.pumi.harness.v1alpha1.EvidenceR\bevidence\"\x8c\x03\n" +
 	"\x10AnswerComparison\x12U\n" +
 	"\vcomparisons\x18\x01 \x03(\v23.pumi.workflow.v1alpha1.AnswerComparison.ComparisonR\vcomparisons\x12P\n" +
 	"\x10command_requests\x18\x02 \x03(\v2%.pumi.harness.v1alpha1.CommandRequestR\x0fcommandRequests\x124\n" +
-	"\x06points\x18\x03 \x03(\v2\x1c.pumi.harness.v1alpha1.PointR\x06points\x1a\x9a\x01\n" +
+	"\x06points\x18\x03 \x03(\v2\x1c.pumi.harness.v1alpha1.PointR\x06points\x1a\x98\x01\n" +
 	"\n" +
 	"Comparison\x12\x1f\n" +
 	"\vquestion_id\x18\x01 \x01(\tR\n" +
-	"questionId\x12\x16\n" +
-	"\x06agrees\x18\x02 \x01(\bR\x06agrees\x12\x16\n" +
+	"questionId\x12\x14\n" +
+	"\x05agree\x18\x02 \x01(\bR\x05agree\x12\x16\n" +
 	"\x06reason\x18\x03 \x01(\tR\x06reason\x12;\n" +
 	"\bevidence\x18\x04 \x03(\v2\x1f.pumi.harness.v1alpha1.EvidenceR\bevidence\"]\n" +
 	"\x0fArbitrationCase\x12\x14\n" +

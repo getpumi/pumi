@@ -433,11 +433,11 @@ func (r *planRun) comparisonJudgment(text string) []string {
 			line += "; the second opinion gave no answer"
 		}
 		line += "; the compare run found that they "
-		if !shared.Agrees(c.GetAgrees(), c.GetEvidence()) {
+		if !shared.Agrees(c.GetAgree(), c.GetEvidence()) {
 			line += "do not "
 		}
 		line += "agree"
-		if c.GetAgrees() && !shared.Agrees(c.GetAgrees(), c.GetEvidence()) {
+		if c.GetAgree() && !shared.Agrees(c.GetAgree(), c.GetEvidence()) {
 			line += " (it agreed with no evidence)"
 		}
 		line += ": " + oneLine(c.GetReason())

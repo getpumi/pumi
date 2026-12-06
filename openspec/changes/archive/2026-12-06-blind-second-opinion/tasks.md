@@ -47,4 +47,4 @@ The tests that read `.pumi/`, which only a person writes, fail from task 2.5 on 
 
 - [x] 4.1 Write `.pumi/workflows/full/`: copy into `workflow.txtpb`, as task 2.5 left the first workflow, the changed `second-opinion` and `second-opinion-escalated` states, the new `comparing`, `comparing-escalated` and `comparing-asking` states and the renamed arbitration states `comparing-advocating`, `comparing-challenging` and `comparing-ruling`, with their comments; replace `answer-questions.md` with the new text and add `compare-answers.md`, each with the sentence on reading the workspace with the harness's tools that the own task texts have.
 - [x] 4.2 Edit `.pumi/pumi.txtpb`: add the model role `comparer` on `claude-code` with `claude-opus-5-5`, and its grant, `network { access: ACCESS_GATEWAY }` and `tools: [TOOL_KIND_READ]`, with a comment that names decision 0432.
-- [ ] 4.3 Run `make build`, `make test`, `make lint`, `make imports` and `make spdx`; the tests of Pumi's own configuration now pass.
+- [x] 4.3 Run `make build`, `make test`, `make lint`, `make imports` and `make spdx`; the tests of Pumi's own configuration now pass.

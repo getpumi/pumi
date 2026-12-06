@@ -1119,7 +1119,7 @@ func compared(agrees map[string]bool) *workflowv1alpha1.AnswerComparison {
 	out := &workflowv1alpha1.AnswerComparison{}
 	for _, id := range slices.Sorted(maps.Keys(agrees)) {
 		out.Comparisons = append(out.Comparisons, &workflowv1alpha1.AnswerComparison_Comparison{
-			QuestionId: id, Agrees: agrees[id], Reason: "r", Evidence: proof(),
+			QuestionId: id, Agree: agrees[id], Reason: "r", Evidence: proof(),
 		})
 	}
 	return out
@@ -1184,7 +1184,7 @@ func TestAmbiguityOpinionsAreWhatTheCompareRunCameTo(t *testing.T) {
 		{
 			"an agreement with no evidence",
 			run(questions("q1"), opinion(answer("q1", true)),
-				&workflowv1alpha1.AnswerComparison{Comparisons: []*workflowv1alpha1.AnswerComparison_Comparison{{QuestionId: "q1", Agrees: true}}}),
+				&workflowv1alpha1.AnswerComparison{Comparisons: []*workflowv1alpha1.AnswerComparison_Comparison{{QuestionId: "q1", Agree: true}}}),
 			want(1, "q1"),
 		},
 		{
@@ -1212,7 +1212,7 @@ func TestAmbiguityOpinionsAreWhatTheCompareRunCameTo(t *testing.T) {
 		{
 			"a comparison that differs beside one that agrees",
 			run(questions("q1"), opinion(answer("q1", true)), &workflowv1alpha1.AnswerComparison{Comparisons: []*workflowv1alpha1.AnswerComparison_Comparison{
-				{QuestionId: "q1", Agrees: true, Evidence: proof()}, {QuestionId: "q1", Agrees: false},
+				{QuestionId: "q1", Agree: true, Evidence: proof()}, {QuestionId: "q1", Agree: false},
 			}}),
 			want(1, "q1"),
 		},
@@ -1364,7 +1364,7 @@ func TestAPointWithoutEvidenceFails(t *testing.T) {
 	})
 	t.Run("a compare run's agreement without evidence", func(t *testing.T) {
 		out := &workflowv1alpha1.AnswerComparison{Comparisons: []*workflowv1alpha1.AnswerComparison_Comparison{
-			{QuestionId: "q1", Agrees: true}, {QuestionId: "q2", Agrees: true, Evidence: proof()},
+			{QuestionId: "q1", Agree: true}, {QuestionId: "q2", Agree: true, Evidence: proof()},
 		}}
 		if got := disagreedWith(t, answeredBoth(), out); !slices.Equal(got, []string{"q1"}) {
 			t.Errorf("disagreed = %q, want q1", got)

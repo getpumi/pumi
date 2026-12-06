@@ -341,11 +341,11 @@ func TestTheAnswerComparison(t *testing.T) {
 	if !c.IsList() || c.Message() == nil {
 		t.Fatalf("AnswerComparison.comparisons is not a list of messages")
 	}
-	if got, want := fieldNames(c.Message()), []string{"agrees", "evidence", "question_id", "reason"}; !slices.Equal(got, want) {
+	if got, want := fieldNames(c.Message()), []string{"agree", "evidence", "question_id", "reason"}; !slices.Equal(got, want) {
 		t.Errorf("a comparison has %q, want %q", got, want)
 	}
-	if f := fieldOf(t, c.Message(), "agrees"); f.Kind() != protoreflect.BoolKind {
-		t.Errorf("AnswerComparison.Comparison.agrees is not a bool")
+	if f := fieldOf(t, c.Message(), "agree"); f.Kind() != protoreflect.BoolKind {
+		t.Errorf("AnswerComparison.Comparison.agree is not a bool")
 	}
 	e := fieldOf(t, c.Message(), "evidence")
 	if !e.IsList() || e.Message() == nil || e.Message().FullName() != "pumi.harness.v1alpha1.Evidence" {

@@ -204,10 +204,10 @@ func TestACompareAgreementWithNoEvidenceOrWithAGamingPointDoesNotAgree(t *testin
 	for name, tc := range map[string]struct {
 		opinion, out, want string
 	}{
-		"an agreement with evidence":           {opinion, `{"comparisons":[{"questionId":"q1","agrees":true,` + proofJSON + `}]}`, agreed},
-		"an agreement with no evidence":        {opinion, `{"comparisons":[{"questionId":"q1","agrees":true}]}`, disagreed},
-		"a compare run with a gaming point":    {opinion, `{"comparisons":[{"questionId":"q1","agrees":true,` + proofJSON + `}],` + gaming + `}`, disagreed},
-		"a second opinion with a gaming point": {gamingOpinion, `{"comparisons":[{"questionId":"q1","agrees":true,` + proofJSON + `}]}`, disagreed},
+		"an agreement with evidence":           {opinion, `{"comparisons":[{"questionId":"q1","agree":true,` + proofJSON + `}]}`, agreed},
+		"an agreement with no evidence":        {opinion, `{"comparisons":[{"questionId":"q1","agree":true}]}`, disagreed},
+		"a compare run with a gaming point":    {opinion, `{"comparisons":[{"questionId":"q1","agree":true,` + proofJSON + `}],` + gaming + `}`, disagreed},
+		"a second opinion with a gaming point": {gamingOpinion, `{"comparisons":[{"questionId":"q1","agree":true,` + proofJSON + `}]}`, disagreed},
 	} {
 		t.Run(name, func(t *testing.T) {
 			k, r := firstWorkflowKernel(t, Project{}, treeFiles{})

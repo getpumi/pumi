@@ -710,7 +710,7 @@ func (r *planRun) secondOpinionSection() string {
 			continue
 		}
 		item += "; the second opinion's answer: " + oneLine(a.GetAnswer()) + "; they "
-		if c, ok := comparisons[q.GetId()]; !ok || !shared.Agrees(c.GetAgrees(), c.GetEvidence()) || gaming {
+		if c, ok := comparisons[q.GetId()]; !ok || !shared.Agrees(c.GetAgree(), c.GetEvidence()) || gaming {
 			item += "do not "
 		}
 		items = append(items, item+"agree")

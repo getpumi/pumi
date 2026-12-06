@@ -406,6 +406,11 @@ func (r *planRun) implementersPathsSection() (string, error) {
 func (r *planRun) narrativesSection() string {
 	var b strings.Builder
 	b.WriteString("## The narratives\n\nThe narrative is the final authority when the spec can be read more than one way.\n")
+	// A judge that took a narrative here for a part of a handoff document
+	// quoted it as one and gave no verdict (decision 0471).
+	b.WriteString("Each narrative below is in a file of the tree: the change's in the change's `proposal.md`, " +
+		"and a capability's in its `spec.md` under `openspec/specs/`. Quote a narrative from that file, " +
+		"as a quote of a file of the judged tree; it is not a part of a handoff document.\n")
 	var change string
 	var caps map[string]string
 	switch {

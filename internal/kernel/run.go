@@ -1551,6 +1551,10 @@ func (r *planRun) fire(ctx context.Context, e *cloudeventsv1.CloudEvent, trigger
 		case i < len(made) && (t.Action != arbitrateAction || made[i].action == arbitrateAction):
 			d = made[i]
 			i++
+		// Whether to ask for arbitrate is not in the log: it is worked out
+		// again from the configuration's models on a replay, so a restart
+		// with other model roles between a result's decisions and its
+		// transition may ask where the first run did not.
 		case t.Action == arbitrateAction && r.noArbitration() != "":
 			denials = append(denials, r.noArbitration())
 			continue

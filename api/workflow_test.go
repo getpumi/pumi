@@ -402,7 +402,7 @@ func TestTheOutputMessagesRoundTripThroughProtojson(t *testing.T) {
 			},
 		},
 		&workflowv1alpha1.SecondOpinion{Answers: []*workflowv1alpha1.SecondOpinion_Answer{{QuestionId: "q1", Answer: "File order."}}},
-		&workflowv1alpha1.AnswerComparison{Comparisons: []*workflowv1alpha1.AnswerComparison_Comparison{{QuestionId: "q1", Agrees: true, Reason: "Both say file order."}}},
+		&workflowv1alpha1.AnswerComparison{Comparisons: []*workflowv1alpha1.AnswerComparison_Comparison{{QuestionId: "q1", Agree: true, Reason: "Both say file order."}}},
 		&workflowv1alpha1.PlanReviewOutput{
 			Verdict: workflowv1alpha1.PlanReviewOutput_VERDICT_PASS,
 			Reason:  "The requirements serve the narrative.",

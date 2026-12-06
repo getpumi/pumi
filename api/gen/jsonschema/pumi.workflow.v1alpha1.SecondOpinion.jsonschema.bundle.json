@@ -303,7 +303,7 @@
           "type": "string"
         },
         "evidence": {
-          "description": "The proof of the answer. An answer with none does not agree (decision\n 0425).",
+          "description": "The proof of the answer, which the compare run reads beside the\n answer (requirement BSO-004, decision 0425).",
           "items": {
             "$ref": "#/$defs/pumi.harness.v1alpha1.Evidence.jsonschema.json"
           },

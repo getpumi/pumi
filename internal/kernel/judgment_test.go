@@ -599,3 +599,22 @@ func TestOnlyAStateJudgedInTheGateRoleCountsJudges(t *testing.T) {
 		})
 	}
 }
+
+// Verifies: JDG-005, JDG-007
+func TestThePlanningTaskSaysWhatTheGateCounted(t *testing.T) {
+	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
+	planned(t, k, r, twoQuestions)
+	result(t, k, r, "second-opinion", `{"answers":[{"questionId":"q1","answer":"yes",`+proofJSON+`},{"questionId":"q2","answer":"no",`+proofJSON+`}]}`)
+	// q1 is compared twice, first as differing; q2 is left out. The gate counts
+	// both as disagreed (shared.DisagreedQuestions), so the planner is told so.
+	result(t, k, r, "comparing", `{"comparisons":[{"questionId":"q1","agree":false,"reason":"No."},{"questionId":"q1","agree":true,"reason":"Same.",`+proofJSON+`}],`+provedJSON+`}`)
+	got := taskOfState(t, k, r, "planning")
+	for _, want := range []string{
+		"- `q1`: Is a?; the planning agent's answer: yes, a; the second opinion's answer: yes; they do not agree\n",
+		"- `q2`: Is b?; the planning agent's answer: no, b; the second opinion's answer: no; they do not agree\n",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the planning task =\n%s\nwant it to hold\n%s", got, want)
+		}
+	}
+}

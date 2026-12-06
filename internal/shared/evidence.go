@@ -79,9 +79,10 @@ func VerdictFails(fail, pass bool, points []*harnessv1alpha1.Point) bool {
 	return fail || Gaming(points) || (pass && !PassHolds(points))
 }
 
-// Agrees reports whether an agreement of plan review or an answer of the
-// second opinion agrees: it says so and gives evidence (decision 0425,
-// requirement EVD-006).
+// Agrees reports whether an agreement of plan review or a comparison of the
+// compare run agrees: it says so and gives evidence (decisions 0425 and 0432,
+// requirements EVD-006 and BSO-005). Pumi does not read a second opinion's
+// agrees (BSO-001).
 func Agrees(agrees bool, evidence []*harnessv1alpha1.Evidence) bool {
 	return agrees && len(evidence) > 0
 }

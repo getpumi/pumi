@@ -527,7 +527,7 @@ states {
 # 3b. Comparing (gate role, decision 0432, BSO-003 to BSO-005): a fresh compare
 # run reads the planning agent's answers and the second opinion's, and says for
 # each question whether they agree, with evidence from the tree that both rest
-# on, as a judge does (JDG-004). To planning on the ambiguity gate, which needs
+# on, as a judge does (BSO-005). To planning on the ambiguity gate, which needs
 # every question answered and agreed with, and the planning task then gets both
 # answers (JDG-006, JDG-007); otherwise arbitrate, where the answers that differ
 # are argued out, and escalate, where a person decides (ARB-001). It gets no

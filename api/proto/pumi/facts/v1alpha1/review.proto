@@ -128,16 +128,17 @@ message AmbiguityOpinions {
     source: SOURCE_MODEL
   };
 
-  // Opinions is what the second opinion came to.
+  // Opinions is what the compare run came to on the second opinion's answers.
   message Opinions {
     // The number of open questions of the plan's last planning output before
-    // the second opinion.
+    // the compare run.
     int64 questions = 1;
     // The ids of the questions that the second opinion did not answer or that
     // the compare run did not find to agree, sorted.
     repeated string disagreed = 2;
-    // The model role of the second opinion, so that the fact records its
-    // model as every model-judged fact does (decision 0137).
+    // The model roles of the second opinion and the compare run, so that the
+    // fact records their models as every model-judged fact does (decision
+    // 0137).
     repeated string models = 3;
     // Whether the second opinion is from another maker than the planning runs
     // before it (MKR-004 and MKR-002).

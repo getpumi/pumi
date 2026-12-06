@@ -1238,6 +1238,37 @@ func TestAmbiguityOpinionsAreWhatTheCompareRunCameTo(t *testing.T) {
 			t.Errorf("ambiguity.opinions = %v, want %v", got, want(1, "q1"))
 		}
 	})
+	// A later second opinion is left out when it is no verdict, when it asks
+	// for commands, or when it comes after the compare run, so the answer to q1
+	// that counts is the earlier one, which the compare run agreed with.
+	later := func(n int, inv string, res *cloudeventsv1.CloudEvent) []*cloudeventsv1.CloudEvent {
+		return []*cloudeventsv1.CloudEvent{secondOpinionRequested(t, n, inv), res}
+	}
+	noVerdict := func(n int, inv string) *cloudeventsv1.CloudEvent {
+		raw, err := protojson.Marshal(opinion())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return event(t, n, &eventsv1alpha1.InvocationResult{Invocation: inv, Output: string(raw),
+			EvidenceCheck: &eventsv1alpha1.InvocationResult_EvidenceCheck{Quotes: 1, Problems: []string{"a misquote"}}})
+	}
+	asking := &workflowv1alpha1.SecondOpinion{CommandRequests: []*harnessv1alpha1.CommandRequest{{Command: "make license", Reason: "r", Task: "3.1"}}}
+	for name, at := range map[string]struct {
+		pos    int
+		events []*cloudeventsv1.CloudEvent
+	}{
+		"a second opinion that is no verdict":     {5, later(10, "inv-2b", noVerdict(11, "inv-2b"))},
+		"a second opinion that asks for commands": {5, later(10, "inv-2b", result(t, 11, "inv-2b", nil, asking))},
+		"a second opinion after the compare run":  {7, later(10, "inv-2b", result(t, 11, "inv-2b", nil, opinion()))},
+	} {
+		t.Run(name+" is not the one compared", func(t *testing.T) {
+			log := run(questions("q1"), opinion(answer("q1", false)), compared(map[string]bool{"q1": true}))
+			log = slices.Insert(log, at.pos, at.events...)
+			if got := project(t, p, keys, log); !proto.Equal(got, want(1)) {
+				t.Errorf("ambiguity.opinions = %v, want %v", got, want(1))
+			}
+		})
+	}
 	t.Run("not a compare run", func(t *testing.T) {
 		log := []*cloudeventsv1.CloudEvent{
 			added(t, 1, "plan-a"), added(t, 2, "plan-b"),

@@ -669,17 +669,18 @@ func (x *RefinementCheck_Verdict) GetModels() []string {
 	return nil
 }
 
-// Opinions is what the second opinion came to.
+// Opinions is what the compare run came to on the second opinion's answers.
 type AmbiguityOpinions_Opinions struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The number of open questions of the plan's last planning output before
-	// the second opinion.
+	// the compare run.
 	Questions int64 `protobuf:"varint,1,opt,name=questions,proto3" json:"questions,omitempty"`
 	// The ids of the questions that the second opinion did not answer or that
 	// the compare run did not find to agree, sorted.
 	Disagreed []string `protobuf:"bytes,2,rep,name=disagreed,proto3" json:"disagreed,omitempty"`
-	// The model role of the second opinion, so that the fact records its
-	// model as every model-judged fact does (decision 0137).
+	// The model roles of the second opinion and the compare run, so that the
+	// fact records their models as every model-judged fact does (decision
+	// 0137).
 	Models []string `protobuf:"bytes,3,rep,name=models,proto3" json:"models,omitempty"`
 	// Whether the second opinion is from another maker than the planning runs
 	// before it (MKR-004 and MKR-002).

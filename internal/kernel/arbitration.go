@@ -416,10 +416,7 @@ func (r *planRun) comparisonJudgment(text string) []string {
 	for _, q := range r.questions {
 		questions[q.GetId()] = q
 	}
-	answers := map[string]*workflowv1alpha1.SecondOpinion_Answer{}
-	for _, a := range r.opinion.GetAnswers() {
-		answers[a.GetQuestionId()] = a
-	}
+	answers := r.opinionAnswers()
 	var lines []string
 	for _, c := range out.GetComparisons() {
 		id := c.GetQuestionId()
@@ -483,7 +480,8 @@ func auditJudgment(text string) (verdict string, lines []string) {
 }
 
 // opinionJudgment returns a line for each answer and point of a second
-// opinion's output.
+// opinion's output. It does not read an answer's agrees: only the compare run
+// decides agreement (requirement BSO-001, decision 0432).
 func opinionJudgment(text string) []string {
 	var out workflowv1alpha1.SecondOpinion
 	if !readOutput(text, &out) {
@@ -491,7 +489,7 @@ func opinionJudgment(text string) []string {
 	}
 	var lines []string
 	for _, a := range out.GetAnswers() {
-		lines = append(lines, "the question "+code(a.GetQuestionId())+": the second opinion "+agreement(a.GetAgrees(), a.GetEvidence())+": "+oneLine(a.GetAnswer()))
+		lines = append(lines, "the question "+code(a.GetQuestionId())+": the second opinion's answer: "+oneLine(a.GetAnswer()))
 	}
 	return append(lines, pointLines(out.GetPoints())...)
 }

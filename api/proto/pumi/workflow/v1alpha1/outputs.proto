@@ -255,8 +255,8 @@ message SecondOpinion {
     // question. Pumi no longer reads it: the compare run decides agreement
     // (requirement BSO-001, decision 0432).
     bool agrees = 3;
-    // The proof of the answer. An answer with none does not agree (decision
-    // 0425).
+    // The proof of the answer, which the compare run reads beside the
+    // answer (requirement BSO-004, decision 0425).
     repeated pumi.harness.v1alpha1.Evidence evidence = 4;
   }
 

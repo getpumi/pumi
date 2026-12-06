@@ -349,6 +349,9 @@ func settings(p *policyv1alpha1.Profile) (controlplane.Settings, error) {
 			s.MaxAttempts[gate] = g.GetMaxAttempts()
 		}
 		s.Reviewers[gate] = g.GetReviewers()
+		// Only the gate ambiguity gets this far with show_answers
+		// (refusedSetting, blind-second-opinion BSO-002).
+		s.AnswersShown = s.AnswersShown || g.GetShowAnswers()
 		setMakers(gate, g, &s)
 		u := g.GetUsageBudget()
 		s.UsageBudget[gate] = policy.Caps{Tokens: u.GetTokens(), CostMicrodollars: u.GetCostMicrodollars(), Seconds: u.GetSeconds()}
@@ -458,13 +461,8 @@ func unknownValue(gate, setting string, value int32, names map[int32]string) err
 }
 
 // setMakers reads the other_maker and distinct_makers settings of the gate's
-// settings g into s (judge-from-another-maker MKR-001), and its show_answers
-// setting, which only the gate ambiguity may have (refusedSetting,
-// blind-second-opinion BSO-002).
+// settings g into s (judge-from-another-maker MKR-001).
 func setMakers(gate string, g *policyv1alpha1.GateSettings, s *controlplane.Settings) {
-	if g.GetShowAnswers() {
-		s.AnswersShown = true
-	}
 	switch g.GetOtherMaker() {
 	case policyv1alpha1.OtherMaker_OTHER_MAKER_ENFORCE:
 		s.OtherMaker[gate] = controlplane.Enforce

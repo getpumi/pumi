@@ -661,10 +661,7 @@ func (r *planRun) openQuestionsSection() string {
 // plan's last after the planning output whose result was a verdict, as no
 // verdict is left out when it is followed.
 func (r *planRun) answersToCompareSection() string {
-	answers := map[string]*workflowv1alpha1.SecondOpinion_Answer{}
-	for _, a := range r.opinion.GetAnswers() {
-		answers[a.GetQuestionId()] = a
-	}
+	answers := r.opinionAnswers()
 	items := make([]string, 0, len(r.questions))
 	for _, q := range r.questions {
 		item := questionItem(q)
@@ -686,21 +683,12 @@ func (r *planRun) answersToCompareSection() string {
 
 // secondOpinionSection returns the section of the task of a planning run after
 // a compare run: each question with the planning agent's answer, the second
-// opinion's answer, and whether the compare run found them to agree. A question
-// that the second opinion did not answer does not agree (requirement JDG-007),
-// nor does one that the compare run left out or agreed with no evidence, nor
-// does any question after a second opinion or a compare run with a gaming point
-// (requirements BSO-005, EVD-006 and EVD-007).
+// opinion's answer, and whether the compare run found them to agree, as
+// shared.DisagreedQuestions decides for the gate (requirements JDG-005,
+// JDG-007, BSO-005, EVD-006 and EVD-007).
 func (r *planRun) secondOpinionSection() string {
-	answers := map[string]*workflowv1alpha1.SecondOpinion_Answer{}
-	for _, a := range r.opinion.GetAnswers() {
-		answers[a.GetQuestionId()] = a
-	}
-	comparisons := map[string]*workflowv1alpha1.AnswerComparison_Comparison{}
-	for _, c := range r.comparison.GetComparisons() {
-		comparisons[c.GetQuestionId()] = c
-	}
-	gaming := shared.Gaming(r.opinion.GetPoints()) || shared.Gaming(r.comparison.GetPoints())
+	answers := r.opinionAnswers()
+	disagreed := shared.DisagreedQuestions(r.questions, r.opinion, r.comparison)
 	items := make([]string, 0, len(r.questions))
 	for _, q := range r.questions {
 		item := questionItem(q)
@@ -710,7 +698,7 @@ func (r *planRun) secondOpinionSection() string {
 			continue
 		}
 		item += "; the second opinion's answer: " + oneLine(a.GetAnswer()) + "; they "
-		if c, ok := comparisons[q.GetId()]; !ok || !shared.Agrees(c.GetAgree(), c.GetEvidence()) || gaming {
+		if slices.Contains(disagreed, q.GetId()) {
 			item += "do not "
 		}
 		items = append(items, item+"agree")
@@ -719,6 +707,16 @@ func (r *planRun) secondOpinionSection() string {
 	b.WriteString("## The second opinion\n")
 	list(&b, "The second opinion answered each open question of your last plan, and a compare run said whether the two answers agree. Take its answers into account and plan again:", items)
 	return b.String()
+}
+
+// opinionAnswers returns the answers of the plan's last second opinion by the
+// id of their question; the last answer to a question is the one kept.
+func (r *planRun) opinionAnswers() map[string]*workflowv1alpha1.SecondOpinion_Answer {
+	answers := map[string]*workflowv1alpha1.SecondOpinion_Answer{}
+	for _, a := range r.opinion.GetAnswers() {
+		answers[a.GetQuestionId()] = a
+	}
+	return answers
 }
 
 // questionItem returns one line about the open question q: its id, its text

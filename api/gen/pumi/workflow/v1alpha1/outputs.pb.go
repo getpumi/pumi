@@ -1967,8 +1967,8 @@ type SecondOpinion_Answer struct {
 	// question. Pumi no longer reads it: the compare run decides agreement
 	// (requirement BSO-001, decision 0432).
 	Agrees bool `protobuf:"varint,3,opt,name=agrees,proto3" json:"agrees,omitempty"`
-	// The proof of the answer. An answer with none does not agree (decision
-	// 0425).
+	// The proof of the answer, which the compare run reads beside the
+	// answer (requirement BSO-004, decision 0425).
 	Evidence      []*v1alpha1.Evidence `protobuf:"bytes,4,rep,name=evidence,proto3" json:"evidence,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

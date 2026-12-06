@@ -3,7 +3,7 @@
     "pumi.facts.v1alpha1.AmbiguityOpinions.Opinions.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
-      "description": "Opinions is what the second opinion came to.",
+      "description": "Opinions is what the compare run came to on the second opinion's answers.",
       "patternProperties": {
         "^(from_other_maker)$": {
           "default": false,
@@ -39,7 +39,7 @@
           "type": "array"
         },
         "models": {
-          "description": "The model role of the second opinion, so that the fact records its\n model as every model-judged fact does (decision 0137).",
+          "description": "The model roles of the second opinion and the compare run, so that the\n fact records their models as every model-judged fact does (decision\n 0137).",
           "items": {
             "type": "string"
           },
@@ -56,7 +56,7 @@
             }
           ],
           "default": 0,
-          "description": "The number of open questions of the plan's last planning output before\n the second opinion."
+          "description": "The number of open questions of the plan's last planning output before\n the compare run."
         },
         "workMakers": {
           "description": "The makers of the planning runs before the second opinion, sorted, with\n no empty or repeated maker (MKR-004).",

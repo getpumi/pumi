@@ -361,15 +361,25 @@ func checkNoSection(t *testing.T, task, heading string) {
 func TestAnAmbiguityDisputeShowsBothAnswers(t *testing.T) {
 	d := newDispute(t, modelsOf(map[string]string{"z-other": sol}))
 	d.request("planning")
-	d.finish(proved(`{"plan":"p","questions":[{"id":"q1","text":"Which order?","agentAnswer":"File order."}]}`, opus))
+	d.finish(proved(`{"plan":"p","questions":[{"id":"q1","text":"Which order?","agentAnswer":"File order."},`+
+		`{"id":"q2","text":"Which case?","agentAnswer":"Snake case."}]}`, opus))
 	d.request("second-opinion")
-	d.finish(proved(`{"answers":[{"questionId":"q1","answer":"Name order.",`+proofJSON+`}]}`, opus))
+	d.finish(proved(`{"answers":[{"questionId":"q1","answer":"Name order.",`+proofJSON+`},{"questionId":"q2","answer":"Snake case.","agrees":true,`+proofJSON+`}]}`, opus))
 	d.request("comparing")
-	fin := d.finish(proved(`{"comparisons":[{"questionId":"q1","agree":false,"reason":"the orders differ"}],`+provedJSON+`}`, opus))
+	fin := d.finish(proved(`{"comparisons":[{"questionId":"q1","agree":false,"reason":"the orders differ"},`+
+		`{"questionId":"q2","agree":true,"reason":"both say snake case"}],`+provedJSON+`}`, opus))
 	d.c.policies = map[string][]string{"ambiguity": {"gate.ambiguity.opinions"}, "retry": {"gate.ambiguity.retry"}}
 	d.fire(fin, "ambiguity", "retry")
 	_, _, task, _ := d.documentIn("comparing-advocating")
-	checkHeld(t, task, disputeHeading, "ambiguity", "`q1`", "File order.", "Name order.", "do not agree", "the orders differ")
+	checkHeld(t, task, disputeHeading, "ambiguity",
+		"the question `q1`: Which order?; the planning agent's answer: File order.; the second opinion's answer: Name order.; the compare run found that they do not agree: the orders differ",
+		"the question `q2`: Which case?; the planning agent's answer: Snake case.; the second opinion's answer: Snake case.; the compare run found that they do not agree (it agreed with no evidence): both say snake case",
+		"the point The work holds.")
+	// Pumi does not read the second opinion's agrees (BSO-001): the dispute
+	// says only what the compare run found.
+	if section, _ := sectionOf(task, disputeHeading); strings.Contains(section, "the second opinion agrees") || strings.Contains(section, "the second opinion does not agree") {
+		t.Errorf("the dispute reads the second opinion's agrees:\n%s", section)
+	}
 }
 
 // Verifies: ARB-003, ARB-005

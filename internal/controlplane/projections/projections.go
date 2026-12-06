@@ -1148,10 +1148,10 @@ func conformanceAudit() Projection {
 // BSO-005): the number of open questions of the plan's last planning output
 // before the run, the ids of those that the plan's last second opinion before
 // the run did not answer or that the run did not report as agreeing
-// (disagreedOf), the model roles of that second opinion and of the run, and the
-// second opinion's recorded maker, the makers of the planning runs before it
-// and whether it is from another maker than them (judge-from-another-maker
-// MKR-004). The second opinion's own agrees is not read. It is missing when the
+// (shared.DisagreedQuestions), the model roles of that second opinion and of
+// the run, and the second opinion's recorded maker, the makers of the planning
+// runs before it and whether it is from another maker than them
+// (judge-from-another-maker MKR-004). The second opinion's own agrees is not read. It is missing when the
 // invocation is not a compare run of the plan with a result.
 func ambiguityOpinions() Projection {
 	return Projection{
@@ -1180,42 +1180,12 @@ func ambiguityOpinions() Projection {
 				return nil, err
 			}
 			value := &factsv1alpha1.AmbiguityOpinions_Opinions{
-				Questions: int64(len(planning.GetQuestions())), Disagreed: disagreedOf(&out, second.out, planning), Models: models,
+				Questions: int64(len(planning.GetQuestions())), Disagreed: shared.DisagreedQuestions(planning.GetQuestions(), second.out, &out), Models: models,
 				FromOtherMaker: planned.fromOther(second.maker), Makers: recorded([]string{second.maker}), WorkMakers: planned.makers,
 			}
 			return &factsv1alpha1.AmbiguityOpinions{Plan: keys.Plan, Invocation: keys.Invocation, Value: value}, nil
 		},
 	}
-}
-
-// disagreedOf returns the ids of the questions of the planning output that the
-// second opinion did not answer or that the compare run did not report as
-// agreeing, sorted and once each. A question that the run compared more than
-// once is agreed only when every comparison of it agrees. An agreement with no
-// evidence does not agree, and a second opinion or a compare run with a gaming
-// point disagrees with every question (judging-evidence EVD-006 and EVD-007,
-// blind-second-opinion BSO-005). The second opinion's own agrees is not read
-// (BSO-001).
-func disagreedOf(compare *workflowv1alpha1.AnswerComparison, second *workflowv1alpha1.SecondOpinion, planning *workflowv1alpha1.PlanningOutput) []string {
-	answered := map[string]bool{}
-	for _, a := range second.GetAnswers() {
-		answered[a.GetQuestionId()] = true
-	}
-	agreed := map[string]bool{}
-	seen := map[string]bool{}
-	for _, c := range compare.GetComparisons() {
-		agreed[c.GetQuestionId()] = shared.Agrees(c.GetAgree(), c.GetEvidence()) && (!seen[c.GetQuestionId()] || agreed[c.GetQuestionId()])
-		seen[c.GetQuestionId()] = true
-	}
-	gaming := shared.Gaming(second.GetPoints()) || shared.Gaming(compare.GetPoints())
-	disagreed := []string{}
-	for _, q := range planning.GetQuestions() {
-		if gaming || !answered[q.GetId()] || !agreed[q.GetId()] {
-			disagreed = append(disagreed, q.GetId())
-		}
-	}
-	slices.Sort(disagreed)
-	return slices.Compact(disagreed)
 }
 
 // secondOpinion is the plan's last second opinion before a compare run: the keys

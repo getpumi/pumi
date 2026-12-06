@@ -24,3 +24,19 @@ Epic: [getpumi/pumi#226](https://github.com/getpumi/pumi/issues/226), E17, built
 ## Rough definition of done
 
 each of those cases goes to arbitration instead of a person; the challenger and arbitrator run on other models, from another maker when configured and with a warning otherwise; every experiment is rerun and its rerun result is what the arbitrator sees; the ruling reaches the gate that was in dispute; a case with no ruling, or past its budget, goes to a person; a change to a recorded decision still waits for a person.
+
+## Answers to the planning questions of the first run
+
+Michael answered the seven questions of the first run's planning on 2026-12-06. They become decision records in getpumi/design; until then this section is their source. Planning keeps to them and does not ask them again.
+
+- **Which gates (q1).** Only the gates whose verdict is a model's judgment go to arbitration when they still fail after their attempts, or when every try ended with no verdict: `planReview`, `ambiguity` and `conformance`. The gates `spec`, `scope` and `budgets` do not go to arbitration: a failure there still escalates to a person, as today. Passing a measured failure (paths outside the plan, a tree over its thresholds, a spec that does not validate) on argument is a loosening of a gate, which goes through the exception request path of [0434](https://github.com/getpumi/design/blob/main/decisions/0434-one-exception-request-path.md) in a later plan, not here. No core policy may pass `spec`, `scope` or `budgets` on a ruling.
+- **Three runs (q2).** An arbitration is one case, one challenge and one ruling, each run once on the disputed tree.
+- **A ruling against the work (q3).** It sends the plan back to the state where the work is done, with a section "## The arbitration's ruling" (the reason and the points) in each next agent task until one reports an output, as a person's answer does (0170).
+- **Once per plan and gate (q4).** A gate is argued out once per plan, whatever the tree: a later failure of the same gate in the same plan goes to a person. An arbitration with no ruling records nothing.
+- **Same maker (q5).** A ruling for the work that is not from other makers passes the gate only through the `@response("warn")` core policy `core.arbitration.sameMaker`, under the warnings cap, so the control plane records `warning.raised` as for `gate.<gate>.sameMaker`; at the cap the gate is denied and the plan escalates. A ruling against the work warns nothing. Every ruling records whether it came from other makers.
+- **Where experiments rerun (q6).** Quotes are always checked in the disputed tree. A side's commands rerun in a checkout of that run's own result tree when it has one, and of the disputed tree otherwise. A judge's commands rerun on its input tree as before.
+- **Choosing the model (q7).** The challenger and the arbitrator keep their agent role's grant; the kernel chooses their model role at run time: the role's own model role first, then the other model roles by name, taking the first whose model and maker no disputed run recorded, or else the first of another model; with none, the plan escalates. Each agent run's result records its model.
+
+## Notes for planning from the first run
+
+- Plan review of the first run failed the plan because tasks that add states to the first workflow make `TestTheOwnWorkflowsLoad` and `TestTheOwnFullWorkflowIsTheFirstWorkflowUpToMergeApproval` in `cmd/pumi/own_config_test.go` fail until a person copies the states to `.pumi/workflows/full/` (a protected path). Say in the tasks that those two tests are expected to fail until the task for a person is done, as the change `own-repository-level` did in its task 4.1, and do not count them against "all tests pass" for the agent's tasks.

@@ -137,3 +137,22 @@ func TestTheKernelGetsTheModelAndMakerOfEachRole(t *testing.T) {
 		t.Errorf("kernelModels = %v, want %v", got, want)
 	}
 }
+
+// TestTheKernelGetsTheLevelsSettings: pumi run gives the kernel the settings of
+// the level that the control plane read, among them whether the second
+// opinion's task shows the planning agent's answers.
+//
+// Verifies: BSO-002, BSO-007
+func TestTheKernelGetsTheLevelsSettings(t *testing.T) {
+	cfg := &config{file: &configv1alpha1.Config{}}
+	for _, shown := range []bool{true, false} {
+		plane := controlplane.Config{Settings: controlplane.Settings{AnswersShown: shown, Parallelism: 3}}
+		got := kernelConfig(cfg, plane)
+		if got.AnswersShown != shown {
+			t.Errorf("with a level whose AnswersShown is %v, the kernel's AnswersShown is %v", shown, got.AnswersShown)
+		}
+		if got.Parallelism != 3 {
+			t.Errorf("the kernel's Parallelism is %d, want 3", got.Parallelism)
+		}
+	}
+}

@@ -51,7 +51,7 @@ The kernel SHALL write the section from the capabilities of the invocation docum
 - **THEN** the section names no fixed paths
 
 ### Requirement: [LIM-003] The section says each limit in plain words
-The section SHALL say that a command is allowed when it begins with one of the listed entries, and that an entry with NAME=value assignments allows a command only with exactly those assignments. It SHALL name each kind of tool and the network access in words. A list that is empty SHALL be shown as none, and with no tool for running commands the run SHALL be told that it may run no commands.
+The section SHALL say that a command is allowed when it begins with one of the listed entries, and that an entry with NAME=value assignments allows a command only with exactly those assignments. It SHALL name each kind of tool and the network access in words. A list that is empty SHALL be shown as none, and with neither the tool for running commands nor the tool for reading files the run SHALL be told that it may run no commands.
 
 #### Scenario: The rule of the entries
 - **WHEN** the run's capabilities hold at least one command and the tool for running commands
@@ -67,11 +67,11 @@ The section SHALL say that a command is allowed when it begins with one of the l
 
 #### Scenario: Empty lists
 - **WHEN** the run's capabilities hold no commands, no write paths and no tools
-- **THEN** the section says none for each of them, and that the run may reach no network when the access is unspecified
+- **THEN** the section says none for each of them, that the run may run no commands, and that the run may reach no network when the access is unspecified
 
 #### Scenario: Commands without the tool to run them
-- **WHEN** the run's capabilities list commands but not the tool for running commands
-- **THEN** the section says that the run may run no commands, and lists none
+- **WHEN** the run's capabilities list commands and the tools for reading and editing files, but not the tool for running commands
+- **THEN** the section lists no command, and tells the run what LIM-005 says
 
 ### Requirement: [LIM-004] The agent is told that a refusal stops only what was refused
 The section SHALL end by telling the agent that a refused command or write stops only that command or write, not the run; that it goes on with what it may do, running one command at a time with paths relative to the root of the repository; and that it does not give up its work because of a refusal.
@@ -86,3 +86,18 @@ Pumi's shown runs SHALL include a run, on a real harness, whose implementer is t
 #### Scenario: The implementer tries a command it was told it lacks
 - **WHEN** the shown run's plan asks the implementer to run `go version` once before its work, and the run's capabilities list only `go -C tools/regime test` and `go test` as commands
 - **THEN** the agent run's task holds the section `## What this run may do` without `go version`, its outcome is success, and its result tree differs from its input tree, whether or not its `invocation.result` holds a refusal of a command that begins with `go version`
+
+### Requirement: [LIM-005] A run that reads may read through a shell
+When the run's tools hold the tool for reading files and not the tool for running commands, the section SHALL tell the run that it has no tool for running commands, and that if it reads files through a shell, it runs only commands that read, such as `cat`, `sed -n`, `grep`, `ls`, `find`, `git show` and `git diff`, and no other command. It SHALL NOT tell such a run that it may run no commands, because some harnesses, such as Codex, read files only through a shell.
+
+#### Scenario: A judge that only reads
+- **WHEN** the run's tools are only reading files
+- **THEN** the section says that the run has no tool for running commands and may read through a shell with commands that only read, and does not say that it may run no commands
+
+#### Scenario: A run that neither reads nor runs commands
+- **WHEN** the run's tools are only editing files
+- **THEN** the section says that the run may run no commands, and says nothing of reading through a shell
+
+#### Scenario: A run that runs commands
+- **WHEN** the run's tools hold the tool for running commands
+- **THEN** the section says neither sentence

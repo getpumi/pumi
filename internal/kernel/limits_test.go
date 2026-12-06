@@ -22,10 +22,18 @@ const (
 	askingWords = "\nIf the work needs a command that the list above does not hold, stop and list each such command in `commandRequests` of your output, " +
 		"with the reason you need it and the task of the change's `tasks.md` that it serves, each as one simple command. A person answers your request. " +
 		"After a yes you run again from the work you left, with the command for the rest of the plan; after a no you run again without it and with the person's reason.\n"
+	// noCommands is what the section tells a run with neither the tool for
+	// running commands nor the tool for reading files (requirement LIM-003).
+	noCommands = "\nYou may run no commands, because you have no tool for running commands.\n"
+	// readThroughAShell is what the section tells a run that reads files but
+	// has no tool for running commands, because some harnesses, such as
+	// Codex, read files only through a shell (requirement LIM-005).
+	readThroughAShell = "\nYou have no tool for running commands. If you read files through a shell, run only commands that read, " +
+		"such as `cat`, `sed -n`, `grep`, `ls`, `find`, `git show` and `git diff`, and no other command.\n"
 	// emptyLimits is the section of a run whose capabilities are empty.
 	emptyLimits = limitsHeading +
 		"\nThe commands you may run:\n\n- none\n" +
-		"\nYou may run no commands, because you have no tool for running commands.\n" +
+		noCommands +
 		"\nThe paths you may write:\n\n- none\n" +
 		"\nThe tools you may use:\n\n- none\n" +
 		"\nYour network access:\n\n- you may reach no network\n" +
@@ -246,13 +254,33 @@ func TestCommandsWithoutTheToolToRunThemAreNotListed(t *testing.T) {
 	got := limitsSection(&harnessv1alpha1.Capabilities{
 		Commands: []string{"make test"}, Tools: []harnessv1alpha1.Capabilities_ToolKind{toolRead, toolEdit},
 	}, nil, false)
-	for _, want := range []string{"The commands you may run:\n\n- none\n", "You may run no commands"} {
+	for _, want := range []string{"The commands you may run:\n\n- none\n", readThroughAShell} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the section does not hold %q:\n%s", want, got)
 		}
 	}
 	if strings.Contains(got, "make test") || strings.Contains(got, "A command is allowed") {
 		t.Errorf("the section lists a command or the rule of the entries without the tool:\n%s", got)
+	}
+}
+
+// Verifies: LIM-005
+func TestARunThatReadsButRunsNoCommandsMayReadThroughAShell(t *testing.T) {
+	readOnly := limitsSection(&harnessv1alpha1.Capabilities{
+		Tools: []harnessv1alpha1.Capabilities_ToolKind{toolRead},
+	}, nil, false)
+	if !strings.Contains(readOnly, readThroughAShell) || strings.Contains(readOnly, noCommands) {
+		t.Errorf("the section of a run that only reads does not let it read through a shell:\n%s", readOnly)
+	}
+	noRead := limitsSection(&harnessv1alpha1.Capabilities{
+		Tools: []harnessv1alpha1.Capabilities_ToolKind{toolEdit},
+	}, nil, false)
+	if !strings.Contains(noRead, noCommands) || strings.Contains(noRead, readThroughAShell) {
+		t.Errorf("the section of a run that does not read lets it read through a shell:\n%s", noRead)
+	}
+	runs := limitsSection(testCapabilities(), nil, false)
+	if strings.Contains(runs, readThroughAShell) || strings.Contains(runs, noCommands) {
+		t.Errorf("the section of a run that runs commands speaks of having no tool for them:\n%s", runs)
 	}
 }
 

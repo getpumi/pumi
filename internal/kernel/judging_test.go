@@ -125,6 +125,12 @@ func TestEveryJudgesTaskHoldsPumisJudgingRules(t *testing.T) {
 	})
 }
 
+// Verifies: BSO-005
+func TestTheCompareRunHoldsTheJudgingRules(t *testing.T) {
+	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
+	checkCoreAfterLimits(t, taskOfState(t, k, r, "comparing"))
+}
+
 // coreSection returns the core section of task, up to the next section.
 func coreSection(t *testing.T, task string) string {
 	t.Helper()

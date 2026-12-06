@@ -93,6 +93,11 @@ message GateSettings {
   // gates planReview and conformance take it; pumi refuses it for any other
   // gate.
   bool distinct_makers = 7;
+  // Whether the second opinion's task shows the planning agent's answers
+  // (BSO-002). Only the gate ambiguity takes it; pumi refuses it for any other
+  // gate. Unset is blind. Setting it loosens the gate, so a plan that sets it
+  // is judged by trunk's level (BSO-007, decision 0432).
+  bool show_answers = 8;
 }
 
 // OtherMaker is whether a gate needs a verdict from a maker other than the

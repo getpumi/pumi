@@ -15,13 +15,15 @@ import (
 )
 
 // JudgeOutputs are the full names of the output messages of the judges: plan
-// review, the refinement check, the second opinion, the conformance audit
+// review, the refinement check, the second opinion, the compare run
+// (blind-second-opinion BSO-005, decision 0432), the conformance audit
 // (judging-evidence EVD-001) and the arbitrator's ruling (arbitration ARB-005,
 // decision 0427).
 var JudgeOutputs = []string{
 	string((&workflowv1alpha1.PlanReviewOutput{}).ProtoReflect().Descriptor().FullName()),
 	string((&workflowv1alpha1.RefinementCheckOutput{}).ProtoReflect().Descriptor().FullName()),
 	string((&workflowv1alpha1.SecondOpinion{}).ProtoReflect().Descriptor().FullName()),
+	string((&workflowv1alpha1.AnswerComparison{}).ProtoReflect().Descriptor().FullName()),
 	string((&eventsv1alpha1.VerdictRecorded{}).ProtoReflect().Descriptor().FullName()),
 	string((&workflowv1alpha1.ArbitrationRuling{}).ProtoReflect().Descriptor().FullName()),
 }

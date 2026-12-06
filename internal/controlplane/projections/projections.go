@@ -487,6 +487,10 @@ func leaseOf(e *cloudeventsv1.CloudEvent) (string, bool, error) {
 // questions questions.open counts.
 var planningOutput = (&workflowv1alpha1.PlanningOutput{}).ProtoReflect().Descriptor().FullName()
 
+// secondOpinionOutput is the output message of the second opinion, whose answers
+// the compare run compares (blind-second-opinion BSO-005).
+var secondOpinionOutput = (&workflowv1alpha1.SecondOpinion{}).ProtoReflect().Descriptor().FullName()
+
 // questionsOpen projects questions.open: the number of questions in the
 // planning output of the named invocation of the plan (decision 0171). It
 // is 0 for a plan that exists when no invocation is named, when the
@@ -1139,21 +1143,23 @@ func conformanceAudit() Projection {
 	}
 }
 
-// ambiguityOpinions projects ambiguity.opinions for the named second opinion
-// run (decision 0385, model-judgment JDG-005): the number of open questions of
-// the plan's last planning output before the run, the ids of those that the
-// run did not answer or did not agree with (disagreedOf), the model role of
-// the run, and its recorded maker, the makers of the planning runs before it
+// ambiguityOpinions projects ambiguity.opinions for the named compare run
+// (decisions 0385 and 0432, model-judgment JDG-005, blind-second-opinion
+// BSO-005): the number of open questions of the plan's last planning output
+// before the run, the ids of those that the plan's last second opinion before
+// the run did not answer or that the run did not report as agreeing
+// (disagreedOf), the model roles of that second opinion and of the run, and the
+// second opinion's recorded maker, the makers of the planning runs before it
 // and whether it is from another maker than them (judge-from-another-maker
-// MKR-004). It is missing when the invocation is not a second opinion of the
-// plan with a result.
+// MKR-004). The second opinion's own agrees is not read. It is missing when the
+// invocation is not a compare run of the plan with a result.
 func ambiguityOpinions() Projection {
 	return Projection{
 		Fact:  "ambiguity.opinions",
 		Types: invocationTypes,
 		Project: func(keys Keys, evs []*cloudeventsv1.CloudEvent) (proto.Message, error) {
-			var out workflowv1alpha1.SecondOpinion
-			doc, ok, err := outputOf(keys, evs, &out, "second opinion")
+			var out workflowv1alpha1.AnswerComparison
+			doc, ok, err := outputOf(keys, evs, &out, "compare run's output")
 			if err != nil || !ok {
 				return nil, err
 			}
@@ -1161,13 +1167,21 @@ func ambiguityOpinions() Projection {
 			if err != nil {
 				return nil, err
 			}
-			planned, maker, err := secondOpinionMaker(keys, evs)
+			second, err := lastSecondOpinionBefore(keys, evs)
+			if err != nil {
+				return nil, err
+			}
+			models := []string{doc.GetModelRole()}
+			if second.found {
+				models = []string{second.role, doc.GetModelRole()}
+			}
+			planned, err := workBefore(second.keys, evs, planningOutput)
 			if err != nil {
 				return nil, err
 			}
 			value := &factsv1alpha1.AmbiguityOpinions_Opinions{
-				Questions: int64(len(planning.GetQuestions())), Disagreed: disagreedOf(&out, planning), Models: []string{doc.GetModelRole()},
-				FromOtherMaker: planned.fromOther(maker), Makers: recorded([]string{maker}), WorkMakers: planned.makers,
+				Questions: int64(len(planning.GetQuestions())), Disagreed: disagreedOf(&out, second.out, planning), Models: models,
+				FromOtherMaker: planned.fromOther(second.maker), Makers: recorded([]string{second.maker}), WorkMakers: planned.makers,
 			}
 			return &factsv1alpha1.AmbiguityOpinions{Plan: keys.Plan, Invocation: keys.Invocation, Value: value}, nil
 		},
@@ -1175,21 +1189,28 @@ func ambiguityOpinions() Projection {
 }
 
 // disagreedOf returns the ids of the questions of the planning output that the
-// second opinion did not answer or did not agree with, sorted and once each. A
-// question that the opinion answered more than once is agreed only when every
-// answer to it agrees. An answer with no evidence does not agree, and an
-// opinion with a gaming point disagrees with every question (judging-evidence
-// EVD-006 and EVD-007).
-func disagreedOf(out *workflowv1alpha1.SecondOpinion, planning *workflowv1alpha1.PlanningOutput) []string {
-	agreed := map[string]bool{}
-	for _, a := range out.GetAnswers() {
-		prior, answered := agreed[a.GetQuestionId()]
-		agreed[a.GetQuestionId()] = shared.Agrees(a.GetAgrees(), a.GetEvidence()) && (!answered || prior)
+// second opinion did not answer or that the compare run did not report as
+// agreeing, sorted and once each. A question that the run compared more than
+// once is agreed only when every comparison of it agrees. An agreement with no
+// evidence does not agree, and a second opinion or a compare run with a gaming
+// point disagrees with every question (judging-evidence EVD-006 and EVD-007,
+// blind-second-opinion BSO-005). The second opinion's own agrees is not read
+// (BSO-001).
+func disagreedOf(compare *workflowv1alpha1.AnswerComparison, second *workflowv1alpha1.SecondOpinion, planning *workflowv1alpha1.PlanningOutput) []string {
+	answered := map[string]bool{}
+	for _, a := range second.GetAnswers() {
+		answered[a.GetQuestionId()] = true
 	}
-	gaming := shared.Gaming(out.GetPoints())
+	agreed := map[string]bool{}
+	seen := map[string]bool{}
+	for _, c := range compare.GetComparisons() {
+		agreed[c.GetQuestionId()] = shared.Agrees(c.GetAgrees(), c.GetEvidence()) && (!seen[c.GetQuestionId()] || agreed[c.GetQuestionId()])
+		seen[c.GetQuestionId()] = true
+	}
+	gaming := shared.Gaming(second.GetPoints()) || shared.Gaming(compare.GetPoints())
 	disagreed := []string{}
 	for _, q := range planning.GetQuestions() {
-		if gaming || !agreed[q.GetId()] {
+		if gaming || !answered[q.GetId()] || !agreed[q.GetId()] {
 			disagreed = append(disagreed, q.GetId())
 		}
 	}
@@ -1197,16 +1218,94 @@ func disagreedOf(out *workflowv1alpha1.SecondOpinion, planning *workflowv1alpha1
 	return slices.Compact(disagreed)
 }
 
-// secondOpinionMaker returns the work of the planning runs before the second
-// opinion of keys and the maker that its result recorded
-// (judge-from-another-maker MKR-004).
-func secondOpinionMaker(keys Keys, evs []*cloudeventsv1.CloudEvent) (planned work, maker string, err error) {
-	planned, err = workBefore(keys, evs, planningOutput)
-	if err != nil {
-		return work{}, "", err
+// secondOpinion is the plan's last second opinion before a compare run: the keys
+// of its invocation, its output, its model role and the maker that its result
+// recorded (judge-from-another-maker MKR-004). found is false when the plan has
+// none.
+type secondOpinion struct {
+	keys  Keys
+	out   *workflowv1alpha1.SecondOpinion
+	role  string
+	maker string
+	found bool
+}
+
+// lastSecondOpinionBefore returns the plan's last second opinion before the
+// request of the invocation of keys, the last invocation of the plan whose
+// output message is the second opinion's and whose last result is a verdict, in
+// log order. A second opinion that asked for commands is a request, not an
+// answer, and a result that is no verdict is left out as for a run in doubt
+// (requirement EVD-004).
+func lastSecondOpinionBefore(keys Keys, evs []*cloudeventsv1.CloudEvent) (secondOpinion, error) {
+	docs := map[string]*runnerv1alpha1.Invocation{}
+	last := secondOpinion{keys: keys}
+	for _, e := range evs {
+		switch e.GetType() {
+		case events.TypeInvocationRequested:
+			reached, err := noteSecondOpinion(keys, e, docs)
+			if err != nil || reached {
+				return last, err
+			}
+		case events.TypeInvocationResult:
+			found, ok, err := secondOpinionResult(keys, e, docs)
+			if err != nil {
+				return secondOpinion{}, err
+			}
+			if ok {
+				last = found
+			}
+		}
 	}
-	_, res, _, err := ofPlan(keys.Plan, keys.Invocation, evs)
-	return planned, res.GetMaker(), err
+	return last, nil
+}
+
+// noteSecondOpinion records in docs the document of the invocation that the
+// invocation.requested e asks for, when it is a second opinion of the plan of
+// keys, and reports whether e is the request of the invocation of keys.
+func noteSecondOpinion(keys Keys, e *cloudeventsv1.CloudEvent, docs map[string]*runnerv1alpha1.Invocation) (bool, error) {
+	var req eventsv1alpha1.InvocationRequested
+	if err := data(e, &req); err != nil {
+		return false, err
+	}
+	if req.GetPlan() != keys.Plan {
+		return false, nil
+	}
+	if req.GetInvocation() == keys.Invocation {
+		return true, nil
+	}
+	doc, err := events.Document(&req)
+	if err != nil {
+		return false, err
+	}
+	if protoreflect.FullName(doc.GetOutputMessage()) == secondOpinionOutput {
+		docs[req.GetInvocation()] = doc
+	}
+	return false, nil
+}
+
+// secondOpinionResult returns the second opinion that the invocation.result e
+// is, when its invocation is one of docs and its result is a verdict that does
+// not ask for commands, and false otherwise.
+func secondOpinionResult(keys Keys, e *cloudeventsv1.CloudEvent, docs map[string]*runnerv1alpha1.Invocation) (secondOpinion, bool, error) {
+	var res eventsv1alpha1.InvocationResult
+	if err := data(e, &res); err != nil {
+		return secondOpinion{}, false, err
+	}
+	doc, ok := docs[res.GetInvocation()]
+	if !ok || verdictResult(doc, &res) == nil || res.GetOutput() == "" {
+		return secondOpinion{}, false, nil
+	}
+	var out workflowv1alpha1.SecondOpinion
+	if err := readJudged(res.GetOutput(), &out, "second opinion"); err != nil {
+		return secondOpinion{}, false, fmt.Errorf("the invocation %s: %w", res.GetInvocation(), err)
+	}
+	if len(out.GetCommandRequests()) > 0 {
+		return secondOpinion{}, false, nil
+	}
+	return secondOpinion{
+		keys: Keys{Plan: keys.Plan, Invocation: res.GetInvocation()}, out: &out,
+		role: doc.GetModelRole(), maker: res.GetMaker(), found: true,
+	}, true, nil
 }
 
 // reviewsOf returns the plan review outputs of the runs of the round that

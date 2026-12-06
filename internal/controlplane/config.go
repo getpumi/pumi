@@ -126,6 +126,11 @@ type Settings struct {
 	// across all tracks (decisions 0172 and 0189). No action of the Cedar
 	// schema reads it; the wiring gives it to the kernel. 0 counts as 1.
 	Parallelism int
+	// AnswersShown is the show_answers setting of the gate ambiguity: whether
+	// the second opinion's task shows the planning agent's answers. No action
+	// of the Cedar schema reads it; the wiring gives it to the kernel. False is
+	// blind (blind-second-opinion BSO-002, decision 0432).
+	AnswersShown bool
 }
 
 // hardCaps is the name of the context attribute that holds the hard caps.

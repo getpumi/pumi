@@ -79,6 +79,10 @@ type Config struct {
 	// plans run at once across all tracks (decisions 0172 and 0189). 0
 	// counts as 1.
 	Parallelism int
+	// AnswersShown is the show_answers setting of the ambiguity gate: whether
+	// the second opinion's task lists the planning agent's answers. False is
+	// blind (blind-second-opinion BSO-001 and BSO-002, decision 0432).
+	AnswersShown bool
 	// Resolve asks the adapter of an external action in doubt whether the
 	// action happened (decision 0202). The forge adapter of epic E11 gives
 	// the first answer; the golden cases give a fake one.
@@ -386,13 +390,16 @@ type planRun struct {
 	// conformance gate denied the plan's tree. startAuditRound clears it when
 	// the first run of an audit round is requested (requirement JDG-003).
 	audit []*eventsv1alpha1.VerdictRecorded
-	// questions are the open questions of the plan's last planning output, and
-	// opinion the output of the plan's last second opinion. opinionFresh is
-	// whether that output is later than the last planning output, so that the
-	// next planning task gives its answers (requirements JDG-004 and JDG-007).
-	questions    []*workflowv1alpha1.PlanningOutput_Question
-	opinion      *workflowv1alpha1.SecondOpinion
-	opinionFresh bool
+	// questions are the open questions of the plan's last planning output,
+	// opinion the output of the plan's last second opinion after it whose
+	// result was a verdict, and comparison the output of the plan's last compare
+	// run. comparisonFresh is whether the comparison is later than the last
+	// planning output, so that the next planning task gives the answers with
+	// whether they agree (requirements BSO-004, JDG-004 and JDG-007).
+	questions       []*workflowv1alpha1.PlanningOutput_Question
+	opinion         *workflowv1alpha1.SecondOpinion
+	comparison      *workflowv1alpha1.AnswerComparison
+	comparisonFresh bool
 	// reviews are the outputs of the plan reviews since the plan's last
 	// planning output, whose reasons the next planning task lists (decision
 	// 0388).
@@ -2213,9 +2220,10 @@ func (r *planRun) gateFindingsSections(inv *workflowv1alpha1.Invoke) string {
 
 // judgmentSections returns the section of an implementing task after the
 // conformance gate denied the plan's tree, which gives the audit's reasons
-// (requirement JDG-003), and the section of the second opinion's task, which
-// lists the open questions (requirement JDG-004), each after a blank line, and
-// nothing for any other task.
+// (requirement JDG-003), the section of the second opinion's task, which lists
+// the open questions (requirement JDG-004), and the section of the compare
+// run's task, which lists the answers to compare (requirement BSO-004), each
+// after a blank line, and nothing for any other task.
 func (r *planRun) judgmentSections(inv *workflowv1alpha1.Invoke) string {
 	switch inv.GetOutputMessage() {
 	case string(implementationOutput):
@@ -2224,6 +2232,8 @@ func (r *planRun) judgmentSections(inv *workflowv1alpha1.Invoke) string {
 		}
 	case string(secondOpinionOutput):
 		return "\n" + r.openQuestionsSection()
+	case string(answerComparisonOutput):
+		return "\n" + r.answersToCompareSection()
 	}
 	return ""
 }
@@ -2232,8 +2242,8 @@ func (r *planRun) judgmentSections(inv *workflowv1alpha1.Invoke) string {
 // each after a blank line: the paths that the run that implements the plan
 // may write, so that the planner gives a task outside them to a person
 // (decision 0381); after the spec gate failed the change, the gate's
-// findings (decision 0331); after a second opinion, its answers (requirement
-// JDG-007); and after plan review failed the plan or did not agree with one
+// findings (decision 0331); after a compare run, the answers with whether they
+// agree (requirement JDG-007); and after plan review failed the plan or did not agree with one
 // of its changes, plan review's reasons (decision 0388).
 func (r *planRun) planningSections() (string, error) {
 	paths, err := r.implementersPathsSection()
@@ -2244,9 +2254,9 @@ func (r *planRun) planningSections() (string, error) {
 	if r.specFailed {
 		sections += "\n" + r.findingsSection()
 	}
-	// After a second opinion, the planning task gets its answers (requirement
-	// JDG-007).
-	if r.opinionFresh {
+	// After a compare run, the planning task gets both answers and whether they
+	// agree (requirement JDG-007).
+	if r.comparisonFresh {
 		sections += "\n" + r.secondOpinionSection()
 	}
 	// After plan review failed the plan or did not agree with one of its

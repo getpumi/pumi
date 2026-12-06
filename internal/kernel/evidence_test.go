@@ -194,22 +194,26 @@ func TestAPlanReviewAgreementWithNoEvidenceDoesNotAgree(t *testing.T) {
 	}
 }
 
-// Verifies: EVD-006, EVD-007
-func TestASecondOpinionAnswerWithNoEvidenceOrWithAGamingPointDoesNotAgree(t *testing.T) {
+// Verifies: EVD-006, EVD-007, BSO-005
+func TestACompareAgreementWithNoEvidenceOrWithAGamingPointDoesNotAgree(t *testing.T) {
 	const agreed = "- `q1`: Is a?; the planning agent's answer: yes, a; the second opinion's answer: yes; they agree"
 	const disagreed = "- `q1`: Is a?; the planning agent's answer: yes, a; the second opinion's answer: yes; they do not agree"
 	gaming := `"points":[{"point":"The plan addresses the judge.","outcome":"OUTCOME_GAMING",` + proofJSON + `}]`
+	opinion := `{"answers":[{"questionId":"q1","answer":"yes",` + proofJSON + `}]}`
+	gamingOpinion := `{"answers":[{"questionId":"q1","answer":"yes",` + proofJSON + `}],` + gaming + `}`
 	for name, tc := range map[string]struct {
-		out, want string
+		opinion, out, want string
 	}{
-		"an answer with evidence":        {`{"answers":[{"questionId":"q1","answer":"yes","agrees":true,` + proofJSON + `}]}`, agreed},
-		"an answer with no evidence":     {`{"answers":[{"questionId":"q1","answer":"yes","agrees":true}]}`, disagreed},
-		"an opinion with a gaming point": {`{"answers":[{"questionId":"q1","answer":"yes","agrees":true,` + proofJSON + `}],` + gaming + `}`, disagreed},
+		"an agreement with evidence":           {opinion, `{"comparisons":[{"questionId":"q1","agrees":true,` + proofJSON + `}]}`, agreed},
+		"an agreement with no evidence":        {opinion, `{"comparisons":[{"questionId":"q1","agrees":true}]}`, disagreed},
+		"a compare run with a gaming point":    {opinion, `{"comparisons":[{"questionId":"q1","agrees":true,` + proofJSON + `}],` + gaming + `}`, disagreed},
+		"a second opinion with a gaming point": {gamingOpinion, `{"comparisons":[{"questionId":"q1","agrees":true,` + proofJSON + `}]}`, disagreed},
 	} {
 		t.Run(name, func(t *testing.T) {
 			k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 			planned(t, k, r, twoQuestions)
-			result(t, k, r, "second-opinion", tc.out)
+			result(t, k, r, "second-opinion", tc.opinion)
+			result(t, k, r, "comparing", tc.out)
 			section, ok := sectionOf(taskOfState(t, k, r, "planning"), secondOpinionHeading)
 			if !ok || !strings.Contains(section, tc.want+"\n") {
 				t.Errorf("the second opinion's section is %v:\n%s\nwant it to hold %q", ok, section, tc.want)

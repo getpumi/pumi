@@ -13,6 +13,7 @@ import (
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
 	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 )
 
 // auditHeading and secondOpinionHeading are the headings of the sections that
@@ -119,7 +120,55 @@ func TestTheSecondOpinionTaskListsTheOpenQuestions(t *testing.T) {
 		"",
 		"## The open questions",
 		"",
-		"Answer each question by its id, and say whether your answer agrees with the planning agent's answer:",
+		"Answer each question by its id, on your own, with your answer and the evidence for it:",
+		"",
+		"- `q1`: Is a?",
+		"- `q2`: Is b?",
+		"",
+	}, "\n")
+	if got := taskOfState(t, k, r, "second-opinion"); !strings.Contains(got, want) {
+		t.Errorf("the second opinion task =\n%s\nwant it to hold\n%s", got, want)
+	}
+	for _, state := range []string{"planning", "plan-review", "implementing", "conformance-audit", "comparing"} {
+		if got := taskOfState(t, k, r, state); strings.Contains(got, questionsHeading) {
+			t.Errorf("the task of %s holds the open questions:\n%s", state, got)
+		}
+	}
+}
+
+// Verifies: BSO-001
+func TestTheSecondOpinionIsBlind(t *testing.T) {
+	const answer = "File order."
+	const planOutput = `{"plan":"p","questions":[{"id":"q1","text":"Which order?","agentAnswer":"File order."}]}`
+	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
+	planned(t, k, r, planOutput)
+	check := func(when string) {
+		t.Helper()
+		if got := taskOfState(t, k, r, "second-opinion"); strings.Contains(got, answer) || !strings.Contains(got, "Which order?") {
+			t.Errorf("the second opinion's task %s =\n%s\nwant the question and not the planning agent's answer %q", when, got, answer)
+		}
+	}
+	check("by default")
+	r.answer = "Use the order of the files."
+	check("after a person's answer")
+	r.answer = ""
+	r.uncounted["second-opinion"] = []string{"the quote of go.mod did not hold"}
+	check("after a result that was no verdict")
+	delete(r.uncounted, "second-opinion")
+	r.rework = &workflowv1alpha1.ArbitrationRuling{Reason: "The answers differ."}
+	check("after a ruling against the work")
+}
+
+// Verifies: BSO-002, JDG-004
+func TestAShownSecondOpinionSeesTheAnswers(t *testing.T) {
+	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
+	k.cfg.AnswersShown = true
+	planned(t, k, r, twoQuestions)
+	want := strings.Join([]string{
+		"",
+		"## The open questions",
+		"",
+		"Answer each question by its id, on your own, with your answer and the evidence for it:",
 		"",
 		"- `q1`: Is a?; the planning agent's answer: yes, a",
 		"- `q2`: Is b?; the planning agent's answer: no, b",
@@ -128,38 +177,70 @@ func TestTheSecondOpinionTaskListsTheOpenQuestions(t *testing.T) {
 	if got := taskOfState(t, k, r, "second-opinion"); !strings.Contains(got, want) {
 		t.Errorf("the second opinion task =\n%s\nwant it to hold\n%s", got, want)
 	}
-	for _, state := range []string{"planning", "plan-review", "implementing", "conformance-audit"} {
-		if got := taskOfState(t, k, r, state); strings.Contains(got, questionsHeading) {
-			t.Errorf("the task of %s holds the open questions:\n%s", state, got)
+}
+
+// Verifies: BSO-004
+func TestTheCompareRunSeesBothAnswers(t *testing.T) {
+	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
+	planOutput := `{"plan":"p","questions":[` +
+		`{"id":"q1","text":"Which order?","agentAnswer":"File order."},` +
+		`{"id":"q2","text":"Is b?","agentAnswer":"no, b"}]}`
+	planned(t, k, r, planOutput)
+	result(t, k, r, "second-opinion", `{"answers":[{"questionId":"q1","answer":"Name order.",`+proofJSON+`}]}`)
+	got, ok := sectionOf(taskOfState(t, k, r, "comparing"), "## The answers to compare")
+	if !ok {
+		t.Fatalf("the compare run's task has no section on the answers to compare:\n%s", taskOfState(t, k, r, "comparing"))
+	}
+	for _, want := range []string{
+		"`q1`", "Which order?", "File order.", "Name order.", "go.mod",
+		"`q2`", "no, b", "the second opinion gave no answer",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the section on the answers to compare lacks %q:\n%s", want, got)
 		}
+	}
+	for _, state := range []string{"second-opinion", "planning", "plan-review"} {
+		if task := taskOfState(t, k, r, state); strings.Contains(task, "## The answers to compare") {
+			t.Errorf("the task of %s holds the answers to compare", state)
+		}
+	}
+
+	// A second opinion with no verdict is left out, so every question says it
+	// gave none.
+	k, r = firstWorkflowKernel(t, Project{}, treeFiles{})
+	planned(t, k, r, planOutput)
+	got, _ = sectionOf(taskOfState(t, k, r, "comparing"), "## The answers to compare")
+	if strings.Count(got, "the second opinion gave no answer") != 2 {
+		t.Errorf("with no second opinion, the section on the answers to compare is:\n%s\nwant both questions to say it gave none", got)
 	}
 }
 
 // Verifies: JDG-007
-func TestPlanningAfterTheSecondOpinionGetsItsAnswers(t *testing.T) {
+func TestPlanningAfterTheCompareRunGetsBothAnswers(t *testing.T) {
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	if got := taskOfState(t, k, r, "planning"); strings.Contains(got, secondOpinionHeading) {
 		t.Errorf("the first planning task holds the second opinion:\n%s", got)
 	}
 	planned(t, k, r, twoQuestions)
+	result(t, k, r, "second-opinion", `{"answers":[{"questionId":"q1","answer":"yes",`+proofJSON+`},{"questionId":"q2","answer":"maybe"}]}`)
 	if got := taskOfState(t, k, r, "planning"); strings.Contains(got, secondOpinionHeading) {
-		t.Errorf("the planning task before the second opinion holds it:\n%s", got)
+		t.Errorf("the planning task after the second opinion and before the compare run holds it:\n%s", got)
 	}
-	result(t, k, r, "second-opinion", `{"answers":[{"questionId":"q1","answer":"yes","agrees":true,`+proofJSON+`},{"questionId":"q2","answer":"maybe"}]}`)
+	result(t, k, r, "comparing", `{"comparisons":[{"questionId":"q1","agrees":true,"reason":"Both say yes.",`+proofJSON+`},{"questionId":"q2","agrees":false,"reason":"No versus maybe."}],`+provedJSON+`}`)
 	want := strings.Join([]string{
 		"",
 		"## The second opinion",
 		"",
-		"The second opinion answered each open question of your last plan. Take its answers into account and plan again:",
+		"The second opinion answered each open question of your last plan, and a compare run said whether the two answers agree. Take its answers into account and plan again:",
 		"",
 		"- `q1`: Is a?; the planning agent's answer: yes, a; the second opinion's answer: yes; they agree",
 		"- `q2`: Is b?; the planning agent's answer: no, b; the second opinion's answer: maybe; they do not agree",
 		"",
 	}, "\n")
 	if got := taskOfState(t, k, r, "planning"); !strings.Contains(got, want) {
-		t.Errorf("the planning task after the second opinion =\n%s\nwant it to hold\n%s", got, want)
+		t.Errorf("the planning task after the compare run =\n%s\nwant it to hold\n%s", got, want)
 	}
-	for _, state := range []string{"plan-review", "implementing", "second-opinion"} {
+	for _, state := range []string{"plan-review", "implementing", "second-opinion", "comparing"} {
 		if got := taskOfState(t, k, r, state); strings.Contains(got, secondOpinionHeading) {
 			t.Errorf("the task of %s holds the second opinion:\n%s", state, got)
 		}
@@ -174,7 +255,8 @@ func TestPlanningAfterTheSecondOpinionGetsItsAnswers(t *testing.T) {
 func TestAQuestionTheSecondOpinionDidNotAnswerDoesNotAgree(t *testing.T) {
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	planned(t, k, r, twoQuestions)
-	result(t, k, r, "second-opinion", `{"answers":[{"questionId":"q1","answer":"yes","agrees":true,`+proofJSON+`}]}`)
+	result(t, k, r, "second-opinion", `{"answers":[{"questionId":"q1","answer":"yes",`+proofJSON+`}]}`)
+	result(t, k, r, "comparing", `{"comparisons":[{"questionId":"q1","agrees":true,"reason":"Same.",`+proofJSON+`},{"questionId":"q2","agrees":true,"reason":"Same.",`+proofJSON+`}]}`)
 	want := "- `q2`: Is b?; the planning agent's answer: no, b; the second opinion gave no answer; they do not agree\n"
 	if got := taskOfState(t, k, r, "planning"); !strings.Contains(got, want) {
 		t.Errorf("the planning task =\n%s\nwant it to hold\n%s", got, want)
@@ -494,10 +576,10 @@ func TestReviewAPassingFirstAuditRequestsTheSecond(t *testing.T) {
 // Verifies: JDG-008
 func TestOnlyAStateJudgedInTheGateRoleCountsJudges(t *testing.T) {
 	for _, c := range []struct {
-		name, state, gate, out string
+		name, state, gate, action, out string
 	}{
-		{name: "an agent run in the agent role", state: "second-opinion", gate: "ambiguity", out: `{"answers":[]}`},
-		{name: "a check in the gate role", state: "checking", gate: "checks", out: `{"verifyPassed":{"value":true}}`},
+		{name: "an agent run in the agent role", state: "second-opinion", gate: "ambiguity", action: "advance", out: `{"answers":[]}`},
+		{name: "a check in the gate role", state: "checking", gate: "checks", action: "checks", out: `{"verifyPassed":{"value":true}}`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			sc := &scriptClient{}
@@ -511,8 +593,8 @@ func TestOnlyAStateJudgedInTheGateRoleCountsJudges(t *testing.T) {
 			if got := requestsCausedBy(sc, evs[2].GetId()); len(got) != 0 {
 				t.Errorf("the kernel requested a second run of %s: %v", c.state, sc.calls)
 			}
-			if !slices.Contains(sc.calls, "decide:"+c.gate) {
-				t.Errorf("the kernel's calls are %v, want the %s gate decided on the first result", sc.calls, c.gate)
+			if !slices.Contains(sc.calls, "decide:"+c.action) {
+				t.Errorf("the kernel's calls are %v, want %s decided on the first result", sc.calls, c.action)
 			}
 		})
 	}

@@ -18,6 +18,7 @@ import (
 var askingOutputs = []string{
 	"pumi.workflow.v1alpha1.PlanningOutput",
 	"pumi.workflow.v1alpha1.SecondOpinion",
+	"pumi.workflow.v1alpha1.AnswerComparison",
 	"pumi.workflow.v1alpha1.PlanReviewOutput",
 	"pumi.workflow.v1alpha1.ImplementationOutput",
 	"pumi.workflow.v1alpha1.RefinementCheckOutput",
@@ -25,7 +26,7 @@ var askingOutputs = []string{
 	"pumi.events.v1alpha1.VerdictRecorded",
 }
 
-// Verifies: ASK-001
+// Verifies: ASK-001, BSO-005
 func TestEveryAgentOutputHasCommandRequests(t *testing.T) {
 	for _, name := range askingOutputs {
 		mt, _, err := Output(name)
@@ -44,7 +45,7 @@ func TestEveryAgentOutputHasCommandRequests(t *testing.T) {
 	}
 }
 
-// Verifies: ASK-001
+// Verifies: ASK-001, BSO-005
 func TestCommandRequestsInTheOutputSchemas(t *testing.T) {
 	for _, name := range askingOutputs {
 		_, schema, err := Output(name)

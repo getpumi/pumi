@@ -116,10 +116,10 @@ message RefinementCheck {
   Verdict value = 3 [(role) = ROLE_VALUE];
 }
 
-// AmbiguityOpinions is ambiguity.opinions: what the second opinion on the
-// planning output's open questions came to. A gate decision has no question
-// key, so the fact is keyed by the plan and the second opinion's invocation
-// and counts the questions.
+// AmbiguityOpinions is ambiguity.opinions: what the compare run of the second
+// opinion on the planning output's open questions came to (JDG-005, decision
+// 0432). A gate decision has no question key, so the fact is keyed by the plan
+// and the compare run's invocation and counts the questions.
 message AmbiguityOpinions {
   option (fact) = {
     name: "ambiguity.opinions"
@@ -133,8 +133,8 @@ message AmbiguityOpinions {
     // The number of open questions of the plan's last planning output before
     // the second opinion.
     int64 questions = 1;
-    // The ids of the questions that the second opinion did not answer or did
-    // not agree with, sorted.
+    // The ids of the questions that the second opinion did not answer or that
+    // the compare run did not find to agree, sorted.
     repeated string disagreed = 2;
     // The model role of the second opinion, so that the fact records its
     // model as every model-judged fact does (decision 0137).

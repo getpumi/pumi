@@ -64,6 +64,7 @@ func TestEveryJudgeOutputListsItsPointsWithEvidence(t *testing.T) {
 		"pumi.workflow.v1alpha1.PlanReviewOutput",
 		"pumi.workflow.v1alpha1.RefinementCheckOutput",
 		"pumi.workflow.v1alpha1.SecondOpinion",
+		"pumi.workflow.v1alpha1.AnswerComparison",
 		"pumi.events.v1alpha1.VerdictRecorded",
 	} {
 		checkJudgeOutput(t, name)
@@ -98,6 +99,7 @@ func TestEveryJudgeOutputListsItsPointsWithEvidence(t *testing.T) {
 
 	checkEvidenceList(t, (&workflowv1alpha1.PlanReviewOutput_Agreement{}).ProtoReflect().Descriptor())
 	checkEvidenceList(t, (&workflowv1alpha1.SecondOpinion_Answer{}).ProtoReflect().Descriptor())
+	checkEvidenceList(t, (&workflowv1alpha1.AnswerComparison_Comparison{}).ProtoReflect().Descriptor())
 }
 
 // Verifies: EVD-001

@@ -143,8 +143,8 @@ func TestEveryAgentStateThatCanAskTellsTheAgentHowToAsk(t *testing.T) {
 	k, r := firstWorkflowKernel(t, testProject, treeFiles{"AGENTS.md": true})
 	k.cfg.Base.Capabilities = testCapabilities()
 	states := agentStates(t, k.cfg.Workflow)
-	if len(states) != 15 {
-		t.Fatalf("the first workflow has %d agent states, want 15", len(states))
+	if len(states) != 16 {
+		t.Fatalf("the first workflow has %d agent states, want 16", len(states))
 	}
 	for name, inv := range states {
 		section, ok := limitsOf(taskOf(t, mustRequest(t, r, name, inv)))

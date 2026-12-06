@@ -63,9 +63,16 @@ func (p *pumi) judgedRun(gate, inv, message string, role harnessv1alpha1.Role, m
 // invocation, plan-a/2, as the plan's last, on the head tree tree-1.
 func (p *pumi) decideOn(action string) *controlplanev1alpha1.DecideResponse {
 	p.t.Helper()
+	return p.decideOnInvocation(action, casePlan+"/2")
+}
+
+// decideOnInvocation returns the kernel's decision of action for plan-a with the
+// invocation inv as the plan's last, on the head tree tree-1.
+func (p *pumi) decideOnInvocation(action, inv string) *controlplanev1alpha1.DecideResponse {
+	p.t.Helper()
 	res, err := p.kernelClient.Decide(p.t.Context(), &controlplanev1alpha1.DecideRequest{
 		Action: action, Plan: casePlan,
-		Keys: &controlplanev1alpha1.FactKeys{BaseTree: "tree-0", HeadTree: "tree-1", Invocation: casePlan + "/2"},
+		Keys: &controlplanev1alpha1.FactKeys{BaseTree: "tree-0", HeadTree: "tree-1", Invocation: inv},
 	})
 	if err != nil {
 		p.t.Fatalf("the decision of %s: %v", action, err)
@@ -152,23 +159,24 @@ func TestTheJudgmentGatesHoldAtTheLevelsAProjectRuns(t *testing.T) {
 					expectDecision(t, "the retry", p.decideOn("retry"), c.retry, c.retryBy)
 				})
 			}
-			opinion := func(t *testing.T, output string) *pumi {
+			comparison := func(t *testing.T, answer, output string) *pumi {
 				t.Helper()
 				p := newPumi(t, nil, caseSettings{}, nil, 0)
 				p.level = &level
 				p.startPlane()
 				addPlanA(p)
 				p.judgedRun("", casePlan+"/1", "pumi.workflow.v1alpha1.PlanningOutput", harnessv1alpha1.Role_ROLE_AGENT, "Anthropic", planningOutputAQuestion)
-				p.judgedRun("ambiguity", casePlan+"/2", "pumi.workflow.v1alpha1.SecondOpinion", harnessv1alpha1.Role_ROLE_AGENT, "OpenAI", output)
+				p.judgedRun("", casePlan+"/2", "pumi.workflow.v1alpha1.SecondOpinion", harnessv1alpha1.Role_ROLE_AGENT, "OpenAI", answer)
+				p.judgedRun("ambiguity", casePlan+"/3", "pumi.workflow.v1alpha1.AnswerComparison", harnessv1alpha1.Role_ROLE_GATE, "OpenAI", output)
 				return p
 			}
-			t.Run("the second opinion agrees", func(t *testing.T) {
-				p := opinion(t, opinionAgrees)
-				expectDecision(t, "the ambiguity gate", p.decideOn("ambiguity"), true, "gate.ambiguity")
+			t.Run("the compare run reports that the answers agree", func(t *testing.T) {
+				p := comparison(t, opinionSameAnswer, compareAgrees)
+				expectDecision(t, "the ambiguity gate", p.decideOnInvocation("ambiguity", casePlan+"/3"), true, "gate.ambiguity")
 			})
-			t.Run("the second opinion disagrees", func(t *testing.T) {
-				p := opinion(t, opinionDisagrees)
-				expectDecision(t, "the ambiguity gate", p.decideOn("ambiguity"), false, "")
+			t.Run("the compare run reports that the answers differ", func(t *testing.T) {
+				p := comparison(t, opinionOtherAnswer, compareDiffers)
+				expectDecision(t, "the ambiguity gate", p.decideOnInvocation("ambiguity", casePlan+"/3"), false, "")
 			})
 			t.Run("the implementation changes nothing", func(t *testing.T) {
 				p := newPumi(t, nil, caseSettings{}, nil, 0)

@@ -4,6 +4,7 @@
 package projections_test
 
 import (
+	"slices"
 	"testing"
 
 	"google.golang.org/protobuf/encoding/protojson"
@@ -345,20 +346,21 @@ func TestConformanceAuditNamesTheMakersOfTheAuditsAndOfTheImplementingRuns(t *te
 func TestAmbiguityOpinionsNameTheMakerOfTheSecondOpinion(t *testing.T) {
 	p := byFact(t, "ambiguity.opinions")
 	plan := &workflowv1alpha1.PlanningOutput{Plan: "p", Questions: []*workflowv1alpha1.PlanningOutput_Question{{Id: "q1", Text: "a?", AgentAnswer: "a"}}}
-	opinion := &workflowv1alpha1.SecondOpinion{Answers: []*workflowv1alpha1.SecondOpinion_Answer{{QuestionId: "q1", Answer: "a", Agrees: true, Evidence: proof()}}}
+	opinion := &workflowv1alpha1.SecondOpinion{Answers: []*workflowv1alpha1.SecondOpinion_Answer{{QuestionId: "q1", Answer: "a", Evidence: proof()}}}
 	run := func(planner, second string) []*cloudeventsv1.CloudEvent {
 		return []*cloudeventsv1.CloudEvent{
 			added(t, 1, "plan-a"),
 			requested(t, 2, "plan-a", "inv-1", planning), madeBy(t, 3, "inv-1", planner, plan),
-			secondOpinionRequested(t, 4, "plan-a", "inv-2"), madeBy(t, 5, "inv-2", second, opinion),
+			secondOpinionRequested(t, 4, "inv-2"), madeBy(t, 5, "inv-2", second, opinion),
+			compareRequested(t, 6, "plan-a", "inv-3"), madeBy(t, 7, "inv-3", "Anthropic", compared(map[string]bool{"q1": true})),
 		}
 	}
 	want := func(from bool, makers, work []string) *factsv1alpha1.AmbiguityOpinions {
-		return &factsv1alpha1.AmbiguityOpinions{Plan: "plan-a", Invocation: "inv-2", Value: &factsv1alpha1.AmbiguityOpinions_Opinions{
-			Questions: 1, Disagreed: []string{}, Models: []string{"second-opinion"}, FromOtherMaker: from, Makers: makers, WorkMakers: work,
+		return &factsv1alpha1.AmbiguityOpinions{Plan: "plan-a", Invocation: "inv-3", Value: &factsv1alpha1.AmbiguityOpinions_Opinions{
+			Questions: 1, Disagreed: []string{}, Models: []string{"second-opinion", "comparer"}, FromOtherMaker: from, Makers: makers, WorkMakers: work,
 		}}
 	}
-	keys := projections.Keys{Plan: "plan-a", Invocation: "inv-2"}
+	keys := projections.Keys{Plan: "plan-a", Invocation: "inv-3"}
 	for _, tt := range []struct {
 		name string
 		log  []*cloudeventsv1.CloudEvent
@@ -377,7 +379,7 @@ func TestAmbiguityOpinionsNameTheMakerOfTheSecondOpinion(t *testing.T) {
 		})
 	}
 	t.Run("a planning run requested after the second opinion is not work", func(t *testing.T) {
-		log := append(run("Anthropic", "OpenAI"), requested(t, 6, "plan-a", "inv-3", planning), madeBy(t, 7, "inv-3", "OpenAI", plan))
+		log := slices.Insert(run("Anthropic", "OpenAI"), 5, requested(t, 8, "plan-a", "inv-4", planning), madeBy(t, 9, "inv-4", "OpenAI", plan))
 		expected := want(true, []string{"OpenAI"}, []string{"Anthropic"})
 		if got := project(t, p, keys, log); !proto.Equal(got, expected) {
 			t.Errorf("ambiguity.opinions = %v, want %v", got, expected)

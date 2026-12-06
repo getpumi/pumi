@@ -79,6 +79,32 @@ func TestTheOwnConfigurationIsRead(t *testing.T) {
 	}
 }
 
+// TestTheOwnCompareRunOnlyReads: the grant of the model role comparer in
+// Pumi's own configuration has only the tool kind read, no commands, no write
+// paths and the network access of the gateway (blind-second-opinion BSO-008). It
+// fails until a person writes the grant (task 4.2 of the change).
+//
+// Verifies: BSO-008
+func TestTheOwnCompareRunOnlyReads(t *testing.T) {
+	cfg, err := readConfig(ownConfig)
+	if err != nil {
+		t.Fatalf("readConfig = %v, want the file read", err)
+	}
+	g, ok := cfg.file.GetGrants()["comparer"]
+	if !ok {
+		t.Fatal("the own configuration has no grant for the model role comparer")
+	}
+	if got, want := g.GetTools(), []harnessv1alpha1.Capabilities_ToolKind{harnessv1alpha1.Capabilities_TOOL_KIND_READ}; !slices.Equal(got, want) {
+		t.Errorf("the comparer's tools are %v, want only read", got)
+	}
+	if len(g.GetCommands()) != 0 || len(g.GetWritePaths()) != 0 {
+		t.Errorf("the comparer has the commands %q and the write paths %q, want none", g.GetCommands(), g.GetWritePaths())
+	}
+	if got := g.GetNetwork().GetAccess(); got != harnessv1alpha1.Capabilities_Network_ACCESS_GATEWAY {
+		t.Errorf("the comparer's network access is %v, want the gateway's", got)
+	}
+}
+
 // TestTheOwnWorkflowsLoad: each workflow file of Pumi's own runs loads
 // with the workflow loader, from the directory of the configuration file,
 // has the states its decision gives it, and starts only checks for which

@@ -16,8 +16,10 @@
 # read done.
 #
 # The task texts beside this file are Pumi's own: plan, implement and
-# review-plan from the earlier build workflow, and answer-questions and
-# audit-conformance from the first workflow.
+# review-plan from the earlier build workflow, and answer-questions,
+# audit-conformance and the arbitration's argue-case, challenge-case and
+# rule-on-case from the first workflow, the last two with review-plan's
+# sentence on reading with the harness's tools.
 #
 # For a trigger, the kernel asks the control plane about each transition of
 # that trigger in the order listed here and fires the first one allowed. The
@@ -54,6 +56,15 @@
 # The task of an agent run or an external action is the text file
 # <task>.md beside this file; the task of a check is its task id, which
 # names the operation of the check program (decision 0297).
+#
+# The gates whose verdict is a model's judgment, planReview, ambiguity and
+# conformance, argue a dispute out in place of a person (decisions 0426 to
+# 0431): when the gate and the retry are denied, or every try ended with no
+# verdict, arbitrate goes to the state's arbitration before escalate. An
+# arbitration is three states, <state>-advocating, <state>-challenging and
+# <state>-ruling, each run once on the disputed tree; the ruling state decides
+# the disputed gate and then rework. The measured gates, spec, scope and
+# budgets, are not argued, and a gate is argued out once per plan.
 #
 # The archive step of the project places the archive state (decisions 0278
 # and 0296): a transition that lists archive_steps holds only under them.
@@ -466,6 +477,11 @@ states {
   }
   transitions {
     trigger { result {} }
+    target: "second-opinion-advocating"
+    action: "arbitrate"
+  }
+  transitions {
+    trigger { result {} }
     target: "second-opinion-escalated"
     action: "escalate"
   }
@@ -483,6 +499,11 @@ states {
     trigger { in_doubt {} }
     target: "second-opinion"
     action: "retry"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "second-opinion-advocating"
+    action: "arbitrate"
   }
   transitions {
     trigger { in_doubt {} }
@@ -613,6 +634,11 @@ states {
   }
   transitions {
     trigger { result {} }
+    target: "plan-review-advocating"
+    action: "arbitrate"
+  }
+  transitions {
+    trigger { result {} }
     target: "plan-review-escalated"
     action: "escalate"
   }
@@ -630,6 +656,11 @@ states {
     trigger { in_doubt {} }
     target: "plan-review"
     action: "retry"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "plan-review-advocating"
+    action: "arbitrate"
   }
   transitions {
     trigger { in_doubt {} }
@@ -720,6 +751,479 @@ states {
   transitions {
     trigger { event: "dev.getpumi.grant.refused" }
     target: "plan-review-asking"
+    action: "escalate"
+  }
+}
+
+# Plan review, advocating (decisions 0426 to 0428, arbitration ARB-002): the
+# advocate argues that the work should pass. Its workspace is a copy, whose
+# tree never becomes the plan's. To challenging on advance; otherwise
+# escalate. A run that fails or is in doubt runs again on retry, which stands
+# in for a run that produced nothing that counts, not a second round.
+states {
+  name: "plan-review-advocating"
+  parent: "active"
+  invoke {
+    role: ROLE_AGENT
+    kind: KIND_HARNESS
+    model_role: "advocate"
+    task: "argue-case"
+    output_message: "pumi.workflow.v1alpha1.ArbitrationCase"
+  }
+  transitions {
+    trigger { result {} }
+    target: "plan-review-challenging"
+    action: "advance"
+  }
+  transitions {
+    trigger { result {} }
+    target: "plan-review-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "plan-review-advocating"
+    action: "retry"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "plan-review-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { cap_reached {} }
+    target: "plan-review-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "plan-review-advocating"
+    action: "retry"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "plan-review-escalated"
+    action: "escalate"
+  }
+}
+
+# Plan review, challenging (arbitration ARB-002): the challenger, on a model
+# that the kernel chooses (ARB-006), looks for holes in the case. To ruling on
+# advance; otherwise escalate.
+states {
+  name: "plan-review-challenging"
+  parent: "active"
+  invoke {
+    role: ROLE_AGENT
+    kind: KIND_HARNESS
+    model_role: "challenger"
+    task: "challenge-case"
+    output_message: "pumi.workflow.v1alpha1.ArbitrationChallenge"
+  }
+  transitions {
+    trigger { result {} }
+    target: "plan-review-ruling"
+    action: "advance"
+  }
+  transitions {
+    trigger { result {} }
+    target: "plan-review-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "plan-review-challenging"
+    action: "retry"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "plan-review-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { cap_reached {} }
+    target: "plan-review-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "plan-review-challenging"
+    action: "retry"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "plan-review-escalated"
+    action: "escalate"
+  }
+}
+
+# Plan review, ruling (gate role, arbitration ARB-002): the arbitrator rules for
+# or against the work. The kernel records the ruling (ARB-008) and decides the
+# planReview gate, which a ruling for the work passes (ARB-010), then rework,
+# which a ruling against the work allows, back to planning with the ruling
+# (ARB-011); otherwise escalate. A ruling that is no verdict fires in_doubt.
+states {
+  name: "plan-review-ruling"
+  parent: "active"
+  invoke {
+    role: ROLE_GATE
+    kind: KIND_HARNESS
+    model_role: "arbitrator"
+    task: "rule-on-case"
+    output_message: "pumi.workflow.v1alpha1.ArbitrationRuling"
+  }
+  transitions {
+    trigger { result {} }
+    target: "implementing"
+    action: "planReview"
+  }
+  transitions {
+    trigger { result {} }
+    target: "planning"
+    action: "rework"
+  }
+  transitions {
+    trigger { result {} }
+    target: "plan-review-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "plan-review-ruling"
+    action: "retry"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "plan-review-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { cap_reached {} }
+    target: "plan-review-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "plan-review-ruling"
+    action: "retry"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "plan-review-escalated"
+    action: "escalate"
+  }
+}
+
+# Second opinion, advocating (arbitration ARB-002): as plan review's
+# advocating, for a dispute over the second opinion.
+states {
+  name: "second-opinion-advocating"
+  parent: "active"
+  invoke {
+    role: ROLE_AGENT
+    kind: KIND_HARNESS
+    model_role: "advocate"
+    task: "argue-case"
+    output_message: "pumi.workflow.v1alpha1.ArbitrationCase"
+  }
+  transitions {
+    trigger { result {} }
+    target: "second-opinion-challenging"
+    action: "advance"
+  }
+  transitions {
+    trigger { result {} }
+    target: "second-opinion-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "second-opinion-advocating"
+    action: "retry"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "second-opinion-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { cap_reached {} }
+    target: "second-opinion-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "second-opinion-advocating"
+    action: "retry"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "second-opinion-escalated"
+    action: "escalate"
+  }
+}
+
+# Second opinion, challenging (arbitration ARB-002): as plan review's
+# challenging.
+states {
+  name: "second-opinion-challenging"
+  parent: "active"
+  invoke {
+    role: ROLE_AGENT
+    kind: KIND_HARNESS
+    model_role: "challenger"
+    task: "challenge-case"
+    output_message: "pumi.workflow.v1alpha1.ArbitrationChallenge"
+  }
+  transitions {
+    trigger { result {} }
+    target: "second-opinion-ruling"
+    action: "advance"
+  }
+  transitions {
+    trigger { result {} }
+    target: "second-opinion-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "second-opinion-challenging"
+    action: "retry"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "second-opinion-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { cap_reached {} }
+    target: "second-opinion-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "second-opinion-challenging"
+    action: "retry"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "second-opinion-escalated"
+    action: "escalate"
+  }
+}
+
+# Second opinion, ruling (arbitration ARB-002): the arbitrator rules; the kernel
+# decides the ambiguity gate, which a ruling for the work passes, back to
+# planning, then rework, back to planning with the ruling; otherwise escalate.
+states {
+  name: "second-opinion-ruling"
+  parent: "active"
+  invoke {
+    role: ROLE_GATE
+    kind: KIND_HARNESS
+    model_role: "arbitrator"
+    task: "rule-on-case"
+    output_message: "pumi.workflow.v1alpha1.ArbitrationRuling"
+  }
+  transitions {
+    trigger { result {} }
+    target: "planning"
+    action: "ambiguity"
+  }
+  transitions {
+    trigger { result {} }
+    target: "planning"
+    action: "rework"
+  }
+  transitions {
+    trigger { result {} }
+    target: "second-opinion-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "second-opinion-ruling"
+    action: "retry"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "second-opinion-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { cap_reached {} }
+    target: "second-opinion-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "second-opinion-ruling"
+    action: "retry"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "second-opinion-escalated"
+    action: "escalate"
+  }
+}
+
+# Conformance audit, advocating (arbitration ARB-002): as plan review's
+# advocating, for a dispute over the conformance audit.
+states {
+  name: "conformance-audit-advocating"
+  parent: "active"
+  invoke {
+    role: ROLE_AGENT
+    kind: KIND_HARNESS
+    model_role: "advocate"
+    task: "argue-case"
+    output_message: "pumi.workflow.v1alpha1.ArbitrationCase"
+  }
+  transitions {
+    trigger { result {} }
+    target: "conformance-audit-challenging"
+    action: "advance"
+  }
+  transitions {
+    trigger { result {} }
+    target: "conformance-audit-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "conformance-audit-advocating"
+    action: "retry"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "conformance-audit-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { cap_reached {} }
+    target: "conformance-audit-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "conformance-audit-advocating"
+    action: "retry"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "conformance-audit-escalated"
+    action: "escalate"
+  }
+}
+
+# Conformance audit, challenging (arbitration ARB-002): as plan review's
+# challenging.
+states {
+  name: "conformance-audit-challenging"
+  parent: "active"
+  invoke {
+    role: ROLE_AGENT
+    kind: KIND_HARNESS
+    model_role: "challenger"
+    task: "challenge-case"
+    output_message: "pumi.workflow.v1alpha1.ArbitrationChallenge"
+  }
+  transitions {
+    trigger { result {} }
+    target: "conformance-audit-ruling"
+    action: "advance"
+  }
+  transitions {
+    trigger { result {} }
+    target: "conformance-audit-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "conformance-audit-challenging"
+    action: "retry"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "conformance-audit-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { cap_reached {} }
+    target: "conformance-audit-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "conformance-audit-challenging"
+    action: "retry"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "conformance-audit-escalated"
+    action: "escalate"
+  }
+}
+
+# Conformance audit, ruling (arbitration ARB-002): the arbitrator rules; the
+# kernel decides the conformance gate, which a ruling for the work passes, to
+# the gate's next state by the archive step, then rework, back to implementing
+# with the ruling; otherwise escalate.
+states {
+  name: "conformance-audit-ruling"
+  parent: "active"
+  invoke {
+    role: ROLE_GATE
+    kind: KIND_HARNESS
+    model_role: "arbitrator"
+    task: "rule-on-case"
+    output_message: "pumi.workflow.v1alpha1.ArbitrationRuling"
+  }
+  transitions {
+    trigger { result {} }
+    target: "awaiting-approval"
+    action: "conformance"
+    archive_steps: [ARCHIVE_STEP_AFTER_IMPLEMENTING, ARCHIVE_STEP_OFF]
+  }
+  transitions {
+    trigger { result {} }
+    target: "archiving"
+    action: "conformance"
+    archive_steps: ARCHIVE_STEP_AFTER_CONFORMANCE
+  }
+  transitions {
+    trigger { result {} }
+    target: "implementing"
+    action: "rework"
+  }
+  transitions {
+    trigger { result {} }
+    target: "conformance-audit-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "conformance-audit-ruling"
+    action: "retry"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "conformance-audit-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { cap_reached {} }
+    target: "conformance-audit-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "conformance-audit-ruling"
+    action: "retry"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "conformance-audit-escalated"
     action: "escalate"
   }
 }
@@ -1539,6 +2043,11 @@ states {
   }
   transitions {
     trigger { result {} }
+    target: "conformance-audit-advocating"
+    action: "arbitrate"
+  }
+  transitions {
+    trigger { result {} }
     target: "conformance-audit-escalated"
     action: "escalate"
   }
@@ -1556,6 +2065,11 @@ states {
     trigger { in_doubt {} }
     target: "conformance-audit"
     action: "retry"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "conformance-audit-advocating"
+    action: "arbitrate"
   }
   transitions {
     trigger { in_doubt {} }

@@ -9,12 +9,12 @@ profile: "self-development"
 profile_set: "pumi"
 sets {
   name: "public"
-  version: "0.9.0"
-  digest: "sha256:df5fb260476d66476bd1686fbc1a45a3c093d0fa816411f388aa9e5cae1337d0"
+  version: "0.10.0"
+  digest: "sha256:ec9a52bdd21f80f942d74f92bd3b929d8474c8ba530b8343a77b3c561aae459d"
 }
 sets {
   name: "pumi"
   version: "0.1.0"
-  digest: "sha256:b5921906916290f48b0b35d8df9621fcabeced3c6a224dfeb545e4350d104d94"
+  digest: "sha256:5e26dc95b481ad58c807a58dba555889c33c8b27832341381a5b846a786238d7"
   directory: ".pumi/policy/pumi"
 }

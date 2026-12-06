@@ -14,6 +14,7 @@ import (
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
 	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	"getpumi.dev/pumi/internal/kernel/workflow"
 )
 
 const (
@@ -665,6 +666,23 @@ func TestAMeasuredGateIsNeverArguedWhateverTheWorkflowSays(t *testing.T) {
 		d.r.state = state
 		if got := d.r.noArbitration(); got != "" {
 			t.Errorf("in %s the kernel would not ask for arbitrate: %q", state, got)
+		}
+	}
+}
+
+// Verifies: ARB-001
+func TestAWorkflowThatListsArbitrateOnAMeasuredGateIsNotAskedForIt(t *testing.T) {
+	d := newDispute(t, modelsOf(map[string]string{"z-other": sol}))
+	for _, state := range []string{"spec", "scope", "budgets"} {
+		d.r.state = state
+		d.c.calls = nil
+		e := &cloudeventsv1.CloudEvent{Id: "result-" + state}
+		ts := []workflow.Transition{{State: state, Target: "arguing", Action: arbitrateAction}}
+		if err := d.r.fire(t.Context(), e, "failed", ts, nil); err != nil {
+			t.Fatal(err)
+		}
+		if slices.Contains(d.c.calls, "decide:"+arbitrateAction) {
+			t.Errorf("in %s the kernel asked for arbitrate: %v", state, d.c.calls)
 		}
 	}
 }

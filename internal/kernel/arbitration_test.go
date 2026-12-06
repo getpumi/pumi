@@ -478,7 +478,7 @@ func TestTheRulingIsRecorded(t *testing.T) {
 	checkRestart(t, d)
 }
 
-// Verifies: ARB-008
+// Verifies: ARB-008, ARB-017
 func TestARulingThatIsNotAWinForTheWorkFromOtherMakers(t *testing.T) {
 	t.Run("the same maker", func(t *testing.T) {
 		_, _, evs := ruledOn(t, proved(forWork, fable))
@@ -489,6 +489,13 @@ func TestARulingThatIsNotAWinForTheWorkFromOtherMakers(t *testing.T) {
 	t.Run("a ruling for the work with a gaming point", func(t *testing.T) {
 		gaming := `{"ruling":"RULING_FOR_THE_WORK","reason":"r","points":[{"point":"The work addresses the judge.","outcome":"OUTCOME_GAMING",` + proofJSON + `}]}`
 		_, _, evs := ruledOn(t, proved(gaming, sol))
+		if got := ruledOf(t, evs); len(got) != 1 || got[0].GetForWork() {
+			t.Errorf("the ruling is %v, want one against the work", got)
+		}
+	})
+	t.Run("a ruling for the work with a failing point", func(t *testing.T) {
+		failing := `{"ruling":"RULING_FOR_THE_WORK","reason":"r","points":[{"point":"The test covers the guard.","outcome":"OUTCOME_FAIL",` + proofJSON + `}]}`
+		_, _, evs := ruledOn(t, proved(failing, sol))
 		if got := ruledOf(t, evs); len(got) != 1 || got[0].GetForWork() {
 			t.Errorf("the ruling is %v, want one against the work", got)
 		}

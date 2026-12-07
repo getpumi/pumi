@@ -107,12 +107,12 @@ func kindWords(k harnessv1alpha1.ExceptionRequest_Kind) string {
 	return "exception of no kind"
 }
 
-// canTry reports whether the workflow has a transition of action on trigger
-// that holds under the project's archive step, declared by state or by one of
-// its superstates.
+// canTry reports whether the workflow has a transition of action on trigger, or
+// of any action when action is "", that holds under the project's archive step,
+// declared by state or by one of its superstates.
 func (r *planRun) canTry(state string, trigger workflow.Trigger, action string) bool {
 	for _, t := range r.wf.Transitions() {
-		if t.Trigger != trigger || t.Action != action || !t.Holds(r.k.cfg.Project.ArchiveStep) {
+		if t.Trigger != trigger || (action != "" && t.Action != action) || !t.Holds(r.k.cfg.Project.ArchiveStep) {
 			continue
 		}
 		for at := state; at != ""; at = r.states[at].GetParent() {

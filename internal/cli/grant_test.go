@@ -445,6 +445,14 @@ func TestStatusListsTheGrantedExceptionsOfAPlanThatAwaitsApproval(t *testing.T) 
 	if strings.Contains(out, "Granted exceptions: p2") {
 		t.Errorf("pumi status lists granted exceptions of p2:\n%s", out)
 	}
+	// An answer to another escalation of the plan does not grant the
+	// exception that waits for a person's yes.
+	h := exceptionLog(t, licenseRequest(), "exception-approving")
+	h.add(events.New(&eventsv1alpha1.EscalationResolved{Escalation: "event-1", Person: "person@example.com", Tree: "tree-other"}, h.next()))
+	h.add(events.New(&eventsv1alpha1.TransitionFired{Plan: "p1", FromState: "exception-approving", ToState: "awaiting-approval", Trigger: "result"}, h.next()))
+	if out := statusRun(t, h, exceptionWorkflow); strings.Contains(out, "Granted exceptions") {
+		t.Errorf("pumi status wrote\n%s\nwant no exception granted by an answer to another escalation", out)
+	}
 	// A plan that does not await approval lists none.
 	g := exceptionLog(t, deferral, "implementing")
 	if out := statusRun(t, g, exceptionWorkflow); strings.Contains(out, "Granted exceptions") {

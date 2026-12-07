@@ -111,17 +111,7 @@ func canAskIn(message string) bool {
 // under the project's archive step, declared by state or by one of its
 // superstates (requirements ASK-003 and ASK-010).
 func (r *planRun) canAsk(state string) bool {
-	for _, t := range r.wf.Transitions() {
-		if t.Trigger != workflow.Asked || !t.Holds(r.k.cfg.Project.ArchiveStep) {
-			continue
-		}
-		for at := state; at != ""; at = r.states[at].GetParent() {
-			if at == t.State {
-				return true
-			}
-		}
-	}
-	return false
+	return r.canTry(state, workflow.Asked, "")
 }
 
 // refuseRole records that the command f was refused to the runs of the model

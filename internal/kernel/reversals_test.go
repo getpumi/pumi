@@ -528,3 +528,27 @@ func TestNoAgentReopensARuling(t *testing.T) {
 		}
 	})
 }
+
+// TestAReversalWithNoStateToGoBackToEscalatesWithWhy: when the kernel cannot
+// find where the reversed ruling's work is done, it tries no reversal
+// transition, and the escalation's question says why, naming the ruling's
+// matter (requirement RVS-005).
+//
+// Verifies: RVS-005
+func TestAReversalWithNoStateToGoBackToEscalatesWithWhy(t *testing.T) {
+	d := exceptionDispute(t)
+	d.planReviewRuling()
+	ruling := d.lastRuling()
+	d.k.ruledIn[d.k.rulingEvents[ruling].GetRulingInvocation()] = "no-such-state"
+	before := callsOf(d.c, "decide:reverse")
+	evs := d.reverse(ruling, "the plan misses FOO-002")
+	if got := lastTo(t, evs); got != "awaiting-approval-escalated" {
+		t.Fatalf("the plan went to %q, want awaiting-approval-escalated", got)
+	}
+	if n := callsOf(d.c, "decide:reverse") - before; n != 0 {
+		t.Errorf("the kernel decided reverse %d times, want none", n)
+	}
+	if q := questionOf(t, d.c); !strings.Contains(q, "no state to go back to") || !strings.Contains(q, "`planReview`") {
+		t.Errorf("the question is %q, want it to say that the ruling on `planReview` has no state to go back to", q)
+	}
+}

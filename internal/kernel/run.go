@@ -1688,6 +1688,15 @@ func (r *planRun) fire(ctx context.Context, e *cloudeventsv1.CloudEvent, trigger
 		// of the next transition.
 		case r.skipsPersonWait(t.Target):
 			continue
+		// A transition for a reversal only is taken only to the reversed
+		// ruling's return state (requirement RVS-005). When the kernel finds
+		// no such state, it tries none of them, and the question of the
+		// escalation that follows says why.
+		case r.skipsReversal(t):
+			if why := r.noReturnState(); why != "" && !slices.Contains(denials, why) {
+				denials = append(denials, why)
+			}
+			continue
 		// A transition for the requester only, to a state other than the one
 		// whose run asked, and the wait for a person's approval of an exception
 		// that no ruling calls for, are skipped in the same way (requirements

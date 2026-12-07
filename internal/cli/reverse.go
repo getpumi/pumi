@@ -72,19 +72,19 @@ func (p *plan) rulingByID(id string) *ruling {
 func (p *plan) matterWords(matter string) string {
 	for _, x := range p.exceptions {
 		if x.id == matter {
-			return "the request for the " + shared.DescribeException(x.request)
+			return shared.ExceptionRequestWords(x.request)
 		}
 	}
 	for _, g := range p.grants {
 		if g.id == matter {
 			names := make([]string, 0, len(g.commands))
 			for _, c := range g.commands {
-				names = append(names, "`"+c.GetCommand()+"`")
+				names = append(names, c.GetCommand())
 			}
-			return "the request for the commands " + strings.Join(names, ", ")
+			return shared.CommandRequestWords(names)
 		}
 	}
-	return "the gate `" + matter + "`"
+	return shared.GateWords(matter)
 }
 
 // approvalStates returns the names of the states of wf that have the merge

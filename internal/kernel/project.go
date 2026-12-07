@@ -213,7 +213,8 @@ func (k *kernel) followOutput(res *eventsv1alpha1.InvocationResult) error {
 	return nil
 }
 
-// useAnswer drops the person's answer, and the ruling against the work, when
+// useAnswer drops the person's answer, the ruling against the work and a
+// person's reversal of a ruling (requirement RVS-006) when
 // the run of doc, which reported an output, is an agent run, which used them. A
 // run that stopped with no output or to ask for commands, or whose verdict was
 // not counted, leaves them for the run that continues its work (decision 0170,

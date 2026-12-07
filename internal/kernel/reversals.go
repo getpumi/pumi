@@ -5,6 +5,7 @@ package kernel
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"google.golang.org/protobuf/proto"
@@ -71,17 +72,33 @@ func (r *planRun) returnState(a *eventsv1alpha1.ArbitrationRuled) string {
 
 // skipsReversal reports whether the kernel skips the transition t: one for a
 // reversal only whose target is not the return state of the ruling that the
-// plan's last reversal names (requirement RVS-005).
+// plan's last reversal names (requirement RVS-005). With no return state, it
+// skips every such transition, and fire, in run.go, names why with
+// noReturnState, so that the state's escalate fires with the reason.
 func (r *planRun) skipsReversal(t workflow.Transition) bool {
 	return t.Reversal && (r.reversing == nil || r.reversing.back == "" || t.Target != r.reversing.back)
+}
+
+// noReturnState returns why the plan's last reversal goes back nowhere, naming
+// the reversed ruling's matter, or "" when it has a return state or no reversal
+// waits.
+func (r *planRun) noReturnState() string {
+	v := r.reversing
+	if v == nil || v.back != "" {
+		return ""
+	}
+	return "reverse not tried, as the ruling on " + r.matterWords(v.ruled.GetMatter()) + " has no state to go back to"
 }
 
 // openReversal applies the plan's last reversal, which the transition on reverse
 // caused by the event id fires on: the next tasks of the plan carry it until an
 // agent run reports an output (requirement RVS-006), and what the ruling did to
 // the plan's exceptions and commands is undone (requirements RVS-007 and
-// RVS-008). The kernel calls it as it fires the transition and again as it reads
-// it from the log, and applies a reversal once.
+// RVS-008). A reversal that grants an exception with entries also moves the
+// plan's head to the reversal's entries tree and adds its paths to the person's
+// changes. useAnswer, in project.go, clears the reversal from the tasks when an
+// agent run reports an output. The kernel calls it as it fires the transition
+// and again as it reads it from the log, and applies a reversal once.
 func (r *planRun) openReversal(id string) {
 	v := r.reversing
 	if v == nil || v.id != id || r.k.appliedReversals[id] {
@@ -129,40 +146,16 @@ func (r *planRun) reverseCommands(v *reversal, g *eventsv1alpha1.GrantRequested)
 func (r *planRun) reverseException(v *reversal, x *eventsv1alpha1.ExceptionRequested) {
 	req, role, reason := x.GetRequest(), x.GetModelRole(), oneLine(v.data.GetReason())
 	if v.ruled.GetForWork() {
-		r.granted = slicesDeleteGranted(r.granted, req)
+		r.granted = slices.DeleteFunc(slices.Clone(r.granted), func(g grantedException) bool { return proto.Equal(g.request, req) })
 		r.refuseException(role, refusedException{request: req, reason: reason, refused: true})
 		return
 	}
-	r.excRefused[role] = slicesDeleteRefused(r.excRefused[role], req)
+	r.excRefused[role] = slices.DeleteFunc(slices.Clone(r.excRefused[role]), func(f refusedException) bool { return f.refused && proto.Equal(f.request, req) })
 	r.granted = append(r.granted, grantedException{request: req, reason: reason})
 	r.reversedExc = append(r.reversedExc, grantedException{request: req, reason: reason})
 	if v.data.GetEntriesTree() != "" {
 		r.takeChanges(v.data.GetEntriesTree(), v.data.GetTreeChanges())
 	}
-}
-
-// slicesDeleteGranted returns granted without the exceptions that are the
-// request req.
-func slicesDeleteGranted(granted []grantedException, req proto.Message) []grantedException {
-	out := granted[:0:0]
-	for _, g := range granted {
-		if !proto.Equal(g.request, req) {
-			out = append(out, g)
-		}
-	}
-	return out
-}
-
-// slicesDeleteRefused returns refused without the refusals, by an arbitration or
-// a person, of the request req.
-func slicesDeleteRefused(refused []refusedException, req proto.Message) []refusedException {
-	out := refused[:0:0]
-	for _, f := range refused {
-		if !f.refused || !proto.Equal(f.request, req) {
-			out = append(out, f)
-		}
-	}
-	return out
 }
 
 // reversalSection returns the section of an agent task after a person reversed a
@@ -195,12 +188,12 @@ func (r *planRun) matterWords(matter string) string {
 	if g, ok := r.k.grantRequests[matter]; ok {
 		names := make([]string, 0, len(g.GetCommands()))
 		for _, c := range g.GetCommands() {
-			names = append(names, code(c.GetCommand()))
+			names = append(names, c.GetCommand())
 		}
-		return "the request for the commands " + strings.Join(names, ", ")
+		return shared.CommandRequestWords(names)
 	}
 	if x, ok := r.k.exceptionRequests[matter]; ok {
-		return "the request for the " + shared.DescribeException(x.GetRequest())
+		return shared.ExceptionRequestWords(x.GetRequest())
 	}
-	return code(matter)
+	return shared.GateWords(matter)
 }

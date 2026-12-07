@@ -175,7 +175,7 @@ func (s *Service) matterOf(at uint64, action, plan string) (string, error) {
 func (s *Service) reversedMatter(at uint64, plan string) (string, error) {
 	var reversed eventsv1alpha1.RulingReversed
 	ruling := ""
-	if err := s.eachUpTo(at, events.TypeRulingReversed, &reversed, func() {
+	if err := s.eachUpTo(at, events.TypeRulingReversed, &reversed, func(string) {
 		if reversed.GetPlan() == plan {
 			ruling = reversed.GetRuling()
 		}
@@ -184,23 +184,13 @@ func (s *Service) reversedMatter(at uint64, plan string) (string, error) {
 	}
 	var ruled eventsv1alpha1.ArbitrationRuled
 	matter := ""
-	found, _, err := s.log.Read(embeddedlog.Filter{Types: []string{events.TypeArbitrationRuled}})
-	if err != nil {
-		return "", err
-	}
-	for _, e := range found {
-		if e.Position > at {
-			break
-		}
-		if e.Event.GetId() != ruling {
-			continue
-		}
-		if err := e.Event.GetProtoData().UnmarshalTo(&ruled); err != nil {
-			return "", fmt.Errorf("the data of the event %s: %w", e.Event.GetId(), err)
-		}
-		if ruled.GetPlan() == plan {
+	err := s.eachUpTo(at, events.TypeArbitrationRuled, &ruled, func(id string) {
+		if id == ruling && ruled.GetPlan() == plan {
 			matter = ruled.GetMatter()
 		}
+	})
+	if err != nil {
+		return "", err
 	}
 	return matter, nil
 }
@@ -270,7 +260,7 @@ func planOfRequestEvent(e *cloudeventsv1.CloudEvent) (plan string, ask bool, err
 func (s *Service) ruledMatter(at uint64, plan string) (string, error) {
 	var ruled eventsv1alpha1.ArbitrationRuled
 	matter := ""
-	err := s.eachUpTo(at, events.TypeArbitrationRuled, &ruled, func() {
+	err := s.eachUpTo(at, events.TypeArbitrationRuled, &ruled, func(string) {
 		if ruled.GetPlan() == plan {
 			matter = ruled.GetMatter()
 		}
@@ -279,8 +269,8 @@ func (s *Service) ruledMatter(at uint64, plan string) (string, error) {
 }
 
 // eachUpTo reads the data of each event of the type typ of the log up to the
-// position at, in order, into data, and calls f after each.
-func (s *Service) eachUpTo(at uint64, typ string, data proto.Message, f func()) error {
+// position at, in order, into data, and calls f with the event's id after each.
+func (s *Service) eachUpTo(at uint64, typ string, data proto.Message, f func(id string)) error {
 	found, _, err := s.log.Read(embeddedlog.Filter{Types: []string{typ}})
 	if err != nil {
 		return err
@@ -292,7 +282,7 @@ func (s *Service) eachUpTo(at uint64, typ string, data proto.Message, f func()) 
 		if err := e.Event.GetProtoData().UnmarshalTo(data); err != nil {
 			return fmt.Errorf("the data of the event %s: %w", e.Event.GetId(), err)
 		}
-		f()
+		f(e.Event.GetId())
 	}
 	return nil
 }
@@ -570,7 +560,7 @@ func (s *Service) added(at uint64, plan string) (bool, error) {
 func (s *Service) gateOf(at uint64, plan string) (string, error) {
 	var fired eventsv1alpha1.TransitionFired
 	gate := ""
-	err := s.eachUpTo(at, events.TypeTransitionFired, &fired, func() {
+	err := s.eachUpTo(at, events.TypeTransitionFired, &fired, func(string) {
 		if fired.GetPlan() == plan {
 			gate = fired.GetGate()
 		}

@@ -444,11 +444,6 @@ func (r *planRun) waitsForApproval(name string) bool {
 // waits with a new question (requirements EXC-007 and EXC-010). It reads only
 // what the log gives, so a replay skips the same transitions.
 func (r *planRun) skipsRequestMove(t workflow.Transition) bool {
-	// A transition for a reversal only is skipped in the same way, unless its
-	// target is the reversed ruling's return state (requirement RVS-005).
-	if t.Reversal {
-		return r.skipsReversal(t)
-	}
 	if t.Requester {
 		return r.open == nil || t.Target != r.open.state
 	}

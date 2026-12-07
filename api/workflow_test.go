@@ -111,7 +111,7 @@ func TestAnInvokeEntryNamesTheRoleTheKindTheTaskTheOutputMessageTheModelRoleTheC
 // there for its tasks for a person (decision 0470).
 func TestWaitCarriesOnlyTasksForAPerson(t *testing.T) {
 	md := (&workflowv1alpha1.Wait{}).ProtoReflect().Descriptor()
-	if got, want := fieldNames(md), []string{"tasks_for_a_person"}; !slices.Equal(got, want) {
+	if got, want := fieldNames(md), []string{"exception_approval", "tasks_for_a_person"}; !slices.Equal(got, want) {
 		t.Fatalf("%s has %q, want %q", md.FullName(), got, want)
 	}
 	if f := fieldOf(t, md, "tasks_for_a_person"); f.Kind() != protoreflect.BoolKind || f.IsList() {
@@ -133,7 +133,7 @@ func TestFinalCarriesMerged(t *testing.T) {
 
 func TestATransitionHasATriggerATargetAnActionAndTheArchiveStepsItHoldsUnder(t *testing.T) {
 	tr := (&workflowv1alpha1.Transition{}).ProtoReflect().Descriptor()
-	if got, want := fieldNames(tr), []string{"action", "archive_steps", "target", "trigger"}; !slices.Equal(got, want) {
+	if got, want := fieldNames(tr), []string{"action", "archive_steps", "requester", "target", "trigger"}; !slices.Equal(got, want) {
 		t.Fatalf("Transition has %q, want %q (decisions 0168 and 0296)", got, want)
 	}
 	if f := fieldOf(t, tr, "archive_steps"); !f.IsList() || f.Enum() == nil || f.Enum().FullName() != "pumi.config.v1alpha1.Project.ArchiveStep" {
@@ -265,7 +265,7 @@ func TestTextFormatRefusesTwoEntriesOrTwoTriggerKinds(t *testing.T) {
 
 func TestThePlanningOutputHasDeclaredPathsAndOpenQuestionsWithAnswers(t *testing.T) {
 	out := (&workflowv1alpha1.PlanningOutput{}).ProtoReflect().Descriptor()
-	if got, want := fieldNames(out), []string{"changes", "command_requests", "commands", "declared_paths", "no_test", "plan", "questions", "tasks_for_a_person"}; !slices.Equal(got, want) {
+	if got, want := fieldNames(out), []string{"changes", "command_requests", "commands", "declared_paths", "exception_request", "no_test", "plan", "questions", "tasks_for_a_person"}; !slices.Equal(got, want) {
 		t.Fatalf("PlanningOutput has %q, want %q (decisions 0171, 0295, 0326, 0356 and 0470)", got, want)
 	}
 	c := fieldOf(t, out, "changes")
@@ -311,7 +311,7 @@ func TestThePlanningOutputListsTheTasksForAPerson(t *testing.T) {
 
 func TestTheSecondOpinionAnswersEachQuestion(t *testing.T) {
 	out := (&workflowv1alpha1.SecondOpinion{}).ProtoReflect().Descriptor()
-	if got, want := fieldNames(out), []string{"answers", "command_requests", "points"}; !slices.Equal(got, want) {
+	if got, want := fieldNames(out), []string{"answers", "command_requests", "exception_request", "points"}; !slices.Equal(got, want) {
 		t.Fatalf("SecondOpinion has %q, want %q (decision 0171)", got, want)
 	}
 	a := fieldOf(t, out, "answers")
@@ -334,7 +334,7 @@ func TestTheAnswerComparison(t *testing.T) {
 		t.Fatalf("Output(%q): %v", name, err)
 	}
 	out := mt.Descriptor()
-	if got, want := fieldNames(out), []string{"command_requests", "comparisons", "points"}; !slices.Equal(got, want) {
+	if got, want := fieldNames(out), []string{"command_requests", "comparisons", "exception_request", "points"}; !slices.Equal(got, want) {
 		t.Fatalf("AnswerComparison has %q, want %q (decision 0432)", got, want)
 	}
 	c := fieldOf(t, out, "comparisons")
@@ -357,6 +357,18 @@ func TestTheAnswerComparison(t *testing.T) {
 	}
 	if !bundleHasProperty(t, name, schema, "points") {
 		t.Errorf("the JSON Schema of %s has no property points", name)
+	}
+}
+
+// Verifies: EXC-007, EXC-010
+func TestTheWorkflowSchemaHasRequestersAndApprovals(t *testing.T) {
+	tr := (&workflowv1alpha1.Transition{}).ProtoReflect().Descriptor()
+	if f := fieldOf(t, tr, "requester"); f.Kind() != protoreflect.BoolKind || f.IsList() {
+		t.Errorf("Transition.requester is not a bool (decision 0434)")
+	}
+	w := (&workflowv1alpha1.Wait{}).ProtoReflect().Descriptor()
+	if f := fieldOf(t, w, "exception_approval"); f.Kind() != protoreflect.BoolKind || f.IsList() {
+		t.Errorf("Wait.exception_approval is not a bool (decision 0434)")
 	}
 }
 

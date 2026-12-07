@@ -10,6 +10,7 @@
 package eventsv1alpha1
 
 import (
+	v1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -114,6 +115,100 @@ func (x *GrantRequested) GetState() string {
 	return ""
 }
 
+// ExceptionRequested is the data of dev.getpumi.exception.requested: an agent
+// run's request for an exception, which the kernel records before it decides
+// the transitions on asked (requirements EXC-004 and EXC-014, decision 0434).
+// Only the kernel appends it.
+type ExceptionRequested struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The plan.
+	Plan string `protobuf:"bytes,1,opt,name=plan,proto3" json:"plan,omitempty"`
+	// The agent invocation whose output holds the request.
+	Invocation string `protobuf:"bytes,2,opt,name=invocation,proto3" json:"invocation,omitempty"`
+	// The model role of the run.
+	ModelRole string `protobuf:"bytes,3,opt,name=model_role,json=modelRole,proto3" json:"model_role,omitempty"`
+	// The state the run ran in, which the plan goes back to after a ruling.
+	State string `protobuf:"bytes,4,opt,name=state,proto3" json:"state,omitempty"`
+	// The request.
+	Request *v1alpha1.ExceptionRequest `protobuf:"bytes,5,opt,name=request,proto3" json:"request,omitempty"`
+	// The request's tree: the run's result tree, or else its input tree.
+	Tree          string `protobuf:"bytes,6,opt,name=tree,proto3" json:"tree,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExceptionRequested) Reset() {
+	*x = ExceptionRequested{}
+	mi := &file_pumi_events_v1alpha1_grants_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExceptionRequested) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExceptionRequested) ProtoMessage() {}
+
+func (x *ExceptionRequested) ProtoReflect() protoreflect.Message {
+	mi := &file_pumi_events_v1alpha1_grants_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExceptionRequested.ProtoReflect.Descriptor instead.
+func (*ExceptionRequested) Descriptor() ([]byte, []int) {
+	return file_pumi_events_v1alpha1_grants_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *ExceptionRequested) GetPlan() string {
+	if x != nil {
+		return x.Plan
+	}
+	return ""
+}
+
+func (x *ExceptionRequested) GetInvocation() string {
+	if x != nil {
+		return x.Invocation
+	}
+	return ""
+}
+
+func (x *ExceptionRequested) GetModelRole() string {
+	if x != nil {
+		return x.ModelRole
+	}
+	return ""
+}
+
+func (x *ExceptionRequested) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *ExceptionRequested) GetRequest() *v1alpha1.ExceptionRequest {
+	if x != nil {
+		return x.Request
+	}
+	return nil
+}
+
+func (x *ExceptionRequested) GetTree() string {
+	if x != nil {
+		return x.Tree
+	}
+	return ""
+}
+
 // GrantAllowed is the data of dev.getpumi.grant.allowed: a person allows
 // every command of a request, for the plan only when the request has no model
 // role, and otherwise for the rest of the plan to every later run of that
@@ -134,7 +229,7 @@ type GrantAllowed struct {
 
 func (x *GrantAllowed) Reset() {
 	*x = GrantAllowed{}
-	mi := &file_pumi_events_v1alpha1_grants_proto_msgTypes[1]
+	mi := &file_pumi_events_v1alpha1_grants_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -146,7 +241,7 @@ func (x *GrantAllowed) String() string {
 func (*GrantAllowed) ProtoMessage() {}
 
 func (x *GrantAllowed) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_events_v1alpha1_grants_proto_msgTypes[1]
+	mi := &file_pumi_events_v1alpha1_grants_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -159,7 +254,7 @@ func (x *GrantAllowed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GrantAllowed.ProtoReflect.Descriptor instead.
 func (*GrantAllowed) Descriptor() ([]byte, []int) {
-	return file_pumi_events_v1alpha1_grants_proto_rawDescGZIP(), []int{1}
+	return file_pumi_events_v1alpha1_grants_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *GrantAllowed) GetPlan() string {
@@ -209,7 +304,7 @@ type GrantRefused struct {
 
 func (x *GrantRefused) Reset() {
 	*x = GrantRefused{}
-	mi := &file_pumi_events_v1alpha1_grants_proto_msgTypes[2]
+	mi := &file_pumi_events_v1alpha1_grants_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -221,7 +316,7 @@ func (x *GrantRefused) String() string {
 func (*GrantRefused) ProtoMessage() {}
 
 func (x *GrantRefused) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_events_v1alpha1_grants_proto_msgTypes[2]
+	mi := &file_pumi_events_v1alpha1_grants_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -234,7 +329,7 @@ func (x *GrantRefused) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GrantRefused.ProtoReflect.Descriptor instead.
 func (*GrantRefused) Descriptor() ([]byte, []int) {
-	return file_pumi_events_v1alpha1_grants_proto_rawDescGZIP(), []int{2}
+	return file_pumi_events_v1alpha1_grants_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *GrantRefused) GetPlan() string {
@@ -281,7 +376,7 @@ type GrantRequested_Command struct {
 
 func (x *GrantRequested_Command) Reset() {
 	*x = GrantRequested_Command{}
-	mi := &file_pumi_events_v1alpha1_grants_proto_msgTypes[3]
+	mi := &file_pumi_events_v1alpha1_grants_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -293,7 +388,7 @@ func (x *GrantRequested_Command) String() string {
 func (*GrantRequested_Command) ProtoMessage() {}
 
 func (x *GrantRequested_Command) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_events_v1alpha1_grants_proto_msgTypes[3]
+	mi := &file_pumi_events_v1alpha1_grants_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -334,7 +429,7 @@ var File_pumi_events_v1alpha1_grants_proto protoreflect.FileDescriptor
 
 const file_pumi_events_v1alpha1_grants_proto_rawDesc = "" +
 	"\n" +
-	"!pumi/events/v1alpha1/grants.proto\x12\x14pumi.events.v1alpha1\"\x94\x02\n" +
+	"!pumi/events/v1alpha1/grants.proto\x12\x14pumi.events.v1alpha1\x1a#pumi/harness/v1alpha1/harness.proto\"\x94\x02\n" +
 	"\x0eGrantRequested\x12\x12\n" +
 	"\x04plan\x18\x01 \x01(\tR\x04plan\x12\x1e\n" +
 	"\n" +
@@ -347,7 +442,17 @@ const file_pumi_events_v1alpha1_grants_proto_rawDesc = "" +
 	"\aCommand\x12\x18\n" +
 	"\acommand\x18\x01 \x01(\tR\acommand\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\x12\x12\n" +
-	"\x04task\x18\x03 \x01(\tR\x04task\"l\n" +
+	"\x04task\x18\x03 \x01(\tR\x04task\"\xd4\x01\n" +
+	"\x12ExceptionRequested\x12\x12\n" +
+	"\x04plan\x18\x01 \x01(\tR\x04plan\x12\x1e\n" +
+	"\n" +
+	"invocation\x18\x02 \x01(\tR\n" +
+	"invocation\x12\x1d\n" +
+	"\n" +
+	"model_role\x18\x03 \x01(\tR\tmodelRole\x12\x14\n" +
+	"\x05state\x18\x04 \x01(\tR\x05state\x12A\n" +
+	"\arequest\x18\x05 \x01(\v2'.pumi.harness.v1alpha1.ExceptionRequestR\arequest\x12\x12\n" +
+	"\x04tree\x18\x06 \x01(\tR\x04tree\"l\n" +
 	"\fGrantAllowed\x12\x12\n" +
 	"\x04plan\x18\x01 \x01(\tR\x04plan\x12\x18\n" +
 	"\arequest\x18\x02 \x01(\tR\arequest\x12\x16\n" +
@@ -372,20 +477,23 @@ func file_pumi_events_v1alpha1_grants_proto_rawDescGZIP() []byte {
 	return file_pumi_events_v1alpha1_grants_proto_rawDescData
 }
 
-var file_pumi_events_v1alpha1_grants_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_pumi_events_v1alpha1_grants_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_pumi_events_v1alpha1_grants_proto_goTypes = []any{
-	(*GrantRequested)(nil),         // 0: pumi.events.v1alpha1.GrantRequested
-	(*GrantAllowed)(nil),           // 1: pumi.events.v1alpha1.GrantAllowed
-	(*GrantRefused)(nil),           // 2: pumi.events.v1alpha1.GrantRefused
-	(*GrantRequested_Command)(nil), // 3: pumi.events.v1alpha1.GrantRequested.Command
+	(*GrantRequested)(nil),            // 0: pumi.events.v1alpha1.GrantRequested
+	(*ExceptionRequested)(nil),        // 1: pumi.events.v1alpha1.ExceptionRequested
+	(*GrantAllowed)(nil),              // 2: pumi.events.v1alpha1.GrantAllowed
+	(*GrantRefused)(nil),              // 3: pumi.events.v1alpha1.GrantRefused
+	(*GrantRequested_Command)(nil),    // 4: pumi.events.v1alpha1.GrantRequested.Command
+	(*v1alpha1.ExceptionRequest)(nil), // 5: pumi.harness.v1alpha1.ExceptionRequest
 }
 var file_pumi_events_v1alpha1_grants_proto_depIdxs = []int32{
-	3, // 0: pumi.events.v1alpha1.GrantRequested.commands:type_name -> pumi.events.v1alpha1.GrantRequested.Command
-	1, // [1:1] is the sub-list for method output_type
-	1, // [1:1] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	4, // 0: pumi.events.v1alpha1.GrantRequested.commands:type_name -> pumi.events.v1alpha1.GrantRequested.Command
+	5, // 1: pumi.events.v1alpha1.ExceptionRequested.request:type_name -> pumi.harness.v1alpha1.ExceptionRequest
+	2, // [2:2] is the sub-list for method output_type
+	2, // [2:2] is the sub-list for method input_type
+	2, // [2:2] is the sub-list for extension type_name
+	2, // [2:2] is the sub-list for extension extendee
+	0, // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_pumi_events_v1alpha1_grants_proto_init() }
@@ -399,7 +507,7 @@ func file_pumi_events_v1alpha1_grants_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pumi_events_v1alpha1_grants_proto_rawDesc), len(file_pumi_events_v1alpha1_grants_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   4,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

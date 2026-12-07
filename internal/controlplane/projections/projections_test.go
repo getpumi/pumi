@@ -165,6 +165,60 @@ func TestARerunAfterAStopToAskLeavesTheInDoubtAttemptsAlone(t *testing.T) {
 	}
 }
 
+// Verifies: EXC-013
+func TestARequestUsesNoAttempt(t *testing.T) {
+	p := byFact(t, "attempts")
+	want := func(gate string, n int64) *factsv1alpha1.Attempts {
+		return &factsv1alpha1.Attempts{Plan: "p1", Gate: gate, Value: n}
+	}
+	// Plan review asks for a command within the ceiling: after the ruling, p1
+	// enters plan-review again, which is no second attempt of its gate.
+	review := []*cloudeventsv1.CloudEvent{
+		added(t, 1, "p1"),
+		move(t, 2, "planning", "plan-review", "result", "planReview"),
+		move(t, 3, "plan-review", "request-advocating", projections.Asked, ""),
+		move(t, 4, "request-advocating", "request-challenging", "result", ""),
+		move(t, 5, "request-challenging", "request-ruling", "result", ""),
+		move(t, 6, "request-ruling", "plan-review", "result", "planReview"),
+	}
+	if got := project(t, p, projections.Keys{Plan: "p1", Gate: "planReview"}, review); !proto.Equal(got, want("planReview", 1)) {
+		t.Errorf("the attempts of planReview after the request = %v, want 1", got)
+	}
+	// The same after a person's answer in the wait for an approval, or in the wait
+	// of an arbitration that could not finish.
+	for _, wait := range []string{"exception-approving", "request-escalated"} {
+		log := append(slices.Clone(review[:5]),
+			move(t, 6, "request-ruling", wait, "result", ""),
+			move(t, 7, wait, "plan-review", "dev.getpumi.escalation.resolved", "planReview"))
+		if got := project(t, p, projections.Keys{Plan: "p1", Gate: "planReview"}, log); !proto.Equal(got, want("planReview", 1)) {
+			t.Errorf("the attempts of planReview after a request that waited in %s = %v, want 1", wait, got)
+		}
+	}
+	// Another entry into the gate still counts.
+	again := append(slices.Clone(review), move(t, 7, "planning", "plan-review", "result", "planReview"))
+	if got := project(t, p, projections.Keys{Plan: "p1", Gate: "planReview"}, again); !proto.Equal(got, want("planReview", 2)) {
+		t.Errorf("the attempts of planReview with a later entry = %v, want 2", got)
+	}
+	// Implementing asks for an exception: the in-doubt attempts are those from
+	// before the request, and a retry of a run of the arbitration counts as any
+	// run's retry does.
+	implementing := []*cloudeventsv1.CloudEvent{
+		added(t, 1, "p1"),
+		move(t, 2, "implementing", "implementing", projections.Failed, ""),
+		move(t, 3, "implementing", "request-advocating", projections.Asked, ""),
+		move(t, 4, "request-advocating", "request-challenging", "result", ""),
+		move(t, 5, "request-challenging", "request-ruling", "result", ""),
+		move(t, 6, "request-ruling", "implementing", "result", ""),
+	}
+	if got := project(t, p, projections.Keys{Plan: "p1", Gate: projections.InDoubt}, implementing); !proto.Equal(got, want(projections.InDoubt, 1)) {
+		t.Errorf("the in-doubt attempts after the request = %v, want 1", got)
+	}
+	retried := append(slices.Clone(implementing[:3]), move(t, 4, "request-advocating", "request-advocating", projections.InDoubt, ""))
+	if got := project(t, p, projections.Keys{Plan: "p1", Gate: projections.InDoubt}, retried); !proto.Equal(got, want(projections.InDoubt, 2)) {
+		t.Errorf("the in-doubt attempts after a retry of the advocate = %v, want 2", got)
+	}
+}
+
 // Verifies: ASK-004
 func TestPlanChangesReadTheLastPlanningOutputThatDoesNotAsk(t *testing.T) {
 	p := byFact(t, "plan.changes")

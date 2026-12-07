@@ -5,6 +5,8 @@ syntax = "proto3";
 
 package pumi.events.v1alpha1;
 
+import "pumi/harness/v1alpha1/harness.proto";
+
 // GrantRequested is the data of dev.getpumi.grant.requested: the kernel asks
 // a person to allow commands. The request is either for the commands that a
 // plan's planning output lists beyond the project's ceiling (decisions 0356
@@ -36,6 +38,25 @@ message GrantRequested {
   // For a request of an agent run that stopped to ask, the state the run ran
   // in. Empty for the commands of a planning output.
   string state = 5;
+}
+
+// ExceptionRequested is the data of dev.getpumi.exception.requested: an agent
+// run's request for an exception, which the kernel records before it decides
+// the transitions on asked (requirements EXC-004 and EXC-014, decision 0434).
+// Only the kernel appends it.
+message ExceptionRequested {
+  // The plan.
+  string plan = 1;
+  // The agent invocation whose output holds the request.
+  string invocation = 2;
+  // The model role of the run.
+  string model_role = 3;
+  // The state the run ran in, which the plan goes back to after a ruling.
+  string state = 4;
+  // The request.
+  pumi.harness.v1alpha1.ExceptionRequest request = 5;
+  // The request's tree: the run's result tree, or else its input tree.
+  string tree = 6;
 }
 
 // GrantAllowed is the data of dev.getpumi.grant.allowed: a person allows

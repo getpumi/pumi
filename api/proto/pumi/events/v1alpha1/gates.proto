@@ -47,6 +47,9 @@ message VerdictRecorded {
   // The points that the auditor judged, each with its proof (decisions 0423
   // to 0425). A verdict from a machine lists none.
   repeated pumi.harness.v1alpha1.Point points = 10;
+  // The exception the run stopped to ask for (requirement EXC-001, decision
+  // 0434). Only the output of an agent run sets it.
+  pumi.harness.v1alpha1.ExceptionRequest exception_request = 11;
 }
 
 // ArbitrationRuled is the data of dev.getpumi.arbitration.ruled: the ruling of

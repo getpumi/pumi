@@ -145,17 +145,82 @@ const (
 )
 
 // matterOf returns the matter whose arbitration the decision of action for plan
-// reads, as of the position at: for arbitrate the gate of the state the plan is
-// in, for rework the matter of the plan's last arbitration.ruled, and for every
-// other action the action itself, which is a gate (requirement ARB-009).
+// reads, as of the position at: for arbitrate the plan's open request when it
+// has one, and otherwise the gate of the state the plan is in, for rework the
+// matter of the plan's last arbitration.ruled, and for every other action the
+// action itself, which is a gate (requirements ARB-009 and EXC-005).
 func (s *Service) matterOf(at uint64, action, plan string) (string, error) {
 	switch action {
 	case arbitrate:
+		request, err := s.requestMatter(at, plan)
+		if err != nil || request != "" {
+			return request, err
+		}
 		return s.gateOf(at, plan)
 	case rework:
 		return s.ruledMatter(at, plan)
 	}
 	return action, nil
+}
+
+// requestMatter returns the id of the event of the plan's last request, a
+// grant.requested of an agent run or an exception.requested, as of the position
+// at when it comes after the plan's last transition.fired, and "" otherwise: the
+// request that the plan's state decides the transitions on asked for. Its
+// arbitration is about the request, not about the gate of the state (requirement
+// EXC-005).
+func (s *Service) requestMatter(at uint64, plan string) (string, error) {
+	found, _, err := s.log.Read(embeddedlog.Filter{Types: []string{events.TypeTransitionFired, events.TypeGrantRequested, events.TypeExceptionRequested}})
+	if err != nil {
+		return "", err
+	}
+	matter := ""
+	for _, e := range found {
+		if e.Position > at {
+			break
+		}
+		of, ask, err := planOfRequestEvent(e.Event)
+		switch {
+		case err != nil:
+			return "", err
+		case of != plan:
+		case ask:
+			matter = e.Event.GetId()
+		case e.Event.GetType() == events.TypeTransitionFired:
+			matter = ""
+		}
+	}
+	return matter, nil
+}
+
+// planOfRequestEvent returns the plan that e, a transition.fired, a
+// grant.requested or an exception.requested, is about, and whether it is the
+// request of an agent run that asked.
+func planOfRequestEvent(e *cloudeventsv1.CloudEvent) (plan string, ask bool, err error) {
+	var data interface {
+		proto.Message
+		GetPlan() string
+	}
+	switch e.GetType() {
+	case events.TypeTransitionFired:
+		data = &eventsv1alpha1.TransitionFired{}
+	case events.TypeGrantRequested:
+		data = &eventsv1alpha1.GrantRequested{}
+	case events.TypeExceptionRequested:
+		data = &eventsv1alpha1.ExceptionRequested{}
+	default:
+		return "", false, nil
+	}
+	if err := e.GetProtoData().UnmarshalTo(data); err != nil {
+		return "", false, fmt.Errorf("the data of the event %s: %w", e.GetId(), err)
+	}
+	switch d := data.(type) {
+	case *eventsv1alpha1.GrantRequested:
+		ask = d.GetModelRole() != ""
+	case *eventsv1alpha1.ExceptionRequested:
+		ask = true
+	}
+	return data.GetPlan(), ask, nil
 }
 
 // ruledMatter returns the matter of the plan's last arbitration.ruled as of the

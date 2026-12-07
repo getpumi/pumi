@@ -18,7 +18,13 @@ import (
 // is in c and in its order, and nothing that c does not hold. When canAsk is
 // true, the run can stop to ask for a command that the section does not list,
 // and the section says how, before its closing words (decision 0357).
-func limitsSection(c *harnessv1alpha1.Capabilities, fixed []string, canAsk bool) string {
+//
+// When the run's state tries arbitrate on asked (ask.arbitrated), the section
+// says that an arbitration answers a request for a command within the ceiling,
+// and how to ask for an exception (requirements ASK-002 and EXC-002, decision
+// 0434).
+func limitsSection(c *harnessv1alpha1.Capabilities, fixed []string, ask askMode) string {
+	canAsk, arbitrated := ask.can, ask.arbitrated
 	runs := slices.Contains(c.GetTools(), harnessv1alpha1.Capabilities_TOOL_KIND_RUN_COMMANDS)
 	var b strings.Builder
 	b.WriteString("## What this run may do\n")
@@ -51,7 +57,20 @@ func limitsSection(c *harnessv1alpha1.Capabilities, fixed []string, canAsk bool)
 	list(&b, "The tools you may use:", toolWords(c.GetTools()))
 	list(&b, "Your network access:", networkWords(c.GetNetwork()))
 
-	if canAsk {
+	switch {
+	case canAsk && arbitrated:
+		b.WriteString("\nIf the work needs a command that the list above does not hold, stop and list each such command in `commandRequests` of your output, " +
+			"with the reason you need it and the task of the change's `tasks.md` that it serves, each as one simple command. " +
+			"An arbitration answers a command within the project's ceiling and a person any other. " +
+			"After a yes you run again from the work you left, with the command for the rest of the plan; after a no you run again without it and with the reason.\n")
+		b.WriteString("\nIf the work needs to be let off a rule, such as deferring part of it, adding a dependency the project does not yet allow, " +
+			"accepting a license, adding an agent identity or loosening a check, stop and ask in `exceptionRequest` of your output, " +
+			"with the kind, the rule, the reason, the task of the change's `tasks.md` that it serves and the proof as points with evidence, " +
+			"the deferred work for a deferral, and for any other kind each entry as a path at a protected path with the file's whole new content. " +
+			"An arbitration decides the request, and a granted entry at a protected path also waits for a person. " +
+			"Ask for commands and for an exception in separate runs. " +
+			"After a yes you run again from the work you left, with the exception granted for this plan only; after a no you run again without it and with the reason, and you do not ask for it again.\n")
+	case canAsk:
 		b.WriteString("\nIf the work needs a command that the list above does not hold, stop and list each such command in `commandRequests` of your output, " +
 			"with the reason you need it and the task of the change's `tasks.md` that it serves, each as one simple command. A person answers your request. " +
 			"After a yes you run again from the work you left, with the command for the rest of the plan; after a no you run again without it and with the person's reason.\n")

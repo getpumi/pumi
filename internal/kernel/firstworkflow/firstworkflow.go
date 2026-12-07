@@ -21,11 +21,14 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
 	"google.golang.org/protobuf/encoding/prototext"
 
+	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 	"getpumi.dev/pumi/internal/kernel/workflow"
 )
@@ -61,6 +64,20 @@ type Options struct {
 	Tasks fs.FS
 }
 
+// OptionsOf returns the options that first, the first_workflow of the
+// configuration file in the directory dir, gives: its tasks folder is
+// relative to dir or absolute, as every path of the file is (decision 0167).
+func OptionsOf(first *configv1alpha1.FirstWorkflow, dir string) Options {
+	opts := Options{UntilMergeApproval: first.GetUntilMergeApproval()}
+	if tasks := first.GetTasks(); tasks != "" {
+		if !filepath.IsAbs(tasks) {
+			tasks = filepath.Join(dir, tasks)
+		}
+		opts.Tasks = os.DirFS(tasks)
+	}
+	return opts
+}
+
 // Load loads the first workflow with the workflow loader, which reads the
 // task texts beside it and refuses a workflow that breaks a rule of
 // decision 0168 or 0169.
@@ -80,7 +97,9 @@ func LoadFrom(base fs.FS, opts Options) (*workflow.Workflow, error) {
 		return nil, fmt.Errorf("cannot parse the first workflow: %w", err)
 	}
 	if opts.UntilMergeApproval {
-		stopAtMergeApproval(def)
+		if err := stopAtMergeApproval(def); err != nil {
+			return nil, err
+		}
 	}
 	texts, err := taskTexts(def, base, opts.Tasks)
 	if err != nil {
@@ -91,14 +110,22 @@ func LoadFrom(base fs.FS, opts Options) (*workflow.Workflow, error) {
 
 // stopAtMergeApproval changes def to end at merge approval: each target
 // ready-to-merge becomes done, and the states that cannot be reached then are
-// left out.
-func stopAtMergeApproval(def *workflowv1alpha1.Workflow) {
+// left out. It refuses a workflow in which no transition goes to
+// ready-to-merge, because done would then be dropped as unreachable and the
+// merge states kept. A state done of the workflow's own is refused by the
+// loader, as a state declared twice.
+func stopAtMergeApproval(def *workflowv1alpha1.Workflow) error {
+	cut := false
 	for _, s := range def.GetStates() {
 		for _, t := range s.GetTransitions() {
 			if t.GetTarget() == readyToMerge {
 				t.Target = Done
+				cut = true
 			}
 		}
+	}
+	if !cut {
+		return fmt.Errorf("cannot stop the first workflow %s at merge approval: no transition goes to %s", def.GetName(), readyToMerge)
 	}
 	at := slices.IndexFunc(def.GetStates(), func(s *workflowv1alpha1.State) bool { return s.GetName() == cancelled })
 	if at < 0 {
@@ -110,6 +137,7 @@ func stopAtMergeApproval(def *workflowv1alpha1.Workflow) {
 	})
 	reached := reachedStates(def)
 	def.States = slices.DeleteFunc(def.States, func(s *workflowv1alpha1.State) bool { return !reached[s.GetName()] })
+	return nil
 }
 
 // reachedStates returns the names of the states of def that a plan can be in

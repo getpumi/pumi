@@ -5,7 +5,6 @@ package kernel
 
 import (
 	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -284,10 +283,7 @@ func ownFullWorkflow(t *testing.T) *workflow.Workflow {
 	if first.GetTasks() == "" {
 		t.Fatalf("Pumi's own configuration names no first_workflow with tasks: %v", first)
 	}
-	wf, err := firstworkflow.LoadFrom(firstworkflow.Files(), firstworkflow.Options{
-		UntilMergeApproval: first.GetUntilMergeApproval(),
-		Tasks:              os.DirFS(filepath.Join(dir, first.GetTasks())),
-	})
+	wf, err := firstworkflow.LoadFrom(firstworkflow.Files(), firstworkflow.OptionsOf(first, dir))
 	if err != nil {
 		t.Fatal(err)
 	}

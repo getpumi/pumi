@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -2040,5 +2041,65 @@ func TestTheProjectsTaskTextsReplaceTheFirstWorkflows(t *testing.T) {
 				t.Errorf("LoadFrom = %v, want an error that names %s", err, tc.file)
 			}
 		})
+	}
+}
+
+// TestOptionsOfReadsTheTasksFolderFromTheConfigurationsDirectory: the tasks
+// folder of first_workflow is relative to the configuration file's directory,
+// or absolute, and the options take until_merge_approval as it is.
+func TestOptionsOfReadsTheTasksFolderFromTheConfigurationsDirectory(t *testing.T) {
+	dir := t.TempDir()
+	own := filepath.Join(dir, "own")
+	if err := os.Mkdir(own, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(own, "marker"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, tasks := range map[string]string{"relative": "own", "absolute": own} {
+		t.Run(name, func(t *testing.T) {
+			opts := OptionsOf(&configv1alpha1.FirstWorkflow{UntilMergeApproval: true, Tasks: tasks}, dir)
+			if !opts.UntilMergeApproval {
+				t.Error("UntilMergeApproval is false, want true")
+			}
+			if _, err := fs.Stat(opts.Tasks, "marker"); err != nil {
+				t.Errorf("the tasks folder of %q is not %s: %v", tasks, own, err)
+			}
+		})
+	}
+	if opts := OptionsOf(&configv1alpha1.FirstWorkflow{}, dir); opts.Tasks != nil {
+		t.Errorf("Tasks = %v with no tasks folder, want nil", opts.Tasks)
+	}
+}
+
+// TestAFirstWorkflowWithNoTransitionToReadyToMergeIsRefusedUpToMergeApproval:
+// with every file of the first workflow but its state ready-to-merge renamed,
+// the workflow is refused up to merge approval, so that a plan never reaches
+// the merge states of a workflow meant to stop before them.
+func TestAFirstWorkflowWithNoTransitionToReadyToMergeIsRefusedUpToMergeApproval(t *testing.T) {
+	base := fstest.MapFS{}
+	entries, err := fs.ReadDir(Files(), ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		data, err := fs.ReadFile(Files(), e.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		base[e.Name()] = &fstest.MapFile{Data: data}
+	}
+	src := string(base[File].Data)
+	changed := strings.ReplaceAll(src, `"ready-to-merge"`, `"approved-to-merge"`)
+	if changed == src {
+		t.Fatal("the first workflow has no state ready-to-merge")
+	}
+	base[File] = &fstest.MapFile{Data: []byte(changed)}
+	if _, err := LoadFrom(base, Options{}); err != nil {
+		t.Fatalf("LoadFrom without a cut = %v, want the changed workflow to load", err)
+	}
+	_, err = LoadFrom(base, Options{UntilMergeApproval: true})
+	if want := "no transition goes to ready-to-merge"; err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("LoadFrom = %v, want an error that says %q", err, want)
 	}
 }

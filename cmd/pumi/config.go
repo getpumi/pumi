@@ -338,13 +338,13 @@ func (c *config) workflowFrom(base fs.FS) (*workflow.Workflow, error) {
 		p := c.path(c.file.GetWorkflow())
 		return workflow.Load(os.DirFS(filepath.Dir(p)), filepath.Base(p))
 	}
-	opts := firstworkflow.Options{UntilMergeApproval: first.GetUntilMergeApproval()}
-	if tasks := first.GetTasks(); tasks != "" {
-		opts.Tasks = os.DirFS(c.path(tasks))
-	}
-	wf, err := firstworkflow.LoadFrom(base, opts)
+	wf, err := firstworkflow.LoadFrom(base, firstworkflow.OptionsOf(first, c.dir))
 	if err != nil {
-		return nil, fmt.Errorf("the first workflow with %v: %w", first, err)
+		tasks := "no task texts of its own"
+		if first.GetTasks() != "" {
+			tasks = "the task texts of " + c.path(first.GetTasks())
+		}
+		return nil, fmt.Errorf("the first workflow, until merge approval %t, with %s: %w", first.GetUntilMergeApproval(), tasks, err)
 	}
 	return wf, nil
 }

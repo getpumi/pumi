@@ -190,8 +190,7 @@ func TestTheOwnWorkflowsLoad(t *testing.T) {
 // TestTheOwnConfigurationNamesTheFirstWorkflow: the configuration of Pumi's
 // own runs names the first workflow up to merge approval with the task texts of
 // workflows/full, which holds only task texts of agent runs of that workflow
-// (own-workflow OWF-004). It fails until a person changes .pumi/ (tasks 5.1
-// and 5.2 of the change).
+// (own-workflow OWF-004).
 //
 // Verifies: OWF-004
 func TestTheOwnConfigurationNamesTheFirstWorkflow(t *testing.T) {
@@ -251,8 +250,7 @@ func checkOwnTaskText(t *testing.T, cfg *config, wf *workflow.Workflow, id strin
 
 // TestAStateAddedToTheFirstWorkflowIsInPumisOwn: a state that the first
 // workflow gains before merge approval is in Pumi's own workflow, with no
-// change under .pumi/ (own-workflow OWF-005). It fails until a person changes
-// .pumi/pumi.txtpb (task 5.1 of the change).
+// change under .pumi/ (own-workflow OWF-005).
 //
 // Verifies: OWF-005
 func TestAStateAddedToTheFirstWorkflowIsInPumisOwn(t *testing.T) {

@@ -105,6 +105,66 @@ func TestTheOwnCompareRunOnlyReads(t *testing.T) {
 	}
 }
 
+// TestTheOwnArbitrationRolesHaveTheirGrants: in Pumi's own configuration, the
+// grants of the model roles advocate and challenger have the tool kinds read,
+// edit and run commands, the project's check commands, the write paths of the
+// ceiling and the network of the implementer's grant, and the grant of the
+// arbitrator has only the tool kind read, no commands, no write paths and the
+// network access of the gateway (own-judging OJD-001, decision 0439).
+//
+// Verifies: OJD-001
+func TestTheOwnArbitrationRolesHaveTheirGrants(t *testing.T) {
+	cfg, err := readConfig(ownConfig)
+	if err != nil {
+		t.Fatalf("readConfig = %v, want the file read", err)
+	}
+	for _, role := range []string{"advocate", "challenger"} {
+		t.Run(role, func(t *testing.T) { checkOwnSideGrant(t, cfg, role) })
+	}
+	t.Run("arbitrator", func(t *testing.T) {
+		g, ok := cfg.file.GetGrants()["arbitrator"]
+		if !ok {
+			t.Fatal("the own configuration has no grant for the model role arbitrator")
+		}
+		if got, want := g.GetTools(), []harnessv1alpha1.Capabilities_ToolKind{harnessv1alpha1.Capabilities_TOOL_KIND_READ}; !slices.Equal(got, want) {
+			t.Errorf("the arbitrator's tools are %v, want only read", got)
+		}
+		if len(g.GetCommands()) != 0 || len(g.GetWritePaths()) != 0 {
+			t.Errorf("the arbitrator has the commands %q and the write paths %q, want none", g.GetCommands(), g.GetWritePaths())
+		}
+		if got := g.GetNetwork().GetAccess(); got != harnessv1alpha1.Capabilities_Network_ACCESS_GATEWAY {
+			t.Errorf("the arbitrator's network access is %v, want the gateway's", got)
+		}
+	})
+}
+
+// checkOwnSideGrant fails the test unless the grant of the model role of a side
+// of an arbitration, role, is what OJD-001 says.
+func checkOwnSideGrant(t *testing.T, cfg *config, role string) {
+	t.Helper()
+	g, ok := cfg.file.GetGrants()[role]
+	if !ok {
+		t.Fatalf("the own configuration has no grant for the model role %s", role)
+	}
+	tools := []harnessv1alpha1.Capabilities_ToolKind{
+		harnessv1alpha1.Capabilities_TOOL_KIND_READ,
+		harnessv1alpha1.Capabilities_TOOL_KIND_EDIT,
+		harnessv1alpha1.Capabilities_TOOL_KIND_RUN_COMMANDS,
+	}
+	if got := g.GetTools(); !slices.Equal(slices.Sorted(slices.Values(got)), slices.Sorted(slices.Values(tools))) {
+		t.Errorf("the %s's tools are %v, want read, edit and run commands", role, got)
+	}
+	if got, want := g.GetCommands(), cfg.file.GetProject().GetCheckCommands(); !slices.Equal(got, want) {
+		t.Errorf("the %s's commands are %q, want the project's check commands %q", role, got, want)
+	}
+	if got, want := g.GetWritePaths(), cfg.file.GetBase().GetCapabilities().GetWritePaths(); !slices.Equal(got, want) {
+		t.Errorf("the %s's write paths are %q, want the ceiling's %q", role, got, want)
+	}
+	if got, want := g.GetNetwork(), cfg.file.GetGrants()["implementer"].GetNetwork(); !proto.Equal(got, want) {
+		t.Errorf("the %s's network is %v, want the implementer's %v", role, got, want)
+	}
+}
+
 // TestTheOwnWorkflowsLoad: each workflow file of Pumi's own runs loads
 // with the workflow loader, from the directory of the configuration file,
 // has the states its decision gives it, and starts only checks for which

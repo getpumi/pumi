@@ -11,16 +11,18 @@ import (
 	"strings"
 	"testing"
 
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/reflect/protoregistry"
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
+	"getpumi.dev/pumi/internal/shared"
 )
 
 // The variables of the shown run of one of Pumi's own changes: a clone of
@@ -30,21 +32,34 @@ const (
 	envOwnPlan  = "PUMI_SHOWN_OWN_PLAN"
 )
 
-// judgeMessages are the output messages that make a run a judge's whatever its
-// role (judging-rules JRL-001).
-var judgeMessages = []protoreflect.FullName{
-	(&workflowv1alpha1.PlanReviewOutput{}).ProtoReflect().Descriptor().FullName(),
-	(&workflowv1alpha1.RefinementCheckOutput{}).ProtoReflect().Descriptor().FullName(),
-	(&workflowv1alpha1.SecondOpinion{}).ProtoReflect().Descriptor().FullName(),
-	(&eventsv1alpha1.VerdictRecorded{}).ProtoReflect().Descriptor().FullName(),
-}
-
 // judgesRun reports whether the run of the invocation document doc is a judge's:
-// an agent run in the gate role, or a run with the output message of a judge
-// (JRL-001). A check in the gate role, such as the spec check, is not one.
+// an agent run in the gate role, or a run with the output message of a judge,
+// one of shared.JudgeOutputs, whose evidence the runner checks (JRL-001). A
+// check in the gate role, such as the spec check, is not one. JRL-001 also
+// makes a judge of an agent run in the agent role in a state with a gate,
+// which the invocation document does not show; Pumi's own full workflow has
+// no such state.
 func judgesRun(doc *runnerv1alpha1.Invocation) bool {
 	return (doc.GetComponent().GetKind() == harnessv1alpha1.Component_KIND_AGENT_RUN && doc.GetRole() == harnessv1alpha1.Role_ROLE_GATE) ||
-		slices.Contains(judgeMessages, protoreflect.FullName(doc.GetOutputMessage()))
+		slices.Contains(shared.JudgeOutputs, doc.GetOutputMessage())
+}
+
+// asksForCommands reports whether the output of the run doc lists command
+// requests, which makes it a request and not a verdict, so that the runner
+// checks no evidence in it (decision 0357, asksForCommands in internal/runner).
+// An output of a message that the registry does not know, or that does not
+// parse, is not one.
+func asksForCommands(doc *runnerv1alpha1.Invocation, output string) bool {
+	mt, err := protoregistry.GlobalTypes.FindMessageByName(protoreflect.FullName(doc.GetOutputMessage()))
+	if err != nil {
+		return false
+	}
+	m := mt.New()
+	if protojson.Unmarshal([]byte(output), m.Interface()) != nil {
+		return false
+	}
+	fd := m.Descriptor().Fields().ByName("command_requests")
+	return fd != nil && m.Get(fd).List().Len() > 0
 }
 
 // judgeResult is a judge's run with its result.
@@ -127,7 +142,9 @@ func (j *judging) ruled(e *cloudeventsv1.CloudEvent) error {
 // run that has an output and no evidence check, or whose evidence check has no
 // problem and counts no quote and no command, and that no dispute or request
 // was settled by arbitration. A result whose evidence check has a problem is no
-// verdict (EVD-004), so it is not reported.
+// verdict (EVD-004), so it is not reported, and neither is an output that asks
+// for commands, which is a request (decision 0357). The quotes that the check
+// counts include those of the handoff document (decision 0455).
 func judgedThisWay(plan string, evs []*cloudeventsv1.CloudEvent) []string {
 	read, err := judgingOf(plan, evs)
 	if err != nil {
@@ -138,7 +155,7 @@ func judgedThisWay(plan string, evs []*cloudeventsv1.CloudEvent) []string {
 		check := j.result.GetEvidenceCheck()
 		switch {
 		case check == nil:
-			if j.result.GetOutput() != "" {
+			if j.result.GetOutput() != "" && !asksForCommands(j.doc, j.result.GetOutput()) {
 				findings = append(findings, "the judge's run "+j.result.GetInvocation()+" has an output and no evidence check")
 			}
 		case len(check.GetProblems()) == 0 && check.GetQuotes() == 0 && check.GetCommands() == 0:
@@ -242,12 +259,18 @@ func TestTheLogCheckOfJudgingThisWay(t *testing.T) {
 	}
 	proved := result(&eventsv1alpha1.InvocationResult_EvidenceCheck{Quotes: 1})
 	gate, agent := harnessv1alpha1.Role_ROLE_GATE, harnessv1alpha1.Role_ROLE_AGENT
-	cases := []struct {
+	elsewhere := requestedRun(t, gate, review)
+	elsewhere.Plan = "plan-b"
+	unparsed := logOf(t, ruled)
+	unparsed[0].Type = events.TypeInvocationRequested
+	asks := &eventsv1alpha1.InvocationResult{Invocation: run, Output: `{"commandRequests":[{"command":"make generate","reason":"r"}]}`}
+	type logCase struct {
 		name string
 		log  []*cloudeventsv1.CloudEvent
 		// want is what the one finding holds, or empty for no finding.
 		want string
-	}{
+	}
+	cases := []logCase{
 		{
 			"a log judged this way",
 			readCase(t, filepath.Join(goldenDir, "arbitration", "plan-review-ruled-for")),
@@ -290,6 +313,43 @@ func TestTheLogCheckOfJudgingThisWay(t *testing.T) {
 			logOf(t, requestedRun(t, gate, "pumi.workflow.v1alpha1.AnswerComparison"), result(nil), ruled),
 			run,
 		},
+		{
+			"an agent run in the gate role with another output message",
+			logOf(t, requestedRun(t, gate, "pumi.workflow.v1alpha1.CheckingOutput"), result(nil), ruled),
+			run,
+		},
+		{
+			"a verdict proved by a command alone",
+			logOf(t, requestedRun(t, gate, audit), result(&eventsv1alpha1.InvocationResult_EvidenceCheck{Commands: 1}), ruled),
+			"",
+		},
+		{
+			"a judge's run with no output",
+			logOf(t, requestedRun(t, gate, review), &eventsv1alpha1.InvocationResult{Invocation: run}, ruled),
+			"",
+		},
+		// A judge's output that asks for commands is a request, not a
+		// verdict, so the runner checks no evidence in it (decision 0357).
+		{
+			"a judge's request for a command",
+			logOf(t, requestedRun(t, gate, review), asks, ruled),
+			"",
+		},
+		{
+			"a judge and a ruling of another plan",
+			logOf(t, elsewhere, result(nil), &eventsv1alpha1.ArbitrationRuled{Plan: "plan-b", Matter: "planReview", ForWork: true}),
+			"no dispute or request was settled by arbitration",
+		},
+		{
+			"an event that does not parse",
+			unparsed,
+			"does not parse",
+		},
+	}
+	// Each output message of a judge makes a judge in the agent role too
+	// (JRL-001).
+	for _, message := range []string{review, "pumi.workflow.v1alpha1.RefinementCheckOutput", "pumi.workflow.v1alpha1.SecondOpinion", audit} {
+		cases = append(cases, logCase{"a " + message + " in the agent role", logOf(t, requestedRun(t, agent, message), result(nil), ruled), run})
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

@@ -48,11 +48,8 @@ func TestPumisOwnArbitrationsAreOfOtherMakers(t *testing.T) {
 		p.level = &level
 		p.startPlane()
 		p.startKernel()
-		for _, s := range steps {
-			p.waitIdle()
-			s(p)
-		}
 		p.waitIdle()
+		p.doSteps(steps...)
 		return p.events()
 	}
 

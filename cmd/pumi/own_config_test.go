@@ -90,18 +90,27 @@ func TestTheOwnCompareRunOnlyReads(t *testing.T) {
 	if err != nil {
 		t.Fatalf("readConfig = %v, want the file read", err)
 	}
-	g, ok := cfg.file.GetGrants()["comparer"]
+	checkOwnReadOnlyGrant(t, cfg, "comparer")
+}
+
+// checkOwnReadOnlyGrant fails the test unless the own configuration grants the
+// model role role only the tool kind read, no commands, no write paths and the
+// network access of the gateway, as it grants the comparer (BSO-008) and the
+// arbitrator (OJD-001).
+func checkOwnReadOnlyGrant(t *testing.T, cfg *config, role string) {
+	t.Helper()
+	g, ok := cfg.file.GetGrants()[role]
 	if !ok {
-		t.Fatal("the own configuration has no grant for the model role comparer")
+		t.Fatalf("the own configuration has no grant for the model role %s", role)
 	}
 	if got, want := g.GetTools(), []harnessv1alpha1.Capabilities_ToolKind{harnessv1alpha1.Capabilities_TOOL_KIND_READ}; !slices.Equal(got, want) {
-		t.Errorf("the comparer's tools are %v, want only read", got)
+		t.Errorf("the %s's tools are %v, want only read", role, got)
 	}
 	if len(g.GetCommands()) != 0 || len(g.GetWritePaths()) != 0 {
-		t.Errorf("the comparer has the commands %q and the write paths %q, want none", g.GetCommands(), g.GetWritePaths())
+		t.Errorf("the %s has the commands %q and the write paths %q, want none", role, g.GetCommands(), g.GetWritePaths())
 	}
 	if got := g.GetNetwork().GetAccess(); got != harnessv1alpha1.Capabilities_Network_ACCESS_GATEWAY {
-		t.Errorf("the comparer's network access is %v, want the gateway's", got)
+		t.Errorf("the %s's network access is %v, want the gateway's", role, got)
 	}
 }
 
@@ -121,21 +130,7 @@ func TestTheOwnArbitrationRolesHaveTheirGrants(t *testing.T) {
 	for _, role := range []string{"advocate", "challenger"} {
 		t.Run(role, func(t *testing.T) { checkOwnSideGrant(t, cfg, role) })
 	}
-	t.Run("arbitrator", func(t *testing.T) {
-		g, ok := cfg.file.GetGrants()["arbitrator"]
-		if !ok {
-			t.Fatal("the own configuration has no grant for the model role arbitrator")
-		}
-		if got, want := g.GetTools(), []harnessv1alpha1.Capabilities_ToolKind{harnessv1alpha1.Capabilities_TOOL_KIND_READ}; !slices.Equal(got, want) {
-			t.Errorf("the arbitrator's tools are %v, want only read", got)
-		}
-		if len(g.GetCommands()) != 0 || len(g.GetWritePaths()) != 0 {
-			t.Errorf("the arbitrator has the commands %q and the write paths %q, want none", g.GetCommands(), g.GetWritePaths())
-		}
-		if got := g.GetNetwork().GetAccess(); got != harnessv1alpha1.Capabilities_Network_ACCESS_GATEWAY {
-			t.Errorf("the arbitrator's network access is %v, want the gateway's", got)
-		}
-	})
+	t.Run("arbitrator", func(t *testing.T) { checkOwnReadOnlyGrant(t, cfg, "arbitrator") })
 }
 
 // checkOwnSideGrant fails the test unless the grant of the model role of a side

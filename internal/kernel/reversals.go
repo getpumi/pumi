@@ -41,7 +41,7 @@ type reversal struct {
 func (r *planRun) followReversal(id string, a *eventsv1alpha1.RulingReversed) {
 	r.reversing = nil
 	ruled := r.k.rulingEvents[a.GetRuling()]
-	if ruled == nil || ruled.GetPlan() != r.plan {
+	if ruled == nil || ruled.GetPlan() != r.plan || a.GetPlan() != r.plan {
 		return
 	}
 	r.reversing = &reversal{id: id, data: a, ruled: ruled, back: r.returnState(ruled)}
@@ -110,13 +110,12 @@ func (r *planRun) reverseCommands(v *reversal, g *eventsv1alpha1.GrantRequested)
 		r.allowRole(role, g.GetCommands())
 	}
 	for _, c := range g.GetCommands() {
-		delete(r.rulingRefused, c.GetCommand())
 		// A reversed ruling still counts, so the command is not argued again
-		// (requirement RVS-003).
+		// (requirement RVS-003); noRequestArbitration reads rulingReversed
+		// before rulingRefused.
 		r.rulingReversed[c.GetCommand()] = true
 		if v.ruled.GetForWork() {
 			r.refuseRole(role, refusedCommand{command: c.GetCommand(), reason: reason})
-			r.rulingRefused[c.GetCommand()] = true
 		}
 	}
 }
@@ -125,8 +124,8 @@ func (r *planRun) reverseCommands(v *reversal, g *eventsv1alpha1.GrantRequested)
 // granted it, and grants it when the ruling refused it, with the person's
 // reason. A refused exception with entries is granted with the tree that the
 // reversal carries, which is the plan's head, and its paths are a person's
-// changes (requirement RVS-007). A reversed exception counts as refused, so the
-// agent cannot ask for it again (requirement RVS-003).
+// changes (requirement RVS-007). The agent cannot ask again for an exception
+// whose ruling a person reversed (requirement RVS-003).
 func (r *planRun) reverseException(v *reversal, x *eventsv1alpha1.ExceptionRequested) {
 	req, role, reason := x.GetRequest(), x.GetModelRole(), oneLine(v.data.GetReason())
 	if v.ruled.GetForWork() {
@@ -136,9 +135,7 @@ func (r *planRun) reverseException(v *reversal, x *eventsv1alpha1.ExceptionReque
 	}
 	r.excRefused[role] = slicesDeleteRefused(r.excRefused[role], req)
 	r.granted = append(r.granted, grantedException{request: req, reason: reason})
-	r.reversedExc = append(r.reversedExc, refusedException{
-		request: req, reason: "a person reversed the arbitration's ruling on it: " + reason, refused: true,
-	})
+	r.reversedExc = append(r.reversedExc, grantedException{request: req, reason: reason})
 	if v.data.GetEntriesTree() != "" {
 		r.takeChanges(v.data.GetEntriesTree(), v.data.GetTreeChanges())
 	}

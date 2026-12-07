@@ -187,6 +187,20 @@ func TestReverseReadsTheReversedMatter(t *testing.T) {
 		write(t, s, "plan-b", &eventsv1alpha1.PlanAdded{Plan: "plan-b", Track: "main"}, other)
 		checkDecision(t, s, "reverse", rulingKeys, false)
 	})
+	t.Run("another plan's later reversal", func(t *testing.T) {
+		s := planReviewDispute(t, "")
+		write(t, s, "plan-a", ruled("planReview", true, true))
+		write(t, s, "plan-a", reversal(requestIDs(t, s, events.TypeArbitrationRuled)[0], "tree-1"))
+		// plan-b's reversal of its own ruling on another matter comes last; the
+		// decision for plan-a still reads plan-a's reversal.
+		theirs := ruled("conformance", true, true)
+		theirs.Plan = "plan-b"
+		write(t, s, "plan-b", &eventsv1alpha1.PlanAdded{Plan: "plan-b", Track: "main"}, theirs)
+		other := reversal(requestIDs(t, s, events.TypeArbitrationRuled)[1], "tree-1")
+		other.Plan = "plan-b"
+		write(t, s, "plan-b", other)
+		checkDecision(t, s, "reverse", rulingKeys, true, "core.reverse")
+	})
 	t.Run("over a hard cap", func(t *testing.T) {
 		s := planReviewDispute(t, "")
 		write(t, s, "plan-a", ruled("planReview", true, true))

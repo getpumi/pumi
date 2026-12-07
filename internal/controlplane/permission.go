@@ -44,8 +44,9 @@ type permission struct {
 
 // permissionsOf returns the permissions to decide for evs, in order. The
 // plan, which is the Cedar resource, is the plan the data names, for a
-// verdict, an override and a cancel that names one, and the event's
-// subject, for an approval and a cancel that names none. It refuses, with invalid argument, a
+// verdict, an override, a grant's answer, a reversal of a ruling and a cancel
+// that names one, and the event's subject, for an approval and a cancel that
+// names none. It refuses, with invalid argument, a
 // permission event with no plan.
 func permissionsOf(evs []*cloudeventsv1.CloudEvent) ([]permission, error) {
 	var out []permission

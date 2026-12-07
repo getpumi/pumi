@@ -188,17 +188,21 @@ func renamedDispute(t *testing.T, from, to string) *disputed {
 	dir := os.DirFS("firstworkflow")
 	files := fstest.MapFS{}
 	names, err := fs.Glob(dir, "*.md")
-	names = append(names, firstworkflow.File)
 	if err != nil {
 		t.Fatal(err)
 	}
+	names = append(names, firstworkflow.File)
 	for _, name := range names {
 		data, err := fs.ReadFile(dir, name)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if name == firstworkflow.File {
-			data = []byte(strings.ReplaceAll(string(data), `"`+from+`"`, `"`+to+`"`))
+			renamed := strings.ReplaceAll(string(data), `"`+from+`"`, `"`+to+`"`)
+			if renamed == string(data) {
+				t.Fatalf("the first workflow has no state %q to rename", from)
+			}
+			data = []byte(renamed)
 		}
 		files[name] = &fstest.MapFile{Data: data}
 	}
@@ -392,6 +396,11 @@ func TestAReversedRefusedExceptionWithEntries(t *testing.T) {
 	}
 	task := d.nextTask("implementing")
 	checkTask(t, task, "## Granted exceptions", "`.pumi/license-exceptions.json`", "the module is needed")
+	// The kernel opens the reversal as it fires reverse and again as it follows
+	// its own transition.fired, and grants the exception once.
+	if granted, _ := sectionOf(task, "## Granted exceptions"); strings.Count(granted, "the module is needed") != 1 {
+		t.Errorf("the granted exceptions list the reversed exception %d times, want once:\n%s", strings.Count(granted, "the module is needed"), granted)
+	}
 	if strings.Contains(task, "## Refused exceptions") {
 		t.Errorf("the task lists the reversed exception as refused:\n%s", task)
 	}
@@ -489,6 +498,22 @@ func TestNoAgentReopensARuling(t *testing.T) {
 		again := d.askFor("implementing", deferralOut, "")
 		if len(exceptionsOf(t, again)) != 0 {
 			t.Error("the kernel appended an exception.requested for a deferral that a reversal had decided")
+		}
+		if task := d.nextTask("implementing"); strings.Contains(task, "was refused for this plan") {
+			t.Errorf("the task calls the deferral that a reversal granted refused:\n%s", task)
+		}
+	})
+	t.Run("a command that a reversal granted", func(t *testing.T) {
+		d := exceptionDispute(t)
+		const command = "go test ./x"
+		d.requestRuling("implementing", asking("", [3]string{command, "r", "2.1"}), rulingOf(false, "make test runs it"))
+		d.reverse(d.lastRuling(), "it is needed")
+		// The reversed refusal still counts (EXC-008): another role's request
+		// for the command goes to a person, not to arbitration.
+		before := callsOf(d.c, "decide:arbitrate")
+		d.askFor("plan-review", asking("", [3]string{command, "again", "2.1"}), "")
+		if got := callsOf(d.c, "decide:arbitrate"); got != before {
+			t.Errorf("the kernel decided arbitrate %d times for a command whose refusal a person reversed, want none more", got-before)
 		}
 	})
 	t.Run("a command that a reversal refused", func(t *testing.T) {

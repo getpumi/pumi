@@ -142,6 +142,9 @@ func (r *planRun) unarguable(x *excAsk, state string) string {
 	if f := r.refusedForThePlan(req); f != nil {
 		return "agents cannot appeal: a " + shared.ExceptionKindWords(req.GetKind()) + " of the rule " + code(req.GetRule()) + " was refused for this plan: " + f.reason
 	}
+	if g := r.grantedByReversal(req); g != nil {
+		return "a person reversed the arbitration's ruling on a " + shared.ExceptionKindWords(req.GetKind()) + " of the rule " + code(req.GetRule()) + " and granted it for this plan, which agents cannot ask about again: " + g.reason
+	}
 	return ""
 }
 
@@ -156,11 +159,16 @@ func (r *planRun) refusedForThePlan(req *harnessv1alpha1.ExceptionRequest) *refu
 			}
 		}
 	}
-	// An exception that a person's reversal granted counts as refused, so that no
-	// agent asks for it again (requirement RVS-003).
-	for _, f := range r.reversedExc {
-		if f.request.GetKind() == req.GetKind() && f.request.GetRule() == req.GetRule() {
-			return &f
+	return nil
+}
+
+// grantedByReversal returns the exception of the kind and rule of req that a
+// person's reversal of a ruling granted for the plan, or nil: the agent cannot
+// ask for it again (requirement RVS-003).
+func (r *planRun) grantedByReversal(req *harnessv1alpha1.ExceptionRequest) *grantedException {
+	for _, g := range r.reversedExc {
+		if g.request.GetKind() == req.GetKind() && g.request.GetRule() == req.GetRule() {
+			return &g
 		}
 	}
 	return nil

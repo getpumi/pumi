@@ -470,11 +470,11 @@ type planRun struct {
 	// reversal that the plan's next agent tasks carry until one reports an
 	// output (requirements RVS-005 and RVS-006).
 	reversing, reversed *reversal
-	// reversedExc are the exceptions that a person's reversal granted, which count
-	// as refused so that no agent asks for them again, and rulingReversed the
+	// reversedExc are the exceptions that a person's reversal granted, which no
+	// agent asks for again, and rulingReversed the
 	// commands whose ruling a person reversed, which are not argued again
 	// (requirement RVS-003).
-	reversedExc    []refusedException
+	reversedExc    []grantedException
 	rulingReversed map[string]bool
 }
 

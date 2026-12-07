@@ -5,9 +5,11 @@ package api
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -77,6 +79,102 @@ func TestCommandRequestsInTheOutputSchemas(t *testing.T) {
 				t.Errorf("the items of commandRequests in the JSON Schema of %s have no property %s", name, want)
 			}
 		}
+	}
+}
+
+// Verifies: EXC-001
+func TestAnExceptionRequestHasItsFields(t *testing.T) {
+	req := (&harnessv1alpha1.ExceptionRequest{}).ProtoReflect().Descriptor()
+	names := func(md protoreflect.MessageDescriptor) []string {
+		var out []string
+		for i := range md.Fields().Len() {
+			out = append(out, string(md.Fields().Get(i).Name()))
+		}
+		slices.Sort(out)
+		return out
+	}
+	if got, want := names(req), []string{"deferred", "entries", "kind", "points", "reason", "rule", "task"}; !slices.Equal(got, want) {
+		t.Fatalf("ExceptionRequest has %q, want %q (decision 0434)", got, want)
+	}
+	kind := req.Fields().ByName("kind")
+	if kind.Enum() == nil {
+		t.Fatal("ExceptionRequest.kind is not an enum")
+	}
+	var values []string
+	for i := range kind.Enum().Values().Len() {
+		values = append(values, string(kind.Enum().Values().Get(i).Name()))
+	}
+	for _, want := range []string{"KIND_DEFERRAL", "KIND_LICENSE_EXCEPTION", "KIND_ALLOWLIST_ADDITION", "KIND_AGENT_IDENTITY", "KIND_LOOSENING"} {
+		if !slices.Contains(values, want) {
+			t.Errorf("ExceptionRequest.Kind has no value %s", want)
+		}
+	}
+	points := req.Fields().ByName("points")
+	if !points.IsList() || points.Message() == nil || points.Message().FullName() != "pumi.harness.v1alpha1.Point" {
+		t.Errorf("ExceptionRequest.points is not a list of Point")
+	}
+	entries := req.Fields().ByName("entries")
+	if !entries.IsList() || entries.Message() == nil || entries.Message().FullName() != "pumi.harness.v1alpha1.ExceptionRequest.Entry" {
+		t.Fatalf("ExceptionRequest.entries is not a list of ExceptionRequest.Entry")
+	}
+	if got, want := names(entries.Message()), []string{"content", "path"}; !slices.Equal(got, want) {
+		t.Errorf("ExceptionRequest.Entry has %q, want %q", got, want)
+	}
+	if f := req.Fields().ByName("deferred"); f == nil || f.Kind() != protoreflect.StringKind {
+		t.Errorf("ExceptionRequest.deferred is not a string")
+	}
+}
+
+// Verifies: EXC-001
+func TestTheOutputsCanAskForAnException(t *testing.T) {
+	for _, name := range askingOutputs {
+		mt, schema, err := Output(name)
+		if err != nil {
+			t.Errorf("Output(%q): %v", name, err)
+			continue
+		}
+		f := mt.Descriptor().Fields().ByName("exception_request")
+		if f == nil || f.Message() == nil || f.Message().FullName() != "pumi.harness.v1alpha1.ExceptionRequest" {
+			t.Errorf("%s has no field exception_request of ExceptionRequest", name)
+		}
+		var bundle struct {
+			Defs map[string]struct {
+				Properties map[string]struct {
+					Ref string `json:"$ref"`
+				} `json:"properties"`
+			} `json:"$defs"`
+		}
+		if err := json.Unmarshal([]byte(schema), &bundle); err != nil {
+			t.Errorf("the JSON Schema of %s: %v", name, err)
+			continue
+		}
+		prop, ok := bundle.Defs[name+".jsonschema.json"].Properties["exceptionRequest"]
+		if !ok {
+			t.Errorf("the JSON Schema of %s has no property exceptionRequest", name)
+			continue
+		}
+		item := bundle.Defs[strings.TrimPrefix(prop.Ref, "#/$defs/")]
+		for _, want := range []string{"kind", "rule", "reason", "task", "points", "deferred", "entries"} {
+			if _, ok := item.Properties[want]; !ok {
+				t.Errorf("exceptionRequest in the JSON Schema of %s has no property %s", name, want)
+			}
+		}
+	}
+}
+
+// Verifies: EXC-001
+func TestAnImplementationOutputThatAsksForAnException(t *testing.T) {
+	out := `{"summary": "", "exceptionRequest": {"kind": "KIND_LICENSE_EXCEPTION", "rule": "0078", "reason": "the module is MPL-2.0", "task": "3.1",
+		"points": [{"point": "the license is allowed", "outcome": "OUTCOME_PASS"}],
+		"entries": [{"path": ".pumi/license-exceptions.json", "content": "{}"}]}}`
+	var got workflowv1alpha1.ImplementationOutput
+	if err := protojson.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("the output does not parse into ImplementationOutput: %v", err)
+	}
+	r := got.GetExceptionRequest()
+	if r.GetKind() != harnessv1alpha1.ExceptionRequest_KIND_LICENSE_EXCEPTION || r.GetRule() != "0078" || r.GetTask() != "3.1" ||
+		len(r.GetPoints()) != 1 || len(r.GetEntries()) != 1 || r.GetEntries()[0].GetPath() != ".pumi/license-exceptions.json" {
+		t.Errorf("the output holds the request %v", r)
 	}
 }
 

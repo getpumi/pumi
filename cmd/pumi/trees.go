@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -128,6 +129,97 @@ func addChange(ctx context.Context, dir, tree, change string) (string, error) {
 	cmd := exec.CommandContext(ctx, "git", "write-tree")
 	cmd.Env = append(os.Environ(), index)
 	return gitRun(dir, "", cmd)
+}
+
+// entriesTree returns the tree of tree with each entry's whole content at its
+// path and nothing else changed, in the clone at dir, and each entry's path with
+// its object in that tree: what a person's yes to an exception puts in the plan's
+// tree (requirement EXC-011). It stores each content with git hash-object -w
+// --stdin, fills an index file of its own with the tree and then the entries,
+// and writes the tree of the index. A tree that the clone does not have, and a
+// path that is not one in the workspace, are errors.
+func entriesTree(ctx context.Context, dir, tree string, entries []*harnessv1alpha1.ExceptionRequest_Entry) (string, []*harnessv1alpha1.PersonChange, error) {
+	if err := checkEntries(ctx, dir, tree, entries); err != nil {
+		return "", nil, err
+	}
+	scratch, err := os.MkdirTemp("", "pumi-entries-")
+	if err != nil {
+		return "", nil, err
+	}
+	defer func() { _ = os.RemoveAll(scratch) }()
+	index := "GIT_INDEX_FILE=" + filepath.Join(scratch, "index")
+	info, err := treeIndexInfo(ctx, dir, tree)
+	if err != nil {
+		return "", nil, err
+	}
+	entered, changes, err := storeEntries(ctx, dir, entries)
+	if err != nil {
+		return "", nil, err
+	}
+	// The entries come last, so each replaces what the tree holds at its path.
+	cmd := exec.CommandContext(ctx, "git", "update-index", "-z", "--index-info")
+	cmd.Env = append(os.Environ(), index)
+	if _, err := gitRun(dir, info+entered, cmd); err != nil {
+		return "", nil, err
+	}
+	cmd = exec.CommandContext(ctx, "git", "write-tree")
+	cmd.Env = append(os.Environ(), index)
+	written, err := gitRun(dir, "", cmd)
+	if err != nil {
+		return "", nil, err
+	}
+	return written, changes, nil
+}
+
+// checkEntries refuses a tree that the clone at dir does not have and an entry
+// whose path is not one in the workspace.
+func checkEntries(ctx context.Context, dir, tree string, entries []*harnessv1alpha1.ExceptionRequest_Entry) error {
+	object, err := objectOf(ctx, dir, tree+"^{tree}", "tree")
+	switch {
+	case err != nil:
+		return err
+	case object == "":
+		return fmt.Errorf("the clone has no tree %s", tree)
+	}
+	for _, e := range entries {
+		if err := shared.CheckGlob(e.GetPath()); err != nil || slices.Contains(strings.Split(e.GetPath(), "/"), ".git") {
+			return fmt.Errorf("the entry %q is not a path of the workspace", e.GetPath())
+		}
+	}
+	return nil
+}
+
+// treeIndexInfo returns the input of git update-index -z --index-info that fills
+// an index with the tree tree of the clone at dir.
+func treeIndexInfo(ctx context.Context, dir, tree string) (string, error) {
+	empty, err := gitRun(dir, "", exec.CommandContext(ctx, "git", "mktree"))
+	if err != nil {
+		return "", err
+	}
+	raw, err := gitRun(dir, empty+" "+tree+"\n", exec.CommandContext(ctx, "git", "diff-tree", "--stdin", "-r", "-z", "--no-renames"))
+	if err != nil {
+		return "", err
+	}
+	return indexInfo(raw)
+}
+
+// storeEntries stores the content of each entry in the clone at dir with git
+// hash-object -w --stdin, and returns the input of git update-index -z
+// --index-info that puts each at its path, and each path with its object. An
+// entry for a path that an earlier entry has replaces it.
+func storeEntries(ctx context.Context, dir string, entries []*harnessv1alpha1.ExceptionRequest_Entry) (string, []*harnessv1alpha1.PersonChange, error) {
+	var entered strings.Builder
+	var changes []*harnessv1alpha1.PersonChange
+	for _, e := range entries {
+		object, err := gitRun(dir, e.GetContent(), exec.CommandContext(ctx, "git", "hash-object", "-w", "--stdin"))
+		if err != nil {
+			return "", nil, err
+		}
+		fmt.Fprintf(&entered, "100644 %s\t%s\x00", object, e.GetPath())
+		changes = append(slices.DeleteFunc(changes, func(c *harnessv1alpha1.PersonChange) bool { return c.GetPath() == e.GetPath() }),
+			&harnessv1alpha1.PersonChange{Path: e.GetPath(), Object: object})
+	}
+	return entered.String(), changes, nil
 }
 
 // indexInfo turns the output of git diff-tree --stdin -r -z from the empty

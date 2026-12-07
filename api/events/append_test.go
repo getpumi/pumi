@@ -68,6 +68,8 @@ var decision0156 = map[string][]Appender{
 	TypeGrantRefused:   {AppenderPerson},
 	// Only the kernel records an arbitration's ruling (requirement ARB-016).
 	TypeArbitrationRuled: {AppenderKernel},
+	// Only the kernel records an exception request (requirement EXC-014).
+	TypeExceptionRequested: {AppenderKernel},
 }
 
 func TestAppendTableListsEveryTypeAndNoOther(t *testing.T) {

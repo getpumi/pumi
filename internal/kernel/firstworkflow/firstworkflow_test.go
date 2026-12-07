@@ -227,6 +227,16 @@ type step struct {
 // kernel takes the transition into the wait for them (decision 0470).
 const personTasks = "tasks for a person"
 
+// approvedException, in the allowed actions of a step, says that the plan's last
+// ruling is for an exception request that has entries, so the kernel takes the
+// transition into the wait for a person's approval (requirement EXC-010).
+const approvedException = "exception with entries"
+
+// requesterOf names, in the allowed actions of a step, the state whose run made
+// the plan's open request, to which the kernel takes a requester transition
+// (requirement EXC-007).
+func requesterOf(state string) string { return "requester:" + state }
+
 // Triggers of the steps.
 var (
 	result    = workflow.Result
@@ -246,6 +256,20 @@ var (
 	failed     = workflow.Failed
 )
 
+// knownSteps returns what a step may allow: the actions of the transitions of w,
+// as state:action, the requesters that a request may come back to, and the
+// reasons that the fake decider takes a transition into a wait.
+func knownSteps(w *workflow.Workflow) map[string]bool {
+	known := map[string]bool{personTasks: true, approvedException: true}
+	for _, tr := range w.Transitions() {
+		known[tr.State+":"+tr.Action] = true
+		if tr.Requester {
+			known[requesterOf(tr.Target)] = true
+		}
+	}
+	return known
+}
+
 // walk runs the machine from the state from through steps, as the kernel
 // does: for a trigger it decides the transitions in order with the fake
 // decider and fires the first allowed one, and after each transition it
@@ -253,10 +277,7 @@ var (
 // states visited, from included.
 func walk(t *testing.T, w *workflow.Workflow, archive configv1alpha1.Project_ArchiveStep, from string, steps []step) []string {
 	t.Helper()
-	known := map[string]bool{personTasks: true}
-	for _, tr := range w.Transitions() {
-		known[tr.State+":"+tr.Action] = true
-	}
+	known := knownSteps(w)
 	s := &storage{state: from}
 	m := w.NewMachine(archive, s.load, s.store)
 	visited := []string{from}
@@ -287,12 +308,19 @@ func walk(t *testing.T, w *workflow.Workflow, archive configv1alpha1.Project_Arc
 // for a person only when the plan has such tasks, which allow says with
 // personTasks (decision 0470).
 func allowedBy(w *workflow.Workflow, allow []string) func(workflow.Transition) bool {
-	waitsForPerson := map[string]bool{}
+	waitsForPerson, approves := map[string]bool{}, map[string]bool{}
 	for _, st := range w.Definition().GetStates() {
 		waitsForPerson[st.GetName()] = st.GetWait().GetTasksForAPerson()
+		approves[st.GetName()] = st.GetWait().GetExceptionApproval()
 	}
 	return func(tr workflow.Transition) bool {
 		if waitsForPerson[tr.Target] && !slices.Contains(allow, personTasks) {
+			return false
+		}
+		if approves[tr.Target] && tr.Target != tr.State && !slices.Contains(allow, approvedException) {
+			return false
+		}
+		if tr.Requester && !slices.Contains(allow, requesterOf(tr.Target)) {
 			return false
 		}
 		return slices.Contains(policy.AlwaysAllowed(), tr.Action) || slices.Contains(allow, tr.State+":"+tr.Action)
@@ -994,7 +1022,10 @@ func TestArchivedImplementingRunsAsImplementingAndGoesThroughTheArchiveStep(t *t
 			t.Errorf("%s goes to archived implementing by %s under %v, want only under %v", tr.State, tr.Action, tr.ArchiveSteps, want)
 		}
 	}
+	// The states of a request go back to archived implementing as to every
+	// other state that can ask (requirement EXC-007).
 	want := []string{
+		"request-ruling", "request-escalated", "exception-approving",
 		"archived-checking", "archived-checking-escalated", "archived-scope", "archived-scope-escalated",
 		"archived-budgets", "archived-budgets-escalated", "archived-dco-escalated",
 		"archived-outside-checks-escalated", "awaiting-approval", "awaiting-approval-escalated",
@@ -1038,7 +1069,9 @@ func reachable(w *workflow.Workflow, archive configv1alpha1.Project_ArchiveStep,
 		state := queue[0]
 		queue = queue[1:]
 		for _, tr := range w.Transitions() {
-			if tr.State != state || !tr.Holds(archive) {
+			// A request's states go back to the state that asked, which the
+			// plan has reached already (requirement EXC-007).
+			if tr.State != state || !tr.Holds(archive) || tr.Requester {
 				continue
 			}
 			got = append(got, tr)
@@ -1134,8 +1167,8 @@ func TestAFailedInvocationRunsAgainThenEscalates(t *testing.T) {
 			t.Errorf("the transitions of %q on failed are %q, want %q", name, got, want)
 		}
 	}
-	if n != 27 {
-		t.Errorf("%d states start an invocation, want 27", n)
+	if n != 30 {
+		t.Errorf("%d states start an invocation, want 30", n)
 	}
 }
 
@@ -1298,7 +1331,7 @@ func TestTheSecondOpinionIsComparedBeforeTheGate(t *testing.T) {
 	checkMoves(t, w, "comparing", map[workflow.Trigger][]string{
 		result:              {"ambiguity>planning", "arbitrate>comparing-advocating", "escalate>comparing-escalated"},
 		workflow.InDoubt:    {"retry>comparing", "arbitrate>comparing-advocating", "escalate>comparing-escalated"},
-		workflow.Asked:      {"requestGrant>comparing-asking", "escalate>comparing-escalated"},
+		workflow.Asked:      {"arbitrate>request-advocating", "requestGrant>comparing-asking", "escalate>comparing-escalated"},
 		workflow.CapReached: {"escalate>comparing-escalated"},
 		workflow.Failed:     {"retry>comparing", "escalate>comparing-escalated"},
 	})
@@ -1405,6 +1438,7 @@ func TestEachAgentStateHasAModelRoleOfItsOwn(t *testing.T) {
 	for _, a := range arbitrations {
 		want[a.state+"-advocating"], want[a.state+"-challenging"], want[a.state+"-ruling"] = "advocate", "challenger", "arbitrator"
 	}
+	want["request-advocating"], want["request-challenging"], want["request-ruling"] = "advocate", "challenger", "arbitrator"
 	got := map[string]string{}
 	for _, s := range load(t).Definition().GetStates() {
 		if r := s.GetInvoke().GetModelRole(); r != "" {
@@ -1655,7 +1689,7 @@ func TestEveryAgentStateAsksForAGrantAndWaitsForAPersonWhenItsAgentAsks(t *testi
 	granted := workflow.Event(events.TypeGrantAllowed)
 	refused := workflow.Event(events.TypeGrantRefused)
 	for _, name := range []string{"planning", "second-opinion", "comparing", "plan-review", "implementing", "archived-implementing", "conformance-audit"} {
-		workflowtest.CheckAsking(t, w, name, name+"-escalated")
+		workflowtest.CheckAsking(t, w, name, name+"-escalated", "request-advocating:arbitrate")
 	}
 	walks := []struct {
 		name  string
@@ -1671,6 +1705,109 @@ func TestEveryAgentStateAsksForAGrantAndWaitsForAPersonWhenItsAgentAsks(t *testi
 	for _, tt := range walks {
 		if got := walk(t, w, configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING, tt.want[0], tt.steps); !slices.Equal(got, tt.want) {
 			t.Errorf("%s: the plan visits %q, want %q", tt.name, got, tt.want)
+		}
+	}
+}
+
+// askers are the states of the first workflow that can ask, which every
+// request goes back to (requirement EXC-007).
+var askers = []string{"planning", "second-opinion", "comparing", "plan-review", "implementing", "conformance-audit", "archived-implementing"}
+
+// TestRequestsGoToArbitration: each state that can ask tries arbitrate into
+// request-advocating first on asked; the three runs of the request's
+// arbitration go on by advance and escalate to request-escalated; the ruling
+// goes to the wait for an exception's approval or back to the state that
+// asked, and request-escalated and the wait go back on escalation.resolved
+// (decisions 0434 to 0437).
+//
+// Verifies: EXC-005, EXC-006, EXC-007, EXC-010, ASK-005
+func TestRequestsGoToArbitration(t *testing.T) {
+	w := load(t)
+	for _, name := range askers {
+		got := declared(w, name, workflow.Asked)
+		want := []string{"arbitrate>request-advocating", "requestGrant>" + name + "-asking", "escalate>" + name + "-escalated"}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s on asked: %q, want %q", name, got, want)
+		}
+	}
+	checkArbitrationRun(t, w, "request-advocating", "advocate", workflowv1alpha1.Invoke_ROLE_AGENT, "pumi.workflow.v1alpha1.ArbitrationCase", "argue-case")
+	checkArbitrationRun(t, w, "request-challenging", "challenger", workflowv1alpha1.Invoke_ROLE_AGENT, "pumi.workflow.v1alpha1.ArbitrationChallenge", "challenge-case")
+	checkArbitrationRun(t, w, "request-ruling", "arbitrator", workflowv1alpha1.Invoke_ROLE_GATE, "pumi.workflow.v1alpha1.ArbitrationRuling", "rule-on-case")
+	checkArbitrationMoves(t, w, "request-advocating", "request-escalated", []string{"advance>request-challenging", "escalate>request-escalated"})
+	checkArbitrationMoves(t, w, "request-challenging", "request-escalated", []string{"advance>request-ruling", "escalate>request-escalated"})
+	back := []string{}
+	for _, name := range askers {
+		back = append(back, "resume>"+name)
+	}
+	checkArbitrationMoves(t, w, "request-ruling", "request-escalated",
+		append(append([]string{"escalate>exception-approving"}, back...), "escalate>request-escalated"))
+	for _, state := range []string{"exception-approving", "request-escalated"} {
+		got := declared(w, state, resolved)
+		want := append(slices.Clone(back), "escalate>"+state)
+		if !slices.Equal(got, want) {
+			t.Errorf("%s on escalation.resolved: %q, want %q", state, got, want)
+		}
+		if s := stateOf(t, w, state); s.GetWait() == nil || s.GetParent() != "active" {
+			t.Errorf("%s does not wait inside active", state)
+		}
+	}
+	if !stateOf(t, w, "exception-approving").GetWait().GetExceptionApproval() {
+		t.Errorf("exception-approving does not set exception_approval")
+	}
+	if stateOf(t, w, "request-escalated").GetWait().GetExceptionApproval() {
+		t.Errorf("request-escalated sets exception_approval")
+	}
+}
+
+// TestARequestIsWalkedBackToTheStateThatAsked: only the transitions from the
+// request's states back to the state that asked are for the requester, only the
+// seven states that can ask try arbitrate on asked, and a plan walks to the
+// arbitration and back to the state that asked, through the wait for a person
+// where it needs one (decisions 0434 to 0437).
+//
+// Verifies: EXC-005, EXC-006, EXC-007, EXC-010
+func TestARequestIsWalkedBackToTheStateThatAsked(t *testing.T) {
+	w := load(t)
+	for _, tr := range w.Transitions() {
+		isBack := slices.Contains([]string{"request-ruling", "request-escalated", "exception-approving"}, tr.State) && tr.Action == "resume"
+		if tr.Requester != isBack {
+			t.Errorf("the transition of %s to %s by %s has requester %v, want %v", tr.State, tr.Target, tr.Action, tr.Requester, isBack)
+		}
+	}
+	after := configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING
+	for name, tt := range map[string]struct {
+		steps []step
+		want  []string
+	}{
+		"a request that is granted": {[]step{
+			{workflow.Asked, []string{"implementing:arbitrate"}},
+			{result, []string{"request-advocating:advance"}},
+			{result, []string{"request-challenging:advance"}},
+			{result, []string{"request-ruling:resume", requesterOf("implementing")}},
+		}, []string{"implementing", "request-advocating", "request-challenging", "request-ruling", "implementing"}},
+		"an entry that waits for a person": {[]step{
+			{result, []string{approvedException}},
+			{resolved, []string{"exception-approving:resume", requesterOf("implementing")}},
+		}, []string{"request-ruling", "exception-approving", "implementing"}},
+		"a run that cannot finish": {[]step{
+			{failed, nil},
+			{resolved, []string{"request-escalated:resume", requesterOf("plan-review")}},
+		}, []string{"request-challenging", "request-escalated", "plan-review"}},
+		"an approval that is denied": {[]step{
+			{result, []string{approvedException}},
+			{resolved, nil},
+		}, []string{"request-ruling", "exception-approving", "exception-approving"}},
+	} {
+		from := tt.want[0]
+		if got := walk(t, w, after, from, tt.steps); !slices.Equal(got, tt.want) {
+			t.Errorf("%s: the plan visits %q, want %q", name, got, tt.want)
+		}
+	}
+	// The states of a workflow with no transition into request-advocating try no
+	// arbitrate on asked: no state outside the seven does.
+	for _, tr := range w.Transitions() {
+		if tr.Trigger == workflow.Asked && tr.Action == "arbitrate" && !slices.Contains(askers, tr.State) {
+			t.Errorf("%s tries arbitrate on asked", tr.State)
 		}
 	}
 }

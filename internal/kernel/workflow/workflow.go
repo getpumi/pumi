@@ -93,6 +93,10 @@ type Transition struct {
 	// transition holds, or none when it holds under every archive step
 	// (decision 0296).
 	ArchiveSteps []configv1alpha1.Project_ArchiveStep
+	// Requester is whether the transition holds for the requester only: the
+	// kernel skips it unless its target is the state whose run made the
+	// plan's open request (requirement EXC-007, decision 0435).
+	Requester bool
 }
 
 // ArchiveSteps are the archive steps of a project (decision 0278). A
@@ -619,6 +623,7 @@ func (l *loader) checkTransitions(s *workflowv1alpha1.State) {
 		steps := l.checkArchiveSteps(at, t)
 		tr := Transition{
 			Index: len(l.w.transitions), State: name, Trigger: trig, Target: t.GetTarget(), Action: t.GetAction(), ArchiveSteps: steps,
+			Requester: t.GetRequester(),
 		}
 		markLast(last, tr, i)
 		l.w.own[name] = append(l.w.own[name], len(l.w.transitions))

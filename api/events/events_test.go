@@ -36,7 +36,7 @@ var v1Types = []string{
 	"merge.performed", "trunk.unattested", "check.ingested",
 	"model_role.switched",
 	"grant.requested", "grant.allowed", "grant.refused",
-	"arbitration.ruled",
+	"arbitration.ruled", "exception.requested",
 }
 
 func TestTypesAreTheV1Types(t *testing.T) {
@@ -79,6 +79,30 @@ func TestOnlyTheKernelRulesAnArbitration(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("ArbitrationRuled has %q, want %q", got, want)
+	}
+}
+
+// Verifies: EXC-014, ARB-016
+func TestOnlyTheKernelRequestsAnException(t *testing.T) {
+	if got, want := Appenders(TypeExceptionRequested), []Appender{AppenderKernel}; !slices.Equal(got, want) {
+		t.Errorf("Appenders(exception.requested) = %q, want %q", got, want)
+	}
+	data, err := Data(TypeExceptionRequested)
+	if err != nil {
+		t.Fatal(err)
+	}
+	md := data.ProtoReflect().Descriptor()
+	if md.FullName() != "pumi.events.v1alpha1.ExceptionRequested" {
+		t.Errorf("the data of exception.requested is %s, want pumi.events.v1alpha1.ExceptionRequested", md.FullName())
+	}
+	got := []string{}
+	for i := range md.Fields().Len() {
+		got = append(got, string(md.Fields().Get(i).Name()))
+	}
+	slices.Sort(got)
+	want := []string{"invocation", "model_role", "plan", "request", "state", "tree"}
+	if !slices.Equal(got, want) {
+		t.Errorf("ExceptionRequested has %q, want %q", got, want)
 	}
 }
 

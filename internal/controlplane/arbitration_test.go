@@ -12,10 +12,12 @@ import (
 	"github.com/cedar-policy/cedar-go"
 	"google.golang.org/protobuf/proto"
 
+	"getpumi.dev/pumi/api/events"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 	"getpumi.dev/pumi/api/policy"
+	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
 	"getpumi.dev/pumi/internal/controlplane/projections"
 )
 
@@ -155,6 +157,49 @@ func TestAGateIsArguedOutOncePerPlan(t *testing.T) {
 		write(t, s, "plan-a", ruled("conformance", false, true))
 		checkDecision(t, s, "arbitrate", disputeKeys, true, "core.arbitrate")
 	})
+}
+
+// requestIDs returns the ids of the events of the type typ that the log holds.
+func requestIDs(t *testing.T, s *Service, typ string) []string {
+	t.Helper()
+	found, _, err := s.log.Read(embeddedlog.Filter{Types: []string{typ}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, e := range found {
+		ids = append(ids, e.Event.GetId())
+	}
+	return ids
+}
+
+// Verifies: EXC-005
+func TestARequestIsArguedOnItsOwnMatter(t *testing.T) {
+	s := planReviewDispute(t, "")
+	write(t, s, "plan-a", ruled("planReview", false, true))
+	checkDecision(t, s, "arbitrate", disputeKeys, false, "core.arbitration.once")
+	// A plan review run asks for a command within the ceiling after the gate was
+	// argued out: arbitrate reads the arbitration of the request, of which there
+	// is none.
+	write(t, s, "plan-a", &eventsv1alpha1.GrantRequested{
+		Plan: "plan-a", Invocation: "i-2", ModelRole: "plan-reviewer", State: "plan-review",
+		Commands: []*eventsv1alpha1.GrantRequested_Command{{Command: "go test ./x"}},
+	})
+	checkDecision(t, s, "arbitrate", disputeKeys, true, "core.arbitrate")
+	// Once the request is ruled, its arbitration exists: the arbitration is
+	// keyed by the id of the request's event.
+	ids := requestIDs(t, s, events.TypeGrantRequested)
+	if len(ids) != 1 {
+		t.Fatalf("the log holds %d grant requests, want 1", len(ids))
+	}
+	write(t, s, "plan-a", ruled(ids[0], true, true))
+	checkDecision(t, s, "arbitrate", disputeKeys, false, "core.arbitration.once")
+	// With no request after the plan's last transition, arbitrate reads the gate
+	// of the state, as before; the plan's exception request counts the same.
+	write(t, s, "plan-a", entered("planReview"))
+	checkDecision(t, s, "arbitrate", disputeKeys, false, "core.arbitration.once")
+	write(t, s, "plan-a", &eventsv1alpha1.ExceptionRequested{Plan: "plan-a", Invocation: "i-2", ModelRole: "plan-reviewer", State: "plan-review"})
+	checkDecision(t, s, "arbitrate", disputeKeys, true, "core.arbitrate")
 }
 
 // Verifies: ARB-013, PRQ-005

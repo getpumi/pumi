@@ -22,6 +22,21 @@ const (
 	askingWords = "\nIf the work needs a command that the list above does not hold, stop and list each such command in `commandRequests` of your output, " +
 		"with the reason you need it and the task of the change's `tasks.md` that it serves, each as one simple command. A person answers your request. " +
 		"After a yes you run again from the work you left, with the command for the rest of the plan; after a no you run again without it and with the person's reason.\n"
+	// arbitratedWords is the paragraphs that the section of a run whose state
+	// tries arbitrate on asked has before its closing words: an arbitration
+	// answers a command within the ceiling, and how to ask for an exception
+	// (requirements ASK-002 and EXC-002).
+	arbitratedWords = "\nIf the work needs a command that the list above does not hold, stop and list each such command in `commandRequests` of your output, " +
+		"with the reason you need it and the task of the change's `tasks.md` that it serves, each as one simple command. " +
+		"An arbitration answers a command within the project's ceiling and a person any other. " +
+		"After a yes you run again from the work you left, with the command for the rest of the plan; after a no you run again without it and with the reason.\n" +
+		"\nIf the work needs to be let off a rule, such as deferring part of it, adding a dependency the project does not yet allow, " +
+		"accepting a license, adding an agent identity or loosening a check, stop and ask in `exceptionRequest` of your output, " +
+		"with the kind, the rule, the reason, the task of the change's `tasks.md` that it serves and the proof as points with evidence, " +
+		"the deferred work for a deferral, and for any other kind each entry as a path at a protected path with the file's whole new content. " +
+		"An arbitration decides the request, and a granted entry at a protected path also waits for a person. " +
+		"Ask for commands and for an exception in separate runs. " +
+		"After a yes you run again from the work you left, with the exception granted for this plan only; after a no you run again without it and with the reason, and you do not ask for it again.\n"
 	// noCommands is what the section tells a run with neither the tool for
 	// running commands nor the tool for reading files (requirement LIM-003).
 	noCommands = "\nYou may run no commands, because you have no tool for running commands.\n"
@@ -129,7 +144,7 @@ func TestTheConfiguredCommandsPathsAndHostsAppearAsWrittenAndInOrder(t *testing.
 		"\nThe paths you may write:\n\n- `internal/**`\n- `go.mod`\n" +
 		"\nThe tools you may use:\n\n- reading files\n- editing files\n- running the commands above\n- not using the web\n" +
 		"\nYour network access:\n\n- you may reach your models\n- you may reach the host `proxy.golang.org`\n" +
-		askingWords + closingWords
+		arbitratedWords + closingWords
 	if got != want {
 		t.Errorf("the section =\n%s\nwant\n%s", got, want)
 	}
@@ -153,8 +168,10 @@ func TestTheSectionMatchesTheCapabilitiesOfTheRecordedDocument(t *testing.T) {
 		if !ok {
 			t.Fatalf("the task of %s has no section", name)
 		}
-		// A run of an arbitration cannot ask for commands.
-		if want := limitsSection(doc.GetCapabilities(), doc.GetFixedPaths(), !isArbitration(inv.GetOutputMessage())); section != want {
+		// A run of an arbitration cannot ask for commands, and a run whose state
+		// tries arbitrate on asked is told that an arbitration decides.
+		canAsk := !isArbitration(inv.GetOutputMessage())
+		if want := limitsSection(doc.GetCapabilities(), doc.GetFixedPaths(), askMode{canAsk, canAsk && r.canArbitrate(name)}); section != want {
 			t.Errorf("the section of %s =\n%s\nwant the one written from the recorded capabilities:\n%s", name, section, want)
 		}
 		want := slices.Concat(doc.GetCapabilities().GetCommands(), doc.GetCapabilities().GetWritePaths(), doc.GetCapabilities().GetNetwork().GetHosts())
@@ -199,7 +216,7 @@ func TestTheSectionSaysTheRuleOfTheEntries(t *testing.T) {
 	rule := "A command is allowed when it begins with one of these entries. An entry that begins with NAME=value assignments allows a command only with exactly those assignments."
 	with := limitsSection(&harnessv1alpha1.Capabilities{
 		Commands: []string{"go test"}, Tools: []harnessv1alpha1.Capabilities_ToolKind{toolRun},
-	}, nil, false)
+	}, nil, askMode{})
 	if !strings.Contains(with, rule) {
 		t.Errorf("the section with a command and the tool does not say the rule:\n%s", with)
 	}
@@ -214,7 +231,7 @@ func TestTheSectionNamesEachKindOfTool(t *testing.T) {
 		{[]harnessv1alpha1.Capabilities_ToolKind{toolRead, toolEdit, toolRun}, "- reading files\n- editing files\n- running the commands above\n- not using the web\n"},
 		{[]harnessv1alpha1.Capabilities_ToolKind{toolRead, harnessv1alpha1.Capabilities_TOOL_KIND_WEB}, "- reading files\n- using the web\n"},
 	} {
-		got := limitsSection(&harnessv1alpha1.Capabilities{Tools: c.tools}, nil, false)
+		got := limitsSection(&harnessv1alpha1.Capabilities{Tools: c.tools}, nil, askMode{})
 		if !strings.Contains(got, "The tools you may use:\n\n"+c.want) {
 			t.Errorf("the section for the tools %v =\n%s\nwant the tools %q", c.tools, got, c.want)
 		}
@@ -233,7 +250,7 @@ func TestTheSectionSaysEachKindOfNetworkAccess(t *testing.T) {
 		{&harnessv1alpha1.Capabilities_Network{Access: harnessv1alpha1.Capabilities_Network_ACCESS_HOSTS, Hosts: []string{"a.example", "b.example"}},
 			"- you may reach your models\n- you may reach the host `a.example`\n- you may reach the host `b.example`\n"},
 	} {
-		got := limitsSection(&harnessv1alpha1.Capabilities{Network: c.network}, nil, false)
+		got := limitsSection(&harnessv1alpha1.Capabilities{Network: c.network}, nil, askMode{})
 		if !strings.Contains(got, "Your network access:\n\n"+c.want) {
 			t.Errorf("the section for the network %v =\n%s\nwant %q", c.network, got, c.want)
 		}
@@ -242,10 +259,10 @@ func TestTheSectionSaysEachKindOfNetworkAccess(t *testing.T) {
 
 // Verifies: LIM-003
 func TestTheSectionSaysNoneForEachEmptyList(t *testing.T) {
-	if got := limitsSection(&harnessv1alpha1.Capabilities{}, nil, false); got != emptyLimits {
+	if got := limitsSection(&harnessv1alpha1.Capabilities{}, nil, askMode{}); got != emptyLimits {
 		t.Errorf("the section for empty capabilities =\n%s\nwant\n%s", got, emptyLimits)
 	}
-	if got := limitsSection(nil, nil, false); got != emptyLimits {
+	if got := limitsSection(nil, nil, askMode{}); got != emptyLimits {
 		t.Errorf("the section for no capabilities =\n%s\nwant\n%s", got, emptyLimits)
 	}
 }
@@ -254,7 +271,7 @@ func TestTheSectionSaysNoneForEachEmptyList(t *testing.T) {
 func TestCommandsWithoutTheToolToRunThemAreNotListed(t *testing.T) {
 	got := limitsSection(&harnessv1alpha1.Capabilities{
 		Commands: []string{"make test"}, Tools: []harnessv1alpha1.Capabilities_ToolKind{toolRead, toolEdit},
-	}, nil, false)
+	}, nil, askMode{})
 	for _, want := range []string{"The commands you may run:\n\n- none\n", readThroughAShell} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the section does not hold %q:\n%s", want, got)
@@ -269,17 +286,17 @@ func TestCommandsWithoutTheToolToRunThemAreNotListed(t *testing.T) {
 func TestARunThatReadsButRunsNoCommandsMayReadThroughAShell(t *testing.T) {
 	readOnly := limitsSection(&harnessv1alpha1.Capabilities{
 		Tools: []harnessv1alpha1.Capabilities_ToolKind{toolRead},
-	}, nil, false)
+	}, nil, askMode{})
 	if !strings.Contains(readOnly, readThroughAShell) || strings.Contains(readOnly, noCommands) {
 		t.Errorf("the section of a run that only reads does not let it read through a shell:\n%s", readOnly)
 	}
 	noRead := limitsSection(&harnessv1alpha1.Capabilities{
 		Tools: []harnessv1alpha1.Capabilities_ToolKind{toolEdit},
-	}, nil, false)
+	}, nil, askMode{})
 	if !strings.Contains(noRead, noCommands) || strings.Contains(noRead, readThroughAShell) {
 		t.Errorf("the section of a run that does not read lets it read through a shell:\n%s", noRead)
 	}
-	runs := limitsSection(testCapabilities(), nil, false)
+	runs := limitsSection(testCapabilities(), nil, askMode{})
 	if strings.Contains(runs, readThroughAShell) || strings.Contains(runs, noCommands) {
 		t.Errorf("the section of a run that runs commands speaks of having no tool for them:\n%s", runs)
 	}

@@ -206,7 +206,7 @@ The model roles `advocate`, `challenger` and `arbitrator` of the first workflow 
 - **THEN** pumi refuses it with an error that names `arbitrator`
 
 ### Requirement: [ARB-016] The budgets of facts and events
-The fact catalog SHALL hold 22 facts, `arbitration` among them, and its budget SHALL be 22 (decision 0430). There SHALL be 26 event types, `arbitration.ruled` among them, which only the kernel appends, within a budget of 28.
+The fact catalog SHALL hold 22 facts, `arbitration` among them, and its budget SHALL be 22 (decision 0430). There SHALL be 27 event types, `arbitration.ruled` and `exception.requested` among them, each of which only the kernel appends, within a budget of 28.
 
 #### Scenario: The catalog
 - **WHEN** the fact catalog is read
@@ -214,7 +214,7 @@ The fact catalog SHALL hold 22 facts, `arbitration` among them, and its budget S
 
 #### Scenario: The event types
 - **WHEN** the event types are listed
-- **THEN** there are 26, `dev.getpumi.arbitration.ruled` among them, whose only appender is the kernel
+- **THEN** there are 27, `dev.getpumi.arbitration.ruled` and `dev.getpumi.exception.requested` among them, whose only appender is the kernel
 
 ### Requirement: [ARB-017] A ruling for the work counts only when its points pass
 The `arbitration.ruled` of ARB-008 SHALL record a ruling for the work only when every point of the arbitrator's output passes. A ruling for the work with a failing or gaming point SHALL be recorded as a ruling against the work, as any verdict with such a point fails (decision 0425).

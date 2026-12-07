@@ -143,8 +143,8 @@ func TestEveryAgentStateThatCanAskTellsTheAgentHowToAsk(t *testing.T) {
 	k, r := firstWorkflowKernel(t, testProject, treeFiles{"AGENTS.md": true})
 	k.cfg.Base.Capabilities = testCapabilities()
 	states := agentStates(t, k.cfg.Workflow)
-	if len(states) != 16 {
-		t.Fatalf("the first workflow has %d agent states, want 16", len(states))
+	if len(states) != 19 {
+		t.Fatalf("the first workflow has %d agent states, want 19", len(states))
 	}
 	for name, inv := range states {
 		section, ok := limitsOf(taskOf(t, mustRequest(t, r, name, inv)))
@@ -152,19 +152,29 @@ func TestEveryAgentStateThatCanAskTellsTheAgentHowToAsk(t *testing.T) {
 			t.Errorf("the task of %s has no section on what the run may do", name)
 			continue
 		}
-		checkAskingSection(t, name, section, !isArbitration(inv.GetOutputMessage()))
+		// The seven states that can ask try arbitrate on asked, so an arbitration
+		// answers a command within the ceiling (requirements ASK-002 and EXC-002).
+		checkAskingSection(t, name, section, !isArbitration(inv.GetOutputMessage()), r.canArbitrate(name))
 	}
 }
 
 // checkAskingSection fails the test unless the section of the state name says
 // how to ask for commands when canAsk is true, and says nothing about it when
 // it is false: a run of an arbitration cannot ask, as its output lists no
-// command requests and its state has no transition on asked.
-func checkAskingSection(t *testing.T, name, section string, canAsk bool) {
+// command requests and its state has no transition on asked. A state that tries
+// arbitrate on asked says that an arbitration answers a command within the
+// ceiling, and a person answers any other otherwise.
+func checkAskingSection(t *testing.T, name, section string, canAsk, arbitrated bool) {
 	t.Helper()
 	if !canAsk {
 		if strings.Contains(section, "commandRequests") {
 			t.Errorf("the section of %s says how to ask:\n%s", name, section)
+		}
+		return
+	}
+	if arbitrated {
+		if !strings.Contains(section, arbitratedWords) || !strings.HasSuffix(section, closingWords) {
+			t.Errorf("the section of %s does not hold the words of an arbitrated state before the closing words:\n%s", name, section)
 		}
 		return
 	}
@@ -545,7 +555,9 @@ func TestTheQuestionNamesACommandListedTwiceOnce(t *testing.T) {
 	if err := k.fireFor(t.Context(), fin); err != nil {
 		t.Fatal(err)
 	}
-	if q := questionOf(t, c); strings.Count(q, "`make license`") != 1 {
+	// The denial of arbitrate names the command too (requirement EXC-005); the
+	// sentence on what the run asked for names it once.
+	if q := questionOf(t, c); strings.Count(q, "`make license` (decision 0357)") != 1 || strings.Contains(q, "`make license`, `make license`") {
 		t.Errorf("the question %q does not name the command once", q)
 	}
 }

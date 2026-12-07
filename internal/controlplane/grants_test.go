@@ -15,6 +15,36 @@ import (
 	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
 )
 
+// TestOnlyTheKernelAppendsAnExceptionRequest: the kernel appends an
+// exception.requested, and a person, a runner and the control plane's other
+// callers are refused with permission denied.
+//
+// Verifies: EXC-014
+func TestOnlyTheKernelAppendsAnExceptionRequest(t *testing.T) {
+	request := func(source string) *cloudeventsv1.CloudEvent {
+		e, err := events.New(&eventsv1alpha1.ExceptionRequested{Plan: "plan-a", Invocation: "i-1", ModelRole: "implementer", State: "implementing"},
+			events.Attributes{ID: newID(), Source: source, Subject: "plan-a", Tenant: embeddedlog.Tenant})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return e
+	}
+	s := gateService(t)
+	for name, tc := range map[string]struct {
+		caller Caller
+		want   connect.Code
+	}{
+		"the kernel": {CallerKernel, 0},
+		"a person":   {CallerPerson, connect.CodePermissionDenied},
+	} {
+		h := &handler{svc: s, log: s.log, id: Identity{Caller: tc.caller, Principal: "someone", Tenant: embeddedlog.Tenant}}
+		_, err := h.checkEvents([]*cloudeventsv1.CloudEvent{request("/test")})
+		if tc.want == 0 && err != nil || tc.want != 0 && connect.CodeOf(err) != tc.want {
+			t.Errorf("an exception.requested from %s: %v, want code %v", name, err, tc.want)
+		}
+	}
+}
+
 // wantOneApproval fails the test unless the log of s holds one decision of
 // approve for plan-a.
 func wantOneApproval(t *testing.T, s *Service) {

@@ -235,6 +235,94 @@
       "title": "Evidence",
       "type": "object"
     },
+    "pumi.harness.v1alpha1.ExceptionRequest.Entry.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Entry is a file that a granted exception changes: its path, which must\n be a protected path, and its whole new content.",
+      "properties": {
+        "content": {
+          "default": "",
+          "description": "The file's whole new content.",
+          "type": "string"
+        },
+        "path": {
+          "default": "",
+          "description": "The path, relative to the workspace.",
+          "type": "string"
+        }
+      },
+      "title": "Entry",
+      "type": "object"
+    },
+    "pumi.harness.v1alpha1.ExceptionRequest.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "ExceptionRequest is an exception that an agent run asks for because its work\n needs to be let off a rule (requirement EXC-001, decision 0434). An\n arbitration decides it (decision 0426), and a granted entry at a protected\n path also waits for a person (decision 0142). It sits in this package, beside\n CommandRequest, so that the workflow outputs and the verdict event can both\n use it.",
+      "properties": {
+        "deferred": {
+          "default": "",
+          "description": "For a deferral, the work that is deferred.",
+          "type": "string"
+        },
+        "entries": {
+          "description": "For any other kind, the files that the exception changes.",
+          "items": {
+            "$ref": "#/$defs/pumi.harness.v1alpha1.ExceptionRequest.Entry.jsonschema.json"
+          },
+          "type": "array"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "pattern": "^KIND_UNSPECIFIED$",
+              "type": "string"
+            },
+            {
+              "enum": [
+                "KIND_DEFERRAL",
+                "KIND_LICENSE_EXCEPTION",
+                "KIND_ALLOWLIST_ADDITION",
+                "KIND_AGENT_IDENTITY",
+                "KIND_LOOSENING"
+              ],
+              "type": "string"
+            },
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            }
+          ],
+          "default": 0,
+          "description": "The kind.",
+          "title": "Kind"
+        },
+        "points": {
+          "description": "The proof, as points with evidence.",
+          "items": {
+            "$ref": "#/$defs/pumi.harness.v1alpha1.Point.jsonschema.json"
+          },
+          "type": "array"
+        },
+        "reason": {
+          "default": "",
+          "description": "Why the work needs the exception.",
+          "type": "string"
+        },
+        "rule": {
+          "default": "",
+          "description": "The rule that the work asks to be let off, such as the number of a\n decision, \"0078\".",
+          "type": "string"
+        },
+        "task": {
+          "default": "",
+          "description": "The task of the change's tasks.md that it serves, such as \"3.1\".",
+          "type": "string"
+        }
+      },
+      "title": "Exception Request",
+      "type": "object"
+    },
     "pumi.harness.v1alpha1.Point.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
@@ -329,6 +417,10 @@
             "$ref": "#/$defs/pumi.harness.v1alpha1.CommandRequest.jsonschema.json"
           },
           "type": "array"
+        },
+        "^(exception_request)$": {
+          "$ref": "#/$defs/pumi.harness.v1alpha1.ExceptionRequest.jsonschema.json",
+          "description": "The exception the run stopped to ask for (requirement EXC-001, decision\n 0434)."
         }
       },
       "properties": {
@@ -345,6 +437,10 @@
             "$ref": "#/$defs/pumi.harness.v1alpha1.CommandRequest.jsonschema.json"
           },
           "type": "array"
+        },
+        "exceptionRequest": {
+          "$ref": "#/$defs/pumi.harness.v1alpha1.ExceptionRequest.jsonschema.json",
+          "description": "The exception the run stopped to ask for (requirement EXC-001, decision\n 0434)."
         },
         "points": {
           "description": "The points that plan review judged, each with its proof (decisions 0423\n to 0425).",

@@ -10,7 +10,9 @@ import (
 	"strings"
 
 	"getpumi.dev/pumi/api/events"
+	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 )
 
@@ -28,25 +30,37 @@ type requestOfGrant struct {
 	invocation string
 	modelRole  string
 	state      string
+	// arbitrated is whether the plan took the request to arbitration, which a
+	// person does not answer (requirement PGR-005).
+	arbitrated bool
 }
 
 // openGrant returns the plan's last grant request, of grants in order, when
-// no grant.allowed or grant.refused answers it, or nil. An older request is
-// never open, even when nothing answered it (decision 0365). answered holds
-// the ids of the answered requests.
+// no grant.allowed or grant.refused answers it and the plan did not take it to
+// arbitration, or nil. An older request is never open, even when nothing
+// answered it (decision 0365). answered holds the ids of the answered requests.
 func openGrant(grants []*requestOfGrant, answered map[string]bool) *requestOfGrant {
-	if len(grants) == 0 || answered[grants[len(grants)-1].id] {
+	if len(grants) == 0 || answered[grants[len(grants)-1].id] || grants[len(grants)-1].arbitrated {
 		return nil
 	}
 	return grants[len(grants)-1]
 }
 
+// grantFlags is what pumi grant needs of the wiring: the tree of a request's tree
+// with the entries of an exception in place (requirement EXC-011).
+type grantFlags struct {
+	// entriesTree is the wiring's Env.EntriesTree.
+	entriesTree func(ctx context.Context, tree string, entries []*harnessv1alpha1.ExceptionRequest_Entry) (string, []*harnessv1alpha1.PersonChange, error)
+}
+
 // grantAnswer appends the person's grant.allowed or grant.refused for the
 // plan's open grant request: pumi grant <plan> yes [reason] and pumi grant
-// <plan> no <reason>. It refuses an answer that is not yes or no, a no with
-// no reason, a plan that the log does not have and a plan with no open
-// request, and appends nothing then.
-func grantAnswer(ctx context.Context, s *Session, args []string, w io.Writer) error {
+// <plan> no <reason>. For a plan that waits for the approval of an exception, it
+// appends the escalation.resolved of the approval instead (requirements EXC-011
+// and EXC-012). It refuses an answer that is not yes or no, a no with no
+// reason, a plan that the log does not have and a plan with no open request, and
+// appends nothing then.
+func (f *grantFlags) grantAnswer(ctx context.Context, s *Session, args []string, w io.Writer) error {
 	name, answer, reason := args[0], args[1], strings.Join(strings.Fields(strings.Join(args[2:], " ")), " ")
 	if answer != "yes" && answer != "no" {
 		return fmt.Errorf("the answer to a grant request is yes or no, not %q", answer)
@@ -59,10 +73,17 @@ func grantAnswer(ctx context.Context, s *Session, args []string, w io.Writer) er
 		return err
 	}
 	p, ok := byName[name]
-	switch {
-	case !ok:
+	if !ok {
 		return fmt.Errorf("the log has no plan %s", name)
-	case p.grant == nil:
+	}
+	wf, err := s.View.GetWorkflow(ctx, &controlplanev1alpha1.GetWorkflowRequest{})
+	if err != nil {
+		return fmt.Errorf("cannot read the workflow: %w", err)
+	}
+	if waitsForApproval(wf.GetWorkflow(), p) {
+		return f.approvalAnswer(ctx, s, p, answer == "yes", reason, w)
+	}
+	if p.grant == nil {
 		return fmt.Errorf("the plan %s has no open grant request", name)
 	}
 	attrs := attributes(s, name)

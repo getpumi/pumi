@@ -19,10 +19,13 @@ import (
 // escalated, and that name-asking waits inside active, goes back to name by
 // resume on a grant.allowed and on a grant.refused and otherwise stays, and
 // has no transition on escalation.resolved (decisions 0357, 0367 and 0368).
-func CheckAsking(t testing.TB, wf *workflow.Workflow, name, escalated string) {
+// The moves in first, each as its target and action joined by a colon, are
+// the transitions that the state tries on asked before requestGrant, such as
+// the arbitration of a request (requirement ASK-005, decision 0434).
+func CheckAsking(t testing.TB, wf *workflow.Workflow, name, escalated string, first ...string) {
 	t.Helper()
 	asking := name + "-asking"
-	if got, want := Moves(wf, name, workflow.Asked), []string{asking + ":requestGrant", escalated + ":escalate"}; !slices.Equal(got, want) {
+	if got, want := Moves(wf, name, workflow.Asked), append(slices.Clone(first), asking+":requestGrant", escalated+":escalate"); !slices.Equal(got, want) {
 		t.Errorf("%s on asked moves %q, want %q", name, got, want)
 	}
 	i := slices.IndexFunc(wf.Definition().GetStates(), func(s *workflowv1alpha1.State) bool { return s.GetName() == asking })

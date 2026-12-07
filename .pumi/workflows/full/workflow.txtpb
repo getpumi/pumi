@@ -69,6 +69,18 @@
 # measured gates, spec, scope and budgets, are not argued, and a gate is argued
 # out once per plan.
 #
+# An agent run of one of the seven states that can ask, planning, second-opinion,
+# comparing, plan-review, implementing, conformance-audit and
+# archived-implementing, whose output asks for an exception, or for commands
+# within the project's ceiling, fires asked, and its state tries arbitrate to
+# request-advocating before requestGrant (decisions 0434 to 0437). A request is
+# argued out as a dispute is, in request-advocating, request-challenging and
+# request-ruling; a ruling sends the plan back to the state that asked by
+# resume, on the transition whose target is that state (requester). A ruling
+# for an exception whose entries change protected files waits first in
+# exception-approving for a person's yes. A request that an arbitration cannot
+# finish waits in request-escalated.
+#
 # The archive step of the project places the archive state (decisions 0278
 # and 0296): a transition that lists archive_steps holds only under them.
 # After implementing, the default, the change is archived before the
@@ -237,6 +249,11 @@ states {
     trigger { result {} }
     target: "planning-escalated"
     action: "escalate"
+  }
+  transitions {
+    trigger { asked {} }
+    target: "request-advocating"
+    action: "arbitrate"
   }
   transitions {
     trigger { asked {} }
@@ -484,6 +501,11 @@ states {
   }
   transitions {
     trigger { asked {} }
+    target: "request-advocating"
+    action: "arbitrate"
+  }
+  transitions {
+    trigger { asked {} }
     target: "second-opinion-asking"
     action: "requestGrant"
   }
@@ -573,6 +595,11 @@ states {
     trigger { result {} }
     target: "comparing-escalated"
     action: "escalate"
+  }
+  transitions {
+    trigger { asked {} }
+    target: "request-advocating"
+    action: "arbitrate"
   }
   transitions {
     trigger { asked {} }
@@ -758,6 +785,11 @@ states {
     trigger { result {} }
     target: "plan-review-escalated"
     action: "escalate"
+  }
+  transitions {
+    trigger { asked {} }
+    target: "request-advocating"
+    action: "arbitrate"
   }
   transitions {
     trigger { asked {} }
@@ -1387,6 +1419,11 @@ states {
   }
   transitions {
     trigger { asked {} }
+    target: "request-advocating"
+    action: "arbitrate"
+  }
+  transitions {
+    trigger { asked {} }
     target: "implementing-asking"
     action: "requestGrant"
   }
@@ -1503,6 +1540,332 @@ states {
   }
 }
 
+# Request, advocating (requirements EXC-005 and EXC-006, decisions 0434 to
+# 0437): an agent run of any of the seven states that can ask stopped to ask
+# for an exception, or for commands within the ceiling, and the kernel took the
+# request to arbitration on arbitrate. The advocate argues that the request
+# should be granted, in a copy of the request's tree. To challenging on
+# advance; otherwise escalate to request-escalated. A run that fails or is in
+# doubt runs again on retry, which stands in for a run that produced nothing
+# that counts, not a second round.
+states {
+  name: "request-advocating"
+  parent: "active"
+  invoke {
+    role: ROLE_AGENT
+    kind: KIND_HARNESS
+    model_role: "advocate"
+    task: "argue-case"
+    output_message: "pumi.workflow.v1alpha1.ArbitrationCase"
+  }
+  transitions {
+    trigger { result {} }
+    target: "request-challenging"
+    action: "advance"
+  }
+  transitions {
+    trigger { result {} }
+    target: "request-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "request-advocating"
+    action: "retry"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "request-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { cap_reached {} }
+    target: "request-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "request-advocating"
+    action: "retry"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "request-escalated"
+    action: "escalate"
+  }
+}
+
+# Request, challenging (requirement EXC-006): the challenger, on a model that
+# the kernel chooses (ARB-006) from the models that the run that asked did not
+# record, looks for holes in the request's case. To ruling on advance;
+# otherwise escalate to request-escalated.
+states {
+  name: "request-challenging"
+  parent: "active"
+  invoke {
+    role: ROLE_AGENT
+    kind: KIND_HARNESS
+    model_role: "challenger"
+    task: "challenge-case"
+    output_message: "pumi.workflow.v1alpha1.ArbitrationChallenge"
+  }
+  transitions {
+    trigger { result {} }
+    target: "request-ruling"
+    action: "advance"
+  }
+  transitions {
+    trigger { result {} }
+    target: "request-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "request-challenging"
+    action: "retry"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "request-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { cap_reached {} }
+    target: "request-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "request-challenging"
+    action: "retry"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "request-escalated"
+    action: "escalate"
+  }
+}
+
+# Request, ruling (requirements EXC-006, EXC-007 and EXC-010, gate role): the
+# arbitrator rules for or against the request. The kernel records the ruling
+# (ARB-008). After a ruling for an exception request that has entries the plan
+# waits for a person's yes in exception-approving, which the kernel skips
+# otherwise; every other ruling sends the plan back to the state that asked by
+# resume, on the transition whose target is that state (requester), whether
+# for or against the request, with the ruling's effect in the next tasks
+# (EXC-008, EXC-009 and EXC-012). Otherwise escalate to request-escalated. A
+# ruling that is no verdict fires in_doubt.
+states {
+  name: "request-ruling"
+  parent: "active"
+  invoke {
+    role: ROLE_GATE
+    kind: KIND_HARNESS
+    model_role: "arbitrator"
+    task: "rule-on-case"
+    output_message: "pumi.workflow.v1alpha1.ArbitrationRuling"
+  }
+  transitions {
+    trigger { result {} }
+    target: "exception-approving"
+    action: "escalate"
+  }
+  transitions {
+    trigger { result {} }
+    target: "planning"
+    action: "resume"
+    requester: true
+  }
+  transitions {
+    trigger { result {} }
+    target: "second-opinion"
+    action: "resume"
+    requester: true
+  }
+  transitions {
+    trigger { result {} }
+    target: "comparing"
+    action: "resume"
+    requester: true
+  }
+  transitions {
+    trigger { result {} }
+    target: "plan-review"
+    action: "resume"
+    requester: true
+  }
+  transitions {
+    trigger { result {} }
+    target: "implementing"
+    action: "resume"
+    requester: true
+  }
+  transitions {
+    trigger { result {} }
+    target: "conformance-audit"
+    action: "resume"
+    requester: true
+  }
+  transitions {
+    trigger { result {} }
+    target: "archived-implementing"
+    action: "resume"
+    requester: true
+    archive_steps: ARCHIVE_STEP_AFTER_CONFORMANCE
+  }
+  transitions {
+    trigger { result {} }
+    target: "request-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "request-ruling"
+    action: "retry"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "request-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { cap_reached {} }
+    target: "request-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "request-ruling"
+    action: "retry"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "request-escalated"
+    action: "escalate"
+  }
+}
+
+# Request, escalated (requirement EXC-006): wait for a person when a run of the
+# request's arbitration could not finish. An answer goes back to the state that
+# asked, decided by resume on the transition whose target is that state
+# (requester); a denied resume keeps the plan here. The answer goes into the
+# next invocation's input, and the run starts again from the tree it stopped
+# with (EXC-007).
+states {
+  name: "request-escalated"
+  parent: "active"
+  wait {}
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "planning"
+    action: "resume"
+    requester: true
+  }
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "second-opinion"
+    action: "resume"
+    requester: true
+  }
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "comparing"
+    action: "resume"
+    requester: true
+  }
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "plan-review"
+    action: "resume"
+    requester: true
+  }
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "implementing"
+    action: "resume"
+    requester: true
+  }
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "conformance-audit"
+    action: "resume"
+    requester: true
+  }
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "archived-implementing"
+    action: "resume"
+    requester: true
+    archive_steps: ARCHIVE_STEP_AFTER_CONFORMANCE
+  }
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "request-escalated"
+    action: "escalate"
+  }
+}
+
+# Exception, approving (requirements EXC-010 to EXC-012, decision 0436): wait
+# for a person's yes or no to a granted exception whose entries change
+# protected files, shown the ruling and its evidence. The answer is
+# pumi grant, which resolves the escalation with the request's tree holding the
+# entries on a yes, or the reason on a no. It goes back to the state that asked
+# by resume on the transition whose target is that state (requester), whose
+# run starts from the person's tree; a denied resume keeps the plan here.
+states {
+  name: "exception-approving"
+  parent: "active"
+  wait { exception_approval: true }
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "planning"
+    action: "resume"
+    requester: true
+  }
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "second-opinion"
+    action: "resume"
+    requester: true
+  }
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "comparing"
+    action: "resume"
+    requester: true
+  }
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "plan-review"
+    action: "resume"
+    requester: true
+  }
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "implementing"
+    action: "resume"
+    requester: true
+  }
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "conformance-audit"
+    action: "resume"
+    requester: true
+  }
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "archived-implementing"
+    action: "resume"
+    requester: true
+    archive_steps: ARCHIVE_STEP_AFTER_CONFORMANCE
+  }
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "exception-approving"
+    action: "escalate"
+  }
+}
+
 # 5b. Archived implementing (decision 0380): under the archive step after
 # the conformance audit, an agent fixes the archived tree after a gate or a
 # person after the archive step sent it back, as in implementing: archived
@@ -1540,6 +1903,11 @@ states {
     trigger { result {} }
     target: "archived-implementing-escalated"
     action: "escalate"
+  }
+  transitions {
+    trigger { asked {} }
+    target: "request-advocating"
+    action: "arbitrate"
   }
   transitions {
     trigger { asked {} }
@@ -2206,6 +2574,11 @@ states {
     trigger { result {} }
     target: "conformance-audit-escalated"
     action: "escalate"
+  }
+  transitions {
+    trigger { asked {} }
+    target: "request-advocating"
+    action: "arbitrate"
   }
   transitions {
     trigger { asked {} }

@@ -604,3 +604,95 @@ func TestARefusedExceptionReturnsTheWork(t *testing.T) {
 		t.Error("the task lists an exception that a person refused as granted")
 	}
 }
+
+// Verifies: EXC-008, EXC-009
+func TestARestartAppliesTheRulingThatTheLogHolds(t *testing.T) {
+	// A restart after the ruling was appended and before the transitions were
+	// decided applies the ruling it finds in the log before it has handled it,
+	// and appends it no more.
+	d := exceptionDispute(t)
+	d.askFor("implementing", deferralOut, "")
+	d.argue()
+	fin := d.finish(proved(rulingOf(true, "no runner exists"), sol))
+	before := len(d.c.appended)
+	d.c.failDecide = true
+	if err := d.k.fireFor(t.Context(), fin); err == nil {
+		t.Fatal("fireFor succeeded, want the stop of the decision")
+	}
+	written := slices.Clone(d.c.appended[before:])
+	if n := countOf(written, events.TypeArbitrationRuled); n != 1 {
+		t.Fatalf("the first kernel appended %d arbitration.ruled events, want 1", n)
+	}
+	// The restarted kernel indexes the whole log before it handles it, so it
+	// knows the ruling when it handles the arbitrator's invocation.finished,
+	// which the ruling follows.
+	d2 := exceptionDispute(t)
+	for i, e := range written {
+		d2.k.index(&controlplanev1alpha1.Entry{Event: e, Position: uint64(5000 + i)})
+	}
+	for _, e := range d.log {
+		d2.follow(e)
+	}
+	// The tests enter states by hand, so the log holds no transition into the
+	// ruling state.
+	d2.r.state = d.r.state
+	evs := d2.fire(fin)
+	if n := countOf(evs, events.TypeArbitrationRuled); n != 0 {
+		t.Errorf("after a restart the kernel appended %d arbitration.ruled events, want none", n)
+	}
+	if to := lastTo(t, evs); to != "implementing" {
+		t.Fatalf("after a restart the plan went to %q, want implementing", to)
+	}
+	checkTask(t, d2.nextTask("implementing"), "## Granted exceptions", "the Windows build", "no runner exists")
+}
+
+// Verifies: EXC-004, EXC-006
+func TestARestartTakesTheRequestThatTheLogHolds(t *testing.T) {
+	// A restart after the request was appended and before the transitions were
+	// decided takes the request it finds in the log before it has handled it to
+	// arbitration, and the ruling then applies to it.
+	d := exceptionDispute(t)
+	d.request("implementing")
+	res := proved(deferralOut, opus)
+	fin := d.finish(res)
+	before := len(d.c.appended)
+	d.c.failDecide = true
+	if err := d.k.fireFor(t.Context(), fin); err == nil {
+		t.Fatal("fireFor succeeded, want the stop of the decision")
+	}
+	written := slices.Clone(d.c.appended[before:])
+	if n := countOf(written, events.TypeExceptionRequested); n != 1 {
+		t.Fatalf("the first kernel appended %d exception.requested events, want 1", n)
+	}
+	d2 := exceptionDispute(t)
+	for i, e := range written {
+		d2.k.index(&controlplanev1alpha1.Entry{Event: e, Position: uint64(5000 + i)})
+	}
+	for _, e := range d.log {
+		d2.follow(e)
+	}
+	d2.r.state = d.r.state
+	evs := d2.fire(fin)
+	if n := countOf(evs, events.TypeExceptionRequested); n != 0 {
+		t.Errorf("after a restart the kernel appended %d exception.requested events, want none", n)
+	}
+	if to := lastTo(t, evs); to != "request-advocating" {
+		t.Fatalf("after a restart the plan went to %q, want request-advocating", to)
+	}
+	for _, e := range written {
+		d2.follow(e)
+	}
+	d2.rule(rulingOf(true, "no runner exists"))
+	checkTask(t, d2.nextTask("implementing"), "## Granted exceptions", "the Windows build")
+}
+
+// countOf returns how many of evs have the type.
+func countOf(evs []*cloudeventsv1.CloudEvent, typ string) int {
+	n := 0
+	for _, e := range evs {
+		if e.GetType() == typ {
+			n++
+		}
+	}
+	return n
+}

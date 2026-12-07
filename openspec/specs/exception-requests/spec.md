@@ -9,7 +9,7 @@ Agreed by 215039+WalkingDisaster@users.noreply.github.com on 2026-12-04.
 ## Requirements
 
 ### Requirement: [EXC-001] An agent's output can ask for an exception
-The message `pumi.harness.v1alpha1.ExceptionRequest` SHALL hold the kind (a deferral, a license exception, an allowlist addition, a new agent identity or another loosening of a gate), the rule, the reason, the task it serves, the proof as points with evidence, for a deferral the deferred work, and for any other kind its entries, each a path and the file's whole new content. The seven agent output messages of ASK-001 and `AnswerComparison`, the eight messages that have `command_requests`, SHALL each have the field `exception_request` of one.
+The message `pumi.harness.v1alpha1.ExceptionRequest` SHALL hold the kind (a deferral, a license exception, an allowlist addition, a new agent identity or another loosening of a gate), the rule, the reason, the task it serves, the proof as points with evidence, for a deferral the deferred work, and for any other kind its entries, each a path and the file's whole new content. The eight agent output messages with `command_requests` SHALL each have the field `exception_request` of one.
 
 #### Scenario: An implementer asks for a license exception
 - **WHEN** an implementing run completes with an output whose `exceptionRequest` has the kind license exception, the rule `0078`, a reason, the task `3.1`, a point with a command as evidence and the entry `.pumi/license-exceptions.json` with its new content

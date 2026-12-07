@@ -157,16 +157,24 @@ func (r *planRun) unarguable(x *excAsk, state string) string {
 			return "an entry must be at a protected path, and " + code(e.GetPath()) + " is not at one"
 		}
 	}
-	// A refusal holds for the plan, whichever role's request it refused
-	// (decision 0481).
+	if f := r.refusedForThePlan(req); f != nil {
+		return "agents cannot appeal: a " + kindWords(req.GetKind()) + " of the rule " + code(req.GetRule()) + " was refused for this plan: " + f.reason
+	}
+	return ""
+}
+
+// refusedForThePlan returns the refusal by an arbitration or a person of an
+// exception of the kind and rule of req, whichever role's request it refused, or
+// nil: a refusal holds for the plan (requirement EXC-003, decision 0481).
+func (r *planRun) refusedForThePlan(req *harnessv1alpha1.ExceptionRequest) *refusedException {
 	for _, role := range slices.Sorted(maps.Keys(r.excRefused)) {
 		for _, f := range r.excRefused[role] {
 			if f.refused && f.request.GetKind() == req.GetKind() && f.request.GetRule() == req.GetRule() {
-				return "agents cannot appeal: a " + kindWords(req.GetKind()) + " of the rule " + code(req.GetRule()) + " was refused for this plan: " + f.reason
+				return &f
 			}
 		}
 	}
-	return ""
+	return nil
 }
 
 // markAsked records, when the agent run invocation succeeded and stopped to ask,

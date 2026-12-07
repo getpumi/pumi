@@ -190,6 +190,13 @@ func TestTheEntriesTree(t *testing.T) {
 	if strings.Join(listed, "\n") != ".pumi/license-exceptions.json\n.pumi/new/allowlist.json" {
 		t.Errorf("the changes name %q, want the two entries' paths", listed)
 	}
+}
+
+// Verifies: EXC-011
+func TestTheEntriesTreeOfOddEntries(t *testing.T) {
+	dir := newClone(t)
+	tree := committedTree(t, dir, map[string]string{".pumi/license-exceptions.json": "{}\n"})
+	entries := []*harnessv1alpha1.ExceptionRequest_Entry{{Path: ".pumi/license-exceptions.json", Content: "{\"mpl\":true}\n"}}
 	// An entry that is not one file of the workspace is an error.
 	for _, bad := range []string{".pumi/../go.mod", ".pumi/.git/config", "/etc/passwd", ""} {
 		if _, _, err := entriesTree(t.Context(), dir, tree, []*harnessv1alpha1.ExceptionRequest_Entry{{Path: bad, Content: "x"}}); err == nil {
@@ -199,7 +206,7 @@ func TestTheEntriesTree(t *testing.T) {
 	// A later entry for the same path replaces an earlier one, and the path is
 	// listed once.
 	twice := []*harnessv1alpha1.ExceptionRequest_Entry{{Path: "a.json", Content: "1\n"}, {Path: "a.json", Content: "2\n"}}
-	got, changes, err = entriesTree(t.Context(), dir, tree, twice)
+	got, changes, err := entriesTree(t.Context(), dir, tree, twice)
 	if text, _, _ := readTreeFile(t.Context(), dir, got, "a.json"); err != nil || string(text) != "2\n" || len(changes) != 1 {
 		t.Errorf("entriesTree of two entries for a.json gives %q with %d changes, %v, want the later content and one change", text, len(changes), err)
 	}

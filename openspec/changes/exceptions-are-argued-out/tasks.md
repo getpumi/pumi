@@ -60,5 +60,5 @@ The tests that read `.pumi/`, which only a person writes, fail from task 2.3 on 
 
 ## For a person
 
-- [ ] 5.1 Write `.pumi/workflows/full/workflow.txtpb`: copy the `arbitrate` transitions on `asked` of the seven agent states and the states `request-advocating`, `request-challenging`, `request-ruling`, `request-escalated` and `exception-approving` of the first workflow, as task 2.3 left them.
+- [x] 5.1 Write `.pumi/workflows/full/workflow.txtpb`: copy the `arbitrate` transitions on `asked` of the seven agent states and the states `request-advocating`, `request-challenging`, `request-ruling`, `request-escalated` and `exception-approving` of the first workflow, as task 2.3 left them.
 - [ ] 5.2 Run `make build`, `make test`, `make lint`, `make imports` and `make spdx`; the tests of Pumi's own configuration now pass.

@@ -107,9 +107,12 @@ type VerdictRecorded struct {
 	Reason string `protobuf:"bytes,9,opt,name=reason,proto3" json:"reason,omitempty"`
 	// The points that the auditor judged, each with its proof (decisions 0423
 	// to 0425). A verdict from a machine lists none.
-	Points        []*v1alpha1.Point `protobuf:"bytes,10,rep,name=points,proto3" json:"points,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Points []*v1alpha1.Point `protobuf:"bytes,10,rep,name=points,proto3" json:"points,omitempty"`
+	// The exception the run stopped to ask for (requirement EXC-001, decision
+	// 0434). Only the output of an agent run sets it.
+	ExceptionRequest *v1alpha1.ExceptionRequest `protobuf:"bytes,11,opt,name=exception_request,json=exceptionRequest,proto3" json:"exception_request,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *VerdictRecorded) Reset() {
@@ -208,6 +211,13 @@ func (x *VerdictRecorded) GetReason() string {
 func (x *VerdictRecorded) GetPoints() []*v1alpha1.Point {
 	if x != nil {
 		return x.Points
+	}
+	return nil
+}
+
+func (x *VerdictRecorded) GetExceptionRequest() *v1alpha1.ExceptionRequest {
+	if x != nil {
+		return x.ExceptionRequest
 	}
 	return nil
 }
@@ -534,7 +544,7 @@ var File_pumi_events_v1alpha1_gates_proto protoreflect.FileDescriptor
 
 const file_pumi_events_v1alpha1_gates_proto_rawDesc = "" +
 	"\n" +
-	" pumi/events/v1alpha1/gates.proto\x12\x14pumi.events.v1alpha1\x1a$pumi/harness/v1alpha1/evidence.proto\x1a#pumi/harness/v1alpha1/harness.proto\"\xd7\x03\n" +
+	" pumi/events/v1alpha1/gates.proto\x12\x14pumi.events.v1alpha1\x1a$pumi/harness/v1alpha1/evidence.proto\x1a#pumi/harness/v1alpha1/harness.proto\"\xad\x04\n" +
 	"\x0fVerdictRecorded\x12\x12\n" +
 	"\x04gate\x18\x01 \x01(\tR\x04gate\x12!\n" +
 	"\fgate_version\x18\x02 \x01(\tR\vgateVersion\x12\x12\n" +
@@ -548,7 +558,8 @@ const file_pumi_events_v1alpha1_gates_proto_rawDesc = "" +
 	"\x10command_requests\x18\b \x03(\v2%.pumi.harness.v1alpha1.CommandRequestR\x0fcommandRequests\x12\x16\n" +
 	"\x06reason\x18\t \x01(\tR\x06reason\x124\n" +
 	"\x06points\x18\n" +
-	" \x03(\v2\x1c.pumi.harness.v1alpha1.PointR\x06points\"F\n" +
+	" \x03(\v2\x1c.pumi.harness.v1alpha1.PointR\x06points\x12T\n" +
+	"\x11exception_request\x18\v \x01(\v2'.pumi.harness.v1alpha1.ExceptionRequestR\x10exceptionRequest\"F\n" +
 	"\aVerdict\x12\x17\n" +
 	"\x13VERDICT_UNSPECIFIED\x10\x00\x12\x10\n" +
 	"\fVERDICT_PASS\x10\x01\x12\x10\n" +
@@ -598,24 +609,26 @@ func file_pumi_events_v1alpha1_gates_proto_rawDescGZIP() []byte {
 var file_pumi_events_v1alpha1_gates_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_pumi_events_v1alpha1_gates_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_pumi_events_v1alpha1_gates_proto_goTypes = []any{
-	(VerdictRecorded_Verdict)(0),    // 0: pumi.events.v1alpha1.VerdictRecorded.Verdict
-	(*VerdictRecorded)(nil),         // 1: pumi.events.v1alpha1.VerdictRecorded
-	(*ArbitrationRuled)(nil),        // 2: pumi.events.v1alpha1.ArbitrationRuled
-	(*WarningRaised)(nil),           // 3: pumi.events.v1alpha1.WarningRaised
-	(*WarningReviewed)(nil),         // 4: pumi.events.v1alpha1.WarningReviewed
-	(*v1alpha1.CommandRequest)(nil), // 5: pumi.harness.v1alpha1.CommandRequest
-	(*v1alpha1.Point)(nil),          // 6: pumi.harness.v1alpha1.Point
+	(VerdictRecorded_Verdict)(0),      // 0: pumi.events.v1alpha1.VerdictRecorded.Verdict
+	(*VerdictRecorded)(nil),           // 1: pumi.events.v1alpha1.VerdictRecorded
+	(*ArbitrationRuled)(nil),          // 2: pumi.events.v1alpha1.ArbitrationRuled
+	(*WarningRaised)(nil),             // 3: pumi.events.v1alpha1.WarningRaised
+	(*WarningReviewed)(nil),           // 4: pumi.events.v1alpha1.WarningReviewed
+	(*v1alpha1.CommandRequest)(nil),   // 5: pumi.harness.v1alpha1.CommandRequest
+	(*v1alpha1.Point)(nil),            // 6: pumi.harness.v1alpha1.Point
+	(*v1alpha1.ExceptionRequest)(nil), // 7: pumi.harness.v1alpha1.ExceptionRequest
 }
 var file_pumi_events_v1alpha1_gates_proto_depIdxs = []int32{
 	0, // 0: pumi.events.v1alpha1.VerdictRecorded.verdict:type_name -> pumi.events.v1alpha1.VerdictRecorded.Verdict
 	5, // 1: pumi.events.v1alpha1.VerdictRecorded.command_requests:type_name -> pumi.harness.v1alpha1.CommandRequest
 	6, // 2: pumi.events.v1alpha1.VerdictRecorded.points:type_name -> pumi.harness.v1alpha1.Point
-	6, // 3: pumi.events.v1alpha1.ArbitrationRuled.points:type_name -> pumi.harness.v1alpha1.Point
-	4, // [4:4] is the sub-list for method output_type
-	4, // [4:4] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	7, // 3: pumi.events.v1alpha1.VerdictRecorded.exception_request:type_name -> pumi.harness.v1alpha1.ExceptionRequest
+	6, // 4: pumi.events.v1alpha1.ArbitrationRuled.points:type_name -> pumi.harness.v1alpha1.Point
+	5, // [5:5] is the sub-list for method output_type
+	5, // [5:5] is the sub-list for method input_type
+	5, // [5:5] is the sub-list for extension type_name
+	5, // [5:5] is the sub-list for extension extendee
+	0, // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_pumi_events_v1alpha1_gates_proto_init() }

@@ -70,6 +70,9 @@ const (
 	// TypeArbitrationRuled is the 26th event type, which carries the ruling of
 	// an arbitration (requirement ARB-008, decision 0430).
 	TypeArbitrationRuled = TypePrefix + "arbitration.ruled"
+	// TypeExceptionRequested is the 27th event type, which carries an agent
+	// run's request for an exception (requirement EXC-014, decision 0434).
+	TypeExceptionRequested = TypePrefix + "exception.requested"
 )
 
 // The names of Pumi's extension attributes (decision 0133).
@@ -117,6 +120,8 @@ var dataOf = map[string]proto.Message{
 	TypeGrantAllowed:        &eventsv1alpha1.GrantAllowed{},
 	TypeGrantRefused:        &eventsv1alpha1.GrantRefused{},
 	TypeArbitrationRuled:    &eventsv1alpha1.ArbitrationRuled{},
+
+	TypeExceptionRequested: &eventsv1alpha1.ExceptionRequested{},
 }
 
 // typeOf gives the type of each data message, by its full name.

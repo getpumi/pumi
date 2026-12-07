@@ -191,6 +191,23 @@ type kernel struct {
 	// asks holds the request of each agent run whose output asks for commands,
 	// by invocation (decision 0357).
 	asks map[string]*ask
+	// excs holds the exception request of each agent run whose output asks for
+	// one, by invocation, exceptionRequests each exception.requested of the log by
+	// its event id, and exceptionAsked the invocations that have one, so that a
+	// restart does not append it again (requirements EXC-001 and EXC-004).
+	excs              map[string]*excAsk
+	exceptionRequests map[string]*eventsv1alpha1.ExceptionRequested
+	exceptionAsked    map[string]bool
+	// appliedRulings holds the arbitrators' invocations whose ruling of a request
+	// the kernel has applied, so that it applies each once (requirement EXC-008).
+	appliedRulings map[string]bool
+	// requestOfRun holds the request that the log records for each run that asked,
+	// and ruledBy the arbitration.ruled of each arbitrator's run, by invocation,
+	// as the kernel indexes the log before it handles it, so that a restart that
+	// finds the request or the ruling already written knows them when it handles
+	// the event they follow (requirements EXC-004, EXC-006 and EXC-008).
+	requestOfRun map[string]*openRequest
+	ruledBy      map[string]*eventsv1alpha1.ArbitrationRuled
 	// ruled holds the invocations of arbitrators whose arbitration.ruled the
 	// log has, so that a restart does not append it again (arbitration
 	// ARB-008).
@@ -421,6 +438,23 @@ type planRun struct {
 	// agent runs give until one of them reports an output, as a person's
 	// answer (arbitration ARB-011).
 	rework *workflowv1alpha1.ArbitrationRuling
+	// open is the plan's last request, a grant request of an agent run or an
+	// exception request, which the plan goes back to the state that asked after
+	// (requirements EXC-005 to EXC-007).
+	open *openRequest
+	// rulings holds the arbitration.ruled of each matter, by matter, and
+	// rulingRefused the commands that an arbitration refused for the plan, which
+	// are not argued again (requirement EXC-008).
+	rulings       map[string]*eventsv1alpha1.ArbitrationRuled
+	rulingRefused map[string]bool
+	// granted are the exceptions granted for the plan, and excRefused those
+	// refused to the runs of each model role, with the reasons (requirements
+	// EXC-009 and EXC-012).
+	granted    []grantedException
+	excRefused map[string][]refusedException
+	// waitingApproval is whether the plan waits in a state for a person's yes or
+	// no to a granted exception (requirement EXC-010).
+	waitingApproval bool
 }
 
 // refusedCommand is a command that a person refused for a plan, with the
@@ -583,6 +617,8 @@ func newKernel(cfg Config) (*kernel, error) {
 		grantRequests: map[string]*eventsv1alpha1.GrantRequested{}, grantAsked: map[string]bool{}, asks: map[string]*ask{},
 		results: map[string]*eventsv1alpha1.InvocationResult{}, documents: map[string]*runnerv1alpha1.Invocation{}, resolved: map[string]bool{}, ended: map[string]bool{}, firedBy: map[string]fired{},
 		requestedBy: map[string]bool{}, decisions: map[string][]decision{}, positionOf: map[string]uint64{}, ruled: map[string]bool{},
+		excs: map[string]*excAsk{}, exceptionRequests: map[string]*eventsv1alpha1.ExceptionRequested{}, exceptionAsked: map[string]bool{},
+		appliedRulings: map[string]bool{}, requestOfRun: map[string]*openRequest{}, ruledBy: map[string]*eventsv1alpha1.ArbitrationRuled{},
 	}
 	for _, s := range cfg.Workflow.Definition().GetStates() {
 		k.states[s.GetName()] = s
@@ -608,6 +644,7 @@ func (k *kernel) newPlan(a *eventsv1alpha1.PlanAdded, id, source string) (*planR
 		k: k, plan: a.GetPlan(), track: a.GetTrack(), dependsOn: a.GetDependsOn(), added: id,
 		wf: k.cfg.Workflow, states: k.states, changeTree: a.GetChangeTree(), signedOffBy: a.GetSignedOffBy(),
 		roleAllowed: map[string][]string{}, roleRefused: map[string][]refusedCommand{}, uncounted: map[string][]string{},
+		excRefused: map[string][]refusedException{}, rulingRefused: map[string]bool{}, rulings: map[string]*eventsv1alpha1.ArbitrationRuled{},
 	}
 	if a.GetHandoff() != nil {
 		if k.cfg.Refinement == nil {
@@ -734,7 +771,7 @@ func (k *kernel) index(entry *controlplanev1alpha1.Entry) {
 			k.requestedBy[cause] = true
 		}
 		k.indexBase(e)
-	case events.TypeInvocationFinished, events.TypeGrantRequested, events.TypeArbitrationRuled:
+	case events.TypeInvocationFinished, events.TypeGrantRequested, events.TypeArbitrationRuled, events.TypeExceptionRequested:
 		k.indexOfKernel(e)
 	case events.TypeDecisionMade:
 		var d eventsv1alpha1.DecisionMade
@@ -768,11 +805,19 @@ func (k *kernel) indexOfKernel(e *cloudeventsv1.CloudEvent) {
 		var g eventsv1alpha1.GrantRequested
 		if unpack(e, &g) == nil {
 			k.grantAsked[g.GetInvocation()] = true
+			k.requestOfRun[g.GetInvocation()] = &openRequest{id: e.GetId(), grant: &g}
 		}
 	case events.TypeArbitrationRuled:
 		var a eventsv1alpha1.ArbitrationRuled
 		if unpack(e, &a) == nil {
 			k.ruled[a.GetRulingInvocation()] = true
+			k.ruledBy[a.GetRulingInvocation()] = &a
+		}
+	case events.TypeExceptionRequested:
+		var x eventsv1alpha1.ExceptionRequested
+		if unpack(e, &x) == nil {
+			k.exceptionAsked[x.GetInvocation()] = true
+			k.requestOfRun[x.GetInvocation()] = &openRequest{id: e.GetId(), exception: &x}
 		}
 	}
 }
@@ -949,6 +994,9 @@ func (k *kernel) noVerdict(invocation string) []string {
 // state and each command once, unless the log has the invocation's request,
 // and returns asked.
 func (r *planRun) checkAsk(ctx context.Context, e *cloudeventsv1.CloudEvent) (workflow.Trigger, error) {
+	if x := r.k.excs[r.invocation]; x != nil {
+		return r.checkException(ctx, e, x)
+	}
 	a := r.k.asks[r.invocation]
 	if a == nil {
 		return workflow.Result, nil
@@ -957,6 +1005,7 @@ func (r *planRun) checkAsk(ctx context.Context, e *cloudeventsv1.CloudEvent) (wo
 		return workflow.Failed, nil
 	}
 	if r.k.grantAsked[r.invocation] {
+		r.takeRequestOfRun(r.invocation)
 		return workflow.Asked, nil
 	}
 	req := &eventsv1alpha1.GrantRequested{Plan: r.plan, Invocation: r.invocation, ModelRole: a.role, State: a.state}
@@ -978,6 +1027,8 @@ func (r *planRun) checkAsk(ctx context.Context, e *cloudeventsv1.CloudEvent) (wo
 		return "", err
 	}
 	r.k.grantAsked[r.invocation] = true
+	r.k.grantRequests[ev.GetId()] = req
+	r.openGrant(ev.GetId(), req)
 	return workflow.Asked, nil
 }
 
@@ -1114,6 +1165,7 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 		if r, ok := k.plans[subjectOf(e)]; ok {
 			r.answer = a.GetAnswer()
 			r.followPersonAnswer(&a)
+			r.followApprovalAnswer(&a)
 		}
 		return nil
 	},
@@ -1159,19 +1211,15 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 				// step's program for that comparison.
 				r.archived = doc.GetInput().GetTree()
 			}
-			if a := k.asks[f.GetInvocation()]; a != nil {
-				// A run that asks for commands stopped: its tree is not the
-				// plan's tree, and a run with no tree changes nothing
-				// (decisions 0357 and 0348, requirement ASK-008).
-				// The request's role and state, and the commands that
-				// cannot be granted, which are refused to the role, are
-				// decided here, so that a restart decides them again
-				// (requirement ASK-010).
-				a.role, a.state = k.documents[f.GetInvocation()].GetModelRole(), state
-				a.refused = r.unaskable(a, state)
-				for _, c := range a.refused {
-					r.refuseRole(a.role, c)
-				}
+			if r.markAsked(f.GetInvocation(), state, tree, ok) {
+				// A run that asks for commands or for an exception stopped: its
+				// tree is not the plan's tree, and a run with no tree changes
+				// nothing (decisions 0357 and 0348, requirement ASK-008).
+				// The request's role, state and tree, the commands that cannot
+				// be granted, which are refused to the role, and why an
+				// exception cannot be argued are decided here, so that a
+				// restart decides them again (requirements ASK-010 and
+				// EXC-003).
 				if ok {
 					r.stopped = &stoppedRun{
 						invocation: f.GetInvocation(), tree: tree, outcome: f.GetOutcome(), state: state, asked: true,
@@ -1238,6 +1286,7 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 		if r, ok := k.plans[tf.GetPlan()]; ok {
 			r.round, r.roundTree = nil, ""
 			r.followPersonWait(tf.GetToState())
+			r.waitingApproval = r.waitsForApproval(tf.GetToState())
 		}
 		return nil
 	},
@@ -1247,6 +1296,30 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 			return err
 		}
 		k.grantRequests[e.GetId()] = &g
+		if r, ok := k.plans[g.GetPlan()]; ok {
+			r.openGrant(e.GetId(), &g)
+		}
+		return nil
+	},
+	events.TypeExceptionRequested: func(k *kernel, e *cloudeventsv1.CloudEvent) error {
+		var x eventsv1alpha1.ExceptionRequested
+		if err := unpack(e, &x); err != nil {
+			return err
+		}
+		k.exceptionRequests[e.GetId()] = &x
+		if r, ok := k.plans[x.GetPlan()]; ok {
+			r.openException(e.GetId(), &x)
+		}
+		return nil
+	},
+	events.TypeArbitrationRuled: func(k *kernel, e *cloudeventsv1.CloudEvent) error {
+		var a eventsv1alpha1.ArbitrationRuled
+		if err := unpack(e, &a); err != nil {
+			return err
+		}
+		if r, ok := k.plans[a.GetPlan()]; ok {
+			r.applyRuling(&a)
+		}
 		return nil
 	},
 	events.TypeGrantAllowed: func(k *kernel, e *cloudeventsv1.CloudEvent) error {
@@ -1575,6 +1648,12 @@ func (r *planRun) fire(ctx context.Context, e *cloudeventsv1.CloudEvent, trigger
 		// of the next transition.
 		case r.skipsPersonWait(t.Target):
 			continue
+		// A transition for the requester only, to a state other than the one
+		// whose run asked, and the wait for a person's approval of an exception
+		// that no ruling calls for, are skipped in the same way (requirements
+		// EXC-007 and EXC-010).
+		case r.skipsRequestMove(t):
+			continue
 		case i < len(made) && (t.Action != arbitrateAction || made[i].action == arbitrateAction):
 			d = made[i]
 			i++
@@ -1582,8 +1661,8 @@ func (r *planRun) fire(ctx context.Context, e *cloudeventsv1.CloudEvent, trigger
 		// again from the configuration's models on a replay, so a restart
 		// with other model roles between a result's decisions and its
 		// transition may ask where the first run did not.
-		case t.Action == arbitrateAction && r.noArbitration() != "":
-			denials = append(denials, r.noArbitration())
+		case t.Action == arbitrateAction && r.noArbitrationFor(trigger) != "":
+			denials = append(denials, r.noArbitrationFor(trigger))
 			continue
 		default:
 			var err error
@@ -1699,7 +1778,7 @@ func (r *planRun) transition(ctx context.Context, e *cloudeventsv1.CloudEvent, t
 ) error {
 	target := r.states[t.Target]
 	tf, err := r.event(&eventsv1alpha1.TransitionFired{
-		Plan: r.plan, FromState: r.state, ToState: t.Target, Trigger: trigger, Decision: d.id, Gate: target.GetGate(),
+		Plan: r.plan, FromState: r.state, ToState: t.Target, Trigger: trigger, Decision: d.id, Gate: target.GetGate(), Action: t.Action,
 	}, e.GetId())
 	if err != nil {
 		return err
@@ -1712,12 +1791,7 @@ func (r *planRun) transition(ctx context.Context, e *cloudeventsv1.CloudEvent, t
 	// The invocation that this transition requests is the first that is told
 	// of the dispute, or of the ruling against the work (arbitration ARB-003
 	// and ARB-011).
-	switch t.Action {
-	case arbitrateAction:
-		r.openDispute(r.state, e.GetId())
-	case reworkAction:
-		r.openRework()
-	}
+	r.openFor(t.Action, trigger, r.state, e.GetId())
 	evs := []*cloudeventsv1.CloudEvent{tf}
 	if inv, ok := target.GetEntry().(*workflowv1alpha1.State_Invoke); ok && !r.k.skipsMeasurement(inv.Invoke) {
 		req, err := r.request(ctx, t.Target, inv.Invoke, tf.GetId())
@@ -1758,6 +1832,9 @@ func (r *planRun) escalationQuestion(trigger, target string, denials []string) s
 	if r.waitsForPerson(target) {
 		return r.personQuestion()
 	}
+	if r.waitsForApproval(target) {
+		return r.approvalQuestion()
+	}
 	return r.question(trigger, denials)
 }
 
@@ -1795,6 +1872,7 @@ func (r *planRun) question(trigger string, denials []string) string {
 		}
 		q += " The run asked for commands that cannot be granted: " + strings.Join(names, "; ") + " (decision 0357)."
 	}
+	q += r.exceptionQuestion(trigger)
 	if a := r.k.asks[r.invocation]; a != nil && trigger == string(workflow.Asked) {
 		names := make([]string, 0, len(a.commands))
 		for _, c := range a.commands {
@@ -2065,7 +2143,11 @@ func (r *planRun) prepareAgent(ctx context.Context, doc *runnerv1alpha1.Invocati
 	// come last, for the rest of the plan (decision 0357).
 	r.grantRole(doc, inv.GetModelRole())
 	canAsk := r.canAsk(state) && canAskIn(inv.GetOutputMessage())
-	text, err := r.agentTask(ctx, task, r.states[state], doc.GetInput().GetTree(), doc.GetCapabilities(), doc.GetFixedPaths(), canAsk, earlier)
+	// A state that tries arbitrate on asked tells its run that an arbitration
+	// decides a command within the ceiling and how to ask for an exception
+	// (requirements ASK-002 and EXC-002).
+	arbitrated := canAsk && r.canArbitrate(state)
+	text, err := r.agentTask(ctx, task, r.states[state], doc.GetInput().GetTree(), doc.GetCapabilities(), doc.GetFixedPaths(), askMode{canAsk, arbitrated}, earlier)
 	if err != nil {
 		return err
 	}
@@ -2118,7 +2200,7 @@ func (r *planRun) capabilitiesOf(modelRole string) (*harnessv1alpha1.Capabilitie
 // that the plan's state calls for, each with its decision in the body below,
 // and last, when earlier is not nil, the section on the earlier work of that
 // stopped run (decision 0348).
-func (r *planRun) agentTask(ctx context.Context, task string, state *workflowv1alpha1.State, tree string, caps *harnessv1alpha1.Capabilities, fixed []string, canAsk bool, earlier *stoppedRun) (string, error) {
+func (r *planRun) agentTask(ctx context.Context, task string, state *workflowv1alpha1.State, tree string, caps *harnessv1alpha1.Capabilities, fixed []string, ask askMode, earlier *stoppedRun) (string, error) {
 	inv := state.GetInvoke()
 	section, err := r.projectSection(ctx, tree)
 	if err != nil {
@@ -2126,7 +2208,7 @@ func (r *planRun) agentTask(ctx context.Context, task string, state *workflowv1a
 	}
 	// Every agent run is told what it may do, from the capabilities of the
 	// document that the runner gives the adapter (decision 0354).
-	section += "\n" + limitsSection(caps, fixed, canAsk)
+	section += "\n" + limitsSection(caps, fixed, ask)
 	// Every judge gets Pumi's judging rules and then the project's, before the
 	// sections that depend on the state, so that no workflow or project can
 	// leave them out (JRL-001 and JRL-003, decisions 0422, 0445 and 0449).
@@ -2169,6 +2251,10 @@ func (r *planRun) agentTask(ctx context.Context, task string, state *workflowv1a
 	// gets it (ARB-011).
 	section += r.arbitrationSections(inv)
 	section += r.reworkSection()
+	// An agent run after an exception was granted for the plan, or refused to
+	// its model role, is told (requirements EXC-009 and EXC-012).
+	section += r.grantedSection()
+	section += r.refusedExceptionsSection(inv.GetModelRole())
 	// An agent run after a person refused commands to its model role, or, for
 	// planning, after the output listed a command that is not one simple
 	// command, gets them with the reasons (decisions 0356, 0357 and 0361).

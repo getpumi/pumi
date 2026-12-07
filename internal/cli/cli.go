@@ -51,6 +51,12 @@ type Env struct {
 	// none. pumi answer --tree reads with it what the person changed for
 	// the plan's tasks for a person (decision 0470).
 	TreeChanges func(ctx context.Context, from, to string) (string, []*harnessv1alpha1.PersonChange, error)
+	// EntriesTree returns the tree of tree with each entry's whole content at its
+	// path and nothing else changed, and each entry's path with its object in
+	// that tree. pumi grant yes gives a plan that waits for the approval of an
+	// exception that tree, so that the plan's tree holds exactly the entries
+	// (requirement EXC-011).
+	EntriesTree func(ctx context.Context, tree string, entries []*harnessv1alpha1.ExceptionRequest_Entry) (string, []*harnessv1alpha1.PersonChange, error)
 	// GitUser returns the clone's git user.name and user.email, which pumi add
 	// and pumi confirm record as the sign-off of a plan with --signoff (merge
 	// gates MRG-002). It may return them empty; the commands refuse that.
@@ -131,7 +137,11 @@ Commands:
   grant [--config <file>] <plan> no <reason>...
                                        answer a plan's open request for commands beyond the
                                        project's limit: a yes allows them for this plan only;
-                                       a no sends the plan back to planning with your reason
+                                       a no sends the plan back to planning with your reason;
+                                       for a plan that waits for your approval of an exception
+                                       an arbitration granted, a yes puts exactly its entries in
+                                       the plan's tree, and a no sends the plan's work back
+                                       to the agent with your reason
   log [--config <file>] <invocation>   show an invocation's log: its stored log,
                                        or the recent output of a running one
   ingest [--config <file>] <commit> <check> <passed|failed|pending>
@@ -214,7 +224,10 @@ var commands = map[string]func(ctx context.Context, name string, args []string, 
 	"override": personCommand(-2, nil, overrideGate),
 	"approve":  personCommand(1, nil, approveTree),
 	"ingest":   personCommand(3, nil, ingest),
-	"grant":    personCommand(-2, nil, grantAnswer),
+	"grant": func(ctx context.Context, name string, args []string, env Env) error {
+		f := grantWiring{entriesTree: env.EntriesTree}
+		return personCommand(-2, nil, f.grantAnswer)(ctx, name, args, env)
+	},
 	"role": func(ctx context.Context, name string, args []string, env Env) error {
 		if len(args) == 0 || args[0] != "reset" {
 			_, _ = io.WriteString(env.Stderr, usage)

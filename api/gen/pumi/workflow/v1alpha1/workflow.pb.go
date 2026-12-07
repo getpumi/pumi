@@ -578,8 +578,14 @@ type Wait struct {
 	// person and the plan has not waited for them before, and the answer
 	// that resolves the wait may give the plan a tree.
 	TasksForAPerson bool `protobuf:"varint,1,opt,name=tasks_for_a_person,json=tasksForAPerson,proto3" json:"tasks_for_a_person,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Whether the plan waits here for a person's yes or no to a granted
+	// exception that changes protected files (requirement EXC-010, decision
+	// 0436). The kernel takes a transition into such a state only after a
+	// ruling for an exception request that has entries, and the answer that
+	// resolves the wait is a yes with the tree of EXC-011 or a no.
+	ExceptionApproval bool `protobuf:"varint,2,opt,name=exception_approval,json=exceptionApproval,proto3" json:"exception_approval,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *Wait) Reset() {
@@ -615,6 +621,13 @@ func (*Wait) Descriptor() ([]byte, []int) {
 func (x *Wait) GetTasksForAPerson() bool {
 	if x != nil {
 		return x.TasksForAPerson
+	}
+	return false
+}
+
+func (x *Wait) GetExceptionApproval() bool {
+	if x != nil {
+		return x.ExceptionApproval
 	}
 	return false
 }
@@ -681,7 +694,11 @@ type Transition struct {
 	// (decision 0296). The kernel skips a transition that does not list the
 	// project's archive step; a transition that lists none holds under every
 	// archive step.
-	ArchiveSteps  []v1alpha1.Project_ArchiveStep `protobuf:"varint,4,rep,packed,name=archive_steps,json=archiveSteps,proto3,enum=pumi.config.v1alpha1.Project_ArchiveStep" json:"archive_steps,omitempty"`
+	ArchiveSteps []v1alpha1.Project_ArchiveStep `protobuf:"varint,4,rep,packed,name=archive_steps,json=archiveSteps,proto3,enum=pumi.config.v1alpha1.Project_ArchiveStep" json:"archive_steps,omitempty"`
+	// Whether the transition holds for the requester only (requirement
+	// EXC-007, decision 0435): the kernel skips it unless its target is the
+	// state whose run made the plan's open request.
+	Requester     bool `protobuf:"varint,5,opt,name=requester,proto3" json:"requester,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -742,6 +759,13 @@ func (x *Transition) GetArchiveSteps() []v1alpha1.Project_ArchiveStep {
 		return x.ArchiveSteps
 	}
 	return nil
+}
+
+func (x *Transition) GetRequester() bool {
+	if x != nil {
+		return x.Requester
+	}
+	return false
 }
 
 // Trigger is what fires a transition (decision 0170): exactly one of these.
@@ -1209,17 +1233,19 @@ const file_pumi_workflow_v1alpha1_workflow_proto_rawDesc = "" +
 	"\fKIND_HARNESS\x10\x01\x12\x0e\n" +
 	"\n" +
 	"KIND_CHECK\x10\x02\x12\x18\n" +
-	"\x14KIND_EXTERNAL_ACTION\x10\x03\"3\n" +
+	"\x14KIND_EXTERNAL_ACTION\x10\x03\"b\n" +
 	"\x04Wait\x12+\n" +
-	"\x12tasks_for_a_person\x18\x01 \x01(\bR\x0ftasksForAPerson\"\x1f\n" +
+	"\x12tasks_for_a_person\x18\x01 \x01(\bR\x0ftasksForAPerson\x12-\n" +
+	"\x12exception_approval\x18\x02 \x01(\bR\x11exceptionApproval\"\x1f\n" +
 	"\x05Final\x12\x16\n" +
-	"\x06merged\x18\x01 \x01(\bR\x06merged\"\xc7\x01\n" +
+	"\x06merged\x18\x01 \x01(\bR\x06merged\"\xe5\x01\n" +
 	"\n" +
 	"Transition\x129\n" +
 	"\atrigger\x18\x01 \x01(\v2\x1f.pumi.workflow.v1alpha1.TriggerR\atrigger\x12\x16\n" +
 	"\x06target\x18\x02 \x01(\tR\x06target\x12\x16\n" +
 	"\x06action\x18\x03 \x01(\tR\x06action\x12N\n" +
-	"\rarchive_steps\x18\x04 \x03(\x0e2).pumi.config.v1alpha1.Project.ArchiveStepR\farchiveSteps\"\xf5\x04\n" +
+	"\rarchive_steps\x18\x04 \x03(\x0e2).pumi.config.v1alpha1.Project.ArchiveStepR\farchiveSteps\x12\x1c\n" +
+	"\trequester\x18\x05 \x01(\bR\trequester\"\xf5\x04\n" +
 	"\aTrigger\x12J\n" +
 	"\x06result\x18\x01 \x01(\v20.pumi.workflow.v1alpha1.Trigger.InvocationResultH\x00R\x06result\x12H\n" +
 	"\aentered\x18\x02 \x01(\v2,.pumi.workflow.v1alpha1.Trigger.StateEnteredH\x00R\aentered\x12\x16\n" +

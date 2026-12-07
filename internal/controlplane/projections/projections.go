@@ -183,12 +183,32 @@ type attemptCount struct {
 	// resolved escalation of a request that could not wait, counts as usual
 	// (decisions 0357 and 0369).
 	asking string
+	// asker is the state whose run asked, when the plan went on asked into the
+	// arbitration of the request, until a transition brings it back (requirement
+	// EXC-013, decision 0437).
+	asker string
 }
+
+// The actions by which a request of an agent run is followed through its
+// arbitration, whatever the workflow names its states (requirement EXC-006): a
+// transition on asked by arbitrate starts it, and the first transition back to
+// the state that asked by resume ends it (requirement EXC-013).
+const (
+	arbitrateAction = "arbitrate"
+	resumeAction    = "resume"
+)
 
 // add counts the transition fired.
 func (c *attemptCount) add(fired *eventsv1alpha1.TransitionFired) {
 	switch {
 	case fired.GetPlan() != c.plan:
+	case fired.GetTrigger() == Asked && fired.GetAction() == arbitrateAction:
+		// The request goes to arbitration: the run's own retries count as any
+		// run's retry does, and the return to the state that asked is no
+		// attempt (requirement EXC-013).
+		c.asking, c.asker = "", fired.GetFromState()
+	case c.asker != "" && fired.GetToState() == c.asker && fired.GetAction() == resumeAction:
+		c.asker = ""
 	case fired.GetTrigger() == Asked:
 		c.asking = fired.GetToState()
 	case c.asking != "" && fired.GetFromState() == c.asking && fired.GetToState() == c.asking:

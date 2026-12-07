@@ -278,6 +278,11 @@
           },
           "type": "array"
         },
+        "requester": {
+          "default": false,
+          "description": "Whether the transition holds for the requester only (requirement\n EXC-007, decision 0435): the kernel skips it unless its target is the\n state whose run made the plan's open request.",
+          "type": "boolean"
+        },
         "target": {
           "default": "",
           "description": "The name of the state the transition goes to.",
@@ -391,6 +396,11 @@
       "additionalProperties": false,
       "description": "Wait is an entry that starts nothing: the state waits for an event.",
       "patternProperties": {
+        "^(exception_approval)$": {
+          "default": false,
+          "description": "Whether the plan waits here for a person's yes or no to a granted\n exception that changes protected files (requirement EXC-010, decision\n 0436). The kernel takes a transition into such a state only after a\n ruling for an exception request that has entries, and the answer that\n resolves the wait is a yes with the tree of EXC-011 or a no.",
+          "type": "boolean"
+        },
         "^(tasks_for_a_person)$": {
           "default": false,
           "description": "Whether the plan waits here for a person to do its tasks for a person,\n the tasks of its last planning output that change protected paths or\n paths that no agent may write (decision 0470). The kernel takes a\n transition into such a state only when that output lists tasks for a\n person and the plan has not waited for them before, and the answer\n that resolves the wait may give the plan a tree.",
@@ -398,6 +408,11 @@
         }
       },
       "properties": {
+        "exceptionApproval": {
+          "default": false,
+          "description": "Whether the plan waits here for a person's yes or no to a granted\n exception that changes protected files (requirement EXC-010, decision\n 0436). The kernel takes a transition into such a state only after a\n ruling for an exception request that has entries, and the answer that\n resolves the wait is a yes with the tree of EXC-011 or a no.",
+          "type": "boolean"
+        },
         "tasksForAPerson": {
           "default": false,
           "description": "Whether the plan waits here for a person to do its tasks for a person,\n the tasks of its last planning output that change protected paths or\n paths that no agent may write (decision 0470). The kernel takes a\n transition into such a state only when that output lists tasks for a\n person and the plan has not waited for them before, and the answer\n that resolves the wait may give the plan a tree.",

@@ -141,7 +141,7 @@ func TestEveryAgentTaskOfTheFirstWorkflowHasTheProjectSection(t *testing.T) {
 	k, r := firstWorkflowKernel(t, testProject, files)
 	states := agentStates(t, k.cfg.Workflow)
 	want := []string{"archived-implementing", "comparing", "conformance-audit", "implementing", "plan-review", "planning", "second-opinion"}
-	for _, judged := range []string{"comparing", "conformance-audit", "plan-review"} {
+	for _, judged := range []string{"comparing", "conformance-audit", "plan-review", "request"} {
 		want = append(want, judged+"-advocating", judged+"-challenging", judged+"-ruling")
 	}
 	slices.Sort(want)
@@ -191,7 +191,7 @@ func TestEveryAgentTaskOfTheFirstWorkflowHasTheProjectSection(t *testing.T) {
 func checkAgentTasks(t *testing.T, r *planRun, states map[string]*workflowv1alpha1.Invoke, project, when string) {
 	t.Helper()
 	for name, inv := range states {
-		section := project + strings.TrimSuffix(emptyLimits, closingWords) + askingWords + closingWords
+		section := project + strings.TrimSuffix(emptyLimits, closingWords) + arbitratedWords + closingWords
 		if isArbitration(inv.GetOutputMessage()) {
 			section = project + emptyLimits
 		}
@@ -295,7 +295,7 @@ func TestAnEmptyProjectSectionSaysEachListIsEmpty(t *testing.T) {
 		"",
 		"- none yet: the plan has not declared its paths",
 		"",
-	}, "\n") + "\n" + strings.TrimSuffix(emptyLimits, closingWords) + askingWords + closingWords +
+	}, "\n") + "\n" + strings.TrimSuffix(emptyLimits, closingWords) + arbitratedWords + closingWords +
 		"\n## The implementer's paths\n\nThe paths that the run that implements the plan may write; a task that changes a path outside them is for a person:\n\n- none\n"
 	if got := taskOf(t, req); got != want {
 		t.Errorf("the task with an empty project section =\n%s\nwant\n%s", got, want)

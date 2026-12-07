@@ -108,6 +108,10 @@ message PlanningOutput {
   // implementing, the plan waits for a person to do them before the checks
   // (decision 0470).
   repeated TaskForAPerson tasks_for_a_person = 8;
+  // The exception the run stopped to ask for (requirement EXC-001, decision
+  // 0434). An output that has one is a request, and the rest of it is only as
+  // far as the work got.
+  pumi.harness.v1alpha1.ExceptionRequest exception_request = 9;
 
   // TaskForAPerson is one task that only a person may do.
   message TaskForAPerson {
@@ -156,6 +160,9 @@ message PlanReviewOutput {
   // task it serves (decision 0357). An output that lists any is a request,
   // and the rest of the output is only as far as the work got.
   repeated pumi.harness.v1alpha1.CommandRequest command_requests = 4;
+  // The exception the run stopped to ask for (requirement EXC-001, decision
+  // 0434).
+  pumi.harness.v1alpha1.ExceptionRequest exception_request = 6;
   // The points that plan review judged, each with its proof (decisions 0423
   // to 0425).
   repeated pumi.harness.v1alpha1.Point points = 5;
@@ -236,6 +243,9 @@ message RefinementCheckOutput {
   // task it serves (decision 0357). An output that lists any is a request,
   // and the rest of the output is only as far as the work got.
   repeated pumi.harness.v1alpha1.CommandRequest command_requests = 5;
+  // The exception the run stopped to ask for (requirement EXC-001, decision
+  // 0434).
+  pumi.harness.v1alpha1.ExceptionRequest exception_request = 7;
   // The points that the check judged, each with its proof (decisions 0423 to
   // 0425).
   repeated pumi.harness.v1alpha1.Point points = 6;
@@ -269,6 +279,9 @@ message SecondOpinion {
   // The points that the second opinion judged, each with its proof
   // (decisions 0423 to 0425).
   repeated pumi.harness.v1alpha1.Point points = 3;
+  // The exception the run stopped to ask for (requirement EXC-001, decision
+  // 0434).
+  pumi.harness.v1alpha1.ExceptionRequest exception_request = 4;
 }
 
 // AnswerComparison is the structured output of the compare run of the first
@@ -298,6 +311,9 @@ message AnswerComparison {
   // The points that the compare run judged, each with its proof (decisions
   // 0423 to 0425).
   repeated pumi.harness.v1alpha1.Point points = 3;
+  // The exception the run stopped to ask for (requirement EXC-001, decision
+  // 0434).
+  pumi.harness.v1alpha1.ExceptionRequest exception_request = 4;
 }
 
 // ArbitrationCase is the structured output of the advocate of an arbitration
@@ -371,6 +387,9 @@ message RefiningOutput {
   // task it serves (decision 0357). An output that lists any is a request,
   // and the rest of the output is only as far as the work got.
   repeated pumi.harness.v1alpha1.CommandRequest command_requests = 3;
+  // The exception the run stopped to ask for (requirement EXC-001, decision
+  // 0434).
+  pumi.harness.v1alpha1.ExceptionRequest exception_request = 4;
 }
 
 // ImplementationOutput is the structured output of the implementing stage
@@ -385,6 +404,10 @@ message ImplementationOutput {
   // task it serves (decision 0357). An output that lists any is a request,
   // and the rest of the output is only as far as the work got.
   repeated pumi.harness.v1alpha1.CommandRequest command_requests = 2;
+  // The exception the run stopped to ask for (requirement EXC-001, decision
+  // 0434). An output that has one is a request, and the rest of it is only as
+  // far as the work got.
+  pumi.harness.v1alpha1.ExceptionRequest exception_request = 3;
 }
 
 // CheckingOutput is the structured output of the checking stage of the

@@ -48,6 +48,11 @@ func (f *answerFlags) answer(ctx context.Context, s *Session, args []string, w i
 	case p.escalation == "":
 		return fmt.Errorf("the plan %s has no open escalation", name)
 	}
+	// A plan that waits for a person's approval of an exception is answered with
+	// pumi grant, which writes the tree of the entries (requirement EXC-011).
+	if err := refuseApprovalWait(ctx, s, p); err != nil {
+		return err
+	}
 	data := &eventsv1alpha1.EscalationResolved{Escalation: p.escalation, Person: s.Person, Answer: text}
 	if f.tree != "" {
 		if err := f.readTree(ctx, s, name, p.state, data); err != nil {

@@ -253,7 +253,12 @@ type TransitionFired struct {
 	Decision string `protobuf:"bytes,5,opt,name=decision,proto3" json:"decision,omitempty"`
 	// The gate of the state the workflow entered, or empty. The attempts fact
 	// is counted per plan and gate (decision 0136).
-	Gate          string `protobuf:"bytes,6,opt,name=gate,proto3" json:"gate,omitempty"`
+	Gate string `protobuf:"bytes,6,opt,name=gate,proto3" json:"gate,omitempty"`
+	// The action of the transition, such as "arbitrate" or "resume", by which
+	// the control plane and the pumi commands follow an agent's request through
+	// its arbitration whatever its states are named (requirements EXC-013 and
+	// PGR-005).
+	Action        string `protobuf:"bytes,7,opt,name=action,proto3" json:"action,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -326,6 +331,13 @@ func (x *TransitionFired) GetDecision() string {
 func (x *TransitionFired) GetGate() string {
 	if x != nil {
 		return x.Gate
+	}
+	return ""
+}
+
+func (x *TransitionFired) GetAction() string {
+	if x != nil {
+		return x.Action
 	}
 	return ""
 }
@@ -628,7 +640,7 @@ const file_pumi_events_v1alpha1_plans_proto_rawDesc = "" +
 	"\x05title\x18\x01 \x01(\tR\x05title\x12\x1c\n" +
 	"\tnarrative\x18\x02 \x01(\tR\tnarrative\x12\x1b\n" +
 	"\tdone_when\x18\x03 \x01(\tR\bdoneWhen\x12/\n" +
-	"\x13intended_difference\x18\x04 \x01(\tR\x12intendedDifference\"\xa9\x01\n" +
+	"\x13intended_difference\x18\x04 \x01(\tR\x12intendedDifference\"\xc1\x01\n" +
 	"\x0fTransitionFired\x12\x12\n" +
 	"\x04plan\x18\x01 \x01(\tR\x04plan\x12\x1d\n" +
 	"\n" +
@@ -636,7 +648,8 @@ const file_pumi_events_v1alpha1_plans_proto_rawDesc = "" +
 	"\bto_state\x18\x03 \x01(\tR\atoState\x12\x18\n" +
 	"\atrigger\x18\x04 \x01(\tR\atrigger\x12\x1a\n" +
 	"\bdecision\x18\x05 \x01(\tR\bdecision\x12\x12\n" +
-	"\x04gate\x18\x06 \x01(\tR\x04gate\"\xf5\x03\n" +
+	"\x04gate\x18\x06 \x01(\tR\x04gate\x12\x16\n" +
+	"\x06action\x18\a \x01(\tR\x06action\"\xf5\x03\n" +
 	"\fDecisionMade\x12*\n" +
 	"\x11policy_set_digest\x18\x01 \x01(\tR\x0fpolicySetDigest\x12D\n" +
 	"\aoutcome\x18\x02 \x01(\x0e2*.pumi.events.v1alpha1.DecisionMade.OutcomeR\aoutcome\x121\n" +

@@ -17,6 +17,11 @@
         }
       },
       "properties": {
+        "action": {
+          "default": "",
+          "description": "The action of the transition, such as \"arbitrate\" or \"resume\", by which\n the control plane and the pumi commands follow an agent's request through\n its arbitration whatever its states are named (requirements EXC-013 and\n PGR-005).",
+          "type": "string"
+        },
         "decision": {
           "default": "",
           "description": "The id of the dev.getpumi.decision.made event that guarded it.",

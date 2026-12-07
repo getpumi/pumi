@@ -152,6 +152,12 @@ message Wait {
   // person and the plan has not waited for them before, and the answer
   // that resolves the wait may give the plan a tree.
   bool tasks_for_a_person = 1;
+  // Whether the plan waits here for a person's yes or no to a granted
+  // exception that changes protected files (requirement EXC-010, decision
+  // 0436). The kernel takes a transition into such a state only after a
+  // ruling for an exception request that has entries, and the answer that
+  // resolves the wait is a yes with the tree of EXC-011 or a no.
+  bool exception_approval = 2;
 }
 
 // Final is an entry that finishes the plan.
@@ -176,6 +182,10 @@ message Transition {
   // project's archive step; a transition that lists none holds under every
   // archive step.
   repeated pumi.config.v1alpha1.Project.ArchiveStep archive_steps = 4;
+  // Whether the transition holds for the requester only (requirement
+  // EXC-007, decision 0435): the kernel skips it unless its target is the
+  // state whose run made the plan's open request.
+  bool requester = 5;
 }
 
 // Trigger is what fires a transition (decision 0170): exactly one of these.

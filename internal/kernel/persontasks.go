@@ -57,6 +57,14 @@ func (r *planRun) followPersonAnswer(a *eventsv1alpha1.EscalationResolved) {
 	if !r.waitingForPerson || a.GetTree() == "" {
 		return
 	}
+	r.takeTree(a)
+}
+
+// takeTree takes the tree of the person's answer a as the plan's head and
+// keeps the paths that it changed for the checks. It is the answer to the
+// tasks for a person (requirements PRS-003 and PRS-004) and a yes to an exception
+// with entries (requirement EXC-011).
+func (r *planRun) takeTree(a *eventsv1alpha1.EscalationResolved) {
 	r.head, r.stopped = a.GetTree(), nil
 	later := map[string]bool{}
 	for _, c := range a.GetTreeChanges() {

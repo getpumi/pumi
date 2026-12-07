@@ -89,6 +89,8 @@ var appendTable = map[string][]Appender{
 
 	// Only the kernel records an arbitration's ruling (requirement ARB-016).
 	TypeArbitrationRuled: {AppenderKernel},
+	// Only the kernel records an exception request (requirement EXC-014).
+	TypeExceptionRequested: {AppenderKernel},
 
 	TypeDecisionMade:  {AppenderControlPlane},
 	TypeLeaseGranted:  {AppenderControlPlane},

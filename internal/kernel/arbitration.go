@@ -25,6 +25,7 @@ import (
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
+	"getpumi.dev/pumi/internal/kernel/workflow"
 	"getpumi.dev/pumi/internal/shared"
 )
 
@@ -96,6 +97,10 @@ type dispute struct {
 	// caseRun, challengeRun and rulingRun are the last invocation of each of
 	// the three runs of the arbitration.
 	caseRun, challengeRun, rulingRun string
+	// request is the open request that the arbitration argues, in place of a
+	// gate's dispute, or nil (requirement EXC-006). For a request, matter is the
+	// id of the event that records it, and invocation the run that asked.
+	request *openRequest
 }
 
 // argued reports whether invocation is a run of the arbitration.
@@ -121,28 +126,46 @@ func (d *dispute) followRun(invocation, output string) {
 // and maker that each result recorded, or those of its model role when the
 // result records none (requirement ARB-007).
 func (r *planRun) disputedBy(matter string) disputedRuns {
-	ran := disputedRuns{models: map[string]bool{}, makers: map[string]bool{}, makersKnown: true}
+	ran := newDisputedRuns()
 	for _, id := range r.runs {
-		doc := r.k.documents[id]
-		if !slices.Contains(disputedOutputs[matter], protoreflect.FullName(doc.GetOutputMessage())) {
-			continue
+		if slices.Contains(disputedOutputs[matter], protoreflect.FullName(r.k.documents[id].GetOutputMessage())) {
+			r.addRan(&ran, id)
 		}
-		role := r.k.cfg.Models[doc.GetModelRole()]
-		model, maker := r.k.results[id].GetModel(), r.k.results[id].GetMaker()
-		if model == "" {
-			model = role.Model
-		}
-		if maker == "" {
-			maker = role.Maker
-		}
-		ran.models[model] = true
-		if maker == "" {
-			ran.makersKnown = false
-			continue
-		}
-		ran.makers[maker] = true
 	}
 	return ran
+}
+
+// newDisputedRuns returns what no run ran on.
+func newDisputedRuns() disputedRuns {
+	return disputedRuns{models: map[string]bool{}, makers: map[string]bool{}, makersKnown: true}
+}
+
+// ranOf returns what the run id ran on: the model and maker that its result
+// recorded, or those of its model role when the result records none
+// (requirement ARB-007). The disputed run of a request is the run that asked
+// (requirement EXC-006).
+func (r *planRun) ranOf(id string) disputedRuns {
+	ran := newDisputedRuns()
+	r.addRan(&ran, id)
+	return ran
+}
+
+// addRan adds what the run id ran on to ran.
+func (r *planRun) addRan(ran *disputedRuns, id string) {
+	role := r.k.cfg.Models[r.k.documents[id].GetModelRole()]
+	model, maker := r.k.results[id].GetModel(), r.k.results[id].GetMaker()
+	if model == "" {
+		model = role.Model
+	}
+	if maker == "" {
+		maker = role.Maker
+	}
+	ran.models[model] = true
+	if maker == "" {
+		ran.makersKnown = false
+		return
+	}
+	ran.makers[maker] = true
 }
 
 // arbiterRole returns the model role that a challenger's or an arbitrator's run
@@ -218,6 +241,22 @@ func (r *planRun) openDispute(from, cause string) {
 	r.dispute = d
 }
 
+// openFor records what the transition of action on trigger from the state from,
+// caused by cause, opens: the dispute of the state's gate on arbitrate, or the
+// arbitration of the plan's open request when the trigger is asked (requirement
+// EXC-006), and the ruling that the next tasks get on rework. The kernel calls it
+// as it fires the transition and again as it reads it from the log.
+func (r *planRun) openFor(action, trigger, from, cause string) {
+	switch {
+	case action == arbitrateAction && trigger == string(workflow.Asked):
+		r.openRequestDispute()
+	case action == arbitrateAction:
+		r.openDispute(from, cause)
+	case action == reworkAction:
+		r.openRework()
+	}
+}
+
 // actionOf returns the action of the decision id that the log has for cause.
 func (k *kernel) actionOf(cause, id string) string {
 	for _, d := range k.decisions[cause] {
@@ -236,12 +275,7 @@ func (k *kernel) followArbitration(tf *eventsv1alpha1.TransitionFired, cause str
 	if !ok {
 		return
 	}
-	switch k.actionOf(cause, tf.GetDecision()) {
-	case arbitrateAction:
-		r.openDispute(tf.GetFromState(), cause)
-	case reworkAction:
-		r.openRework()
-	}
+	r.openFor(k.actionOf(cause, tf.GetDecision()), tf.GetTrigger(), tf.GetFromState(), cause)
 }
 
 // rulingOf returns the ruling of the output of the invocation's result, or nil
@@ -266,10 +300,21 @@ func (r *planRun) openRework() {
 // invocation is the arbitrator's and its result, which is a verdict, rules for
 // or against the work, unless the log has it (requirement ARB-008). A ruling
 // for the work whose points do not all pass with evidence, or hold a gaming
-// point, is against the work, as any judge's pass counts (decision 0425).
+// point, is against the work, as any judge's pass counts (decision 0425). It
+// then applies the ruling of a request to the plan, once, also when a restart
+// finds it in the log (applyRuling, requirements EXC-008, EXC-009 and EXC-012).
 func (r *planRun) recordRuling(ctx context.Context, e *cloudeventsv1.CloudEvent) error {
 	d := r.dispute
-	if d == nil || protoreflect.FullName(r.k.documents[r.invocation].GetOutputMessage()) != rulingOutput || r.k.ruled[r.invocation] {
+	if d == nil || protoreflect.FullName(r.k.documents[r.invocation].GetOutputMessage()) != rulingOutput {
+		return nil
+	}
+	// A kernel that starts again after it appended the ruling finds it in the log
+	// it indexed, before the event that it follows has been handled; the ruling's
+	// effects are the next tasks' (requirements EXC-008, EXC-009 and EXC-012).
+	if ruled := r.k.ruledBy[r.invocation]; ruled != nil {
+		r.applyRuling(ruled)
+	}
+	if r.k.ruled[r.invocation] {
 		return nil
 	}
 	out := r.k.rulingOf(r.invocation)
@@ -299,6 +344,10 @@ func (r *planRun) recordRuling(ctx context.Context, e *cloudeventsv1.CloudEvent)
 		return err
 	}
 	r.k.ruled[r.invocation] = true
+	// The ruling of a request takes effect as it is recorded, so that the next
+	// task has it; the kernel reads the event again from the log and applies
+	// it once (requirements EXC-008, EXC-009 and EXC-012).
+	r.applyRuling(ruled)
 	return nil
 }
 
@@ -352,6 +401,9 @@ func (r *planRun) arbitrationSections(inv *workflowv1alpha1.Invoke) string {
 		return ""
 	}
 	sections := "\n" + r.disputeSection()
+	if d.request != nil {
+		sections = "\n" + r.requestSection()
+	}
 	switch protoreflect.FullName(inv.GetOutputMessage()) {
 	case challengeOutput:
 		sections += "\n" + r.sideSection("## The case", d.caseRun, false)

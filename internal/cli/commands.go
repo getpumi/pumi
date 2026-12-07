@@ -66,6 +66,14 @@ type plan struct {
 	// no answer names, its open request, or nil (requirement PGR-006).
 	grants []*requestOfGrant
 	grant  *requestOfGrant
+	// exceptions are the plan's exception requests, in order, granted the
+	// exceptions granted for the plan, and approving the exception with entries
+	// that an arbitration ruled for and a person has yet to answer, with the id of
+	// the escalation that asks for the answer (requirements EXC-009 to EXC-012).
+	exceptions         []*requestOfException
+	granted            []grantedException
+	approving          *requestOfException
+	approvalEscalation string
 }
 
 // change is one change of a planning output, as protojson writes it.
@@ -76,6 +84,10 @@ type change struct {
 	Reason   string `json:"reason"`
 	Decision string `json:"decision"`
 }
+
+// requestAdvocating is the state that a request goes to on asked when an
+// arbitration argues it (requirement EXC-005).
+const requestAdvocating = "request-advocating"
 
 // planningOutputName is the full name of the output message of planning, and
 // mergeApprovalGate the gate of the state in which a plan waits for a
@@ -91,6 +103,7 @@ func readPlans(ctx context.Context, s *Session) ([]*plan, map[string]*plan, erro
 		events.TypePlanAdded, events.TypeTransitionFired, events.TypeInvocationRequested,
 		events.TypeEscalationRaised, events.TypeEscalationResolved, events.TypeInvocationResult,
 		events.TypeGrantRequested, events.TypeGrantAllowed, events.TypeGrantRefused,
+		events.TypeExceptionRequested, events.TypeArbitrationRuled,
 	}}})
 	if err != nil {
 		return nil, nil, fmt.Errorf("cannot read the log: %w", err)
@@ -124,6 +137,7 @@ func readEvent(e *cloudeventsv1.CloudEvent, order *[]*plan, byName map[string]*p
 	if err := e.GetProtoData().UnmarshalTo(data); err != nil {
 		return fmt.Errorf("the data of the event %s: %w", e.GetId(), err)
 	}
+	readException(e.GetId(), data, byName)
 	switch d := data.(type) {
 	case *eventsv1alpha1.PlanAdded:
 		if _, ok := byName[d.GetPlan()]; !ok {
@@ -134,6 +148,7 @@ func readEvent(e *cloudeventsv1.CloudEvent, order *[]*plan, byName map[string]*p
 	case *eventsv1alpha1.TransitionFired:
 		if p, ok := byName[d.GetPlan()]; ok {
 			p.state = d.GetToState()
+			p.readArbitration(d)
 		}
 	case *eventsv1alpha1.InvocationRequested:
 		if p, ok := byName[d.GetPlan()]; ok {
@@ -253,6 +268,7 @@ func status(ctx context.Context, s *Session, _ []string, w io.Writer) error {
 		return err
 	}
 	writeRequestsAndChecks(w, plans, wf.GetWorkflow(), initial)
+	writeGrantedExceptions(w, plans, wf.GetWorkflow(), initial)
 	writeGrantRequests(w, plans, wf.GetWorkflow(), wf.GetRefinementWorkflow(), initialOf)
 	confirming := confirmingStates(wf.GetRefinementWorkflow())
 	for _, p := range plans {

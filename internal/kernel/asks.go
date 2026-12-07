@@ -32,21 +32,40 @@ func (k *kernel) followAsk(res *eventsv1alpha1.InvocationResult, doc *runnerv1al
 		return false
 	}
 	asked := commandRequestsOf(doc.GetOutputMessage(), res.GetOutput())
-	if len(asked) == 0 {
+	excepted := exceptionRequestOf(doc.GetOutputMessage(), res.GetOutput())
+	if len(asked) == 0 && excepted == nil {
 		return false
 	}
-	k.asks[res.GetInvocation()] = &ask{commands: asked}
+	if len(asked) > 0 {
+		k.asks[res.GetInvocation()] = &ask{commands: asked}
+	}
+	// An output that asks for an exception is a request too: the rest of it is
+	// only as far as the work got (requirements EXC-001 and EXC-004).
+	if excepted != nil {
+		k.excs[res.GetInvocation()] = &excAsk{request: excepted, withCommands: len(asked) > 0}
+	}
 	return true
 }
 
+// askMode says what the task of an agent run tells it about asking: whether it
+// can stop to ask, and whether its state tries arbitrate on asked, so that an
+// arbitration decides a request within the ceiling and an exception
+// (requirements ASK-002 and EXC-002).
+type askMode struct {
+	can, arbitrated bool
+}
+
 // ask is the request of an agent run whose output asks for commands: the
-// commands it lists, the model role and state of the run, and the commands that
-// cannot be granted, with the reasons (decision 0357).
+// commands it lists, the model role and state of the run, the run's tree, and
+// the commands that cannot be granted, with the reasons (decision 0357).
 type ask struct {
 	commands []*harnessv1alpha1.CommandRequest
 	role     string
 	state    string
-	refused  []refusedCommand
+	// tree is the tree of the request, which an arbitration of it argues: the
+	// run's result tree, or else its input tree (requirement EXC-006).
+	tree    string
+	refused []refusedCommand
 }
 
 // commandRequestsField returns the message type named message and its field

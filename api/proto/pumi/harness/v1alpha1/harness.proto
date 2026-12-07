@@ -13,6 +13,8 @@ syntax = "proto3";
 // standard input to ask the adapter to stop.
 package pumi.harness.v1alpha1;
 
+import "pumi/harness/v1alpha1/evidence.proto";
+
 // Invocation is what the runner gives a harness adapter. The runner derives
 // it from the invocation document (pumi.runner.v1alpha1.Invocation, decision
 // 0024): it leaves out what only the runner needs, which is the credential
@@ -345,6 +347,52 @@ message CommandRequest {
   string reason = 2;
   // The task of the change's tasks.md that it serves, such as "3.1".
   string task = 3;
+}
+
+// ExceptionRequest is an exception that an agent run asks for because its work
+// needs to be let off a rule (requirement EXC-001, decision 0434). An
+// arbitration decides it (decision 0426), and a granted entry at a protected
+// path also waits for a person (decision 0142). It sits in this package, beside
+// CommandRequest, so that the workflow outputs and the verdict event can both
+// use it.
+message ExceptionRequest {
+  // Kind is the kind of exception: the deferral of work (decision 0092), a
+  // license exception (decision 0078), an addition to the third-party
+  // allowlist (decision 0064), a new agent identity (decision 0083), or any
+  // other loosening of a gate (decision 0012).
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_DEFERRAL = 1;
+    KIND_LICENSE_EXCEPTION = 2;
+    KIND_ALLOWLIST_ADDITION = 3;
+    KIND_AGENT_IDENTITY = 4;
+    KIND_LOOSENING = 5;
+  }
+
+  // Entry is a file that a granted exception changes: its path, which must
+  // be a protected path, and its whole new content.
+  message Entry {
+    // The path, relative to the workspace.
+    string path = 1;
+    // The file's whole new content.
+    string content = 2;
+  }
+
+  // The kind.
+  Kind kind = 1;
+  // The rule that the work asks to be let off, such as the number of a
+  // decision, "0078".
+  string rule = 2;
+  // Why the work needs the exception.
+  string reason = 3;
+  // The task of the change's tasks.md that it serves, such as "3.1".
+  string task = 4;
+  // The proof, as points with evidence.
+  repeated Point points = 5;
+  // For a deferral, the work that is deferred.
+  string deferred = 6;
+  // For any other kind, the files that the exception changes.
+  repeated Entry entries = 7;
 }
 
 // Line is one line of the adapter's standard output (decisions 0241 and

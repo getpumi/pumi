@@ -52,6 +52,13 @@ func firingOf(tr Transition) firing {
 		}
 		label += " [" + strings.Join(names, ", ") + "]"
 	}
+	// A transition for the requester only names the state it goes back to, which
+	// also keeps its label apart from those of the other states' transitions on
+	// the same trigger, so that the graph lists them in a fixed order
+	// (requirement EXC-007).
+	if tr.Requester {
+		label += " [requester " + tr.Target + "]"
+	}
 	return firing{index: tr.Index, label: label}
 }
 

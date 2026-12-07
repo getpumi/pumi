@@ -90,11 +90,18 @@ const (
 // base is the part of each invocation document that the wiring of the
 // cases sets (decision 0165).
 func base(s caseSettings) *runnerv1alpha1.Invocation {
-	return &runnerv1alpha1.Invocation{
+	doc := &runnerv1alpha1.Invocation{
 		Component: &harnessv1alpha1.Component{Name: "scripted", Version: "1"},
 		Input:     &harnessv1alpha1.Input{Repo: "case", Tree: "tree-0"},
 		Budget:    s.Budget,
 	}
+	// The ceiling holds the commands of the case's settings, which decides
+	// whether an arbitration or a person answers a request for a command
+	// (requirement EXC-005).
+	if len(s.Ceiling) > 0 {
+		doc.Capabilities = &harnessv1alpha1.Capabilities{Commands: s.Ceiling}
+	}
+	return doc
 }
 
 // caseSettings are the settings of the control plane that a case runs
@@ -144,6 +151,11 @@ type caseSettings struct {
 	// chooses the model roles of an arbitration's challenger and arbitrator
 	// (arbitration ARB-006); with none, no dispute is argued.
 	Models map[string]kernel.Model `json:"models"`
+	// Ceiling is the commands of the project's ceiling, which the capabilities of
+	// the base invocation hold, and ProtectedPaths the project's protected path
+	// patterns (requirements EXC-003 and EXC-005).
+	Ceiling        []string `json:"ceiling"`
+	ProtectedPaths []string `json:"protectedPaths"`
 }
 
 // archiveStep returns the project's archive step of the settings s.
@@ -392,7 +404,7 @@ func (p *pumi) startKernel() {
 		HeadCommit: func(context.Context, kernel.PlanCommit) (string, string, error) {
 			return "commit-1", "the text of commit-1", nil
 		},
-		Project: kernel.Project{ArchiveStep: p.settings.archiveStep(p.t)},
+		Project: kernel.Project{ArchiveStep: p.settings.archiveStep(p.t), ProtectedPaths: p.settings.ProtectedPaths},
 		// A plan added with a change tree starts from the tree that names
 		// both trees (decision 0343).
 		AddChange: func(_ context.Context, tree, change string) (string, error) { return tree + "+" + change, nil },

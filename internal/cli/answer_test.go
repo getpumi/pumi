@@ -55,6 +55,18 @@ func answerRun(t *testing.T, log *fakeLog, changes []*harnessv1alpha1.PersonChan
 	return asked, out.String() + stderr.String(), err
 }
 
+// Verifies: EXC-011
+func TestAnswerRefusesAPlanThatWaitsForTheApprovalOfAnException(t *testing.T) {
+	f := exceptionLog(t, licenseRequest(), "exception-approving")
+	_, out, err := approvalRun(t, f, "answer", "p1", "ok")
+	if err == nil || !strings.Contains(err.Error(), "pumi grant") {
+		t.Fatalf("pumi answer p1 ok = %v, %s, want an error that says to answer with pumi grant", err, out)
+	}
+	if data, _ := appendedEvents(t, f); len(data) != 0 {
+		t.Errorf("the person appended %v, want nothing", data)
+	}
+}
+
 // Verifies: PRS-003
 func TestAnAnswerWithATreeGivesThePlanTheTreeAndItsChanges(t *testing.T) {
 	log := waitingIn(t, "tasks-for-a-person")

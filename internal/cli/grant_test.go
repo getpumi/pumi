@@ -11,6 +11,7 @@ import (
 
 	"getpumi.dev/pumi/api/events"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 )
 
@@ -299,6 +300,153 @@ func TestAYesAnswersTheRequestOfAnAgentRun(t *testing.T) {
 	_, err := grantRun(t, grantLog(t, agentRequest("p1", "p1/7", "implementer", "implementing")), "p1", "no")
 	if err == nil || !strings.Contains(err.Error(), "the agent is told") {
 		t.Errorf("pumi grant p1 no = %v, want an error that a no needs a reason because the agent is told it", err)
+	}
+}
+
+// exceptionWorkflow is a workflow with a wait for the approval of an
+// exception, the arbitration of a request, and a state of the merge approval.
+var exceptionWorkflow = &workflowv1alpha1.Workflow{
+	Initial: "implementing",
+	States: []*workflowv1alpha1.State{
+		{Name: "implementing"},
+		{Name: "implementing-asking"},
+		{Name: "request-advocating"},
+		{Name: "exception-approving", Entry: &workflowv1alpha1.State_Wait{Wait: &workflowv1alpha1.Wait{ExceptionApproval: true}}},
+		{Name: "awaiting-approval", Gate: "mergeApproval"},
+		{Name: "done", Entry: &workflowv1alpha1.State_Final{Final: &workflowv1alpha1.Final{}}},
+	},
+}
+
+// licenseRequest is the request of an implementing run for a license exception
+// with one entry.
+func licenseRequest() *harnessv1alpha1.ExceptionRequest {
+	return &harnessv1alpha1.ExceptionRequest{
+		Kind: harnessv1alpha1.ExceptionRequest_KIND_LICENSE_EXCEPTION, Rule: "0078", Reason: "the module is MPL-2.0", Task: "3.1",
+		Entries: []*harnessv1alpha1.ExceptionRequest_Entry{{Path: ".pumi/license-exceptions.json", Content: "{\"mpl\":true}\n"}},
+	}
+}
+
+// exceptionLog is the log of the plan p1, whose implementing run p1/7 asked for
+// req on the tree tree-7 (event-2), which an arbitration ruled for (event-3),
+// and which then waits in state, whose escalation is event-5.
+func exceptionLog(t *testing.T, req *harnessv1alpha1.ExceptionRequest, state string) *fakeLog {
+	t.Helper()
+	f := &fakeLog{t: t}
+	f.add(events.New(&eventsv1alpha1.PlanAdded{Plan: "p1", Track: "t"}, f.next()))
+	f.add(events.New(&eventsv1alpha1.ExceptionRequested{
+		Plan: "p1", Invocation: "p1/7", ModelRole: "implementer", State: "implementing", Request: req, Tree: "tree-7",
+	}, f.next()))
+	f.add(events.New(&eventsv1alpha1.ArbitrationRuled{Plan: "p1", Matter: "event-2", Tree: "tree-7", Disputed: "p1/7", ForWork: true, Reason: "the policy allows it"}, f.next()))
+	f.add(events.New(&eventsv1alpha1.TransitionFired{Plan: "p1", FromState: "request-ruling", ToState: state, Trigger: "result"}, f.next()))
+	f.add(events.New(&eventsv1alpha1.EscalationRaised{Plan: "p1", Question: "An arbitration granted a license exception: pumi grant p1 yes."}, f.next()))
+	return f
+}
+
+// approvalRun runs pumi grant with args on log, with a wiring whose tree of the
+// entries is tree-entries, and returns the tree and entries it was asked for,
+// the output and the error.
+func approvalRun(t *testing.T, log *fakeLog, command string, args ...string) (asked []any, out string, err error) {
+	t.Helper()
+	var stdout, stderr bytes.Buffer
+	err = Main(t.Context(), append([]string{command}, args...), Env{
+		Stdout: &stdout, Stderr: &stderr,
+		Connect: func(context.Context, string) (*Session, error) {
+			return &Session{Client: log, View: fakeView{workflow: exceptionWorkflow}, Person: "person@example.com", Close: func() error { return nil }}, nil
+		},
+		EntriesTree: func(_ context.Context, tree string, entries []*harnessv1alpha1.ExceptionRequest_Entry) (string, []*harnessv1alpha1.PersonChange, error) {
+			asked = []any{tree, entries}
+			return "tree-entries", []*harnessv1alpha1.PersonChange{{Path: entries[0].GetPath(), Object: "object-1"}}, nil
+		},
+	})
+	return asked, stdout.String() + stderr.String(), err
+}
+
+// Verifies: PGR-005
+func TestARequestInArbitrationIsNoOpenGrantRequest(t *testing.T) {
+	f := grantLog(t, agentRequest("p1", "p1/7", "implementer", "implementing"))
+	f.add(events.New(&eventsv1alpha1.TransitionFired{Plan: "p1", FromState: "implementing", ToState: "request-advocating", Trigger: "asked"}, f.next()))
+	if _, err := grantRun(t, f, "p1", "yes"); err == nil || !strings.Contains(err.Error(), "p1 has no open grant request") {
+		t.Errorf("pumi grant p1 yes = %v, want an error that says p1 has no open grant request", err)
+	}
+	if out := statusRun(t, f, exceptionWorkflow); strings.Contains(out, "Grant request") {
+		t.Errorf("pumi status wrote\n%s\nwant no grant request of a request in arbitration", out)
+	}
+	if data, _ := appendedEvents(t, f); len(data) != 0 {
+		t.Errorf("the person appended %v, want nothing", data)
+	}
+}
+
+// Verifies: EXC-010, EXC-011
+func TestAYesToAnExceptionPutsTheEntriesInThePlansTree(t *testing.T) {
+	f := exceptionLog(t, licenseRequest(), "exception-approving")
+	out := statusRun(t, f, exceptionWorkflow)
+	if !strings.Contains(out, "An arbitration granted a license exception: pumi grant p1 yes.") {
+		t.Errorf("pumi status wrote\n%s\nwant it to show the question of the approval", out)
+	}
+	asked, out, err := approvalRun(t, f, "grant", "p1", "yes")
+	if err != nil {
+		t.Fatalf("pumi grant p1 yes: %v\n%s", err, out)
+	}
+	var entries []*harnessv1alpha1.ExceptionRequest_Entry
+	if len(asked) == 2 {
+		entries, _ = asked[1].([]*harnessv1alpha1.ExceptionRequest_Entry)
+	}
+	if len(asked) != 2 || asked[0] != "tree-7" || len(entries) != 1 || entries[0].GetPath() != ".pumi/license-exceptions.json" {
+		t.Errorf("the wiring was asked for %v, want the request's tree tree-7 and its entry", asked)
+	}
+	data, _ := appendedEvents(t, f)
+	if len(data) != 1 {
+		t.Fatalf("the person appended %d events, want one escalation.resolved", len(data))
+	}
+	got, ok := data[0].(*eventsv1alpha1.EscalationResolved)
+	if !ok || got.GetEscalation() != "event-5" || got.GetPerson() != "person@example.com" || got.GetTree() != "tree-entries" ||
+		len(got.GetTreeChanges()) != 1 || got.GetTreeChanges()[0].GetPath() != ".pumi/license-exceptions.json" || got.GetTreeChanges()[0].GetObject() != "object-1" {
+		t.Errorf("the person appended %v, want the answer to event-5 with tree-entries and the entry's change", data[0])
+	}
+}
+
+// Verifies: EXC-012
+func TestANoToAnExceptionCarriesTheReasonAndNoTree(t *testing.T) {
+	f := exceptionLog(t, licenseRequest(), "exception-approving")
+	if _, _, err := approvalRun(t, f, "grant", "p1", "no"); err == nil || !strings.Contains(err.Error(), "reason") {
+		t.Errorf("pumi grant p1 no = %v, want an error that asks for a reason", err)
+	}
+	asked, out, err := approvalRun(t, f, "grant", "p1", "no", "use", "the", "existing", "module")
+	if err != nil {
+		t.Fatalf("pumi grant p1 no: %v\n%s", err, out)
+	}
+	if asked != nil {
+		t.Errorf("the wiring was asked for a tree %v for a no", asked)
+	}
+	data, _ := appendedEvents(t, f)
+	got, ok := data[0].(*eventsv1alpha1.EscalationResolved)
+	if len(data) != 1 || !ok || got.GetEscalation() != "event-5" || got.GetAnswer() != "use the existing module" || got.GetTree() != "" || len(got.GetTreeChanges()) != 0 {
+		t.Errorf("the person appended %v, want the answer to event-5 with the reason and no tree", data)
+	}
+}
+
+// Verifies: EXC-009
+func TestStatusListsTheGrantedExceptionsOfAPlanThatAwaitsApproval(t *testing.T) {
+	deferral := &harnessv1alpha1.ExceptionRequest{
+		Kind: harnessv1alpha1.ExceptionRequest_KIND_DEFERRAL, Rule: "0092", Reason: "no runner", Task: "3.2", Deferred: "the Windows build",
+	}
+	f := exceptionLog(t, deferral, "awaiting-approval")
+	// Another plan, with an exception of its own that was not granted.
+	f.add(events.New(&eventsv1alpha1.PlanAdded{Plan: "p2", Track: "t"}, f.next()))
+	f.add(events.New(&eventsv1alpha1.TransitionFired{Plan: "p2", FromState: "implementing", ToState: "awaiting-approval", Trigger: "result"}, f.next()))
+	out := statusRun(t, f, exceptionWorkflow)
+	for _, want := range []string{"Granted exceptions: p1", "deferral", "`0092`", "the Windows build", "the policy allows it"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("pumi status wrote\n%s\nwant it to hold %q", out, want)
+		}
+	}
+	if strings.Contains(out, "Granted exceptions: p2") {
+		t.Errorf("pumi status lists granted exceptions of p2:\n%s", out)
+	}
+	// A plan that does not await approval lists none.
+	g := exceptionLog(t, deferral, "implementing")
+	if out := statusRun(t, g, exceptionWorkflow); strings.Contains(out, "Granted exceptions") {
+		t.Errorf("pumi status wrote\n%s\nwant no granted exceptions of a plan that is not in awaiting-approval", out)
 	}
 }
 

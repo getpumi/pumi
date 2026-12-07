@@ -26,6 +26,7 @@ import (
 	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
 	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	"getpumi.dev/pumi/api/policy"
 	"getpumi.dev/pumi/internal/cli"
 	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
@@ -50,6 +51,14 @@ var refFields = map[string][]protoreflect.Name{
 	events.TypeOverrideRecorded:   {"decision"},
 	events.TypeWarningReviewed:    {"warning"},
 	events.TypeWarningRaised:      {"decision"},
+}
+
+// softRefFields are the data fields, by event type, that hold the id of an event
+// of the log or, in another case, some other name: the matter of a ruling is the
+// id of the event of the request that it rules on, or the name of a gate. Only
+// an id of an event of the log is replaced.
+var softRefFields = map[string][]protoreflect.Name{
+	events.TypeArbitrationRuled: {"matter"},
 }
 
 // hashFields are the data fields, by event type, that hold a hash of a line
@@ -119,8 +128,8 @@ func normalizeAttributes(e *cloudeventsv1.CloudEvent, at int, ref func(int, stri
 // normalizeData normalizes the references and hashes in the data of e, the
 // event at line at.
 func normalizeData(e *cloudeventsv1.CloudEvent, at int, ref func(int, string) (string, error)) error {
-	refs, hashes := refFields[e.GetType()], hashFields[e.GetType()]
-	if len(refs) == 0 && len(hashes) == 0 {
+	refs, hashes, soft := refFields[e.GetType()], hashFields[e.GetType()], softRefFields[e.GetType()]
+	if len(refs) == 0 && len(hashes) == 0 && len(soft) == 0 {
 		return nil
 	}
 	data, err := events.Data(e.GetType())
@@ -131,20 +140,29 @@ func normalizeData(e *cloudeventsv1.CloudEvent, at int, ref func(int, string) (s
 		return fmt.Errorf("line %d: %w", at, err)
 	}
 	m := data.ProtoReflect()
-	for _, name := range refs {
-		if err := setString(m, name, func(id string) (string, error) { return ref(at, id) }); err != nil {
-			return err
-		}
-	}
-	for _, name := range hashes {
-		err := setString(m, name, func(h string) (string, error) {
+	rules := []struct {
+		names []protoreflect.Name
+		to    func(name protoreflect.Name, v string) (string, error)
+	}{
+		{refs, func(_ protoreflect.Name, id string) (string, error) { return ref(at, id) }},
+		{soft, func(_ protoreflect.Name, id string) (string, error) {
+			if line, err := ref(at, id); err == nil {
+				return line, nil
+			}
+			return id, nil
+		}},
+		{hashes, func(name protoreflect.Name, h string) (string, error) {
 			if !hashForm.MatchString(h) {
 				return "", fmt.Errorf("line %d has the %s %q", at, name, h)
 			}
 			return zeroHash, nil
-		})
-		if err != nil {
-			return err
+		}},
+	}
+	for _, rule := range rules {
+		for _, name := range rule.names {
+			if err := setString(m, name, func(v string) (string, error) { return rule.to(name, v) }); err != nil {
+				return err
+			}
 		}
 	}
 	packed, err := anypb.New(data)
@@ -818,6 +836,65 @@ func arbitrationSeeds() map[string][]step {
 	}
 }
 
+// exceptionCases is the directory of goldenDir of the cases on an agent's
+// request for an exception or for a command, which run on the first workflow
+// with the models, the ceiling and the protected paths of their settings.
+const exceptionCases = "exceptions"
+
+// The outputs of an implementing run that stops to ask: for a command within the
+// ceiling of the cases, go test, and one beyond it; for a deferral; and for a
+// license exception whose entry is a protected path (requirements EXC-001 and
+// EXC-005).
+const (
+	implementationAsksWithin = `{"commandRequests":[{"command":"go test ./internal/x","reason":"to see what it covers","task":"2.1"}]}`
+	implementationAsksBeyond = `{"commandRequests":[{"command":"make license","reason":"checks the licenses","task":"3.1"}]}`
+	exceptionPoint           = `"points":[{"point":"The policy allows it.","outcome":"OUTCOME_PASS","evidence":[{"quote":{"path":"go.mod","firstLine":1,"lastLine":1,"text":"module"}}]}]`
+	implementationDeferral   = `{"summary":"Half.","exceptionRequest":{"kind":"KIND_DEFERRAL","rule":"0092","reason":"No Windows runner exists.","task":"3.2",` +
+		`"deferred":"The Windows build.",` + exceptionPoint + `}}`
+	implementationLicense = `{"summary":"Half.","exceptionRequest":{"kind":"KIND_LICENSE_EXCEPTION","rule":"0078","reason":"The module is MPL-2.0.","task":"3.1",` +
+		exceptionPoint + `,"entries":[{"path":".pumi/license-exceptions.json","content":"{\"mpl\":true}\n"}]}}`
+)
+
+// askedFor are the steps of the first workflow's plan from the door to the
+// implementing run, plan-a/5, whose output out asks and whose tree is tree-2.
+func askedFor(out string) []step {
+	return slices.Concat(throughPlanning(planningOutputNoChange), []step{
+		reportOutputOf(casePlan+"/3", plannedSpecValid, ""), claimStep, reportJudgeOf(casePlan+"/4", reviewNoAgreement),
+		claimStep, reportOutputOf(casePlan+"/5", out, "tree-2"),
+	})
+}
+
+// ruledFor are the steps of the advocate's, challenger's and arbitrator's runs
+// of the arbitration of the request of plan-a/5, plan-a/6 to plan-a/8, whose
+// ruling is for the work.
+func ruledFor(out string) []step {
+	return slices.Concat(askedFor(out), argued(6, otherMaker), []step{reportArguedOf(casePlan+"/8", rulingForOutput, otherMaker)})
+}
+
+// exceptionSeeds returns the seeds of the cases on an agent's request.
+//
+// Verifies: EXC-005, EXC-008, EXC-009, EXC-010, EXC-011, EXC-012
+func exceptionSeeds() map[string][]step {
+	return map[string][]step{
+		// The implementer asks for a command within the ceiling: it is argued and
+		// granted, and implementing runs again with the command.
+		"exceptions/command-within-ceiling": append(ruledFor(implementationAsksWithin), claimStep),
+		// The command is beyond the ceiling: no arbitration, and the plan waits in
+		// implementing-asking for a person.
+		"exceptions/command-beyond-ceiling": askedFor(implementationAsksBeyond),
+		// The ruling grants a deferral: no person is asked, and implementing runs
+		// again with the granted exception in its task.
+		"exceptions/deferral-granted": append(ruledFor(implementationDeferral), claimStep),
+		// The ruling grants a license exception: the plan waits in
+		// exception-approving, a person's yes gives it the tree with the entry, and
+		// implementing runs again from that tree.
+		"exceptions/license-approved": append(ruledFor(implementationLicense), grantStep(true, ""), claimStep),
+		// A person's no returns the work: implementing runs again with the refused
+		// exception and the person's reason in its task.
+		"exceptions/license-refused": append(ruledFor(implementationLicense), grantStep(false, "Use the existing module."), claimStep),
+	}
+}
+
 // throughPlanning are the steps of the first workflow's plan up to its spec
 // check: the door check passes, and planning reports planningOutput with
 // the tree tree-1.
@@ -987,13 +1064,33 @@ func grantStep(yes bool, reason string) step {
 		err := cli.Main(p.t.Context(), answer, cli.Env{
 			Stdout: &out, Stderr: &stderr,
 			Connect: func(context.Context, string) (*cli.Session, error) {
-				return &cli.Session{Client: personAppends{p.person, p}, Person: personName, Close: func() error { return nil }}, nil
+				return &cli.Session{
+					Client: personAppends{p.person, p}, View: goldenView{wf: p.wf}, Person: personName, Close: func() error { return nil },
+				}, nil
+			},
+			// The tree of the entries of an exception that a person approves: the
+			// request's tree with the entries, which the cases give a name of
+			// their own (requirement EXC-011).
+			EntriesTree: func(_ context.Context, _ string, entries []*harnessv1alpha1.ExceptionRequest_Entry) (string, []*harnessv1alpha1.PersonChange, error) {
+				return "tree-3", []*harnessv1alpha1.PersonChange{{Path: entries[0].GetPath(), Object: "object-1"}}, nil
 			},
 		})
 		if err != nil {
 			p.t.Fatalf("pumi grant %s: %v; %s", casePlan, err, stderr.String())
 		}
 	}
+}
+
+// goldenView is the person's view of the case's control plane: the workflow
+// that the case runs on, which pumi grant reads to know whether the plan waits
+// for the approval of an exception.
+type goldenView struct {
+	controlplanev1alpha1connect.ViewServiceClient
+	wf *workflow.Workflow
+}
+
+func (v goldenView) GetWorkflow(context.Context, *controlplanev1alpha1.GetWorkflowRequest) (*controlplanev1alpha1.GetWorkflowResponse, error) {
+	return &controlplanev1alpha1.GetWorkflowResponse{Workflow: v.wf.Definition()}, nil
 }
 
 // personAppends is the person's client of the case, which records where
@@ -1421,7 +1518,7 @@ func TestGoldenCases(t *testing.T) {
 // first, and otherwise the workflow of the directory of workflowsDir of
 // that name.
 func loadCaseWorkflow(dir string) (*workflow.Workflow, error) {
-	if dir == firstWorkflowCases || dir == evidenceCases || dir == arbitrationCases {
+	if dir == firstWorkflowCases || dir == evidenceCases || dir == arbitrationCases || dir == exceptionCases {
 		return firstworkflow.Load()
 	}
 	return workflow.Load(os.DirFS(filepath.Join(workflowsDir, dir)), "workflow.txtpb")
@@ -1446,6 +1543,9 @@ func runCase(t *testing.T, dir, name string) {
 		}
 		if !ok {
 			steps, ok = arbitrationSeeds()[name]
+		}
+		if !ok {
+			steps, ok = exceptionSeeds()[name]
 		}
 		if !ok {
 			t.Fatalf("the case %s has no seed", name)

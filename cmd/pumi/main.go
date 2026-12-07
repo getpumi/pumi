@@ -60,6 +60,9 @@ func execute(ctx context.Context, dir string, args []string, stdout, stderr io.W
 		TreeChanges: func(ctx context.Context, from, to string) (string, []*harnessv1alpha1.PersonChange, error) {
 			return treeChanges(ctx, dir, from, to)
 		},
+		EntriesTree: func(ctx context.Context, tree string, entries []*harnessv1alpha1.ExceptionRequest_Entry) (string, []*harnessv1alpha1.PersonChange, error) {
+			return entriesTree(ctx, dir, tree, entries)
+		},
 		Now: time.Now,
 	})
 }

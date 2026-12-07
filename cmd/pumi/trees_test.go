@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 )
 
 // committedTree commits files, by path, in the clone dir, and returns the
@@ -142,6 +144,55 @@ func TestTreeChangesListsEachPathThePersonChangedWithItsObject(t *testing.T) {
 	}
 	if _, _, err := treeChanges(t.Context(), dir, from, "no-such-commit"); err == nil {
 		t.Error("treeChanges of a commit the clone does not have = nil, want an error")
+	}
+}
+
+// Verifies: EXC-011
+func TestTheEntriesTree(t *testing.T) {
+	dir := newClone(t)
+	tree := committedTree(t, dir, map[string]string{
+		".pumi/license-exceptions.json": "{}\n", "keep.txt": "k\n", "internal/x.go": "package x\n",
+	})
+	entries := []*harnessv1alpha1.ExceptionRequest_Entry{
+		{Path: ".pumi/license-exceptions.json", Content: "{\"mpl\":true}\n"},
+		{Path: ".pumi/new/allowlist.json", Content: "[]\n"},
+	}
+	got, changes, err := entriesTree(t.Context(), dir, tree, entries)
+	if err != nil {
+		t.Fatalf("entriesTree: %v", err)
+	}
+	// The tree differs from the request's tree only at the entries' paths, each
+	// holding the entry's content.
+	cmd := exec.CommandContext(t.Context(), "git", "diff-tree", "--stdin", "-r", "--name-only", "--no-renames")
+	cmd.Stdin = strings.NewReader(tree + " " + got + "\n")
+	_, differing, _ := strings.Cut(gitOutput(t, dir, cmd), "\n")
+	if want := ".pumi/license-exceptions.json\n.pumi/new/allowlist.json"; differing != want {
+		t.Errorf("the tree differs from the request's tree at\n%s\nwant\n%s", differing, want)
+	}
+	for _, e := range entries {
+		if text, ok, err := readTreeFile(t.Context(), dir, got, e.GetPath()); err != nil || !ok || string(text) != e.GetContent() {
+			t.Errorf("%s in the new tree is %q, %v, %v, want %q", e.GetPath(), text, ok, err, e.GetContent())
+		}
+	}
+	if text, _, _ := readTreeFile(t.Context(), dir, got, "keep.txt"); string(text) != "k\n" {
+		t.Errorf("keep.txt in the new tree is %q, want it unchanged", text)
+	}
+	// The changes name each path with its object.
+	var listed []string
+	for _, c := range changes {
+		cmd := exec.CommandContext(t.Context(), "git", "cat-file", "--batch-check=%(objectname)")
+		cmd.Stdin = strings.NewReader(got + ":" + c.GetPath() + "\n")
+		if want := gitOutput(t, dir, cmd); c.GetObject() != want {
+			t.Errorf("the change of %s names the object %s, want %s", c.GetPath(), c.GetObject(), want)
+		}
+		listed = append(listed, c.GetPath())
+	}
+	if strings.Join(listed, "\n") != ".pumi/license-exceptions.json\n.pumi/new/allowlist.json" {
+		t.Errorf("the changes name %q, want the two entries' paths", listed)
+	}
+	// A tree that the clone does not have is an error.
+	if _, _, err := entriesTree(t.Context(), dir, "0123456789012345678901234567890123456789", entries); err == nil {
+		t.Error("entriesTree of a tree the clone does not have = nil, want an error")
 	}
 }
 

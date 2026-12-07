@@ -353,11 +353,6 @@ func checkOwnRoles(t *testing.T, cfg *config, wf *workflow.Workflow) {
 	}
 }
 
-// ownMergeStates are the states of the first workflow that Pumi's own full
-// workflow does not have: the merge is epic E11's (own-level OWN-003). The
-// first is the state whose place done takes.
-var ownMergeStates = []string{"ready-to-merge", "ready-to-merge-escalated", "merging", "merging-escalated", "merged"}
-
 // TestTheOwnFullWorkflowPlansTheRequirements: Pumi's own full workflow
 // starts at the door check, runs the spec gate after planning, back to
 // planning when it fails, and has plan review answer on the plan with the
@@ -520,38 +515,22 @@ func TestTheOwnConfigurationServesTheRefinementWorkflow(t *testing.T) {
 	}
 }
 
-// TestTheOwnFullWorkflowIsTheFirstWorkflowUpToMergeApproval: each state of the
-// first workflow but ready-to-merge, ready-to-merge-escalated, merging,
-// merging-escalated and merged is in Pumi's own full workflow, equal to it once
-// each transition target ready-to-merge is read as done; the full workflow has
-// no other state but done, which is final and does not mark the plan merged;
-// and it passes the checks of the programs the configuration names, the model
+// TestTheOwnFullWorkflowIsTheFirstWorkflowUpToMergeApproval: Pumi's own full
+// workflow is the first workflow up to merge approval as firstworkflow.LoadFrom
+// derives it (own-workflow OWF-002, whose tests check the cut), and it passes the checks of the programs the configuration names, the model
 // roles and the grants. Its plan and plan review tasks treat commands as
 // PGR-001 and PGR-010 say (own-level OWN-003).
 //
 // Verifies: OWN-003
 func TestTheOwnFullWorkflowIsTheFirstWorkflowUpToMergeApproval(t *testing.T) {
-	first, err := firstworkflow.Load()
+	first, err := firstworkflow.LoadFrom(firstworkflow.Files(), firstworkflow.Options{UntilMergeApproval: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 	full := ownFullWorkflowLoaded(t)
-	own := map[string]*workflowv1alpha1.State{}
-	for _, s := range full.Definition().GetStates() {
-		own[s.GetName()] = s
+	if !proto.Equal(full.Definition(), first.Definition()) {
+		t.Errorf("the full workflow is %v, want the first workflow up to merge approval %v", full.Definition(), first.Definition())
 	}
-	for _, want := range first.Definition().GetStates() {
-		if !slices.Contains(ownMergeStates, want.GetName()) {
-			checkStateAsInTheFirstWorkflow(t, own[want.GetName()], want)
-			delete(own, want.GetName())
-		}
-	}
-	for name := range own {
-		if name != "done" {
-			t.Errorf("the full workflow has the state %s, which the first workflow does not have before ready-to-merge", name)
-		}
-	}
-	checkDoneState(t, own["done"])
 	cfg, err := readConfig(ownConfig)
 	if err != nil {
 		t.Fatal(err)
@@ -561,43 +540,6 @@ func TestTheOwnFullWorkflowIsTheFirstWorkflowUpToMergeApproval(t *testing.T) {
 	checkOwnTaskText(t, cfg, full, "review-plan")
 	checkTaskMentions(t, full, "plan", "the commands:", "one simple command", "reason", "Refused commands")
 	checkTaskMentions(t, full, "review-plan", "no reason", "no task", "broader than")
-}
-
-// checkStateAsInTheFirstWorkflow fails the test unless got, a state of Pumi's
-// own full workflow, is nil when it has none, or equals want, the state of the
-// first workflow with the same name, once each transition target ready-to-merge
-// is read as done.
-func checkStateAsInTheFirstWorkflow(t *testing.T, got, want *workflowv1alpha1.State) {
-	t.Helper()
-	if got == nil {
-		t.Errorf("the full workflow has no state %s of the first workflow", want.GetName())
-		return
-	}
-	read, ok := proto.Clone(want).(*workflowv1alpha1.State)
-	if !ok {
-		t.Fatalf("the clone of the state %s is not a state", want.GetName())
-	}
-	for _, tr := range read.GetTransitions() {
-		if tr.GetTarget() == ownMergeStates[0] {
-			tr.Target = "done"
-		}
-	}
-	if !proto.Equal(got, read) {
-		t.Errorf("the state %s is %v, want the first workflow's %v", want.GetName(), got, read)
-	}
-}
-
-// checkDoneState fails the test unless done is a final state that does not mark
-// the plan merged.
-func checkDoneState(t *testing.T, done *workflowv1alpha1.State) {
-	t.Helper()
-	if done == nil {
-		t.Error("the full workflow has no state done")
-		return
-	}
-	if done.GetFinal() == nil || done.GetFinal().GetMerged() || done.GetInvoke() != nil || len(done.GetTransitions()) != 0 {
-		t.Errorf("the state done is %v, want a final state that does not mark the plan merged", done)
-	}
 }
 
 // TestTheOwnTasksTellOnlyRunnersHowToRunCommands: a task text of Pumi's

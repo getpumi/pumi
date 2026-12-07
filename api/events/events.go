@@ -73,6 +73,9 @@ const (
 	// TypeExceptionRequested is the 27th event type, which carries an agent
 	// run's request for an exception (requirement EXC-014, decision 0434).
 	TypeExceptionRequested = TypePrefix + "exception.requested"
+	// TypeRulingReversed is the 28th event type, which carries a person's
+	// reversal of an arbitration's ruling (requirement RVS-003, decision 0429).
+	TypeRulingReversed = TypePrefix + "ruling.reversed"
 )
 
 // The names of Pumi's extension attributes (decision 0133).
@@ -122,6 +125,7 @@ var dataOf = map[string]proto.Message{
 	TypeArbitrationRuled:    &eventsv1alpha1.ArbitrationRuled{},
 
 	TypeExceptionRequested: &eventsv1alpha1.ExceptionRequested{},
+	TypeRulingReversed:     &eventsv1alpha1.RulingReversed{},
 }
 
 // typeOf gives the type of each data message, by its full name.

@@ -65,13 +65,21 @@ func (r *planRun) followPersonAnswer(a *eventsv1alpha1.EscalationResolved) {
 // tasks for a person (requirements PRS-003 and PRS-004) and a yes to an exception
 // with entries (requirement EXC-011).
 func (r *planRun) takeTree(a *eventsv1alpha1.EscalationResolved) {
-	r.head, r.stopped = a.GetTree(), nil
+	r.takeChanges(a.GetTree(), a.GetTreeChanges())
+}
+
+// takeChanges takes tree as the plan's head and keeps the paths of changes, each
+// with its object in tree, for the checks. It is the same for a person's answer
+// and for a person's reversal of a ruling against an exception with entries
+// (requirement RVS-007).
+func (r *planRun) takeChanges(tree string, changes []*harnessv1alpha1.PersonChange) {
+	r.head, r.stopped = tree, nil
 	later := map[string]bool{}
-	for _, c := range a.GetTreeChanges() {
+	for _, c := range changes {
 		later[c.GetPath()] = true
 	}
 	r.personChanges = append(slices.DeleteFunc(slices.Clone(r.personChanges),
-		func(c *harnessv1alpha1.PersonChange) bool { return later[c.GetPath()] }), a.GetTreeChanges()...)
+		func(c *harnessv1alpha1.PersonChange) bool { return later[c.GetPath()] }), changes...)
 }
 
 // personQuestion returns the question of the wait for the plan's tasks for a

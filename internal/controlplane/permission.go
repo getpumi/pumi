@@ -30,6 +30,9 @@ var permissionOf = map[string]string{
 	// 0361).
 	events.TypeGrantAllowed: "approve",
 	events.TypeGrantRefused: "approve",
+	// A person's reversal of an arbitration's ruling is a person's decision,
+	// which only a person may give (requirement RVS-003).
+	events.TypeRulingReversed: "approve",
 }
 
 // permission is one event of an append whose permission is decided: its
@@ -41,8 +44,9 @@ type permission struct {
 
 // permissionsOf returns the permissions to decide for evs, in order. The
 // plan, which is the Cedar resource, is the plan the data names, for a
-// verdict, an override and a cancel that names one, and the event's
-// subject, for an approval and a cancel that names none. It refuses, with invalid argument, a
+// verdict, an override, a grant's answer, a reversal of a ruling and a cancel
+// that names one, and the event's subject, for an approval and a cancel that
+// names none. It refuses, with invalid argument, a
 // permission event with no plan.
 func permissionsOf(evs []*cloudeventsv1.CloudEvent) ([]permission, error) {
 	var out []permission
@@ -87,6 +91,9 @@ func keysOf(data proto.Message, plan *string) projections.Keys {
 			*plan = d.GetPlan()
 		}
 		return projections.Keys{Invocation: d.GetInvocation()}
+	case *eventsv1alpha1.RulingReversed:
+		*plan = d.GetPlan()
+		return projections.Keys{HeadTree: d.GetTree()}
 	case *eventsv1alpha1.GrantAllowed:
 		*plan = d.GetPlan()
 	case *eventsv1alpha1.GrantRefused:

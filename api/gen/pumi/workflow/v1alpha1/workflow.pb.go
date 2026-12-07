@@ -698,7 +698,11 @@ type Transition struct {
 	// Whether the transition holds for the requester only (requirement
 	// EXC-007, decision 0435): the kernel skips it unless its target is the
 	// state whose run made the plan's open request.
-	Requester     bool `protobuf:"varint,5,opt,name=requester,proto3" json:"requester,omitempty"`
+	Requester bool `protobuf:"varint,5,opt,name=requester,proto3" json:"requester,omitempty"`
+	// Whether the transition holds for a reversal only (requirement RVS-005,
+	// decision 0429): the kernel skips it unless its target is the reversed
+	// ruling's return state.
+	Reversal      bool `protobuf:"varint,6,opt,name=reversal,proto3" json:"reversal,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -764,6 +768,13 @@ func (x *Transition) GetArchiveSteps() []v1alpha1.Project_ArchiveStep {
 func (x *Transition) GetRequester() bool {
 	if x != nil {
 		return x.Requester
+	}
+	return false
+}
+
+func (x *Transition) GetReversal() bool {
+	if x != nil {
+		return x.Reversal
 	}
 	return false
 }
@@ -1238,14 +1249,15 @@ const file_pumi_workflow_v1alpha1_workflow_proto_rawDesc = "" +
 	"\x12tasks_for_a_person\x18\x01 \x01(\bR\x0ftasksForAPerson\x12-\n" +
 	"\x12exception_approval\x18\x02 \x01(\bR\x11exceptionApproval\"\x1f\n" +
 	"\x05Final\x12\x16\n" +
-	"\x06merged\x18\x01 \x01(\bR\x06merged\"\xe5\x01\n" +
+	"\x06merged\x18\x01 \x01(\bR\x06merged\"\x81\x02\n" +
 	"\n" +
 	"Transition\x129\n" +
 	"\atrigger\x18\x01 \x01(\v2\x1f.pumi.workflow.v1alpha1.TriggerR\atrigger\x12\x16\n" +
 	"\x06target\x18\x02 \x01(\tR\x06target\x12\x16\n" +
 	"\x06action\x18\x03 \x01(\tR\x06action\x12N\n" +
 	"\rarchive_steps\x18\x04 \x03(\x0e2).pumi.config.v1alpha1.Project.ArchiveStepR\farchiveSteps\x12\x1c\n" +
-	"\trequester\x18\x05 \x01(\bR\trequester\"\xf5\x04\n" +
+	"\trequester\x18\x05 \x01(\bR\trequester\x12\x1a\n" +
+	"\breversal\x18\x06 \x01(\bR\breversal\"\xf5\x04\n" +
 	"\aTrigger\x12J\n" +
 	"\x06result\x18\x01 \x01(\v20.pumi.workflow.v1alpha1.Trigger.InvocationResultH\x00R\x06result\x12H\n" +
 	"\aentered\x18\x02 \x01(\v2,.pumi.workflow.v1alpha1.Trigger.StateEnteredH\x00R\aentered\x12\x16\n" +

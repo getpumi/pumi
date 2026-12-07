@@ -208,3 +208,18 @@ permit (
 )
 when
 { !context.arbitration.forWork && context.arbitration.tree == resource.tree };
+
+// A person's reversal of a ruling, on the tree that waits for approval, sends
+// the plan back to where the ruling's work is done (requirement RVS-004,
+// decision 0429).
+@id("core.reverse")
+permit (
+  principal is Pumi::Kernel,
+  action == Pumi::Action::"reverse",
+  resource
+)
+when
+{
+  context.arbitration.reversed &&
+  context.arbitration.reversalTree == resource.tree
+};

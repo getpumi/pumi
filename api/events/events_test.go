@@ -36,7 +36,7 @@ var v1Types = []string{
 	"merge.performed", "trunk.unattested", "check.ingested",
 	"model_role.switched",
 	"grant.requested", "grant.allowed", "grant.refused",
-	"arbitration.ruled", "exception.requested",
+	"arbitration.ruled", "exception.requested", "ruling.reversed",
 }
 
 func TestTypesAreTheV1Types(t *testing.T) {
@@ -103,6 +103,35 @@ func TestOnlyTheKernelRequestsAnException(t *testing.T) {
 	want := []string{"invocation", "model_role", "plan", "request", "state", "tree"}
 	if !slices.Equal(got, want) {
 		t.Errorf("ExceptionRequested has %q, want %q", got, want)
+	}
+}
+
+// Verifies: RVS-003, ARB-016
+func TestOnlyAPersonReversesARuling(t *testing.T) {
+	if got, want := Appenders(TypeRulingReversed), []Appender{AppenderPerson}; !slices.Equal(got, want) {
+		t.Errorf("Appenders(ruling.reversed) = %q, want %q", got, want)
+	}
+	for _, typ := range []string{TypeArbitrationRuled, TypeExceptionRequested} {
+		if got, want := Appenders(typ), []Appender{AppenderKernel}; !slices.Equal(got, want) {
+			t.Errorf("Appenders(%s) = %q, want %q", typ, got, want)
+		}
+	}
+	data, err := Data(TypeRulingReversed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	md := data.ProtoReflect().Descriptor()
+	if md.FullName() != "pumi.events.v1alpha1.RulingReversed" {
+		t.Errorf("the data of ruling.reversed is %s, want pumi.events.v1alpha1.RulingReversed", md.FullName())
+	}
+	got := []string{}
+	for i := range md.Fields().Len() {
+		got = append(got, string(md.Fields().Get(i).Name()))
+	}
+	slices.Sort(got)
+	want := []string{"entries_tree", "person", "plan", "reason", "ruling", "tree", "tree_changes"}
+	if !slices.Equal(got, want) {
+		t.Errorf("RulingReversed has %q, want %q", got, want)
 	}
 }
 

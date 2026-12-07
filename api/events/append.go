@@ -91,6 +91,9 @@ var appendTable = map[string][]Appender{
 	TypeArbitrationRuled: {AppenderKernel},
 	// Only the kernel records an exception request (requirement EXC-014).
 	TypeExceptionRequested: {AppenderKernel},
+	// Only a person reverses a ruling, and the control plane decides approve
+	// for the plan first (requirement RVS-003).
+	TypeRulingReversed: {AppenderPerson},
 
 	TypeDecisionMade:  {AppenderControlPlane},
 	TypeLeaseGranted:  {AppenderControlPlane},

@@ -59,3 +59,25 @@ func GrantedByRuling(req *harnessv1alpha1.ExceptionRequest, forWork bool) bool {
 func WaitsForAPersonsYes(req *harnessv1alpha1.ExceptionRequest, forWork bool) bool {
 	return forWork && len(req.GetEntries()) > 0
 }
+
+// GateWords returns the matter of a ruling on a disputed gate in words, as the
+// kernel's tasks and pumi status both name it (requirements RVS-001 and RVS-006).
+func GateWords(gate string) string {
+	return "the gate `" + gate + "`"
+}
+
+// CommandRequestWords returns the matter of a ruling on a request for the
+// commands in words, each command in backticks.
+func CommandRequestWords(commands []string) string {
+	names := make([]string, 0, len(commands))
+	for _, c := range commands {
+		names = append(names, "`"+c+"`")
+	}
+	return "the request for the commands " + strings.Join(names, ", ")
+}
+
+// ExceptionRequestWords returns the matter of a ruling on the exception request
+// req in words.
+func ExceptionRequestWords(req *harnessv1alpha1.ExceptionRequest) string {
+	return "the request for the " + DescribeException(req)
+}

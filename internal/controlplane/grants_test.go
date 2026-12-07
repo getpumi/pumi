@@ -45,6 +45,44 @@ func TestOnlyTheKernelAppendsAnExceptionRequest(t *testing.T) {
 	}
 }
 
+// TestOnlyAPersonAppendsAReversal: a ruling.reversed of a person is appended
+// with the decision of the approve permission, and one of the kernel and of a
+// runner is refused with permission denied.
+//
+// Verifies: RVS-003
+func TestOnlyAPersonAppendsAReversal(t *testing.T) {
+	reversed := func() *cloudeventsv1.CloudEvent {
+		e, err := events.New(&eventsv1alpha1.RulingReversed{Plan: "plan-a", Ruling: "ruling-1", Person: "michael@example.com", Reason: "no", Tree: "tree-1"},
+			events.Attributes{ID: newID(), Source: "/person/michael@example.com", Subject: "plan-a", Tenant: embeddedlog.Tenant})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return e
+	}
+	s := gateService(t)
+	write(t, s, "plan-a", &eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"})
+	for name, p := range map[string]principal{
+		"the kernel": {caller: CallerKernel, id: "kernel"},
+		"a runner":   {caller: CallerRunner, id: "runner-1"},
+	} {
+		if _, err := s.appendAs(t.Context(), p, []*cloudeventsv1.CloudEvent{reversed()}, nil); connect.CodeOf(err) != connect.CodePermissionDenied {
+			t.Errorf("the ruling.reversed of %s: %v, want permission denied", name, err)
+		}
+	}
+	// The refused appends wrote only their denied decisions, and no reversal.
+	if found, _, err := s.log.Read(embeddedlog.Filter{Types: []string{events.TypeRulingReversed}}); err != nil || len(found) != 0 {
+		t.Fatalf("the log holds %d reversals after the refused appends, %v, want none", len(found), err)
+	}
+	person := principal{caller: CallerPerson, id: "michael@example.com"}
+	if _, err := s.appendAs(t.Context(), person, []*cloudeventsv1.CloudEvent{reversed()}, nil); err != nil {
+		t.Fatalf("a person's ruling.reversed: %v", err)
+	}
+	found, _, err := s.log.Read(embeddedlog.Filter{Types: []string{events.TypeRulingReversed}})
+	if err != nil || len(found) != 1 {
+		t.Fatalf("the log holds %d reversals, %v, want 1", len(found), err)
+	}
+}
+
 // wantOneApproval fails the test unless the log of s holds one decision of
 // approve for plan-a.
 func wantOneApproval(t *testing.T, s *Service) {

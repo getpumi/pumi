@@ -54,3 +54,21 @@ func TestARulingGrantsOnlyAnExceptionWithNoEntries(t *testing.T) {
 		}
 	}
 }
+
+// TestTheMatterOfARulingInWords: the kernel's tasks and pumi status name the
+// matter of a ruling with the same words: a gate, a request for commands and a
+// request for an exception (requirements RVS-001 and RVS-006).
+//
+// Verifies: RVS-001, RVS-006
+func TestTheMatterOfARulingInWords(t *testing.T) {
+	if got, want := GateWords("planReview"), "the gate `planReview`"; got != want {
+		t.Errorf("GateWords = %q, want %q", got, want)
+	}
+	if got, want := CommandRequestWords([]string{"go test", "make lint"}), "the request for the commands `go test`, `make lint`"; got != want {
+		t.Errorf("CommandRequestWords = %q, want %q", got, want)
+	}
+	req := &harnessv1alpha1.ExceptionRequest{Kind: harnessv1alpha1.ExceptionRequest_KIND_DEFERRAL, Rule: "0092"}
+	if got, want := ExceptionRequestWords(req), "the request for the "+DescribeException(req); got != want {
+		t.Errorf("ExceptionRequestWords = %q, want %q", got, want)
+	}
+}

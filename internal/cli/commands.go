@@ -74,6 +74,9 @@ type plan struct {
 	granted            []grantedException
 	approving          *requestOfException
 	approvalEscalation string
+	// rulings are the plan's arbitration rulings, in order, with the person's
+	// reversals of them (requirement RVS-001).
+	rulings []*ruling
 }
 
 // change is one change of a planning output, as protojson writes it.
@@ -104,7 +107,7 @@ func readPlans(ctx context.Context, s *Session) ([]*plan, map[string]*plan, erro
 		events.TypePlanAdded, events.TypeTransitionFired, events.TypeInvocationRequested,
 		events.TypeEscalationRaised, events.TypeEscalationResolved, events.TypeInvocationResult,
 		events.TypeGrantRequested, events.TypeGrantAllowed, events.TypeGrantRefused,
-		events.TypeExceptionRequested, events.TypeArbitrationRuled,
+		events.TypeExceptionRequested, events.TypeArbitrationRuled, events.TypeRulingReversed,
 	}}})
 	if err != nil {
 		return nil, nil, fmt.Errorf("cannot read the log: %w", err)
@@ -139,6 +142,7 @@ func readEvent(e *cloudeventsv1.CloudEvent, order *[]*plan, byName map[string]*p
 		return fmt.Errorf("the data of the event %s: %w", e.GetId(), err)
 	}
 	readException(e.GetId(), data, byName)
+	readRuling(e.GetId(), data, byName)
 	switch d := data.(type) {
 	case *eventsv1alpha1.PlanAdded:
 		if _, ok := byName[d.GetPlan()]; !ok {
@@ -270,6 +274,7 @@ func status(ctx context.Context, s *Session, _ []string, w io.Writer) error {
 	}
 	writeRequestsAndChecks(w, plans, wf.GetWorkflow(), initial)
 	writeGrantedExceptions(w, plans, wf.GetWorkflow(), initial)
+	writeRulings(w, plans, wf.GetWorkflow(), initial)
 	writeGrantRequests(w, plans, wf.GetWorkflow(), wf.GetRefinementWorkflow(), initialOf)
 	confirming := confirmingStates(wf.GetRefinementWorkflow())
 	for _, p := range plans {

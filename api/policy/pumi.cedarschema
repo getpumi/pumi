@@ -58,12 +58,16 @@ namespace Pumi {
   // (requirement ARB-009, decision 0430): the recorded decisions that a plan
   // review dispute's changes are to, whether the ruling is for the work, the
   // model roles of the challenger and the arbitrator, whether both are of
-  // other makers than the disputed runs, and the disputed tree.
+  // other makers than the disputed runs, and the disputed tree, and whether a
+  // person reversed the ruling, with the tree of the reversal (requirement
+  // RVS-004). A reversal turns forWork.
   type Arbitration = {
     decisions: Set<String>,
     forWork: Bool,
     models: Set<String>,
     otherMakers: Bool,
+    reversalTree: String,
+    reversed: Bool,
     tree: String,
   };
 
@@ -524,6 +528,20 @@ namespace Pumi {
   // matter of the plan's last arbitration, and is required, so that no ruling
   // denies it.
   action rework appliesTo {
+    principal: [Kernel],
+    resource: [Plan],
+    context: {
+      arbitration: Arbitration,
+      hardCaps: Usage,
+      usage: Usage,
+    },
+  };
+
+  // Sending the plan back after a person reversed a ruling at final approval
+  // (requirement RVS-004, decision 0429). arbitration is the ruling of the
+  // matter that the plan's last reversal names, and is required, so that no
+  // reversal denies it.
+  action reverse appliesTo {
     principal: [Kernel],
     resource: [Plan],
     context: {

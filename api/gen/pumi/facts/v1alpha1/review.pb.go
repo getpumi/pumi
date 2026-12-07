@@ -781,7 +781,13 @@ type Arbitration_Ruling struct {
 	Models []string `protobuf:"bytes,4,rep,name=models,proto3" json:"models,omitempty"`
 	// For the matter planReview, the recorded decisions that the changes of the
 	// plan's last planning output before the ruling are to, sorted.
-	Decisions     []string `protobuf:"bytes,5,rep,name=decisions,proto3" json:"decisions,omitempty"`
+	Decisions []string `protobuf:"bytes,5,rep,name=decisions,proto3" json:"decisions,omitempty"`
+	// Whether a person reversed the ruling (requirement ARB-009). A reversal
+	// turns for_work.
+	Reversed bool `protobuf:"varint,6,opt,name=reversed,proto3" json:"reversed,omitempty"`
+	// The plan's tree that the person's reversal is bound to, empty when the
+	// ruling is not reversed.
+	ReversalTree  string `protobuf:"bytes,7,opt,name=reversal_tree,json=reversalTree,proto3" json:"reversal_tree,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -849,6 +855,20 @@ func (x *Arbitration_Ruling) GetDecisions() []string {
 		return x.Decisions
 	}
 	return nil
+}
+
+func (x *Arbitration_Ruling) GetReversed() bool {
+	if x != nil {
+		return x.Reversed
+	}
+	return false
+}
+
+func (x *Arbitration_Ruling) GetReversalTree() string {
+	if x != nil {
+		return x.ReversalTree
+	}
+	return ""
 }
 
 // Counts are the verdicts counted.
@@ -1024,17 +1044,19 @@ const file_pumi_facts_v1alpha1_review_proto_rawDesc = "" +
 	"\x06makers\x18\x05 \x03(\tR\x06makers\x12\x1f\n" +
 	"\vwork_makers\x18\x06 \x03(\tR\n" +
 	"workMakers::\x82\xb5\x186\n" +
-	"\x12ambiguity.opinions\x12\x06Record\x1a\x16second opinion answers \x02\"\xce\x02\n" +
+	"\x12ambiguity.opinions\x12\x06Record\x1a\x16second opinion answers \x02\"\x8f\x03\n" +
 	"\vArbitration\x12\x18\n" +
 	"\x04plan\x18\x01 \x01(\tB\x04\x88\xb5\x18\x01R\x04plan\x12\x1c\n" +
 	"\x06matter\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\x06matter\x12C\n" +
-	"\x05value\x18\x03 \x01(\v2'.pumi.facts.v1alpha1.Arbitration.RulingB\x04\x88\xb5\x18\x02R\x05value\x1a\x90\x01\n" +
+	"\x05value\x18\x03 \x01(\v2'.pumi.facts.v1alpha1.Arbitration.RulingB\x04\x88\xb5\x18\x02R\x05value\x1a\xd1\x01\n" +
 	"\x06Ruling\x12\x19\n" +
 	"\bfor_work\x18\x01 \x01(\bR\aforWork\x12!\n" +
 	"\fother_makers\x18\x02 \x01(\bR\votherMakers\x12\x12\n" +
 	"\x04tree\x18\x03 \x01(\tR\x04tree\x12\x16\n" +
 	"\x06models\x18\x04 \x03(\tR\x06models\x12\x1c\n" +
-	"\tdecisions\x18\x05 \x03(\tR\tdecisions:/\x82\xb5\x18+\n" +
+	"\tdecisions\x18\x05 \x03(\tR\tdecisions\x12\x1a\n" +
+	"\breversed\x18\x06 \x01(\bR\breversed\x12#\n" +
+	"\rreversal_tree\x18\a \x01(\tR\freversalTree:/\x82\xb5\x18+\n" +
 	"\varbitration\x12\x06Record\x1a\x12arbitration ruling \x02\"\xd7\x03\n" +
 	"\x10ConformanceAudit\x12\x18\n" +
 	"\x04plan\x18\x01 \x01(\tB\x04\x88\xb5\x18\x01R\x04plan\x12\x18\n" +

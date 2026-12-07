@@ -20,7 +20,7 @@
 #
 #   getpumi/adapter-claude-code 8f1aec449ca6575961138251c7fb25156a2d3195
 #   getpumi/adapter-codex       b184e838e4fc99808f56b4ec817716220c5c13d7
-#   getpumi/adapter-openspec    7d49e33c57836c065110c9359baebacb4b71dcd7
+#   getpumi/adapter-openspec    9d3e04f53c4303c8ce99dbf296fba58ca2749bb1
 #   getpumi/adapter-lizard      3c7e9387a868a922ae70e83311ede56bc52ec18c
 #   getpumi/pumi                e62edbbffbc1a92da6a2e8b42d5167a40ec3009b
 #
@@ -279,7 +279,7 @@ checks {
   key: "spec"
   value {
     executable: "../bin/adapters/adapter-openspec"
-    sha256: "25d0229936f983ec2302d2a2ab307a0ceed101ee950e0e41a7f03a04708b261e"
+    sha256: "159a226c5de5bf9cf8f6b2ada4a8d5a6e732adbf51856dd10cec9a98aaf7021a"
   }
 }
 

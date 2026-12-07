@@ -204,6 +204,11 @@ func TestAnExceptionThatWasRefusedIsNotAskedForAgain(t *testing.T) {
 		t.Fatal("the kernel appended an exception.requested for an exception that an arbitration refused")
 	}
 	checkTask(t, d.nextTask("implementing"), "## Refused exceptions", "the work can be done", "cannot appeal")
+	// The refusal holds for the plan, not only for the role that asked.
+	other := d.askFor("planning", strings.Replace(deferralOut, `"summary":"half",`, "", 1), "")
+	if len(exceptionsOf(t, other)) != 0 {
+		t.Error("the kernel appended an exception.requested for another role's request of an exception that an arbitration refused for the plan")
+	}
 }
 
 // Verifies: EXC-003

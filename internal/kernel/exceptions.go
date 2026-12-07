@@ -6,6 +6,7 @@ package kernel
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -153,9 +154,13 @@ func (r *planRun) unarguable(x *excAsk, state string) string {
 			return "an entry must be at a protected path, and " + code(e.GetPath()) + " is not at one"
 		}
 	}
-	for _, f := range r.excRefused[x.role] {
-		if f.refused && f.request.GetKind() == req.GetKind() && f.request.GetRule() == req.GetRule() {
-			return "agents cannot appeal: a " + kindWords(req.GetKind()) + " of the rule " + code(req.GetRule()) + " was refused for this plan: " + f.reason
+	// A refusal holds for the plan, whichever role's request it refused
+	// (decision 0481).
+	for _, role := range slices.Sorted(maps.Keys(r.excRefused)) {
+		for _, f := range r.excRefused[role] {
+			if f.refused && f.request.GetKind() == req.GetKind() && f.request.GetRule() == req.GetRule() {
+				return "agents cannot appeal: a " + kindWords(req.GetKind()) + " of the rule " + code(req.GetRule()) + " was refused for this plan: " + f.reason
+			}
 		}
 	}
 	return ""

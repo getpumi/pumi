@@ -503,30 +503,28 @@ func TestNoAgentReopensARuling(t *testing.T) {
 			t.Errorf("the task calls the deferral that a reversal granted refused:\n%s", task)
 		}
 	})
-	t.Run("a command that a reversal granted", func(t *testing.T) {
-		d := exceptionDispute(t)
-		const command = "go test ./x"
-		d.requestRuling("implementing", asking("", [3]string{command, "r", "2.1"}), rulingOf(false, "make test runs it"))
-		d.reverse(d.lastRuling(), "it is needed")
-		// The reversed refusal still counts (EXC-008): another role's request
-		// for the command goes to a person, not to arbitration.
-		before := callsOf(d.c, "decide:arbitrate")
-		d.askFor("plan-review", asking("", [3]string{command, "again", "2.1"}), "")
-		if got := callsOf(d.c, "decide:arbitrate"); got != before {
-			t.Errorf("the kernel decided arbitrate %d times for a command whose refusal a person reversed, want none more", got-before)
-		}
-	})
-	t.Run("a command that a reversal refused", func(t *testing.T) {
-		d := exceptionDispute(t)
-		const command = "go test ./x"
-		d.requestRuling("implementing", asking("", [3]string{command, "r", "2.1"}), rulingOf(true, "it holds"))
-		d.reverse(d.lastRuling(), "make test runs it")
-		before := callsOf(d.c, "decide:arbitrate")
-		d.askFor("implementing", asking("", [3]string{command, "again", "2.1"}), "")
-		if got := callsOf(d.c, "decide:arbitrate"); got != before {
-			t.Errorf("the kernel decided arbitrate %d times for a command whose ruling a person reversed, want none more", got-before)
-		}
-	})
+	// A reversed ruling on a command still counts (EXC-008): a later request for
+	// the command, by another role after a reversal that granted it or by the
+	// same role after one that refused it, goes to a person, not to arbitration.
+	for _, tc := range []struct {
+		name, again, rulingReason, reason string
+		forWork                           bool
+	}{
+		{"a command that a reversal granted", "plan-review", "make test runs it", "it is needed", false},
+		{"a command that a reversal refused", "implementing", "it holds", "make test runs it", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := exceptionDispute(t)
+			const command = "go test ./x"
+			d.requestRuling("implementing", asking("", [3]string{command, "r", "2.1"}), rulingOf(tc.forWork, tc.rulingReason))
+			d.reverse(d.lastRuling(), tc.reason)
+			before := callsOf(d.c, "decide:arbitrate")
+			d.askFor(tc.again, asking("", [3]string{command, "again", "2.1"}), "")
+			if got := callsOf(d.c, "decide:arbitrate"); got != before {
+				t.Errorf("the kernel decided arbitrate %d times for a command whose ruling a person reversed, want none more", got-before)
+			}
+		})
+	}
 }
 
 // TestAReversalWithNoStateToGoBackToEscalatesWithWhy: when the kernel cannot

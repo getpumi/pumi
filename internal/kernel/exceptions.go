@@ -89,24 +89,6 @@ func exceptionRequestOf(message, out string) *harnessv1alpha1.ExceptionRequest {
 	return req
 }
 
-// kindWords returns the kind of an exception in words.
-func kindWords(k harnessv1alpha1.ExceptionRequest_Kind) string {
-	switch k {
-	case harnessv1alpha1.ExceptionRequest_KIND_DEFERRAL:
-		return "deferral"
-	case harnessv1alpha1.ExceptionRequest_KIND_LICENSE_EXCEPTION:
-		return "license exception"
-	case harnessv1alpha1.ExceptionRequest_KIND_ALLOWLIST_ADDITION:
-		return "allowlist addition"
-	case harnessv1alpha1.ExceptionRequest_KIND_AGENT_IDENTITY:
-		return "agent identity"
-	case harnessv1alpha1.ExceptionRequest_KIND_LOOSENING:
-		return "loosening of a gate"
-	case harnessv1alpha1.ExceptionRequest_KIND_UNSPECIFIED:
-	}
-	return "exception of no kind"
-}
-
 // canTry reports whether the workflow has a transition of action on trigger, or
 // of any action when action is "", that holds under the project's archive step,
 // declared by state or by one of its superstates.
@@ -146,7 +128,7 @@ func (r *planRun) unarguable(x *excAsk, state string) string {
 	case req.GetKind() == harnessv1alpha1.ExceptionRequest_KIND_DEFERRAL && len(req.GetEntries()) > 0:
 		return "a deferral has no entries; name the deferred work in deferred"
 	case req.GetKind() != harnessv1alpha1.ExceptionRequest_KIND_DEFERRAL && len(req.GetEntries()) == 0:
-		return "a " + kindWords(req.GetKind()) + " needs entries: each a path at a protected path and the file's whole new content"
+		return "a " + shared.ExceptionKindWords(req.GetKind()) + " needs entries: each a path at a protected path and the file's whole new content"
 	}
 	for _, e := range req.GetEntries() {
 		if err := shared.CheckWorkspacePath(e.GetPath()); err != nil {
@@ -158,7 +140,7 @@ func (r *planRun) unarguable(x *excAsk, state string) string {
 		}
 	}
 	if f := r.refusedForThePlan(req); f != nil {
-		return "agents cannot appeal: a " + kindWords(req.GetKind()) + " of the rule " + code(req.GetRule()) + " was refused for this plan: " + f.reason
+		return "agents cannot appeal: a " + shared.ExceptionKindWords(req.GetKind()) + " of the rule " + code(req.GetRule()) + " was refused for this plan: " + f.reason
 	}
 	return ""
 }
@@ -357,7 +339,7 @@ func (r *planRun) requestSection() string {
 // entry.
 func requestLines(req *harnessv1alpha1.ExceptionRequest) string {
 	var b strings.Builder
-	b.WriteString("\n- kind: " + kindWords(req.GetKind()) + "\n")
+	b.WriteString("\n- kind: " + shared.ExceptionKindWords(req.GetKind()) + "\n")
 	b.WriteString("- rule: " + code(req.GetRule()) + "\n")
 	b.WriteString("- reason: " + oneLine(req.GetReason()) + "\n")
 	b.WriteString("- task: " + code(req.GetTask()) + "\n")
@@ -415,7 +397,7 @@ func (r *planRun) applyRuling(a *eventsv1alpha1.ArbitrationRuled) {
 	switch {
 	case !a.GetForWork():
 		r.refuseException(x.GetModelRole(), refusedException{request: x.GetRequest(), reason: reason, refused: true})
-	case len(x.GetRequest().GetEntries()) == 0:
+	case shared.GrantedByRuling(x.GetRequest(), a.GetForWork()):
 		r.granted = append(r.granted, grantedException{request: x.GetRequest(), reason: reason})
 	}
 }
@@ -425,10 +407,10 @@ func (r *planRun) applyRuling(a *eventsv1alpha1.ArbitrationRuled) {
 // say yes to (requirement EXC-010).
 func (r *planRun) rulingGrantsEntries() bool {
 	q := r.open
-	if q == nil || q.exception == nil || len(q.exception.GetRequest().GetEntries()) == 0 {
+	if q == nil || q.exception == nil {
 		return false
 	}
-	return r.rulings[q.id].GetForWork()
+	return shared.WaitsForAPersonsYes(q.exception.GetRequest(), r.rulings[q.id].GetForWork())
 }
 
 // waitsForApproval reports whether the state name is a wait for a person's yes
@@ -512,7 +494,7 @@ func (r *planRun) exceptionQuestion(trigger string) string {
 	case trigger == string(workflow.Failed) && x.why != "":
 		return " The run asked for an exception that cannot be argued: " + x.why + " (decision 0434)."
 	case trigger == string(workflow.Asked):
-		return " The run asked for the " + kindWords(x.request.GetKind()) + " of the rule " + code(x.request.GetRule()) + ": " +
+		return " The run asked for the " + shared.ExceptionKindWords(x.request.GetKind()) + " of the rule " + code(x.request.GetRule()) + ": " +
 			oneLine(x.request.GetReason()) + " (decision 0434)."
 	}
 	return ""
@@ -527,18 +509,7 @@ func (r *planRun) grantedSection() string {
 	}
 	items := make([]string, 0, len(r.granted))
 	for _, g := range r.granted {
-		item := kindWords(g.request.GetKind()) + ", rule " + code(g.request.GetRule())
-		if g.request.GetDeferred() != "" {
-			item += ", deferred work: " + oneLine(g.request.GetDeferred())
-		}
-		var paths []string
-		for _, e := range g.request.GetEntries() {
-			paths = append(paths, code(e.GetPath()))
-		}
-		if len(paths) > 0 {
-			item += ", entries: " + strings.Join(paths, ", ")
-		}
-		items = append(items, item+"; the ruling's reason: "+g.reason)
+		items = append(items, shared.DescribeException(g.request)+"; the ruling's reason: "+g.reason)
 	}
 	return findingsList("\n## Granted exceptions",
 		"These exceptions were granted for this plan only. Do not fail or redo the work for them:", items)
@@ -553,7 +524,7 @@ func (r *planRun) refusedExceptionsSection(role string) string {
 	}
 	items := make([]string, 0, len(r.excRefused[role]))
 	for _, f := range r.excRefused[role] {
-		items = append(items, kindWords(f.request.GetKind())+", rule "+code(f.request.GetRule())+", task "+code(f.request.GetTask())+": "+f.reason)
+		items = append(items, shared.ExceptionKindWords(f.request.GetKind())+", rule "+code(f.request.GetRule())+", task "+code(f.request.GetTask())+": "+f.reason)
 	}
 	return findingsList("\n## Refused exceptions",
 		"These exceptions were refused. Work without them and do not ask for them again:", items)

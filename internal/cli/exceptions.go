@@ -8,13 +8,13 @@ import (
 	"fmt"
 	"io"
 	"slices"
-	"strings"
 
 	"getpumi.dev/pumi/api/events"
 	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
+	"getpumi.dev/pumi/internal/shared"
 )
 
 // This file holds what a person sees and does of an agent's request for an
@@ -79,7 +79,7 @@ func (p *plan) readRuling(d *eventsv1alpha1.ArbitrationRuled) {
 			continue
 		}
 		x.reason = oneLine(d.GetReason())
-		if len(x.request.GetEntries()) == 0 {
+		if shared.GrantedByRuling(x.request, d.GetForWork()) {
 			p.granted = append(p.granted, grantedException{request: x.request, reason: x.reason})
 			continue
 		}
@@ -183,42 +183,7 @@ func writeGrantedExceptions(w io.Writer, plans []*plan, wf *workflowv1alpha1.Wor
 		}
 		_, _ = fmt.Fprintf(w, "\nGranted exceptions: %s\n", p.name)
 		for _, g := range p.granted {
-			_, _ = fmt.Fprintf(w, "%s; the ruling's reason: %s\n", g.describe(), g.reason)
+			_, _ = fmt.Fprintf(w, "%s; the ruling's reason: %s\n", "- "+shared.DescribeException(g.request), g.reason)
 		}
 	}
-}
-
-// describe returns the exception in words: its kind, rule, deferred work and
-// the paths of its entries.
-func (g grantedException) describe() string {
-	item := "- " + exceptionKind(g.request.GetKind()) + ", rule `" + g.request.GetRule() + "`"
-	if g.request.GetDeferred() != "" {
-		item += ", deferred work: " + oneLine(g.request.GetDeferred())
-	}
-	var paths []string
-	for _, e := range g.request.GetEntries() {
-		paths = append(paths, "`"+e.GetPath()+"`")
-	}
-	if len(paths) > 0 {
-		item += ", entries: " + strings.Join(paths, ", ")
-	}
-	return item
-}
-
-// exceptionKind returns the kind of an exception in words.
-func exceptionKind(k harnessv1alpha1.ExceptionRequest_Kind) string {
-	switch k {
-	case harnessv1alpha1.ExceptionRequest_KIND_DEFERRAL:
-		return "deferral"
-	case harnessv1alpha1.ExceptionRequest_KIND_LICENSE_EXCEPTION:
-		return "license exception"
-	case harnessv1alpha1.ExceptionRequest_KIND_ALLOWLIST_ADDITION:
-		return "allowlist addition"
-	case harnessv1alpha1.ExceptionRequest_KIND_AGENT_IDENTITY:
-		return "agent identity"
-	case harnessv1alpha1.ExceptionRequest_KIND_LOOSENING:
-		return "loosening of a gate"
-	case harnessv1alpha1.ExceptionRequest_KIND_UNSPECIFIED:
-	}
-	return "exception"
 }

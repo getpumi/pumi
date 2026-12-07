@@ -169,7 +169,7 @@ After a ruling against an exception request, or a person's no, the plan SHALL go
 - **THEN** the plan goes back to the state that asked, its tree is unchanged, and the next task of the role names the request and that reason
 
 ### Requirement: [EXC-013] A request uses no attempt
-A transition that brings the plan back to the state that asked, from `request-ruling`, `request-escalated` or `exception-approving`, SHALL count neither as an attempt of that state's gate nor as an in-doubt attempt, as a person's answer to a request does not (ASK-006). A retry of a run of the arbitration SHALL count as any run's retry does.
+A transition by `resume` that brings the plan back to the state that asked, after a transition by `arbitrate` on `asked` took its request to arbitration, SHALL count neither as an attempt of that state's gate nor as an in-doubt attempt, as a person's answer to a request does not (ASK-006). A retry of a run of the arbitration SHALL count as any run's retry does. `transition.fired` SHALL record the transition's action, so that the arbitration is known whatever its states are named.
 
 #### Scenario: Plan review asks
 - **WHEN** p1 entered `plan-review` once, its run asks for a command within the ceiling, and after the ruling p1 enters `plan-review` again

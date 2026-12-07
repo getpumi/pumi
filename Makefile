@@ -126,7 +126,7 @@ generate:
 # archive of its buf.yaml and api/proto on standard input (decision 0483).
 buf:
 	$(BUF) lint
-	@git rev-parse --quiet --verify "$(AGAINST)^{tree}" >/dev/null 2>&1 || { echo "make buf: AGAINST=$(AGAINST) is not a commit or a tree" >&2; exit 1; }
+	@git rev-parse --quiet --verify "$(AGAINST)^{tree}" >/dev/null 2>&1 || { echo "make buf: AGAINST=$(AGAINST) is not a commit or a tree$(if $(filter file,$(origin AGAINST)),; AGAINST was not given and origin/main does not resolve)" >&2; exit 1; }
 	@if ! git ls-tree -r --name-only "$(AGAINST)" -- api/proto | grep -q '\.proto$$'; then \
 		echo "make buf: $(AGAINST) has no .proto files in api/proto, so buf breaking has nothing to compare" >&2; \
 	elif git rev-parse --quiet --verify "$(AGAINST)^{commit}" >/dev/null 2>&1; then \

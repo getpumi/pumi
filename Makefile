@@ -32,10 +32,12 @@ RANGE ?= origin/main..HEAD
 # tree. CI sets it to the base commit of the pull request.
 BASE ?=
 
-# AGAINST is the commit whose protobuf schema make buf compares with the
-# working tree's in buf breaking (decision 0090). CI sets it to the first
-# parent of the commit it checks.
-AGAINST ?= origin/main
+# AGAINST is the commit or tree whose protobuf schema make buf compares with
+# the working tree's in buf breaking (decision 0090). CI sets it to the first
+# parent of the commit it checks. Not given, it is origin/main, or, where
+# origin/main does not resolve, as in the workspace of an agent run, the
+# plan's base tree at refs/pumi/base (decision 0483).
+AGAINST ?= $(if $(shell git rev-parse --quiet --verify 'origin/main^{commit}' 2>/dev/null),origin/main,refs/pumi/base)
 
 # BUF runs the pinned buf (decision 0086).
 BUF := go tool -modfile=tools/buf.mod buf
@@ -119,15 +121,20 @@ generate:
 # buf runs buf lint on the protobuf schema and buf breaking against the schema
 # at AGAINST (decisions 0041 and 0090). buf fails on a side with no .proto
 # files, so when AGAINST has none in api/proto, buf breaking has nothing to
-# compare and is skipped; a name that is not a commit fails.
+# compare and is skipped; a name that is neither a commit nor a tree fails.
+# buf's git input checks out only commits, so buf reads a tree from a tar
+# archive of its buf.yaml and api/proto on standard input (decision 0483).
 buf:
 	$(BUF) lint
-	@git rev-parse --quiet --verify "$(AGAINST)^{commit}" >/dev/null || { echo "make buf: AGAINST=$(AGAINST) is not a commit" >&2; exit 1; }
-	@if git ls-tree -r --name-only "$(AGAINST)" -- api/proto | grep -q '\.proto$$'; then \
+	@git rev-parse --quiet --verify "$(AGAINST)^{tree}" >/dev/null 2>&1 || { echo "make buf: AGAINST=$(AGAINST) is not a commit or a tree" >&2; exit 1; }
+	@if ! git ls-tree -r --name-only "$(AGAINST)" -- api/proto | grep -q '\.proto$$'; then \
+		echo "make buf: $(AGAINST) has no .proto files in api/proto, so buf breaking has nothing to compare" >&2; \
+	elif git rev-parse --quiet --verify "$(AGAINST)^{commit}" >/dev/null 2>&1; then \
 		echo "$(BUF) breaking --against .git#ref=$(AGAINST)"; \
 		$(BUF) breaking --against ".git#ref=$(AGAINST)"; \
 	else \
-		echo "make buf: $(AGAINST) has no .proto files in api/proto, so buf breaking has nothing to compare" >&2; \
+		echo "git archive --format=tar $(AGAINST) -- buf.yaml api/proto | $(BUF) breaking --against -#format=tar"; \
+		git archive --format=tar "$(AGAINST)" -- buf.yaml api/proto | $(BUF) breaking --against "-#format=tar"; \
 	fi
 
 # cedar runs the pinned Rust Cedar CLI on the Cedar policies that git tracks

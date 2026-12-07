@@ -156,6 +156,13 @@ func (r *planRun) refusedForThePlan(req *harnessv1alpha1.ExceptionRequest) *refu
 			}
 		}
 	}
+	// An exception that a person's reversal granted counts as refused, so that no
+	// agent asks for it again (requirement RVS-003).
+	for _, f := range r.reversedExc {
+		if f.request.GetKind() == req.GetKind() && f.request.GetRule() == req.GetRule() {
+			return &f
+		}
+	}
 	return nil
 }
 
@@ -276,6 +283,8 @@ func (r *planRun) noRequestArbitration() string {
 		ceiling := r.k.cfg.Base.GetCapabilities().GetCommands()
 		for _, c := range q.grant.GetCommands() {
 			switch {
+			case r.rulingReversed[c.GetCommand()]:
+				return "arbitrate not asked, as a person reversed the arbitration's ruling on the command " + code(c.GetCommand()) + " for the plan, so a person decides (decision 0429)"
 			case r.rulingRefused[c.GetCommand()]:
 				return "arbitrate not asked, as an arbitration refused the command " + code(c.GetCommand()) + " for the plan, so a person decides (decision 0435)"
 			case !CommandWithin(c.GetCommand(), ceiling):
@@ -427,6 +436,11 @@ func (r *planRun) waitsForApproval(name string) bool {
 // waits with a new question (requirements EXC-007 and EXC-010). It reads only
 // what the log gives, so a replay skips the same transitions.
 func (r *planRun) skipsRequestMove(t workflow.Transition) bool {
+	// A transition for a reversal only is skipped in the same way, unless its
+	// target is the reversed ruling's return state (requirement RVS-005).
+	if t.Reversal {
+		return r.skipsReversal(t)
+	}
 	if t.Requester {
 		return r.open == nil || t.Target != r.open.state
 	}

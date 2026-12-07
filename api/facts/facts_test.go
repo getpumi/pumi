@@ -51,8 +51,8 @@ var want = map[string]struct {
 
 // Verifies: ARB-016
 func TestCatalogIsTheV1Catalog(t *testing.T) {
-	if Budget != 22 || CatalogVersion != "0.2.2" {
-		t.Errorf("the budget is %d and the catalog version %s, want 22 and 0.2.2 (decision 0430)", Budget, CatalogVersion)
+	if Budget != 22 || CatalogVersion != "0.2.3" {
+		t.Errorf("the budget is %d and the catalog version %s, want 22 and 0.2.3 (decision 0430)", Budget, CatalogVersion)
 	}
 	catalog, err := Catalog()
 	if err != nil {
@@ -83,6 +83,20 @@ func TestCatalogIsTheV1Catalog(t *testing.T) {
 	}
 	if !slices.IsSorted(names) {
 		t.Errorf("Catalog() is not sorted by name: %q", names)
+	}
+}
+
+// Verifies: ARB-009
+func TestTheArbitrationFactRecordsAReversal(t *testing.T) {
+	md := (&factsv1alpha1.Arbitration_Ruling{}).ProtoReflect().Descriptor()
+	for name, kind := range map[protoreflect.Name]protoreflect.Kind{
+		"reversed":      protoreflect.BoolKind,
+		"reversal_tree": protoreflect.StringKind,
+	} {
+		f := md.Fields().ByName(name)
+		if f == nil || f.Kind() != kind || f.IsList() {
+			t.Errorf("Arbitration.Ruling has no %s of kind %s (requirement ARB-009)", name, kind)
+		}
 	}
 }
 
@@ -174,9 +188,10 @@ func TestCatalogVersionAndBudget(t *testing.T) {
 	// conformance.audit and ambiguity.opinions add are fields added to facts,
 	// which break none, so z goes to 1 (judge-from-another-maker MKR-003 and
 	// MKR-004). The fact arbitration is new, which breaks none, so z goes to 2
-	// (requirement ARB-016).
-	if CatalogVersion != "0.2.2" {
-		t.Errorf("CatalogVersion = %q, want 0.2.2", CatalogVersion)
+	// (requirement ARB-016). The fields reversed and reversal_tree of
+	// arbitration break none, so z goes to 3 (requirement ARB-009).
+	if CatalogVersion != "0.2.3" {
+		t.Errorf("CatalogVersion = %q, want 0.2.3", CatalogVersion)
 	}
 	// The budget of decision 0017, raised to 22 by decision 0430.
 	if Budget != 22 {

@@ -220,7 +220,7 @@ func (k *kernel) followOutput(res *eventsv1alpha1.InvocationResult) error {
 // arbitration ARB-011).
 func (r *planRun) useAnswer(doc *runnerv1alpha1.Invocation) {
 	if doc.GetComponent().GetKind() == harnessv1alpha1.Component_KIND_AGENT_RUN {
-		r.answer, r.rework = "", nil
+		r.answer, r.rework, r.reversed = "", nil, nil
 	}
 }
 

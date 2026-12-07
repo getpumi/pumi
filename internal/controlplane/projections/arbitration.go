@@ -20,9 +20,9 @@ import (
 const planReviewGate = "planReview"
 
 // arbitrationTypes are the event types that the arbitration fact reads: the
-// rulings, and the plan's invocations with their results, whose planning output
-// lists the changes.
-var arbitrationTypes = slices.Concat(invocationTypes, []string{events.TypeArbitrationRuled})
+// rulings and a person's reversals of them, and the plan's invocations with
+// their results, whose planning output lists the changes.
+var arbitrationTypes = slices.Concat(invocationTypes, []string{events.TypeArbitrationRuled, events.TypeRulingReversed})
 
 // arbitration projects arbitration: the ruling of the plan's last
 // arbitration.ruled of the matter (requirement ARB-009, decision 0430). For the
@@ -49,6 +49,15 @@ func arbitration() Projection {
 					return nil, err
 				}
 			}
+			// A person's reversal of this ruling turns it, with the tree that
+			// the reversal is bound to (ARB-009).
+			reversal, err := lastReversal(keys.Plan, evs[before].GetId(), evs[before+1:])
+			if err != nil {
+				return nil, err
+			}
+			if reversal != nil {
+				value.ForWork, value.Reversed, value.ReversalTree = !value.ForWork, true, reversal.GetTree()
+			}
 			return &factsv1alpha1.Arbitration{Plan: keys.Plan, Matter: keys.Matter, Value: value}, nil
 		},
 	}
@@ -72,6 +81,25 @@ func lastRuling(keys Keys, evs []*cloudeventsv1.CloudEvent) (*eventsv1alpha1.Arb
 		}
 	}
 	return last, at, nil
+}
+
+// lastReversal returns the last ruling.reversed of the plan in evs that names
+// the ruling with the id ruling, or nil when there is none.
+func lastReversal(plan, ruling string, evs []*cloudeventsv1.CloudEvent) (*eventsv1alpha1.RulingReversed, error) {
+	var last *eventsv1alpha1.RulingReversed
+	for _, e := range evs {
+		if e.GetType() != events.TypeRulingReversed {
+			continue
+		}
+		var r eventsv1alpha1.RulingReversed
+		if err := data(e, &r); err != nil {
+			return nil, err
+		}
+		if r.GetPlan() == plan && r.GetRuling() == ruling {
+			last = &r
+		}
+	}
+	return last, nil
 }
 
 // decisionsBefore returns the recorded decisions that the changes of the plan's

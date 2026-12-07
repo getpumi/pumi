@@ -142,6 +142,10 @@ const retry = "retry"
 const (
 	arbitrate = "arbitrate"
 	rework    = "rework"
+	// reverse is the workflow action that follows a person's reversal of a
+	// ruling: it is about the matter of the ruling that the plan's last
+	// ruling.reversed names (requirement RVS-004).
+	reverse = "reverse"
 )
 
 // matterOf returns the matter whose arbitration the decision of action for plan
@@ -159,8 +163,46 @@ func (s *Service) matterOf(at uint64, action, plan string) (string, error) {
 		return s.gateOf(at, plan)
 	case rework:
 		return s.ruledMatter(at, plan)
+	case reverse:
+		return s.reversedMatter(at, plan)
 	}
 	return action, nil
+}
+
+// reversedMatter returns the matter of the arbitration.ruled that the plan's last
+// ruling.reversed names as of the position at, a gate or the id of a request's
+// event, or "" when the plan has no reversal (requirement RVS-004).
+func (s *Service) reversedMatter(at uint64, plan string) (string, error) {
+	var reversed eventsv1alpha1.RulingReversed
+	ruling := ""
+	if err := s.eachUpTo(at, events.TypeRulingReversed, &reversed, func() {
+		if reversed.GetPlan() == plan {
+			ruling = reversed.GetRuling()
+		}
+	}); err != nil || ruling == "" {
+		return "", err
+	}
+	var ruled eventsv1alpha1.ArbitrationRuled
+	matter := ""
+	found, _, err := s.log.Read(embeddedlog.Filter{Types: []string{events.TypeArbitrationRuled}})
+	if err != nil {
+		return "", err
+	}
+	for _, e := range found {
+		if e.Position > at {
+			break
+		}
+		if e.Event.GetId() != ruling {
+			continue
+		}
+		if err := e.Event.GetProtoData().UnmarshalTo(&ruled); err != nil {
+			return "", fmt.Errorf("the data of the event %s: %w", e.Event.GetId(), err)
+		}
+		if ruled.GetPlan() == plan {
+			matter = ruled.GetMatter()
+		}
+	}
+	return matter, nil
 }
 
 // requestMatter returns the id of the event of the plan's last request, a

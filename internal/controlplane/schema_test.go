@@ -214,7 +214,7 @@ var permissions = []string{"approve", "cancel", "override", "writeVerdict"}
 
 // workflowActions are the actions of 0169 and 0171 that the workflow's
 // transitions name besides the gates.
-var workflowActions = []string{"advance", "arbitrate", "ask", "escalate", "requestGrant", "resume", "retry", "rework", "sendBack"}
+var workflowActions = []string{"advance", "arbitrate", "ask", "escalate", "requestGrant", "resume", "retry", "reverse", "rework", "sendBack"}
 
 func TestTheWorkflowActionsReadWhatTheirDecisionsSay(t *testing.T) {
 	// retry reads the attempts and the gate's maxAttempts, the usage and the
@@ -228,8 +228,12 @@ func TestTheWorkflowActionsReadWhatTheirDecisionsSay(t *testing.T) {
 		"pass: Long, passMakers: Long, workMakers: Set<String>}"
 	// arbitrate and rework read the arbitration, the usage and the hard caps,
 	// and arbitrate also the plan's changes (arbitration ARB-012 to ARB-014).
-	arbitration := "{decisions: Set<String>, forWork: Bool, models: Set<String>, otherMakers: Bool, tree: String}"
+	// A person's reversal turns it, with the tree of the reversal (requirement
+	// RVS-004), and reverse reads it alone with the usage and the hard caps.
+	arbitration := "{decisions: Set<String>, forWork: Bool, models: Set<String>, otherMakers: Bool, " +
+		"reversalTree: String, reversed: Bool, tree: String}"
 	want := map[string]string{
+		"reverse": "{arbitration: " + arbitration + ", hardCaps: " + usage + ", usage: " + usage + "}",
 		"arbitrate": "{arbitration?: " + arbitration + ", hardCaps: " + usage +
 			", planChanges?: {decisions: Set<String>, disagreed: Set<String>, models: Set<String>}, usage: " + usage + "}",
 		"rework": "{arbitration: " + arbitration + ", hardCaps: " + usage + ", usage: " + usage + "}",

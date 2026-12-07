@@ -133,7 +133,7 @@ func TestFinalCarriesMerged(t *testing.T) {
 
 func TestATransitionHasATriggerATargetAnActionAndTheArchiveStepsItHoldsUnder(t *testing.T) {
 	tr := (&workflowv1alpha1.Transition{}).ProtoReflect().Descriptor()
-	if got, want := fieldNames(tr), []string{"action", "archive_steps", "requester", "target", "trigger"}; !slices.Equal(got, want) {
+	if got, want := fieldNames(tr), []string{"action", "archive_steps", "requester", "reversal", "target", "trigger"}; !slices.Equal(got, want) {
 		t.Fatalf("Transition has %q, want %q (decisions 0168 and 0296)", got, want)
 	}
 	if f := fieldOf(t, tr, "archive_steps"); !f.IsList() || f.Enum() == nil || f.Enum().FullName() != "pumi.config.v1alpha1.Project.ArchiveStep" {
@@ -369,6 +369,14 @@ func TestTheWorkflowSchemaHasRequestersAndApprovals(t *testing.T) {
 	w := (&workflowv1alpha1.Wait{}).ProtoReflect().Descriptor()
 	if f := fieldOf(t, w, "exception_approval"); f.Kind() != protoreflect.BoolKind || f.IsList() {
 		t.Errorf("Wait.exception_approval is not a bool (decision 0434)")
+	}
+}
+
+// Verifies: RVS-005
+func TestTheWorkflowSchemaHasReversals(t *testing.T) {
+	tr := (&workflowv1alpha1.Transition{}).ProtoReflect().Descriptor()
+	if f := fieldOf(t, tr, "reversal"); f.Kind() != protoreflect.BoolKind || f.IsList() {
+		t.Errorf("Transition.reversal is not a bool (decision 0429)")
 	}
 }
 

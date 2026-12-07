@@ -29,8 +29,9 @@ import (
 // ambiguity.opinions, raises y (decision 0385). Adding fields to a fact, such as
 // the makers of plan.review, conformance.audit and ambiguity.opinions, breaks
 // no fact and raises z (judge-from-another-maker MKR-003 and MKR-004). The new
-// fact arbitration breaks none and raises z too (requirement ARB-016).
-const CatalogVersion = "0.2.2"
+// fact arbitration breaks none and raises z too (requirement ARB-016), as do
+// its fields reversed and reversal_tree (requirement ARB-009).
+const CatalogVersion = "0.2.3"
 
 // Budget is the most facts the v1alpha1 catalog may hold (decisions 0017 and
 // 0430).

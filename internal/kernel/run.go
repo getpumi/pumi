@@ -201,6 +201,12 @@ type kernel struct {
 	// appliedRulings holds the arbitrators' invocations whose ruling of a request
 	// the kernel has applied, so that it applies each once (requirement EXC-008).
 	appliedRulings map[string]bool
+	// rulingEvents holds each arbitration.ruled of the log by its event id, which
+	// a person's reversal names, and appliedReversals the ids of the
+	// ruling.reversed events whose reverse the kernel has applied, so that it
+	// applies each once (requirements RVS-004 and RVS-005).
+	rulingEvents     map[string]*eventsv1alpha1.ArbitrationRuled
+	appliedReversals map[string]bool
 	// requestOfRun holds the request that the log records for each run that asked,
 	// and ruledBy the arbitration.ruled of each arbitrator's run, by invocation,
 	// as the kernel indexes the log before it handles it, so that a restart that
@@ -455,6 +461,17 @@ type planRun struct {
 	// waitingApproval is whether the plan waits in a state for a person's yes or
 	// no to a granted exception (requirement EXC-010).
 	waitingApproval bool
+	// reversing is the plan's last ruling.reversed that names a ruling of the
+	// plan, which the transitions for a reversal only read, and reversed the
+	// reversal that the plan's next agent tasks carry until one reports an
+	// output (requirements RVS-005 and RVS-006).
+	reversing, reversed *reversal
+	// reversedExc are the exceptions that a person's reversal granted, which count
+	// as refused so that no agent asks for them again, and rulingReversed the
+	// commands whose ruling a person reversed, which are not argued again
+	// (requirement RVS-003).
+	reversedExc    []refusedException
+	rulingReversed map[string]bool
 }
 
 // refusedCommand is a command that a person refused for a plan, with the
@@ -619,6 +636,7 @@ func newKernel(cfg Config) (*kernel, error) {
 		requestedBy: map[string]bool{}, decisions: map[string][]decision{}, positionOf: map[string]uint64{}, ruled: map[string]bool{},
 		excs: map[string]*excAsk{}, exceptionRequests: map[string]*eventsv1alpha1.ExceptionRequested{}, exceptionAsked: map[string]bool{},
 		appliedRulings: map[string]bool{}, requestOfRun: map[string]*openRequest{}, ruledBy: map[string]*eventsv1alpha1.ArbitrationRuled{},
+		rulingEvents: map[string]*eventsv1alpha1.ArbitrationRuled{}, appliedReversals: map[string]bool{},
 	}
 	for _, s := range cfg.Workflow.Definition().GetStates() {
 		k.states[s.GetName()] = s
@@ -645,6 +663,7 @@ func (k *kernel) newPlan(a *eventsv1alpha1.PlanAdded, id, source string) (*planR
 		wf: k.cfg.Workflow, states: k.states, changeTree: a.GetChangeTree(), signedOffBy: a.GetSignedOffBy(),
 		roleAllowed: map[string][]string{}, roleRefused: map[string][]refusedCommand{}, uncounted: map[string][]string{},
 		excRefused: map[string][]refusedException{}, rulingRefused: map[string]bool{}, rulings: map[string]*eventsv1alpha1.ArbitrationRuled{},
+		rulingReversed: map[string]bool{},
 	}
 	if a.GetHandoff() != nil {
 		if k.cfg.Refinement == nil {
@@ -1317,8 +1336,21 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 		if err := unpack(e, &a); err != nil {
 			return err
 		}
+		k.rulingEvents[e.GetId()] = &a
 		if r, ok := k.plans[a.GetPlan()]; ok {
 			r.applyRuling(&a)
+		}
+		return nil
+	},
+	// A person's reversal names a ruling of the plan whose subject it is, and
+	// the transitions for a reversal only read it (requirement RVS-005).
+	events.TypeRulingReversed: func(k *kernel, e *cloudeventsv1.CloudEvent) error {
+		var a eventsv1alpha1.RulingReversed
+		if err := unpack(e, &a); err != nil {
+			return err
+		}
+		if r, ok := k.plans[subjectOf(e)]; ok {
+			r.followReversal(e.GetId(), &a)
 		}
 		return nil
 	},
@@ -2251,6 +2283,8 @@ func (r *planRun) agentTask(ctx context.Context, task string, state *workflowv1a
 	// gets it (ARB-011).
 	section += r.arbitrationSections(inv)
 	section += r.reworkSection()
+	// An agent run after a person reversed a ruling is told (requirement RVS-006).
+	section += r.reversalSection()
 	// An agent run after an exception was granted for the plan, or refused to
 	// its model role, is told (requirements EXC-009 and EXC-012).
 	section += r.grantedSection()

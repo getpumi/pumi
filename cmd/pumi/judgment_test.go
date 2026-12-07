@@ -94,25 +94,23 @@ func expectDecision(t *testing.T, what string, res *controlplanev1alpha1.DecideR
 
 // TestTheJudgmentGatesHoldAtTheLevelsAProjectRuns: at the level that a lock
 // gives, which chooses the public set's profile default, and at the level of
-// the repository's own .pumi/pumi.txtpb, the conformance gate passes an audit
-// that passes the tree; for one that fails it or gives no verdict it is denied
-// at the default level, and passes by gate.warn with a warning at the
-// self-development level, which warns the conformance gate; the retry after a
-// failing audit is allowed and the retry after an audit with no verdict is
-// denied at both; the ambiguity gate passes a second opinion that agrees and is
-// denied for one that does not; and the checks gate is denied for the check
-// result of an implementation that changes nothing (model-judgment JDG-012,
-// with JDG-002, JDG-006 and JDG-011).
+// the repository's own .pumi/pumi.txtpb, which enforces the conformance gate
+// too (decision 0493), the conformance gate passes an audit that passes the
+// tree and is denied, with no warning, for one that fails it or gives no
+// verdict; the retry after a failing audit is allowed and the retry after an
+// audit with no verdict is denied; the ambiguity gate passes a second opinion
+// that agrees and is denied for one that does not; and the checks gate is
+// denied for the check result of an implementation that changes nothing
+// (model-judgment JDG-012, with JDG-002, JDG-006 and JDG-011).
 //
 // Verifies: JDG-012
 func TestTheJudgmentGatesHoldAtTheLevelsAProjectRuns(t *testing.T) {
 	levels := []struct {
-		name             string
-		load             func(*testing.T) controlplane.Config
-		warnsConformance bool
+		name string
+		load func(*testing.T) controlplane.Config
 	}{
-		{"the public default profile", publicDefaultLevel, false},
-		{"the repository's own file", ownLevel, true},
+		{"the public default profile", publicDefaultLevel},
+		{"the repository's own file", ownLevel},
 	}
 	for _, l := range levels {
 		t.Run(l.name, func(t *testing.T) {
@@ -145,16 +143,13 @@ func TestTheJudgmentGatesHoldAtTheLevelsAProjectRuns(t *testing.T) {
 			} {
 				t.Run(c.name, func(t *testing.T) {
 					p := audit(t, c.output)
-					allow, by, warnings := c.gate, "", 0
-					switch {
-					case c.gate:
+					by := ""
+					if c.gate {
 						by = "gate.conformance"
-					case l.warnsConformance:
-						allow, by, warnings = true, "gate.warn", 1
 					}
-					expectDecision(t, "the conformance gate", p.decideOn("conformance"), allow, by)
-					if n := p.warnings(); n != warnings {
-						t.Errorf("the log has %d warnings, want %d", n, warnings)
+					expectDecision(t, "the conformance gate", p.decideOn("conformance"), c.gate, by)
+					if n := p.warnings(); n != 0 {
+						t.Errorf("the log has %d warnings, want none", n)
 					}
 					expectDecision(t, "the retry", p.decideOn("retry"), c.retry, c.retryBy)
 				})

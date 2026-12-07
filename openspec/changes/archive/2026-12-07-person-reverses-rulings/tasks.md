@@ -57,4 +57,4 @@ The tests that read `.pumi/`, which only a person writes, fail from task 2.4 on 
 
 - [x] 5.1 Write `.pumi/workflows/full/workflow.txtpb`: copy the transitions on `dev.getpumi.ruling.reversed` of `awaiting-approval` of the first workflow, as task 2.4 left them.
 - [x] 5.2 If a test of Pumi's own level reports a changed policy digest, update the pins of `.pumi/pumi.lock.txtpb` (and `.pumi/policy/pumi/set.txtpb` if it names the changed set) to the digests that pumi reports. No test of Pumi's own level reported a changed digest (`go test -count=1 -run TestTheOwn ./cmd/pumi` passes), so no pin changed.
-- [ ] 5.3 Run `make build`, `make test`, `make lint`, `make imports` and `make spdx`; the tests of Pumi's own configuration now pass.
+- [x] 5.3 Run `make build`, `make test`, `make lint`, `make imports` and `make spdx`; the tests of Pumi's own configuration now pass.

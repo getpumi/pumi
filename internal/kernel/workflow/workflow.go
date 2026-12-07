@@ -97,6 +97,10 @@ type Transition struct {
 	// kernel skips it unless its target is the state whose run made the
 	// plan's open request (requirement EXC-007, decision 0435).
 	Requester bool
+	// Reversal is whether the transition holds for a reversal only: the kernel
+	// skips it unless its target is the reversed ruling's return state
+	// (requirement RVS-005, decision 0429).
+	Reversal bool
 }
 
 // ArchiveSteps are the archive steps of a project (decision 0278). A
@@ -623,7 +627,7 @@ func (l *loader) checkTransitions(s *workflowv1alpha1.State) {
 		steps := l.checkArchiveSteps(at, t)
 		tr := Transition{
 			Index: len(l.w.transitions), State: name, Trigger: trig, Target: t.GetTarget(), Action: t.GetAction(), ArchiveSteps: steps,
-			Requester: t.GetRequester(),
+			Requester: t.GetRequester(), Reversal: t.GetReversal(),
 		}
 		markLast(last, tr, i)
 		l.w.own[name] = append(l.w.own[name], len(l.w.transitions))

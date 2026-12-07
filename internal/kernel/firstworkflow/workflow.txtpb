@@ -65,6 +65,17 @@
 # exception-approving for a person's yes. A request that an arbitration cannot
 # finish waits in request-escalated.
 #
+# At final approval a person may reverse a ruling of the plan with a reason
+# (requirements RVS-001 to RVS-008, decision 0429). Awaiting approval, on
+# dev.getpumi.ruling.reversed, tries reverse, which a reversed ruling on the tree
+# to approve allows (RVS-004), to the state that the ruling's work is done in:
+# the transition marked reversal holds only when its target is the reversed
+# ruling's return state, the target of the rework transition of the state that
+# ruled, or the state that asked, for a request (RVS-005). Under the archive
+# step after the conformance audit the plan goes to archived implementing for any
+# ruling instead. Otherwise escalate. The next tasks carry the person's reversal
+# (RVS-006).
+#
 # The archive step of the project places the archive state (decisions 0278
 # and 0296): a transition that lists archive_steps holds only under them.
 # After implementing, the default, the change is archived before the
@@ -3069,7 +3080,12 @@ states {
 # merge on the mergeApproval gate, which a person's approval of the tree passes
 # (merge gates MRG-009); otherwise, after a rejection, back to
 # implementing on resume, or to archived implementing under the archive step
-# after the conformance audit (decision 0380); otherwise escalate.
+# after the conformance audit (decision 0380). On ruling.reversed, a person's
+# reversal of a ruling (requirements RVS-004 and RVS-005, decisions 0380 and
+# 0429): reverse, which a reversal of a ruling on this tree allows, back to the
+# state of the ruling's work, on the transition whose target is that state
+# (reversal), or, under the archive step after the conformance audit, to
+# archived implementing for any ruling; otherwise escalate.
 states {
   name: "awaiting-approval"
   parent: "active"
@@ -3094,6 +3110,59 @@ states {
   }
   transitions {
     trigger { event: "dev.getpumi.approval.recorded" }
+    target: "awaiting-approval-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.ruling.reversed" }
+    target: "planning"
+    action: "reverse"
+    reversal: true
+    archive_steps: [ARCHIVE_STEP_AFTER_IMPLEMENTING, ARCHIVE_STEP_OFF]
+  }
+  transitions {
+    trigger { event: "dev.getpumi.ruling.reversed" }
+    target: "second-opinion"
+    action: "reverse"
+    reversal: true
+    archive_steps: [ARCHIVE_STEP_AFTER_IMPLEMENTING, ARCHIVE_STEP_OFF]
+  }
+  transitions {
+    trigger { event: "dev.getpumi.ruling.reversed" }
+    target: "comparing"
+    action: "reverse"
+    reversal: true
+    archive_steps: [ARCHIVE_STEP_AFTER_IMPLEMENTING, ARCHIVE_STEP_OFF]
+  }
+  transitions {
+    trigger { event: "dev.getpumi.ruling.reversed" }
+    target: "plan-review"
+    action: "reverse"
+    reversal: true
+    archive_steps: [ARCHIVE_STEP_AFTER_IMPLEMENTING, ARCHIVE_STEP_OFF]
+  }
+  transitions {
+    trigger { event: "dev.getpumi.ruling.reversed" }
+    target: "implementing"
+    action: "reverse"
+    reversal: true
+    archive_steps: [ARCHIVE_STEP_AFTER_IMPLEMENTING, ARCHIVE_STEP_OFF]
+  }
+  transitions {
+    trigger { event: "dev.getpumi.ruling.reversed" }
+    target: "conformance-audit"
+    action: "reverse"
+    reversal: true
+    archive_steps: [ARCHIVE_STEP_AFTER_IMPLEMENTING, ARCHIVE_STEP_OFF]
+  }
+  transitions {
+    trigger { event: "dev.getpumi.ruling.reversed" }
+    target: "archived-implementing"
+    action: "reverse"
+    archive_steps: ARCHIVE_STEP_AFTER_CONFORMANCE
+  }
+  transitions {
+    trigger { event: "dev.getpumi.ruling.reversed" }
     target: "awaiting-approval-escalated"
     action: "escalate"
   }

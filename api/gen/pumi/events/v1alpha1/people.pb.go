@@ -283,6 +283,114 @@ func (x *EscalationResolved) GetTreeChanges() []*v1alpha1.PersonChange {
 	return nil
 }
 
+// RulingReversed is the data of dev.getpumi.ruling.reversed: a person's
+// reversal of an arbitration's ruling at final approval, with a reason
+// (requirements RVS-002, RVS-003 and RVS-007, decision 0429). Only a person
+// appends it, and the control plane decides approve for the plan before it
+// does. The arbitration fact is projected from it as well as from the ruling.
+type RulingReversed struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The plan.
+	Plan string `protobuf:"bytes,1,opt,name=plan,proto3" json:"plan,omitempty"`
+	// The id of the dev.getpumi.arbitration.ruled event that the person reverses.
+	Ruling string `protobuf:"bytes,2,opt,name=ruling,proto3" json:"ruling,omitempty"`
+	// The person.
+	Person string `protobuf:"bytes,3,opt,name=person,proto3" json:"person,omitempty"`
+	// Why, which is required.
+	Reason string `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
+	// The plan's tree that the reversal is bound to (requirement RVS-004).
+	Tree string `protobuf:"bytes,5,opt,name=tree,proto3" json:"tree,omitempty"`
+	// For a reversal of a ruling against an exception request that has entries,
+	// the tree that the person gives the plan: the plan's tree with each entry's
+	// content at its path (requirement RVS-007). Empty otherwise.
+	EntriesTree string `protobuf:"bytes,6,opt,name=entries_tree,json=entriesTree,proto3" json:"entries_tree,omitempty"`
+	// The paths that entries_tree changes from tree, each with its object in
+	// entries_tree, which the checks leave out of the protected paths and of the
+	// paths outside the declared paths (requirement RVS-007).
+	TreeChanges   []*v1alpha1.PersonChange `protobuf:"bytes,7,rep,name=tree_changes,json=treeChanges,proto3" json:"tree_changes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RulingReversed) Reset() {
+	*x = RulingReversed{}
+	mi := &file_pumi_events_v1alpha1_people_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RulingReversed) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RulingReversed) ProtoMessage() {}
+
+func (x *RulingReversed) ProtoReflect() protoreflect.Message {
+	mi := &file_pumi_events_v1alpha1_people_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RulingReversed.ProtoReflect.Descriptor instead.
+func (*RulingReversed) Descriptor() ([]byte, []int) {
+	return file_pumi_events_v1alpha1_people_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *RulingReversed) GetPlan() string {
+	if x != nil {
+		return x.Plan
+	}
+	return ""
+}
+
+func (x *RulingReversed) GetRuling() string {
+	if x != nil {
+		return x.Ruling
+	}
+	return ""
+}
+
+func (x *RulingReversed) GetPerson() string {
+	if x != nil {
+		return x.Person
+	}
+	return ""
+}
+
+func (x *RulingReversed) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *RulingReversed) GetTree() string {
+	if x != nil {
+		return x.Tree
+	}
+	return ""
+}
+
+func (x *RulingReversed) GetEntriesTree() string {
+	if x != nil {
+		return x.EntriesTree
+	}
+	return ""
+}
+
+func (x *RulingReversed) GetTreeChanges() []*v1alpha1.PersonChange {
+	if x != nil {
+		return x.TreeChanges
+	}
+	return nil
+}
+
 // OverrideRecorded is the data of dev.getpumi.override.recorded: a person
 // overrides a settable gate for one tree (decision 0139).
 type OverrideRecorded struct {
@@ -306,7 +414,7 @@ type OverrideRecorded struct {
 
 func (x *OverrideRecorded) Reset() {
 	*x = OverrideRecorded{}
-	mi := &file_pumi_events_v1alpha1_people_proto_msgTypes[3]
+	mi := &file_pumi_events_v1alpha1_people_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -318,7 +426,7 @@ func (x *OverrideRecorded) String() string {
 func (*OverrideRecorded) ProtoMessage() {}
 
 func (x *OverrideRecorded) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_events_v1alpha1_people_proto_msgTypes[3]
+	mi := &file_pumi_events_v1alpha1_people_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -331,7 +439,7 @@ func (x *OverrideRecorded) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OverrideRecorded.ProtoReflect.Descriptor instead.
 func (*OverrideRecorded) Descriptor() ([]byte, []int) {
-	return file_pumi_events_v1alpha1_people_proto_rawDescGZIP(), []int{3}
+	return file_pumi_events_v1alpha1_people_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *OverrideRecorded) GetPerson() string {
@@ -399,7 +507,15 @@ const file_pumi_events_v1alpha1_people_proto_rawDesc = "" +
 	"\x06person\x18\x02 \x01(\tR\x06person\x12\x16\n" +
 	"\x06answer\x18\x03 \x01(\tR\x06answer\x12\x12\n" +
 	"\x04tree\x18\x04 \x01(\tR\x04tree\x12F\n" +
-	"\ftree_changes\x18\x05 \x03(\v2#.pumi.harness.v1alpha1.PersonChangeR\vtreeChanges\"\x9a\x01\n" +
+	"\ftree_changes\x18\x05 \x03(\v2#.pumi.harness.v1alpha1.PersonChangeR\vtreeChanges\"\xeb\x01\n" +
+	"\x0eRulingReversed\x12\x12\n" +
+	"\x04plan\x18\x01 \x01(\tR\x04plan\x12\x16\n" +
+	"\x06ruling\x18\x02 \x01(\tR\x06ruling\x12\x16\n" +
+	"\x06person\x18\x03 \x01(\tR\x06person\x12\x16\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason\x12\x12\n" +
+	"\x04tree\x18\x05 \x01(\tR\x04tree\x12!\n" +
+	"\fentries_tree\x18\x06 \x01(\tR\ventriesTree\x12F\n" +
+	"\ftree_changes\x18\a \x03(\v2#.pumi.harness.v1alpha1.PersonChangeR\vtreeChanges\"\x9a\x01\n" +
 	"\x10OverrideRecorded\x12\x16\n" +
 	"\x06person\x18\x01 \x01(\tR\x06person\x12\x1a\n" +
 	"\bdecision\x18\x02 \x01(\tR\bdecision\x12\x12\n" +
@@ -422,23 +538,25 @@ func file_pumi_events_v1alpha1_people_proto_rawDescGZIP() []byte {
 }
 
 var file_pumi_events_v1alpha1_people_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_pumi_events_v1alpha1_people_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_pumi_events_v1alpha1_people_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_pumi_events_v1alpha1_people_proto_goTypes = []any{
 	(ApprovalRecorded_Answer)(0),  // 0: pumi.events.v1alpha1.ApprovalRecorded.Answer
 	(*ApprovalRecorded)(nil),      // 1: pumi.events.v1alpha1.ApprovalRecorded
 	(*EscalationRaised)(nil),      // 2: pumi.events.v1alpha1.EscalationRaised
 	(*EscalationResolved)(nil),    // 3: pumi.events.v1alpha1.EscalationResolved
-	(*OverrideRecorded)(nil),      // 4: pumi.events.v1alpha1.OverrideRecorded
-	(*v1alpha1.PersonChange)(nil), // 5: pumi.harness.v1alpha1.PersonChange
+	(*RulingReversed)(nil),        // 4: pumi.events.v1alpha1.RulingReversed
+	(*OverrideRecorded)(nil),      // 5: pumi.events.v1alpha1.OverrideRecorded
+	(*v1alpha1.PersonChange)(nil), // 6: pumi.harness.v1alpha1.PersonChange
 }
 var file_pumi_events_v1alpha1_people_proto_depIdxs = []int32{
 	0, // 0: pumi.events.v1alpha1.ApprovalRecorded.answer:type_name -> pumi.events.v1alpha1.ApprovalRecorded.Answer
-	5, // 1: pumi.events.v1alpha1.EscalationResolved.tree_changes:type_name -> pumi.harness.v1alpha1.PersonChange
-	2, // [2:2] is the sub-list for method output_type
-	2, // [2:2] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	6, // 1: pumi.events.v1alpha1.EscalationResolved.tree_changes:type_name -> pumi.harness.v1alpha1.PersonChange
+	6, // 2: pumi.events.v1alpha1.RulingReversed.tree_changes:type_name -> pumi.harness.v1alpha1.PersonChange
+	3, // [3:3] is the sub-list for method output_type
+	3, // [3:3] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_pumi_events_v1alpha1_people_proto_init() }
@@ -452,7 +570,7 @@ func file_pumi_events_v1alpha1_people_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pumi_events_v1alpha1_people_proto_rawDesc), len(file_pumi_events_v1alpha1_people_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   4,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

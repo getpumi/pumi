@@ -254,6 +254,8 @@ func (r *planRun) openFor(action, trigger, from, cause string) {
 		r.openDispute(from, cause)
 	case action == reworkAction:
 		r.openRework()
+	case action == reverseAction:
+		r.openReversal(cause)
 	}
 }
 

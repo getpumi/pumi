@@ -34,9 +34,9 @@ forbid (
 unless
 { context.headState.upToDate && context.headState.tree == resource.tree };
 
-// No gate decision, no merge, and no retry, advance, resume, arbitrate or
-// rework once usage is over a hard cap, because each leads to more spending
-// (decision 0169, arbitration ARB-014). The
+// No gate decision, no merge, and no retry, advance, resume, arbitrate,
+// rework or reverse once usage is over a hard cap, because each leads to more
+// spending (decision 0169, arbitration ARB-014, RVS-004). The
 // caps come from the project configuration, set during bootstrapping, not
 // from the profile. The permissions spend nothing, so the caps do not apply
 // to them, and a cancel because a cap was reached is never forbidden by the
@@ -62,7 +62,8 @@ forbid (
      Pumi::Action::"advance",
      Pumi::Action::"resume",
      Pumi::Action::"arbitrate",
-     Pumi::Action::"rework"],
+     Pumi::Action::"rework",
+     Pumi::Action::"reverse"],
   resource
 )
 when

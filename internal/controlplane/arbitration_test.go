@@ -142,6 +142,69 @@ func TestARulingForTheWorkIsNotReworked(t *testing.T) {
 	checkDecision(t, s, "rework", rulingKeys, false)
 }
 
+// reversal returns the ruling.reversed of plan-a on the tree of the ruling with
+// the id ruling.
+func reversal(ruling, tree string) *eventsv1alpha1.RulingReversed {
+	return &eventsv1alpha1.RulingReversed{Plan: "plan-a", Ruling: ruling, Person: "michael@example.com", Reason: "the plan misses FOO-002", Tree: tree}
+}
+
+// Verifies: RVS-004
+func TestReverseReadsTheReversedMatter(t *testing.T) {
+	t.Run("a gate", func(t *testing.T) {
+		s := planReviewDispute(t, "")
+		write(t, s, "plan-a", arbitrationRuns(t)...)
+		write(t, s, "plan-a", ruled("planReview", true, true))
+		id := requestIDs(t, s, events.TypeArbitrationRuled)[0]
+		// Another matter's ruling comes last, so that the reversal is the one
+		// that names the matter, not the plan's last ruling.
+		write(t, s, "plan-a", ruled("conformance", true, true))
+		checkDecision(t, s, "reverse", rulingKeys, false)
+		write(t, s, "plan-a", reversal(id, "tree-1"))
+		checkDecision(t, s, "reverse", rulingKeys, true, "core.reverse")
+	})
+	t.Run("a request", func(t *testing.T) {
+		s := planReviewDispute(t, "")
+		write(t, s, "plan-a", &eventsv1alpha1.GrantRequested{
+			Plan: "plan-a", Invocation: "i-2", ModelRole: "plan-reviewer", State: "plan-review",
+			Commands: []*eventsv1alpha1.GrantRequested_Command{{Command: "go test ./x"}},
+		})
+		request := requestIDs(t, s, events.TypeGrantRequested)[0]
+		write(t, s, "plan-a", ruled(request, false, true))
+		write(t, s, "plan-a", reversal(requestIDs(t, s, events.TypeArbitrationRuled)[0], "tree-1"))
+		checkDecision(t, s, "reverse", rulingKeys, true, "core.reverse")
+	})
+	t.Run("another tree", func(t *testing.T) {
+		s := planReviewDispute(t, "")
+		write(t, s, "plan-a", ruled("planReview", true, true))
+		write(t, s, "plan-a", reversal(requestIDs(t, s, events.TypeArbitrationRuled)[0], "tree-0"))
+		checkDecision(t, s, "reverse", rulingKeys, false)
+	})
+	t.Run("another plan's reversal", func(t *testing.T) {
+		s := planReviewDispute(t, "")
+		write(t, s, "plan-a", ruled("planReview", true, true))
+		other := reversal(requestIDs(t, s, events.TypeArbitrationRuled)[0], "tree-1")
+		other.Plan = "plan-b"
+		write(t, s, "plan-b", &eventsv1alpha1.PlanAdded{Plan: "plan-b", Track: "main"}, other)
+		checkDecision(t, s, "reverse", rulingKeys, false)
+	})
+	t.Run("over a hard cap", func(t *testing.T) {
+		s := planReviewDispute(t, "")
+		write(t, s, "plan-a", ruled("planReview", true, true))
+		write(t, s, "plan-a", reversal(requestIDs(t, s, events.TypeArbitrationRuled)[0], "tree-1"))
+		p := fixed("usage", &factsv1alpha1.Usage{Invocation: "i-2", Plan: "plan-a", Value: &factsv1alpha1.Usage_Totals{Tokens: policy.DefaultHardCaps().Tokens + 1}})
+		s.projections[p.Fact] = p
+		checkDecision(t, s, "reverse", rulingKeys, false, "invariant.caps")
+	})
+}
+
+// Verifies: RVS-003
+func TestAReversedRulingStillCountsForTheOnceRule(t *testing.T) {
+	s := planReviewDispute(t, "")
+	write(t, s, "plan-a", ruled("planReview", true, true))
+	write(t, s, "plan-a", reversal(requestIDs(t, s, events.TypeArbitrationRuled)[0], "tree-1"))
+	checkDecision(t, s, "arbitrate", disputeKeys, false, "core.arbitration.once")
+}
+
 // Verifies: ARB-012
 func TestAGateIsArguedOutOncePerPlan(t *testing.T) {
 	t.Run("before and after a ruling", func(t *testing.T) {
@@ -260,7 +323,7 @@ func TestAMissingJudgmentIsDeniedAtEveryLevel(t *testing.T) {
 
 // arbitrationActions are the actions whose policies and contexts may read an
 // arbitration.
-var arbitrationActions = []string{"ambiguity", "arbitrate", "conformance", "planReview", "rework"}
+var arbitrationActions = []string{"ambiguity", "arbitrate", "conformance", "planReview", "reverse", "rework"}
 
 // checkNamedActions fails the test unless the policy p, whose Cedar text is
 // text, names actions, and only those of arbitrationActions.

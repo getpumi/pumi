@@ -17,6 +17,8 @@ import (
 	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	"getpumi.dev/pumi/internal/kernel/firstworkflow"
+	"getpumi.dev/pumi/internal/kernel/workflow"
 )
 
 // scriptClient is a client of the control plane that records the calls of the
@@ -38,6 +40,11 @@ type scriptClient struct {
 	// each action named.
 	policies map[string][]string
 	keyed    map[string]string
+	// headTrees holds the head tree that the keys of the last decision of each
+	// action named, and permits, for an action, whether a decision on a head
+	// tree is allowed, as a policy that reads the tree decides.
+	headTrees map[string]string
+	permits   map[string]func(headTree string) bool
 }
 
 func (c *scriptClient) Append(_ context.Context, req *controlplanev1alpha1.AppendRequest) (*controlplanev1alpha1.AppendResponse, error) {
@@ -65,6 +72,13 @@ func (c *scriptClient) Decide(_ context.Context, req *controlplanev1alpha1.Decid
 		c.keyed = map[string]string{}
 	}
 	c.keyed[req.GetAction()] = req.GetKeys().GetInvocation()
+	if c.headTrees == nil {
+		c.headTrees = map[string]string{}
+	}
+	c.headTrees[req.GetAction()] = req.GetKeys().GetHeadTree()
+	if permit := c.permits[req.GetAction()]; permit != nil && !permit(req.GetKeys().GetHeadTree()) {
+		outcome = eventsv1alpha1.DecisionMade_OUTCOME_DENY
+	}
 	policies := c.policies[req.GetAction()]
 	e, err := events.New(&eventsv1alpha1.DecisionMade{Outcome: outcome, Action: req.GetAction(), Plan: req.GetPlan(), DeterminingPolicies: policies},
 		events.Attributes{ID: "decision-" + req.GetAction() + "-" + req.GetCause(), Source: "/controlplane", Subject: req.GetPlan(), Tenant: "kernel", Cause: req.GetCause()})
@@ -92,7 +106,17 @@ func (c *scriptClient) Query(_ context.Context, req *controlplanev1alpha1.QueryR
 // client c.
 func grantKernel(t *testing.T, c *scriptClient) (*kernel, *planRun) {
 	t.Helper()
-	k, r := firstWorkflowKernel(t, Project{Commands: []string{"make build", "make test"}}, treeFiles{})
+	wf, err := firstworkflow.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return grantKernelOf(t, c, wf)
+}
+
+// grantKernelOf is grantKernel of the workflow wf.
+func grantKernelOf(t *testing.T, c *scriptClient, wf *workflow.Workflow) (*kernel, *planRun) {
+	t.Helper()
+	k, r := workflowKernel(t, wf, Project{Commands: []string{"make build", "make test"}}, treeFiles{})
 	k.cfg.Client = c
 	k.cfg.Base.Capabilities = &harnessv1alpha1.Capabilities{
 		Commands: []string{"make test", "go test", "gofmt"},

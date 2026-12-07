@@ -4691,7 +4691,7 @@
         "usageBudget": {"tokens": 1000000, "costMicrodollars": 10000000, "seconds": 3600},
         "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
         "warningsCap": 10, "warningsOpen": 0, "response": "warn", "otherMaker": "off", "distinctMakers": false, "reviewers": 1,
-        "arbitration": {"decisions": [], "forWork": false, "models": ["arbitrator"], "otherMakers": true, "tree": "t1"}
+        "arbitration": {"decisions": [], "forWork": false, "models": ["arbitrator"], "otherMakers": true, "tree": "t1", "reversed": false, "reversalTree": ""}
       }
     },
     "entities": "../core.entities.json",
@@ -4711,7 +4711,7 @@
         "usageBudget": {"tokens": 1000000, "costMicrodollars": 10000000, "seconds": 3600},
         "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
         "warningsCap": 10, "warningsOpen": 0, "response": "warn", "otherMaker": "off", "distinctMakers": false, "reviewers": 1,
-        "arbitration": {"decisions": [], "forWork": false, "models": ["arbitrator"], "otherMakers": true, "tree": "t1"}
+        "arbitration": {"decisions": [], "forWork": false, "models": ["arbitrator"], "otherMakers": true, "tree": "t1", "reversed": false, "reversalTree": ""}
       }
     },
     "entities": "../core.entities.json",
@@ -4731,7 +4731,7 @@
         "usageBudget": {"tokens": 1000000, "costMicrodollars": 10000000, "seconds": 3600},
         "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
         "warningsCap": 10, "warningsOpen": 0, "response": "warn", "otherMaker": "off",
-        "arbitration": {"decisions": [], "forWork": false, "models": ["arbitrator"], "otherMakers": true, "tree": "t1"}
+        "arbitration": {"decisions": [], "forWork": false, "models": ["arbitrator"], "otherMakers": true, "tree": "t1", "reversed": false, "reversalTree": ""}
       }
     },
     "entities": "../core.entities.json",
@@ -4751,7 +4751,7 @@
         "usageBudget": {"tokens": 1000000, "costMicrodollars": 10000000, "seconds": 3600},
         "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
         "warningsCap": 10, "warningsOpen": 0, "response": "warn", "otherMaker": "off", "distinctMakers": false, "reviewers": 1,
-        "arbitration": {"decisions": ["0277"], "forWork": true, "models": ["arbitrator"], "otherMakers": true, "tree": "t1"}
+        "arbitration": {"decisions": ["0277"], "forWork": true, "models": ["arbitrator"], "otherMakers": true, "tree": "t1", "reversed": false, "reversalTree": ""}
       }
     },
     "entities": "../core.entities.json",
@@ -4771,7 +4771,7 @@
         "usageBudget": {"tokens": 1000000, "costMicrodollars": 10000000, "seconds": 3600},
         "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
         "warningsCap": 10, "warningsOpen": 0, "response": "enforce", "otherMaker": "off", "distinctMakers": false, "reviewers": 1,
-        "arbitration": {"decisions": [], "forWork": false, "models": ["arbitrator"], "otherMakers": true, "tree": "t1"}
+        "arbitration": {"decisions": [], "forWork": false, "models": ["arbitrator"], "otherMakers": true, "tree": "t1", "reversed": false, "reversalTree": ""}
       }
     },
     "entities": "../core.entities.json",
@@ -4792,7 +4792,7 @@
         "hardCaps": {"tokens": 5000000, "costMicrodollars": 50000000, "seconds": 14400},
         "warningsCap": 10, "warningsOpen": 0, "response": "enforce", "otherMaker": "off", "distinctMakers": false, "reviewers": 1,
         "conformanceAudit": {"pass": 1, "fail": 0, "models": ["auditor"], "otherMakerPass": 0, "passMakers": 0, "otherMakerPassMakers": 0, "makers": [], "workMakers": []},
-        "arbitration": {"decisions": [], "forWork": false, "models": ["arbitrator"], "otherMakers": true, "tree": "t1"}
+        "arbitration": {"decisions": [], "forWork": false, "models": ["arbitrator"], "otherMakers": true, "tree": "t1", "reversed": false, "reversalTree": ""}
       }
     },
     "entities": "../core.entities.json",

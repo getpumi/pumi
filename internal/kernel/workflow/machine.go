@@ -59,6 +59,11 @@ func firingOf(tr Transition) firing {
 	if tr.Requester {
 		label += " [requester " + tr.Target + "]"
 	}
+	// A reversal's transition names the state it goes back to in the same
+	// way (requirement RVS-005).
+	if tr.Reversal {
+		label += " [reversal " + tr.Target + "]"
+	}
 	return firing{index: tr.Index, label: label}
 }
 

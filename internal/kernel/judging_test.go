@@ -5,12 +5,16 @@ package kernel
 
 import (
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
 
+	"google.golang.org/protobuf/encoding/prototext"
+
+	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 	"getpumi.dev/pumi/internal/kernel/firstworkflow"
 	"getpumi.dev/pumi/internal/kernel/workflow"
@@ -262,12 +266,37 @@ func checkJudgingRulesOfStates(t *testing.T, r *planRun, states map[string]*work
 	return judges, others
 }
 
-// Verifies: JRL-006
-func TestPumisOwnJudgesFollowTheJudgingRules(t *testing.T) {
-	wf, err := workflow.Load(os.DirFS("../../.pumi/workflows/full"), "workflow.txtpb")
+// ownFullWorkflow loads Pumi's own full workflow: the first workflow as the
+// first_workflow of Pumi's own configuration derives it (decision 0494). It
+// reads the file itself, because the kernel does not import cmd/pumi.
+func ownFullWorkflow(t *testing.T) *workflow.Workflow {
+	t.Helper()
+	const dir = "../../.pumi"
+	src, err := os.ReadFile(dir + "/pumi.txtpb")
 	if err != nil {
 		t.Fatal(err)
 	}
+	var cfg configv1alpha1.Config
+	if err := prototext.Unmarshal(src, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	first := cfg.GetFirstWorkflow()
+	if first.GetTasks() == "" {
+		t.Fatalf("Pumi's own configuration names no first_workflow with tasks: %v", first)
+	}
+	wf, err := firstworkflow.LoadFrom(firstworkflow.Files(), firstworkflow.Options{
+		UntilMergeApproval: first.GetUntilMergeApproval(),
+		Tasks:              os.DirFS(filepath.Join(dir, first.GetTasks())),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return wf
+}
+
+// Verifies: JRL-006
+func TestPumisOwnJudgesFollowTheJudgingRules(t *testing.T) {
+	wf := ownFullWorkflow(t)
 	k, r := workflowKernel(t, wf, Project{}, treeFiles{})
 	judges, others := checkJudgingRulesOfStates(t, r, k.states)
 	for _, state := range []string{"plan-review", "second-opinion", "conformance-audit"} {

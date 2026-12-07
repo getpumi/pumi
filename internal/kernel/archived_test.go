@@ -13,7 +13,6 @@ import (
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
 
 	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
-	"getpumi.dev/pumi/internal/kernel/workflow"
 )
 
 // archivedHeading is the heading of the section that tells an agent run what
@@ -116,10 +115,7 @@ func TestPumisOwnAuditAfterTheArchiveStepIsToldTheChangeIsArchived(t *testing.T)
 	if err := prototext.Unmarshal(src, &cfg); err != nil {
 		t.Fatal(err)
 	}
-	wf, err := workflow.Load(os.DirFS("../../.pumi/workflows/full"), "workflow.txtpb")
-	if err != nil {
-		t.Fatal(err)
-	}
+	wf := ownFullWorkflow(t)
 	k, r := workflowKernel(t, wf, Project{ArchiveStep: cfg.GetProject().GetArchiveStep()}, treeFiles{})
 	succeeded(t, k, r, "implementing", `{"summary":"s"}`, "tree-impl")
 	succeeded(t, k, r, "archiving", "", "tree-archived")

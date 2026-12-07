@@ -115,6 +115,10 @@
       "additionalProperties": false,
       "description": "Config is the configuration file.",
       "patternProperties": {
+        "^(first_workflow)$": {
+          "$ref": "#/$defs/pumi.config.v1alpha1.FirstWorkflow.jsonschema.json",
+          "description": "The first workflow built into the release as the one that the plans run\n on (decision 0494). A file names it or workflow, not both."
+        },
         "^(hard_caps)$": {
           "$ref": "#/$defs/pumi.harness.v1alpha1.Usage.jsonschema.json",
           "description": "The project's hard caps (decision 0147). When it is not set, pumi uses\n the default hard caps of its release."
@@ -144,6 +148,10 @@
             "type": "string"
           },
           "type": "object"
+        },
+        "firstWorkflow": {
+          "$ref": "#/$defs/pumi.config.v1alpha1.FirstWorkflow.jsonschema.json",
+          "description": "The first workflow built into the release as the one that the plans run\n on (decision 0494). A file names it or workflow, not both."
         },
         "gateway": {
           "$ref": "#/$defs/pumi.config.v1alpha1.Gateway.jsonschema.json",
@@ -187,7 +195,7 @@
         },
         "workflow": {
           "default": "",
-          "description": "The workflow file that the plans run on, relative to the directory of\n the configuration file or absolute (decision 0167).",
+          "description": "The workflow file that the plans run on, relative to the directory of\n the configuration file or absolute (decision 0167). A file names it or\n first_workflow, not both (decision 0494).",
           "type": "string"
         }
       },
@@ -211,6 +219,32 @@
         }
       },
       "title": "Fallback",
+      "type": "object"
+    },
+    "pumi.config.v1alpha1.FirstWorkflow.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "FirstWorkflow is how the configuration takes the first workflow built into\n the release (decision 0494).",
+      "patternProperties": {
+        "^(until_merge_approval)$": {
+          "default": false,
+          "description": "Whether the workflow stops at merge approval: each transition to\n ready-to-merge goes to a final state done that does not mark the plan\n merged, and the states the plan can then no longer reach are left out\n (decision 0412).",
+          "type": "boolean"
+        }
+      },
+      "properties": {
+        "tasks": {
+          "default": "",
+          "description": "A folder of task texts, relative to the directory of the configuration\n file or absolute. Each file \u003ctask\u003e.md in it replaces the first\n workflow's text of that task.",
+          "type": "string"
+        },
+        "untilMergeApproval": {
+          "default": false,
+          "description": "Whether the workflow stops at merge approval: each transition to\n ready-to-merge goes to a final state done that does not mark the plan\n merged, and the states the plan can then no longer reach are left out\n (decision 0412).",
+          "type": "boolean"
+        }
+      },
+      "title": "First Workflow",
       "type": "object"
     },
     "pumi.config.v1alpha1.Gateway.jsonschema.json": {

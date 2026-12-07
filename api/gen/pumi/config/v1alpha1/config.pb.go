@@ -82,7 +82,7 @@ func (x Adapter_CredentialMode) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Adapter_CredentialMode.Descriptor instead.
 func (Adapter_CredentialMode) EnumDescriptor() ([]byte, []int) {
-	return file_pumi_config_v1alpha1_config_proto_rawDescGZIP(), []int{3, 0}
+	return file_pumi_config_v1alpha1_config_proto_rawDescGZIP(), []int{4, 0}
 }
 
 // ArchiveStep is where the spec adapter archives the plan's change into
@@ -142,14 +142,15 @@ func (x Project_ArchiveStep) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Project_ArchiveStep.Descriptor instead.
 func (Project_ArchiveStep) EnumDescriptor() ([]byte, []int) {
-	return file_pumi_config_v1alpha1_config_proto_rawDescGZIP(), []int{8, 0}
+	return file_pumi_config_v1alpha1_config_proto_rawDescGZIP(), []int{9, 0}
 }
 
 // Config is the configuration file.
 type Config struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The workflow file that the plans run on, relative to the directory of
-	// the configuration file or absolute (decision 0167).
+	// the configuration file or absolute (decision 0167). A file names it or
+	// first_workflow, not both (decision 0494).
 	Workflow string `protobuf:"bytes,1,opt,name=workflow,proto3" json:"workflow,omitempty"`
 	// Replaced by models (decision 0245). pumi refuses a file that sets it.
 	//
@@ -199,7 +200,10 @@ type Config struct {
 	// get, each within the ceiling that base holds (decision 0355). A workflow
 	// that has an agent run of a model role that is not here is refused before
 	// any work starts.
-	Grants        map[string]*v1alpha11.Capabilities `protobuf:"bytes,12,rep,name=grants,proto3" json:"grants,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Grants map[string]*v1alpha11.Capabilities `protobuf:"bytes,12,rep,name=grants,proto3" json:"grants,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// The first workflow built into the release as the one that the plans run
+	// on (decision 0494). A file names it or workflow, not both.
+	FirstWorkflow *FirstWorkflow `protobuf:"bytes,13,opt,name=first_workflow,json=firstWorkflow,proto3" json:"first_workflow,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -320,6 +324,74 @@ func (x *Config) GetGrants() map[string]*v1alpha11.Capabilities {
 	return nil
 }
 
+func (x *Config) GetFirstWorkflow() *FirstWorkflow {
+	if x != nil {
+		return x.FirstWorkflow
+	}
+	return nil
+}
+
+// FirstWorkflow is how the configuration takes the first workflow built into
+// the release (decision 0494).
+type FirstWorkflow struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Whether the workflow stops at merge approval: each transition to
+	// ready-to-merge goes to a final state done that does not mark the plan
+	// merged, and the states the plan can then no longer reach are left out
+	// (decision 0412).
+	UntilMergeApproval bool `protobuf:"varint,1,opt,name=until_merge_approval,json=untilMergeApproval,proto3" json:"until_merge_approval,omitempty"`
+	// A folder of task texts, relative to the directory of the configuration
+	// file or absolute. Each file <task>.md in it replaces the first
+	// workflow's text of that task.
+	Tasks         string `protobuf:"bytes,2,opt,name=tasks,proto3" json:"tasks,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FirstWorkflow) Reset() {
+	*x = FirstWorkflow{}
+	mi := &file_pumi_config_v1alpha1_config_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FirstWorkflow) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FirstWorkflow) ProtoMessage() {}
+
+func (x *FirstWorkflow) ProtoReflect() protoreflect.Message {
+	mi := &file_pumi_config_v1alpha1_config_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FirstWorkflow.ProtoReflect.Descriptor instead.
+func (*FirstWorkflow) Descriptor() ([]byte, []int) {
+	return file_pumi_config_v1alpha1_config_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *FirstWorkflow) GetUntilMergeApproval() bool {
+	if x != nil {
+		return x.UntilMergeApproval
+	}
+	return false
+}
+
+func (x *FirstWorkflow) GetTasks() string {
+	if x != nil {
+		return x.Tasks
+	}
+	return ""
+}
+
 // Check is a check program (decision 0272). The runner starts it with the
 // process contract of the harness adapters, with no gateway and no model:
 // one pumi.harness.v1alpha1.Invocation line on standard input and a
@@ -339,7 +411,7 @@ type Check struct {
 
 func (x *Check) Reset() {
 	*x = Check{}
-	mi := &file_pumi_config_v1alpha1_config_proto_msgTypes[1]
+	mi := &file_pumi_config_v1alpha1_config_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -351,7 +423,7 @@ func (x *Check) String() string {
 func (*Check) ProtoMessage() {}
 
 func (x *Check) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_config_v1alpha1_config_proto_msgTypes[1]
+	mi := &file_pumi_config_v1alpha1_config_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -364,7 +436,7 @@ func (x *Check) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Check.ProtoReflect.Descriptor instead.
 func (*Check) Descriptor() ([]byte, []int) {
-	return file_pumi_config_v1alpha1_config_proto_rawDescGZIP(), []int{1}
+	return file_pumi_config_v1alpha1_config_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *Check) GetExecutable() string {
@@ -406,7 +478,7 @@ type Models struct {
 
 func (x *Models) Reset() {
 	*x = Models{}
-	mi := &file_pumi_config_v1alpha1_config_proto_msgTypes[2]
+	mi := &file_pumi_config_v1alpha1_config_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -418,7 +490,7 @@ func (x *Models) String() string {
 func (*Models) ProtoMessage() {}
 
 func (x *Models) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_config_v1alpha1_config_proto_msgTypes[2]
+	mi := &file_pumi_config_v1alpha1_config_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -431,7 +503,7 @@ func (x *Models) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Models.ProtoReflect.Descriptor instead.
 func (*Models) Descriptor() ([]byte, []int) {
-	return file_pumi_config_v1alpha1_config_proto_rawDescGZIP(), []int{2}
+	return file_pumi_config_v1alpha1_config_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *Models) GetAdapters() map[string]*Adapter {
@@ -489,7 +561,7 @@ type Adapter struct {
 
 func (x *Adapter) Reset() {
 	*x = Adapter{}
-	mi := &file_pumi_config_v1alpha1_config_proto_msgTypes[3]
+	mi := &file_pumi_config_v1alpha1_config_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -501,7 +573,7 @@ func (x *Adapter) String() string {
 func (*Adapter) ProtoMessage() {}
 
 func (x *Adapter) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_config_v1alpha1_config_proto_msgTypes[3]
+	mi := &file_pumi_config_v1alpha1_config_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -514,7 +586,7 @@ func (x *Adapter) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Adapter.ProtoReflect.Descriptor instead.
 func (*Adapter) Descriptor() ([]byte, []int) {
-	return file_pumi_config_v1alpha1_config_proto_rawDescGZIP(), []int{3}
+	return file_pumi_config_v1alpha1_config_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *Adapter) GetExecutable() string {
@@ -574,7 +646,7 @@ type Role struct {
 
 func (x *Role) Reset() {
 	*x = Role{}
-	mi := &file_pumi_config_v1alpha1_config_proto_msgTypes[4]
+	mi := &file_pumi_config_v1alpha1_config_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -586,7 +658,7 @@ func (x *Role) String() string {
 func (*Role) ProtoMessage() {}
 
 func (x *Role) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_config_v1alpha1_config_proto_msgTypes[4]
+	mi := &file_pumi_config_v1alpha1_config_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -599,7 +671,7 @@ func (x *Role) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Role.ProtoReflect.Descriptor instead.
 func (*Role) Descriptor() ([]byte, []int) {
-	return file_pumi_config_v1alpha1_config_proto_rawDescGZIP(), []int{4}
+	return file_pumi_config_v1alpha1_config_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *Role) GetAdapter() string {
@@ -637,7 +709,7 @@ type Fallback struct {
 
 func (x *Fallback) Reset() {
 	*x = Fallback{}
-	mi := &file_pumi_config_v1alpha1_config_proto_msgTypes[5]
+	mi := &file_pumi_config_v1alpha1_config_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -649,7 +721,7 @@ func (x *Fallback) String() string {
 func (*Fallback) ProtoMessage() {}
 
 func (x *Fallback) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_config_v1alpha1_config_proto_msgTypes[5]
+	mi := &file_pumi_config_v1alpha1_config_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -662,7 +734,7 @@ func (x *Fallback) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Fallback.ProtoReflect.Descriptor instead.
 func (*Fallback) Descriptor() ([]byte, []int) {
-	return file_pumi_config_v1alpha1_config_proto_rawDescGZIP(), []int{5}
+	return file_pumi_config_v1alpha1_config_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *Fallback) GetAdapter() string {
@@ -701,7 +773,7 @@ type Gateway struct {
 
 func (x *Gateway) Reset() {
 	*x = Gateway{}
-	mi := &file_pumi_config_v1alpha1_config_proto_msgTypes[6]
+	mi := &file_pumi_config_v1alpha1_config_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -713,7 +785,7 @@ func (x *Gateway) String() string {
 func (*Gateway) ProtoMessage() {}
 
 func (x *Gateway) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_config_v1alpha1_config_proto_msgTypes[6]
+	mi := &file_pumi_config_v1alpha1_config_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -726,7 +798,7 @@ func (x *Gateway) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Gateway.ProtoReflect.Descriptor instead.
 func (*Gateway) Descriptor() ([]byte, []int) {
-	return file_pumi_config_v1alpha1_config_proto_rawDescGZIP(), []int{6}
+	return file_pumi_config_v1alpha1_config_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *Gateway) GetApiKeyEnv() string {
@@ -758,7 +830,7 @@ type ModelRole struct {
 
 func (x *ModelRole) Reset() {
 	*x = ModelRole{}
-	mi := &file_pumi_config_v1alpha1_config_proto_msgTypes[7]
+	mi := &file_pumi_config_v1alpha1_config_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -770,7 +842,7 @@ func (x *ModelRole) String() string {
 func (*ModelRole) ProtoMessage() {}
 
 func (x *ModelRole) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_config_v1alpha1_config_proto_msgTypes[7]
+	mi := &file_pumi_config_v1alpha1_config_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -783,7 +855,7 @@ func (x *ModelRole) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ModelRole.ProtoReflect.Descriptor instead.
 func (*ModelRole) Descriptor() ([]byte, []int) {
-	return file_pumi_config_v1alpha1_config_proto_rawDescGZIP(), []int{7}
+	return file_pumi_config_v1alpha1_config_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ModelRole) GetModel() string {
@@ -833,7 +905,7 @@ type Project struct {
 
 func (x *Project) Reset() {
 	*x = Project{}
-	mi := &file_pumi_config_v1alpha1_config_proto_msgTypes[8]
+	mi := &file_pumi_config_v1alpha1_config_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -845,7 +917,7 @@ func (x *Project) String() string {
 func (*Project) ProtoMessage() {}
 
 func (x *Project) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_config_v1alpha1_config_proto_msgTypes[8]
+	mi := &file_pumi_config_v1alpha1_config_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -858,7 +930,7 @@ func (x *Project) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Project.ProtoReflect.Descriptor instead.
 func (*Project) Descriptor() ([]byte, []int) {
-	return file_pumi_config_v1alpha1_config_proto_rawDescGZIP(), []int{8}
+	return file_pumi_config_v1alpha1_config_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *Project) GetName() string {
@@ -931,7 +1003,7 @@ type Settings struct {
 
 func (x *Settings) Reset() {
 	*x = Settings{}
-	mi := &file_pumi_config_v1alpha1_config_proto_msgTypes[9]
+	mi := &file_pumi_config_v1alpha1_config_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -943,7 +1015,7 @@ func (x *Settings) String() string {
 func (*Settings) ProtoMessage() {}
 
 func (x *Settings) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_config_v1alpha1_config_proto_msgTypes[9]
+	mi := &file_pumi_config_v1alpha1_config_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -956,7 +1028,7 @@ func (x *Settings) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Settings.ProtoReflect.Descriptor instead.
 func (*Settings) Descriptor() ([]byte, []int) {
-	return file_pumi_config_v1alpha1_config_proto_rawDescGZIP(), []int{9}
+	return file_pumi_config_v1alpha1_config_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *Settings) GetParallelism() int32 {
@@ -984,7 +1056,7 @@ var File_pumi_config_v1alpha1_config_proto protoreflect.FileDescriptor
 
 const file_pumi_config_v1alpha1_config_proto_rawDesc = "" +
 	"\n" +
-	"!pumi/config/v1alpha1/config.proto\x12\x14pumi.config.v1alpha1\x1a#pumi/harness/v1alpha1/harness.proto\x1a!pumi/runner/v1alpha1/runner.proto\"\x8e\x06\n" +
+	"!pumi/config/v1alpha1/config.proto\x12\x14pumi.config.v1alpha1\x1a#pumi/harness/v1alpha1/harness.proto\x1a!pumi/runner/v1alpha1/runner.proto\"\xda\x06\n" +
 	"\x06Config\x12\x1a\n" +
 	"\bworkflow\x18\x01 \x01(\tR\bworkflow\x12\x1c\n" +
 	"\aadapter\x18\x02 \x01(\tB\x02\x18\x01R\aadapter\x12\x14\n" +
@@ -999,13 +1071,17 @@ const file_pumi_config_v1alpha1_config_proto_rawDesc = "" +
 	" \x03(\v2(.pumi.config.v1alpha1.Config.ChecksEntryR\x06checks\x12\x1f\n" +
 	"\vpolicy_lock\x18\v \x01(\tR\n" +
 	"policyLock\x12@\n" +
-	"\x06grants\x18\f \x03(\v2(.pumi.config.v1alpha1.Config.GrantsEntryR\x06grants\x1aV\n" +
+	"\x06grants\x18\f \x03(\v2(.pumi.config.v1alpha1.Config.GrantsEntryR\x06grants\x12J\n" +
+	"\x0efirst_workflow\x18\r \x01(\v2#.pumi.config.v1alpha1.FirstWorkflowR\rfirstWorkflow\x1aV\n" +
 	"\vChecksEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
 	"\x05value\x18\x02 \x01(\v2\x1b.pumi.config.v1alpha1.CheckR\x05value:\x028\x01\x1a^\n" +
 	"\vGrantsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x129\n" +
-	"\x05value\x18\x02 \x01(\v2#.pumi.harness.v1alpha1.CapabilitiesR\x05value:\x028\x01\"?\n" +
+	"\x05value\x18\x02 \x01(\v2#.pumi.harness.v1alpha1.CapabilitiesR\x05value:\x028\x01\"W\n" +
+	"\rFirstWorkflow\x120\n" +
+	"\x14until_merge_approval\x18\x01 \x01(\bR\x12untilMergeApproval\x12\x14\n" +
+	"\x05tasks\x18\x02 \x01(\tR\x05tasks\"?\n" +
 	"\x05Check\x12\x1e\n" +
 	"\n" +
 	"executable\x18\x01 \x01(\tR\n" +
@@ -1091,59 +1167,61 @@ func file_pumi_config_v1alpha1_config_proto_rawDescGZIP() []byte {
 }
 
 var file_pumi_config_v1alpha1_config_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_pumi_config_v1alpha1_config_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
+var file_pumi_config_v1alpha1_config_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
 var file_pumi_config_v1alpha1_config_proto_goTypes = []any{
 	(Adapter_CredentialMode)(0),    // 0: pumi.config.v1alpha1.Adapter.CredentialMode
 	(Project_ArchiveStep)(0),       // 1: pumi.config.v1alpha1.Project.ArchiveStep
 	(*Config)(nil),                 // 2: pumi.config.v1alpha1.Config
-	(*Check)(nil),                  // 3: pumi.config.v1alpha1.Check
-	(*Models)(nil),                 // 4: pumi.config.v1alpha1.Models
-	(*Adapter)(nil),                // 5: pumi.config.v1alpha1.Adapter
-	(*Role)(nil),                   // 6: pumi.config.v1alpha1.Role
-	(*Fallback)(nil),               // 7: pumi.config.v1alpha1.Fallback
-	(*Gateway)(nil),                // 8: pumi.config.v1alpha1.Gateway
-	(*ModelRole)(nil),              // 9: pumi.config.v1alpha1.ModelRole
-	(*Project)(nil),                // 10: pumi.config.v1alpha1.Project
-	(*Settings)(nil),               // 11: pumi.config.v1alpha1.Settings
-	nil,                            // 12: pumi.config.v1alpha1.Config.ChecksEntry
-	nil,                            // 13: pumi.config.v1alpha1.Config.GrantsEntry
-	nil,                            // 14: pumi.config.v1alpha1.Models.AdaptersEntry
-	nil,                            // 15: pumi.config.v1alpha1.Models.RolesEntry
-	nil,                            // 16: pumi.config.v1alpha1.Gateway.ModelRolesEntry
-	nil,                            // 17: pumi.config.v1alpha1.Settings.MaxAttemptsEntry
-	nil,                            // 18: pumi.config.v1alpha1.Settings.MetricThresholdsEntry
-	(*v1alpha1.Invocation)(nil),    // 19: pumi.runner.v1alpha1.Invocation
-	(*v1alpha11.Usage)(nil),        // 20: pumi.harness.v1alpha1.Usage
-	(*v1alpha11.Capabilities)(nil), // 21: pumi.harness.v1alpha1.Capabilities
+	(*FirstWorkflow)(nil),          // 3: pumi.config.v1alpha1.FirstWorkflow
+	(*Check)(nil),                  // 4: pumi.config.v1alpha1.Check
+	(*Models)(nil),                 // 5: pumi.config.v1alpha1.Models
+	(*Adapter)(nil),                // 6: pumi.config.v1alpha1.Adapter
+	(*Role)(nil),                   // 7: pumi.config.v1alpha1.Role
+	(*Fallback)(nil),               // 8: pumi.config.v1alpha1.Fallback
+	(*Gateway)(nil),                // 9: pumi.config.v1alpha1.Gateway
+	(*ModelRole)(nil),              // 10: pumi.config.v1alpha1.ModelRole
+	(*Project)(nil),                // 11: pumi.config.v1alpha1.Project
+	(*Settings)(nil),               // 12: pumi.config.v1alpha1.Settings
+	nil,                            // 13: pumi.config.v1alpha1.Config.ChecksEntry
+	nil,                            // 14: pumi.config.v1alpha1.Config.GrantsEntry
+	nil,                            // 15: pumi.config.v1alpha1.Models.AdaptersEntry
+	nil,                            // 16: pumi.config.v1alpha1.Models.RolesEntry
+	nil,                            // 17: pumi.config.v1alpha1.Gateway.ModelRolesEntry
+	nil,                            // 18: pumi.config.v1alpha1.Settings.MaxAttemptsEntry
+	nil,                            // 19: pumi.config.v1alpha1.Settings.MetricThresholdsEntry
+	(*v1alpha1.Invocation)(nil),    // 20: pumi.runner.v1alpha1.Invocation
+	(*v1alpha11.Usage)(nil),        // 21: pumi.harness.v1alpha1.Usage
+	(*v1alpha11.Capabilities)(nil), // 22: pumi.harness.v1alpha1.Capabilities
 }
 var file_pumi_config_v1alpha1_config_proto_depIdxs = []int32{
-	19, // 0: pumi.config.v1alpha1.Config.base:type_name -> pumi.runner.v1alpha1.Invocation
-	10, // 1: pumi.config.v1alpha1.Config.project:type_name -> pumi.config.v1alpha1.Project
-	20, // 2: pumi.config.v1alpha1.Config.hard_caps:type_name -> pumi.harness.v1alpha1.Usage
-	11, // 3: pumi.config.v1alpha1.Config.settings:type_name -> pumi.config.v1alpha1.Settings
-	8,  // 4: pumi.config.v1alpha1.Config.gateway:type_name -> pumi.config.v1alpha1.Gateway
-	4,  // 5: pumi.config.v1alpha1.Config.models:type_name -> pumi.config.v1alpha1.Models
-	12, // 6: pumi.config.v1alpha1.Config.checks:type_name -> pumi.config.v1alpha1.Config.ChecksEntry
-	13, // 7: pumi.config.v1alpha1.Config.grants:type_name -> pumi.config.v1alpha1.Config.GrantsEntry
-	14, // 8: pumi.config.v1alpha1.Models.adapters:type_name -> pumi.config.v1alpha1.Models.AdaptersEntry
-	15, // 9: pumi.config.v1alpha1.Models.roles:type_name -> pumi.config.v1alpha1.Models.RolesEntry
-	6,  // 10: pumi.config.v1alpha1.Models.default_role:type_name -> pumi.config.v1alpha1.Role
-	0,  // 11: pumi.config.v1alpha1.Adapter.credential_mode:type_name -> pumi.config.v1alpha1.Adapter.CredentialMode
-	7,  // 12: pumi.config.v1alpha1.Role.fallback:type_name -> pumi.config.v1alpha1.Fallback
-	16, // 13: pumi.config.v1alpha1.Gateway.model_roles:type_name -> pumi.config.v1alpha1.Gateway.ModelRolesEntry
-	1,  // 14: pumi.config.v1alpha1.Project.archive_step:type_name -> pumi.config.v1alpha1.Project.ArchiveStep
-	17, // 15: pumi.config.v1alpha1.Settings.max_attempts:type_name -> pumi.config.v1alpha1.Settings.MaxAttemptsEntry
-	18, // 16: pumi.config.v1alpha1.Settings.metric_thresholds:type_name -> pumi.config.v1alpha1.Settings.MetricThresholdsEntry
-	3,  // 17: pumi.config.v1alpha1.Config.ChecksEntry.value:type_name -> pumi.config.v1alpha1.Check
-	21, // 18: pumi.config.v1alpha1.Config.GrantsEntry.value:type_name -> pumi.harness.v1alpha1.Capabilities
-	5,  // 19: pumi.config.v1alpha1.Models.AdaptersEntry.value:type_name -> pumi.config.v1alpha1.Adapter
-	6,  // 20: pumi.config.v1alpha1.Models.RolesEntry.value:type_name -> pumi.config.v1alpha1.Role
-	9,  // 21: pumi.config.v1alpha1.Gateway.ModelRolesEntry.value:type_name -> pumi.config.v1alpha1.ModelRole
-	22, // [22:22] is the sub-list for method output_type
-	22, // [22:22] is the sub-list for method input_type
-	22, // [22:22] is the sub-list for extension type_name
-	22, // [22:22] is the sub-list for extension extendee
-	0,  // [0:22] is the sub-list for field type_name
+	20, // 0: pumi.config.v1alpha1.Config.base:type_name -> pumi.runner.v1alpha1.Invocation
+	11, // 1: pumi.config.v1alpha1.Config.project:type_name -> pumi.config.v1alpha1.Project
+	21, // 2: pumi.config.v1alpha1.Config.hard_caps:type_name -> pumi.harness.v1alpha1.Usage
+	12, // 3: pumi.config.v1alpha1.Config.settings:type_name -> pumi.config.v1alpha1.Settings
+	9,  // 4: pumi.config.v1alpha1.Config.gateway:type_name -> pumi.config.v1alpha1.Gateway
+	5,  // 5: pumi.config.v1alpha1.Config.models:type_name -> pumi.config.v1alpha1.Models
+	13, // 6: pumi.config.v1alpha1.Config.checks:type_name -> pumi.config.v1alpha1.Config.ChecksEntry
+	14, // 7: pumi.config.v1alpha1.Config.grants:type_name -> pumi.config.v1alpha1.Config.GrantsEntry
+	3,  // 8: pumi.config.v1alpha1.Config.first_workflow:type_name -> pumi.config.v1alpha1.FirstWorkflow
+	15, // 9: pumi.config.v1alpha1.Models.adapters:type_name -> pumi.config.v1alpha1.Models.AdaptersEntry
+	16, // 10: pumi.config.v1alpha1.Models.roles:type_name -> pumi.config.v1alpha1.Models.RolesEntry
+	7,  // 11: pumi.config.v1alpha1.Models.default_role:type_name -> pumi.config.v1alpha1.Role
+	0,  // 12: pumi.config.v1alpha1.Adapter.credential_mode:type_name -> pumi.config.v1alpha1.Adapter.CredentialMode
+	8,  // 13: pumi.config.v1alpha1.Role.fallback:type_name -> pumi.config.v1alpha1.Fallback
+	17, // 14: pumi.config.v1alpha1.Gateway.model_roles:type_name -> pumi.config.v1alpha1.Gateway.ModelRolesEntry
+	1,  // 15: pumi.config.v1alpha1.Project.archive_step:type_name -> pumi.config.v1alpha1.Project.ArchiveStep
+	18, // 16: pumi.config.v1alpha1.Settings.max_attempts:type_name -> pumi.config.v1alpha1.Settings.MaxAttemptsEntry
+	19, // 17: pumi.config.v1alpha1.Settings.metric_thresholds:type_name -> pumi.config.v1alpha1.Settings.MetricThresholdsEntry
+	4,  // 18: pumi.config.v1alpha1.Config.ChecksEntry.value:type_name -> pumi.config.v1alpha1.Check
+	22, // 19: pumi.config.v1alpha1.Config.GrantsEntry.value:type_name -> pumi.harness.v1alpha1.Capabilities
+	6,  // 20: pumi.config.v1alpha1.Models.AdaptersEntry.value:type_name -> pumi.config.v1alpha1.Adapter
+	7,  // 21: pumi.config.v1alpha1.Models.RolesEntry.value:type_name -> pumi.config.v1alpha1.Role
+	10, // 22: pumi.config.v1alpha1.Gateway.ModelRolesEntry.value:type_name -> pumi.config.v1alpha1.ModelRole
+	23, // [23:23] is the sub-list for method output_type
+	23, // [23:23] is the sub-list for method input_type
+	23, // [23:23] is the sub-list for extension type_name
+	23, // [23:23] is the sub-list for extension extendee
+	0,  // [0:23] is the sub-list for field type_name
 }
 
 func init() { file_pumi_config_v1alpha1_config_proto_init() }
@@ -1157,7 +1235,7 @@ func file_pumi_config_v1alpha1_config_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pumi_config_v1alpha1_config_proto_rawDesc), len(file_pumi_config_v1alpha1_config_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   17,
+			NumMessages:   18,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -7,6 +7,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"google.golang.org/protobuf/proto"
+
+	"getpumi.dev/pumi/internal/kernel/firstworkflow"
 )
 
 // validSHA is a SHA-256 in the form that the model configuration takes.
@@ -150,5 +154,63 @@ func TestReadConfig(t *testing.T) {
 				t.Errorf("readConfig = %v, want an error that names %s", err, tc.want)
 			}
 		})
+	}
+}
+
+// TestTheConfigurationNamesOneWorkflow: a configuration file names a workflow
+// file or the first workflow, not both and not neither, and first_workflow with
+// nothing set is the first workflow as it is built in (own-workflow OWF-001).
+//
+// Verifies: OWF-001
+func TestTheConfigurationNamesOneWorkflow(t *testing.T) {
+	write := func(t *testing.T, named string) string {
+		t.Helper()
+		dir := t.TempDir()
+		writeFile(t, dir, "pumi.txtpb", named+"\ntrunk: \"main\"\nproject { name: \"case\" }\n"+models(signedIn, checks)+"\n")
+		return dir + "/pumi.txtpb"
+	}
+	for name, named := range map[string]string{
+		"Both":    "workflow: \"workflow.txtpb\"\nfirst_workflow {}",
+		"Neither": "",
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := readConfig(write(t, named))
+			// first_workflow holds the word workflow, so look for each apart.
+			if err == nil || !strings.Contains(err.Error(), "first_workflow") ||
+				!strings.Contains(strings.ReplaceAll(err.Error(), "first_workflow", ""), "workflow") {
+				t.Errorf("readConfig = %v, want an error that names workflow and first_workflow", err)
+			}
+		})
+	}
+	t.Run("The first workflow as it is built in", func(t *testing.T) {
+		checkIsTheFirstWorkflow(t, write(t, "first_workflow {}"))
+	})
+}
+
+// checkIsTheFirstWorkflow fails the test unless the configuration file at path
+// gives the states, transitions and task texts of the first workflow.
+func checkIsTheFirstWorkflow(t *testing.T, path string) {
+	t.Helper()
+	cfg, err := readConfig(path)
+	if err != nil {
+		t.Fatalf("readConfig = %v, want the file read", err)
+	}
+	got, err := cfg.workflow()
+	if err != nil {
+		t.Fatalf("workflow = %v", err)
+	}
+	want, err := firstworkflow.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !proto.Equal(got.Definition(), want.Definition()) {
+		t.Errorf("the workflow is %v, want the first workflow", got.Definition())
+	}
+	for _, s := range want.Definition().GetStates() {
+		id := s.GetInvoke().GetTask()
+		gotText, gotOK := got.Task(id)
+		if wantText, wantOK := want.Task(id); gotText != wantText || gotOK != wantOK {
+			t.Errorf("the task %q is %q, want %q", id, gotText, wantText)
+		}
 	}
 }

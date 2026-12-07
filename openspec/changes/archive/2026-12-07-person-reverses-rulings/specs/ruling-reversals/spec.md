@@ -30,7 +30,7 @@ For a plan in a state of the mergeApproval gate, `pumi status` SHALL list under 
 - **THEN** that ruling's entry says it was reversed, by whom, with that reason
 
 ### Requirement: [RVS-002] A person reverses a ruling with a reason
-`pumi reverse <plan> <ruling> <reason>...` SHALL append `ruling.reversed` with the plan, the ruling's event id, the person, the reason and the plan's current tree. It SHALL refuse, appending nothing, an empty reason, a plan not in a state of the mergeApproval gate, an id that is no ruling of the plan, a ruling already reversed, and a ruling for an exception with entries, which a person's own answer decided (EXC-010).
+`pumi reverse <plan> <ruling> <reason>...` SHALL append `ruling.reversed` with the plan, the ruling's event id, the person, the reason and the plan's current tree. It SHALL refuse, appending nothing, an empty reason, a plan not in a state of the mergeApproval gate, an id that is no ruling of the plan, a ruling already reversed on that tree, and a ruling for an exception with entries, which a person's own answer decided (EXC-010).
 
 #### Scenario: A reversal
 - **WHEN** p1 waits in `awaiting-approval` on tree-9, and a person runs `pumi reverse p1 <ruling> the plan misses FOO-002`
@@ -45,8 +45,12 @@ For a plan in a state of the mergeApproval gate, `pumi status` SHALL list under 
 - **THEN** `pumi reverse p1 <ruling> why` fails with an error that says a ruling is reversed at final approval, and appends nothing
 
 #### Scenario: Reversed already
-- **WHEN** the ruling was reversed before
+- **WHEN** the ruling was reversed before on the tree that waits
 - **THEN** `pumi reverse` fails and appends nothing
+
+#### Scenario: Reversed on an earlier tree
+- **WHEN** the ruling was reversed on tree-8, which the kernel denied, and p1 now waits on tree-9
+- **THEN** `pumi reverse p1 <ruling> why` appends a `ruling.reversed` on tree-9
 
 ### Requirement: [RVS-003] Only a person reverses a ruling
 The event type `dev.getpumi.ruling.reversed`, whose data is `pumi.events.v1alpha1.RulingReversed`, SHALL be appended only by a person, and the control plane SHALL decide `approve` for the plan before it appends one, so that `invariant.people-decide` denies any other principal. No agent output SHALL reopen a ruling: a reversed ruling still counts for ARB-012, EXC-003 and EXC-008.

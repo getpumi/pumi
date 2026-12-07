@@ -210,3 +210,20 @@ func TestAReversalOfARulingAgainstAnExceptionWithEntriesCarriesTheEntriesTree(t 
 		t.Errorf("the person appended %v, want a reversal on tree-9 with tree-entries and the entry's change", data)
 	}
 }
+
+// TestARulingReversedOnAnEarlierTreeIsReversedAgain: a reversal on an earlier
+// tree, which the kernel denied, does not keep a person from reversing the ruling
+// on the tree that now waits for approval (requirement RVS-002, decision 0489).
+//
+// Verifies: RVS-002
+func TestARulingReversedOnAnEarlierTreeIsReversedAgain(t *testing.T) {
+	l := newRulingLog(t)
+	l.add(events.New(&eventsv1alpha1.RulingReversed{Plan: "p1", Ruling: l.deferralRuling, Person: "someone", Reason: "no", Tree: "tree-8"}, l.next()))
+	before := len(l.appends)
+	if _, out, err := reverseRun(t, l.fakeLog, "p1", l.deferralRuling, "why"); err != nil {
+		t.Fatalf("pumi reverse of a ruling reversed on tree-8, with tree-9 waiting: %v\n%s", err, out)
+	}
+	if n := len(l.appends) - before; n != 1 {
+		t.Errorf("pumi reverse appended %d events, want one", n)
+	}
+}

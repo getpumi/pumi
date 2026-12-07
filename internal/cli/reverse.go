@@ -30,11 +30,12 @@ type ruling struct {
 	forWork     bool
 	otherMakers bool
 	reason      string
-	// reversed is whether a person reversed the ruling, with the person and the
-	// reason of the reversal.
+	// reversed is whether a person reversed the ruling, with the person, the
+	// reason and the tree of the last reversal.
 	reversed       bool
 	reversedBy     string
 	reversalReason string
+	reversedOn     string
 }
 
 // readRuling adds what the event of the data d, whose id is id, says of the
@@ -51,7 +52,7 @@ func readRuling(id string, d any, byName map[string]*plan) {
 	case *eventsv1alpha1.RulingReversed:
 		if p, ok := byName[d.GetPlan()]; ok {
 			if r := p.rulingByID(d.GetRuling()); r != nil {
-				r.reversed, r.reversedBy, r.reversalReason = true, d.GetPerson(), oneLine(d.GetReason())
+				r.reversed, r.reversedBy, r.reversalReason, r.reversedOn = true, d.GetPerson(), oneLine(d.GetReason()), d.GetTree()
 			}
 		}
 	}
@@ -152,7 +153,7 @@ type reverseWiring struct {
 // entries it carries the tree of the plan's tree with each entry's content at its
 // path, and each path with its object. It refuses, and appends nothing, an empty
 // reason, a plan that the log does not have or that is not in a state of the merge
-// approval gate, an id that is no ruling of the plan, a ruling reversed already,
+// approval gate, an id that is no ruling of the plan, a ruling reversed already on that tree,
 // and a ruling for an exception with entries, which a person's own answer decided
 // (requirements RVS-002 and RVS-007).
 func (f *reverseWiring) reverse(ctx context.Context, s *Session, args []string, w io.Writer) error {
@@ -179,8 +180,11 @@ func (f *reverseWiring) reverse(ctx context.Context, s *Session, args []string, 
 	switch {
 	case r == nil:
 		return fmt.Errorf("the plan %s has no ruling %s", name, id)
-	case r.reversed:
-		return fmt.Errorf("the ruling %s of the plan %s was reversed already, by %s", id, name, r.reversedBy)
+	// A reversal on an earlier tree was denied, or the plan would not wait on
+	// another tree, so only one on the tree that waits refuses another
+	// (decision 0489).
+	case r.reversed && r.reversedOn == p.inputTree:
+		return fmt.Errorf("the ruling %s of the plan %s was reversed already on the tree %s, by %s", id, name, p.inputTree, r.reversedBy)
 	case p.inputTree == "":
 		return fmt.Errorf("the plan %s has no tree to bind the reversal to", name)
 	}

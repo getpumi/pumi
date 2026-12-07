@@ -6,6 +6,7 @@ package workflow
 import (
 	"context"
 	"io/fs"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -14,6 +15,9 @@ import (
 
 	"getpumi.dev/pumi/api/events"
 	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
+	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
+	"google.golang.org/protobuf/encoding/prototext"
+	"google.golang.org/protobuf/proto"
 )
 
 // load loads the fixture name from testdata.
@@ -34,6 +38,33 @@ func TestAValidWorkflowLoads(t *testing.T) {
 	def.Name = "changed"
 	if w.Definition().GetName() != "small" {
 		t.Error("Definition returns the loader's own message, which an importer can change")
+	}
+}
+
+// TestFromDefinitionGivesWhatLoadGives: a definition already parsed, with the
+// directory of its task texts, loads as its file does.
+func TestFromDefinitionGivesWhatLoadGives(t *testing.T) {
+	want, err := load(t, "valid")
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	src, err := os.ReadFile("testdata/valid.txtpb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	def := &workflowv1alpha1.Workflow{}
+	if err := prototext.Unmarshal(src, def); err != nil {
+		t.Fatal(err)
+	}
+	got, err := FromDefinition(def, os.DirFS("testdata"), ".")
+	if err != nil {
+		t.Fatalf("FromDefinition: %v", err)
+	}
+	if !proto.Equal(got.Definition(), want.Definition()) {
+		t.Errorf("Definition() = %v, want %v", got.Definition(), want.Definition())
+	}
+	if !maps.Equal(got.tasks, want.tasks) || len(want.tasks) == 0 {
+		t.Errorf("the tasks are %q, want %q", got.tasks, want.tasks)
 	}
 }
 

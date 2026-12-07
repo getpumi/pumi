@@ -15,6 +15,7 @@ SPDX-FileCopyrightText: The Pumi Authors
 ## Open question for planning
 
 - How the configuration names the derived workflow and the folder of task texts (decision 0494 leaves it to this planning). Ask Michael with a draft decision record.
+- **Answer of the planning, with which the second opinion agrees.** `Config` gets `FirstWorkflow first_workflow = 13`, a message with `bool until_merge_approval = 1` and `string tasks = 2`, beside the string `workflow`; a file names exactly one of the two, and pumi refuses both or neither with an error that names both fields. With `until_merge_approval`, each transition to `ready-to-merge` goes to a final state `done` that does not mark the plan merged, and the states the plan can then no longer reach are left out, worked out by reachability rather than from a fixed list. Each `<task>.md` of `tasks`, relative to the configuration file's directory or absolute, replaces that task's text, and pumi refuses any other file there. Pumi's own file says `first_workflow { until_merge_approval: true tasks: "workflows/full" }`; the spec-only run keeps `workflow: "workflows/spec/workflow.txtpb"`. Michael accepts or refuses this at the plan's approval, with the draft decision record of the plan.
 
 ## Rough definition of done
 

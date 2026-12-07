@@ -190,12 +190,12 @@ For `run-checks`, the check program SHALL report `verify.passed` false, with a f
 - **THEN** the checks gate is denied by `invariant.verify`, and the plan goes back to implementing with the finding
 
 ### Requirement: [JDG-012] The same at both levels
-JDG-002, JDG-006, JDG-008 and JDG-011 SHALL hold for a run whose lock chooses the public set's profile `default`, and for a run with Pumi's own configuration file, `.pumi/pumi.txtpb`, at the level its lock chooses on trunk, which warns the conformance gate: there an audit that fails the tree or gives no verdict SHALL pass the gate with a warning while the open warnings are under the cap.
+JDG-002, JDG-006, JDG-008 and JDG-011 SHALL hold for a run whose lock chooses the public set's profile `default`, and for a run with Pumi's own configuration file, `.pumi/pumi.txtpb`, at the level its lock chooses on trunk, which enforces the conformance gate too (decision 0493): at both, an audit that fails the tree or gives no verdict SHALL deny the gate with no warning.
 
 #### Scenario: The default level
 - **WHEN** the lock chooses the public set's profile `default`, and in turn the audit passes, the audit fails, the second opinion agrees, the second opinion disagrees, and the implementation changes nothing
 - **THEN** the conformance gate passes, the plan goes back to implementing, the ambiguity gate passes, the plan escalates, and the checks gate is denied
 
 #### Scenario: Pumi's own level
-- **WHEN** pumi reads `.pumi/pumi.txtpb`, no warning is open, and in turn the audit passes, the audit fails, the audit gives no verdict, the second opinion agrees, the second opinion disagrees, and the implementation changes nothing
-- **THEN** the conformance gate passes with no warning, passes by `gate.warn` with a warning, and passes by `gate.warn` with a warning, the ambiguity gate passes, the plan escalates, and the checks gate is denied
+- **WHEN** pumi reads `.pumi/pumi.txtpb`, and in turn the audit passes, the audit fails, the audit gives no verdict, the second opinion agrees, the second opinion disagrees, and the implementation changes nothing
+- **THEN** the conformance gate passes, is denied with no warning, and is denied with no warning, the ambiguity gate passes, the plan escalates, and the checks gate is denied

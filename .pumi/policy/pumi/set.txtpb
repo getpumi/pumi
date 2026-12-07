@@ -6,9 +6,10 @@
 # It has no policy file; it takes the public set's policies, which it names by
 # version and digest. The schema is pumi.policy.v1alpha1.PolicySet.
 #
-# The profile is the draft of profiles.md (decision 0046): plan review, scope
-# and the conformance audit warn, the coupling and size budgets and every
-# other settable gate enforce, only merge approval requires a person's
+# The profile is the draft of profiles.md (decision 0046), except that plan
+# review and the conformance audit enforce, so that a failure after their
+# attempts is argued out by arbitration (decision 0493): scope warns, the
+# coupling and size budgets and every other settable gate enforce, only merge approval requires a person's
 # approval, the warnings cap is 20 and parallelism is off. Like the public
 # default, plan review, ambiguity and conformance warn on a judge from the
 # same maker as the work (decision 0259). The values the draft does not give
@@ -67,7 +68,6 @@ profiles {
         max_attempts: 2
         reviewers: 1
         usage_budget { tokens: 100000000 cost_microdollars: 50000000 seconds: 14400 }
-        response: RESPONSE_WARN
         other_maker: OTHER_MAKER_WARN
       }
     }
@@ -106,7 +106,6 @@ profiles {
         max_attempts: 2
         reviewers: 1
         usage_budget { tokens: 100000000 cost_microdollars: 50000000 seconds: 14400 }
-        response: RESPONSE_WARN
         other_maker: OTHER_MAKER_WARN
       }
     }

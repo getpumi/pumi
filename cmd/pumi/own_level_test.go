@@ -169,73 +169,37 @@ func planReviewRun(t *testing.T, level controlplane.Config, output string) *pumi
 }
 
 // checkPlanReviewAtLevel fails the test unless the planReview gate at the level
-// passes a review that passes the plan with no warning, and for a review that
-// fails the plan is denied with no warning, or, when the level warns the gate,
-// passes by gate.warn with a warning that names planReview.
-func checkPlanReviewAtLevel(t *testing.T, level controlplane.Config, warns bool) {
+// passes a review that passes the plan, and denies one that fails it, with no
+// warning.
+func checkPlanReviewAtLevel(t *testing.T, level controlplane.Config) {
 	t.Helper()
 	t.Run("the planReview gate passes a review that passes the plan", func(t *testing.T) {
 		p := planReviewRun(t, level, reviewNoAgreement)
 		expectDecision(t, "the planReview gate", p.decideOn("planReview"), true, "gate.planReview")
 		p.expectWarnings()
 	})
-	name := "the planReview gate denies a review that fails the plan"
-	if warns {
-		name = "the planReview gate passes a review that fails the plan by gate.warn with a warning"
-	}
-	t.Run(name, func(t *testing.T) {
+	t.Run("the planReview gate denies a review that fails the plan", func(t *testing.T) {
 		p := planReviewRun(t, level, ownReviewFailsOutput)
-		if !warns {
-			expectDecision(t, "the planReview gate", p.decideOn("planReview"), false, "")
-			p.expectWarnings()
-			return
-		}
-		expectDecision(t, "the planReview gate", p.decideOn("planReview"), true, "gate.warn")
-		p.expectWarnings("planReview")
+		expectDecision(t, "the planReview gate", p.decideOn("planReview"), false, "")
+		p.expectWarnings()
 	})
 }
 
-// checkPlanReviewAtTheCap fails the test unless the planReview gate at the
-// level passes a failing review with a warning each time while the open
-// warnings are under the level's warnings cap, and is denied with no new
-// warning once they equal it.
-func checkPlanReviewAtTheCap(t *testing.T, level controlplane.Config) {
-	t.Helper()
-	if level.Settings.WarningsCap <= 0 {
-		t.Fatalf("the level's warnings cap is %d, want one above 0", level.Settings.WarningsCap)
-	}
-	p := planReviewRun(t, level, ownReviewFailsOutput)
-	for i := range level.Settings.WarningsCap {
-		expectDecision(t, "the planReview gate with open warnings under the cap", p.decideOn("planReview"), true, "gate.warn")
-		if got := int64(len(p.warnedGates())); got != i+1 {
-			t.Fatalf("after %d decisions the log has %d warnings, want %d", i+1, got, i+1)
-		}
-	}
-	expectDecision(t, "the planReview gate at the cap", p.decideOn("planReview"), false, "")
-	if got := int64(len(p.warnedGates())); got != level.Settings.WarningsCap {
-		t.Errorf("at the cap the log has %d warnings, want the cap's %d and no new one", got, level.Settings.WarningsCap)
-	}
-}
-
 // TestTheJudgmentGatesOfTheRunHoldAtBothLevels: at the level that a lock gives,
-// which chooses the public set's profile default, the door, spec and
-// refinementCheck gates pass a tree that their check passes and deny one that it
-// fails, and the planReview gate passes a review that passes the plan and denies
-// one that fails it, with no warning; at Pumi's own level the first three do
-// the same, and the planReview gate passes the failing review by gate.warn with
-// a warning.raised that names planReview while the open warnings are under the
-// level's warnings cap, and denies it at the cap with no new warning (own-level
-// OWN-004).
+// which chooses the public set's profile default, and at Pumi's own level, the
+// door, spec and refinementCheck gates pass a tree that their check passes and
+// deny one that it fails, and the planReview gate passes a review that passes
+// the plan and denies one that fails it, with no warning (own-level OWN-004,
+// decision 0493).
 //
 // Verifies: OWN-004
 func TestTheJudgmentGatesOfTheRunHoldAtBothLevels(t *testing.T) {
 	levels := []struct {
-		name            string
-		load            func(*testing.T) controlplane.Config
-		warnsPlanReview bool
+		name string
+		load func(*testing.T) controlplane.Config
 	}{
-		{"the public default profile", publicDefaultLevel, false},
-		{"the repository's own file", ownLevel, true},
+		{"the public default profile", publicDefaultLevel},
+		{"the repository's own file", ownLevel},
 	}
 	checks := []struct {
 		gate, message, pass, fail, by string
@@ -255,10 +219,7 @@ func TestTheJudgmentGatesOfTheRunHoldAtBothLevels(t *testing.T) {
 					checkOfGate(t, level, c.gate, c.message, c.fail, false, "")
 				})
 			}
-			checkPlanReviewAtLevel(t, level, l.warnsPlanReview)
-			if l.warnsPlanReview {
-				t.Run("the planReview gate at the warnings cap", func(t *testing.T) { checkPlanReviewAtTheCap(t, level) })
-			}
+			checkPlanReviewAtLevel(t, level)
 		})
 	}
 }
@@ -349,5 +310,23 @@ func copyOwnDirectory(t *testing.T, src, dst *os.Root, dir string) {
 	})
 	if err != nil {
 		t.Fatalf("cannot copy the directory %s of the repository: %v", dir, err)
+	}
+}
+
+// TestTheOwnLevelEnforcesPlanReviewAndConformance: Pumi's own level sets the
+// response of planReview and conformance to enforce, so that a plan review or
+// an audit that still fails after its attempts goes to arbitration, and the
+// scope gate still warns (own-level OWN-004, decision 0493).
+//
+// Verifies: OWN-004
+func TestTheOwnLevelEnforcesPlanReviewAndConformance(t *testing.T) {
+	level := ownLevel(t)
+	for _, gate := range []string{"planReview", "conformance"} {
+		if got := level.Settings.Responses[gate]; got == controlplane.Warn {
+			t.Errorf("the own level's response of %s is %q, want enforce", gate, got)
+		}
+	}
+	if got := level.Settings.Responses["scope"]; got != controlplane.Warn {
+		t.Errorf("the own level's response of scope is %q, want %q", got, controlplane.Warn)
 	}
 }

@@ -46,9 +46,9 @@ func openGrant(grants []*requestOfGrant, answered map[string]bool) *requestOfGra
 	return grants[len(grants)-1]
 }
 
-// grantFlags is what pumi grant needs of the wiring: the tree of a request's tree
+// grantWiring is what pumi grant needs of the wiring: the tree of a request's tree
 // with the entries of an exception in place (requirement EXC-011).
-type grantFlags struct {
+type grantWiring struct {
 	// entriesTree is the wiring's Env.EntriesTree.
 	entriesTree func(ctx context.Context, tree string, entries []*harnessv1alpha1.ExceptionRequest_Entry) (string, []*harnessv1alpha1.PersonChange, error)
 }
@@ -60,7 +60,7 @@ type grantFlags struct {
 // and EXC-012). It refuses an answer that is not yes or no, a no with no
 // reason, a plan that the log does not have and a plan with no open request, and
 // appends nothing then.
-func (f *grantFlags) grantAnswer(ctx context.Context, s *Session, args []string, w io.Writer) error {
+func (f *grantWiring) grantAnswer(ctx context.Context, s *Session, args []string, w io.Writer) error {
 	name, answer, reason := args[0], args[1], strings.Join(strings.Fields(strings.Join(args[2:], " ")), " ")
 	if answer != "yes" && answer != "no" {
 		return fmt.Errorf("the answer to a grant request is yes or no, not %q", answer)

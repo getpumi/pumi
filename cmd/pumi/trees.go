@@ -106,21 +106,12 @@ func addChange(ctx context.Context, dir, tree, change string) (string, error) {
 	}
 	defer func() { _ = os.RemoveAll(scratch) }()
 	index := "GIT_INDEX_FILE=" + filepath.Join(scratch, "index")
-	empty, err := gitRun(dir, "", exec.CommandContext(ctx, "git", "mktree"))
-	if err != nil {
-		return "", err
-	}
 	for _, t := range []string{tree, change} {
-		cmd := exec.CommandContext(ctx, "git", "diff-tree", "--stdin", "-r", "-z", "--no-renames")
-		raw, err := gitRun(dir, empty+" "+t+"\n", cmd)
+		info, err := treeIndexInfo(ctx, dir, t)
 		if err != nil {
 			return "", err
 		}
-		info, err := indexInfo(raw)
-		if err != nil {
-			return "", err
-		}
-		cmd = exec.CommandContext(ctx, "git", "update-index", "-z", "--index-info")
+		cmd := exec.CommandContext(ctx, "git", "update-index", "-z", "--index-info")
 		cmd.Env = append(os.Environ(), index)
 		if _, err := gitRun(dir, info, cmd); err != nil {
 			return "", err
@@ -182,8 +173,8 @@ func checkEntries(ctx context.Context, dir, tree string, entries []*harnessv1alp
 		return fmt.Errorf("the clone has no tree %s", tree)
 	}
 	for _, e := range entries {
-		if err := shared.CheckGlob(e.GetPath()); err != nil || slices.Contains(strings.Split(e.GetPath(), "/"), ".git") {
-			return fmt.Errorf("the entry %q is not a path of the workspace", e.GetPath())
+		if err := shared.CheckWorkspacePath(e.GetPath()); err != nil {
+			return fmt.Errorf("the entry: %w", err)
 		}
 	}
 	return nil

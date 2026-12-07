@@ -200,6 +200,12 @@ func TestARequestIsArguedOnItsOwnMatter(t *testing.T) {
 	checkDecision(t, s, "arbitrate", disputeKeys, false, "core.arbitration.once")
 	write(t, s, "plan-a", &eventsv1alpha1.ExceptionRequested{Plan: "plan-a", Invocation: "i-2", ModelRole: "plan-reviewer", State: "plan-review"})
 	checkDecision(t, s, "arbitrate", disputeKeys, true, "core.arbitrate")
+	// The plan's next transition ends the request, and a grant request with no
+	// model role, which no agent run made, is no request to argue: arbitrate
+	// reads the gate again.
+	write(t, s, "plan-a", entered("planReview"))
+	write(t, s, "plan-a", &eventsv1alpha1.GrantRequested{Plan: "plan-a", Invocation: "i-3"})
+	checkDecision(t, s, "arbitrate", disputeKeys, false, "core.arbitration.once")
 }
 
 // Verifies: ARB-013, PRQ-005

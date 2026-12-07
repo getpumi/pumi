@@ -1791,7 +1791,7 @@ func (r *planRun) transition(ctx context.Context, e *cloudeventsv1.CloudEvent, t
 	// The invocation that this transition requests is the first that is told
 	// of the dispute, or of the ruling against the work (arbitration ARB-003
 	// and ARB-011).
-	r.openFor(t.Action, trigger, e.GetId())
+	r.openFor(t.Action, trigger, r.state, e.GetId())
 	evs := []*cloudeventsv1.CloudEvent{tf}
 	if inv, ok := target.GetEntry().(*workflowv1alpha1.State_Invoke); ok && !r.k.skipsMeasurement(inv.Invoke) {
 		req, err := r.request(ctx, t.Target, inv.Invoke, tf.GetId())

@@ -24,9 +24,9 @@ import (
 
 // followAsk records the request of res, the result of the invocation whose
 // document is doc, and reports true when the output of an agent run asks for
-// commands. Such an output is a request, and the rest of it is only as far as
-// the work got, so the plan keeps none of it (decision 0357, requirement
-// ASK-004).
+// commands or for an exception. Such an output is a request, and the rest of it
+// is only as far as the work got, so the plan keeps none of it (decision 0357,
+// requirements ASK-004 and EXC-004).
 func (k *kernel) followAsk(res *eventsv1alpha1.InvocationResult, doc *runnerv1alpha1.Invocation) bool {
 	if doc.GetComponent().GetKind() != harnessv1alpha1.Component_KIND_AGENT_RUN {
 		return false

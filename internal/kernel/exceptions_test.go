@@ -177,6 +177,10 @@ func TestARequestThatCannotBeArguedFails(t *testing.T) {
 			"needs entries"},
 		"an entry that is not protected": {strings.Replace(allowlistOut, ".pumi/allowlist.json", "internal/x.go", 1),
 			"an entry must be at a protected path"},
+		"an entry that leaves the protected folder": {strings.Replace(allowlistOut, ".pumi/allowlist.json", ".pumi/../internal/x.go", 1),
+			"an entry must name one file of the workspace"},
+		"an entry inside a .git folder": {strings.Replace(allowlistOut, ".pumi/allowlist.json", ".pumi/.git/config", 1),
+			"an entry must name one file of the workspace"},
 		"command requests": {strings.Replace(deferralOut, `"exceptionRequest"`, `"commandRequests":[{"command":"make license","reason":"r","task":"1.1"}],"exceptionRequest"`, 1),
 			"command requests"},
 	} {
@@ -503,7 +507,11 @@ func TestAGrantedExceptionTakesEffectForThePlanOnly(t *testing.T) {
 		}
 	}
 	for _, state := range []string{"implementing", "conformance-audit"} {
-		checkTask(t, d.nextTask(state), "## Granted exceptions", "the Windows build", "`0092`", "no runner exists", "Do not fail")
+		task := d.nextTask(state)
+		checkTask(t, task, "## Granted exceptions", "the Windows build", "`0092`", "no runner exists", "Do not fail")
+		if n := strings.Count(task, "the Windows build"); n != 1 {
+			t.Errorf("the task of %s lists the granted deferral %d times, want once", state, n)
+		}
 	}
 	follow(t, d.k, &eventsv1alpha1.PlanAdded{Plan: "p2", Track: "a"}, "add-p2")
 	r2 := d.k.plans["p2"]
@@ -530,10 +538,12 @@ func TestAGrantedEntryWaitsForAPerson(t *testing.T) {
 	// A denied resume keeps the plan in the wait.
 	answer := answerOf(t, "answer-1", "yes", "")
 	d.follow(answer)
-	d.fire(answer, "resume")
+	denied := d.fire(answer, "resume")
 	if d.r.state != "exception-approving" {
 		t.Errorf("the plan is in %q after a denied resume, want exception-approving", d.r.state)
 	}
+	// It waits with a new question, which a person answers again.
+	checkTask(t, raisedQuestion(t, denied), "pumi grant p1 yes")
 	// A deferral does not wait for a person.
 	e := exceptionDispute(t)
 	e.askFor("implementing", deferralOut, "")

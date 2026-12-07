@@ -79,3 +79,14 @@ func match(glob, p []string) (bool, error) {
 	}
 	return match(glob[1:], p[1:])
 }
+
+// CheckWorkspacePath refuses a path that does not name one file of the
+// workspace: one that CheckGlob refuses, or that has a segment ".git". An
+// exception's entry must pass it before the kernel argues it and before pumi
+// grant writes it (requirements EXC-003 and EXC-011).
+func CheckWorkspacePath(p string) error {
+	if err := CheckGlob(p); err != nil || slices.Contains(strings.Split(p, "/"), ".git") {
+		return fmt.Errorf("%q is not a path of the workspace", p)
+	}
+	return nil
+}

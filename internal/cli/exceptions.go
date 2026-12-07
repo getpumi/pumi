@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"getpumi.dev/pumi/api/events"
@@ -61,6 +62,12 @@ func readException(id string, d any, byName map[string]*plan) {
 		for _, p := range byName {
 			p.readApproval(d)
 		}
+	case *eventsv1alpha1.TransitionFired:
+		// A person's answer that moves the plan out of the wait ends it; a denied
+		// resume keeps the plan in the wait, with a new escalation.
+		if p, ok := byName[d.GetPlan()]; ok && d.GetTrigger() == events.TypeEscalationResolved && d.GetFromState() != d.GetToState() {
+			p.approving = nil
+		}
 	}
 }
 
@@ -86,10 +93,10 @@ func (p *plan) readApproval(d *eventsv1alpha1.EscalationResolved) {
 	if p.approving == nil || p.approvalEscalation == "" || p.approvalEscalation != d.GetEscalation() {
 		return
 	}
-	if d.GetTree() != "" {
+	if d.GetTree() != "" && !slices.ContainsFunc(p.granted, func(g grantedException) bool { return g.request == p.approving.request }) {
 		p.granted = append(p.granted, grantedException{request: p.approving.request, reason: p.approving.reason})
 	}
-	p.approving, p.approvalEscalation = nil, ""
+	p.approvalEscalation = ""
 }
 
 // readArbitration notes that the transition fired d took the plan's last grant
@@ -131,7 +138,7 @@ func refuseApprovalWait(ctx context.Context, s *Session, p *plan) error {
 // the request's tree with each entry's content at its path, and each entry's
 // path with its object, which the wiring gives; for a no, the reason and no tree
 // (requirements EXC-011 and EXC-012).
-func (f *grantFlags) approvalAnswer(ctx context.Context, s *Session, p *plan, yes bool, reason string, w io.Writer) error {
+func (f *grantWiring) approvalAnswer(ctx context.Context, s *Session, p *plan, yes bool, reason string, w io.Writer) error {
 	x := p.approving
 	switch {
 	case x == nil:

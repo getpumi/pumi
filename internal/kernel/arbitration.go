@@ -241,16 +241,17 @@ func (r *planRun) openDispute(from, cause string) {
 	r.dispute = d
 }
 
-// openFor records what the transition of action on trigger, caused by cause,
-// opens as the plan leaves its state: the dispute of the state's gate on
-// arbitrate, or the arbitration of the plan's open request when the trigger is
-// asked (requirement EXC-006), and the ruling that the next tasks get on rework.
-func (r *planRun) openFor(action, trigger, cause string) {
+// openFor records what the transition of action on trigger from the state from,
+// caused by cause, opens: the dispute of the state's gate on arbitrate, or the
+// arbitration of the plan's open request when the trigger is asked (requirement
+// EXC-006), and the ruling that the next tasks get on rework. The kernel calls it
+// as it fires the transition and again as it reads it from the log.
+func (r *planRun) openFor(action, trigger, from, cause string) {
 	switch {
 	case action == arbitrateAction && trigger == string(workflow.Asked):
 		r.openRequestDispute()
 	case action == arbitrateAction:
-		r.openDispute(r.state, cause)
+		r.openDispute(from, cause)
 	case action == reworkAction:
 		r.openRework()
 	}
@@ -274,16 +275,7 @@ func (k *kernel) followArbitration(tf *eventsv1alpha1.TransitionFired, cause str
 	if !ok {
 		return
 	}
-	switch k.actionOf(cause, tf.GetDecision()) {
-	case arbitrateAction:
-		if tf.GetTrigger() == string(workflow.Asked) {
-			r.openRequestDispute()
-			return
-		}
-		r.openDispute(tf.GetFromState(), cause)
-	case reworkAction:
-		r.openRework()
-	}
+	r.openFor(k.actionOf(cause, tf.GetDecision()), tf.GetTrigger(), tf.GetFromState(), cause)
 }
 
 // rulingOf returns the ruling of the output of the invocation's result, or nil
@@ -308,7 +300,9 @@ func (r *planRun) openRework() {
 // invocation is the arbitrator's and its result, which is a verdict, rules for
 // or against the work, unless the log has it (requirement ARB-008). A ruling
 // for the work whose points do not all pass with evidence, or hold a gaming
-// point, is against the work, as any judge's pass counts (decision 0425).
+// point, is against the work, as any judge's pass counts (decision 0425). It
+// then applies the ruling of a request to the plan, once, also when a restart
+// finds it in the log (applyRuling, requirements EXC-008, EXC-009 and EXC-012).
 func (r *planRun) recordRuling(ctx context.Context, e *cloudeventsv1.CloudEvent) error {
 	d := r.dispute
 	if d == nil || protoreflect.FullName(r.k.documents[r.invocation].GetOutputMessage()) != rulingOutput {

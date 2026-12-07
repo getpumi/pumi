@@ -149,6 +149,9 @@ func (r *planRun) unarguable(x *excAsk, state string) string {
 		return "a " + kindWords(req.GetKind()) + " needs entries: each a path at a protected path and the file's whole new content"
 	}
 	for _, e := range req.GetEntries() {
+		if err := shared.CheckWorkspacePath(e.GetPath()); err != nil {
+			return "an entry must name one file of the workspace, and " + code(e.GetPath()) + " does not"
+		}
 		ok, err := shared.MatchesAny(e.GetPath(), r.k.cfg.Project.ProtectedPaths)
 		if err != nil || !ok {
 			return "an entry must be at a protected path, and " + code(e.GetPath()) + " is not at one"
@@ -429,14 +432,15 @@ func (r *planRun) waitsForApproval(name string) bool {
 // skipsRequestMove reports whether the kernel skips the transition t: one for
 // the requester only whose target is not the state whose run made the plan's open
 // request, and one into the wait for a person's approval of an exception unless
-// the plan's last ruling is for an exception request with entries and the plan
-// does not wait there already (requirements EXC-007 and EXC-010). It reads only
+// the plan's last ruling is for an exception request with entries. The wait's
+// transition to itself after a denied resume is not skipped, so that the plan
+// waits with a new question (requirements EXC-007 and EXC-010). It reads only
 // what the log gives, so a replay skips the same transitions.
 func (r *planRun) skipsRequestMove(t workflow.Transition) bool {
 	if t.Requester {
 		return r.open == nil || t.Target != r.open.state
 	}
-	return r.waitsForApproval(t.Target) && (r.waitingApproval || !r.rulingGrantsEntries())
+	return r.waitsForApproval(t.Target) && !r.rulingGrantsEntries()
 }
 
 // followApprovalAnswer takes the person's answer a, given while the plan waits
@@ -454,6 +458,10 @@ func (r *planRun) followApprovalAnswer(a *eventsv1alpha1.EscalationResolved) {
 		return
 	}
 	r.takeTree(a)
+	// A yes given again after a denied resume grants the exception once.
+	if slices.ContainsFunc(r.granted, func(g grantedException) bool { return g.request == x.GetRequest() }) {
+		return
+	}
 	reason := reasonWords(r.rulings[r.open.id].GetReason(), r.rulings[r.open.id].GetPoints())
 	r.granted = append(r.granted, grantedException{request: x.GetRequest(), reason: reason})
 }

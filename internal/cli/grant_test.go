@@ -433,6 +433,8 @@ func TestStatusListsTheGrantedExceptionsOfAPlanThatAwaitsApproval(t *testing.T) 
 	f := exceptionLog(t, deferral, "awaiting-approval")
 	// Another plan, with an exception of its own that was not granted.
 	f.add(events.New(&eventsv1alpha1.PlanAdded{Plan: "p2", Track: "t"}, f.next()))
+	f.add(events.New(&eventsv1alpha1.ExceptionRequested{Plan: "p2", Invocation: "p2/3", ModelRole: "implementer", State: "implementing", Request: deferral, Tree: "tree-3"}, f.next()))
+	f.add(events.New(&eventsv1alpha1.ArbitrationRuled{Plan: "p2", Matter: "event-7", Tree: "tree-3", Disputed: "p2/3", Reason: "a runner exists"}, f.next()))
 	f.add(events.New(&eventsv1alpha1.TransitionFired{Plan: "p2", FromState: "implementing", ToState: "awaiting-approval", Trigger: "result"}, f.next()))
 	out := statusRun(t, f, exceptionWorkflow)
 	for _, want := range []string{"Granted exceptions: p1", "deferral", "`0092`", "the Windows build", "the policy allows it"} {
@@ -465,5 +467,22 @@ func TestStatusShowsNoRequestOfAFinalPlan(t *testing.T) {
 	f.add(events.New(&eventsv1alpha1.TransitionFired{Plan: "p1", FromState: "granting", ToState: "done", Trigger: "cancel"}, f.next()))
 	if out := statusRun(t, f, grantWorkflow); strings.Contains(out, "Grant request") {
 		t.Errorf("pumi status wrote\n%s\nwant no grant request of a plan in a final state", out)
+	}
+}
+
+// Verifies: EXC-010
+func TestAPersonAnswersTheApprovalAgainAfterADeniedResume(t *testing.T) {
+	f := exceptionLog(t, licenseRequest(), "exception-approving")
+	f.add(events.New(&eventsv1alpha1.EscalationResolved{Escalation: "event-5", Person: "person@example.com", Tree: "tree-entries"}, f.next()))
+	f.add(events.New(&eventsv1alpha1.TransitionFired{
+		Plan: "p1", FromState: "exception-approving", ToState: "exception-approving", Trigger: events.TypeEscalationResolved,
+	}, f.next()))
+	f.add(events.New(&eventsv1alpha1.EscalationRaised{Plan: "p1", Question: "An arbitration granted a license exception: pumi grant p1 yes."}, f.next()))
+	if _, out, err := approvalRun(t, f, "grant", "p1", "yes"); err != nil {
+		t.Fatalf("pumi grant p1 yes after a denied resume: %v\n%s", err, out)
+	}
+	data, _ := appendedEvents(t, f)
+	if got, ok := data[len(data)-1].(*eventsv1alpha1.EscalationResolved); !ok || got.GetEscalation() != "event-8" {
+		t.Errorf("the person appended %v, want the answer to the new escalation event-8", data[len(data)-1])
 	}
 }

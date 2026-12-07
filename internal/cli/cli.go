@@ -225,7 +225,7 @@ var commands = map[string]func(ctx context.Context, name string, args []string, 
 	"approve":  personCommand(1, nil, approveTree),
 	"ingest":   personCommand(3, nil, ingest),
 	"grant": func(ctx context.Context, name string, args []string, env Env) error {
-		f := grantFlags{entriesTree: env.EntriesTree}
+		f := grantWiring{entriesTree: env.EntriesTree}
 		return personCommand(-2, nil, f.grantAnswer)(ctx, name, args, env)
 	},
 	"role": func(ctx context.Context, name string, args []string, env Env) error {

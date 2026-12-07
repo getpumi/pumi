@@ -14,9 +14,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 
+	"google.golang.org/protobuf/encoding/prototext"
 	"google.golang.org/protobuf/proto"
 
+	"getpumi.dev/pumi/api/events"
 	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
@@ -31,12 +34,13 @@ import (
 // 0291 and 0307), from this package's directory.
 const ownConfig = "../../.pumi/pumi.txtpb"
 
-// The workflow files of Pumi's own runs, relative to the configuration
-// file's directory: one with only the spec state (decision 0288) and the full
-// workflow, the first workflow up to merge approval (own-level OWN-003).
+// The workflows of Pumi's own runs, relative to the configuration file's
+// directory: the workflow file with only the spec state (decision 0288), and
+// the folder of Pumi's own task texts of the full workflow, which is the first
+// workflow up to merge approval (own-level OWN-003, decision 0494).
 const (
 	ownSpecWorkflow = "workflows/spec/workflow.txtpb"
-	ownFullWorkflow = "workflows/full/workflow.txtpb"
+	ownFullTasks    = "workflows/full"
 )
 
 // TestTheOwnConfigurationIsRead: the configuration file of Pumi's own runs
@@ -160,55 +164,168 @@ func checkOwnSideGrant(t *testing.T, cfg *config, role string) {
 	}
 }
 
-// TestTheOwnWorkflowsLoad: each workflow file of Pumi's own runs loads
+// TestTheOwnWorkflowsLoad: the spec workflow file of Pumi's own runs loads
 // with the workflow loader, from the directory of the configuration file,
 // has the states its decision gives it, and starts only checks for which
-// the configuration names a program (decisions 0288 and 0272, own-level
-// OWN-003). The full workflow's states are those of the first workflow up to
-// awaiting-approval-escalated, and done and cancelled.
+// the configuration names a program (decisions 0288 and 0272). The full
+// workflow is derived from the first workflow, and
+// TestTheOwnFullWorkflowIsTheFirstWorkflowUpToMergeApproval checks it.
 func TestTheOwnWorkflowsLoad(t *testing.T) {
-	cases := []struct {
-		file   string
-		stages []string
-	}{
-		{ownSpecWorkflow, []string{"spec", "spec-escalated", "done", "cancelled"}},
-		{ownFullWorkflow, ownFullStates(t)},
-	}
 	cfg, err := readConfig(ownConfig)
 	if err != nil {
 		t.Fatalf("readConfig = %v, want the file read", err)
 	}
-	level := ownLevel(t)
-	for _, c := range cases {
-		t.Run(c.file, func(t *testing.T) {
-			p := filepath.Join(cfg.dir, c.file)
-			wf, err := workflow.Load(os.DirFS(filepath.Dir(p)), filepath.Base(p))
-			if err != nil {
-				t.Fatalf("workflow.Load = %v, want the workflow loaded", err)
-			}
-			if got, want := stateNames(wf), slices.Sorted(slices.Values(c.stages)); !slices.Equal(got, want) {
-				t.Errorf("the states are %q, want %q", got, want)
-			}
-			checkOwnWorkflow(t, cfg, level, wf)
-		})
+	p := filepath.Join(cfg.dir, ownSpecWorkflow)
+	wf, err := workflow.Load(os.DirFS(filepath.Dir(p)), filepath.Base(p))
+	if err != nil {
+		t.Fatalf("workflow.Load = %v, want the workflow loaded", err)
 	}
+	want := slices.Sorted(slices.Values([]string{"spec", "spec-escalated", "done", "cancelled"}))
+	if got := stateNames(wf); !slices.Equal(got, want) {
+		t.Errorf("the states are %q, want %q", got, want)
+	}
+	checkOwnWorkflow(t, cfg, ownLevel(t), wf)
 }
 
-// ownFullStates returns the names of the states that Pumi's own full workflow
-// has: those of the first workflow but the merge states, and done.
-func ownFullStates(t *testing.T) []string {
-	t.Helper()
-	first, err := firstworkflow.Load()
+// TestTheOwnConfigurationNamesTheFirstWorkflow: the configuration of Pumi's
+// own runs names the first workflow up to merge approval with the task texts of
+// workflows/full, which holds only task texts of agent runs of that workflow
+// (own-workflow OWF-004). It fails until a person changes .pumi/ (tasks 5.1
+// and 5.2 of the change).
+//
+// Verifies: OWF-004
+func TestTheOwnConfigurationNamesTheFirstWorkflow(t *testing.T) {
+	cfg, err := readConfig(ownConfig)
+	if err != nil {
+		t.Fatalf("readConfig = %v, want the file read", err)
+	}
+	if w := cfg.file.GetWorkflow(); w != "" {
+		t.Errorf("the configuration names the workflow file %q, want none", w)
+	}
+	if f := cfg.file.GetFirstWorkflow(); !f.GetUntilMergeApproval() || f.GetTasks() != ownFullTasks {
+		t.Errorf("first_workflow is %v, want it up to merge approval with the tasks %s", f, ownFullTasks)
+	}
+	wf, err := cfg.workflow()
+	if err != nil {
+		t.Fatalf("workflow = %v, want the workflow loaded", err)
+	}
+	var agentTasks []string
+	for _, s := range wf.Definition().GetStates() {
+		if inv := s.GetInvoke(); inv.GetKind() == workflowv1alpha1.Invoke_KIND_HARNESS {
+			agentTasks = append(agentTasks, inv.GetTask())
+		}
+	}
+	entries, err := os.ReadDir(filepath.Join(cfg.dir, ownFullTasks))
 	if err != nil {
 		t.Fatal(err)
 	}
-	full := []string{"done"}
-	for _, name := range stateNames(first) {
-		if !slices.Contains(ownMergeStates, name) {
-			full = append(full, name)
+	if len(entries) == 0 {
+		t.Errorf("%s holds no task text", ownFullTasks)
+	}
+	for _, e := range entries {
+		id, isText := strings.CutSuffix(e.Name(), ".md")
+		if !isText || !slices.Contains(agentTasks, id) {
+			t.Errorf("%s holds %s, which is no task text of an agent run of the workflow", ownFullTasks, e.Name())
+			continue
+		}
+		checkOwnTaskText(t, cfg, wf, id)
+	}
+}
+
+// checkOwnTaskText fails the test unless wf's task id is the text of Pumi's own
+// file of that task, without its SPDX header.
+func checkOwnTaskText(t *testing.T, cfg *config, wf *workflow.Workflow, id string) {
+	t.Helper()
+	data, err := fs.ReadFile(os.DirFS(filepath.Join(cfg.dir, ownFullTasks)), id+".md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, want, ok := strings.Cut(string(data), "SPDX-FileCopyrightText: The Pumi Authors\n-->\n")
+	if !ok {
+		t.Fatalf("the text of the task %s has no SPDX header", id)
+	}
+	if got, _ := wf.Task(id); got != want {
+		t.Errorf("the task %s is not the text of %s/%s.md", id, ownFullTasks, id)
+	}
+}
+
+// TestAStateAddedToTheFirstWorkflowIsInPumisOwn: a state that the first
+// workflow gains before merge approval is in Pumi's own workflow, with no
+// change under .pumi/ (own-workflow OWF-005). It fails until a person changes
+// .pumi/pumi.txtpb (task 5.1 of the change).
+//
+// Verifies: OWF-005
+func TestAStateAddedToTheFirstWorkflowIsInPumisOwn(t *testing.T) {
+	base, def := copyOfTheFirstWorkflow(t)
+	extra := &workflowv1alpha1.State{
+		Name: "extra", Parent: "active",
+		Entry: &workflowv1alpha1.State_Wait{Wait: &workflowv1alpha1.Wait{}},
+		Transitions: []*workflowv1alpha1.Transition{
+			resolvedTransition("implementing", "resume"),
+			resolvedTransition("extra", "escalate"),
+		},
+	}
+	i := slices.IndexFunc(def.GetStates(), func(s *workflowv1alpha1.State) bool { return s.GetName() == "implementing-escalated" })
+	if i < 0 {
+		t.Fatal("the first workflow has no state implementing-escalated")
+	}
+	escalated := def.GetStates()[i]
+	escalated.Transitions = slices.Insert(escalated.GetTransitions(), len(escalated.GetTransitions())-1, resolvedTransition("extra", "resume"))
+	def.States = append(def.States, extra)
+	src, err := prototext.Marshal(def)
+	if err != nil {
+		t.Fatal(err)
+	}
+	base[firstworkflow.File] = &fstest.MapFile{Data: src}
+
+	cfg, err := readConfig(ownConfig)
+	if err != nil {
+		t.Fatalf("readConfig = %v, want the file read", err)
+	}
+	wf, err := cfg.workflowFrom(base)
+	if err != nil {
+		t.Fatalf("workflowFrom = %v, want the workflow loaded", err)
+	}
+	own := map[string]*workflowv1alpha1.State{}
+	for _, s := range wf.Definition().GetStates() {
+		own[s.GetName()] = s
+	}
+	for _, want := range []*workflowv1alpha1.State{extra, escalated} {
+		if got := own[want.GetName()]; !proto.Equal(got, want) {
+			t.Errorf("Pumi's own state %s is %v, want %v", want.GetName(), got, want)
 		}
 	}
-	return full
+}
+
+// copyOfTheFirstWorkflow returns a copy of every file of the first workflow,
+// and its workflow file parsed.
+func copyOfTheFirstWorkflow(t *testing.T) (fstest.MapFS, *workflowv1alpha1.Workflow) {
+	t.Helper()
+	files := fstest.MapFS{}
+	entries, err := fs.ReadDir(firstworkflow.Files(), ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		data, err := fs.ReadFile(firstworkflow.Files(), e.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[e.Name()] = &fstest.MapFile{Data: data}
+	}
+	def := &workflowv1alpha1.Workflow{}
+	if err := prototext.Unmarshal(files[firstworkflow.File].Data, def); err != nil {
+		t.Fatal(err)
+	}
+	return files, def
+}
+
+// resolvedTransition returns a transition on an answer to an escalation.
+func resolvedTransition(target, action string) *workflowv1alpha1.Transition {
+	return &workflowv1alpha1.Transition{
+		Trigger: &workflowv1alpha1.Trigger{Kind: &workflowv1alpha1.Trigger_Event{Event: events.TypeEscalationResolved}},
+		Target:  target, Action: action,
+	}
 }
 
 // checkOwnWorkflow fails the test unless wf starts only checks for which the
@@ -333,14 +450,17 @@ func checkAttempts(t *testing.T, attempts map[string]int64, wf *workflow.Workflo
 }
 
 // TestTheOwnConfigurationNamesAnOwnWorkflow: the configuration file names
-// one of the two workflow files of Pumi's own runs.
+// one of the two workflows of Pumi's own runs.
 func TestTheOwnConfigurationNamesAnOwnWorkflow(t *testing.T) {
 	cfg, err := readConfig(ownConfig)
 	if err != nil {
 		t.Fatalf("readConfig = %v, want the file read", err)
 	}
-	if w := cfg.file.GetWorkflow(); w != ownSpecWorkflow && w != ownFullWorkflow {
-		t.Errorf("the workflow is %q, want %q or %q", w, ownSpecWorkflow, ownFullWorkflow)
+	w, first := cfg.file.GetWorkflow(), cfg.file.GetFirstWorkflow()
+	full := first.GetUntilMergeApproval() && first.GetTasks() == ownFullTasks
+	if w != ownSpecWorkflow && !full {
+		t.Errorf("the workflow is %q and first_workflow %v, want %q or the first workflow up to merge approval with the tasks %s",
+			w, first, ownSpecWorkflow, ownFullTasks)
 	}
 }
 
@@ -439,6 +559,8 @@ func TestTheOwnFullWorkflowIsTheFirstWorkflowUpToMergeApproval(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkOwnWorkflow(t, cfg, ownLevel(t), full)
+	checkOwnTaskText(t, cfg, full, "plan")
+	checkOwnTaskText(t, cfg, full, "review-plan")
 	checkTaskMentions(t, full, "plan", "the commands:", "one simple command", "reason", "Refused commands")
 	checkTaskMentions(t, full, "review-plan", "no reason", "no task", "broader than")
 }
@@ -518,17 +640,17 @@ func TestTheOwnTasksTellOnlyRunnersHowToRunCommands(t *testing.T) {
 	}
 }
 
-// ownFullWorkflowLoaded loads the full workflow of Pumi's own runs.
+// ownFullWorkflowLoaded loads the full workflow of Pumi's own runs, as the
+// configuration names it.
 func ownFullWorkflowLoaded(t *testing.T) *workflow.Workflow {
 	t.Helper()
 	cfg, err := readConfig(ownConfig)
 	if err != nil {
 		t.Fatalf("readConfig = %v, want the file read", err)
 	}
-	p := filepath.Join(cfg.dir, ownFullWorkflow)
-	wf, err := workflow.Load(os.DirFS(filepath.Dir(p)), filepath.Base(p))
+	wf, err := cfg.workflow()
 	if err != nil {
-		t.Fatalf("workflow.Load = %v, want the workflow loaded", err)
+		t.Fatalf("workflow = %v, want the workflow loaded", err)
 	}
 	return wf
 }

@@ -135,8 +135,8 @@ func openPerson(ctx context.Context, dir string, cfg *config, id controlplane.Id
 // newPlane returns the embedded control plane on log with the level plane of
 // the configuration file cfg, which cfg.plane read from the trunk of the clone
 // (choose-how-strict LVL-005), which reads stored logs from blobs and gives the
-// file's workflow. It adds them to plane, which the caller keeps, so that the
-// level is read once.
+// workflow that the file names. It adds them to plane, which the caller keeps,
+// so that the level is read once.
 func newPlane(plane controlplane.Config, log *embeddedlog.Log, blobs blobstore.Store, cfg *config) (*controlplane.Service, controlplane.Config, error) {
 	wf, err := cfg.workflow()
 	if err != nil {
@@ -156,9 +156,10 @@ func newPlane(plane controlplane.Config, log *embeddedlog.Log, blobs blobstore.S
 // runEmbedded runs embedded mode on the clone that dir is in, with the
 // configuration file at configPath, until ctx is done, and returns nil then
 // (decisions 0188 and 0198): the embedded control plane on the clone's log,
-// with the local blob store and the file's workflow, which ViewService
-// reads, served to the person on the socket beside it (decision 0206), the
-// kernel on the file's workflow, starting each plan from the trunk's tree
+// with the local blob store and the workflow that the file names (decision
+// 0494), which ViewService reads, served to the person on the socket beside it
+// (decision 0206), the kernel on that workflow, starting each plan from the
+// trunk's tree
 // (decision 0209), the model gateway on 127.0.0.1 (decision 0231), and the
 // in-process runner with the file's adapters, the adapter of each agent
 // run picked by its model role (decision 0245) or by the role's fallback on

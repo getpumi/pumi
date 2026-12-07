@@ -15,7 +15,8 @@ import "pumi/runner/v1alpha1/runner.proto";
 // Config is the configuration file.
 message Config {
   // The workflow file that the plans run on, relative to the directory of
-  // the configuration file or absolute (decision 0167).
+  // the configuration file or absolute (decision 0167). A file names it or
+  // first_workflow, not both (decision 0494).
   string workflow = 1;
   // Replaced by models (decision 0245). pumi refuses a file that sets it.
   string adapter = 2 [deprecated = true];
@@ -62,6 +63,23 @@ message Config {
   // that has an agent run of a model role that is not here is refused before
   // any work starts.
   map<string, pumi.harness.v1alpha1.Capabilities> grants = 12;
+  // The first workflow built into the release as the one that the plans run
+  // on (decision 0494). A file names it or workflow, not both.
+  FirstWorkflow first_workflow = 13;
+}
+
+// FirstWorkflow is how the configuration takes the first workflow built into
+// the release (decision 0494).
+message FirstWorkflow {
+  // Whether the workflow stops at merge approval: each transition to
+  // ready-to-merge goes to a final state done that does not mark the plan
+  // merged, and the states the plan can then no longer reach are left out
+  // (decision 0412).
+  bool until_merge_approval = 1;
+  // A folder of task texts, relative to the directory of the configuration
+  // file or absolute. Each file <task>.md in it replaces the first
+  // workflow's text of that task.
+  string tasks = 2;
 }
 
 // Check is a check program (decision 0272). The runner starts it with the

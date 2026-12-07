@@ -24,7 +24,7 @@ The configuration file SHALL name either a workflow file, `workflow`, or the fir
 - **THEN** the workflow it runs has the states, transitions and task texts of the first workflow built into the release
 
 ### Requirement: [OWF-002] The first workflow up to merge approval
-With `until_merge_approval`, the workflow SHALL be the first workflow of the `pumi` that runs, with each transition whose target is `ready-to-merge` going to a final state `done` that does not mark the plan merged, and without the states that the plan can then no longer reach from the initial state. Every other state and transition SHALL be the first workflow's, unchanged (decision 0412).
+With `until_merge_approval`, the workflow SHALL be the first workflow of the `pumi` that runs, with each transition whose target is `ready-to-merge` going to a final state `done` that does not mark the plan merged, and without the states that the plan can then no longer reach from the initial state. Every other state and transition SHALL be the first workflow's, unchanged (decision 0412). pumi SHALL refuse a first workflow in which no transition goes to `ready-to-merge`.
 
 #### Scenario: The states
 - **WHEN** the first workflow is loaded up to merge approval
@@ -33,6 +33,10 @@ With `until_merge_approval`, the workflow SHALL be the first workflow of the `pu
 #### Scenario: After merge approval
 - **WHEN** the mergeApproval gate passes a plan in `awaiting-approval` of the first workflow up to merge approval
 - **THEN** the plan moves to `done`
+
+#### Scenario: No transition to ready-to-merge
+- **WHEN** a first workflow in which no transition goes to `ready-to-merge` is loaded up to merge approval
+- **THEN** pumi refuses it with an error that says no transition goes to `ready-to-merge`, so that the merge states are not kept
 
 ### Requirement: [OWF-003] The project's task texts
 Each file `<task>.md` in the folder that `tasks` names SHALL replace the text of that task of the first workflow, and every other task SHALL keep the first workflow's text. pumi SHALL refuse a folder that holds any other file, such as a workflow file or the text of a task that no agent run or external action of the workflow starts, naming the file, so that a text that no longer applies is not kept unnoticed.

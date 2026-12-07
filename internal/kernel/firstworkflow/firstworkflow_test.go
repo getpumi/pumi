@@ -2076,6 +2076,8 @@ func TestOptionsOfReadsTheTasksFolderFromTheConfigurationsDirectory(t *testing.T
 // with every file of the first workflow but its state ready-to-merge renamed,
 // the workflow is refused up to merge approval, so that a plan never reaches
 // the merge states of a workflow meant to stop before them.
+//
+// Verifies: OWF-002
 func TestAFirstWorkflowWithNoTransitionToReadyToMergeIsRefusedUpToMergeApproval(t *testing.T) {
 	base := fstest.MapFS{}
 	entries, err := fs.ReadDir(Files(), ".")

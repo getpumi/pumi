@@ -364,7 +364,9 @@ func approvalRun(t *testing.T, log *fakeLog, command string, args ...string) (as
 // Verifies: PGR-005
 func TestARequestInArbitrationIsNoOpenGrantRequest(t *testing.T) {
 	f := grantLog(t, agentRequest("p1", "p1/7", "implementer", "implementing"))
-	f.add(events.New(&eventsv1alpha1.TransitionFired{Plan: "p1", FromState: "implementing", ToState: "request-advocating", Trigger: "asked"}, f.next()))
+	// The arbitration is known by the action of the transition, whatever its
+	// state is named.
+	f.add(events.New(&eventsv1alpha1.TransitionFired{Plan: "p1", FromState: "implementing", ToState: "argue-the-request", Trigger: "asked", Action: "arbitrate"}, f.next()))
 	if _, err := grantRun(t, f, "p1", "yes"); err == nil || !strings.Contains(err.Error(), "p1 has no open grant request") {
 		t.Errorf("pumi grant p1 yes = %v, want an error that says p1 has no open grant request", err)
 	}

@@ -102,6 +102,12 @@ func move(t *testing.T, n int, from, to, trigger, gate string) *cloudeventsv1.Cl
 	return event(t, n, &eventsv1alpha1.TransitionFired{Plan: "p1", FromState: from, ToState: to, Trigger: trigger, Gate: gate})
 }
 
+// moveBy is move with the action of the transition.
+func moveBy(t *testing.T, n int, from, to, trigger, gate, action string) *cloudeventsv1.CloudEvent {
+	t.Helper()
+	return event(t, n, &eventsv1alpha1.TransitionFired{Plan: "p1", FromState: from, ToState: to, Trigger: trigger, Gate: gate, Action: action})
+}
+
 // Verifies: ASK-006
 func TestAStopToAskUsesNoAttemptOfTheGate(t *testing.T) {
 	p := byFact(t, "attempts")
@@ -176,20 +182,20 @@ func TestARequestUsesNoAttempt(t *testing.T) {
 	review := []*cloudeventsv1.CloudEvent{
 		added(t, 1, "p1"),
 		move(t, 2, "planning", "plan-review", "result", "planReview"),
-		move(t, 3, "plan-review", "request-advocating", projections.Asked, ""),
-		move(t, 4, "request-advocating", "request-challenging", "result", ""),
-		move(t, 5, "request-challenging", "request-ruling", "result", ""),
-		move(t, 6, "request-ruling", "plan-review", "result", "planReview"),
+		moveBy(t, 3, "plan-review", "argue", projections.Asked, "", "arbitrate"),
+		moveBy(t, 4, "argue", "challenge", "result", "", "advance"),
+		moveBy(t, 5, "challenge", "rule", "result", "", "advance"),
+		moveBy(t, 6, "rule", "plan-review", "result", "planReview", "resume"),
 	}
 	if got := project(t, p, projections.Keys{Plan: "p1", Gate: "planReview"}, review); !proto.Equal(got, want("planReview", 1)) {
 		t.Errorf("the attempts of planReview after the request = %v, want 1", got)
 	}
 	// The same after a person's answer in the wait for an approval, or in the wait
 	// of an arbitration that could not finish.
-	for _, wait := range []string{"exception-approving", "request-escalated"} {
+	for _, wait := range []string{"approve", "wait-for-a-person"} {
 		log := append(slices.Clone(review[:5]),
-			move(t, 6, "request-ruling", wait, "result", ""),
-			move(t, 7, wait, "plan-review", "dev.getpumi.escalation.resolved", "planReview"))
+			moveBy(t, 6, "rule", wait, "result", "", "escalate"),
+			moveBy(t, 7, wait, "plan-review", "dev.getpumi.escalation.resolved", "planReview", "resume"))
 		if got := project(t, p, projections.Keys{Plan: "p1", Gate: "planReview"}, log); !proto.Equal(got, want("planReview", 1)) {
 			t.Errorf("the attempts of planReview after a request that waited in %s = %v, want 1", wait, got)
 		}
@@ -205,15 +211,15 @@ func TestARequestUsesNoAttempt(t *testing.T) {
 	implementing := []*cloudeventsv1.CloudEvent{
 		added(t, 1, "p1"),
 		move(t, 2, "implementing", "implementing", projections.Failed, ""),
-		move(t, 3, "implementing", "request-advocating", projections.Asked, ""),
-		move(t, 4, "request-advocating", "request-challenging", "result", ""),
-		move(t, 5, "request-challenging", "request-ruling", "result", ""),
-		move(t, 6, "request-ruling", "implementing", "result", ""),
+		moveBy(t, 3, "implementing", "argue", projections.Asked, "", "arbitrate"),
+		moveBy(t, 4, "argue", "challenge", "result", "", "advance"),
+		moveBy(t, 5, "challenge", "rule", "result", "", "advance"),
+		moveBy(t, 6, "rule", "implementing", "result", "", "resume"),
 	}
 	if got := project(t, p, projections.Keys{Plan: "p1", Gate: projections.InDoubt}, implementing); !proto.Equal(got, want(projections.InDoubt, 1)) {
 		t.Errorf("the in-doubt attempts after the request = %v, want 1", got)
 	}
-	retried := append(slices.Clone(implementing[:3]), move(t, 4, "request-advocating", "request-advocating", projections.InDoubt, ""))
+	retried := append(slices.Clone(implementing[:3]), moveBy(t, 4, "argue", "argue", projections.InDoubt, "", "retry"))
 	if got := project(t, p, projections.Keys{Plan: "p1", Gate: projections.InDoubt}, retried); !proto.Equal(got, want(projections.InDoubt, 2)) {
 		t.Errorf("the in-doubt attempts after a retry of the advocate = %v, want 2", got)
 	}

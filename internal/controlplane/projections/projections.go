@@ -189,24 +189,25 @@ type attemptCount struct {
 	asker string
 }
 
-// The states of the arbitration of a request that an agent run made (requirement
-// EXC-006): a transition on asked into the first of them starts it, and a
-// transition from any of the last three back to the state that asked ends it
-// (requirement EXC-013).
-const requestAdvocating = "request-advocating"
-
-var requestReturns = []string{"request-ruling", "request-escalated", "exception-approving"}
+// The actions by which a request of an agent run is followed through its
+// arbitration, whatever the workflow names its states (requirement EXC-006): a
+// transition on asked by arbitrate starts it, and the first transition back to
+// the state that asked by resume ends it (requirement EXC-013).
+const (
+	arbitrateAction = "arbitrate"
+	resumeAction    = "resume"
+)
 
 // add counts the transition fired.
 func (c *attemptCount) add(fired *eventsv1alpha1.TransitionFired) {
 	switch {
 	case fired.GetPlan() != c.plan:
-	case fired.GetTrigger() == Asked && fired.GetToState() == requestAdvocating:
+	case fired.GetTrigger() == Asked && fired.GetAction() == arbitrateAction:
 		// The request goes to arbitration: the run's own retries count as any
 		// run's retry does, and the return to the state that asked is no
 		// attempt (requirement EXC-013).
 		c.asking, c.asker = "", fired.GetFromState()
-	case c.asker != "" && fired.GetToState() == c.asker && slices.Contains(requestReturns, fired.GetFromState()):
+	case c.asker != "" && fired.GetToState() == c.asker && fired.GetAction() == resumeAction:
 		c.asker = ""
 	case fired.GetTrigger() == Asked:
 		c.asking = fired.GetToState()

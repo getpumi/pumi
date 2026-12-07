@@ -85,6 +85,11 @@ message TransitionFired {
   // The gate of the state the workflow entered, or empty. The attempts fact
   // is counted per plan and gate (decision 0136).
   string gate = 6;
+  // The action of the transition, such as "arbitrate" or "resume", by which
+  // the control plane and the pumi commands follow an agent's request through
+  // its arbitration whatever its states are named (requirements EXC-013 and
+  // PGR-005).
+  string action = 7;
 }
 
 // DecisionMade is the data of dev.getpumi.decision.made: a decision of the

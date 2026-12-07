@@ -85,9 +85,10 @@ type change struct {
 	Decision string `json:"decision"`
 }
 
-// requestAdvocating is the state that a request goes to on asked when an
-// arbitration argues it (requirement EXC-005).
-const requestAdvocating = "request-advocating"
+// arbitrateAction is the action of the transition on asked that takes an agent
+// run's request to arbitration, whatever the workflow names its states
+// (requirement PGR-005).
+const arbitrateAction = "arbitrate"
 
 // planningOutputName is the full name of the output message of planning, and
 // mergeApprovalGate the gate of the state in which a plan waits for a

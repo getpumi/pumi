@@ -102,7 +102,7 @@ func (p *plan) readApproval(d *eventsv1alpha1.EscalationResolved) {
 // readArbitration notes that the transition fired d took the plan's last grant
 // request to arbitration, which a person does not answer (requirement PGR-005).
 func (p *plan) readArbitration(d *eventsv1alpha1.TransitionFired) {
-	if d.GetTrigger() == "asked" && d.GetToState() == requestAdvocating && len(p.grants) > 0 {
+	if d.GetTrigger() == "asked" && d.GetAction() == arbitrateAction && len(p.grants) > 0 {
 		p.grants[len(p.grants)-1].arbitrated = true
 	}
 }

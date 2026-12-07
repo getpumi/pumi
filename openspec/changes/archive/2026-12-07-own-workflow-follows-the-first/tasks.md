@@ -38,7 +38,7 @@ The names below are the ones the code of group 2 gives: the field `first_workflo
 
 ## 4. Checks
 
-- [ ] 4.1 After the person's tasks of group 5, run `make build`, `make test`, `make lint`, `make imports` and `make spdx`; all pass.
+- [x] 4.1 After the person's tasks of group 5, run `make build`, `make test`, `make lint`, `make imports` and `make spdx`; all pass.
 
 ## For a person
 

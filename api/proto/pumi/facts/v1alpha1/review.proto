@@ -184,6 +184,12 @@ message Arbitration {
     // For the matter planReview, the recorded decisions that the changes of the
     // plan's last planning output before the ruling are to, sorted.
     repeated string decisions = 5;
+    // Whether a person reversed the ruling (requirement ARB-009). A reversal
+    // turns for_work.
+    bool reversed = 6;
+    // The plan's tree that the person's reversal is bound to, empty when the
+    // ruling is not reversed.
+    string reversal_tree = 7;
   }
 
   // The plan.

@@ -14,6 +14,11 @@
           "default": false,
           "description": "Whether the challenger and the arbitrator are of other makers than every\n disputed run.",
           "type": "boolean"
+        },
+        "^(reversal_tree)$": {
+          "default": "",
+          "description": "The plan's tree that the person's reversal is bound to, empty when the\n ruling is not reversed.",
+          "type": "string"
         }
       },
       "properties": {
@@ -39,6 +44,16 @@
         "otherMakers": {
           "default": false,
           "description": "Whether the challenger and the arbitrator are of other makers than every\n disputed run.",
+          "type": "boolean"
+        },
+        "reversalTree": {
+          "default": "",
+          "description": "The plan's tree that the person's reversal is bound to, empty when the\n ruling is not reversed.",
+          "type": "string"
+        },
+        "reversed": {
+          "default": false,
+          "description": "Whether a person reversed the ruling (requirement ARB-009). A reversal\n turns for_work.",
           "type": "boolean"
         },
         "tree": {

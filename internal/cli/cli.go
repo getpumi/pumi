@@ -102,7 +102,8 @@ Commands:
   status [--config <file>]             show each plan's track, state and open escalation,
                                        and each model role on its fallback; for a plan that
                                        awaits approval, its approval request with the
-                                       changes it made to its definition of done and background;
+                                       changes it made to its definition of done and background,
+                                       and every ruling made along the way;
                                        for a refinement plan, what its check reported
   add [--config <file>] --track <track> [--depends-on <plan>]... [--signoff] <plan>
                                        add a plan to a track; --signoff signs the plan off
@@ -142,6 +143,12 @@ Commands:
                                        an arbitration granted, a yes puts exactly its entries in
                                        the plan's tree, and a no sends the plan's work back
                                        to the agent with your reason
+  reverse [--config <file>] <plan> <ruling> <reason>...
+                                       reverse an arbitration's ruling of a plan that waits
+                                       for final approval, with your reason, for the plan's
+                                       current tree only: the plan goes back to where the
+                                       ruling's work is done, and the agent is told your
+                                       reason; pumi status lists the rulings of the plan
   log [--config <file>] <invocation>   show an invocation's log: its stored log,
                                        or the recent output of a running one
   ingest [--config <file>] <commit> <check> <passed|failed|pending>
@@ -227,6 +234,10 @@ var commands = map[string]func(ctx context.Context, name string, args []string, 
 	"grant": func(ctx context.Context, name string, args []string, env Env) error {
 		f := grantWiring{entriesTree: env.EntriesTree}
 		return personCommand(-2, nil, f.grantAnswer)(ctx, name, args, env)
+	},
+	"reverse": func(ctx context.Context, name string, args []string, env Env) error {
+		f := reverseWiring{entriesTree: env.EntriesTree}
+		return personCommand(-2, nil, f.reverse)(ctx, name, args, env)
 	},
 	"role": func(ctx context.Context, name string, args []string, env Env) error {
 		if len(args) == 0 || args[0] != "reset" {

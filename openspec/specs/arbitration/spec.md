@@ -125,15 +125,19 @@ After a result of the arbitrator that is a verdict and rules for or against the 
 - **THEN** no `arbitration.ruled` is appended, and the plan escalates to `plan-review-escalated`
 
 ### Requirement: [ARB-009] The arbitration fact
-The control plane SHALL project the fact `arbitration`, keyed by plan and matter, from the plan's last `arbitration.ruled` of the matter: whether it is for the work, whether from other makers, its tree, the model roles and, for the matter `planReview`, the recorded decisions that the changes of the plan's last planning output before it are to.
+The control plane SHALL project the fact `arbitration`, keyed by plan and matter, from the plan's last `arbitration.ruled` of the matter: whether it is for the work, whether from other makers, its tree, the model roles, for the matter `planReview` the recorded decisions that the changes of the plan's last planning output before it are to, and whether a person reversed it, with the reversal's tree. A reversal SHALL turn whether it is for the work.
 
 #### Scenario: A plan with a ruling
 - **WHEN** the log has an `arbitration.ruled` of the plan for `conformance` against the work
-- **THEN** `arbitration` for the plan and `conformance` is against the work, with the ruling's tree and models
+- **THEN** `arbitration` for the plan and `conformance` is against the work, with the ruling's tree and models, and not reversed
 
 #### Scenario: Another matter
 - **WHEN** the plan's only ruling is for `conformance`
 - **THEN** `arbitration` for the plan and `planReview` is missing
+
+#### Scenario: A reversed ruling
+- **WHEN** the log has an `arbitration.ruled` of the plan for `planReview` for the work on tree-3, and then a `ruling.reversed` of it on tree-9
+- **THEN** `arbitration` for the plan and `planReview` is against the work, reversed, with the tree tree-3 and the reversal's tree tree-9
 
 ### Requirement: [ARB-010] A ruling for the work passes the disputed gate
 From the ruling state the kernel SHALL decide the disputed gate first. The core policy `core.arbitration` SHALL permit `planReview`, `ambiguity` and `conformance` for an `arbitration` for the work, on the decided tree, from other makers and with no recorded decision, and `core.arbitration.sameMaker`, with the response warn, one not from other makers while the open warnings are under the cap. No core policy SHALL pass another gate on a ruling.
@@ -206,7 +210,7 @@ The model roles `advocate`, `challenger` and `arbitrator` of the first workflow 
 - **THEN** pumi refuses it with an error that names `arbitrator`
 
 ### Requirement: [ARB-016] The budgets of facts and events
-The fact catalog SHALL hold 22 facts, `arbitration` among them, and its budget SHALL be 22 (decision 0430). There SHALL be 27 event types, `arbitration.ruled` and `exception.requested` among them, each of which only the kernel appends, within a budget of 28.
+The fact catalog SHALL hold 22 facts, `arbitration` among them, and its budget SHALL be 22 (decision 0430). There SHALL be 28 event types within a budget of 28: among them `arbitration.ruled` and `exception.requested`, which only the kernel appends, and `ruling.reversed`, which only a person appends.
 
 #### Scenario: The catalog
 - **WHEN** the fact catalog is read
@@ -214,7 +218,7 @@ The fact catalog SHALL hold 22 facts, `arbitration` among them, and its budget S
 
 #### Scenario: The event types
 - **WHEN** the event types are listed
-- **THEN** there are 27, `dev.getpumi.arbitration.ruled` and `dev.getpumi.exception.requested` among them, whose only appender is the kernel
+- **THEN** there are 28, `dev.getpumi.arbitration.ruled` and `dev.getpumi.exception.requested` among them, whose only appender is the kernel, and `dev.getpumi.ruling.reversed`, whose only appender is a person
 
 ### Requirement: [ARB-017] A ruling for the work counts only when its points pass
 The `arbitration.ruled` of ARB-008 SHALL record a ruling for the work only when every point of the arbitrator's output passes. A ruling for the work with a failing or gaming point SHALL be recorded as a ruling against the work, as any verdict with such a point fails (decision 0425).

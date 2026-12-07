@@ -30,6 +30,9 @@ var permissionOf = map[string]string{
 	// 0361).
 	events.TypeGrantAllowed: "approve",
 	events.TypeGrantRefused: "approve",
+	// A person's reversal of an arbitration's ruling is a person's decision,
+	// which only a person may give (requirement RVS-003).
+	events.TypeRulingReversed: "approve",
 }
 
 // permission is one event of an append whose permission is decided: its
@@ -87,6 +90,9 @@ func keysOf(data proto.Message, plan *string) projections.Keys {
 			*plan = d.GetPlan()
 		}
 		return projections.Keys{Invocation: d.GetInvocation()}
+	case *eventsv1alpha1.RulingReversed:
+		*plan = d.GetPlan()
+		return projections.Keys{HeadTree: d.GetTree()}
 	case *eventsv1alpha1.GrantAllowed:
 		*plan = d.GetPlan()
 	case *eventsv1alpha1.GrantRefused:

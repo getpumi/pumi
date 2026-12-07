@@ -237,6 +237,11 @@ const approvedException = "exception with entries"
 // (requirement EXC-007).
 func requesterOf(state string) string { return "requester:" + state }
 
+// reversalTo names, in the allowed actions of a step, the return state of the
+// ruling that a person reversed, to which the kernel takes a reversal
+// transition (requirement RVS-005).
+func reversalTo(state string) string { return "reversal:" + state }
+
 // Triggers of the steps.
 var (
 	result    = workflow.Result
@@ -265,6 +270,9 @@ func knownSteps(w *workflow.Workflow) map[string]bool {
 		known[tr.State+":"+tr.Action] = true
 		if tr.Requester {
 			known[requesterOf(tr.Target)] = true
+		}
+		if tr.Reversal {
+			known[reversalTo(tr.Target)] = true
 		}
 	}
 	return known
@@ -321,6 +329,9 @@ func allowedBy(w *workflow.Workflow, allow []string) func(workflow.Transition) b
 			return false
 		}
 		if tr.Requester && !slices.Contains(allow, requesterOf(tr.Target)) {
+			return false
+		}
+		if tr.Reversal && !slices.Contains(allow, reversalTo(tr.Target)) {
 			return false
 		}
 		return slices.Contains(policy.AlwaysAllowed(), tr.Action) || slices.Contains(allow, tr.State+":"+tr.Action)
@@ -927,6 +938,85 @@ func TestWalks(t *testing.T) {
 	}
 }
 
+// reversed is the trigger of a person's reversal of a ruling.
+var reversed = workflow.Event(events.TypeRulingReversed)
+
+// TestARulingIsReversedAtFinalApproval: awaiting approval, on a person's
+// reversal of a ruling, tries reverse to each state that a ruling's work is
+// done in, for the reversal that goes back there, then escalate; under the
+// archive step after the conformance audit it tries reverse to archived
+// implementing for any ruling, as a rejected approval does (decision 0380). No
+// other state has a transition on the reversal or by reverse.
+//
+// Verifies: RVS-004, RVS-005
+func TestARulingIsReversedAtFinalApproval(t *testing.T) {
+	w := load(t)
+	for archive, want := range map[configv1alpha1.Project_ArchiveStep][]reversalMove{
+		configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING: append(slices.Clone(everyReturn), escalateOnReversal),
+		configv1alpha1.Project_ARCHIVE_STEP_OFF:                append(slices.Clone(everyReturn), escalateOnReversal),
+		configv1alpha1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE:  {{"archived-implementing", false, "reverse"}, escalateOnReversal},
+	} {
+		var got []reversalMove
+		for _, tr := range w.Transitions() {
+			if tr.State == "awaiting-approval" && tr.Trigger == reversed && tr.Holds(archive) {
+				got = append(got, reversalMove{tr.Target, tr.Reversal, tr.Action})
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("under %s awaiting-approval tries %v on a reversal, want %v", archive, got, want)
+		}
+	}
+	for _, tr := range w.Transitions() {
+		if (tr.Trigger == reversed || tr.Action == "reverse") && tr.State != "awaiting-approval" {
+			t.Errorf("%s has a transition to %s by %s on %s, want only awaiting-approval to have one on a reversal", tr.State, tr.Target, tr.Action, tr.Trigger)
+		}
+	}
+}
+
+// reversalMove is a transition of awaiting approval on a reversal: its target,
+// whether it is for a reversal only, and its action.
+type reversalMove struct {
+	target   string
+	reversal bool
+	action   string
+}
+
+// everyReturn are the reversal transitions of awaiting approval under the archive
+// steps after implementing and off, one for each state that a ruling's work is done
+// in, and escalateOnReversal the transition that ends them all.
+var (
+	everyReturn = []reversalMove{
+		{"planning", true, "reverse"}, {"second-opinion", true, "reverse"}, {"comparing", true, "reverse"},
+		{"plan-review", true, "reverse"}, {"implementing", true, "reverse"}, {"conformance-audit", true, "reverse"},
+	}
+	escalateOnReversal = reversalMove{"awaiting-approval-escalated", false, "escalate"}
+)
+
+// TestAReversalWalksBackToTheStateOfTheRulingsWork: a reversal that the kernel
+// takes to a return state, which the fake decider allows, walks there, and one
+// that is denied escalates; under the archive step after the conformance audit it
+// goes to archived implementing for any ruling.
+//
+// Verifies: RVS-004, RVS-005
+func TestAReversalWalksBackToTheStateOfTheRulingsWork(t *testing.T) {
+	w := load(t)
+	for _, archive := range []configv1alpha1.Project_ArchiveStep{configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING, configv1alpha1.Project_ARCHIVE_STEP_OFF} {
+		for _, back := range everyReturn {
+			steps := []step{{reversed, []string{"awaiting-approval:reverse", reversalTo(back.target)}}}
+			if got, want := walk(t, w, archive, "awaiting-approval", steps), []string{"awaiting-approval", back.target}; !slices.Equal(got, want) {
+				t.Errorf("under %s a reversal back to %s visited %q, want %q", archive, back.target, got, want)
+			}
+		}
+	}
+	steps := []step{{reversed, []string{"awaiting-approval:reverse"}}}
+	if got, want := walk(t, w, configv1alpha1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE, "awaiting-approval", steps), []string{"awaiting-approval", "archived-implementing"}; !slices.Equal(got, want) {
+		t.Errorf("a reversal after the conformance audit's archive step visited %q, want %q", got, want)
+	}
+	if got, want := walk(t, w, configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING, "awaiting-approval", []step{{reversed, nil}}), []string{"awaiting-approval", "awaiting-approval-escalated"}; !slices.Equal(got, want) {
+		t.Errorf("a reversal that is denied visited %q, want %q", got, want)
+	}
+}
+
 // TestTheChecksGateTakesNoOverrideOrApproval: each checking state goes on only
 // through the checks gate, back to its implementing state on retry and to its
 // escalated state on escalate, asks the kernel for the project's checks, and
@@ -1028,7 +1118,7 @@ func TestArchivedImplementingRunsAsImplementingAndGoesThroughTheArchiveStep(t *t
 		"request-ruling", "request-escalated", "exception-approving",
 		"archived-checking", "archived-checking-escalated", "archived-scope", "archived-scope-escalated",
 		"archived-budgets", "archived-budgets-escalated", "archived-dco-escalated",
-		"archived-outside-checks-escalated", "awaiting-approval", "awaiting-approval-escalated",
+		"archived-outside-checks-escalated", "awaiting-approval", "awaiting-approval", "awaiting-approval-escalated",
 		"ready-to-merge", "ready-to-merge-escalated",
 	}
 	if !slices.Equal(from, want) {

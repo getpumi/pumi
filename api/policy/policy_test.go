@@ -161,7 +161,7 @@ func TestActionsAreTheActionsTheSchemaDeclares(t *testing.T) {
 	want := []string{
 		"advance", "ambiguity", "approve", "arbitrate", "ask", "budgets", "cancel", "checks", "confirmation", "conformance", "dco", "door", "escalate",
 		"merge", "mergeApproval", "outsideChecks", "override", "planReview", "refinementCheck", "requestGrant", "resume", "retry",
-		"rework", "scope", "sendBack", "spec", "writeVerdict",
+		"reverse", "rework", "scope", "sendBack", "spec", "writeVerdict",
 	}
 	if got := Actions(); !slices.Equal(got, want) {
 		t.Errorf("Actions() = %q, want %q", got, want)

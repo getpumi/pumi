@@ -26,6 +26,7 @@ import (
 	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
 	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	"getpumi.dev/pumi/api/policy"
 	"getpumi.dev/pumi/internal/cli"
@@ -59,6 +60,9 @@ var refFields = map[string][]protoreflect.Name{
 // an id of an event of the log is replaced.
 var softRefFields = map[string][]protoreflect.Name{
 	events.TypeArbitrationRuled: {"matter"},
+	// A person's reversal names the arbitration.ruled that it reverses
+	// (requirement RVS-003).
+	events.TypeRulingReversed: {"ruling"},
 }
 
 // hashFields are the data fields, by event type, that hold a hash of a line
@@ -139,7 +143,24 @@ func normalizeData(e *cloudeventsv1.CloudEvent, at int, ref func(int, string) (s
 	if err := e.GetProtoData().UnmarshalTo(data); err != nil {
 		return fmt.Errorf("line %d: %w", at, err)
 	}
-	m := data.ProtoReflect()
+	if err := normalizeFields(data.ProtoReflect(), at, ref, refs, soft, hashes); err != nil {
+		return err
+	}
+	if err := normalizeBasis(data, at, ref); err != nil {
+		return err
+	}
+	packed, err := anypb.New(data)
+	if err != nil {
+		return err
+	}
+	e.Data = &cloudeventsv1.CloudEvent_ProtoData{ProtoData: packed}
+	return nil
+}
+
+// normalizeFields normalizes the string fields of m, the data of the event at line
+// at: the references to events, the soft references, which are the id of an event
+// of the log or some other name, and the hashes.
+func normalizeFields(m protoreflect.Message, at int, ref func(int, string) (string, error), refs, soft, hashes []protoreflect.Name) error {
 	rules := []struct {
 		names []protoreflect.Name
 		to    func(name protoreflect.Name, v string) (string, error)
@@ -165,11 +186,35 @@ func normalizeData(e *cloudeventsv1.CloudEvent, at int, ref func(int, string) (s
 			}
 		}
 	}
-	packed, err := anypb.New(data)
-	if err != nil {
-		return err
+	return nil
+}
+
+// normalizeBasis normalizes the matter of each arbitration fact that the basis of
+// a decision.made, data, at line at, holds: the matter of a request's ruling is
+// the id of the event that records the request, and any other matter is a gate's
+// name (requirement RVS-004). It does nothing for any other data.
+func normalizeBasis(data proto.Message, at int, ref func(int, string) (string, error)) error {
+	d, ok := data.(*eventsv1alpha1.DecisionMade)
+	if !ok {
+		return nil
 	}
-	e.Data = &cloudeventsv1.CloudEvent_ProtoData{ProtoData: packed}
+	for i, packed := range d.GetBasis().GetFacts() {
+		var a factsv1alpha1.Arbitration
+		if !packed.MessageIs(&a) {
+			continue
+		}
+		if err := packed.UnmarshalTo(&a); err != nil {
+			return fmt.Errorf("line %d: %w", at, err)
+		}
+		if line, err := ref(at, a.GetMatter()); err == nil {
+			a.Matter = line
+		}
+		repacked, err := anypb.New(&a)
+		if err != nil {
+			return err
+		}
+		d.Basis.Facts[i] = repacked
+	}
 	return nil
 }
 
@@ -895,6 +940,43 @@ func exceptionSeeds() map[string][]step {
 	}
 }
 
+// reversalCases is the directory of goldenDir of the cases on a person's reversal
+// of a ruling at final approval, which run on the first workflow with the models,
+// the ceiling and the protected paths of their settings.
+const reversalCases = "reversals"
+
+// toApproval are the steps from the claim of an implementing run, plan-a/n, to the
+// plan's wait at final approval: the implementing run, the checks, the DCO check
+// and the coverage report pass, and the audit, plan-a/n+4, passes the tree.
+func toApproval(n int) []step {
+	invocation := func(i int) string { return fmt.Sprintf("%s/%d", casePlan, i) }
+	return []step{
+		reportOf(invocation(n), underCaps), claimStep, reportOutputOf(invocation(n+1), checksGoodOutput, ""),
+		claimStep, reportOutputOf(invocation(n+2), dcoSignedOutput, ""),
+		claimStep, reportOutputOf(invocation(n+3), coverageEmptyOutput, ""),
+		claimStep, reportJudgeOf(invocation(n+4), auditOKOutput),
+	}
+}
+
+// reversalSeeds returns the seeds of the cases on a person's reversal of a ruling.
+//
+// Verifies: RVS-004, RVS-005, RVS-006, RVS-007
+func reversalSeeds() map[string][]step {
+	return map[string][]step{
+		// Plan review is argued and ruled for the work, and the plan reaches final
+		// approval. The person reverses the ruling: reverse is allowed on the tree to
+		// approve, the plan goes back to planning, and its task holds the reversal.
+		"reversals/plan-review-ruling-reversed": slices.Concat(disagreedReview(), argued(5, otherMaker),
+			[]step{reportArguedOf(casePlan+"/7", rulingForOutput, otherMaker), claimStep},
+			toApproval(8), []step{reverseStep("The plan misses FOO-002."), claimStep}),
+		// A deferral is granted by a ruling, and the plan reaches final approval. The
+		// person reverses the ruling: implementing runs again with the deferral under
+		// the refused exceptions.
+		"reversals/deferral-reversed": slices.Concat(ruledFor(implementationDeferral), []step{claimStep},
+			toApproval(9), []step{reverseStep("Build it now."), claimStep}),
+	}
+}
+
 // throughPlanning are the steps of the first workflow's plan up to its spec
 // check: the door check passes, and planning reports planningOutput with
 // the tree tree-1.
@@ -1077,6 +1159,35 @@ func grantStep(yes bool, reason string) step {
 		})
 		if err != nil {
 			p.t.Fatalf("pumi grant %s: %v; %s", casePlan, err, stderr.String())
+		}
+	}
+}
+
+// reverseStep runs pumi reverse for the plan as the person with the reason, for
+// the plan's last ruling, against the control plane of the case (requirements
+// RVS-002 and RVS-003).
+func reverseStep(reason string) step {
+	return func(p *pumi) {
+		ruling := ""
+		for _, e := range p.events() {
+			if e.GetType() == events.TypeArbitrationRuled {
+				ruling = e.GetId()
+			}
+		}
+		if ruling == "" {
+			p.t.Fatal("the seed reverses before any ruling")
+		}
+		var out, stderr bytes.Buffer
+		err := cli.Main(p.t.Context(), []string{"reverse", casePlan, ruling, reason}, cli.Env{
+			Stdout: &out, Stderr: &stderr,
+			Connect: func(context.Context, string) (*cli.Session, error) {
+				return &cli.Session{
+					Client: personAppends{p.person, p}, View: goldenView{wf: p.wf}, Person: personName, Close: func() error { return nil },
+				}, nil
+			},
+		})
+		if err != nil {
+			p.t.Fatalf("pumi reverse %s: %v; %s", casePlan, err, stderr.String())
 		}
 	}
 }
@@ -1518,7 +1629,7 @@ func TestGoldenCases(t *testing.T) {
 // first, and otherwise the workflow of the directory of workflowsDir of
 // that name.
 func loadCaseWorkflow(dir string) (*workflow.Workflow, error) {
-	if dir == firstWorkflowCases || dir == evidenceCases || dir == arbitrationCases || dir == exceptionCases {
+	if dir == firstWorkflowCases || dir == evidenceCases || dir == arbitrationCases || dir == exceptionCases || dir == reversalCases {
 		return firstworkflow.Load()
 	}
 	return workflow.Load(os.DirFS(filepath.Join(workflowsDir, dir)), "workflow.txtpb")
@@ -1546,6 +1657,9 @@ func runCase(t *testing.T, dir, name string) {
 		}
 		if !ok {
 			steps, ok = exceptionSeeds()[name]
+		}
+		if !ok {
+			steps, ok = reversalSeeds()[name]
 		}
 		if !ok {
 			t.Fatalf("the case %s has no seed", name)

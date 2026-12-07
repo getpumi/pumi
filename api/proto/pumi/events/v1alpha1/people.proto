@@ -53,6 +53,32 @@ message EscalationResolved {
   repeated pumi.harness.v1alpha1.PersonChange tree_changes = 5;
 }
 
+// RulingReversed is the data of dev.getpumi.ruling.reversed: a person's
+// reversal of an arbitration's ruling at final approval, with a reason
+// (requirements RVS-002, RVS-003 and RVS-007, decision 0429). Only a person
+// appends it, and the control plane decides approve for the plan before it
+// does. The arbitration fact is projected from it as well as from the ruling.
+message RulingReversed {
+  // The plan.
+  string plan = 1;
+  // The id of the dev.getpumi.arbitration.ruled event that the person reverses.
+  string ruling = 2;
+  // The person.
+  string person = 3;
+  // Why, which is required.
+  string reason = 4;
+  // The plan's tree that the reversal is bound to (requirement RVS-004).
+  string tree = 5;
+  // For a reversal of a ruling against an exception request that has entries,
+  // the tree that the person gives the plan: the plan's tree with each entry's
+  // content at its path (requirement RVS-007). Empty otherwise.
+  string entries_tree = 6;
+  // The paths that entries_tree changes from tree, each with its object in
+  // entries_tree, which the checks leave out of the protected paths and of the
+  // paths outside the declared paths (requirement RVS-007).
+  repeated pumi.harness.v1alpha1.PersonChange tree_changes = 7;
+}
+
 // OverrideRecorded is the data of dev.getpumi.override.recorded: a person
 // overrides a settable gate for one tree (decision 0139).
 message OverrideRecorded {

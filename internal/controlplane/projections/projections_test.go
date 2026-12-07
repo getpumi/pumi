@@ -1893,3 +1893,55 @@ func TestRefinementCheckIsMissingWhenTheInvocationIsNotTheChecksOfThePlan(t *tes
 		t.Errorf("refinement.check of a plan with no handoff document = %v, want neither pass nor send-back", got)
 	}
 }
+
+// Verifies: ARB-009
+func TestTheArbitrationFactHoldsTheReversal(t *testing.T) {
+	ruled := func(n int, plan, matter, tree string, forWork bool) *cloudeventsv1.CloudEvent {
+		return event(t, n, &eventsv1alpha1.ArbitrationRuled{
+			Plan: plan, Matter: matter, Tree: tree, ForWork: forWork, OtherMakers: true, Models: []string{"challenger", "arbitrator"},
+		})
+	}
+	reversed := func(n int, plan, ruling, tree string) *cloudeventsv1.CloudEvent {
+		return event(t, n, &eventsv1alpha1.RulingReversed{Plan: plan, Ruling: ruling, Person: "michael", Reason: "no", Tree: tree})
+	}
+	want := func(tree string, forWork bool, reversalTree string) proto.Message {
+		return &factsv1alpha1.Arbitration{Plan: "plan-a", Matter: "planReview", Value: &factsv1alpha1.Arbitration_Ruling{
+			ForWork: forWork, OtherMakers: true, Tree: tree, Models: []string{"challenger", "arbitrator"},
+			Reversed: reversalTree != "", ReversalTree: reversalTree,
+		}}
+	}
+	tests := []struct {
+		name   string
+		events []*cloudeventsv1.CloudEvent
+		want   proto.Message
+	}{
+		{"a reversal turns a ruling for the work", []*cloudeventsv1.CloudEvent{
+			added(t, 1, "plan-a"), ruled(2, "plan-a", "planReview", "tree-3", true), reversed(3, "plan-a", "e2", "tree-9"),
+		}, want("tree-3", false, "tree-9")},
+		{"a reversal turns a ruling against the work", []*cloudeventsv1.CloudEvent{
+			added(t, 1, "plan-a"), ruled(2, "plan-a", "planReview", "tree-3", false), reversed(3, "plan-a", "e2", "tree-9"),
+		}, want("tree-3", true, "tree-9")},
+		{"a ruling that is not reversed", []*cloudeventsv1.CloudEvent{
+			added(t, 1, "plan-a"), ruled(2, "plan-a", "planReview", "tree-3", true),
+		}, want("tree-3", true, "")},
+		{"a reversal of another plan", []*cloudeventsv1.CloudEvent{
+			added(t, 1, "plan-a"), ruled(2, "plan-a", "planReview", "tree-3", true), reversed(3, "plan-b", "e2", "tree-9"),
+		}, want("tree-3", true, "")},
+		{"a reversal of another ruling", []*cloudeventsv1.CloudEvent{
+			added(t, 1, "plan-a"), ruled(2, "plan-a", "planReview", "tree-3", true), ruled(3, "plan-a", "conformance", "tree-3", true),
+			reversed(4, "plan-a", "e3", "tree-9"),
+		}, want("tree-3", true, "")},
+		{"a later ruling of the matter that is not reversed", []*cloudeventsv1.CloudEvent{
+			added(t, 1, "plan-a"), ruled(2, "plan-a", "planReview", "tree-3", true), reversed(3, "plan-a", "e2", "tree-9"),
+			ruled(4, "plan-a", "planReview", "tree-9", true),
+		}, want("tree-9", true, "")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := project(t, byFact(t, "arbitration"), projections.Keys{Plan: "plan-a", Matter: "planReview"}, tt.events)
+			if !proto.Equal(got, tt.want) {
+				t.Errorf("arbitration = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

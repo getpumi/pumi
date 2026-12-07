@@ -37,7 +37,7 @@ With the model roles of Pumi's own configuration and its level, the kernel SHALL
 - **THEN** the plan goes to `request-advocating`, and the challenger's and the arbitrator's runs are of a model role of another maker than Anthropic
 
 ### Requirement: [OJD-003] A run's log shows whether it was judged this way
-A check of a plan's log SHALL report each result of a judge's run (JRL-001, read from its `invocation.requested`) that has an output and no evidence check, or whose evidence check has no problem and counts no quote and no command, and SHALL report a log that has no `arbitration.ruled` of the plan. A result whose evidence check has a problem is no verdict (EVD-004) and is not reported.
+A check of a plan's log SHALL report each result of a judge's run (JRL-001, read from its `invocation.requested`) that has an output and no evidence check, or whose evidence check has no problem and counts no quote and no command, and SHALL report a log that has no `arbitration.ruled` of the plan. Neither a result whose evidence check has a problem, which is no verdict (EVD-004), nor one whose output asks for commands, a request (0357), is reported.
 
 #### Scenario: A log judged this way
 - **WHEN** the check reads the log of the golden case `arbitration/plan-review-ruled-for`
@@ -58,6 +58,10 @@ A check of a plan's log SHALL report each result of a judge's run (JRL-001, read
 #### Scenario: No arbitration
 - **WHEN** the log has no `arbitration.ruled` of the plan
 - **THEN** the check reports that no dispute or request was settled by arbitration
+
+#### Scenario: A judge's request for a command
+- **WHEN** the log has the result of a plan review run whose output asks for a command and that has no evidence check
+- **THEN** the check does not report it
 
 #### Scenario: Not a judge
 - **WHEN** the log has the result of an implementing run with no evidence check

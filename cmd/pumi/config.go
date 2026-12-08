@@ -23,6 +23,7 @@ import (
 	"getpumi.dev/pumi/internal/controlplane"
 	"getpumi.dev/pumi/internal/controlplane/policysets"
 	"getpumi.dev/pumi/internal/kernel"
+	"getpumi.dev/pumi/internal/kernel/firstworkflow"
 	"getpumi.dev/pumi/internal/kernel/workflow"
 	"getpumi.dev/pumi/internal/runner"
 )
@@ -36,8 +37,9 @@ type config struct {
 }
 
 // readConfig reads the configuration file at path, in protobuf text
-// format, and refuses one with an unknown field, without the workflow, the
-// trunk or the project's name, with the replaced adapter field or gateway
+// format, and refuses one with an unknown field, with a workflow that
+// checkWorkflow refuses, without the trunk or the project's name, with the
+// replaced adapter field or gateway
 // section, with a model configuration that checkModels refuses, with a
 // project section that checkProject refuses, with check programs that
 // checkCheckPrograms refuses, or with a grant that checkGrantsWithin refuses:
@@ -61,9 +63,9 @@ func readConfig(path string) (*config, error) {
 	if err := prototext.Unmarshal(src, file); err != nil {
 		return nil, fmt.Errorf("cannot parse the configuration file %s: %w", path, err)
 	}
-	var missing []error
+	missing := checkWorkflow(path, file)
 	for _, f := range []struct{ name, value string }{
-		{"workflow", file.GetWorkflow()}, {"trunk", file.GetTrunk()},
+		{"trunk", file.GetTrunk()},
 		{"project.name", file.GetProject().GetName()},
 	} {
 		if f.value == "" {
@@ -86,6 +88,21 @@ func readConfig(path string) (*config, error) {
 		return nil, err
 	}
 	return &config{file: file, dir: filepath.Dir(abs)}, nil
+}
+
+// checkWorkflow returns an error when the file at path does not name exactly
+// one workflow: a workflow file, workflow, or the first workflow built into the
+// release, first_workflow (decision 0494).
+func checkWorkflow(path string, file *configv1alpha1.Config) []error {
+	named, first := file.GetWorkflow() != "", file.GetFirstWorkflow() != nil
+	if named != first {
+		return nil
+	}
+	found := "neither workflow nor first_workflow"
+	if named {
+		found = "both workflow and first_workflow"
+	}
+	return []error{fmt.Errorf("the configuration file %s sets %s; set one of them (decision 0494)", path, found)}
 }
 
 // checkModels returns the errors of the model configuration m of the file
@@ -308,10 +325,28 @@ func (c *config) path(p string) string {
 	return filepath.Join(c.dir, p)
 }
 
-// workflow loads the workflow file.
+// workflow loads the workflow that the file names: its workflow file, or the
+// one derived from the first workflow built into the release (decision 0494).
 func (c *config) workflow() (*workflow.Workflow, error) {
-	p := c.path(c.file.GetWorkflow())
-	return workflow.Load(os.DirFS(filepath.Dir(p)), filepath.Base(p))
+	return c.workflowFrom(firstworkflow.Files())
+}
+
+// workflowFrom is workflow with base as the files of the first workflow.
+func (c *config) workflowFrom(base fs.FS) (*workflow.Workflow, error) {
+	first := c.file.GetFirstWorkflow()
+	if first == nil {
+		p := c.path(c.file.GetWorkflow())
+		return workflow.Load(os.DirFS(filepath.Dir(p)), filepath.Base(p))
+	}
+	wf, err := firstworkflow.LoadFrom(base, firstworkflow.OptionsOf(first, c.dir))
+	if err != nil {
+		tasks := "no task texts of its own"
+		if first.GetTasks() != "" {
+			tasks = "the task texts of " + c.path(first.GetTasks())
+		}
+		return nil, fmt.Errorf("the first workflow, until merge approval %t, with %s: %w", first.GetUntilMergeApproval(), tasks, err)
+	}
+	return wf, nil
 }
 
 // plane returns the configuration of the embedded control plane with the

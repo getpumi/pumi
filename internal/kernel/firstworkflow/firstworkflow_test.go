@@ -10,10 +10,12 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"getpumi.dev/pumi/api/events"
 	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
@@ -1935,5 +1937,171 @@ func TestAPlanWaitsInGrantingForAPersonAndThenGoesOn(t *testing.T) {
 		if !slices.Equal(got, tt.want) {
 			t.Errorf("%s: the plan visits %q, want %q", name, got, tt.want)
 		}
+	}
+}
+
+// TestTheFirstWorkflowUntilMergeApproval: up to merge approval the first
+// workflow has no merge states, each target ready-to-merge is the final state
+// done, which does not mark the plan merged, every other state is the first
+// workflow's, and an approval of the plan ends it in done (own-workflow
+// OWF-002).
+//
+// Verifies: OWF-002
+func TestTheFirstWorkflowUntilMergeApproval(t *testing.T) {
+	w, err := LoadFrom(Files(), Options{UntilMergeApproval: true})
+	if err != nil {
+		t.Fatalf("LoadFrom: %v", err)
+	}
+	merge := []string{"ready-to-merge", "ready-to-merge-escalated", "merging", "merging-escalated", "merged"}
+	got := map[string]*workflowv1alpha1.State{}
+	for _, s := range w.Definition().GetStates() {
+		got[s.GetName()] = s
+	}
+	for _, name := range merge {
+		if _, ok := got[name]; ok {
+			t.Errorf("the workflow has the state %s", name)
+		}
+	}
+	checkIsDone(t, got[Done])
+	delete(got, Done)
+	for _, s := range load(t).Definition().GetStates() {
+		if !slices.Contains(merge, s.GetName()) {
+			checkSameButDone(t, got[s.GetName()], s)
+			delete(got, s.GetName())
+		}
+	}
+	for name := range got {
+		t.Errorf("the workflow has the state %s, which the first workflow does not have before ready-to-merge", name)
+	}
+	for _, archive := range workflow.ArchiveSteps {
+		visited := walk(t, w, archive, "awaiting-approval", []step{{approval, []string{"awaiting-approval:mergeApproval"}}})
+		if want := []string{"awaiting-approval", Done}; !slices.Equal(visited, want) {
+			t.Errorf("under %v an approval visits %q, want %q", archive, visited, want)
+		}
+	}
+}
+
+// checkIsDone checks that done is a final state that does not mark the plan
+// merged.
+func checkIsDone(t *testing.T, done *workflowv1alpha1.State) {
+	t.Helper()
+	if done.GetFinal() == nil || done.GetFinal().GetMerged() || done.GetInvoke() != nil || len(done.GetTransitions()) != 0 {
+		t.Errorf("the state done is %v, want a final state that does not mark the plan merged", done)
+	}
+}
+
+// checkSameButDone checks that got equals first, a state of the first
+// workflow, once each target ready-to-merge is read as done.
+func checkSameButDone(t *testing.T, got, first *workflowv1alpha1.State) {
+	t.Helper()
+	want := proto.CloneOf(first)
+	for _, tr := range want.GetTransitions() {
+		if tr.GetTarget() == "ready-to-merge" {
+			tr.Target = Done
+		}
+	}
+	if !proto.Equal(got, want) {
+		t.Errorf("the state %s is %v, want %v", first.GetName(), got, want)
+	}
+}
+
+// TestTheProjectsTaskTextsReplaceTheFirstWorkflows: a task text of the
+// project's folder replaces that task's text, every other task keeps the first
+// workflow's, and any other file is refused, such as the text of a check's
+// task or of a task that the workflow no longer starts (own-workflow OWF-003).
+//
+// Verifies: OWF-003
+func TestTheProjectsTaskTextsReplaceTheFirstWorkflows(t *testing.T) {
+	const own = "Plan it our way.\n"
+	text := &fstest.MapFile{Data: []byte("<!--\nSPDX-License-Identifier: Apache-2.0\nSPDX-FileCopyrightText: The Pumi Authors\n-->\n" + own)}
+	w, err := LoadFrom(Files(), Options{Tasks: fstest.MapFS{"plan.md": text}})
+	if err != nil {
+		t.Fatalf("LoadFrom: %v", err)
+	}
+	if got, _ := w.Task("plan"); got != own {
+		t.Errorf("the task plan is %q, want %q", got, own)
+	}
+	got, _ := w.Task("implement")
+	if want, _ := load(t).Task("implement"); got != want || want == "" {
+		t.Errorf("the task implement is %q, want the first workflow's %q", got, want)
+	}
+	for name, tc := range map[string]struct {
+		file  string
+		until bool
+	}{
+		"a workflow file":                  {file: "workflow.txtpb"},
+		"a task that the workflow has not": {file: "no-such-task.md"},
+		"a check's task":                   {file: "validate-spec.md"},
+		"a task of a state left out":       {file: "merge.md", until: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tasks := fstest.MapFS{"plan.md": text, tc.file: text}
+			_, err := LoadFrom(Files(), Options{UntilMergeApproval: tc.until, Tasks: tasks})
+			if err == nil || !strings.Contains(err.Error(), tc.file) {
+				t.Errorf("LoadFrom = %v, want an error that names %s", err, tc.file)
+			}
+		})
+	}
+}
+
+// TestOptionsOfReadsTheTasksFolderFromTheConfigurationsDirectory: the tasks
+// folder of first_workflow is relative to the configuration file's directory,
+// or absolute, and the options take until_merge_approval as it is.
+func TestOptionsOfReadsTheTasksFolderFromTheConfigurationsDirectory(t *testing.T) {
+	dir := t.TempDir()
+	own := filepath.Join(dir, "own")
+	if err := os.Mkdir(own, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(own, "marker"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, tasks := range map[string]string{"relative": "own", "absolute": own} {
+		t.Run(name, func(t *testing.T) {
+			opts := OptionsOf(&configv1alpha1.FirstWorkflow{UntilMergeApproval: true, Tasks: tasks}, dir)
+			if !opts.UntilMergeApproval {
+				t.Error("UntilMergeApproval is false, want true")
+			}
+			if _, err := fs.Stat(opts.Tasks, "marker"); err != nil {
+				t.Errorf("the tasks folder of %q is not %s: %v", tasks, own, err)
+			}
+		})
+	}
+	if opts := OptionsOf(&configv1alpha1.FirstWorkflow{}, dir); opts.Tasks != nil {
+		t.Errorf("Tasks = %v with no tasks folder, want nil", opts.Tasks)
+	}
+}
+
+// TestAFirstWorkflowWithNoTransitionToReadyToMergeIsRefusedUpToMergeApproval:
+// with every file of the first workflow but its state ready-to-merge renamed,
+// the workflow is refused up to merge approval, so that a plan never reaches
+// the merge states of a workflow meant to stop before them.
+//
+// Verifies: OWF-002
+func TestAFirstWorkflowWithNoTransitionToReadyToMergeIsRefusedUpToMergeApproval(t *testing.T) {
+	base := fstest.MapFS{}
+	entries, err := fs.ReadDir(Files(), ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		data, err := fs.ReadFile(Files(), e.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		base[e.Name()] = &fstest.MapFile{Data: data}
+	}
+	src := string(base[File].Data)
+	changed := strings.ReplaceAll(src, `"ready-to-merge"`, `"approved-to-merge"`)
+	if changed == src {
+		t.Fatal("the first workflow has no state ready-to-merge")
+	}
+	base[File] = &fstest.MapFile{Data: []byte(changed)}
+	if _, err := LoadFrom(base, Options{}); err != nil {
+		t.Fatalf("LoadFrom without a cut = %v, want the changed workflow to load", err)
+	}
+	_, err = LoadFrom(base, Options{UntilMergeApproval: true})
+	if want := "no transition goes to ready-to-merge"; err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("LoadFrom = %v, want an error that says %q", err, want)
 	}
 }

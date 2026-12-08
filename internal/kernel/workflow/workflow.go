@@ -251,7 +251,28 @@ func Load(fsys fs.FS, name string) (*Workflow, error) {
 	if err := prototext.Unmarshal(src, def); err != nil {
 		return nil, fmt.Errorf("cannot parse the workflow %s: %w", name, err)
 	}
-	l := &loader{fsys: fsys, dir: path.Dir(name), def: def, checkTasks: map[string]string{}, textTasks: map[string]string{}, w: &Workflow{
+	w, problems := fromDefinition(def, fsys, path.Dir(name))
+	if problems != nil {
+		return nil, fmt.Errorf("the workflow %s is refused: %w", name, problems)
+	}
+	return w, nil
+}
+
+// FromDefinition checks the workflow def, already parsed, as Load checks a
+// file, and reads its task texts from the directory dir of fsys. The workflow
+// keeps def, which the caller does not change afterwards.
+func FromDefinition(def *workflowv1alpha1.Workflow, fsys fs.FS, dir string) (*Workflow, error) {
+	w, problems := fromDefinition(def, fsys, dir)
+	if problems != nil {
+		return nil, fmt.Errorf("the workflow %s is refused: %w", def.GetName(), problems)
+	}
+	return w, nil
+}
+
+// fromDefinition is FromDefinition with the problems of the workflow not yet
+// named after it.
+func fromDefinition(def *workflowv1alpha1.Workflow, fsys fs.FS, dir string) (*Workflow, error) {
+	l := &loader{fsys: fsys, dir: dir, def: def, checkTasks: map[string]string{}, textTasks: map[string]string{}, w: &Workflow{
 		def:    def,
 		states: map[string]*workflowv1alpha1.State{},
 		own:    map[string][]int{},
@@ -259,7 +280,7 @@ func Load(fsys fs.FS, name string) (*Workflow, error) {
 	}}
 	l.check()
 	if err := errors.Join(l.problems...); err != nil {
-		return nil, fmt.Errorf("the workflow %s is refused: %w", name, err)
+		return nil, err
 	}
 	return l.w, nil
 }

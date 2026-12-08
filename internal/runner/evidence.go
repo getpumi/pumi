@@ -261,8 +261,8 @@ func (c *evidenceCheck) kindsAndQuotes(evidence []*harnessv1alpha1.Evidence) err
 
 // quote adds a problem when the quote q does not hold in the checkout: its
 // path names a file there, its first and last line exist with the first not
-// after the last, and its text, apart from white space, is a run of
-// consecutive words of those lines (requirement EVD-002).
+// after the last, and its text, apart from white space, is a part of those
+// lines that starts and ends at the edges of words (requirement EVD-002).
 func (c *evidenceCheck) quote(root *os.Root, q *harnessv1alpha1.Evidence_Quote) {
 	what := shared.QuoteWhat(q)
 	lines, err := linesOf(root, q.GetPath())

@@ -588,8 +588,7 @@ func TestTheOwnTasksTellOnlyRunnersHowToRunCommands(t *testing.T) {
 // TestTheOwnConfigurationNamesTheGitHubAdapter: Pumi's own configuration names
 // the forge adapter adapter-github with the repository getpumi/pumi, so that
 // its full workflow, which pushes, passes the check that a workflow that starts
-// an external action has one. It fails until a person writes the forge section
-// (task 7.1 of the change).
+// an external action has one.
 //
 // Verifies: PUL-006
 func TestTheOwnConfigurationNamesTheGitHubAdapter(t *testing.T) {
@@ -611,8 +610,7 @@ func TestTheOwnConfigurationNamesTheGitHubAdapter(t *testing.T) {
 }
 
 // TestTheOwnImplementTaskAsksForTheFollowUps: Pumi's own implement task tells
-// the agent to list the work outside the change's scope in followUps. It fails
-// until a person writes the paragraph (task 7.2 of the change).
+// the agent to list the work outside the change's scope in followUps.
 //
 // Verifies: PUL-004
 func TestTheOwnImplementTaskAsksForTheFollowUps(t *testing.T) {

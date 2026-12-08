@@ -282,13 +282,13 @@ func TestAForgeURLWithAUserIsRefused(t *testing.T) {
 	}
 }
 
-// TestOnlyAWorkflowThatMergesNeedsAForge: the first workflow, which merges,
-// and the first workflow until merge approval, which pushes, are refused with
-// no forge section, saying to name a forge adapter, and a workflow file that
-// starts no external action is accepted with none.
+// TestAWorkflowThatStartsAnExternalActionNeedsAForge: the first workflow,
+// which merges, and the first workflow until merge approval, which pushes, are
+// refused with no forge section, saying to name a forge adapter, and a workflow
+// file that starts no external action is accepted with none.
 //
 // Verifies: FRG-002
-func TestOnlyAWorkflowThatMergesNeedsAForge(t *testing.T) {
+func TestAWorkflowThatStartsAnExternalActionNeedsAForge(t *testing.T) {
 	for name, tc := range map[string]struct {
 		path func(*testing.T) string
 		want bool

@@ -182,7 +182,8 @@ var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 // checkForgeSection returns the errors of the forge section of the file at
 // path, when it has one: it needs an executable, a SHA-256 in lowercase
 // hexadecimal, the name of the token's variable and the repository, and its
-// URL, when set, is an absolute http or https URL (forge-adapter FRG-002).
+// URL, when set, is an absolute http or https URL with no user name or
+// password (forge-adapter FRG-002).
 func checkForgeSection(path string, f *configv1alpha1.Forge) []error {
 	if f == nil {
 		return nil
@@ -203,7 +204,10 @@ func checkForgeSection(path string, f *configv1alpha1.Forge) []error {
 	if f.GetRepository() == "" {
 		problem("forge.repository is not set")
 	}
-	if u := f.GetUrl(); u != "" && !isWebURL(u) {
+	switch u := f.GetUrl(); {
+	case hasUserInfo(u):
+		problem("forge.url holds a user name or a password, which it does not repeat here: give the token only in the variable that forge.token_env names")
+	case u != "" && !isWebURL(u):
 		problem("forge.url %q is not an absolute http or https URL", u)
 	}
 	return errs
@@ -213,6 +217,13 @@ func checkForgeSection(path string, f *configv1alpha1.Forge) []error {
 func isWebURL(s string) bool {
 	u, err := url.Parse(s)
 	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
+}
+
+// hasUserInfo reports whether s parses as a URL with a user name or a
+// password, which could hold a token outside forge.token_env.
+func hasUserInfo(s string) bool {
+	u, err := url.Parse(s)
+	return err == nil && u.User != nil
 }
 
 // checkForgeNamed refuses a workflow that starts an external action when the

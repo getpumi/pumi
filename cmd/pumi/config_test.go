@@ -236,6 +236,28 @@ func TestAForgeSection(t *testing.T) {
 	}
 }
 
+// TestAForgeURLWithAUserIsRefused: a forge URL that holds a user name or a
+// password is refused, since the token goes only in the variable that
+// forge.token_env names, and the error does not repeat what the URL holds.
+//
+// Verifies: FRG-002
+func TestAForgeURLWithAUserIsRefused(t *testing.T) {
+	const secret = "url-secret-5d2c"
+	for name, u := range map[string]string{
+		"a user and a password": "https://x-access-token:" + secret + "@forge.example.com",
+		"a user only":           "https://" + secret + "@forge.example.com",
+	} {
+		t.Run(name, func(t *testing.T) {
+			text := models(signedIn) + "\n" + `forge { executable: "bin/forge" sha256: "` + validSHA +
+				`" token_env: "PUMI_VARIABLE_1" repository: "o/r" url: "` + u + `" }`
+			_, err := readConfig(writeTestConfig(t, text))
+			if err == nil || !strings.Contains(err.Error(), "forge.url") || strings.Contains(err.Error(), secret) {
+				t.Errorf("readConfig = %v, want an error that names forge.url without what the URL holds", err)
+			}
+		})
+	}
+}
+
 // TestOnlyAWorkflowThatMergesNeedsAForge: the first workflow until merge
 // approval with no forge section is accepted, and the first workflow with none
 // is refused, saying to name a forge adapter.

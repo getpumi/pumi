@@ -72,8 +72,7 @@ func circuitModels(t *testing.T, mode string, noFallback bool) string {
 		adapterEntry(t, fallbackAdapterName, "/proc/self/exe", mode) + ` ` +
 		fmt.Sprintf(`roles { key: "implementer" value { adapter: %q model: %q %s } } `, testAdapterName, testModel, fallback) +
 		fmt.Sprintf(`roles { key: "refinement-checker" value { adapter: %q model: %q %s } } `, testAdapterName, testModel, fallback) +
-		fmt.Sprintf(`roles { key: "planner" value { adapter: %q model: %q %s } }`, testAdapterName, testModel, fallback) +
-		` check_adapter: "` + testAdapterName + `"`
+		fmt.Sprintf(`roles { key: "planner" value { adapter: %q model: %q %s } }`, testAdapterName, testModel, fallback)
 }
 
 // newCircuitClone returns a clone with the configuration of circuitModels
@@ -239,8 +238,7 @@ func TestALimitOnOneRoleThatUsesTheDefaultSwitchesOnlyThatRole(t *testing.T) {
 	t.Setenv(testKeyEnv, testProviderKey)
 	models := adapterEntry(t, testAdapterName, "/proc/self/exe", apiKeyMode) + ` ` +
 		adapterEntry(t, fallbackAdapterName, "/proc/self/exe", apiKeyMode) + ` ` +
-		fmt.Sprintf(`default_role { adapter: %q model: %q fallback { adapter: %q model: %q } }`, testAdapterName, testModel, fallbackAdapterName, testFallback) +
-		` check_adapter: "` + testAdapterName + `"`
+		fmt.Sprintf(`default_role { adapter: %q model: %q fallback { adapter: %q model: %q } }`, testAdapterName, testModel, fallbackAdapterName, testFallback)
 	c := newCommandCloneWith(t, "roles", adapterStopsAtALimit, models)
 	c.provider.limitCalls(testModel, 1)
 	r := c.start()

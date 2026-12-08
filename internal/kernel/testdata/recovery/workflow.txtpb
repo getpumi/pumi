@@ -146,7 +146,8 @@ states {
     role: ROLE_GATE
     kind: KIND_EXTERNAL_ACTION
     task: "merge"
-    output_message: "pumi.workflow.v1alpha1.ImplementationOutput"
+    output_message: "pumi.events.v1alpha1.MergePerformed"
+    forge_action: KIND_MERGE
   }
   transitions {
     trigger { result {} }

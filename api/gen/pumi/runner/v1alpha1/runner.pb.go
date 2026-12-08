@@ -353,7 +353,12 @@ type Invocation struct {
 	// it that the run's output cites (requirement EVD-002). It stays in the
 	// runner's document, as base_commit does: the adapter reads the document's
 	// parts in its task.
-	Handoff       *v1alpha11.PlanAdded_Handoff `protobuf:"bytes,18,opt,name=handoff,proto3" json:"handoff,omitempty"`
+	Handoff *v1alpha11.PlanAdded_Handoff `protobuf:"bytes,18,opt,name=handoff,proto3" json:"handoff,omitempty"`
+	// The action of an external action, which the kernel sets from the workflow
+	// state that started it (forge-adapter FRG-003). The runner gives it to the
+	// forge adapter in the harness invocation's forge. Unset for any other
+	// invocation.
+	ForgeAction   *v1alpha1.ForgeAction `protobuf:"bytes,19,opt,name=forge_action,json=forgeAction,proto3" json:"forge_action,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -510,6 +515,13 @@ func (x *Invocation) GetArchivedTree() string {
 func (x *Invocation) GetHandoff() *v1alpha11.PlanAdded_Handoff {
 	if x != nil {
 		return x.Handoff
+	}
+	return nil
+}
+
+func (x *Invocation) GetForgeAction() *v1alpha1.ForgeAction {
+	if x != nil {
+		return x.ForgeAction
 	}
 	return nil
 }
@@ -924,7 +936,7 @@ const file_pumi_runner_v1alpha1_runner_proto_rawDesc = "" +
 	"invocation\x12!\n" +
 	"\flease_number\x18\x03 \x01(\x03R\vleaseNumber\x12>\n" +
 	"\rlease_timeout\x18\x04 \x01(\v2\x19.google.protobuf.DurationR\fleaseTimeout\x12.\n" +
-	"\x13model_role_switched\x18\x05 \x01(\bR\x11modelRoleSwitched\"\xab\b\n" +
+	"\x13model_role_switched\x18\x05 \x01(\bR\x11modelRoleSwitched\"\xf2\b\n" +
 	"\n" +
 	"Invocation\x12\x1e\n" +
 	"\n" +
@@ -950,7 +962,8 @@ const file_pumi_runner_v1alpha1_runner_proto_rawDesc = "" +
 	"fixedPaths\x12c\n" +
 	"\x11metric_thresholds\x18\x10 \x03(\v26.pumi.runner.v1alpha1.Invocation.MetricThresholdsEntryR\x10metricThresholds\x12#\n" +
 	"\rarchived_tree\x18\x11 \x01(\tR\farchivedTree\x12A\n" +
-	"\ahandoff\x18\x12 \x01(\v2'.pumi.events.v1alpha1.PlanAdded.HandoffR\ahandoff\x1aC\n" +
+	"\ahandoff\x18\x12 \x01(\v2'.pumi.events.v1alpha1.PlanAdded.HandoffR\ahandoff\x12E\n" +
+	"\fforge_action\x18\x13 \x01(\v2\".pumi.harness.v1alpha1.ForgeActionR\vforgeAction\x1aC\n" +
 	"\x15MetricThresholdsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\"W\n" +
@@ -1027,9 +1040,10 @@ var file_pumi_runner_v1alpha1_runner_proto_goTypes = []any{
 	(*v1alpha1.Capabilities)(nil),             // 17: pumi.harness.v1alpha1.Capabilities
 	(*v1alpha1.Usage)(nil),                    // 18: pumi.harness.v1alpha1.Usage
 	(*v1alpha11.PlanAdded_Handoff)(nil),       // 19: pumi.events.v1alpha1.PlanAdded.Handoff
-	(*v1alpha11.InvocationResult)(nil),        // 20: pumi.events.v1alpha1.InvocationResult
-	(*v1.CloudEvent)(nil),                     // 21: io.cloudevents.v1.CloudEvent
-	(v1alpha11.InvocationFinished_Outcome)(0), // 22: pumi.events.v1alpha1.InvocationFinished.Outcome
+	(*v1alpha1.ForgeAction)(nil),              // 20: pumi.harness.v1alpha1.ForgeAction
+	(*v1alpha11.InvocationResult)(nil),        // 21: pumi.events.v1alpha1.InvocationResult
+	(*v1.CloudEvent)(nil),                     // 22: io.cloudevents.v1.CloudEvent
+	(v1alpha11.InvocationFinished_Outcome)(0), // 23: pumi.events.v1alpha1.InvocationFinished.Outcome
 }
 var file_pumi_runner_v1alpha1_runner_proto_depIdxs = []int32{
 	1,  // 0: pumi.runner.v1alpha1.ClaimRequest.protocol_versions:type_name -> pumi.runner.v1alpha1.ProtocolVersion
@@ -1044,24 +1058,25 @@ var file_pumi_runner_v1alpha1_runner_proto_depIdxs = []int32{
 	0,  // 9: pumi.runner.v1alpha1.Invocation.isolation:type_name -> pumi.runner.v1alpha1.Invocation.Isolation
 	11, // 10: pumi.runner.v1alpha1.Invocation.metric_thresholds:type_name -> pumi.runner.v1alpha1.Invocation.MetricThresholdsEntry
 	19, // 11: pumi.runner.v1alpha1.Invocation.handoff:type_name -> pumi.events.v1alpha1.PlanAdded.Handoff
-	12, // 12: pumi.runner.v1alpha1.HeartbeatResponse.cancel:type_name -> pumi.runner.v1alpha1.HeartbeatResponse.Cancel
-	13, // 13: pumi.runner.v1alpha1.HeartbeatResponse.lease_timeout:type_name -> google.protobuf.Duration
-	20, // 14: pumi.runner.v1alpha1.ReportRequest.result:type_name -> pumi.events.v1alpha1.InvocationResult
-	21, // 15: pumi.runner.v1alpha1.ReportRequest.events:type_name -> io.cloudevents.v1.CloudEvent
-	22, // 16: pumi.runner.v1alpha1.ReportRequest.outcome:type_name -> pumi.events.v1alpha1.InvocationFinished.Outcome
-	2,  // 17: pumi.runner.v1alpha1.RunnerService.Claim:input_type -> pumi.runner.v1alpha1.ClaimRequest
-	5,  // 18: pumi.runner.v1alpha1.RunnerService.Heartbeat:input_type -> pumi.runner.v1alpha1.HeartbeatRequest
-	7,  // 19: pumi.runner.v1alpha1.RunnerService.Report:input_type -> pumi.runner.v1alpha1.ReportRequest
-	9,  // 20: pumi.runner.v1alpha1.RunnerService.SendLog:input_type -> pumi.runner.v1alpha1.SendLogRequest
-	3,  // 21: pumi.runner.v1alpha1.RunnerService.Claim:output_type -> pumi.runner.v1alpha1.ClaimResponse
-	6,  // 22: pumi.runner.v1alpha1.RunnerService.Heartbeat:output_type -> pumi.runner.v1alpha1.HeartbeatResponse
-	8,  // 23: pumi.runner.v1alpha1.RunnerService.Report:output_type -> pumi.runner.v1alpha1.ReportResponse
-	10, // 24: pumi.runner.v1alpha1.RunnerService.SendLog:output_type -> pumi.runner.v1alpha1.SendLogResponse
-	21, // [21:25] is the sub-list for method output_type
-	17, // [17:21] is the sub-list for method input_type
-	17, // [17:17] is the sub-list for extension type_name
-	17, // [17:17] is the sub-list for extension extendee
-	0,  // [0:17] is the sub-list for field type_name
+	20, // 12: pumi.runner.v1alpha1.Invocation.forge_action:type_name -> pumi.harness.v1alpha1.ForgeAction
+	12, // 13: pumi.runner.v1alpha1.HeartbeatResponse.cancel:type_name -> pumi.runner.v1alpha1.HeartbeatResponse.Cancel
+	13, // 14: pumi.runner.v1alpha1.HeartbeatResponse.lease_timeout:type_name -> google.protobuf.Duration
+	21, // 15: pumi.runner.v1alpha1.ReportRequest.result:type_name -> pumi.events.v1alpha1.InvocationResult
+	22, // 16: pumi.runner.v1alpha1.ReportRequest.events:type_name -> io.cloudevents.v1.CloudEvent
+	23, // 17: pumi.runner.v1alpha1.ReportRequest.outcome:type_name -> pumi.events.v1alpha1.InvocationFinished.Outcome
+	2,  // 18: pumi.runner.v1alpha1.RunnerService.Claim:input_type -> pumi.runner.v1alpha1.ClaimRequest
+	5,  // 19: pumi.runner.v1alpha1.RunnerService.Heartbeat:input_type -> pumi.runner.v1alpha1.HeartbeatRequest
+	7,  // 20: pumi.runner.v1alpha1.RunnerService.Report:input_type -> pumi.runner.v1alpha1.ReportRequest
+	9,  // 21: pumi.runner.v1alpha1.RunnerService.SendLog:input_type -> pumi.runner.v1alpha1.SendLogRequest
+	3,  // 22: pumi.runner.v1alpha1.RunnerService.Claim:output_type -> pumi.runner.v1alpha1.ClaimResponse
+	6,  // 23: pumi.runner.v1alpha1.RunnerService.Heartbeat:output_type -> pumi.runner.v1alpha1.HeartbeatResponse
+	8,  // 24: pumi.runner.v1alpha1.RunnerService.Report:output_type -> pumi.runner.v1alpha1.ReportResponse
+	10, // 25: pumi.runner.v1alpha1.RunnerService.SendLog:output_type -> pumi.runner.v1alpha1.SendLogResponse
+	22, // [22:26] is the sub-list for method output_type
+	18, // [18:22] is the sub-list for method input_type
+	18, // [18:18] is the sub-list for extension type_name
+	18, // [18:18] is the sub-list for extension extendee
+	0,  // [0:18] is the sub-list for field type_name
 }
 
 func init() { file_pumi_runner_v1alpha1_runner_proto_init() }

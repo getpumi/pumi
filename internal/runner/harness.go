@@ -40,6 +40,10 @@ type Resolved struct {
 	// ReadPaths are the read paths of the adapter's configuration (decision
 	// 0269).
 	ReadPaths []string
+	// Forge is the runner's forge adapter, whose repository, URL and token
+	// variable the harness invocation of an external action carries
+	// (forge-adapter FRG-001); nil for any other invocation.
+	Forge *Forge
 }
 
 // HarnessInvocation derives the harness invocation from the invocation
@@ -84,7 +88,22 @@ func HarnessInvocation(doc *runnerv1alpha1.Invocation, r Resolved) (*harnessv1al
 	if doc.GetOutputMessage() != "" {
 		inv.OutputSchema = &harnessv1alpha1.OutputSchema{Message: doc.GetOutputMessage(), JsonSchema: r.JSONSchema}
 	}
+	inv.Forge = forgeOf(doc, r.Forge)
 	return inv, nil
+}
+
+// forgeOf returns the forge of the harness invocation of an external action:
+// the repository, URL and token variable of the forge adapter f and the
+// document's action. Any other kind of invocation, and a runner with no
+// forge adapter, has none (forge-adapter FRG-001).
+func forgeOf(doc *runnerv1alpha1.Invocation, f *Forge) *harnessv1alpha1.Forge {
+	if f == nil || doc.GetComponent().GetKind() != harnessv1alpha1.Component_KIND_EXTERNAL_ACTION {
+		return nil
+	}
+	return &harnessv1alpha1.Forge{
+		Repository: f.Repository, Url: f.URL, TokenEnv: f.TokenEnv,
+		Action: proto.CloneOf(doc.GetForgeAction()),
+	}
 }
 
 // modelRole returns the model role of an agent run, and nothing for any

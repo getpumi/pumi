@@ -264,6 +264,81 @@
       "title": "Component",
       "type": "object"
     },
+    "pumi.harness.v1alpha1.ForgeAction.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "- push: pumi.forge.v1alpha1.PullRequest\n   - check results: pumi.forge.v1alpha1.CheckResults\n   - head state: pumi.facts.v1alpha1.HeadState\n   - merge: pumi.events.v1alpha1.MergePerformed\n   - merge status: pumi.forge.v1alpha1.MergeStatus",
+      "patternProperties": {
+        "^(head_commit)$": {
+          "$ref": "#/$defs/pumi.harness.v1alpha1.Commit.jsonschema.json",
+          "description": "The head commit. The adapter reads its objects from the workspace's\n repository, and writes the commit there when it pushes it."
+        },
+        "^(merge_message)$": {
+          "default": "",
+          "description": "For a merge, the message of the merge commit.",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "body": {
+          "default": "",
+          "description": "For a push, the body of the pull request.",
+          "type": "string"
+        },
+        "branch": {
+          "default": "",
+          "description": "For a push, the branch to push to.",
+          "type": "string"
+        },
+        "headCommit": {
+          "$ref": "#/$defs/pumi.harness.v1alpha1.Commit.jsonschema.json",
+          "description": "The head commit. The adapter reads its objects from the workspace's\n repository, and writes the commit there when it pushes it."
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "pattern": "^KIND_UNSPECIFIED$",
+              "type": "string"
+            },
+            {
+              "enum": [
+                "KIND_PUSH",
+                "KIND_CHECK_RESULTS",
+                "KIND_HEAD_STATE",
+                "KIND_MERGE",
+                "KIND_MERGE_STATUS"
+              ],
+              "type": "string"
+            },
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            }
+          ],
+          "default": 0,
+          "description": "The kind.",
+          "title": "Kind"
+        },
+        "mergeMessage": {
+          "default": "",
+          "description": "For a merge, the message of the merge commit.",
+          "type": "string"
+        },
+        "title": {
+          "default": "",
+          "description": "For a push, the title of the pull request.",
+          "type": "string"
+        },
+        "trunk": {
+          "default": "",
+          "description": "The trunk branch, such as main.",
+          "type": "string"
+        }
+      },
+      "title": "ForgeAction is one thing that the forge adapter does. Every action is keyed\n on the head commit, so that doing it again does it once. The output message\n of each kind is:",
+      "type": "object"
+    },
     "pumi.harness.v1alpha1.Input.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
@@ -590,6 +665,10 @@
           },
           "type": "array"
         },
+        "^(forge_action)$": {
+          "$ref": "#/$defs/pumi.harness.v1alpha1.ForgeAction.jsonschema.json",
+          "description": "The action of an external action, which the kernel sets from the workflow\n state that started it (forge-adapter FRG-003). The runner gives it to the\n forge adapter in the harness invocation's forge. Unset for any other\n invocation."
+        },
         "^(idempotency_key)$": {
           "default": "",
           "description": "The idempotency key (decision 0019).",
@@ -670,6 +749,10 @@
             "type": "string"
           },
           "type": "array"
+        },
+        "forgeAction": {
+          "$ref": "#/$defs/pumi.harness.v1alpha1.ForgeAction.jsonschema.json",
+          "description": "The action of an external action, which the kernel sets from the workflow\n state that started it (forge-adapter FRG-003). The runner gives it to the\n forge adapter in the harness invocation's forge. Unset for any other\n invocation."
         },
         "handoff": {
           "$ref": "#/$defs/pumi.events.v1alpha1.PlanAdded.Handoff.jsonschema.json",

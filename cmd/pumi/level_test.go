@@ -63,7 +63,6 @@ trunk: "main"
 project { name: "p1" }
 models {
   adapters { key: "a" value { executable: "a" sha256: "` + strings.Repeat("0", 64) + `" credential_mode: CREDENTIAL_MODE_SIGN_IN } }
-  check_adapter: "a"
 }
 ` + rest
 }

@@ -77,6 +77,86 @@ message Invocation {
   // lets the sandbox read them, never write them, and gives the commands a
   // writable cache of the invocation's own (decision 0269).
   repeated string read_paths = 14;
+  // The forge that the adapter works on and the action that it does, set only
+  // for an external action, whose adapter is the forge adapter (forge-adapter
+  // FRG-001).
+  Forge forge = 15;
+}
+
+// Forge is what the runner gives the forge adapter of an external action: the
+// forge's repository, where it is, the name of the variable that holds its
+// token and the action. It never holds the token.
+//
+// The contract of a forge adapter (forge-adapter FRG-001): it reads the token
+// only from the variable of its environment that token_env names, never from
+// a stored sign-in such as gh's, and never writes the token, to its standard
+// output, its standard error or its output. With the variable unset or empty
+// it fails and calls nothing. The runner starts it with the process contract
+// of the harness adapters, and its Result's output is the message of the
+// action's kind.
+message Forge {
+  // The repository on the forge, such as owner/name.
+  string repository = 1;
+  // The forge's web URL, such as https://github.example.com, or empty for the
+  // forge's public host. For a URL, a GitHub adapter finds the git remote at
+  // <url>/<repository>.git and the REST API at <url>/api/v3, as GitHub
+  // Enterprise Server serves them.
+  string url = 2;
+  // The name of the environment variable that holds the forge's token.
+  string token_env = 3;
+  // The action to do.
+  ForgeAction action = 4;
+}
+
+// ForgeAction is one thing that the forge adapter does. Every action is keyed
+// on the head commit, so that doing it again does it once. The output message
+// of each kind is:
+//
+//   - push: pumi.forge.v1alpha1.PullRequest
+//   - check results: pumi.forge.v1alpha1.CheckResults
+//   - head state: pumi.facts.v1alpha1.HeadState
+//   - merge: pumi.events.v1alpha1.MergePerformed
+//   - merge status: pumi.forge.v1alpha1.MergeStatus
+message ForgeAction {
+  // Kind is the kind of action.
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    // Push the head commit to the branch, and open the one pull request of
+    // the branch into the trunk, or update it. A later head commit of a plan
+    // need not descend from an earlier one, so the push replaces the
+    // branch's head.
+    KIND_PUSH = 1;
+    // Report the results of the checks that the forge has for the head
+    // commit.
+    KIND_CHECK_RESULTS = 2;
+    // Report the head: its commit, its tree and whether it is up to date with
+    // the trunk.
+    KIND_HEAD_STATE = 3;
+    // Merge the pull request of the head commit into the trunk. The adapter
+    // passes the head commit to the forge, which refuses the merge when the
+    // head moved (decision 0009), and then fails. The output's trailers are
+    // those of the merge message.
+    KIND_MERGE = 4;
+    // Report whether the pull request of the head commit is merged, for a
+    // merge that is in doubt (decision 0202).
+    KIND_MERGE_STATUS = 5;
+  }
+
+  // The kind.
+  Kind kind = 1;
+  // The head commit. The adapter reads its objects from the workspace's
+  // repository, and writes the commit there when it pushes it.
+  Commit head_commit = 2;
+  // The trunk branch, such as main.
+  string trunk = 3;
+  // For a push, the branch to push to.
+  string branch = 4;
+  // For a push, the title of the pull request.
+  string title = 5;
+  // For a push, the body of the pull request.
+  string body = 6;
+  // For a merge, the message of the merge commit.
+  string merge_message = 7;
 }
 
 // Component is the component that an invocation runs, with its name and
@@ -87,7 +167,8 @@ message Component {
     KIND_UNSPECIFIED = 0;
     // A check, such as a test run.
     KIND_CHECK = 1;
-    // An external action, such as the forge adapter's merge.
+    // An external action, such as the forge adapter's merge. The forge
+    // adapter runs it, with Invocation.forge (forge-adapter FRG-003).
     KIND_EXTERNAL_ACTION = 2;
     // An agent run.
     KIND_AGENT_RUN = 3;

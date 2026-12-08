@@ -107,9 +107,8 @@ func specCapabilities() *harnessv1alpha1.Capabilities {
 // check program adapter with its
 // SHA-256, one attempt of the spec gate, and the project, whose archive
 // step is the default, after implementing. The workflow has no agent run
-// and no external action, so the one adapter that models must list as the
-// check adapter (decision 0253) is never started; it names the OpenSpec
-// adapter's executable.
+// and no external action, so the one adapter that models must list is never
+// started; it names the OpenSpec adapter's executable.
 func specConfig(t *testing.T, adapter string) string {
 	t.Helper()
 	wf, err := filepath.Abs(filepath.Join(workflowsDir, "spec-archive", "workflow.txtpb"))
@@ -135,7 +134,6 @@ func specConfig(t *testing.T, adapter string) string {
 			Adapters: map[string]*configv1alpha1.Adapter{"unused": {
 				Executable: adapter, Sha256: hash, CredentialMode: configv1alpha1.Adapter_CREDENTIAL_MODE_SIGN_IN,
 			}},
-			CheckAdapter: "unused",
 		},
 		// Each agent role gets the same write paths as the ceiling holds
 		// (decision 0355).

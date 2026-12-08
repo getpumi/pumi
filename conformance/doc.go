@@ -40,4 +40,19 @@
 // line from 1 and a value from 0 for exactly the adapter's metrics), the
 // unchanged workspace, and the files measured, exactly the files the adapter
 // says it measures. The suite assumes no language.
+//
+// A forge adapter, which does the repository work of the external actions
+// (pumi.harness.v1alpha1.ForgeAction), runs RunForge instead, with its
+// executable. RunForge starts the adapter as the runner starts an external
+// action, against a fake GitHub that it starts: a git remote at
+// <url>/<owner>/<repo>.git and the part of GitHub's REST API that the actions
+// need at <url>/api/v3, so an adapter that is given a URL uses those, as for
+// GitHub Enterprise Server. It has a scenario for each action, forge-push,
+// forge-check-results, forge-head-state, forge-merge,
+// forge-merge-head-moved and forge-merge-status, and forge-token, which holds
+// the adapter to the token of the variable that the invocation names: it
+// gives other tokens in GITHUB_TOKEN, GH_TOKEN and gh's stored sign-in, and
+// fails an adapter that sends one of them, that calls the forge or completes
+// with the variable empty, or that writes the token to its standard output or
+// standard error (forge-adapter FRG-006 and FRG-007).
 package conformance

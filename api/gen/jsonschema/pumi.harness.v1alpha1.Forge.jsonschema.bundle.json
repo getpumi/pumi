@@ -1,0 +1,136 @@
+{
+  "$defs": {
+    "pumi.harness.v1alpha1.Commit.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Commit is a commit object: its name and its content.",
+      "properties": {
+        "name": {
+          "default": "",
+          "description": "The commit's name, its hash in the repository's object format.",
+          "type": "string"
+        },
+        "text": {
+          "default": "",
+          "description": "The commit object's content, as `git cat-file commit` prints it.",
+          "type": "string"
+        }
+      },
+      "title": "Commit",
+      "type": "object"
+    },
+    "pumi.harness.v1alpha1.Forge.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "The contract of a forge adapter (forge-adapter FRG-001): it reads the token\n only from the variable of its environment that token_env names, never from\n a stored sign-in such as gh's, and never writes the token, to its standard\n output, its standard error or its output. With the variable unset or empty\n it fails and calls nothing. The runner starts it with the process contract\n of the harness adapters, and its Result's output is the message of the\n action's kind.",
+      "patternProperties": {
+        "^(token_env)$": {
+          "default": "",
+          "description": "The name of the environment variable that holds the forge's token.",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/pumi.harness.v1alpha1.ForgeAction.jsonschema.json",
+          "description": "The action to do."
+        },
+        "repository": {
+          "default": "",
+          "description": "The repository on the forge, such as owner/name.",
+          "type": "string"
+        },
+        "tokenEnv": {
+          "default": "",
+          "description": "The name of the environment variable that holds the forge's token.",
+          "type": "string"
+        },
+        "url": {
+          "default": "",
+          "description": "The forge's web URL, such as https://github.example.com, or empty for the\n forge's public host. For a URL, a GitHub adapter finds the git remote at\n \u003curl\u003e/\u003crepository\u003e.git and the REST API at \u003curl\u003e/api/v3, as GitHub\n Enterprise Server serves them.",
+          "type": "string"
+        }
+      },
+      "title": "Forge is what the runner gives the forge adapter of an external action: the\n forge's repository, where it is, the name of the variable that holds its\n token and the action. It never holds the token.",
+      "type": "object"
+    },
+    "pumi.harness.v1alpha1.ForgeAction.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "- push: pumi.forge.v1alpha1.PullRequest\n   - check results: pumi.forge.v1alpha1.CheckResults\n   - head state: pumi.facts.v1alpha1.HeadState\n   - merge: pumi.events.v1alpha1.MergePerformed\n   - merge status: pumi.forge.v1alpha1.MergeStatus",
+      "patternProperties": {
+        "^(head_commit)$": {
+          "$ref": "#/$defs/pumi.harness.v1alpha1.Commit.jsonschema.json",
+          "description": "The head commit. The adapter reads its objects from the workspace's\n repository, and writes the commit there when it pushes it."
+        },
+        "^(merge_message)$": {
+          "default": "",
+          "description": "For a merge, the message of the merge commit.",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "body": {
+          "default": "",
+          "description": "For a push, the body of the pull request.",
+          "type": "string"
+        },
+        "branch": {
+          "default": "",
+          "description": "For a push, the branch to push to.",
+          "type": "string"
+        },
+        "headCommit": {
+          "$ref": "#/$defs/pumi.harness.v1alpha1.Commit.jsonschema.json",
+          "description": "The head commit. The adapter reads its objects from the workspace's\n repository, and writes the commit there when it pushes it."
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "pattern": "^KIND_UNSPECIFIED$",
+              "type": "string"
+            },
+            {
+              "enum": [
+                "KIND_PUSH",
+                "KIND_CHECK_RESULTS",
+                "KIND_HEAD_STATE",
+                "KIND_MERGE",
+                "KIND_MERGE_STATUS"
+              ],
+              "type": "string"
+            },
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            }
+          ],
+          "default": 0,
+          "description": "The kind.",
+          "title": "Kind"
+        },
+        "mergeMessage": {
+          "default": "",
+          "description": "For a merge, the message of the merge commit.",
+          "type": "string"
+        },
+        "title": {
+          "default": "",
+          "description": "For a push, the title of the pull request.",
+          "type": "string"
+        },
+        "trunk": {
+          "default": "",
+          "description": "The trunk branch, such as main.",
+          "type": "string"
+        }
+      },
+      "title": "ForgeAction is one thing that the forge adapter does. Every action is keyed\n on the head commit, so that doing it again does it once. The output message\n of each kind is:",
+      "type": "object"
+    }
+  },
+  "$id": "pumi.harness.v1alpha1.Forge.jsonschema.bundle.json",
+  "$ref": "#/$defs/pumi.harness.v1alpha1.Forge.jsonschema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

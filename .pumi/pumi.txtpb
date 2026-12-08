@@ -276,7 +276,6 @@ models {
     key: "arbitrator"
     value { adapter: "codex" model: "gpt-6.2-sol" }
   }
-  check_adapter: "claude-code"
 }
 
 # The OpenSpec adapter as the spec check program (decision 0272).

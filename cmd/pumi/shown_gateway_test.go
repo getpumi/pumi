@@ -151,7 +151,6 @@ func shownModels(ctx context.Context, path string) (*configv1alpha1.Models, erro
 			Adapter: h.name, Model: h.model,
 			Fallback: &configv1alpha1.Fallback{Adapter: h.name, Model: h.fallback},
 		}},
-		CheckAdapter: h.name,
 	}, nil
 }
 

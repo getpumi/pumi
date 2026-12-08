@@ -1,0 +1,314 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: The Pumi Authors
+
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"getpumi.dev/pumi/api/events"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	"getpumi.dev/pumi/internal/controlplane"
+	"getpumi.dev/pumi/internal/controlplane/projections"
+	"getpumi.dev/pumi/internal/kernel/firstworkflow"
+	"getpumi.dev/pumi/internal/kernel/refinement"
+)
+
+// testForgeVariable is the variable of the forge's token in the forge section
+// of the test clones.
+const testForgeVariable = "PUMI_TEST_FORGE_VARIABLE"
+
+// adapterFirstWorkflow is the mode of the test adapter in which it is every
+// program of a plan on the first workflow: the agents' adapter, the spec and
+// checks programs and the forge adapter. Each run logs whether it holds the
+// forge's token.
+const adapterFirstWorkflow = "first workflow"
+
+// forgeSection returns a forge section, in text format, that names the test
+// adapter as the forge adapter.
+func forgeSection(t *testing.T) string {
+	t.Helper()
+	return fmt.Sprintf("forge { executable: \"/proc/self/exe\" sha256: %q token_env: %q repository: \"o/r\" }\n", testAdapterHash(t), testForgeVariable)
+}
+
+// mergeOutput returns the output of the test adapter as the forge adapter's
+// merge.
+func mergeOutput(inv *harnessv1alpha1.Invocation) string {
+	return fmt.Sprintf(`{"commit":%q}`, inv.GetForge().GetAction().GetHeadCommit().GetName())
+}
+
+// firstWorkflowRun is the test adapter in the mode adapterFirstWorkflow: it
+// logs whether its environment holds the forge's token, with the SHA-256 of
+// its value and the value itself, and completes with the output that takes the
+// plan on.
+func firstWorkflowRun(inv *harnessv1alpha1.Invocation) int {
+	value, held := os.LookupEnv(testForgeVariable)
+	sum := sha256.Sum256([]byte(value))
+	fmt.Fprintf(os.Stderr, "%sthe %v of %s holds the forge's token %t, sha256 %s, value %s\n",
+		testAdapterPrefix, inv.GetComponent().GetKind(), inv.GetOutputSchema().GetMessage(), held, hex.EncodeToString(sum[:]), value)
+	return completes(firstWorkflowOutput(inv))
+}
+
+// firstWorkflowOutput returns the output of the run of inv that takes its plan
+// on.
+func firstWorkflowOutput(inv *harnessv1alpha1.Invocation) string {
+	tree, base := inv.GetInput().GetTree(), inv.GetInput().GetBaseTree()
+	plan, _, _ := strings.Cut(inv.GetInvocation(), "/")
+	proof := `"points":[{"point":"The work holds.","outcome":"OUTCOME_PASS","evidence":[{"quote":{"path":"go.mod","firstLine":1,"lastLine":1,"text":"module"}}]}]`
+	switch inv.GetOutputSchema().GetMessage() {
+	case "pumi.workflow.v1alpha1.NarrativesCheckOutput":
+		return fmt.Sprintf(`{"narrativesValid":{"tree":%q,"specAdapterVersion":"1","value":true},"changeNarrative":"A narrative."}`, tree)
+	case "pumi.workflow.v1alpha1.PlanningOutput":
+		return `{"plan":"Build it.","declaredPaths":["internal/**"]}`
+	case "pumi.workflow.v1alpha1.SpecCheckOutput":
+		return fmt.Sprintf(`{"specValid":{"tree":%q,"specAdapterVersion":"1","value":true},"changeNarrative":"A narrative."}`, tree)
+	case "pumi.workflow.v1alpha1.PlanReviewOutput":
+		return `{"verdict":"VERDICT_PASS","reason":"The plan serves the narrative.",` + proof + `}`
+	case "pumi.workflow.v1alpha1.CheckingOutput":
+		if head := inv.GetInput().GetHeadCommit(); head != nil {
+			return fmt.Sprintf(`{"dcoSigned":{"headCommit":%q,"value":true}}`, head.GetName())
+		}
+		return fmt.Sprintf(`{"verifyPassed":{"tree":%q,"gateVersion":"1","value":true},"pathsProtected":{"baseTree":%q,"headTree":%q},"pathsOutside":{"plan":%q,"baseTree":%q,"headTree":%q}}`,
+			tree, base, tree, plan, base, tree)
+	case "pumi.workflow.v1alpha1.CoverageReport":
+		return `{}`
+	case "pumi.events.v1alpha1.VerdictRecorded":
+		return `{"verdict":"VERDICT_PASS","reason":"The tree does what the change says.",` + proof + `}`
+	case "pumi.events.v1alpha1.MergePerformed":
+		return mergeOutput(inv)
+	}
+	return `{"summary":"Implemented the plan."}`
+}
+
+// newMergingClone returns a clone whose configuration file names the first
+// workflow, which merges, with the test adapter as every program of it and
+// forge as its forge section, which may be empty.
+func newMergingClone(t *testing.T, forge string) *commandClone {
+	t.Helper()
+	t.Setenv(testKeyEnv, testProviderKey)
+	p := fakeProvider(t)
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv(testAdapterMode, adapterFirstWorkflow)
+	dir := newClone(t)
+	git(t, dir, exec.CommandContext(t.Context(), "git", "config", "user.email", testPerson))
+	// The judges quote go.mod.
+	writeFile(t, dir, "go.mod", "module example.com/x\n")
+	git(t, dir, exec.CommandContext(t.Context(), "git", "add", "--all"))
+	git(t, dir, exec.CommandContext(t.Context(), "git", "commit", "--quiet", "--message=module"))
+	wf, err := firstworkflow.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	refinementWf, err := refinement.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var grants strings.Builder
+	for _, role := range workflowModelRoles(wf, refinementWf) {
+		grants.WriteString(grantEntry(role, gatewayCapabilities))
+	}
+	programs := ""
+	for _, name := range []string{"spec", "checks"} {
+		programs += fmt.Sprintf("checks { key: %q value { executable: \"/proc/self/exe\" sha256: %q } }\n", name, testAdapterHash(t))
+	}
+	// Each gate needs its maxAttempts, or its decision denies (decision 0143).
+	var attempts strings.Builder
+	for _, gate := range []string{"door", "spec", "planReview", "ambiguity", "scope", "budgets", "conformance", "dco", "outsideChecks", "mergeApproval", "merge", "in-doubt"} {
+		fmt.Fprintf(&attempts, "max_attempts { key: %q value: 1 } ", gate)
+	}
+	config := filepath.Join(t.TempDir(), "pumi.txtpb")
+	writeFile(t, filepath.Dir(config), filepath.Base(config), fmt.Sprintf(`# The configuration of a clone that merges.
+first_workflow {}
+trunk: "main"
+base {
+  component { name: "test-adapter" version: "1" }
+  input { repo: "case" }
+  capabilities { network { access: ACCESS_GATEWAY } }
+  budget { seconds: 600 cost_microdollars: 5000000 }
+}
+project { name: "case" archive_step: ARCHIVE_STEP_OFF }
+settings { parallelism: 1 %s}
+models { %s default_role { adapter: %q model: %q } }
+%s%s%s`, attempts.String(), adapterEntry(t, testAdapterName, "/proc/self/exe", apiKeyMode), testAdapterName, testModel, programs, grants.String(), forge))
+	return &commandClone{t: t, dir: dir, config: config, provider: p}
+}
+
+// startWith starts pumi run as start does, with the control plane's
+// configuration changed by adjust.
+func (c *commandClone) startWith(adjust func(*controlplane.Config)) *running {
+	c.t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	r := &running{out: &syncBuffer{}, cancel: cancel, done: make(chan error, 1)}
+	go func() { r.done <- runEmbedded(ctx, c.dir, c.config, r.out, adjust) }()
+	c.t.Cleanup(func() { r.stop(c.t) })
+	c.waitServed(r)
+	return r
+}
+
+// checkNoLog fails the test when the clone has an event log.
+func (c *commandClone) checkNoLog() {
+	c.t.Helper()
+	if _, err := os.Stat(filepath.Join(c.dir, ".git", "pumi")); !os.IsNotExist(err) {
+		c.t.Errorf("the clone has a pumi directory (%v), want no log opened", err)
+	}
+}
+
+// TestPumiRunNeedsTheForgesToken: pumi run with the first workflow refuses to
+// start, naming the variable and opening no log, when the variable of the
+// forge's token is unset or empty.
+//
+// Verifies: FRG-004
+func TestPumiRunNeedsTheForgesToken(t *testing.T) {
+	for name, set := range map[string]bool{"unset": false, "empty": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv(testForgeVariable, "")
+			c := newMergingClone(t, forgeSection(t))
+			if !set {
+				if err := os.Unsetenv(testForgeVariable); err != nil {
+					t.Fatal(err)
+				}
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), commandWait)
+			defer cancel()
+			var out syncBuffer
+			err := execute(ctx, c.dir, []string{"run", "--config", c.config}, &out, &out)
+			if err == nil || !strings.Contains(err.Error(), testForgeVariable) {
+				t.Errorf("pumi run = %v, want an error that names %s", err, testForgeVariable)
+			}
+			c.checkNoLog()
+		})
+	}
+}
+
+// TestPumiRunRefusesAWorkflowThatMergesWithNoForge: pumi run with the first
+// workflow and no forge section refuses to start, before it opens the log,
+// and says to name a forge adapter.
+//
+// Verifies: FRG-002
+func TestPumiRunRefusesAWorkflowThatMergesWithNoForge(t *testing.T) {
+	c := newMergingClone(t, "")
+	ctx, cancel := context.WithTimeout(t.Context(), commandWait)
+	defer cancel()
+	var out syncBuffer
+	err := execute(ctx, c.dir, []string{"run", "--config", c.config}, &out, &out)
+	if err == nil || !strings.Contains(err.Error(), "name a forge adapter in a `forge` section") {
+		t.Errorf("pumi run = %v, want an error that says to name a forge adapter in a `forge` section", err)
+	}
+	c.checkNoLog()
+}
+
+// TestARunThatMergesKeepsTheTokenToTheForgeAdapter: pumi run takes a plan
+// through the first workflow to merged with the test adapter as the forge
+// adapter, which has the token; no agent run or check has the variable, and
+// neither the files of the log nor the output of pumi run hold the value. The
+// test gives what the release does not give yet: head.state (decision 0379)
+// and a policy that permits the merge, which the invariants still guard.
+//
+// Verifies: FRG-003, FRG-004, FRG-005
+func TestARunThatMergesKeepsTheTokenToTheForgeAdapter(t *testing.T) {
+	random := make([]byte, 16)
+	if _, err := rand.Read(random); err != nil {
+		t.Fatal(err)
+	}
+	token := "token-" + hex.EncodeToString(random)
+	t.Setenv(testForgeVariable, token)
+	c := newMergingClone(t, forgeSection(t))
+	tree := gitOutput(t, c.dir, exec.CommandContext(t.Context(), "git", "rev-parse", "main^{tree}"))
+	r := c.startWith(func(plane *controlplane.Config) {
+		plane.ExtraProjections = []projections.Projection{headStateOf(tree, true)}
+		plane.Policies = append(plane.Policies, controlplane.PolicyFile{
+			Name: "test-merge.cedar",
+			Text: `@id("test.merge") permit (principal is Pumi::Kernel, action == Pumi::Action::"merge", resource);`,
+		})
+	})
+	c.must("add", "--track", "a", "a1")
+	c.waitState(r, "a1", "awaiting-approval")
+	c.must("approve", "a1")
+	c.waitState(r, "a1", "merged")
+	r.stop(t)
+
+	checkWhoHeldTheToken(t, r.out.String(), token)
+	var merged bool
+	for _, e := range ofType(c.log(), events.TypeInvocationResult) {
+		var res eventsv1alpha1.InvocationResult
+		if err := e.GetProtoData().UnmarshalTo(&res); err != nil {
+			t.Fatal(err)
+		}
+		merged = merged || strings.Contains(res.GetOutput(), `"commit"`)
+	}
+	if !merged {
+		t.Error("the log has no result of the merge")
+	}
+	checkNoFileHolds(t, filepath.Join(c.dir, ".git", "pumi"), token)
+}
+
+// checkWhoHeldTheToken fails the test unless the output of pumi run shows that
+// the forge adapter had the token, that no other run did, and holds the mask
+// in place of the value.
+func checkWhoHeldTheToken(t *testing.T, out, token string) {
+	t.Helper()
+	sum := sha256.Sum256([]byte(token))
+	var forge, others int
+	for line := range strings.Lines(out) {
+		if !strings.Contains(line, "holds the forge's token") {
+			continue
+		}
+		switch {
+		case !strings.Contains(line, "KIND_EXTERNAL_ACTION"):
+			others++
+			if !strings.Contains(line, "holds the forge's token false") {
+				t.Errorf("a run that is not the forge adapter's had the token: %s", line)
+			}
+		case strings.Contains(line, "true, sha256 "+hex.EncodeToString(sum[:])+", value [masked]"):
+			forge++
+		default:
+			t.Errorf("the forge adapter did not have the token, or its value is not masked: %s", line)
+		}
+	}
+	if forge != 1 || others == 0 {
+		t.Errorf("%d runs of the forge adapter and %d others logged the token, want 1 and some; the output:\n%s", forge, others, out)
+	}
+	if strings.Contains(out, token) {
+		t.Error("the output of pumi run holds the token")
+	}
+}
+
+// checkNoFileHolds fails the test when a regular file below dir holds value,
+// or when there is none.
+func checkNoFileHolds(t *testing.T, dir, value string) {
+	t.Helper()
+	root := os.DirFS(dir)
+	read := 0
+	err := fs.WalkDir(root, ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || !d.Type().IsRegular() {
+			return err
+		}
+		data, err := fs.ReadFile(root, path)
+		if err != nil {
+			return err
+		}
+		read++
+		if strings.Contains(string(data), value) {
+			t.Errorf("the file %s of the log's directory holds the token", path)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if read == 0 {
+		t.Errorf("%s holds no file", dir)
+	}
+}

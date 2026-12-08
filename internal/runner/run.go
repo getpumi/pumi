@@ -54,17 +54,18 @@ type Config struct {
 	// claims invocations and reports their results (decision 0152).
 	Service runnerv1alpha1connect.RunnerServiceClient
 	// Adapters are the harness adapters by name (decision 0245). The
-	// runner starts one of them once for each invocation (decision 0158):
-	// the adapter of the model role of an agent run, and CheckAdapter for
-	// an external action. A check runs its program from Checks instead
-	// (decision 0272).
+	// runner starts one of them once for each agent run (decision 0158):
+	// the adapter of its model role. A check runs its program from Checks
+	// instead (decision 0272), and an external action runs Forge.
 	Adapters map[string]Adapter
 	// Roles maps each model role, such as "implementer", to the name of its
 	// adapter (decision 0245).
 	Roles map[string]string
-	// CheckAdapter is the name of the adapter that runs the external
-	// actions, which name no model role (decision 0253).
-	CheckAdapter string
+	// Forge is the forge adapter, which runs every external action, or nil
+	// when there is none, which fails an external action. Only it gets the
+	// variable that holds the forge's token (forge-adapter FRG-003 and
+	// FRG-004).
+	Forge *Forge
 	// Checks are the check programs by the component name of the check,
 	// such as "spec". The runner starts the one of a check's component,
 	// with no gateway and no model (decision 0272).
@@ -140,6 +141,23 @@ type Check struct {
 	// SHA256 is the executable's SHA-256 in lowercase hexadecimal. The
 	// runner refuses to start an executable whose SHA-256 differs.
 	SHA256 string
+}
+
+// Forge is the forge adapter, which runs every external action, and the
+// repository that it works on (forge-adapter FRG-002 and FRG-003).
+type Forge struct {
+	// Path is the absolute path of the executable.
+	Path string
+	// SHA256 is the executable's SHA-256 in lowercase hexadecimal. The
+	// runner refuses to start an executable whose SHA-256 differs.
+	SHA256 string
+	// TokenEnv is the name of the variable of the runner's environment that
+	// holds the forge's token, which only the forge adapter gets (FRG-004).
+	TokenEnv string
+	// Repository is the repository on the forge, such as owner/name.
+	Repository string
+	// URL is the forge's web URL, or empty for its public host.
+	URL string
 }
 
 // Models are the models that the configuration maps a model role to, for
@@ -227,12 +245,12 @@ func (c *Config) check() error {
 	return nil
 }
 
-// checkAdapters refuses a configuration with no adapter, with an adapter
-// or a check program whose path is not absolute or that has no SHA-256
-// (decision 0272), with a check adapter
-// or a model role whose adapter it does not list, with an adapter in the
-// sign-in mode when it has no price table, and, in remote mode, with an
-// adapter in the sign-in mode (decisions 0240, 0241, 0245 and 0253).
+// checkAdapters refuses a configuration with no adapter, with an adapter,
+// a check program or a forge adapter whose path is not absolute or that has
+// no SHA-256 (decision 0272, forge-adapter FRG-003), with a model role whose
+// adapter it does not list, with an adapter in the sign-in mode when it has
+// no price table, and, in remote mode, with an adapter in the sign-in mode
+// (decisions 0240, 0241 and 0245).
 func (c *Config) checkAdapters() error {
 	if len(c.Adapters) == 0 {
 		return errors.New("runner: no adapter")
@@ -252,9 +270,7 @@ func (c *Config) checkAdapters() error {
 		}
 	}
 	errs = append(errs, c.checkPrograms()...)
-	if _, ok := c.Adapters[c.CheckAdapter]; !ok {
-		errs = append(errs, fmt.Errorf("runner: the check adapter %q is not one of the adapters (decision 0253)", c.CheckAdapter))
-	}
+	errs = append(errs, c.checkForge()...)
 	for _, role := range slices.Sorted(maps.Keys(c.Roles)) {
 		if _, ok := c.Adapters[c.Roles[role]]; !ok {
 			errs = append(errs, fmt.Errorf("runner: the model role %q names the adapter %q, which is not one of the adapters", role, c.Roles[role]))
@@ -282,6 +298,20 @@ func (c *Config) checkPrograms() []error {
 		}
 	}
 	return errs
+}
+
+// checkForge returns an error when there is a forge adapter whose path is
+// not absolute or that has no SHA-256, as a check program is checked.
+func (c *Config) checkForge() []error {
+	switch f := c.Forge; {
+	case f == nil:
+		return nil
+	case !filepath.IsAbs(f.Path):
+		return []error{fmt.Errorf("runner: the forge adapter has the path %q, which is not absolute", f.Path)}
+	case !validSHA256(f.SHA256):
+		return []error{fmt.Errorf("runner: the forge adapter has the SHA-256 %q, which is not 64 lowercase hexadecimal digits", f.SHA256)}
+	}
+	return nil
 }
 
 // validSHA256 reports whether s is a SHA-256 in lowercase hexadecimal.
@@ -378,12 +408,20 @@ func Run(ctx context.Context, cfg Config) error {
 // fresh checkout of the run's trees, in a new directory beside the workspace:
 // each quote of a file of the checkout and of the document's handoff, which
 // the adapter does not get, and then each command, run again from the root of
-// the checkout, in the runner's environment as the adapter is, when it is one
+// the checkout, in the environment that the adapter got, when it is one
 // simple command within the run's granted commands, and supervised as the
 // adapter is, so that a cancel, the wall-time limit or a stop ends the
 // invocation as for the adapter. The result's evidence check holds what did
 // not hold; the outcome stays succeeded (decision 0424, judging-evidence
 // EVD-002 to EVD-004).
+//
+// An external action runs the forge adapter, after the runner checked its
+// SHA-256, with the forge and the document's action in the harness
+// invocation; without a forge adapter it fails. Only the forge adapter's
+// environment holds the variable of the forge's token. The log of every
+// invocation masks the token's value, and an invocation whose structured
+// output holds it fails with no output (forge-adapter FRG-001 and FRG-003 to
+// FRG-005).
 //
 // A check runs the program that Checks names for its component, after the
 // runner checked its SHA-256, with the same process contract and no
@@ -427,6 +465,9 @@ func RunOne(ctx context.Context, cfg Config) (bool, error) {
 		defer log.flush()
 	}
 	r := &run{cfg: cfg, repo: repo, claim: claim, claimed: claimed, doc: claim.GetInvocation(), log: log}
+	// The log of every invocation masks the forge's token (forge-adapter
+	// FRG-005).
+	log.mask(r.forgeToken())
 	return true, r.do(ctx)
 }
 
@@ -712,7 +753,7 @@ func (r *run) start(ctx context.Context, work, index string) (*execution, protor
 		return nil, nil, fmt.Errorf("the input tree could not be checked out: %w", err)
 	}
 	var mt protoreflect.MessageType
-	resolved := Resolved{Workspace: work, Gateway: gateway, ReadPaths: adapter.ReadPaths}
+	resolved := Resolved{Workspace: work, Gateway: gateway, ReadPaths: adapter.ReadPaths, Forge: r.cfg.Forge}
 	if r.meter != nil {
 		models := r.cfg.Models[r.doc.GetModelRole()]
 		if r.onFallback {
@@ -743,13 +784,13 @@ func (r *run) start(ctx context.Context, work, index string) (*execution, protor
 
 // pickAdapter picks the executable of the invocation: the adapter of the
 // model role of an agent run, or of its fallback when the role is on it,
-// the check program of a check's component, or the check adapter for an
-// external action (decisions 0245, 0246, 0253 and 0272). It checks the
-// executable's SHA-256 and refuses one that does not match, and writes
-// the adapter's or the check program's name, path and SHA-256 to the log
-// (decision 0245).
+// the check program of a check's component, or the forge adapter for an
+// external action (decisions 0245, 0246 and 0272, forge-adapter FRG-003).
+// It checks the executable's SHA-256 and refuses one that does not match,
+// and writes the adapter's or the check program's name, path and SHA-256 to
+// the log (decision 0245).
 func (r *run) pickAdapter() (Adapter, error) {
-	name, what := r.cfg.CheckAdapter, "adapter"
+	name, what := "", "adapter"
 	var a Adapter
 	switch r.doc.GetComponent().GetKind() {
 	case harnessv1alpha1.Component_KIND_AGENT_RUN:
@@ -765,23 +806,34 @@ func (r *run) pickAdapter() (Adapter, error) {
 		name, what = r.doc.GetComponent().GetName(), "check program"
 		c, ok := r.cfg.Checks[name]
 		if !ok {
-			return Adapter{}, fmt.Errorf("the check %q has no check program in the configuration, and checks do not run on the check adapter (decision 0272)", name)
+			return Adapter{}, fmt.Errorf("the check %q has no check program in the configuration, and a check runs on no adapter (decision 0272)", name)
 		}
 		// A check program gets no gateway, no model and no read paths
 		// (decision 0272).
 		a = Adapter{Path: c.Path, SHA256: c.SHA256}
-	case harnessv1alpha1.Component_KIND_EXTERNAL_ACTION, harnessv1alpha1.Component_KIND_UNSPECIFIED:
-		a = r.cfg.Adapters[name]
+	case harnessv1alpha1.Component_KIND_EXTERNAL_ACTION:
+		what = "forge adapter"
+		if r.cfg.Forge == nil {
+			return Adapter{}, errors.New("the runner has no forge adapter to run the external action; name one in the forge section of the configuration (forge-adapter FRG-003)")
+		}
+		a = Adapter{Path: r.cfg.Forge.Path, SHA256: r.cfg.Forge.SHA256}
+	case harnessv1alpha1.Component_KIND_UNSPECIFIED:
+		return Adapter{}, errors.New("the invocation's component has no kind")
+	}
+	// The forge adapter has no name.
+	label := what
+	if name != "" {
+		label += " " + name
 	}
 	got, err := hashFile(a.Path)
 	if err != nil {
-		return Adapter{}, fmt.Errorf("the SHA-256 of the %s %s (%s) could not be computed: %w", what, name, a.Path, err)
+		return Adapter{}, fmt.Errorf("the SHA-256 of the %s (%s) could not be computed: %w", label, a.Path, err)
 	}
 	if got != a.SHA256 {
-		return Adapter{}, fmt.Errorf("the %s %s (%s) has the SHA-256 %s, but the configuration pins %s; the runner does not start it (decision 0245)", what, name, a.Path, got, a.SHA256)
+		return Adapter{}, fmt.Errorf("the %s (%s) has the SHA-256 %s, but the configuration pins %s; the runner does not start it (decision 0245)", label, a.Path, got, a.SHA256)
 	}
 	r.adapter = name
-	r.log.note("the %s %s (%s, SHA-256 %s) runs the invocation %s", what, name, a.Path, got, r.doc.GetInvocation())
+	r.log.note("the %s (%s, SHA-256 %s) runs the invocation %s", label, a.Path, got, r.doc.GetInvocation())
 	return a, nil
 }
 

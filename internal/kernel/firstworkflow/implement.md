@@ -8,6 +8,8 @@ Plan review has passed the requirements of the change, so do not write under `op
 
 If you find a question that the plan does not answer and that changes what you would build, stop and fail the run with the question; the retry is a new attempt. Report a summary of the change for the people who review it.
 
+List in `followUps` only work outside the change's scope, such as another topic or an unrelated defect found along the way, each with the reason it is outside. Anything the change needs to be correct, tested and passing its checks is part of the change and is never deferred.
+
 If the input has a section titled "The checks' findings", the checks failed the tree that your last run left: it names what they found, such as a command that failed or a protected path that changed. Fix each finding before you report the change again.
 
 If the input has a section titled "The scope gate's findings", the change touched paths outside the plan's declared paths, and the section names each one. Undo each change to a path outside the declared paths. If the plan needs the change to a path outside them, stop and fail the run with the question instead.

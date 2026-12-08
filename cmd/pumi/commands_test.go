@@ -175,8 +175,8 @@ func testAdapter(mode string) int {
 }
 
 // wholeRuns acts for the runs that have a function of their own: those of the
-// modes of a limit and of the first workflow, and the forge adapter's merge in
-// every other mode. It reports whether the run of inv is one of them.
+// modes of a limit and of the first workflow, and the forge adapter's push and
+// merge in every other mode. It reports whether the run of inv is one of them.
 func wholeRuns(mode string, inv *harnessv1alpha1.Invocation) (int, bool) {
 	switch {
 	case mode == adapterStopsAtALimit:
@@ -185,6 +185,8 @@ func wholeRuns(mode string, inv *harnessv1alpha1.Invocation) (int, bool) {
 		return firstWorkflowRun(inv), true
 	case inv.GetForge().GetAction().GetKind() == harnessv1alpha1.ForgeAction_KIND_MERGE:
 		return completes(mergeOutput(inv)), true
+	case inv.GetForge().GetAction().GetKind() == harnessv1alpha1.ForgeAction_KIND_PUSH:
+		return completes(pushOutput(inv)), true
 	}
 	return 0, false
 }

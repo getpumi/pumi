@@ -368,6 +368,25 @@
       "title": "Point",
       "type": "object"
     },
+    "pumi.workflow.v1alpha1.FollowUp.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "FollowUp is one piece of work outside a change's scope, such as another\n topic or an unrelated defect found along the way. It is never work that the\n change needs to be correct, tested and passing its checks, which is not\n deferred (decision 0092). The kernel lists the follow-ups of the plan's last\n implementation output that asks for nothing in the pull request, under\n `## Proposed follow-up` (pull-request PUL-003).",
+      "properties": {
+        "reason": {
+          "default": "",
+          "description": "Why it is outside the change's scope.",
+          "type": "string"
+        },
+        "work": {
+          "default": "",
+          "description": "The work outside the change's scope.",
+          "type": "string"
+        }
+      },
+      "title": "Follow Up",
+      "type": "object"
+    },
     "pumi.workflow.v1alpha1.ImplementationOutput.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
@@ -383,6 +402,13 @@
         "^(exception_request)$": {
           "$ref": "#/$defs/pumi.harness.v1alpha1.ExceptionRequest.jsonschema.json",
           "description": "The exception the run stopped to ask for (requirement EXC-001, decision\n 0434). An output that has one is a request, and the rest of it is only as\n far as the work got."
+        },
+        "^(follow_ups)$": {
+          "description": "The follow-up work that is outside the change's scope, never work that\n the change needs to be correct, tested and passing its checks, which is\n part of the change (decision 0092). The kernel lists the follow-ups of\n the plan's last implementation output that asks for nothing in the pull\n request, under `## Proposed follow-up` (pull-request PUL-003).",
+          "items": {
+            "$ref": "#/$defs/pumi.workflow.v1alpha1.FollowUp.jsonschema.json"
+          },
+          "type": "array"
         }
       },
       "properties": {
@@ -396,6 +422,13 @@
         "exceptionRequest": {
           "$ref": "#/$defs/pumi.harness.v1alpha1.ExceptionRequest.jsonschema.json",
           "description": "The exception the run stopped to ask for (requirement EXC-001, decision\n 0434). An output that has one is a request, and the rest of it is only as\n far as the work got."
+        },
+        "followUps": {
+          "description": "The follow-up work that is outside the change's scope, never work that\n the change needs to be correct, tested and passing its checks, which is\n part of the change (decision 0092). The kernel lists the follow-ups of\n the plan's last implementation output that asks for nothing in the pull\n request, under `## Proposed follow-up` (pull-request PUL-003).",
+          "items": {
+            "$ref": "#/$defs/pumi.workflow.v1alpha1.FollowUp.jsonschema.json"
+          },
+          "type": "array"
         },
         "summary": {
           "default": "",

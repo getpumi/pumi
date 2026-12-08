@@ -57,7 +57,26 @@ func firstWorkflowRun(inv *harnessv1alpha1.Invocation) int {
 	sum := sha256.Sum256([]byte(value))
 	fmt.Fprintf(os.Stderr, "%sthe %v of %s holds the forge's token %t, sha256 %s, value %s\n",
 		testAdapterPrefix, inv.GetComponent().GetKind(), inv.GetOutputSchema().GetMessage(), held, hex.EncodeToString(sum[:]), value)
+	logPush(inv)
 	return completes(firstWorkflowOutput(inv))
+}
+
+// logPush logs to standard error the branch, the head commit, the title and the
+// body of inv when it is the forge adapter's push.
+func logPush(inv *harnessv1alpha1.Invocation) {
+	a := inv.GetForge().GetAction()
+	if a.GetKind() != harnessv1alpha1.ForgeAction_KIND_PUSH {
+		return
+	}
+	fmt.Fprintf(os.Stderr, "%spushes to the branch %s the head commit %s with the title %q and the body %q\n",
+		testAdapterPrefix, a.GetBranch(), a.GetHeadCommit().GetName(), a.GetTitle(), a.GetBody())
+}
+
+// pushOutput returns the output of the test adapter as the forge adapter's
+// push.
+func pushOutput(inv *harnessv1alpha1.Invocation) string {
+	a := inv.GetForge().GetAction()
+	return fmt.Sprintf(`{"id":"1","branch":%q,"headCommit":%q}`, a.GetBranch(), a.GetHeadCommit().GetName())
 }
 
 // firstWorkflowOutput returns the output of the run of inv that takes its plan
@@ -87,6 +106,8 @@ func firstWorkflowOutput(inv *harnessv1alpha1.Invocation) string {
 		return `{"verdict":"VERDICT_PASS","reason":"The tree does what the change says.",` + proof + `}`
 	case "pumi.events.v1alpha1.MergePerformed":
 		return mergeOutput(inv)
+	case "pumi.forge.v1alpha1.PullRequest":
+		return pushOutput(inv)
 	}
 	return `{"summary":"Implemented the plan."}`
 }
@@ -95,6 +116,13 @@ func firstWorkflowOutput(inv *harnessv1alpha1.Invocation) string {
 // workflow, which merges, with the test adapter as every program of it and
 // forge as its forge section, which may be empty.
 func newMergingClone(t *testing.T, forge string) *commandClone {
+	t.Helper()
+	return newFirstWorkflowClone(t, "", forge)
+}
+
+// newFirstWorkflowClone is newMergingClone with first as the first_workflow of
+// the configuration file, such as "until_merge_approval: true".
+func newFirstWorkflowClone(t *testing.T, first, forge string) *commandClone {
 	t.Helper()
 	t.Setenv(testKeyEnv, testProviderKey)
 	p := fakeProvider(t)
@@ -129,8 +157,8 @@ func newMergingClone(t *testing.T, forge string) *commandClone {
 		fmt.Fprintf(&attempts, "max_attempts { key: %q value: 1 } ", gate)
 	}
 	config := filepath.Join(t.TempDir(), "pumi.txtpb")
-	writeFile(t, filepath.Dir(config), filepath.Base(config), fmt.Sprintf(`# The configuration of a clone that merges.
-first_workflow {}
+	writeFile(t, filepath.Dir(config), filepath.Base(config), fmt.Sprintf(`# The configuration of a clone of the first workflow.
+first_workflow { %s }
 trunk: "main"
 base {
   component { name: "test-adapter" version: "1" }
@@ -141,7 +169,7 @@ base {
 project { name: "case" archive_step: ARCHIVE_STEP_OFF }
 settings { parallelism: 1 %s}
 models { %s default_role { adapter: %q model: %q } }
-%s%s%s`, attempts.String(), adapterEntry(t, testAdapterName, "/proc/self/exe", apiKeyMode), testAdapterName, testModel, programs, grants.String(), forge))
+%s%s%s`, first, attempts.String(), adapterEntry(t, testAdapterName, "/proc/self/exe", apiKeyMode), testAdapterName, testModel, programs, grants.String(), forge))
 	return &commandClone{t: t, dir: dir, config: config, provider: p}
 }
 
@@ -254,6 +282,69 @@ func TestARunThatMergesKeepsTheTokenToTheForgeAdapter(t *testing.T) {
 	checkNoFileHolds(t, filepath.Join(c.dir, ".git", "pumi"), token)
 }
 
+// TestARunToMergeApprovalPushesWithNoPerson: pumi run with the first workflow
+// until merge approval and the test adapter as the forge adapter takes a plan to
+// done. Before the plan entered the outside checks it asked the forge adapter
+// to push the plan's head commit to pumi/a1, with the title and the body of the
+// pull request. The person only adds and approves the plan; pumi status, which
+// the test waits with, changes nothing.
+//
+// Verifies: PUL-006, PUL-002
+func TestARunToMergeApprovalPushesWithNoPerson(t *testing.T) {
+	t.Setenv(testForgeVariable, "test-forge-value")
+	c := newFirstWorkflowClone(t, "until_merge_approval: true", forgeSection(t))
+	r := c.start()
+	c.must("add", "--track", "a", "a1")
+	c.waitState(r, "a1", "awaiting-approval")
+	c.must("approve", "a1")
+	c.waitState(r, "a1", "done")
+	r.stop(t)
+
+	pushes, head := c.pushesBeforeTheOutsideChecks()
+	if len(pushes) != 1 {
+		t.Fatalf("the log has %d pushes before the outside checks, want 1; the output:\n%s", len(pushes), r.out.String())
+	}
+	push := pushes[0]
+	if push.GetBranch() != "pumi/a1" || push.GetTitle() != "Plan a1" || push.GetBody() != "Implemented the plan." {
+		t.Errorf("the push is %v, want the branch pumi/a1, the title Plan a1 and the implementation's summary", push)
+	}
+	if head == "" || push.GetHeadCommit().GetName() != head {
+		t.Errorf("the push has the head commit %q, want the plan's head commit %q, which the DCO check had", push.GetHeadCommit().GetName(), head)
+	}
+	want := fmt.Sprintf("pushes to the branch pumi/a1 the head commit %s with the title %q and the body %q", head, "Plan a1", "Implemented the plan.")
+	if !strings.Contains(r.out.String(), want) {
+		t.Errorf("the forge adapter was not asked for the push: the output does not hold %q:\n%s", want, r.out.String())
+	}
+}
+
+// pushesBeforeTheOutsideChecks returns the pushes that the clone's log
+// requests before a plan first enters outside-checks, and the head commit that
+// the DCO check was given.
+func (c *commandClone) pushesBeforeTheOutsideChecks() (pushes []*harnessv1alpha1.ForgeAction, head string) {
+	c.t.Helper()
+	for _, e := range c.log() {
+		switch e.GetType() {
+		case events.TypeTransitionFired:
+			if dataOf(c.t, e, &eventsv1alpha1.TransitionFired{}).GetToState() == "outside-checks" {
+				return pushes, head
+			}
+		case events.TypeInvocationRequested:
+			doc, err := events.Document(dataOf(c.t, e, &eventsv1alpha1.InvocationRequested{}))
+			if err != nil {
+				c.t.Fatal(err)
+			}
+			if commit := doc.GetInput().GetHeadCommit(); commit != nil {
+				head = commit.GetName()
+			}
+			if a := doc.GetForgeAction(); a.GetKind() == harnessv1alpha1.ForgeAction_KIND_PUSH {
+				pushes = append(pushes, a)
+			}
+		}
+	}
+	c.t.Fatal("the plan never entered outside-checks")
+	return nil, ""
+}
+
 // checkWhoHeldTheToken fails the test unless the output of pumi run shows that
 // the forge adapter had the token, that no other run did, and holds the mask
 // in place of the value.
@@ -277,8 +368,9 @@ func checkWhoHeldTheToken(t *testing.T, out, token string) {
 			t.Errorf("the forge adapter did not have the token, or its value is not masked: %s", line)
 		}
 	}
-	if forge != 1 || others == 0 {
-		t.Errorf("%d runs of the forge adapter and %d others logged the token, want 1 and some; the output:\n%s", forge, others, out)
+	// The forge adapter runs twice: the push and the merge.
+	if forge != 2 || others == 0 {
+		t.Errorf("%d runs of the forge adapter and %d others logged the token, want 2 and some; the output:\n%s", forge, others, out)
 	}
 	if strings.Contains(out, token) {
 		t.Error("the output of pumi run holds the token")

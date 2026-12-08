@@ -4,7 +4,9 @@
 package main
 
 import (
+	"fmt"
 	"maps"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -165,16 +167,38 @@ func firstWorkflowConfig(t *testing.T, first, rest string) string {
 	return dir + "/pumi.txtpb"
 }
 
-// TestTheReplacedCheckAdapterIsUsedForNothing: a file with the first workflow
-// until merge approval, no forge section and models.check_adapter naming an
-// adapter that models.adapters does not list is accepted, and the runner that
-// pumi configures from it has no forge adapter and no adapter of that name.
+// noExternalActionConfig writes a configuration file that names the workflow
+// file of Pumi's own spec runs, which starts no external action, with rest after
+// the project, and returns its path.
+func noExternalActionConfig(t *testing.T, rest string) string {
+	t.Helper()
+	spec, err := filepath.Abs(filepath.Join(filepath.Dir(ownConfig), ownSpecWorkflow))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	writeFile(t, dir, "pumi.txtpb", fmt.Sprintf("workflow: %q\ntrunk: \"main\"\nproject { name: \"case\" }\n%s\n", spec, rest))
+	return dir + "/pumi.txtpb"
+}
+
+// TestTheReplacedCheckAdapterIsUsedForNothing: a file with a workflow file that
+// starts no external action, no forge section and models.check_adapter naming
+// an adapter that models.adapters does not list is accepted, and the runner
+// that pumi configures from it has no forge adapter and no adapter of that
+// name.
 //
 // Verifies: FRG-002
 func TestTheReplacedCheckAdapterIsUsedForNothing(t *testing.T) {
-	cfg, err := readConfig(firstWorkflowConfig(t, "until_merge_approval: true", models(signedIn, `check_adapter: "gemini"`)))
+	cfg, err := readConfig(noExternalActionConfig(t, models(signedIn, `check_adapter: "gemini"`)))
 	if err != nil {
 		t.Fatalf("readConfig = %v, want the file accepted", err)
+	}
+	wf, err := cfg.workflow()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := checkForgeNamed(cfg, wf); err != nil {
+		t.Errorf("checkForgeNamed = %v, want the workflow file accepted with no forge section", err)
 	}
 	rcfg := runnerConfig(cfg, nil, nil, "dir", "work", nil)
 	if rcfg.Forge != nil {
@@ -258,21 +282,32 @@ func TestAForgeURLWithAUserIsRefused(t *testing.T) {
 	}
 }
 
-// TestOnlyAWorkflowThatMergesNeedsAForge: the first workflow until merge
-// approval with no forge section is accepted, and the first workflow with none
-// is refused, saying to name a forge adapter.
+// TestOnlyAWorkflowThatMergesNeedsAForge: the first workflow, which merges,
+// and the first workflow until merge approval, which pushes, are refused with
+// no forge section, saying to name a forge adapter, and a workflow file that
+// starts no external action is accepted with none.
 //
 // Verifies: FRG-002
 func TestOnlyAWorkflowThatMergesNeedsAForge(t *testing.T) {
 	for name, tc := range map[string]struct {
-		first string
-		want  bool
+		path func(*testing.T) string
+		want bool
 	}{
-		"until merge approval": {"until_merge_approval: true", false},
-		"it merges":            {"", true},
+		"until merge approval": {func(t *testing.T) string {
+			t.Helper()
+			return firstWorkflowConfig(t, "until_merge_approval: true", models(signedIn))
+		}, true},
+		"it merges": {func(t *testing.T) string {
+			t.Helper()
+			return firstWorkflowConfig(t, "", models(signedIn))
+		}, true},
+		"no external action": {func(t *testing.T) string {
+			t.Helper()
+			return noExternalActionConfig(t, models(signedIn))
+		}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			cfg, err := readConfig(firstWorkflowConfig(t, tc.first, models(signedIn)))
+			cfg, err := readConfig(tc.path(t))
 			if err != nil {
 				t.Fatal(err)
 			}

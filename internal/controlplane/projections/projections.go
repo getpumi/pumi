@@ -1418,9 +1418,8 @@ func findingHolds(f *workflowv1alpha1.RefinementCheckOutput_Finding, handoff *ev
 	return true
 }
 
-// quoteHolds reports whether the quote's text is not empty and is found,
-// word for word apart from white space, in the part of the handoff document
-// that the quote names.
+// quoteHolds reports whether the quote's text holds, as shared.HoldsWords
+// reads it, in the part of the handoff document that the quote names.
 func quoteHolds(q *workflowv1alpha1.RefinementCheckOutput_Quote, handoff *eventsv1alpha1.PlanAdded_Handoff) bool {
 	// The parts of a finding's quote and of a handoff quote of evidence have
 	// the same names and numbers.

@@ -54,6 +54,10 @@ After a judge's run succeeds, the runner SHALL check each quote of its output in
 - **WHEN** a quote's text is "lan that reaches" and the lines read "a plan that reaches", where the letter before the quote is part of its first word
 - **THEN** the evidence check has a problem
 
+#### Scenario: A quote with no word
+- **WHEN** a quote's text is only punctuation, such as ";" or ",", which the lines hold
+- **THEN** the evidence check has a problem
+
 ### Requirement: [EVD-003] Pumi runs every command again
 The runner SHALL run each command of the output again, in order, from the root of that checkout, supervised as the adapter's run is, and compare its exit status with the one the judge gave; a different status SHALL be a problem. A command that is not one simple command within the run's granted commands SHALL NOT be run and SHALL be a problem. The output of each run SHALL go to the run's log and SHALL NOT be compared.
 

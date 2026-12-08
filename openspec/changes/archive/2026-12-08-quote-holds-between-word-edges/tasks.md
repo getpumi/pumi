@@ -10,4 +10,6 @@ SPDX-FileCopyrightText: The Pumi Authors
 ## 2. The rule
 
 - [x] 2.1 `HoldsWords` in `internal/shared/evidence.go` matches the quote between word edges, white space aside.
-- [x] 2.2 Run `go test ./internal/... ./cmd/...` and golangci-lint on the change.
+- [x] 2.2 After the trial code review: a quote with no letter, digit or `_` does not hold, and the rule "white space reads as one space" is one helper, `oneSpace`. Tests `TestAQuoteWithNoWordDoesNotHold` and `TestAQuoteHoldsAtALaterPlaceWhenAnEarlierOneCutsAWord`.
+  Seen failing: `HoldsWords(text, ";") = true, want false: a quote with no word proves nothing`, and the same for `,`, a backquote and `. `.
+- [x] 2.3 Run `go test ./internal/... ./cmd/...` and golangci-lint on the change.

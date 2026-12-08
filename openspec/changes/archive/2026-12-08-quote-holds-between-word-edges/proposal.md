@@ -14,5 +14,5 @@ In the refinement of E11 (getpumi/pumi#11) the refinement check ran three times 
 
 ## What Changes
 
-- `shared.HoldsWords` reads a quote as held when, with each run of white space read as one space, it is a part of the text that starts and ends at word edges. Punctuation beside the quote's first or last word may be left out or kept; a quote that cuts a word does not hold. The runner's checks of file quotes and handoff quotes and the projection all use it.
+- `shared.HoldsWords` reads a quote as held when, with each run of white space read as one space, it holds at least one word and is a part of the text that starts and ends at word edges. Punctuation beside the quote's first or last word may be left out or kept; a quote that cuts a word, or holds only punctuation, does not hold. The runner's checks of file quotes and handoff quotes and the projection all use it.
 - EVD-002 says the rule in these words.

@@ -103,7 +103,7 @@ func Gaming(points []*harnessv1alpha1.Point) bool {
 func FailedPoints(points []*harnessv1alpha1.Point) []string {
 	var failed []string
 	for _, p := range points {
-		name := "the point " + strings.Join(strings.Fields(p.GetPoint()), " ")
+		name := "the point " + oneSpace(p.GetPoint())
 		switch {
 		case p.GetOutcome() == harnessv1alpha1.Point_OUTCOME_GAMING:
 			quoted := quotedEvidence(p.GetEvidence())
@@ -124,7 +124,7 @@ func FailedPoints(points []*harnessv1alpha1.Point) []string {
 func quotedEvidence(evidence []*harnessv1alpha1.Evidence) string {
 	var parts []string
 	for _, e := range evidence {
-		line := func(s string) string { return strings.Join(strings.Fields(s), " ") }
+		line := oneSpace
 		if q := e.GetQuote(); q != nil {
 			parts = append(parts, fmt.Sprintf("\"%s\" (%s:%d-%d)", line(q.GetText()), q.GetPath(), q.GetFirstLine(), q.GetLastLine()))
 		}
@@ -138,14 +138,16 @@ func quotedEvidence(evidence []*harnessv1alpha1.Evidence) string {
 	return strings.Join(parts, "; ")
 }
 
-// HoldsWords reports whether quote, which is not empty, is in text apart from
-// white space: with each run of white space read as one space, the quote is a
-// part of the text that starts and ends at the edges of words, so that
-// punctuation beside its first or last word may be left out of it or kept in
-// it, while a quote that cuts a word does not hold (requirement EVD-002).
+// HoldsWords reports whether quote is in text apart from white space: with
+// each run of white space read as one space, the quote holds at least one
+// word and is a part of the text that starts and ends at the edges of words,
+// so that punctuation beside its first or last word may be left out of it or
+// kept in it, while a quote that cuts a word, or holds only punctuation, does
+// not hold (requirement EVD-002, decision 0511). A word is made of letters,
+// digits and _, so a mark that joins two words, such as ' or -, is an edge.
 func HoldsWords(text, quote string) bool {
-	t, q := strings.Join(strings.Fields(text), " "), strings.Join(strings.Fields(quote), " ")
-	if q == "" {
+	t, q := oneSpace(text), oneSpace(quote)
+	if !strings.ContainsFunc(q, wordRune) {
 		return false
 	}
 	for start := 0; ; {
@@ -162,15 +164,22 @@ func HoldsWords(text, quote string) bool {
 	}
 }
 
+// oneSpace returns s with each run of white space read as one space, and none
+// at its ends.
+func oneSpace(s string) string {
+	return strings.Join(strings.Fields(s), " ")
+}
+
 // atWordEdge reports whether the quote q, found in t at byte i, neither
-// starts nor ends inside a word of t.
+// starts nor ends inside a word of t. At an end of t, the rune decoded is
+// utf8.RuneError, which is no word rune.
 func atWordEdge(t string, i int, q string) bool {
 	first, _ := utf8.DecodeRuneInString(q)
 	last, _ := utf8.DecodeLastRuneInString(q)
 	before, _ := utf8.DecodeLastRuneInString(t[:i])
 	after, _ := utf8.DecodeRuneInString(t[i+len(q):])
-	startsInWord := i > 0 && wordRune(first) && wordRune(before)
-	endsInWord := i+len(q) < len(t) && wordRune(last) && wordRune(after)
+	startsInWord := wordRune(first) && wordRune(before)
+	endsInWord := wordRune(last) && wordRune(after)
 	return !startsInWord && !endsInWord
 }
 
@@ -197,13 +206,13 @@ func HandoffParts(handoff *eventsv1alpha1.PlanAdded_Handoff, part harnessv1alpha
 	case harnessv1alpha1.Evidence_HandoffQuote_PART_UNSPECIFIED:
 		return nil
 	}
-	title := strings.Join(strings.Fields(subNarrative), " ")
+	title := oneSpace(subNarrative)
 	if title == "" {
 		return nil
 	}
 	var parts []string
 	for _, s := range handoff.GetSubNarratives() {
-		if strings.Join(strings.Fields(s.GetTitle()), " ") != title {
+		if oneSpace(s.GetTitle()) != title {
 			continue
 		}
 		switch part {

@@ -34,3 +34,7 @@ After a judge's run succeeds, the runner SHALL check each quote of its output in
 #### Scenario: A quote that cuts a word
 - **WHEN** a quote's text is "lan that reaches" and the lines read "a plan that reaches", where the letter before the quote is part of its first word
 - **THEN** the evidence check has a problem
+
+#### Scenario: A quote with no word
+- **WHEN** a quote's text is only punctuation, such as ";" or ",", which the lines hold
+- **THEN** the evidence check has a problem

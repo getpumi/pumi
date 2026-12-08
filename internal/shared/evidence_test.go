@@ -212,7 +212,7 @@ func TestAQuoteHoldsBetweenWordEdgesWhateverPunctuationIsBesideIt(t *testing.T) 
 }
 
 // Verifies: EVD-002
-func TestTheQuotesOfTheE11RefinementHold(t *testing.T) {
+func TestAQuoteThatStopsBeforeThePunctuationOfItsSentenceHolds(t *testing.T) {
 	for _, tc := range []struct{ text, quote string }{
 		{"the GitHub adapter is a program in its own repository that a project names in its configuration; Pumi runs every forge action through it; a conformance suite",
 			"the GitHub adapter is a program in its own repository that a project names in its configuration; Pumi runs every forge action through it"},
@@ -227,6 +227,36 @@ func TestTheQuotesOfTheE11RefinementHold(t *testing.T) {
 	} {
 		if !HoldsWords(tc.text, tc.quote) {
 			t.Errorf("HoldsWords(%q, %q) = false, want true", tc.text, tc.quote)
+		}
+	}
+}
+
+// Verifies: EVD-002
+func TestAQuoteHoldsAtALaterPlaceWhenAnEarlierOneCutsAWord(t *testing.T) {
+	for _, tc := range []struct {
+		text, quote string
+		want        bool
+	}{
+		{"xab ab", "ab", true},
+		{"xab yab", "ab", false},
+		{"v22 v2", "v2", true},
+		{"v22", "v2", false},
+		{"une naïve idée", "naïve", true},
+		{"une naïve idée", "na", false},
+		{"une naïve idée", "idée", true},
+	} {
+		if got := HoldsWords(tc.text, tc.quote); got != tc.want {
+			t.Errorf("HoldsWords(%q, %q) = %v, want %v", tc.text, tc.quote, got, tc.want)
+		}
+	}
+}
+
+// Verifies: EVD-002
+func TestAQuoteWithNoWordDoesNotHold(t *testing.T) {
+	const text = "the token, `GITHUB_TOKEN`, is read (once); then it is gone."
+	for _, quote := range []string{";", ",", "()", "`", ". "} {
+		if HoldsWords(text, quote) {
+			t.Errorf("HoldsWords(text, %q) = true, want false: a quote with no word proves nothing", quote)
 		}
 	}
 }

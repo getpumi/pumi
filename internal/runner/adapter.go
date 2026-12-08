@@ -48,6 +48,9 @@ type execution struct {
 	// error when the runner stopped, or the error of a call of
 	// RunnerService while the adapter ran.
 	ended error
+	// unstarted reports that the runner ended the invocation while it waited
+	// before it started the adapter, which never ran.
+	unstarted bool
 }
 
 // execute starts the adapter at path in the workspace with the harness invocation
@@ -180,6 +183,10 @@ func (s *supervisor) supervise(ctx context.Context) *execution {
 			s.meterStop()
 		case <-s.kill:
 			s.kill = nil
+			// A wait before an adapter starts has no process to kill.
+			if s.process == nil {
+				continue
+			}
 			if err := killGroup(s.process); err != nil {
 				s.run.log.note("the adapter could not be killed: %v", err)
 			}

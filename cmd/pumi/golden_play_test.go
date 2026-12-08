@@ -27,6 +27,7 @@ import (
 	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
+	forgev1alpha1 "getpumi.dev/pumi/api/gen/pumi/forge/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	"getpumi.dev/pumi/api/policy"
 	"getpumi.dev/pumi/internal/cli"
@@ -682,6 +683,34 @@ const (
 // the head commit commit-1 of the case's plan (pull-request PUL-001).
 const pushedOutput = `{"id":"1","branch":"pumi/plan-a","headCommit":"commit-1"}`
 
+// reportReadOf reports the claimed invocation, a read of the check results of
+// the head commit commit-1, as succeeded with the result of the check ci, and
+// the check.ingested of it, as the runner does (ci-results CIR-003).
+func reportReadOf(invocation string, result eventsv1alpha1.CheckIngested_Result) step {
+	return func(p *pumi) {
+		c, ok := p.claims[invocation]
+		if !ok {
+			p.t.Fatalf("the seed reports %s, which the runner did not claim", invocation)
+		}
+		read := &eventsv1alpha1.CheckIngested{Check: "ci", Commit: "commit-1", Result: result}
+		output, err := protojson.Marshal(&forgev1alpha1.CheckResults{HeadCommit: "commit-1", Results: []*eventsv1alpha1.CheckIngested{read}})
+		if err != nil {
+			p.t.Fatal(err)
+		}
+		e, err := events.New(read, events.Attributes{ID: invocation + "/check-ingested/1", Source: "/runner", Subject: invocation, Tenant: "runner"})
+		if err != nil {
+			p.t.Fatal(err)
+		}
+		p.report(&eventsv1alpha1.InvocationResult{Invocation: invocation, Usage: underCaps, Output: string(output)},
+			eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED, c.GetLeaseNumber(), e)
+	}
+}
+
+// readPassed is reportReadOf of a read that reports ci passed.
+func readPassed(invocation string) step {
+	return reportReadOf(invocation, eventsv1alpha1.CheckIngested_RESULT_PASSED)
+}
+
 // throughDCO are the steps of the first workflow's plan from the checks to the
 // DCO gate, whose check is claimed as plan-a/7 and reports the head commit
 // signed off: the checks pass, and the scope and budgets gates pass.
@@ -696,11 +725,12 @@ var throughPush = slices.Concat(throughDCO, []step{
 })
 
 // throughCoverage are the steps of the first workflow's plan from the door to
-// the conformance audit, which is claimed as plan-a/10: the checks pass, the
-// scope, budgets, DCO and outside checks gates pass, the head commit is pushed
-// and the coverage report is empty.
+// the conformance audit, which is claimed as plan-a/11: the checks pass, the
+// scope, budgets and DCO gates pass, the head commit is pushed, the read of its
+// check results passes the outside checks gate and the coverage report is empty.
 var throughCoverage = slices.Concat(throughPush, []step{
-	reportOutputOf(casePlan+"/8", pushedOutput, ""), claimStep, reportOutputOf(casePlan+"/9", coverageEmptyOutput, ""), claimStep,
+	reportOutputOf(casePlan+"/8", pushedOutput, ""), claimStep, readPassed(casePlan + "/9"),
+	claimStep, reportOutputOf(casePlan+"/10", coverageEmptyOutput, ""), claimStep,
 })
 
 // throughImplementing are the steps of the first workflow's plan, which has
@@ -769,7 +799,7 @@ func evidenceSeeds() map[string][]step {
 			reportJudgeOf(casePlan+"/4", reviewNoAgreement, misquoted), claimStep, reportJudgeOf(casePlan+"/5", reviewNoAgreement, misquoted)),
 		// The audit passes the tree with a gaming point: the gate counts a
 		// fail, and the plan goes back to implementing.
-		"evidence/gaming-fails": append(slices.Clone(throughCoverage), reportJudgeOf(casePlan+"/10", auditGamingOutput), claimStep),
+		"evidence/gaming-fails": append(slices.Clone(throughCoverage), reportJudgeOf(casePlan+"/11", auditGamingOutput), claimStep),
 	}
 }
 
@@ -830,11 +860,11 @@ func disagreedReview() []step {
 }
 
 // auditRuledAgainst are the steps of the first workflow's plan whose audit,
-// plan-a/10, fails the tree with no attempts left and whose arbitration rules
-// against the work, up to the claim of the next implementing run, plan-a/14.
+// plan-a/11, fails the tree with no attempts left and whose arbitration rules
+// against the work, up to the claim of the next implementing run, plan-a/15.
 func auditRuledAgainst() []step {
-	return slices.Concat(throughCoverage, []step{reportJudgeOf(casePlan+"/10", auditFailOutput)}, argued(11, otherMaker),
-		[]step{reportArguedOf(casePlan+"/13", rulingAgainstOutput, otherMaker), claimStep})
+	return slices.Concat(throughCoverage, []step{reportJudgeOf(casePlan+"/11", auditFailOutput)}, argued(12, otherMaker),
+		[]step{reportArguedOf(casePlan+"/14", rulingAgainstOutput, otherMaker), claimStep})
 }
 
 // secondOpinionSeeds returns the seeds of the cases on the blind second opinion
@@ -873,18 +903,19 @@ func arbitrationSeeds() map[string][]step {
 		"arbitration/same-maker-warned": slices.Concat(disagreedReview(), argued(5, sameMaker),
 			[]step{reportArguedOf(casePlan+"/7", rulingForOutput, sameMaker), claimStep}),
 		"arbitration/audit-ruled-against": auditRuledAgainst(),
-		// The next implementing run, the checks, the DCO check, the push and the
-		// coverage report pass, and the second audit fails the tree again.
+		// The next implementing run, the checks, the DCO check, the push, the read
+		// and the coverage report pass, and the second audit fails the tree again.
 		"arbitration/argued-once": append(auditRuledAgainst(),
-			reportOf(casePlan+"/14", underCaps), claimStep, reportOutputOf(casePlan+"/15", checksGoodOutput, ""),
-			claimStep, reportOutputOf(casePlan+"/16", dcoSignedOutput, ""),
-			claimStep, reportOutputOf(casePlan+"/17", pushedOutput, ""),
-			claimStep, reportOutputOf(casePlan+"/18", coverageEmptyOutput, ""),
-			claimStep, reportJudgeOf(casePlan+"/19", auditFailOutput)),
-		"arbitration/no-ruling": slices.Concat(throughCoverage, []step{reportJudgeOf(casePlan+"/10", auditFailOutput)}, argued(11, otherMaker),
+			reportOf(casePlan+"/15", underCaps), claimStep, reportOutputOf(casePlan+"/16", checksGoodOutput, ""),
+			claimStep, reportOutputOf(casePlan+"/17", dcoSignedOutput, ""),
+			claimStep, reportOutputOf(casePlan+"/18", pushedOutput, ""),
+			claimStep, readPassed(casePlan+"/19"),
+			claimStep, reportOutputOf(casePlan+"/20", coverageEmptyOutput, ""),
+			claimStep, reportJudgeOf(casePlan+"/21", auditFailOutput)),
+		"arbitration/no-ruling": slices.Concat(throughCoverage, []step{reportJudgeOf(casePlan+"/11", auditFailOutput)}, argued(12, otherMaker),
 			[]step{
-				reportArguedOf(casePlan+"/13", rulingForOutput, otherMaker, misquoted),
-				claimStep, reportArguedOf(casePlan+"/14", rulingForOutput, otherMaker, misquoted),
+				reportArguedOf(casePlan+"/14", rulingForOutput, otherMaker, misquoted),
+				claimStep, reportArguedOf(casePlan+"/15", rulingForOutput, otherMaker, misquoted),
 			}),
 		"arbitration/recorded-decision": append(throughPlanning(planningOutput0277),
 			reportOutputOf(casePlan+"/3", plannedSpecValid, ""), claimStep, reportJudgeOf(casePlan+"/4", reviewAgrees)),
@@ -958,16 +989,17 @@ const reversalCases = "reversals"
 
 // toApproval are the steps from the claim of an implementing run, plan-a/n, to the
 // plan's wait at final approval: the implementing run, the checks, the DCO check,
-// the push and the coverage report pass, and the audit, plan-a/n+5, passes the
-// tree.
+// the push, the read of the check results and the coverage report pass, and the
+// audit, plan-a/n+6, passes the tree.
 func toApproval(n int) []step {
 	invocation := func(i int) string { return fmt.Sprintf("%s/%d", casePlan, i) }
 	return []step{
 		reportOf(invocation(n), underCaps), claimStep, reportOutputOf(invocation(n+1), checksGoodOutput, ""),
 		claimStep, reportOutputOf(invocation(n+2), dcoSignedOutput, ""),
 		claimStep, reportOutputOf(invocation(n+3), pushedOutput, ""),
-		claimStep, reportOutputOf(invocation(n+4), coverageEmptyOutput, ""),
-		claimStep, reportJudgeOf(invocation(n+5), auditOKOutput),
+		claimStep, readPassed(invocation(n + 4)),
+		claimStep, reportOutputOf(invocation(n+5), coverageEmptyOutput, ""),
+		claimStep, reportJudgeOf(invocation(n+6), auditOKOutput),
 	}
 }
 
@@ -1486,9 +1518,10 @@ var seeds = map[string][]step{
 	// The checks pass and the profile warns at the scope, budgets, DCO and
 	// outside checks gates, each of which passes by its own policy with no
 	// warning: the DCO check reports the head commit signed off, the head commit
-	// is pushed, and no outside check is required. The plan goes on to the
-	// coverage report (WRN-002 and MRG-005).
-	"first/checks-pass-gates-warn": append(slices.Clone(throughPush), reportOutputOf(casePlan+"/8", pushedOutput, "")),
+	// is pushed, its check results are read, and no outside check is required.
+	// The plan goes on to the coverage report (WRN-002 and MRG-005).
+	"first/checks-pass-gates-warn": append(slices.Clone(throughPush), reportOutputOf(casePlan+"/8", pushedOutput, ""),
+		claimStep, readPassed(casePlan+"/9")),
 	// The check reports Makefile outside the plan's declared paths: the scope
 	// gate, enforced with two attempts, is denied, the plan goes back to
 	// implementing, whose task holds the scope gate's findings, and the next
@@ -1522,31 +1555,34 @@ var seeds = map[string][]step{
 	// The conformance audit passes the tree: conformance.audit has one
 	// passing verdict, the conformance gate allows, and the plan goes on to
 	// awaiting approval (JDG-001 and JDG-002).
-	"first/audit-passes": append(slices.Clone(throughCoverage), reportJudgeOf(casePlan+"/10", auditOKOutput)),
+	"first/audit-passes": append(slices.Clone(throughCoverage), reportJudgeOf(casePlan+"/11", auditOKOutput)),
 	// The audit fails the tree with a reason: the gate denies, the retry goes
 	// back to implementing, whose task holds the reason (JDG-001 to JDG-003).
-	"first/audit-fails": append(slices.Clone(throughCoverage), reportJudgeOf(casePlan+"/10", auditFailOutput), claimStep),
+	"first/audit-fails": append(slices.Clone(throughCoverage), reportJudgeOf(casePlan+"/11", auditFailOutput), claimStep),
 	// The audit's output holds no verdict: the gate denies, the retry is
 	// forbidden although the gate has attempts left, and the plan escalates
 	// (JDG-002).
-	"first/audit-no-verdict": append(slices.Clone(throughCoverage), reportJudgeOf(casePlan+"/10", auditNoVerdict)),
+	"first/audit-no-verdict": append(slices.Clone(throughCoverage), reportJudgeOf(casePlan+"/11", auditNoVerdict)),
 	// The DCO check reports that the head commit has no Signed-off-by line
 	// from a person: the dco gate, enforced, is denied, and the plan escalates
 	// for a person, with no run of implementing (MRG-003 and MRG-005).
 	"first/dco-not-signed": append(slices.Clone(throughDCO), reportOutputOf(casePlan+"/7", dcoNotSignedOutput, "")),
 	// The level requires the outside check ci, enforced. The DCO check passes and
-	// the head commit is pushed, and the outsideChecks gate is denied for the missing result, so the plan
-	// escalates and waits. A person brings in ci failed, which decides the gate
+	// the head commit is pushed, the read reports ci failed, and the
+	// outsideChecks gate is denied with nothing pending, so the plan escalates
+	// and reads no more. A person brings in ci failed, which decides the gate
 	// again and keeps the plan where it is, and then ci passed, which passes the
 	// gate by gate.outsideChecks and moves the plan on to the coverage report
-	// (MRG-006 to MRG-008).
+	// (MRG-006 to MRG-008, CIR-004 and CIR-007).
 	"first/outside-check-failed": append(slices.Clone(throughPush),
-		reportOutputOf(casePlan+"/8", pushedOutput, ""), ingestStep("ci", eventsv1alpha1.CheckIngested_RESULT_FAILED),
+		reportOutputOf(casePlan+"/8", pushedOutput, ""), claimStep,
+		reportReadOf(casePlan+"/9", eventsv1alpha1.CheckIngested_RESULT_FAILED),
+		ingestStep("ci", eventsv1alpha1.CheckIngested_RESULT_FAILED),
 		ingestStep("ci", eventsv1alpha1.CheckIngested_RESULT_PASSED)),
 	// A person rejects the tree at awaiting approval: the mergeApproval gate is
 	// denied, the plan goes back to implementing, and its task is a new run
 	// (MRG-009).
-	"first/approval-rejected": append(slices.Clone(throughCoverage), reportJudgeOf(casePlan+"/10", auditOKOutput),
+	"first/approval-rejected": append(slices.Clone(throughCoverage), reportJudgeOf(casePlan+"/11", auditOKOutput),
 		approvalStep(eventsv1alpha1.ApprovalRecorded_ANSWER_REJECTED), claimStep),
 	// With 2 reviewers, the kernel requests the second plan review after the
 	// first one's result, on the same tree, and decides the planReview gate

@@ -13,7 +13,10 @@
 # (decisions 0169 and 0177). A gate state goes to the next state on its gate's
 # action, back to its work state on retry, and to its own escalated state on
 # escalate. A state that is not a gate goes on with advance, which the hard
-# caps stop between stages, and otherwise escalates.
+# caps stop between stages, and otherwise escalates. The outside checks are
+# gate states of an external action, which reads the check results: a denial
+# reads again, on advance, while a result is pending or none is reported, on a
+# transition with checks_pending, and escalates otherwise (ci-results CIR-004).
 #
 # A state that starts an agent run or an external action runs it again as a
 # new invocation when it is in doubt, on retry, which the attempts and the hard
@@ -2456,36 +2459,80 @@ states {
   }
 }
 
-# 7e. Outside checks: a state that only decides, on entered, after the push:
-# every required check that Pumi does not run passed on the head commit
-# (decision 0140). To
-# report-coverage on the outsideChecks gate; otherwise escalate. A missing
-# or pending result is not a pass, so it escalates rather than retrying the
-# implementation while the checks run. A person brings a result in with pumi
-# ingest, which appends a check.ingested, until the forge adapter does
-# (merge gates MRG-006 and MRG-008).
+# 7e. Outside checks (external action): after the push, the forge adapter reads
+# the results that the forge has for the head commit, the forge action
+# KIND_CHECK_RESULTS, at the intervals that the configuration's
+# forge.check_interval sets (ci-results CIR-001 and CIR-005). The runner records
+# each result as a check.ingested, and the outsideChecks gate is decided on the
+# read's result: every required check that Pumi does not run passed on the head
+# commit (decision 0140). To report-coverage on the outsideChecks gate. A denial
+# on a read that reported a pending result or none reads again, on advance,
+# which the hard caps stop; otherwise it escalates (CIR-004). A read changes
+# nothing on the forge, so one that fails or is in doubt runs again on retry,
+# and otherwise escalates (CIR-006). pumi ingest stays, for a check that the
+# forge does not see: a person's check.ingested counts in the decision on the
+# next read's result (CIR-007).
 states {
   name: "outside-checks"
   parent: "active"
   gate: "outsideChecks"
-  wait {}
+  invoke {
+    role: ROLE_AGENT
+    kind: KIND_EXTERNAL_ACTION
+    task: "read-checks"
+    output_message: "pumi.forge.v1alpha1.CheckResults"
+    forge_action: KIND_CHECK_RESULTS
+  }
   transitions {
-    trigger { entered {} }
+    trigger { result {} }
     target: "report-coverage"
     action: "outsideChecks"
   }
   transitions {
-    trigger { entered {} }
+    trigger { result {} }
+    target: "outside-checks"
+    action: "advance"
+    checks_pending: true
+  }
+  transitions {
+    trigger { result {} }
+    target: "outside-checks-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "outside-checks"
+    action: "retry"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "outside-checks-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { cap_reached {} }
+    target: "outside-checks-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "outside-checks"
+    action: "retry"
+  }
+  transitions {
+    trigger { failed {} }
     target: "outside-checks-escalated"
     action: "escalate"
   }
 }
 
-# Outside checks, escalated: wait for a person or for the results. Each
-# check.ingested decides the outsideChecks gate again, and the plan goes on to
-# report-coverage once the required checks pass. An override goes on the
-# same way. An answer goes back to implementing, decided by resume. Each
-# trigger ends in escalate, so a denied decision keeps the plan here.
+# Outside checks, escalated: wait for a person, after a read with nothing
+# pending that the gate denied, or a read that could not run. No more reads are
+# made here. Each check.ingested, such as a person's pumi ingest, decides the
+# outsideChecks gate again, and the plan goes on to report-coverage once the
+# required checks pass. An override goes on the same way. An answer goes back to
+# implementing, decided by resume. Each trigger ends in escalate, so a denied
+# decision keeps the plan here.
 states {
   name: "outside-checks-escalated"
   parent: "active"
@@ -3150,27 +3197,68 @@ states {
   }
 }
 
-# 8f. Archived outside checks: the outsideChecks gate on the archived tree's
-# head commit, after its push. To awaiting approval on the outsideChecks gate;
-# otherwise escalate.
+# 8f. Archived outside checks (external action): as outside-checks, on the
+# archived tree's head commit, after its push: the forge adapter reads its
+# results at intervals, and the outsideChecks gate is decided on each read's
+# result. To awaiting approval on the outsideChecks gate; a denial reads again
+# while a result is pending or none is reported, and escalates otherwise. pumi
+# ingest stays.
 states {
   name: "archived-outside-checks"
   parent: "active"
   gate: "outsideChecks"
-  wait {}
+  invoke {
+    role: ROLE_AGENT
+    kind: KIND_EXTERNAL_ACTION
+    task: "read-checks"
+    output_message: "pumi.forge.v1alpha1.CheckResults"
+    forge_action: KIND_CHECK_RESULTS
+  }
   transitions {
-    trigger { entered {} }
+    trigger { result {} }
     target: "awaiting-approval"
     action: "outsideChecks"
   }
   transitions {
-    trigger { entered {} }
+    trigger { result {} }
+    target: "archived-outside-checks"
+    action: "advance"
+    checks_pending: true
+  }
+  transitions {
+    trigger { result {} }
+    target: "archived-outside-checks-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "archived-outside-checks"
+    action: "retry"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "archived-outside-checks-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { cap_reached {} }
+    target: "archived-outside-checks-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "archived-outside-checks"
+    action: "retry"
+  }
+  transitions {
+    trigger { failed {} }
     target: "archived-outside-checks-escalated"
     action: "escalate"
   }
 }
 
-# Archived outside checks, escalated: as outside-checks-escalated. Each
+# Archived outside checks, escalated: as outside-checks-escalated, after the
+# reads of archived-outside-checks. Each
 # check.ingested and an override decide the outsideChecks gate again, and
 # the plan goes on to awaiting approval; an answer goes back to archived
 # implementing (decision 0380).

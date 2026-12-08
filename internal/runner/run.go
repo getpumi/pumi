@@ -66,6 +66,10 @@ type Config struct {
 	// variable that holds the forge's token (forge-adapter FRG-003 and
 	// FRG-004).
 	Forge *Forge
+	// CheckInterval is how long the runner waits before it starts the forge
+	// adapter for a read of the check results (ci-results CIR-005). It is used
+	// as given: zero waits not at all. The wiring gives the default.
+	CheckInterval time.Duration
 	// Checks are the check programs by the component name of the check,
 	// such as "spec". The runner starts the one of a check's component,
 	// with no gateway and no model (decision 0272).
@@ -415,6 +419,13 @@ func Run(ctx context.Context, cfg Config) error {
 // not hold; the outcome stays succeeded (decision 0424, judging-evidence
 // EVD-002 to EVD-004).
 //
+// Before it starts the forge adapter for a read of the check results, the
+// runner waits the CheckInterval of the configuration, renewing the lease and
+// stopping on a cancel, which is not part of the read's usage. A read that
+// succeeds is reported with one check.ingested for each of its results; one
+// whose results are not those of its head commit fails with none (ci-results
+// CIR-002, CIR-003 and CIR-005).
+//
 // An external action runs the forge adapter, after the runner checked its
 // SHA-256, with the forge and the document's action in the harness
 // invocation; without a forge adapter it fails. Only the forge adapter's
@@ -538,7 +549,7 @@ func (r *run) do(ctx context.Context) error {
 		return first.ended
 	}
 	if !first.limited || r.onFallback || !hasFallback {
-		return r.report(ctx, first.result, first.outcome, first.problem)
+		return r.report(ctx, first.result, first.outcome, first.problem, first.events...)
 	}
 	switched, err := r.switchEvent(fallback)
 	if err != nil {
@@ -573,6 +584,8 @@ type attempt struct {
 	// run, which the runner did not stop and whose caps were not reached
 	// (decision 0249).
 	limited bool
+	// events are the events that the report carries with the result.
+	events []*cloudeventsv1.CloudEvent
 }
 
 // attempt runs the adapter once in a new directory, which it removes
@@ -600,6 +613,10 @@ func (r *run) attempt(ctx context.Context) attempt {
 		return attempt{result: result, outcome: eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, problem: err}
 	case ex.ended != nil:
 		return attempt{ended: ex.ended}
+	case ex.unstarted:
+		// A cancel while the runner waited: the adapter never started.
+		result.Usage = &eventsv1alpha1.InvocationResult_Usage{}
+		return attempt{result: result, outcome: eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED}
 	case gerr != nil:
 		// The adapter ran: its work is kept as for any other failed run
 		// (decision 0348).
@@ -615,7 +632,7 @@ func (r *run) attempt(ctx context.Context) attempt {
 			return attempt{ended: ended}
 		}
 	}
-	return attempt{result: result, outcome: outcome, problem: err, limited: limited}
+	return r.recordReads(attempt{result: result, outcome: outcome, problem: err, limited: limited})
 }
 
 // maker returns the maker of the model that the run of an agent run is
@@ -787,6 +804,9 @@ func (r *run) start(ctx context.Context, work, index string) (*execution, protor
 	inv, err := HarnessInvocation(doc, resolved)
 	if err != nil {
 		return nil, nil, err
+	}
+	if unstarted := r.await(ctx); unstarted != nil {
+		return unstarted, mt, nil
 	}
 	ex, err := r.execute(ctx, adapter.Path, inv)
 	return ex, mt, err

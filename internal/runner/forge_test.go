@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
@@ -33,9 +34,22 @@ const (
 	forgeFileMode    = "forge token in an output file's path"
 )
 
+// forgeReadMode is the mode of the fake forge adapter that reads the check
+// results: it logs when it started and completes with the output that
+// fakeAdapterOutput holds.
+const forgeReadMode = "forge read"
+
+// startedAt starts the line in which the fake forge adapter logs when it
+// started, in nanoseconds since the Unix epoch.
+const startedAt = fakeAdapterPrefix + "started at "
+
 // forgeModes acts in the modes of the forge adapter's tests and reports
 // whether mode is one of them.
 func forgeModes(mode string, inv *harnessv1alpha1.Invocation, done string) (int, bool) {
+	if mode == forgeReadMode {
+		fmt.Fprintf(os.Stderr, "%s%d\n", startedAt, time.Now().UnixNano())
+		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: os.Getenv(fakeAdapterOutput)}), true
+	}
 	if mode != forgeTokenMode && mode != forgeLeakMode && mode != forgeRefusedMode && mode != forgeFileMode {
 		return 0, false
 	}

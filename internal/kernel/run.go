@@ -20,6 +20,7 @@ import (
 	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
 	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	forgev1alpha1 "getpumi.dev/pumi/api/gen/pumi/forge/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
@@ -1710,7 +1711,10 @@ func (r *planRun) fire(ctx context.Context, e *cloudeventsv1.CloudEvent, trigger
 		// whose run asked, and the wait for a person's approval of an exception
 		// that no ruling calls for, are skipped in the same way (requirements
 		// EXC-007 and EXC-010).
-		case r.skipsRequestMove(t):
+		// A transition for pending checks is taken only after a read that
+		// reported a pending result or none (ci-results CIR-004); the log holds
+		// the read's output, so a replay skips the same.
+		case r.skipsRequestMove(t), r.skipsChecksPending(t):
 			continue
 		case i < len(made) && (t.Action != arbitrateAction || made[i].action == arbitrateAction):
 			d = made[i]
@@ -1734,6 +1738,23 @@ func (r *planRun) fire(ctx context.Context, e *cloudeventsv1.CloudEvent, trigger
 		denials = append(denials, denial(t.Action, d.policies))
 	}
 	return nil
+}
+
+// skipsChecksPending reports whether t is a transition for pending checks and
+// the result of the plan's last invocation, a read of the check results, holds
+// neither a pending result nor no result at all (ci-results CIR-004). A result
+// with no output that parses counts as neither.
+func (r *planRun) skipsChecksPending(t workflow.Transition) bool {
+	if !t.ChecksPending {
+		return false
+	}
+	var out forgev1alpha1.CheckResults
+	if parseOutput(r.k.results[r.invocation], &out, "check results") != nil {
+		return true
+	}
+	return len(out.GetResults()) > 0 && !slices.ContainsFunc(out.GetResults(), func(c *eventsv1alpha1.CheckIngested) bool {
+		return c.GetResult() == eventsv1alpha1.CheckIngested_RESULT_PENDING
+	})
 }
 
 // denial returns the words that name the denial of action by the
@@ -2517,14 +2538,16 @@ func (r *planRun) append(ctx context.Context, evs []*cloudeventsv1.CloudEvent) e
 // starts again gets its full timeout and expires if no runner renews it.
 //
 // A check in doubt runs again: the control plane grants it again, so the
-// kernel does nothing. For an external action other than a push, the kernel
-// asks its adapter whether the action happened (decision 0202); when it did,
-// the kernel appends the invocation's invocation.finished, resolved on
-// recovery, which is the state's result when the kernel reads it. Otherwise,
-// for an agent run and for a push, which does the same when it runs twice
-// (pull-request PUL-005), the kernel fires the state's transitions on
-// in-doubt, with the invocation.requested as their cause (decision 0200):
-// retry runs the invocation again as a new one, and escalate escalates.
+// kernel does nothing. For an external action other than a push or a read of
+// the check results, the kernel asks its adapter whether the action happened
+// (decision 0202); when it did, the kernel appends the invocation's
+// invocation.finished, resolved on recovery, which is the state's result when
+// the kernel reads it. Otherwise, for an agent run, for a push, which does the
+// same when it runs twice (pull-request PUL-005), and for a read, which
+// changes nothing on the forge (ci-results CIR-006), the kernel fires the
+// state's transitions on in-doubt, with the invocation.requested as their
+// cause (decision 0200): retry runs the invocation again as a new one, and
+// escalate escalates.
 func (r *planRun) recoverInDoubt(ctx context.Context) error {
 	k := r.k
 	inv := r.invocation
@@ -2542,8 +2565,9 @@ func (r *planRun) recoverInDoubt(ctx context.Context) error {
 	case workflowv1alpha1.Invoke_KIND_CHECK:
 		return nil
 	case workflowv1alpha1.Invoke_KIND_EXTERNAL_ACTION:
-		// A push is safe to run again, so nothing is asked about it.
-		if k.documents[inv].GetForgeAction().GetKind() == harnessv1alpha1.ForgeAction_KIND_PUSH {
+		// A push and a read are safe to run again, so nothing is asked about
+		// them.
+		if kind := k.documents[inv].GetForgeAction().GetKind(); kind == harnessv1alpha1.ForgeAction_KIND_PUSH || kind == harnessv1alpha1.ForgeAction_KIND_CHECK_RESULTS {
 			break
 		}
 		happened, err := r.ask(ctx)

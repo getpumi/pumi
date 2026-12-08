@@ -9,6 +9,7 @@ syntax = "proto3";
 // --config.
 package pumi.config.v1alpha1;
 
+import "google/protobuf/duration.proto";
 import "pumi/harness/v1alpha1/harness.proto";
 import "pumi/runner/v1alpha1/runner.proto";
 
@@ -94,6 +95,10 @@ message Forge {
   // The forge's web URL, an absolute http or https URL; empty for the forge's
   // public host.
   string url = 5;
+  // How long the runner waits before it starts the forge adapter for each
+  // read of the check results (ci-results CIR-005): one minute when it is not
+  // set, and no wait when it is set to zero. pumi refuses a negative one.
+  google.protobuf.Duration check_interval = 6;
 }
 
 // FirstWorkflow is how the configuration takes the first workflow built into

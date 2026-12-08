@@ -103,6 +103,10 @@ type Transition struct {
 	// skips it unless its target is the reversed ruling's return state
 	// (requirement RVS-005, decision 0429).
 	Reversal bool
+	// ChecksPending is whether the transition holds only while the checks are
+	// pending: the kernel skips it unless the result of the state's read of the
+	// check results holds a pending result or none (ci-results CIR-004).
+	ChecksPending bool
 }
 
 // ArchiveSteps are the archive steps of a project (decision 0278). A
@@ -671,8 +675,9 @@ func (l *loader) checkTransitions(s *workflowv1alpha1.State) {
 		steps := l.checkArchiveSteps(at, t)
 		tr := Transition{
 			Index: len(l.w.transitions), State: name, Trigger: trig, Target: t.GetTarget(), Action: t.GetAction(), ArchiveSteps: steps,
-			Requester: t.GetRequester(), Reversal: t.GetReversal(),
+			Requester: t.GetRequester(), Reversal: t.GetReversal(), ChecksPending: t.GetChecksPending(),
 		}
+		l.checkChecksPending(at, tr, invoke)
 		markLast(last, tr, i)
 		l.w.own[name] = append(l.w.own[name], len(l.w.transitions))
 		l.w.transitions = append(l.w.transitions, tr)
@@ -687,7 +692,20 @@ func (l *loader) checkTransitions(s *workflowv1alpha1.State) {
 	problems.report(l)
 }
 
-// markLast records the transition tr, at index i of its state, as the
+// checkChecksPending refuses checks_pending on the transition tr, which at
+// names, unless it is on result and its state, which starts inv, starts an
+// external action with the forge action check results (ci-results CIR-004).
+func (l *loader) checkChecksPending(at string, tr Transition, inv *workflowv1alpha1.Invoke) {
+	if !tr.ChecksPending {
+		return
+	}
+	reads := inv.GetKind() == workflowv1alpha1.Invoke_KIND_EXTERNAL_ACTION && inv.GetForgeAction() == harnessv1alpha1.ForgeAction_KIND_CHECK_RESULTS
+	if tr.Trigger != Result || !reads {
+		l.problem("%s sets checks_pending, which only a transition on %q of a state that reads the check results, an external action with the forge action check results, may set (ci-results CIR-004)", at, Result)
+	}
+}
+
+// markLast records the transition tr,at index i of its state, as the
 // last of its trigger under each archive step it holds under.
 func markLast(last map[configv1alpha1.Project_ArchiveStep]map[Trigger]int, tr Transition, i int) {
 	if tr.Trigger == "" {

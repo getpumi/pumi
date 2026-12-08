@@ -254,6 +254,10 @@ func TestTheLoaderRefuses(t *testing.T) {
 		{"external-action-with-another-output", []string{`state "merging"`, "KIND_MERGE", "pumi.events.v1alpha1.MergePerformed", "pumi.forge.v1alpha1.MergeStatus"}},
 		{"forge-action-on-check", []string{`state "checking"`, "check", "forge_action", "only an external action"}},
 		{"forge-action-on-harness", []string{`state "planning"`, "harness", "forge_action", "only an external action"}},
+		// Verifies: CIR-004
+		{"checks-pending-on-harness", []string{`state "planning", transition 1`, "checks_pending", "check results", "CIR-004"}},
+		{"checks-pending-on-failed", []string{`state "reading", transition 4`, "checks_pending", "result", "CIR-004"}},
+		{"checks-pending-on-merge", []string{`state "merging", transition 1`, "checks_pending", "check results", "CIR-004"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.fixture, func(t *testing.T) {
@@ -275,8 +279,8 @@ func TestEveryFixtureIsTested(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(names) != 54 {
-		t.Errorf("testdata has %d workflow fixtures, want the three valid ones and 51 refusals: %q", len(names), names)
+	if len(names) != 57 {
+		t.Errorf("testdata has %d workflow fixtures, want the three valid ones and 54 refusals: %q", len(names), names)
 	}
 }
 

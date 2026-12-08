@@ -456,7 +456,7 @@ func kernelModels(cfg *config) map[string]kernel.Model {
 func runnerConfig(cfg *config, gw *modelGateway, blobs blobstore.Store, dir, work string, out io.Writer) runner.Config {
 	return runner.Config{
 		Adapters: cfg.adapters(), Roles: cfg.roleAdapters(),
-		Checks: cfg.checks(), Forge: cfg.forge(), Repository: dir, WorkDir: work, Output: out,
+		Checks: cfg.checks(), Forge: cfg.forge(), CheckInterval: cfg.checkInterval(), Repository: dir, WorkDir: work, Output: out,
 		Blobs: blobstore.ForTenant(blobs, embeddedlog.Tenant), Gateway: runnerGateway(gw),
 		Models: roleModels(cfg), Fallbacks: fallbacks(cfg), Price: gateway.FigureCost, Maker: gateway.MakerOf,
 	}

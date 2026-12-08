@@ -106,31 +106,6 @@ func fakeAdapter(mode string) int {
 		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Usage: usage})
 	case "unknown field":
 		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: `{"summary":"done","extra":1}`, Usage: usage})
-	case "output files":
-		write("internal/runner/report.txt", "report\n")
-		write("internal/runner/notes/b.txt", "notes\n")
-		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done,
-			OutputFiles: []string{"internal/runner/report.txt", "internal/runner/./notes/b.txt"}, Usage: usage})
-	case "output files outside the paths":
-		write("internal/runner/report.txt", "report\n")
-		write("README.md", "changed outside the paths\n")
-		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, OutputFiles: []string{"internal/runner/report.txt"}, Usage: usage})
-	case "output file absolute":
-		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done,
-			OutputFiles: []string{filepath.Join(os.Getenv(fakeAdapterPIDDir), "pid")}, Usage: usage})
-	case "output file above":
-		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, OutputFiles: []string{"../index"}, Usage: usage})
-	case "output file link":
-		if err := os.Symlink(filepath.Join(os.Getenv(fakeAdapterPIDDir), "pid"), "internal/runner/link"); err != nil {
-			panic(err)
-		}
-		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, OutputFiles: []string{"internal/runner/link"}, Usage: usage})
-	case "output file missing":
-		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, OutputFiles: []string{"internal/runner/never.txt"}, Usage: usage})
-	case "output file directory":
-		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, OutputFiles: []string{"internal/runner"}, Usage: usage})
-	case "output file empty":
-		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, OutputFiles: []string{""}, Usage: usage})
 	case "split credential":
 		// The gateway token in two writes, with log batches between them.
 		token := inv.GetGateway().GetToken()
@@ -151,32 +126,6 @@ func fakeAdapter(mode string) int {
 		_, _ = in.ReadString(0)
 		fmt.Fprintln(os.Stderr, fakeAdapterPrefix+"standard input closed")
 		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_STOPPED, Output: `{"summary":"partial"}`, Usage: usage})
-	case "usage after the result":
-		result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
-		writeLine(&harnessv1alpha1.Line{Kind: &harnessv1alpha1.Line_Usage{Usage: testFigure()}})
-		return 0
-	case "two results":
-		result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
-		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
-	case "bare result":
-		// The result without a Line around it, as before decision 0252.
-		out, err := protojson.Marshal(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
-		if err != nil {
-			panic(err)
-		}
-		fmt.Println(string(out))
-		return 0
-	case "empty line":
-		writeLine(&harnessv1alpha1.Line{})
-		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
-	case "not json":
-		fmt.Println("this is not a result")
-		return 0
-	case "no result":
-		return 0
-	case "exit 3":
-		result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
-		return 3
 	case "git":
 		return gitAdapter(done, usage)
 	case "outside":
@@ -251,6 +200,12 @@ func groupedModes(mode string, inv *harnessv1alpha1.Invocation, in *bufio.Reader
 	if mode == "judge" {
 		return judged(usage), true
 	}
+	if status, ok := outputFileModes(mode, done, usage); ok {
+		return status, true
+	}
+	if status, ok := resultShapeModes(mode, done, usage); ok {
+		return status, true
+	}
 	if status, ok := figureModes(mode, in, done, usage); ok {
 		return status, true
 	}
@@ -258,6 +213,74 @@ func groupedModes(mode string, inv *harnessv1alpha1.Invocation, in *bufio.Reader
 		return status, true
 	}
 	return stoppedModes(mode, in, usage)
+}
+
+// outputFileModes acts in the modes that name output files, and reports
+// whether mode is one of them.
+func outputFileModes(mode, done string, usage *harnessv1alpha1.Usage) (int, bool) {
+	switch mode {
+	case "output files":
+		write("internal/runner/report.txt", "report\n")
+		write("internal/runner/notes/b.txt", "notes\n")
+		return resultOK(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done,
+			OutputFiles: []string{"internal/runner/report.txt", "internal/runner/./notes/b.txt"}, Usage: usage})
+	case "output files outside the paths":
+		write("internal/runner/report.txt", "report\n")
+		write("README.md", "changed outside the paths\n")
+		return resultOK(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, OutputFiles: []string{"internal/runner/report.txt"}, Usage: usage})
+	case "output file absolute":
+		return resultOK(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done,
+			OutputFiles: []string{filepath.Join(os.Getenv(fakeAdapterPIDDir), "pid")}, Usage: usage})
+	case "output file above":
+		return resultOK(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, OutputFiles: []string{"../index"}, Usage: usage})
+	case "output file link":
+		if err := os.Symlink(filepath.Join(os.Getenv(fakeAdapterPIDDir), "pid"), "internal/runner/link"); err != nil {
+			panic(err)
+		}
+		return resultOK(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, OutputFiles: []string{"internal/runner/link"}, Usage: usage})
+	case "output file missing":
+		return resultOK(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, OutputFiles: []string{"internal/runner/never.txt"}, Usage: usage})
+	case "output file directory":
+		return resultOK(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, OutputFiles: []string{"internal/runner"}, Usage: usage})
+	case "output file empty":
+		return resultOK(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, OutputFiles: []string{""}, Usage: usage})
+	}
+	return 0, false
+}
+
+// resultShapeModes acts in the modes that write a result the runner must
+// refuse or count in a particular way, and reports whether mode is one of
+// them.
+func resultShapeModes(mode, done string, usage *harnessv1alpha1.Usage) (int, bool) {
+	switch mode {
+	case "usage after the result":
+		result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
+		writeLine(&harnessv1alpha1.Line{Kind: &harnessv1alpha1.Line_Usage{Usage: testFigure()}})
+		return 0, true
+	case "two results":
+		result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
+		return resultOK(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
+	case "bare result":
+		// The result without a Line around it, as before decision 0252.
+		out, err := protojson.Marshal(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
+		if err != nil {
+			panic(err)
+		}
+		fmt.Println(string(out))
+		return 0, true
+	case "empty line":
+		writeLine(&harnessv1alpha1.Line{})
+		return resultOK(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
+	case "not json":
+		fmt.Println("this is not a result")
+		return 0, true
+	case "no result":
+		return 0, true
+	case "exit 3":
+		result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
+		return 3, true
+	}
+	return 0, false
 }
 
 // figureModes acts in the modes of the sign-in path, which pass usage

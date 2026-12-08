@@ -258,7 +258,11 @@ type TransitionFired struct {
 	// the control plane and the pumi commands follow an agent's request through
 	// its arbitration whatever its states are named (requirements EXC-013 and
 	// PGR-005).
-	Action        string `protobuf:"bytes,7,opt,name=action,proto3" json:"action,omitempty"`
+	Action string `protobuf:"bytes,7,opt,name=action,proto3" json:"action,omitempty"`
+	// Whether the transition is a read again of the check results while a
+	// result is pending or none is reported (ci-results CIR-004). Such a read
+	// uses no attempt of the gate of the state it enters again (decision 0525).
+	ChecksPending bool `protobuf:"varint,8,opt,name=checks_pending,json=checksPending,proto3" json:"checks_pending,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -340,6 +344,13 @@ func (x *TransitionFired) GetAction() string {
 		return x.Action
 	}
 	return ""
+}
+
+func (x *TransitionFired) GetChecksPending() bool {
+	if x != nil {
+		return x.ChecksPending
+	}
+	return false
 }
 
 // DecisionMade is the data of dev.getpumi.decision.made: a decision of the
@@ -640,7 +651,7 @@ const file_pumi_events_v1alpha1_plans_proto_rawDesc = "" +
 	"\x05title\x18\x01 \x01(\tR\x05title\x12\x1c\n" +
 	"\tnarrative\x18\x02 \x01(\tR\tnarrative\x12\x1b\n" +
 	"\tdone_when\x18\x03 \x01(\tR\bdoneWhen\x12/\n" +
-	"\x13intended_difference\x18\x04 \x01(\tR\x12intendedDifference\"\xc1\x01\n" +
+	"\x13intended_difference\x18\x04 \x01(\tR\x12intendedDifference\"\xe8\x01\n" +
 	"\x0fTransitionFired\x12\x12\n" +
 	"\x04plan\x18\x01 \x01(\tR\x04plan\x12\x1d\n" +
 	"\n" +
@@ -649,7 +660,8 @@ const file_pumi_events_v1alpha1_plans_proto_rawDesc = "" +
 	"\atrigger\x18\x04 \x01(\tR\atrigger\x12\x1a\n" +
 	"\bdecision\x18\x05 \x01(\tR\bdecision\x12\x12\n" +
 	"\x04gate\x18\x06 \x01(\tR\x04gate\x12\x16\n" +
-	"\x06action\x18\a \x01(\tR\x06action\"\xf5\x03\n" +
+	"\x06action\x18\a \x01(\tR\x06action\x12%\n" +
+	"\x0echecks_pending\x18\b \x01(\bR\rchecksPending\"\xf5\x03\n" +
 	"\fDecisionMade\x12*\n" +
 	"\x11policy_set_digest\x18\x01 \x01(\tR\x0fpolicySetDigest\x12D\n" +
 	"\aoutcome\x18\x02 \x01(\x0e2*.pumi.events.v1alpha1.DecisionMade.OutcomeR\aoutcome\x121\n" +

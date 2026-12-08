@@ -153,6 +153,36 @@ func TestAStopToAskUsesNoAttemptOfTheGate(t *testing.T) {
 	}
 }
 
+// TestAReadAgainWhileChecksArePendingUsesNoAttempt: a transition that reads
+// the check results again while a result is pending is no attempt of the gate
+// of the state it enters again (decision 0525), so a read that then fails can
+// still run again; the entry into the state counts, as before.
+//
+// Verifies: CIR-001, CIR-004
+func TestAReadAgainWhileChecksArePendingUsesNoAttempt(t *testing.T) {
+	p := byFact(t, "attempts")
+	keys := projections.Keys{Plan: "p1", Gate: "outsideChecks"}
+	log := []*cloudeventsv1.CloudEvent{
+		added(t, 1, "p1"),
+		move(t, 2, "pushing", "outside-checks", "result", "outsideChecks"),
+	}
+	for n := 3; n < 6; n++ {
+		log = append(log, event(t, n, &eventsv1alpha1.TransitionFired{
+			Plan: "p1", FromState: "outside-checks", ToState: "outside-checks", Trigger: "result",
+			Gate: "outsideChecks", Action: "advance", ChecksPending: true,
+		}))
+	}
+	want := &factsv1alpha1.Attempts{Plan: "p1", Gate: "outsideChecks", Value: 1}
+	if got := project(t, p, keys, log); !proto.Equal(got, want) {
+		t.Errorf("attempts after three reads again while checks are pending = %v, want 1", got)
+	}
+	log = append(log, move(t, 6, "outside-checks", "outside-checks", projections.Failed, "outsideChecks"))
+	want.Value = 2
+	if got := project(t, p, keys, log); !proto.Equal(got, want) {
+		t.Errorf("attempts after a failed read runs again = %v, want 2", got)
+	}
+}
+
 // Verifies: ASK-006
 func TestARerunAfterAStopToAskLeavesTheInDoubtAttemptsAlone(t *testing.T) {
 	p := byFact(t, "attempts")

@@ -2467,9 +2467,10 @@ states {
 # read's result: every required check that Pumi does not run passed on the head
 # commit (decision 0140). To report-coverage on the outsideChecks gate. A denial
 # on a read that reported a pending result or none reads again, on advance,
-# which the hard caps stop; otherwise it escalates (CIR-004). A read changes
-# nothing on the forge, so one that fails or is in doubt runs again on retry,
-# and otherwise escalates (CIR-006). pumi ingest stays, for a check that the
+# which the hard caps stop and which uses no attempt of the gate (decision
+# 0525); otherwise it escalates (CIR-004). A read changes nothing on the
+# forge, so one that fails or is in doubt runs again on retry, and otherwise
+# escalates (CIR-006). pumi ingest stays, for a check that the
 # forge does not see: a person's check.ingested counts in the decision on the
 # next read's result (CIR-007).
 states {

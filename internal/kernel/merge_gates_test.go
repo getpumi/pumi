@@ -286,6 +286,11 @@ func checkAfterDenial(t *testing.T, c *scriptClient, state string, again bool) {
 	if len(fired) != 1 || fired[0].GetToState() != to || fired[0].GetAction() != action {
 		t.Fatalf("the kernel fired %v, want %s to %s", fired, action, to)
 	}
+	// A read again is marked, so that it uses no attempt of the gate (decision
+	// 0525); an escalation is not.
+	if fired[0].GetChecksPending() != again {
+		t.Errorf("the transition fired has checks_pending %v, want %v", fired[0].GetChecksPending(), again)
+	}
 	requested := requestedOf(t, c)
 	if len(requested) != reads {
 		t.Fatalf("the kernel requested %d invocations, want %d", len(requested), reads)

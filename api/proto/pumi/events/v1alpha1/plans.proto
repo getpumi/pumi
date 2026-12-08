@@ -90,6 +90,10 @@ message TransitionFired {
   // its arbitration whatever its states are named (requirements EXC-013 and
   // PGR-005).
   string action = 7;
+  // Whether the transition is a read again of the check results while a
+  // result is pending or none is reported (ci-results CIR-004). Such a read
+  // uses no attempt of the gate of the state it enters again (decision 0525).
+  bool checks_pending = 8;
 }
 
 // DecisionMade is the data of dev.getpumi.decision.made: a decision of the

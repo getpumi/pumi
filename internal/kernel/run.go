@@ -1858,6 +1858,7 @@ func (r *planRun) transition(ctx context.Context, e *cloudeventsv1.CloudEvent, t
 	target := r.states[t.Target]
 	tf, err := r.event(&eventsv1alpha1.TransitionFired{
 		Plan: r.plan, FromState: r.state, ToState: t.Target, Trigger: trigger, Decision: d.id, Gate: target.GetGate(), Action: t.Action,
+		ChecksPending: t.ChecksPending,
 	}, e.GetId())
 	if err != nil {
 		return err

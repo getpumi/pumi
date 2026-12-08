@@ -2299,7 +2299,7 @@ states {
 # 7c. DCO: a check runs the task check-dco of the checks program on the plan's
 # head commit of the input tree, which the kernel gives it (head_commit), and
 # reports whether a person signed it off (merge gates MRG-003 and MRG-004). To
-# outside-checks on the dco gate; otherwise escalate, because no agent run can
+# pushing on the dco gate; otherwise escalate, because no agent run can
 # add a person's sign-off, so the implementation is not run again (MRG-005).
 # A failed check runs again on retry; otherwise escalate.
 states {
@@ -2317,7 +2317,7 @@ states {
   }
   transitions {
     trigger { result {} }
-    target: "outside-checks"
+    target: "pushing"
     action: "dco"
   }
   transitions {
@@ -2343,7 +2343,7 @@ states {
 }
 
 # DCO, escalated: wait for a person (decision 0170). An override goes on to
-# outside-checks, decided again by the dco gate, which now reads the override.
+# pushing, decided again by the dco gate, which now reads the override.
 # An answer goes back to implementing, decided by resume, which reads the
 # usage and the hard caps; the answer goes into the next invocation's input.
 # Each trigger ends in escalate, so a denied decision keeps the plan here.
@@ -2353,7 +2353,7 @@ states {
   wait {}
   transitions {
     trigger { event: "dev.getpumi.override.recorded" }
-    target: "outside-checks"
+    target: "pushing"
     action: "dco"
   }
   transitions {
@@ -2363,7 +2363,7 @@ states {
   }
   transitions {
     trigger { event: "dev.getpumi.approval.recorded" }
-    target: "outside-checks"
+    target: "pushing"
     action: "dco"
   }
   transitions {
@@ -2383,8 +2383,82 @@ states {
   }
 }
 
-# 7d. Outside checks: a state that only decides, on entered: every required
-# check that Pumi does not run passed on the head commit (decision 0140). To
+# 7d. Pushing (external action): the forge adapter pushes the plan's head
+# commit to the branch pumi/<plan> and opens or updates the branch's one pull
+# request, the forge action KIND_PUSH, so that the project's CI runs on that
+# commit (pull-request PUL-001 and PUL-002). To outside-checks on advance;
+# otherwise escalate. A push that fails or is in doubt runs again, because it
+# does the same when it runs twice (PUL-005).
+states {
+  name: "pushing"
+  parent: "active"
+  invoke {
+    role: ROLE_AGENT
+    kind: KIND_EXTERNAL_ACTION
+    task: "push"
+    output_message: "pumi.forge.v1alpha1.PullRequest"
+    forge_action: KIND_PUSH
+  }
+  transitions {
+    trigger { result {} }
+    target: "outside-checks"
+    action: "advance"
+  }
+  transitions {
+    trigger { result {} }
+    target: "pushing-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "pushing"
+    action: "retry"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "pushing-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { cap_reached {} }
+    target: "pushing-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "pushing"
+    action: "retry"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "pushing-escalated"
+    action: "escalate"
+  }
+}
+
+# Pushing, escalated: wait for a person. Pushing escalates when the push fails
+# or advance is denied. An answer goes back to pushing, which pushes again,
+# decided by resume, which reads the usage and the hard caps. A denied resume
+# keeps the plan here.
+states {
+  name: "pushing-escalated"
+  parent: "active"
+  wait {}
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "pushing"
+    action: "resume"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "pushing-escalated"
+    action: "escalate"
+  }
+}
+
+# 7e. Outside checks: a state that only decides, on entered, after the push:
+# every required check that Pumi does not run passed on the head commit
+# (decision 0140). To
 # report-coverage on the outsideChecks gate; otherwise escalate. A missing
 # or pending result is not a pass, so it escalates rather than retrying the
 # implementation while the checks run. A person brings a result in with pumi
@@ -2458,7 +2532,7 @@ states {
   }
 }
 
-# 7e. Report coverage (decision 0294): the spec check's program lists each
+# 7f. Report coverage (decision 0294): the spec check's program lists each
 # requirement that the change adds or modifies, with the test files whose
 # Verifies: line names its ID, with the task report-coverage. The kernel
 # adds the plan's reasons for having no test and gives the report to the
@@ -2924,7 +2998,7 @@ states {
 }
 
 # 8d. Archived DCO: the DCO check and the dco gate on the archived tree, as
-# dco. To archived-outside-checks on the dco gate; otherwise escalate
+# dco. To archived-pushing on the dco gate; otherwise escalate
 # (merge gates MRG-005); a failed check runs again on retry; otherwise
 # escalate.
 states {
@@ -2942,7 +3016,7 @@ states {
   }
   transitions {
     trigger { result {} }
-    target: "archived-outside-checks"
+    target: "archived-pushing"
     action: "dco"
   }
   transitions {
@@ -2968,7 +3042,7 @@ states {
 }
 
 # Archived DCO, escalated: as dco-escalated. An override goes on to
-# archived-outside-checks; an answer goes back to archived implementing
+# archived-pushing; an answer goes back to archived implementing
 # (decision 0380).
 states {
   name: "archived-dco-escalated"
@@ -2976,7 +3050,7 @@ states {
   wait {}
   transitions {
     trigger { event: "dev.getpumi.override.recorded" }
-    target: "archived-outside-checks"
+    target: "archived-pushing"
     action: "dco"
   }
   transitions {
@@ -2986,7 +3060,7 @@ states {
   }
   transitions {
     trigger { event: "dev.getpumi.approval.recorded" }
-    target: "archived-outside-checks"
+    target: "archived-pushing"
     action: "dco"
   }
   transitions {
@@ -3006,9 +3080,79 @@ states {
   }
 }
 
-# 8e. Archived outside checks: the outsideChecks gate on the archived tree's
-# head commit. To awaiting approval on the outsideChecks gate; otherwise
-# escalate.
+# 8e. Archived pushing (external action): the forge adapter pushes the
+# archived tree's head commit to the same branch, pumi/<plan>, which updates
+# the plan's one pull request, as pushing does (pull-request PUL-001 and
+# PUL-002). To archived-outside-checks on advance; otherwise escalate. A push
+# that fails or is in doubt runs again (PUL-005).
+states {
+  name: "archived-pushing"
+  parent: "active"
+  invoke {
+    role: ROLE_AGENT
+    kind: KIND_EXTERNAL_ACTION
+    task: "push"
+    output_message: "pumi.forge.v1alpha1.PullRequest"
+    forge_action: KIND_PUSH
+  }
+  transitions {
+    trigger { result {} }
+    target: "archived-outside-checks"
+    action: "advance"
+  }
+  transitions {
+    trigger { result {} }
+    target: "archived-pushing-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "archived-pushing"
+    action: "retry"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "archived-pushing-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { cap_reached {} }
+    target: "archived-pushing-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "archived-pushing"
+    action: "retry"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "archived-pushing-escalated"
+    action: "escalate"
+  }
+}
+
+# Archived pushing, escalated: as pushing-escalated. An answer goes back to
+# archived-pushing, which pushes again.
+states {
+  name: "archived-pushing-escalated"
+  parent: "active"
+  wait {}
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "archived-pushing"
+    action: "resume"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "archived-pushing-escalated"
+    action: "escalate"
+  }
+}
+
+# 8f. Archived outside checks: the outsideChecks gate on the archived tree's
+# head commit, after its push. To awaiting approval on the outsideChecks gate;
+# otherwise escalate.
 states {
   name: "archived-outside-checks"
   parent: "active"

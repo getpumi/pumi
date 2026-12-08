@@ -379,6 +379,11 @@ type planRun struct {
 	// tree, so a denial of a newer tree that was not measured lists no unit
 	// of an older measurement.
 	breachesHead string
+	// summary and followUps are those of the plan's last implementation output
+	// that asks for nothing, which the push gives the pull request (pull-request
+	// PUL-003).
+	summary   string
+	followUps []*workflowv1alpha1.FollowUp
 	// planText is the plan of the plan's last planning output, and changes
 	// its list of changes to the rough definition of done and the
 	// background (decision 0326).
@@ -2126,10 +2131,16 @@ func (r *planRun) askedInput(ctx context.Context, doc *runnerv1alpha1.Invocation
 	return r.forgeAction(ctx, doc, inv)
 }
 
+// branchPrefix starts the name of the branch that a plan is pushed to, before
+// the plan's name (pull-request PUL-002).
+const branchPrefix = "pumi/"
+
 // forgeAction sets the forge action of the document of an external action: the
 // state's kind of action, the plan's head commit of the input tree, on which
-// every action is keyed, and the trunk. Any other document has none
-// (forge-adapter FRG-003).
+// every action is keyed, and the trunk. A push also gets the plan's branch,
+// which is the same for every push of the plan, and the title and the body of
+// its pull request (pull-request PUL-002 and PUL-003). Any other document has
+// none (forge-adapter FRG-003).
 func (r *planRun) forgeAction(ctx context.Context, doc *runnerv1alpha1.Invocation, inv *workflowv1alpha1.Invoke) error {
 	doc.ForgeAction = nil
 	if inv.GetKind() != workflowv1alpha1.Invoke_KIND_EXTERNAL_ACTION {
@@ -2140,7 +2151,41 @@ func (r *planRun) forgeAction(ctx context.Context, doc *runnerv1alpha1.Invocatio
 		return err
 	}
 	doc.ForgeAction = &harnessv1alpha1.ForgeAction{Kind: inv.GetForgeAction(), HeadCommit: head, Trunk: r.k.cfg.TrunkBranch}
+	if inv.GetForgeAction() == harnessv1alpha1.ForgeAction_KIND_PUSH {
+		doc.ForgeAction.Branch = branchPrefix + r.plan
+		doc.ForgeAction.Title = titleOf(head)
+		doc.ForgeAction.Body = r.pullRequestBody()
+	}
 	return nil
+}
+
+// titleOf returns the first line of the message of the commit c, which follows
+// the blank line after its headers, or "" when c is nil (pull-request PUL-003).
+func titleOf(c *harnessv1alpha1.Commit) string {
+	_, message, _ := strings.Cut(c.GetText(), "\n\n")
+	title, _, _ := strings.Cut(message, "\n")
+	return title
+}
+
+// pullRequestBody returns the body of the plan's pull request: the summary of
+// its last implementation output that asks for nothing, followed, when that
+// output lists follow-ups, by the section that lists each one's work and reason
+// (pull-request PUL-003, decision 0092). Each follow-up is one list item, so
+// its line breaks become spaces.
+func (r *planRun) pullRequestBody() string {
+	if len(r.followUps) == 0 {
+		return r.summary
+	}
+	var b strings.Builder
+	if summary := strings.TrimRight(r.summary, "\n"); summary != "" {
+		b.WriteString(summary + "\n\n")
+	}
+	b.WriteString("## Proposed follow-up\n")
+	oneLine := func(s string) string { return strings.Join(strings.Fields(s), " ") }
+	for _, f := range r.followUps {
+		b.WriteString("\n- " + oneLine(f.GetWork()) + ": " + oneLine(f.GetReason()))
+	}
+	return b.String()
 }
 
 // followRound records the invocation inv, whose document is doc, in the
@@ -2473,13 +2518,14 @@ func (r *planRun) append(ctx context.Context, evs []*cloudeventsv1.CloudEvent) e
 // starts again gets its full timeout and expires if no runner renews it.
 //
 // A check in doubt runs again: the control plane grants it again, so the
-// kernel does nothing. For an external action, the kernel asks its adapter
-// whether the action happened (decision 0202); when it did, the kernel
-// appends the invocation's invocation.finished, resolved on recovery, which
-// is the state's result when the kernel reads it. Otherwise, and for an
-// agent run, the kernel fires the state's transitions on in-doubt, with the
-// invocation.requested as their cause (decision 0200): retry runs the
-// invocation again as a new one, and escalate escalates.
+// kernel does nothing. For an external action other than a push, the kernel
+// asks its adapter whether the action happened (decision 0202); when it did,
+// the kernel appends the invocation's invocation.finished, resolved on
+// recovery, which is the state's result when the kernel reads it. Otherwise,
+// for an agent run and for a push, which does the same when it runs twice
+// (pull-request PUL-005), the kernel fires the state's transitions on
+// in-doubt, with the invocation.requested as their cause (decision 0200):
+// retry runs the invocation again as a new one, and escalate escalates.
 func (r *planRun) recoverInDoubt(ctx context.Context) error {
 	k := r.k
 	inv := r.invocation
@@ -2497,6 +2543,10 @@ func (r *planRun) recoverInDoubt(ctx context.Context) error {
 	case workflowv1alpha1.Invoke_KIND_CHECK:
 		return nil
 	case workflowv1alpha1.Invoke_KIND_EXTERNAL_ACTION:
+		// A push is safe to run again, so nothing is asked about it.
+		if k.documents[inv].GetForgeAction().GetKind() == harnessv1alpha1.ForgeAction_KIND_PUSH {
+			break
+		}
 		happened, err := r.ask(ctx)
 		if err != nil || happened {
 			return err

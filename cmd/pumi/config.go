@@ -230,7 +230,7 @@ func hasUserInfo(s string) bool {
 // configuration names no forge adapter (forge-adapter FRG-002).
 func checkForgeNamed(cfg *config, wf *workflow.Workflow) error {
 	if cfg.file.GetForge() == nil && wf.StartsExternalActions() {
-		return errors.New("the workflow starts an external action, such as the merge, and the configuration file names no forge adapter: name a forge adapter in a `forge` section (forge-adapter FRG-002)")
+		return errors.New("the workflow starts an external action, such as the push or the merge, and the configuration file names no forge adapter: name a forge adapter in a `forge` section (forge-adapter FRG-002)")
 	}
 	return nil
 }

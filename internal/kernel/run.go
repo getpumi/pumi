@@ -2181,7 +2181,6 @@ func (r *planRun) pullRequestBody() string {
 		b.WriteString(summary + "\n\n")
 	}
 	b.WriteString("## Proposed follow-up\n")
-	oneLine := func(s string) string { return strings.Join(strings.Fields(s), " ") }
 	for _, f := range r.followUps {
 		b.WriteString("\n- " + oneLine(f.GetWork()) + ": " + oneLine(f.GetReason()))
 	}

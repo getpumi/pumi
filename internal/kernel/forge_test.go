@@ -123,6 +123,16 @@ func TestAFollowUpOfMoreThanOneLineStaysOneItem(t *testing.T) {
 	checkPush(t, pushOf(t, k, r, "pushing"), "t1", "Adds X.\n\n## Proposed follow-up\n\n- Rename Y and Z: another ## topic")
 }
 
+// TestAnEmptySummaryLeavesOnlyTheFollowUps: with no summary, the body starts
+// with the section of the follow-ups, with no blank lines before it.
+//
+// Verifies: PUL-003
+func TestAnEmptySummaryLeavesOnlyTheFollowUps(t *testing.T) {
+	k, r := pushKernel(t, &scriptClient{})
+	succeeded(t, k, r, "implementing", `{"followUps":[{"work":"Rename Y","reason":"another topic"}]}`, "t1")
+	checkPush(t, pushOf(t, k, r, "pushing"), "t1", "## Proposed follow-up\n\n- Rename Y: another topic")
+}
+
 // TestALaterImplementationOutputReplacesTheBody: a later implementing run,
 // after a rework, gives the next push of the same branch its summary and
 // follow-ups, and an output that asks for commands or for an exception does

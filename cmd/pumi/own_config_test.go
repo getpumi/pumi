@@ -651,3 +651,43 @@ func TestTheOwnAgentEmailsAreTheAgentIdentities(t *testing.T) {
 		t.Errorf("the project's agent_emails in %s are %q, want the emails of %s, %q", ownConfig, emails, ownAgentIdentities, identities)
 	}
 }
+
+// TestTheOwnTaskTextsDifferFromTheFirstWorkflows: each task text in
+// workflows/full differs from the first workflow's text of that task, so
+// that Pumi's own runs keep only the texts that are Pumi's own and follow the
+// first workflow's texts for every other task (decision 0494).
+func TestTheOwnTaskTextsDifferFromTheFirstWorkflows(t *testing.T) {
+	cfg, err := readConfig(ownConfig)
+	if err != nil {
+		t.Fatalf("readConfig = %v, want the file read", err)
+	}
+	first, err := firstworkflow.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	own := ownFullWorkflowLoaded(t)
+	entries, err := os.ReadDir(filepath.Join(cfg.dir, ownFullTasks))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		id := strings.TrimSuffix(e.Name(), ".md")
+		// The loader of own already refuses a file that is no task of the
+		// workflow; the checks of ok say so here and name the file if not.
+		got, ok := own.Task(id)
+		if !ok {
+			t.Errorf("%s/%s is no task of Pumi's own full workflow", ownFullTasks, e.Name())
+			continue
+		}
+		firsts, ok := first.Task(id)
+		if !ok {
+			t.Errorf("%s/%s is no task of the first workflow", ownFullTasks, e.Name())
+			continue
+		}
+		// A text that differs only in blank lines or spaces at its ends is
+		// still the first workflow's text.
+		if strings.TrimSpace(got) == strings.TrimSpace(firsts) {
+			t.Errorf("%s/%s is the first workflow's text of the task %s; delete it so that Pumi's own runs use the first workflow's", ownFullTasks, e.Name(), id)
+		}
+	}
+}

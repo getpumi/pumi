@@ -302,7 +302,7 @@ func TestTheCheckIntervalOfTheForge(t *testing.T) {
 	}
 }
 
-// TestAForgeURLWithAUserIsRefused:a forge URL that holds a user name or a
+// TestAForgeURLWithAUserIsRefused: a forge URL that holds a user name or a
 // password is refused, since the token goes only in the variable that
 // forge.token_env names, and the error does not repeat what the URL holds.
 //

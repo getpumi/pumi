@@ -62,14 +62,8 @@ func (r *run) await(ctx context.Context) *execution {
 		}
 		done <- nil
 	}()
-	s := &supervisor{run: r, stdin: input, written: written, done: done}
+	s := &supervisor{run: r, stdin: input, written: written, done: done, beatLast: true}
 	ex := s.supervise(ctx)
-	// A cancel that arrived since the last heartbeat keeps the adapter from
-	// starting too.
-	if !ex.cancelled && ex.ended == nil {
-		s.heartbeat(ctx)
-		r.leaseEnd = s.leaseEnd
-	}
 	if ex.ended == nil {
 		ex.ended = ctx.Err()
 	}

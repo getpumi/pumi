@@ -255,11 +255,12 @@ func TestAPendingReadIsReadAgainAndAFailedOneEscalates(t *testing.T) {
 		out   string
 		again bool
 	}{
-		"pending":                     {checkResultsJSON("ci", "PENDING"), true},
-		"nothing reported yet":        {checkResultsJSON(), true},
-		"failed":                      {checkResultsJSON("ci", "FAILED"), false},
-		"failed while one is pending": {checkResultsJSON("ci", "FAILED", "lint", "PENDING"), true},
-		"passed, and one is missing":  {checkResultsJSON("lint", "PASSED"), false},
+		"pending":                       {checkResultsJSON("ci", "PENDING"), true},
+		"nothing reported yet":          {checkResultsJSON(), true},
+		"failed":                        {checkResultsJSON("ci", "FAILED"), false},
+		"failed while one is pending":   {checkResultsJSON("ci", "FAILED", "lint", "PENDING"), true},
+		"passed, and one is missing":    {checkResultsJSON("lint", "PASSED"), false},
+		"an output that does not parse": {`{"results":`, false},
 	} {
 		for _, state := range checkResultsStates {
 			t.Run(name+" in "+state, func(t *testing.T) {

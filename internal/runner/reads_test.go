@@ -14,6 +14,7 @@ import (
 	"getpumi.dev/pumi/api/events"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	"google.golang.org/protobuf/types/known/durationpb"
 )
 
 // readFixture returns a fixture whose invocation is a read of the check results
@@ -206,4 +207,30 @@ func TestOnlyAReadWaitsTheCheckInterval(t *testing.T) {
 	if report := f.service.report(t); report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
 		t.Errorf("the outcome is %v, want succeeded", report.GetOutcome())
 	}
+}
+
+// TestACancelSeenByTheHeartbeatAfterTheWaitKeepsTheForgeAdapterFromStarting:
+// a cancel that the control plane gives in answer to the heartbeat that the
+// runner sends when the wait ends, with no heartbeat during the wait, reports
+// the read cancelled without starting the forge adapter.
+//
+// Verifies: CIR-005
+func TestACancelSeenByTheHeartbeatAfterTheWaitKeepsTheForgeAdapterFromStarting(t *testing.T) {
+	f := readFixture(t, passedAndPending)
+	f.cfg.CheckInterval = 200 * time.Millisecond
+	// A lease of an hour sends the first heartbeat after 20 minutes, so the
+	// only heartbeat before the adapter would start is the one after the wait.
+	f.service.claim.LeaseTimeout = durationpb.New(time.Hour)
+	f.service.leaseTimeout = time.Hour
+	f.service.cancelAt = 1
+	ctx, stop := context.WithTimeout(t.Context(), time.Minute)
+	defer stop()
+	if _, err := RunOne(ctx, f.cfg); err != nil {
+		t.Fatalf("RunOne: %v", err)
+	}
+	report := f.service.report(t)
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED || len(report.GetEvents()) != 0 {
+		t.Errorf("the report is %v with the events %v, want cancelled with none", report.GetOutcome(), report.GetEvents())
+	}
+	f.checkNotStarted(t)
 }

@@ -705,7 +705,7 @@ func (l *loader) checkChecksPending(at string, tr Transition, inv *workflowv1alp
 	}
 }
 
-// markLast records the transition tr,at index i of its state, as the
+// markLast records the transition tr, at index i of its state, as the
 // last of its trigger under each archive step it holds under.
 func markLast(last map[configv1alpha1.Project_ArchiveStep]map[Trigger]int, tr Transition, i int) {
 	if tr.Trigger == "" {

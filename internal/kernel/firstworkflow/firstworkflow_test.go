@@ -191,8 +191,11 @@ func TestEveryTaskHasItsTextFile(t *testing.T) {
 			t.Errorf("the text file %s is embedded, but no state names its task", name)
 		}
 	}
-	if len(texts) != 12 {
-		t.Errorf("%d task texts are embedded, want 12: %q", len(texts), texts)
+	if !slices.Contains(tasks, "read-head") {
+		t.Error("no state names the task read-head")
+	}
+	if len(texts) != 13 {
+		t.Errorf("%d task texts are embedded, want 13: %q", len(texts), texts)
 	}
 }
 
@@ -404,7 +407,8 @@ func TestWalks(t *testing.T) {
 				{result, []string{"outside-checks:outsideChecks"}},
 				{result, []string{"report-coverage:advance"}},
 				{result, []string{"conformance-audit:conformance"}},
-				{approval, []string{"awaiting-approval:mergeApproval", "ready-to-merge:merge"}},
+				{approval, []string{"awaiting-approval:mergeApproval"}},
+				{result, []string{"ready-to-merge:merge"}},
 				{result, []string{"merging:advance"}},
 			},
 			want: []string{
@@ -432,7 +436,8 @@ func TestWalks(t *testing.T) {
 				{result, []string{"archived-dco:dco"}},
 				{result, []string{"archived-pushing:advance"}},
 				{result, []string{"archived-outside-checks:outsideChecks"}},
-				{approval, []string{"awaiting-approval:mergeApproval", "ready-to-merge:merge"}},
+				{approval, []string{"awaiting-approval:mergeApproval"}},
+				{result, []string{"ready-to-merge:merge"}},
 			},
 			want: []string{
 				"implementing", "checking", "scope", "budgets", "dco", "pushing", "outside-checks", "report-coverage",
@@ -812,7 +817,8 @@ func TestWalks(t *testing.T) {
 			name: "a merge denied at ready to merge",
 			from: "awaiting-approval",
 			steps: []step{
-				{approval, []string{"awaiting-approval:mergeApproval", "ready-to-merge:retry"}},
+				{approval, []string{"awaiting-approval:mergeApproval"}},
+				{result, []string{"ready-to-merge:retry"}},
 			},
 			want: []string{"awaiting-approval", "ready-to-merge", "implementing"},
 		},
@@ -821,6 +827,7 @@ func TestWalks(t *testing.T) {
 			from: "awaiting-approval",
 			steps: []step{
 				{approval, []string{"awaiting-approval:mergeApproval"}},
+				{result, nil},
 				{resolved, []string{"ready-to-merge-escalated:resume"}},
 			},
 			want: []string{"awaiting-approval", "ready-to-merge", "ready-to-merge-escalated", "implementing"},
@@ -851,7 +858,8 @@ func TestWalks(t *testing.T) {
 			archive: configv1alpha1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE,
 			from:    "awaiting-approval",
 			steps: []step{
-				{approval, []string{"awaiting-approval:mergeApproval", "ready-to-merge:retry"}},
+				{approval, []string{"awaiting-approval:mergeApproval"}},
+				{result, []string{"ready-to-merge:retry"}},
 			},
 			want: []string{"awaiting-approval", "ready-to-merge", "archived-implementing"},
 		},
@@ -861,6 +869,7 @@ func TestWalks(t *testing.T) {
 			from:    "awaiting-approval",
 			steps: []step{
 				{approval, []string{"awaiting-approval:mergeApproval"}},
+				{result, nil},
 				{resolved, []string{"ready-to-merge-escalated:resume"}},
 			},
 			want: []string{"awaiting-approval", "ready-to-merge", "ready-to-merge-escalated", "archived-implementing"},
@@ -889,7 +898,7 @@ func TestWalks(t *testing.T) {
 			archive: configv1alpha1.Project_ARCHIVE_STEP_OFF,
 			from:    "ready-to-merge",
 			steps: []step{
-				{workflow.Entered, []string{"ready-to-merge:retry"}},
+				{result, []string{"ready-to-merge:retry"}},
 			},
 			want: []string{"ready-to-merge", "implementing"},
 		},
@@ -905,7 +914,8 @@ func TestWalks(t *testing.T) {
 			from: "merging",
 			steps: []step{
 				{result, nil},
-				{resolved, []string{"merging-escalated:resume", "ready-to-merge:merge"}},
+				{resolved, []string{"merging-escalated:resume"}},
+				{result, []string{"ready-to-merge:merge"}},
 				{result, []string{"merging:advance"}},
 			},
 			want: []string{"merging", "merging-escalated", "ready-to-merge", "merging", "merged"},
@@ -1320,8 +1330,8 @@ func TestAFailedInvocationRunsAgainThenEscalates(t *testing.T) {
 			t.Errorf("the transitions of %q on failed are %q, want %q", name, got, want)
 		}
 	}
-	if n != 34 {
-		t.Errorf("%d states start an invocation, want 34", n)
+	if n != 35 {
+		t.Errorf("%d states start an invocation, want 35", n)
 	}
 }
 
@@ -1684,6 +1694,48 @@ func TestOnlyMergedHasMerged(t *testing.T) {
 	}
 	if want := map[string]bool{"merged": true, "cancelled": false}; !maps.Equal(merged, want) {
 		t.Errorf("the final states and their merged flags are %v, want %v", merged, want)
+	}
+}
+
+// TestReadyToMergeReadsTheHeadStateAndDecidesTheMergeOnIt: ready to merge
+// starts the forge adapter's read of the head state, with the task read-head,
+// and decides the merge gate on its result; a read that fails or is in doubt
+// runs again, then escalates.
+//
+// Verifies: AMG-001
+func TestReadyToMergeReadsTheHeadStateAndDecidesTheMergeOnIt(t *testing.T) {
+	w := load(t)
+	s := stateOf(t, w, "ready-to-merge")
+	inv := s.GetInvoke()
+	if s.GetGate() != "merge" || inv.GetKind() != workflowv1alpha1.Invoke_KIND_EXTERNAL_ACTION || inv.GetRole() != workflowv1alpha1.Invoke_ROLE_AGENT ||
+		inv.GetForgeAction() != harnessv1alpha1.ForgeAction_KIND_HEAD_STATE || inv.GetTask() != "read-head" ||
+		inv.GetOutputMessage() != "pumi.facts.v1alpha1.HeadState" {
+		t.Errorf("ready-to-merge is %v, want an external action with the gate merge, forge_action KIND_HEAD_STATE, the task read-head and the output HeadState", s)
+	}
+	const escalated = "ready-to-merge-escalated"
+	again := []string{"retry>ready-to-merge", "escalate>" + escalated}
+	checkMoves(t, w, "ready-to-merge", map[workflow.Trigger][]string{
+		workflow.InDoubt:    again,
+		workflow.Failed:     again,
+		workflow.CapReached: {"escalate>" + escalated},
+	})
+	checkNoTransitions(t, w, "ready-to-merge", workflow.Entered)
+	for archive, back := range map[configv1alpha1.Project_ArchiveStep]string{
+		configv1alpha1.Project_ARCHIVE_STEP_OFF:                "implementing",
+		configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING: "implementing",
+		configv1alpha1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE:  "archived-implementing",
+	} {
+		ts, err := w.NewMachine(archive, (&storage{state: "ready-to-merge"}).load, (&storage{}).store).Transitions(context.Background(), result)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, tr := range ts {
+			got = append(got, tr.Action+">"+tr.Target)
+		}
+		if want := []string{"merge>merging", "retry>" + back, "escalate>" + escalated}; !slices.Equal(got, want) {
+			t.Errorf("under %v the transitions of ready-to-merge on a result are %q, want %q", archive, got, want)
+		}
 	}
 }
 

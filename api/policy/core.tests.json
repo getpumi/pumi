@@ -449,6 +449,72 @@
     "num_errors": 0
   },
   {
+    "name": "merge is allowed to the kernel at a head up to date at the plan's tree",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"merge\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "verifyPassed": true,
+        "pathsProtected": [],
+        "headState": {
+          "commit": "c1",
+          "tree": "t1",
+          "upToDate": true
+        },
+        "usage": {
+          "tokens": 1000,
+          "costMicrodollars": 2000,
+          "seconds": 60
+        },
+        "hardCaps": {
+          "tokens": 5000000,
+          "costMicrodollars": 50000000,
+          "seconds": 14400
+        }
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "allow",
+    "reason": [
+      "core.merge"
+    ],
+    "num_errors": 0
+  },
+  {
+    "name": "merge is denied at a head behind the trunk",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"merge\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {
+        "verifyPassed": true,
+        "pathsProtected": [],
+        "headState": {
+          "commit": "c1",
+          "tree": "t1",
+          "upToDate": false
+        },
+        "usage": {
+          "tokens": 1000,
+          "costMicrodollars": 2000,
+          "seconds": 60
+        },
+        "hardCaps": {
+          "tokens": 5000000,
+          "costMicrodollars": 50000000,
+          "seconds": 14400
+        }
+      }
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": [
+      "invariant.approved-head"
+    ],
+    "num_errors": 0
+  },
+  {
     "name": "checks is denied over the token cap, although the basics hold",
     "request": {
       "principal": "Pumi::Kernel::\"kernel\"",

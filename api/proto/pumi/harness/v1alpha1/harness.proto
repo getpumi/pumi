@@ -130,7 +130,8 @@ message ForgeAction {
     // commit.
     KIND_CHECK_RESULTS = 2;
     // Report the head: its commit, its tree and whether it is up to date with
-    // the trunk.
+    // the trunk. The answer is the pumi.facts.v1alpha1.HeadState of the head
+    // commit, which the merge decision reads (approved-merge AMG-001).
     KIND_HEAD_STATE = 3;
     // Merge the pull request of the head commit into the trunk. The adapter
     // passes the head commit to the forge, which refuses the merge when the
@@ -138,7 +139,8 @@ message ForgeAction {
     // those of the merge message.
     KIND_MERGE = 4;
     // Report whether the pull request of the head commit is merged, for a
-    // merge that is in doubt (decision 0202).
+    // merge that is in doubt (decision 0202). The action has the merge's own
+    // head_commit and merge_message (approved-merge AMG-009).
     KIND_MERGE_STATUS = 5;
   }
 
@@ -155,8 +157,15 @@ message ForgeAction {
   string title = 5;
   // For a push, the body of the pull request.
   string body = 6;
-  // For a merge, the message of the merge commit.
+  // For a merge and a merge status, the message of the merge commit, which
+  // ends with one block of trailers: the attestation trailers (approved-merge
+  // AMG-003).
   string merge_message = 7;
+  // For a merge, the decision.made that allowed it, as the protojson of its
+  // CloudEvent. After the merge, the adapter writes it, byte for byte, as the
+  // git note of the merge commit in refs/notes/pumi, and pushes that ref
+  // (approved-merge AMG-006).
+  string decision = 8;
 }
 
 // Component is the component that an invocation runs, with its name and

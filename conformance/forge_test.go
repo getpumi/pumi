@@ -60,7 +60,15 @@ const (
 	faultExits            = "exits with status 1"
 	faultNoResult         = "writes no result"
 	faultUnparsable       = "writes an output that does not parse"
+	faultNoNote           = "writes no note of the decision"
+	faultOtherNote        = "writes another note than the decision"
+	faultOtherTree        = "lands another tree than the head commit's"
+	faultOtherMessage     = "merges with another message"
 )
+
+// mergeCommits is a way of the fake forge adapter, not a fault: it merges with
+// a merge commit instead of a squash commit.
+const mergeCommits = "merges with a merge commit"
 
 // fakeForgeAdapterOf returns the fake forge adapter with the fault.
 func fakeForgeAdapterOf(fault string) ForgeAdapter {
@@ -144,6 +152,10 @@ func TestRunForgeFailsOnlyTheScenarioOfTheFault(t *testing.T) {
 		faultEmptyCompletes:   {"forge-token"},
 		faultPrintsToken:      {"forge-token"},
 		faultActsWithNoHead:   {"forge-no-head-commit"},
+		faultNoNote:           {"forge-merge"},
+		faultOtherNote:        {"forge-merge"},
+		faultOtherTree:        {"forge-merge"},
+		faultOtherMessage:     {"forge-merge"},
 	} {
 		t.Run(fault, func(t *testing.T) {
 			t.Parallel()
@@ -155,6 +167,36 @@ func TestRunForgeFailsOnlyTheScenarioOfTheFault(t *testing.T) {
 			slices.Sort(got)
 			if !slices.Equal(got, want) {
 				t.Errorf("the scenarios %q failed, want %q; they reported %v", got, want, failed)
+			}
+		})
+	}
+}
+
+// TestRunForgePassesAnAdapterThatMergesWithAMergeCommit: the merge commit may
+// be a squash commit or a merge commit.
+//
+// Verifies: AMG-007
+func TestRunForgePassesAnAdapterThatMergesWithAMergeCommit(t *testing.T) {
+	t.Parallel()
+	if failed := failedForge(t, mergeCommits); len(failed) != 0 {
+		t.Errorf("the scenarios failed: %v", failed)
+	}
+}
+
+// TestRunForgeFailsTheMergeThatPublishesNothingExact: the merge scenario says
+// what is wrong with the note of an adapter.
+//
+// Verifies: AMG-006
+func TestRunForgeFailsTheMergeThatPublishesNothingExact(t *testing.T) {
+	t.Parallel()
+	for fault, why := range map[string]string{
+		faultNoNote:    "has no note in refs/notes/pumi",
+		faultOtherNote: "the note in refs/notes/pumi",
+	} {
+		t.Run(fault, func(t *testing.T) {
+			t.Parallel()
+			if failed := failedForge(t, fault); !strings.Contains(failed["forge-merge"], why) {
+				t.Errorf("the merge scenario reported %q, want a failure that says %q", failed["forge-merge"], why)
 			}
 		})
 	}
@@ -463,10 +505,17 @@ func (f *fakeForge) pullOfHead() (fakePullJSON, error) {
 // commit as what it pushes and the token in a header.
 func (f *fakeForge) git(cmd *exec.Cmd, stdin string) error {
 	action := f.inv.GetForge().GetAction()
+	_, err := f.gitPushing(cmd, stdin, "+"+action.GetHeadCommit().GetName()+":refs/heads/"+action.GetBranch())
+	return err
+}
+
+// gitPushing is git with the refspec push as what it pushes, and returns what
+// cmd printed, without its last newline.
+func (f *fakeForge) gitPushing(cmd *exec.Cmd, stdin, push string) (string, error) {
 	settings := [][2]string{
 		{"remote.pumi.url", f.inv.GetForge().GetUrl() + "/" + f.inv.GetForge().GetRepository() + ".git"},
 		{"remote.pumi.fetch", "+refs/heads/*:refs/remotes/pumi/*"},
-		{"remote.pumi.push", "+" + action.GetHeadCommit().GetName() + ":refs/heads/" + action.GetBranch()},
+		{"remote.pumi.push", push},
 		{"http.extraHeader", "Authorization: Basic " + base64.StdEncoding.EncodeToString([]byte("x-access-token:"+f.token))},
 	}
 	cmd.Dir = f.inv.GetWorkspace()
@@ -476,7 +525,65 @@ func (f *fakeForge) git(cmd *exec.Cmd, stdin string) error {
 	}
 	cmd.Stdin = strings.NewReader(stdin)
 	cmd.Stderr = f.stderr
-	return cmd.Run()
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	err := cmd.Run()
+	return strings.TrimSuffix(out.String(), "\n"), err
+}
+
+// replaceTree pushes to the trunk, in place of the merge commit, one of the
+// empty tree with the same parents and message, and returns it.
+func (f *fakeForge) replaceTree(merge string) (string, error) {
+	ctx := contextOfRun()
+	if err := f.git(exec.CommandContext(ctx, "git", "fetch", "--quiet", "pumi"), ""); err != nil {
+		return "", err
+	}
+	printed, err := f.gitPushing(exec.CommandContext(ctx, "git", "cat-file", "--batch"), merge+"\n", "")
+	if err != nil {
+		return "", err
+	}
+	empty, err := f.gitPushing(exec.CommandContext(ctx, "git", "mktree"), "", "")
+	if err != nil {
+		return "", err
+	}
+	// After the line of cat-file and the line of the tree.
+	_, rest, _ := strings.Cut(printed, "\n")
+	_, rest, _ = strings.Cut(rest, "\n")
+	other, err := f.gitPushing(exec.CommandContext(ctx, "git", "hash-object", "-t", "commit", "-w", "--stdin"), "tree "+empty+"\n"+rest, "")
+	if err != nil {
+		return "", err
+	}
+	_, err = f.gitPushing(exec.CommandContext(ctx, "git", "push", "--quiet", "pumi"), "", "+"+other+":refs/heads/"+f.inv.GetForge().GetAction().GetTrunk())
+	return other, err
+}
+
+// publishDecision writes the decision as the note of the merge commit in
+// refs/notes/pumi and pushes that ref, in a repository of the workspace's own.
+func (f *fakeForge) publishDecision(merge string) error {
+	if f.fault == faultNoNote {
+		return nil
+	}
+	decision := f.inv.GetForge().GetAction().GetDecision()
+	if f.fault == faultOtherNote {
+		decision += "\n"
+	}
+	ctx := contextOfRun()
+	blob, err := f.gitPushing(exec.CommandContext(ctx, "git", "hash-object", "-w", "--stdin"), decision, "")
+	if err != nil {
+		return err
+	}
+	tree, err := f.gitPushing(exec.CommandContext(ctx, "git", "mktree"), "100644 blob "+blob+"\t"+merge+"\n", "")
+	if err != nil {
+		return err
+	}
+	who := "Fake forge adapter <fake@example.com> 1700000000 +0000"
+	commit, err := f.gitPushing(exec.CommandContext(ctx, "git", "hash-object", "-t", "commit", "-w", "--stdin"),
+		"tree "+tree+"\nauthor "+who+"\ncommitter "+who+"\n\nNotes of the merge decision\n", "")
+	if err != nil {
+		return err
+	}
+	_, err = f.gitPushing(exec.CommandContext(ctx, "git", "push", "--quiet", "pumi"), "", commit+":refs/notes/pumi")
+	return err
 }
 
 // push pushes the head commit and opens or updates the branch's pull request.
@@ -586,7 +693,14 @@ func (f *fakeForge) merge() (proto.Message, error) {
 		return nil, err
 	}
 	title, message, _ := strings.Cut(action.GetMergeMessage(), "\n\n")
-	body := map[string]string{"commit_title": title, "commit_message": message, "merge_method": "squash"}
+	method := "squash"
+	if f.fault == mergeCommits {
+		method = "merge"
+	}
+	if f.fault == faultOtherMessage {
+		message = "Another message.\n\n" + message
+	}
+	body := map[string]string{"commit_title": title, "commit_message": message, "merge_method": method}
 	if f.fault != faultMergeWithoutHead {
 		body["sha"] = action.GetHeadCommit().GetName()
 	}
@@ -599,6 +713,16 @@ func (f *fakeForge) merge() (proto.Message, error) {
 	}
 	if status != http.StatusOK && f.fault != faultRefusedAsMerged {
 		return nil, fmt.Errorf("the forge refused the merge with status %d", status)
+	}
+	if status == http.StatusOK {
+		if f.fault == faultOtherTree {
+			if merged.SHA, err = f.replaceTree(merged.SHA); err != nil {
+				return nil, err
+			}
+		}
+		if err := f.publishDecision(merged.SHA); err != nil {
+			return nil, err
+		}
 	}
 	out := &eventsv1alpha1.MergePerformed{Commit: merged.SHA}
 	paragraphs := strings.Split(strings.TrimSpace(action.GetMergeMessage()), "\n\n")

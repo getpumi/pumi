@@ -242,16 +242,16 @@ func TestAForgeSection(t *testing.T) {
 //
 // Verifies: FRG-002
 func TestAForgeURLWithAUserIsRefused(t *testing.T) {
-	const secret = "url-secret-5d2c"
+	const userInfo = "url-secret-5d2c"
 	for name, u := range map[string]string{
-		"a user and a password": "https://x-access-token:" + secret + "@forge.example.com",
-		"a user only":           "https://" + secret + "@forge.example.com",
+		"a user and a password": "https://x-access-token:" + userInfo + "@forge.example.com",
+		"a user only":           "https://" + userInfo + "@forge.example.com",
 	} {
 		t.Run(name, func(t *testing.T) {
 			text := models(signedIn) + "\n" + `forge { executable: "bin/forge" sha256: "` + validSHA +
 				`" token_env: "PUMI_VARIABLE_1" repository: "o/r" url: "` + u + `" }`
 			_, err := readConfig(writeTestConfig(t, text))
-			if err == nil || !strings.Contains(err.Error(), "forge.url") || strings.Contains(err.Error(), secret) {
+			if err == nil || !strings.Contains(err.Error(), "forge.url") || strings.Contains(err.Error(), userInfo) {
 				t.Errorf("readConfig = %v, want an error that names forge.url without what the URL holds", err)
 			}
 		})

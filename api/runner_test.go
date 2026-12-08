@@ -191,11 +191,16 @@ func TestTheInvocationDocumentHasEveryFieldOf0024(t *testing.T) {
 	doc := (&runnerv1alpha1.Invocation{}).ProtoReflect().Descriptor()
 	want := []string{
 		"archived_tree", "base_commit", "budget", "capabilities", "component", "credential_handles", "fixed_paths",
-		"handoff", "idempotency_key", "image_digest", "input", "invocation", "isolation", "metric_thresholds", "model_role", "output_message", "returns_tree",
+		"forge_action", "handoff", "idempotency_key", "image_digest", "input", "invocation", "isolation", "metric_thresholds", "model_role", "output_message", "returns_tree",
 		"role",
 	}
+	slices.Sort(want)
 	if got := fieldNames(doc); !slices.Equal(got, want) {
 		t.Errorf("the invocation document has %q, want %q (decisions 0024, 0233, 0282, 0316, 0328, 0396 and 0443)", got, want)
+	}
+	// Verifies: FRG-001
+	if f := doc.Fields().ByName("forge_action"); f == nil || f.Number() != 19 || f.Message() == nil || f.Message().FullName() != "pumi.harness.v1alpha1.ForgeAction" {
+		t.Errorf("Invocation.forge_action is not a pumi.harness.v1alpha1.ForgeAction with the number 19")
 	}
 	if f := fieldOf(t, doc, "fixed_paths"); !f.IsList() || f.Kind() != protoreflect.StringKind || f.Number() != 15 {
 		t.Errorf("Invocation.fixed_paths is not a list of strings with the number 15 (decision 0328)")

@@ -60,7 +60,8 @@ func (r *run) execute(ctx context.Context, path string, inv *harnessv1alpha1.Inv
 	}
 	stdout := &stdoutReader{usage: r.passUsage}
 	cmd := &exec.Cmd{
-		Path: path, Args: []string{path}, Dir: inv.GetWorkspace(), Env: os.Environ(),
+		Path: path, Args: []string{path}, Dir: inv.GetWorkspace(),
+		Env:    r.environ(inv.GetComponent().GetKind() == harnessv1alpha1.Component_KIND_EXTERNAL_ACTION),
 		Stdout: stdout, Stderr: r.log,
 		// After the adapter exits, Wait waits this long for the copies of
 		// its output to end, which a process it started can hold open.
@@ -374,7 +375,7 @@ func (r *run) settle(ctx context.Context, ex *execution, mt protoreflect.Message
 			return failed, &treeError{err}
 		}
 	}
-	output, err := parseOutput(mt, res)
+	output, err := r.outputOf(mt, res)
 	if err != nil {
 		return failed, err
 	}
@@ -408,6 +409,7 @@ func (r *run) settle(ctx context.Context, ex *execution, mt protoreflect.Message
 func (r *run) noteResult(res *harnessv1alpha1.Result, result *eventsv1alpha1.InvocationResult) {
 	if refusals := res.GetRefusals(); len(refusals) > 0 {
 		result.Refusals = cloneRefusals(refusals)
+		r.maskRefusals(result.Refusals)
 		r.log.note("the harness refused: %s (decision 0249)", shared.Refusals(refusals))
 	}
 	if res.GetStatus() == harnessv1alpha1.Result_STATUS_LIMITED {

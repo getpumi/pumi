@@ -72,7 +72,7 @@ func TestALimitedCallFallsBackAndTheLogSaysSo(t *testing.T) {
 //
 // Verifies: NCK-006
 func TestRunRefusesAModelRoleTheConfigurationDoesNotMap(t *testing.T) {
-	adapter := adapterEntry(t, testAdapterName, "/proc/self/exe", signInMode) + ` check_adapter: "` + testAdapterName + `"`
+	adapter := adapterEntry(t, testAdapterName, "/proc/self/exe", signInMode)
 	for name, tc := range map[string]struct{ models, want string }{
 		"no roles":     {adapter, `"implementer"`},
 		"another role": {adapter + ` roles { key: "fast" value { adapter: "test" model: "claude-haiku-5-5" } }`, `"implementer"`},
@@ -102,16 +102,16 @@ func TestRunRefusesAModelRoleTheConfigurationDoesNotMap(t *testing.T) {
 }
 
 // TestTheModelRolePicksTheAdapterOfItsAgentRun: the model role of the
-// workflow's agent run, implementer, is on a second adapter, and the checks
-// are on the test adapter; the invocation's log says that the second
-// adapter ran it, with its SHA-256 (decision 0245).
+// workflow's agent run, implementer, is on a second adapter beside the test
+// adapter; the invocation's log says that the second adapter ran it, with its
+// SHA-256 (decision 0245).
 func TestTheModelRolePicksTheAdapterOfItsAgentRun(t *testing.T) {
 	second := filepath.Join(t.TempDir(), "second-adapter")
 	if err := os.Symlink("/proc/self/exe", second); err != nil {
 		t.Fatal(err)
 	}
 	models := adapterEntry(t, testAdapterName, "/proc/self/exe", signInMode) + ` ` +
-		adapterEntry(t, "second", second, signInMode) + ` ` + testRole("second") + ` check_adapter: "` + testAdapterName + `"`
+		adapterEntry(t, "second", second, signInMode) + ` ` + testRole("second")
 	c := newCommandCloneWith(t, "tracks", adapterSucceeds, models)
 	r := c.start()
 	c.must("add", "--track", "a", "a1")

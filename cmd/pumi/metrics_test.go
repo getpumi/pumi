@@ -311,8 +311,9 @@ func TestPumiRunRefusesAThresholdWithNoMetricsProgramBeforeTheLogOpens(t *testin
 	// level's thresholds are the first thing pumi run refuses.
 	config := levelConfig(`settings { metric_thresholds { key: "function.parameters" value: 7 } }` + "\n" + builtInPrograms + "\n")
 	config = strings.Replace(config, `workflow: "workflow.txtpb"`, `workflow: "`+first+`"`, 1)
-	config = strings.Replace(config, `check_adapter: "a"`, `check_adapter: "a"
+	config = strings.Replace(config, "models {", `models {
   default_role { adapter: "a" model: "m" }`, 1)
+	config += forgeSection(t)
 	c.write("pumi.txtpb", config)
 	err = runEmbedded(t.Context(), c.dir, c.config, io.Discard)
 	if err == nil || !strings.Contains(err.Error(), refusal) {

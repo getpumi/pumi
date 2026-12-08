@@ -12,6 +12,7 @@ import (
 	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
+	forgev1alpha1 "getpumi.dev/pumi/api/gen/pumi/forge/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	metricsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/metrics/v1alpha1"
 	policyv1alpha1 "getpumi.dev/pumi/api/gen/pumi/policy/v1alpha1"
@@ -36,6 +37,7 @@ var packages = []protoreflect.FileDescriptor{
 	controlplanev1alpha1.File_pumi_controlplane_v1alpha1_controlplane_proto,
 	eventsv1alpha1.File_pumi_events_v1alpha1_invocations_proto,
 	factsv1alpha1.File_pumi_facts_v1alpha1_code_proto,
+	forgev1alpha1.File_pumi_forge_v1alpha1_forge_proto,
 	harnessv1alpha1.File_pumi_harness_v1alpha1_harness_proto,
 	metricsv1alpha1.File_pumi_metrics_v1alpha1_metrics_proto,
 	policyv1alpha1.File_pumi_policy_v1alpha1_policy_proto,

@@ -48,6 +48,8 @@ const (
 // the OpenSpec adapter as the spec check program, the trunk main, the
 // project's commands and protected paths, and the hard caps (decision
 // 0291, getpumi/pumi#150).
+//
+// Verifies: FRG-002
 func TestTheOwnConfigurationIsRead(t *testing.T) {
 	cfg, err := readConfig(ownConfig)
 	if err != nil {

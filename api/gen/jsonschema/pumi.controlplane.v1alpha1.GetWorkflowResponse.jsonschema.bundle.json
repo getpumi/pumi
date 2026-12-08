@@ -42,6 +42,32 @@
       "additionalProperties": false,
       "description": "Invoke is an entry that starts an invocation (decision 0168).",
       "patternProperties": {
+        "^(forge_action)$": {
+          "anyOf": [
+            {
+              "pattern": "^KIND_UNSPECIFIED$",
+              "type": "string"
+            },
+            {
+              "enum": [
+                "KIND_PUSH",
+                "KIND_CHECK_RESULTS",
+                "KIND_HEAD_STATE",
+                "KIND_MERGE",
+                "KIND_MERGE_STATUS"
+              ],
+              "type": "string"
+            },
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            }
+          ],
+          "default": 0,
+          "description": "The action that an external action does on the forge, which also fixes\n its output message (forge-adapter FRG-003). A state that starts an\n external action names one; no other state may.",
+          "title": "Kind"
+        },
         "^(head_commit)$": {
           "default": false,
           "description": "Whether the kernel gives the check the plan's head commit of the input\n tree, its name and text, in Input.head_commit (merge gates MRG-004). Only\n a state that starts a check may set it.",
@@ -93,6 +119,32 @@
           "default": false,
           "description": "Whether the kernel adds the coverage report of the plan's change, with\n the plan's reasons for having no test, to the task of an agent run\n (decisions 0280, 0295 and 0298). Only a state that starts a harness may\n set it.",
           "type": "boolean"
+        },
+        "forgeAction": {
+          "anyOf": [
+            {
+              "pattern": "^KIND_UNSPECIFIED$",
+              "type": "string"
+            },
+            {
+              "enum": [
+                "KIND_PUSH",
+                "KIND_CHECK_RESULTS",
+                "KIND_HEAD_STATE",
+                "KIND_MERGE",
+                "KIND_MERGE_STATUS"
+              ],
+              "type": "string"
+            },
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            }
+          ],
+          "default": 0,
+          "description": "The action that an external action does on the forge, which also fixes\n its output message (forge-adapter FRG-003). A state that starts an\n external action names one; no other state may.",
+          "title": "Kind"
         },
         "handoff": {
           "default": false,

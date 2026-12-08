@@ -236,6 +236,9 @@ func fakeAdapter(mode string) int {
 	if status, ok := groupedModes(mode, in, done, usage); ok {
 		return status
 	}
+	if status, ok := forgeModes(mode, inv, done); ok {
+		return status
+	}
 	fmt.Fprintln(os.Stderr, fakeAdapterPrefix+"no mode", mode)
 	return 9
 }
@@ -652,10 +655,9 @@ func newFixture(t *testing.T, mode string) *fixture {
 		Adapters: map[string]Adapter{
 			fakeAdapterName: {Path: "/proc/self/exe", SHA256: fakeAdapterHash(t)},
 		},
-		Roles:        map[string]string{"frontier": fakeAdapterName},
-		CheckAdapter: fakeAdapterName,
-		Repository:   repo.dir,
-		WorkDir:      t.TempDir(),
+		Roles:      map[string]string{"frontier": fakeAdapterName},
+		Repository: repo.dir,
+		WorkDir:    t.TempDir(),
 		// Long enough for an adapter that stops on its own to start, which
 		// takes a while with the race detector.
 		Grace:       10 * time.Second,
@@ -1287,8 +1289,6 @@ func TestABadConfigIsRefused(t *testing.T) {
 		},
 		"no adapters":                  func(c *Config) { c.Adapters = nil },
 		"an adapter with no SHA-256":   func(c *Config) { c.Adapters[fakeAdapterName] = Adapter{Path: "/proc/self/exe"} },
-		"no check adapter":             func(c *Config) { c.CheckAdapter = "" },
-		"an unknown check adapter":     func(c *Config) { c.CheckAdapter = "unknown" },
 		"a role on an unknown adapter": func(c *Config) { c.Roles["frontier"] = "unknown" },
 		"no repository":                func(c *Config) { c.Repository = "" },
 		"no work directory":            func(c *Config) { c.WorkDir = "" },

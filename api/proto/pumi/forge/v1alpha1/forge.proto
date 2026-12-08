@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: The Pumi Authors
+
+syntax = "proto3";
+
+// The output messages of the forge adapter's actions that no event or fact
+// holds (forge-adapter FRG-001). The actions are pumi.harness.v1alpha1's
+// ForgeAction, and the head state and the merge answer with
+// pumi.facts.v1alpha1.HeadState and pumi.events.v1alpha1.MergePerformed.
+package pumi.forge.v1alpha1;
+
+import "pumi/events/v1alpha1/forge.proto";
+
+// PullRequest is the output of a push: the pull request of the branch.
+message PullRequest {
+  // The forge's number of the change.
+  string id = 1;
+  // The pull request's web URL.
+  string url = 2;
+  // The branch.
+  string branch = 3;
+  // The head commit that was pushed to the branch.
+  string head_commit = 4;
+}
+
+// CheckResults is the output of check results: what the forge has for the
+// head commit.
+message CheckResults {
+  // The head commit.
+  string head_commit = 1;
+  // The result of each check, by its name.
+  repeated pumi.events.v1alpha1.CheckIngested results = 2;
+}
+
+// MergeStatus is the output of merge status: whether the merge happened.
+message MergeStatus {
+  // Whether the pull request of the head commit is merged.
+  bool merged = 1;
+  // The merge commit, when it is merged.
+  string commit = 2;
+}

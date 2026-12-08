@@ -42,8 +42,7 @@ func TestTheShownHarnessRefusesAHarnessItDoesNotKnow(t *testing.T) {
 
 // TestTheShownCodexRunsUseTheCodexAdapterAndOpenAIModels: with
 // PUMI_SHOWN_HARNESS=codex, the model configuration of the shown runs names
-// the Codex adapter for the role, its fallback and the checks, with
-// OpenAI's models, in the API key mode when PUMI_SHOWN_API_KEY_ENV names
+// the Codex adapter for the role and its fallback, with OpenAI's models, in the API key mode when PUMI_SHOWN_API_KEY_ENV names
 // the key's variable (decisions 0243 and 0245).
 func TestTheShownCodexRunsUseTheCodexAdapterAndOpenAIModels(t *testing.T) {
 	t.Setenv(envHarness, "codex")
@@ -64,9 +63,6 @@ func TestTheShownCodexRunsUseTheCodexAdapterAndOpenAIModels(t *testing.T) {
 	if r.GetAdapter() != "codex" || r.GetModel() != "gpt-6.2-sol" ||
 		r.GetFallback().GetAdapter() != "codex" || r.GetFallback().GetModel() != "gpt-6.1-sol" {
 		t.Errorf("the role %s is %v, want codex with gpt-6.2-sol and the fallback gpt-6.1-sol", shownRole, r)
-	}
-	if m.GetCheckAdapter() != "codex" {
-		t.Errorf("the check adapter is %q, want codex", m.GetCheckAdapter())
 	}
 }
 

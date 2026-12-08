@@ -44,8 +44,8 @@ func load(t *testing.T) *workflow.Workflow {
 // and the escalated states.
 var stages = []string{
 	"door", "planning", "spec", "second-opinion", "comparing", "plan-review", "implementing", "archiving", "checking",
-	"scope", "budgets", "dco", "outside-checks", "report-coverage", "conformance-audit",
-	"archived-checking", "archived-scope", "archived-budgets", "archived-dco", "archived-outside-checks",
+	"scope", "budgets", "dco", "pushing", "outside-checks", "report-coverage", "conformance-audit",
+	"archived-checking", "archived-scope", "archived-budgets", "archived-dco", "archived-pushing", "archived-outside-checks",
 	"awaiting-approval", "ready-to-merge", "merging", "merged", "cancelled",
 }
 
@@ -191,8 +191,8 @@ func TestEveryTaskHasItsTextFile(t *testing.T) {
 			t.Errorf("the text file %s is embedded, but no state names its task", name)
 		}
 	}
-	if len(texts) != 10 {
-		t.Errorf("%d task texts are embedded, want 10: %q", len(texts), texts)
+	if len(texts) != 11 {
+		t.Errorf("%d task texts are embedded, want 11: %q", len(texts), texts)
 	}
 }
 
@@ -388,7 +388,8 @@ func TestWalks(t *testing.T) {
 				{result, []string{"archiving:advance"}},
 				{result, []string{"checking:checks", "scope:scope"}},
 				{result, []string{"budgets:budgets"}},
-				{result, []string{"dco:dco", "outside-checks:outsideChecks"}},
+				{result, []string{"dco:dco"}},
+				{result, []string{"pushing:advance", "outside-checks:outsideChecks"}},
 				{result, []string{"report-coverage:advance"}},
 				{result, []string{"conformance-audit:conformance"}},
 				{approval, []string{"awaiting-approval:mergeApproval", "ready-to-merge:merge"}},
@@ -396,7 +397,7 @@ func TestWalks(t *testing.T) {
 			},
 			want: []string{
 				"door", "planning", "spec", "plan-review", "implementing", "archiving", "checking",
-				"scope", "budgets", "dco", "outside-checks", "report-coverage", "conformance-audit",
+				"scope", "budgets", "dco", "pushing", "outside-checks", "report-coverage", "conformance-audit",
 				"awaiting-approval", "ready-to-merge", "merging", "merged",
 			},
 		},
@@ -408,19 +409,21 @@ func TestWalks(t *testing.T) {
 				{result, []string{"implementing:advance"}},
 				{result, []string{"checking:checks", "scope:scope"}},
 				{result, []string{"budgets:budgets"}},
-				{result, []string{"dco:dco", "outside-checks:outsideChecks"}},
+				{result, []string{"dco:dco"}},
+				{result, []string{"pushing:advance", "outside-checks:outsideChecks"}},
 				{result, []string{"report-coverage:advance"}},
 				{result, []string{"conformance-audit:conformance"}},
 				{result, []string{"archiving:advance"}},
 				{result, []string{"archived-checking:checks", "archived-scope:scope"}},
 				{result, []string{"archived-budgets:budgets"}},
-				{result, []string{"archived-dco:dco", "archived-outside-checks:outsideChecks"}},
+				{result, []string{"archived-dco:dco"}},
+				{result, []string{"archived-pushing:advance", "archived-outside-checks:outsideChecks"}},
 				{approval, []string{"awaiting-approval:mergeApproval", "ready-to-merge:merge"}},
 			},
 			want: []string{
-				"implementing", "checking", "scope", "budgets", "dco", "outside-checks", "report-coverage",
+				"implementing", "checking", "scope", "budgets", "dco", "pushing", "outside-checks", "report-coverage",
 				"conformance-audit", "archiving", "archived-checking", "archived-scope", "archived-budgets",
-				"archived-dco", "archived-outside-checks", "awaiting-approval", "ready-to-merge", "merging",
+				"archived-dco", "archived-pushing", "archived-outside-checks", "awaiting-approval", "ready-to-merge", "merging",
 			},
 		},
 		{
@@ -431,12 +434,13 @@ func TestWalks(t *testing.T) {
 				{result, []string{"implementing:advance"}},
 				{result, []string{"checking:checks", "scope:scope"}},
 				{result, []string{"budgets:budgets"}},
-				{result, []string{"dco:dco", "outside-checks:outsideChecks"}},
+				{result, []string{"dco:dco"}},
+				{result, []string{"pushing:advance", "outside-checks:outsideChecks"}},
 				{result, []string{"report-coverage:advance"}},
 				{result, []string{"conformance-audit:conformance"}},
 			},
 			want: []string{
-				"implementing", "checking", "scope", "budgets", "dco", "outside-checks", "report-coverage",
+				"implementing", "checking", "scope", "budgets", "dco", "pushing", "outside-checks", "report-coverage",
 				"conformance-audit", "awaiting-approval",
 			},
 		},
@@ -707,9 +711,10 @@ func TestWalks(t *testing.T) {
 				{result, []string{"checking:checks"}},
 				{override, []string{"scope-escalated:scope"}},
 				{result, []string{"budgets:budgets"}},
-				{result, []string{"dco:dco", "outside-checks:outsideChecks"}},
+				{result, []string{"dco:dco"}},
+				{result, []string{"pushing:advance", "outside-checks:outsideChecks"}},
 			},
-			want: []string{"checking", "scope", "scope-escalated", "budgets", "dco", "outside-checks", "report-coverage"},
+			want: []string{"checking", "scope", "scope-escalated", "budgets", "dco", "pushing", "outside-checks", "report-coverage"},
 		},
 		{
 			name: "a plan review that waits for a person goes on once the person approves the tree",
@@ -894,10 +899,11 @@ func TestWalks(t *testing.T) {
 			from: "dco",
 			steps: []step{
 				{result, []string{"dco:dco"}},
+				{result, []string{"pushing:advance"}},
 				{ingested, nil},
 				{ingested, []string{"outside-checks-escalated:outsideChecks"}},
 			},
-			want: []string{"dco", "outside-checks", "outside-checks-escalated", "outside-checks-escalated", "report-coverage"},
+			want: []string{"dco", "pushing", "outside-checks", "outside-checks-escalated", "outside-checks-escalated", "report-coverage"},
 		},
 		{
 			name: "a plan with tasks for a person waits for them after implementing, then goes on to the checks",
@@ -1260,8 +1266,8 @@ func TestAFailedInvocationRunsAgainThenEscalates(t *testing.T) {
 			t.Errorf("the transitions of %q on failed are %q, want %q", name, got, want)
 		}
 	}
-	if n != 30 {
-		t.Errorf("%d states start an invocation, want 30", n)
+	if n != 32 {
+		t.Errorf("%d states start an invocation, want 32", n)
 	}
 }
 
@@ -1477,6 +1483,90 @@ func checkComparingWalks(t *testing.T, w *workflow.Workflow) {
 	} {
 		if got := walk(t, w, after, tt.from, tt.steps); !slices.Equal(got, tt.want) {
 			t.Errorf("%s: the plan visits %q, want %q", tt.name, got, tt.want)
+		}
+	}
+}
+
+// pushes are the two push states of the first workflow, each with the state
+// whose dco gate leads to it, the outside checks it goes on to, and the archive
+// step under which the walk of it is made.
+var pushes = []struct {
+	push, dco, next string
+	archive         configv1alpha1.Project_ArchiveStep
+}{
+	{"pushing", "dco", "outside-checks", configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING},
+	{"archived-pushing", "archived-dco", "archived-outside-checks", configv1alpha1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE},
+}
+
+// TestThePushStatesStartThePush: pushing and archived pushing each start the
+// forge adapter's push, whose output is PullRequest, with the task push.
+//
+// Verifies: PUL-001
+func TestThePushStatesStartThePush(t *testing.T) {
+	w := load(t)
+	for _, p := range pushes {
+		s := stateOf(t, w, p.push)
+		inv := s.GetInvoke()
+		if s.GetGate() != "" || inv.GetKind() != workflowv1alpha1.Invoke_KIND_EXTERNAL_ACTION || inv.GetRole() != workflowv1alpha1.Invoke_ROLE_AGENT ||
+			inv.GetForgeAction() != harnessv1alpha1.ForgeAction_KIND_PUSH || inv.GetTask() != "push" ||
+			inv.GetOutputMessage() != "pumi.forge.v1alpha1.PullRequest" {
+			t.Errorf("%s is %v, want an external action with forge_action KIND_PUSH, the task push and the output PullRequest", p.push, s)
+		}
+		if text, ok := w.Task("push"); !ok || strings.TrimSpace(text) == "" {
+			t.Error("the task push has no text")
+		}
+	}
+}
+
+// TestThePushIsBetweenTheDcoAndTheOutsideChecks: the dco gate leads to the
+// push, by its result, an override or an approval, and the push goes on to the
+// outside checks; a push that fails or is in doubt runs again, then escalates,
+// and a person's answer pushes again.
+//
+// Verifies: PUL-001, PUL-005
+func TestThePushIsBetweenTheDcoAndTheOutsideChecks(t *testing.T) {
+	w := load(t)
+	for _, p := range pushes {
+		escalated := p.push + "-escalated"
+		if got, want := declared(w, p.dco, result), []string{"dco>" + p.push, "escalate>" + p.dco + "-escalated"}; !slices.Equal(got, want) {
+			t.Errorf("the transitions of %s on result are %q, want %q", p.dco, got, want)
+		}
+		for _, trigger := range []workflow.Trigger{override, approval} {
+			want := []string{"dco>" + p.push, "escalate>" + p.dco + "-escalated"}
+			if got := declared(w, p.dco+"-escalated", trigger); !slices.Equal(got, want) {
+				t.Errorf("the transitions of %s-escalated on %s are %q, want %q", p.dco, trigger, got, want)
+			}
+		}
+		again := []string{"retry>" + p.push, "escalate>" + escalated}
+		checkMoves(t, w, p.push, map[workflow.Trigger][]string{
+			result:              {"advance>" + p.next, "escalate>" + escalated},
+			workflow.InDoubt:    again,
+			workflow.Failed:     again,
+			workflow.CapReached: {"escalate>" + escalated},
+		})
+		checkMoves(t, w, escalated, map[workflow.Trigger][]string{
+			resolved: {"resume>" + p.push, "escalate>" + escalated},
+		})
+		if s := stateOf(t, w, escalated); s.GetWait() == nil || s.GetParent() != "active" {
+			t.Errorf("%s does not wait inside active", escalated)
+		}
+		steps := []step{{failed, nil}, {resolved, []string{escalated + ":resume"}}}
+		if got, want := walk(t, w, p.archive, p.push, steps), []string{p.push, escalated, p.push}; !slices.Equal(got, want) {
+			t.Errorf("a push that fails visits %q, want %q", got, want)
+		}
+	}
+}
+
+// TestTheImplementTaskAsksForTheFollowUps: the task of an implementing run
+// tells the agent to list the work outside the change's scope in followUps and
+// not to defer work that the change needs (decision 0092).
+//
+// Verifies: PUL-004
+func TestTheImplementTaskAsksForTheFollowUps(t *testing.T) {
+	task, _ := load(t).Task("implement")
+	for _, want := range []string{"followUps", "outside the change's scope", "reason", "never deferred"} {
+		if !strings.Contains(task, want) {
+			t.Errorf("the implement task does not mention %q:\n%s", want, task)
 		}
 	}
 }
@@ -1984,6 +2074,11 @@ func TestTheFirstWorkflowUntilMergeApproval(t *testing.T) {
 	}
 	checkIsDone(t, got[Done])
 	delete(got, Done)
+	for _, name := range []string{"pushing", "archived-pushing"} {
+		if got[name] == nil {
+			t.Errorf("the workflow has no state %s: the plan pushes before merge approval (PUL-006)", name)
+		}
+	}
 	for _, s := range load(t).Definition().GetStates() {
 		if !slices.Contains(merge, s.GetName()) {
 			checkSameButDone(t, got[s.GetName()], s)

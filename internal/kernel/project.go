@@ -158,8 +158,9 @@ func (k *kernel) inState(state, declared string) bool {
 // messages above. The latest output of each kind replaces the one before:
 // the declared paths and the reasons for having no test of the planning
 // output (decisions 0171 and 0295), the narratives of the spec check,
-// which a person's change to a narrative runs again (decision 0279), and
-// the coverage report (decision 0294).
+// which a person's change to a narrative runs again (decision 0279), the
+// coverage report (decision 0294), and the summary and follow-ups of the
+// implementation output (pull-request PUL-003).
 func (k *kernel) followOutput(res *eventsv1alpha1.InvocationResult) error {
 	r, ok := k.invocations[res.GetInvocation()]
 	doc := k.documents[res.GetInvocation()]
@@ -190,6 +191,8 @@ func (k *kernel) followOutput(res *eventsv1alpha1.InvocationResult) error {
 			return err
 		}
 		r.followChecks(&out, doc.GetInput().GetTree())
+	case implementationOutput:
+		return r.followImplementation(res)
 	case metricsReport:
 		var out metricsv1alpha1.Report
 		if err := parse(&out, "metrics report"); err != nil {
@@ -210,6 +213,19 @@ func (k *kernel) followOutput(res *eventsv1alpha1.InvocationResult) error {
 		}
 		r.coverage = &out
 	}
+	return nil
+}
+
+// followImplementation keeps the summary and the follow-ups of the
+// implementation output of res, in place of the last ones. An output that asks
+// for commands or an exception does not come here, so it replaces neither
+// (pull-request PUL-003).
+func (r *planRun) followImplementation(res *eventsv1alpha1.InvocationResult) error {
+	var out workflowv1alpha1.ImplementationOutput
+	if err := parseOutput(res, &out, "implementation output"); err != nil {
+		return err
+	}
+	r.summary, r.followUps = out.GetSummary(), out.GetFollowUps()
 	return nil
 }
 

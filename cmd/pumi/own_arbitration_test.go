@@ -70,7 +70,7 @@ func TestPumisOwnArbitrationsAreOfOtherMakers(t *testing.T) {
 }
 
 // auditWithNoVerdict are the steps of the first workflow's plan at a level with
-// metric thresholds, whose conformance audit, plan-a/10, gives no verdict on
+// metric thresholds, whose conformance audit, plan-a/11, gives no verdict on
 // each of its tries, up to the claim of the arbitrator's run.
 func auditWithNoVerdict(tries int) []step {
 	invocation := func(i int) string { return fmt.Sprintf("%s/%d", casePlan, i) }
@@ -78,9 +78,10 @@ func auditWithNoVerdict(tries int) []step {
 		reportOutputOf(invocation(6), checksGoodOutput, ""), claimStep,
 		reportOutputOf(invocation(7), metricsUnderOutput, ""), claimStep,
 		reportOutputOf(invocation(8), dcoSignedOutput, ""), claimStep,
-		reportOutputOf(invocation(9), coverageEmptyOutput, ""), claimStep,
+		reportOutputOf(invocation(9), pushedOutput, ""), claimStep,
+		reportOutputOf(invocation(10), coverageEmptyOutput, ""), claimStep,
 	})
-	const audit = 10
+	const audit = 11
 	for i := range tries {
 		if i > 0 {
 			steps = append(steps, claimStep)

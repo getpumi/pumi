@@ -24,6 +24,7 @@ import (
 	"slices"
 	"strings"
 
+	"getpumi.dev/pumi/api"
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
 	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
@@ -510,16 +511,6 @@ func (l *loader) checkHeadCommit(state string, inv *workflowv1alpha1.Invoke) {
 	}
 }
 
-// forgeOutputs is the output message of each kind of forge action
-// (forge-adapter FRG-001).
-var forgeOutputs = map[harnessv1alpha1.ForgeAction_Kind]string{
-	harnessv1alpha1.ForgeAction_KIND_PUSH:          "pumi.forge.v1alpha1.PullRequest",
-	harnessv1alpha1.ForgeAction_KIND_CHECK_RESULTS: "pumi.forge.v1alpha1.CheckResults",
-	harnessv1alpha1.ForgeAction_KIND_HEAD_STATE:    "pumi.facts.v1alpha1.HeadState",
-	harnessv1alpha1.ForgeAction_KIND_MERGE:         "pumi.events.v1alpha1.MergePerformed",
-	harnessv1alpha1.ForgeAction_KIND_MERGE_STATUS:  "pumi.forge.v1alpha1.MergeStatus",
-}
-
 // checkForgeAction refuses an external action with no forge_action, or whose
 // output message is not its action's, and forge_action on any other kind
 // (forge-adapter FRG-003).
@@ -531,7 +522,7 @@ func (l *loader) checkForgeAction(state string, inv *workflowv1alpha1.Invoke) {
 		}
 		return
 	}
-	switch want, ok := forgeOutputs[action]; {
+	switch want, ok := api.ForgeOutput(action); {
 	case !ok:
 		l.problem("state %q starts an external action with no forge_action that the forge adapter knows: it sets %v (forge-adapter FRG-003)", state, action)
 	case inv.GetOutputMessage() != want:

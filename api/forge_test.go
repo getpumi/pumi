@@ -7,36 +7,51 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 )
 
-// TestEachForgeActionsOutputIsAnOutputMessage: the output of each of the five
-// forge actions is a message that Output gives with its type and the JSON
-// Schema that make generate wrote for it.
+// TestEachForgeActionsOutputIsAnOutputMessage: ForgeOutput gives the output
+// message of each of the five forge actions, which Output gives with its type
+// and the JSON Schema that make generate wrote for it.
 //
 // Verifies: FRG-001
 func TestEachForgeActionsOutputIsAnOutputMessage(t *testing.T) {
-	for action, name := range map[string]string{
-		"push":          "pumi.forge.v1alpha1.PullRequest",
-		"check results": "pumi.forge.v1alpha1.CheckResults",
-		"head state":    "pumi.facts.v1alpha1.HeadState",
-		"merge":         "pumi.events.v1alpha1.MergePerformed",
-		"merge status":  "pumi.forge.v1alpha1.MergeStatus",
+	for kind, want := range map[harnessv1alpha1.ForgeAction_Kind]string{
+		harnessv1alpha1.ForgeAction_KIND_PUSH:          "pumi.forge.v1alpha1.PullRequest",
+		harnessv1alpha1.ForgeAction_KIND_CHECK_RESULTS: "pumi.forge.v1alpha1.CheckResults",
+		harnessv1alpha1.ForgeAction_KIND_HEAD_STATE:    "pumi.facts.v1alpha1.HeadState",
+		harnessv1alpha1.ForgeAction_KIND_MERGE:         "pumi.events.v1alpha1.MergePerformed",
+		harnessv1alpha1.ForgeAction_KIND_MERGE_STATUS:  "pumi.forge.v1alpha1.MergeStatus",
 	} {
-		t.Run(action, func(t *testing.T) {
+		t.Run(kind.String(), func(t *testing.T) {
+			name, _ := ForgeOutput(kind)
 			mt, schema, err := Output(name)
 			if err != nil {
-				t.Fatalf("Output(%s): %v", name, err)
+				t.Fatalf("Output of ForgeOutput(%v) = %q: %v", kind, name, err)
 			}
-			if got := string(mt.Descriptor().FullName()); got != name {
-				t.Errorf("Output(%s) gives the type %s", name, got)
+			if got := string(mt.Descriptor().FullName()); got != want {
+				t.Errorf("ForgeOutput(%v) gives the type %s, want %s", kind, got, want)
 			}
-			want, err := os.ReadFile(filepath.Join(jsonSchemaDir, filepath.Base(name+".jsonschema.bundle.json")))
+			bundle, err := os.ReadFile(filepath.Join(jsonSchemaDir, filepath.Base(want+".jsonschema.bundle.json")))
 			if err != nil {
 				t.Fatal(err)
 			}
-			if schema != string(want) {
-				t.Errorf("Output(%s) gives another JSON Schema than make generate wrote", name)
+			if schema != string(bundle) {
+				t.Errorf("Output(%s) gives another JSON Schema than make generate wrote", want)
 			}
 		})
+	}
+}
+
+// TestAnUnknownForgeActionHasNoOutput: ForgeOutput gives no output message for
+// a kind of forge action that is not one of the five.
+//
+// Verifies: FRG-001
+func TestAnUnknownForgeActionHasNoOutput(t *testing.T) {
+	for _, kind := range []harnessv1alpha1.ForgeAction_Kind{harnessv1alpha1.ForgeAction_KIND_UNSPECIFIED, 99} {
+		if name, ok := ForgeOutput(kind); ok || name != "" {
+			t.Errorf("ForgeOutput(%v) = %q, %v, want none", kind, name, ok)
+		}
 	}
 }

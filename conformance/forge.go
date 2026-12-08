@@ -204,15 +204,6 @@ func (w *forgeWorld) env(token string) []string {
 	})
 }
 
-// forgeMessages are the output message of each kind of action.
-var forgeMessages = map[harnessv1alpha1.ForgeAction_Kind]string{
-	harnessv1alpha1.ForgeAction_KIND_PUSH:          "pumi.forge.v1alpha1.PullRequest",
-	harnessv1alpha1.ForgeAction_KIND_CHECK_RESULTS: "pumi.forge.v1alpha1.CheckResults",
-	harnessv1alpha1.ForgeAction_KIND_HEAD_STATE:    "pumi.facts.v1alpha1.HeadState",
-	harnessv1alpha1.ForgeAction_KIND_MERGE:         "pumi.events.v1alpha1.MergePerformed",
-	harnessv1alpha1.ForgeAction_KIND_MERGE_STATUS:  "pumi.forge.v1alpha1.MergeStatus",
-}
-
 // action returns the action of the kind on the head commit.
 func (w *forgeWorld) action(kind harnessv1alpha1.ForgeAction_Kind) *harnessv1alpha1.ForgeAction {
 	a := &harnessv1alpha1.ForgeAction{Kind: kind, HeadCommit: w.head, Trunk: forgeTrunk}
@@ -233,7 +224,7 @@ func (w *forgeWorld) action(kind harnessv1alpha1.ForgeAction_Kind) *harnessv1alp
 // when the suite had to kill it.
 func (w *forgeWorld) run(t T, action *harnessv1alpha1.ForgeAction, token string) *outcome {
 	t.Helper()
-	message := forgeMessages[action.GetKind()]
+	message, _ := api.ForgeOutput(action.GetKind())
 	_, schema, err := api.Output(message)
 	if err != nil {
 		t.Fatalf("conformance: %v", err)
@@ -272,7 +263,7 @@ func (w *forgeWorld) run(t T, action *harnessv1alpha1.ForgeAction, token string)
 // returns, or nil (decisions 0158, 0160 and 0252).
 func checkForgeProcess(t T, kind harnessv1alpha1.ForgeAction_Kind, status harnessv1alpha1.Result_Status, o *outcome) proto.Message {
 	t.Helper()
-	message := forgeMessages[kind]
+	message, _ := api.ForgeOutput(kind)
 	checkContract(t, scenario{status: status, output: &outputSchema{message: message}}, o)
 	if o.result == nil {
 		return nil

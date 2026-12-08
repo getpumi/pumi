@@ -25,14 +25,16 @@ const forgeValue = "forge-value-6c1f0b9e2a7d4455"
 // whether its environment holds the variable, and its value, and completes
 // with an output that does not hold the token, or one that does.
 const (
-	forgeTokenMode = "forge token"
-	forgeLeakMode  = "forge token in output"
+	forgeTokenMode   = "forge token"
+	forgeLeakMode    = "forge token in output"
+	forgeRefusedMode = "forge token in a refusal"
+	forgeFileMode    = "forge token in an output file's path"
 )
 
 // forgeModes acts in the modes of the forge adapter's tests and reports
 // whether mode is one of them.
 func forgeModes(mode string, inv *harnessv1alpha1.Invocation, done string) (int, bool) {
-	if mode != forgeTokenMode && mode != forgeLeakMode {
+	if mode != forgeTokenMode && mode != forgeLeakMode && mode != forgeRefusedMode && mode != forgeFileMode {
 		return 0, false
 	}
 	value, set := os.LookupEnv(forgeVariable)
@@ -54,7 +56,16 @@ func forgeModes(mode string, inv *harnessv1alpha1.Invocation, done string) (int,
 		}
 	case harnessv1alpha1.Component_KIND_UNSPECIFIED:
 	}
-	return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: output}), true
+	res := &harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: output}
+	switch mode {
+	case forgeRefusedMode:
+		res.Refusals = []*harnessv1alpha1.Refusal{{
+			Tool: harnessv1alpha1.Capabilities_TOOL_KIND_RUN_COMMANDS, Asked: &harnessv1alpha1.Refusal_Command{Command: "curl -H 'Authorization: Bearer " + value + "'"},
+		}}
+	case forgeFileMode:
+		res.OutputFiles = []string{"out/" + value + ".txt"}
+	}
+	return result(res), true
 }
 
 // heldBy is what the fake adapter logs about the token's variable.
@@ -272,5 +283,43 @@ func TestAnAgentRunWhoseOutputHoldsTheTokenFails(t *testing.T) {
 	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED || report.GetResult().GetOutput() != "" {
 		t.Errorf("the outcome is %v with the output %q, want failed with none; the log is\n%s",
 			report.GetOutcome(), report.GetResult().GetOutput(), f.service.log())
+	}
+}
+
+// TestARefusalThatHoldsTheTokenIsMasked: a refusal of the forge adapter whose
+// command holds the token reaches the result with the mask in place of the
+// value.
+//
+// Verifies: FRG-005
+func TestARefusalThatHoldsTheTokenIsMasked(t *testing.T) {
+	f := newFixture(t, forgeRefusedMode)
+	f.withForge(t)
+	f.externalAction()
+	report := f.runOne(t)
+	refusals := report.GetResult().GetRefusals()
+	if len(refusals) != 1 {
+		t.Fatalf("the result has the refusals %v, want one; the log is\n%s", refusals, f.service.log())
+	}
+	if got := refusals[0].GetCommand(); strings.Contains(got, forgeValue) || !strings.Contains(got, maskedCredential) {
+		t.Errorf("the refusal's command is %q, want the mask in place of the token", got)
+	}
+}
+
+// TestAnOutputFileWhosePathHoldsTheTokenFails: a forge adapter that names an
+// output file whose path holds the token fails with no output files.
+//
+// Verifies: FRG-005
+func TestAnOutputFileWhosePathHoldsTheTokenFails(t *testing.T) {
+	f := newFixture(t, forgeFileMode)
+	f.withForge(t)
+	f.externalAction()
+	report := f.runOne(t)
+	log := f.service.log()
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED || len(report.GetResult().GetOutputFiles()) != 0 {
+		t.Errorf("the outcome is %v with the output files %v, want failed with none; the log is\n%s",
+			report.GetOutcome(), report.GetResult().GetOutputFiles(), log)
+	}
+	if !strings.Contains(log, "the path of an output file holds the forge's token") || strings.Contains(log, forgeValue) {
+		t.Errorf("the log does not say that an output file's path held the token, or holds it; it is\n%s", log)
 	}
 }

@@ -17,11 +17,20 @@ import (
 // runner's own, from which the variable of the forge's token is removed for
 // every process but the forge adapter (forge-adapter FRG-004).
 func (r *run) environ(forgeAdapter bool) []string {
+	if forgeAdapter || r.cfg.Forge == nil {
+		return os.Environ()
+	}
+	return environWithout(r.cfg.Forge.TokenEnv)
+}
+
+// environWithout returns the runner's environment without the variable, or
+// all of it when variable is "".
+func environWithout(variable string) []string {
 	env := os.Environ()
-	if forgeAdapter || r.cfg.Forge == nil || r.cfg.Forge.TokenEnv == "" {
+	if variable == "" {
 		return env
 	}
-	prefix := r.cfg.Forge.TokenEnv + "="
+	prefix := variable + "="
 	return slices.DeleteFunc(env, func(entry string) bool { return strings.HasPrefix(entry, prefix) })
 }
 

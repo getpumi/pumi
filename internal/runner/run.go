@@ -456,6 +456,9 @@ func RunOne(ctx context.Context, cfg Config) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	if cfg.Forge != nil {
+		repo.hide = cfg.Forge.TokenEnv
+	}
 	// The lease is counted from before the claim, so that the runner never
 	// takes it to end later than the control plane does (decision 0205).
 	claimed := time.Now()

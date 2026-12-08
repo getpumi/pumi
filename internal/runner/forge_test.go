@@ -8,6 +8,8 @@ import (
 	"encoding/hex"
 	"fmt"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -349,5 +351,41 @@ func TestAnOutputFileWhosePathHoldsTheTokenFails(t *testing.T) {
 	}
 	if !strings.Contains(log, "the path of an output file holds the forge's token") || strings.Contains(log, forgeValue) {
 		t.Errorf("the log does not say that an output file's path held the token, or holds it; it is\n%s", log)
+	}
+}
+
+// TestNoGitCommandOfTheRunnerGetsTheTokensVariable: the git commands that the
+// runner runs on the project's repository and on a workspace's do not have
+// the token's variable, since a workspace's configuration is the agent's to
+// write.
+//
+// Verifies: FRG-004
+func TestNoGitCommandOfTheRunnerGetsTheTokensVariable(t *testing.T) {
+	const variable = "PUMI_TEST_FORGE_GIT_VARIABLE"
+	t.Setenv(variable, forgeValue)
+	g, err := openRepository(t.Context(), newTestRepo(t).dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.hide = variable
+	// An alias that starts with ! runs in a shell with git's environment.
+	env := exec.CommandContext(t.Context(), "git", "-c", "alias.pumienv=!env", "pumienv")
+	got, err := g.run(env, "", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws := workspaceRepository{work: t.TempDir(), objectFormat: g.objectFormat, hide: variable}
+	ws.gitDir = filepath.Join(ws.work, ".git")
+	if _, err := ws.run(exec.CommandContext(t.Context(), "git", "init", "--quiet", "--template="), false, nil); err != nil {
+		t.Fatal(err)
+	}
+	inWorkspace, err := ws.run(exec.CommandContext(t.Context(), "git", "-c", "alias.pumienv=!env", "pumienv"), false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, out := range map[string]string{"the project's repository": got, "a workspace's repository": inWorkspace} {
+		if strings.Contains(out, forgeValue) {
+			t.Errorf("a git command on %s has the token's variable", name)
+		}
 	}
 }

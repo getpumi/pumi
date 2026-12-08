@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"google.golang.org/protobuf/proto"
 
@@ -255,6 +256,47 @@ func TestAForgeSection(t *testing.T) {
 			_, err := readConfig(writeTestConfig(t, models(signedIn)+"\n"+section(fields)))
 			if err == nil || !strings.Contains(err.Error(), "forge."+tc.field) {
 				t.Errorf("readConfig = %v, want an error that names forge.%s", err, tc.field)
+			}
+		})
+	}
+}
+
+// TestTheCheckIntervalOfTheForge: the runner gets the forge section's
+// check_interval, one minute when it is not set and none when it is zero, and a
+// negative one is refused, naming it.
+//
+// Verifies: CIR-005
+func TestTheCheckIntervalOfTheForge(t *testing.T) {
+	section := func(interval string) string {
+		return models(signedIn) + "\n" + `forge { executable: "bin/forge" sha256: "` + validSHA +
+			`" token_env: "PUMI_VARIABLE_1" repository: "o/r" ` + interval + ` }`
+	}
+	for name, tc := range map[string]struct {
+		interval string
+		want     time.Duration
+	}{
+		"not set":     {"", time.Minute},
+		"zero":        {"check_interval {}", 0},
+		"two seconds": {"check_interval { seconds: 2 }", 2 * time.Second},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg, err := readConfig(writeTestConfig(t, section(tc.interval)))
+			if err != nil {
+				t.Fatalf("readConfig = %v, want the file read", err)
+			}
+			if got := runnerConfig(cfg, nil, nil, "dir", "work", nil).CheckInterval; got != tc.want {
+				t.Errorf("the runner's check interval is %v, want %v", got, tc.want)
+			}
+		})
+	}
+	for name, interval := range map[string]string{
+		"negative seconds":     "check_interval { seconds: -1 }",
+		"negative nanoseconds": "check_interval { nanos: -1 }",
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := readConfig(writeTestConfig(t, section(interval)))
+			if err == nil || !strings.Contains(err.Error(), "forge.check_interval") {
+				t.Errorf("readConfig = %v, want an error that names forge.check_interval", err)
 			}
 		})
 	}

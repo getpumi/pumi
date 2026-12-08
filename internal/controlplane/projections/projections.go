@@ -229,8 +229,13 @@ func answers(fired *eventsv1alpha1.TransitionFired) bool {
 }
 
 // counts reports whether the transition is an attempt of the gate: an entry
-// into it or, for the gate InDoubt, a run again from a state with no gate.
+// into it or, for the gate InDoubt, a run again from a state with no gate. A
+// read again of the check results while a result is pending is none (decision
+// 0525).
 func (c *attemptCount) counts(fired *eventsv1alpha1.TransitionFired) bool {
+	if fired.GetChecksPending() {
+		return false
+	}
 	if c.gate == InDoubt {
 		return (fired.GetTrigger() == InDoubt || fired.GetTrigger() == Failed) && fired.GetToState() == fired.GetFromState()
 	}

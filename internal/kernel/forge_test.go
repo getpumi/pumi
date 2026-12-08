@@ -166,52 +166,123 @@ func TestAPushInDoubtRunsAgainWithoutAsking(t *testing.T) {
 				t.Fatalf("the first workflow has no state %s that starts an invocation", state)
 			}
 			req := mustRequest(t, r, state, k.states[state].GetInvoke())
-
-			c := &scriptClient{}
-			again, r2 := pushKernel(t, c)
-			again.cfg.Resolve = func(context.Context, *runnerv1alpha1.Invocation) (bool, error) {
-				t.Error("the kernel asked whether the push happened")
-				return false, nil
-			}
-			r2.state = state
-			if err := again.follow(req); err != nil {
-				t.Fatal(err)
-			}
-			again.ended[r2.invocation] = true
-			if err := r2.recoverInDoubt(t.Context()); err != nil {
-				t.Fatal(err)
-			}
-			checkRetriedPush(t, c, state)
+			checkRetriedWithoutAsking(t, req, state, harnessv1alpha1.ForgeAction_KIND_PUSH)
 		})
 	}
 }
 
-// checkRetriedPush fails the test unless the kernel of c fired the in-doubt
-// transition of state back to itself and requested the push a1/2.
-func checkRetriedPush(t *testing.T, c *scriptClient, state string) {
+// checkRetriedWithoutAsking starts a kernel again while the invocation of req,
+// of the state's forge action kind, was requested and never finished, and fails
+// the test when the kernel asks whether it happened, or does not retry it.
+func checkRetriedWithoutAsking(t *testing.T, req *cloudeventsv1.CloudEvent, state string, kind harnessv1alpha1.ForgeAction_Kind) {
+	t.Helper()
+	c := &scriptClient{}
+	again, r := pushKernel(t, c)
+	again.cfg.Resolve = func(context.Context, *runnerv1alpha1.Invocation) (bool, error) {
+		t.Errorf("the kernel asked whether the %v happened", kind)
+		return false, nil
+	}
+	r.state = state
+	if err := again.follow(req); err != nil {
+		t.Fatal(err)
+	}
+	again.ended[r.invocation] = true
+	if err := r.recoverInDoubt(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	checkRetried(t, c, state, kind)
+}
+
+// checkRetried fails the test unless the kernel of c fired the in-doubt
+// transition of state back to itself and requested the forge action kind as the
+// invocation a1/2.
+func checkRetried(t *testing.T, c *scriptClient, state string, kind harnessv1alpha1.ForgeAction_Kind) {
 	t.Helper()
 	fired := firedOf(t, c)
 	if len(fired) != 1 || fired[0].GetTrigger() != InDoubt || fired[0].GetToState() != state || fired[0].GetAction() != "retry" {
 		t.Fatalf("the kernel fired %v, want the retry of %s on in-doubt", fired, state)
 	}
-	var requested []*cloudeventsv1.CloudEvent
-	for _, e := range c.appended {
-		if e.GetType() == events.TypeInvocationRequested {
-			requested = append(requested, e)
-		}
-	}
+	requested := requestedOf(t, c)
 	if len(requested) != 1 {
-		t.Fatalf("the kernel requested %d invocations, want one push", len(requested))
+		t.Fatalf("the kernel requested %d invocations, want one", len(requested))
 	}
-	var data eventsv1alpha1.InvocationRequested
-	if err := unpack(requested[0], &data); err != nil {
-		t.Fatal(err)
+	if doc := requested[0]; doc.GetInvocation() != "a1/2" || doc.GetForgeAction().GetKind() != kind {
+		t.Errorf("the kernel requested %v, want the %v as the new invocation a1/2", doc, kind)
 	}
-	doc, err := events.Document(&data)
-	if err != nil {
-		t.Fatal(err)
+}
+
+// requestedOf returns the documents of the invocations that the kernel of c
+// requested.
+func requestedOf(t *testing.T, c *scriptClient) []*runnerv1alpha1.Invocation {
+	t.Helper()
+	var out []*runnerv1alpha1.Invocation
+	for _, e := range c.appended {
+		if e.GetType() != events.TypeInvocationRequested {
+			continue
+		}
+		var data eventsv1alpha1.InvocationRequested
+		if err := unpack(e, &data); err != nil {
+			t.Fatal(err)
+		}
+		doc, err := events.Document(&data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, doc)
 	}
-	if doc.GetInvocation() != "a1/2" || doc.GetForgeAction().GetKind() != harnessv1alpha1.ForgeAction_KIND_PUSH {
-		t.Errorf("the kernel requested %v, want the push as the new invocation a1/2", doc)
+	return out
+}
+
+// checkResultsStates are the states of the first workflow that read the check
+// results.
+var checkResultsStates = []string{"outside-checks", "archived-outside-checks"}
+
+// TestTheDocumentOfTheReadNamesTheHeadCommitOfTheNewestTree: the document of a
+// read names the forge action check results, the plan's head commit of the
+// plan's newest tree and the trunk, also after a rework with another tree.
+//
+// Verifies: CIR-002
+func TestTheDocumentOfTheReadNamesTheHeadCommitOfTheNewestTree(t *testing.T) {
+	for _, state := range checkResultsStates {
+		t.Run(state, func(t *testing.T) {
+			k, r := pushKernel(t, &scriptClient{})
+			if k.states[state].GetInvoke() == nil {
+				t.Fatalf("the first workflow has no state %s that starts an invocation", state)
+			}
+			for _, tree := range []string{"t1", "t2"} {
+				succeeded(t, k, r, "implementing", `{"summary":"s"}`, tree)
+				checkRead(t, documentOfState(t, k, r, state).GetForgeAction(), tree)
+			}
+		})
+	}
+}
+
+// checkRead fails the test unless action reads the check results of the head
+// commit of tree, with the trunk main.
+func checkRead(t *testing.T, action *harnessv1alpha1.ForgeAction, tree string) {
+	t.Helper()
+	if action.GetKind() != harnessv1alpha1.ForgeAction_KIND_CHECK_RESULTS || action.GetTrunk() != "main" {
+		t.Errorf("the forge action is %v, want the check results with the trunk main", action)
+	}
+	if head := action.GetHeadCommit(); head.GetName() != "head-"+tree || head.GetText() == "" {
+		t.Errorf("the read has the head commit %v, want the plan's head commit of %s", head, tree)
+	}
+}
+
+// TestAReadInDoubtRunsAgainWithoutAsking: a kernel that starts again while a
+// read was requested and never finished does not ask whether it happened, and
+// retries the read as a new invocation.
+//
+// Verifies: CIR-006
+func TestAReadInDoubtRunsAgainWithoutAsking(t *testing.T) {
+	for _, state := range checkResultsStates {
+		t.Run(state, func(t *testing.T) {
+			k, r := pushKernel(t, &scriptClient{})
+			if k.states[state].GetInvoke() == nil {
+				t.Fatalf("the first workflow has no state %s that starts an invocation", state)
+			}
+			req := mustRequest(t, r, state, k.states[state].GetInvoke())
+			checkRetriedWithoutAsking(t, req, state, harnessv1alpha1.ForgeAction_KIND_CHECK_RESULTS)
+		})
 	}
 }

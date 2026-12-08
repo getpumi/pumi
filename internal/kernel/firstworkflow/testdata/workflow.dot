@@ -127,8 +127,9 @@ digraph {
 	"archived-implementing-asking" -> "archived-implementing" [label="grant.allowed / resume\lgrant.refused / resume\l"];
 	"archived-implementing-escalated" -> "archived-implementing-escalated" [label="🔄 escalation.resolved / escalate"];
 	"archived-implementing-escalated" -> "archived-implementing" [label="escalation.resolved / resume"];
-	"archived-outside-checks" -> "archived-outside-checks-escalated" [label="entered / escalate"];
-	"archived-outside-checks" -> "awaiting-approval" [label="entered / outsideChecks"];
+	"archived-outside-checks" -> "archived-outside-checks-escalated" [label="cap-reached / escalate\lfailed / escalate\lin-doubt / escalate\lresult / escalate\l"];
+	"archived-outside-checks" -> "archived-outside-checks" [label="🔄 failed / retry\l🔄 in-doubt / retry\l🔄 result / advance [checks pending]\l"];
+	"archived-outside-checks" -> "awaiting-approval" [label="result / outsideChecks"];
 	"archived-outside-checks-escalated" -> "archived-outside-checks-escalated" [label="🔄 approval.recorded / escalate\l🔄 check.ingested / escalate\l🔄 escalation.resolved / escalate\l🔄 override.recorded / escalate\l"];
 	"archived-outside-checks-escalated" -> "awaiting-approval" [label="approval.recorded / outsideChecks\lcheck.ingested / outsideChecks\loverride.recorded / outsideChecks\l"];
 	"archived-outside-checks-escalated" -> "archived-implementing" [label="escalation.resolved / resume"];
@@ -259,8 +260,9 @@ digraph {
 	merging -> merged [label="result / advance"];
 	"merging-escalated" -> "merging-escalated" [label="🔄 escalation.resolved / escalate"];
 	"merging-escalated" -> "ready-to-merge" [label="escalation.resolved / resume"];
-	"outside-checks" -> "outside-checks-escalated" [label="entered / escalate"];
-	"outside-checks" -> "report-coverage" [label="entered / outsideChecks"];
+	"outside-checks" -> "outside-checks-escalated" [label="cap-reached / escalate\lfailed / escalate\lin-doubt / escalate\lresult / escalate\l"];
+	"outside-checks" -> "outside-checks" [label="🔄 failed / retry\l🔄 in-doubt / retry\l🔄 result / advance [checks pending]\l"];
+	"outside-checks" -> "report-coverage" [label="result / outsideChecks"];
 	"outside-checks-escalated" -> "outside-checks-escalated" [label="🔄 approval.recorded / escalate\l🔄 check.ingested / escalate\l🔄 escalation.resolved / escalate\l🔄 override.recorded / escalate\l"];
 	"outside-checks-escalated" -> "report-coverage" [label="approval.recorded / outsideChecks\lcheck.ingested / outsideChecks\loverride.recorded / outsideChecks\l"];
 	"outside-checks-escalated" -> implementing [label="escalation.resolved / resume"];

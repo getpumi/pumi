@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: The Pumi Authors
+
+# "reading" reads the check results and has a transition for pending checks on
+# failed, not on result (ci-results CIR-004).
+name: "small"
+version: "1"
+initial: "reading"
+
+states {
+  name: "reading"
+  invoke {
+    role: ROLE_AGENT
+    kind: KIND_EXTERNAL_ACTION
+    task: "plan"
+    output_message: "pumi.forge.v1alpha1.CheckResults"
+    forge_action: KIND_CHECK_RESULTS
+  }
+  transitions {
+    trigger { result {} }
+    target: "done"
+    action: "escalate"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "done"
+    action: "escalate"
+  }
+  transitions {
+    trigger { cap_reached {} }
+    target: "done"
+    action: "escalate"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "reading"
+    action: "retry"
+    checks_pending: true
+  }
+  transitions {
+    trigger { failed {} }
+    target: "done"
+    action: "escalate"
+  }
+}
+
+states {
+  name: "done"
+  final {}
+}

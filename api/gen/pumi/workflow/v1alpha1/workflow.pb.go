@@ -714,7 +714,13 @@ type Transition struct {
 	// Whether the transition holds for a reversal only (requirement RVS-005,
 	// decision 0429): the kernel skips it unless its target is the reversed
 	// ruling's return state.
-	Reversal      bool `protobuf:"varint,6,opt,name=reversal,proto3" json:"reversal,omitempty"`
+	Reversal bool `protobuf:"varint,6,opt,name=reversal,proto3" json:"reversal,omitempty"`
+	// Whether the transition holds only while the checks are still pending
+	// (ci-results CIR-004): the kernel skips it unless the result of the
+	// state's invocation, a pumi.forge.v1alpha1.CheckResults, holds a pending
+	// result or no result at all. Only a transition on result of a state whose
+	// external action has the forge action check results may set it.
+	ChecksPending bool `protobuf:"varint,7,opt,name=checks_pending,json=checksPending,proto3" json:"checks_pending,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -787,6 +793,13 @@ func (x *Transition) GetRequester() bool {
 func (x *Transition) GetReversal() bool {
 	if x != nil {
 		return x.Reversal
+	}
+	return false
+}
+
+func (x *Transition) GetChecksPending() bool {
+	if x != nil {
+		return x.ChecksPending
 	}
 	return false
 }
@@ -1262,7 +1275,7 @@ const file_pumi_workflow_v1alpha1_workflow_proto_rawDesc = "" +
 	"\x12tasks_for_a_person\x18\x01 \x01(\bR\x0ftasksForAPerson\x12-\n" +
 	"\x12exception_approval\x18\x02 \x01(\bR\x11exceptionApproval\"\x1f\n" +
 	"\x05Final\x12\x16\n" +
-	"\x06merged\x18\x01 \x01(\bR\x06merged\"\x81\x02\n" +
+	"\x06merged\x18\x01 \x01(\bR\x06merged\"\xa8\x02\n" +
 	"\n" +
 	"Transition\x129\n" +
 	"\atrigger\x18\x01 \x01(\v2\x1f.pumi.workflow.v1alpha1.TriggerR\atrigger\x12\x16\n" +
@@ -1270,7 +1283,8 @@ const file_pumi_workflow_v1alpha1_workflow_proto_rawDesc = "" +
 	"\x06action\x18\x03 \x01(\tR\x06action\x12N\n" +
 	"\rarchive_steps\x18\x04 \x03(\x0e2).pumi.config.v1alpha1.Project.ArchiveStepR\farchiveSteps\x12\x1c\n" +
 	"\trequester\x18\x05 \x01(\bR\trequester\x12\x1a\n" +
-	"\breversal\x18\x06 \x01(\bR\breversal\"\xf5\x04\n" +
+	"\breversal\x18\x06 \x01(\bR\breversal\x12%\n" +
+	"\x0echecks_pending\x18\a \x01(\bR\rchecksPending\"\xf5\x04\n" +
 	"\aTrigger\x12J\n" +
 	"\x06result\x18\x01 \x01(\v20.pumi.workflow.v1alpha1.Trigger.InvocationResultH\x00R\x06result\x12H\n" +
 	"\aentered\x18\x02 \x01(\v2,.pumi.workflow.v1alpha1.Trigger.StateEnteredH\x00R\aentered\x12\x16\n" +

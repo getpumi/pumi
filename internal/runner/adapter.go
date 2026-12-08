@@ -48,6 +48,9 @@ type execution struct {
 	// error when the runner stopped, or the error of a call of
 	// RunnerService while the adapter ran.
 	ended error
+	// unstarted reports that the runner ended the invocation while it waited
+	// before it started the adapter, which never ran.
+	unstarted bool
 }
 
 // execute starts the adapter at path in the workspace with the harness invocation
@@ -124,6 +127,10 @@ type supervisor struct {
 	// beatFirst makes the supervisor send a heartbeat at once, so that a
 	// cancel that arrived since the last one stops a short command too.
 	beatFirst bool
+	// beatLast makes the supervisor send a heartbeat when what it supervises
+	// ends, unless a cancel or an end came first, so that a cancel that
+	// arrived since the last one keeps an adapter from starting after a wait.
+	beatLast bool
 	// limit fires when the wall time left has passed; nil when there is no
 	// limit.
 	limit <-chan time.Time
@@ -161,8 +168,7 @@ func (s *supervisor) supervise(ctx context.Context) *execution {
 	for {
 		select {
 		case err := <-s.done:
-			s.ex.waitErr = err
-			return &s.ex
+			return s.finish(ctx, err)
 		case <-stopped:
 			stopped = nil
 			s.end(ctx.Err())
@@ -180,11 +186,26 @@ func (s *supervisor) supervise(ctx context.Context) *execution {
 			s.meterStop()
 		case <-s.kill:
 			s.kill = nil
+			// A wait before an adapter starts has no process to kill.
+			if s.process == nil {
+				continue
+			}
 			if err := killGroup(s.process); err != nil {
 				s.run.log.note("the adapter could not be killed: %v", err)
 			}
 		}
 	}
+}
+
+// finish records how the adapter's wait ended and, for a supervision that
+// beats last, renews the lease once more so that a cancel request sent
+// during the wait is seen before anything starts after it.
+func (s *supervisor) finish(ctx context.Context, err error) *execution {
+	s.ex.waitErr = err
+	if s.beatLast && !s.ex.cancelled && s.ex.ended == nil {
+		s.heartbeat(ctx)
+	}
+	return &s.ex
 }
 
 // heartbeat renews the lease, stops the adapter when the response carries

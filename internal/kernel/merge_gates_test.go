@@ -219,6 +219,142 @@ func TestADeniedDcoGateEscalatesAndRequestsNoImplementingRun(t *testing.T) {
 	}
 }
 
+// checkResultsJSON returns the output of a read of the head commit of the input
+// tree whose results are the pairs of a check's name and its result, such as
+// "ci", "PENDING".
+func checkResultsJSON(pairs ...string) string {
+	results := make([]string, 0, len(pairs)/2)
+	for i := 0; i+1 < len(pairs); i += 2 {
+		results = append(results, `{"check":"`+pairs[i]+`","commit":"head-`+inputTree+`","result":"RESULT_`+pairs[i+1]+`"}`)
+	}
+	return `{"headCommit":"head-` + inputTree + `","results":[` + strings.Join(results, ",") + `]}`
+}
+
+// finishRead runs the read of state to its success with the output out and
+// handles its invocation.finished as the trigger it is.
+func finishRead(t *testing.T, k *kernel, r *planRun, state, out string) {
+	t.Helper()
+	if k.states[state].GetInvoke() == nil {
+		t.Fatalf("the first workflow has no state %s that starts an invocation", state)
+	}
+	r.state = state
+	evs := succeeded(t, k, r, state, out, "")
+	if err := k.fireFor(t.Context(), evs[len(evs)-1]); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestAPendingReadIsReadAgainAndAFailedOneEscalates: when the outsideChecks
+// gate denies the tree on a read that reported a pending result or none, the
+// plan enters the reading state again and reads again without escalating, and
+// with nothing pending it escalates and reads no more.
+//
+// Verifies: CIR-004
+func TestAPendingReadIsReadAgainAndAFailedOneEscalates(t *testing.T) {
+	for name, tc := range map[string]struct {
+		out   string
+		again bool
+	}{
+		"pending":                       {checkResultsJSON("ci", "PENDING"), true},
+		"nothing reported yet":          {checkResultsJSON(), true},
+		"failed":                        {checkResultsJSON("ci", "FAILED"), false},
+		"failed while one is pending":   {checkResultsJSON("ci", "FAILED", "lint", "PENDING"), true},
+		"passed, and one is missing":    {checkResultsJSON("lint", "PASSED"), false},
+		"an output that does not parse": {`{"results":`, false},
+	} {
+		for _, state := range checkResultsStates {
+			t.Run(name+" in "+state, func(t *testing.T) {
+				c := &scriptClient{deny: map[string]bool{"outsideChecks": true}}
+				k, r := pushKernel(t, c)
+				finishRead(t, k, r, state, tc.out)
+				checkAfterDenial(t, c, state, tc.again)
+			})
+		}
+	}
+}
+
+// checkAfterDenial fails the test unless the kernel of c, after the gate denied
+// a read of state, advanced to state and requested a new read without
+// escalating when again is true, and otherwise escalated and requested nothing.
+func checkAfterDenial(t *testing.T, c *scriptClient, state string, again bool) {
+	t.Helper()
+	to, action, reads := state+"-escalated", "escalate", 0
+	if again {
+		to, action, reads = state, "advance", 1
+	}
+	fired := firedOf(t, c)
+	if len(fired) != 1 || fired[0].GetToState() != to || fired[0].GetAction() != action {
+		t.Fatalf("the kernel fired %v, want %s to %s", fired, action, to)
+	}
+	// A read again is marked, so that it uses no attempt of the gate (decision
+	// 0525); an escalation is not.
+	if fired[0].GetChecksPending() != again {
+		t.Errorf("the transition fired has checks_pending %v, want %v", fired[0].GetChecksPending(), again)
+	}
+	requested := requestedOf(t, c)
+	if len(requested) != reads {
+		t.Fatalf("the kernel requested %d invocations, want %d", len(requested), reads)
+	}
+	if again && requested[0].GetForgeAction().GetKind() != harnessv1alpha1.ForgeAction_KIND_CHECK_RESULTS {
+		t.Errorf("the kernel requested %v, want a new read", requested[0])
+	}
+	raised := slices.ContainsFunc(c.appended, func(e *cloudeventsv1.CloudEvent) bool { return e.GetType() == events.TypeEscalationRaised })
+	if raised == again {
+		t.Errorf("the kernel raised an escalation: %v, want %v", raised, !again)
+	}
+}
+
+// outsideGate is a control plane whose outsideChecks gate passes when every
+// required check passed on the head commit that the decision names, from the
+// check.ingested events that ingested holds.
+type outsideGate struct {
+	*scriptClient
+	required []string
+	ingested []*eventsv1alpha1.CheckIngested
+}
+
+func (g *outsideGate) Decide(ctx context.Context, req *controlplanev1alpha1.DecideRequest) (*controlplanev1alpha1.DecideResponse, error) {
+	if req.GetAction() == "outsideChecks" {
+		passed := map[string]bool{}
+		for _, c := range g.ingested {
+			if c.GetCommit() == req.GetKeys().GetHeadCommit() {
+				passed[c.GetCheck()] = c.GetResult() == eventsv1alpha1.CheckIngested_RESULT_PASSED
+			}
+		}
+		g.deny = map[string]bool{"outsideChecks": slices.ContainsFunc(g.required, func(c string) bool { return !passed[c] })}
+	}
+	return g.scriptClient.Decide(ctx, req)
+}
+
+// TestAPersonsResultCountsInTheDecisionOnTheNextRead: a person's check.ingested
+// for the head commit fires nothing while the plan reads, and counts in the
+// decision on the next read's result.
+//
+// Verifies: CIR-007
+func TestAPersonsResultCountsInTheDecisionOnTheNextRead(t *testing.T) {
+	c := &scriptClient{}
+	k, r := pushKernel(t, c)
+	manual := &eventsv1alpha1.CheckIngested{Commit: "head-" + inputTree, Check: "manual", Result: eventsv1alpha1.CheckIngested_RESULT_PASSED}
+	gate := &outsideGate{scriptClient: c, required: []string{"ci", "manual"}, ingested: []*eventsv1alpha1.CheckIngested{manual}}
+	k.cfg.Client = gate
+	r.state = "outside-checks"
+	e, err := events.New(manual, events.Attributes{ID: "ingested-manual", Source: "/person", Subject: "a1", Tenant: "kernel"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := k.fireFor(t.Context(), e); err != nil {
+		t.Fatal(err)
+	}
+	if len(c.appended) != 0 {
+		t.Fatalf("a person's result fired %v while the plan reads, want nothing", c.appended)
+	}
+	gate.ingested = append(gate.ingested, &eventsv1alpha1.CheckIngested{Commit: "head-" + inputTree, Check: "ci", Result: eventsv1alpha1.CheckIngested_RESULT_PASSED})
+	finishRead(t, k, r, "outside-checks", checkResultsJSON("ci", "PASSED"))
+	if fired := firedOf(t, c); len(fired) != 1 || fired[0].GetToState() != "report-coverage" || fired[0].GetAction() != "outsideChecks" {
+		t.Errorf("the kernel fired %v, want outsideChecks to report-coverage", fired)
+	}
+}
+
 // Verifies: MRG-008
 func TestACheckIngestedThatPassesTheLastRequiredCheckMovesTheEscalatedPlanOn(t *testing.T) {
 	k, r := headCommitKernel(t, &headCommitWriter{}, "", "c0")

@@ -64,6 +64,10 @@ func firingOf(tr Transition) firing {
 	if tr.Reversal {
 		label += " [reversal " + tr.Target + "]"
 	}
+	// A transition for pending checks says so (ci-results CIR-004).
+	if tr.ChecksPending {
+		label += " [checks pending]"
+	}
 	return firing{index: tr.Index, label: label}
 }
 

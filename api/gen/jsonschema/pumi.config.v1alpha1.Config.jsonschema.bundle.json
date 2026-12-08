@@ -1,5 +1,11 @@
 {
   "$defs": {
+    "google.protobuf.Duration.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "format": "duration",
+      "title": "Duration",
+      "type": "string"
+    },
     "pumi.config.v1alpha1.Adapter.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
@@ -256,6 +262,10 @@
       "additionalProperties": false,
       "description": "Forge is the forge adapter and the repository it works on. The runner\n starts it with the process contract of the harness adapters, with\n pumi.harness.v1alpha1.Invocation.forge set.",
       "patternProperties": {
+        "^(check_interval)$": {
+          "$ref": "#/$defs/google.protobuf.Duration.jsonschema.json",
+          "description": "How long the runner waits before it starts the forge adapter for each\n read of the check results (ci-results CIR-005): one minute when it is not\n set, and no wait when it is set to zero. pumi refuses a negative one."
+        },
         "^(token_env)$": {
           "default": "",
           "description": "The name of the environment variable that holds the forge's token, such\n as PUMI_GITHUB_TOKEN. Only the forge adapter gets the variable: the runner\n removes it from every agent run, check and rerun of a command, and masks\n its value in every log (forge-adapter FRG-004 and FRG-005). pumi run\n refuses to start when the workflow starts an external action and the\n variable is unset or empty.",
@@ -263,6 +273,10 @@
         }
       },
       "properties": {
+        "checkInterval": {
+          "$ref": "#/$defs/google.protobuf.Duration.jsonschema.json",
+          "description": "How long the runner waits before it starts the forge adapter for each\n read of the check results (ci-results CIR-005): one minute when it is not\n set, and no wait when it is set to zero. pumi refuses a negative one."
+        },
         "executable": {
           "default": "",
           "description": "The executable, relative to the directory of the configuration file or\n absolute.",

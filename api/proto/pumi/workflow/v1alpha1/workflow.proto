@@ -195,6 +195,12 @@ message Transition {
   // decision 0429): the kernel skips it unless its target is the reversed
   // ruling's return state.
   bool reversal = 6;
+  // Whether the transition holds only while the checks are still pending
+  // (ci-results CIR-004): the kernel skips it unless the result of the
+  // state's invocation, a pumi.forge.v1alpha1.CheckResults, holds a pending
+  // result or no result at all. Only a transition on result of a state whose
+  // external action has the forge action check results may set it.
+  bool checks_pending = 7;
 }
 
 // Trigger is what fires a transition (decision 0170): exactly one of these.

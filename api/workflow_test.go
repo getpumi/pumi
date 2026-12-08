@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
 	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -141,7 +142,7 @@ func TestFinalCarriesMerged(t *testing.T) {
 
 func TestATransitionHasATriggerATargetAnActionAndTheArchiveStepsItHoldsUnder(t *testing.T) {
 	tr := (&workflowv1alpha1.Transition{}).ProtoReflect().Descriptor()
-	if got, want := fieldNames(tr), []string{"action", "archive_steps", "requester", "reversal", "target", "trigger"}; !slices.Equal(got, want) {
+	if got, want := fieldNames(tr), []string{"action", "archive_steps", "checks_pending", "requester", "reversal", "target", "trigger"}; !slices.Equal(got, want) {
 		t.Fatalf("Transition has %q, want %q (decisions 0168 and 0296)", got, want)
 	}
 	if f := fieldOf(t, tr, "archive_steps"); !f.IsList() || f.Enum() == nil || f.Enum().FullName() != "pumi.config.v1alpha1.Project.ArchiveStep" {
@@ -377,6 +378,23 @@ func TestTheWorkflowSchemaHasRequestersAndApprovals(t *testing.T) {
 	w := (&workflowv1alpha1.Wait{}).ProtoReflect().Descriptor()
 	if f := fieldOf(t, w, "exception_approval"); f.Kind() != protoreflect.BoolKind || f.IsList() {
 		t.Errorf("Wait.exception_approval is not a bool (decision 0434)")
+	}
+}
+
+// Verifies: CIR-004
+func TestTheWorkflowSchemaHasChecksPending(t *testing.T) {
+	tr := (&workflowv1alpha1.Transition{}).ProtoReflect().Descriptor()
+	if f := fieldOf(t, tr, "checks_pending"); f.Kind() != protoreflect.BoolKind || f.IsList() || f.Number() != 7 {
+		t.Errorf("Transition.checks_pending is not a bool with the number 7")
+	}
+}
+
+// Verifies: CIR-005
+func TestTheForgeSectionHasACheckInterval(t *testing.T) {
+	forge := (&configv1alpha1.Forge{}).ProtoReflect().Descriptor()
+	f := fieldOf(t, forge, "check_interval")
+	if f.Number() != 6 || f.Message() == nil || f.Message().FullName() != "google.protobuf.Duration" {
+		t.Errorf("Forge.check_interval is not a google.protobuf.Duration with the number 6")
 	}
 }
 

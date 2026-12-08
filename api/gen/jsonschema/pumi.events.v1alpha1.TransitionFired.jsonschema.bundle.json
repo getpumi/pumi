@@ -5,6 +5,11 @@
       "additionalProperties": false,
       "description": "TransitionFired is the data of dev.getpumi.transition.fired: the workflow\n moved.",
       "patternProperties": {
+        "^(checks_pending)$": {
+          "default": false,
+          "description": "Whether the transition is a read again of the check results while a\n result is pending or none is reported (ci-results CIR-004). Such a read\n uses no attempt of the gate of the state it enters again (decision 0525).",
+          "type": "boolean"
+        },
         "^(from_state)$": {
           "default": "",
           "description": "The state the workflow left.",
@@ -21,6 +26,11 @@
           "default": "",
           "description": "The action of the transition, such as \"arbitrate\" or \"resume\", by which\n the control plane and the pumi commands follow an agent's request through\n its arbitration whatever its states are named (requirements EXC-013 and\n PGR-005).",
           "type": "string"
+        },
+        "checksPending": {
+          "default": false,
+          "description": "Whether the transition is a read again of the check results while a\n result is pending or none is reported (ci-results CIR-004). Such a read\n uses no attempt of the gate of the state it enters again (decision 0525).",
+          "type": "boolean"
         },
         "decision": {
           "default": "",

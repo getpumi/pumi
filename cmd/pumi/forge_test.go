@@ -10,9 +10,11 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -36,10 +38,84 @@ const testForgeVariable = "PUMI_TEST_FORGE_VARIABLE"
 const adapterFirstWorkflow = "first workflow"
 
 // forgeSection returns a forge section, in text format, that names the test
-// adapter as the forge adapter.
+// adapter as the forge adapter, with no wait before a read of the check results.
 func forgeSection(t *testing.T) string {
 	t.Helper()
-	return fmt.Sprintf("forge { executable: \"/proc/self/exe\" sha256: %q token_env: %q repository: \"o/r\" }\n", testAdapterHash(t), testForgeVariable)
+	return fmt.Sprintf("forge { executable: \"/proc/self/exe\" sha256: %q token_env: %q repository: \"o/r\" check_interval {} }\n", testAdapterHash(t), testForgeVariable)
+}
+
+// testPendingReads is the variable that names a directory in which the test
+// adapter, as the forge adapter, keeps that it has read the check results once:
+// when it is set, the first read reports ci pending, and every later one passed.
+const testPendingReads = "PUMI_TEST_PENDING_READS"
+
+// firstRead reports whether this is the first read of the check results of a
+// test that sets testPendingReads, and records that it was made.
+func firstRead() bool {
+	dir, set := os.LookupEnv(testPendingReads)
+	if !set {
+		return false
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		panic(err)
+	}
+	defer func() { _ = root.Close() }()
+	if _, err := root.Stat("read"); err == nil {
+		return false
+	}
+	if err := root.WriteFile("read", nil, 0o600); err != nil {
+		panic(err)
+	}
+	return true
+}
+
+// testFailedRead is the variable that names a directory in which the test
+// adapter, as the forge adapter, counts its reads of the check results: when
+// it is set, the first read reports ci pending, the second names another head
+// commit, which the runner fails, and every later one reports ci passed.
+const testFailedRead = "PUMI_TEST_FAILED_READ"
+
+// readNumber returns the number of this read of the check results, from 1, of
+// a test that sets testFailedRead, or 0 when it is not set, and records the
+// read in the variable's directory.
+func readNumber() int {
+	dir, set := os.LookupEnv(testFailedRead)
+	if !set {
+		return 0
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		panic(err)
+	}
+	defer func() { _ = root.Close() }()
+	for n := 1; ; n++ {
+		name := fmt.Sprint("read-", n)
+		if _, err := root.Stat(name); err == nil {
+			continue
+		}
+		if err := root.WriteFile(name, nil, 0o600); err != nil {
+			panic(err)
+		}
+		return n
+	}
+}
+
+// checkResultsOutput returns the output of the test adapter as the forge
+// adapter's read of the check results, ci passed or, on the first read of a
+// test that sets testPendingReads, pending, for the head commit of its forge
+// action, which it logs to standard error.
+func checkResultsOutput(inv *harnessv1alpha1.Invocation) string {
+	head := inv.GetForge().GetAction().GetHeadCommit().GetName()
+	fmt.Fprintf(os.Stderr, "%sreads the check results of the head commit %s\n", testAdapterPrefix, head)
+	result := "RESULT_PASSED"
+	switch n := readNumber(); {
+	case n == 2:
+		return `{"headCommit":"another-commit","results":[]}`
+	case n == 1 || firstRead():
+		result = "RESULT_PENDING"
+	}
+	return fmt.Sprintf(`{"headCommit":%q,"results":[{"check":"ci","commit":%q,"result":%q}]}`, head, head, result)
 }
 
 // mergeOutput returns the output of the test adapter as the forge adapter's
@@ -108,6 +184,8 @@ func firstWorkflowOutput(inv *harnessv1alpha1.Invocation) string {
 		return mergeOutput(inv)
 	case "pumi.forge.v1alpha1.PullRequest":
 		return pushOutput(inv)
+	case "pumi.forge.v1alpha1.CheckResults":
+		return checkResultsOutput(inv)
 	}
 	return `{"summary":"Implemented the plan."}`
 }
@@ -317,6 +395,73 @@ func TestARunToMergeApprovalPushesWithNoPerson(t *testing.T) {
 	}
 }
 
+// TestARunToMergeApprovalReadsTheCheckResultsWithNoPerson: pumi run with the
+// first workflow until merge approval, the test adapter as the forge adapter and
+// a level that requires the outside check ci takes a plan to done on the results
+// that the forge adapter reads, ci pending and then passed. The person only adds
+// and approves the plan; pumi status, which the test waits with, changes
+// nothing.
+//
+// Verifies: CIR-008, CIR-001, CIR-003, CIR-004
+func TestARunToMergeApprovalReadsTheCheckResultsWithNoPerson(t *testing.T) {
+	t.Setenv(testForgeVariable, "test-forge-value")
+	t.Setenv(testPendingReads, t.TempDir())
+	c := newFirstWorkflowClone(t, "until_merge_approval: true", forgeSection(t))
+	r := c.startWith(func(plane *controlplane.Config) {
+		plane.Settings.OutsideChecksEnforced = []string{"ci"}
+	})
+	c.must("add", "--track", "a", "a1")
+	c.waitState(r, "a1", "awaiting-approval")
+	c.must("approve", "a1")
+	c.waitState(r, "a1", "done")
+	r.stop(t)
+
+	_, head := c.pushesBeforeTheOutsideChecks()
+	var got []string
+	for _, e := range ofType(c.log(), events.TypeCheckIngested) {
+		check := dataOf(t, e, &eventsv1alpha1.CheckIngested{})
+		got = append(got, fmt.Sprintf("%s %s %s %v", e.GetSource(), check.GetCheck(), check.GetCommit(), check.GetResult()))
+	}
+	want := []string{"/runner ci " + head + " RESULT_PENDING", "/runner ci " + head + " RESULT_PASSED"}
+	if head == "" || !slices.Equal(got, want) {
+		t.Errorf("the log holds the check results %q, want %q; the output:\n%s", got, want, r.out.String())
+	}
+	if line := "reads the check results of the head commit " + head; strings.Count(r.out.String(), line) != 2 {
+		t.Errorf("the forge adapter did not read the head commit twice: the output does not hold %q twice:\n%s", line, r.out.String())
+	}
+	if n := len(ofType(c.log(), events.TypeEscalationRaised)); n != 0 {
+		t.Errorf("the plan escalated %d times, want never", n)
+	}
+}
+
+// TestAFailedReadAfterAPendingOneRunsAgain: a read that fails after a read
+// that reported ci pending runs again, because reading again while a result is
+// pending uses no attempt of the outsideChecks gate (decision 0525), and the
+// plan reaches merge approval with no escalation.
+//
+// Verifies: CIR-001, CIR-004
+func TestAFailedReadAfterAPendingOneRunsAgain(t *testing.T) {
+	t.Setenv(testForgeVariable, "test-forge-value")
+	t.Setenv(testFailedRead, t.TempDir())
+	c := newFirstWorkflowClone(t, "until_merge_approval: true", forgeSection(t))
+	r := c.startWith(func(plane *controlplane.Config) {
+		plane.Settings.OutsideChecksEnforced = []string{"ci"}
+		// Two attempts, as Pumi's own profile gives the gate: the entry and
+		// the run again of the failed read.
+		plane.Settings.MaxAttempts = maps.Clone(plane.Settings.MaxAttempts)
+		plane.Settings.MaxAttempts["outsideChecks"] = 2
+	})
+	c.must("add", "--track", "a", "a1")
+	c.waitState(r, "a1", "awaiting-approval")
+	r.stop(t)
+	if n := len(ofType(c.log(), events.TypeEscalationRaised)); n != 0 {
+		t.Errorf("the plan escalated %d times, want never; the output:\n%s", n, r.out.String())
+	}
+	if n := strings.Count(r.out.String(), "reads the check results of the head commit"); n != 3 {
+		t.Errorf("the forge adapter read the check results %d times, want 3", n)
+	}
+}
+
 // pushesBeforeTheOutsideChecks returns the pushes that the clone's log
 // requests before a plan first enters outside-checks, and the head commit that
 // the DCO check was given.
@@ -368,9 +513,10 @@ func checkWhoHeldTheToken(t *testing.T, out, token string) {
 			t.Errorf("the forge adapter did not have the token, or its value is not masked: %s", line)
 		}
 	}
-	// The forge adapter runs twice: the push and the merge.
-	if forge != 2 || others == 0 {
-		t.Errorf("%d runs of the forge adapter and %d others logged the token, want 2 and some; the output:\n%s", forge, others, out)
+	// The forge adapter runs three times: the push, the read of the check
+	// results and the merge.
+	if forge != 3 || others == 0 {
+		t.Errorf("%d runs of the forge adapter and %d others logged the token, want 3 and some; the output:\n%s", forge, others, out)
 	}
 	if strings.Contains(out, token) {
 		t.Error("the output of pumi run holds the token")

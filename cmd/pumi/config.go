@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"google.golang.org/protobuf/encoding/prototext"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -183,7 +184,8 @@ var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 // path, when it has one: it needs an executable, a SHA-256 in lowercase
 // hexadecimal, the name of the token's variable and the repository, and its
 // URL, when set, is an absolute http or https URL with no user name or
-// password (forge-adapter FRG-002).
+// password (forge-adapter FRG-002), and its check interval is not negative
+// (ci-results CIR-005).
 func checkForgeSection(path string, f *configv1alpha1.Forge) []error {
 	if f == nil {
 		return nil
@@ -209,6 +211,9 @@ func checkForgeSection(path string, f *configv1alpha1.Forge) []error {
 		problem("forge.url holds a user name or a password, which it does not repeat here: give the token only in the variable that forge.token_env names")
 	case u != "" && !isWebURL(u):
 		problem("forge.url %q is not an absolute http or https URL", u)
+	}
+	if d := f.GetCheckInterval().AsDuration(); d < 0 {
+		problem("forge.check_interval %v is negative", d)
 	}
 	return errs
 }
@@ -257,6 +262,20 @@ func (c *config) forge() *runner.Forge {
 		Path: c.path(f.GetExecutable()), SHA256: f.GetSha256(), TokenEnv: f.GetTokenEnv(),
 		Repository: f.GetRepository(), URL: f.GetUrl(),
 	}
+}
+
+// defaultCheckInterval is how long the runner waits before each read of the
+// check results when forge.check_interval is not set (ci-results CIR-005).
+const defaultCheckInterval = time.Minute
+
+// checkInterval returns the runner's wait before each read of the check
+// results: the forge section's check_interval, or defaultCheckInterval when it
+// is not set.
+func (c *config) checkInterval() time.Duration {
+	if d := c.file.GetForge().GetCheckInterval(); d != nil {
+		return d.AsDuration()
+	}
+	return defaultCheckInterval
 }
 
 // checkAdapters returns the errors of the adapters of the file at path: it

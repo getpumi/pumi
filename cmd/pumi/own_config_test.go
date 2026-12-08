@@ -651,3 +651,30 @@ func TestTheOwnAgentEmailsAreTheAgentIdentities(t *testing.T) {
 		t.Errorf("the project's agent_emails in %s are %q, want the emails of %s, %q", ownConfig, emails, ownAgentIdentities, identities)
 	}
 }
+
+// TestTheOwnTaskTextsDifferFromTheFirstWorkflows: each task text in
+// workflows/full differs from the first workflow's text of that task, so
+// that Pumi's own runs keep only the texts that are Pumi's own and follow the
+// first workflow's texts for every other task (decision 0494).
+func TestTheOwnTaskTextsDifferFromTheFirstWorkflows(t *testing.T) {
+	cfg, err := readConfig(ownConfig)
+	if err != nil {
+		t.Fatalf("readConfig = %v, want the file read", err)
+	}
+	first, err := firstworkflow.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	own := ownFullWorkflowLoaded(t)
+	entries, err := os.ReadDir(filepath.Join(cfg.dir, ownFullTasks))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		id := strings.TrimSuffix(e.Name(), ".md")
+		got, _ := own.Task(id)
+		if shipped, _ := first.Task(id); got == shipped {
+			t.Errorf("%s/%s is the first workflow's text of the task %s; delete it so that Pumi's own runs use the first workflow's", ownFullTasks, e.Name(), id)
+		}
+	}
+}

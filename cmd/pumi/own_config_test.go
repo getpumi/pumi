@@ -672,8 +672,21 @@ func TestTheOwnTaskTextsDifferFromTheFirstWorkflows(t *testing.T) {
 	}
 	for _, e := range entries {
 		id := strings.TrimSuffix(e.Name(), ".md")
-		got, _ := own.Task(id)
-		if shipped, _ := first.Task(id); got == shipped {
+		// The loader of own already refuses a file that is no task of the
+		// workflow; the checks of ok say so here and name the file if not.
+		got, ok := own.Task(id)
+		if !ok {
+			t.Errorf("%s/%s is no task of Pumi's own full workflow", ownFullTasks, e.Name())
+			continue
+		}
+		firsts, ok := first.Task(id)
+		if !ok {
+			t.Errorf("%s/%s is no task of the first workflow", ownFullTasks, e.Name())
+			continue
+		}
+		// A text that differs only in blank lines or spaces at its ends is
+		// still the first workflow's text.
+		if strings.TrimSpace(got) == strings.TrimSpace(firsts) {
 			t.Errorf("%s/%s is the first workflow's text of the task %s; delete it so that Pumi's own runs use the first workflow's", ownFullTasks, e.Name(), id)
 		}
 	}

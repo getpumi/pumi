@@ -477,6 +477,9 @@ func TestTheOwnAdaptersMatchTheirHashes(t *testing.T) {
 	for name, c := range cfg.checks() {
 		programs = append(programs, program{"the check program " + name, c.Path, c.SHA256})
 	}
+	if f := cfg.forge(); f != nil {
+		programs = append(programs, program{"the forge adapter", f.Path, f.SHA256})
+	}
 	for _, p := range programs {
 		data, err := os.ReadFile(p.path)
 		if errors.Is(err, fs.ErrNotExist) {
@@ -580,6 +583,38 @@ func TestTheOwnTasksTellOnlyRunnersHowToRunCommands(t *testing.T) {
 	if told == 0 {
 		t.Errorf("no task text holds %q, so this test checks nothing", advice)
 	}
+}
+
+// TestTheOwnConfigurationNamesTheGitHubAdapter: Pumi's own configuration names
+// the forge adapter adapter-github with the repository getpumi/pumi, so that
+// its full workflow, which pushes, passes the check that a workflow that starts
+// an external action has one.
+//
+// Verifies: PUL-006
+func TestTheOwnConfigurationNamesTheGitHubAdapter(t *testing.T) {
+	cfg, err := readConfig(ownConfig)
+	if err != nil {
+		t.Fatalf("readConfig = %v, want the file read", err)
+	}
+	f := cfg.file.GetForge()
+	if filepath.Base(f.GetExecutable()) != "adapter-github" || f.GetRepository() != "getpumi/pumi" {
+		t.Errorf("the forge section is %v, want the adapter adapter-github with the repository getpumi/pumi", f)
+	}
+	wf := ownFullWorkflowLoaded(t)
+	if !wf.StartsExternalActions() {
+		t.Error("the full workflow starts no external action, want it to push")
+	}
+	if err := checkForgeNamed(cfg, wf); err != nil {
+		t.Errorf("checkForgeNamed = %v, want the full workflow accepted", err)
+	}
+}
+
+// TestTheOwnImplementTaskAsksForTheFollowUps: Pumi's own implement task tells
+// the agent to list the work outside the change's scope in followUps.
+//
+// Verifies: PUL-004
+func TestTheOwnImplementTaskAsksForTheFollowUps(t *testing.T) {
+	checkTaskMentions(t, ownFullWorkflowLoaded(t), "implement", "followUps")
 }
 
 // ownFullWorkflowLoaded loads the full workflow of Pumi's own runs, as the

@@ -24,7 +24,7 @@ Agreed by 215039+WalkingDisaster@users.noreply.github.com on 2026-12-04.
 - **THEN** it has `evidence`, a list of `Evidence`
 
 ### Requirement: [EVD-002] Pumi checks every quote
-After a judge's run succeeds, the runner SHALL check each quote of its output in a fresh checkout of the run's trees: the path names a file there, its first and last line exist with the first not after the last, and the quote's text, apart from white space, is a run of consecutive words of those lines. A handoff quote SHALL be found so in the part of the run's handoff document that it names. Each miss SHALL be a problem of the result's evidence check.
+After a judge's run succeeds, the runner SHALL check each quote of its output in a fresh checkout of the run's trees: the path names a file there, its first and last line exist with the first not after the last, and the quote's text, apart from white space, is part of those lines that starts and ends at the edges of words. A handoff quote SHALL be found so in the part of the run's handoff document that it names. Each miss SHALL be a problem of the result's evidence check.
 
 #### Scenario: A quote that holds
 - **WHEN** a plan review's point quotes `go.mod` lines 1 to 1 with the text of part of that line
@@ -45,6 +45,14 @@ After a judge's run succeeds, the runner SHALL check each quote of its output in
 #### Scenario: A handoff quote
 - **WHEN** a refinement check's point quotes the epic narrative of the handoff document, once with text it holds and once with text it does not
 - **THEN** the first quote holds and the second is a problem
+
+#### Scenario: A quote that stops before punctuation
+- **WHEN** a handoff quote ends with the words "open for it" and the part reads "open for it; a later head commit", or a quote of a file ends just before a closing parenthesis
+- **THEN** the quote holds, as it does when it keeps the semicolon or the parenthesis
+
+#### Scenario: A quote that cuts a word
+- **WHEN** a quote's text is "lan that reaches" and the lines read "a plan that reaches", where the letter before the quote is part of its first word
+- **THEN** the evidence check has a problem
 
 ### Requirement: [EVD-003] Pumi runs every command again
 The runner SHALL run each command of the output again, in order, from the root of that checkout, supervised as the adapter's run is, and compare its exit status with the one the judge gave; a different status SHALL be a problem. A command that is not one simple command within the run's granted commands SHALL NOT be run and SHALL be a problem. The output of each run SHALL go to the run's log and SHALL NOT be compared.

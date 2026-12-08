@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
@@ -136,20 +138,45 @@ func quotedEvidence(evidence []*harnessv1alpha1.Evidence) string {
 	return strings.Join(parts, "; ")
 }
 
-// HoldsWords reports whether the words of quote, which are not empty, are a
-// run of consecutive words of text, so that a quote holds word for word apart
-// from white space.
+// HoldsWords reports whether quote, which is not empty, is in text apart from
+// white space: with each run of white space read as one space, the quote is a
+// part of the text that starts and ends at the edges of words, so that
+// punctuation beside its first or last word may be left out of it or kept in
+// it, while a quote that cuts a word does not hold (requirement EVD-002).
 func HoldsWords(text, quote string) bool {
-	all, words := strings.Fields(text), strings.Fields(quote)
-	if len(words) == 0 {
+	t, q := strings.Join(strings.Fields(text), " "), strings.Join(strings.Fields(quote), " ")
+	if q == "" {
 		return false
 	}
-	for i := 0; i+len(words) <= len(all); i++ {
-		if slices.Equal(all[i:i+len(words)], words) {
+	for start := 0; ; {
+		i := strings.Index(t[start:], q)
+		if i < 0 {
+			return false
+		}
+		i += start
+		if atWordEdge(t, i, q) {
 			return true
 		}
+		_, size := utf8.DecodeRuneInString(t[i:])
+		start = i + size
 	}
-	return false
+}
+
+// atWordEdge reports whether the quote q, found in t at byte i, neither
+// starts nor ends inside a word of t.
+func atWordEdge(t string, i int, q string) bool {
+	first, _ := utf8.DecodeRuneInString(q)
+	last, _ := utf8.DecodeLastRuneInString(q)
+	before, _ := utf8.DecodeLastRuneInString(t[:i])
+	after, _ := utf8.DecodeRuneInString(t[i+len(q):])
+	startsInWord := i > 0 && wordRune(first) && wordRune(before)
+	endsInWord := i+len(q) < len(t) && wordRune(last) && wordRune(after)
+	return !startsInWord && !endsInWord
+}
+
+// wordRune reports whether r is part of a word: a letter, a digit or _.
+func wordRune(r rune) bool {
+	return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r)
 }
 
 // HandoffParts returns the text of the part of the handoff document that a

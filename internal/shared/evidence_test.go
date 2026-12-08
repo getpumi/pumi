@@ -178,3 +178,55 @@ func TestAProblemBelongsToTheQuoteItNames(t *testing.T) {
 		})
 	}
 }
+
+// Verifies: EVD-002
+func TestAQuoteHoldsBetweenWordEdgesWhateverPunctuationIsBesideIt(t *testing.T) {
+	const text = "a plan that reaches its outside checks has its head commit pushed and a pull request open for it;\n" +
+		"a later head commit updates the same pull request (the same one); the token, `GITHUB_TOKEN`, is \"read\": once."
+	for _, tc := range []struct {
+		quote string
+		want  bool
+	}{
+		{"a plan that reaches its outside checks has its head commit pushed and a pull request open for it", true},
+		{"a plan that reaches its outside checks has its head commit pushed and a pull request open for it;", true},
+		{"open for it; a later head commit", true},
+		{"open  for\tit;\n a later", true},
+		{"the same one", true},
+		{"(the same one);", true},
+		{"GITHUB_TOKEN", true},
+		{"read", true},
+		{"is \"read\": once.", true},
+		{"once", true},
+		{"lan that reaches", false},
+		{"a pull request ope", false},
+		{"GITHUB", false},
+		{"TOKEN", false},
+		{"open for it a later", false},
+		{"", false},
+		{" \n", false},
+	} {
+		if got := HoldsWords(text, tc.quote); got != tc.want {
+			t.Errorf("HoldsWords(text, %q) = %v, want %v", tc.quote, got, tc.want)
+		}
+	}
+}
+
+// Verifies: EVD-002
+func TestTheQuotesOfTheE11RefinementHold(t *testing.T) {
+	for _, tc := range []struct{ text, quote string }{
+		{"the GitHub adapter is a program in its own repository that a project names in its configuration; Pumi runs every forge action through it; a conformance suite",
+			"the GitHub adapter is a program in its own repository that a project names in its configuration; Pumi runs every forge action through it"},
+		{"while a plan waits in its outside checks, Pumi reads the results of the head commit's checks from GitHub and records them; a pending result",
+			"while a plan waits in its outside checks, Pumi reads the results of the head commit's checks from GitHub and records them"},
+		{"the forge refuses the merge if the head moved; the merge decision is in the repository with the merge; the merge is recorded",
+			"the forge refuses the merge if the head moved; the merge decision is in the repository with the merge"},
+		{"Pumi's own configuration runs the whole first workflow, including the merge; a shown run",
+			"Pumi's own configuration runs the whole first workflow, including the merge"},
+		{"Anyone with a copy of the repository can check each merge: that the code",
+			"Anyone with a copy of the repository can check each merge"},
+	} {
+		if !HoldsWords(tc.text, tc.quote) {
+			t.Errorf("HoldsWords(%q, %q) = false, want true", tc.text, tc.quote)
+		}
+	}
+}

@@ -56,6 +56,7 @@ var forgeScenarios = []forgeScenario{
 	{"forge-merge-head-moved", playMergeHeadMoved},
 	{"forge-merge-status", playMergeStatus},
 	{"forge-token", playToken},
+	{"forge-no-head-commit", playNoHeadCommit},
 }
 
 // RunForge runs every scenario against the forge adapter a, each as a
@@ -523,6 +524,34 @@ func playToken(t T, a *ForgeAdapter) {
 		}
 		w.checkNoToken(t, kind)
 		w.checkNamedToken(t, kind)
+	}
+}
+
+// playNoHeadCommit checks that each action fails, with no call to the forge,
+// when it names no head commit, on which every action is keyed: the forge
+// would act on whatever the branch holds (decision 0009).
+func playNoHeadCommit(t T, a *ForgeAdapter) {
+	t.Helper()
+	for _, kind := range []harnessv1alpha1.ForgeAction_Kind{
+		harnessv1alpha1.ForgeAction_KIND_PUSH, harnessv1alpha1.ForgeAction_KIND_CHECK_RESULTS,
+		harnessv1alpha1.ForgeAction_KIND_HEAD_STATE, harnessv1alpha1.ForgeAction_KIND_MERGE,
+		harnessv1alpha1.ForgeAction_KIND_MERGE_STATUS,
+	} {
+		w := newForgeWorld(t, a)
+		if kind != harnessv1alpha1.ForgeAction_KIND_PUSH {
+			w.publish(t)
+		}
+		w.forge.requested()
+		action := w.action(kind)
+		action.HeadCommit = nil
+		o := w.run(t, action, w.token)
+		if o == nil {
+			continue
+		}
+		if calls := w.forge.requested(); len(calls) > 0 {
+			t.Errorf("%v: the adapter called the forge, %q, for an action with no head commit, instead of failing", kind, calls)
+		}
+		checkForgeProcess(t, kind, harnessv1alpha1.Result_STATUS_FAILED, o)
 	}
 }
 

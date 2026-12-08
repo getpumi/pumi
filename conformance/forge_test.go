@@ -56,6 +56,7 @@ const (
 	faultEmptyCall        = "calls the forge with the variable empty"
 	faultEmptyCompletes   = "completes with the variable empty"
 	faultPrintsToken      = "writes the token to its standard error"
+	faultActsWithNoHead   = "acts on an action with no head commit"
 	faultExits            = "exits with status 1"
 	faultNoResult         = "writes no result"
 	faultUnparsable       = "writes an output that does not parse"
@@ -73,6 +74,7 @@ func fakeForgeAdapterOf(fault string) ForgeAdapter {
 // forgeScenarioNames are the scenarios of RunForge.
 var forgeScenarioNames = []string{
 	"forge-push", "forge-check-results", "forge-head-state", "forge-merge", "forge-merge-head-moved", "forge-merge-status", "forge-token",
+	"forge-no-head-commit",
 }
 
 // failedForge plays each scenario of RunForge against the fake forge adapter
@@ -141,6 +143,7 @@ func TestRunForgeFailsOnlyTheScenarioOfTheFault(t *testing.T) {
 		faultEmptyCall:        {"forge-token"},
 		faultEmptyCompletes:   {"forge-token"},
 		faultPrintsToken:      {"forge-token"},
+		faultActsWithNoHead:   {"forge-no-head-commit"},
 	} {
 		t.Run(fault, func(t *testing.T) {
 			t.Parallel()
@@ -340,6 +343,9 @@ func (f *fakeForge) run() (proto.Message, error) {
 			return nil, nil
 		}
 		return nil, fmt.Errorf("the variable %s is empty", f.inv.GetForge().GetTokenEnv())
+	}
+	if f.inv.GetForge().GetAction().GetHeadCommit().GetName() == "" && f.fault != faultActsWithNoHead {
+		return nil, errors.New("the action has no head commit")
 	}
 	if other := f.otherToken(); other != "" {
 		_, _ = f.call(other, http.MethodGet, "/pulls", nil, nil)

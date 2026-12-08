@@ -823,6 +823,11 @@ func (r *run) pickAdapter() (Adapter, error) {
 		if r.cfg.Forge == nil {
 			return Adapter{}, errors.New("the runner has no forge adapter to run the external action; name one in the forge section of the configuration (forge-adapter FRG-003)")
 		}
+		// Every action is keyed on the plan's head commit; with none, the
+		// forge would act on whatever the branch holds (decision 0009).
+		if r.doc.GetForgeAction().GetHeadCommit().GetName() == "" {
+			return Adapter{}, errors.New("the external action's forge action has no head commit, which every forge action is keyed on, so the forge adapter is not started (decision 0009, forge-adapter FRG-003)")
+		}
 		a = Adapter{Path: r.cfg.Forge.Path, SHA256: r.cfg.Forge.SHA256}
 	case harnessv1alpha1.Component_KIND_UNSPECIFIED:
 		return Adapter{}, errors.New("the invocation's component has no kind")

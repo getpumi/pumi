@@ -159,6 +159,34 @@ func TestAForgeAdapterThatIsNotThePinnedOneOrNoneIsNotStarted(t *testing.T) {
 	}
 }
 
+// TestAnExternalActionWithNoHeadCommitIsNotStarted: the runner fails an
+// external action whose forge action names no head commit without starting
+// the forge adapter, since the forge would act on whatever the branch holds
+// (decision 0009; forge-adapter FRG-003).
+//
+// Verifies: FRG-003
+func TestAnExternalActionWithNoHeadCommitIsNotStarted(t *testing.T) {
+	for name, head := range map[string]*harnessv1alpha1.Commit{
+		"no head commit":         nil,
+		"a head commit, no name": {Text: "tree t"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t, forgeTokenMode)
+			f.withForge(t)
+			f.externalAction()
+			f.service.claim.Invocation.ForgeAction.HeadCommit = head
+			report := f.runOne(t)
+			if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED {
+				t.Errorf("the outcome is %v, want failed", report.GetOutcome())
+			}
+			if log := f.service.log(); !strings.Contains(log, "no head commit") {
+				t.Errorf("the log does not say that the action has no head commit; it is\n%s", log)
+			}
+			f.checkNotStarted(t)
+		})
+	}
+}
+
 // TestABadForgeAdapterIsRefused: the runner refuses a configuration with a
 // forge adapter whose path is not absolute or whose SHA-256 is malformed,
 // before it claims anything.

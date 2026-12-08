@@ -197,12 +197,12 @@ func TestTheForgeAdapterHasTheToken(t *testing.T) {
 	}
 }
 
-// TestNoOtherProcessHasTheToken: neither the harness adapter of an agent run,
+// TestNoAdapterCheckOrRerunGetsTheTokensVariable: neither the harness adapter of an agent run,
 // a check program nor the rerun of a command of its evidence has the token's
 // variable.
 //
 // Verifies: FRG-004
-func TestNoOtherProcessHasTheToken(t *testing.T) {
+func TestNoAdapterCheckOrRerunGetsTheTokensVariable(t *testing.T) {
 	t.Run("an agent run and the rerun of its evidence", func(t *testing.T) {
 		// printenv exits with status 1 when the variable is not set.
 		f := judgeFixture(t, reviewWith(ran("printenv "+forgeVariable, 1, "")))

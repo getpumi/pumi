@@ -445,6 +445,13 @@ func RunOne(ctx context.Context, cfg Config) (bool, error) {
 	if err := cfg.check(); err != nil {
 		return false, err
 	}
+	// No other process of the user may read the forge's token from the
+	// runner's own environment (forge-adapter FRG-004).
+	if cfg.Forge != nil {
+		if err := hideEnvironment(); err != nil {
+			return false, fmt.Errorf("runner: the runner's environment, which holds the forge's token, could not be hidden: %w", err)
+		}
+	}
 	repo, err := openRepository(ctx, cfg.Repository)
 	if err != nil {
 		return false, err

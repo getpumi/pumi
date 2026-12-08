@@ -6,7 +6,7 @@
 # schema is pumi.config.v1alpha1.Config (decision 0207); a path in it is relative
 # to this file's directory.
 #
-# The four adapters and the check program pumi-checks are built at the
+# The five adapters and the check program pumi-checks are built at the
 # commits below, from a clone of each repository at that commit with no
 # changes, with the toolchain of its go.mod (decisions 0308 and 0413):
 #
@@ -20,6 +20,7 @@
 #
 #   getpumi/adapter-claude-code 8f1aec449ca6575961138251c7fb25156a2d3195
 #   getpumi/adapter-codex       b184e838e4fc99808f56b4ec817716220c5c13d7
+#   getpumi/adapter-github      a48c1b47dc68b0eaccc50a5a6890e779296db1c5
 #   getpumi/adapter-openspec    9d3e04f53c4303c8ce99dbf296fba58ca2749bb1
 #   getpumi/adapter-lizard      3c7e9387a868a922ae70e83311ede56bc52ec18c
 #   getpumi/pumi                e62edbbffbc1a92da6a2e8b42d5167a40ec3009b
@@ -43,6 +44,18 @@ first_workflow {
   tasks: "workflows/full"
 }
 trunk: "main"
+
+# The forge adapter, which pushes the plan's head commit to pumi/<plan> and
+# opens or updates its pull request before the outside checks (decisions
+# 0504 and 0512 to 0514). pumi run refuses to start unless the variable
+# PUMI_GITHUB_TOKEN holds a GitHub token that may push to getpumi/pumi and
+# open its pull requests; only the forge adapter gets it.
+forge {
+  executable: "../bin/adapters/adapter-github"
+  sha256: "74bcddc82ee7525bceb1c23e3ad4d1806ba906b916d1bdd63285f686539b7c1d"
+  token_env: "PUMI_GITHUB_TOKEN"
+  repository: "getpumi/pumi"
+}
 
 # The lock, read from the trunk commit, which chooses the profile
 # self-development of Pumi's own set (decision 0411). It takes the place of

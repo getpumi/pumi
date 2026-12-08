@@ -79,6 +79,7 @@ func All() []Projection {
 		attempts(), overrides(), warningsOpen(), approvedBy(), usage(), questionsOpen(), specValid(), narrativesValid(),
 		planReview(), planChanges(), refinementCheck(), grantPending(), verifyPassed(), pathsProtected(), pathsOutside(),
 		conformanceAudit(), ambiguityOpinions(), budgetsBreached(), dcoSigned(), outsideChecks(), arbitration(),
+		headState(),
 	}
 	slices.SortFunc(all, func(a, b Projection) int { return strings.Compare(a.Fact, b.Fact) })
 	return all

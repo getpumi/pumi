@@ -86,16 +86,22 @@ func TestAReadWithAWrongResultFails(t *testing.T) {
 		"an unknown result":           {of(good, `{"check":"lint","commit":"h2","result":9}`), "not passed, failed or pending"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			f := readFixture(t, tc.out)
-			report := f.runOne(t)
-			if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED || len(report.GetEvents()) != 0 || report.GetResult().GetOutput() != "" {
-				t.Errorf("the report is %v with the events %v and the output %q, want failed with neither",
-					report.GetOutcome(), report.GetEvents(), report.GetResult().GetOutput())
-			}
-			if log := f.service.log(); !strings.Contains(log, tc.why) {
-				t.Errorf("the log does not say %q; it is\n%s", tc.why, log)
-			}
+			readFixture(t, tc.out).checkFailsWithNothing(t, tc.why)
 		})
+	}
+}
+
+// checkFailsWithNothing runs the fixture's invocation, which must fail with no
+// event and no output, and with why in its log.
+func (f *fixture) checkFailsWithNothing(t *testing.T, why string) {
+	t.Helper()
+	report := f.runOne(t)
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED || len(report.GetEvents()) != 0 || report.GetResult().GetOutput() != "" {
+		t.Errorf("the report is %v with the events %v and the output %q, want failed with neither",
+			report.GetOutcome(), report.GetEvents(), report.GetResult().GetOutput())
+	}
+	if log := f.service.log(); !strings.Contains(log, why) {
+		t.Errorf("the log does not say %q; it is\n%s", why, log)
 	}
 }
 

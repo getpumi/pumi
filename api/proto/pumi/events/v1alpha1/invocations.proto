@@ -126,6 +126,10 @@ message InvocationResult {
   // the fallback on another adapter ran (requirement ARB-007, decision 0428).
   // Empty for an invocation that runs no model.
   string model = 10;
+  // The name, in the configuration, of the harness adapter that ran an agent
+  // run: the fallback's adapter when the fallback ran (approved-merge
+  // AMG-004). Empty for an invocation that runs no model.
+  string harness = 11;
 }
 
 // InvocationFinished is the data of dev.getpumi.invocation.finished: the

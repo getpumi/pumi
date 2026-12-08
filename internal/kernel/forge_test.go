@@ -54,7 +54,7 @@ func pushKernel(t *testing.T, c *scriptClient) (*kernel, *planRun) {
 		t.Fatal(err)
 	}
 	k, err := newKernel(Config{
-		Client: c, Workflow: wf, TrunkBranch: "main",
+		Client: c, Workflow: wf, TrunkBranch: "main", KernelVersion: "v1",
 		Base: &runnerv1alpha1.Invocation{
 			Component: &harnessv1alpha1.Component{Name: "scripted", Version: "1"},
 			Input:     &harnessv1alpha1.Input{Repo: "case", Tree: inputTree},
@@ -83,10 +83,28 @@ func pushOf(t *testing.T, k *kernel, r *planRun, state string) *harnessv1alpha1.
 	return documentOfState(t, k, r, state).GetForgeAction()
 }
 
+// pushBody returns the body of a push of tree of the plan a1: before, followed
+// by the section that shows the merge message with the summary (approved-merge
+// AMG-005).
+func pushBody(before, summary, tree string) string {
+	message := "Plan a1\n\n"
+	if summary != "" {
+		message += summary + "\n\n"
+	}
+	section := "## Merge commit message\n\n```\n" + message + "Reviewed-by: <set at merge>\nPumi-Decision: <set at merge>\nPumi-Tree: " + tree +
+		"\nPumi-Log-Head: <set at merge>\nPumi-Mode: enforced\nPumi-Kernel: v1\n```"
+	if before == "" {
+		return section
+	}
+	return before + "\n\n" + section
+}
+
 // checkPush fails the test unless action pushes the head commit of tree of the
-// plan a1 to pumi/a1 with the title Plan a1 and the body.
-func checkPush(t *testing.T, action *harnessv1alpha1.ForgeAction, tree, body string) {
+// plan a1 to pumi/a1 with the title Plan a1 and the body that starts with
+// before and shows the merge message with the summary.
+func checkPush(t *testing.T, action *harnessv1alpha1.ForgeAction, tree, before, summary string) {
 	t.Helper()
+	body := pushBody(before, summary, tree)
 	if action.GetKind() != harnessv1alpha1.ForgeAction_KIND_PUSH || action.GetTrunk() != "main" {
 		t.Errorf("the forge action is %v, want a push with the trunk main", action)
 	}
@@ -111,7 +129,7 @@ func TestThePushNamesTheBranchTheTitleAndTheBodyWithTheFollowUps(t *testing.T) {
 		`{"summary":"Adds X.","followUps":[{"work":"Rename Y","reason":"another topic"},{"work":"Fix Z","reason":"an unrelated defect"}]}`, "t1")
 	for _, state := range []string{"pushing", "archived-pushing"} {
 		checkPush(t, pushOf(t, k, r, state), "t1",
-			"Adds X.\n\n## Proposed follow-up\n\n- Rename Y: another topic\n- Fix Z: an unrelated defect")
+			"Adds X.\n\n## Proposed follow-up\n\n- Rename Y: another topic\n- Fix Z: an unrelated defect", "Adds X.")
 	}
 }
 
@@ -120,7 +138,7 @@ func TestAFollowUpOfMoreThanOneLineStaysOneItem(t *testing.T) {
 	k, r := pushKernel(t, &scriptClient{})
 	succeeded(t, k, r, "implementing",
 		`{"summary":"Adds X.\n","followUps":[{"work":"Rename Y\nand Z","reason":"another\n\n## topic"}]}`, "t1")
-	checkPush(t, pushOf(t, k, r, "pushing"), "t1", "Adds X.\n\n## Proposed follow-up\n\n- Rename Y and Z: another ## topic")
+	checkPush(t, pushOf(t, k, r, "pushing"), "t1", "Adds X.\n\n## Proposed follow-up\n\n- Rename Y and Z: another ## topic", "Adds X.")
 }
 
 // TestAnEmptySummaryLeavesOnlyTheFollowUps: with no summary, the body starts
@@ -130,7 +148,7 @@ func TestAFollowUpOfMoreThanOneLineStaysOneItem(t *testing.T) {
 func TestAnEmptySummaryLeavesOnlyTheFollowUps(t *testing.T) {
 	k, r := pushKernel(t, &scriptClient{})
 	succeeded(t, k, r, "implementing", `{"followUps":[{"work":"Rename Y","reason":"another topic"}]}`, "t1")
-	checkPush(t, pushOf(t, k, r, "pushing"), "t1", "## Proposed follow-up\n\n- Rename Y: another topic")
+	checkPush(t, pushOf(t, k, r, "pushing"), "t1", "## Proposed follow-up\n\n- Rename Y: another topic", "")
 }
 
 // TestALaterImplementationOutputReplacesTheBody: a later implementing run,
@@ -143,13 +161,13 @@ func TestALaterImplementationOutputReplacesTheBody(t *testing.T) {
 	k, r := pushKernel(t, &scriptClient{})
 	succeeded(t, k, r, "implementing", `{"summary":"Adds X.","followUps":[{"work":"Rename Y","reason":"another topic"}]}`, "t1")
 	succeeded(t, k, r, "implementing", `{"summary":"Adds X, with its test."}`, "t2")
-	checkPush(t, pushOf(t, k, r, "pushing"), "t2", "Adds X, with its test.")
+	checkPush(t, pushOf(t, k, r, "pushing"), "t2", "Adds X, with its test.", "Adds X, with its test.")
 	for _, out := range []string{
 		`{"summary":"half","followUps":[{"work":"w","reason":"r"}],"commandRequests":[{"command":"make license","reason":"r","task":"1.1"}]}`,
 		`{"summary":"half","exceptionRequest":{"kind":"KIND_DEFERRAL","rule":"0092","reason":"r","task":"1.1","deferred":"d"}}`,
 	} {
 		succeeded(t, k, r, "implementing", out, "")
-		checkPush(t, pushOf(t, k, r, "pushing"), "t2", "Adds X, with its test.")
+		checkPush(t, pushOf(t, k, r, "pushing"), "t2", "Adds X, with its test.", "Adds X, with its test.")
 	}
 }
 
@@ -178,9 +196,9 @@ func checkRetriedWithoutAsking(t *testing.T, req *cloudeventsv1.CloudEvent, stat
 	t.Helper()
 	c := &scriptClient{}
 	again, r := pushKernel(t, c)
-	again.cfg.Resolve = func(context.Context, *runnerv1alpha1.Invocation) (bool, error) {
+	again.cfg.Resolve = func(context.Context, *runnerv1alpha1.Invocation) (bool, string, error) {
 		t.Errorf("the kernel asked whether the %v happened", kind)
-		return false, nil
+		return false, "", nil
 	}
 	r.state = state
 	if err := again.follow(req); err != nil {

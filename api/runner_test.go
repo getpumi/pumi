@@ -144,6 +144,14 @@ func TestTheInvocationResultCarriesTheRefusals(t *testing.T) {
 	}
 }
 
+// Verifies: AMG-004
+func TestTheInvocationResultNamesTheHarness(t *testing.T) {
+	result := (&eventsv1alpha1.InvocationResult{}).ProtoReflect().Descriptor()
+	if f := fieldOf(t, result, "harness"); f.Kind() != protoreflect.StringKind || f.IsList() || f.Number() != 11 {
+		t.Error("InvocationResult.harness is not a string with the number 11")
+	}
+}
+
 // Verifies: EVD-004, ARB-004, ARB-007
 func TestTheInvocationResultCarriesTheEvidenceCheck(t *testing.T) {
 	result := (&eventsv1alpha1.InvocationResult{}).ProtoReflect().Descriptor()

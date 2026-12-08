@@ -73,6 +73,17 @@ permit (
   resource
 );
 
+// The kernel merges a plan. The invariants guard the merge: they forbid it
+// unless VERIFY passed, no protected path changed and the head is up to date at
+// the plan's tree, and over a hard cap (decision 0142, approved-merge
+// AMG-002).
+@id("core.merge")
+permit (
+  principal is Pumi::Kernel,
+  action == Pumi::Action::"merge",
+  resource
+);
+
 // A gate is retried only while it has attempts left: its attempts are fewer
 // than the profile's maxAttempts for it (decisions 0044 and 0169).
 @id("core.attempts-left")

@@ -1742,6 +1742,12 @@ var samples = map[string]func(t *testing.T) ([]*cloudeventsv1.CloudEvent, projec
 			added(t, 1, "p"), checkingRequested(t, 2, "p", "i", "b"), result(t, 3, "i", nil, dcoOutput("h", true)),
 		}, projections.Keys{Plan: "p", HeadTree: "tree-1", HeadCommit: "h"}
 	},
+	"head.state": func(t *testing.T) ([]*cloudeventsv1.CloudEvent, projections.Keys) {
+		return []*cloudeventsv1.CloudEvent{
+			added(t, 1, "p"), headRead(t, 2, "p", "i", "h"), result(t, 3, "i", nil, headStateAt("h", true)),
+			ended(t, 4, "i", eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED),
+		}, projections.Keys{Plan: "p", HeadCommit: "h"}
+	},
 	"outside.checks": func(t *testing.T) ([]*cloudeventsv1.CloudEvent, projections.Keys) {
 		return []*cloudeventsv1.CloudEvent{
 			added(t, 1, "p"), ingested(t, 2, "h", "ci", eventsv1alpha1.CheckIngested_RESULT_PASSED),

@@ -388,9 +388,14 @@ func (p *pumi) startKernel() {
 		// The kernel gives the thresholds to the measurement of the budgets
 		// states, and requests none with no threshold (code-metrics MTR-006).
 		MetricThresholds: settings.MetricThresholds,
-		Resolve: func(context.Context, *runnerv1alpha1.Invocation) (bool, error) {
-			return p.settings.ActionHappened, nil
+		// The fake adapter names the merge commit of an action that happened.
+		Resolve: func(context.Context, *runnerv1alpha1.Invocation) (bool, string, error) {
+			if !p.settings.ActionHappened {
+				return false, "", nil
+			}
+			return true, "merge-commit-1", nil
 		},
+		KernelVersion: "v-case",
 		Idle: func(head uint64) {
 			select {
 			case p.idle <- head:

@@ -153,14 +153,32 @@ func (g *fakeGitHub) trunkCommit(ctx context.Context) string {
 	return g.resolve(ctx, "refs/heads/"+forgeTrunk)
 }
 
-// commitOf returns the text of the commit name.
-func (g *fakeGitHub) commitOf(ctx context.Context, name string) (string, error) {
+// contentOf returns the content of the object name, such as a commit's text.
+func (g *fakeGitHub) contentOf(ctx context.Context, name string) (string, error) {
 	out, err := gitInput(exec.CommandContext(ctx, "git", "cat-file", "--batch"), g.bare, name+"\n")
 	if err != nil {
 		return "", err
 	}
 	_, text, _ := strings.Cut(out, "\n")
 	return strings.TrimSuffix(text, "\n"), nil
+}
+
+// noteOf returns the note of the object name in refs/notes/pumi, and whether
+// it has one.
+func (g *fakeGitHub) noteOf(ctx context.Context, name string) (string, bool, error) {
+	// A line for each note, of its blob and the object it is of, however the
+	// tree of the notes is laid out.
+	list, err := git(exec.CommandContext(ctx, "git", "notes", "--ref=refs/notes/pumi", "list"), g.bare)
+	if err != nil {
+		return "", false, err
+	}
+	for line := range strings.Lines(list) {
+		if blob, object, _ := strings.Cut(strings.TrimSpace(line), " "); object == name {
+			note, err := g.contentOf(ctx, blob)
+			return note, err == nil, err
+		}
+	}
+	return "", false, nil
 }
 
 // hashCommit returns the name of the commit with text, and stores it when
@@ -257,14 +275,21 @@ func (g *fakeGitHub) advanceTrunk(ctx context.Context) error {
 func (g *fakeGitHub) merge(ctx context.Context, p *fakePull, message string) (string, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	return g.squash(ctx, p, message)
+	return g.land(ctx, p, message, false)
 }
 
-// squash is merge for a caller that holds mu.
-func (g *fakeGitHub) squash(ctx context.Context, p *fakePull, message string) (string, error) {
+// land puts the tree of the head of p's branch on its base with message, as a
+// merge commit when mergeCommit is set and else as a squash commit, and returns
+// that commit. The caller holds mu.
+func (g *fakeGitHub) land(ctx context.Context, p *fakePull, message string, mergeCommit bool) (string, error) {
 	head := g.resolve(ctx, "refs/heads/"+p.branch)
 	base := g.resolve(ctx, "refs/heads/"+p.base)
-	name, err := g.hashCommit(ctx, commitText(g.resolve(ctx, head+"^{tree}"), base, strings.TrimSpace(message)+"\n"), true)
+	text := commitText(g.resolve(ctx, head+"^{tree}"), base, strings.TrimSpace(message)+"\n")
+	if mergeCommit {
+		// The head is the second parent.
+		text = strings.Replace(text, "\nauthor ", "\nparent "+head+"\nauthor ", 1)
+	}
+	name, err := g.hashCommit(ctx, text, true)
 	if err != nil {
 		return "", err
 	}
@@ -517,6 +542,7 @@ type pullRequestBody struct {
 	SHA           string  `json:"sha"`
 	CommitTitle   string  `json:"commit_title"`
 	CommitMessage string  `json:"commit_message"`
+	MergeMethod   string  `json:"merge_method"`
 }
 
 // bodyOf reads the body of r; an empty body is an empty request.
@@ -583,8 +609,9 @@ func (g *fakeGitHub) updatePull(w http.ResponseWriter, r *http.Request) {
 	respond(w, http.StatusOK, g.pullJSON(r.Context(), p, true))
 }
 
-// mergePull squashes the pull request. It refuses with 409 a sha that is not
-// the pull request's head.
+// mergePull merges the pull request, with a merge commit for the method merge
+// and else with a squash commit. It refuses with 409 a sha that is not the pull
+// request's head.
 func (g *fakeGitHub) mergePull(w http.ResponseWriter, r *http.Request) {
 	p := g.pullAt(w, r)
 	if p == nil {
@@ -607,7 +634,7 @@ func (g *fakeGitHub) mergePull(w http.ResponseWriter, r *http.Request) {
 	if title == "" {
 		title = p.title + " (#" + strconv.Itoa(p.number) + ")"
 	}
-	commit, err := g.squash(r.Context(), p, title+"\n\n"+b.CommitMessage)
+	commit, err := g.land(r.Context(), p, title+"\n\n"+b.CommitMessage, b.MergeMethod == "merge")
 	if err != nil {
 		respond(w, http.StatusInternalServerError, map[string]string{"message": err.Error()})
 		return
@@ -626,9 +653,10 @@ func (g *fakeGitHub) pullsOfCommit(w http.ResponseWriter, r *http.Request) {
 			head = "refs/heads/" + p.branch
 		}
 		// Before the merge and after a squash the base has none of the
-		// pull request's commits.
+		// pull request's commits. After a merge commit it has them all, so
+		// the head is matched by itself.
 		commits, err := g.revisions(r.Context(), head, "refs/heads/"+p.base)
-		if err == nil && (slices.Contains(commits, sha) || p.commit == sha) {
+		if err == nil && (slices.Contains(commits, sha) || p.commit == sha || p.head == sha) {
 			out = append(out, g.pullJSON(r.Context(), p, false))
 		}
 	}

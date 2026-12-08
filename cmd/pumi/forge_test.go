@@ -18,13 +18,18 @@ import (
 	"strings"
 	"testing"
 
+	"google.golang.org/protobuf/encoding/protojson"
+
 	"getpumi.dev/pumi/api/events"
+	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
 	"getpumi.dev/pumi/internal/controlplane"
-	"getpumi.dev/pumi/internal/controlplane/projections"
+	"getpumi.dev/pumi/internal/controlplane/blobstore"
 	"getpumi.dev/pumi/internal/kernel/firstworkflow"
 	"getpumi.dev/pumi/internal/kernel/refinement"
+	"getpumi.dev/pumi/internal/shared"
 )
 
 // testForgeVariable is the variable of the forge's token in the forge section
@@ -118,10 +123,27 @@ func checkResultsOutput(inv *harnessv1alpha1.Invocation) string {
 	return fmt.Sprintf(`{"headCommit":%q,"results":[{"check":"ci","commit":%q,"result":%q}]}`, head, head, result)
 }
 
+// mergedCommit is the merge commit that the test adapter, as the forge adapter,
+// reports.
+const mergedCommit = "merge-commit-of-the-test-forge"
+
 // mergeOutput returns the output of the test adapter as the forge adapter's
-// merge.
+// merge: a merge commit and the trailers of its merge message.
 func mergeOutput(inv *harnessv1alpha1.Invocation) string {
-	return fmt.Sprintf(`{"commit":%q}`, inv.GetForge().GetAction().GetHeadCommit().GetName())
+	out, err := protojson.Marshal(&eventsv1alpha1.MergePerformed{
+		Commit: mergedCommit, Trailers: shared.Trailers(inv.GetForge().GetAction().GetMergeMessage()),
+	})
+	if err != nil {
+		panic(err)
+	}
+	return string(out)
+}
+
+// headStateOutput returns the output of the test adapter as the forge adapter's
+// read of the head state: the head commit, up to date, at the input tree.
+func headStateOutput(inv *harnessv1alpha1.Invocation) string {
+	return fmt.Sprintf(`{"change":"1","value":{"commit":%q,"tree":%q,"upToDate":true}}`,
+		inv.GetForge().GetAction().GetHeadCommit().GetName(), inv.GetInput().GetTree())
 }
 
 // firstWorkflowRun is the test adapter in the mode adapterFirstWorkflow: it
@@ -182,6 +204,10 @@ func firstWorkflowOutput(inv *harnessv1alpha1.Invocation) string {
 		return `{"verdict":"VERDICT_PASS","reason":"The tree does what the change says.",` + proof + `}`
 	case "pumi.events.v1alpha1.MergePerformed":
 		return mergeOutput(inv)
+	case "pumi.facts.v1alpha1.HeadState":
+		return headStateOutput(inv)
+	case "pumi.forge.v1alpha1.MergeStatus":
+		return fmt.Sprintf(`{"merged":true,"commit":%q}`, mergedCommit)
 	case "pumi.forge.v1alpha1.PullRequest":
 		return pushOutput(inv)
 	case "pumi.forge.v1alpha1.CheckResults":
@@ -318,11 +344,9 @@ func TestPumiRunRefusesAWorkflowThatMergesWithNoForge(t *testing.T) {
 // TestARunThatMergesKeepsTheTokenToTheForgeAdapter: pumi run takes a plan
 // through the first workflow to merged with the test adapter as the forge
 // adapter, which has the token; no agent run or check has the variable, and
-// neither the files of the log nor the output of pumi run hold the value. The
-// test gives what the release does not give yet: head.state (decision 0379)
-// and a policy that permits the merge, which the invariants still guard.
+// neither the files of the log nor the output of pumi run hold the value.
 //
-// Verifies: FRG-003, FRG-004, FRG-005
+// Verifies: FRG-003, FRG-004, FRG-005, AMG-010
 func TestARunThatMergesKeepsTheTokenToTheForgeAdapter(t *testing.T) {
 	random := make([]byte, 16)
 	if _, err := rand.Read(random); err != nil {
@@ -331,14 +355,7 @@ func TestARunThatMergesKeepsTheTokenToTheForgeAdapter(t *testing.T) {
 	token := "token-" + hex.EncodeToString(random)
 	t.Setenv(testForgeVariable, token)
 	c := newMergingClone(t, forgeSection(t))
-	tree := gitOutput(t, c.dir, exec.CommandContext(t.Context(), "git", "rev-parse", "main^{tree}"))
-	r := c.startWith(func(plane *controlplane.Config) {
-		plane.ExtraProjections = []projections.Projection{headStateOf(tree, true)}
-		plane.Policies = append(plane.Policies, controlplane.PolicyFile{
-			Name: "test-merge.cedar",
-			Text: `@id("test.merge") permit (principal is Pumi::Kernel, action == Pumi::Action::"merge", resource);`,
-		})
-	})
+	r := c.start()
 	c.must("add", "--track", "a", "a1")
 	c.waitState(r, "a1", "awaiting-approval")
 	c.must("approve", "a1")
@@ -358,6 +375,118 @@ func TestARunThatMergesKeepsTheTokenToTheForgeAdapter(t *testing.T) {
 		t.Error("the log has no result of the merge")
 	}
 	checkNoFileHolds(t, filepath.Join(c.dir, ".git", "pumi"), token)
+}
+
+// TestARunMergesWithNoPersonButTheOneWhoApproves: pumi run with the first
+// workflow takes a plan to merged with the test adapter as its forge adapter,
+// with only pumi add and pumi approve, and the log holds the merge.performed of
+// the merge commit, whose trailers start with the plan's sign-off and end with
+// the five Pumi- trailers. The merge was given the decision that allowed it.
+//
+// Verifies: AMG-010, AMG-003, AMG-006, AMG-008
+func TestARunMergesWithNoPersonButTheOneWhoApproves(t *testing.T) {
+	t.Setenv(testForgeVariable, "test-forge-value")
+	c := newMergingClone(t, forgeSection(t))
+	git(t, c.dir, exec.CommandContext(t.Context(), "git", "config", "user.name", "Test Person"))
+	r := c.start()
+	c.must("add", "--track", "a", "--signoff", "a1")
+	c.waitState(r, "a1", "awaiting-approval")
+	c.must("approve", "a1")
+	c.waitState(r, "a1", "merged")
+	r.stop(t)
+
+	performed := ofType(c.log(), events.TypeMergePerformed)
+	if len(performed) != 1 {
+		t.Fatalf("the log has %d merge.performed, want 1; the output:\n%s", len(performed), r.out.String())
+	}
+	merged := dataOf(t, performed[0], &eventsv1alpha1.MergePerformed{})
+	if merged.GetCommit() != mergedCommit {
+		t.Errorf("merge.performed names %q, want %q", merged.GetCommit(), mergedCommit)
+	}
+	var keys []string
+	values := map[string]string{}
+	for _, trailer := range merged.GetTrailers() {
+		keys = append(keys, trailer.GetKey())
+		values[trailer.GetKey()] = trailer.GetValue()
+	}
+	want := []string{"Signed-off-by", "Reviewed-by", "Pumi-Decision", "Pumi-Tree", "Pumi-Log-Head", "Pumi-Mode", "Pumi-Kernel"}
+	if !slices.Equal(keys, want) {
+		t.Fatalf("merge.performed has the trailers %q, want %q", keys, want)
+	}
+	if values["Reviewed-by"] != testPerson || values["Pumi-Mode"] != "enforced" || values["Pumi-Kernel"] == "" {
+		t.Errorf("the trailers are %v", values)
+	}
+	checkTheDecisionOfTheMerge(t, c.log(), values)
+}
+
+// checkTheDecisionOfTheMerge fails the test unless the merge's forge action in
+// the log evs holds the decision.made that the trailers name, an allow of the
+// merge with the trailers' log head.
+func checkTheDecisionOfTheMerge(t *testing.T, evs []*cloudeventsv1.CloudEvent, trailers map[string]string) {
+	t.Helper()
+	var published cloudeventsv1.CloudEvent
+	for _, e := range ofType(evs, events.TypeInvocationRequested) {
+		doc, err := events.Document(dataOf(t, e, &eventsv1alpha1.InvocationRequested{}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if a := doc.GetForgeAction(); a.GetKind() == harnessv1alpha1.ForgeAction_KIND_MERGE {
+			if err := protojson.Unmarshal([]byte(a.GetDecision()), &published); err != nil {
+				t.Fatalf("the merge's decision does not parse: %v", err)
+			}
+		}
+	}
+	made := dataOf(t, &published, &eventsv1alpha1.DecisionMade{})
+	if published.GetId() != trailers["Pumi-Decision"] || made.GetAction() != "merge" ||
+		made.GetOutcome() != eventsv1alpha1.DecisionMade_OUTCOME_ALLOW || made.GetLogHead() != trailers["Pumi-Log-Head"] ||
+		made.GetPolicySetDigest() == "" || len(made.GetBasis().GetFacts()) == 0 {
+		t.Errorf("the merge publishes %v with %v, want the allow of the merge that the trailers %v name", &published, made, trailers)
+	}
+}
+
+// TestPumiRunsResolveAsksTheForgeAdapter: the Resolve that pumi run gives the
+// kernel asks the forge adapter of the configuration for the merge status of a
+// merge in doubt, and returns whether it merged and the merge commit.
+//
+// Verifies: AMG-009
+func TestPumiRunsResolveAsksTheForgeAdapter(t *testing.T) {
+	t.Setenv(testForgeVariable, "test-forge-value")
+	c := newMergingClone(t, forgeSection(t))
+	cfg, err := readConfig(c.config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wf, err := cfg.workflow()
+	if err != nil {
+		t.Fatal(err)
+	}
+	refinementWf, err := refinement.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := resolveRoles(cfg, wf, refinementWf); err != nil {
+		t.Fatal(err)
+	}
+	blobs, err := blobstore.OpenLocal(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = blobs.Close() }()
+	var out syncBuffer
+	resolve := resolveMerge(runnerConfig(cfg, nil, blobs, c.dir, t.TempDir(), &out))
+	happened, commit, err := resolve(t.Context(), &runnerv1alpha1.Invocation{
+		Invocation: "a1/9", IdempotencyKey: "a1/9",
+		Component:     &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_EXTERNAL_ACTION},
+		Input:         &harnessv1alpha1.Input{Repo: "case", Tree: gitOutput(t, c.dir, exec.CommandContext(t.Context(), "git", "rev-parse", "main^{tree}"))},
+		Role:          harnessv1alpha1.Role_ROLE_AGENT,
+		OutputMessage: "pumi.events.v1alpha1.MergePerformed",
+		ForgeAction: &harnessv1alpha1.ForgeAction{
+			Kind: harnessv1alpha1.ForgeAction_KIND_MERGE, HeadCommit: &harnessv1alpha1.Commit{Name: "c"}, Trunk: "main",
+		},
+	})
+	if err != nil || !happened || commit != mergedCommit {
+		t.Errorf("Resolve = %v, %q, %v; want true and %q; the output:\n%s", happened, commit, err, mergedCommit, out.buf.String())
+	}
 }
 
 // TestARunToMergeApprovalPushesWithNoPerson: pumi run with the first workflow
@@ -383,13 +512,14 @@ func TestARunToMergeApprovalPushesWithNoPerson(t *testing.T) {
 		t.Fatalf("the log has %d pushes before the outside checks, want 1; the output:\n%s", len(pushes), r.out.String())
 	}
 	push := pushes[0]
-	if push.GetBranch() != "pumi/a1" || push.GetTitle() != "Plan a1" || push.GetBody() != "Implemented the plan." {
+	if push.GetBranch() != "pumi/a1" || push.GetTitle() != "Plan a1" ||
+		!strings.HasPrefix(push.GetBody(), "Implemented the plan.\n\n## Merge commit message\n\n```\nPlan a1\n\n") {
 		t.Errorf("the push is %v, want the branch pumi/a1, the title Plan a1 and the implementation's summary", push)
 	}
 	if head == "" || push.GetHeadCommit().GetName() != head {
 		t.Errorf("the push has the head commit %q, want the plan's head commit %q, which the DCO check had", push.GetHeadCommit().GetName(), head)
 	}
-	want := fmt.Sprintf("pushes to the branch pumi/a1 the head commit %s with the title %q and the body %q", head, "Plan a1", "Implemented the plan.")
+	want := fmt.Sprintf("pushes to the branch pumi/a1 the head commit %s with the title %q and the body %q", head, "Plan a1", push.GetBody())
 	if !strings.Contains(r.out.String(), want) {
 		t.Errorf("the forge adapter was not asked for the push: the output does not hold %q:\n%s", want, r.out.String())
 	}
@@ -513,10 +643,10 @@ func checkWhoHeldTheToken(t *testing.T, out, token string) {
 			t.Errorf("the forge adapter did not have the token, or its value is not masked: %s", line)
 		}
 	}
-	// The forge adapter runs three times: the push, the read of the check
-	// results and the merge.
-	if forge != 3 || others == 0 {
-		t.Errorf("%d runs of the forge adapter and %d others logged the token, want 3 and some; the output:\n%s", forge, others, out)
+	// The forge adapter runs four times: the push, the read of the check
+	// results, the read of the head state and the merge.
+	if forge != 4 || others == 0 {
+		t.Errorf("%d runs of the forge adapter and %d others logged the token, want 4 and some; the output:\n%s", forge, others, out)
 	}
 	if strings.Contains(out, token) {
 		t.Error("the output of pumi run holds the token")

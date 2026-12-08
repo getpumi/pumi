@@ -98,12 +98,16 @@ type Config struct {
 	// 0313). After a restart a plan keeps the base tree and commit of its
 	// first invocation.requested.
 	Trunk func(ctx context.Context) (TrunkHead, error)
+	// TrunkBranch is the name of the trunk branch, such as main, which the
+	// kernel puts in the forge action of an external action (forge-adapter
+	// FRG-003).
+	TrunkBranch string
 	// HeadCommit, when set, writes the plan's head commit for a tree in the
 	// clone and returns its name and its text (merge gates MRG-001). The
-	// kernel gives the commit to a check whose state sets head_commit, and
-	// names it in each decision of the dco and outsideChecks gates (MRG-004).
-	// A plan with no base commit, or a wiring that sets none, has no head
-	// commit.
+	// kernel gives the commit to a check whose state sets head_commit and to
+	// the forge action of an external action, and names it in each decision of
+	// the dco and outsideChecks gates (MRG-004). A plan with no base commit,
+	// or a wiring that sets none, has no head commit.
 	HeadCommit func(ctx context.Context, c PlanCommit) (name, text string, err error)
 	// Project is the project section of the configuration, which the
 	// kernel adds to the task of every agent run (decision 0250).
@@ -2096,8 +2100,9 @@ func (r *planRun) requestedEvent(state string, inv *workflowv1alpha1.Invoke, doc
 // that an adapter that does not know a field never receives it: the project's
 // checks (decision 0377), the level's thresholds, which Pumi compares the
 // report to (metrics MTR-004 and MTR-006), the handoff document, which stays
-// in the runner's document (requirement EVD-002), and the plan's head commit
-// of the input tree (merge gates MRG-004).
+// in the runner's document (requirement EVD-002), the plan's head commit of
+// the input tree (merge gates MRG-004), and the forge action of an external
+// action (forge-adapter FRG-003).
 func (r *planRun) askedInput(ctx context.Context, doc *runnerv1alpha1.Invocation, inv *workflowv1alpha1.Invoke) error {
 	doc.Input.ProjectChecks = nil
 	if inv.GetProjectChecks() {
@@ -2118,6 +2123,23 @@ func (r *planRun) askedInput(ctx context.Context, doc *runnerv1alpha1.Invocation
 		}
 		doc.Input.HeadCommit = head
 	}
+	return r.forgeAction(ctx, doc, inv)
+}
+
+// forgeAction sets the forge action of the document of an external action: the
+// state's kind of action, the plan's head commit of the input tree, on which
+// every action is keyed, and the trunk. Any other document has none
+// (forge-adapter FRG-003).
+func (r *planRun) forgeAction(ctx context.Context, doc *runnerv1alpha1.Invocation, inv *workflowv1alpha1.Invoke) error {
+	doc.ForgeAction = nil
+	if inv.GetKind() != workflowv1alpha1.Invoke_KIND_EXTERNAL_ACTION {
+		return nil
+	}
+	head, err := r.headCommit(ctx, doc.Input.Tree)
+	if err != nil {
+		return err
+	}
+	doc.ForgeAction = &harnessv1alpha1.ForgeAction{Kind: inv.GetForgeAction(), HeadCommit: head, Trunk: r.k.cfg.TrunkBranch}
 	return nil
 }
 

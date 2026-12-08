@@ -215,7 +215,7 @@ func turns(t T, a *Adapter, plan []planned) []Turn {
 // adapter.
 func runAdapter(t T, w *world, inv *harnessv1alpha1.Invocation, env []string, stop bool) *outcome {
 	t.Helper()
-	p, err := start(w.a.Path, w.workspace, env, inv, w.a.stopGrace())
+	p, err := start(w.a.Path, w.workspace, env, inv, w.a.stopGrace(), nil)
 	if err != nil {
 		t.Fatalf("conformance: %v", err)
 	}

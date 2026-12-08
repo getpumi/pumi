@@ -39,7 +39,7 @@ func newCheckFixture(t *testing.T, mode string) (*fixture, string) {
 }
 
 // TestACheckProgramReportsAFact: the runner starts the program that the
-// configuration names for the check's component, not the check adapter,
+// configuration names for the check's component, not an adapter,
 // with the harness invocation and no gateway, model or model role; its
 // output is the fact, its file changes are dropped, and its standard
 // error is the log, which the blob store keeps (decisions 0272 and 0282).
@@ -187,7 +187,7 @@ func TestACheckProgramThatWritesNoResultFails(t *testing.T) {
 
 // TestACheckThatNamesNoProgramFails: a check whose component the
 // configuration names no program for fails before anything starts; the
-// runner does not fall back to the check adapter (decision 0272).
+// runner does not fall back to an adapter (decision 0272).
 func TestACheckThatNamesNoProgramFails(t *testing.T) {
 	f, _ := newCheckFixture(t, "spec check")
 	f.service.claim.Invocation.Component.Name = "scope"
@@ -199,27 +199,6 @@ func TestACheckThatNamesNoProgramFails(t *testing.T) {
 		t.Errorf("the log does not name the check scope and decision 0272; it is\n%s", log)
 	}
 	f.checkNotStarted(t)
-}
-
-// TestOnlyExternalActionsStartTheCheckAdapter: an external action names no
-// model role and still runs on the check adapter (decisions 0253 and
-// 0272).
-func TestOnlyExternalActionsStartTheCheckAdapter(t *testing.T) {
-	adapter := copyAdapter(t, "check-adapter")
-	f, _ := newCheckFixture(t, "unchanged")
-	f.cfg.Adapters["actions"] = Adapter{Path: adapter, SHA256: fakeAdapterHash(t)}
-	f.cfg.CheckAdapter = "actions"
-	doc := f.service.claim.Invocation
-	doc.Component = &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_EXTERNAL_ACTION, Name: "forge"}
-	doc.OutputMessage = "pumi.workflow.v1alpha1.ImplementationOutput"
-	doc.ModelRole = ""
-	report := f.runOne(t)
-	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
-		t.Fatalf("the outcome is %v, want succeeded; the log is\n%s", report.GetOutcome(), f.service.log())
-	}
-	if got := startedPath(t, f.service.log()); got != adapter {
-		t.Errorf("the runner started %s, want the check adapter %s", got, adapter)
-	}
 }
 
 // TestTheLimitsApplyToCheckPrograms: the wall-time limit and a cancel stop

@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: The Pumi Authors
+
+# "merging" starts an external action and names no forge_action (forge-adapter
+# FRG-003).
+name: "small"
+version: "1"
+initial: "merging"
+
+states {
+  name: "merging"
+  invoke {
+    role: ROLE_AGENT
+    kind: KIND_EXTERNAL_ACTION
+    task: "plan"
+    output_message: "pumi.events.v1alpha1.MergePerformed"
+  }
+  transitions {
+    trigger { result {} }
+    target: "done"
+    action: "escalate"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "done"
+    action: "escalate"
+  }
+  transitions {
+    trigger { cap_reached {} }
+    target: "done"
+    action: "escalate"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "done"
+    action: "escalate"
+  }
+}
+
+states {
+  name: "done"
+  final {}
+}

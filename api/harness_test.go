@@ -30,7 +30,7 @@ func TestHarnessHasNoService(t *testing.T) {
 func TestTheHarnessInvocationHasTheFieldsOf0158(t *testing.T) {
 	inv := (&harnessv1alpha1.Invocation{}).ProtoReflect().Descriptor()
 	want := []string{
-		"budget", "capabilities", "component", "fallback_model", "gateway", "idempotency_key", "input",
+		"budget", "capabilities", "component", "fallback_model", "forge", "gateway", "idempotency_key", "input",
 		"invocation", "model", "model_role", "output_schema", "read_paths", "role", "workspace",
 	}
 	if got := fieldNames(inv); !slices.Equal(got, want) {
@@ -56,6 +56,43 @@ func TestTheHarnessInvocationHasTheFieldsOf0158(t *testing.T) {
 	}
 	if got, want := valueNames(fieldOf(t, inv, "role").Enum()), []string{"ROLE_UNSPECIFIED", "ROLE_GATE", "ROLE_AGENT"}; !slices.Equal(got, want) {
 		t.Errorf("Role is %q, want %q", got, want)
+	}
+}
+
+// TestTheHarnessInvocationOfAnExternalActionHasTheForge: the forge and its
+// action have their fields, and no field of either holds a token: only the
+// name of the variable that does.
+//
+// Verifies: FRG-001
+func TestTheHarnessInvocationOfAnExternalActionHasTheForge(t *testing.T) {
+	inv := (&harnessv1alpha1.Invocation{}).ProtoReflect().Descriptor()
+	f := fieldOf(t, inv, "forge")
+	if f.Number() != 15 || f.Message() == nil || f.Message().FullName() != "pumi.harness.v1alpha1.Forge" {
+		t.Fatal("Invocation.forge is not a pumi.harness.v1alpha1.Forge with the number 15")
+	}
+	forge := f.Message()
+	if got, want := fieldNames(forge), []string{"action", "repository", "token_env", "url"}; !slices.Equal(got, want) {
+		t.Fatalf("Forge has %q, want %q", got, want)
+	}
+	action := fieldOf(t, forge, "action").Message()
+	if action == nil || action.FullName() != "pumi.harness.v1alpha1.ForgeAction" {
+		t.Fatal("Forge.action is not a pumi.harness.v1alpha1.ForgeAction")
+	}
+	want := []string{"body", "branch", "head_commit", "kind", "merge_message", "title", "trunk"}
+	if got := fieldNames(action); !slices.Equal(got, want) {
+		t.Fatalf("ForgeAction has %q, want %q", got, want)
+	}
+	kinds := []string{"KIND_UNSPECIFIED", "KIND_PUSH", "KIND_CHECK_RESULTS", "KIND_HEAD_STATE", "KIND_MERGE", "KIND_MERGE_STATUS"}
+	if got := valueNames(fieldOf(t, action, "kind").Enum()); !slices.Equal(got, kinds) {
+		t.Errorf("ForgeAction.Kind is %q, want %q", got, kinds)
+	}
+	if m := fieldOf(t, action, "head_commit").Message(); m == nil || m.FullName() != "pumi.harness.v1alpha1.Commit" {
+		t.Error("ForgeAction.head_commit is not a Commit")
+	}
+	for _, name := range slices.Concat(fieldNames(forge), fieldNames(action)) {
+		if strings.Contains(name, "token") && name != "token_env" {
+			t.Errorf("%s is named after a token's value", name)
+		}
 	}
 }
 

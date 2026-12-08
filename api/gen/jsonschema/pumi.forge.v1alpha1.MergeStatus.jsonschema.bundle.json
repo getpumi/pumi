@@ -1,0 +1,26 @@
+{
+  "$defs": {
+    "pumi.forge.v1alpha1.MergeStatus.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "MergeStatus is the output of merge status: whether the merge happened.",
+      "properties": {
+        "commit": {
+          "default": "",
+          "description": "The merge commit, when it is merged.",
+          "type": "string"
+        },
+        "merged": {
+          "default": false,
+          "description": "Whether the pull request of the head commit is merged.",
+          "type": "boolean"
+        }
+      },
+      "title": "Merge Status",
+      "type": "object"
+    }
+  },
+  "$id": "pumi.forge.v1alpha1.MergeStatus.jsonschema.bundle.json",
+  "$ref": "#/$defs/pumi.forge.v1alpha1.MergeStatus.jsonschema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

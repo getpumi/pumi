@@ -51,7 +51,7 @@ func readWithBuiltInWorkflow(t *testing.T, models string) (*config, error) {
 // that lists only the default role runs every agent state of the built-in
 // workflow on it, with its fallback (decision 0257).
 func TestOnlyTheDefaultServesEveryRoleOfTheBuiltInWorkflow(t *testing.T) {
-	cfg, err := readWithBuiltInWorkflow(t, models(signedIn, keyed, defaultOnClaude, checks))
+	cfg, err := readWithBuiltInWorkflow(t, models(signedIn, keyed, defaultOnClaude))
 	if err != nil {
 		t.Fatalf("resolveRoles = %v, want the default to serve every role", err)
 	}
@@ -75,7 +75,7 @@ func TestOnlyTheDefaultServesEveryRoleOfTheBuiltInWorkflow(t *testing.T) {
 func TestTheRolesTheConfigurationListsAreNotTheDefault(t *testing.T) {
 	onCodex := `roles { key: "plan-reviewer" value { adapter: "codex" model: "gpt-6.2-sol" } } ` +
 		`roles { key: "auditor" value { adapter: "codex" model: "gpt-6.2-sol" } }`
-	cfg, err := readWithBuiltInWorkflow(t, models(signedIn, keyed, defaultOnClaude, onCodex, checks))
+	cfg, err := readWithBuiltInWorkflow(t, models(signedIn, keyed, defaultOnClaude, onCodex))
 	if err != nil {
 		t.Fatalf("resolveRoles = %v, want the roles resolved", err)
 	}
@@ -97,7 +97,7 @@ func TestTheRolesTheConfigurationListsAreNotTheDefault(t *testing.T) {
 // error that names the missing roles and the default role (decision 0257).
 func TestARoleThatIsNotListedWithNoDefaultIsRefused(t *testing.T) {
 	only := `roles { key: "implementer" value { adapter: "claude-code" model: "claude-opus-5-5" } }`
-	_, err := readWithBuiltInWorkflow(t, models(signedIn, keyed, only, checks))
+	_, err := readWithBuiltInWorkflow(t, models(signedIn, keyed, only))
 	if err == nil {
 		t.Fatal("resolveRoles = nil, want the missing roles refused")
 	}
@@ -126,7 +126,7 @@ func TestTheDefaultServesTheRefinementCheckerAndWithNoneItIsRefused(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := readConfig(writeTestConfig(t, models(signedIn, keyed, defaultOnClaude, checks)))
+	cfg, err := readConfig(writeTestConfig(t, models(signedIn, keyed, defaultOnClaude)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +146,7 @@ func TestTheDefaultServesTheRefinementCheckerAndWithNoneItIsRefused(t *testing.T
 		`roles { key: "challenger" value { adapter: "claude-code" model: "claude-opus-5-5" } } ` +
 		`roles { key: "arbitrator" value { adapter: "claude-code" model: "claude-opus-5-5" } } ` +
 		`roles { key: "comparer" value { adapter: "claude-code" model: "claude-opus-5-5" } }`
-	cfg, err = readConfig(writeTestConfig(t, models(signedIn, keyed, listed, checks)))
+	cfg, err = readConfig(writeTestConfig(t, models(signedIn, keyed, listed)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +166,7 @@ func rolesModels(t *testing.T, extra string) string {
 	t.Helper()
 	return adapterEntry(t, testAdapterName, "/proc/self/exe", apiKeyMode) + ` ` +
 		fmt.Sprintf(`default_role { adapter: %q model: %q fallback { adapter: %q model: %q } }`, testAdapterName, testModel, testAdapterName, testFallback) +
-		` ` + extra + ` check_adapter: "` + testAdapterName + `"`
+		` ` + extra
 }
 
 // makersOf returns the maker of each invocation.result of evs, by

@@ -28,7 +28,7 @@ var (
 // of each adapter from the models that its roles and fallbacks name, as the
 // price table lists them (decisions 0243 and 0261).
 func TestEachAdapterUsesTheAPIOfItsModels(t *testing.T) {
-	cfg, err := readConfig(writeTestConfig(t, models(claudeKeyed, codexKeyed, twoAPIs, `check_adapter: "claude-code"`)))
+	cfg, err := readConfig(writeTestConfig(t, models(claudeKeyed, codexKeyed, twoAPIs)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +46,7 @@ func TestEachAdapterUsesTheAPIOfItsModels(t *testing.T) {
 func TestAnAdapterWhoseModelsUseTwoAPIsIsRefused(t *testing.T) {
 	mixed := `roles { key: "reviewer" value { adapter: "codex" model: "gpt-6.2-sol" } } ` +
 		`roles { key: "implementer" value { adapter: "claude-code" model: "claude-opus-5-5" fallback { adapter: "codex" model: "claude-sonnet-5-5" } } }`
-	cfg, err := readConfig(writeTestConfig(t, models(claudeKeyed, codexKeyed, mixed, `check_adapter: "claude-code"`)))
+	cfg, err := readConfig(writeTestConfig(t, models(claudeKeyed, codexKeyed, mixed)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +120,7 @@ func TestTheGatewaySendsEachAdapterToItsProvider(t *testing.T) {
 	}
 	t.Setenv("PUMI_TEST_ANTHROPIC_KEY", "sk-ant-key")
 	t.Setenv("PUMI_TEST_OPENAI_KEY", "sk-proj-key")
-	cfg, err := readConfig(writeTestConfig(t, models(claudeKeyed, codexKeyed, twoAPIs, `check_adapter: "claude-code"`)))
+	cfg, err := readConfig(writeTestConfig(t, models(claudeKeyed, codexKeyed, twoAPIs)))
 	if err != nil {
 		t.Fatal(err)
 	}

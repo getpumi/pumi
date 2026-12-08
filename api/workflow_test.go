@@ -76,7 +76,7 @@ func TestAStateHasANameAParentAGateAnEntryAndOrderedTransitions(t *testing.T) {
 
 func TestAnInvokeEntryNamesTheRoleTheKindTheTaskTheOutputMessageTheModelRoleTheComponentReturnsTreeAndItsInputs(t *testing.T) {
 	inv := (&workflowv1alpha1.Invoke{}).ProtoReflect().Descriptor()
-	if got, want := fieldNames(inv), []string{"component", "coverage", "handoff", "head_commit", "kind", "metric_thresholds", "model_role", "narratives", "output_message", "plan_grants", "planning_output", "project_checks", "returns_tree", "role", "task"}; !slices.Equal(got, want) {
+	if got, want := fieldNames(inv), []string{"component", "coverage", "forge_action", "handoff", "head_commit", "kind", "metric_thresholds", "model_role", "narratives", "output_message", "plan_grants", "planning_output", "project_checks", "returns_tree", "role", "task"}; !slices.Equal(got, want) {
 		t.Fatalf("Invoke has %q, want %q (decisions 0168, 0233, 0272, 0282, 0298, 0317, 0332, 0356, 0377, 0400 and 0402)", got, want)
 	}
 	if f := fieldOf(t, inv, "project_checks"); f.Number() != 13 {
@@ -103,6 +103,14 @@ func TestAnInvokeEntryNamesTheRoleTheKindTheTaskTheOutputMessageTheModelRoleTheC
 		if f := fieldOf(t, inv, name); f.Kind() != protoreflect.StringKind || f.IsList() {
 			t.Errorf("Invoke.%s is not a string", name)
 		}
+	}
+}
+
+// Verifies: FRG-001
+func TestAnInvokeEntryNamesTheForgeAction(t *testing.T) {
+	inv := (&workflowv1alpha1.Invoke{}).ProtoReflect().Descriptor()
+	if f := fieldOf(t, inv, "forge_action"); f.Number() != 16 || f.Enum() == nil || f.Enum().FullName() != "pumi.harness.v1alpha1.ForgeAction.Kind" {
+		t.Error("Invoke.forge_action is not a pumi.harness.v1alpha1.ForgeAction.Kind with the number 16")
 	}
 }
 

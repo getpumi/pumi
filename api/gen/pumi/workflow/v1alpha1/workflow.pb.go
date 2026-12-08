@@ -16,7 +16,8 @@
 package workflowv1alpha1
 
 import (
-	v1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
+	v1alpha11 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
+	v1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -428,7 +429,11 @@ type Invoke struct {
 	// Whether the kernel gives the check the plan's head commit of the input
 	// tree, its name and text, in Input.head_commit (merge gates MRG-004). Only
 	// a state that starts a check may set it.
-	HeadCommit    bool `protobuf:"varint,15,opt,name=head_commit,json=headCommit,proto3" json:"head_commit,omitempty"`
+	HeadCommit bool `protobuf:"varint,15,opt,name=head_commit,json=headCommit,proto3" json:"head_commit,omitempty"`
+	// The action that an external action does on the forge, which also fixes
+	// its output message (forge-adapter FRG-003). A state that starts an
+	// external action names one; no other state may.
+	ForgeAction   v1alpha1.ForgeAction_Kind `protobuf:"varint,16,opt,name=forge_action,json=forgeAction,proto3,enum=pumi.harness.v1alpha1.ForgeAction_Kind" json:"forge_action,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -568,6 +573,13 @@ func (x *Invoke) GetHeadCommit() bool {
 	return false
 }
 
+func (x *Invoke) GetForgeAction() v1alpha1.ForgeAction_Kind {
+	if x != nil {
+		return x.ForgeAction
+	}
+	return v1alpha1.ForgeAction_Kind(0)
+}
+
 // Wait is an entry that starts nothing: the state waits for an event.
 type Wait struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -694,7 +706,7 @@ type Transition struct {
 	// (decision 0296). The kernel skips a transition that does not list the
 	// project's archive step; a transition that lists none holds under every
 	// archive step.
-	ArchiveSteps []v1alpha1.Project_ArchiveStep `protobuf:"varint,4,rep,packed,name=archive_steps,json=archiveSteps,proto3,enum=pumi.config.v1alpha1.Project_ArchiveStep" json:"archive_steps,omitempty"`
+	ArchiveSteps []v1alpha11.Project_ArchiveStep `protobuf:"varint,4,rep,packed,name=archive_steps,json=archiveSteps,proto3,enum=pumi.config.v1alpha1.Project_ArchiveStep" json:"archive_steps,omitempty"`
 	// Whether the transition holds for the requester only (requirement
 	// EXC-007, decision 0435): the kernel skips it unless its target is the
 	// state whose run made the plan's open request.
@@ -758,7 +770,7 @@ func (x *Transition) GetAction() string {
 	return ""
 }
 
-func (x *Transition) GetArchiveSteps() []v1alpha1.Project_ArchiveStep {
+func (x *Transition) GetArchiveSteps() []v1alpha11.Project_ArchiveStep {
 	if x != nil {
 		return x.ArchiveSteps
 	}
@@ -1197,7 +1209,7 @@ var File_pumi_workflow_v1alpha1_workflow_proto protoreflect.FileDescriptor
 
 const file_pumi_workflow_v1alpha1_workflow_proto_rawDesc = "" +
 	"\n" +
-	"%pumi/workflow/v1alpha1/workflow.proto\x12\x16pumi.workflow.v1alpha1\x1a!pumi/config/v1alpha1/config.proto\"\x89\x01\n" +
+	"%pumi/workflow/v1alpha1/workflow.proto\x12\x16pumi.workflow.v1alpha1\x1a!pumi/config/v1alpha1/config.proto\x1a#pumi/harness/v1alpha1/harness.proto\"\x89\x01\n" +
 	"\bWorkflow\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12\x18\n" +
@@ -1211,7 +1223,7 @@ const file_pumi_workflow_v1alpha1_workflow_proto_rawDesc = "" +
 	"\x04wait\x18\x05 \x01(\v2\x1c.pumi.workflow.v1alpha1.WaitH\x00R\x04wait\x125\n" +
 	"\x05final\x18\x06 \x01(\v2\x1d.pumi.workflow.v1alpha1.FinalH\x00R\x05final\x12D\n" +
 	"\vtransitions\x18\a \x03(\v2\".pumi.workflow.v1alpha1.TransitionR\vtransitionsB\a\n" +
-	"\x05entry\"\xc1\x05\n" +
+	"\x05entry\"\x8d\x06\n" +
 	"\x06Invoke\x127\n" +
 	"\x04role\x18\x01 \x01(\x0e2#.pumi.workflow.v1alpha1.Invoke.RoleR\x04role\x127\n" +
 	"\x04kind\x18\x02 \x01(\x0e2#.pumi.workflow.v1alpha1.Invoke.KindR\x04kind\x12\x12\n" +
@@ -1233,7 +1245,8 @@ const file_pumi_workflow_v1alpha1_workflow_proto_rawDesc = "" +
 	"\x0eproject_checks\x18\r \x01(\bR\rprojectChecks\x12+\n" +
 	"\x11metric_thresholds\x18\x0e \x01(\bR\x10metricThresholds\x12\x1f\n" +
 	"\vhead_commit\x18\x0f \x01(\bR\n" +
-	"headCommit\";\n" +
+	"headCommit\x12J\n" +
+	"\fforge_action\x18\x10 \x01(\x0e2'.pumi.harness.v1alpha1.ForgeAction.KindR\vforgeAction\";\n" +
 	"\x04Role\x12\x14\n" +
 	"\x10ROLE_UNSPECIFIED\x10\x00\x12\x0e\n" +
 	"\n" +
@@ -1306,7 +1319,8 @@ var file_pumi_workflow_v1alpha1_workflow_proto_goTypes = []any{
 	(*Trigger_InvocationCapReached)(nil), // 12: pumi.workflow.v1alpha1.Trigger.InvocationCapReached
 	(*Trigger_InvocationFailed)(nil),     // 13: pumi.workflow.v1alpha1.Trigger.InvocationFailed
 	(*Trigger_InvocationAsked)(nil),      // 14: pumi.workflow.v1alpha1.Trigger.InvocationAsked
-	(v1alpha1.Project_ArchiveStep)(0),    // 15: pumi.config.v1alpha1.Project.ArchiveStep
+	(v1alpha1.ForgeAction_Kind)(0),       // 15: pumi.harness.v1alpha1.ForgeAction.Kind
+	(v1alpha11.Project_ArchiveStep)(0),   // 16: pumi.config.v1alpha1.Project.ArchiveStep
 }
 var file_pumi_workflow_v1alpha1_workflow_proto_depIdxs = []int32{
 	3,  // 0: pumi.workflow.v1alpha1.Workflow.states:type_name -> pumi.workflow.v1alpha1.State
@@ -1316,19 +1330,20 @@ var file_pumi_workflow_v1alpha1_workflow_proto_depIdxs = []int32{
 	7,  // 4: pumi.workflow.v1alpha1.State.transitions:type_name -> pumi.workflow.v1alpha1.Transition
 	0,  // 5: pumi.workflow.v1alpha1.Invoke.role:type_name -> pumi.workflow.v1alpha1.Invoke.Role
 	1,  // 6: pumi.workflow.v1alpha1.Invoke.kind:type_name -> pumi.workflow.v1alpha1.Invoke.Kind
-	8,  // 7: pumi.workflow.v1alpha1.Transition.trigger:type_name -> pumi.workflow.v1alpha1.Trigger
-	15, // 8: pumi.workflow.v1alpha1.Transition.archive_steps:type_name -> pumi.config.v1alpha1.Project.ArchiveStep
-	9,  // 9: pumi.workflow.v1alpha1.Trigger.result:type_name -> pumi.workflow.v1alpha1.Trigger.InvocationResult
-	10, // 10: pumi.workflow.v1alpha1.Trigger.entered:type_name -> pumi.workflow.v1alpha1.Trigger.StateEntered
-	11, // 11: pumi.workflow.v1alpha1.Trigger.in_doubt:type_name -> pumi.workflow.v1alpha1.Trigger.InvocationInDoubt
-	12, // 12: pumi.workflow.v1alpha1.Trigger.cap_reached:type_name -> pumi.workflow.v1alpha1.Trigger.InvocationCapReached
-	13, // 13: pumi.workflow.v1alpha1.Trigger.failed:type_name -> pumi.workflow.v1alpha1.Trigger.InvocationFailed
-	14, // 14: pumi.workflow.v1alpha1.Trigger.asked:type_name -> pumi.workflow.v1alpha1.Trigger.InvocationAsked
-	15, // [15:15] is the sub-list for method output_type
-	15, // [15:15] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	15, // 7: pumi.workflow.v1alpha1.Invoke.forge_action:type_name -> pumi.harness.v1alpha1.ForgeAction.Kind
+	8,  // 8: pumi.workflow.v1alpha1.Transition.trigger:type_name -> pumi.workflow.v1alpha1.Trigger
+	16, // 9: pumi.workflow.v1alpha1.Transition.archive_steps:type_name -> pumi.config.v1alpha1.Project.ArchiveStep
+	9,  // 10: pumi.workflow.v1alpha1.Trigger.result:type_name -> pumi.workflow.v1alpha1.Trigger.InvocationResult
+	10, // 11: pumi.workflow.v1alpha1.Trigger.entered:type_name -> pumi.workflow.v1alpha1.Trigger.StateEntered
+	11, // 12: pumi.workflow.v1alpha1.Trigger.in_doubt:type_name -> pumi.workflow.v1alpha1.Trigger.InvocationInDoubt
+	12, // 13: pumi.workflow.v1alpha1.Trigger.cap_reached:type_name -> pumi.workflow.v1alpha1.Trigger.InvocationCapReached
+	13, // 14: pumi.workflow.v1alpha1.Trigger.failed:type_name -> pumi.workflow.v1alpha1.Trigger.InvocationFailed
+	14, // 15: pumi.workflow.v1alpha1.Trigger.asked:type_name -> pumi.workflow.v1alpha1.Trigger.InvocationAsked
+	16, // [16:16] is the sub-list for method output_type
+	16, // [16:16] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_pumi_workflow_v1alpha1_workflow_proto_init() }

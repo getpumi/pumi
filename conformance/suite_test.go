@@ -21,6 +21,9 @@ func TestMain(m *testing.M) {
 	if os.Getenv(fakeMetricsEnv) != "" {
 		os.Exit(fakeMetrics(os.Stdin, os.Stdout, os.Stderr))
 	}
+	if fault := os.Getenv(fakeForgeEnv); fault != "" {
+		os.Exit(fakeForgeAdapter(fault, os.Stdin, os.Stdout, os.Stderr))
+	}
 	os.Exit(m.Run())
 }
 

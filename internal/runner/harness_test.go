@@ -228,6 +228,49 @@ func TestACheckMayHaveNoGateway(t *testing.T) {
 	}
 }
 
+// TestAHarnessInvocationOfAnExternalActionCarriesTheForge: it carries the
+// forge adapter's repository, URL and token variable with the document's
+// action, and its line does not hold the variable's value; the harness
+// invocation of an agent run and of a check has no forge.
+//
+// Verifies: FRG-001
+func TestAHarnessInvocationOfAnExternalActionCarriesTheForge(t *testing.T) {
+	const value = "value-of-the-token-8d2f"
+	t.Setenv(forgeVariable, value)
+	forge := &Forge{Repository: "o/r", URL: "http://forge.test", TokenEnv: forgeVariable}
+	action := &harnessv1alpha1.ForgeAction{
+		Kind: harnessv1alpha1.ForgeAction_KIND_MERGE, HeadCommit: &harnessv1alpha1.Commit{Name: "c"}, Trunk: "main",
+	}
+	doc, r := document(), resolved()
+	doc.Component.Kind, doc.ForgeAction, r.Gateway, r.Forge = harnessv1alpha1.Component_KIND_EXTERNAL_ACTION, action, nil, forge
+	inv, err := HarnessInvocation(doc, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := &harnessv1alpha1.Forge{Repository: "o/r", Url: "http://forge.test", TokenEnv: forgeVariable, Action: action}
+	if !proto.Equal(inv.GetForge(), want) {
+		t.Errorf("the forge is %v, want %v", inv.GetForge(), want)
+	}
+	line, err := protojson.Marshal(inv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(line), value) {
+		t.Errorf("the line written to the adapter holds the token's value: %s", line)
+	}
+	for _, kind := range []harnessv1alpha1.Component_Kind{harnessv1alpha1.Component_KIND_AGENT_RUN, harnessv1alpha1.Component_KIND_CHECK} {
+		doc, r := document(), resolved()
+		doc.Component.Kind, doc.ForgeAction, r.Forge = kind, action, forge
+		inv, err := HarnessInvocation(doc, r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if inv.GetForge() != nil {
+			t.Errorf("the harness invocation of %v has the forge %v, want none", kind, inv.GetForge())
+		}
+	}
+}
+
 // signInResolved returns what the runner resolves for document when its
 // adapter is in the sign-in mode: no gateway, and the models of its model
 // role (decisions 0240 and 0254).

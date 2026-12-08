@@ -9,8 +9,10 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -42,7 +44,8 @@ type config struct {
 // replaced adapter field or gateway
 // section, with a model configuration that checkModels refuses, with a
 // project section that checkProject refuses, with check programs that
-// checkCheckPrograms refuses, or with a grant that checkGrantsWithin refuses:
+// checkCheckPrograms refuses, with a forge section that checkForgeSection
+// refuses, or with a grant that checkGrantsWithin refuses:
 // one that goes beyond the ceiling, the capabilities of base, or that has no
 // network access (decision 0355).
 func readConfig(path string) (*config, error) {
@@ -82,6 +85,7 @@ func readConfig(path string) (*config, error) {
 	missing = append(missing, checkModels(path, file.GetModels())...)
 	missing = append(missing, checkProject(path, file.GetProject())...)
 	missing = append(missing, checkCheckPrograms(path, file.GetChecks())...)
+	missing = append(missing, checkForgeSection(path, file.GetForge())...)
 	missing = append(missing, checkLock(path, file)...)
 	missing = append(missing, checkGrantsWithin(path, file)...)
 	if err := errors.Join(missing...); err != nil {
@@ -106,18 +110,15 @@ func checkWorkflow(path string, file *configv1alpha1.Config) []error {
 }
 
 // checkModels returns the errors of the model configuration m of the file
-// at path (decisions 0240, 0245 and 0253): the errors of checkAdapters and
-// checkRoles, and a check adapter that it does not list.
+// at path (decisions 0240 and 0245): the errors of checkAdapters and
+// checkRoles. The replaced check_adapter is not checked or used (forge-adapter
+// FRG-002).
 func checkModels(path string, m *configv1alpha1.Models) []error {
 	if m == nil {
 		return []error{fmt.Errorf("the configuration file %s sets no models (decision 0245)", path)}
 	}
 	errs := checkAdapters(path, m.GetAdapters())
-	errs = append(errs, checkRoles(path, m)...)
-	if _, ok := m.GetAdapters()[m.GetCheckAdapter()]; !ok {
-		errs = append(errs, fmt.Errorf("the configuration file %s: models.check_adapter %q is not an adapter that models.adapters lists (decision 0253)", path, m.GetCheckAdapter()))
-	}
-	return errs
+	return append(errs, checkRoles(path, m)...)
 }
 
 // checkCheckPrograms returns the errors of the check programs of the file
@@ -173,6 +174,78 @@ func checkPrograms(cfg *config, wf *workflow.Workflow, thresholds map[string]int
 			strings.Join(names, ", "), c, c))
 	}
 	return errors.Join(errs...)
+}
+
+// envName is the form of the name of an environment variable.
+var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+// checkForgeSection returns the errors of the forge section of the file at
+// path, when it has one: it needs an executable, a SHA-256 in lowercase
+// hexadecimal, the name of the token's variable and the repository, and its
+// URL, when set, is an absolute http or https URL (forge-adapter FRG-002).
+func checkForgeSection(path string, f *configv1alpha1.Forge) []error {
+	if f == nil {
+		return nil
+	}
+	var errs []error
+	problem := func(format string, args ...any) {
+		errs = append(errs, fmt.Errorf("the configuration file %s: "+format, append([]any{path}, args...)...))
+	}
+	if f.GetExecutable() == "" {
+		problem("forge.executable is not set")
+	}
+	if !isSHA256(f.GetSha256()) {
+		problem("forge.sha256 %q is not 64 lowercase hexadecimal digits", f.GetSha256())
+	}
+	if !envName.MatchString(f.GetTokenEnv()) {
+		problem("forge.token_env %q is not the name of an environment variable", f.GetTokenEnv())
+	}
+	if f.GetRepository() == "" {
+		problem("forge.repository is not set")
+	}
+	if u := f.GetUrl(); u != "" && !isWebURL(u) {
+		problem("forge.url %q is not an absolute http or https URL", u)
+	}
+	return errs
+}
+
+// isWebURL reports whether s is an absolute http or https URL with a host.
+func isWebURL(s string) bool {
+	u, err := url.Parse(s)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
+}
+
+// checkForgeNamed refuses a workflow that starts an external action when the
+// configuration names no forge adapter (forge-adapter FRG-002).
+func checkForgeNamed(cfg *config, wf *workflow.Workflow) error {
+	if cfg.file.GetForge() == nil && wf.StartsExternalActions() {
+		return errors.New("the workflow starts an external action, such as the merge, and the configuration file names no forge adapter: name a forge adapter in a `forge` section (forge-adapter FRG-002)")
+	}
+	return nil
+}
+
+// checkForgeToken refuses a workflow that starts an external action when the
+// variable of the forge's token is unset or empty, naming it, before the log
+// opens (forge-adapter FRG-004). The value is not read for anything else.
+func checkForgeToken(cfg *config, wf *workflow.Workflow) error {
+	f := cfg.file.GetForge()
+	if f == nil || !wf.StartsExternalActions() || os.Getenv(f.GetTokenEnv()) != "" {
+		return nil
+	}
+	return fmt.Errorf("the environment variable %s, which forge.token_env names for the forge's token, is unset or empty (forge-adapter FRG-004)", f.GetTokenEnv())
+}
+
+// forge returns the forge adapter of the runner, with an absolute path, or nil
+// when the file names none (forge-adapter FRG-002 and FRG-003).
+func (c *config) forge() *runner.Forge {
+	f := c.file.GetForge()
+	if f == nil {
+		return nil
+	}
+	return &runner.Forge{
+		Path: c.path(f.GetExecutable()), SHA256: f.GetSha256(), TokenEnv: f.GetTokenEnv(),
+		Repository: f.GetRepository(), URL: f.GetUrl(),
+	}
 }
 
 // checkAdapters returns the errors of the adapters of the file at path: it

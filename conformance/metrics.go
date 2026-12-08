@@ -175,7 +175,7 @@ func playMetrics(t T, a *MetricsAdapter, s metricsScenario) {
 	if err != nil {
 		t.Fatalf("%v", err)
 	}
-	p, err := start(a.Path, w.workspace, append(os.Environ(), a.Env...), w.invocation(), a.stopGrace())
+	p, err := start(a.Path, w.workspace, append(os.Environ(), a.Env...), w.invocation(), a.stopGrace(), nil)
 	if err != nil {
 		t.Fatalf("conformance: %v", err)
 	}

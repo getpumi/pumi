@@ -171,6 +171,11 @@ message Invocation {
   // runner's document, as base_commit does: the adapter reads the document's
   // parts in its task.
   pumi.events.v1alpha1.PlanAdded.Handoff handoff = 18;
+  // The action of an external action, which the kernel sets from the workflow
+  // state that started it (forge-adapter FRG-003). The runner gives it to the
+  // forge adapter in the harness invocation's forge. Unset for any other
+  // invocation.
+  pumi.harness.v1alpha1.ForgeAction forge_action = 19;
 }
 
 // HeartbeatRequest is the request of Heartbeat.

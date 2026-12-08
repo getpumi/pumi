@@ -87,6 +87,79 @@ func (Role) EnumDescriptor() ([]byte, []int) {
 	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{0}
 }
 
+// Kind is the kind of action.
+type ForgeAction_Kind int32
+
+const (
+	ForgeAction_KIND_UNSPECIFIED ForgeAction_Kind = 0
+	// Push the head commit to the branch, and open the one pull request of
+	// the branch into the trunk, or update it. A later head commit of a plan
+	// need not descend from an earlier one, so the push replaces the
+	// branch's head.
+	ForgeAction_KIND_PUSH ForgeAction_Kind = 1
+	// Report the results of the checks that the forge has for the head
+	// commit.
+	ForgeAction_KIND_CHECK_RESULTS ForgeAction_Kind = 2
+	// Report the head: its commit, its tree and whether it is up to date with
+	// the trunk.
+	ForgeAction_KIND_HEAD_STATE ForgeAction_Kind = 3
+	// Merge the pull request of the head commit into the trunk. The adapter
+	// passes the head commit to the forge, which refuses the merge when the
+	// head moved (decision 0009), and then fails. The output's trailers are
+	// those of the merge message.
+	ForgeAction_KIND_MERGE ForgeAction_Kind = 4
+	// Report whether the pull request of the head commit is merged, for a
+	// merge that is in doubt (decision 0202).
+	ForgeAction_KIND_MERGE_STATUS ForgeAction_Kind = 5
+)
+
+// Enum value maps for ForgeAction_Kind.
+var (
+	ForgeAction_Kind_name = map[int32]string{
+		0: "KIND_UNSPECIFIED",
+		1: "KIND_PUSH",
+		2: "KIND_CHECK_RESULTS",
+		3: "KIND_HEAD_STATE",
+		4: "KIND_MERGE",
+		5: "KIND_MERGE_STATUS",
+	}
+	ForgeAction_Kind_value = map[string]int32{
+		"KIND_UNSPECIFIED":   0,
+		"KIND_PUSH":          1,
+		"KIND_CHECK_RESULTS": 2,
+		"KIND_HEAD_STATE":    3,
+		"KIND_MERGE":         4,
+		"KIND_MERGE_STATUS":  5,
+	}
+)
+
+func (x ForgeAction_Kind) Enum() *ForgeAction_Kind {
+	p := new(ForgeAction_Kind)
+	*p = x
+	return p
+}
+
+func (x ForgeAction_Kind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ForgeAction_Kind) Descriptor() protoreflect.EnumDescriptor {
+	return file_pumi_harness_v1alpha1_harness_proto_enumTypes[1].Descriptor()
+}
+
+func (ForgeAction_Kind) Type() protoreflect.EnumType {
+	return &file_pumi_harness_v1alpha1_harness_proto_enumTypes[1]
+}
+
+func (x ForgeAction_Kind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ForgeAction_Kind.Descriptor instead.
+func (ForgeAction_Kind) EnumDescriptor() ([]byte, []int) {
+	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{2, 0}
+}
+
 // Kind is the kind of component.
 type Component_Kind int32
 
@@ -94,7 +167,8 @@ const (
 	Component_KIND_UNSPECIFIED Component_Kind = 0
 	// A check, such as a test run.
 	Component_KIND_CHECK Component_Kind = 1
-	// An external action, such as the forge adapter's merge.
+	// An external action, such as the forge adapter's merge. The forge
+	// adapter runs it, with Invocation.forge (forge-adapter FRG-003).
 	Component_KIND_EXTERNAL_ACTION Component_Kind = 2
 	// An agent run.
 	Component_KIND_AGENT_RUN Component_Kind = 3
@@ -127,11 +201,11 @@ func (x Component_Kind) String() string {
 }
 
 func (Component_Kind) Descriptor() protoreflect.EnumDescriptor {
-	return file_pumi_harness_v1alpha1_harness_proto_enumTypes[1].Descriptor()
+	return file_pumi_harness_v1alpha1_harness_proto_enumTypes[2].Descriptor()
 }
 
 func (Component_Kind) Type() protoreflect.EnumType {
-	return &file_pumi_harness_v1alpha1_harness_proto_enumTypes[1]
+	return &file_pumi_harness_v1alpha1_harness_proto_enumTypes[2]
 }
 
 func (x Component_Kind) Number() protoreflect.EnumNumber {
@@ -140,7 +214,7 @@ func (x Component_Kind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Component_Kind.Descriptor instead.
 func (Component_Kind) EnumDescriptor() ([]byte, []int) {
-	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{1, 0}
+	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{3, 0}
 }
 
 // ToolKind is a kind of tool.
@@ -187,11 +261,11 @@ func (x Capabilities_ToolKind) String() string {
 }
 
 func (Capabilities_ToolKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_pumi_harness_v1alpha1_harness_proto_enumTypes[2].Descriptor()
+	return file_pumi_harness_v1alpha1_harness_proto_enumTypes[3].Descriptor()
 }
 
 func (Capabilities_ToolKind) Type() protoreflect.EnumType {
-	return &file_pumi_harness_v1alpha1_harness_proto_enumTypes[2]
+	return &file_pumi_harness_v1alpha1_harness_proto_enumTypes[3]
 }
 
 func (x Capabilities_ToolKind) Number() protoreflect.EnumNumber {
@@ -200,7 +274,7 @@ func (x Capabilities_ToolKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Capabilities_ToolKind.Descriptor instead.
 func (Capabilities_ToolKind) EnumDescriptor() ([]byte, []int) {
-	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{6, 0}
+	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{8, 0}
 }
 
 // Access is a kind of network access.
@@ -246,11 +320,11 @@ func (x Capabilities_Network_Access) String() string {
 }
 
 func (Capabilities_Network_Access) Descriptor() protoreflect.EnumDescriptor {
-	return file_pumi_harness_v1alpha1_harness_proto_enumTypes[3].Descriptor()
+	return file_pumi_harness_v1alpha1_harness_proto_enumTypes[4].Descriptor()
 }
 
 func (Capabilities_Network_Access) Type() protoreflect.EnumType {
-	return &file_pumi_harness_v1alpha1_harness_proto_enumTypes[3]
+	return &file_pumi_harness_v1alpha1_harness_proto_enumTypes[4]
 }
 
 func (x Capabilities_Network_Access) Number() protoreflect.EnumNumber {
@@ -259,7 +333,7 @@ func (x Capabilities_Network_Access) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Capabilities_Network_Access.Descriptor instead.
 func (Capabilities_Network_Access) EnumDescriptor() ([]byte, []int) {
-	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{6, 0, 0}
+	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{8, 0, 0}
 }
 
 // Status is how the run ended.
@@ -309,11 +383,11 @@ func (x Result_Status) String() string {
 }
 
 func (Result_Status) Descriptor() protoreflect.EnumDescriptor {
-	return file_pumi_harness_v1alpha1_harness_proto_enumTypes[4].Descriptor()
+	return file_pumi_harness_v1alpha1_harness_proto_enumTypes[5].Descriptor()
 }
 
 func (Result_Status) Type() protoreflect.EnumType {
-	return &file_pumi_harness_v1alpha1_harness_proto_enumTypes[4]
+	return &file_pumi_harness_v1alpha1_harness_proto_enumTypes[5]
 }
 
 func (x Result_Status) Number() protoreflect.EnumNumber {
@@ -322,7 +396,7 @@ func (x Result_Status) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Result_Status.Descriptor instead.
 func (Result_Status) EnumDescriptor() ([]byte, []int) {
-	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{10, 0}
+	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{12, 0}
 }
 
 // Kind is the kind of exception: the deferral of work (decision 0092), a
@@ -371,11 +445,11 @@ func (x ExceptionRequest_Kind) String() string {
 }
 
 func (ExceptionRequest_Kind) Descriptor() protoreflect.EnumDescriptor {
-	return file_pumi_harness_v1alpha1_harness_proto_enumTypes[5].Descriptor()
+	return file_pumi_harness_v1alpha1_harness_proto_enumTypes[6].Descriptor()
 }
 
 func (ExceptionRequest_Kind) Type() protoreflect.EnumType {
-	return &file_pumi_harness_v1alpha1_harness_proto_enumTypes[5]
+	return &file_pumi_harness_v1alpha1_harness_proto_enumTypes[6]
 }
 
 func (x ExceptionRequest_Kind) Number() protoreflect.EnumNumber {
@@ -384,7 +458,7 @@ func (x ExceptionRequest_Kind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ExceptionRequest_Kind.Descriptor instead.
 func (ExceptionRequest_Kind) EnumDescriptor() ([]byte, []int) {
-	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{13, 0}
+	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{15, 0}
 }
 
 // Invocation is what the runner gives a harness adapter. The runner derives
@@ -449,7 +523,11 @@ type Invocation struct {
 	// or a module cache. An adapter whose harness runs commands in a sandbox
 	// lets the sandbox read them, never write them, and gives the commands a
 	// writable cache of the invocation's own (decision 0269).
-	ReadPaths     []string `protobuf:"bytes,14,rep,name=read_paths,json=readPaths,proto3" json:"read_paths,omitempty"`
+	ReadPaths []string `protobuf:"bytes,14,rep,name=read_paths,json=readPaths,proto3" json:"read_paths,omitempty"`
+	// The forge that the adapter works on and the action that it does, set only
+	// for an external action, whose adapter is the forge adapter (forge-adapter
+	// FRG-001).
+	Forge         *Forge `protobuf:"bytes,15,opt,name=forge,proto3" json:"forge,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -582,6 +660,208 @@ func (x *Invocation) GetReadPaths() []string {
 	return nil
 }
 
+func (x *Invocation) GetForge() *Forge {
+	if x != nil {
+		return x.Forge
+	}
+	return nil
+}
+
+// Forge is what the runner gives the forge adapter of an external action: the
+// forge's repository, where it is, the name of the variable that holds its
+// token and the action. It never holds the token.
+//
+// The contract of a forge adapter (forge-adapter FRG-001): it reads the token
+// only from the variable of its environment that token_env names, never from
+// a stored sign-in such as gh's, and never writes the token, to its standard
+// output, its standard error or its output. With the variable unset or empty
+// it fails and calls nothing. The runner starts it with the process contract
+// of the harness adapters, and its Result's output is the message of the
+// action's kind.
+type Forge struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The repository on the forge, such as owner/name.
+	Repository string `protobuf:"bytes,1,opt,name=repository,proto3" json:"repository,omitempty"`
+	// The forge's web URL, such as https://github.example.com, or empty for the
+	// forge's public host. For a URL, a GitHub adapter finds the git remote at
+	// <url>/<repository>.git and the REST API at <url>/api/v3, as GitHub
+	// Enterprise Server serves them.
+	Url string `protobuf:"bytes,2,opt,name=url,proto3" json:"url,omitempty"`
+	// The name of the environment variable that holds the forge's token.
+	TokenEnv string `protobuf:"bytes,3,opt,name=token_env,json=tokenEnv,proto3" json:"token_env,omitempty"`
+	// The action to do.
+	Action        *ForgeAction `protobuf:"bytes,4,opt,name=action,proto3" json:"action,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Forge) Reset() {
+	*x = Forge{}
+	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Forge) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Forge) ProtoMessage() {}
+
+func (x *Forge) ProtoReflect() protoreflect.Message {
+	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Forge.ProtoReflect.Descriptor instead.
+func (*Forge) Descriptor() ([]byte, []int) {
+	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *Forge) GetRepository() string {
+	if x != nil {
+		return x.Repository
+	}
+	return ""
+}
+
+func (x *Forge) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+func (x *Forge) GetTokenEnv() string {
+	if x != nil {
+		return x.TokenEnv
+	}
+	return ""
+}
+
+func (x *Forge) GetAction() *ForgeAction {
+	if x != nil {
+		return x.Action
+	}
+	return nil
+}
+
+// ForgeAction is one thing that the forge adapter does. Every action is keyed
+// on the head commit, so that doing it again does it once. The output message
+// of each kind is:
+//
+//   - push: pumi.forge.v1alpha1.PullRequest
+//   - check results: pumi.forge.v1alpha1.CheckResults
+//   - head state: pumi.facts.v1alpha1.HeadState
+//   - merge: pumi.events.v1alpha1.MergePerformed
+//   - merge status: pumi.forge.v1alpha1.MergeStatus
+type ForgeAction struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The kind.
+	Kind ForgeAction_Kind `protobuf:"varint,1,opt,name=kind,proto3,enum=pumi.harness.v1alpha1.ForgeAction_Kind" json:"kind,omitempty"`
+	// The head commit. The adapter reads its objects from the workspace's
+	// repository, and writes the commit there when it pushes it.
+	HeadCommit *Commit `protobuf:"bytes,2,opt,name=head_commit,json=headCommit,proto3" json:"head_commit,omitempty"`
+	// The trunk branch, such as main.
+	Trunk string `protobuf:"bytes,3,opt,name=trunk,proto3" json:"trunk,omitempty"`
+	// For a push, the branch to push to.
+	Branch string `protobuf:"bytes,4,opt,name=branch,proto3" json:"branch,omitempty"`
+	// For a push, the title of the pull request.
+	Title string `protobuf:"bytes,5,opt,name=title,proto3" json:"title,omitempty"`
+	// For a push, the body of the pull request.
+	Body string `protobuf:"bytes,6,opt,name=body,proto3" json:"body,omitempty"`
+	// For a merge, the message of the merge commit.
+	MergeMessage  string `protobuf:"bytes,7,opt,name=merge_message,json=mergeMessage,proto3" json:"merge_message,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ForgeAction) Reset() {
+	*x = ForgeAction{}
+	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ForgeAction) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ForgeAction) ProtoMessage() {}
+
+func (x *ForgeAction) ProtoReflect() protoreflect.Message {
+	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ForgeAction.ProtoReflect.Descriptor instead.
+func (*ForgeAction) Descriptor() ([]byte, []int) {
+	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *ForgeAction) GetKind() ForgeAction_Kind {
+	if x != nil {
+		return x.Kind
+	}
+	return ForgeAction_KIND_UNSPECIFIED
+}
+
+func (x *ForgeAction) GetHeadCommit() *Commit {
+	if x != nil {
+		return x.HeadCommit
+	}
+	return nil
+}
+
+func (x *ForgeAction) GetTrunk() string {
+	if x != nil {
+		return x.Trunk
+	}
+	return ""
+}
+
+func (x *ForgeAction) GetBranch() string {
+	if x != nil {
+		return x.Branch
+	}
+	return ""
+}
+
+func (x *ForgeAction) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *ForgeAction) GetBody() string {
+	if x != nil {
+		return x.Body
+	}
+	return ""
+}
+
+func (x *ForgeAction) GetMergeMessage() string {
+	if x != nil {
+		return x.MergeMessage
+	}
+	return ""
+}
+
 // Component is the component that an invocation runs, with its name and
 // version (decision 0024).
 type Component struct {
@@ -598,7 +878,7 @@ type Component struct {
 
 func (x *Component) Reset() {
 	*x = Component{}
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[1]
+	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -610,7 +890,7 @@ func (x *Component) String() string {
 func (*Component) ProtoMessage() {}
 
 func (x *Component) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[1]
+	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -623,7 +903,7 @@ func (x *Component) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Component.ProtoReflect.Descriptor instead.
 func (*Component) Descriptor() ([]byte, []int) {
-	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{1}
+	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *Component) GetKind() Component_Kind {
@@ -676,7 +956,7 @@ type Input struct {
 
 func (x *Input) Reset() {
 	*x = Input{}
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[2]
+	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -688,7 +968,7 @@ func (x *Input) String() string {
 func (*Input) ProtoMessage() {}
 
 func (x *Input) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[2]
+	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -701,7 +981,7 @@ func (x *Input) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Input.ProtoReflect.Descriptor instead.
 func (*Input) Descriptor() ([]byte, []int) {
-	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{2}
+	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *Input) GetRepo() string {
@@ -759,7 +1039,7 @@ type Commit struct {
 
 func (x *Commit) Reset() {
 	*x = Commit{}
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[3]
+	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -771,7 +1051,7 @@ func (x *Commit) String() string {
 func (*Commit) ProtoMessage() {}
 
 func (x *Commit) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[3]
+	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -784,7 +1064,7 @@ func (x *Commit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Commit.ProtoReflect.Descriptor instead.
 func (*Commit) Descriptor() ([]byte, []int) {
-	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{3}
+	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *Commit) GetName() string {
@@ -837,7 +1117,7 @@ type ProjectChecks struct {
 
 func (x *ProjectChecks) Reset() {
 	*x = ProjectChecks{}
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[4]
+	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -849,7 +1129,7 @@ func (x *ProjectChecks) String() string {
 func (*ProjectChecks) ProtoMessage() {}
 
 func (x *ProjectChecks) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[4]
+	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -862,7 +1142,7 @@ func (x *ProjectChecks) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProjectChecks.ProtoReflect.Descriptor instead.
 func (*ProjectChecks) Descriptor() ([]byte, []int) {
-	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{4}
+	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ProjectChecks) GetCheckCommands() []string {
@@ -928,7 +1208,7 @@ type PersonChange struct {
 
 func (x *PersonChange) Reset() {
 	*x = PersonChange{}
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[5]
+	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -940,7 +1220,7 @@ func (x *PersonChange) String() string {
 func (*PersonChange) ProtoMessage() {}
 
 func (x *PersonChange) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[5]
+	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -953,7 +1233,7 @@ func (x *PersonChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonChange.ProtoReflect.Descriptor instead.
 func (*PersonChange) Descriptor() ([]byte, []int) {
-	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{5}
+	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *PersonChange) GetPath() string {
@@ -994,7 +1274,7 @@ type Capabilities struct {
 
 func (x *Capabilities) Reset() {
 	*x = Capabilities{}
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[6]
+	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1006,7 +1286,7 @@ func (x *Capabilities) String() string {
 func (*Capabilities) ProtoMessage() {}
 
 func (x *Capabilities) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[6]
+	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1019,7 +1299,7 @@ func (x *Capabilities) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Capabilities.ProtoReflect.Descriptor instead.
 func (*Capabilities) Descriptor() ([]byte, []int) {
-	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{6}
+	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *Capabilities) GetWritePaths() []string {
@@ -1066,7 +1346,7 @@ type Usage struct {
 
 func (x *Usage) Reset() {
 	*x = Usage{}
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[7]
+	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1078,7 +1358,7 @@ func (x *Usage) String() string {
 func (*Usage) ProtoMessage() {}
 
 func (x *Usage) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[7]
+	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1091,7 +1371,7 @@ func (x *Usage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Usage.ProtoReflect.Descriptor instead.
 func (*Usage) Descriptor() ([]byte, []int) {
-	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{7}
+	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *Usage) GetTokens() int64 {
@@ -1135,7 +1415,7 @@ type Gateway struct {
 
 func (x *Gateway) Reset() {
 	*x = Gateway{}
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[8]
+	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1147,7 +1427,7 @@ func (x *Gateway) String() string {
 func (*Gateway) ProtoMessage() {}
 
 func (x *Gateway) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[8]
+	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1160,7 +1440,7 @@ func (x *Gateway) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Gateway.ProtoReflect.Descriptor instead.
 func (*Gateway) Descriptor() ([]byte, []int) {
-	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{8}
+	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *Gateway) GetBaseUrl() string {
@@ -1201,7 +1481,7 @@ type OutputSchema struct {
 
 func (x *OutputSchema) Reset() {
 	*x = OutputSchema{}
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[9]
+	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1213,7 +1493,7 @@ func (x *OutputSchema) String() string {
 func (*OutputSchema) ProtoMessage() {}
 
 func (x *OutputSchema) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[9]
+	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1226,7 +1506,7 @@ func (x *OutputSchema) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OutputSchema.ProtoReflect.Descriptor instead.
 func (*OutputSchema) Descriptor() ([]byte, []int) {
-	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{9}
+	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *OutputSchema) GetMessage() string {
@@ -1275,7 +1555,7 @@ type Result struct {
 
 func (x *Result) Reset() {
 	*x = Result{}
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[10]
+	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1287,7 +1567,7 @@ func (x *Result) String() string {
 func (*Result) ProtoMessage() {}
 
 func (x *Result) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[10]
+	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1300,7 +1580,7 @@ func (x *Result) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Result.ProtoReflect.Descriptor instead.
 func (*Result) Descriptor() ([]byte, []int) {
-	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{10}
+	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *Result) GetStatus() Result_Status {
@@ -1358,7 +1638,7 @@ type Refusal struct {
 
 func (x *Refusal) Reset() {
 	*x = Refusal{}
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[11]
+	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1370,7 +1650,7 @@ func (x *Refusal) String() string {
 func (*Refusal) ProtoMessage() {}
 
 func (x *Refusal) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[11]
+	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1383,7 +1663,7 @@ func (x *Refusal) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Refusal.ProtoReflect.Descriptor instead.
 func (*Refusal) Descriptor() ([]byte, []int) {
-	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{11}
+	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *Refusal) GetTool() Capabilities_ToolKind {
@@ -1471,7 +1751,7 @@ type CommandRequest struct {
 
 func (x *CommandRequest) Reset() {
 	*x = CommandRequest{}
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[12]
+	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1483,7 +1763,7 @@ func (x *CommandRequest) String() string {
 func (*CommandRequest) ProtoMessage() {}
 
 func (x *CommandRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[12]
+	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1496,7 +1776,7 @@ func (x *CommandRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CommandRequest.ProtoReflect.Descriptor instead.
 func (*CommandRequest) Descriptor() ([]byte, []int) {
-	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{12}
+	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *CommandRequest) GetCommand() string {
@@ -1549,7 +1829,7 @@ type ExceptionRequest struct {
 
 func (x *ExceptionRequest) Reset() {
 	*x = ExceptionRequest{}
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[13]
+	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1561,7 +1841,7 @@ func (x *ExceptionRequest) String() string {
 func (*ExceptionRequest) ProtoMessage() {}
 
 func (x *ExceptionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[13]
+	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1574,7 +1854,7 @@ func (x *ExceptionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExceptionRequest.ProtoReflect.Descriptor instead.
 func (*ExceptionRequest) Descriptor() ([]byte, []int) {
-	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{13}
+	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ExceptionRequest) GetKind() ExceptionRequest_Kind {
@@ -1646,7 +1926,7 @@ type Line struct {
 
 func (x *Line) Reset() {
 	*x = Line{}
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[14]
+	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1658,7 +1938,7 @@ func (x *Line) String() string {
 func (*Line) ProtoMessage() {}
 
 func (x *Line) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[14]
+	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1671,7 +1951,7 @@ func (x *Line) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Line.ProtoReflect.Descriptor instead.
 func (*Line) Descriptor() ([]byte, []int) {
-	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{14}
+	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *Line) GetKind() isLine_Kind {
@@ -1753,7 +2033,7 @@ type UsageFigure struct {
 
 func (x *UsageFigure) Reset() {
 	*x = UsageFigure{}
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[15]
+	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1765,7 +2045,7 @@ func (x *UsageFigure) String() string {
 func (*UsageFigure) ProtoMessage() {}
 
 func (x *UsageFigure) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[15]
+	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1778,7 +2058,7 @@ func (x *UsageFigure) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UsageFigure.ProtoReflect.Descriptor instead.
 func (*UsageFigure) Descriptor() ([]byte, []int) {
-	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{15}
+	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *UsageFigure) GetModel() string {
@@ -1857,7 +2137,7 @@ type Capabilities_Network struct {
 
 func (x *Capabilities_Network) Reset() {
 	*x = Capabilities_Network{}
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[16]
+	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1869,7 +2149,7 @@ func (x *Capabilities_Network) String() string {
 func (*Capabilities_Network) ProtoMessage() {}
 
 func (x *Capabilities_Network) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[16]
+	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1882,7 +2162,7 @@ func (x *Capabilities_Network) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Capabilities_Network.ProtoReflect.Descriptor instead.
 func (*Capabilities_Network) Descriptor() ([]byte, []int) {
-	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{6, 0}
+	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{8, 0}
 }
 
 func (x *Capabilities_Network) GetAccess() Capabilities_Network_Access {
@@ -1913,7 +2193,7 @@ type ExceptionRequest_Entry struct {
 
 func (x *ExceptionRequest_Entry) Reset() {
 	*x = ExceptionRequest_Entry{}
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[17]
+	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1925,7 +2205,7 @@ func (x *ExceptionRequest_Entry) String() string {
 func (*ExceptionRequest_Entry) ProtoMessage() {}
 
 func (x *ExceptionRequest_Entry) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[17]
+	mi := &file_pumi_harness_v1alpha1_harness_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1938,7 +2218,7 @@ func (x *ExceptionRequest_Entry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExceptionRequest_Entry.ProtoReflect.Descriptor instead.
 func (*ExceptionRequest_Entry) Descriptor() ([]byte, []int) {
-	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{13, 0}
+	return file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP(), []int{15, 0}
 }
 
 func (x *ExceptionRequest_Entry) GetPath() string {
@@ -1959,7 +2239,7 @@ var File_pumi_harness_v1alpha1_harness_proto protoreflect.FileDescriptor
 
 const file_pumi_harness_v1alpha1_harness_proto_rawDesc = "" +
 	"\n" +
-	"#pumi/harness/v1alpha1/harness.proto\x12\x15pumi.harness.v1alpha1\x1a$pumi/harness/v1alpha1/evidence.proto\"\x96\x05\n" +
+	"#pumi/harness/v1alpha1/harness.proto\x12\x15pumi.harness.v1alpha1\x1a$pumi/harness/v1alpha1/evidence.proto\"\xca\x05\n" +
 	"\n" +
 	"Invocation\x12\x1e\n" +
 	"\n" +
@@ -1980,7 +2260,32 @@ const file_pumi_harness_v1alpha1_harness_proto_rawDesc = "" +
 	"\x05model\x18\f \x01(\tR\x05model\x12%\n" +
 	"\x0efallback_model\x18\r \x01(\tR\rfallbackModel\x12\x1d\n" +
 	"\n" +
-	"read_paths\x18\x0e \x03(\tR\treadPaths\"\xd0\x01\n" +
+	"read_paths\x18\x0e \x03(\tR\treadPaths\x122\n" +
+	"\x05forge\x18\x0f \x01(\v2\x1c.pumi.harness.v1alpha1.ForgeR\x05forge\"\x92\x01\n" +
+	"\x05Forge\x12\x1e\n" +
+	"\n" +
+	"repository\x18\x01 \x01(\tR\n" +
+	"repository\x12\x10\n" +
+	"\x03url\x18\x02 \x01(\tR\x03url\x12\x1b\n" +
+	"\ttoken_env\x18\x03 \x01(\tR\btokenEnv\x12:\n" +
+	"\x06action\x18\x04 \x01(\v2\".pumi.harness.v1alpha1.ForgeActionR\x06action\"\x88\x03\n" +
+	"\vForgeAction\x12;\n" +
+	"\x04kind\x18\x01 \x01(\x0e2'.pumi.harness.v1alpha1.ForgeAction.KindR\x04kind\x12>\n" +
+	"\vhead_commit\x18\x02 \x01(\v2\x1d.pumi.harness.v1alpha1.CommitR\n" +
+	"headCommit\x12\x14\n" +
+	"\x05trunk\x18\x03 \x01(\tR\x05trunk\x12\x16\n" +
+	"\x06branch\x18\x04 \x01(\tR\x06branch\x12\x14\n" +
+	"\x05title\x18\x05 \x01(\tR\x05title\x12\x12\n" +
+	"\x04body\x18\x06 \x01(\tR\x04body\x12#\n" +
+	"\rmerge_message\x18\a \x01(\tR\fmergeMessage\"\x7f\n" +
+	"\x04Kind\x12\x14\n" +
+	"\x10KIND_UNSPECIFIED\x10\x00\x12\r\n" +
+	"\tKIND_PUSH\x10\x01\x12\x16\n" +
+	"\x12KIND_CHECK_RESULTS\x10\x02\x12\x13\n" +
+	"\x0fKIND_HEAD_STATE\x10\x03\x12\x0e\n" +
+	"\n" +
+	"KIND_MERGE\x10\x04\x12\x15\n" +
+	"\x11KIND_MERGE_STATUS\x10\x05\"\xd0\x01\n" +
 	"\tComponent\x129\n" +
 	"\x04kind\x18\x01 \x01(\x0e2%.pumi.harness.v1alpha1.Component.KindR\x04kind\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x18\n" +
@@ -2118,64 +2423,71 @@ func file_pumi_harness_v1alpha1_harness_proto_rawDescGZIP() []byte {
 	return file_pumi_harness_v1alpha1_harness_proto_rawDescData
 }
 
-var file_pumi_harness_v1alpha1_harness_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
-var file_pumi_harness_v1alpha1_harness_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
+var file_pumi_harness_v1alpha1_harness_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
+var file_pumi_harness_v1alpha1_harness_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
 var file_pumi_harness_v1alpha1_harness_proto_goTypes = []any{
 	(Role)(0),                        // 0: pumi.harness.v1alpha1.Role
-	(Component_Kind)(0),              // 1: pumi.harness.v1alpha1.Component.Kind
-	(Capabilities_ToolKind)(0),       // 2: pumi.harness.v1alpha1.Capabilities.ToolKind
-	(Capabilities_Network_Access)(0), // 3: pumi.harness.v1alpha1.Capabilities.Network.Access
-	(Result_Status)(0),               // 4: pumi.harness.v1alpha1.Result.Status
-	(ExceptionRequest_Kind)(0),       // 5: pumi.harness.v1alpha1.ExceptionRequest.Kind
-	(*Invocation)(nil),               // 6: pumi.harness.v1alpha1.Invocation
-	(*Component)(nil),                // 7: pumi.harness.v1alpha1.Component
-	(*Input)(nil),                    // 8: pumi.harness.v1alpha1.Input
-	(*Commit)(nil),                   // 9: pumi.harness.v1alpha1.Commit
-	(*ProjectChecks)(nil),            // 10: pumi.harness.v1alpha1.ProjectChecks
-	(*PersonChange)(nil),             // 11: pumi.harness.v1alpha1.PersonChange
-	(*Capabilities)(nil),             // 12: pumi.harness.v1alpha1.Capabilities
-	(*Usage)(nil),                    // 13: pumi.harness.v1alpha1.Usage
-	(*Gateway)(nil),                  // 14: pumi.harness.v1alpha1.Gateway
-	(*OutputSchema)(nil),             // 15: pumi.harness.v1alpha1.OutputSchema
-	(*Result)(nil),                   // 16: pumi.harness.v1alpha1.Result
-	(*Refusal)(nil),                  // 17: pumi.harness.v1alpha1.Refusal
-	(*CommandRequest)(nil),           // 18: pumi.harness.v1alpha1.CommandRequest
-	(*ExceptionRequest)(nil),         // 19: pumi.harness.v1alpha1.ExceptionRequest
-	(*Line)(nil),                     // 20: pumi.harness.v1alpha1.Line
-	(*UsageFigure)(nil),              // 21: pumi.harness.v1alpha1.UsageFigure
-	(*Capabilities_Network)(nil),     // 22: pumi.harness.v1alpha1.Capabilities.Network
-	(*ExceptionRequest_Entry)(nil),   // 23: pumi.harness.v1alpha1.ExceptionRequest.Entry
-	(*Point)(nil),                    // 24: pumi.harness.v1alpha1.Point
+	(ForgeAction_Kind)(0),            // 1: pumi.harness.v1alpha1.ForgeAction.Kind
+	(Component_Kind)(0),              // 2: pumi.harness.v1alpha1.Component.Kind
+	(Capabilities_ToolKind)(0),       // 3: pumi.harness.v1alpha1.Capabilities.ToolKind
+	(Capabilities_Network_Access)(0), // 4: pumi.harness.v1alpha1.Capabilities.Network.Access
+	(Result_Status)(0),               // 5: pumi.harness.v1alpha1.Result.Status
+	(ExceptionRequest_Kind)(0),       // 6: pumi.harness.v1alpha1.ExceptionRequest.Kind
+	(*Invocation)(nil),               // 7: pumi.harness.v1alpha1.Invocation
+	(*Forge)(nil),                    // 8: pumi.harness.v1alpha1.Forge
+	(*ForgeAction)(nil),              // 9: pumi.harness.v1alpha1.ForgeAction
+	(*Component)(nil),                // 10: pumi.harness.v1alpha1.Component
+	(*Input)(nil),                    // 11: pumi.harness.v1alpha1.Input
+	(*Commit)(nil),                   // 12: pumi.harness.v1alpha1.Commit
+	(*ProjectChecks)(nil),            // 13: pumi.harness.v1alpha1.ProjectChecks
+	(*PersonChange)(nil),             // 14: pumi.harness.v1alpha1.PersonChange
+	(*Capabilities)(nil),             // 15: pumi.harness.v1alpha1.Capabilities
+	(*Usage)(nil),                    // 16: pumi.harness.v1alpha1.Usage
+	(*Gateway)(nil),                  // 17: pumi.harness.v1alpha1.Gateway
+	(*OutputSchema)(nil),             // 18: pumi.harness.v1alpha1.OutputSchema
+	(*Result)(nil),                   // 19: pumi.harness.v1alpha1.Result
+	(*Refusal)(nil),                  // 20: pumi.harness.v1alpha1.Refusal
+	(*CommandRequest)(nil),           // 21: pumi.harness.v1alpha1.CommandRequest
+	(*ExceptionRequest)(nil),         // 22: pumi.harness.v1alpha1.ExceptionRequest
+	(*Line)(nil),                     // 23: pumi.harness.v1alpha1.Line
+	(*UsageFigure)(nil),              // 24: pumi.harness.v1alpha1.UsageFigure
+	(*Capabilities_Network)(nil),     // 25: pumi.harness.v1alpha1.Capabilities.Network
+	(*ExceptionRequest_Entry)(nil),   // 26: pumi.harness.v1alpha1.ExceptionRequest.Entry
+	(*Point)(nil),                    // 27: pumi.harness.v1alpha1.Point
 }
 var file_pumi_harness_v1alpha1_harness_proto_depIdxs = []int32{
-	7,  // 0: pumi.harness.v1alpha1.Invocation.component:type_name -> pumi.harness.v1alpha1.Component
-	8,  // 1: pumi.harness.v1alpha1.Invocation.input:type_name -> pumi.harness.v1alpha1.Input
+	10, // 0: pumi.harness.v1alpha1.Invocation.component:type_name -> pumi.harness.v1alpha1.Component
+	11, // 1: pumi.harness.v1alpha1.Invocation.input:type_name -> pumi.harness.v1alpha1.Input
 	0,  // 2: pumi.harness.v1alpha1.Invocation.role:type_name -> pumi.harness.v1alpha1.Role
-	12, // 3: pumi.harness.v1alpha1.Invocation.capabilities:type_name -> pumi.harness.v1alpha1.Capabilities
-	13, // 4: pumi.harness.v1alpha1.Invocation.budget:type_name -> pumi.harness.v1alpha1.Usage
-	14, // 5: pumi.harness.v1alpha1.Invocation.gateway:type_name -> pumi.harness.v1alpha1.Gateway
-	15, // 6: pumi.harness.v1alpha1.Invocation.output_schema:type_name -> pumi.harness.v1alpha1.OutputSchema
-	1,  // 7: pumi.harness.v1alpha1.Component.kind:type_name -> pumi.harness.v1alpha1.Component.Kind
-	10, // 8: pumi.harness.v1alpha1.Input.project_checks:type_name -> pumi.harness.v1alpha1.ProjectChecks
-	9,  // 9: pumi.harness.v1alpha1.Input.head_commit:type_name -> pumi.harness.v1alpha1.Commit
-	11, // 10: pumi.harness.v1alpha1.ProjectChecks.person_changes:type_name -> pumi.harness.v1alpha1.PersonChange
-	22, // 11: pumi.harness.v1alpha1.Capabilities.network:type_name -> pumi.harness.v1alpha1.Capabilities.Network
-	2,  // 12: pumi.harness.v1alpha1.Capabilities.tools:type_name -> pumi.harness.v1alpha1.Capabilities.ToolKind
-	4,  // 13: pumi.harness.v1alpha1.Result.status:type_name -> pumi.harness.v1alpha1.Result.Status
-	13, // 14: pumi.harness.v1alpha1.Result.usage:type_name -> pumi.harness.v1alpha1.Usage
-	17, // 15: pumi.harness.v1alpha1.Result.refusals:type_name -> pumi.harness.v1alpha1.Refusal
-	2,  // 16: pumi.harness.v1alpha1.Refusal.tool:type_name -> pumi.harness.v1alpha1.Capabilities.ToolKind
-	5,  // 17: pumi.harness.v1alpha1.ExceptionRequest.kind:type_name -> pumi.harness.v1alpha1.ExceptionRequest.Kind
-	24, // 18: pumi.harness.v1alpha1.ExceptionRequest.points:type_name -> pumi.harness.v1alpha1.Point
-	23, // 19: pumi.harness.v1alpha1.ExceptionRequest.entries:type_name -> pumi.harness.v1alpha1.ExceptionRequest.Entry
-	21, // 20: pumi.harness.v1alpha1.Line.usage:type_name -> pumi.harness.v1alpha1.UsageFigure
-	16, // 21: pumi.harness.v1alpha1.Line.result:type_name -> pumi.harness.v1alpha1.Result
-	3,  // 22: pumi.harness.v1alpha1.Capabilities.Network.access:type_name -> pumi.harness.v1alpha1.Capabilities.Network.Access
-	23, // [23:23] is the sub-list for method output_type
-	23, // [23:23] is the sub-list for method input_type
-	23, // [23:23] is the sub-list for extension type_name
-	23, // [23:23] is the sub-list for extension extendee
-	0,  // [0:23] is the sub-list for field type_name
+	15, // 3: pumi.harness.v1alpha1.Invocation.capabilities:type_name -> pumi.harness.v1alpha1.Capabilities
+	16, // 4: pumi.harness.v1alpha1.Invocation.budget:type_name -> pumi.harness.v1alpha1.Usage
+	17, // 5: pumi.harness.v1alpha1.Invocation.gateway:type_name -> pumi.harness.v1alpha1.Gateway
+	18, // 6: pumi.harness.v1alpha1.Invocation.output_schema:type_name -> pumi.harness.v1alpha1.OutputSchema
+	8,  // 7: pumi.harness.v1alpha1.Invocation.forge:type_name -> pumi.harness.v1alpha1.Forge
+	9,  // 8: pumi.harness.v1alpha1.Forge.action:type_name -> pumi.harness.v1alpha1.ForgeAction
+	1,  // 9: pumi.harness.v1alpha1.ForgeAction.kind:type_name -> pumi.harness.v1alpha1.ForgeAction.Kind
+	12, // 10: pumi.harness.v1alpha1.ForgeAction.head_commit:type_name -> pumi.harness.v1alpha1.Commit
+	2,  // 11: pumi.harness.v1alpha1.Component.kind:type_name -> pumi.harness.v1alpha1.Component.Kind
+	13, // 12: pumi.harness.v1alpha1.Input.project_checks:type_name -> pumi.harness.v1alpha1.ProjectChecks
+	12, // 13: pumi.harness.v1alpha1.Input.head_commit:type_name -> pumi.harness.v1alpha1.Commit
+	14, // 14: pumi.harness.v1alpha1.ProjectChecks.person_changes:type_name -> pumi.harness.v1alpha1.PersonChange
+	25, // 15: pumi.harness.v1alpha1.Capabilities.network:type_name -> pumi.harness.v1alpha1.Capabilities.Network
+	3,  // 16: pumi.harness.v1alpha1.Capabilities.tools:type_name -> pumi.harness.v1alpha1.Capabilities.ToolKind
+	5,  // 17: pumi.harness.v1alpha1.Result.status:type_name -> pumi.harness.v1alpha1.Result.Status
+	16, // 18: pumi.harness.v1alpha1.Result.usage:type_name -> pumi.harness.v1alpha1.Usage
+	20, // 19: pumi.harness.v1alpha1.Result.refusals:type_name -> pumi.harness.v1alpha1.Refusal
+	3,  // 20: pumi.harness.v1alpha1.Refusal.tool:type_name -> pumi.harness.v1alpha1.Capabilities.ToolKind
+	6,  // 21: pumi.harness.v1alpha1.ExceptionRequest.kind:type_name -> pumi.harness.v1alpha1.ExceptionRequest.Kind
+	27, // 22: pumi.harness.v1alpha1.ExceptionRequest.points:type_name -> pumi.harness.v1alpha1.Point
+	26, // 23: pumi.harness.v1alpha1.ExceptionRequest.entries:type_name -> pumi.harness.v1alpha1.ExceptionRequest.Entry
+	24, // 24: pumi.harness.v1alpha1.Line.usage:type_name -> pumi.harness.v1alpha1.UsageFigure
+	19, // 25: pumi.harness.v1alpha1.Line.result:type_name -> pumi.harness.v1alpha1.Result
+	4,  // 26: pumi.harness.v1alpha1.Capabilities.Network.access:type_name -> pumi.harness.v1alpha1.Capabilities.Network.Access
+	27, // [27:27] is the sub-list for method output_type
+	27, // [27:27] is the sub-list for method input_type
+	27, // [27:27] is the sub-list for extension type_name
+	27, // [27:27] is the sub-list for extension extendee
+	0,  // [0:27] is the sub-list for field type_name
 }
 
 func init() { file_pumi_harness_v1alpha1_harness_proto_init() }
@@ -2184,12 +2496,12 @@ func file_pumi_harness_v1alpha1_harness_proto_init() {
 		return
 	}
 	file_pumi_harness_v1alpha1_evidence_proto_init()
-	file_pumi_harness_v1alpha1_harness_proto_msgTypes[11].OneofWrappers = []any{
+	file_pumi_harness_v1alpha1_harness_proto_msgTypes[13].OneofWrappers = []any{
 		(*Refusal_Path)(nil),
 		(*Refusal_Command)(nil),
 		(*Refusal_Host)(nil),
 	}
-	file_pumi_harness_v1alpha1_harness_proto_msgTypes[14].OneofWrappers = []any{
+	file_pumi_harness_v1alpha1_harness_proto_msgTypes[16].OneofWrappers = []any{
 		(*Line_Usage)(nil),
 		(*Line_Result)(nil),
 	}
@@ -2198,8 +2510,8 @@ func file_pumi_harness_v1alpha1_harness_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pumi_harness_v1alpha1_harness_proto_rawDesc), len(file_pumi_harness_v1alpha1_harness_proto_rawDesc)),
-			NumEnums:      6,
-			NumMessages:   18,
+			NumEnums:      7,
+			NumMessages:   20,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

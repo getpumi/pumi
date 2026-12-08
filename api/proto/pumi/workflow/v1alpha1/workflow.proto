@@ -11,6 +11,7 @@ syntax = "proto3";
 package pumi.workflow.v1alpha1;
 
 import "pumi/config/v1alpha1/config.proto";
+import "pumi/harness/v1alpha1/harness.proto";
 
 // Workflow is the workflow: the states a plan moves through from spec to
 // merge (decision 0168).
@@ -141,6 +142,10 @@ message Invoke {
   // tree, its name and text, in Input.head_commit (merge gates MRG-004). Only
   // a state that starts a check may set it.
   bool head_commit = 15;
+  // The action that an external action does on the forge, which also fixes
+  // its output message (forge-adapter FRG-003). A state that starts an
+  // external action names one; no other state may.
+  pumi.harness.v1alpha1.ForgeAction.Kind forge_action = 16;
 }
 
 // Wait is an entry that starts nothing: the state waits for an event.

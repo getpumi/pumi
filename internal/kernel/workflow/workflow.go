@@ -30,6 +30,7 @@ import (
 	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
+	forgev1alpha1 "getpumi.dev/pumi/api/gen/pumi/forge/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	metricsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/metrics/v1alpha1"
 	policyv1alpha1 "getpumi.dev/pumi/api/gen/pumi/policy/v1alpha1"
@@ -161,6 +162,7 @@ var apiFiles = []protoreflect.FileDescriptor{
 	factsv1alpha1.File_pumi_facts_v1alpha1_options_proto,
 	factsv1alpha1.File_pumi_facts_v1alpha1_review_proto,
 	factsv1alpha1.File_pumi_facts_v1alpha1_workflow_proto,
+	forgev1alpha1.File_pumi_forge_v1alpha1_forge_proto,
 	harnessv1alpha1.File_pumi_harness_v1alpha1_evidence_proto,
 	harnessv1alpha1.File_pumi_harness_v1alpha1_harness_proto,
 	metricsv1alpha1.File_pumi_metrics_v1alpha1_metrics_proto,
@@ -436,6 +438,7 @@ func (l *loader) checkInvoke(state string, inv *workflowv1alpha1.Invoke) {
 	l.checkProjectChecks(state, inv)
 	l.checkMetricThresholds(state, inv)
 	l.checkHeadCommit(state, inv)
+	l.checkForgeAction(state, inv)
 	switch harness := inv.GetKind() == workflowv1alpha1.Invoke_KIND_HARNESS; {
 	case harness && inv.GetModelRole() == "":
 		l.problem("state %q starts a harness and names no model role (decision 0233)", state)
@@ -504,6 +507,35 @@ func (l *loader) checkMetricThresholds(state string, inv *workflowv1alpha1.Invok
 func (l *loader) checkHeadCommit(state string, inv *workflowv1alpha1.Invoke) {
 	if inv.GetHeadCommit() && inv.GetKind() != workflowv1alpha1.Invoke_KIND_CHECK {
 		l.problem("state %q starts a %s and sets head_commit, which only a check sets (merge gates MRG-004)", state, kindName(inv.GetKind()))
+	}
+}
+
+// forgeOutputs is the output message of each kind of forge action
+// (forge-adapter FRG-001).
+var forgeOutputs = map[harnessv1alpha1.ForgeAction_Kind]string{
+	harnessv1alpha1.ForgeAction_KIND_PUSH:          "pumi.forge.v1alpha1.PullRequest",
+	harnessv1alpha1.ForgeAction_KIND_CHECK_RESULTS: "pumi.forge.v1alpha1.CheckResults",
+	harnessv1alpha1.ForgeAction_KIND_HEAD_STATE:    "pumi.facts.v1alpha1.HeadState",
+	harnessv1alpha1.ForgeAction_KIND_MERGE:         "pumi.events.v1alpha1.MergePerformed",
+	harnessv1alpha1.ForgeAction_KIND_MERGE_STATUS:  "pumi.forge.v1alpha1.MergeStatus",
+}
+
+// checkForgeAction refuses an external action with no forge_action, or whose
+// output message is not its action's, and forge_action on any other kind
+// (forge-adapter FRG-003).
+func (l *loader) checkForgeAction(state string, inv *workflowv1alpha1.Invoke) {
+	action := inv.GetForgeAction()
+	if inv.GetKind() != workflowv1alpha1.Invoke_KIND_EXTERNAL_ACTION {
+		if action != harnessv1alpha1.ForgeAction_KIND_UNSPECIFIED {
+			l.problem("state %q starts a %s and sets forge_action, which only an external action sets (forge-adapter FRG-003)", state, kindName(inv.GetKind()))
+		}
+		return
+	}
+	switch want, ok := forgeOutputs[action]; {
+	case !ok:
+		l.problem("state %q starts an external action with no forge_action that the forge adapter knows: it sets %v (forge-adapter FRG-003)", state, action)
+	case inv.GetOutputMessage() != want:
+		l.problem("state %q starts the forge action %v, whose output message is %q, and expects %q (forge-adapter FRG-003)", state, action, want, inv.GetOutputMessage())
 	}
 }
 
@@ -858,6 +890,15 @@ func (w *Workflow) MeasuringChecks() []string {
 	measuring = slices.DeleteFunc(measuring, func(c string) bool { return slices.Contains(plain, c) })
 	slices.Sort(measuring)
 	return measuring
+}
+
+// StartsExternalActions reports whether any state starts an external action,
+// which needs the configuration to name a forge adapter (forge-adapter
+// FRG-002).
+func (w *Workflow) StartsExternalActions() bool {
+	return slices.ContainsFunc(w.def.GetStates(), func(s *workflowv1alpha1.State) bool {
+		return s.GetInvoke().GetKind() == workflowv1alpha1.Invoke_KIND_EXTERNAL_ACTION
+	})
 }
 
 // ModelRoles returns the model roles that the states that start a harness

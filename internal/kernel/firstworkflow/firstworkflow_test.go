@@ -19,6 +19,7 @@ import (
 
 	"getpumi.dev/pumi/api/events"
 	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 	"getpumi.dev/pumi/api/policy"
 	"getpumi.dev/pumi/internal/kernel/workflow"
@@ -1493,6 +1494,25 @@ func TestOnlyMergedHasMerged(t *testing.T) {
 	if want := map[string]bool{"merged": true, "cancelled": false}; !maps.Equal(merged, want) {
 		t.Errorf("the final states and their merged flags are %v, want %v", merged, want)
 	}
+}
+
+// TestMergingStartsTheMerge: the merging state starts the forge adapter's
+// merge, whose output is MergePerformed.
+//
+// Verifies: FRG-003
+func TestMergingStartsTheMerge(t *testing.T) {
+	for _, s := range load(t).Definition().GetStates() {
+		if s.GetName() != "merging" {
+			continue
+		}
+		inv := s.GetInvoke()
+		if inv.GetKind() != workflowv1alpha1.Invoke_KIND_EXTERNAL_ACTION || inv.GetForgeAction() != harnessv1alpha1.ForgeAction_KIND_MERGE ||
+			inv.GetOutputMessage() != "pumi.events.v1alpha1.MergePerformed" {
+			t.Errorf("merging invokes %v, want an external action with forge_action KIND_MERGE and the output MergePerformed", inv)
+		}
+		return
+	}
+	t.Error("the first workflow has no state merging")
 }
 
 // graphHeader is the SPDX header of testdata/workflow.dot (decision 0068).

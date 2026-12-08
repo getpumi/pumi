@@ -25,7 +25,7 @@ There are three Go modules ([0057](https://github.com/getpumi/design/blob/main/d
 
 - `getpumi.dev/pumi`, the core, at the repository root.
 - `getpumi.dev/pumi/api`, in `api/`: the protobuf schema, the generated Connect code and the schemas for event types and facts. Adapters in other repositories import it without the rest of the core.
-- `getpumi.dev/pumi/conformance`, in `conformance/`: the adapter conformance suite, which each adapter's tests import. It requires the `api` module and replaces it with `../api`, as the core does, and its own tests run it against fake adapters that pass and fail each scenario. It also holds the suite for metrics adapters, `RunMetrics` ([0397](https://github.com/getpumi/design/blob/main/decisions/0397-conformance-suite-for-metrics-adapters.md)).
+- `getpumi.dev/pumi/conformance`, in `conformance/`: the adapter conformance suite, which each adapter's tests import. It requires the `api` module and replaces it with `../api`, as the core does, and its own tests run it against fake adapters that pass and fail each scenario. It also holds the suite for metrics adapters, `RunMetrics` ([0397](https://github.com/getpumi/design/blob/main/decisions/0397-conformance-suite-for-metrics-adapters.md)). It also holds the suite for forge adapters, `RunForge`, which runs an adapter against a fake GitHub ([0516](https://github.com/getpumi/design/blob/main/decisions/0516-forge-conformance-suite-fakes-github.md)). A project names its forge adapter in the `forge` section of its configuration, and the runner gives the section's token variable only to the forge adapter ([0513](https://github.com/getpumi/design/blob/main/decisions/0513-forge-adapter-gets-the-named-token-variable.md)).
 
 In the core module:
 

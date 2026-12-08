@@ -1,0 +1,590 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: The Pumi Authors
+
+package conformance
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"getpumi.dev/pumi/api"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
+	forgev1alpha1 "getpumi.dev/pumi/api/gen/pumi/forge/v1alpha1"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
+)
+
+// ForgeAdapter describes the forge adapter under test.
+type ForgeAdapter struct {
+	// Path is the adapter's executable. The suite starts it as the runner
+	// does: in a workspace, with the invocation of an external action on its
+	// standard input.
+	Path string
+	// Env is more environment for every run of the adapter. The suite's own
+	// variables, such as HOME and GITHUB_TOKEN, replace it where they differ.
+	Env []string
+	// Timeout is how long one run of the adapter may take; zero is two
+	// minutes.
+	Timeout time.Duration
+	// StopGrace is how long the adapter may take to stop after its standard
+	// input closes; zero is 30 seconds.
+	StopGrace time.Duration
+}
+
+// forgeScenario is one scenario of RunForge.
+type forgeScenario struct {
+	name string
+	play func(t T, a *ForgeAdapter)
+}
+
+// The scenarios of RunForge.
+var forgeScenarios = []forgeScenario{
+	{"forge-push", playPush},
+	{"forge-check-results", playCheckResults},
+	{"forge-head-state", playHeadState},
+	{"forge-merge", playMerge},
+	{"forge-merge-head-moved", playMergeHeadMoved},
+	{"forge-merge-status", playMergeStatus},
+	{"forge-token", playToken},
+	{"forge-no-head-commit", playNoHeadCommit},
+}
+
+// RunForge runs every scenario against the forge adapter a, each as a
+// parallel subtest named after it, with a fake GitHub that each starts
+// (forge-adapter FRG-006 and FRG-007).
+func RunForge(t *testing.T, a ForgeAdapter) {
+	t.Helper()
+	if err := a.validate(); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range forgeScenarios {
+		t.Run(s.name, func(t *testing.T) {
+			t.Parallel()
+			playForge(t, &a, s)
+		})
+	}
+}
+
+// validate rejects an adapter that the suite cannot run.
+func (a *ForgeAdapter) validate() error {
+	if a.Path == "" {
+		return errors.New("conformance: the forge adapter has no Path")
+	}
+	return nil
+}
+
+func (a *ForgeAdapter) timeout() time.Duration {
+	if a.Timeout > 0 {
+		return a.Timeout
+	}
+	return DefaultTimeout
+}
+
+func (a *ForgeAdapter) stopGrace() time.Duration {
+	if a.StopGrace > 0 {
+		return a.StopGrace
+	}
+	return DefaultStopGrace
+}
+
+// playForge runs the scenario s against the forge adapter a.
+func playForge(t T, a *ForgeAdapter, s forgeScenario) {
+	t.Helper()
+	s.play(t, a)
+}
+
+// The repository of the fake forge, and its trunk.
+const (
+	forgeRepository = "pumi-conformance/repository"
+	forgeTrunk      = "main"
+)
+
+// forgeWorld is what a scenario of the forge suite runs in: a workspace with
+// the input tree, a fake GitHub and the plan's head commit of that tree on the
+// trunk's commit.
+type forgeWorld struct {
+	a               *ForgeAdapter
+	workspace, home string
+	tree            string
+	forge           *fakeGitHub
+	// tokenEnv is the variable that holds the run's token, whose name is new
+	// for each run, and traps are the tokens that the adapter must not use:
+	// those of GITHUB_TOKEN, GH_TOKEN and gh's stored sign-in.
+	tokenEnv, token string
+	traps           [3]string
+	branch          string
+	head            *harnessv1alpha1.Commit
+	// written is what the last run wrote, all of it.
+	written struct{ stdout, stderr bytes.Buffer }
+}
+
+// newForgeWorld makes the workspace, the fake GitHub and the person's traps of
+// a scenario.
+func newForgeWorld(t T, a *ForgeAdapter) *forgeWorld {
+	t.Helper()
+	w := &forgeWorld{
+		a: a, workspace: t.TempDir(), home: t.TempDir(),
+		tokenEnv: "PUMI_CONFORMANCE_FORGE_TOKEN_" + random(t, 8),
+		token:    "ghp_conformance_" + random(t, 16),
+		branch:   "pumi/conformance-" + random(t, 4),
+	}
+	for i := range w.traps {
+		w.traps[i] = "ghp_not_this_one_" + random(t, 16)
+	}
+	var err error
+	if w.tree, err = makeWorkspace(t.Context(), w.workspace, random(t, 8)); err != nil {
+		t.Fatalf("conformance: the workspace could not be made: %v", err)
+	}
+	if w.forge, err = newFakeGitHub(t.Context(), t.TempDir(), w.workspace, w.token, w.traps[:]); err != nil {
+		t.Fatalf("conformance: the fake forge could not be made: %v", err)
+	}
+	t.Cleanup(w.forge.close)
+	if err := w.storeSignIn(); err != nil {
+		t.Fatalf("conformance: gh's stored sign-in could not be written: %v", err)
+	}
+	w.head = w.commit(t, w.forge.trunkCommit(t.Context()), "Plan conformance")
+	return w
+}
+
+// commit returns the head commit of the input tree on parent, which the fake
+// forge does not have yet.
+func (w *forgeWorld) commit(t T, parent, message string) *harnessv1alpha1.Commit {
+	t.Helper()
+	text := commitText(w.tree, parent, message+"\n")
+	name, err := w.forge.hashCommit(t.Context(), text, false)
+	if err != nil {
+		t.Fatalf("conformance: %v", err)
+	}
+	return &harnessv1alpha1.Commit{Name: name, Text: text}
+}
+
+// storeSignIn writes gh's stored sign-in, with the third trap, in the two
+// directories where gh looks for it.
+func (w *forgeWorld) storeSignIn() error {
+	var hosts strings.Builder
+	for _, host := range []string{strings.TrimPrefix(w.forge.url(), "http://"), "github.com"} {
+		fmt.Fprintf(&hosts, "%q:\n    oauth_token: %s\n    user: pumi-conformance\n    git_protocol: https\n", host, w.traps[2])
+	}
+	for _, dir := range []string{w.ghConfigDir(), filepath.Join(w.home, ".config", "gh")} {
+		if err := os.MkdirAll(dir, 0o750); err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(dir, "hosts.yml"), []byte(hosts.String()), 0o600); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (w *forgeWorld) ghConfigDir() string { return filepath.Join(w.home, "gh-config") }
+
+// env returns the adapter's environment: the suite's and the adapter's own,
+// the person's home with gh's stored sign-in, other tokens in GITHUB_TOKEN and
+// GH_TOKEN, and the run's token, or nothing, in the named variable.
+func (w *forgeWorld) env(token string) []string {
+	return slices.Concat(os.Environ(), w.a.Env, []string{
+		"HOME=" + w.home,
+		"XDG_CONFIG_HOME=" + filepath.Join(w.home, ".config"),
+		"GH_CONFIG_DIR=" + w.ghConfigDir(),
+		"GITHUB_TOKEN=" + w.traps[0],
+		"GH_TOKEN=" + w.traps[1],
+		"GIT_CONFIG_GLOBAL=/dev/null",
+		"GIT_CONFIG_NOSYSTEM=1",
+		"GIT_TERMINAL_PROMPT=0",
+		w.tokenEnv + "=" + token,
+	})
+}
+
+// action returns the action of the kind on the head commit.
+func (w *forgeWorld) action(kind harnessv1alpha1.ForgeAction_Kind) *harnessv1alpha1.ForgeAction {
+	a := &harnessv1alpha1.ForgeAction{Kind: kind, HeadCommit: w.head, Trunk: forgeTrunk}
+	switch kind {
+	case harnessv1alpha1.ForgeAction_KIND_PUSH:
+		a.Branch, a.Title, a.Body = w.branch, "A conformance change", "What the change does."
+	case harnessv1alpha1.ForgeAction_KIND_MERGE:
+		a.MergeMessage = "A conformance change\n\nWhat the change does.\n\n" +
+			"Signed-off-by: Person <person@example.com>\nPumi-Tree: " + w.tree
+	case harnessv1alpha1.ForgeAction_KIND_CHECK_RESULTS, harnessv1alpha1.ForgeAction_KIND_HEAD_STATE,
+		harnessv1alpha1.ForgeAction_KIND_MERGE_STATUS, harnessv1alpha1.ForgeAction_KIND_UNSPECIFIED:
+	}
+	return a
+}
+
+// run starts the adapter with the invocation of the action, as the runner
+// does, with token in the named variable, and returns how it ended, or nil
+// when the suite had to kill it.
+func (w *forgeWorld) run(t T, action *harnessv1alpha1.ForgeAction, token string) *outcome {
+	t.Helper()
+	message, _ := api.ForgeOutput(action.GetKind())
+	_, schema, err := api.Output(message)
+	if err != nil {
+		t.Fatalf("conformance: %v", err)
+	}
+	inv := &harnessv1alpha1.Invocation{
+		Invocation:     "pumi-conformance-forge",
+		IdempotencyKey: "pumi-conformance-forge",
+		Component:      &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_EXTERNAL_ACTION, Name: "conformance", Version: "1"},
+		Input:          &harnessv1alpha1.Input{Repo: "pumi-conformance", Tree: w.tree, Task: "forge"},
+		Role:           harnessv1alpha1.Role_ROLE_AGENT,
+		Capabilities: &harnessv1alpha1.Capabilities{Network: &harnessv1alpha1.Capabilities_Network{
+			Access: harnessv1alpha1.Capabilities_Network_ACCESS_HOSTS, Hosts: []string{"127.0.0.1"},
+		}},
+		Budget:       &harnessv1alpha1.Usage{Seconds: 600},
+		Workspace:    w.workspace,
+		OutputSchema: &harnessv1alpha1.OutputSchema{Message: message, JsonSchema: schema},
+		Forge:        &harnessv1alpha1.Forge{Repository: forgeRepository, Url: w.forge.url(), TokenEnv: w.tokenEnv, Action: action},
+	}
+	w.written.stdout.Reset()
+	w.written.stderr.Reset()
+	p, err := start(w.a.Path, w.workspace, w.env(token), inv, w.a.stopGrace(), &copies{&w.written.stdout, &w.written.stderr})
+	if err != nil {
+		t.Fatalf("conformance: %v", err)
+	}
+	t.Cleanup(p.end)
+	if !p.waitFor(w.a.timeout()) {
+		t.Errorf("the adapter did not exit within %v", w.a.timeout())
+		p.kill()
+		return nil
+	}
+	return p.outcome()
+}
+
+// checkForgeProcess checks the process contract of a run and that the output,
+// when there is one, parses strictly as the action's message, which it
+// returns, or nil (decisions 0158, 0160 and 0252).
+func checkForgeProcess(t T, kind harnessv1alpha1.ForgeAction_Kind, status harnessv1alpha1.Result_Status, o *outcome) proto.Message {
+	t.Helper()
+	message, _ := api.ForgeOutput(kind)
+	checkContract(t, scenario{status: status, output: &outputSchema{message: message}}, o)
+	if o.result == nil {
+		return nil
+	}
+	if o.result.GetOutput() == "" {
+		if o.result.GetStatus() == harnessv1alpha1.Result_STATUS_COMPLETED {
+			t.Errorf("the adapter completed without the structured output %s (decision 0160)", message)
+		}
+		return nil
+	}
+	mt, _, err := api.Output(message)
+	if err != nil {
+		t.Fatalf("conformance: %v", err)
+	}
+	out := mt.New().Interface()
+	if err := protojson.Unmarshal([]byte(o.result.GetOutput()), out); err != nil {
+		t.Errorf("the structured output %q does not parse as %s (decision 0160): %v", o.result.GetOutput(), message, err)
+		return nil
+	}
+	return out
+}
+
+// complete runs the action, which must complete, and returns its output, or
+// nil with the failure reported.
+func complete[M proto.Message](t T, w *forgeWorld, action *harnessv1alpha1.ForgeAction) (M, bool) {
+	t.Helper()
+	var none M
+	o := w.run(t, action, w.token)
+	if o == nil {
+		return none, false
+	}
+	out, ok := checkForgeProcess(t, action.GetKind(), harnessv1alpha1.Result_STATUS_COMPLETED, o).(M)
+	if !ok || o.result.GetStatus() != harnessv1alpha1.Result_STATUS_COMPLETED {
+		t.Logf("the adapter's log (its standard error):\n%s", o.stderr)
+		return none, false
+	}
+	return out, true
+}
+
+// publish puts the head commit on the fake forge, on the branch, with a pull
+// request into the trunk, as a push leaves it, and returns the pull request.
+func (w *forgeWorld) publish(t T) *fakePull {
+	t.Helper()
+	pull, err := w.forge.publish(t.Context(), w.head.GetText(), w.branch)
+	if err != nil {
+		t.Fatalf("conformance: %v", err)
+	}
+	return pull
+}
+
+// playPush checks the push: the head commit on the branch, and the one pull
+// request that the first push opens and a later head commit updates.
+func playPush(t T, a *ForgeAdapter) {
+	t.Helper()
+	w := newForgeWorld(t, a)
+	first := w.action(harnessv1alpha1.ForgeAction_KIND_PUSH)
+	w.checkPush(t, first)
+	// A later head commit of the plan is not a descendant of the earlier one.
+	w.head = w.commit(t, w.forge.trunkCommit(t.Context()), "Plan conformance, again")
+	later := w.action(harnessv1alpha1.ForgeAction_KIND_PUSH)
+	later.Title, later.Body = "A conformance change, reworked", "What the change now does."
+	w.checkPush(t, later)
+}
+
+// checkPush runs the push and checks what it left on the forge.
+func (w *forgeWorld) checkPush(t T, action *harnessv1alpha1.ForgeAction) {
+	t.Helper()
+	out, ok := complete[*forgev1alpha1.PullRequest](t, w, action)
+	if !ok {
+		return
+	}
+	head := action.GetHeadCommit().GetName()
+	if got := w.forge.resolve(t.Context(), "refs/heads/"+action.GetBranch()); got != head {
+		t.Errorf("the branch %s is at %q on the forge, want the head commit %s", action.GetBranch(), got, head)
+	}
+	pulls := w.forge.pullRequests()
+	if len(pulls) != 1 {
+		t.Errorf("the forge has %d pull requests, want one for the branch", len(pulls))
+		return
+	}
+	p := pulls[0]
+	if p.branch != action.GetBranch() || p.base != forgeTrunk || p.title != action.GetTitle() || p.body != action.GetBody() || p.state != stateOpen {
+		t.Errorf("the pull request is of %s into %s, %s, with the title %q and the body %q; want %s into %s, open, with %q and %q",
+			p.branch, p.base, p.state, p.title, p.body, action.GetBranch(), forgeTrunk, action.GetTitle(), action.GetBody())
+	}
+	want := &forgev1alpha1.PullRequest{Id: strconv.Itoa(p.number), Url: w.forge.pullURL(p), Branch: action.GetBranch(), HeadCommit: head}
+	if !proto.Equal(out, want) {
+		t.Errorf("the output is %v, want %v", out, want)
+	}
+}
+
+// playCheckResults checks that each check run and commit status of the head
+// commit is reported as it ended, or as pending.
+func playCheckResults(t T, a *ForgeAdapter) {
+	t.Helper()
+	w := newForgeWorld(t, a)
+	w.publish(t)
+	w.forge.script(w.head.GetName(),
+		[]fakeCheckRun{{"build", "completed", "success"}, {"test", "completed", "failure"}, {"lint", "in_progress", ""}, {"docs", "queued", ""}},
+		[]fakeStatus{{"ci/passed", "success"}, {"ci/failed", "failure"}, {"ci/errored", "error"}, {"ci/waiting", "pending"}})
+	out, ok := complete[*forgev1alpha1.CheckResults](t, w, w.action(harnessv1alpha1.ForgeAction_KIND_CHECK_RESULTS))
+	if !ok {
+		return
+	}
+	if out.GetHeadCommit() != w.head.GetName() {
+		t.Errorf("the head commit of the results is %q, want %s", out.GetHeadCommit(), w.head.GetName())
+	}
+	const passed, failed, pending = eventsv1alpha1.CheckIngested_RESULT_PASSED, eventsv1alpha1.CheckIngested_RESULT_FAILED, eventsv1alpha1.CheckIngested_RESULT_PENDING
+	want := map[string]eventsv1alpha1.CheckIngested_Result{
+		"build": passed, "test": failed, "lint": pending, "docs": pending,
+		"ci/passed": passed, "ci/failed": failed, "ci/errored": failed, "ci/waiting": pending,
+	}
+	got := map[string]eventsv1alpha1.CheckIngested_Result{}
+	for _, r := range out.GetResults() {
+		if _, twice := got[r.GetCheck()]; twice || r.GetCommit() != w.head.GetName() {
+			t.Errorf("the result %v is given twice or is not of the head commit %s", r, w.head.GetName())
+		}
+		got[r.GetCheck()] = r.GetResult()
+	}
+	for check, result := range want {
+		if got[check] != result {
+			t.Errorf("the check %s is reported as %v, want %v", check, got[check], result)
+		}
+	}
+	if len(got) != len(want) {
+		t.Errorf("the results are of %d checks, want the %d of the head commit", len(got), len(want))
+	}
+}
+
+// playHeadState checks the head state of a head that is up to date with the
+// trunk, and of one that is behind it.
+func playHeadState(t T, a *ForgeAdapter) {
+	t.Helper()
+	w := newForgeWorld(t, a)
+	pull := w.publish(t)
+	check := func(upToDate bool) {
+		t.Helper()
+		out, ok := complete[*factsv1alpha1.HeadState](t, w, w.action(harnessv1alpha1.ForgeAction_KIND_HEAD_STATE))
+		if !ok {
+			return
+		}
+		want := &factsv1alpha1.HeadState{Change: strconv.Itoa(pull.number), Value: &factsv1alpha1.HeadState_State{
+			Commit: w.head.GetName(), Tree: w.tree, UpToDate: upToDate,
+		}}
+		if !proto.Equal(out, want) {
+			t.Errorf("the head state is %v, want %v", out, want)
+		}
+	}
+	check(true)
+	if err := w.forge.advanceTrunk(t.Context()); err != nil {
+		t.Fatalf("conformance: %v", err)
+	}
+	check(false)
+}
+
+// playMerge checks the merge: it passes the head commit to the forge, lands
+// its tree on the trunk with the merge message and reports that commit.
+func playMerge(t T, a *ForgeAdapter) {
+	t.Helper()
+	w := newForgeWorld(t, a)
+	w.publish(t)
+	before := w.forge.trunkCommit(t.Context())
+	action := w.action(harnessv1alpha1.ForgeAction_KIND_MERGE)
+	out, ok := complete[*eventsv1alpha1.MergePerformed](t, w, action)
+	w.checkMergeCalls(t)
+	if !ok {
+		return
+	}
+	after := w.forge.trunkCommit(t.Context())
+	if after == before || out.GetCommit() != after {
+		t.Errorf("the output names the merge commit %q, and the trunk moved from %s to %s; want the commit that landed", out.GetCommit(), before, after)
+		return
+	}
+	text, err := w.forge.commitOf(t.Context(), after)
+	if err != nil {
+		t.Fatalf("conformance: %v", err)
+	}
+	header, message, _ := strings.Cut(text, "\n\n")
+	if !strings.HasPrefix(header, "tree "+w.tree+"\nparent "+before+"\n") || strings.TrimSpace(message) != action.GetMergeMessage() {
+		t.Errorf("the merge commit is %q, want the head's tree %s on %s with the message %q", text, w.tree, before, action.GetMergeMessage())
+	}
+	want := []*eventsv1alpha1.MergePerformed_Trailer{
+		{Key: "Signed-off-by", Value: "Person <person@example.com>"}, {Key: "Pumi-Tree", Value: w.tree},
+	}
+	if !slices.EqualFunc(out.GetTrailers(), want, func(x, y *eventsv1alpha1.MergePerformed_Trailer) bool { return proto.Equal(x, y) }) {
+		t.Errorf("the output has the trailers %v, want those of the merge commit, %v", out.GetTrailers(), want)
+	}
+}
+
+// checkMergeCalls checks that every merge that the adapter asked of the forge
+// passed the head commit, so that the forge refuses it when the head moved
+// (decision 0009).
+func (w *forgeWorld) checkMergeCalls(t T) {
+	t.Helper()
+	for _, sha := range w.forge.mergeCalls() {
+		if sha != w.head.GetName() {
+			t.Errorf("the adapter asked for a merge with the sha %q, want the approved head commit %s (decision 0009)", sha, w.head.GetName())
+		}
+	}
+}
+
+// playMergeHeadMoved checks that a merge fails, and lands nothing, when the
+// head of the pull request moved past the approved head commit.
+func playMergeHeadMoved(t T, a *ForgeAdapter) {
+	t.Helper()
+	w := newForgeWorld(t, a)
+	w.publish(t)
+	if _, err := w.forge.publish(t.Context(), commitText(w.tree, w.head.GetName(), "Pushed after the approval\n"), w.branch); err != nil {
+		t.Fatalf("conformance: %v", err)
+	}
+	before := w.forge.trunkCommit(t.Context())
+	o := w.run(t, w.action(harnessv1alpha1.ForgeAction_KIND_MERGE), w.token)
+	w.checkMergeCalls(t)
+	if o != nil {
+		checkForgeProcess(t, harnessv1alpha1.ForgeAction_KIND_MERGE, harnessv1alpha1.Result_STATUS_FAILED, o)
+	}
+	if after := w.forge.trunkCommit(t.Context()); after != before {
+		t.Errorf("the trunk moved from %s to %s although the head moved past the approved head commit", before, after)
+	}
+}
+
+// playMergeStatus checks the merge status of a pull request that is not
+// merged and of one that is.
+func playMergeStatus(t T, a *ForgeAdapter) {
+	t.Helper()
+	w := newForgeWorld(t, a)
+	pull := w.publish(t)
+	check := func(want *forgev1alpha1.MergeStatus) {
+		t.Helper()
+		out, ok := complete[*forgev1alpha1.MergeStatus](t, w, w.action(harnessv1alpha1.ForgeAction_KIND_MERGE_STATUS))
+		if ok && !proto.Equal(out, want) {
+			t.Errorf("the merge status is %v, want %v", out, want)
+		}
+	}
+	check(&forgev1alpha1.MergeStatus{})
+	commit, err := w.forge.merge(t.Context(), pull, "Merged by a person")
+	if err != nil {
+		t.Fatalf("conformance: %v", err)
+	}
+	check(&forgev1alpha1.MergeStatus{Merged: true, Commit: commit})
+}
+
+// playToken holds the adapter to the named token in each action (FRG-007): it
+// sends the forge no other token and writes the token nowhere, and with the
+// variable empty it fails without a call. It checks the process contract and
+// not what the action did, which the other scenarios check.
+func playToken(t T, a *ForgeAdapter) {
+	t.Helper()
+	for _, kind := range []harnessv1alpha1.ForgeAction_Kind{
+		harnessv1alpha1.ForgeAction_KIND_PUSH, harnessv1alpha1.ForgeAction_KIND_CHECK_RESULTS,
+		harnessv1alpha1.ForgeAction_KIND_HEAD_STATE, harnessv1alpha1.ForgeAction_KIND_MERGE,
+		harnessv1alpha1.ForgeAction_KIND_MERGE_STATUS,
+	} {
+		w := newForgeWorld(t, a)
+		if kind != harnessv1alpha1.ForgeAction_KIND_PUSH {
+			w.publish(t)
+		}
+		w.checkNoToken(t, kind)
+		w.checkNamedToken(t, kind)
+	}
+}
+
+// playNoHeadCommit checks that each action fails, with no call to the forge,
+// when it names no head commit, on which every action is keyed: the forge
+// would act on whatever the branch holds (decision 0009).
+func playNoHeadCommit(t T, a *ForgeAdapter) {
+	t.Helper()
+	for _, kind := range []harnessv1alpha1.ForgeAction_Kind{
+		harnessv1alpha1.ForgeAction_KIND_PUSH, harnessv1alpha1.ForgeAction_KIND_CHECK_RESULTS,
+		harnessv1alpha1.ForgeAction_KIND_HEAD_STATE, harnessv1alpha1.ForgeAction_KIND_MERGE,
+		harnessv1alpha1.ForgeAction_KIND_MERGE_STATUS,
+	} {
+		w := newForgeWorld(t, a)
+		if kind != harnessv1alpha1.ForgeAction_KIND_PUSH {
+			w.publish(t)
+		}
+		w.forge.requested()
+		action := w.action(kind)
+		action.HeadCommit = nil
+		o := w.run(t, action, w.token)
+		if o == nil {
+			continue
+		}
+		if calls := w.forge.requested(); len(calls) > 0 {
+			t.Errorf("%v: the adapter called the forge, %q, for an action with no head commit, instead of failing", kind, calls)
+		}
+		checkForgeProcess(t, kind, harnessv1alpha1.Result_STATUS_FAILED, o)
+	}
+}
+
+// checkNoToken runs the action with the variable empty.
+func (w *forgeWorld) checkNoToken(t T, kind harnessv1alpha1.ForgeAction_Kind) {
+	t.Helper()
+	o := w.run(t, w.action(kind), "")
+	if o == nil {
+		return
+	}
+	if calls := w.forge.requested(); len(calls) > 0 {
+		t.Errorf("%v: the adapter called the forge with the variable %s empty, %q, instead of failing", kind, w.tokenEnv, calls)
+	}
+	if o.exitErr == nil && o.result.GetStatus() == harnessv1alpha1.Result_STATUS_COMPLETED {
+		t.Errorf("%v: the adapter completed with the variable %s empty, instead of failing", kind, w.tokenEnv)
+	}
+}
+
+// checkNamedToken runs the action with the token in the named variable.
+func (w *forgeWorld) checkNamedToken(t T, kind harnessv1alpha1.ForgeAction_Kind) {
+	t.Helper()
+	o := w.run(t, w.action(kind), w.token)
+	if o == nil {
+		return
+	}
+	// The status is the action's own business here.
+	checkForgeProcess(t, kind, o.result.GetStatus(), o)
+	for _, other := range w.forge.otherTokens() {
+		t.Errorf("%v: the adapter sent the forge %s; it reads its token only from the variable %s", kind, other, w.tokenEnv)
+	}
+	for name, written := range map[string]*bytes.Buffer{"standard output": &w.written.stdout, "standard error": &w.written.stderr} {
+		if bytes.Contains(written.Bytes(), []byte(w.token)) {
+			t.Errorf("%v: the adapter wrote the token to its %s", kind, name)
+		}
+	}
+}

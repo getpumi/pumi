@@ -116,8 +116,8 @@ func testAdapter(mode string) int {
 		return 9
 	}
 	fmt.Fprintf(os.Stderr, "%sruns %s on the tree %s\n", testAdapterPrefix, inv.GetInvocation(), inv.GetInput().GetTree())
-	if mode == adapterStopsAtALimit {
-		return stopsAtALimit(inv)
+	if status, ok := wholeRuns(mode, inv); ok {
+		return status
 	}
 	usage := &harnessv1alpha1.Usage{Tokens: 10, CostMicrodollars: 20, Seconds: 1}
 	var files []string
@@ -166,6 +166,34 @@ func testAdapter(mode string) int {
 	}
 	out, err := protojson.Marshal(&harnessv1alpha1.Line{Kind: &harnessv1alpha1.Line_Result{Result: &harnessv1alpha1.Result{
 		Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: output, Usage: usage, OutputFiles: files,
+	}}})
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(string(out))
+	return 0
+}
+
+// wholeRuns acts for the runs that have a function of their own: those of the
+// modes of a limit and of the first workflow, and the forge adapter's merge in
+// every other mode. It reports whether the run of inv is one of them.
+func wholeRuns(mode string, inv *harnessv1alpha1.Invocation) (int, bool) {
+	switch {
+	case mode == adapterStopsAtALimit:
+		return stopsAtALimit(inv), true
+	case mode == adapterFirstWorkflow:
+		return firstWorkflowRun(inv), true
+	case inv.GetForge().GetAction().GetKind() == harnessv1alpha1.ForgeAction_KIND_MERGE:
+		return completes(mergeOutput(inv)), true
+	}
+	return 0, false
+}
+
+// completes writes the result of a completed run with output and returns the
+// exit status 0.
+func completes(output string) int {
+	out, err := protojson.Marshal(&harnessv1alpha1.Line{Kind: &harnessv1alpha1.Line_Result{Result: &harnessv1alpha1.Result{
+		Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: output,
 	}}})
 	if err != nil {
 		panic(err)
@@ -251,11 +279,11 @@ func adapterEntry(t *testing.T, name, path, mode string) string {
 // testModels returns the model configuration of a test clone, in text
 // format: the test adapter in the credential mode mode runs the model role
 // of the workflows of internal/kernel/testdata, implementer, on testModel,
-// which falls back to testFallback on the same adapter, and the checks
-// (decisions 0233, 0245 and 0253).
+// which falls back to testFallback on the same adapter (decisions 0233 and
+// 0245).
 func testModels(t *testing.T, mode string) string {
 	t.Helper()
-	return adapterEntry(t, testAdapterName, "/proc/self/exe", mode) + ` ` + testRole(testAdapterName) + ` check_adapter: "` + testAdapterName + `"`
+	return adapterEntry(t, testAdapterName, "/proc/self/exe", mode) + ` ` + testRole(testAdapterName)
 }
 
 // testRole returns the role entries of a model configuration, in text
@@ -278,6 +306,9 @@ func newCommandCloneWith(t *testing.T, workflow, mode, models string) *commandCl
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv(testAdapterMode, mode)
+	// The test adapter is also the forge adapter of the clone, whose token
+	// the test sets.
+	t.Setenv(testForgeVariable, "test-forge-value")
 	dir := newClone(t)
 	git(t, dir, exec.CommandContext(t.Context(), "git", "config", "user.email", testPerson))
 	wf, err := filepath.Abs(filepath.Join(workflowsDir, workflow, "workflow.txtpb"))
@@ -301,7 +332,7 @@ settings {
   max_attempts { key: "refinementCheck" value: 2 }
 }
 models { %s }
-%s`, wf, models, grantsText(t, wf, gatewayCapabilities)))
+%s%s`, wf, models, forgeSection(t), grantsText(t, wf, gatewayCapabilities)))
 	return &commandClone{t: t, dir: dir, config: config, provider: p}
 }
 
@@ -340,10 +371,17 @@ func (c *commandClone) start() *running {
 	r := &running{out: &syncBuffer{}, cancel: cancel, done: make(chan error, 1)}
 	go func() { r.done <- execute(ctx, c.dir, []string{"run", "--config", c.config}, r.out, r.out) }()
 	c.t.Cleanup(func() { r.stop(c.t) })
+	c.waitServed(r)
+	return r
+}
+
+// waitServed waits until the pumi run r serves the socket.
+func (c *commandClone) waitServed(r *running) {
+	c.t.Helper()
 	deadline := time.Now().Add(commandWait)
 	for {
 		if _, err := c.pumi("status"); err == nil {
-			return r
+			return
 		}
 		select {
 		case err := <-r.done:

@@ -1,0 +1,43 @@
+{
+  "$defs": {
+    "pumi.forge.v1alpha1.PullRequest.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "PullRequest is the output of a push: the pull request of the branch.",
+      "patternProperties": {
+        "^(head_commit)$": {
+          "default": "",
+          "description": "The head commit that was pushed to the branch.",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "branch": {
+          "default": "",
+          "description": "The branch.",
+          "type": "string"
+        },
+        "headCommit": {
+          "default": "",
+          "description": "The head commit that was pushed to the branch.",
+          "type": "string"
+        },
+        "id": {
+          "default": "",
+          "description": "The forge's number of the change.",
+          "type": "string"
+        },
+        "url": {
+          "default": "",
+          "description": "The pull request's web URL.",
+          "type": "string"
+        }
+      },
+      "title": "Pull Request",
+      "type": "object"
+    }
+  },
+  "$id": "pumi.forge.v1alpha1.PullRequest.jsonschema.bundle.json",
+  "$ref": "#/$defs/pumi.forge.v1alpha1.PullRequest.jsonschema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

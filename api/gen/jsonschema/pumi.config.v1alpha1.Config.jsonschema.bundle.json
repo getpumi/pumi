@@ -137,7 +137,7 @@
         },
         "base": {
           "$ref": "#/$defs/pumi.runner.v1alpha1.Invocation.jsonschema.json",
-          "description": "The base of each invocation document: the component's name and version,\n the repository, the capabilities and the budget. Its capabilities are the\n ceiling, the most that any run may be granted, which checks and external\n actions keep; an agent run gets the grant of its model role instead\n (decision 0355). The kernel sets the rest, and the input tree from the\n trunk (decision 0165)."
+          "description": "The base of each invocation document: the component's name and version,\n the repository, the capabilities and the budget. Its capabilities are the\n ceiling, the most that any run may be granted, which checks and external\n actions, which the forge adapter runs, keep; an agent run gets the grant\n of its model role instead (decision 0355). The kernel sets the rest, and\n the input tree from the trunk (decision 0165)."
         },
         "checks": {
           "additionalProperties": {
@@ -152,6 +152,10 @@
         "firstWorkflow": {
           "$ref": "#/$defs/pumi.config.v1alpha1.FirstWorkflow.jsonschema.json",
           "description": "The first workflow built into the release as the one that the plans run\n on (decision 0494). A file names it or workflow, not both."
+        },
+        "forge": {
+          "$ref": "#/$defs/pumi.config.v1alpha1.Forge.jsonschema.json",
+          "description": "The forge adapter, which runs every external action (forge-adapter\n FRG-002 and FRG-003). A workflow that starts an external action needs it;\n one that starts none does not."
         },
         "gateway": {
           "$ref": "#/$defs/pumi.config.v1alpha1.Gateway.jsonschema.json",
@@ -173,7 +177,7 @@
         },
         "models": {
           "$ref": "#/$defs/pumi.config.v1alpha1.Models.jsonschema.json",
-          "description": "The model configuration: the adapters, the model roles and the adapter\n of the external actions (decisions 0245, 0253 and 0272). It is apart\n from the profile settings."
+          "description": "The model configuration: the adapters and the model roles (decisions\n 0245 and 0272). It is apart from the profile settings. The adapter of the\n external actions is in forge."
         },
         "policyLock": {
           "default": "",
@@ -247,6 +251,47 @@
       "title": "First Workflow",
       "type": "object"
     },
+    "pumi.config.v1alpha1.Forge.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Forge is the forge adapter and the repository it works on. The runner\n starts it with the process contract of the harness adapters, with\n pumi.harness.v1alpha1.Invocation.forge set.",
+      "patternProperties": {
+        "^(token_env)$": {
+          "default": "",
+          "description": "The name of the environment variable that holds the forge's token, such\n as PUMI_GITHUB_TOKEN. Only the forge adapter gets the variable: the runner\n removes it from every agent run, check and rerun of a command, and masks\n its value in every log (forge-adapter FRG-004 and FRG-005). pumi run\n refuses to start when the workflow starts an external action and the\n variable is unset or empty.",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "executable": {
+          "default": "",
+          "description": "The executable, relative to the directory of the configuration file or\n absolute.",
+          "type": "string"
+        },
+        "repository": {
+          "default": "",
+          "description": "The repository on the forge, such as owner/name.",
+          "type": "string"
+        },
+        "sha256": {
+          "default": "",
+          "description": "The SHA-256 of the executable, in lowercase hexadecimal. The runner\n refuses to start an executable whose SHA-256 differs.",
+          "type": "string"
+        },
+        "tokenEnv": {
+          "default": "",
+          "description": "The name of the environment variable that holds the forge's token, such\n as PUMI_GITHUB_TOKEN. Only the forge adapter gets the variable: the runner\n removes it from every agent run, check and rerun of a command, and masks\n its value in every log (forge-adapter FRG-004 and FRG-005). pumi run\n refuses to start when the workflow starts an external action and the\n variable is unset or empty.",
+          "type": "string"
+        },
+        "url": {
+          "default": "",
+          "description": "The forge's web URL, an absolute http or https URL; empty for the forge's\n public host.",
+          "type": "string"
+        }
+      },
+      "title": "Forge",
+      "type": "object"
+    },
     "pumi.config.v1alpha1.Gateway.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
@@ -314,7 +359,7 @@
       "patternProperties": {
         "^(check_adapter)$": {
           "default": "",
-          "description": "The adapter that runs every external action, which names no model role\n (decision 0253), until epic E11 brings the forge adapter. Checks do not\n run on it: each runs as the program that checks names (decision 0272).",
+          "description": "Replaced by the forge section, which names the adapter of the external\n actions (forge-adapter FRG-002). pumi still accepts a file that sets it\n and uses it for nothing.",
           "type": "string"
         },
         "^(default_role)$": {
@@ -335,7 +380,7 @@
         },
         "checkAdapter": {
           "default": "",
-          "description": "The adapter that runs every external action, which names no model role\n (decision 0253), until epic E11 brings the forge adapter. Checks do not\n run on it: each runs as the program that checks names (decision 0272).",
+          "description": "Replaced by the forge section, which names the adapter of the external\n actions (forge-adapter FRG-002). pumi still accepts a file that sets it\n and uses it for nothing.",
           "type": "string"
         },
         "defaultRole": {
@@ -869,6 +914,81 @@
       "title": "Component",
       "type": "object"
     },
+    "pumi.harness.v1alpha1.ForgeAction.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "- push: pumi.forge.v1alpha1.PullRequest\n   - check results: pumi.forge.v1alpha1.CheckResults\n   - head state: pumi.facts.v1alpha1.HeadState\n   - merge: pumi.events.v1alpha1.MergePerformed\n   - merge status: pumi.forge.v1alpha1.MergeStatus",
+      "patternProperties": {
+        "^(head_commit)$": {
+          "$ref": "#/$defs/pumi.harness.v1alpha1.Commit.jsonschema.json",
+          "description": "The head commit. The adapter reads its objects from the workspace's\n repository, and writes the commit there when it pushes it."
+        },
+        "^(merge_message)$": {
+          "default": "",
+          "description": "For a merge, the message of the merge commit.",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "body": {
+          "default": "",
+          "description": "For a push, the body of the pull request.",
+          "type": "string"
+        },
+        "branch": {
+          "default": "",
+          "description": "For a push, the branch to push to.",
+          "type": "string"
+        },
+        "headCommit": {
+          "$ref": "#/$defs/pumi.harness.v1alpha1.Commit.jsonschema.json",
+          "description": "The head commit. The adapter reads its objects from the workspace's\n repository, and writes the commit there when it pushes it."
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "pattern": "^KIND_UNSPECIFIED$",
+              "type": "string"
+            },
+            {
+              "enum": [
+                "KIND_PUSH",
+                "KIND_CHECK_RESULTS",
+                "KIND_HEAD_STATE",
+                "KIND_MERGE",
+                "KIND_MERGE_STATUS"
+              ],
+              "type": "string"
+            },
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            }
+          ],
+          "default": 0,
+          "description": "The kind.",
+          "title": "Kind"
+        },
+        "mergeMessage": {
+          "default": "",
+          "description": "For a merge, the message of the merge commit.",
+          "type": "string"
+        },
+        "title": {
+          "default": "",
+          "description": "For a push, the title of the pull request.",
+          "type": "string"
+        },
+        "trunk": {
+          "default": "",
+          "description": "The trunk branch, such as main.",
+          "type": "string"
+        }
+      },
+      "title": "ForgeAction is one thing that the forge adapter does. Every action is keyed\n on the head commit, so that doing it again does it once. The output message\n of each kind is:",
+      "type": "object"
+    },
     "pumi.harness.v1alpha1.Input.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
@@ -1128,6 +1248,10 @@
           },
           "type": "array"
         },
+        "^(forge_action)$": {
+          "$ref": "#/$defs/pumi.harness.v1alpha1.ForgeAction.jsonschema.json",
+          "description": "The action of an external action, which the kernel sets from the workflow\n state that started it (forge-adapter FRG-003). The runner gives it to the\n forge adapter in the harness invocation's forge. Unset for any other\n invocation."
+        },
         "^(idempotency_key)$": {
           "default": "",
           "description": "The idempotency key (decision 0019).",
@@ -1208,6 +1332,10 @@
             "type": "string"
           },
           "type": "array"
+        },
+        "forgeAction": {
+          "$ref": "#/$defs/pumi.harness.v1alpha1.ForgeAction.jsonschema.json",
+          "description": "The action of an external action, which the kernel sets from the workflow\n state that started it (forge-adapter FRG-003). The runner gives it to the\n forge adapter in the harness invocation's forge. Unset for any other\n invocation."
         },
         "handoff": {
           "$ref": "#/$defs/pumi.events.v1alpha1.PlanAdded.Handoff.jsonschema.json",

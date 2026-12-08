@@ -39,6 +39,9 @@ type repository struct {
 	objectFormat string
 	// emptyTree is the name of the empty tree.
 	emptyTree string
+	// hide is the variable of the forge's token, which no git command gets
+	// (forge-adapter FRG-004), or "".
+	hide string
 }
 
 // openRepository opens the repository that the directory dir is in.
@@ -76,7 +79,7 @@ func openRepository(ctx context.Context, dir string) (repository, error) {
 // work or else the git directory, and stdin on standard input. It returns
 // the output without its last newline.
 func (r repository) run(cmd *exec.Cmd, work, index string, stdin []byte) (string, error) {
-	cmd.Env = append(os.Environ(), "GIT_DIR="+r.gitDir)
+	cmd.Env = append(environWithout(r.hide), "GIT_DIR="+r.gitDir)
 	cmd.Dir = r.gitDir
 	if work != "" {
 		cmd.Env = append(cmd.Env, "GIT_WORK_TREE="+work)
@@ -210,7 +213,7 @@ const (
 // the agent does in it, such as a commit or a hook, reaches the resulting
 // tree or the project's repository.
 func (r repository) workspaceGit(ctx context.Context, trees workspaceTrees, work string, info []byte) error {
-	ws := workspaceRepository{work: work, gitDir: filepath.Join(work, ".git"), objectFormat: r.objectFormat}
+	ws := workspaceRepository{work: work, gitDir: filepath.Join(work, ".git"), objectFormat: r.objectFormat, hide: r.hide}
 	if _, err := ws.run(exec.CommandContext(ctx, "git", "init", "--quiet", "--template=", "--initial-branch=main"), false, nil); err != nil {
 		return err
 	}
@@ -224,7 +227,7 @@ func (r repository) workspaceGit(ctx context.Context, trees workspaceTrees, work
 		refs += "update " + w.ref + " " + w.tree + "\n"
 	}
 	pack := exec.CommandContext(ctx, "git", "pack-objects", "--revs", "--stdout", "--quiet")
-	pack.Env = append(os.Environ(), "GIT_DIR="+r.gitDir)
+	pack.Env = append(environWithout(r.hide), "GIT_DIR="+r.gitDir)
 	pack.Dir = r.gitDir
 	pack.Stdin = strings.NewReader(revs)
 	var packErr bytes.Buffer
@@ -271,6 +274,9 @@ func (r repository) workspaceGit(ctx context.Context, trees workspaceTrees, work
 // runs git only while it makes it.
 type workspaceRepository struct {
 	work, gitDir, objectFormat string
+	// hide is the variable of the forge's token, which no git command gets
+	// (forge-adapter FRG-004), or "".
+	hide string
 }
 
 // command sets up cmd to run on the workspace's repository, with its work
@@ -278,7 +284,7 @@ type workspaceRepository struct {
 // user's or of the system's.
 func (w workspaceRepository) command(cmd *exec.Cmd, worktree bool) *exec.Cmd {
 	cmd.Dir = w.work
-	cmd.Env = append(os.Environ(),
+	cmd.Env = append(environWithout(w.hide),
 		"GIT_DIR="+w.gitDir,
 		"GIT_DEFAULT_HASH="+w.objectFormat,
 		"GIT_CONFIG_GLOBAL="+os.DevNull,

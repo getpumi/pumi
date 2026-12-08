@@ -171,13 +171,20 @@ func newPlane(plane controlplane.Config, log *embeddedlog.Log, blobs blobstore.S
 // the refinement workflow, that names a model role which the file neither
 // lists nor gives a default role for, such as refinement-checker, and gives
 // each such role the default (decisions 0233 and 0257),
-// refuses a workflow that starts a check with no program (decision 0272),
+// refuses a workflow that starts a check with no program (decision 0272), and
+// one that starts an external action with no forge adapter or whose token
+// variable is unset or empty (forge-adapter FRG-002 and FRG-004),
 // refuses a workflow, or the refinement workflow, with an agent run of a
 // model role that the file's grants do not name, before it opens the log,
 // so that the kernel can give each agent run the grant of its model role
 // (decision 0355), and records the maker of each agent run's model
 // (decision 0261). It stops when any of them fails.
-func runEmbedded(ctx context.Context, dir, configPath string, out io.Writer) error {
+//
+// Each of adjust changes the control plane's configuration before it is used.
+// pumi run gives none. A test gives what the release does not give yet, a
+// projection of head.state and a policy that permits the merge, to take a plan
+// to merged.
+func runEmbedded(ctx context.Context, dir, configPath string, out io.Writer, adjust ...func(*controlplane.Config)) error {
 	cfg, err := readConfig(configPath)
 	if err != nil {
 		return err
@@ -194,7 +201,7 @@ func runEmbedded(ctx context.Context, dir, configPath string, out io.Writer) err
 	// (choose-how-strict LVL-005), before the log opens, so that a level that
 	// sets a metric threshold with no metrics program is refused first
 	// (code-metrics MTR-005).
-	level, err := cfg.plane(ctx, dir)
+	level, err := adjustedPlane(ctx, cfg, dir, adjust)
 	if err != nil {
 		return err
 	}
@@ -277,6 +284,19 @@ func runEmbedded(ctx context.Context, dir, configPath string, out io.Writer) err
 	return runAll(cancel, parts)
 }
 
+// adjustedPlane returns the control plane's configuration that cfg.plane
+// reads, changed by each of adjust.
+func adjustedPlane(ctx context.Context, cfg *config, dir string, adjust []func(*controlplane.Config)) (controlplane.Config, error) {
+	level, err := cfg.plane(ctx, dir)
+	if err != nil {
+		return controlplane.Config{}, err
+	}
+	for _, change := range adjust {
+		change(&level)
+	}
+	return level, nil
+}
+
 // kernelConfig returns the part of the kernel's configuration that pumi run
 // takes from the configuration file and from the settings of the level that
 // the control plane read; the caller adds the client, the workflows and the
@@ -284,6 +304,9 @@ func runEmbedded(ctx context.Context, dir, configPath string, out io.Writer) err
 func kernelConfig(cfg *config, plane controlplane.Config) kernel.Config {
 	return kernel.Config{
 		Base: cfg.file.GetBase(), Grants: cfg.file.GetGrants(), Project: cfg.project(),
+		// The forge action of an external action names the trunk
+		// (forge-adapter FRG-003).
+		TrunkBranch: cfg.file.GetTrunk(),
 		// The kernel chooses the model roles of an arbitration's challenger
 		// and arbitrator by their models and makers (arbitration ARB-006).
 		Models:      kernelModels(cfg),
@@ -300,15 +323,17 @@ func kernelConfig(cfg *config, plane controlplane.Config) kernel.Config {
 
 // checkWorkflows refuses, before pumi run opens the log, a workflow or the
 // refinement workflow that the configuration cannot run: a model role that
-// resolveRoles cannot resolve, a check with no program, and an agent run of a
-// model role with no grant (decisions 0257, 0272 and 0355), and a level that
-// sets a metric threshold, in thresholds, when the configuration names no
-// program for the metrics (code-metrics MTR-005).
+// resolveRoles cannot resolve, a check with no program, an external action
+// with no forge adapter or whose token variable is unset or empty, and an
+// agent run of a model role with no grant (decisions 0257, 0272 and 0355,
+// forge-adapter FRG-002 and FRG-004), and a level that sets a metric
+// threshold, in thresholds, when the configuration names no program for the
+// metrics (code-metrics MTR-005).
 func checkWorkflows(cfg *config, wf, refinementWf *workflow.Workflow, thresholds map[string]int64) error {
 	if err := resolveRoles(cfg, wf, refinementWf); err != nil {
 		return err
 	}
-	if err := checkPrograms(cfg, wf, thresholds); err != nil {
+	if err := errors.Join(checkPrograms(cfg, wf, thresholds), checkForgeNamed(cfg, wf), checkForgeToken(cfg, wf)); err != nil {
 		return err
 	}
 	return checkGrants(cfg, wf, refinementWf)
@@ -423,15 +448,15 @@ func kernelModels(cfg *config) map[string]kernel.Model {
 }
 
 // runnerConfig returns the configuration of the in-process runner for the
-// configuration file cfg, without its service: the adapters, checks and
-// models of cfg, the model gateway gw, which is nil on the sign-in path,
+// configuration file cfg, without its service: the adapters, checks, forge
+// adapter and models of cfg, the model gateway gw, which is nil on the sign-in path,
 // the blobs of the local blob store, the repository dir, the work directory
 // work and the output out. pumi run and the shown runs both use it, so that
 // they run the same runner.
 func runnerConfig(cfg *config, gw *modelGateway, blobs blobstore.Store, dir, work string, out io.Writer) runner.Config {
 	return runner.Config{
 		Adapters: cfg.adapters(), Roles: cfg.roleAdapters(),
-		CheckAdapter: cfg.file.GetModels().GetCheckAdapter(), Checks: cfg.checks(), Repository: dir, WorkDir: work, Output: out,
+		Checks: cfg.checks(), Forge: cfg.forge(), Repository: dir, WorkDir: work, Output: out,
 		Blobs: blobstore.ForTenant(blobs, embeddedlog.Tenant), Gateway: runnerGateway(gw),
 		Models: roleModels(cfg), Fallbacks: fallbacks(cfg), Price: gateway.FigureCost, Maker: gateway.MakerOf,
 	}

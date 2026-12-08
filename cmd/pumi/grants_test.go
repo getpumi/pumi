@@ -97,7 +97,7 @@ func grantEntry(role, caps string) string {
 // configuration, the ceiling base and the grants.
 func grantsConfig(t *testing.T, base, grants string, extra ...string) string {
 	t.Helper()
-	return writeTestConfig(t, models(slices.Concat([]string{signedIn, keyed, implementer, checks}, extra)...)+"\nbase { capabilities { "+base+" } }\n"+grants)
+	return writeTestConfig(t, models(slices.Concat([]string{signedIn, keyed, implementer}, extra)...)+"\nbase { capabilities { "+base+" } }\n"+grants)
 }
 
 // Verifies: GRT-001
@@ -304,7 +304,7 @@ func configWithGrantsFor(t *testing.T, roles []string, without string) *config {
 	// No models.roles entry, so every role, implementer included, has only
 	// the default role.
 	defaultRole := `default_role { adapter: "claude-code" model: "claude-opus-5-5" }`
-	path := writeTestConfig(t, models(signedIn, keyed, checks, defaultRole)+"\nbase { capabilities { "+grantRead+grantNet+" } }\n"+grants.String())
+	path := writeTestConfig(t, models(signedIn, keyed, defaultRole)+"\nbase { capabilities { "+grantRead+grantNet+" } }\n"+grants.String())
 	cfg, err := readConfig(path)
 	if err != nil {
 		t.Fatal(err)

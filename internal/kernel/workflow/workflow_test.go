@@ -249,6 +249,11 @@ func TestTheLoaderRefuses(t *testing.T) {
 		{"check-task-of-an-agent-run", []string{`state "review"`, `task "plan"`, "not a check", "0297"}},
 		{"asked-on-check", []string{`state "review", transition 1`, `"asked"`, "check", "harness", "0357"}},
 		{"asked-on-wait", []string{`state "planning-escalated", transition 1`, `"asked"`, "starts no harness", "0357"}},
+		// Verifies: FRG-003
+		{"external-action-without-forge-action", []string{`state "merging"`, "external action", "no forge_action", "FRG-003"}},
+		{"external-action-with-another-output", []string{`state "merging"`, "KIND_MERGE", "pumi.events.v1alpha1.MergePerformed", "pumi.forge.v1alpha1.MergeStatus"}},
+		{"forge-action-on-check", []string{`state "checking"`, "check", "forge_action", "only an external action"}},
+		{"forge-action-on-harness", []string{`state "planning"`, "harness", "forge_action", "only an external action"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.fixture, func(t *testing.T) {
@@ -270,8 +275,8 @@ func TestEveryFixtureIsTested(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(names) != 50 {
-		t.Errorf("testdata has %d workflow fixtures, want the three valid ones and 47 refusals: %q", len(names), names)
+	if len(names) != 54 {
+		t.Errorf("testdata has %d workflow fixtures, want the three valid ones and 51 refusals: %q", len(names), names)
 	}
 }
 

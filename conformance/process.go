@@ -32,17 +32,26 @@ type process struct {
 	closeOnce sync.Once
 }
 
+// copies are where a run also copies the whole of the adapter's standard
+// output and standard error, for a scenario that must see all of it.
+type copies struct{ stdout, stderr io.Writer }
+
 // start starts the adapter at path in dir with env and writes inv as one
-// line of protojson on its standard input, which stays open.
-func start(path, dir string, env []string, inv *harnessv1alpha1.Invocation, grace time.Duration) (*process, error) {
+// line of protojson on its standard input, which stays open. all, when set,
+// also gets everything the adapter writes.
+func start(path, dir string, env []string, inv *harnessv1alpha1.Invocation, grace time.Duration, all *copies) (*process, error) {
 	line, err := protojson.Marshal(inv)
 	if err != nil {
 		return nil, fmt.Errorf("the harness invocation could not be written: %w", err)
 	}
 	p := &process{stdout: &lines{}, stderr: &tail{}, written: make(chan struct{}), done: make(chan struct{})}
+	var stdout, stderr io.Writer = p.stdout, p.stderr
+	if all != nil {
+		stdout, stderr = io.MultiWriter(stdout, all.stdout), io.MultiWriter(stderr, all.stderr)
+	}
 	p.cmd = &exec.Cmd{
 		Path: path, Args: []string{path}, Dir: dir, Env: env,
-		Stdout: p.stdout, Stderr: p.stderr,
+		Stdout: stdout, Stderr: stderr,
 		// After the adapter exits, Wait waits this long for the copies of
 		// its output to end, which a process it started can hold open.
 		WaitDelay: grace,

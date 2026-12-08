@@ -26,9 +26,9 @@ message Config {
   // The base of each invocation document: the component's name and version,
   // the repository, the capabilities and the budget. Its capabilities are the
   // ceiling, the most that any run may be granted, which checks and external
-  // actions keep; an agent run gets the grant of its model role instead
-  // (decision 0355). The kernel sets the rest, and the input tree from the
-  // trunk (decision 0165).
+  // actions, which the forge adapter runs, keep; an agent run gets the grant
+  // of its model role instead (decision 0355). The kernel sets the rest, and
+  // the input tree from the trunk (decision 0165).
   pumi.runner.v1alpha1.Invocation base = 4;
   // The project that the plans are in.
   Project project = 5;
@@ -43,9 +43,9 @@ message Config {
   // adapters, and the model roles are models.roles. pumi refuses a file
   // that sets it.
   Gateway gateway = 8 [deprecated = true];
-  // The model configuration: the adapters, the model roles and the adapter
-  // of the external actions (decisions 0245, 0253 and 0272). It is apart
-  // from the profile settings.
+  // The model configuration: the adapters and the model roles (decisions
+  // 0245 and 0272). It is apart from the profile settings. The adapter of the
+  // external actions is in forge.
   Models models = 9;
   // The check programs, by the component name of the check, such as
   // "spec" (decision 0272). Each check that the workflow starts needs one;
@@ -66,6 +66,34 @@ message Config {
   // The first workflow built into the release as the one that the plans run
   // on (decision 0494). A file names it or workflow, not both.
   FirstWorkflow first_workflow = 13;
+  // The forge adapter, which runs every external action (forge-adapter
+  // FRG-002 and FRG-003). A workflow that starts an external action needs it;
+  // one that starts none does not.
+  Forge forge = 14;
+}
+
+// Forge is the forge adapter and the repository it works on. The runner
+// starts it with the process contract of the harness adapters, with
+// pumi.harness.v1alpha1.Invocation.forge set.
+message Forge {
+  // The executable, relative to the directory of the configuration file or
+  // absolute.
+  string executable = 1;
+  // The SHA-256 of the executable, in lowercase hexadecimal. The runner
+  // refuses to start an executable whose SHA-256 differs.
+  string sha256 = 2;
+  // The name of the environment variable that holds the forge's token, such
+  // as PUMI_GITHUB_TOKEN. Only the forge adapter gets the variable: the runner
+  // removes it from every agent run, check and rerun of a command, and masks
+  // its value in every log (forge-adapter FRG-004 and FRG-005). pumi run
+  // refuses to start when the workflow starts an external action and the
+  // variable is unset or empty.
+  string token_env = 3;
+  // The repository on the forge, such as owner/name.
+  string repository = 4;
+  // The forge's web URL, an absolute http or https URL; empty for the forge's
+  // public host.
+  string url = 5;
 }
 
 // FirstWorkflow is how the configuration takes the first workflow built into
@@ -104,10 +132,10 @@ message Models {
   // The model roles by name, such as "implementer". A model role that the
   // workflow names and that is not here uses default_role (decision 0257).
   map<string, Role> roles = 2;
-  // The adapter that runs every external action, which names no model role
-  // (decision 0253), until epic E11 brings the forge adapter. Checks do not
-  // run on it: each runs as the program that checks names (decision 0272).
-  string check_adapter = 3;
+  // Replaced by the forge section, which names the adapter of the external
+  // actions (forge-adapter FRG-002). pumi still accepts a file that sets it
+  // and uses it for nothing.
+  string check_adapter = 3 [deprecated = true];
   // The default role: the adapter, model and fallback of each model role
   // that the workflow names and roles does not list. pumi refuses a
   // workflow that names a role which roles does not list when this is not

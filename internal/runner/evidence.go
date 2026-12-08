@@ -50,8 +50,9 @@ const rerunOutputLimit = 4000
 // directory beside the workspace, so that nothing that the judge wrote in its
 // workspace is there. The commands run in that checkout, from its root, one
 // after another, so that a command sees what an earlier one left. Each runs
-// in the runner's environment, as the adapter does, with the command in
-// PUMI_EVIDENCE_COMMAND.
+// in the runner's environment without the forge's token, as the adapter of an
+// agent run does, with the command in PUMI_EVIDENCE_COMMAND (forge-adapter
+// FRG-004).
 func (r *run) checkEvidence(ctx context.Context, ex *execution, mt protoreflect.MessageType, dir string, outcome eventsv1alpha1.InvocationFinished_Outcome, result *eventsv1alpha1.InvocationResult) (final eventsv1alpha1.InvocationFinished_Outcome, ended, problem error) {
 	checked, side := r.checkedOutput(mt, outcome, result)
 	if !checked {
@@ -390,7 +391,7 @@ func (c *evidenceCheck) rerun(ctx context.Context, command string, out io.Writer
 	// The supervisor stops the command, not the context, as for the adapter.
 	cmd := exec.CommandContext(context.WithoutCancel(ctx), "sh", "-c", `eval "$PUMI_EVIDENCE_COMMAND"`)
 	cmd.Dir = c.work
-	cmd.Env = append(os.Environ(), evidenceCommandEnv+"="+command)
+	cmd.Env = append(r.environ(false), evidenceCommandEnv+"="+command)
 	// One writer for both, so that os/exec writes to it from one goroutine.
 	output := io.MultiWriter(r.log, out)
 	cmd.Stdout, cmd.Stderr, cmd.WaitDelay = output, output, r.cfg.Grace

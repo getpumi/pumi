@@ -32,7 +32,7 @@ var builtInPrograms = programText("spec", `executable: "bin/adapter-openspec" sh
 // executable and a SHA-256 in lowercase hexadecimal, as an adapter does
 // (decisions 0245 and 0272).
 func TestReadConfigRefusesABadCheckProgram(t *testing.T) {
-	base := models(signedIn, keyed, implementer, checks)
+	base := models(signedIn, keyed, implementer)
 	for name, tc := range map[string]struct{ file, want string }{
 		"no executable":           {programText("spec", `sha256: "`+validSHA+`"`), `check program "spec": it has no executable`},
 		"no SHA-256":              {programText("spec", `executable: "a"`), `check program "spec": its sha256`},
@@ -57,14 +57,14 @@ func TestEachCheckOfTheWorkflowNeedsAProgram(t *testing.T) {
 		t.Fatal(err)
 	}
 	extra := programText("protected-paths", `executable: "/opt/protected" sha256: "`+validSHA+`"`)
-	cfg, err := readConfig(writeTestConfig(t, models(signedIn, keyed, implementer, checks)+" "+builtInPrograms+" "+extra))
+	cfg, err := readConfig(writeTestConfig(t, models(signedIn, keyed, implementer)+" "+builtInPrograms+" "+extra))
 	if err != nil {
 		t.Fatalf("readConfig = %v, want the file read", err)
 	}
 	if err := checkPrograms(cfg, wf, nil); err != nil {
 		t.Errorf("checkPrograms with a program for each check and one more = %v, want none", err)
 	}
-	cfg, err = readConfig(writeTestConfig(t, models(signedIn, keyed, implementer, checks)+" "+programText("checks", `executable: "/opt/pumi-checks" sha256: "`+validSHA+`"`)))
+	cfg, err = readConfig(writeTestConfig(t, models(signedIn, keyed, implementer)+" "+programText("checks", `executable: "/opt/pumi-checks" sha256: "`+validSHA+`"`)))
 	if err != nil {
 		t.Fatalf("readConfig = %v, want the file read", err)
 	}
@@ -85,7 +85,7 @@ func TestTheArchiveStepIsAfterImplementingByDefault(t *testing.T) {
 		"archive_step: ARCHIVE_STEP_OFF":                configv1alpha1.Project_ARCHIVE_STEP_OFF,
 	} {
 		dir := t.TempDir()
-		writeFile(t, dir, "pumi.txtpb", "workflow: \"workflow.txtpb\"\ntrunk: \"main\"\nproject { name: \"case\" "+setting+" }\n"+models(signedIn, keyed, implementer, checks)+"\n")
+		writeFile(t, dir, "pumi.txtpb", "workflow: \"workflow.txtpb\"\ntrunk: \"main\"\nproject { name: \"case\" "+setting+" }\n"+models(signedIn, keyed, implementer)+"\n")
 		cfg, err := readConfig(dir + "/pumi.txtpb")
 		if err != nil {
 			t.Fatalf("readConfig with %q = %v", setting, err)
@@ -95,7 +95,7 @@ func TestTheArchiveStepIsAfterImplementingByDefault(t *testing.T) {
 		}
 	}
 	dir := t.TempDir()
-	writeFile(t, dir, "pumi.txtpb", "workflow: \"workflow.txtpb\"\ntrunk: \"main\"\nproject { name: \"case\" archive_step: 9 }\n"+models(signedIn, keyed, implementer, checks)+"\n")
+	writeFile(t, dir, "pumi.txtpb", "workflow: \"workflow.txtpb\"\ntrunk: \"main\"\nproject { name: \"case\" archive_step: 9 }\n"+models(signedIn, keyed, implementer)+"\n")
 	if _, err := readConfig(dir + "/pumi.txtpb"); err == nil || !strings.Contains(err.Error(), "archive_step") {
 		t.Errorf("readConfig of an unknown archive step = %v, want an error that names archive_step", err)
 	}
@@ -105,7 +105,7 @@ func TestTheArchiveStepIsAfterImplementingByDefault(t *testing.T) {
 // program by its component name, with a relative executable made absolute
 // from the directory of the configuration file (decision 0272).
 func TestTheRunnerGetsTheCheckPrograms(t *testing.T) {
-	path := writeTestConfig(t, models(signedIn, keyed, implementer, checks)+" "+builtInPrograms)
+	path := writeTestConfig(t, models(signedIn, keyed, implementer)+" "+builtInPrograms)
 	cfg, err := readConfig(path)
 	if err != nil {
 		t.Fatal(err)

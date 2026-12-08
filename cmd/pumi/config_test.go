@@ -4,6 +4,7 @@
 package main
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"getpumi.dev/pumi/internal/kernel/firstworkflow"
+	"getpumi.dev/pumi/internal/runner"
 )
 
 // validSHA is a SHA-256 in the form that the model configuration takes.
@@ -39,7 +41,6 @@ var (
 	signedIn    = adapterText("claude-code", `executable: "bin/adapter-claude-code" sha256: "`+validSHA+`" credential_mode: CREDENTIAL_MODE_SIGN_IN`)
 	keyed       = adapterText("codex", `executable: "/opt/adapter-codex" sha256: "`+validSHA+`" credential_mode: CREDENTIAL_MODE_API_KEY api_key_env: "OPENAI_API_KEY" read_paths: "/home/someone/go"`)
 	implementer = `roles { key: "implementer" value { adapter: "claude-code" model: "claude-opus-5-5" fallback { adapter: "codex" model: "astra" } } }`
-	checks      = `check_adapter: "claude-code"`
 )
 
 // models returns a models block of parts.
@@ -52,7 +53,7 @@ func models(parts ...string) string {
 // (decision 0233).
 func TestAFallbackOnTheSameAdapterIsTheGatewaysFallbackModel(t *testing.T) {
 	same := `roles { key: "implementer" value { adapter: "claude-code" model: "claude-opus-5-5" fallback { adapter: "claude-code" model: "claude-sonnet-5-5" } } }`
-	cfg, err := readConfig(writeTestConfig(t, models(signedIn, same, checks)))
+	cfg, err := readConfig(writeTestConfig(t, models(signedIn, same)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +67,7 @@ func TestAFallbackOnTheSameAdapterIsTheGatewaysFallbackModel(t *testing.T) {
 // a file that breaks its rules is refused when it is read, with an error
 // that says why (decisions 0240, 0245 and 0253).
 func TestReadConfig(t *testing.T) {
-	cfg, err := readConfig(writeTestConfig(t, models(signedIn, keyed, implementer, checks)))
+	cfg, err := readConfig(writeTestConfig(t, models(signedIn, keyed, implementer)))
 	if err != nil {
 		t.Fatalf("readConfig = %v, want the file read", err)
 	}
@@ -88,64 +89,62 @@ func TestReadConfig(t *testing.T) {
 
 	for name, tc := range map[string]struct{ file, want string }{
 		"no models":   {"", "models"},
-		"no adapters": {models(implementer, checks), "models.adapters"},
+		"no adapters": {models(implementer), "models.adapters"},
 		"an unknown adapter": {
-			models(signedIn, `roles { key: "implementer" value { adapter: "gemini" model: "m" } }`, checks), `"gemini"`,
+			models(signedIn, `roles { key: "implementer" value { adapter: "gemini" model: "m" } }`), `"gemini"`,
 		},
 		"a role without an adapter": {
-			models(signedIn, `roles { key: "implementer" value { model: "claude-opus-5-5" } }`, checks), `"implementer"`,
+			models(signedIn, `roles { key: "implementer" value { model: "claude-opus-5-5" } }`), `"implementer"`,
 		},
 		"a role without a model": {
-			models(signedIn, `roles { key: "implementer" value { adapter: "claude-code" } }`, checks), `"implementer"`,
+			models(signedIn, `roles { key: "implementer" value { adapter: "claude-code" } }`), `"implementer"`,
 		},
 		"a fallback on an unknown adapter": {
-			models(signedIn, `roles { key: "implementer" value { adapter: "claude-code" model: "a" fallback { adapter: "gemini" model: "b" } } }`, checks), `"gemini"`,
+			models(signedIn, `roles { key: "implementer" value { adapter: "claude-code" model: "a" fallback { adapter: "gemini" model: "b" } } }`), `"gemini"`,
 		},
 		"a fallback without a model": {
-			models(signedIn, `roles { key: "implementer" value { adapter: "claude-code" model: "a" fallback { adapter: "claude-code" } } }`, checks), "fallback",
+			models(signedIn, `roles { key: "implementer" value { adapter: "claude-code" model: "a" fallback { adapter: "claude-code" } } }`), "fallback",
 		},
 		"a fallback that is the role itself": {
-			models(signedIn, `roles { key: "implementer" value { adapter: "claude-code" model: "a" fallback { adapter: "claude-code" model: "a" } } }`, checks), "fallback",
+			models(signedIn, `roles { key: "implementer" value { adapter: "claude-code" model: "a" fallback { adapter: "claude-code" model: "a" } } }`), "fallback",
 		},
 		"a default role without an adapter": {
-			models(signedIn, `default_role { model: "claude-opus-5-5" }`, checks), "default_role",
+			models(signedIn, `default_role { model: "claude-opus-5-5" }`), "default_role",
 		},
 		"a default role on an unknown adapter": {
-			models(signedIn, `default_role { adapter: "gemini" model: "m" }`, checks), `"gemini"`,
+			models(signedIn, `default_role { adapter: "gemini" model: "m" }`), `"gemini"`,
 		},
 		"a default role whose fallback is itself": {
-			models(signedIn, `default_role { adapter: "claude-code" model: "a" fallback { adapter: "claude-code" model: "a" } }`, checks), "default_role",
+			models(signedIn, `default_role { adapter: "claude-code" model: "a" fallback { adapter: "claude-code" model: "a" } }`), "default_role",
 		},
 		"a sign-in entry with a key variable": {
-			models(adapterText("claude-code", `executable: "a" sha256: "`+validSHA+`" credential_mode: CREDENTIAL_MODE_SIGN_IN api_key_env: "ANTHROPIC_API_KEY"`), checks),
+			models(adapterText("claude-code", `executable: "a" sha256: "`+validSHA+`" credential_mode: CREDENTIAL_MODE_SIGN_IN api_key_env: "ANTHROPIC_API_KEY"`)),
 			"ANTHROPIC_API_KEY",
 		},
 		"an API key entry without a key variable": {
-			models(adapterText("claude-code", `executable: "a" sha256: "`+validSHA+`" credential_mode: CREDENTIAL_MODE_API_KEY`), checks), "api_key_env",
+			models(adapterText("claude-code", `executable: "a" sha256: "`+validSHA+`" credential_mode: CREDENTIAL_MODE_API_KEY`)), "api_key_env",
 		},
 		"an entry without a credential mode": {
-			models(adapterText("claude-code", `executable: "a" sha256: "`+validSHA+`"`), checks), "credential_mode",
+			models(adapterText("claude-code", `executable: "a" sha256: "`+validSHA+`"`)), "credential_mode",
 		},
 		"a read path that is not absolute": {
-			models(adapterText("claude-code", `executable: "a" sha256: "`+validSHA+`" credential_mode: CREDENTIAL_MODE_SIGN_IN read_paths: "go/pkg"`), checks),
+			models(adapterText("claude-code", `executable: "a" sha256: "`+validSHA+`" credential_mode: CREDENTIAL_MODE_SIGN_IN read_paths: "go/pkg"`)),
 			`read path "go/pkg"`,
 		},
 		"an entry without an executable": {
-			models(adapterText("claude-code", `sha256: "`+validSHA+`" credential_mode: CREDENTIAL_MODE_SIGN_IN`), checks), "executable",
+			models(adapterText("claude-code", `sha256: "`+validSHA+`" credential_mode: CREDENTIAL_MODE_SIGN_IN`)), "executable",
 		},
 		"an entry without a SHA-256": {
-			models(adapterText("claude-code", `executable: "a" credential_mode: CREDENTIAL_MODE_SIGN_IN`), checks), "sha256",
+			models(adapterText("claude-code", `executable: "a" credential_mode: CREDENTIAL_MODE_SIGN_IN`)), "sha256",
 		},
 		"an entry with an uppercase SHA-256": {
-			models(adapterText("claude-code", `executable: "a" sha256: "`+strings.ToUpper(validSHA)+`" credential_mode: CREDENTIAL_MODE_SIGN_IN`), checks), "sha256",
+			models(adapterText("claude-code", `executable: "a" sha256: "`+strings.ToUpper(validSHA)+`" credential_mode: CREDENTIAL_MODE_SIGN_IN`)), "sha256",
 		},
-		"no check adapter":         {models(signedIn, implementer, keyed), "check_adapter"},
-		"an unknown check adapter": {models(signedIn, `check_adapter: "gemini"`), `"gemini"`},
 		"the replaced adapter field": {
-			`adapter: "bin/adapter" ` + models(signedIn, checks), "models",
+			`adapter: "bin/adapter" ` + models(signedIn), "models",
 		},
 		"the replaced gateway section": {
-			`gateway { api_key_env: "ANTHROPIC_API_KEY" } ` + models(signedIn, checks), "models",
+			`gateway { api_key_env: "ANTHROPIC_API_KEY" } ` + models(signedIn), "models",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -157,7 +156,139 @@ func TestReadConfig(t *testing.T) {
 	}
 }
 
-// TestTheConfigurationNamesOneWorkflow: a configuration file names a workflow
+// firstWorkflowConfig writes a configuration file that names the first
+// workflow as first, with rest after the project, and returns its path.
+func firstWorkflowConfig(t *testing.T, first, rest string) string {
+	t.Helper()
+	dir := t.TempDir()
+	writeFile(t, dir, "pumi.txtpb", "first_workflow { "+first+" }\ntrunk: \"main\"\nproject { name: \"case\" }\n"+rest+"\n")
+	return dir + "/pumi.txtpb"
+}
+
+// TestTheReplacedCheckAdapterIsUsedForNothing: a file with the first workflow
+// until merge approval, no forge section and models.check_adapter naming an
+// adapter that models.adapters does not list is accepted, and the runner that
+// pumi configures from it has no forge adapter and no adapter of that name.
+//
+// Verifies: FRG-002
+func TestTheReplacedCheckAdapterIsUsedForNothing(t *testing.T) {
+	cfg, err := readConfig(firstWorkflowConfig(t, "until_merge_approval: true", models(signedIn, `check_adapter: "gemini"`)))
+	if err != nil {
+		t.Fatalf("readConfig = %v, want the file accepted", err)
+	}
+	rcfg := runnerConfig(cfg, nil, nil, "dir", "work", nil)
+	if rcfg.Forge != nil {
+		t.Errorf("the runner's forge adapter is %+v, want none", rcfg.Forge)
+	}
+	if _, ok := rcfg.Adapters["gemini"]; ok || len(rcfg.Adapters) != 1 {
+		t.Errorf("the runner's adapters are %v, want only claude-code", rcfg.Adapters)
+	}
+}
+
+// TestAForgeSection: the forge section gives the runner its forge adapter with
+// an absolute path, and each missing or malformed field of it is refused,
+// naming it.
+//
+// Verifies: FRG-002
+func TestAForgeSection(t *testing.T) {
+	section := func(fields map[string]string) string {
+		var b strings.Builder
+		b.WriteString("forge { ")
+		for _, name := range []string{"executable", "sha256", "token_env", "repository", "url"} {
+			if v := fields[name]; v != "" {
+				b.WriteString(name + `: "` + v + `" `)
+			}
+		}
+		return b.String() + "}"
+	}
+	const variable = "PUMI_VARIABLE_1"
+	good := map[string]string{"executable": "bin/forge", "sha256": validSHA, "token_env": variable, "repository": "o/r", "url": "https://forge.example.com"}
+	cfg, err := readConfig(writeTestConfig(t, models(signedIn)+"\n"+section(good)))
+	if err != nil {
+		t.Fatalf("readConfig = %v, want the file read", err)
+	}
+	want := runner.Forge{Path: cfg.dir + "/bin/forge", SHA256: validSHA, TokenEnv: variable, Repository: "o/r", URL: "https://forge.example.com"}
+	if got := runnerConfig(cfg, nil, nil, "dir", "work", nil).Forge; got == nil || *got != want {
+		t.Errorf("the runner's forge adapter is %+v, want %+v", got, want)
+	}
+	for name, tc := range map[string]struct{ field, value string }{
+		"no executable":           {"executable", ""},
+		"no SHA-256":              {"sha256", ""},
+		"an uppercase SHA-256":    {"sha256", strings.ToUpper(validSHA)},
+		"a short SHA-256":         {"sha256", "0a"},
+		"no token variable":       {"token_env", ""},
+		"a name with a dash":      {"token_env", "PUMI-TOKEN"},
+		"a name with an equals":   {"token_env", "A=B"},
+		"a name that is a number": {"token_env", "1TOKEN"},
+		"no repository":           {"repository", ""},
+		"a relative URL":          {"url", "forge.example.com/x"},
+		"another scheme":          {"url", "ssh://forge.example.com"},
+		"a URL with no host":      {"url", "https:///x"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fields := maps.Clone(good)
+			fields[tc.field] = tc.value
+			_, err := readConfig(writeTestConfig(t, models(signedIn)+"\n"+section(fields)))
+			if err == nil || !strings.Contains(err.Error(), "forge."+tc.field) {
+				t.Errorf("readConfig = %v, want an error that names forge.%s", err, tc.field)
+			}
+		})
+	}
+}
+
+// TestAForgeURLWithAUserIsRefused: a forge URL that holds a user name or a
+// password is refused, since the token goes only in the variable that
+// forge.token_env names, and the error does not repeat what the URL holds.
+//
+// Verifies: FRG-002
+func TestAForgeURLWithAUserIsRefused(t *testing.T) {
+	const userInfo = "url-secret-5d2c"
+	for name, u := range map[string]string{
+		"a user and a password": "https://x-access-token:" + userInfo + "@forge.example.com",
+		"a user only":           "https://" + userInfo + "@forge.example.com",
+	} {
+		t.Run(name, func(t *testing.T) {
+			text := models(signedIn) + "\n" + `forge { executable: "bin/forge" sha256: "` + validSHA +
+				`" token_env: "PUMI_VARIABLE_1" repository: "o/r" url: "` + u + `" }`
+			_, err := readConfig(writeTestConfig(t, text))
+			if err == nil || !strings.Contains(err.Error(), "forge.url") || strings.Contains(err.Error(), userInfo) {
+				t.Errorf("readConfig = %v, want an error that names forge.url without what the URL holds", err)
+			}
+		})
+	}
+}
+
+// TestOnlyAWorkflowThatMergesNeedsAForge: the first workflow until merge
+// approval with no forge section is accepted, and the first workflow with none
+// is refused, saying to name a forge adapter.
+//
+// Verifies: FRG-002
+func TestOnlyAWorkflowThatMergesNeedsAForge(t *testing.T) {
+	for name, tc := range map[string]struct {
+		first string
+		want  bool
+	}{
+		"until merge approval": {"until_merge_approval: true", false},
+		"it merges":            {"", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg, err := readConfig(firstWorkflowConfig(t, tc.first, models(signedIn)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			wf, err := cfg.workflow()
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = checkForgeNamed(cfg, wf)
+			if got := err != nil && strings.Contains(err.Error(), "name a forge adapter in a `forge` section"); got != tc.want || (err != nil) != tc.want {
+				t.Errorf("checkForgeNamed = %v, want an error %t", err, tc.want)
+			}
+		})
+	}
+}
+
+// TestTheConfigurationNamesOneWorkflow:a configuration file names a workflow
 // file or the first workflow, not both and not neither, and first_workflow with
 // nothing set is the first workflow as it is built in (own-workflow OWF-001).
 //
@@ -166,7 +297,7 @@ func TestTheConfigurationNamesOneWorkflow(t *testing.T) {
 	write := func(t *testing.T, named string) string {
 		t.Helper()
 		dir := t.TempDir()
-		writeFile(t, dir, "pumi.txtpb", named+"\ntrunk: \"main\"\nproject { name: \"case\" }\n"+models(signedIn, checks)+"\n")
+		writeFile(t, dir, "pumi.txtpb", named+"\ntrunk: \"main\"\nproject { name: \"case\" }\n"+models(signedIn)+"\n")
 		return dir + "/pumi.txtpb"
 	}
 	for name, named := range map[string]string{

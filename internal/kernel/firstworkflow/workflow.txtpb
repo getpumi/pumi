@@ -3304,7 +3304,8 @@ states {
 }
 
 # 11. Merging (external action): the forge adapter merges the approved head
-# commit. To merged on advance; otherwise escalate.
+# commit, the forge action KIND_MERGE (forge-adapter FRG-003). To merged on
+# advance; otherwise escalate.
 states {
   name: "merging"
   parent: "active"
@@ -3313,6 +3314,7 @@ states {
     kind: KIND_EXTERNAL_ACTION
     task: "merge"
     output_message: "pumi.events.v1alpha1.MergePerformed"
+    forge_action: KIND_MERGE
   }
   transitions {
     trigger { result {} }

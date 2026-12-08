@@ -233,7 +233,7 @@ func fakeAdapter(mode string) int {
 		time.Sleep(time.Hour)
 		return 0
 	}
-	if status, ok := groupedModes(mode, in, done, usage); ok {
+	if status, ok := groupedModes(mode, inv, in, done, usage); ok {
 		return status
 	}
 	fmt.Fprintln(os.Stderr, fakeAdapterPrefix+"no mode", mode)
@@ -241,9 +241,10 @@ func fakeAdapter(mode string) int {
 }
 
 // groupedModes acts in the modes that have a function of their own: those
-// of the sign-in path's usage figures, those of a stopped run's tree and the
-// limited run with a fallback, and reports whether mode is one of them.
-func groupedModes(mode string, in *bufio.Reader, done string, usage *harnessv1alpha1.Usage) (int, bool) {
+// of the sign-in path's usage figures, those of a stopped run's tree, those
+// of the forge adapter and the limited run with a fallback, and reports
+// whether mode is one of them.
+func groupedModes(mode string, inv *harnessv1alpha1.Invocation, in *bufio.Reader, done string, usage *harnessv1alpha1.Usage) (int, bool) {
 	if mode == "limited but the fallback" {
 		return limitedButTheFallback(done, usage), true
 	}
@@ -251,6 +252,9 @@ func groupedModes(mode string, in *bufio.Reader, done string, usage *harnessv1al
 		return judged(usage), true
 	}
 	if status, ok := figureModes(mode, in, done, usage); ok {
+		return status, true
+	}
+	if status, ok := forgeModes(mode, inv, done); ok {
 		return status, true
 	}
 	return stoppedModes(mode, in, usage)
@@ -652,10 +656,9 @@ func newFixture(t *testing.T, mode string) *fixture {
 		Adapters: map[string]Adapter{
 			fakeAdapterName: {Path: "/proc/self/exe", SHA256: fakeAdapterHash(t)},
 		},
-		Roles:        map[string]string{"frontier": fakeAdapterName},
-		CheckAdapter: fakeAdapterName,
-		Repository:   repo.dir,
-		WorkDir:      t.TempDir(),
+		Roles:      map[string]string{"frontier": fakeAdapterName},
+		Repository: repo.dir,
+		WorkDir:    t.TempDir(),
 		// Long enough for an adapter that stops on its own to start, which
 		// takes a while with the race detector.
 		Grace:       10 * time.Second,
@@ -1287,8 +1290,6 @@ func TestABadConfigIsRefused(t *testing.T) {
 		},
 		"no adapters":                  func(c *Config) { c.Adapters = nil },
 		"an adapter with no SHA-256":   func(c *Config) { c.Adapters[fakeAdapterName] = Adapter{Path: "/proc/self/exe"} },
-		"no check adapter":             func(c *Config) { c.CheckAdapter = "" },
-		"an unknown check adapter":     func(c *Config) { c.CheckAdapter = "unknown" },
 		"a role on an unknown adapter": func(c *Config) { c.Roles["frontier"] = "unknown" },
 		"no repository":                func(c *Config) { c.Repository = "" },
 		"no work directory":            func(c *Config) { c.WorkDir = "" },

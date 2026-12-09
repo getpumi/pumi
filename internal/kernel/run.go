@@ -577,14 +577,12 @@ func (r *planRun) followUpdate(u *forgev1alpha1.Update) {
 	r.conflicts = u.GetConflicts()
 }
 
-// headCommit returns the plan's head commit of tree, or nil when the wiring
-// writes none, the plan has no base commit or tree is empty (merge gates
-// MRG-004). It asks the wiring for each parent and tree's commit once (see
-// commits).
+// headCommit returns the plan's head commit of tree, on the plan's base
+// commit, which handle settles after each event (see settleBase), or nil when
+// the wiring writes none, the plan has no base commit or tree is empty (merge
+// gates MRG-004). It asks the wiring for each parent and tree's commit once
+// (see commits).
 func (r *planRun) headCommit(ctx context.Context, tree string) (*harnessv1alpha1.Commit, error) {
-	if err := r.settleBase(ctx); err != nil {
-		return nil, err
-	}
 	if r.k.cfg.HeadCommit == nil || r.commit == "" || tree == "" {
 		return nil, nil
 	}
@@ -2570,8 +2568,10 @@ func (r *planRun) agentTask(ctx context.Context, task string, state *workflowv1a
 // when the last check failed the tree as the checks gate would (decision
 // 0375), the paths outside the plan after the scope gate's last decision
 // denied it (requirement SCP-006), and the metrics over their thresholds after
-// the budgets gate's last decision denied it (requirement MTR-009). It returns
-// nothing for any other task.
+// the budgets gate's last decision denied it (requirement MTR-009), and the
+// conflicts of the trunk's merge after an update that had some, until an
+// implementing run succeeds (trunk-update UPD-006). It returns nothing for any
+// other task.
 func (r *planRun) gateFindingsSections(inv *workflowv1alpha1.Invoke) string {
 	if inv.GetOutputMessage() != string(implementationOutput) {
 		return ""

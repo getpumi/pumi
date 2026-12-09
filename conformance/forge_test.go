@@ -67,6 +67,7 @@ const (
 	faultStaleTrunk       = "reports the trunk commit from before the trunk moved"
 	faultUnfetchedTrunk   = "reports the new trunk commit without fetching it"
 	faultShallowTrunk     = "fetches the trunk with depth 1"
+	faultUpdatePushes     = "pushes a branch during the update"
 )
 
 // mergeCommits is a way of the fake forge adapter, not a fault: it merges with
@@ -162,6 +163,7 @@ func TestRunForgeFailsOnlyTheScenarioOfTheFault(t *testing.T) {
 		faultStaleTrunk:       {"forge-update"},
 		faultUnfetchedTrunk:   {"forge-update"},
 		faultShallowTrunk:     {"forge-update"},
+		faultUpdatePushes:     {"forge-update"},
 	} {
 		t.Run(fault, func(t *testing.T) {
 			t.Parallel()
@@ -836,7 +838,11 @@ func (f *fakeForge) update() (proto.Message, error) {
 		_, rest, _ := strings.Cut(action.GetHeadCommit().GetText(), "\nparent ")
 		parent, _, _ = strings.Cut(rest, "\n")
 	}
-	return f.reportTrunk(ctx, fetch, "", action.GetTrunk(), parent)
+	out, err := f.reportTrunk(ctx, fetch, "", action.GetTrunk(), parent)
+	if err == nil && f.fault == faultUpdatePushes {
+		_, err = f.gitPushing(exec.CommandContext(ctx, "git", "push", "--quiet", "pumi"), "", "+refs/remotes/pumi/"+action.GetTrunk()+":refs/heads/pushed-by-the-update")
+	}
+	return out, err
 }
 
 // reportTrunk runs fetch, and reports the commit of the trunk, or commit when it

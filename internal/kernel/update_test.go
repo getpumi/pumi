@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
+	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	"getpumi.dev/pumi/internal/kernel/workflow"
@@ -52,17 +53,19 @@ func headStateOutput(upToDate bool) string {
 	return `{"change":"1","value":` + state + `}}`
 }
 
-// replayed returns a kernel and plan of the first workflow that follow evs, as a
+// replayed returns a kernel and plan of the first workflow that handle evs, as a
 // kernel that reads the log again after a restart does.
 func replayed(t *testing.T, evs []*cloudeventsv1.CloudEvent) (*kernel, *planRun) {
 	t.Helper()
 	k, r := pushKernel(t, &scriptClient{})
-	for _, e := range evs {
-		if err := k.follow(e); err != nil {
+	for i, e := range evs {
+		k.index(&controlplanev1alpha1.Entry{Event: e, Position: uint64(100 + i)})
+	}
+	for i, e := range evs {
+		if err := k.handle(t.Context(), &controlplanev1alpha1.Entry{Event: e, Position: uint64(100 + i)}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	settled(t, r)
 	return k, r
 }
 
@@ -167,6 +170,25 @@ func TestAnUpdateMovesThePlansBaseToTheTrunk(t *testing.T) {
 	checkBase(t, k, r, "tt2")
 	again, r2 := replayed(t, evs)
 	checkBase(t, again, r2, "tt2")
+}
+
+// TestAnUpdateThatKeepsTheTreeGivesAHeadCommitOnTheTrunk: an update whose merged
+// tree is the plan's tree, as when the trunk changed a file and changed it
+// back, still gives a head commit whose parent is the trunk commit, not the head
+// commit of that tree written before the update.
+//
+// Verifies: UPD-004
+func TestAnUpdateThatKeepsTheTreeGivesAHeadCommitOnTheTrunk(t *testing.T) {
+	k, r := pushKernel(t, &scriptClient{})
+	before := documentOfState(t, k, r, "pushing").GetForgeAction().GetHeadCommit()
+	if !strings.Contains(before.GetText(), "parent c0\n") {
+		t.Fatalf("the head commit before the update is %v, want the parent c0", before)
+	}
+	succeeded(t, k, r, "updating", `{"trunkCommit":"c2","trunkTree":"tt2"}`, inputTree)
+	settled(t, r)
+	if after := documentOfState(t, k, r, "pushing").GetForgeAction().GetHeadCommit(); !strings.Contains(after.GetText(), "parent c2\n") {
+		t.Errorf("the head commit after the update is %v, want the parent c2", after)
+	}
 }
 
 // Verifies: UPD-004

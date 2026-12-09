@@ -1,0 +1,96 @@
+{
+  "$defs": {
+    "pumi.forge.v1alpha1.Update.Conflict.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Conflict is a path that conflicts in the merge of the trunk commit into\n the head commit.",
+      "patternProperties": {
+        "^(in_base)$": {
+          "default": false,
+          "description": "Whether the merge's base holds the path (git's stage 1).",
+          "type": "boolean"
+        },
+        "^(in_plan)$": {
+          "default": false,
+          "description": "Whether the plan's head commit holds the path (git's stage 2).",
+          "type": "boolean"
+        },
+        "^(in_trunk)$": {
+          "default": false,
+          "description": "Whether the trunk commit holds the path (git's stage 3).",
+          "type": "boolean"
+        }
+      },
+      "properties": {
+        "inBase": {
+          "default": false,
+          "description": "Whether the merge's base holds the path (git's stage 1).",
+          "type": "boolean"
+        },
+        "inPlan": {
+          "default": false,
+          "description": "Whether the plan's head commit holds the path (git's stage 2).",
+          "type": "boolean"
+        },
+        "inTrunk": {
+          "default": false,
+          "description": "Whether the trunk commit holds the path (git's stage 3).",
+          "type": "boolean"
+        },
+        "markers": {
+          "default": false,
+          "description": "Whether the merged tree's file at the path holds conflict markers.",
+          "type": "boolean"
+        },
+        "path": {
+          "default": "",
+          "description": "The path.",
+          "type": "string"
+        }
+      },
+      "title": "Conflict",
+      "type": "object"
+    },
+    "pumi.forge.v1alpha1.Update.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Update is the output of an update: the trunk's head commit, which the\n adapter fetched into the workspace's repository, and the paths that conflict\n when the runner merges it into the head commit (trunk-update UPD-002,\n UPD-003).",
+      "patternProperties": {
+        "^(trunk_commit)$": {
+          "default": "",
+          "description": "The trunk's head commit. The adapter reports it.",
+          "type": "string"
+        },
+        "^(trunk_tree)$": {
+          "default": "",
+          "description": "The tree of the trunk commit. The adapter reports it.",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "conflicts": {
+          "description": "The paths that conflict in the merge of the trunk commit into the head\n commit. The runner sets them; the adapter leaves them empty.",
+          "items": {
+            "$ref": "#/$defs/pumi.forge.v1alpha1.Update.Conflict.jsonschema.json"
+          },
+          "type": "array"
+        },
+        "trunkCommit": {
+          "default": "",
+          "description": "The trunk's head commit. The adapter reports it.",
+          "type": "string"
+        },
+        "trunkTree": {
+          "default": "",
+          "description": "The tree of the trunk commit. The adapter reports it.",
+          "type": "string"
+        }
+      },
+      "title": "Update",
+      "type": "object"
+    }
+  },
+  "$id": "pumi.forge.v1alpha1.Update.jsonschema.bundle.json",
+  "$ref": "#/$defs/pumi.forge.v1alpha1.Update.jsonschema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

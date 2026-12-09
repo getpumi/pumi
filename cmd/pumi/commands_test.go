@@ -176,7 +176,7 @@ func testAdapter(mode string) int {
 
 // wholeRuns acts for the runs that have a function of their own: those of the
 // modes of a limit and of the first workflow, and the forge adapter's push,
-// read of the check results and merge in every other mode. It reports whether
+// read of the check results, merge and update in every other mode. It reports whether
 // the run of inv is one of them.
 func wholeRuns(mode string, inv *harnessv1alpha1.Invocation) (int, bool) {
 	switch {
@@ -190,6 +190,8 @@ func wholeRuns(mode string, inv *harnessv1alpha1.Invocation) (int, bool) {
 		return completes(pushOutput(inv)), true
 	case inv.GetForge().GetAction().GetKind() == harnessv1alpha1.ForgeAction_KIND_CHECK_RESULTS:
 		return completes(checkResultsOutput(inv)), true
+	case inv.GetForge().GetAction().GetKind() == harnessv1alpha1.ForgeAction_KIND_UPDATE:
+		return completes(updateOutput(inv)), true
 	}
 	return 0, false
 }

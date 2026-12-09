@@ -82,7 +82,7 @@ func TestTheHarnessInvocationOfAnExternalActionHasTheForge(t *testing.T) {
 	if got := fieldNames(action); !slices.Equal(got, want) {
 		t.Fatalf("ForgeAction has %q, want %q", got, want)
 	}
-	kinds := []string{"KIND_UNSPECIFIED", "KIND_PUSH", "KIND_CHECK_RESULTS", "KIND_HEAD_STATE", "KIND_MERGE", "KIND_MERGE_STATUS"}
+	kinds := []string{"KIND_UNSPECIFIED", "KIND_PUSH", "KIND_CHECK_RESULTS", "KIND_HEAD_STATE", "KIND_MERGE", "KIND_MERGE_STATUS", "KIND_UPDATE"}
 	if got := valueNames(fieldOf(t, action, "kind").Enum()); !slices.Equal(got, kinds) {
 		t.Errorf("ForgeAction.Kind is %q, want %q", got, kinds)
 	}

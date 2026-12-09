@@ -63,9 +63,19 @@
           },
           "type": "array"
         },
+        "behind": {
+          "default": false,
+          "description": "Whether the transition holds only when the head is behind (trunk-update\n UPD-001): the kernel skips it unless the result of the state's head state\n read, a pumi.facts.v1alpha1.HeadState, reports the head commit not up to\n date with the trunk. Only a transition on result of a state whose external\n action has the forge action head state may set it (UPD-008).",
+          "type": "boolean"
+        },
         "checksPending": {
           "default": false,
           "description": "Whether the transition holds only while the checks are still pending\n (ci-results CIR-004): the kernel skips it unless the result of the\n state's invocation, a pumi.forge.v1alpha1.CheckResults, holds a pending\n result or no result at all. Only a transition on result of a state whose\n external action has the forge action check results may set it.",
+          "type": "boolean"
+        },
+        "conflict": {
+          "default": false,
+          "description": "Whether the transition holds only when the update conflicts (trunk-update\n UPD-006): the kernel skips it unless the result of the state's update, a\n pumi.forge.v1alpha1.Update, lists conflicting paths, and after a result\n that lists any it skips every other result transition of the state but\n escalate. Only a transition on result of a state whose external action has\n the forge action update may set it (UPD-008).",
           "type": "boolean"
         },
         "requester": {

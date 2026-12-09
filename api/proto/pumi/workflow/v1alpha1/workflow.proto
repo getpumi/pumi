@@ -201,6 +201,19 @@ message Transition {
   // result or no result at all. Only a transition on result of a state whose
   // external action has the forge action check results may set it.
   bool checks_pending = 7;
+  // Whether the transition holds only when the head is behind (trunk-update
+  // UPD-001): the kernel skips it unless the result of the state's head state
+  // read, a pumi.facts.v1alpha1.HeadState, reports the head commit not up to
+  // date with the trunk. Only a transition on result of a state whose external
+  // action has the forge action head state may set it (UPD-008).
+  bool behind = 8;
+  // Whether the transition holds only when the update conflicts (trunk-update
+  // UPD-006): the kernel skips it unless the result of the state's update, a
+  // pumi.forge.v1alpha1.Update, lists conflicting paths, and after a result
+  // that lists any it skips every other result transition of the state but
+  // escalate. Only a transition on result of a state whose external action has
+  // the forge action update may set it (UPD-008).
+  bool conflict = 9;
 }
 
 // Trigger is what fires a transition (decision 0170): exactly one of these.

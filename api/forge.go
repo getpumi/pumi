@@ -13,10 +13,11 @@ var forgeOutputs = map[harnessv1alpha1.ForgeAction_Kind]string{
 	harnessv1alpha1.ForgeAction_KIND_HEAD_STATE:    "pumi.facts.v1alpha1.HeadState",
 	harnessv1alpha1.ForgeAction_KIND_MERGE:         "pumi.events.v1alpha1.MergePerformed",
 	harnessv1alpha1.ForgeAction_KIND_MERGE_STATUS:  "pumi.forge.v1alpha1.MergeStatus",
+	harnessv1alpha1.ForgeAction_KIND_UPDATE:        "pumi.forge.v1alpha1.Update",
 }
 
 // ForgeOutput returns the full name of the output message of the forge action
-// of the kind, and false for a kind that is not one of the five
+// of the kind, and false for a kind that is not one of the six
 // (forge-adapter FRG-001). Output gives the message's type and JSON Schema.
 func ForgeOutput(kind harnessv1alpha1.ForgeAction_Kind) (string, bool) {
 	name, ok := forgeOutputs[kind]

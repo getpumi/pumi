@@ -16,6 +16,8 @@ If you find a question that the plan does not answer and that changes what you w
 
 List in `followUps` only work outside the change's scope, such as another topic or an unrelated defect found along the way, each with the reason it is outside. Anything the change needs to be correct, tested and passing its checks is part of the change and is never deferred.
 
+Write no scratch files in the workspace, such as a copy or a part of a file that you mean to join later. You have no command that deletes a file, so a file you leave becomes part of the change, and only a person can remove it. Keep such text in your own context instead.
+
 Do not join commands with `;`, `&&`, `||` or `|`, and do not change directory with `cd`: the tools refuse a joined line unless they allow every part of it, and a `cd` moves the directory that every later relative path is read from. Read and search files with your harness's tools for reading and searching files, not with shell commands such as `cat`, `find` or `sed`.
 
 The `api` and `conformance` directories hold Go modules of their own, which `go test ./api/...` from the top does not reach. When the plan lists a `go test` command for a package of `api`, it names the package by its import path, such as `go test getpumi.dev/pumi/api/events`. The conformance module is tested only by `make test`.

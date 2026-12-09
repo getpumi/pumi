@@ -389,6 +389,24 @@ func TestApprovedByAreThePeopleWhoseLastAnswerForTheTreeApproved(t *testing.T) {
 	}
 }
 
+func TestARejectionThatAReadReportsDoesNotTakeAStandingApprovalBack(t *testing.T) {
+	p := byFact(t, "approved.by")
+	yes, no := eventsv1alpha1.ApprovalRecorded_ANSWER_APPROVED, eventsv1alpha1.ApprovalRecorded_ANSWER_REJECTED
+	log := []*cloudeventsv1.CloudEvent{
+		added(t, 1, "plan-a"),
+		approval(t, 2, "alice", "tree-1", yes),
+		event(t, 3, &eventsv1alpha1.ApprovalRecorded{Person: "alice", Tree: "tree-1", Answer: no, Invocation: "read-1"}),
+		event(t, 4, &eventsv1alpha1.ApprovalRecorded{Person: "bob", Tree: "tree-2", Answer: no, Invocation: "read-2"}),
+		approval(t, 5, "bob", "tree-2", yes),
+	}
+	for tree, want := range map[string][]string{"tree-1": {"alice"}, "tree-2": {"bob"}} {
+		got := project(t, p, projections.Keys{Plan: "plan-a", HeadTree: tree}, log)
+		if !proto.Equal(got, &factsv1alpha1.ApprovedBy{Tree: tree, Value: want}) {
+			t.Errorf("approved.by of %s = %v, want %v (decision 0572)", tree, got, want)
+		}
+	}
+}
+
 // requested returns an invocation.requested event of invocation for plan,
 // whose document names output as its output message.
 func requested(t *testing.T, n int, plan, invocation, output string) *cloudeventsv1.CloudEvent {

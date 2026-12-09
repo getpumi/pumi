@@ -15,6 +15,7 @@ package projections
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -316,7 +317,8 @@ func openWarnings(project string, evs []*cloudeventsv1.CloudEvent) (int64, error
 
 // approvedBy projects approved.by: the people whose last approval.recorded
 // for the head tree approved it, sorted, so that a later rejection takes a
-// person's approval back. It is empty for a tree nobody approved, once the
+// person's approval back, unless a read of the reviews reported the rejection
+// while an approval of the tree stands (decision 0572). It is empty for a tree nobody approved, once the
 // plan of the decision exists (decision 0174). The kernel's followApproval in
 // internal/kernel applies the same rule to the Approved-by trailers of a merge
 // message; it cannot import this package, so a change to the rule changes both.
@@ -330,9 +332,15 @@ func approvedBy() Projection {
 			}
 			approved := map[string]bool{}
 			err := each(evs, events.TypeApprovalRecorded, func(a *eventsv1alpha1.ApprovalRecorded) {
-				if a.GetTree() == keys.HeadTree {
-					approved[a.GetPerson()] = a.GetAnswer() == eventsv1alpha1.ApprovalRecorded_ANSWER_APPROVED
+				if a.GetTree() != keys.HeadTree {
+					return
 				}
+				// A rejection that a read of the reviews reports does not take a
+				// standing approval back (decision 0572).
+				if a.GetInvocation() != "" && slices.Contains(slices.Collect(maps.Values(approved)), true) {
+					return
+				}
+				approved[a.GetPerson()] = a.GetAnswer() == eventsv1alpha1.ApprovalRecorded_ANSWER_APPROVED
 			})
 			if err != nil {
 				return nil, err

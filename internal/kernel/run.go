@@ -1493,7 +1493,7 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 		if err := unpack(e, &a); err != nil {
 			return err
 		}
-		if r, ok := k.plans[subjectOf(e)]; ok {
+		if r, ok := k.plans[subjectOf(e)]; ok && !r.lateRejection(&a) {
 			r.followApproval(&a)
 			if a.GetAnswer() == eventsv1alpha1.ApprovalRecorded_ANSWER_REJECTED {
 				r.followRejection(e.GetId(), &a)

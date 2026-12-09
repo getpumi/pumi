@@ -518,3 +518,35 @@ func checkPostedAfterDoubt(t *testing.T, run *reviewRun, comment *runnerv1alpha1
 		t.Errorf("the plan is in %s, want merged", got)
 	}
 }
+
+// Verifies: RVW-001, RVW-007
+func TestARejectionThatAReadReportsLateDoesNotCount(t *testing.T) {
+	t.Run("after an approval", func(t *testing.T) {
+		run := entersAwaiting(t, configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING)
+		run.drain()
+		read := run.last().GetInvocation()
+		run.add(&eventsv1alpha1.ApprovalRecorded{Person: "p", Tree: "t1", Answer: eventsv1alpha1.ApprovalRecorded_ANSWER_APPROVED}, "/person", "a1")
+		run.drain()
+		run.finish(read, `{"headCommit":"head-t1"}`, "", eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED,
+			rejection(read, "p", "r1", "Split this"))
+		r := run.plan()
+		if got := r.approvers("t1"); len(got) != 1 || got[0] != "p" {
+			t.Errorf("after a late rejection the approvers of t1 are %q, want p (decision 0572)", got)
+		}
+		if len(r.review.rejections) != 0 || r.review.sentBack != "" {
+			t.Errorf("the late rejection was recorded: %v, sent back %q", r.review.rejections, r.review.sentBack)
+		}
+	})
+	t.Run("after its cancel", func(t *testing.T) {
+		run := entersAwaiting(t, configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING)
+		run.drain()
+		read := run.last().GetInvocation()
+		run.add(&eventsv1alpha1.CancelRequested{Plan: "a1", RequestedBy: "p"}, "/person", "a1")
+		run.drain()
+		run.finish(read, `{"headCommit":"head-t1"}`, "", eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED,
+			rejection(read, "octo@example.com", "r1", "Split this"))
+		if r := run.plan(); len(r.review.rejections) != 0 || r.review.sentBack != "" {
+			t.Errorf("the rejection of a cancelled read was recorded: %v, sent back %q", r.review.rejections, r.review.sentBack)
+		}
+	})
+}

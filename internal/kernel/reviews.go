@@ -204,6 +204,16 @@ func (r *planRun) followRejection(event string, a *eventsv1alpha1.ApprovalRecord
 	r.review.sentBack = a.GetTree()
 }
 
+// lateRejection reports whether a is a rejection that a read of the reviews
+// reported after the read's cancel was requested, or while a person's approval
+// of its tree stands. It does not count: it neither takes an approval back nor
+// sends the plan back (decision 0572). The projection of approved.by in
+// internal/controlplane/projections applies the same rule to approvals.
+func (r *planRun) lateRejection(a *eventsv1alpha1.ApprovalRecorded) bool {
+	return a.GetInvocation() != "" && a.GetAnswer() == eventsv1alpha1.ApprovalRecorded_ANSWER_REJECTED &&
+		(r.k.cancelledReads[a.GetInvocation()] || len(r.approvers(a.GetTree())) > 0)
+}
+
 // reportedRejection returns the rejection that e records, when it is one that a
 // read of the reviews reported.
 func reportedRejection(e *cloudeventsv1.CloudEvent) (*eventsv1alpha1.ApprovalRecorded, bool) {
@@ -218,7 +228,7 @@ func reportedRejection(e *cloudeventsv1.CloudEvent) (*eventsv1alpha1.ApprovalRec
 // the first of them leads to holds them all (requirement RVW-007).
 func (r *planRun) gatherRejections(ctx context.Context, e *cloudeventsv1.CloudEvent) error {
 	first, ok := reportedRejection(e)
-	if !ok {
+	if !ok || r.lateRejection(first) {
 		return nil
 	}
 	after := r.k.positionOf[e.GetId()]
@@ -236,7 +246,9 @@ func (r *planRun) gatherRejections(ctx context.Context, e *cloudeventsv1.CloudEv
 			if !ok || a.GetInvocation() != first.GetInvocation() {
 				return nil
 			}
-			r.followRejection(entry.GetEvent().GetId(), a)
+			if !r.lateRejection(a) {
+				r.followRejection(entry.GetEvent().GetId(), a)
+			}
 		}
 	}
 }

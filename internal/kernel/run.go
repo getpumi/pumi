@@ -1282,15 +1282,18 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 			if len(k.noVerdict(f.GetInvocation())) > 0 {
 				return nil
 			}
-			switch {
-			case ok:
-				r.head = tree
-				r.credit(f.GetInvocation())
-			case r.stopped != nil && k.documents[f.GetInvocation()].GetInput().GetTree() == r.stopped.tree:
-				// The retry added nothing to the stopped work: that work is
-				// the plan's tree (decision 0348).
+			// A retry that started from the stopped run's tree continued its
+			// work (decision 0348): the stopped run wrote code in the plan's
+			// tree, whether or not the retry added to it (decision 0532,
+			// approved-merge AMG-004). A retry that added nothing leaves that
+			// work as the plan's tree.
+			if r.stopped != nil && k.documents[f.GetInvocation()].GetInput().GetTree() == r.stopped.tree {
 				r.head = r.stopped.tree
 				r.credit(r.stopped.invocation)
+			}
+			if ok {
+				r.head = tree
+				r.credit(f.GetInvocation())
 			}
 			r.stopped = nil
 		case eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED:

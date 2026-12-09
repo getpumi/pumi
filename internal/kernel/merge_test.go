@@ -472,3 +472,20 @@ func TestAMergeInDoubtThatDidNotHappenRunsAgain(t *testing.T) {
 	}
 	p.mergeAction(t)
 }
+
+// TestAStoppedRunThatARetryContinuedIsCredited: a run that reached a cap with a
+// tree, whose retry on another harness and model starts from that tree and moves
+// it further, wrote code in the merged tree, so the merge message credits both
+// runs, the stopped one first (decision 0532).
+//
+// Verifies: AMG-004
+func TestAStoppedRunThatARetryContinuedIsCredited(t *testing.T) {
+	p := newMergePlan(t, "")
+	p.ran(t, "implementing", "claude-code", "m1", "", "t2b", eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED)
+	p.ran(t, "implementing", "codex", "m2", `{"summary":"Adds X."}`, "t2c", passedOK)
+	p.readHead(t)
+	want := "\n\nAssisted-by: claude-code (m1)\nAssisted-by: codex (m2)\nPumi-Decision: "
+	if got := p.mergeAction(t).GetMergeMessage(); !strings.Contains(got, want) {
+		t.Errorf("the merge message is\n%s\nwant the trailers to start with%s", got, want)
+	}
+}

@@ -314,14 +314,11 @@ func wireTrunkCheck(ctx context.Context, kc *kernel.Config, dir, configPath, tru
 		return err
 	}
 	kc.Start = repo.writeStart
-	// pumi run keeps the verdicts of the commits that it checked, and checks
-	// each commit once.
-	checked := &rememberingRepository{trunkRepository: repo, verdicts: map[string]*attestationv1alpha1.TrunkReport_Commit{}}
-	kc.CheckTrunk = func(ctx context.Context, logDecisions map[string]*cloudeventsv1.CloudEvent) (*attestationv1alpha1.TrunkReport, error) {
+	kc.CheckTrunk = func(ctx context.Context, logDecisions map[string]*cloudeventsv1.CloudEvent, reached string) (*attestationv1alpha1.TrunkReport, error) {
 		if _, err := repo.writeStart(ctx); err != nil {
 			return nil, err
 		}
-		return attestation.Check(ctx, checked, logDecisions)
+		return attestation.Check(ctx, repo, logDecisions, reached)
 	}
 	kc.TrunkCheckFailed = func(err error) {
 		_, _ = fmt.Fprintf(out, "pumi run: the trunk check failed: %v\n", err)

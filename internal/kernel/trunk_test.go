@@ -29,16 +29,21 @@ type fakeTrunk struct {
 	err        error
 	checks     int
 	given      []map[string]*cloudeventsv1.CloudEvent
+	// head is the trunk commit of the reports, and reached the commit that
+	// each check was given as the one the last check reached.
+	head    string
+	reached []string
 }
 
-func (f *fakeTrunk) check(_ context.Context, decisions map[string]*cloudeventsv1.CloudEvent) (*attestationv1alpha1.TrunkReport, error) {
+func (f *fakeTrunk) check(_ context.Context, decisions map[string]*cloudeventsv1.CloudEvent, reached string) (*attestationv1alpha1.TrunkReport, error) {
 	f.checks++
+	f.reached = append(f.reached, reached)
 	f.c.calls = append(f.c.calls, "check")
 	f.given = append(f.given, maps.Clone(decisions))
 	if f.err != nil {
 		return nil, f.err
 	}
-	report := &attestationv1alpha1.TrunkReport{}
+	report := &attestationv1alpha1.TrunkReport{TrunkCommit: f.head}
 	for _, commit := range f.unattested {
 		report.Commits = append(report.Commits, &attestationv1alpha1.TrunkReport_Commit{
 			Commit: commit, Status: attestationv1alpha1.TrunkReport_Commit_STATUS_UNATTESTED, Reason: "by hand: " + commit,
@@ -260,5 +265,29 @@ func TestACheckEndedByTheKernelsStopIsNotReportedAsFailed(t *testing.T) {
 	}
 	if len(failed) != 0 {
 		t.Errorf("TrunkCheckFailed got %v after the kernel stopped", failed)
+	}
+}
+
+// TestALaterCheckIsGivenTheCommitTheLastCheckReached: the kernel gives each
+// check the trunk commit of the last check that succeeded, and none before
+// its first.
+//
+// Verifies: TRK-006
+func TestALaterCheckIsGivenTheCommitTheLastCheckReached(t *testing.T) {
+	f := &fakeTrunk{c: &scriptClient{}, head: "c1"}
+	k := trunkKernel(t, f)
+	started(t, k)
+	f.head, f.err = "c2", errors.New("no trunk")
+	if err := k.checkTrunk(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	f.err = nil
+	for range 2 {
+		if err := k.checkTrunk(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if want := []string{"", "c1", "c1", "c2"}; !slices.Equal(f.reached, want) {
+		t.Errorf("the checks were given %q, want %q", f.reached, want)
 	}
 }

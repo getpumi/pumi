@@ -149,9 +149,11 @@ type Config struct {
 	// decision.made of each merge that the log holds, by commit, for the
 	// commits whose note the clone lacks. The kernel calls it when it starts,
 	// before it starts a plan from the trunk and after each merge.performed,
-	// and records the unattested commits that it has not checked since it
-	// started (trunk-check TRK-006, TRK-007 and TRK-009).
-	CheckTrunk func(ctx context.Context, logDecisions map[string]*cloudeventsv1.CloudEvent) (*attestationv1alpha1.TrunkReport, error)
+	// with the trunk commit that its last check that succeeded reached, or ""
+	// before the first, so that the report lists only the commits after it,
+	// and records the unattested commits that no trunk.unattested of the log
+	// names (trunk-check TRK-006, TRK-007 and TRK-009, decision 0544).
+	CheckTrunk func(ctx context.Context, logDecisions map[string]*cloudeventsv1.CloudEvent, reached string) (*attestationv1alpha1.TrunkReport, error)
 	// TrunkCheckFailed, when set, is given the error of a trunk check that
 	// failed. The next check checks the same commits.
 	TrunkCheckFailed func(error)
@@ -289,6 +291,9 @@ type kernel struct {
 	merges   map[string]string
 	recorded map[string]bool
 	live     bool
+	// reached is the trunk commit that the last trunk check that succeeded
+	// reached, kept in memory only (decision 0544).
+	reached string
 }
 
 // planGate names a gate's decisions about one plan: the plan and the gate's

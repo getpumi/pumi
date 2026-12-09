@@ -247,3 +247,33 @@ sets { name: "own" version: "0.1.0" digest: %q directory: ".pumi/policy/own" }
 		t.Errorf("pumi verify = %v, %v; want the profile own@0.1.0 and the merge attested", report, err)
 	}
 }
+
+// TestTheHistoryReadsOnlyTheCommitsAfterTheOneReached: the clone's history
+// gives the commits from the one the last check reached back by name only,
+// without reading their objects or notes.
+//
+// Verifies: TRK-006
+func TestTheHistoryReadsOnlyTheCommitsAfterTheOneReached(t *testing.T) {
+	c := newVerifyClone(t, "", nil)
+	reached := c.merge("a", true)
+	newer := c.merge("b", true)
+	repo, err := newTrunkRepository(t.Context(), c.dir, c.config, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	history, err := repo.History(t.Context(), newer, reached)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(history) < 3 || history[0].Name != newer || history[0].Message == "" || history[0].Note == nil {
+		t.Fatalf("the history is %v, want %s first with its message and note", history, newer)
+	}
+	for _, commit := range history[1:] {
+		if commit.Message != "" || commit.Note != nil || commit.Tree != "" {
+			t.Errorf("the commit %s was read: %+v", commit.Name, commit)
+		}
+	}
+	if history[1].Name != reached {
+		t.Errorf("the second commit is %s, want %s", history[1].Name, reached)
+	}
+}

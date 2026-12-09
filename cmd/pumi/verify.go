@@ -12,6 +12,7 @@ import (
 	"io"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -39,27 +40,6 @@ type trunkRepository struct {
 	// repository, with forward slashes, or "" when it is not in the
 	// repository.
 	config string
-}
-
-// rememberingRepository is a trunkRepository that keeps the verdicts of the
-// commits checked, for the checks of one pumi run, which makes them one at a
-// time.
-type rememberingRepository struct {
-	*trunkRepository
-	verdicts map[string]*attestationv1alpha1.TrunkReport_Commit
-}
-
-// Recall returns the verdict of the commit, when a check checked it.
-func (r *rememberingRepository) Recall(commit string) (*attestationv1alpha1.TrunkReport_Commit, bool) {
-	v, ok := r.verdicts[commit]
-	return v, ok
-}
-
-// Remember keeps the verdicts of commits.
-func (r *rememberingRepository) Remember(commits []*attestationv1alpha1.TrunkReport_Commit) {
-	for _, c := range commits {
-		r.verdicts[c.GetCommit()] = c
-	}
 }
 
 // newTrunkRepository returns the clone that dir is in, for the configuration
@@ -115,7 +95,7 @@ func gitBytes(cmd *exec.Cmd, dir, input string) ([]byte, error) {
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
 	if err != nil {
-		return nil, fmt.Errorf("git: %w: %s", err, strings.TrimSpace(stderr.String()))
+		return nil, fmt.Errorf("git %s: %w: %s", cmd.Args[1], err, strings.TrimSpace(stderr.String()))
 	}
 	return out, nil
 }
@@ -156,34 +136,38 @@ func (r *trunkRepository) writeStart(ctx context.Context) (string, error) {
 	return head, nil
 }
 
-// History returns the trunk's first-parent history from its head, newest first,
-// with each commit's note.
-func (r *trunkRepository) History(ctx context.Context) ([]attestation.Commit, error) {
-	_, head, err := r.Trunk(ctx)
-	if err != nil {
-		return nil, err
-	}
+// History returns the trunk's first-parent history from head, newest first,
+// with each commit's note. The commits from reached back, when reached is on
+// it, carry only their names, and their objects and notes are not read.
+func (r *trunkRepository) History(ctx context.Context, head, reached string) ([]attestation.Commit, error) {
 	listed, err := gitBytes(exec.CommandContext(ctx, "git", "rev-list", "--stdin", "--first-parent"), r.dir, head+"\n")
 	if err != nil {
 		return nil, err
 	}
 	names := strings.Fields(string(listed))
-	objects, err := r.objects(ctx, names, "commit")
+	read := names
+	if at := slices.Index(names, reached); at >= 0 {
+		read = names[:at]
+	}
+	objects, err := r.objects(ctx, read, "commit")
 	if err != nil {
 		return nil, err
 	}
-	notes, err := r.notes(ctx, names)
+	notes, err := r.notes(ctx, read)
 	if err != nil {
 		return nil, err
 	}
 	history := make([]attestation.Commit, 0, len(names))
-	for i, name := range names {
+	for i, name := range read {
 		commit, err := parseCommit(name, objects[i])
 		if err != nil {
 			return nil, err
 		}
 		commit.Note = notes[name]
 		history = append(history, commit)
+	}
+	for _, name := range names[len(read):] {
+		history = append(history, attestation.Commit{Name: name})
 	}
 	return history, nil
 }
@@ -308,15 +292,11 @@ func (r *trunkRepository) Level(ctx context.Context, commit string) (controlplan
 	return level, err == nil, nil
 }
 
-// Profile returns the profile of the lock on the trunk's head commit, as
+// Profile returns the profile of the lock on the commit head, as
 // <profile>@<version>, or "" for a configuration with no lock.
-func (r *trunkRepository) Profile(ctx context.Context) (string, error) {
+func (r *trunkRepository) Profile(ctx context.Context, head string) (string, error) {
 	if r.config == "" {
 		return "", nil
-	}
-	_, head, err := r.Trunk(ctx)
-	if err != nil {
-		return "", err
 	}
 	file, ok, err := r.configAt(ctx, head)
 	if err != nil || !ok || file.GetPolicyLock() == "" {
@@ -353,5 +333,5 @@ func verifyTrunk(ctx context.Context, dir, path string) (*attestationv1alpha1.Tr
 	if repo.config == "" {
 		return nil, fmt.Errorf("the configuration file %s is not in the repository, so the level of a commit cannot be read", path)
 	}
-	return attestation.Check(ctx, repo, nil)
+	return attestation.Check(ctx, repo, nil, "")
 }

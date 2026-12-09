@@ -5,6 +5,7 @@ package attestation_test
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -38,6 +39,8 @@ type fakeRepository struct {
 	history []attestation.Commit
 	levels  map[string]controlplane.Config
 	profile string
+	// histories counts the calls of History, and read the levels read.
+	histories, read int
 }
 
 func (f *fakeRepository) Trunk(context.Context) (string, string, error) {
@@ -46,16 +49,33 @@ func (f *fakeRepository) Trunk(context.Context) (string, string, error) {
 
 func (f *fakeRepository) Start(context.Context) (string, error) { return f.start, nil }
 
-func (f *fakeRepository) History(context.Context) ([]attestation.Commit, error) {
-	return slices.Clone(f.history), nil
+func (f *fakeRepository) History(_ context.Context, head, reached string) ([]attestation.Commit, error) {
+	f.histories++
+	if head != f.history[0].Name {
+		return nil, fmt.Errorf("the history of %s, want %s", head, f.history[0].Name)
+	}
+	history := slices.Clone(f.history)
+	// The commits from reached back carry only their names.
+	if at := slices.IndexFunc(history, func(c attestation.Commit) bool { return c.Name == reached }); at >= 0 {
+		for i := at; i < len(history); i++ {
+			history[i] = attestation.Commit{Name: history[i].Name}
+		}
+	}
+	return history, nil
 }
 
 func (f *fakeRepository) Level(_ context.Context, commit string) (controlplane.Config, bool, error) {
+	f.read++
 	level, ok := f.levels[commit]
 	return level, ok, nil
 }
 
-func (f *fakeRepository) Profile(context.Context) (string, error) { return f.profile, nil }
+func (f *fakeRepository) Profile(_ context.Context, head string) (string, error) {
+	if head != f.history[0].Name {
+		return "", fmt.Errorf("the profile of %s, want %s", head, f.history[0].Name)
+	}
+	return f.profile, nil
+}
 
 // levelA is the level that the decisions of the tests are made with, and levelB
 // another one.
@@ -166,7 +186,7 @@ func repository(commits ...attestation.Commit) *fakeRepository {
 // check returns the report of r, with no decision from a log.
 func check(t *testing.T, r *fakeRepository) *attestationv1alpha1.TrunkReport {
 	t.Helper()
-	report, err := attestation.Check(t.Context(), r, nil)
+	report, err := attestation.Check(t.Context(), r, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,7 +245,7 @@ func TestTheStartOfTheTrunkCheck(t *testing.T) {
 	}
 	for start, names := range map[string][]string{"": {"refs/pumi/start"}, "elsewhere": {"refs/pumi/start", "elsewhere"}} {
 		r.start = start
-		report, err := attestation.Check(t.Context(), r, nil)
+		report, err := attestation.Check(t.Context(), r, nil, "")
 		if err == nil || report != nil {
 			t.Fatalf("start %q: report %v, error %v, want only an error", start, report, err)
 		}
@@ -369,53 +389,58 @@ func TestTheLevelIsSearchedFromTheFirstParentBack(t *testing.T) {
 	}
 }
 
-// rememberingRepository is a fakeRepository that keeps the verdicts of the
-// commits checked, and counts the levels read.
-type rememberingRepository struct {
-	*fakeRepository
-	verdicts map[string]*attestationv1alpha1.TrunkReport_Commit
-	levels   int
-}
-
-func (r *rememberingRepository) Level(ctx context.Context, commit string) (controlplane.Config, bool, error) {
-	r.levels++
-	return r.fakeRepository.Level(ctx, commit)
-}
-
-func (r *rememberingRepository) Recall(commit string) (*attestationv1alpha1.TrunkReport_Commit, bool) {
-	v, ok := r.verdicts[commit]
-	return v, ok
-}
-
-func (r *rememberingRepository) Remember(commits []*attestationv1alpha1.TrunkReport_Commit) {
-	for _, c := range commits {
-		r.verdicts[c.GetCommit()] = c
-	}
-}
-
-// TestACommitCheckedBeforeIsNotCheckedAgain: with a repository that remembers,
-// a second check reports the same without reading a level.
+// TestALaterCheckJudgesOnlyTheCommitsAfterTheOneItReached: given the trunk
+// commit that the last check reached, a check reports only the commits after
+// it, and still finds their level back to the start.
 //
 // Verifies: TRK-006
-func TestACommitCheckedBeforeIsNotCheckedAgain(t *testing.T) {
-	r := &rememberingRepository{
-		fakeRepository: repository(newMerge("m").commit(t, "m"), plain("h"), plain("s")),
-		verdicts:       map[string]*attestationv1alpha1.TrunkReport_Commit{},
-	}
-	first, err := attestation.Check(t.Context(), r, nil)
+func TestALaterCheckJudgesOnlyTheCommitsAfterTheOneItReached(t *testing.T) {
+	r := repository(newMerge("m2").commit(t, "m2"), plain("h"), newMerge("m1").commit(t, "m1"), plain("s"))
+	report, err := attestation.Check(t.Context(), r, nil, "h")
 	if err != nil {
 		t.Fatal(err)
 	}
-	read := r.levels
-	second, err := attestation.Check(t.Context(), r, nil)
+	var got []string
+	for _, c := range report.GetCommits() {
+		got = append(got, c.GetCommit()+" "+c.GetStatus().String())
+	}
+	if want := []string{"m2 STATUS_ATTESTED"}; !slices.Equal(got, want) {
+		t.Errorf("the report lists %q, want %q", got, want)
+	}
+	if report.GetTrunkCommit() != "m2" || report.GetAttested() != 1 || report.GetUnattested() != 0 || report.GetBeforePumi() != 0 {
+		t.Errorf("the report is %v, want the trunk commit m2 and one attested commit", report)
+	}
+}
+
+// TestACheckOfATrunkThatHasNotMovedReadsNothing: when the trunk's head is the
+// commit the last check reached, the check reports no commit and reads no
+// history and no level.
+//
+// Verifies: TRK-006
+func TestACheckOfATrunkThatHasNotMovedReadsNothing(t *testing.T) {
+	r := repository(newMerge("m").commit(t, "m"), plain("s"))
+	report, err := attestation.Check(t.Context(), r, nil, "m")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if read == 0 || r.levels != read {
-		t.Errorf("the checks read %d and then %d levels, want none the second time", read, r.levels-read)
+	if len(report.GetCommits()) != 0 || report.GetTrunkCommit() != "m" || r.histories != 0 || r.read != 0 {
+		t.Errorf("the report is %v after %d histories and %d levels read, want no commit and nothing read", report, r.histories, r.read)
 	}
-	if !proto.Equal(first, second) || len(r.verdicts) != 2 {
-		t.Errorf("the second report is %v, want %v, with the two commits after the start remembered", second, first)
+}
+
+// TestAReachedCommitOffTheHistoryChecksItAll: when the commit the last check
+// reached is no longer on the trunk's history, as after a force push, every
+// commit is checked again.
+//
+// Verifies: TRK-006
+func TestAReachedCommitOffTheHistoryChecksItAll(t *testing.T) {
+	r := repository(newMerge("m").commit(t, "m"), plain("h"), plain("s"))
+	report, err := attestation.Check(t.Context(), r, nil, "gone")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.GetCommits()) != 3 || report.GetAttested() != 1 || report.GetUnattested() != 1 || report.GetBeforePumi() != 1 {
+		t.Errorf("the report is %v, want all three commits", report)
 	}
 }
 
@@ -429,7 +454,7 @@ func TestADecisionTheCloneLacksComesFromTheLog(t *testing.T) {
 	commit := m.commit(t, "m")
 	commit.Note = nil
 	r := repository(commit, plain("s"))
-	report, err := attestation.Check(t.Context(), r, map[string]*cloudeventsv1.CloudEvent{"m": m.event(t)})
+	report, err := attestation.Check(t.Context(), r, map[string]*cloudeventsv1.CloudEvent{"m": m.event(t)}, "")
 	if err != nil {
 		t.Fatal(err)
 	}

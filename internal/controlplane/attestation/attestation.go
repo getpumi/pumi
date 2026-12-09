@@ -62,35 +62,27 @@ type Repository interface {
 	// Start returns the commit that refs/pumi/start names, or "" when the
 	// repository has no such ref.
 	Start(ctx context.Context) (string, error)
-	// History returns the trunk's first-parent history from its head, newest
-	// first.
-	History(ctx context.Context) ([]Commit, error)
+	// History returns the trunk's first-parent history from head, newest
+	// first. The commits from reached back, when reached is on it, carry only
+	// their names.
+	History(ctx context.Context, head, reached string) ([]Commit, error)
 	// Level returns the level of strictness at the commit. ok is false when
 	// the commit holds no level that loads.
 	Level(ctx context.Context, commit string) (level controlplane.Config, ok bool, err error)
-	// Profile returns the profile of the lock on the trunk's head commit, as
+	// Profile returns the profile of the lock on the commit head, as
 	// <profile>@<version>, or "" for a configuration with no lock.
-	Profile(ctx context.Context) (string, error)
+	Profile(ctx context.Context, head string) (string, error)
 }
 
-// Memory is what a Repository may also be, to keep the verdicts of the commits
-// that a check checked, which a later check does not check again (trunk-check
-// TRK-006).
-type Memory interface {
-	// Recall returns the verdict of the commit, when it was remembered.
-	Recall(commit string) (*attestationv1alpha1.TrunkReport_Commit, bool)
-	// Remember keeps the verdicts of the commits that a check that succeeded
-	// checked.
-	Remember(commits []*attestationv1alpha1.TrunkReport_Commit)
-}
-
-// Check checks the trunk of repo and returns the report of it. A commit whose
-// verdict repo remembers, when it is a Memory, is not checked again. A commit with no
-// note takes its decision from logDecisions, which maps commits to
-// decision.made events and may be nil (trunk-check TRK-009). It fails when the
-// repository has no start, or one off the trunk's first-parent history
-// (TRK-002).
-func Check(ctx context.Context, repo Repository, logDecisions map[string]*cloudeventsv1.CloudEvent) (*attestationv1alpha1.TrunkReport, error) {
+// Check checks the trunk of repo and returns the report of it. reached is the
+// trunk commit that the last check reached, or "" for none: the report then
+// lists only the commits after it, and none when the trunk's head is reached
+// (trunk-check TRK-006, decision 0544). When reached is not on the trunk's
+// first-parent history, every commit is checked. A commit with no note takes
+// its decision from logDecisions, which maps commits to decision.made events
+// and may be nil (TRK-009). It fails when the repository has no start, or one
+// off the trunk's first-parent history (TRK-002).
+func Check(ctx context.Context, repo Repository, logDecisions map[string]*cloudeventsv1.CloudEvent, reached string) (*attestationv1alpha1.TrunkReport, error) {
 	name, head, err := repo.Trunk(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("cannot read the trunk: %w", err)
@@ -102,46 +94,39 @@ func Check(ctx context.Context, repo Repository, logDecisions map[string]*cloude
 	if start == "" {
 		return nil, fmt.Errorf("the repository has no %s, the start of the trunk check: fetch it from the forge", startRef)
 	}
-	history, err := repo.History(ctx)
+	if head == reached {
+		return &attestationv1alpha1.TrunkReport{Trunk: name, TrunkCommit: head, Start: start}, nil
+	}
+	history, err := repo.History(ctx, head, reached)
 	if err != nil {
-		return nil, fmt.Errorf("cannot read the first-parent history of the trunk %s: %w", name, err)
+		return nil, fmt.Errorf("cannot read the first-parent history of the trunk %s at %s: %w", name, head, err)
 	}
 	at := slices.IndexFunc(history, func(c Commit) bool { return c.Name == start })
 	if at < 0 {
 		return nil, fmt.Errorf("%s names the commit %s, which is not on the first-parent history of the trunk %s", startRef, start, name)
 	}
-	profile, err := repo.Profile(ctx)
+	// The commits from the one the last check reached back are not listed.
+	end := slices.IndexFunc(history, func(c Commit) bool { return c.Name == reached })
+	if end < 0 {
+		end = len(history)
+	}
+	profile, err := repo.Profile(ctx, head)
 	if err != nil {
 		return nil, err
 	}
 	report := &attestationv1alpha1.TrunkReport{Trunk: name, TrunkCommit: head, Start: start, Profile: profile}
 	c := &checker{repo: repo, history: history, start: at, logDecisions: logDecisions, levels: map[string]*level{}}
-	memory, _ := repo.(Memory)
-	for i, commit := range history {
+	for i, commit := range history[:end] {
 		out := &attestationv1alpha1.TrunkReport_Commit{Commit: commit.Name, Date: timestamppb.New(commit.Date)}
 		if i >= at {
 			out.Status = attestationv1alpha1.TrunkReport_Commit_STATUS_BEFORE_PUMI
-		} else if known, ok := recall(memory, commit.Name); ok {
-			out = known
 		} else if err := c.judge(ctx, i, out); err != nil {
 			return nil, err
 		}
 		count(report, out.GetStatus())
 		report.Commits = append(report.Commits, out)
 	}
-	if memory != nil {
-		memory.Remember(report.GetCommits()[:at])
-	}
 	return report, nil
-}
-
-// recall returns the verdict that memory, which may be nil, holds of the
-// commit.
-func recall(memory Memory, commit string) (*attestationv1alpha1.TrunkReport_Commit, bool) {
-	if memory == nil {
-		return nil, false
-	}
-	return memory.Recall(commit)
 }
 
 // count counts a commit of the status in the report.

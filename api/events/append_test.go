@@ -47,7 +47,7 @@ var decision0156 = map[string][]Appender{
 	TypeVerdictRecorded:    {AppenderRunnerReportGateRole},
 	// The control plane appends a warned gate's warning with its decision
 	// (decision 0352).
-	TypeWarningRaised:  {AppenderRunnerReportGateRole, AppenderControlPlane},
+	TypeWarningRaised: {AppenderRunnerReportGateRole, AppenderControlPlane},
 	// The kernel records a merge in doubt that the forge adapter says
 	// happened (approved-merge AMG-009).
 	TypeMergePerformed: {AppenderKernel, AppenderRunnerReportExternalAction},

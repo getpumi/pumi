@@ -307,6 +307,57 @@ func TestTheFakeForgesGitRemote(t *testing.T) {
 	}
 }
 
+// TestTheFakeForgeMergesWithAMergeCommit: asked for the method merge, the fake
+// forge makes a commit on the trunk and the head, with the head's tree, and
+// still lists the pull request of the head commit.
+//
+// Verifies: AMG-007
+func TestTheFakeForgeMergesWithAMergeCommit(t *testing.T) {
+	t.Parallel()
+	workspace := t.TempDir()
+	tree, err := makeWorkspace(t.Context(), workspace, "secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const token = "the-token-of-this-test"
+	g, err := newFakeGitHub(t.Context(), t.TempDir(), workspace, token, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(g.close)
+	before := g.trunkCommit(t.Context())
+	if _, err := g.publish(t.Context(), commitText(tree, before, "The head\n"), "pumi/merged"); err != nil {
+		t.Fatal(err)
+	}
+	head := g.resolve(t.Context(), "refs/heads/pumi/merged")
+
+	call := func(method, path, body string) string {
+		t.Helper()
+		req, err := http.NewRequestWithContext(t.Context(), method, g.url()+"/api/v3/repos/"+forgeRepository+"/"+path, strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+		status, _, answer := answerTo(t, req)
+		if status != http.StatusOK {
+			t.Fatalf("%s %s: status %d, %s", method, path, status, answer)
+		}
+		return answer
+	}
+	call(http.MethodPut, "pulls/1/merge", `{"merge_method":"merge","commit_title":"A title","sha":"`+head+`"}`)
+
+	text, err := g.contentOf(t.Context(), g.trunkCommit(t.Context()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "tree " + tree + "\nparent " + before + "\nparent " + head + "\n"; !strings.HasPrefix(text, want) {
+		t.Errorf("the merge commit is %q, want one that begins %q", text, want)
+	}
+	if listed := call(http.MethodGet, "commits/"+head+"/pulls", ""); !strings.Contains(listed, `"number":1`) {
+		t.Errorf("the pull requests of the head commit are %s, want the merged one", listed)
+	}
+}
+
 // answerTo sends req and returns the status, the Content-Type and the body of
 // the answer.
 func answerTo(t *testing.T, req *http.Request) (int, string, string) {
@@ -715,23 +766,35 @@ func (f *fakeForge) merge() (proto.Message, error) {
 		return nil, fmt.Errorf("the forge refused the merge with status %d", status)
 	}
 	if status == http.StatusOK {
-		if f.fault == faultOtherTree {
-			if merged.SHA, err = f.replaceTree(merged.SHA); err != nil {
-				return nil, err
-			}
-		}
-		if err := f.publishDecision(merged.SHA); err != nil {
+		if merged.SHA, err = f.afterMerge(merged.SHA); err != nil {
 			return nil, err
 		}
 	}
-	out := &eventsv1alpha1.MergePerformed{Commit: merged.SHA}
-	paragraphs := strings.Split(strings.TrimSpace(action.GetMergeMessage()), "\n\n")
-	for line := range strings.SplitSeq(paragraphs[len(paragraphs)-1], "\n") {
-		if key, value, ok := strings.Cut(line, ": "); ok {
-			out.Trailers = append(out.Trailers, &eventsv1alpha1.MergePerformed_Trailer{Key: key, Value: value})
+	return &eventsv1alpha1.MergePerformed{Commit: merged.SHA, Trailers: trailersOf(action.GetMergeMessage())}, nil
+}
+
+// afterMerge publishes the decision for the merge commit that the forge made,
+// after the fault replaced it, and returns the commit.
+func (f *fakeForge) afterMerge(commit string) (string, error) {
+	if f.fault == faultOtherTree {
+		var err error
+		if commit, err = f.replaceTree(commit); err != nil {
+			return "", err
 		}
 	}
-	return out, nil
+	return commit, f.publishDecision(commit)
+}
+
+// trailersOf returns the trailers of the last paragraph of message.
+func trailersOf(message string) []*eventsv1alpha1.MergePerformed_Trailer {
+	paragraphs := strings.Split(strings.TrimSpace(message), "\n\n")
+	var trailers []*eventsv1alpha1.MergePerformed_Trailer
+	for line := range strings.SplitSeq(paragraphs[len(paragraphs)-1], "\n") {
+		if key, value, ok := strings.Cut(line, ": "); ok {
+			trailers = append(trailers, &eventsv1alpha1.MergePerformed_Trailer{Key: key, Value: value})
+		}
+	}
+	return trailers
 }
 
 // mergeStatus reports whether the pull request of the head commit is merged.

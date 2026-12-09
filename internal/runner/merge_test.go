@@ -130,15 +130,7 @@ func TestAMergeWithNoCommitOrOtherTrailersFails(t *testing.T) {
 		"with a trailer of its own": {`{"commit":"m","trailers":[` + signed + `,` + decision + `,` + decision + `]}`, "trailers"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			f := mergeFixture(t, tc.out)
-			report := f.runOne(t)
-			if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED || len(report.GetEvents()) != 0 || report.GetResult().GetOutput() != "" {
-				t.Errorf("the report is %v with the events %v and the output %q, want failed with neither",
-					report.GetOutcome(), report.GetEvents(), report.GetResult().GetOutput())
-			}
-			if log := f.service.log(); !strings.Contains(log, tc.why) {
-				t.Errorf("the log does not say %q; it is\n%s", tc.why, log)
-			}
+			mergeFixture(t, tc.out).checkFailsWithNothing(t, tc.why)
 		})
 	}
 }
@@ -165,19 +157,27 @@ func TestMergeStatusAsksTheForgeAdapter(t *testing.T) {
 			if err != nil || merged != tc.merged || commit != tc.commit {
 				t.Fatalf("MergeStatus = %v, %q, %v; want %v, %q; the log is\n%s", merged, commit, err, tc.merged, tc.commit, out.buf.String())
 			}
-			sent := sentInvocation(t, strings.ReplaceAll(out.buf.String(), "plan-1/1: ", ""))
-			action := sent.GetForge().GetAction()
-			if action.GetKind() != harnessv1alpha1.ForgeAction_KIND_MERGE_STATUS || action.GetMergeMessage() != mergeMessage ||
-				action.GetHeadCommit().GetName() != "c" || sent.GetOutputSchema().GetMessage() != "pumi.forge.v1alpha1.MergeStatus" {
-				t.Errorf("the forge adapter got %v, want the merge status of the merge's head commit and message", sent)
-			}
-			if f.doc.GetForgeAction().GetKind() != harnessv1alpha1.ForgeAction_KIND_MERGE || f.doc.GetOutputMessage() != "pumi.events.v1alpha1.MergePerformed" {
-				t.Errorf("MergeStatus changed the document it was given: %v", f.doc)
-			}
-			if len(f.service.reports) != 0 {
-				t.Errorf("MergeStatus reported %v, want nothing", f.service.reports)
-			}
+			checkAskedTheMergeStatus(t, f, out.buf.String())
 		})
+	}
+}
+
+// checkAskedTheMergeStatus checks that the forge adapter, whose log is log, got
+// the merge status of the merge of f, which left the document as it was and
+// reported nothing.
+func checkAskedTheMergeStatus(t *testing.T, f *fixture, log string) {
+	t.Helper()
+	sent := sentInvocation(t, strings.ReplaceAll(log, "plan-1/1: ", ""))
+	action := sent.GetForge().GetAction()
+	if action.GetKind() != harnessv1alpha1.ForgeAction_KIND_MERGE_STATUS || action.GetMergeMessage() != mergeMessage ||
+		action.GetHeadCommit().GetName() != "c" || sent.GetOutputSchema().GetMessage() != "pumi.forge.v1alpha1.MergeStatus" {
+		t.Errorf("the forge adapter got %v, want the merge status of the merge's head commit and message", sent)
+	}
+	if f.doc.GetForgeAction().GetKind() != harnessv1alpha1.ForgeAction_KIND_MERGE || f.doc.GetOutputMessage() != "pumi.events.v1alpha1.MergePerformed" {
+		t.Errorf("MergeStatus changed the document it was given: %v", f.doc)
+	}
+	if len(f.service.reports) != 0 {
+		t.Errorf("MergeStatus reported %v, want nothing", f.service.reports)
 	}
 }
 

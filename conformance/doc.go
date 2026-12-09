@@ -49,7 +49,11 @@
 // need at <url>/api/v3, so an adapter that is given a URL uses those, as for
 // GitHub Enterprise Server. It has a scenario for each action, forge-push,
 // forge-check-results, forge-head-state, forge-merge,
-// forge-merge-head-moved and forge-merge-status, and forge-token, which holds
+// forge-merge-head-moved and forge-merge-status. forge-merge wants the head
+// commit's tree on the trunk with the merge message, in a squash commit or a
+// merge commit, and the decision of the action, byte for byte, as the note of
+// that commit in refs/notes/pumi, pushed to the forge (approved-merge AMG-006
+// and AMG-007). It also has forge-token, which holds
 // the adapter to the token of the variable that the invocation names: it
 // gives other tokens in GITHUB_TOKEN, GH_TOKEN and gh's stored sign-in, and
 // fails an adapter that sends one of them, that calls the forge or completes

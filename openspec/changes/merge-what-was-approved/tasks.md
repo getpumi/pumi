@@ -74,6 +74,6 @@ Write each test, run it with `go test` of its package (a package of the `api` mo
 
 ## 10. For a person
 
-- [ ] 10.1 In `AGENTS.md`, under "Pull requests", say that for a change Pumi merges, `pumi approve` replaces the thread approval of decision 0178: Pumi merges at the approved head commit with the message the pull request showed, whose trailers name the decision published in `refs/notes/pumi`; CI and the maintainer's approval still decide every merge (decision 0065).
+- [x] 10.1 In `AGENTS.md`, under "Pull requests", say that for a change Pumi merges, `pumi approve` replaces the thread approval of decision 0178: Pumi merges at the approved head commit with the message the pull request showed, whose trailers name the decision published in `refs/notes/pumi`; CI and the maintainer's approval still decide every merge (decision 0065).
 - [ ] 10.2 In getpumi/adapter-github, have the merge pass the head commit and the merge message, write the forge action's `decision` as the note of the merge commit in `refs/notes/pumi` and push that ref, and run `RunForge` at this change's commit of the conformance module (AMG-006, AMG-007, FRG-008).
 - [ ] 10.3 In `.pumi/pumi.txtpb`, pin the GitHub adapter built from the commit of task 10.2, with its SHA-256, in the `forge` section and the build comment (decision 0308).

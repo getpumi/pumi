@@ -258,6 +258,12 @@ func TestTheLoaderRefuses(t *testing.T) {
 		{"checks-pending-on-harness", []string{`state "planning", transition 1`, "checks_pending", "check results", "CIR-004"}},
 		{"checks-pending-on-failed", []string{`state "reading", transition 4`, "checks_pending", "result", "CIR-004"}},
 		{"checks-pending-on-merge", []string{`state "merging", transition 1`, "checks_pending", "check results", "CIR-004"}},
+		// Verifies: UPD-008
+		{"behind-on-harness", []string{`state "planning", transition 1`, "behind", "head state", "UPD-008"}},
+		{"behind-on-failed", []string{`state "reading", transition 4`, "behind", "result", "UPD-008"}},
+		{"behind-on-merge", []string{`state "merging", transition 1`, "behind", "head state", "UPD-008"}},
+		{"conflict-on-head-state", []string{`state "reading", transition 1`, "conflict", "update", "UPD-008"}},
+		{"conflict-on-in-doubt", []string{`state "updating", transition 2`, "conflict", "result", "UPD-008"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.fixture, func(t *testing.T) {
@@ -279,8 +285,8 @@ func TestEveryFixtureIsTested(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(names) != 57 {
-		t.Errorf("testdata has %d workflow fixtures, want the three valid ones and 54 refusals: %q", len(names), names)
+	if len(names) != 62 {
+		t.Errorf("testdata has %d workflow fixtures, want the three valid ones and 59 refusals: %q", len(names), names)
 	}
 }
 

@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: The Pumi Authors
+
+# "planning" starts a harness and has a transition for a head that is behind
+# (trunk-update UPD-008).
+name: "small"
+version: "1"
+initial: "planning"
+
+states {
+  name: "planning"
+  invoke {
+    role: ROLE_AGENT
+    kind: KIND_HARNESS
+    model_role: "planner"
+    task: "plan"
+    output_message: "pumi.workflow.v1alpha1.PlanningOutput"
+  }
+  transitions {
+    trigger { result {} }
+    target: "planning"
+    action: "advance"
+    behind: true
+  }
+  transitions {
+    trigger { result {} }
+    target: "done"
+    action: "escalate"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "done"
+    action: "escalate"
+  }
+  transitions {
+    trigger { cap_reached {} }
+    target: "done"
+    action: "escalate"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "done"
+    action: "escalate"
+  }
+}
+
+states {
+  name: "done"
+  final {}
+}

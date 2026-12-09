@@ -721,6 +721,19 @@ type Transition struct {
 	// result or no result at all. Only a transition on result of a state whose
 	// external action has the forge action check results may set it.
 	ChecksPending bool `protobuf:"varint,7,opt,name=checks_pending,json=checksPending,proto3" json:"checks_pending,omitempty"`
+	// Whether the transition holds only when the head is behind (trunk-update
+	// UPD-001): the kernel skips it unless the result of the state's head state
+	// read, a pumi.facts.v1alpha1.HeadState, reports the head commit not up to
+	// date with the trunk. Only a transition on result of a state whose external
+	// action has the forge action head state may set it (UPD-008).
+	Behind bool `protobuf:"varint,8,opt,name=behind,proto3" json:"behind,omitempty"`
+	// Whether the transition holds only when the update conflicts (trunk-update
+	// UPD-006): the kernel skips it unless the result of the state's update, a
+	// pumi.forge.v1alpha1.Update, lists conflicting paths, and after a result
+	// that lists any it skips every other result transition of the state but
+	// escalate. Only a transition on result of a state whose external action has
+	// the forge action update may set it (UPD-008).
+	Conflict      bool `protobuf:"varint,9,opt,name=conflict,proto3" json:"conflict,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -800,6 +813,20 @@ func (x *Transition) GetReversal() bool {
 func (x *Transition) GetChecksPending() bool {
 	if x != nil {
 		return x.ChecksPending
+	}
+	return false
+}
+
+func (x *Transition) GetBehind() bool {
+	if x != nil {
+		return x.Behind
+	}
+	return false
+}
+
+func (x *Transition) GetConflict() bool {
+	if x != nil {
+		return x.Conflict
 	}
 	return false
 }
@@ -1275,7 +1302,7 @@ const file_pumi_workflow_v1alpha1_workflow_proto_rawDesc = "" +
 	"\x12tasks_for_a_person\x18\x01 \x01(\bR\x0ftasksForAPerson\x12-\n" +
 	"\x12exception_approval\x18\x02 \x01(\bR\x11exceptionApproval\"\x1f\n" +
 	"\x05Final\x12\x16\n" +
-	"\x06merged\x18\x01 \x01(\bR\x06merged\"\xa8\x02\n" +
+	"\x06merged\x18\x01 \x01(\bR\x06merged\"\xdc\x02\n" +
 	"\n" +
 	"Transition\x129\n" +
 	"\atrigger\x18\x01 \x01(\v2\x1f.pumi.workflow.v1alpha1.TriggerR\atrigger\x12\x16\n" +
@@ -1284,7 +1311,9 @@ const file_pumi_workflow_v1alpha1_workflow_proto_rawDesc = "" +
 	"\rarchive_steps\x18\x04 \x03(\x0e2).pumi.config.v1alpha1.Project.ArchiveStepR\farchiveSteps\x12\x1c\n" +
 	"\trequester\x18\x05 \x01(\bR\trequester\x12\x1a\n" +
 	"\breversal\x18\x06 \x01(\bR\breversal\x12%\n" +
-	"\x0echecks_pending\x18\a \x01(\bR\rchecksPending\"\xf5\x04\n" +
+	"\x0echecks_pending\x18\a \x01(\bR\rchecksPending\x12\x16\n" +
+	"\x06behind\x18\b \x01(\bR\x06behind\x12\x1a\n" +
+	"\bconflict\x18\t \x01(\bR\bconflict\"\xf5\x04\n" +
 	"\aTrigger\x12J\n" +
 	"\x06result\x18\x01 \x01(\v20.pumi.workflow.v1alpha1.Trigger.InvocationResultH\x00R\x06result\x12H\n" +
 	"\aentered\x18\x02 \x01(\v2,.pumi.workflow.v1alpha1.Trigger.StateEnteredH\x00R\aentered\x12\x16\n" +

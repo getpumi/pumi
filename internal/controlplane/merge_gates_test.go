@@ -199,6 +199,25 @@ func TestTheMergeApprovalGatePassesATreeAPersonApproved(t *testing.T) {
 	}
 }
 
+// TestAnApprovalOfAnEarlierTreeDoesNotPassTheGateForTheUpdatedTree: a person's
+// approval of the tree tree-1 does not pass the mergeApproval gate decided for
+// tree-2, to which an update brought the plan, and an approval of tree-2 does.
+//
+// Verifies: UPD-007
+func TestAnApprovalOfAnEarlierTreeDoesNotPassTheGateForTheUpdatedTree(t *testing.T) {
+	s := mergeService(t, "mergeApproval", "enforce", true, nil, nil)
+	approve(t, s, "tree-1")
+	updated := question{action: "mergeApproval", plan: "plan-a", keys: projections.Keys{Invocation: "i", HeadTree: "tree-2", HeadCommit: "h2"}}
+	if got, data := decideAndAppend(t, s, updated); got.Allow {
+		t.Fatalf("the gate for tree-2 was allowed by %q after an approval of tree-1 only", data.GetDeterminingPolicies())
+	}
+	approve(t, s, "tree-2")
+	got, data := decideAndAppend(t, s, updated)
+	if !got.Allow || !slices.Equal(data.GetDeterminingPolicies(), []string{"gate.mergeApproval"}) {
+		t.Errorf("allow %v by %q (reasons %q), want an allow by gate.mergeApproval after an approval of tree-2", got.Allow, data.GetDeterminingPolicies(), got.Reasons)
+	}
+}
+
 // Verifies: MRG-009
 func TestTheMergeApprovalGateDeniesATreeThatAPersonRejected(t *testing.T) {
 	rejection := &eventsv1alpha1.ApprovalRecorded{Person: "michael", Tree: "tree-1", Answer: eventsv1alpha1.ApprovalRecorded_ANSWER_REJECTED}

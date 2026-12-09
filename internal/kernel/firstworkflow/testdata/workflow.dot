@@ -92,6 +92,8 @@ digraph {
 		"awaiting-approval-escalated" [label="awaiting-approval-escalated"];
 		"ready-to-merge" [label="ready-to-merge"];
 		"ready-to-merge-escalated" [label="ready-to-merge-escalated"];
+		updating [label="updating"];
+		"updating-escalated" [label="updating-escalated"];
 		merging [label="merging"];
 		"merging-escalated" [label="merging-escalated"];
 	}
@@ -306,6 +308,7 @@ digraph {
 	"pushing-escalated" -> pushing [label="escalation.resolved / resume"];
 	"ready-to-merge" -> "ready-to-merge-escalated" [label="cap-reached / escalate\lfailed / escalate\lin-doubt / escalate\lresult / escalate\l"];
 	"ready-to-merge" -> "ready-to-merge" [label="🔄 failed / retry\l🔄 in-doubt / retry\l"];
+	"ready-to-merge" -> updating [label="result / advance [behind]"];
 	"ready-to-merge" -> merging [label="result / merge"];
 	"ready-to-merge" -> "archived-implementing" [label="result / retry [after_conformance]"];
 	"ready-to-merge" -> implementing [label="result / retry [after_implementing, off]"];
@@ -367,4 +370,12 @@ digraph {
 	"tasks-for-a-person" -> "tasks-for-a-person" [label="🔄 escalation.resolved / escalate"];
 	"tasks-for-a-person" -> checking [label="escalation.resolved / resume [after_conformance, off]"];
 	"tasks-for-a-person" -> archiving [label="escalation.resolved / resume [after_implementing]"];
+	updating -> "updating-escalated" [label="cap-reached / escalate\lfailed / escalate\lin-doubt / escalate\lresult / escalate\l"];
+	updating -> updating [label="🔄 failed / retry\l🔄 in-doubt / retry\l"];
+	updating -> "archived-implementing" [label="result / advance [after_conformance] [conflict]"];
+	updating -> archiving [label="result / advance [after_implementing, after_conformance]"];
+	updating -> implementing [label="result / advance [after_implementing, off] [conflict]"];
+	updating -> checking [label="result / advance [off]"];
+	"updating-escalated" -> "updating-escalated" [label="🔄 escalation.resolved / escalate"];
+	"updating-escalated" -> updating [label="escalation.resolved / resume"];
 }

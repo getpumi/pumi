@@ -253,6 +253,24 @@ func (g *fakeGitHub) pullRequests() []*fakePull {
 	return out
 }
 
+// refs returns each ref of the repository with its object, one to a line.
+func (g *fakeGitHub) refs(ctx context.Context) string {
+	out, err := git(exec.CommandContext(ctx, "git", "for-each-ref", "--format=%(refname) %(objectname)"), g.bare)
+	if err != nil {
+		return err.Error()
+	}
+	return out
+}
+
+// pullsText returns each pull request, with its fields, one to a line.
+func (g *fakeGitHub) pullsText() string {
+	var b strings.Builder
+	for _, p := range g.pullRequests() {
+		fmt.Fprintf(&b, "%+v\n", *p)
+	}
+	return b.String()
+}
+
 // script gives the commit name its check runs and statuses.
 func (g *fakeGitHub) script(name string, runs []fakeCheckRun, statuses []fakeStatus) {
 	g.mu.Lock()

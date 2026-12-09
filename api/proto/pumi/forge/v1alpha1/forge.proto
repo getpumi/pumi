@@ -6,7 +6,8 @@ syntax = "proto3";
 // The output messages of the forge adapter's actions that no event or fact
 // holds (forge-adapter FRG-001). The actions are pumi.harness.v1alpha1's
 // ForgeAction, and the head state and the merge answer with
-// pumi.facts.v1alpha1.HeadState and pumi.events.v1alpha1.MergePerformed.
+// pumi.facts.v1alpha1.HeadState and pumi.events.v1alpha1.MergePerformed; the
+// update answers with Update.
 package pumi.forge.v1alpha1;
 
 import "pumi/events/v1alpha1/forge.proto";
@@ -38,4 +39,33 @@ message MergeStatus {
   bool merged = 1;
   // The merge commit, when it is merged.
   string commit = 2;
+}
+
+// Update is the output of an update: the trunk's head commit, which the
+// adapter fetched into the workspace's repository, and the paths that conflict
+// when the runner merges it into the head commit (trunk-update UPD-002,
+// UPD-003).
+message Update {
+  // Conflict is a path that conflicts in the merge of the trunk commit into
+  // the head commit.
+  message Conflict {
+    // The path.
+    string path = 1;
+    // Whether the merged tree's file at the path holds conflict markers.
+    bool markers = 2;
+    // Whether the merge's base holds the path (git's stage 1).
+    bool in_base = 3;
+    // Whether the plan's head commit holds the path (git's stage 2).
+    bool in_plan = 4;
+    // Whether the trunk commit holds the path (git's stage 3).
+    bool in_trunk = 5;
+  }
+
+  // The trunk's head commit. The adapter reports it.
+  string trunk_commit = 1;
+  // The tree of the trunk commit. The adapter reports it.
+  string trunk_tree = 2;
+  // The paths that conflict in the merge of the trunk commit into the head
+  // commit. The runner sets them; the adapter leaves them empty.
+  repeated Conflict conflicts = 3;
 }

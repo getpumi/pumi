@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: The Pumi Authors
+
+# "reading" reads the head state, not the update, and has a transition for a
+# conflict (trunk-update UPD-008).
+name: "small"
+version: "1"
+initial: "reading"
+
+states {
+  name: "reading"
+  invoke {
+    role: ROLE_AGENT
+    kind: KIND_EXTERNAL_ACTION
+    task: "plan"
+    output_message: "pumi.facts.v1alpha1.HeadState"
+    forge_action: KIND_HEAD_STATE
+  }
+  transitions {
+    trigger { result {} }
+    target: "reading"
+    action: "advance"
+    conflict: true
+  }
+  transitions {
+    trigger { result {} }
+    target: "done"
+    action: "escalate"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "done"
+    action: "escalate"
+  }
+  transitions {
+    trigger { cap_reached {} }
+    target: "done"
+    action: "escalate"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "done"
+    action: "escalate"
+  }
+}
+
+states {
+  name: "done"
+  final {}
+}

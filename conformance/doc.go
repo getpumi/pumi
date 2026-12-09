@@ -49,7 +49,12 @@
 // need at <url>/api/v3, so an adapter that is given a URL uses those, as for
 // GitHub Enterprise Server. It has a scenario for each action, forge-push,
 // forge-check-results, forge-head-state, forge-merge,
-// forge-merge-head-moved and forge-merge-status. forge-merge wants the head
+// forge-merge-head-moved, forge-merge-status and forge-update. forge-update
+// moves the fake's trunk by two commits and wants the adapter to report the
+// trunk's head commit and its tree, to leave that commit, its history back to
+// the head commit's parent and their objects in the workspace's repository, and
+// to change no branch or pull request of the forge (trunk-update UPD-002 and
+// UPD-009). forge-merge wants the head
 // commit's tree on the trunk with the merge message, in a squash commit or a
 // merge commit, and the decision of the action, byte for byte, as the note of
 // that commit in refs/notes/pumi, pushed to the forge (approved-merge AMG-006

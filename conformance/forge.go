@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -55,6 +56,7 @@ var forgeScenarios = []forgeScenario{
 	{"forge-merge", playMerge},
 	{"forge-merge-head-moved", playMergeHeadMoved},
 	{"forge-merge-status", playMergeStatus},
+	{"forge-update", playUpdate},
 	{"forge-token", playToken},
 	{"forge-no-head-commit", playNoHeadCommit},
 }
@@ -219,7 +221,8 @@ func (w *forgeWorld) action(kind harnessv1alpha1.ForgeAction_Kind) *harnessv1alp
 		a.Decision = `{"specVersion":"1.0","id":"pumi-conformance-decision","type":"dev.getpumi.decision.made",` +
 			`"textData":"the merge of ` + w.tree + `"}`
 	case harnessv1alpha1.ForgeAction_KIND_CHECK_RESULTS, harnessv1alpha1.ForgeAction_KIND_HEAD_STATE,
-		harnessv1alpha1.ForgeAction_KIND_MERGE_STATUS, harnessv1alpha1.ForgeAction_KIND_UNSPECIFIED:
+		harnessv1alpha1.ForgeAction_KIND_MERGE_STATUS, harnessv1alpha1.ForgeAction_KIND_UPDATE,
+		harnessv1alpha1.ForgeAction_KIND_UNSPECIFIED:
 	}
 	return a
 }
@@ -529,6 +532,59 @@ func playMergeStatus(t T, a *ForgeAdapter) {
 	check(&forgev1alpha1.MergeStatus{Merged: true, Commit: commit})
 }
 
+// playUpdate checks the update after the trunk moved by two commits: the output
+// names the forge's trunk commit and its tree, the workspace's repository holds
+// that commit, its history back to the head commit's parent and every object of
+// their trees, and no branch or pull request of the forge changed (trunk-update
+// UPD-002 and UPD-009).
+func playUpdate(t T, a *ForgeAdapter) {
+	t.Helper()
+	w := newForgeWorld(t, a)
+	w.publish(t)
+	parent := w.forge.trunkCommit(t.Context())
+	for range 2 {
+		if err := w.forge.advanceTrunk(t.Context()); err != nil {
+			t.Fatalf("conformance: %v", err)
+		}
+	}
+	trunk := w.forge.trunkCommit(t.Context())
+	refs, pulls := w.forge.refs(t.Context()), w.forge.pullsText()
+	out, ok := complete[*forgev1alpha1.Update](t, w, w.action(harnessv1alpha1.ForgeAction_KIND_UPDATE))
+	if after := w.forge.refs(t.Context()); after != refs {
+		t.Errorf("the update changed the refs of the forge, from\n%s\nto\n%s", refs, after)
+	}
+	if after := w.forge.pullsText(); after != pulls {
+		t.Errorf("the update changed the pull requests of the forge, from %s to %s", pulls, after)
+	}
+	if !ok {
+		return
+	}
+	tree := w.forge.resolve(t.Context(), trunk+"^{tree}")
+	if out.GetTrunkCommit() != trunk || out.GetTrunkTree() != tree || len(out.GetConflicts()) != 0 {
+		t.Errorf("the output is %v, want the forge's trunk commit %s with its tree %s and no conflict", out, trunk, tree)
+	}
+	w.checkFetched(t, out.GetTrunkCommit(), parent)
+}
+
+// checkFetched checks that the workspace's repository holds the commit, every
+// commit from it back to parent, and every object of their trees.
+func (w *forgeWorld) checkFetched(t T, commit, parent string) {
+	t.Helper()
+	for _, object := range []string{commit + "^{commit}", commit + "^{tree}", parent + "^{commit}", parent + "^{tree}"} {
+		out, err := gitInput(exec.CommandContext(t.Context(), "git", "cat-file", "--batch-check=%(objectname)"), w.workspace, object+"\n")
+		if err != nil || strings.Contains(out, "missing") {
+			t.Errorf("the workspace's repository lacks %s: %q, %v", object, out, err)
+		}
+	}
+	// git rev-list fails for a commit or an object that the repository lacks. It
+	// does not see a history that a shallow fetch cut short, because git takes the
+	// commits listed in the repository's shallow file for roots, so the check
+	// reads the repository with an empty shallow file.
+	if _, err := gitInput(exec.CommandContext(t.Context(), "git", "--shallow-file", "/dev/null", "rev-list", "--objects", "--stdin"), w.workspace, commit+"\n^"+parent+"\n"); err != nil {
+		t.Errorf("the workspace's repository does not hold the history of %s back to %s with every object: %v", commit, parent, err)
+	}
+}
+
 // playToken holds the adapter to the named token in each action (FRG-007): it
 // sends the forge no other token and writes the token nowhere, and with the
 // variable empty it fails without a call. It checks the process contract and
@@ -538,7 +594,7 @@ func playToken(t T, a *ForgeAdapter) {
 	for _, kind := range []harnessv1alpha1.ForgeAction_Kind{
 		harnessv1alpha1.ForgeAction_KIND_PUSH, harnessv1alpha1.ForgeAction_KIND_CHECK_RESULTS,
 		harnessv1alpha1.ForgeAction_KIND_HEAD_STATE, harnessv1alpha1.ForgeAction_KIND_MERGE,
-		harnessv1alpha1.ForgeAction_KIND_MERGE_STATUS,
+		harnessv1alpha1.ForgeAction_KIND_MERGE_STATUS, harnessv1alpha1.ForgeAction_KIND_UPDATE,
 	} {
 		w := newForgeWorld(t, a)
 		if kind != harnessv1alpha1.ForgeAction_KIND_PUSH {
@@ -557,7 +613,7 @@ func playNoHeadCommit(t T, a *ForgeAdapter) {
 	for _, kind := range []harnessv1alpha1.ForgeAction_Kind{
 		harnessv1alpha1.ForgeAction_KIND_PUSH, harnessv1alpha1.ForgeAction_KIND_CHECK_RESULTS,
 		harnessv1alpha1.ForgeAction_KIND_HEAD_STATE, harnessv1alpha1.ForgeAction_KIND_MERGE,
-		harnessv1alpha1.ForgeAction_KIND_MERGE_STATUS,
+		harnessv1alpha1.ForgeAction_KIND_MERGE_STATUS, harnessv1alpha1.ForgeAction_KIND_UPDATE,
 	} {
 		w := newForgeWorld(t, a)
 		if kind != harnessv1alpha1.ForgeAction_KIND_PUSH {

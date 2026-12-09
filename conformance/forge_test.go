@@ -64,6 +64,9 @@ const (
 	faultOtherNote        = "writes another note than the decision"
 	faultOtherTree        = "lands another tree than the head commit's"
 	faultOtherMessage     = "merges with another message"
+	faultStaleTrunk       = "reports the trunk commit from before the trunk moved"
+	faultUnfetchedTrunk   = "reports the new trunk commit without fetching it"
+	faultShallowTrunk     = "fetches the trunk with depth 1"
 )
 
 // mergeCommits is a way of the fake forge adapter, not a fault: it merges with
@@ -82,7 +85,7 @@ func fakeForgeAdapterOf(fault string) ForgeAdapter {
 // forgeScenarioNames are the scenarios of RunForge.
 var forgeScenarioNames = []string{
 	"forge-push", "forge-check-results", "forge-head-state", "forge-merge", "forge-merge-head-moved", "forge-merge-status", "forge-token",
-	"forge-no-head-commit",
+	"forge-no-head-commit", "forge-update",
 }
 
 // failedForge plays each scenario of RunForge against the fake forge adapter
@@ -156,6 +159,9 @@ func TestRunForgeFailsOnlyTheScenarioOfTheFault(t *testing.T) {
 		faultOtherNote:        {"forge-merge"},
 		faultOtherTree:        {"forge-merge"},
 		faultOtherMessage:     {"forge-merge"},
+		faultStaleTrunk:       {"forge-update"},
+		faultUnfetchedTrunk:   {"forge-update"},
+		faultShallowTrunk:     {"forge-update"},
 	} {
 		t.Run(fault, func(t *testing.T) {
 			t.Parallel()
@@ -457,6 +463,8 @@ func (f *fakeForge) run() (proto.Message, error) {
 		return f.merge()
 	case harnessv1alpha1.ForgeAction_KIND_MERGE_STATUS:
 		return f.mergeStatus()
+	case harnessv1alpha1.ForgeAction_KIND_UPDATE:
+		return f.update()
 	case harnessv1alpha1.ForgeAction_KIND_UNSPECIFIED:
 	}
 	return nil, fmt.Errorf("no action")
@@ -570,7 +578,7 @@ func (f *fakeForge) gitPushing(cmd *exec.Cmd, stdin, push string) (string, error
 		{"http.extraHeader", "Authorization: Basic " + base64.StdEncoding.EncodeToString([]byte("x-access-token:"+f.token))},
 	}
 	cmd.Dir = f.inv.GetWorkspace()
-	cmd.Env = append(os.Environ(), "GIT_CONFIG_COUNT="+strconv.Itoa(len(settings)))
+	cmd.Env = append(slices.Concat(os.Environ(), cmd.Env), "GIT_CONFIG_COUNT="+strconv.Itoa(len(settings)))
 	for i, s := range settings {
 		cmd.Env = append(cmd.Env, fmt.Sprintf("GIT_CONFIG_KEY_%d=%s", i, s[0]), fmt.Sprintf("GIT_CONFIG_VALUE_%d=%s", i, s[1]))
 	}
@@ -795,6 +803,72 @@ func trailersOf(message string) []*eventsv1alpha1.MergePerformed_Trailer {
 		}
 	}
 	return trailers
+}
+
+// update fetches the trunk, with its history, into the workspace's repository
+// and reports its commit and tree, as the faults say not to.
+func (f *fakeForge) update() (proto.Message, error) {
+	action := f.inv.GetForge().GetAction()
+	ctx := contextOfRun()
+	fetch := exec.CommandContext(ctx, "git", "fetch", "--quiet", "pumi")
+	switch f.fault {
+	case faultShallowTrunk:
+		fetch = exec.CommandContext(ctx, "git", "fetch", "--quiet", "--depth=1", "pumi")
+	case faultUnfetchedTrunk:
+		// The commit goes to a repository of its own, not the workspace's.
+		dir, err := os.MkdirTemp("", "unfetched-")
+		if err != nil {
+			return nil, err
+		}
+		defer func() { _ = os.RemoveAll(dir) }()
+		// git takes the repository from the environment, so that every argument is
+		// constant.
+		initialize := exec.CommandContext(ctx, "git", "init", "--quiet", "--bare")
+		initialize.Env = []string{"GIT_DIR=" + dir}
+		if _, err := f.gitPushing(initialize, "", ""); err != nil {
+			return nil, err
+		}
+		fetch.Env = []string{"GIT_DIR=" + dir}
+		return f.reportTrunk(ctx, fetch, dir, action.GetTrunk(), "")
+	}
+	parent := ""
+	if f.fault == faultStaleTrunk {
+		_, rest, _ := strings.Cut(action.GetHeadCommit().GetText(), "\nparent ")
+		parent, _, _ = strings.Cut(rest, "\n")
+	}
+	return f.reportTrunk(ctx, fetch, "", action.GetTrunk(), parent)
+}
+
+// reportTrunk runs fetch, and reports the commit of the trunk, or commit when it
+// is not empty, with its tree, read from the repository that gitDir names, or
+// the workspace's when it is empty.
+func (f *fakeForge) reportTrunk(ctx context.Context, fetch *exec.Cmd, gitDir, trunk, commit string) (proto.Message, error) {
+	// git reads the push refspec of the remote too, so it must be a valid one.
+	if _, err := f.gitPushing(fetch, "", "+refs/heads/unused:refs/heads/unused"); err != nil {
+		return nil, err
+	}
+	read := func(revision string) (string, error) {
+		cmd := exec.CommandContext(ctx, "git", "cat-file", "--batch-check=%(objectname)")
+		if gitDir != "" {
+			cmd.Env = []string{"GIT_DIR=" + gitDir}
+		}
+		name, err := f.gitPushing(cmd, revision+"\n", "")
+		if err == nil && strings.HasSuffix(name, " missing") {
+			err = fmt.Errorf("the repository has no %s", revision)
+		}
+		return name, err
+	}
+	var err error
+	if commit == "" {
+		if commit, err = read("refs/remotes/pumi/" + trunk); err != nil {
+			return nil, err
+		}
+	}
+	tree, err := read(commit + "^{tree}")
+	if err != nil {
+		return nil, err
+	}
+	return &forgev1alpha1.Update{TrunkCommit: commit, TrunkTree: tree}, nil
 }
 
 // mergeStatus reports whether the pull request of the head commit is merged.

@@ -113,6 +113,13 @@ const (
 	// merge that is in doubt (decision 0202). The action has the merge's own
 	// head_commit and merge_message (approved-merge AMG-009).
 	ForgeAction_KIND_MERGE_STATUS ForgeAction_Kind = 5
+	// Fetch the trunk's head commit from the forge into the workspace's
+	// repository, with its history back to the parent of the head commit and
+	// every object of their trees (not a shallow fetch), and report it as a
+	// pumi.forge.v1alpha1.Update. The adapter changes nothing on the forge and
+	// pushes nothing (trunk-update UPD-002). The runner then merges the trunk
+	// commit into the head commit (UPD-003).
+	ForgeAction_KIND_UPDATE ForgeAction_Kind = 6
 )
 
 // Enum value maps for ForgeAction_Kind.
@@ -124,6 +131,7 @@ var (
 		3: "KIND_HEAD_STATE",
 		4: "KIND_MERGE",
 		5: "KIND_MERGE_STATUS",
+		6: "KIND_UPDATE",
 	}
 	ForgeAction_Kind_value = map[string]int32{
 		"KIND_UNSPECIFIED":   0,
@@ -132,6 +140,7 @@ var (
 		"KIND_HEAD_STATE":    3,
 		"KIND_MERGE":         4,
 		"KIND_MERGE_STATUS":  5,
+		"KIND_UPDATE":        6,
 	}
 )
 
@@ -764,6 +773,7 @@ func (x *Forge) GetAction() *ForgeAction {
 //   - head state: pumi.facts.v1alpha1.HeadState
 //   - merge: pumi.events.v1alpha1.MergePerformed
 //   - merge status: pumi.forge.v1alpha1.MergeStatus
+//   - update: pumi.forge.v1alpha1.Update
 type ForgeAction struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The kind.
@@ -2284,7 +2294,7 @@ const file_pumi_harness_v1alpha1_harness_proto_rawDesc = "" +
 	"repository\x12\x10\n" +
 	"\x03url\x18\x02 \x01(\tR\x03url\x12\x1b\n" +
 	"\ttoken_env\x18\x03 \x01(\tR\btokenEnv\x12:\n" +
-	"\x06action\x18\x04 \x01(\v2\".pumi.harness.v1alpha1.ForgeActionR\x06action\"\xa4\x03\n" +
+	"\x06action\x18\x04 \x01(\v2\".pumi.harness.v1alpha1.ForgeActionR\x06action\"\xb6\x03\n" +
 	"\vForgeAction\x12;\n" +
 	"\x04kind\x18\x01 \x01(\x0e2'.pumi.harness.v1alpha1.ForgeAction.KindR\x04kind\x12>\n" +
 	"\vhead_commit\x18\x02 \x01(\v2\x1d.pumi.harness.v1alpha1.CommitR\n" +
@@ -2294,7 +2304,7 @@ const file_pumi_harness_v1alpha1_harness_proto_rawDesc = "" +
 	"\x05title\x18\x05 \x01(\tR\x05title\x12\x12\n" +
 	"\x04body\x18\x06 \x01(\tR\x04body\x12#\n" +
 	"\rmerge_message\x18\a \x01(\tR\fmergeMessage\x12\x1a\n" +
-	"\bdecision\x18\b \x01(\tR\bdecision\"\x7f\n" +
+	"\bdecision\x18\b \x01(\tR\bdecision\"\x90\x01\n" +
 	"\x04Kind\x12\x14\n" +
 	"\x10KIND_UNSPECIFIED\x10\x00\x12\r\n" +
 	"\tKIND_PUSH\x10\x01\x12\x16\n" +
@@ -2302,7 +2312,8 @@ const file_pumi_harness_v1alpha1_harness_proto_rawDesc = "" +
 	"\x0fKIND_HEAD_STATE\x10\x03\x12\x0e\n" +
 	"\n" +
 	"KIND_MERGE\x10\x04\x12\x15\n" +
-	"\x11KIND_MERGE_STATUS\x10\x05\"\xd0\x01\n" +
+	"\x11KIND_MERGE_STATUS\x10\x05\x12\x0f\n" +
+	"\vKIND_UPDATE\x10\x06\"\xd0\x01\n" +
 	"\tComponent\x129\n" +
 	"\x04kind\x18\x01 \x01(\x0e2%.pumi.harness.v1alpha1.Component.KindR\x04kind\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x18\n" +

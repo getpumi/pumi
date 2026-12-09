@@ -107,6 +107,14 @@ type Transition struct {
 	// pending: the kernel skips it unless the result of the state's read of the
 	// check results holds a pending result or none (ci-results CIR-004).
 	ChecksPending bool
+	// Behind is whether the transition holds only when the head is behind: the
+	// kernel skips it unless the result of the state's head state read reports
+	// the head commit not up to date with the trunk (trunk-update UPD-001).
+	Behind bool
+	// Conflict is whether the transition holds only when the update conflicts:
+	// the kernel skips it unless the result of the state's update lists
+	// conflicting paths (trunk-update UPD-006).
+	Conflict bool
 }
 
 // ArchiveSteps are the archive steps of a project (decision 0278). A
@@ -676,8 +684,10 @@ func (l *loader) checkTransitions(s *workflowv1alpha1.State) {
 		tr := Transition{
 			Index: len(l.w.transitions), State: name, Trigger: trig, Target: t.GetTarget(), Action: t.GetAction(), ArchiveSteps: steps,
 			Requester: t.GetRequester(), Reversal: t.GetReversal(), ChecksPending: t.GetChecksPending(),
+			Behind: t.GetBehind(), Conflict: t.GetConflict(),
 		}
 		l.checkChecksPending(at, tr, invoke)
+		l.checkBehindAndConflict(at, tr, invoke)
 		markLast(last, tr, i)
 		l.w.own[name] = append(l.w.own[name], len(l.w.transitions))
 		l.w.transitions = append(l.w.transitions, tr)
@@ -702,6 +712,20 @@ func (l *loader) checkChecksPending(at string, tr Transition, inv *workflowv1alp
 	reads := inv.GetKind() == workflowv1alpha1.Invoke_KIND_EXTERNAL_ACTION && inv.GetForgeAction() == harnessv1alpha1.ForgeAction_KIND_CHECK_RESULTS
 	if tr.Trigger != Result || !reads {
 		l.problem("%s sets checks_pending, which only a transition on %q of a state that reads the check results, an external action with the forge action check results, may set (ci-results CIR-004)", at, Result)
+	}
+}
+
+// checkBehindAndConflict refuses behind on the transition tr, which at names,
+// unless it is on result and its state, which starts inv, starts an external
+// action that reads the head state, and conflict unless it is on result and
+// the state's external action is the update (trunk-update UPD-008).
+func (l *loader) checkBehindAndConflict(at string, tr Transition, inv *workflowv1alpha1.Invoke) {
+	external := inv.GetKind() == workflowv1alpha1.Invoke_KIND_EXTERNAL_ACTION
+	if tr.Behind && (tr.Trigger != Result || !external || inv.GetForgeAction() != harnessv1alpha1.ForgeAction_KIND_HEAD_STATE) {
+		l.problem("%s sets behind, which only a transition on %q of a state that reads the head state, an external action with the forge action head state, may set (trunk-update UPD-008)", at, Result)
+	}
+	if tr.Conflict && (tr.Trigger != Result || !external || inv.GetForgeAction() != harnessv1alpha1.ForgeAction_KIND_UPDATE) {
+		l.problem("%s sets conflict, which only a transition on %q of a state whose external action is the update, the forge action update, may set (trunk-update UPD-008)", at, Result)
 	}
 }
 

@@ -317,9 +317,10 @@ func openWarnings(project string, evs []*cloudeventsv1.CloudEvent) (int64, error
 
 // approvedBy projects approved.by: the people whose last approval.recorded
 // for the head tree approved it, sorted, so that a later rejection takes a
-// person's approval back, unless a read of the reviews reported the rejection
-// while an approval of the tree stands (decision 0572). It is empty for a tree nobody approved, once the
-// plan of the decision exists (decision 0174). The kernel's followApproval in
+// person's approval back, unless a read of the reviews reported the
+// rejection while an approval of the tree stands (decision 0572). It is empty
+// for a tree nobody approved, once the plan of the decision exists (decision
+// 0174). The kernel's followApproval in
 // internal/kernel applies the same rule to the Approved-by trailers of a merge
 // message; it cannot import this package, so a change to the rule changes both.
 func approvedBy() Projection {
@@ -335,12 +336,7 @@ func approvedBy() Projection {
 				if a.GetTree() != keys.HeadTree {
 					return
 				}
-				// A rejection that a read of the reviews reports does not take a
-				// standing approval back (decision 0572).
-				if a.GetInvocation() != "" && slices.Contains(slices.Collect(maps.Values(approved)), true) {
-					return
-				}
-				approved[a.GetPerson()] = a.GetAnswer() == eventsv1alpha1.ApprovalRecorded_ANSWER_APPROVED
+				followAnswer(approved, a)
 			})
 			if err != nil {
 				return nil, err
@@ -355,6 +351,16 @@ func approvedBy() Projection {
 			return &factsv1alpha1.ApprovedBy{Tree: keys.HeadTree, Value: people}, nil
 		},
 	}
+}
+
+// followAnswer records a's answer in approved, the answers about its tree by
+// person. A rejection that a read of the reviews reports does not take a
+// standing approval back (decision 0572).
+func followAnswer(approved map[string]bool, a *eventsv1alpha1.ApprovalRecorded) {
+	if a.GetInvocation() != "" && slices.Contains(slices.Collect(maps.Values(approved)), true) {
+		return
+	}
+	approved[a.GetPerson()] = a.GetAnswer() == eventsv1alpha1.ApprovalRecorded_ANSWER_APPROVED
 }
 
 // invocationTypes are the event types that the facts of an invocation of a

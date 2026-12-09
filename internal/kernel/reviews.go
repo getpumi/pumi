@@ -225,7 +225,12 @@ func reportedRejection(e *cloudeventsv1.CloudEvent) (*eventsv1alpha1.ApprovalRec
 
 // gatherRejections records every rejection of the report that holds the
 // rejection e, which the log has after it, so that the task of the run that
-// the first of them leads to holds them all (requirement RVW-007).
+// the first of them leads to holds them all (requirement RVW-007). It relies on
+// the control plane appending a runner's report in one append, all or none,
+// with the reported events in the runner's order between the result and the
+// end (controlplane.runnerHandler.Report), and on the runner reporting only
+// rejections for a read of the reviews (runner.recordReviews): so the read's
+// rejections are adjacent, and the first other event ends them.
 func (r *planRun) gatherRejections(ctx context.Context, e *cloudeventsv1.CloudEvent) error {
 	first, ok := reportedRejection(e)
 	if !ok || r.lateRejection(first) {
@@ -242,15 +247,24 @@ func (r *planRun) gatherRejections(ctx context.Context, e *cloudeventsv1.CloudEv
 		}
 		for _, entry := range res.GetEvents() {
 			after = entry.GetPosition()
-			a, ok := reportedRejection(entry.GetEvent())
-			if !ok || a.GetInvocation() != first.GetInvocation() {
+			if !r.gatherRejection(entry.GetEvent(), first.GetInvocation()) {
 				return nil
-			}
-			if !r.lateRejection(a) {
-				r.followRejection(entry.GetEvent().GetId(), a)
 			}
 		}
 	}
+}
+
+// gatherRejection records e when it is a rejection that the read reported and
+// counts (decision 0572), and reports whether e is one that the read reported.
+func (r *planRun) gatherRejection(e *cloudeventsv1.CloudEvent, read string) bool {
+	a, ok := reportedRejection(e)
+	if !ok || a.GetInvocation() != read {
+		return false
+	}
+	if !r.lateRejection(a) {
+		r.followRejection(e.GetId(), a)
+	}
+	return true
 }
 
 // rejectionsSection returns the section on the rejections of the tree that the
@@ -342,7 +356,9 @@ func (r *planRun) followComments(invocation string) {
 // skipsTriage reports whether t is skipped for the result of the plan's last
 // invocation, a read of the reviews: a transition marked triage unless there is
 // a comment to triage, and, when there is one, every other transition on the
-// result but escalate (requirement RVW-009).
+// result but escalate (requirement RVW-009). It reads the comments that
+// followComments took from the read's result when the kernel followed its
+// invocation.finished, before the result's transitions fire.
 func (r *planRun) skipsTriage(t workflow.Transition) bool {
 	if !t.Triage && (t.Trigger != workflow.Result || t.Action == escalate) {
 		return false
@@ -350,14 +366,13 @@ func (r *planRun) skipsTriage(t workflow.Transition) bool {
 	if r.k.documents[r.invocation].GetForgeAction().GetKind() != harnessv1alpha1.ForgeAction_KIND_REVIEWS {
 		return false
 	}
-	var out forgev1alpha1.Reviews
-	triage := parseOutput(r.k.results[r.invocation], &out, "reviews") == nil && len(r.commentsOf(&out)) > 0
-	return triage != t.Triage
+	return (len(r.review.comments) > 0) != t.Triage
 }
 
 // proposalsOf returns the proposals of the result of the invocation, and
 // whether they propose exactly once for each comment to triage and for no
-// other (requirement RVW-010).
+// other, each with a reason, and an issue or a documentation change also with
+// the title and the text that the posted comment shows (requirement RVW-010).
 func (r *planRun) proposalsOf(invocation string) ([]*workflowv1alpha1.FollowUpProposals_Proposal, bool) {
 	var out workflowv1alpha1.FollowUpProposals
 	if parseOutput(r.k.results[invocation], &out, "follow-up proposals") != nil || len(out.GetProposals()) != len(r.review.comments) {
@@ -366,7 +381,7 @@ func (r *planRun) proposalsOf(invocation string) ([]*workflowv1alpha1.FollowUpPr
 	for _, c := range r.review.comments {
 		n := 0
 		for _, p := range out.GetProposals() {
-			if p.GetComment() == c.id && p.GetKind() != workflowv1alpha1.FollowUpProposals_Proposal_KIND_UNSPECIFIED {
+			if p.GetComment() == c.id && complete(p) {
 				n++
 			}
 		}
@@ -375,6 +390,22 @@ func (r *planRun) proposalsOf(invocation string) ([]*workflowv1alpha1.FollowUpPr
 		}
 	}
 	return out.GetProposals(), true
+}
+
+// complete reports whether the proposal p has a kind and a reason, and, for an
+// issue or a documentation change, a title and a text.
+func complete(p *workflowv1alpha1.FollowUpProposals_Proposal) bool {
+	if strings.TrimSpace(p.GetReason()) == "" {
+		return false
+	}
+	switch p.GetKind() {
+	case workflowv1alpha1.FollowUpProposals_Proposal_KIND_NOTHING:
+		return true
+	case workflowv1alpha1.FollowUpProposals_Proposal_KIND_ISSUE, workflowv1alpha1.FollowUpProposals_Proposal_KIND_DOCUMENTATION:
+		return strings.TrimSpace(p.GetTitle()) != "" && strings.TrimSpace(p.GetText()) != ""
+	case workflowv1alpha1.FollowUpProposals_Proposal_KIND_UNSPECIFIED:
+	}
+	return false
 }
 
 // enterReviews makes the entry into the state, by the transition.fired cause,

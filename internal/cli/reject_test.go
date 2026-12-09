@@ -6,11 +6,13 @@ package cli
 import (
 	"bytes"
 	"context"
+	"strings"
 	"testing"
 
 	"getpumi.dev/pumi/api/events"
 	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 )
 
 // availableView is a fakeView that records the plans whose reviews are
@@ -105,5 +107,28 @@ func TestReadReviewsTellsTheControlPlaneAndAppendsNothing(t *testing.T) {
 	}
 	if len(plans) != 1 || plans[0] != "a1" || len(f.appends) != 0 {
 		t.Errorf("pumi said %q available and appended %v", plans, f.appends)
+	}
+}
+
+// Verifies: RVW-006
+func TestRejectInTheEscalatedApprovalStateNamesPumiAnswer(t *testing.T) {
+	f := &fakeLog{t: t}
+	f.add(events.New(&eventsv1alpha1.PlanAdded{Plan: "a1", Track: "t"}, f.next()))
+	f.add(events.New(requested(t, "a1", "a1/1", "tree-5", ""), f.next()))
+	f.add(events.New(&eventsv1alpha1.TransitionFired{Plan: "a1", FromState: "planning", ToState: "waiting-escalated", Trigger: "result"}, f.next()))
+	wf := &workflowv1alpha1.Workflow{Initial: "planning", States: []*workflowv1alpha1.State{
+		{Name: "planning"},
+		{Name: "waiting-for-you", Gate: "mergeApproval", Transitions: []*workflowv1alpha1.Transition{{Target: "waiting-escalated", Action: "escalate"}}},
+		{Name: "waiting-escalated"},
+	}}
+	var out bytes.Buffer
+	err := Main(t.Context(), []string{"reject", "a1", "no"}, Env{
+		Stdout: &out, Stderr: &out,
+		Connect: func(context.Context, string) (*Session, error) {
+			return &Session{Client: f, View: fakeView{workflow: wf}, Person: "person@example.com", Close: func() error { return nil }}, nil
+		},
+	})
+	if err == nil || !strings.Contains(err.Error(), "pumi answer") || len(f.appends) != 0 {
+		t.Errorf("pumi reject in the escalated state = %v, appended %v; want a refusal that names pumi answer", err, f.appends)
 	}
 }

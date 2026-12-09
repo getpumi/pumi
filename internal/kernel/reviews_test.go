@@ -453,6 +453,10 @@ func TestTheProposalsArePostedOnce(t *testing.T) {
 		"twice":   `{"proposals":[{"comment":"r2","kind":"KIND_NOTHING"},{"comment":"r2","kind":"KIND_NOTHING"},{"comment":"c2","kind":"KIND_NOTHING"}]}`,
 		"unknown": `{"proposals":[{"comment":"r2","kind":"KIND_NOTHING"},{"comment":"c2","kind":"KIND_NOTHING"},{"comment":"zz","kind":"KIND_NOTHING"}]}`,
 		"no kind": `{"proposals":[{"comment":"r2"},{"comment":"c2","kind":"KIND_NOTHING"}]}`,
+		"no reason": `{"proposals":[{"comment":"r2","kind":"KIND_NOTHING"},` +
+			`{"comment":"c2","kind":"KIND_ISSUE","title":"Rename x","text":"x says nothing","reason":"readability"}]}`,
+		"an issue with no title": `{"proposals":[{"comment":"r2","kind":"KIND_NOTHING","reason":"documented"},` +
+			`{"comment":"c2","kind":"KIND_ISSUE","text":"x says nothing","reason":"readability"}]}`,
 	} {
 		t.Run(name, func(t *testing.T) { checkProposalsFail(t, out) })
 	}
@@ -549,4 +553,41 @@ func TestARejectionThatAReadReportsLateDoesNotCount(t *testing.T) {
 			t.Errorf("the rejection of a cancelled read was recorded: %v, sent back %q", r.review.rejections, r.review.sentBack)
 		}
 	})
+}
+
+// Verifies: RVW-001
+func TestAReadNoRunnerClaimedIsNotRequestedAgainAfterARestart(t *testing.T) {
+	run := entersAwaiting(t, configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING)
+	run.drain()
+	read := run.last().GetInvocation()
+
+	again := &reviewRun{t: t, c: run.c, k: newReviewKernel(t, run.c, configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING), events: 100}
+	follow(t, again.k, &eventsv1alpha1.PlanAdded{Plan: "a1", Track: "a"}, "add-a1")
+	r := again.plan()
+	r.started, r.state, r.head = true, "conformance-audit-escalated", "t1"
+	r.tree, r.commit = "t0", "c0"
+	if err := again.k.start(t.Context(), run.c.log); err != nil {
+		t.Fatal(err)
+	}
+	if got := again.last(); got.GetInvocation() != read {
+		t.Errorf("after a restart the kernel requested %v, want only the read %s that no runner claimed", got, read)
+	}
+}
+
+// Verifies: RVW-007
+func TestTheRejectionsAreNotToldAgainAfterAnImplementingRunSucceeds(t *testing.T) {
+	run := sentBack(t, configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING, "implementing")
+	run.drain()
+	run.finish(run.last().GetInvocation(), `{"summary":"Split it"}`, "t2", eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED)
+	if section := run.plan().rejectionsSection(); section != "" {
+		t.Errorf("after the implementing run succeeded the next task still holds:\n%s", section)
+	}
+}
+
+// Verifies: RVW-007
+func TestTheLinesOfALineCommentStayInsideTheirFence(t *testing.T) {
+	text := lineCommentText(&eventsv1alpha1.ApprovalRecorded_LineComment{Path: "doc.md", Line: 4, StartLine: 2, Lines: "```go\nx := 1\n```\n"})
+	if !strings.Contains(text, "````\n```go\nx := 1\n```\n````") || !strings.Contains(text, "lines 2 to 4") {
+		t.Errorf("the line comment's text is\n%s", text)
+	}
 }

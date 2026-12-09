@@ -13,6 +13,7 @@ import (
 	"getpumi.dev/pumi/api/events"
 	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 )
 
 // rejectTree appends the person's rejection of the current tree of a plan that
@@ -25,23 +26,20 @@ func rejectTree(ctx context.Context, s *Session, args []string, w io.Writer) err
 	if comment == "" {
 		return errors.New("a rejection needs a comment, because the agent is told it")
 	}
-	_, byName, err := readPlans(ctx, s)
+	p, err := currentTree(ctx, s, name, "reject")
 	if err != nil {
 		return err
-	}
-	p, ok := byName[name]
-	if !ok {
-		return fmt.Errorf("the log has no plan %s", name)
 	}
 	wf, err := s.View.GetWorkflow(ctx, &controlplanev1alpha1.GetWorkflowRequest{})
 	if err != nil {
 		return fmt.Errorf("cannot read the workflow: %w", err)
 	}
-	if state := stateOf(p, wf.GetWorkflow().GetInitial()); p.refinement || !approvalStates(wf.GetWorkflow())[state] {
-		return fmt.Errorf("a plan is rejected while it awaits approval, and the plan %s is in the state %s", name, state)
+	state := stateOf(p, wf.GetWorkflow().GetInitial())
+	if !p.refinement && escalatedApprovalStates(wf.GetWorkflow())[state] {
+		return fmt.Errorf("the plan %s waits for your answer in the state %s; answer with pumi answer, whose text goes to the next agent run (decision 0549)", name, state)
 	}
-	if p.inputTree == "" {
-		return fmt.Errorf("the plan %s has no tree to reject", name)
+	if p.refinement || !approvalStates(wf.GetWorkflow())[state] {
+		return fmt.Errorf("a plan is rejected while it awaits approval, and the plan %s is in the state %s", name, state)
 	}
 	e, err := events.New(&eventsv1alpha1.ApprovalRecorded{
 		Person: s.Person, Tree: p.inputTree, Answer: eventsv1alpha1.ApprovalRecorded_ANSWER_REJECTED, Comment: comment,
@@ -70,4 +68,22 @@ func readReviews(ctx context.Context, s *Session, args []string, w io.Writer) er
 	}
 	_, err = fmt.Fprintf(w, "The reviews of the plan %s are read now if it waits for them.\n", name)
 	return err
+}
+
+// escalatedApprovalStates returns the states that a state with the merge
+// approval gate escalates to, where a person answers with pumi answer.
+func escalatedApprovalStates(wf *workflowv1alpha1.Workflow) map[string]bool {
+	approval := approvalStates(wf)
+	escalated := map[string]bool{}
+	for _, st := range wf.GetStates() {
+		if !approval[st.GetName()] {
+			continue
+		}
+		for _, t := range st.GetTransitions() {
+			if t.GetAction() == "escalate" {
+				escalated[t.GetTarget()] = true
+			}
+		}
+	}
+	return escalated
 }

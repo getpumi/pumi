@@ -17,6 +17,7 @@ import (
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
+	attestationv1alpha1 "getpumi.dev/pumi/api/gen/pumi/attestation/v1alpha1"
 	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
 	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
@@ -144,6 +145,20 @@ type Config struct {
 	// an Append or a Decide, with the position of its last event. The
 	// golden cases restart at each of them (decision 0182).
 	Wrote func(position uint64)
+	// CheckTrunk, when set, checks the trunk and returns its report, with the
+	// decision.made of each merge that the log holds, by commit, for the
+	// commits whose note the clone lacks. The kernel calls it when it starts,
+	// before it starts a plan from the trunk and after each merge.performed,
+	// and records the unattested commits that it has not checked since it
+	// started (trunk-check TRK-006, TRK-007 and TRK-009).
+	CheckTrunk func(ctx context.Context, logDecisions map[string]*cloudeventsv1.CloudEvent) (*attestationv1alpha1.TrunkReport, error)
+	// TrunkCheckFailed, when set, is given the error of a trunk check that
+	// failed. The next check checks the same commits.
+	TrunkCheckFailed func(error)
+	// Start, when set, returns the start of the trunk check, which it writes
+	// first when the clone has none. The kernel puts it in the forge action of
+	// a push and of a merge (trunk-check TRK-008).
+	Start func(ctx context.Context) (string, error)
 }
 
 // fired is what the kernel keeps of a transition.fired of a plan.
@@ -267,6 +282,15 @@ type kernel struct {
 	positionOf map[string]uint64
 	// last is the position of the last event the kernel has handled.
 	last uint64
+	// merges holds the Pumi-Decision of each merge.performed by its commit,
+	// recorded the commits that a trunk.unattested of the log names, and
+	// checked the commits that a trunk check has reported since the kernel
+	// started. live is set once the kernel has handled the log it started on,
+	// after which a merge.performed runs the trunk check.
+	merges   map[string]string
+	recorded map[string]bool
+	checked  map[string]bool
+	live     bool
 }
 
 // planGate names a gate's decisions about one plan: the plan and the gate's
@@ -719,6 +743,7 @@ func newKernel(cfg Config) (*kernel, error) {
 		appliedRulings: map[string]bool{}, requestOfRun: map[string]*openRequest{}, ruledBy: map[string]*eventsv1alpha1.ArbitrationRuled{},
 		rulingEvents: map[string]*eventsv1alpha1.ArbitrationRuled{}, appliedReversals: map[string]bool{},
 		ruledIn: map[string]string{},
+		merges:  map[string]string{}, recorded: map[string]bool{}, checked: map[string]bool{},
 	}
 	for _, s := range cfg.Workflow.Definition().GetStates() {
 		k.states[s.GetName()] = s
@@ -830,6 +855,10 @@ func (k *kernel) start(ctx context.Context, known []*controlplanev1alpha1.Entry)
 	for _, e := range known {
 		k.index(e)
 	}
+	// The trunk is checked before any plan can start.
+	if err := k.checkTrunk(ctx); err != nil {
+		return err
+	}
 	for _, e := range known {
 		if err := k.handle(ctx, e); err != nil {
 			return err
@@ -840,6 +869,7 @@ func (k *kernel) start(ctx context.Context, known []*controlplanev1alpha1.Entry)
 			return err
 		}
 	}
+	k.live = true
 	return k.schedule(ctx)
 }
 
@@ -857,6 +887,7 @@ func (k *kernel) index(entry *controlplanev1alpha1.Entry) {
 		return
 	}
 	k.positionOf[e.GetId()] = entry.GetPosition()
+	k.indexTrunk(e)
 	cause := e.GetAttributes()[events.ExtensionCause].GetCeString()
 	if cause == "" {
 		return
@@ -972,6 +1003,11 @@ func (k *kernel) handle(ctx context.Context, entry *controlplanev1alpha1.Entry) 
 	}
 	for _, r := range k.order {
 		if err := r.settleBase(ctx); err != nil {
+			return err
+		}
+	}
+	if k.live && e.GetType() == events.TypeMergePerformed {
+		if err := k.checkTrunk(ctx); err != nil {
 			return err
 		}
 	}
@@ -1751,6 +1787,11 @@ func (r *planRun) readTrunk(ctx context.Context) error {
 	head := TrunkHead{Tree: r.k.cfg.Base.GetInput().GetTree()}
 	var err error
 	if r.k.cfg.Trunk != nil {
+		// A commit that reached the trunk since the last check is checked
+		// before the plan starts from it (trunk-check TRK-006).
+		if err := r.k.checkTrunk(ctx); err != nil {
+			return err
+		}
 		if head, err = r.k.cfg.Trunk(ctx); err != nil {
 			return fmt.Errorf("cannot read the trunk's tree for the plan %s: %w", r.plan, err)
 		}
@@ -2323,12 +2364,30 @@ func (r *planRun) forgeAction(ctx context.Context, doc *runnerv1alpha1.Invocatio
 			doc.ForgeAction.Body = strings.TrimRight(doc.ForgeAction.Body, "\n") + "\n\n"
 		}
 		doc.ForgeAction.Body += r.mergeSection(titleOf(head), doc.Input.Tree)
+		return r.setStart(ctx, doc.ForgeAction)
 	case harnessv1alpha1.ForgeAction_KIND_MERGE:
+		if err := r.setStart(ctx, doc.ForgeAction); err != nil {
+			return err
+		}
 		return r.setMerge(ctx, doc.ForgeAction, titleOf(head), doc.Input.Tree)
 	case harnessv1alpha1.ForgeAction_KIND_CHECK_RESULTS, harnessv1alpha1.ForgeAction_KIND_HEAD_STATE,
 		harnessv1alpha1.ForgeAction_KIND_MERGE_STATUS, harnessv1alpha1.ForgeAction_KIND_UPDATE,
 		harnessv1alpha1.ForgeAction_KIND_UNSPECIFIED:
 	}
+	return nil
+}
+
+// setStart gives the forge action of a push or a merge the start of the trunk
+// check, when the wiring gives it (trunk-check TRK-008).
+func (r *planRun) setStart(ctx context.Context, action *harnessv1alpha1.ForgeAction) error {
+	if r.k.cfg.Start == nil {
+		return nil
+	}
+	start, err := r.k.cfg.Start(ctx)
+	if err != nil {
+		return fmt.Errorf("cannot read the start of the trunk check for the plan %s: %w", r.plan, err)
+	}
+	action.Start = start
 	return nil
 }
 

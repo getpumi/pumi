@@ -133,11 +133,14 @@ func (x *MergePerformed) GetTrailers() []*MergePerformed_Trailer {
 }
 
 // TrunkUnattested is the data of dev.getpumi.trunk.unattested: the trunk
-// check found a commit without an attestation.
+// check found a commit without an attestation. The kernel's trunk check
+// appends it (trunk-check TRK-007).
 type TrunkUnattested struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The commit.
-	Commit        string `protobuf:"bytes,1,opt,name=commit,proto3" json:"commit,omitempty"`
+	Commit string `protobuf:"bytes,1,opt,name=commit,proto3" json:"commit,omitempty"`
+	// Why the commit has no valid attestation.
+	Reason        string `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -175,6 +178,13 @@ func (*TrunkUnattested) Descriptor() ([]byte, []int) {
 func (x *TrunkUnattested) GetCommit() string {
 	if x != nil {
 		return x.Commit
+	}
+	return ""
+}
+
+func (x *TrunkUnattested) GetReason() string {
+	if x != nil {
+		return x.Reason
 	}
 	return ""
 }
@@ -309,9 +319,10 @@ const file_pumi_events_v1alpha1_forge_proto_rawDesc = "" +
 	"\btrailers\x18\x02 \x03(\v2,.pumi.events.v1alpha1.MergePerformed.TrailerR\btrailers\x1a1\n" +
 	"\aTrailer\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value\")\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value\"A\n" +
 	"\x0fTrunkUnattested\x12\x16\n" +
-	"\x06commit\x18\x01 \x01(\tR\x06commit\"\xdd\x01\n" +
+	"\x06commit\x18\x01 \x01(\tR\x06commit\x12\x16\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\"\xdd\x01\n" +
 	"\rCheckIngested\x12\x14\n" +
 	"\x05check\x18\x01 \x01(\tR\x05check\x12\x16\n" +
 	"\x06commit\x18\x02 \x01(\tR\x06commit\x12B\n" +

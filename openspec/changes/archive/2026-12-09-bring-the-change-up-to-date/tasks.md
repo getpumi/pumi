@@ -75,6 +75,6 @@ Write each test, run it with `go test` of its package (a package of the `api` mo
 
 ## 9. For a person
 
-- [ ] 9.1 In getpumi/adapter-github, do the update: fetch the trunk's head commit from the forge into the workspace's repository, with its history back to the parent of the head commit and every object of their trees (not a shallow fetch), with the token of the named variable, and report it as a `pumi.forge.v1alpha1.Update`; run `RunForge` at this change's commit of the conformance module (UPD-009, FRG-008).
-- [ ] 9.2 In `.pumi/pumi.txtpb`, pin the GitHub adapter built from the commit of task 9.1, with its SHA-256, in the `forge` section and the build comment (decision 0308).
+- [x] 9.1 In getpumi/adapter-github, do the update: fetch the trunk's head commit from the forge into the workspace's repository, with its history back to the parent of the head commit and every object of their trees (not a shallow fetch), with the token of the named variable, and report it as a `pumi.forge.v1alpha1.Update`; run `RunForge` at this change's commit of the conformance module (UPD-009, FRG-008).
+- [x] 9.2 In `.pumi/pumi.txtpb`, pin the GitHub adapter built from the commit of task 9.1, with its SHA-256, in the `forge` section and the build comment (decision 0308).
 - [x] 9.3 In `AGENTS.md`, under "Commands", say that when the head of an approved plan is no longer up to date with the trunk, the first workflow fetches the trunk through the forge adapter, merges it into the plan, runs the checks again and waits for a new `pumi approve`, and that a conflict sends the plan back to implementing (UPD-001 to UPD-007).

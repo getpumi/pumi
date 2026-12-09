@@ -252,9 +252,16 @@ func decisionOf(e *cloudeventsv1.CloudEvent, trailers map[string]string) (*event
 	if err := e.GetProtoData().UnmarshalTo(made); err != nil {
 		return nil, unattested("its published event %s does not hold a decision.made: %v", e.GetId(), err)
 	}
-	mode := "enforced"
-	if made.GetMode() == eventsv1alpha1.DecisionMade_MODE_SHADOW {
+	// Pumi writes every decision with its mode, so a decision with none is
+	// not one that Pumi published.
+	var mode string
+	switch made.GetMode() {
+	case eventsv1alpha1.DecisionMade_MODE_ENFORCED:
+		mode = "enforced"
+	case eventsv1alpha1.DecisionMade_MODE_SHADOW:
 		mode = "shadow"
+	case eventsv1alpha1.DecisionMade_MODE_UNSPECIFIED:
+		return nil, unattested("its decision.made %s has no mode", e.GetId())
 	}
 	switch {
 	case e.GetId() != trailers[decisionTrailer]:

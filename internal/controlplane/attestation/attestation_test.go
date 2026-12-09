@@ -333,6 +333,10 @@ func TestWhatAttestsACommit(t *testing.T) {
 			changed(func(m *merge) { m.made.Mode = eventsv1alpha1.DecisionMade_MODE_SHADOW }),
 			[]string{"shadow", "enforced"},
 		},
+		"no mode": {
+			changed(func(m *merge) { m.made.Mode = eventsv1alpha1.DecisionMade_MODE_UNSPECIFIED }),
+			[]string{"no mode"},
+		},
 		"another action": {changed(func(m *merge) { m.made.Action = "checks" }), []string{"checks", "merge"}},
 		"a deny":         {changed(func(m *merge) { m.made.Outcome = eventsv1alpha1.DecisionMade_OUTCOME_DENY }), []string{"allow"}},
 		"a basis that does not allow it": {

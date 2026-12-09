@@ -345,6 +345,27 @@ func Run(ctx context.Context, cfg Config) error {
 	return ctx.Err()
 }
 
+// openHidden opens the repository of cfg for a run of an adapter. With a forge
+// adapter, it first makes the process not dumpable, so that no other process
+// of the user reads the forge's token from the runner's own environment, and
+// keeps the token's variable from every git command of the repository
+// (forge-adapter FRG-004). RunOne and MergeStatus both start from it.
+func openHidden(ctx context.Context, cfg Config) (repository, error) {
+	if cfg.Forge != nil {
+		if err := hideEnvironment(); err != nil {
+			return repository{}, fmt.Errorf("runner: the runner's environment, which holds the forge's token, could not be hidden: %w", err)
+		}
+	}
+	repo, err := openRepository(ctx, cfg.Repository)
+	if err != nil {
+		return repository{}, err
+	}
+	if cfg.Forge != nil {
+		repo.hide = cfg.Forge.TokenEnv
+	}
+	return repo, nil
+}
+
 // RunOne claims an invocation through RunnerService, runs it and reports
 // its result. It reports whether it claimed one: Claim is a long poll,
 // which ends with none when no invocation was ready.
@@ -462,19 +483,9 @@ func RunOne(ctx context.Context, cfg Config) (bool, error) {
 	if err := cfg.check(); err != nil {
 		return false, err
 	}
-	// No other process of the user may read the forge's token from the
-	// runner's own environment (forge-adapter FRG-004).
-	if cfg.Forge != nil {
-		if err := hideEnvironment(); err != nil {
-			return false, fmt.Errorf("runner: the runner's environment, which holds the forge's token, could not be hidden: %w", err)
-		}
-	}
-	repo, err := openRepository(ctx, cfg.Repository)
+	repo, err := openHidden(ctx, cfg)
 	if err != nil {
 		return false, err
-	}
-	if cfg.Forge != nil {
-		repo.hide = cfg.Forge.TokenEnv
 	}
 	// The lease is counted from before the claim, so that the runner never
 	// takes it to end later than the control plane does (decision 0205).

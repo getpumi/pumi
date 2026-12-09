@@ -84,17 +84,9 @@ func MergeStatus(ctx context.Context, cfg Config, doc *runnerv1alpha1.Invocation
 	if doc.GetComponent().GetKind() != harnessv1alpha1.Component_KIND_EXTERNAL_ACTION || doc.GetForgeAction() == nil {
 		return false, "", fmt.Errorf("runner: the invocation %s is no external action with a forge action", doc.GetInvocation())
 	}
-	if cfg.Forge != nil {
-		if err := hideEnvironment(); err != nil {
-			return false, "", fmt.Errorf("runner: the runner's environment, which holds the forge's token, could not be hidden: %w", err)
-		}
-	}
-	repo, err := openRepository(ctx, cfg.Repository)
+	repo, err := openHidden(ctx, cfg)
 	if err != nil {
 		return false, "", err
-	}
-	if cfg.Forge != nil {
-		repo.hide = cfg.Forge.TokenEnv
 	}
 	status := proto.CloneOf(doc)
 	status.ForgeAction.Kind = harnessv1alpha1.ForgeAction_KIND_MERGE_STATUS

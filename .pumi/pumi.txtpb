@@ -20,7 +20,7 @@
 #
 #   getpumi/adapter-claude-code 8f1aec449ca6575961138251c7fb25156a2d3195
 #   getpumi/adapter-codex       b184e838e4fc99808f56b4ec817716220c5c13d7
-#   getpumi/adapter-github      c10d19537489bd0628b3af05b5f90508b4c4ca02
+#   getpumi/adapter-github      b627a0b92075e3d6f90f1c2b629188219ebddbf8
 #   getpumi/adapter-openspec    508fcfce949c8ed927d5b9553803a114c685a3f0
 #   getpumi/adapter-lizard      3c7e9387a868a922ae70e83311ede56bc52ec18c
 #   getpumi/pumi                e62edbbffbc1a92da6a2e8b42d5167a40ec3009b
@@ -52,9 +52,12 @@ trunk: "main"
 # open its pull requests; only the forge adapter gets it.
 forge {
   executable: "../bin/adapters/adapter-github"
-  sha256: "775f6f33ab78de966fda5dad5b4c3eadb18d093113e6c685875c24e232aa2843"
+  sha256: "da4b108533273f7aa139bb85dbbf7f257647aee51353edff62d635008836a03d"
   token_env: "PUMI_GITHUB_TOKEN"
   repository: "getpumi/pumi"
+  # The maintainer's GitHub login, mapped to the git user.email that
+  # pumi approve and pumi reject record as the person (RVW-008).
+  reviewers { key: "WalkingDisaster" value: "215039+WalkingDisaster@users.noreply.github.com" }
 }
 
 # The lock, read from the trunk commit, which chooses the profile

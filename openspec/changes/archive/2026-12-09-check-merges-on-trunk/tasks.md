@@ -63,6 +63,6 @@ Write each test, run it with `go test` of its package (a package of the `api` mo
 
 ## 8. For a person
 
-- [ ] 8.1 In getpumi/adapter-github, create `refs/pumi/start` on the forge at the forge action's `start`, on a push and a merge, when the forge has none, and never move it; run `RunForge` at this change's commit of the conformance module (TRK-008, TRK-010).
-- [ ] 8.2 In `.pumi/pumi.txtpb`, pin the GitHub adapter built from the commit of task 8.1, with its SHA-256, in the `forge` section and the build comment (decision 0308).
+- [x] 8.1 In getpumi/adapter-github, create `refs/pumi/start` on the forge at the forge action's `start`, on a push and a merge, when the forge has none, and never move it; run `RunForge` at this change's commit of the conformance module (TRK-008, TRK-010).
+- [x] 8.2 In `.pumi/pumi.txtpb`, pin the GitHub adapter built from the commit of task 8.1, with its SHA-256, in the `forge` section and the build comment (decision 0308).
 - [x] 8.3 In `AGENTS.md`, under "Commands", describe `pumi verify --config .pumi/pumi.txtpb`: it checks each commit of the trunk after `refs/pumi/start` from the clone alone, prints the trunk report and exits with status 1 when a commit is unattested, and needs `refs/pumi/start` and `refs/notes/pumi` fetched from the forge; and say that pumi run records a trunk commit without a valid attestation as trunk.unattested (TRK-005 to TRK-008).

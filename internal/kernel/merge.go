@@ -48,7 +48,9 @@ func (r *planRun) credit(invocation string) {
 }
 
 // followApproval records a person's answer about a tree of the plan: a later
-// rejection takes the person's approval of the tree back, as for approved.by.
+// rejection takes the person's approval of the tree back. The projection of
+// approved.by in internal/controlplane/projections applies the same rule; the
+// kernel cannot import it, so a change to the rule changes both.
 func (r *planRun) followApproval(a *eventsv1alpha1.ApprovalRecorded) {
 	if r.approvals == nil {
 		r.approvals = map[string]map[string]bool{}

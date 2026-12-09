@@ -79,6 +79,7 @@ const (
 	faultOtherPull            = "posts the comment on another pull request"
 	faultOtherBody            = "posts the comment with another body"
 	faultPostsAgain           = "posts the comment again when the action runs again"
+	faultAnyAuthor            = "takes another user's comment with the body for its own"
 )
 
 // mergeCommits is a way of the fake forge adapter, not a fault: it merges with
@@ -161,6 +162,7 @@ func TestRunForgeFailsOnlyTheScenarioOfTheFault(t *testing.T) {
 		faultOtherPull:            {"forge-comment"},
 		faultOtherBody:            {"forge-comment"},
 		faultPostsAgain:           {"forge-comment"},
+		faultAnyAuthor:            {"forge-comment"},
 
 		faultNoPush:           {"forge-push"},
 		faultSecondPull:       {"forge-push"},
@@ -529,6 +531,11 @@ func (f *fakeForge) otherToken() string {
 
 // call calls the REST API of the repository with token and returns the status.
 func (f *fakeForge) call(token, method, path string, body, into any) (int, error) {
+	return f.callAPI(token, method, "/repos/"+f.inv.GetForge().GetRepository()+path, body, into)
+}
+
+// callAPI is call with a path under the REST API's root.
+func (f *fakeForge) callAPI(token, method, path string, body, into any) (int, error) {
 	var reader io.Reader
 	if body != nil {
 		data, err := json.Marshal(body)
@@ -537,7 +544,7 @@ func (f *fakeForge) call(token, method, path string, body, into any) (int, error
 		}
 		reader = strings.NewReader(string(data))
 	}
-	url := f.inv.GetForge().GetUrl() + "/api/v3/repos/" + f.inv.GetForge().GetRepository() + path
+	url := f.inv.GetForge().GetUrl() + "/api/v3" + path
 	req, err := http.NewRequestWithContext(contextOfRun(), method, url, reader)
 	if err != nil {
 		return 0, err
@@ -1004,7 +1011,7 @@ func (f *fakeForge) lineComments(pull string, review int) ([]*eventsv1alpha1.App
 }
 
 // comment posts the body as a comment on the pull request of the head commit,
-// unless an earlier comment has its first line.
+// unless an earlier comment of the token's own user has its first line.
 func (f *fakeForge) comment() (proto.Message, error) {
 	pull, err := f.pullOfHead()
 	if err != nil {
@@ -1016,7 +1023,10 @@ func (f *fakeForge) comment() (proto.Message, error) {
 	}
 	path := "/issues/" + strconv.Itoa(number) + "/comments"
 	type issueComment struct {
-		ID   int    `json:"id"`
+		ID   int `json:"id"`
+		User struct {
+			Login string `json:"login"`
+		} `json:"user"`
 		Body string `json:"body"`
 		URL  string `json:"html_url"`
 	}
@@ -1024,10 +1034,17 @@ func (f *fakeForge) comment() (proto.Message, error) {
 	if err := f.get(path, &listed); err != nil {
 		return nil, err
 	}
+	var user struct {
+		Login string `json:"login"`
+	}
+	if status, err := f.callAPI(f.token, http.MethodGet, "/user", nil, &user); err != nil || status != http.StatusOK {
+		return nil, fmt.Errorf("GET /user: status %d, %w", status, err)
+	}
 	body := f.inv.GetForge().GetAction().GetBody()
 	first, _, _ := strings.Cut(body, "\n")
 	for _, c := range listed {
-		if line, _, _ := strings.Cut(c.Body, "\n"); line == first && f.fault != faultPostsAgain {
+		mine := c.User.Login == user.Login || f.fault == faultAnyAuthor
+		if line, _, _ := strings.Cut(c.Body, "\n"); line == first && mine && f.fault != faultPostsAgain {
 			return &forgev1alpha1.CommentPosted{Id: strconv.Itoa(c.ID), Url: c.URL}, nil
 		}
 	}

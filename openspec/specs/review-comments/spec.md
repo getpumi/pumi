@@ -155,7 +155,7 @@ After `merging`, the first workflow SHALL go on advance to `reading-comments`, w
 - **THEN** the plan's tree and its head commit stay those that merged
 
 ### Requirement: [RVW-011] Pumi posts the proposals on the merged pull request
-`posting-follow-ups` SHALL start the forge action comment, whose body the kernel writes from each comment and its proposal, and go on advance to `merged`. The forge adapter SHALL post the body on the pull request of the head commit once, also when the action runs again. Pumi SHALL file nothing in a project management tool. `proposing-follow-ups` and `posting-follow-ups` SHALL run again on failure or doubt, then escalate.
+`posting-follow-ups` SHALL start the forge action comment, whose body the kernel writes from each comment and its proposal, and go on advance to `merged`. The forge adapter SHALL post the body on the pull request of the head commit once, also when the action runs again. Only a comment by the user whose token the adapter holds SHALL count as one it posted before. Pumi SHALL file nothing in a project management tool. `proposing-follow-ups` and `posting-follow-ups` SHALL run again on failure or doubt, then escalate.
 
 #### Scenario: The comment's body
 - **WHEN** the proposals are nothing for `c1`, with a reason, and an issue for `c2`, with a title, a text and a reason
@@ -164,6 +164,10 @@ After `merging`, the first workflow SHALL go on advance to `reading-comments`, w
 #### Scenario: Posted once
 - **WHEN** the comment action is in doubt and runs again
 - **THEN** the kernel does not ask the forge, the action runs again, and the pull request has one comment with the body
+
+#### Scenario: Another user's comment
+- **WHEN** another user has posted a comment with the body on the pull request
+- **THEN** the forge adapter posts the body as its own comment
 
 #### Scenario: Merged
 - **WHEN** the comment action succeeds

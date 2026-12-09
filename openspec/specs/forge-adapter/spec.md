@@ -131,7 +131,7 @@ The `conformance` module SHALL have a suite, `RunForge`, that a forge adapter's 
 - **THEN** the reviews scenario fails, and only it
 
 #### Scenario: Comment
-- **WHEN** a fake adapter posts the comment on another pull request, posts it with another body, or posts it a second time when the action runs again
+- **WHEN** a fake adapter posts the comment on another pull request, posts it with another body, posts it a second time when the action runs again, or takes another user's comment with the body for its own
 - **THEN** the comment scenario fails, and only it
 
 #### Scenario: The process contract

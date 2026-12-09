@@ -66,11 +66,16 @@ type fakeLineComment struct {
 	body, hunk, user string
 }
 
-// fakeIssueComment is a comment on a pull request's conversation.
+// fakeIssueComment is a comment on a pull request's conversation, by the
+// user of the login.
 type fakeIssueComment struct {
-	id   int
-	body string
+	id          int
+	body, login string
 }
+
+// tokenLogin is the login of the user whose token the fake accepts, which
+// GET /user gives and every comment that an adapter posts has.
+const tokenLogin = "pumi-runs"
 
 // fakePull is a pull request of the fake forge.
 type fakePull struct {
@@ -525,6 +530,9 @@ func (g *fakeGitHub) api() http.Handler {
 			handle(w, r)
 		})
 	}
+	mux.HandleFunc("GET /api/v3/user", func(w http.ResponseWriter, _ *http.Request) {
+		respond(w, http.StatusOK, map[string]string{"login": tokenLogin})
+	})
 	return mux
 }
 
@@ -535,21 +543,22 @@ func (g *fakeGitHub) review(p *fakePull, reviews []fakeReview) {
 	g.reviews[p.number] = reviews
 }
 
-// remark adds a comment to the conversation of the pull request p.
-func (g *fakeGitHub) remark(p *fakePull, body string) {
+// remark adds a comment by the user of the login to the conversation of the
+// pull request p.
+func (g *fakeGitHub) remark(p *fakePull, login, body string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	g.addComment(p.number, body)
+	g.addComment(p.number, login, body)
 }
 
-// addComment adds a comment to the pull request of the number. The caller holds
-// mu.
-func (g *fakeGitHub) addComment(number int, body string) fakeIssueComment {
+// addComment adds a comment by the user of the login to the pull request of
+// the number. The caller holds mu.
+func (g *fakeGitHub) addComment(number int, login, body string) fakeIssueComment {
 	id := 1000
 	for _, c := range g.comments {
 		id += len(c)
 	}
-	c := fakeIssueComment{id: id + 1, body: body}
+	c := fakeIssueComment{id: id + 1, body: body, login: login}
 	g.comments[number] = append(g.comments[number], c)
 	return c
 }
@@ -646,7 +655,9 @@ func (g *fakeGitHub) listIssueComments(w http.ResponseWriter, r *http.Request) {
 	}
 	out := []map[string]any{}
 	for _, c := range g.comments[p.number] {
-		out = append(out, map[string]any{"id": c.id, "body": c.body, "html_url": g.commentURL(p, c.id)})
+		out = append(out, map[string]any{
+			"id": c.id, "user": map[string]string{"login": c.login}, "body": c.body, "html_url": g.commentURL(p, c.id),
+		})
 	}
 	respond(w, http.StatusOK, out)
 }
@@ -664,8 +675,10 @@ func (g *fakeGitHub) createIssueComment(w http.ResponseWriter, r *http.Request) 
 		unprocessable(w, "Validation Failed")
 		return
 	}
-	c := g.addComment(p.number, *b.Body)
-	respond(w, http.StatusCreated, map[string]any{"id": c.id, "body": c.body, "html_url": g.commentURL(p, c.id)})
+	c := g.addComment(p.number, tokenLogin, *b.Body)
+	respond(w, http.StatusCreated, map[string]any{
+		"id": c.id, "user": map[string]string{"login": c.login}, "body": c.body, "html_url": g.commentURL(p, c.id),
+	})
 }
 
 // pullJSON is p as the REST API gives it. single is set for the response about

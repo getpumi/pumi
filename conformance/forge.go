@@ -697,7 +697,8 @@ func checkLineComments(t T, r *forgev1alpha1.Reviews_Review, want []fakeLineComm
 const commentBody = "Proposed follow-ups of the plan conformance\n\nNothing is proposed."
 
 // playComment checks the comment: the body posted once on the pull request of
-// the head commit, also when the action runs again.
+// the head commit, also when the action runs again, where only a comment of
+// the token's own user counts as posted.
 func playComment(t T, a *ForgeAdapter) {
 	t.Helper()
 	w := newForgeWorld(t, a)
@@ -706,7 +707,9 @@ func playComment(t T, a *ForgeAdapter) {
 	if err != nil {
 		t.Fatalf("conformance: %v", err)
 	}
-	w.forge.remark(pull, "A person's comment")
+	w.forge.remark(pull, "alice", "A person's comment")
+	// Another user's comment with the same body is not the adapter's.
+	w.forge.remark(pull, "mallory", commentBody)
 	action := w.action(harnessv1alpha1.ForgeAction_KIND_COMMENT)
 	first, ok := complete[*forgev1alpha1.CommentPosted](t, w, action)
 	if !ok {
@@ -717,7 +720,7 @@ func playComment(t T, a *ForgeAdapter) {
 		return
 	}
 	comments := w.forge.commentsOn()
-	if want := []string{"A person's comment", commentBody}; !slices.Equal(comments[pull.number], want) || len(comments[other.number]) != 0 {
+	if want := []string{"A person's comment", commentBody, commentBody}; !slices.Equal(comments[pull.number], want) || len(comments[other.number]) != 0 {
 		t.Errorf("the comments of the pull requests are %v, want only %q on the pull request %d", comments, want, pull.number)
 	}
 	if first.GetId() == "" || again.GetId() != first.GetId() || first.GetUrl() == "" {

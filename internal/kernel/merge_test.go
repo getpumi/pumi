@@ -431,6 +431,33 @@ func TestAMergeInDoubtThatHappenedIsRecordedAndThePlanMerges(t *testing.T) {
 	}
 }
 
+// TestAMergeInDoubtThatHappenedWithNoCommitIsAnError: an adapter that says the
+// merge in doubt happened but names no merge commit gives the kernel nothing to
+// record, so recovery fails and the kernel appends nothing.
+//
+// Verifies: AMG-009
+func TestAMergeInDoubtThatHappenedWithNoCommitIsAnError(t *testing.T) {
+	p := writtenAndApproved(t, signOff)
+	p.readHead(t)
+	p.mergeAction(t)
+	again := p.restarted(t)
+	again.k.cfg.Resolve = func(context.Context, *runnerv1alpha1.Invocation) (bool, string, error) {
+		return true, "", nil
+	}
+	again.k.ended[again.r.invocation] = true
+	err := again.r.recoverInDoubt(t.Context())
+	if err == nil || !strings.Contains(err.Error(), "names no merge commit") {
+		t.Errorf("recovery returned %v, want an error that the adapter names no merge commit", err)
+	}
+	if len(again.gate.appended) != 0 {
+		t.Errorf("the kernel appended %v, want nothing", again.gate.appended)
+	}
+}
+
+// TestAMergeInDoubtThatDidNotHappenRunsAgain: when the adapter says the merge
+// in doubt did not happen, the kernel records nothing and merging runs the
+// merge again as a new invocation.
+//
 // Verifies: AMG-009
 func TestAMergeInDoubtThatDidNotHappenRunsAgain(t *testing.T) {
 	p, _ := mergeInDoubt(t, false, "")

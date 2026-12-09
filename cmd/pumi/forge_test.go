@@ -29,6 +29,7 @@ import (
 	"getpumi.dev/pumi/internal/controlplane/blobstore"
 	"getpumi.dev/pumi/internal/kernel/firstworkflow"
 	"getpumi.dev/pumi/internal/kernel/refinement"
+	"getpumi.dev/pumi/internal/runner"
 	"getpumi.dev/pumi/internal/shared"
 )
 
@@ -486,6 +487,23 @@ func TestPumiRunsResolveAsksTheForgeAdapter(t *testing.T) {
 	})
 	if err != nil || !happened || commit != mergedCommit {
 		t.Errorf("Resolve = %v, %q, %v; want true and %q; the output:\n%s", happened, commit, err, mergedCommit, out.buf.String())
+	}
+}
+
+// TestPumiRunsResolveAsksOnlyAboutAMerge: the Resolve that pumi run gives the
+// kernel refuses an external action that is not a merge, without starting the
+// forge adapter, because a merge is the only one the kernel asks about.
+//
+// Verifies: AMG-009
+func TestPumiRunsResolveAsksOnlyAboutAMerge(t *testing.T) {
+	resolve := resolveMerge(runner.Config{})
+	happened, commit, err := resolve(t.Context(), &runnerv1alpha1.Invocation{
+		Invocation:  "a1/9",
+		Component:   &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_EXTERNAL_ACTION},
+		ForgeAction: &harnessv1alpha1.ForgeAction{Kind: harnessv1alpha1.ForgeAction_KIND_PUSH},
+	})
+	if err == nil || happened || commit != "" || !strings.Contains(err.Error(), "cannot say whether the action KIND_PUSH") {
+		t.Errorf("Resolve of a push = %v, %q, %v; want the error that it is no merge", happened, commit, err)
 	}
 }
 

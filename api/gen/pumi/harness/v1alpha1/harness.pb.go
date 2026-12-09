@@ -797,7 +797,11 @@ type ForgeAction struct {
 	// CloudEvent. After the merge, the adapter writes it, byte for byte, as the
 	// git note of the merge commit in refs/notes/pumi, and pushes that ref
 	// (approved-merge AMG-006).
-	Decision      string `protobuf:"bytes,8,opt,name=decision,proto3" json:"decision,omitempty"`
+	Decision string `protobuf:"bytes,8,opt,name=decision,proto3" json:"decision,omitempty"`
+	// For a push and a merge, the start of the trunk check. The adapter creates
+	// refs/pumi/start on the forge at that commit when the forge has none, and
+	// never moves it (trunk-check TRK-008, decision 0540).
+	Start         string `protobuf:"bytes,9,opt,name=start,proto3" json:"start,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -884,6 +888,13 @@ func (x *ForgeAction) GetMergeMessage() string {
 func (x *ForgeAction) GetDecision() string {
 	if x != nil {
 		return x.Decision
+	}
+	return ""
+}
+
+func (x *ForgeAction) GetStart() string {
+	if x != nil {
+		return x.Start
 	}
 	return ""
 }
@@ -2294,7 +2305,7 @@ const file_pumi_harness_v1alpha1_harness_proto_rawDesc = "" +
 	"repository\x12\x10\n" +
 	"\x03url\x18\x02 \x01(\tR\x03url\x12\x1b\n" +
 	"\ttoken_env\x18\x03 \x01(\tR\btokenEnv\x12:\n" +
-	"\x06action\x18\x04 \x01(\v2\".pumi.harness.v1alpha1.ForgeActionR\x06action\"\xb6\x03\n" +
+	"\x06action\x18\x04 \x01(\v2\".pumi.harness.v1alpha1.ForgeActionR\x06action\"\xcc\x03\n" +
 	"\vForgeAction\x12;\n" +
 	"\x04kind\x18\x01 \x01(\x0e2'.pumi.harness.v1alpha1.ForgeAction.KindR\x04kind\x12>\n" +
 	"\vhead_commit\x18\x02 \x01(\v2\x1d.pumi.harness.v1alpha1.CommitR\n" +
@@ -2304,7 +2315,8 @@ const file_pumi_harness_v1alpha1_harness_proto_rawDesc = "" +
 	"\x05title\x18\x05 \x01(\tR\x05title\x12\x12\n" +
 	"\x04body\x18\x06 \x01(\tR\x04body\x12#\n" +
 	"\rmerge_message\x18\a \x01(\tR\fmergeMessage\x12\x1a\n" +
-	"\bdecision\x18\b \x01(\tR\bdecision\"\x90\x01\n" +
+	"\bdecision\x18\b \x01(\tR\bdecision\x12\x14\n" +
+	"\x05start\x18\t \x01(\tR\x05start\"\x90\x01\n" +
 	"\x04Kind\x12\x14\n" +
 	"\x10KIND_UNSPECIFIED\x10\x00\x12\r\n" +
 	"\tKIND_PUSH\x10\x01\x12\x16\n" +

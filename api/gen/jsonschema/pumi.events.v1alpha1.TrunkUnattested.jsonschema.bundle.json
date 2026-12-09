@@ -3,11 +3,16 @@
     "pumi.events.v1alpha1.TrunkUnattested.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
-      "description": "TrunkUnattested is the data of dev.getpumi.trunk.unattested: the trunk\n check found a commit without an attestation.",
+      "description": "TrunkUnattested is the data of dev.getpumi.trunk.unattested: the trunk\n check found a commit without an attestation. The kernel's trunk check\n appends it (trunk-check TRK-007).",
       "properties": {
         "commit": {
           "default": "",
           "description": "The commit.",
+          "type": "string"
+        },
+        "reason": {
+          "default": "",
+          "description": "Why the commit has no valid attestation.",
           "type": "string"
         }
       },

@@ -22,10 +22,13 @@ message MergePerformed {
 }
 
 // TrunkUnattested is the data of dev.getpumi.trunk.unattested: the trunk
-// check found a commit without an attestation.
+// check found a commit without an attestation. The kernel's trunk check
+// appends it (trunk-check TRK-007).
 message TrunkUnattested {
   // The commit.
   string commit = 1;
+  // Why the commit has no valid attestation.
+  string reason = 2;
 }
 
 // CheckIngested is the data of dev.getpumi.check.ingested: the result of a

@@ -20,7 +20,7 @@
 #
 #   getpumi/adapter-claude-code 8f1aec449ca6575961138251c7fb25156a2d3195
 #   getpumi/adapter-codex       b184e838e4fc99808f56b4ec817716220c5c13d7
-#   getpumi/adapter-github      f4be9e8ac1fa6dbac4a38c8e3ddcdd59feb775c1
+#   getpumi/adapter-github      d3bf994d913355f5869893863d6f619ce1adf0a9
 #   getpumi/adapter-openspec    508fcfce949c8ed927d5b9553803a114c685a3f0
 #   getpumi/adapter-lizard      3c7e9387a868a922ae70e83311ede56bc52ec18c
 #   getpumi/pumi                e62edbbffbc1a92da6a2e8b42d5167a40ec3009b
@@ -52,7 +52,7 @@ trunk: "main"
 # open its pull requests; only the forge adapter gets it.
 forge {
   executable: "../bin/adapters/adapter-github"
-  sha256: "f47564510b67e017cf99a7acb7f1fa0dde099c1ec5cb422f3b4a303b3d461933"
+  sha256: "5f5b0b71ac605433c0bd19d3ceea1212f357f37bc11f43fc924ddeb7d1767a04"
   token_env: "PUMI_GITHUB_TOKEN"
   repository: "getpumi/pumi"
 }

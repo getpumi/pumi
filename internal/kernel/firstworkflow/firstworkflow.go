@@ -178,6 +178,9 @@ func taskTexts(def *workflowv1alpha1.Workflow, base, own fs.FS) (fs.FS, error) {
 		if inv := s.GetInvoke(); inv != nil && inv.GetKind() != workflowv1alpha1.Invoke_KIND_CHECK {
 			named[inv.GetTask()+".md"] = true
 		}
+		if s.GetWait().GetReadReviews() {
+			named[workflow.ReadReviewsTask+".md"] = true
+		}
 	}
 	entries, err := fs.ReadDir(own, ".")
 	if err != nil {

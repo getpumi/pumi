@@ -210,7 +210,7 @@ func checkAttribute(name string, attr resolved.Attribute, byAttribute map[string
 }
 
 // permissions are the actions of 0141 for the permissions.
-var permissions = []string{"approve", "cancel", "override", "writeVerdict"}
+var permissions = []string{"approve", "cancel", "override", "reject", "writeVerdict"}
 
 // workflowActions are the actions of 0169 and 0171 that the workflow's
 // transitions name besides the gates.

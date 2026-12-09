@@ -176,6 +176,21 @@ message Invocation {
   // forge adapter in the harness invocation's forge. Unset for any other
   // invocation.
   pumi.harness.v1alpha1.ForgeAction forge_action = 19;
+
+  // Rejections is what the runner needs to record the rejections that a
+  // pull request's reviews give (review-comments RVW-002 and RVW-003).
+  message Rejections {
+    // The plan.
+    string plan = 1;
+    // The ids of the reviews that an approval.recorded of the plan names.
+    repeated string recorded_reviews = 2;
+  }
+
+  // Set only for a read of the reviews while the plan awaits approval, whose
+  // runner waits the check interval before it and records each review that
+  // requests changes as a rejection. It stays in the runner's document, as
+  // base_commit does.
+  Rejections rejections = 20;
 }
 
 // HeartbeatRequest is the request of Heartbeat.
@@ -200,6 +215,10 @@ message HeartbeatResponse {
   Cancel cancel = 1;
   // How long the renewed lease lasts.
   google.protobuf.Duration lease_timeout = 2;
+  // Whether someone told the control plane that the reviews of the
+  // invocation's plan are available, so that the runner ends the wait of a
+  // read of the reviews (review-comments RVW-002).
+  bool reviews_available = 3;
 }
 
 // ReportRequest is the request of Report.
@@ -214,9 +233,10 @@ message ReportRequest {
   // invocation.result and invocation.finished. The invocation decides which
   // types are allowed: a gate-role invocation may report verdict.recorded
   // and warning.raised, an external-action invocation merge.performed,
-  // check.ingested and trunk.unattested, and an agent-role invocation
-  // only dev.getpumi.model_role.switched, when a limit switched its model
-  // role to its fallback (decisions 0156 and 0246).
+  // check.ingested, trunk.unattested and approval.recorded, which only
+  // rejects and only in a read of the reviews (review-comments RVW-005), and
+  // an agent-role invocation only dev.getpumi.model_role.switched, when a
+  // limit switched its model role to its fallback (decisions 0156 and 0246).
   repeated io.cloudevents.v1.CloudEvent events = 4;
   // The outcome, appended as invocation.finished.
   pumi.events.v1alpha1.InvocationFinished.Outcome outcome = 5;

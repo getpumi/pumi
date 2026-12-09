@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -233,7 +234,7 @@ func TestAForgeSection(t *testing.T) {
 		t.Fatalf("readConfig = %v, want the file read", err)
 	}
 	want := runner.Forge{Path: cfg.dir + "/bin/forge", SHA256: validSHA, TokenEnv: variable, Repository: "o/r", URL: "https://forge.example.com"}
-	if got := runnerConfig(cfg, nil, nil, "dir", "work", nil).Forge; got == nil || *got != want {
+	if got := runnerConfig(cfg, nil, nil, "dir", "work", nil).Forge; got == nil || !reflect.DeepEqual(*got, want) {
 		t.Errorf("the runner's forge adapter is %+v, want %+v", got, want)
 	}
 	for name, tc := range map[string]struct{ field, value string }{
@@ -261,7 +262,35 @@ func TestAForgeSection(t *testing.T) {
 	}
 }
 
-// TestTheCheckIntervalOfTheForge: the runner gets the forge section's
+// TestTheReviewersOfTheForge: forge.reviewers gives the runner the person of
+// each login, and an empty login or person is refused, naming it.
+//
+// Verifies: RVW-008
+func TestTheReviewersOfTheForge(t *testing.T) {
+	const section = `forge { executable: "bin/forge" sha256: "%s" token_env: "PUMI_VARIABLE_1" repository: "o/r" %s }`
+	read := func(reviewers string) (*config, error) {
+		return readConfig(writeTestConfig(t, models(signedIn)+"\n"+fmt.Sprintf(section, validSHA, reviewers)))
+	}
+	cfg, err := read(`reviewers { key: "octo" value: "octo@example.com" }`)
+	if err != nil {
+		t.Fatalf("readConfig = %v, want the file read", err)
+	}
+	if got := runnerConfig(cfg, nil, nil, "dir", "work", nil).Forge.Reviewers; len(got) != 1 || got["octo"] != "octo@example.com" {
+		t.Errorf("the runner's reviewers are %v", got)
+	}
+	for name, reviewers := range map[string]string{
+		"an empty person": `reviewers { key: "octo" value: "" }`,
+		"an empty login":  `reviewers { key: "" value: "octo@example.com" }`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := read(reviewers); err == nil || !strings.Contains(err.Error(), "forge.reviewers") {
+				t.Errorf("readConfig = %v, want an error that names forge.reviewers", err)
+			}
+		})
+	}
+}
+
+// TestTheCheckIntervalOfTheForge:the runner gets the forge section's
 // check_interval, one minute when it is not set and none when it is zero, and a
 // negative one is refused, naming it.
 //

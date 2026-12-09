@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
@@ -111,6 +112,14 @@ func TestHeartbeatCanCarryACancelRequest(t *testing.T) {
 		t.Error("HeartbeatResponse.cancel is not a message that can be unset (decision 0035)")
 	}
 	fieldOf(t, m.Output(), "lease_timeout")
+	// Verifies: RVW-002
+	if f := fieldOf(t, m.Output(), "reviews_available"); f.Kind() != protoreflect.BoolKind || f.Number() != 3 {
+		t.Error("HeartbeatResponse.reviews_available is not a bool with the number 3")
+	}
+	view := (&controlplanev1alpha1.ReviewsAvailableRequest{}).ProtoReflect().Descriptor()
+	if got := fieldNames(view); !slices.Equal(got, []string{"plan"}) {
+		t.Errorf("ReviewsAvailableRequest has %q, want plan", got)
+	}
 }
 
 func TestReportCarriesTheLeaseNumberAndTheResult(t *testing.T) {
@@ -199,7 +208,7 @@ func TestTheInvocationDocumentHasEveryFieldOf0024(t *testing.T) {
 	doc := (&runnerv1alpha1.Invocation{}).ProtoReflect().Descriptor()
 	want := []string{
 		"archived_tree", "base_commit", "budget", "capabilities", "component", "credential_handles", "fixed_paths",
-		"forge_action", "handoff", "idempotency_key", "image_digest", "input", "invocation", "isolation", "metric_thresholds", "model_role", "output_message", "returns_tree",
+		"forge_action", "handoff", "idempotency_key", "image_digest", "input", "invocation", "isolation", "metric_thresholds", "model_role", "output_message", "rejections", "returns_tree",
 		"role",
 	}
 	slices.Sort(want)

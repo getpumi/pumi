@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: The Pumi Authors
+
+# "reading-comments" reads the reviews and has a transition on failed marked
+# triage (review-comments RVW-012).
+name: "small"
+version: "1"
+initial: "reading-comments"
+
+states {
+  name: "reading-comments"
+  invoke {
+    role: ROLE_AGENT
+    kind: KIND_EXTERNAL_ACTION
+    task: "plan"
+    output_message: "pumi.forge.v1alpha1.Reviews"
+    forge_action: KIND_REVIEWS
+  }
+  transitions {
+    trigger { result {} }
+    target: "done"
+    action: "escalate"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "done"
+    action: "escalate"
+  }
+  transitions {
+    trigger { cap_reached {} }
+    target: "done"
+    action: "escalate"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "done"
+    action: "escalate"
+    triage: true
+  }
+}
+
+states {
+  name: "done"
+  final {}
+}

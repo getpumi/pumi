@@ -140,7 +140,7 @@ func TestEveryAgentTaskOfTheFirstWorkflowHasTheProjectSection(t *testing.T) {
 	files := treeFiles{"AGENTS.md": true, "docs/style.md": true}
 	k, r := firstWorkflowKernel(t, testProject, files)
 	states := agentStates(t, k.cfg.Workflow)
-	want := []string{"archived-implementing", "comparing", "conformance-audit", "implementing", "plan-review", "planning", "second-opinion"}
+	want := []string{"archived-implementing", "comparing", "conformance-audit", "implementing", "plan-review", "planning", "proposing-follow-ups", "second-opinion"}
 	for _, judged := range []string{"comparing", "conformance-audit", "plan-review", "request"} {
 		want = append(want, judged+"-advocating", judged+"-challenging", judged+"-ruling")
 	}
@@ -192,7 +192,7 @@ func checkAgentTasks(t *testing.T, r *planRun, states map[string]*workflowv1alph
 	t.Helper()
 	for name, inv := range states {
 		section := project + strings.TrimSuffix(emptyLimits, closingWords) + arbitratedWords + closingWords
-		if isArbitration(inv.GetOutputMessage()) {
+		if isArbitration(inv.GetOutputMessage()) || !canAskIn(inv.GetOutputMessage()) {
 			section = project + emptyLimits
 		}
 		req, err := r.request(t.Context(), name, inv, "cause")

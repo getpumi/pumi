@@ -82,6 +82,15 @@ forbid (
 )
 unless { principal is Pumi::Runner && principal.role == "gate" };
 
+// Only a person or a runner rejects.
+@id("invariant.people-reject")
+forbid (
+  principal,
+  action == Pumi::Action::"reject",
+  resource
+)
+unless { principal is Pumi::Person || principal is Pumi::Runner };
+
 // Only a person approves or overrides.
 @id("invariant.people-decide")
 forbid (

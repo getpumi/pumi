@@ -479,6 +479,9 @@ type fakeService struct {
 	// cancelWhen, when set, makes the response of every heartbeat for which
 	// it reports true carry a cancel request.
 	cancelWhen func() bool
+	// availableWhen, when set, makes the response of every heartbeat for
+	// which it reports true say that the reviews are available.
+	availableWhen func() bool
 	// heartbeatErr is the error of every Heartbeat when set.
 	heartbeatErr error
 	// logFailures is how many of the first SendLog calls fail because the
@@ -531,6 +534,7 @@ func (f *fakeService) Heartbeat(_ context.Context, req *runnerv1alpha1.Heartbeat
 	if f.heartbeats == f.cancelAt || (f.cancelWhen != nil && f.cancelWhen()) {
 		res.Cancel = &runnerv1alpha1.HeartbeatResponse_Cancel{RequestedBy: "/person/michael"}
 	}
+	res.ReviewsAvailable = f.availableWhen != nil && f.availableWhen()
 	return res, nil
 }
 

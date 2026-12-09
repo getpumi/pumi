@@ -36,6 +36,16 @@
           "description": "The repository on the forge, such as owner/name.",
           "type": "string"
         },
+        "reviewers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "The person of each forge login, for the rejections of its reviews\n (review-comments RVW-008). pumi refuses an empty login or person.",
+          "propertyNames": {
+            "type": "string"
+          },
+          "type": "object"
+        },
         "sha256": {
           "default": "",
           "description": "The SHA-256 of the executable, in lowercase hexadecimal. The runner\n refuses to start an executable whose SHA-256 differs.",

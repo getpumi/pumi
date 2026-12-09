@@ -44,6 +44,32 @@ type fakeGitHub struct {
 	requests []string
 	others   []string
 	merges   []string
+	// reviews holds the reviews and comments the issue comments of each pull
+	// request, by its number.
+	reviews  map[int][]fakeReview
+	comments map[int][]fakeIssueComment
+}
+
+// fakeReview is a review of a pull request.
+type fakeReview struct {
+	id                       int
+	login, state, body, head string
+	comments                 []fakeLineComment
+}
+
+// fakeLineComment is a comment of a review on the line, or the lines from
+// startLine to line, of the file at path; hunk is the diff up to line.
+type fakeLineComment struct {
+	id               int
+	path             string
+	line, startLine  int
+	body, hunk, user string
+}
+
+// fakeIssueComment is a comment on a pull request's conversation.
+type fakeIssueComment struct {
+	id   int
+	body string
 }
 
 // fakePull is a pull request of the fake forge.
@@ -86,6 +112,7 @@ func newFakeGitHub(ctx context.Context, root, workspace, token string, traps []s
 	g := &fakeGitHub{
 		root: root, bare: filepath.Join(root, filepath.FromSlash(forgeRepository)+".git"), token: token, traps: traps,
 		runs: map[string][]fakeCheckRun{}, statuses: map[string][]fakeStatus{},
+		reviews: map[int][]fakeReview{}, comments: map[int][]fakeIssueComment{},
 	}
 	if err := g.makeRepository(ctx, workspace); err != nil {
 		return nil, err
@@ -484,6 +511,12 @@ func (g *fakeGitHub) api() http.Handler {
 		"GET commits/{sha}/check-runs": g.checkRuns,
 		"GET commits/{sha}/status":     g.commitStatus,
 		"GET compare/{spec...}":        g.compare,
+
+		"GET pulls/{number}/reviews":               g.listReviews,
+		"GET pulls/{number}/reviews/{id}/comments": g.listReviewComments,
+		"GET pulls/{number}/comments":              g.listPullComments,
+		"GET issues/{number}/comments":             g.listIssueComments,
+		"POST issues/{number}/comments":            g.createIssueComment,
 	} {
 		method, path, _ := strings.Cut(pattern, " ")
 		mux.HandleFunc(method+" /api/v3/repos/"+forgeRepository+"/"+path, func(w http.ResponseWriter, r *http.Request) {
@@ -493,6 +526,146 @@ func (g *fakeGitHub) api() http.Handler {
 		})
 	}
 	return mux
+}
+
+// review gives the pull request p the reviews.
+func (g *fakeGitHub) review(p *fakePull, reviews []fakeReview) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.reviews[p.number] = reviews
+}
+
+// remark adds a comment to the conversation of the pull request p.
+func (g *fakeGitHub) remark(p *fakePull, body string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.addComment(p.number, body)
+}
+
+// addComment adds a comment to the pull request of the number. The caller holds
+// mu.
+func (g *fakeGitHub) addComment(number int, body string) fakeIssueComment {
+	id := 1000
+	for _, c := range g.comments {
+		id += len(c)
+	}
+	c := fakeIssueComment{id: id + 1, body: body}
+	g.comments[number] = append(g.comments[number], c)
+	return c
+}
+
+// commentsOn returns the bodies of the comments of each pull request, by its
+// number.
+func (g *fakeGitHub) commentsOn() map[int][]string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	out := map[int][]string{}
+	for number, comments := range g.comments {
+		for _, c := range comments {
+			out[number] = append(out[number], c.body)
+		}
+	}
+	return out
+}
+
+// reviewURL is the web URL of the review of the pull request p.
+func (g *fakeGitHub) reviewURL(p *fakePull, review int) string {
+	return g.pullURL(p) + "#pullrequestreview-" + strconv.Itoa(review)
+}
+
+// commentURL is the web URL of the comment on the pull request p.
+func (g *fakeGitHub) commentURL(p *fakePull, comment int) string {
+	return g.pullURL(p) + "#issuecomment-" + strconv.Itoa(comment)
+}
+
+func (g *fakeGitHub) listReviews(w http.ResponseWriter, r *http.Request) {
+	p := g.pullAt(w, r)
+	if p == nil {
+		return
+	}
+	out := []map[string]any{}
+	for _, review := range g.reviews[p.number] {
+		out = append(out, map[string]any{
+			"id": review.id, "user": map[string]string{"login": review.login}, "state": review.state,
+			"body": review.body, "commit_id": review.head, "html_url": g.reviewURL(p, review.id),
+		})
+	}
+	respond(w, http.StatusOK, out)
+}
+
+// lineCommentJSON is the comment c of the review of the number as the REST API
+// gives it.
+func lineCommentJSON(c fakeLineComment, review int) map[string]any {
+	out := map[string]any{
+		"id": c.id, "pull_request_review_id": review, "user": map[string]string{"login": c.user},
+		"path": c.path, "line": c.line, "start_line": nil, "body": c.body, "diff_hunk": c.hunk,
+	}
+	if c.startLine > 0 {
+		out["start_line"] = c.startLine
+	}
+	return out
+}
+
+func (g *fakeGitHub) listReviewComments(w http.ResponseWriter, r *http.Request) {
+	p := g.pullAt(w, r)
+	if p == nil {
+		return
+	}
+	for _, review := range g.reviews[p.number] {
+		if strconv.Itoa(review.id) != r.PathValue("id") {
+			continue
+		}
+		out := []map[string]any{}
+		for _, c := range review.comments {
+			out = append(out, lineCommentJSON(c, review.id))
+		}
+		respond(w, http.StatusOK, out)
+		return
+	}
+	notFound(w)
+}
+
+func (g *fakeGitHub) listPullComments(w http.ResponseWriter, r *http.Request) {
+	p := g.pullAt(w, r)
+	if p == nil {
+		return
+	}
+	out := []map[string]any{}
+	for _, review := range g.reviews[p.number] {
+		for _, c := range review.comments {
+			out = append(out, lineCommentJSON(c, review.id))
+		}
+	}
+	respond(w, http.StatusOK, out)
+}
+
+func (g *fakeGitHub) listIssueComments(w http.ResponseWriter, r *http.Request) {
+	p := g.pullAt(w, r)
+	if p == nil {
+		return
+	}
+	out := []map[string]any{}
+	for _, c := range g.comments[p.number] {
+		out = append(out, map[string]any{"id": c.id, "body": c.body, "html_url": g.commentURL(p, c.id)})
+	}
+	respond(w, http.StatusOK, out)
+}
+
+func (g *fakeGitHub) createIssueComment(w http.ResponseWriter, r *http.Request) {
+	p := g.pullAt(w, r)
+	if p == nil {
+		return
+	}
+	b, ok := bodyOf(w, r)
+	if !ok {
+		return
+	}
+	if b.Body == nil || *b.Body == "" {
+		unprocessable(w, "Validation Failed")
+		return
+	}
+	c := g.addComment(p.number, *b.Body)
+	respond(w, http.StatusCreated, map[string]any{"id": c.id, "body": c.body, "html_url": g.commentURL(p, c.id)})
 }
 
 // pullJSON is p as the REST API gives it. single is set for the response about

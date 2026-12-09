@@ -170,7 +170,7 @@ func TestTheSectionMatchesTheCapabilitiesOfTheRecordedDocument(t *testing.T) {
 		}
 		// A run of an arbitration cannot ask for commands, and a run whose state
 		// tries arbitrate on asked is told that an arbitration decides.
-		canAsk := !isArbitration(inv.GetOutputMessage())
+		canAsk := !isArbitration(inv.GetOutputMessage()) && canAskIn(inv.GetOutputMessage())
 		if want := limitsSection(doc.GetCapabilities(), doc.GetFixedPaths(), askMode{canAsk, canAsk && r.canArbitrate(name)}); section != want {
 			t.Errorf("the section of %s =\n%s\nwant the one written from the recorded capabilities:\n%s", name, section, want)
 		}

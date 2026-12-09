@@ -12,7 +12,7 @@ import (
 )
 
 // TestEachForgeActionsOutputIsAnOutputMessage: ForgeOutput gives the output
-// message of each of the six forge actions, which Output gives with its type
+// message of each of the eight forge actions, which Output gives with its type
 // and the JSON Schema that make generate wrote for it.
 //
 // Verifies: FRG-001
@@ -24,6 +24,8 @@ func TestEachForgeActionsOutputIsAnOutputMessage(t *testing.T) {
 		harnessv1alpha1.ForgeAction_KIND_MERGE:         "pumi.events.v1alpha1.MergePerformed",
 		harnessv1alpha1.ForgeAction_KIND_MERGE_STATUS:  "pumi.forge.v1alpha1.MergeStatus",
 		harnessv1alpha1.ForgeAction_KIND_UPDATE:        "pumi.forge.v1alpha1.Update",
+		harnessv1alpha1.ForgeAction_KIND_REVIEWS:       "pumi.forge.v1alpha1.Reviews",
+		harnessv1alpha1.ForgeAction_KIND_COMMENT:       "pumi.forge.v1alpha1.CommentPosted",
 	} {
 		t.Run(kind.String(), func(t *testing.T) {
 			name, _ := ForgeOutput(kind)
@@ -46,7 +48,7 @@ func TestEachForgeActionsOutputIsAnOutputMessage(t *testing.T) {
 }
 
 // TestAnUnknownForgeActionHasNoOutput: ForgeOutput gives no output message for
-// a kind of forge action that is not one of the six.
+// a kind of forge action that is not one of the eight.
 //
 // Verifies: FRG-001
 func TestAnUnknownForgeActionHasNoOutput(t *testing.T) {

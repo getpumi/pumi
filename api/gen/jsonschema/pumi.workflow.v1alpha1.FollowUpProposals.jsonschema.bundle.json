@@ -1,0 +1,76 @@
+{
+  "$defs": {
+    "pumi.workflow.v1alpha1.FollowUpProposals.Proposal.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Proposal is what the run proposes for one comment.",
+      "properties": {
+        "comment": {
+          "default": "",
+          "description": "The id of the comment, as the task lists it.",
+          "type": "string"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "pattern": "^KIND_UNSPECIFIED$",
+              "type": "string"
+            },
+            {
+              "enum": [
+                "KIND_NOTHING",
+                "KIND_ISSUE",
+                "KIND_DOCUMENTATION"
+              ],
+              "type": "string"
+            },
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            }
+          ],
+          "default": 0,
+          "description": "What is proposed.",
+          "title": "Kind"
+        },
+        "reason": {
+          "default": "",
+          "description": "Why.",
+          "type": "string"
+        },
+        "text": {
+          "default": "",
+          "description": "Its text.",
+          "type": "string"
+        },
+        "title": {
+          "default": "",
+          "description": "The title of an issue or a documentation change.",
+          "type": "string"
+        }
+      },
+      "title": "Proposal",
+      "type": "object"
+    },
+    "pumi.workflow.v1alpha1.FollowUpProposals.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "FollowUpProposals is the structured output of the run that proposes a\n follow-up for each comment of a pull request's reviews that asked for no\n change (review-comments RVW-010).",
+      "properties": {
+        "proposals": {
+          "description": "The proposals, one for each comment.",
+          "items": {
+            "$ref": "#/$defs/pumi.workflow.v1alpha1.FollowUpProposals.Proposal.jsonschema.json"
+          },
+          "type": "array"
+        }
+      },
+      "title": "Follow Up Proposals",
+      "type": "object"
+    }
+  },
+  "$id": "pumi.workflow.v1alpha1.FollowUpProposals.jsonschema.bundle.json",
+  "$ref": "#/$defs/pumi.workflow.v1alpha1.FollowUpProposals.jsonschema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

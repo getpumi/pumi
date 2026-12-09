@@ -521,6 +521,9 @@ func (s *Service) record(d Decision, basis *eventsv1alpha1.Basis, hash string, q
 // isPermission reports whether action is one of the permissions, which
 // are decided for the plan of their event, added or not (decision 0164).
 func isPermission(action string) bool {
+	if action == reject {
+		return true
+	}
 	for _, p := range permissionOf {
 		if p == action {
 			return true

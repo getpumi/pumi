@@ -146,6 +146,12 @@ message Invoke {
   // its output message (forge-adapter FRG-003). A state that starts an
   // external action names one; no other state may.
   pumi.harness.v1alpha1.ForgeAction.Kind forge_action = 16;
+  // Whether the kernel adds to the task of an agent run each comment to triage
+  // of the plan's last read of the reviews that succeeded, with its id, author,
+  // text and the lines it names (review-comments RVW-010). The kernel fires
+  // failed for a run whose output does not propose exactly once for each. Only
+  // a state that starts a harness may set it (RVW-012).
+  bool review_comments = 17;
 }
 
 // Wait is an entry that starts nothing: the state waits for an event.
@@ -163,6 +169,13 @@ message Wait {
   // ruling for an exception request that has entries, and the answer that
   // resolves the wait is a yes with the tree of EXC-011 or a no.
   bool exception_approval = 2;
+  // Whether the kernel reads the reviews of the plan's pull request while the
+  // plan waits here and no person's approval of its tree is recorded: it
+  // requests the forge action reviews with the task read-reviews on entry and
+  // after each read ends, as an invocation that fires no transition and counts
+  // no attempt of the gate (review-comments RVW-001). Only a state with a gate
+  // that waits for neither of the above may set it (RVW-012).
+  bool read_reviews = 3;
 }
 
 // Final is an entry that finishes the plan.
@@ -214,6 +227,13 @@ message Transition {
   // escalate. Only a transition on result of a state whose external action has
   // the forge action update may set it (UPD-008).
   bool conflict = 9;
+  // Whether the transition holds only when there is a comment to triage
+  // (review-comments RVW-009): the kernel skips it unless the result of the
+  // state's read of the reviews, a pumi.forge.v1alpha1.Reviews, has one, and
+  // after a result that has one it skips every other result transition of the
+  // state but escalate. Only a transition on result of a state whose external
+  // action has the forge action reviews may set it (RVW-012).
+  bool triage = 10;
 }
 
 // Trigger is what fires a transition (decision 0170): exactly one of these.

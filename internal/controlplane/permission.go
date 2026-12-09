@@ -35,6 +35,10 @@ var permissionOf = map[string]string{
 	events.TypeRulingReversed: "approve",
 }
 
+// reject is the Cedar action that is decided before an approval.recorded that
+// rejects, in place of approve (review-comments RVW-005).
+const reject = "reject"
+
 // permission is one event of an append whose permission is decided: its
 // index in the append and the question to decide.
 type permission struct {
@@ -61,6 +65,12 @@ func permissionsOf(evs []*cloudeventsv1.CloudEvent) ([]permission, error) {
 		}
 		if err := e.GetProtoData().UnmarshalTo(data); err != nil {
 			return nil, connect.Errorf(connect.CodeInvalidArgument, "event %d of the append: %v", i+1, err)
+		}
+		// A rejection is decided with reject, which a runner that reports a
+		// review that requests changes may do, and every other answer with
+		// approve, which only a person may do (review-comments RVW-005).
+		if a, ok := data.(*eventsv1alpha1.ApprovalRecorded); ok && a.GetAnswer() == eventsv1alpha1.ApprovalRecorded_ANSWER_REJECTED {
+			action = reject
 		}
 		q := question{action: action, plan: e.GetAttributes()["subject"].GetCeString(), cause: e.GetId()}
 		q.keys = keysOf(data, &q.plan)

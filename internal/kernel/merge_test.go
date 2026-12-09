@@ -426,8 +426,9 @@ func TestAMergeInDoubtThatHappenedIsRecordedAndThePlanMerges(t *testing.T) {
 		p.follow(t, e)
 	}
 	p.fire(t, appended[1])
-	if p.r.state != "merged" || len(requestedOf(t, p.gate.scriptClient)) != 0 {
-		t.Errorf("the plan is in %s with the requests %v, want merged with no second merge", p.r.state, requestedOf(t, p.gate.scriptClient))
+	requests := requestedOf(t, p.gate.scriptClient)
+	if p.r.state != "reading-comments" || len(requests) != 1 || requests[0].GetForgeAction().GetKind() != harnessv1alpha1.ForgeAction_KIND_REVIEWS {
+		t.Errorf("the plan is in %s with the requests %v, want reading-comments with its read and no second merge", p.r.state, requests)
 	}
 }
 

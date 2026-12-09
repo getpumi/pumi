@@ -48,7 +48,10 @@ var appendTable = map[string][]Appender{
 	// The kernel cancels when a budget or a policy stops a run.
 	TypeCancelRequested: {AppenderKernel, AppenderPerson},
 
-	TypeApprovalRecorded:   {AppenderPerson},
+	// A runner's report of a read of the reviews rejects for each review that
+	// requests changes (review-comments RVW-003), and the control plane allows
+	// no other answer from it (RVW-005).
+	TypeApprovalRecorded:   {AppenderPerson, AppenderRunnerReportExternalAction},
 	TypeOverrideRecorded:   {AppenderPerson},
 	TypeEscalationResolved: {AppenderPerson},
 	TypeWarningReviewed:    {AppenderPerson},

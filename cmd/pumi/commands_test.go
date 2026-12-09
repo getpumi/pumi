@@ -83,8 +83,13 @@ const (
 // testPerson is the git user.email of the test clones.
 const testPerson = "person@example.com"
 
-// commandWait is how long a test waits for pumi run to reach a state.
-const commandWait = 30 * time.Second
+// commandWait is how long a test waits for pumi run to reach a state. A
+// passing test waits only as long as pumi run takes, so the limit only bounds
+// how long a stuck test waits before it fails. It was 30 seconds until
+// TestAFailedReadAfterAPendingOneRunsAgain, which waits through 14
+// invocations of about a second each under -race, took more than 30 seconds
+// in CI's test job on the heads of #277 and #278.
+const commandWait = 2 * time.Minute
 
 func TestMain(m *testing.M) {
 	if mode, ok := os.LookupEnv(testAdapterMode); ok {

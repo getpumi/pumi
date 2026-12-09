@@ -20,6 +20,7 @@ import (
 	"syscall"
 	"time"
 
+	attestationv1alpha1 "getpumi.dev/pumi/api/gen/pumi/attestation/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	"getpumi.dev/pumi/internal/cli"
 )
@@ -64,5 +65,8 @@ func execute(ctx context.Context, dir string, args []string, stdout, stderr io.W
 			return entriesTree(ctx, dir, tree, entries)
 		},
 		Now: time.Now,
+		Verify: func(ctx context.Context, config string) (*attestationv1alpha1.TrunkReport, error) {
+			return verifyTrunk(ctx, dir, config)
+		},
 	})
 }

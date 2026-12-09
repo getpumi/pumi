@@ -1,0 +1,160 @@
+{
+  "$defs": {
+    "google.protobuf.Timestamp.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "format": "date-time",
+      "title": "Timestamp",
+      "type": "string"
+    },
+    "pumi.attestation.v1alpha1.TrunkReport.Commit.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Commit is one commit of the trunk.",
+      "properties": {
+        "commit": {
+          "default": "",
+          "description": "The commit.",
+          "type": "string"
+        },
+        "date": {
+          "$ref": "#/$defs/google.protobuf.Timestamp.jsonschema.json",
+          "description": "Its committer date."
+        },
+        "decision": {
+          "default": "",
+          "description": "Its Pumi-Decision when it is attested; empty for any other status.",
+          "type": "string"
+        },
+        "reason": {
+          "default": "",
+          "description": "Why it is unattested; empty for any other status.",
+          "type": "string"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "pattern": "^STATUS_UNSPECIFIED$",
+              "type": "string"
+            },
+            {
+              "enum": [
+                "STATUS_ATTESTED",
+                "STATUS_UNATTESTED",
+                "STATUS_BEFORE_PUMI"
+              ],
+              "type": "string"
+            },
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            }
+          ],
+          "default": 0,
+          "description": "Its status.",
+          "title": "Status"
+        }
+      },
+      "title": "Commit",
+      "type": "object"
+    },
+    "pumi.attestation.v1alpha1.TrunkReport.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "TrunkReport is what the trunk check found on the trunk's first-parent\n history.",
+      "patternProperties": {
+        "^(before_pumi)$": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The number of commits made before Pumi."
+        },
+        "^(trunk_commit)$": {
+          "default": "",
+          "description": "The trunk branch's head commit.",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "attested": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The number of attested commits."
+        },
+        "beforePumi": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The number of commits made before Pumi."
+        },
+        "commits": {
+          "description": "The commits of the trunk's first-parent history, newest first.",
+          "items": {
+            "$ref": "#/$defs/pumi.attestation.v1alpha1.TrunkReport.Commit.jsonschema.json"
+          },
+          "type": "array"
+        },
+        "profile": {
+          "default": "",
+          "description": "The profile of the lock on the trunk's head commit, as\n \u003cprofile\u003e@\u003cversion\u003e; empty for a configuration with no lock.",
+          "type": "string"
+        },
+        "start": {
+          "default": "",
+          "description": "The commit that refs/pumi/start names.",
+          "type": "string"
+        },
+        "trunk": {
+          "default": "",
+          "description": "The trunk branch.",
+          "type": "string"
+        },
+        "trunkCommit": {
+          "default": "",
+          "description": "The trunk branch's head commit.",
+          "type": "string"
+        },
+        "unattested": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The number of unattested commits."
+        }
+      },
+      "title": "Trunk Report",
+      "type": "object"
+    }
+  },
+  "$id": "pumi.attestation.v1alpha1.TrunkReport.jsonschema.bundle.json",
+  "$ref": "#/$defs/pumi.attestation.v1alpha1.TrunkReport.jsonschema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

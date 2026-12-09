@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
+	attestationv1alpha1 "getpumi.dev/pumi/api/gen/pumi/attestation/v1alpha1"
 	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
 	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
@@ -35,6 +36,7 @@ const jsonSchemaDir = "gen/jsonschema"
 // package, from which the generator writes JSON Schemas.
 var schemaFiles = []protoreflect.FileDescriptor{
 	cloudeventsv1.File_io_cloudevents_v1_cloudevents_proto,
+	attestationv1alpha1.File_pumi_attestation_v1alpha1_attestation_proto,
 	configv1alpha1.File_pumi_config_v1alpha1_config_proto,
 	controlplanev1alpha1.File_pumi_controlplane_v1alpha1_controlplane_proto,
 	eventsv1alpha1.File_pumi_events_v1alpha1_invocations_proto,

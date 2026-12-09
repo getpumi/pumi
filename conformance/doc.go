@@ -58,7 +58,11 @@
 // commit's tree on the trunk with the merge message, in a squash commit or a
 // merge commit, and the decision of the action, byte for byte, as the note of
 // that commit in refs/notes/pumi, pushed to the forge (approved-merge AMG-006
-// and AMG-007). It also has forge-token, which holds
+// and AMG-007). forge-push and forge-merge give the action a start of the
+// trunk check and run on a fake forge with no refs/pumi/start, where they want
+// the adapter to create it at that commit, and on one that has it at another
+// commit, where they want it left as it is (trunk-check TRK-008 and TRK-010).
+// It also has forge-token, which holds
 // the adapter to the token of the variable that the invocation names: it
 // gives other tokens in GITHUB_TOKEN, GH_TOKEN and gh's stored sign-in, and
 // fails an adapter that sends one of them, that calls the forge or completes

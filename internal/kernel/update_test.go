@@ -331,3 +331,20 @@ func TestOnlyTheUpdatesResultSkipsAStatesTransitions(t *testing.T) {
 		}
 	}
 }
+
+// TestTheArchiveRoundAfterAnUpdateComparesWithTheMergedTree: a plan whose change
+// was archived and that an update moved to the merged tree t2 runs its next
+// archive round against t2, which holds the trunk's changes to the openspec
+// folder, and not against the tree the archive step left before the update,
+// which the archive step's later round would find different (decisions 0443
+// and 0537).
+//
+// Verifies: UPD-005
+func TestTheArchiveRoundAfterAnUpdateComparesWithTheMergedTree(t *testing.T) {
+	k, r := pushKernel(t, &scriptClient{})
+	succeeded(t, k, r, "archiving", "", "archived-t1")
+	updated(t, k, r, `{"trunkCommit":"c2","trunkTree":"tt2"}`)
+	if got := documentOfState(t, k, r, "archiving").GetArchivedTree(); got != "t2" {
+		t.Errorf("the archive round after the update compares with %q, want the merged tree t2", got)
+	}
+}

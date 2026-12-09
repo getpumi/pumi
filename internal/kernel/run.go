@@ -570,11 +570,18 @@ func (r *planRun) settleBase(ctx context.Context) error {
 	return nil
 }
 
-// followUpdate takes the update whose output is u, which succeeded, as the
-// plan's new base and keeps its conflicts (trunk-update UPD-004 and UPD-006).
-func (r *planRun) followUpdate(u *forgev1alpha1.Update) {
+// followUpdate takes the update whose output is u, which succeeded with the
+// merged tree, as the plan's new base and keeps its conflicts (trunk-update
+// UPD-004 and UPD-006). A plan whose change was archived takes the merged tree
+// as the tree the archive step left, so that the next archive round compares
+// the workspace's openspec folder with the trunk's changes merged in, not with
+// the tree from before the update (decisions 0443, 0537 and 0552).
+func (r *planRun) followUpdate(u *forgev1alpha1.Update, merged string) {
 	r.trunkMoved = &TrunkHead{Tree: u.GetTrunkTree(), Commit: u.GetTrunkCommit()}
 	r.conflicts = u.GetConflicts()
+	if r.archived != "" && merged != "" {
+		r.archived = merged
+	}
 }
 
 // headCommit returns the plan's head commit of tree, on the plan's base
@@ -1353,7 +1360,7 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 			// conflicts that the update left (trunk-update UPD-004 and
 			// UPD-006).
 			if u, isUpdate := k.updates[f.GetInvocation()]; isUpdate {
-				r.followUpdate(u)
+				r.followUpdate(u, tree)
 			} else if doc.GetOutputMessage() == string(implementationOutput) {
 				r.conflicts = nil
 			}

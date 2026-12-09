@@ -76,6 +76,10 @@ func firingOf(tr Transition) firing {
 	if tr.Conflict {
 		label += " [conflict]"
 	}
+	// A transition for comments to triage says so (review-comments RVW-009).
+	if tr.Triage {
+		label += " [triage]"
+	}
 	return firing{index: tr.Index, label: label}
 }
 

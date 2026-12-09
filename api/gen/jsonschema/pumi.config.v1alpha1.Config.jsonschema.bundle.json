@@ -287,6 +287,16 @@
           "description": "The repository on the forge, such as owner/name.",
           "type": "string"
         },
+        "reviewers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "The person of each forge login, for the rejections of its reviews\n (review-comments RVW-008). pumi refuses an empty login or person.",
+          "propertyNames": {
+            "type": "string"
+          },
+          "type": "object"
+        },
         "sha256": {
           "default": "",
           "description": "The SHA-256 of the executable, in lowercase hexadecimal. The runner\n refuses to start an executable whose SHA-256 differs.",
@@ -931,7 +941,7 @@
     "pumi.harness.v1alpha1.ForgeAction.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
-      "description": "- push: pumi.forge.v1alpha1.PullRequest\n   - check results: pumi.forge.v1alpha1.CheckResults\n   - head state: pumi.facts.v1alpha1.HeadState\n   - merge: pumi.events.v1alpha1.MergePerformed\n   - merge status: pumi.forge.v1alpha1.MergeStatus\n   - update: pumi.forge.v1alpha1.Update",
+      "description": "- push: pumi.forge.v1alpha1.PullRequest\n   - check results: pumi.forge.v1alpha1.CheckResults\n   - head state: pumi.facts.v1alpha1.HeadState\n   - merge: pumi.events.v1alpha1.MergePerformed\n   - merge status: pumi.forge.v1alpha1.MergeStatus\n   - update: pumi.forge.v1alpha1.Update\n   - reviews: pumi.forge.v1alpha1.Reviews\n   - comment: pumi.forge.v1alpha1.CommentPosted",
       "patternProperties": {
         "^(head_commit)$": {
           "$ref": "#/$defs/pumi.harness.v1alpha1.Commit.jsonschema.json",
@@ -946,7 +956,7 @@
       "properties": {
         "body": {
           "default": "",
-          "description": "For a push, the body of the pull request.",
+          "description": "For a push, the body of the pull request. For a comment, the body of the\n comment.",
           "type": "string"
         },
         "branch": {
@@ -976,7 +986,9 @@
                 "KIND_HEAD_STATE",
                 "KIND_MERGE",
                 "KIND_MERGE_STATUS",
-                "KIND_UPDATE"
+                "KIND_UPDATE",
+                "KIND_REVIEWS",
+                "KIND_COMMENT"
               ],
               "type": "string"
             },
@@ -1244,6 +1256,36 @@
       "title": "Usage",
       "type": "object"
     },
+    "pumi.runner.v1alpha1.Invocation.Rejections.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Rejections is what the runner needs to record the rejections that a\n pull request's reviews give (review-comments RVW-002 and RVW-003).",
+      "patternProperties": {
+        "^(recorded_reviews)$": {
+          "description": "The ids of the reviews that an approval.recorded of the plan names.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "properties": {
+        "plan": {
+          "default": "",
+          "description": "The plan.",
+          "type": "string"
+        },
+        "recordedReviews": {
+          "description": "The ids of the reviews that an approval.recorded of the plan names.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "title": "Rejections",
+      "type": "object"
+    },
     "pumi.runner.v1alpha1.Invocation.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
@@ -1435,6 +1477,10 @@
           "default": "",
           "description": "The output schema: the full name of a protobuf message in the api\n module (decision 0160).",
           "type": "string"
+        },
+        "rejections": {
+          "$ref": "#/$defs/pumi.runner.v1alpha1.Invocation.Rejections.jsonschema.json",
+          "description": "Set only for a read of the reviews while the plan awaits approval, whose\n runner waits the check interval before it and records each review that\n requests changes as a rejection. It stays in the runner's document, as\n base_commit does."
         },
         "returnsTree": {
           "default": false,

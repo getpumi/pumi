@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: The Pumi Authors
+
+# "waiting" reads the reviews and has no gate (review-comments RVW-012).
+name: "small"
+version: "1"
+initial: "waiting"
+
+states {
+  name: "waiting"
+  wait { read_reviews: true }
+  transitions {
+    trigger { event: "dev.getpumi.approval.recorded" }
+    target: "done"
+    action: "escalate"
+  }
+}
+
+states {
+  name: "done"
+  final {}
+}

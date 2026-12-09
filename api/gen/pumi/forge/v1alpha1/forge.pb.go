@@ -11,7 +11,8 @@
 // holds (forge-adapter FRG-001). The actions are pumi.harness.v1alpha1's
 // ForgeAction, and the head state and the merge answer with
 // pumi.facts.v1alpha1.HeadState and pumi.events.v1alpha1.MergePerformed; the
-// update answers with Update.
+// update answers with Update, the reviews with Reviews and the comment with
+// CommentPosted.
 
 package forgev1alpha1
 
@@ -31,6 +32,182 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// State is the state of a review.
+type Reviews_Review_State int32
+
+const (
+	Reviews_Review_STATE_UNSPECIFIED       Reviews_Review_State = 0
+	Reviews_Review_STATE_CHANGES_REQUESTED Reviews_Review_State = 1
+	Reviews_Review_STATE_COMMENTED         Reviews_Review_State = 2
+	Reviews_Review_STATE_APPROVED          Reviews_Review_State = 3
+	Reviews_Review_STATE_DISMISSED         Reviews_Review_State = 4
+)
+
+// Enum value maps for Reviews_Review_State.
+var (
+	Reviews_Review_State_name = map[int32]string{
+		0: "STATE_UNSPECIFIED",
+		1: "STATE_CHANGES_REQUESTED",
+		2: "STATE_COMMENTED",
+		3: "STATE_APPROVED",
+		4: "STATE_DISMISSED",
+	}
+	Reviews_Review_State_value = map[string]int32{
+		"STATE_UNSPECIFIED":       0,
+		"STATE_CHANGES_REQUESTED": 1,
+		"STATE_COMMENTED":         2,
+		"STATE_APPROVED":          3,
+		"STATE_DISMISSED":         4,
+	}
+)
+
+func (x Reviews_Review_State) Enum() *Reviews_Review_State {
+	p := new(Reviews_Review_State)
+	*p = x
+	return p
+}
+
+func (x Reviews_Review_State) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (Reviews_Review_State) Descriptor() protoreflect.EnumDescriptor {
+	return file_pumi_forge_v1alpha1_forge_proto_enumTypes[0].Descriptor()
+}
+
+func (Reviews_Review_State) Type() protoreflect.EnumType {
+	return &file_pumi_forge_v1alpha1_forge_proto_enumTypes[0]
+}
+
+func (x Reviews_Review_State) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use Reviews_Review_State.Descriptor instead.
+func (Reviews_Review_State) EnumDescriptor() ([]byte, []int) {
+	return file_pumi_forge_v1alpha1_forge_proto_rawDescGZIP(), []int{0, 0, 0}
+}
+
+// Reviews is the output of reviews: every review of the pull request of the
+// head commit (forge-adapter FRG-001).
+type Reviews struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The head commit.
+	HeadCommit string `protobuf:"bytes,1,opt,name=head_commit,json=headCommit,proto3" json:"head_commit,omitempty"`
+	// The forge's number of the change.
+	PullRequest string `protobuf:"bytes,2,opt,name=pull_request,json=pullRequest,proto3" json:"pull_request,omitempty"`
+	// The reviews.
+	Reviews       []*Reviews_Review `protobuf:"bytes,3,rep,name=reviews,proto3" json:"reviews,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Reviews) Reset() {
+	*x = Reviews{}
+	mi := &file_pumi_forge_v1alpha1_forge_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Reviews) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Reviews) ProtoMessage() {}
+
+func (x *Reviews) ProtoReflect() protoreflect.Message {
+	mi := &file_pumi_forge_v1alpha1_forge_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Reviews.ProtoReflect.Descriptor instead.
+func (*Reviews) Descriptor() ([]byte, []int) {
+	return file_pumi_forge_v1alpha1_forge_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *Reviews) GetHeadCommit() string {
+	if x != nil {
+		return x.HeadCommit
+	}
+	return ""
+}
+
+func (x *Reviews) GetPullRequest() string {
+	if x != nil {
+		return x.PullRequest
+	}
+	return ""
+}
+
+func (x *Reviews) GetReviews() []*Reviews_Review {
+	if x != nil {
+		return x.Reviews
+	}
+	return nil
+}
+
+// CommentPosted is the output of a comment: the comment on the pull request.
+type CommentPosted struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The forge's id of the comment.
+	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// The comment's web URL.
+	Url           string `protobuf:"bytes,2,opt,name=url,proto3" json:"url,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CommentPosted) Reset() {
+	*x = CommentPosted{}
+	mi := &file_pumi_forge_v1alpha1_forge_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CommentPosted) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CommentPosted) ProtoMessage() {}
+
+func (x *CommentPosted) ProtoReflect() protoreflect.Message {
+	mi := &file_pumi_forge_v1alpha1_forge_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CommentPosted.ProtoReflect.Descriptor instead.
+func (*CommentPosted) Descriptor() ([]byte, []int) {
+	return file_pumi_forge_v1alpha1_forge_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *CommentPosted) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *CommentPosted) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
 // PullRequest is the output of a push: the pull request of the branch.
 type PullRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -48,7 +225,7 @@ type PullRequest struct {
 
 func (x *PullRequest) Reset() {
 	*x = PullRequest{}
-	mi := &file_pumi_forge_v1alpha1_forge_proto_msgTypes[0]
+	mi := &file_pumi_forge_v1alpha1_forge_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -60,7 +237,7 @@ func (x *PullRequest) String() string {
 func (*PullRequest) ProtoMessage() {}
 
 func (x *PullRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_forge_v1alpha1_forge_proto_msgTypes[0]
+	mi := &file_pumi_forge_v1alpha1_forge_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -73,7 +250,7 @@ func (x *PullRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PullRequest.ProtoReflect.Descriptor instead.
 func (*PullRequest) Descriptor() ([]byte, []int) {
-	return file_pumi_forge_v1alpha1_forge_proto_rawDescGZIP(), []int{0}
+	return file_pumi_forge_v1alpha1_forge_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *PullRequest) GetId() string {
@@ -118,7 +295,7 @@ type CheckResults struct {
 
 func (x *CheckResults) Reset() {
 	*x = CheckResults{}
-	mi := &file_pumi_forge_v1alpha1_forge_proto_msgTypes[1]
+	mi := &file_pumi_forge_v1alpha1_forge_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -130,7 +307,7 @@ func (x *CheckResults) String() string {
 func (*CheckResults) ProtoMessage() {}
 
 func (x *CheckResults) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_forge_v1alpha1_forge_proto_msgTypes[1]
+	mi := &file_pumi_forge_v1alpha1_forge_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -143,7 +320,7 @@ func (x *CheckResults) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckResults.ProtoReflect.Descriptor instead.
 func (*CheckResults) Descriptor() ([]byte, []int) {
-	return file_pumi_forge_v1alpha1_forge_proto_rawDescGZIP(), []int{1}
+	return file_pumi_forge_v1alpha1_forge_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *CheckResults) GetHeadCommit() string {
@@ -173,7 +350,7 @@ type MergeStatus struct {
 
 func (x *MergeStatus) Reset() {
 	*x = MergeStatus{}
-	mi := &file_pumi_forge_v1alpha1_forge_proto_msgTypes[2]
+	mi := &file_pumi_forge_v1alpha1_forge_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -185,7 +362,7 @@ func (x *MergeStatus) String() string {
 func (*MergeStatus) ProtoMessage() {}
 
 func (x *MergeStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_forge_v1alpha1_forge_proto_msgTypes[2]
+	mi := &file_pumi_forge_v1alpha1_forge_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -198,7 +375,7 @@ func (x *MergeStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MergeStatus.ProtoReflect.Descriptor instead.
 func (*MergeStatus) Descriptor() ([]byte, []int) {
-	return file_pumi_forge_v1alpha1_forge_proto_rawDescGZIP(), []int{2}
+	return file_pumi_forge_v1alpha1_forge_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *MergeStatus) GetMerged() bool {
@@ -234,7 +411,7 @@ type Update struct {
 
 func (x *Update) Reset() {
 	*x = Update{}
-	mi := &file_pumi_forge_v1alpha1_forge_proto_msgTypes[3]
+	mi := &file_pumi_forge_v1alpha1_forge_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -246,7 +423,7 @@ func (x *Update) String() string {
 func (*Update) ProtoMessage() {}
 
 func (x *Update) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_forge_v1alpha1_forge_proto_msgTypes[3]
+	mi := &file_pumi_forge_v1alpha1_forge_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -259,7 +436,7 @@ func (x *Update) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Update.ProtoReflect.Descriptor instead.
 func (*Update) Descriptor() ([]byte, []int) {
-	return file_pumi_forge_v1alpha1_forge_proto_rawDescGZIP(), []int{3}
+	return file_pumi_forge_v1alpha1_forge_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *Update) GetTrunkCommit() string {
@@ -283,6 +460,106 @@ func (x *Update) GetConflicts() []*Update_Conflict {
 	return nil
 }
 
+// Review is one review.
+type Reviews_Review struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The forge's id of the review.
+	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// The login of its author.
+	Login string `protobuf:"bytes,2,opt,name=login,proto3" json:"login,omitempty"`
+	// The state.
+	State Reviews_Review_State `protobuf:"varint,3,opt,name=state,proto3,enum=pumi.forge.v1alpha1.Reviews_Review_State" json:"state,omitempty"`
+	// The body.
+	Body string `protobuf:"bytes,4,opt,name=body,proto3" json:"body,omitempty"`
+	// The commit that the review is of.
+	Commit string `protobuf:"bytes,5,opt,name=commit,proto3" json:"commit,omitempty"`
+	// The line comments.
+	Comments []*v1alpha1.ApprovalRecorded_LineComment `protobuf:"bytes,6,rep,name=comments,proto3" json:"comments,omitempty"`
+	// The review's web URL.
+	Url           string `protobuf:"bytes,7,opt,name=url,proto3" json:"url,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Reviews_Review) Reset() {
+	*x = Reviews_Review{}
+	mi := &file_pumi_forge_v1alpha1_forge_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Reviews_Review) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Reviews_Review) ProtoMessage() {}
+
+func (x *Reviews_Review) ProtoReflect() protoreflect.Message {
+	mi := &file_pumi_forge_v1alpha1_forge_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Reviews_Review.ProtoReflect.Descriptor instead.
+func (*Reviews_Review) Descriptor() ([]byte, []int) {
+	return file_pumi_forge_v1alpha1_forge_proto_rawDescGZIP(), []int{0, 0}
+}
+
+func (x *Reviews_Review) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *Reviews_Review) GetLogin() string {
+	if x != nil {
+		return x.Login
+	}
+	return ""
+}
+
+func (x *Reviews_Review) GetState() Reviews_Review_State {
+	if x != nil {
+		return x.State
+	}
+	return Reviews_Review_STATE_UNSPECIFIED
+}
+
+func (x *Reviews_Review) GetBody() string {
+	if x != nil {
+		return x.Body
+	}
+	return ""
+}
+
+func (x *Reviews_Review) GetCommit() string {
+	if x != nil {
+		return x.Commit
+	}
+	return ""
+}
+
+func (x *Reviews_Review) GetComments() []*v1alpha1.ApprovalRecorded_LineComment {
+	if x != nil {
+		return x.Comments
+	}
+	return nil
+}
+
+func (x *Reviews_Review) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
 // Conflict is a path that conflicts in the merge of the trunk commit into
 // the head commit.
 type Update_Conflict struct {
@@ -303,7 +580,7 @@ type Update_Conflict struct {
 
 func (x *Update_Conflict) Reset() {
 	*x = Update_Conflict{}
-	mi := &file_pumi_forge_v1alpha1_forge_proto_msgTypes[4]
+	mi := &file_pumi_forge_v1alpha1_forge_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -315,7 +592,7 @@ func (x *Update_Conflict) String() string {
 func (*Update_Conflict) ProtoMessage() {}
 
 func (x *Update_Conflict) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_forge_v1alpha1_forge_proto_msgTypes[4]
+	mi := &file_pumi_forge_v1alpha1_forge_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -328,7 +605,7 @@ func (x *Update_Conflict) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Update_Conflict.ProtoReflect.Descriptor instead.
 func (*Update_Conflict) Descriptor() ([]byte, []int) {
-	return file_pumi_forge_v1alpha1_forge_proto_rawDescGZIP(), []int{3, 0}
+	return file_pumi_forge_v1alpha1_forge_proto_rawDescGZIP(), []int{5, 0}
 }
 
 func (x *Update_Conflict) GetPath() string {
@@ -370,7 +647,29 @@ var File_pumi_forge_v1alpha1_forge_proto protoreflect.FileDescriptor
 
 const file_pumi_forge_v1alpha1_forge_proto_rawDesc = "" +
 	"\n" +
-	"\x1fpumi/forge/v1alpha1/forge.proto\x12\x13pumi.forge.v1alpha1\x1a pumi/events/v1alpha1/forge.proto\"h\n" +
+	"\x1fpumi/forge/v1alpha1/forge.proto\x12\x13pumi.forge.v1alpha1\x1a pumi/events/v1alpha1/forge.proto\x1a!pumi/events/v1alpha1/people.proto\"\x87\x04\n" +
+	"\aReviews\x12\x1f\n" +
+	"\vhead_commit\x18\x01 \x01(\tR\n" +
+	"headCommit\x12!\n" +
+	"\fpull_request\x18\x02 \x01(\tR\vpullRequest\x12=\n" +
+	"\areviews\x18\x03 \x03(\v2#.pumi.forge.v1alpha1.Reviews.ReviewR\areviews\x1a\xf8\x02\n" +
+	"\x06Review\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
+	"\x05login\x18\x02 \x01(\tR\x05login\x12?\n" +
+	"\x05state\x18\x03 \x01(\x0e2).pumi.forge.v1alpha1.Reviews.Review.StateR\x05state\x12\x12\n" +
+	"\x04body\x18\x04 \x01(\tR\x04body\x12\x16\n" +
+	"\x06commit\x18\x05 \x01(\tR\x06commit\x12N\n" +
+	"\bcomments\x18\x06 \x03(\v22.pumi.events.v1alpha1.ApprovalRecorded.LineCommentR\bcomments\x12\x10\n" +
+	"\x03url\x18\a \x01(\tR\x03url\"y\n" +
+	"\x05State\x12\x15\n" +
+	"\x11STATE_UNSPECIFIED\x10\x00\x12\x1b\n" +
+	"\x17STATE_CHANGES_REQUESTED\x10\x01\x12\x13\n" +
+	"\x0fSTATE_COMMENTED\x10\x02\x12\x12\n" +
+	"\x0eSTATE_APPROVED\x10\x03\x12\x13\n" +
+	"\x0fSTATE_DISMISSED\x10\x04\"1\n" +
+	"\rCommentPosted\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x10\n" +
+	"\x03url\x18\x02 \x01(\tR\x03url\"h\n" +
 	"\vPullRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x10\n" +
 	"\x03url\x18\x02 \x01(\tR\x03url\x12\x16\n" +
@@ -410,23 +709,32 @@ func file_pumi_forge_v1alpha1_forge_proto_rawDescGZIP() []byte {
 	return file_pumi_forge_v1alpha1_forge_proto_rawDescData
 }
 
-var file_pumi_forge_v1alpha1_forge_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_pumi_forge_v1alpha1_forge_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_pumi_forge_v1alpha1_forge_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_pumi_forge_v1alpha1_forge_proto_goTypes = []any{
-	(*PullRequest)(nil),            // 0: pumi.forge.v1alpha1.PullRequest
-	(*CheckResults)(nil),           // 1: pumi.forge.v1alpha1.CheckResults
-	(*MergeStatus)(nil),            // 2: pumi.forge.v1alpha1.MergeStatus
-	(*Update)(nil),                 // 3: pumi.forge.v1alpha1.Update
-	(*Update_Conflict)(nil),        // 4: pumi.forge.v1alpha1.Update.Conflict
-	(*v1alpha1.CheckIngested)(nil), // 5: pumi.events.v1alpha1.CheckIngested
+	(Reviews_Review_State)(0),                     // 0: pumi.forge.v1alpha1.Reviews.Review.State
+	(*Reviews)(nil),                               // 1: pumi.forge.v1alpha1.Reviews
+	(*CommentPosted)(nil),                         // 2: pumi.forge.v1alpha1.CommentPosted
+	(*PullRequest)(nil),                           // 3: pumi.forge.v1alpha1.PullRequest
+	(*CheckResults)(nil),                          // 4: pumi.forge.v1alpha1.CheckResults
+	(*MergeStatus)(nil),                           // 5: pumi.forge.v1alpha1.MergeStatus
+	(*Update)(nil),                                // 6: pumi.forge.v1alpha1.Update
+	(*Reviews_Review)(nil),                        // 7: pumi.forge.v1alpha1.Reviews.Review
+	(*Update_Conflict)(nil),                       // 8: pumi.forge.v1alpha1.Update.Conflict
+	(*v1alpha1.CheckIngested)(nil),                // 9: pumi.events.v1alpha1.CheckIngested
+	(*v1alpha1.ApprovalRecorded_LineComment)(nil), // 10: pumi.events.v1alpha1.ApprovalRecorded.LineComment
 }
 var file_pumi_forge_v1alpha1_forge_proto_depIdxs = []int32{
-	5, // 0: pumi.forge.v1alpha1.CheckResults.results:type_name -> pumi.events.v1alpha1.CheckIngested
-	4, // 1: pumi.forge.v1alpha1.Update.conflicts:type_name -> pumi.forge.v1alpha1.Update.Conflict
-	2, // [2:2] is the sub-list for method output_type
-	2, // [2:2] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	7,  // 0: pumi.forge.v1alpha1.Reviews.reviews:type_name -> pumi.forge.v1alpha1.Reviews.Review
+	9,  // 1: pumi.forge.v1alpha1.CheckResults.results:type_name -> pumi.events.v1alpha1.CheckIngested
+	8,  // 2: pumi.forge.v1alpha1.Update.conflicts:type_name -> pumi.forge.v1alpha1.Update.Conflict
+	0,  // 3: pumi.forge.v1alpha1.Reviews.Review.state:type_name -> pumi.forge.v1alpha1.Reviews.Review.State
+	10, // 4: pumi.forge.v1alpha1.Reviews.Review.comments:type_name -> pumi.events.v1alpha1.ApprovalRecorded.LineComment
+	5,  // [5:5] is the sub-list for method output_type
+	5,  // [5:5] is the sub-list for method input_type
+	5,  // [5:5] is the sub-list for extension type_name
+	5,  // [5:5] is the sub-list for extension extendee
+	0,  // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_pumi_forge_v1alpha1_forge_proto_init() }
@@ -439,13 +747,14 @@ func file_pumi_forge_v1alpha1_forge_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pumi_forge_v1alpha1_forge_proto_rawDesc), len(file_pumi_forge_v1alpha1_forge_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   5,
+			NumEnums:      1,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
 		GoTypes:           file_pumi_forge_v1alpha1_forge_proto_goTypes,
 		DependencyIndexes: file_pumi_forge_v1alpha1_forge_proto_depIdxs,
+		EnumInfos:         file_pumi_forge_v1alpha1_forge_proto_enumTypes,
 		MessageInfos:      file_pumi_forge_v1alpha1_forge_proto_msgTypes,
 	}.Build()
 	File_pumi_forge_v1alpha1_forge_proto = out.File

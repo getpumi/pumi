@@ -141,6 +141,9 @@ type supervisor struct {
 	// leaseEnd is when the lease ends unless a heartbeat renews it,
 	// counted from the claim or the last heartbeat that renewed it.
 	leaseEnd time.Time
+	// available, when set, is called when a heartbeat's response says that
+	// the reviews are available, which ends the wait for a read of them.
+	available func()
 }
 
 // supervise runs until the adapter exits and returns how it ended.
@@ -226,6 +229,9 @@ func (s *supervisor) heartbeat(ctx context.Context) {
 		s.beat.Reset(heartbeatInterval(timeout))
 	}
 	s.leaseEnd = sent.Add(timeout.AsDuration())
+	if res.GetReviewsAvailable() && s.available != nil {
+		s.available()
+	}
 	if res.GetCancel() != nil && !s.ex.cancelled && !s.ex.capped {
 		s.ex.cancelled = true
 		s.run.log.note("%s asked to cancel the invocation %s", res.GetCancel().GetRequestedBy(), s.run.doc.GetInvocation())

@@ -76,7 +76,8 @@ func (ApprovalRecorded_Answer) EnumDescriptor() ([]byte, []int) {
 }
 
 // ApprovalRecorded is the data of dev.getpumi.approval.recorded: a person
-// approves or rejects.
+// approves or rejects. A person or a runner's read of a pull request's reviews
+// rejects, and only a person approves (review-comments RVW-005).
 type ApprovalRecorded struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The person.
@@ -84,7 +85,17 @@ type ApprovalRecorded struct {
 	// The tree the answer is about.
 	Tree string `protobuf:"bytes,2,opt,name=tree,proto3" json:"tree,omitempty"`
 	// Approved or rejected.
-	Answer        ApprovalRecorded_Answer `protobuf:"varint,3,opt,name=answer,proto3,enum=pumi.events.v1alpha1.ApprovalRecorded_Answer" json:"answer,omitempty"`
+	Answer ApprovalRecorded_Answer `protobuf:"varint,3,opt,name=answer,proto3,enum=pumi.events.v1alpha1.ApprovalRecorded_Answer" json:"answer,omitempty"`
+	// The comment of a rejection (review-comments RVW-003 and RVW-006).
+	Comment string `protobuf:"bytes,4,opt,name=comment,proto3" json:"comment,omitempty"`
+	// The line comments of a rejection that a review gave.
+	LineComments []*ApprovalRecorded_LineComment `protobuf:"bytes,5,rep,name=line_comments,json=lineComments,proto3" json:"line_comments,omitempty"`
+	// The forge's id of the review that the rejection records; empty for a
+	// person's answer.
+	Review string `protobuf:"bytes,6,opt,name=review,proto3" json:"review,omitempty"`
+	// The read of the reviews that recorded the rejection; empty for a person's
+	// answer.
+	Invocation    string `protobuf:"bytes,7,opt,name=invocation,proto3" json:"invocation,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -138,6 +149,34 @@ func (x *ApprovalRecorded) GetAnswer() ApprovalRecorded_Answer {
 		return x.Answer
 	}
 	return ApprovalRecorded_ANSWER_UNSPECIFIED
+}
+
+func (x *ApprovalRecorded) GetComment() string {
+	if x != nil {
+		return x.Comment
+	}
+	return ""
+}
+
+func (x *ApprovalRecorded) GetLineComments() []*ApprovalRecorded_LineComment {
+	if x != nil {
+		return x.LineComments
+	}
+	return nil
+}
+
+func (x *ApprovalRecorded) GetReview() string {
+	if x != nil {
+		return x.Review
+	}
+	return ""
+}
+
+func (x *ApprovalRecorded) GetInvocation() string {
+	if x != nil {
+		return x.Invocation
+	}
+	return ""
 }
 
 // EscalationRaised is the data of dev.getpumi.escalation.raised: work
@@ -484,15 +523,131 @@ func (x *OverrideRecorded) GetPlan() string {
 	return ""
 }
 
+// LineComment is a comment of a rejection on a line or lines of a file
+// (review-comments RVW-003).
+type ApprovalRecorded_LineComment struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The forge's id of the comment.
+	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// The path of the file.
+	Path string `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
+	// The line that the comment is on, or the last of its lines.
+	Line int32 `protobuf:"varint,3,opt,name=line,proto3" json:"line,omitempty"`
+	// The first line of a comment on several lines, or 0.
+	StartLine int32 `protobuf:"varint,4,opt,name=start_line,json=startLine,proto3" json:"start_line,omitempty"`
+	// The text of the lines it names, as the forge shows them.
+	Lines string `protobuf:"bytes,5,opt,name=lines,proto3" json:"lines,omitempty"`
+	// The comment.
+	Body string `protobuf:"bytes,6,opt,name=body,proto3" json:"body,omitempty"`
+	// The login of its author.
+	Author        string `protobuf:"bytes,7,opt,name=author,proto3" json:"author,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ApprovalRecorded_LineComment) Reset() {
+	*x = ApprovalRecorded_LineComment{}
+	mi := &file_pumi_events_v1alpha1_people_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ApprovalRecorded_LineComment) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ApprovalRecorded_LineComment) ProtoMessage() {}
+
+func (x *ApprovalRecorded_LineComment) ProtoReflect() protoreflect.Message {
+	mi := &file_pumi_events_v1alpha1_people_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ApprovalRecorded_LineComment.ProtoReflect.Descriptor instead.
+func (*ApprovalRecorded_LineComment) Descriptor() ([]byte, []int) {
+	return file_pumi_events_v1alpha1_people_proto_rawDescGZIP(), []int{0, 0}
+}
+
+func (x *ApprovalRecorded_LineComment) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *ApprovalRecorded_LineComment) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *ApprovalRecorded_LineComment) GetLine() int32 {
+	if x != nil {
+		return x.Line
+	}
+	return 0
+}
+
+func (x *ApprovalRecorded_LineComment) GetStartLine() int32 {
+	if x != nil {
+		return x.StartLine
+	}
+	return 0
+}
+
+func (x *ApprovalRecorded_LineComment) GetLines() string {
+	if x != nil {
+		return x.Lines
+	}
+	return ""
+}
+
+func (x *ApprovalRecorded_LineComment) GetBody() string {
+	if x != nil {
+		return x.Body
+	}
+	return ""
+}
+
+func (x *ApprovalRecorded_LineComment) GetAuthor() string {
+	if x != nil {
+		return x.Author
+	}
+	return ""
+}
+
 var File_pumi_events_v1alpha1_people_proto protoreflect.FileDescriptor
 
 const file_pumi_events_v1alpha1_people_proto_rawDesc = "" +
 	"\n" +
-	"!pumi/events/v1alpha1/people.proto\x12\x14pumi.events.v1alpha1\x1a#pumi/harness/v1alpha1/harness.proto\"\xd1\x01\n" +
+	"!pumi/events/v1alpha1/people.proto\x12\x14pumi.events.v1alpha1\x1a#pumi/harness/v1alpha1/harness.proto\"\xa5\x04\n" +
 	"\x10ApprovalRecorded\x12\x16\n" +
 	"\x06person\x18\x01 \x01(\tR\x06person\x12\x12\n" +
 	"\x04tree\x18\x02 \x01(\tR\x04tree\x12E\n" +
-	"\x06answer\x18\x03 \x01(\x0e2-.pumi.events.v1alpha1.ApprovalRecorded.AnswerR\x06answer\"J\n" +
+	"\x06answer\x18\x03 \x01(\x0e2-.pumi.events.v1alpha1.ApprovalRecorded.AnswerR\x06answer\x12\x18\n" +
+	"\acomment\x18\x04 \x01(\tR\acomment\x12W\n" +
+	"\rline_comments\x18\x05 \x03(\v22.pumi.events.v1alpha1.ApprovalRecorded.LineCommentR\flineComments\x12\x16\n" +
+	"\x06review\x18\x06 \x01(\tR\x06review\x12\x1e\n" +
+	"\n" +
+	"invocation\x18\a \x01(\tR\n" +
+	"invocation\x1a\xa6\x01\n" +
+	"\vLineComment\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04path\x18\x02 \x01(\tR\x04path\x12\x12\n" +
+	"\x04line\x18\x03 \x01(\x05R\x04line\x12\x1d\n" +
+	"\n" +
+	"start_line\x18\x04 \x01(\x05R\tstartLine\x12\x14\n" +
+	"\x05lines\x18\x05 \x01(\tR\x05lines\x12\x12\n" +
+	"\x04body\x18\x06 \x01(\tR\x04body\x12\x16\n" +
+	"\x06author\x18\a \x01(\tR\x06author\"J\n" +
 	"\x06Answer\x12\x16\n" +
 	"\x12ANSWER_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fANSWER_APPROVED\x10\x01\x12\x13\n" +
@@ -538,25 +693,27 @@ func file_pumi_events_v1alpha1_people_proto_rawDescGZIP() []byte {
 }
 
 var file_pumi_events_v1alpha1_people_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_pumi_events_v1alpha1_people_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_pumi_events_v1alpha1_people_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_pumi_events_v1alpha1_people_proto_goTypes = []any{
-	(ApprovalRecorded_Answer)(0),  // 0: pumi.events.v1alpha1.ApprovalRecorded.Answer
-	(*ApprovalRecorded)(nil),      // 1: pumi.events.v1alpha1.ApprovalRecorded
-	(*EscalationRaised)(nil),      // 2: pumi.events.v1alpha1.EscalationRaised
-	(*EscalationResolved)(nil),    // 3: pumi.events.v1alpha1.EscalationResolved
-	(*RulingReversed)(nil),        // 4: pumi.events.v1alpha1.RulingReversed
-	(*OverrideRecorded)(nil),      // 5: pumi.events.v1alpha1.OverrideRecorded
-	(*v1alpha1.PersonChange)(nil), // 6: pumi.harness.v1alpha1.PersonChange
+	(ApprovalRecorded_Answer)(0),         // 0: pumi.events.v1alpha1.ApprovalRecorded.Answer
+	(*ApprovalRecorded)(nil),             // 1: pumi.events.v1alpha1.ApprovalRecorded
+	(*EscalationRaised)(nil),             // 2: pumi.events.v1alpha1.EscalationRaised
+	(*EscalationResolved)(nil),           // 3: pumi.events.v1alpha1.EscalationResolved
+	(*RulingReversed)(nil),               // 4: pumi.events.v1alpha1.RulingReversed
+	(*OverrideRecorded)(nil),             // 5: pumi.events.v1alpha1.OverrideRecorded
+	(*ApprovalRecorded_LineComment)(nil), // 6: pumi.events.v1alpha1.ApprovalRecorded.LineComment
+	(*v1alpha1.PersonChange)(nil),        // 7: pumi.harness.v1alpha1.PersonChange
 }
 var file_pumi_events_v1alpha1_people_proto_depIdxs = []int32{
 	0, // 0: pumi.events.v1alpha1.ApprovalRecorded.answer:type_name -> pumi.events.v1alpha1.ApprovalRecorded.Answer
-	6, // 1: pumi.events.v1alpha1.EscalationResolved.tree_changes:type_name -> pumi.harness.v1alpha1.PersonChange
-	6, // 2: pumi.events.v1alpha1.RulingReversed.tree_changes:type_name -> pumi.harness.v1alpha1.PersonChange
-	3, // [3:3] is the sub-list for method output_type
-	3, // [3:3] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	6, // 1: pumi.events.v1alpha1.ApprovalRecorded.line_comments:type_name -> pumi.events.v1alpha1.ApprovalRecorded.LineComment
+	7, // 2: pumi.events.v1alpha1.EscalationResolved.tree_changes:type_name -> pumi.harness.v1alpha1.PersonChange
+	7, // 3: pumi.events.v1alpha1.RulingReversed.tree_changes:type_name -> pumi.harness.v1alpha1.PersonChange
+	4, // [4:4] is the sub-list for method output_type
+	4, // [4:4] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_pumi_events_v1alpha1_people_proto_init() }
@@ -570,7 +727,7 @@ func file_pumi_events_v1alpha1_people_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pumi_events_v1alpha1_people_proto_rawDesc), len(file_pumi_events_v1alpha1_people_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   5,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

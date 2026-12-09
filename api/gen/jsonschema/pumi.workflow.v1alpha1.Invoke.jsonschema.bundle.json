@@ -18,7 +18,9 @@
                 "KIND_HEAD_STATE",
                 "KIND_MERGE",
                 "KIND_MERGE_STATUS",
-                "KIND_UPDATE"
+                "KIND_UPDATE",
+                "KIND_REVIEWS",
+                "KIND_COMMENT"
               ],
               "type": "string"
             },
@@ -71,6 +73,11 @@
           "default": false,
           "description": "Whether the result of a check carries the workspace's tree, as the\n archive step's does (decisions 0278 and 0282). The runner drops the\n file changes of a check without it. Only a state that starts a check\n may set it.",
           "type": "boolean"
+        },
+        "^(review_comments)$": {
+          "default": false,
+          "description": "Whether the kernel adds to the task of an agent run each comment to triage\n of the plan's last read of the reviews that succeeded, with its id, author,\n text and the lines it names (review-comments RVW-010). The kernel fires\n failed for a run whose output does not propose exactly once for each. Only\n a state that starts a harness may set it (RVW-012).",
+          "type": "boolean"
         }
       },
       "properties": {
@@ -97,7 +104,9 @@
                 "KIND_HEAD_STATE",
                 "KIND_MERGE",
                 "KIND_MERGE_STATUS",
-                "KIND_UPDATE"
+                "KIND_UPDATE",
+                "KIND_REVIEWS",
+                "KIND_COMMENT"
               ],
               "type": "string"
             },
@@ -183,6 +192,11 @@
         "returnsTree": {
           "default": false,
           "description": "Whether the result of a check carries the workspace's tree, as the\n archive step's does (decisions 0278 and 0282). The runner drops the\n file changes of a check without it. Only a state that starts a check\n may set it.",
+          "type": "boolean"
+        },
+        "reviewComments": {
+          "default": false,
+          "description": "Whether the kernel adds to the task of an agent run each comment to triage\n of the plan's last read of the reviews that succeeded, with its id, author,\n text and the lines it names (review-comments RVW-010). The kernel fires\n failed for a run whose output does not propose exactly once for each. Only\n a state that starts a harness may set it (RVW-012).",
           "type": "boolean"
         },
         "role": {

@@ -1,0 +1,21 @@
+{
+  "$defs": {
+    "pumi.controlplane.v1alpha1.ReviewsAvailableRequest.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "ReviewsAvailableRequest is the request of ReviewsAvailable.",
+      "properties": {
+        "plan": {
+          "default": "",
+          "description": "The plan.",
+          "type": "string"
+        }
+      },
+      "title": "Reviews Available Request",
+      "type": "object"
+    }
+  },
+  "$id": "pumi.controlplane.v1alpha1.ReviewsAvailableRequest.jsonschema.bundle.json",
+  "$ref": "#/$defs/pumi.controlplane.v1alpha1.ReviewsAvailableRequest.jsonschema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

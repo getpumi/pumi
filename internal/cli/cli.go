@@ -142,6 +142,13 @@ Commands:
                                        current tree only, with your reason
   approve [--config <file>] <plan>     approve the plan's current tree at a gate that
                                        requires a person's approval
+  reject [--config <file>] <plan> <comment>...
+                                       reject the plan's current tree while it awaits approval,
+                                       with your comment: the plan goes back to the agent, which
+                                       is told the comment
+  read-reviews [--config <file>] <plan>
+                                       read the reviews of the plan's pull request now,
+                                       without waiting for the next read
   grant [--config <file>] <plan> yes [<reason>...]
   grant [--config <file>] <plan> no <reason>...
                                        answer a plan's open request for commands beyond the
@@ -235,11 +242,13 @@ var commands = map[string]func(ctx context.Context, name string, args []string, 
 		f := answerFlags{treeChanges: env.TreeChanges}
 		return personCommand(-2, f.define, f.answer)(ctx, name, args, env)
 	},
-	"warnings": personCommand(0, nil, listWarnings),
-	"review":   personCommand(1, nil, reviewWarning),
-	"override": personCommand(-2, nil, overrideGate),
-	"approve":  personCommand(1, nil, approveTree),
-	"ingest":   personCommand(3, nil, ingest),
+	"warnings":     personCommand(0, nil, listWarnings),
+	"review":       personCommand(1, nil, reviewWarning),
+	"override":     personCommand(-2, nil, overrideGate),
+	"approve":      personCommand(1, nil, approveTree),
+	"reject":       personCommand(-2, nil, rejectTree),
+	"read-reviews": personCommand(1, nil, readReviews),
+	"ingest":       personCommand(3, nil, ingest),
 	"grant": func(ctx context.Context, name string, args []string, env Env) error {
 		f := grantWiring{entriesTree: env.EntriesTree}
 		return personCommand(-2, nil, f.grantAnswer)(ctx, name, args, env)

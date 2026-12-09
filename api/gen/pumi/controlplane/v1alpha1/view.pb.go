@@ -75,7 +75,90 @@ func (x ReadLogResponse_Source) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ReadLogResponse_Source.Descriptor instead.
 func (ReadLogResponse_Source) EnumDescriptor() ([]byte, []int) {
-	return file_pumi_controlplane_v1alpha1_view_proto_rawDescGZIP(), []int{1, 0}
+	return file_pumi_controlplane_v1alpha1_view_proto_rawDescGZIP(), []int{3, 0}
+}
+
+// ReviewsAvailableRequest is the request of ReviewsAvailable.
+type ReviewsAvailableRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The plan.
+	Plan          string `protobuf:"bytes,1,opt,name=plan,proto3" json:"plan,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReviewsAvailableRequest) Reset() {
+	*x = ReviewsAvailableRequest{}
+	mi := &file_pumi_controlplane_v1alpha1_view_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReviewsAvailableRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReviewsAvailableRequest) ProtoMessage() {}
+
+func (x *ReviewsAvailableRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_pumi_controlplane_v1alpha1_view_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReviewsAvailableRequest.ProtoReflect.Descriptor instead.
+func (*ReviewsAvailableRequest) Descriptor() ([]byte, []int) {
+	return file_pumi_controlplane_v1alpha1_view_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *ReviewsAvailableRequest) GetPlan() string {
+	if x != nil {
+		return x.Plan
+	}
+	return ""
+}
+
+// ReviewsAvailableResponse is the response of ReviewsAvailable.
+type ReviewsAvailableResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReviewsAvailableResponse) Reset() {
+	*x = ReviewsAvailableResponse{}
+	mi := &file_pumi_controlplane_v1alpha1_view_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReviewsAvailableResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReviewsAvailableResponse) ProtoMessage() {}
+
+func (x *ReviewsAvailableResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_pumi_controlplane_v1alpha1_view_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReviewsAvailableResponse.ProtoReflect.Descriptor instead.
+func (*ReviewsAvailableResponse) Descriptor() ([]byte, []int) {
+	return file_pumi_controlplane_v1alpha1_view_proto_rawDescGZIP(), []int{1}
 }
 
 // ReadLogRequest is the request of ReadLog.
@@ -89,7 +172,7 @@ type ReadLogRequest struct {
 
 func (x *ReadLogRequest) Reset() {
 	*x = ReadLogRequest{}
-	mi := &file_pumi_controlplane_v1alpha1_view_proto_msgTypes[0]
+	mi := &file_pumi_controlplane_v1alpha1_view_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -101,7 +184,7 @@ func (x *ReadLogRequest) String() string {
 func (*ReadLogRequest) ProtoMessage() {}
 
 func (x *ReadLogRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_controlplane_v1alpha1_view_proto_msgTypes[0]
+	mi := &file_pumi_controlplane_v1alpha1_view_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -114,7 +197,7 @@ func (x *ReadLogRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadLogRequest.ProtoReflect.Descriptor instead.
 func (*ReadLogRequest) Descriptor() ([]byte, []int) {
-	return file_pumi_controlplane_v1alpha1_view_proto_rawDescGZIP(), []int{0}
+	return file_pumi_controlplane_v1alpha1_view_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *ReadLogRequest) GetInvocation() string {
@@ -137,7 +220,7 @@ type ReadLogResponse struct {
 
 func (x *ReadLogResponse) Reset() {
 	*x = ReadLogResponse{}
-	mi := &file_pumi_controlplane_v1alpha1_view_proto_msgTypes[1]
+	mi := &file_pumi_controlplane_v1alpha1_view_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -149,7 +232,7 @@ func (x *ReadLogResponse) String() string {
 func (*ReadLogResponse) ProtoMessage() {}
 
 func (x *ReadLogResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_controlplane_v1alpha1_view_proto_msgTypes[1]
+	mi := &file_pumi_controlplane_v1alpha1_view_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -162,7 +245,7 @@ func (x *ReadLogResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadLogResponse.ProtoReflect.Descriptor instead.
 func (*ReadLogResponse) Descriptor() ([]byte, []int) {
-	return file_pumi_controlplane_v1alpha1_view_proto_rawDescGZIP(), []int{1}
+	return file_pumi_controlplane_v1alpha1_view_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *ReadLogResponse) GetSource() ReadLogResponse_Source {
@@ -188,7 +271,7 @@ type GetWorkflowRequest struct {
 
 func (x *GetWorkflowRequest) Reset() {
 	*x = GetWorkflowRequest{}
-	mi := &file_pumi_controlplane_v1alpha1_view_proto_msgTypes[2]
+	mi := &file_pumi_controlplane_v1alpha1_view_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -200,7 +283,7 @@ func (x *GetWorkflowRequest) String() string {
 func (*GetWorkflowRequest) ProtoMessage() {}
 
 func (x *GetWorkflowRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_controlplane_v1alpha1_view_proto_msgTypes[2]
+	mi := &file_pumi_controlplane_v1alpha1_view_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -213,7 +296,7 @@ func (x *GetWorkflowRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetWorkflowRequest.ProtoReflect.Descriptor instead.
 func (*GetWorkflowRequest) Descriptor() ([]byte, []int) {
-	return file_pumi_controlplane_v1alpha1_view_proto_rawDescGZIP(), []int{2}
+	return file_pumi_controlplane_v1alpha1_view_proto_rawDescGZIP(), []int{4}
 }
 
 // GetWorkflowResponse is the response of GetWorkflow.
@@ -231,7 +314,7 @@ type GetWorkflowResponse struct {
 
 func (x *GetWorkflowResponse) Reset() {
 	*x = GetWorkflowResponse{}
-	mi := &file_pumi_controlplane_v1alpha1_view_proto_msgTypes[3]
+	mi := &file_pumi_controlplane_v1alpha1_view_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -243,7 +326,7 @@ func (x *GetWorkflowResponse) String() string {
 func (*GetWorkflowResponse) ProtoMessage() {}
 
 func (x *GetWorkflowResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_controlplane_v1alpha1_view_proto_msgTypes[3]
+	mi := &file_pumi_controlplane_v1alpha1_view_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -256,7 +339,7 @@ func (x *GetWorkflowResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetWorkflowResponse.ProtoReflect.Descriptor instead.
 func (*GetWorkflowResponse) Descriptor() ([]byte, []int) {
-	return file_pumi_controlplane_v1alpha1_view_proto_rawDescGZIP(), []int{3}
+	return file_pumi_controlplane_v1alpha1_view_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *GetWorkflowResponse) GetWorkflow() *v1alpha1.Workflow {
@@ -277,7 +360,10 @@ var File_pumi_controlplane_v1alpha1_view_proto protoreflect.FileDescriptor
 
 const file_pumi_controlplane_v1alpha1_view_proto_rawDesc = "" +
 	"\n" +
-	"%pumi/controlplane/v1alpha1/view.proto\x12\x1apumi.controlplane.v1alpha1\x1a%pumi/workflow/v1alpha1/workflow.proto\"0\n" +
+	"%pumi/controlplane/v1alpha1/view.proto\x12\x1apumi.controlplane.v1alpha1\x1a%pumi/workflow/v1alpha1/workflow.proto\"-\n" +
+	"\x17ReviewsAvailableRequest\x12\x12\n" +
+	"\x04plan\x18\x01 \x01(\tR\x04plan\"\x1a\n" +
+	"\x18ReviewsAvailableResponse\"0\n" +
 	"\x0eReadLogRequest\x12\x1e\n" +
 	"\n" +
 	"invocation\x18\x01 \x01(\tR\n" +
@@ -292,10 +378,11 @@ const file_pumi_controlplane_v1alpha1_view_proto_rawDesc = "" +
 	"\x12GetWorkflowRequest\"\xa6\x01\n" +
 	"\x13GetWorkflowResponse\x12<\n" +
 	"\bworkflow\x18\x01 \x01(\v2 .pumi.workflow.v1alpha1.WorkflowR\bworkflow\x12Q\n" +
-	"\x13refinement_workflow\x18\x02 \x01(\v2 .pumi.workflow.v1alpha1.WorkflowR\x12refinementWorkflow2\xe3\x01\n" +
+	"\x13refinement_workflow\x18\x02 \x01(\v2 .pumi.workflow.v1alpha1.WorkflowR\x12refinementWorkflow2\xe2\x02\n" +
 	"\vViewService\x12d\n" +
 	"\aReadLog\x12*.pumi.controlplane.v1alpha1.ReadLogRequest\x1a+.pumi.controlplane.v1alpha1.ReadLogResponse0\x01\x12n\n" +
-	"\vGetWorkflow\x12..pumi.controlplane.v1alpha1.GetWorkflowRequest\x1a/.pumi.controlplane.v1alpha1.GetWorkflowResponseB\xff\x01\n" +
+	"\vGetWorkflow\x12..pumi.controlplane.v1alpha1.GetWorkflowRequest\x1a/.pumi.controlplane.v1alpha1.GetWorkflowResponse\x12}\n" +
+	"\x10ReviewsAvailable\x123.pumi.controlplane.v1alpha1.ReviewsAvailableRequest\x1a4.pumi.controlplane.v1alpha1.ReviewsAvailableResponseB\xff\x01\n" +
 	"\x1ecom.pumi.controlplane.v1alpha1B\tViewProtoP\x01ZHgetpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1;controlplanev1alpha1\xa2\x02\x03PCX\xaa\x02\x1aPumi.Controlplane.V1alpha1\xca\x02\x1aPumi\\Controlplane\\V1alpha1\xe2\x02&Pumi\\Controlplane\\V1alpha1\\GPBMetadata\xea\x02\x1cPumi::Controlplane::V1alpha1b\x06proto3"
 
 var (
@@ -311,25 +398,29 @@ func file_pumi_controlplane_v1alpha1_view_proto_rawDescGZIP() []byte {
 }
 
 var file_pumi_controlplane_v1alpha1_view_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_pumi_controlplane_v1alpha1_view_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_pumi_controlplane_v1alpha1_view_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_pumi_controlplane_v1alpha1_view_proto_goTypes = []any{
-	(ReadLogResponse_Source)(0), // 0: pumi.controlplane.v1alpha1.ReadLogResponse.Source
-	(*ReadLogRequest)(nil),      // 1: pumi.controlplane.v1alpha1.ReadLogRequest
-	(*ReadLogResponse)(nil),     // 2: pumi.controlplane.v1alpha1.ReadLogResponse
-	(*GetWorkflowRequest)(nil),  // 3: pumi.controlplane.v1alpha1.GetWorkflowRequest
-	(*GetWorkflowResponse)(nil), // 4: pumi.controlplane.v1alpha1.GetWorkflowResponse
-	(*v1alpha1.Workflow)(nil),   // 5: pumi.workflow.v1alpha1.Workflow
+	(ReadLogResponse_Source)(0),      // 0: pumi.controlplane.v1alpha1.ReadLogResponse.Source
+	(*ReviewsAvailableRequest)(nil),  // 1: pumi.controlplane.v1alpha1.ReviewsAvailableRequest
+	(*ReviewsAvailableResponse)(nil), // 2: pumi.controlplane.v1alpha1.ReviewsAvailableResponse
+	(*ReadLogRequest)(nil),           // 3: pumi.controlplane.v1alpha1.ReadLogRequest
+	(*ReadLogResponse)(nil),          // 4: pumi.controlplane.v1alpha1.ReadLogResponse
+	(*GetWorkflowRequest)(nil),       // 5: pumi.controlplane.v1alpha1.GetWorkflowRequest
+	(*GetWorkflowResponse)(nil),      // 6: pumi.controlplane.v1alpha1.GetWorkflowResponse
+	(*v1alpha1.Workflow)(nil),        // 7: pumi.workflow.v1alpha1.Workflow
 }
 var file_pumi_controlplane_v1alpha1_view_proto_depIdxs = []int32{
 	0, // 0: pumi.controlplane.v1alpha1.ReadLogResponse.source:type_name -> pumi.controlplane.v1alpha1.ReadLogResponse.Source
-	5, // 1: pumi.controlplane.v1alpha1.GetWorkflowResponse.workflow:type_name -> pumi.workflow.v1alpha1.Workflow
-	5, // 2: pumi.controlplane.v1alpha1.GetWorkflowResponse.refinement_workflow:type_name -> pumi.workflow.v1alpha1.Workflow
-	1, // 3: pumi.controlplane.v1alpha1.ViewService.ReadLog:input_type -> pumi.controlplane.v1alpha1.ReadLogRequest
-	3, // 4: pumi.controlplane.v1alpha1.ViewService.GetWorkflow:input_type -> pumi.controlplane.v1alpha1.GetWorkflowRequest
-	2, // 5: pumi.controlplane.v1alpha1.ViewService.ReadLog:output_type -> pumi.controlplane.v1alpha1.ReadLogResponse
-	4, // 6: pumi.controlplane.v1alpha1.ViewService.GetWorkflow:output_type -> pumi.controlplane.v1alpha1.GetWorkflowResponse
-	5, // [5:7] is the sub-list for method output_type
-	3, // [3:5] is the sub-list for method input_type
+	7, // 1: pumi.controlplane.v1alpha1.GetWorkflowResponse.workflow:type_name -> pumi.workflow.v1alpha1.Workflow
+	7, // 2: pumi.controlplane.v1alpha1.GetWorkflowResponse.refinement_workflow:type_name -> pumi.workflow.v1alpha1.Workflow
+	3, // 3: pumi.controlplane.v1alpha1.ViewService.ReadLog:input_type -> pumi.controlplane.v1alpha1.ReadLogRequest
+	5, // 4: pumi.controlplane.v1alpha1.ViewService.GetWorkflow:input_type -> pumi.controlplane.v1alpha1.GetWorkflowRequest
+	1, // 5: pumi.controlplane.v1alpha1.ViewService.ReviewsAvailable:input_type -> pumi.controlplane.v1alpha1.ReviewsAvailableRequest
+	4, // 6: pumi.controlplane.v1alpha1.ViewService.ReadLog:output_type -> pumi.controlplane.v1alpha1.ReadLogResponse
+	6, // 7: pumi.controlplane.v1alpha1.ViewService.GetWorkflow:output_type -> pumi.controlplane.v1alpha1.GetWorkflowResponse
+	2, // 8: pumi.controlplane.v1alpha1.ViewService.ReviewsAvailable:output_type -> pumi.controlplane.v1alpha1.ReviewsAvailableResponse
+	6, // [6:9] is the sub-list for method output_type
+	3, // [3:6] is the sub-list for method input_type
 	3, // [3:3] is the sub-list for extension type_name
 	3, // [3:3] is the sub-list for extension extendee
 	0, // [0:3] is the sub-list for field type_name
@@ -346,7 +437,7 @@ func file_pumi_controlplane_v1alpha1_view_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pumi_controlplane_v1alpha1_view_proto_rawDesc), len(file_pumi_controlplane_v1alpha1_view_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   4,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

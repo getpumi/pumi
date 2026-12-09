@@ -215,6 +215,14 @@ func checkForgeSection(path string, f *configv1alpha1.Forge) []error {
 	if d := f.GetCheckInterval().AsDuration(); d < 0 {
 		problem("forge.check_interval %v is negative", d)
 	}
+	for _, login := range slices.Sorted(maps.Keys(f.GetReviewers())) {
+		switch {
+		case login == "":
+			problem("forge.reviewers maps an empty login to %q", f.GetReviewers()[login])
+		case f.GetReviewers()[login] == "":
+			problem("forge.reviewers maps the login %q to an empty person", login)
+		}
+	}
 	return errs
 }
 
@@ -260,7 +268,7 @@ func (c *config) forge() *runner.Forge {
 	}
 	return &runner.Forge{
 		Path: c.path(f.GetExecutable()), SHA256: f.GetSha256(), TokenEnv: f.GetTokenEnv(),
-		Repository: f.GetRepository(), URL: f.GetUrl(),
+		Repository: f.GetRepository(), URL: f.GetUrl(), Reviewers: maps.Clone(f.GetReviewers()),
 	}
 }
 

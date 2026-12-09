@@ -118,6 +118,8 @@ message Forge {
 //   - merge: pumi.events.v1alpha1.MergePerformed
 //   - merge status: pumi.forge.v1alpha1.MergeStatus
 //   - update: pumi.forge.v1alpha1.Update
+//   - reviews: pumi.forge.v1alpha1.Reviews
+//   - comment: pumi.forge.v1alpha1.CommentPosted
 message ForgeAction {
   // Kind is the kind of action.
   enum Kind {
@@ -150,6 +152,15 @@ message ForgeAction {
     // pushes nothing (trunk-update UPD-002). The runner then merges the trunk
     // commit into the head commit (UPD-003).
     KIND_UPDATE = 6;
+    // Report every review of the pull request of the head commit, with its
+    // id, login, state, body, commit and line comments, each with its path,
+    // line or lines and the text of the lines it names. The adapter changes
+    // nothing on the forge.
+    KIND_REVIEWS = 7;
+    // Post body as a comment on the pull request of the head commit, once,
+    // also when the action runs again: the adapter finds its earlier comment
+    // by the body's first line, which the kernel makes unique to the plan.
+    KIND_COMMENT = 8;
   }
 
   // The kind.
@@ -163,7 +174,8 @@ message ForgeAction {
   string branch = 4;
   // For a push, the title of the pull request.
   string title = 5;
-  // For a push, the body of the pull request.
+  // For a push, the body of the pull request. For a comment, the body of the
+  // comment.
   string body = 6;
   // For a merge and a merge status, the message of the merge commit, which
   // ends with one block of trailers: the attestation trailers (approved-merge

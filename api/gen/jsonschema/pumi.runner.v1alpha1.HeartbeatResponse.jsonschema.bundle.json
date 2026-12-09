@@ -35,6 +35,11 @@
         "^(lease_timeout)$": {
           "$ref": "#/$defs/google.protobuf.Duration.jsonschema.json",
           "description": "How long the renewed lease lasts."
+        },
+        "^(reviews_available)$": {
+          "default": false,
+          "description": "Whether someone told the control plane that the reviews of the\n invocation's plan are available, so that the runner ends the wait of a\n read of the reviews (review-comments RVW-002).",
+          "type": "boolean"
         }
       },
       "properties": {
@@ -45,6 +50,11 @@
         "leaseTimeout": {
           "$ref": "#/$defs/google.protobuf.Duration.jsonschema.json",
           "description": "How long the renewed lease lasts."
+        },
+        "reviewsAvailable": {
+          "default": false,
+          "description": "Whether someone told the control plane that the reviews of the\n invocation's plan are available, so that the runner ends the wait of a\n read of the reviews (review-comments RVW-002).",
+          "type": "boolean"
         }
       },
       "title": "Heartbeat Response",

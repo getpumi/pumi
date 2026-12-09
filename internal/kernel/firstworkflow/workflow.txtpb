@@ -3326,12 +3326,15 @@ states {
 # 0429): reverse, which a reversal of a ruling on this tree allows, back to the
 # state of the ruling's work, on the transition whose target is that state
 # (reversal), or, under the archive step after the conformance audit, to
-# archived implementing for any ruling; otherwise escalate.
+# archived implementing for any ruling; otherwise escalate. While the plan
+# waits here, the kernel reads the reviews of its pull request (read_reviews):
+# a review that requests changes is a rejection, which goes back as before
+# (review-comments RVW-001, RVW-003 and RVW-007).
 states {
   name: "awaiting-approval"
   parent: "active"
   gate: "mergeApproval"
-  wait {}
+  wait { read_reviews: true }
   transitions {
     trigger { event: "dev.getpumi.approval.recorded" }
     target: "ready-to-merge"
@@ -3694,8 +3697,8 @@ states {
 # commit, the forge action KIND_MERGE (forge-adapter FRG-003), with the merge
 # message and its attestation trailers, and publishes the decision that
 # allowed the merge as the note of the merge commit (approved-merge AMG-003
-# and AMG-006). To merged on advance; otherwise escalate. A merge in doubt is
-# first resolved by asking the forge whether it happened (AMG-009).
+# and AMG-006). To reading comments on advance; otherwise escalate. A merge in
+# doubt is first resolved by asking the forge whether it happened (AMG-009).
 states {
   name: "merging"
   parent: "active"
@@ -3708,7 +3711,7 @@ states {
   }
   transitions {
     trigger { result {} }
-    target: "merged"
+    target: "reading-comments"
     action: "advance"
   }
   transitions {
@@ -3765,7 +3768,231 @@ states {
   }
 }
 
-# 12. Merged: final. The plan's change is on trunk, so a plan that depends
+# 12. Reading comments (external action): the forge adapter reports the reviews
+# of the merged pull request, the forge action KIND_REVIEWS (review-comments
+# RVW-009). With a comment to triage, to proposing follow-ups on advance, on
+# the transition marked triage; with none, to merged on advance; otherwise
+# escalate. A read changes nothing on the forge, so one that fails or is in
+# doubt runs again on retry, then escalates, and the kernel does not ask
+# whether it happened.
+states {
+  name: "reading-comments"
+  parent: "active"
+  invoke {
+    role: ROLE_AGENT
+    kind: KIND_EXTERNAL_ACTION
+    task: "read-comments"
+    output_message: "pumi.forge.v1alpha1.Reviews"
+    forge_action: KIND_REVIEWS
+  }
+  transitions {
+    trigger { result {} }
+    target: "proposing-follow-ups"
+    action: "advance"
+    triage: true
+  }
+  transitions {
+    trigger { result {} }
+    target: "merged"
+    action: "advance"
+  }
+  transitions {
+    trigger { result {} }
+    target: "reading-comments-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "reading-comments"
+    action: "retry"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "reading-comments-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { cap_reached {} }
+    target: "reading-comments-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "reading-comments"
+    action: "retry"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "reading-comments-escalated"
+    action: "escalate"
+  }
+}
+
+# Reading comments, escalated: wait for a person. An answer goes back to
+# reading comments, decided by resume, which reads the usage and the hard caps.
+# A denied resume keeps the plan here.
+states {
+  name: "reading-comments-escalated"
+  parent: "active"
+  wait {}
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "reading-comments"
+    action: "resume"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "reading-comments-escalated"
+    action: "escalate"
+  }
+}
+
+# 13. Proposing follow-ups: the planner proposes, for each comment to triage,
+# nothing, an issue or a documentation change (review-comments RVW-010). The
+# kernel fires failed for an output that does not propose exactly once for
+# each, and never takes the run's tree as the plan's. To posting follow-ups on
+# advance; otherwise escalate. A run that fails or is in doubt runs again on
+# retry, then escalates.
+states {
+  name: "proposing-follow-ups"
+  parent: "active"
+  invoke {
+    role: ROLE_AGENT
+    kind: KIND_HARNESS
+    model_role: "planner"
+    task: "propose-follow-ups"
+    output_message: "pumi.workflow.v1alpha1.FollowUpProposals"
+    review_comments: true
+  }
+  transitions {
+    trigger { result {} }
+    target: "posting-follow-ups"
+    action: "advance"
+  }
+  transitions {
+    trigger { result {} }
+    target: "proposing-follow-ups-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "proposing-follow-ups"
+    action: "retry"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "proposing-follow-ups-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { cap_reached {} }
+    target: "proposing-follow-ups-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "proposing-follow-ups"
+    action: "retry"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "proposing-follow-ups-escalated"
+    action: "escalate"
+  }
+}
+
+# Proposing follow-ups, escalated: wait for a person. An answer goes back to
+# proposing follow-ups, decided by resume, which reads the usage and the hard
+# caps. A denied resume keeps the plan here.
+states {
+  name: "proposing-follow-ups-escalated"
+  parent: "active"
+  wait {}
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "proposing-follow-ups"
+    action: "resume"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "proposing-follow-ups-escalated"
+    action: "escalate"
+  }
+}
+
+# 14. Posting follow-ups (external action): the forge adapter posts the
+# proposals as one comment on the merged pull request, the forge action
+# KIND_COMMENT, once (review-comments RVW-011). To merged on advance; otherwise
+# escalate. A comment that fails or is in doubt runs again on retry, then
+# escalates, and the kernel does not ask whether it happened, because the
+# adapter posts it once.
+states {
+  name: "posting-follow-ups"
+  parent: "active"
+  invoke {
+    role: ROLE_AGENT
+    kind: KIND_EXTERNAL_ACTION
+    task: "post-follow-ups"
+    output_message: "pumi.forge.v1alpha1.CommentPosted"
+    forge_action: KIND_COMMENT
+  }
+  transitions {
+    trigger { result {} }
+    target: "merged"
+    action: "advance"
+  }
+  transitions {
+    trigger { result {} }
+    target: "posting-follow-ups-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "posting-follow-ups"
+    action: "retry"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "posting-follow-ups-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { cap_reached {} }
+    target: "posting-follow-ups-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "posting-follow-ups"
+    action: "retry"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "posting-follow-ups-escalated"
+    action: "escalate"
+  }
+}
+
+# Posting follow-ups, escalated: wait for a person. An answer goes back to
+# posting follow-ups, decided by resume, which reads the usage and the hard
+# caps. A denied resume keeps the plan here.
+states {
+  name: "posting-follow-ups-escalated"
+  parent: "active"
+  wait {}
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "posting-follow-ups"
+    action: "resume"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "posting-follow-ups-escalated"
+    action: "escalate"
+  }
+}
+
+# 15. Merged: final. The plan's change is on trunk, so a plan that depends
 # on it may start (decision 0197).
 states {
   name: "merged"

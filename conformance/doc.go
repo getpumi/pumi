@@ -49,7 +49,11 @@
 // need at <url>/api/v3, so an adapter that is given a URL uses those, as for
 // GitHub Enterprise Server. It has a scenario for each action, forge-push,
 // forge-check-results, forge-head-state, forge-merge,
-// forge-merge-head-moved, forge-merge-status and forge-update. forge-update
+// forge-merge-head-moved, forge-merge-status, forge-update, forge-reviews and
+// forge-comment. forge-reviews wants every review of the pull request, with its
+// state, body and line comments and the text of the lines they name, and
+// forge-comment one comment with the body on the pull request of the head
+// commit, also when the action runs again. forge-update
 // moves the fake's trunk by two commits and wants the adapter to report the
 // trunk's head commit and its tree, to leave that commit, its history back to
 // the head commit's parent and their objects in the workspace's repository, and

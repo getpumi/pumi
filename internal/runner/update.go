@@ -149,10 +149,7 @@ func parseMergeTree(out string) (string, []*forgev1alpha1.Update_Conflict, error
 		return "", nil, fmt.Errorf("git merge-tree printed %q", out)
 	}
 	tree := fields[1]
-	var conflicts []*forgev1alpha1.Update_Conflict
-	byPath := map[string]*forgev1alpha1.Update_Conflict{}
-	// regular holds the paths whose stage 2 or 3 is a regular file, by stage.
-	regular := map[int]map[string]bool{2: {}, 3: {}}
+	s := conflictStages{byPath: map[string]*forgev1alpha1.Update_Conflict{}, regular: map[int]map[string]bool{2: {}, 3: {}}}
 	for _, entry := range fields[2:] {
 		if entry == "" {
 			break
@@ -161,31 +158,45 @@ func parseMergeTree(out string) (string, []*forgev1alpha1.Update_Conflict, error
 		if err != nil {
 			return "", nil, err
 		}
-		c := byPath[path]
-		if c == nil {
-			c = &forgev1alpha1.Update_Conflict{Path: path}
-			byPath[path] = c
-			conflicts = append(conflicts, c)
-		}
-		switch stage {
-		case 1:
-			c.InBase = true
-		case 2:
-			c.InPlan = true
-		case 3:
-			c.InTrunk = true
-		}
-		if stage != 1 && isRegularMode(mode) {
-			regular[stage][path] = true
-		}
+		s.add(path, mode, stage)
 	}
 	// A conflict can have markers only when both the plan and the trunk hold a
 	// regular file at the path; findMarkers then reads the merged file. The
 	// order of the stages in git's output does not matter.
-	for _, c := range conflicts {
-		c.Markers = regular[2][c.GetPath()] && regular[3][c.GetPath()]
+	for _, c := range s.conflicts {
+		c.Markers = s.regular[2][c.GetPath()] && s.regular[3][c.GetPath()]
 	}
-	return tree, conflicts, nil
+	return tree, s.conflicts, nil
+}
+
+// conflictStages gathers the conflicts of the conflicted file info, in the
+// order of their first entry, and the paths whose stage 2 or 3 is a regular
+// file, by stage.
+type conflictStages struct {
+	conflicts []*forgev1alpha1.Update_Conflict
+	byPath    map[string]*forgev1alpha1.Update_Conflict
+	regular   map[int]map[string]bool
+}
+
+// add records that the stage of path, from 1 to 3, holds a file of mode.
+func (s *conflictStages) add(path, mode string, stage int) {
+	c := s.byPath[path]
+	if c == nil {
+		c = &forgev1alpha1.Update_Conflict{Path: path}
+		s.byPath[path] = c
+		s.conflicts = append(s.conflicts, c)
+	}
+	switch stage {
+	case 1:
+		c.InBase = true
+	case 2:
+		c.InPlan = true
+	case 3:
+		c.InTrunk = true
+	}
+	if stage != 1 && isRegularMode(mode) {
+		s.regular[stage][path] = true
+	}
 }
 
 // parseStageEntry reads an entry of the conflicted file info, "<mode> <object>
@@ -234,23 +245,31 @@ func (r repository) findMarkers(ctx context.Context, tree string, conflicts []*f
 	}
 	rest := []byte(out)
 	for _, c := range asked {
-		header, after, ok := bytes.Cut(rest, []byte("\n"))
-		fields := strings.Fields(string(header))
-		// A missing path has a header of two fields and no content; any other
-		// object, such as a tree, has its content after the header, which is
-		// skipped so that the next header is read where it starts.
-		if !ok || len(fields) != 3 {
-			c.Markers = false
-			rest = after
-			continue
+		if rest, err = readMarkers(c, rest); err != nil {
+			return err
 		}
-		size, err := strconv.Atoi(fields[2])
-		if err != nil || size < 0 || size+1 > len(after) {
-			return fmt.Errorf("git cat-file printed the header %q of %s", header, c.GetPath())
-		}
-		content := after[:size]
-		c.Markers = fields[1] == "blob" && (bytes.HasPrefix(content, []byte("<<<<<<<")) || bytes.Contains(content, []byte("\n<<<<<<<")))
-		rest = after[size+1:]
 	}
 	return nil
+}
+
+// readMarkers reads the entry of git cat-file --batch at the start of out, the
+// file of the conflict c in the merged tree, sets c's markers to whether it is a
+// blob that holds a line that begins with <<<<<<<, and returns the rest of out.
+// A missing path has a header of two fields and no content; any other object,
+// such as a tree, has its content after the header, which is skipped so that
+// the next header is read where it starts.
+func readMarkers(c *forgev1alpha1.Update_Conflict, out []byte) ([]byte, error) {
+	header, after, ok := bytes.Cut(out, []byte("\n"))
+	fields := strings.Fields(string(header))
+	if !ok || len(fields) != 3 {
+		c.Markers = false
+		return after, nil
+	}
+	size, err := strconv.Atoi(fields[2])
+	if err != nil || size < 0 || size+1 > len(after) {
+		return nil, fmt.Errorf("git cat-file printed the header %q of %s", header, c.GetPath())
+	}
+	content := after[:size]
+	c.Markers = fields[1] == "blob" && (bytes.HasPrefix(content, []byte("<<<<<<<")) || bytes.Contains(content, []byte("\n<<<<<<<")))
+	return after[size+1:], nil
 }

@@ -93,6 +93,11 @@
           "description": "The name of the state the transition goes to.",
           "type": "string"
         },
+        "triage": {
+          "default": false,
+          "description": "Whether the transition holds only when there is a comment to triage\n (review-comments RVW-009): the kernel skips it unless the result of the\n state's read of the reviews, a pumi.forge.v1alpha1.Reviews, has one, and\n after a result that has one it skips every other result transition of the\n state but escalate. Only a transition on result of a state whose external\n action has the forge action reviews may set it (RVW-012).",
+          "type": "boolean"
+        },
         "trigger": {
           "$ref": "#/$defs/pumi.workflow.v1alpha1.Trigger.jsonschema.json",
           "description": "The trigger."

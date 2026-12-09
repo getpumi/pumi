@@ -48,6 +48,23 @@ permit (
   resource
 );
 
+// A person rejects a tree of a plan, as pumi reject does, and a runner rejects
+// it when it reports a review that requests changes (review-comments RVW-005).
+// invariant.people-reject forbids a rejection by anyone else.
+@id("core.person-reject")
+permit (
+  principal is Pumi::Person,
+  action == Pumi::Action::"reject",
+  resource
+);
+
+@id("core.runner-reject")
+permit (
+  principal is Pumi::Runner,
+  action == Pumi::Action::"reject",
+  resource
+);
+
 // The kernel retries a gate, advances a plan to the next stage, resumes it
 // after a person answered, asks for a second opinion, and asks a person to
 // allow commands beyond the project's ceiling.

@@ -48,7 +48,10 @@ var appendTable = map[string][]Appender{
 	// The kernel cancels when a budget or a policy stops a run.
 	TypeCancelRequested: {AppenderKernel, AppenderPerson},
 
-	TypeApprovalRecorded:   {AppenderPerson},
+	// A runner's report of a read of the reviews rejects for each review that
+	// requests changes (review-comments RVW-003), and the control plane allows
+	// no other answer from it (RVW-005).
+	TypeApprovalRecorded:   {AppenderPerson, AppenderRunnerReportExternalAction},
 	TypeOverrideRecorded:   {AppenderPerson},
 	TypeEscalationResolved: {AppenderPerson},
 	TypeWarningReviewed:    {AppenderPerson},
@@ -76,8 +79,10 @@ var appendTable = map[string][]Appender{
 	TypeMergePerformed: {AppenderKernel, AppenderRunnerReportExternalAction},
 	// A person brings in the result of an outside check with pumi ingest until
 	// the forge adapter of epic E11 does (merge gates MRG-006).
-	TypeCheckIngested:   {AppenderPerson, AppenderRunnerReportExternalAction},
-	TypeTrunkUnattested: {AppenderRunnerReportExternalAction},
+	TypeCheckIngested: {AppenderPerson, AppenderRunnerReportExternalAction},
+	// The kernel's trunk check records a commit without an attestation
+	// (trunk-check TRK-007).
+	TypeTrunkUnattested: {AppenderKernel, AppenderRunnerReportExternalAction},
 	// The runner switches a model role to its fallback in the Report of
 	// the agent run that the provider's limit stopped, and a person
 	// switches it back (decisions 0246 and 0266).

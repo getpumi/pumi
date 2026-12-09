@@ -180,7 +180,7 @@ func TestThePlanningTaskNamesThePathsTheImplementerMayWrite(t *testing.T) {
 	k.cfg.Grants["implementer"].WritePaths = []string{"cmd/**", "go.mod"}
 	k.cfg.Grants["planner"].WritePaths = []string{"openspec/changes/**"}
 	states := agentStates(t, k.cfg.Workflow)
-	name, inv := roleState(t, states, "planner")
+	name, inv := "planning", states["planning"]
 	task := taskOf(t, mustRequest(t, r, name, inv))
 	_, after, ok := strings.Cut(task, implementersPaths)
 	if !ok {
@@ -204,7 +204,7 @@ func TestWithNoGrantsThePlanningTaskNamesTheCeilingsWritePaths(t *testing.T) {
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	k.cfg.Base.Capabilities = testCapabilities()
 	k.cfg.Base.Capabilities.WritePaths = []string{"internal/**"}
-	name, inv := roleState(t, agentStates(t, k.cfg.Workflow), "planner")
+	name, inv := "planning", agentStates(t, k.cfg.Workflow)["planning"]
 	task := taskOf(t, mustRequest(t, r, name, inv))
 	_, after, ok := strings.Cut(task, implementersPaths)
 	if !ok || !strings.Contains(after, "`internal/**`") {

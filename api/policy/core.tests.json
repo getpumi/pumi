@@ -802,6 +802,58 @@
     "num_errors": 0
   },
   {
+    "name": "reject is allowed for a person",
+    "request": {
+      "principal": "Pumi::Person::\"michael\"",
+      "action": "Pumi::Action::\"reject\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {}
+    },
+    "entities": "core.entities.json",
+    "decision": "allow",
+    "reason": ["core.person-reject"],
+    "num_errors": 0
+  },
+  {
+    "name": "reject is allowed for a runner",
+    "request": {
+      "principal": "Pumi::Runner::\"agent-runner\"",
+      "action": "Pumi::Action::\"reject\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {}
+    },
+    "entities": "core.entities.json",
+    "decision": "allow",
+    "reason": ["core.runner-reject"],
+    "num_errors": 0
+  },
+  {
+    "name": "reject is denied for the kernel",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"reject\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {}
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": ["invariant.people-reject"],
+    "num_errors": 0
+  },
+  {
+    "name": "reject is denied for an agent",
+    "request": {
+      "principal": "Pumi::Agent::\"claude\"",
+      "action": "Pumi::Action::\"reject\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {}
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": ["invariant.people-reject"],
+    "num_errors": 0
+  },
+  {
     "name": "planReview is allowed for a ruling for the work from other makers",
     "request": {
       "principal": "Pumi::Kernel::\"kernel\"",

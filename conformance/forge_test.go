@@ -68,6 +68,21 @@ const (
 	faultUnfetchedTrunk   = "reports the new trunk commit without fetching it"
 	faultShallowTrunk     = "fetches the trunk with depth 1"
 	faultUpdatePushes     = "pushes a branch during the update"
+	faultNoStart          = "creates no refs/pumi/start"
+	faultStartElsewhere   = "creates refs/pumi/start at another commit"
+	faultStartMoved       = "moves an existing refs/pumi/start"
+
+	faultDismissedAsRequested = "reports a dismissed review as requesting changes"
+	faultRequestedAsCommented = "reports a review that requests changes as commented"
+	faultNoReview             = "leaves out a review"
+	faultNoLineComment        = "leaves out a line comment"
+	faultNoPath               = "reports a line comment without its path"
+	faultNoLine               = "reports a line comment without its line"
+	faultNoLines              = "reports a line comment without the text of its lines"
+	faultOtherPull            = "posts the comment on another pull request"
+	faultOtherBody            = "posts the comment with another body"
+	faultPostsAgain           = "posts the comment again when the action runs again"
+	faultAnyAuthor            = "takes another user's comment with the body for its own"
 )
 
 // mergeCommits is a way of the fake forge adapter, not a fault: it merges with
@@ -86,7 +101,7 @@ func fakeForgeAdapterOf(fault string) ForgeAdapter {
 // forgeScenarioNames are the scenarios of RunForge.
 var forgeScenarioNames = []string{
 	"forge-push", "forge-check-results", "forge-head-state", "forge-merge", "forge-merge-head-moved", "forge-merge-status", "forge-token",
-	"forge-no-head-commit", "forge-update",
+	"forge-no-head-commit", "forge-update", "forge-reviews", "forge-comment",
 }
 
 // failedForge plays each scenario of RunForge against the fake forge adapter
@@ -119,9 +134,9 @@ func failedForge(t *testing.T, fault string) map[string]string {
 }
 
 // TestRunForgePassesAGoodAdapter: a fake forge adapter that does each action
-// as the fake forge expects passes every scenario.
+// as the fake forge expects, and keeps refs/pumi/start, passes every scenario.
 //
-// Verifies: FRG-006, FRG-007, UPD-009
+// Verifies: FRG-006, FRG-007, UPD-009, TRK-010
 func TestRunForgePassesAGoodAdapter(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("the fake adapter is the test binary at /proc/self/exe, which only Linux has")
@@ -136,10 +151,22 @@ func TestRunForgePassesAGoodAdapter(t *testing.T) {
 // wrong, or that does not keep to the named token, fails the scenarios of
 // that and no other.
 //
-// Verifies: FRG-006, FRG-007, UPD-009
+// Verifies: FRG-006, FRG-007, UPD-009, TRK-010
 func TestRunForgeFailsOnlyTheScenarioOfTheFault(t *testing.T) {
 	t.Parallel()
 	for fault, want := range map[string][]string{
+		faultDismissedAsRequested: {"forge-reviews"},
+		faultRequestedAsCommented: {"forge-reviews"},
+		faultNoReview:             {"forge-reviews"},
+		faultNoLineComment:        {"forge-reviews"},
+		faultNoPath:               {"forge-reviews"},
+		faultNoLine:               {"forge-reviews"},
+		faultNoLines:              {"forge-reviews"},
+		faultOtherPull:            {"forge-comment"},
+		faultOtherBody:            {"forge-comment"},
+		faultPostsAgain:           {"forge-comment"},
+		faultAnyAuthor:            {"forge-comment"},
+
 		faultNoPush:           {"forge-push"},
 		faultSecondPull:       {"forge-push"},
 		faultFailedAsPassed:   {"forge-check-results"},
@@ -164,6 +191,9 @@ func TestRunForgeFailsOnlyTheScenarioOfTheFault(t *testing.T) {
 		faultUnfetchedTrunk:   {"forge-update"},
 		faultShallowTrunk:     {"forge-update"},
 		faultUpdatePushes:     {"forge-update"},
+		faultNoStart:          {"forge-merge", "forge-push"},
+		faultStartElsewhere:   {"forge-merge", "forge-push"},
+		faultStartMoved:       {"forge-merge", "forge-push"},
 	} {
 		t.Run(fault, func(t *testing.T) {
 			t.Parallel()
@@ -467,6 +497,10 @@ func (f *fakeForge) run() (proto.Message, error) {
 		return f.mergeStatus()
 	case harnessv1alpha1.ForgeAction_KIND_UPDATE:
 		return f.update()
+	case harnessv1alpha1.ForgeAction_KIND_REVIEWS:
+		return f.reviews()
+	case harnessv1alpha1.ForgeAction_KIND_COMMENT:
+		return f.comment()
 	case harnessv1alpha1.ForgeAction_KIND_UNSPECIFIED:
 	}
 	return nil, fmt.Errorf("no action")
@@ -503,6 +537,11 @@ func (f *fakeForge) otherToken() string {
 
 // call calls the REST API of the repository with token and returns the status.
 func (f *fakeForge) call(token, method, path string, body, into any) (int, error) {
+	return f.callAPI(token, method, "/repos/"+f.inv.GetForge().GetRepository()+path, body, into)
+}
+
+// callAPI is call with a path under the REST API's root.
+func (f *fakeForge) callAPI(token, method, path string, body, into any) (int, error) {
 	var reader io.Reader
 	if body != nil {
 		data, err := json.Marshal(body)
@@ -511,7 +550,7 @@ func (f *fakeForge) call(token, method, path string, body, into any) (int, error
 		}
 		reader = strings.NewReader(string(data))
 	}
-	url := f.inv.GetForge().GetUrl() + "/api/v3/repos/" + f.inv.GetForge().GetRepository() + path
+	url := f.inv.GetForge().GetUrl() + "/api/v3" + path
 	req, err := http.NewRequestWithContext(contextOfRun(), method, url, reader)
 	if err != nil {
 		return 0, err
@@ -682,6 +721,9 @@ func (f *fakeForge) push() (proto.Message, error) {
 		return nil, fmt.Errorf("%s %s: status %d, %w", method, path, status, err)
 	}
 	out.Id, out.Url = strconv.Itoa(pull.Number), pull.URL
+	if err := f.keepStart(); err != nil {
+		return nil, err
+	}
 	return out, nil
 }
 
@@ -780,7 +822,41 @@ func (f *fakeForge) merge() (proto.Message, error) {
 			return nil, err
 		}
 	}
+	if status == http.StatusOK {
+		if err := f.keepStart(); err != nil {
+			return nil, err
+		}
+	}
 	return &eventsv1alpha1.MergePerformed{Commit: merged.SHA, Trailers: trailersOf(action.GetMergeMessage())}, nil
+}
+
+// keepStart creates refs/pumi/start on the forge at the action's start when the
+// forge has none, as the faults say not to.
+func (f *fakeForge) keepStart() error {
+	action := f.inv.GetForge().GetAction()
+	if action.GetStart() == "" || f.fault == faultNoStart {
+		return nil
+	}
+	ctx := contextOfRun()
+	// git reads the push refspec of the remote too, so it must be a valid one,
+	// also for a merge, which has no branch.
+	const unused = "+refs/heads/unused:refs/heads/unused"
+	listed, err := f.gitPushing(exec.CommandContext(ctx, "git", "ls-remote", "pumi", "refs/pumi/start"), "", unused)
+	if err != nil || (listed != "" && f.fault != faultStartMoved) {
+		return err
+	}
+	target := action.GetStart()
+	if f.fault == faultStartElsewhere {
+		target = action.GetHeadCommit().GetName()
+	}
+	if _, err := f.gitPushing(exec.CommandContext(ctx, "git", "hash-object", "-t", "commit", "-w", "--stdin"), action.GetHeadCommit().GetText(), unused); err != nil {
+		return err
+	}
+	if _, err := f.gitPushing(exec.CommandContext(ctx, "git", "fetch", "--quiet", "pumi"), "", unused); err != nil {
+		return err
+	}
+	_, err = f.gitPushing(exec.CommandContext(ctx, "git", "push", "--quiet", "pumi"), "", "+"+target+":refs/pumi/start")
+	return err
 }
 
 // afterMerge publishes the decision for the merge commit that the forge made,
@@ -875,6 +951,155 @@ func (f *fakeForge) reportTrunk(ctx context.Context, fetch *exec.Cmd, gitDir, tr
 		return nil, err
 	}
 	return &forgev1alpha1.Update{TrunkCommit: commit, TrunkTree: tree}, nil
+}
+
+// reviews reports the reviews of the pull request of the head commit, with
+// their line comments and the text of the lines they name.
+func (f *fakeForge) reviews() (proto.Message, error) {
+	pull, err := f.pullOfHead()
+	if err != nil {
+		return nil, err
+	}
+	number := strconv.Itoa(pull.Number)
+	var listed []struct {
+		ID   int `json:"id"`
+		User struct {
+			Login string `json:"login"`
+		} `json:"user"`
+		State    string `json:"state"`
+		Body     string `json:"body"`
+		CommitID string `json:"commit_id"`
+		URL      string `json:"html_url"`
+	}
+	if err := f.get("/pulls/"+number+"/reviews", &listed); err != nil {
+		return nil, err
+	}
+	states := map[string]forgev1alpha1.Reviews_Review_State{
+		"CHANGES_REQUESTED": forgev1alpha1.Reviews_Review_STATE_CHANGES_REQUESTED,
+		"COMMENTED":         forgev1alpha1.Reviews_Review_STATE_COMMENTED,
+		"APPROVED":          forgev1alpha1.Reviews_Review_STATE_APPROVED,
+		"DISMISSED":         forgev1alpha1.Reviews_Review_STATE_DISMISSED,
+	}
+	out := &forgev1alpha1.Reviews{HeadCommit: f.inv.GetForge().GetAction().GetHeadCommit().GetName(), PullRequest: number}
+	for i, r := range listed {
+		if f.fault == faultNoReview && i == 1 {
+			continue
+		}
+		state := states[r.State]
+		switch {
+		case f.fault == faultDismissedAsRequested && state == forgev1alpha1.Reviews_Review_STATE_DISMISSED:
+			state = forgev1alpha1.Reviews_Review_STATE_CHANGES_REQUESTED
+		case f.fault == faultRequestedAsCommented && state == forgev1alpha1.Reviews_Review_STATE_CHANGES_REQUESTED:
+			state = forgev1alpha1.Reviews_Review_STATE_COMMENTED
+		}
+		review := &forgev1alpha1.Reviews_Review{
+			Id: strconv.Itoa(r.ID), Login: r.User.Login, State: state, Body: r.Body, Commit: r.CommitID, Url: r.URL,
+		}
+		comments, err := f.lineComments(number, r.ID)
+		if err != nil {
+			return nil, err
+		}
+		review.Comments = comments
+		out.Reviews = append(out.Reviews, review)
+	}
+	return out, nil
+}
+
+// lineComments returns the line comments of the review of the pull request.
+func (f *fakeForge) lineComments(pull string, review int) ([]*eventsv1alpha1.ApprovalRecorded_LineComment, error) {
+	var listed []struct {
+		ID   int `json:"id"`
+		User struct {
+			Login string `json:"login"`
+		} `json:"user"`
+		Path      string `json:"path"`
+		Line      int32  `json:"line"`
+		StartLine int32  `json:"start_line"`
+		Body      string `json:"body"`
+		DiffHunk  string `json:"diff_hunk"`
+	}
+	if err := f.get("/pulls/"+pull+"/reviews/"+strconv.Itoa(review)+"/comments", &listed); err != nil {
+		return nil, err
+	}
+	var out []*eventsv1alpha1.ApprovalRecorded_LineComment
+	for i, c := range listed {
+		if f.fault == faultNoLineComment && i == 0 {
+			continue
+		}
+		// The hunk ends at the commented line.
+		hunk := strings.Split(c.DiffHunk, "\n")
+		n := 1
+		if c.StartLine > 0 {
+			n = int(c.Line-c.StartLine) + 1
+		}
+		var lines []string
+		for _, line := range hunk[max(len(hunk)-n, 0):] {
+			lines = append(lines, line[min(1, len(line)):])
+		}
+		comment := &eventsv1alpha1.ApprovalRecorded_LineComment{
+			Id: strconv.Itoa(c.ID), Path: c.Path, Line: c.Line, StartLine: c.StartLine,
+			Lines: strings.Join(lines, "\n"), Body: c.Body, Author: c.User.Login,
+		}
+		switch f.fault {
+		case faultNoPath:
+			comment.Path = ""
+		case faultNoLine:
+			comment.Line = 0
+		case faultNoLines:
+			comment.Lines = ""
+		}
+		out = append(out, comment)
+	}
+	return out, nil
+}
+
+// comment posts the body as a comment on the pull request of the head commit,
+// unless an earlier comment of the token's own user has its first line.
+func (f *fakeForge) comment() (proto.Message, error) {
+	pull, err := f.pullOfHead()
+	if err != nil {
+		return nil, err
+	}
+	number := pull.Number
+	if f.fault == faultOtherPull {
+		number++
+	}
+	path := "/issues/" + strconv.Itoa(number) + "/comments"
+	type issueComment struct {
+		ID   int `json:"id"`
+		User struct {
+			Login string `json:"login"`
+		} `json:"user"`
+		Body string `json:"body"`
+		URL  string `json:"html_url"`
+	}
+	var listed []issueComment
+	if err := f.get(path, &listed); err != nil {
+		return nil, err
+	}
+	var user struct {
+		Login string `json:"login"`
+	}
+	if status, err := f.callAPI(f.token, http.MethodGet, "/user", nil, &user); err != nil || status != http.StatusOK {
+		return nil, fmt.Errorf("GET /user: status %d, %w", status, err)
+	}
+	body := f.inv.GetForge().GetAction().GetBody()
+	first, _, _ := strings.Cut(body, "\n")
+	for _, c := range listed {
+		mine := c.User.Login == user.Login || f.fault == faultAnyAuthor
+		if line, _, _ := strings.Cut(c.Body, "\n"); line == first && mine && f.fault != faultPostsAgain {
+			return &forgev1alpha1.CommentPosted{Id: strconv.Itoa(c.ID), Url: c.URL}, nil
+		}
+	}
+	if f.fault == faultOtherBody {
+		body += "\n\nSomething more."
+	}
+	var posted issueComment
+	status, err := f.call(f.token, http.MethodPost, path, map[string]string{"body": body}, &posted)
+	if err != nil || status != http.StatusCreated {
+		return nil, fmt.Errorf("POST %s: status %d, %w", path, status, err)
+	}
+	return &forgev1alpha1.CommentPosted{Id: strconv.Itoa(posted.ID), Url: posted.URL}, nil
 }
 
 // mergeStatus reports whether the pull request of the head commit is merged.

@@ -15,6 +15,8 @@ import (
 	"runtime/debug"
 	"strings"
 
+	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
+	attestationv1alpha1 "getpumi.dev/pumi/api/gen/pumi/attestation/v1alpha1"
 	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
 	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
@@ -22,6 +24,7 @@ import (
 	"getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1/runnerv1alpha1connect"
 	"getpumi.dev/pumi/internal/cli"
 	"getpumi.dev/pumi/internal/controlplane"
+	"getpumi.dev/pumi/internal/controlplane/attestation"
 	"getpumi.dev/pumi/internal/controlplane/blobstore"
 	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
 	"getpumi.dev/pumi/internal/gateway"
@@ -276,18 +279,51 @@ func runEmbedded(ctx context.Context, dir, configPath string, out io.Writer, adj
 			kc := kernelConfig(cfg, plane)
 			kc.Client, kc.Workflow, kc.Refinement = kernelClient, wf, refinementWf
 			kc.Resolve, kc.KernelVersion = resolveMerge(rcfg), kernelVersion()
-			kc.Trunk = func(ctx context.Context) (kernel.TrunkHead, error) { return trunkHead(ctx, dir, cfg.file.GetTrunk()) }
-			kc.HeadCommit = func(ctx context.Context, c kernel.PlanCommit) (string, string, error) {
-				return headCommit(ctx, dir, c)
-			}
-			kc.HasFile = func(ctx context.Context, tree, path string) (bool, error) { return hasFile(ctx, dir, tree, path) }
-			kc.AddChange = func(ctx context.Context, tree, change string) (string, error) {
-				return addChange(ctx, dir, tree, change)
-			}
-			return kernel.Run(ctx, kc)
+			return runKernel(ctx, kc, dir, configPath, cfg.file.GetTrunk(), out)
 		},
 	}
 	return runAll(cancel, parts)
+}
+
+// runKernel runs the kernel of kc with the functions that reach the clone that
+// dir is in, with the configuration file at configPath whose trunk is trunk,
+// printing a trunk check that fails to out.
+func runKernel(ctx context.Context, kc kernel.Config, dir, configPath, trunk string, out io.Writer) error {
+	kc.Trunk = func(ctx context.Context) (kernel.TrunkHead, error) { return trunkHead(ctx, dir, trunk) }
+	kc.HeadCommit = func(ctx context.Context, c kernel.PlanCommit) (string, string, error) {
+		return headCommit(ctx, dir, c)
+	}
+	kc.HasFile = func(ctx context.Context, tree, path string) (bool, error) { return hasFile(ctx, dir, tree, path) }
+	kc.AddChange = func(ctx context.Context, tree, change string) (string, error) {
+		return addChange(ctx, dir, tree, change)
+	}
+	if err := wireTrunkCheck(ctx, &kc, dir, configPath, trunk, out); err != nil {
+		return err
+	}
+	return kernel.Run(ctx, kc)
+}
+
+// wireTrunkCheck gives the kernel's configuration kc the trunk check of the
+// clone that dir is in, with the configuration file at configPath whose trunk
+// is trunk, which reads the clone and fetches nothing, the start of the check,
+// which it writes in the clone when it has none, and the printing of a check
+// that fails to out (trunk-check TRK-006 and TRK-008).
+func wireTrunkCheck(ctx context.Context, kc *kernel.Config, dir, configPath, trunk string, out io.Writer) error {
+	repo, err := newTrunkRepository(ctx, dir, configPath, trunk)
+	if err != nil {
+		return err
+	}
+	kc.Start = repo.writeStart
+	kc.CheckTrunk = func(ctx context.Context, logDecisions map[string]*cloudeventsv1.CloudEvent, reached string) (*attestationv1alpha1.TrunkReport, error) {
+		if _, err := repo.writeStart(ctx); err != nil {
+			return nil, err
+		}
+		return attestation.Check(ctx, repo, logDecisions, reached)
+	}
+	kc.TrunkCheckFailed = func(err error) {
+		_, _ = fmt.Fprintf(out, "pumi run: the trunk check failed: %v\n", err)
+	}
+	return nil
 }
 
 // resolveMerge returns the kernel's Resolve for the runner's configuration

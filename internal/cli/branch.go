@@ -34,6 +34,9 @@ type planTrees struct {
 	base string
 }
 
+// followUpsOutputName is the output message of a run that proposes follow-ups.
+const followUpsOutputName = "pumi.workflow.v1alpha1.FollowUpProposals"
+
 // treeReader reads what the events of the log say of one plan's trees.
 type treeReader struct {
 	name string
@@ -127,11 +130,13 @@ func (r *treeReader) request(e *cloudeventsv1.CloudEvent, d *eventsv1alpha1.Invo
 	if d.GetPlan() != r.name {
 		return nil
 	}
-	r.ours[d.GetInvocation()] = true
 	doc, err := events.Document(d)
 	if err != nil {
 		return fmt.Errorf("the invocation.requested %s: %w", e.GetId(), err)
 	}
+	// The tree of a run that proposes follow-ups is never the plan's
+	// (review-comments RVW-010).
+	r.ours[d.GetInvocation()] = doc.GetOutputMessage() != followUpsOutputName
 	r.inputs[d.GetInvocation()] = doc.GetInput().GetTree()
 	r.agentRuns[d.GetInvocation()] = doc.GetComponent().GetKind() == harnessv1alpha1.Component_KIND_AGENT_RUN
 	if r.requested {

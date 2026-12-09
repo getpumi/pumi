@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: The Pumi Authors
+
+# "checking" starts a check and asks for the comments to triage
+# (review-comments RVW-012).
+name: "small"
+version: "1"
+initial: "checking"
+
+states {
+  name: "checking"
+  invoke {
+    role: ROLE_GATE
+    kind: KIND_CHECK
+    component: "spec"
+    task: "check-spec"
+    review_comments: true
+  }
+  transitions {
+    trigger { result {} }
+    target: "done"
+    action: "escalate"
+  }
+  transitions {
+    trigger { cap_reached {} }
+    target: "done"
+    action: "escalate"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "done"
+    action: "escalate"
+  }
+}
+
+states {
+  name: "done"
+  final {}
+}

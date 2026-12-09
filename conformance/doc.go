@@ -49,7 +49,11 @@
 // need at <url>/api/v3, so an adapter that is given a URL uses those, as for
 // GitHub Enterprise Server. It has a scenario for each action, forge-push,
 // forge-check-results, forge-head-state, forge-merge,
-// forge-merge-head-moved, forge-merge-status and forge-update. forge-update
+// forge-merge-head-moved, forge-merge-status, forge-update, forge-reviews and
+// forge-comment. forge-reviews wants every review of the pull request, with its
+// state, body and line comments and the text of the lines they name, and
+// forge-comment one comment with the body on the pull request of the head
+// commit, also when the action runs again. forge-update
 // moves the fake's trunk by two commits and wants the adapter to report the
 // trunk's head commit and its tree, to leave that commit, its history back to
 // the head commit's parent and their objects in the workspace's repository, and
@@ -58,7 +62,11 @@
 // commit's tree on the trunk with the merge message, in a squash commit or a
 // merge commit, and the decision of the action, byte for byte, as the note of
 // that commit in refs/notes/pumi, pushed to the forge (approved-merge AMG-006
-// and AMG-007). It also has forge-token, which holds
+// and AMG-007). forge-push and forge-merge give the action a start of the
+// trunk check and run on a fake forge with no refs/pumi/start, where they want
+// the adapter to create it at that commit, and on one that has it at another
+// commit, where they want it left as it is (trunk-check TRK-008 and TRK-010).
+// It also has forge-token, which holds
 // the adapter to the token of the variable that the invocation names: it
 // gives other tokens in GITHUB_TOKEN, GH_TOKEN and gh's stored sign-in, and
 // fails an adapter that sends one of them, that calls the forge or completes

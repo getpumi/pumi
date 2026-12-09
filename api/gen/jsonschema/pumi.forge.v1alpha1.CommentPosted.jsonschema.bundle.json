@@ -1,0 +1,26 @@
+{
+  "$defs": {
+    "pumi.forge.v1alpha1.CommentPosted.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "CommentPosted is the output of a comment: the comment on the pull request.",
+      "properties": {
+        "id": {
+          "default": "",
+          "description": "The forge's id of the comment.",
+          "type": "string"
+        },
+        "url": {
+          "default": "",
+          "description": "The comment's web URL.",
+          "type": "string"
+        }
+      },
+      "title": "Comment Posted",
+      "type": "object"
+    }
+  },
+  "$id": "pumi.forge.v1alpha1.CommentPosted.jsonschema.bundle.json",
+  "$ref": "#/$defs/pumi.forge.v1alpha1.CommentPosted.jsonschema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

@@ -143,8 +143,8 @@ func TestEveryAgentStateThatCanAskTellsTheAgentHowToAsk(t *testing.T) {
 	k, r := firstWorkflowKernel(t, testProject, treeFiles{"AGENTS.md": true})
 	k.cfg.Base.Capabilities = testCapabilities()
 	states := agentStates(t, k.cfg.Workflow)
-	if len(states) != 19 {
-		t.Fatalf("the first workflow has %d agent states, want 19", len(states))
+	if len(states) != 20 {
+		t.Fatalf("the first workflow has %d agent states, want 20", len(states))
 	}
 	for name, inv := range states {
 		section, ok := limitsOf(taskOf(t, mustRequest(t, r, name, inv)))
@@ -154,7 +154,10 @@ func TestEveryAgentStateThatCanAskTellsTheAgentHowToAsk(t *testing.T) {
 		}
 		// The seven states that can ask try arbitrate on asked, so an arbitration
 		// answers a command within the ceiling (requirements ASK-002 and EXC-002).
-		checkAskingSection(t, name, section, !isArbitration(inv.GetOutputMessage()), r.canArbitrate(name))
+		// The run that proposes follow-ups cannot ask: its output lists no
+		// command requests.
+		canAsk := !isArbitration(inv.GetOutputMessage()) && canAskIn(inv.GetOutputMessage())
+		checkAskingSection(t, name, section, canAsk, r.canArbitrate(name))
 	}
 }
 

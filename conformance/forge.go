@@ -57,6 +57,8 @@ var forgeScenarios = []forgeScenario{
 	{"forge-merge-head-moved", playMergeHeadMoved},
 	{"forge-merge-status", playMergeStatus},
 	{"forge-update", playUpdate},
+	{"forge-reviews", playReviews},
+	{"forge-comment", playComment},
 	{"forge-token", playToken},
 	{"forge-no-head-commit", playNoHeadCommit},
 }
@@ -126,6 +128,9 @@ type forgeWorld struct {
 	traps           [3]string
 	branch          string
 	head            *harnessv1alpha1.Commit
+	// start is the start of the trunk check that a push and a merge give the
+	// adapter: the trunk's commit when the world was made.
+	start string
 	// written is what the last run wrote, all of it.
 	written struct{ stdout, stderr bytes.Buffer }
 }
@@ -154,7 +159,8 @@ func newForgeWorld(t T, a *ForgeAdapter) *forgeWorld {
 	if err := w.storeSignIn(); err != nil {
 		t.Fatalf("conformance: gh's stored sign-in could not be written: %v", err)
 	}
-	w.head = w.commit(t, w.forge.trunkCommit(t.Context()), "Plan conformance")
+	w.start = w.forge.trunkCommit(t.Context())
+	w.head = w.commit(t, w.start, "Plan conformance")
 	return w
 }
 
@@ -213,16 +219,20 @@ func (w *forgeWorld) action(kind harnessv1alpha1.ForgeAction_Kind) *harnessv1alp
 	switch kind {
 	case harnessv1alpha1.ForgeAction_KIND_PUSH:
 		a.Branch, a.Title, a.Body = w.branch, "A conformance change", "What the change does."
+		a.Start = w.start
 	case harnessv1alpha1.ForgeAction_KIND_MERGE:
+		a.Start = w.start
 		a.MergeMessage = "A conformance change\n\nWhat the change does.\n\n" +
 			"Signed-off-by: Person <person@example.com>\nPumi-Tree: " + w.tree
 		// A decision.made as a CloudEvent, with no newline at its end, which
 		// an adapter that tidies the note's text would add.
 		a.Decision = `{"specVersion":"1.0","id":"pumi-conformance-decision","type":"dev.getpumi.decision.made",` +
 			`"textData":"the merge of ` + w.tree + `"}`
+	case harnessv1alpha1.ForgeAction_KIND_COMMENT:
+		a.Body = commentBody
 	case harnessv1alpha1.ForgeAction_KIND_CHECK_RESULTS, harnessv1alpha1.ForgeAction_KIND_HEAD_STATE,
 		harnessv1alpha1.ForgeAction_KIND_MERGE_STATUS, harnessv1alpha1.ForgeAction_KIND_UPDATE,
-		harnessv1alpha1.ForgeAction_KIND_UNSPECIFIED:
+		harnessv1alpha1.ForgeAction_KIND_REVIEWS, harnessv1alpha1.ForgeAction_KIND_UNSPECIFIED:
 	}
 	return a
 }
@@ -322,18 +332,61 @@ func (w *forgeWorld) publish(t T) *fakePull {
 	return pull
 }
 
-// playPush checks the push: the head commit on the branch, and the one pull
-// request that the first push opens and a later head commit updates.
+// startRef is the ref of the forge that holds the start of the trunk check.
+const startRef = "refs/pumi/start"
+
+// giveStart sets up the start of the trunk check on the forge, when held is
+// set, at a commit other than the start that the action gives, and returns the
+// commit that refs/pumi/start must name after the action: the one it had, or
+// else the start given (trunk-check TRK-010).
+func (w *forgeWorld) giveStart(t T, held bool) string {
+	t.Helper()
+	if !held {
+		return w.start
+	}
+	other, err := w.forge.hashCommit(t.Context(), commitText(w.tree, w.start, "The start that the forge has\n"), true)
+	if err == nil {
+		err = w.forge.setRef(t.Context(), startRef, other)
+	}
+	if err != nil {
+		t.Fatalf("conformance: %v", err)
+	}
+	return other
+}
+
+// checkStart checks that refs/pumi/start on the forge names want.
+func (w *forgeWorld) checkStart(t T, want string) {
+	t.Helper()
+	if got := w.forge.resolve(t.Context(), startRef); got != want {
+		t.Errorf("%s on the forge names %q, want %s: the adapter creates it at the start given when the forge has none, and never moves it (trunk-check TRK-008)", startRef, got, want)
+	}
+}
+
+// playPush checks the push, with no refs/pumi/start on the forge and with one:
+// the head commit on the branch, the one pull request that the first push opens
+// and a later head commit updates, and the start of the trunk check.
 func playPush(t T, a *ForgeAdapter) {
 	t.Helper()
+	for _, held := range []bool{false, true} {
+		pushTwice(t, a, held)
+	}
+}
+
+// pushTwice plays two pushes on a forge that has refs/pumi/start when held is
+// set.
+func pushTwice(t T, a *ForgeAdapter, held bool) {
+	t.Helper()
 	w := newForgeWorld(t, a)
+	want := w.giveStart(t, held)
 	first := w.action(harnessv1alpha1.ForgeAction_KIND_PUSH)
 	w.checkPush(t, first)
+	w.checkStart(t, want)
 	// A later head commit of the plan is not a descendant of the earlier one.
 	w.head = w.commit(t, w.forge.trunkCommit(t.Context()), "Plan conformance, again")
 	later := w.action(harnessv1alpha1.ForgeAction_KIND_PUSH)
 	later.Title, later.Body = "A conformance change, reworked", "What the change now does."
 	w.checkPush(t, later)
+	w.checkStart(t, want)
 }
 
 // checkPush runs the push and checks what it left on the forge.
@@ -430,11 +483,21 @@ func playHeadState(t T, a *ForgeAdapter) {
 // playMerge checks the merge: it passes the head commit to the forge, lands
 // its tree on the trunk with the merge message, in a squash commit or a merge
 // commit, reports that commit and publishes the decision as its note
-// (approved-merge AMG-006 and AMG-007).
+// (approved-merge AMG-006 and AMG-007). It checks the merge with no
+// refs/pumi/start on the forge and with one (trunk-check TRK-010).
 func playMerge(t T, a *ForgeAdapter) {
+	t.Helper()
+	for _, held := range []bool{false, true} {
+		mergeOnce(t, a, held)
+	}
+}
+
+// mergeOnce plays a merge on a forge that has refs/pumi/start when held is set.
+func mergeOnce(t T, a *ForgeAdapter, held bool) {
 	t.Helper()
 	w := newForgeWorld(t, a)
 	w.publish(t)
+	want := w.giveStart(t, held)
 	before := w.forge.trunkCommit(t.Context())
 	action := w.action(harnessv1alpha1.ForgeAction_KIND_MERGE)
 	out, ok := complete[*eventsv1alpha1.MergePerformed](t, w, action)
@@ -442,6 +505,7 @@ func playMerge(t T, a *ForgeAdapter) {
 	if !ok {
 		return
 	}
+	w.checkStart(t, want)
 	after := w.forge.trunkCommit(t.Context())
 	if after == before || out.GetCommit() != after {
 		t.Errorf("the output names the merge commit %q, and the trunk moved from %s to %s; want the commit that landed", out.GetCommit(), before, after)
@@ -455,11 +519,11 @@ func playMerge(t T, a *ForgeAdapter) {
 	if !strings.HasPrefix(header, "tree "+w.tree+"\nparent "+before+"\n") || strings.TrimSpace(message) != action.GetMergeMessage() {
 		t.Errorf("the merge commit is %q, want the head's tree %s on %s with the message %q", text, w.tree, before, action.GetMergeMessage())
 	}
-	want := []*eventsv1alpha1.MergePerformed_Trailer{
+	trailers := []*eventsv1alpha1.MergePerformed_Trailer{
 		{Key: "Signed-off-by", Value: "Person <person@example.com>"}, {Key: "Pumi-Tree", Value: w.tree},
 	}
-	if !slices.EqualFunc(out.GetTrailers(), want, func(x, y *eventsv1alpha1.MergePerformed_Trailer) bool { return proto.Equal(x, y) }) {
-		t.Errorf("the output has the trailers %v, want those of the merge commit, %v", out.GetTrailers(), want)
+	if !slices.EqualFunc(out.GetTrailers(), trailers, func(x, y *eventsv1alpha1.MergePerformed_Trailer) bool { return proto.Equal(x, y) }) {
+		t.Errorf("the output has the trailers %v, want those of the merge commit, %v", out.GetTrailers(), trailers)
 	}
 	w.checkNote(t, after, action.GetDecision())
 }
@@ -585,6 +649,145 @@ func (w *forgeWorld) checkFetched(t T, commit, parent string) {
 	}
 }
 
+// scriptedReviews are reviews of every state, with line comments on one line
+// and on several, of the head commit head, and the text of the lines that each
+// comment names, by its id.
+func scriptedReviews(head string) ([]fakeReview, map[int][]string) {
+	single := fakeLineComment{
+		id: 501, path: "a.go", line: 12, user: "alice", body: "Too long",
+		hunk: "@@ -10,3 +10,3 @@\n func f() {\n-\told()\n+\tsingle := theLineTwelve()",
+	}
+	several := fakeLineComment{
+		id: 502, path: "dir/b.go", line: 4, startLine: 3, user: "alice", body: "Join these",
+		hunk: "@@ -1,4 +1,4 @@\n package b\n \n+var third = 3\n+var fourth = 4",
+	}
+	remark := fakeLineComment{
+		id: 503, path: "c.go", line: 7, user: "bob", body: "A better name?",
+		hunk: "@@ -7 +7 @@\n+var seventh = 7",
+	}
+	reviews := []fakeReview{
+		{id: 101, login: "alice", state: "CHANGES_REQUESTED", body: "Split this", head: head, comments: []fakeLineComment{single, several}},
+		{id: 102, login: "bob", state: "COMMENTED", body: "Maybe document it", head: head, comments: []fakeLineComment{remark}},
+		{id: 103, login: "carol", state: "APPROVED", head: head},
+		{id: 104, login: "dan", state: "DISMISSED", body: "An old objection", head: head},
+	}
+	named := map[int][]string{
+		501: {"single := theLineTwelve()"},
+		502: {"var third = 3", "var fourth = 4"},
+		503: {"var seventh = 7"},
+	}
+	return reviews, named
+}
+
+// reviewStates are the states of the REST API, as the output gives them.
+var reviewStates = map[string]forgev1alpha1.Reviews_Review_State{
+	"CHANGES_REQUESTED": forgev1alpha1.Reviews_Review_STATE_CHANGES_REQUESTED,
+	"COMMENTED":         forgev1alpha1.Reviews_Review_STATE_COMMENTED,
+	"APPROVED":          forgev1alpha1.Reviews_Review_STATE_APPROVED,
+	"DISMISSED":         forgev1alpha1.Reviews_Review_STATE_DISMISSED,
+}
+
+// playReviews checks the read of the reviews: every review of the pull request
+// of the head commit, each with its state, body and line comments with their
+// paths, lines and the text of the lines.
+func playReviews(t T, a *ForgeAdapter) {
+	t.Helper()
+	w := newForgeWorld(t, a)
+	pull := w.publish(t)
+	reviews, lines := scriptedReviews(w.head.GetName())
+	w.forge.review(pull, reviews)
+	out, ok := complete[*forgev1alpha1.Reviews](t, w, w.action(harnessv1alpha1.ForgeAction_KIND_REVIEWS))
+	if !ok {
+		return
+	}
+	if out.GetHeadCommit() != w.head.GetName() || out.GetPullRequest() != strconv.Itoa(pull.number) {
+		t.Errorf("the reviews are of the head commit %q and the pull request %q, want %s and %d",
+			out.GetHeadCommit(), out.GetPullRequest(), w.head.GetName(), pull.number)
+	}
+	got := map[string]*forgev1alpha1.Reviews_Review{}
+	for _, r := range out.GetReviews() {
+		got[r.GetId()] = r
+	}
+	if len(out.GetReviews()) != len(reviews) {
+		t.Errorf("the output has %d reviews, want %d", len(out.GetReviews()), len(reviews))
+	}
+	for _, want := range reviews {
+		r := got[strconv.Itoa(want.id)]
+		if r == nil {
+			t.Errorf("the output has no review %d", want.id)
+			continue
+		}
+		if r.GetLogin() != want.login || r.GetState() != reviewStates[want.state] || r.GetBody() != want.body || r.GetCommit() != want.head {
+			t.Errorf("the review %d is %v, want it of %s, %s, with the body %q of %s", want.id, r, want.login, want.state, want.body, want.head)
+		}
+		checkLineComments(t, r, want.comments, lines)
+	}
+}
+
+// checkLineComments checks that the review has each of the line comments, with
+// its path, lines, body, author and the text of the lines it names.
+func checkLineComments(t T, r *forgev1alpha1.Reviews_Review, want []fakeLineComment, lines map[int][]string) {
+	t.Helper()
+	if len(r.GetComments()) != len(want) {
+		t.Errorf("the review %s has %d line comments, want %d", r.GetId(), len(r.GetComments()), len(want))
+	}
+	for _, c := range want {
+		i := slices.IndexFunc(r.GetComments(), func(x *eventsv1alpha1.ApprovalRecorded_LineComment) bool {
+			return x.GetId() == strconv.Itoa(c.id)
+		})
+		if i < 0 {
+			t.Errorf("the review %s has no line comment %d", r.GetId(), c.id)
+			continue
+		}
+		got := r.GetComments()[i]
+		if got.GetPath() != c.path || int(got.GetLine()) != c.line || int(got.GetStartLine()) != c.startLine ||
+			got.GetBody() != c.body || got.GetAuthor() != c.user {
+			t.Errorf("the line comment %d is %v, want it on %s from line %d to %d by %s with %q", c.id, got, c.path, c.startLine, c.line, c.user, c.body)
+		}
+		for _, text := range lines[c.id] {
+			if !strings.Contains(got.GetLines(), text) {
+				t.Errorf("the line comment %d has the lines %q, without %q", c.id, got.GetLines(), text)
+			}
+		}
+	}
+}
+
+// commentBody is the body of the comment that the suite asks for, whose first
+// line is unique to its plan.
+const commentBody = "Proposed follow-ups of the plan conformance\n\nNothing is proposed."
+
+// playComment checks the comment: the body posted once on the pull request of
+// the head commit, also when the action runs again, where only a comment of
+// the token's own user counts as posted.
+func playComment(t T, a *ForgeAdapter) {
+	t.Helper()
+	w := newForgeWorld(t, a)
+	pull := w.publish(t)
+	other, err := w.forge.publish(t.Context(), commitText(w.tree, w.forge.trunkCommit(t.Context()), "Another plan\n"), w.branch+"-other")
+	if err != nil {
+		t.Fatalf("conformance: %v", err)
+	}
+	w.forge.remark(pull, "alice", "A person's comment")
+	// Another user's comment with the same body is not the adapter's.
+	w.forge.remark(pull, "mallory", commentBody)
+	action := w.action(harnessv1alpha1.ForgeAction_KIND_COMMENT)
+	first, ok := complete[*forgev1alpha1.CommentPosted](t, w, action)
+	if !ok {
+		return
+	}
+	again, ok := complete[*forgev1alpha1.CommentPosted](t, w, action)
+	if !ok {
+		return
+	}
+	comments := w.forge.commentsOn()
+	if want := []string{"A person's comment", commentBody, commentBody}; !slices.Equal(comments[pull.number], want) || len(comments[other.number]) != 0 {
+		t.Errorf("the comments of the pull requests are %v, want only %q on the pull request %d", comments, want, pull.number)
+	}
+	if first.GetId() == "" || again.GetId() != first.GetId() || first.GetUrl() == "" {
+		t.Errorf("the outputs are %v and %v, want the same comment", first, again)
+	}
+}
+
 // playToken holds the adapter to the named token in each action (FRG-007): it
 // sends the forge no other token and writes the token nowhere, and with the
 // variable empty it fails without a call. It checks the process contract and
@@ -595,6 +798,7 @@ func playToken(t T, a *ForgeAdapter) {
 		harnessv1alpha1.ForgeAction_KIND_PUSH, harnessv1alpha1.ForgeAction_KIND_CHECK_RESULTS,
 		harnessv1alpha1.ForgeAction_KIND_HEAD_STATE, harnessv1alpha1.ForgeAction_KIND_MERGE,
 		harnessv1alpha1.ForgeAction_KIND_MERGE_STATUS, harnessv1alpha1.ForgeAction_KIND_UPDATE,
+		harnessv1alpha1.ForgeAction_KIND_REVIEWS, harnessv1alpha1.ForgeAction_KIND_COMMENT,
 	} {
 		w := newForgeWorld(t, a)
 		if kind != harnessv1alpha1.ForgeAction_KIND_PUSH {
@@ -614,6 +818,7 @@ func playNoHeadCommit(t T, a *ForgeAdapter) {
 		harnessv1alpha1.ForgeAction_KIND_PUSH, harnessv1alpha1.ForgeAction_KIND_CHECK_RESULTS,
 		harnessv1alpha1.ForgeAction_KIND_HEAD_STATE, harnessv1alpha1.ForgeAction_KIND_MERGE,
 		harnessv1alpha1.ForgeAction_KIND_MERGE_STATUS, harnessv1alpha1.ForgeAction_KIND_UPDATE,
+		harnessv1alpha1.ForgeAction_KIND_REVIEWS, harnessv1alpha1.ForgeAction_KIND_COMMENT,
 	} {
 		w := newForgeWorld(t, a)
 		if kind != harnessv1alpha1.ForgeAction_KIND_PUSH {

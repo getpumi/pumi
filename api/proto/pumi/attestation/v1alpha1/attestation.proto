@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: The Pumi Authors
+
+syntax = "proto3";
+
+// The report of the trunk check (decision 0541): what each commit of the
+// trunk is, from the repository alone. pumi verify prints its protojson.
+package pumi.attestation.v1alpha1;
+
+import "google/protobuf/timestamp.proto";
+
+// TrunkReport is what the trunk check found on the trunk's first-parent
+// history.
+message TrunkReport {
+  // Commit is one commit of the trunk.
+  message Commit {
+    // Status is what the trunk check found the commit to be.
+    enum Status {
+      STATUS_UNSPECIFIED = 0;
+      // The commit has a valid attestation.
+      STATUS_ATTESTED = 1;
+      // The commit has no valid attestation.
+      STATUS_UNATTESTED = 2;
+      // The commit is the start of the trunk check or older.
+      STATUS_BEFORE_PUMI = 3;
+    }
+
+    // The commit.
+    string commit = 1;
+    // Its committer date.
+    google.protobuf.Timestamp date = 2;
+    // Its status.
+    Status status = 3;
+    // Why it is unattested; empty for any other status.
+    string reason = 4;
+    // Its Pumi-Decision when it is attested; empty for any other status.
+    string decision = 5;
+  }
+
+  // The trunk branch.
+  string trunk = 1;
+  // The trunk branch's head commit.
+  string trunk_commit = 2;
+  // The commit that refs/pumi/start names.
+  string start = 3;
+  // The profile of the lock on the trunk's head commit, as
+  // <profile>@<version>; empty for a configuration with no lock.
+  string profile = 4;
+  // The number of attested commits.
+  int64 attested = 5;
+  // The number of unattested commits.
+  int64 unattested = 6;
+  // The number of commits made before Pumi.
+  int64 before_pumi = 7;
+  // The commits of the trunk's first-parent history, newest first.
+  repeated Commit commits = 8;
+}

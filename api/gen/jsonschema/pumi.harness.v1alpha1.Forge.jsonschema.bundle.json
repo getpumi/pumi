@@ -57,7 +57,7 @@
     "pumi.harness.v1alpha1.ForgeAction.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
-      "description": "- push: pumi.forge.v1alpha1.PullRequest\n   - check results: pumi.forge.v1alpha1.CheckResults\n   - head state: pumi.facts.v1alpha1.HeadState\n   - merge: pumi.events.v1alpha1.MergePerformed\n   - merge status: pumi.forge.v1alpha1.MergeStatus\n   - update: pumi.forge.v1alpha1.Update",
+      "description": "- push: pumi.forge.v1alpha1.PullRequest\n   - check results: pumi.forge.v1alpha1.CheckResults\n   - head state: pumi.facts.v1alpha1.HeadState\n   - merge: pumi.events.v1alpha1.MergePerformed\n   - merge status: pumi.forge.v1alpha1.MergeStatus\n   - update: pumi.forge.v1alpha1.Update\n   - reviews: pumi.forge.v1alpha1.Reviews\n   - comment: pumi.forge.v1alpha1.CommentPosted",
       "patternProperties": {
         "^(head_commit)$": {
           "$ref": "#/$defs/pumi.harness.v1alpha1.Commit.jsonschema.json",
@@ -72,7 +72,7 @@
       "properties": {
         "body": {
           "default": "",
-          "description": "For a push, the body of the pull request.",
+          "description": "For a push, the body of the pull request. For a comment, the body of the\n comment.",
           "type": "string"
         },
         "branch": {
@@ -102,7 +102,9 @@
                 "KIND_HEAD_STATE",
                 "KIND_MERGE",
                 "KIND_MERGE_STATUS",
-                "KIND_UPDATE"
+                "KIND_UPDATE",
+                "KIND_REVIEWS",
+                "KIND_COMMENT"
               ],
               "type": "string"
             },
@@ -119,6 +121,11 @@
         "mergeMessage": {
           "default": "",
           "description": "For a merge and a merge status, the message of the merge commit, which\n ends with one block of trailers: the attestation trailers (approved-merge\n AMG-003).",
+          "type": "string"
+        },
+        "start": {
+          "default": "",
+          "description": "For a push and a merge, the start of the trunk check. The adapter creates\n refs/pumi/start on the forge at that commit when the forge has none, and\n never moves it (trunk-check TRK-008, decision 0540).",
           "type": "string"
         },
         "title": {

@@ -33,9 +33,11 @@ var decision0156 = map[string][]Appender{
 	TypeTransitionFired:     {AppenderKernel},
 	TypeInvocationRequested: {AppenderKernel},
 	TypeEscalationRaised:    {AppenderKernel},
-	// The kernel cancels when a budget or policy stops a run.
+	// The kernel cancels when a budget or policy stops a run. A person approves
+	// or rejects, and the runner's report of a read of the reviews rejects
+	// (requirement RVW-003).
 	TypeCancelRequested:    {AppenderKernel, AppenderPerson},
-	TypeApprovalRecorded:   {AppenderPerson},
+	TypeApprovalRecorded:   {AppenderPerson, AppenderRunnerReportExternalAction},
 	TypeOverrideRecorded:   {AppenderPerson},
 	TypeEscalationResolved: {AppenderPerson},
 	TypeWarningReviewed:    {AppenderPerson},
@@ -53,8 +55,12 @@ var decision0156 = map[string][]Appender{
 	TypeMergePerformed: {AppenderKernel, AppenderRunnerReportExternalAction},
 	// A person brings in the result of an outside check with pumi ingest
 	// until the forge adapter does (merge gates MRG-006).
-	TypeCheckIngested:   {AppenderRunnerReportExternalAction, AppenderPerson},
-	TypeTrunkUnattested: {AppenderRunnerReportExternalAction},
+	TypeCheckIngested: {AppenderRunnerReportExternalAction, AppenderPerson},
+	// The kernel's trunk check records a commit without an attestation
+	// (trunk-check TRK-007).
+	//
+	// Verifies: TRK-007
+	TypeTrunkUnattested: {AppenderKernel, AppenderRunnerReportExternalAction},
 	TypeDecisionMade:    {AppenderControlPlane},
 	TypeLeaseGranted:    {AppenderControlPlane},
 	TypeLeaseReleased:   {AppenderControlPlane},
@@ -128,7 +134,17 @@ func TestMayAppend(t *testing.T) {
 	}
 }
 
-// TestAnAgentRoleReportWritesOnlyItsResult: an agent-role Report writes
+// TestAReadOfTheReviewsReportsRejections: an external action's report may
+// append approval.recorded, and no other runner's report may.
+//
+// Verifies: RVW-005
+func TestAReadOfTheReviewsReportsRejections(t *testing.T) {
+	if !MayAppend(TypeApprovalRecorded, AppenderRunnerReportExternalAction) {
+		t.Error("an external action's Report may not append approval.recorded")
+	}
+}
+
+// TestAnAgentRoleReportWritesOnlyItsResult:an agent-role Report writes
 // its result and its end, and, when the provider's limit switched the
 // model role to its fallback, the switch (decisions 0156 and 0246).
 func TestAnAgentRoleReportWritesOnlyItsResult(t *testing.T) {

@@ -215,6 +215,14 @@ func checkForgeSection(path string, f *configv1alpha1.Forge) []error {
 	if d := f.GetCheckInterval().AsDuration(); d < 0 {
 		problem("forge.check_interval %v is negative", d)
 	}
+	for _, login := range slices.Sorted(maps.Keys(f.GetReviewers())) {
+		switch {
+		case login == "":
+			problem("forge.reviewers maps an empty login to %q", f.GetReviewers()[login])
+		case f.GetReviewers()[login] == "":
+			problem("forge.reviewers maps the login %q to an empty person", login)
+		}
+	}
 	return errs
 }
 
@@ -260,7 +268,7 @@ func (c *config) forge() *runner.Forge {
 	}
 	return &runner.Forge{
 		Path: c.path(f.GetExecutable()), SHA256: f.GetSha256(), TokenEnv: f.GetTokenEnv(),
-		Repository: f.GetRepository(), URL: f.GetUrl(),
+		Repository: f.GetRepository(), URL: f.GetUrl(), Reviewers: maps.Clone(f.GetReviewers()),
 	}
 }
 
@@ -461,6 +469,31 @@ func (c *config) workflowFrom(base fs.FS) (*workflow.Workflow, error) {
 // settings section and decides with the public set's policies (LVL-010).
 // The hard caps are the release's defaults when the file sets none.
 func (c *config) plane(ctx context.Context, dir string) (controlplane.Config, error) {
+	if c.file.GetPolicyLock() == "" {
+		return c.planeFrom(nil)
+	}
+	trunk, err := trunkHead(ctx, dir, c.file.GetTrunk())
+	if err != nil {
+		return controlplane.Config{}, err
+	}
+	plane, err := c.planeFrom(func(path string) ([]byte, bool, error) { return readTreeFile(ctx, dir, trunk.Tree, path) })
+	var level *levelError
+	if errors.As(err, &level) {
+		return controlplane.Config{}, fmt.Errorf("the level of strictness on the trunk %s at %s: %w", c.file.GetTrunk(), trunk.Commit, level.err)
+	}
+	return plane, err
+}
+
+// levelError is the error of a level that does not load.
+type levelError struct{ err error }
+
+func (e *levelError) Error() string { return e.err.Error() }
+
+func (e *levelError) Unwrap() error { return e.err }
+
+// planeFrom is plane with the lock and the project's sets read with read, which
+// is used only when the file names a lock.
+func (c *config) planeFrom(read policysets.Reader) (controlplane.Config, error) {
 	caps := policy.DefaultHardCaps()
 	if h := c.file.GetHardCaps(); h != nil {
 		caps = policy.Caps{Tokens: h.GetTokens(), CostMicrodollars: h.GetCostMicrodollars(), Seconds: h.GetSeconds()}
@@ -487,14 +520,9 @@ func (c *config) plane(ctx context.Context, dir string) (controlplane.Config, er
 		}
 		return plane, nil
 	}
-	trunk, err := trunkHead(ctx, dir, c.file.GetTrunk())
-	if err != nil {
-		return controlplane.Config{}, err
-	}
-	read := func(path string) ([]byte, bool, error) { return readTreeFile(ctx, dir, trunk.Tree, path) }
 	level, err := policysets.Load(lock, read)
 	if err != nil {
-		return controlplane.Config{}, fmt.Errorf("the level of strictness on the trunk %s at %s: %w", c.file.GetTrunk(), trunk.Commit, err)
+		return controlplane.Config{}, &levelError{err}
 	}
 	plane.Policies, plane.Settings, plane.Lock = level.Policies, level.Settings, level.Lock
 	return plane, nil

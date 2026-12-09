@@ -31,6 +31,9 @@ const (
 	ViewServiceReadLogProcedure = "/pumi.controlplane.v1alpha1.ViewService/ReadLog"
 	// ViewServiceGetWorkflowProcedure is the procedure name of the ViewService's GetWorkflow RPC.
 	ViewServiceGetWorkflowProcedure = "/pumi.controlplane.v1alpha1.ViewService/GetWorkflow"
+	// ViewServiceReviewsAvailableProcedure is the procedure name of the ViewService's ReviewsAvailable
+	// RPC.
+	ViewServiceReviewsAvailableProcedure = "/pumi.controlplane.v1alpha1.ViewService/ReviewsAvailable"
 )
 
 var (
@@ -48,6 +51,13 @@ var (
 			Procedure:  ViewServiceGetWorkflowProcedure,
 		}
 	})
+	viewServiceReviewsAvailableSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1alpha1.File_pumi_controlplane_v1alpha1_view_proto.Services().ByName("ViewService").Methods().ByName("ReviewsAvailable"),
+			Procedure:  ViewServiceReviewsAvailableProcedure,
+		}
+	})
 )
 
 // ViewServiceClient is a client for the pumi.controlplane.v1alpha1.ViewService service.
@@ -62,6 +72,10 @@ type ViewServiceClient interface {
 	// runs, such as its initial state, which pumi status shows for a plan
 	// that has started and fired no transition.
 	GetWorkflow(context.Context, *v1alpha1.GetWorkflowRequest) (*v1alpha1.GetWorkflowResponse, error)
+	// ReviewsAvailable tells the control plane that the reviews of the plan's
+	// pull request are available, so that its waiting read of them starts at
+	// once. It appends no event and records nobody (review-comments RVW-002).
+	ReviewsAvailable(context.Context, *v1alpha1.ReviewsAvailableRequest) (*v1alpha1.ReviewsAvailableResponse, error)
 }
 
 // NewViewServiceClient constructs a client for the pumi.controlplane.v1alpha1.ViewService service.
@@ -102,6 +116,10 @@ type ViewServiceHandler interface {
 	// runs, such as its initial state, which pumi status shows for a plan
 	// that has started and fired no transition.
 	GetWorkflow(context.Context, *v1alpha1.GetWorkflowRequest) (*v1alpha1.GetWorkflowResponse, error)
+	// ReviewsAvailable tells the control plane that the reviews of the plan's
+	// pull request are available, so that its waiting read of them starts at
+	// once. It appends no event and records nobody (review-comments RVW-002).
+	ReviewsAvailable(context.Context, *v1alpha1.ReviewsAvailableRequest) (*v1alpha1.ReviewsAvailableResponse, error)
 }
 
 // RegisterViewServiceHandler registers svc as the pumi.controlplane.v1alpha1.ViewService
@@ -111,6 +129,7 @@ func RegisterViewServiceHandler(server *connect.Server, svc ViewServiceHandler) 
 	server.Register(
 		connect.Method{Spec: viewServiceReadLogSpec(), Handler: adapter.readLog},
 		connect.Method{Spec: viewServiceGetWorkflowSpec(), Handler: adapter.getWorkflow},
+		connect.Method{Spec: viewServiceReviewsAvailableSpec(), Handler: adapter.reviewsAvailable},
 	)
 }
 
@@ -140,6 +159,10 @@ func (UnimplementedViewServiceHandler) GetWorkflow(context.Context, *v1alpha1.Ge
 	return nil, connect.NewError(connect.CodeUnimplemented, "pumi.controlplane.v1alpha1.ViewService.GetWorkflow is not implemented")
 }
 
+func (UnimplementedViewServiceHandler) ReviewsAvailable(context.Context, *v1alpha1.ReviewsAvailableRequest) (*v1alpha1.ReviewsAvailableResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "pumi.controlplane.v1alpha1.ViewService.ReviewsAvailable is not implemented")
+}
+
 type viewServiceClient struct {
 	client *connect.Client
 }
@@ -155,6 +178,14 @@ func (c *viewServiceClient) ReadLog(ctx context.Context, req *v1alpha1.ReadLogRe
 func (c *viewServiceClient) GetWorkflow(ctx context.Context, req *v1alpha1.GetWorkflowRequest) (*v1alpha1.GetWorkflowResponse, error) {
 	var res v1alpha1.GetWorkflowResponse
 	if err := c.client.CallUnary(ctx, viewServiceGetWorkflowSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *viewServiceClient) ReviewsAvailable(ctx context.Context, req *v1alpha1.ReviewsAvailableRequest) (*v1alpha1.ReviewsAvailableResponse, error) {
+	var res v1alpha1.ReviewsAvailableResponse
+	if err := c.client.CallUnary(ctx, viewServiceReviewsAvailableSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -176,6 +207,18 @@ func (h viewServiceHandler) getWorkflow(ctx context.Context, _ connect.Spec, str
 		return err
 	}
 	res, err := h.svc.GetWorkflow(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h viewServiceHandler) reviewsAvailable(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1alpha1.ReviewsAvailableRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ReviewsAvailable(ctx, &req)
 	if err != nil {
 		return err
 	}

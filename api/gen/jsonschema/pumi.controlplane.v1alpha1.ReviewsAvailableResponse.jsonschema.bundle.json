@@ -1,0 +1,15 @@
+{
+  "$defs": {
+    "pumi.controlplane.v1alpha1.ReviewsAvailableResponse.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "ReviewsAvailableResponse is the response of ReviewsAvailable.",
+      "properties": {},
+      "title": "Reviews Available Response",
+      "type": "object"
+    }
+  },
+  "$id": "pumi.controlplane.v1alpha1.ReviewsAvailableResponse.jsonschema.bundle.json",
+  "$ref": "#/$defs/pumi.controlplane.v1alpha1.ReviewsAvailableResponse.jsonschema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

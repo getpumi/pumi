@@ -7,7 +7,10 @@ import (
 	"fmt"
 
 	"github.com/cedar-policy/cedar-go"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
 
+	"getpumi.dev/pumi/api/facts"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	"getpumi.dev/pumi/api/policy"
 	"getpumi.dev/pumi/internal/controlplane/projections"
@@ -38,26 +41,19 @@ func Reevaluate(cfg Config, decision *eventsv1alpha1.DecisionMade, tree string) 
 	if !ok {
 		return Decision{}, fmt.Errorf("the schema has no action %q", action)
 	}
-	context := cedar.RecordMap{}
+	basis := map[protoreflect.FullName]proto.Message{}
 	for _, packed := range decision.GetBasis().GetFacts() {
 		msg, err := packed.UnmarshalNew()
 		if err != nil {
-			return Decision{}, fmt.Errorf("a fact of the basis: %w", err)
+			return Decision{}, fmt.Errorf("a fact of the basis of the decision %s: %w", decision.GetPlan(), err)
 		}
-		for name, f := range catalog {
-			if f.Message.FullName() == msg.ProtoReflect().Descriptor().FullName() {
-				context[cedar.String(name)] = factValue(msg, f)
-			}
-		}
+		basis[msg.ProtoReflect().Descriptor().FullName()] = msg
 	}
-	settings := cfg.Settings.values(action)
-	for _, name := range attrs {
-		switch v, ok := settings[name]; {
-		case name == hardCaps:
-			context[cedar.String(name)] = capsRecord(cfg.HardCaps)
-		case ok:
-			context[cedar.String(name)] = v
-		}
+	context, _, err := contextOf(attrs, catalog, cfg.Settings.values(action), cfg.HardCaps, func(f facts.Fact) (proto.Message, error) {
+		return basis[f.Message.FullName()], nil
+	})
+	if err != nil {
+		return Decision{}, err
 	}
 	s := &Service{cfg: cfg}
 	q := question{action: action, plan: decision.GetPlan()}

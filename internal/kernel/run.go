@@ -1022,20 +1022,8 @@ func (k *kernel) handle(ctx context.Context, entry *controlplanev1alpha1.Entry) 
 	if err := k.follow(e); err != nil {
 		return err
 	}
-	for _, r := range k.order {
-		if err := r.settleBase(ctx); err != nil {
-			return err
-		}
-	}
-	if r, ok := k.plans[subjectOf(e)]; ok && e.GetSource() != Source {
-		if err := r.gatherRejections(ctx, e); err != nil {
-			return err
-		}
-	}
-	if k.live && e.GetType() == events.TypeMergePerformed {
-		if err := k.checkTrunk(ctx); err != nil {
-			return err
-		}
+	if err := k.settleAfter(ctx, e); err != nil {
+		return err
 	}
 	if err := k.fireFor(ctx, e); err != nil {
 		return err
@@ -1047,6 +1035,27 @@ func (k *kernel) handle(ctx context.Context, entry *controlplanev1alpha1.Entry) 
 		return err
 	}
 	return k.settleReviews(ctx)
+}
+
+// settleAfter does what the kernel's state needs after it followed e, before
+// it fires a transition: it settles each plan's base, gathers the other
+// rejections of a read's report, and checks the trunk after a merge once the
+// kernel is live.
+func (k *kernel) settleAfter(ctx context.Context, e *cloudeventsv1.CloudEvent) error {
+	for _, r := range k.order {
+		if err := r.settleBase(ctx); err != nil {
+			return err
+		}
+	}
+	if r, ok := k.plans[subjectOf(e)]; ok && e.GetSource() != Source {
+		if err := r.gatherRejections(ctx, e); err != nil {
+			return err
+		}
+	}
+	if k.live && e.GetType() == events.TypeMergePerformed {
+		return k.checkTrunk(ctx)
+	}
+	return nil
 }
 
 // recoverEnded recovers the invocation whose lease e ends, when e is a

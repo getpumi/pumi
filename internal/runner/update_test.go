@@ -43,7 +43,10 @@ func fetchTrunk() {
 		return
 	}
 	cmd := exec.CommandContext(context.Background(), "git", "fetch", "--quiet", "--no-tags", "trunk", "refs/heads/trunk")
-	if how == "depth 1" {
+	switch how {
+	case "with the base":
+		cmd = exec.CommandContext(context.Background(), "git", "fetch", "--quiet", "--no-tags", "trunk", "refs/heads/trunk", "refs/heads/base:refs/heads/base")
+	case "depth 1":
 		cmd = exec.CommandContext(context.Background(), "git", "fetch", "--quiet", "--no-tags", "--depth=1", "trunk", "refs/heads/trunk")
 	}
 	cmd.Env = append(os.Environ(), "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=remote.trunk.url", "GIT_CONFIG_VALUE_0="+os.Getenv(forgeUpdateSource))
@@ -204,6 +207,22 @@ func (c *updateCase) makeTrunk(edits []edit) {
 	}
 }
 
+// rewriteTrunk points the branch trunk of src at a commit with no parent of the
+// last trunk commit's tree, as a trunk whose history was rewritten, and the
+// branch base at c1, so that the workspace holds the base and a trunk that does
+// not descend from it, and reports that commit.
+func (c *updateCase) rewriteTrunk() {
+	c.t.Helper()
+	tree := objectOf(c.t, c.src, c.trunk[len(c.trunk)-1]+"^{tree}")
+	write := exec.CommandContext(c.t.Context(), "git", "hash-object", "-t", "commit", "-w", "--stdin")
+	write.Stdin = strings.NewReader("tree " + tree + "\nauthor Test <test@example.com> 1700000000 +0000\ncommitter Test <test@example.com> 1700000000 +0000\n\nRewritten.\n")
+	rewritten := gitIn(c.t, c.src, write)
+	update := exec.CommandContext(c.t.Context(), "git", "update-ref", "--stdin")
+	update.Stdin = strings.NewReader("update refs/heads/trunk " + rewritten + "\nupdate refs/heads/base " + c.c1 + "\n")
+	gitIn(c.t, c.src, update)
+	c.reports(rewritten, tree)
+}
+
 // reports sets what the fake adapter reports: the trunk commit and its tree.
 func (c *updateCase) reports(commit, tree string) {
 	c.t.Helper()
@@ -330,6 +349,16 @@ func TestAConflictThatLeavesNoMarkersIsListedWithTheSidesThatHoldTheFile(t *test
 }
 
 // Verifies: UPD-003
+func TestAConflictOfTwoBinaryFilesIsListedWithNoMarkers(t *testing.T) {
+	c := newUpdate(t, put("a.txt", "plan\x00binary\n"), put("a.txt", "trunk\x00binary\n"))
+	out := c.succeeds(c.run())
+	want := &forgev1alpha1.Update_Conflict{Path: "a.txt", InBase: true, InPlan: true, InTrunk: true}
+	if len(out.GetConflicts()) != 1 || out.GetConflicts()[0].String() != want.String() {
+		t.Errorf("the conflicts are %v, want %v", out.GetConflicts(), want)
+	}
+}
+
+// Verifies: UPD-003
 func TestAnUpdateWhoseTrunkTheWorkspaceDoesNotHoldFailsWithNoTreeAndNoOutput(t *testing.T) {
 	one := []edit{put("b.txt", "t\n")}
 	for _, tc := range []struct {
@@ -343,6 +372,7 @@ func TestAnUpdateWhoseTrunkTheWorkspaceDoesNotHoldFailsWithNoTreeAndNoOutput(t *
 		{name: "a tree that is not the commit's", trunk: one, why: "tree", set: func(c *updateCase) { c.reports(c.trunk[0], c.f.doc.Input.Tree) }},
 		{name: "no commit", trunk: one, why: "no commit", set: func(c *updateCase) { c.reports("", "") }},
 		{name: "a shallow fetch", fetch: "depth 1", trunk: []edit{put("a.txt", "one\n2\n3\n4\n5\n6\n7\n8\n9\n"), put("b.txt", "t\n")}, why: "history"},
+		{name: "a trunk that does not descend from the base", fetch: "with the base", trunk: one, why: "ancestor", set: (*updateCase).rewriteTrunk},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.fetch != "" {
@@ -363,22 +393,28 @@ func TestAnUpdateWhoseTrunkTheWorkspaceDoesNotHoldFailsWithNoTreeAndNoOutput(t *
 	}
 }
 
-// TestMergeTreeOutputIsRead: the conflicted file info of git merge-tree gives the
-// sides of a path and, for two regular files, the candidate for markers.
-func TestMergeTreeOutputIsRead(t *testing.T) {
+// TestTheConflictedFileInfoGivesEachPathsSidesAndMarkersOnlyForTwoRegularFiles:
+// the conflicted file info of git merge-tree gives the sides of a path and, for
+// two regular files only, the candidate for markers, whatever the order of the
+// stages.
+func TestTheConflictedFileInfoGivesEachPathsSidesAndMarkersOnlyForTwoRegularFiles(t *testing.T) {
 	const tree = "1111111111111111111111111111111111111111"
 	out := "0\x00" + tree + "\x00" +
 		"100644 aaaa 1\ta.txt\x00100644 bbbb 2\ta.txt\x00120000 cccc 3\ta.txt\x00" +
-		"100644 dddd 2\tb.txt\x00\x00" + "1\x00a.txt\x00CONFLICT\x00message\n\x00\x00"
+		"100644 dddd 2\tb.txt\x00" +
+		"120000 eeee 3\tc.txt\x00100644 ffff 2\tc.txt\x00\x00" + "1\x00a.txt\x00CONFLICT\x00message\n\x00\x00"
 	got, conflicts, err := parseMergeTree(out)
-	if err != nil || got != tree || len(conflicts) != 2 {
-		t.Fatalf("parseMergeTree = %q, %v, %v, want the tree and two conflicts", got, conflicts, err)
+	if err != nil || got != tree || len(conflicts) != 3 {
+		t.Fatalf("parseMergeTree = %q, %v, %v, want the tree and three conflicts", got, conflicts, err)
 	}
 	if want := (&forgev1alpha1.Update_Conflict{Path: "a.txt", InBase: true, InPlan: true, InTrunk: true}).String(); conflicts[0].String() != want {
 		t.Errorf("a.txt is %v, want %s: the trunk's side is a symbolic link, so no markers", conflicts[0], want)
 	}
 	if want := (&forgev1alpha1.Update_Conflict{Path: "b.txt", InPlan: true}).String(); conflicts[1].String() != want {
 		t.Errorf("b.txt is %v, want %s", conflicts[1], want)
+	}
+	if want := (&forgev1alpha1.Update_Conflict{Path: "c.txt", InPlan: true, InTrunk: true}).String(); conflicts[2].String() != want {
+		t.Errorf("c.txt is %v, want %s: the trunk's side, listed first, is a symbolic link, so no markers", conflicts[2], want)
 	}
 	for _, bad := range []string{"", "2\x00" + tree + "\x00\x00", "0\x00" + tree + "\x00100644 aaaa x\ta.txt\x00\x00", "0\x00" + tree + "\x00junk\x00\x00"} {
 		if _, _, err := parseMergeTree(bad); err == nil {

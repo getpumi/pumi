@@ -79,8 +79,7 @@ func openRepository(ctx context.Context, dir string) (repository, error) {
 // work or else the git directory, and stdin on standard input. It returns
 // the output without its last newline.
 func (r repository) run(cmd *exec.Cmd, work, index string, stdin []byte) (string, error) {
-	cmd.Env = append(environWithout(r.hide), "GIT_DIR="+r.gitDir)
-	cmd.Dir = r.gitDir
+	r.command(cmd)
 	if work != "" {
 		cmd.Env = append(cmd.Env, "GIT_WORK_TREE="+work)
 		cmd.Dir = work
@@ -89,6 +88,40 @@ func (r repository) run(cmd *exec.Cmd, work, index string, stdin []byte) (string
 		cmd.Env = append(cmd.Env, "GIT_INDEX_FILE="+index)
 	}
 	return output(cmd, stdin)
+}
+
+// command sets up cmd to run on the repository, in its git directory, without
+// the token's variable (forge-adapter FRG-004), and returns it.
+func (r repository) command(cmd *exec.Cmd) *exec.Cmd {
+	cmd.Env = append(environWithout(r.hide), "GIT_DIR="+r.gitDir)
+	cmd.Dir = r.gitDir
+	return cmd
+}
+
+// copyObjects runs pack, a git pack-objects --stdout, into index, a git
+// index-pack --stdin, which copies the objects that pack names from pack's
+// repository to index's. Its error holds the standard error of the command
+// that failed.
+func copyObjects(pack, index *exec.Cmd) error {
+	var packErr bytes.Buffer
+	pack.Stderr = &packErr
+	out, err := pack.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err := pack.Start(); err != nil {
+		return err
+	}
+	var indexOut, indexErr bytes.Buffer
+	index.Stdin, index.Stdout, index.Stderr = out, &indexOut, &indexErr
+	indexRunErr := index.Run()
+	if err := pack.Wait(); err != nil {
+		return fmt.Errorf("git pack-objects: %w: %s", err, strings.TrimSpace(packErr.String()))
+	}
+	if indexRunErr != nil {
+		return fmt.Errorf("git index-pack: %w: %s", indexRunErr, strings.TrimSpace(indexErr.String()))
+	}
+	return nil
 }
 
 // output runs cmd with stdin on its standard input and returns its
@@ -102,10 +135,16 @@ func output(cmd *exec.Cmd, stdin []byte) (string, error) {
 	return stdout.String(), nil
 }
 
+// isObjectName reports whether s is the full name of an object of the
+// repository's object format, so that no revision or option can stand for it.
+func (r repository) isObjectName(s string) bool {
+	return regexp.MustCompile(fmt.Sprintf("^[0-9a-f]{%d}$", r.hashLength)).MatchString(s)
+}
+
 // checkTree refuses a tree that is not the full name of a tree object in
 // the repository, so that a name such as HEAD cannot stand for a tree.
 func (r repository) checkTree(ctx context.Context, tree string) error {
-	if !regexp.MustCompile(fmt.Sprintf("^[0-9a-f]{%d}$", r.hashLength)).MatchString(tree) {
+	if !r.isObjectName(tree) {
 		return fmt.Errorf("%q is not the name of a tree", tree)
 	}
 	out, err := r.run(exec.CommandContext(ctx, "git", "cat-file", "--batch-check=%(objecttype)"), "", "", []byte(tree+"\n"))
@@ -209,9 +248,12 @@ const (
 //
 // The repository has no hooks, and its git commands read no configuration
 // of the user's or of the system's, so that nothing outside the workspace
-// runs. The runner never runs a git command on it afterwards, so nothing
-// the agent does in it, such as a commit or a hook, reaches the resulting
-// tree or the project's repository.
+// runs. The runner runs no git command on it afterwards, so nothing the
+// agent does in it, such as a commit or a hook, reaches the resulting tree
+// or the project's repository, except for the update, an external action:
+// after the forge adapter ran, fetchFromWorkspace copies the trunk's commits
+// out of it with git pack-objects, and checkTrunk checks them in the
+// project's repository (trunk-update UPD-003).
 func (r repository) workspaceGit(ctx context.Context, trees workspaceTrees, work string, info []byte) error {
 	ws := workspaceRepository{work: work, gitDir: filepath.Join(work, ".git"), objectFormat: r.objectFormat, hide: r.hide}
 	if _, err := ws.run(exec.CommandContext(ctx, "git", "init", "--quiet", "--template=", "--initial-branch=main"), false, nil); err != nil {
@@ -226,28 +268,10 @@ func (r repository) workspaceGit(ctx context.Context, trees workspaceTrees, work
 		revs += w.tree + "\n"
 		refs += "update " + w.ref + " " + w.tree + "\n"
 	}
-	pack := exec.CommandContext(ctx, "git", "pack-objects", "--revs", "--stdout", "--quiet")
-	pack.Env = append(environWithout(r.hide), "GIT_DIR="+r.gitDir)
-	pack.Dir = r.gitDir
+	pack := r.command(exec.CommandContext(ctx, "git", "pack-objects", "--revs", "--stdout", "--quiet"))
 	pack.Stdin = strings.NewReader(revs)
-	var packErr bytes.Buffer
-	pack.Stderr = &packErr
-	out, err := pack.StdoutPipe()
-	if err != nil {
+	if err := copyObjects(pack, ws.command(exec.CommandContext(ctx, "git", "index-pack", "--stdin"), true)); err != nil {
 		return err
-	}
-	if err := pack.Start(); err != nil {
-		return err
-	}
-	index := ws.command(exec.CommandContext(ctx, "git", "index-pack", "--stdin"), true)
-	var indexOut, indexErr bytes.Buffer
-	index.Stdin, index.Stdout, index.Stderr = out, &indexOut, &indexErr
-	indexRunErr := index.Run()
-	if err := pack.Wait(); err != nil {
-		return fmt.Errorf("git pack-objects: %w: %s", err, strings.TrimSpace(packErr.String()))
-	}
-	if indexRunErr != nil {
-		return fmt.Errorf("git index-pack: %w: %s", indexRunErr, strings.TrimSpace(indexErr.String()))
 	}
 	if _, err := ws.run(exec.CommandContext(ctx, "git", "update-index", "-z", "--index-info"), true, info); err != nil {
 		return err
@@ -266,7 +290,7 @@ func (r repository) workspaceGit(ctx context.Context, trees workspaceTrees, work
 	}
 	// git update-ref reads its commands from standard input, so that its
 	// arguments stay constant.
-	_, err = ws.run(exec.CommandContext(ctx, "git", "update-ref", "--stdin"), false, []byte(refs))
+	_, err := ws.run(exec.CommandContext(ctx, "git", "update-ref", "--stdin"), false, []byte(refs))
 	return err
 }
 

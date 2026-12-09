@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -18,12 +17,6 @@ import (
 
 	forgev1alpha1 "getpumi.dev/pumi/api/gen/pumi/forge/v1alpha1"
 )
-
-// isObjectName reports whether s is the full name of an object of the
-// repository's object format, so that no revision or option can stand for it.
-func (r repository) isObjectName(s string) bool {
-	return regexp.MustCompile(fmt.Sprintf("^[0-9a-f]{%d}$", r.hashLength)).MatchString(s)
-}
 
 // mergeTrunk finishes an update that succeeded (trunk-update UPD-003): it reads
 // the adapter's output, copies the trunk commit, with its history back to the
@@ -95,28 +88,7 @@ func (r repository) fetchFromWorkspace(ctx context.Context, work, trunk, base st
 	ws := workspaceRepository{work: work, gitDir: filepath.Join(work, ".git"), objectFormat: r.objectFormat, hide: r.hide}
 	pack := ws.command(exec.CommandContext(ctx, "git", "pack-objects", "--revs", "--stdout", "--quiet"), false)
 	pack.Stdin = strings.NewReader(trunk + "\n^" + base + "\n")
-	var packErr bytes.Buffer
-	pack.Stderr = &packErr
-	out, err := pack.StdoutPipe()
-	if err != nil {
-		return err
-	}
-	if err := pack.Start(); err != nil {
-		return err
-	}
-	index := exec.CommandContext(ctx, "git", "index-pack", "--stdin")
-	index.Env = append(environWithout(r.hide), "GIT_DIR="+r.gitDir)
-	index.Dir = r.gitDir
-	var indexOut, indexErr bytes.Buffer
-	index.Stdin, index.Stdout, index.Stderr = out, &indexOut, &indexErr
-	indexRunErr := index.Run()
-	if err := pack.Wait(); err != nil {
-		return fmt.Errorf("git pack-objects: %w: %s", err, strings.TrimSpace(packErr.String()))
-	}
-	if indexRunErr != nil {
-		return fmt.Errorf("git index-pack: %w: %s", indexRunErr, strings.TrimSpace(indexErr.String()))
-	}
-	return nil
+	return copyObjects(pack, r.command(exec.CommandContext(ctx, "git", "index-pack", "--stdin")))
 }
 
 // checkTrunk checks in the project's repository that the commit holds the tree,
@@ -179,6 +151,8 @@ func parseMergeTree(out string) (string, []*forgev1alpha1.Update_Conflict, error
 	tree := fields[1]
 	var conflicts []*forgev1alpha1.Update_Conflict
 	byPath := map[string]*forgev1alpha1.Update_Conflict{}
+	// regular holds the paths whose stage 2 or 3 is a regular file, by stage.
+	regular := map[int]map[string]bool{2: {}, 3: {}}
 	for _, entry := range fields[2:] {
 		if entry == "" {
 			break
@@ -198,16 +172,18 @@ func parseMergeTree(out string) (string, []*forgev1alpha1.Update_Conflict, error
 			c.InBase = true
 		case 2:
 			c.InPlan = true
-			c.Markers = isRegularMode(mode)
 		case 3:
 			c.InTrunk = true
-			c.Markers = c.Markers && isRegularMode(mode)
+		}
+		if stage != 1 && isRegularMode(mode) {
+			regular[stage][path] = true
 		}
 	}
-	// A conflict has markers only when both the plan and the trunk hold a regular
-	// file at the path.
+	// A conflict can have markers only when both the plan and the trunk hold a
+	// regular file at the path; findMarkers then reads the merged file. The
+	// order of the stages in git's output does not matter.
 	for _, c := range conflicts {
-		c.Markers = c.Markers && c.InPlan && c.InTrunk
+		c.Markers = regular[2][c.GetPath()] && regular[3][c.GetPath()]
 	}
 	return tree, conflicts, nil
 }
@@ -232,9 +208,12 @@ func isRegularMode(mode string) bool { return mode == "100644" || mode == "10075
 
 // findMarkers sets markers of each conflict to whether the file of the merged
 // tree at its path holds a line that begins with <<<<<<<, as git writes for the
-// conflict of two regular files that both changed. parseMergeTree left it set
-// for a conflict of two regular files only, and a conflict such as modify/delete,
-// where git writes no markers, has it unset.
+// conflict of two regular text files that both changed. parseMergeTree left it
+// set for a conflict of two regular files only, so a conflict such as
+// modify/delete has it unset; a conflict of two binary files, where git writes
+// no markers and keeps the plan's side, is unset here. A path with a newline,
+// which git cat-file --batch cannot be asked for, is left unset. A file that
+// held such a line before the merge also counts as one with markers.
 func (r repository) findMarkers(ctx context.Context, tree string, conflicts []*forgev1alpha1.Update_Conflict) error {
 	var asked []*forgev1alpha1.Update_Conflict
 	var stdin strings.Builder
@@ -257,7 +236,10 @@ func (r repository) findMarkers(ctx context.Context, tree string, conflicts []*f
 	for _, c := range asked {
 		header, after, ok := bytes.Cut(rest, []byte("\n"))
 		fields := strings.Fields(string(header))
-		if !ok || len(fields) != 3 || fields[1] != "blob" {
+		// A missing path has a header of two fields and no content; any other
+		// object, such as a tree, has its content after the header, which is
+		// skipped so that the next header is read where it starts.
+		if !ok || len(fields) != 3 {
 			c.Markers = false
 			rest = after
 			continue
@@ -267,7 +249,7 @@ func (r repository) findMarkers(ctx context.Context, tree string, conflicts []*f
 			return fmt.Errorf("git cat-file printed the header %q of %s", header, c.GetPath())
 		}
 		content := after[:size]
-		c.Markers = bytes.HasPrefix(content, []byte("<<<<<<<")) || bytes.Contains(content, []byte("\n<<<<<<<"))
+		c.Markers = fields[1] == "blob" && (bytes.HasPrefix(content, []byte("<<<<<<<")) || bytes.Contains(content, []byte("\n<<<<<<<")))
 		rest = after[size+1:]
 	}
 	return nil

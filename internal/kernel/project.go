@@ -16,6 +16,7 @@ import (
 
 	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	forgev1alpha1 "getpumi.dev/pumi/api/gen/pumi/forge/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	metricsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/metrics/v1alpha1"
 	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
@@ -77,6 +78,10 @@ var (
 	// planning task lists after a review failed the plan or did not agree
 	// with one of its changes (decision 0388).
 	planReviewOutput = (&workflowv1alpha1.PlanReviewOutput{}).ProtoReflect().Descriptor().FullName()
+	// updateOutput is the output of the update, whose trunk commit and tree
+	// the plan takes as its base and whose conflicts the next implementing task
+	// lists (trunk-update UPD-004 and UPD-006).
+	updateOutput = (&forgev1alpha1.Update{}).ProtoReflect().Descriptor().FullName()
 )
 
 // personSource is the start of the source of an event that a person
@@ -193,6 +198,8 @@ func (k *kernel) followOutput(res *eventsv1alpha1.InvocationResult) error {
 		r.followChecks(&out, doc.GetInput().GetTree())
 	case implementationOutput:
 		return r.followImplementation(res)
+	case updateOutput:
+		return k.keepUpdate(res)
 	case metricsReport:
 		var out metricsv1alpha1.Report
 		if err := parse(&out, "metrics report"); err != nil {
@@ -213,6 +220,17 @@ func (k *kernel) followOutput(res *eventsv1alpha1.InvocationResult) error {
 		}
 		r.coverage = &out
 	}
+	return nil
+}
+
+// keepUpdate keeps the output of the update whose result is res, which the
+// plan takes as its new base if the update succeeds (trunk-update UPD-004).
+func (k *kernel) keepUpdate(res *eventsv1alpha1.InvocationResult) error {
+	var out forgev1alpha1.Update
+	if err := parseOutput(res, &out, "update"); err != nil {
+		return err
+	}
+	k.updates[res.GetInvocation()] = &out
 	return nil
 }
 
@@ -600,6 +618,39 @@ func (r *planRun) scopeFindingsSection() string {
 	return findingsList("## The scope gate's findings",
 		"The scope gate failed the tree as the last implementing run left it: it changed paths outside the plan's declared paths. Undo each change to a path outside them, then report the change again; if the plan needs one of these changes, fail the run with the question instead:",
 		quoted(r.outside))
+}
+
+// conflictsSection returns the section of the task of an implementing run
+// after an update that listed conflicting paths: each path, with what the merge
+// left in its file (trunk-update UPD-006).
+func (r *planRun) conflictsSection() string {
+	items := make([]string, 0, len(r.conflicts))
+	for _, c := range r.conflicts {
+		items = append(items, code(c.GetPath())+": "+conflictLeft(c))
+	}
+	var b strings.Builder
+	b.WriteString("## The merge of the trunk's conflicts\n")
+	list(&b, "The trunk moved on, and Pumi merged it into the plan's tree. These paths conflict. Resolve each one with both sides' changes, then report the change again:", items)
+	return b.String()
+}
+
+// conflictLeft says what the merge left in the file of the conflict c.
+func conflictLeft(c *forgev1alpha1.Update_Conflict) string {
+	if c.GetMarkers() {
+		return "its file holds the merge's conflict markers, which are to be resolved with both sides' changes"
+	}
+	var what string
+	switch {
+	case c.GetInBase() && c.GetInPlan() && !c.GetInTrunk():
+		what = "the plan changed it, the trunk deleted it, and its file holds the plan's side"
+	case c.GetInBase() && !c.GetInPlan() && c.GetInTrunk():
+		what = "the plan deleted it, the trunk changed it, and its file holds the trunk's side"
+	case !c.GetInBase() && c.GetInPlan() && c.GetInTrunk():
+		what = "the plan and the trunk both added it, with different content"
+	default:
+		what = "the plan and the trunk both changed it, in ways that do not merge"
+	}
+	return what + "; the merged tree holds what the merge left at the path, to be resolved with both sides' changes"
 }
 
 // budgetsFindingsSection returns the section of the task of an implementing run

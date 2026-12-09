@@ -654,7 +654,7 @@ func (r *run) attempt(ctx context.Context) attempt {
 			return attempt{ended: ended}
 		}
 	}
-	return r.recordForge(attempt{result: result, outcome: outcome, problem: err, limited: limited})
+	return r.recordForge(ctx, work, attempt{result: result, outcome: outcome, problem: err, limited: limited})
 }
 
 // maker returns the maker of the model that the run of an agent run is

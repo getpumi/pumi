@@ -68,6 +68,14 @@ func firingOf(tr Transition) firing {
 	if tr.ChecksPending {
 		label += " [checks pending]"
 	}
+	// A transition for a head that is behind, or for a conflict, says so
+	// (trunk-update UPD-001, UPD-006).
+	if tr.Behind {
+		label += " [behind]"
+	}
+	if tr.Conflict {
+		label += " [conflict]"
+	}
 	return firing{index: tr.Index, label: label}
 }
 

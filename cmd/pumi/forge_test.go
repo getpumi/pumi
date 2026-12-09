@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"google.golang.org/protobuf/encoding/protojson"
 
@@ -140,11 +141,76 @@ func mergeOutput(inv *harnessv1alpha1.Invocation) string {
 	return string(out)
 }
 
+// The variables of a test whose trunk moved after its plan started: the clone
+// that holds the trunk commit on its branch moved, and the trunk commit and its
+// tree. The test adapter, as the forge adapter, reads the head state as behind
+// until the head commit's parent is the trunk commit, and answers the update by
+// fetching the trunk commit into the workspace's repository.
+const (
+	testTrunkSource = "PUMI_TEST_TRUNK_SOURCE"
+	testTrunkCommit = "PUMI_TEST_TRUNK_COMMIT"
+	testTrunkTree   = "PUMI_TEST_TRUNK_TREE"
+)
+
+// testPlanWrites is the variable that holds the content that the test adapter,
+// in an implementing run, writes to testPlanFile.
+const (
+	testPlanWrites = "PUMI_TEST_PLAN_WRITES"
+	testPlanFile   = "src/shared.txt"
+)
+
+// parentOf returns the parent that the text of a commit names.
+func parentOf(text string) string {
+	_, rest, _ := strings.Cut(text, "\nparent ")
+	parent, _, _ := strings.Cut(rest, "\n")
+	return parent
+}
+
 // headStateOutput returns the output of the test adapter as the forge adapter's
-// read of the head state: the head commit, up to date, at the input tree.
+// read of the head state: the head commit at the input tree, up to date, or,
+// for a test whose trunk moved, up to date when the head commit's parent is the
+// trunk commit.
 func headStateOutput(inv *harnessv1alpha1.Invocation) string {
-	return fmt.Sprintf(`{"change":"1","value":{"commit":%q,"tree":%q,"upToDate":true}}`,
-		inv.GetForge().GetAction().GetHeadCommit().GetName(), inv.GetInput().GetTree())
+	head := inv.GetForge().GetAction().GetHeadCommit()
+	upToDate := true
+	if trunk := os.Getenv(testTrunkCommit); trunk != "" {
+		upToDate = parentOf(head.GetText()) == trunk
+	}
+	return fmt.Sprintf(`{"change":"1","value":{"commit":%q,"tree":%q,"upToDate":%t}}`,
+		head.GetName(), inv.GetInput().GetTree(), upToDate)
+}
+
+// updateOutput returns the output of the test adapter as the forge adapter's
+// update: it fetches the trunk commit that the test prepared, with its history,
+// into the workspace's repository, and reports it and its tree.
+func updateOutput(*harnessv1alpha1.Invocation) string {
+	commit := os.Getenv(testTrunkCommit)
+	if commit == "" {
+		return `{}`
+	}
+	// The remote is a setting of the environment, so that every argument is constant.
+	cmd := exec.CommandContext(context.Background(), "git", "fetch", "--quiet", "--no-tags", "moved", "refs/heads/moved")
+	cmd.Env = append(os.Environ(), "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=remote.moved.url", "GIT_CONFIG_VALUE_0="+os.Getenv(testTrunkSource))
+	if out, err := cmd.CombinedOutput(); err != nil {
+		fmt.Fprintf(os.Stderr, "%sthe fetch of the trunk failed: %v: %s\n", testAdapterPrefix, err, out)
+	}
+	fmt.Fprintf(os.Stderr, "%sfetched the trunk commit %s\n", testAdapterPrefix, commit)
+	return fmt.Sprintf(`{"trunkCommit":%q,"trunkTree":%q}`, commit, os.Getenv(testTrunkTree))
+}
+
+// writesThePlan writes the content that testPlanWrites holds to testPlanFile,
+// in the run of an implementing agent.
+func writesThePlan(inv *harnessv1alpha1.Invocation) {
+	content, set := os.LookupEnv(testPlanWrites)
+	if !set || inv.GetOutputSchema().GetMessage() != "pumi.workflow.v1alpha1.ImplementationOutput" {
+		return
+	}
+	if err := os.MkdirAll(filepath.Dir(testPlanFile), 0o750); err != nil {
+		panic(err)
+	}
+	if err := os.WriteFile(testPlanFile, []byte(content), 0o600); err != nil {
+		panic(err)
+	}
 }
 
 // firstWorkflowRun is the test adapter in the mode adapterFirstWorkflow: it
@@ -157,6 +223,7 @@ func firstWorkflowRun(inv *harnessv1alpha1.Invocation) int {
 	fmt.Fprintf(os.Stderr, "%sthe %v of %s holds the forge's token %t, sha256 %s, value %s\n",
 		testAdapterPrefix, inv.GetComponent().GetKind(), inv.GetOutputSchema().GetMessage(), held, hex.EncodeToString(sum[:]), value)
 	logPush(inv)
+	writesThePlan(inv)
 	return completes(firstWorkflowOutput(inv))
 }
 
@@ -213,6 +280,8 @@ func firstWorkflowOutput(inv *harnessv1alpha1.Invocation) string {
 		return pushOutput(inv)
 	case "pumi.forge.v1alpha1.CheckResults":
 		return checkResultsOutput(inv)
+	case "pumi.forge.v1alpha1.Update":
+		return updateOutput(inv)
 	}
 	return `{"summary":"Implemented the plan."}`
 }
@@ -696,5 +765,160 @@ func checkNoFileHolds(t *testing.T, dir, value string) {
 	}
 	if read == 0 {
 		t.Errorf("%s holds no file", dir)
+	}
+}
+
+// moveTheTrunk makes a commit on the branch moved of the clone, on the commit
+// that the clone's main is at, with files, and leaves main where it was, as the
+// trunk moving after the plan started does. The test adapter, as the forge
+// adapter, takes that commit as the trunk's head.
+func (c *commandClone) moveTheTrunk(files map[string]string) {
+	c.t.Helper()
+	git(c.t, c.dir, exec.CommandContext(c.t.Context(), "git", "checkout", "--quiet", "-b", "moved"))
+	for name, content := range files {
+		writeFile(c.t, c.dir, name, content)
+	}
+	git(c.t, c.dir, exec.CommandContext(c.t.Context(), "git", "add", "--all"))
+	git(c.t, c.dir, exec.CommandContext(c.t.Context(), "git", "commit", "--quiet", "--message=the trunk moves"))
+	commit := gitOutput(c.t, c.dir, exec.CommandContext(c.t.Context(), "git", "rev-parse", "HEAD"))
+	tree := gitOutput(c.t, c.dir, exec.CommandContext(c.t.Context(), "git", "rev-parse", "HEAD^{tree}"))
+	git(c.t, c.dir, exec.CommandContext(c.t.Context(), "git", "checkout", "--quiet", "main"))
+	c.t.Setenv(testTrunkSource, c.dir)
+	c.t.Setenv(testTrunkCommit, commit)
+	c.t.Setenv(testTrunkTree, tree)
+}
+
+// waitFired waits until the log has n transitions into state.
+func (c *commandClone) waitFired(r *running, state string, n int) {
+	c.t.Helper()
+	deadline := time.Now().Add(commandWait)
+	for {
+		got := 0
+		for _, e := range ofType(c.log(), events.TypeTransitionFired) {
+			if dataOf(c.t, e, &eventsv1alpha1.TransitionFired{}).GetToState() == state {
+				got++
+			}
+		}
+		if got >= n {
+			return
+		}
+		if time.Now().After(deadline) {
+			c.t.Fatalf("the log has %d transitions into %s after %s, want %d; the output of pumi run:\n%s", got, state, commandWait, n, r.out.String())
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// requestedDocuments returns the documents of the invocations that the log
+// requests, in order.
+func (c *commandClone) requestedDocuments() []*runnerv1alpha1.Invocation {
+	c.t.Helper()
+	var docs []*runnerv1alpha1.Invocation
+	for _, e := range ofType(c.log(), events.TypeInvocationRequested) {
+		doc, err := events.Document(dataOf(c.t, e, &eventsv1alpha1.InvocationRequested{}))
+		if err != nil {
+			c.t.Fatal(err)
+		}
+		docs = append(docs, doc)
+	}
+	return docs
+}
+
+// TestARunBringsAnApprovedPlanUpToDateAndMergesItAfterASecondApproval: the
+// trunk moved after the plan started, so the head state read after the first
+// approval reports the head behind. pumi run takes the plan through updating,
+// the checks and awaiting approval again, waits there for a second pumi
+// approve, and merges the new head commit, whose parent is the trunk commit and
+// whose tree holds the trunk's change, with only pumi add and pumi approve.
+//
+// Verifies: UPD-010, UPD-007, UPD-004, UPD-005
+func TestARunBringsAnApprovedPlanUpToDateAndMergesItAfterASecondApproval(t *testing.T) {
+	t.Setenv(testForgeVariable, "test-forge-value")
+	c := newMergingClone(t, forgeSection(t))
+	c.moveTheTrunk(map[string]string{"trunk.txt": "the trunk's change\n"})
+	r := c.start()
+	c.must("add", "--track", "a", "a1")
+	c.waitState(r, "a1", "awaiting-approval")
+	c.must("approve", "a1")
+	c.waitFired(r, "updating", 1)
+	c.waitFired(r, "awaiting-approval", 2)
+	if row := c.waitState(r, "a1", "awaiting-approval"); row.state != "awaiting-approval" {
+		t.Fatalf("the plan is in %s, want awaiting-approval", row.state)
+	}
+	// The plan waits for a second approval: it does not merge on the first.
+	time.Sleep(200 * time.Millisecond)
+	if row := c.status("--config", c.config)["a1"]; row.state != "awaiting-approval" {
+		t.Fatalf("the plan is in %s after the update, want awaiting-approval until a second pumi approve", row.state)
+	}
+	c.must("approve", "a1")
+	c.waitState(r, "a1", "merged")
+	r.stop(t)
+
+	trunk := os.Getenv(testTrunkCommit)
+	var pushes, merges []*harnessv1alpha1.ForgeAction
+	for _, doc := range c.requestedDocuments() {
+		switch a := doc.GetForgeAction(); a.GetKind() {
+		case harnessv1alpha1.ForgeAction_KIND_PUSH:
+			pushes = append(pushes, a)
+		case harnessv1alpha1.ForgeAction_KIND_MERGE:
+			merges = append(merges, a)
+		case harnessv1alpha1.ForgeAction_KIND_CHECK_RESULTS, harnessv1alpha1.ForgeAction_KIND_HEAD_STATE,
+			harnessv1alpha1.ForgeAction_KIND_MERGE_STATUS, harnessv1alpha1.ForgeAction_KIND_UPDATE, harnessv1alpha1.ForgeAction_KIND_UNSPECIFIED:
+		}
+	}
+	if len(pushes) != 2 || len(merges) != 1 {
+		t.Fatalf("the log holds %d pushes and %d merges, want 2 and 1", len(pushes), len(merges))
+	}
+	if got := parentOf(pushes[0].GetHeadCommit().GetText()); got == trunk {
+		t.Errorf("the first push is of a head commit whose parent is the trunk commit %s", trunk)
+	}
+	if got := parentOf(pushes[1].GetHeadCommit().GetText()); got != trunk {
+		t.Errorf("the second push is of a head commit whose parent is %s, want the trunk commit %s", got, trunk)
+	}
+	if merges[0].GetHeadCommit().GetName() != pushes[1].GetHeadCommit().GetName() {
+		t.Errorf("the merge is of the head commit %s, want the second push's, %s", merges[0].GetHeadCommit().GetName(), pushes[1].GetHeadCommit().GetName())
+	}
+	tree, _, _ := strings.Cut(strings.TrimPrefix(merges[0].GetHeadCommit().GetText(), "tree "), "\n")
+	show := exec.CommandContext(t.Context(), "git", "cat-file", "--batch")
+	show.Stdin = strings.NewReader(tree + ":trunk.txt\n")
+	if _, content, _ := strings.Cut(gitOutput(t, c.dir, show), "\n"); content != "the trunk's change\n" {
+		t.Errorf("trunk.txt of the merged tree holds %q, want the trunk's change", content)
+	}
+	if performed := ofType(c.log(), events.TypeMergePerformed); len(performed) != 1 {
+		t.Errorf("the log has %d merge.performed, want 1", len(performed))
+	}
+}
+
+// TestARunWhoseUpdateConflictsGoesBackToImplementing: the trunk commit changed
+// the same line of a file as the plan, so the update lists the file as
+// conflicting and the plan goes back to implementing, whose task names it.
+//
+// Verifies: UPD-010, UPD-006
+func TestARunWhoseUpdateConflictsGoesBackToImplementing(t *testing.T) {
+	t.Setenv(testForgeVariable, "test-forge-value")
+	c := newMergingClone(t, forgeSection(t)).withWritePaths()
+	writeFile(t, c.dir, testPlanFile, "one\ntwo\nthree\n")
+	git(t, c.dir, exec.CommandContext(t.Context(), "git", "add", "--all"))
+	git(t, c.dir, exec.CommandContext(t.Context(), "git", "commit", "--quiet", "--message=shared"))
+	c.moveTheTrunk(map[string]string{testPlanFile: "one\ntrunk\nthree\n"})
+	t.Setenv(testPlanWrites, "one\nplan\nthree\n")
+	r := c.start()
+	c.must("add", "--track", "a", "a1")
+	c.waitState(r, "a1", "awaiting-approval")
+	c.must("approve", "a1")
+	c.waitFired(r, "updating", 1)
+	deadline := time.Now().Add(commandWait)
+	for {
+		for _, doc := range c.requestedDocuments() {
+			task := doc.GetInput().GetTask()
+			if doc.GetOutputMessage() == "pumi.workflow.v1alpha1.ImplementationOutput" &&
+				strings.Contains(task, "## The merge of the trunk's conflicts") && strings.Contains(task, "`"+testPlanFile+"`") {
+				return
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("no implementing run after the update has a task that names %s; the output of pumi run:\n%s", testPlanFile, r.out.String())
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
 }

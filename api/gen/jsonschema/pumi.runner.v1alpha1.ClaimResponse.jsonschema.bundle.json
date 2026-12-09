@@ -267,7 +267,7 @@
     "pumi.harness.v1alpha1.ForgeAction.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
-      "description": "- push: pumi.forge.v1alpha1.PullRequest\n   - check results: pumi.forge.v1alpha1.CheckResults\n   - head state: pumi.facts.v1alpha1.HeadState\n   - merge: pumi.events.v1alpha1.MergePerformed\n   - merge status: pumi.forge.v1alpha1.MergeStatus",
+      "description": "- push: pumi.forge.v1alpha1.PullRequest\n   - check results: pumi.forge.v1alpha1.CheckResults\n   - head state: pumi.facts.v1alpha1.HeadState\n   - merge: pumi.events.v1alpha1.MergePerformed\n   - merge status: pumi.forge.v1alpha1.MergeStatus\n   - update: pumi.forge.v1alpha1.Update",
       "patternProperties": {
         "^(head_commit)$": {
           "$ref": "#/$defs/pumi.harness.v1alpha1.Commit.jsonschema.json",
@@ -311,7 +311,8 @@
                 "KIND_CHECK_RESULTS",
                 "KIND_HEAD_STATE",
                 "KIND_MERGE",
-                "KIND_MERGE_STATUS"
+                "KIND_MERGE_STATUS",
+                "KIND_UPDATE"
               ],
               "type": "string"
             },

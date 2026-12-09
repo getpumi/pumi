@@ -41,6 +41,13 @@
 # escalates. The asking state waits for the person's answer and goes back to
 # the run's state on either answer (decision 0357).
 #
+# When the head commit of an approved plan is no longer up to date with the
+# trunk, ready-to-merge goes on advance to updating, on a transition marked
+# behind, which fires only when the read of the head state reports it (trunk-update
+# UPD-001). The update merges the trunk into the plan; every check and judge then
+# runs again, and the plan waits for a new approval of its new tree. A conflict
+# goes back to implementing, on a transition marked conflict (UPD-006).
+#
 # The task of an agent run or an external action is the text file
 # <task>.md beside this file; the task of a check is its task id, which
 # names the operation of the check program (decision 0297).
@@ -3456,11 +3463,13 @@ states {
 # of the plan's head commit, the forge action KIND_HEAD_STATE, and the merge
 # gate is decided on the read's result, which gives head.state (approved-merge
 # AMG-001 and AMG-002). To merging on merge, which the invariants guard
-# (decision 0142); otherwise retry to implementing, or to archived
-# implementing under the archive step after the conformance audit (decision
-# 0380), for example when the head is no longer up to date; otherwise
-# escalate. A read changes nothing on the forge, so one that fails or is in
-# doubt runs again on retry, then escalates.
+# (decision 0142); otherwise, when the read reports the head commit not up to
+# date with the trunk, to updating on advance, on the transition marked behind
+# (trunk-update UPD-001), which brings the plan up to date; otherwise retry to
+# implementing, or to archived implementing under the archive step after the
+# conformance audit (decision 0380); otherwise escalate. A read changes nothing
+# on the forge, so one that fails or is in doubt runs again on retry, then
+# escalates.
 states {
   name: "ready-to-merge"
   parent: "active"
@@ -3476,6 +3485,12 @@ states {
     trigger { result {} }
     target: "merging"
     action: "merge"
+  }
+  transitions {
+    trigger { result {} }
+    target: "updating"
+    action: "advance"
+    behind: true
   }
   transitions {
     trigger { result {} }
@@ -3569,6 +3584,108 @@ states {
   transitions {
     trigger { event: "dev.getpumi.escalation.resolved" }
     target: "ready-to-merge-escalated"
+    action: "escalate"
+  }
+}
+
+# 10b. Updating (external action): the head commit is behind the trunk. The
+# forge adapter fetches the trunk's head commit, with its history, into the
+# workspace's repository, the forge action KIND_UPDATE, and the runner merges
+# it into the head commit (trunk-update UPD-002 and UPD-003). The kernel takes
+# the trunk commit as the plan's new base (UPD-004). With conflicts, to
+# implementing, or to archived implementing under the archive step after the
+# conformance audit, on advance, on the transition marked conflict, and no other
+# transition on the result holds but escalate (UPD-006). With none, to archiving
+# on advance under the archive steps after implementing and after the
+# conformance audit, or to checking under the archive step off, so that every
+# check and judge runs again on the merged tree before a person approves it
+# again (UPD-005); otherwise escalate. An update changes nothing on the forge,
+# so one that fails or is in doubt runs again on retry, then escalates, and the
+# kernel does not ask whether it happened.
+states {
+  name: "updating"
+  parent: "active"
+  invoke {
+    role: ROLE_AGENT
+    kind: KIND_EXTERNAL_ACTION
+    task: "update"
+    output_message: "pumi.forge.v1alpha1.Update"
+    forge_action: KIND_UPDATE
+  }
+  transitions {
+    trigger { result {} }
+    target: "implementing"
+    action: "advance"
+    conflict: true
+    archive_steps: [ARCHIVE_STEP_AFTER_IMPLEMENTING, ARCHIVE_STEP_OFF]
+  }
+  transitions {
+    trigger { result {} }
+    target: "archived-implementing"
+    action: "advance"
+    conflict: true
+    archive_steps: ARCHIVE_STEP_AFTER_CONFORMANCE
+  }
+  transitions {
+    trigger { result {} }
+    target: "archiving"
+    action: "advance"
+    archive_steps: [ARCHIVE_STEP_AFTER_IMPLEMENTING, ARCHIVE_STEP_AFTER_CONFORMANCE]
+  }
+  transitions {
+    trigger { result {} }
+    target: "checking"
+    action: "advance"
+    archive_steps: ARCHIVE_STEP_OFF
+  }
+  transitions {
+    trigger { result {} }
+    target: "updating-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "updating"
+    action: "retry"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "updating-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { cap_reached {} }
+    target: "updating-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "updating"
+    action: "retry"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "updating-escalated"
+    action: "escalate"
+  }
+}
+
+# Updating, escalated: wait for a person. Updating escalates when the update
+# fails or advance is denied. An answer goes back to updating, which updates
+# again, decided by resume, which reads the usage and the hard caps. A denied
+# resume keeps the plan here.
+states {
+  name: "updating-escalated"
+  parent: "active"
+  wait {}
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "updating"
+    action: "resume"
+  }
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "updating-escalated"
     action: "escalate"
   }
 }

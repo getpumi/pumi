@@ -17,7 +17,8 @@
                 "KIND_CHECK_RESULTS",
                 "KIND_HEAD_STATE",
                 "KIND_MERGE",
-                "KIND_MERGE_STATUS"
+                "KIND_MERGE_STATUS",
+                "KIND_UPDATE"
               ],
               "type": "string"
             },
@@ -95,7 +96,8 @@
                 "KIND_CHECK_RESULTS",
                 "KIND_HEAD_STATE",
                 "KIND_MERGE",
-                "KIND_MERGE_STATUS"
+                "KIND_MERGE_STATUS",
+                "KIND_UPDATE"
               ],
               "type": "string"
             },

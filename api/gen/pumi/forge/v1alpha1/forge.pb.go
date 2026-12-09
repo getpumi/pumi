@@ -10,7 +10,8 @@
 // The output messages of the forge adapter's actions that no event or fact
 // holds (forge-adapter FRG-001). The actions are pumi.harness.v1alpha1's
 // ForgeAction, and the head state and the merge answer with
-// pumi.facts.v1alpha1.HeadState and pumi.events.v1alpha1.MergePerformed.
+// pumi.facts.v1alpha1.HeadState and pumi.events.v1alpha1.MergePerformed; the
+// update answers with Update.
 
 package forgev1alpha1
 
@@ -214,6 +215,157 @@ func (x *MergeStatus) GetCommit() string {
 	return ""
 }
 
+// Update is the output of an update: the trunk's head commit, which the
+// adapter fetched into the workspace's repository, and the paths that conflict
+// when the runner merges it into the head commit (trunk-update UPD-002,
+// UPD-003).
+type Update struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The trunk's head commit. The adapter reports it.
+	TrunkCommit string `protobuf:"bytes,1,opt,name=trunk_commit,json=trunkCommit,proto3" json:"trunk_commit,omitempty"`
+	// The tree of the trunk commit. The adapter reports it.
+	TrunkTree string `protobuf:"bytes,2,opt,name=trunk_tree,json=trunkTree,proto3" json:"trunk_tree,omitempty"`
+	// The paths that conflict in the merge of the trunk commit into the head
+	// commit. The runner sets them; the adapter leaves them empty.
+	Conflicts     []*Update_Conflict `protobuf:"bytes,3,rep,name=conflicts,proto3" json:"conflicts,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Update) Reset() {
+	*x = Update{}
+	mi := &file_pumi_forge_v1alpha1_forge_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Update) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Update) ProtoMessage() {}
+
+func (x *Update) ProtoReflect() protoreflect.Message {
+	mi := &file_pumi_forge_v1alpha1_forge_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Update.ProtoReflect.Descriptor instead.
+func (*Update) Descriptor() ([]byte, []int) {
+	return file_pumi_forge_v1alpha1_forge_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *Update) GetTrunkCommit() string {
+	if x != nil {
+		return x.TrunkCommit
+	}
+	return ""
+}
+
+func (x *Update) GetTrunkTree() string {
+	if x != nil {
+		return x.TrunkTree
+	}
+	return ""
+}
+
+func (x *Update) GetConflicts() []*Update_Conflict {
+	if x != nil {
+		return x.Conflicts
+	}
+	return nil
+}
+
+// Conflict is a path that conflicts in the merge of the trunk commit into
+// the head commit.
+type Update_Conflict struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The path.
+	Path string `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	// Whether the merged tree's file at the path holds conflict markers.
+	Markers bool `protobuf:"varint,2,opt,name=markers,proto3" json:"markers,omitempty"`
+	// Whether the merge's base holds the path (git's stage 1).
+	InBase bool `protobuf:"varint,3,opt,name=in_base,json=inBase,proto3" json:"in_base,omitempty"`
+	// Whether the plan's head commit holds the path (git's stage 2).
+	InPlan bool `protobuf:"varint,4,opt,name=in_plan,json=inPlan,proto3" json:"in_plan,omitempty"`
+	// Whether the trunk commit holds the path (git's stage 3).
+	InTrunk       bool `protobuf:"varint,5,opt,name=in_trunk,json=inTrunk,proto3" json:"in_trunk,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Update_Conflict) Reset() {
+	*x = Update_Conflict{}
+	mi := &file_pumi_forge_v1alpha1_forge_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Update_Conflict) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Update_Conflict) ProtoMessage() {}
+
+func (x *Update_Conflict) ProtoReflect() protoreflect.Message {
+	mi := &file_pumi_forge_v1alpha1_forge_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Update_Conflict.ProtoReflect.Descriptor instead.
+func (*Update_Conflict) Descriptor() ([]byte, []int) {
+	return file_pumi_forge_v1alpha1_forge_proto_rawDescGZIP(), []int{3, 0}
+}
+
+func (x *Update_Conflict) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *Update_Conflict) GetMarkers() bool {
+	if x != nil {
+		return x.Markers
+	}
+	return false
+}
+
+func (x *Update_Conflict) GetInBase() bool {
+	if x != nil {
+		return x.InBase
+	}
+	return false
+}
+
+func (x *Update_Conflict) GetInPlan() bool {
+	if x != nil {
+		return x.InPlan
+	}
+	return false
+}
+
+func (x *Update_Conflict) GetInTrunk() bool {
+	if x != nil {
+		return x.InTrunk
+	}
+	return false
+}
+
 var File_pumi_forge_v1alpha1_forge_proto protoreflect.FileDescriptor
 
 const file_pumi_forge_v1alpha1_forge_proto_rawDesc = "" +
@@ -231,7 +383,18 @@ const file_pumi_forge_v1alpha1_forge_proto_rawDesc = "" +
 	"\aresults\x18\x02 \x03(\v2#.pumi.events.v1alpha1.CheckIngestedR\aresults\"=\n" +
 	"\vMergeStatus\x12\x16\n" +
 	"\x06merged\x18\x01 \x01(\bR\x06merged\x12\x16\n" +
-	"\x06commit\x18\x02 \x01(\tR\x06commitB\xcf\x01\n" +
+	"\x06commit\x18\x02 \x01(\tR\x06commit\"\x96\x02\n" +
+	"\x06Update\x12!\n" +
+	"\ftrunk_commit\x18\x01 \x01(\tR\vtrunkCommit\x12\x1d\n" +
+	"\n" +
+	"trunk_tree\x18\x02 \x01(\tR\ttrunkTree\x12B\n" +
+	"\tconflicts\x18\x03 \x03(\v2$.pumi.forge.v1alpha1.Update.ConflictR\tconflicts\x1a\x85\x01\n" +
+	"\bConflict\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\x12\x18\n" +
+	"\amarkers\x18\x02 \x01(\bR\amarkers\x12\x17\n" +
+	"\ain_base\x18\x03 \x01(\bR\x06inBase\x12\x17\n" +
+	"\ain_plan\x18\x04 \x01(\bR\x06inPlan\x12\x19\n" +
+	"\bin_trunk\x18\x05 \x01(\bR\ainTrunkB\xcf\x01\n" +
 	"\x17com.pumi.forge.v1alpha1B\n" +
 	"ForgeProtoP\x01Z:getpumi.dev/pumi/api/gen/pumi/forge/v1alpha1;forgev1alpha1\xa2\x02\x03PFX\xaa\x02\x13Pumi.Forge.V1alpha1\xca\x02\x13Pumi\\Forge\\V1alpha1\xe2\x02\x1fPumi\\Forge\\V1alpha1\\GPBMetadata\xea\x02\x15Pumi::Forge::V1alpha1b\x06proto3"
 
@@ -247,20 +410,23 @@ func file_pumi_forge_v1alpha1_forge_proto_rawDescGZIP() []byte {
 	return file_pumi_forge_v1alpha1_forge_proto_rawDescData
 }
 
-var file_pumi_forge_v1alpha1_forge_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_pumi_forge_v1alpha1_forge_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_pumi_forge_v1alpha1_forge_proto_goTypes = []any{
 	(*PullRequest)(nil),            // 0: pumi.forge.v1alpha1.PullRequest
 	(*CheckResults)(nil),           // 1: pumi.forge.v1alpha1.CheckResults
 	(*MergeStatus)(nil),            // 2: pumi.forge.v1alpha1.MergeStatus
-	(*v1alpha1.CheckIngested)(nil), // 3: pumi.events.v1alpha1.CheckIngested
+	(*Update)(nil),                 // 3: pumi.forge.v1alpha1.Update
+	(*Update_Conflict)(nil),        // 4: pumi.forge.v1alpha1.Update.Conflict
+	(*v1alpha1.CheckIngested)(nil), // 5: pumi.events.v1alpha1.CheckIngested
 }
 var file_pumi_forge_v1alpha1_forge_proto_depIdxs = []int32{
-	3, // 0: pumi.forge.v1alpha1.CheckResults.results:type_name -> pumi.events.v1alpha1.CheckIngested
-	1, // [1:1] is the sub-list for method output_type
-	1, // [1:1] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	5, // 0: pumi.forge.v1alpha1.CheckResults.results:type_name -> pumi.events.v1alpha1.CheckIngested
+	4, // 1: pumi.forge.v1alpha1.Update.conflicts:type_name -> pumi.forge.v1alpha1.Update.Conflict
+	2, // [2:2] is the sub-list for method output_type
+	2, // [2:2] is the sub-list for method input_type
+	2, // [2:2] is the sub-list for extension type_name
+	2, // [2:2] is the sub-list for extension extendee
+	0, // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_pumi_forge_v1alpha1_forge_proto_init() }
@@ -274,7 +440,7 @@ func file_pumi_forge_v1alpha1_forge_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pumi_forge_v1alpha1_forge_proto_rawDesc), len(file_pumi_forge_v1alpha1_forge_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   3,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

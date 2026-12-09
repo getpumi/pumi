@@ -142,7 +142,7 @@ func TestFinalCarriesMerged(t *testing.T) {
 
 func TestATransitionHasATriggerATargetAnActionAndTheArchiveStepsItHoldsUnder(t *testing.T) {
 	tr := (&workflowv1alpha1.Transition{}).ProtoReflect().Descriptor()
-	if got, want := fieldNames(tr), []string{"action", "archive_steps", "checks_pending", "requester", "reversal", "target", "trigger"}; !slices.Equal(got, want) {
+	if got, want := fieldNames(tr), []string{"action", "archive_steps", "behind", "checks_pending", "conflict", "requester", "reversal", "target", "trigger"}; !slices.Equal(got, want) {
 		t.Fatalf("Transition has %q, want %q (decisions 0168 and 0296)", got, want)
 	}
 	if f := fieldOf(t, tr, "archive_steps"); !f.IsList() || f.Enum() == nil || f.Enum().FullName() != "pumi.config.v1alpha1.Project.ArchiveStep" {
@@ -386,6 +386,34 @@ func TestTheWorkflowSchemaHasChecksPending(t *testing.T) {
 	tr := (&workflowv1alpha1.Transition{}).ProtoReflect().Descriptor()
 	if f := fieldOf(t, tr, "checks_pending"); f.Kind() != protoreflect.BoolKind || f.IsList() || f.Number() != 7 {
 		t.Errorf("Transition.checks_pending is not a bool with the number 7")
+	}
+}
+
+// Verifies: UPD-008
+func TestTheWorkflowSchemaHasBehindAndConflict(t *testing.T) {
+	tr := (&workflowv1alpha1.Transition{}).ProtoReflect().Descriptor()
+	for name, number := range map[string]protoreflect.FieldNumber{"behind": 8, "conflict": 9} {
+		if f := fieldOf(t, tr, name); f.Kind() != protoreflect.BoolKind || f.IsList() || f.Number() != number {
+			t.Errorf("Transition.%s is not a bool with the number %d", name, number)
+		}
+	}
+}
+
+// Verifies: UPD-002, UPD-003
+func TestTheUpdateOutputHasTheTrunkCommitTreeAndConflicts(t *testing.T) {
+	mt, schema, err := Output("pumi.forge.v1alpha1.Update")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := fieldNames(mt.Descriptor()), []string{"conflicts", "trunk_commit", "trunk_tree"}; !slices.Equal(got, want) {
+		t.Errorf("Update has %q, want %q", got, want)
+	}
+	conflict := fieldOf(t, mt.Descriptor(), "conflicts").Message()
+	if got, want := fieldNames(conflict), []string{"in_base", "in_plan", "in_trunk", "markers", "path"}; !slices.Equal(got, want) {
+		t.Errorf("Update.Conflict has %q, want %q", got, want)
+	}
+	if !bundleHasProperty(t, "pumi.forge.v1alpha1.Update", schema, "trunkCommit") {
+		t.Errorf("the JSON Schema of Update has no property trunkCommit")
 	}
 }
 

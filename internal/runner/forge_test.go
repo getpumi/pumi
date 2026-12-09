@@ -46,6 +46,10 @@ const startedAt = fakeAdapterPrefix + "started at "
 // forgeModes acts in the modes of the forge adapter's tests and reports
 // whether mode is one of them.
 func forgeModes(mode string, inv *harnessv1alpha1.Invocation, done string) (int, bool) {
+	if mode == forgeUpdateMode {
+		fetchTrunk()
+		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: os.Getenv(fakeAdapterOutput)}), true
+	}
 	if mode == forgeReadMode {
 		fmt.Fprintf(os.Stderr, "%s%d\n", startedAt, time.Now().UnixNano())
 		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: os.Getenv(fakeAdapterOutput)}), true

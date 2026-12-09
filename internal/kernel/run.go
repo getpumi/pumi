@@ -20,6 +20,7 @@ import (
 	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
 	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
 	forgev1alpha1 "getpumi.dev/pumi/api/gen/pumi/forge/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
@@ -237,6 +238,10 @@ type kernel struct {
 	// invocation.requested in the log, which a plan keeps after a restart
 	// (decisions 0209 and 0313).
 	bases map[string]TrunkHead
+	// updates holds the output of each update that the log has a result of,
+	// which a plan takes as its new base when the update succeeds (trunk-update
+	// UPD-004).
+	updates map[string]*forgev1alpha1.Update
 	// denied holds, by plan and gate, whether the plan's last decision of the
 	// gate denied its tree. After a denial of the conformance gate the next
 	// implementing task gets the audit's findings (requirement JDG-003), and
@@ -292,11 +297,17 @@ type planRun struct {
 	// signedOffBy is the sign-off of the person who added the plan, which its
 	// plan.added names, or empty (merge gates MRG-001).
 	signedOffBy string
-	// commits holds the plan's head commits that headCommit wrote, by tree.
-	// The tree is the only key, because the plan, its track, its sign-off and
-	// its base commit, the other inputs of the commit, do not change while the
-	// plan runs.
-	commits map[string]*harnessv1alpha1.Commit
+	// commits holds the plan's head commits that headCommit wrote, by parent and
+	// tree. The plan, its track and its sign-off, the other inputs of the commit,
+	// do not change while the plan runs, but its base commit, the parent, moves
+	// to the trunk's when an update succeeds (trunk-update UPD-004).
+	commits map[commitKey]*harnessv1alpha1.Commit
+	// trunkMoved is the trunk's head that the plan's last update that succeeded
+	// reported, until settleBase takes it as the plan's base (trunk-update
+	// UPD-004), and conflicts the paths that update left in conflict, until an
+	// implementing run that succeeds resolves them (UPD-006).
+	trunkMoved *TrunkHead
+	conflicts  []*forgev1alpha1.Update_Conflict
 
 	// plan, track and dependsOn are what its plan.added says, and added
 	// is the id of that event.
@@ -532,14 +543,58 @@ type PlanCommit struct {
 	Plan, Track, SignedOffBy, Parent, Tree string
 }
 
-// headCommit returns the plan's head commit of tree, or nil when the wiring
-// writes none, the plan has no base commit or tree is empty (merge gates
-// MRG-004). It asks the wiring for each tree's commit once (see commits).
+// commitKey is the parent and the tree of a head commit of a plan.
+type commitKey struct{ parent, tree string }
+
+// settleBase takes the trunk commit and tree that the plan's last update
+// reported as the plan's base commit and base tree, with the plan's change
+// folder added when the plan was added with a change tree (trunk-update
+// UPD-004).
+func (r *planRun) settleBase(ctx context.Context) error {
+	if r.trunkMoved == nil {
+		return nil
+	}
+	base := *r.trunkMoved
+	if r.changeTree != "" {
+		if r.k.cfg.AddChange == nil {
+			return fmt.Errorf("the plan %s has a change tree and the kernel cannot add it to the trunk's tree (decision 0343)", r.plan)
+		}
+		tree, err := r.k.cfg.AddChange(ctx, base.Tree, r.changeTree)
+		if err != nil {
+			return fmt.Errorf("cannot add the change of the plan %s to the trunk's tree: %w", r.plan, err)
+		}
+		base.Tree = tree
+	}
+	r.tree, r.commit = base.Tree, base.Commit
+	r.trunkMoved = nil
+	return nil
+}
+
+// followUpdate takes the update whose output is u, which succeeded with the
+// merged tree, as the plan's new base and keeps its conflicts (trunk-update
+// UPD-004 and UPD-006). A plan whose change was archived takes the merged tree
+// as the tree the archive step left, so that the next archive round compares
+// the workspace's openspec folder with the trunk's changes merged in, not with
+// the tree from before the update (decisions 0443, 0537 and 0552).
+func (r *planRun) followUpdate(u *forgev1alpha1.Update, merged string) {
+	r.trunkMoved = &TrunkHead{Tree: u.GetTrunkTree(), Commit: u.GetTrunkCommit()}
+	r.conflicts = u.GetConflicts()
+	if r.archived != "" && merged != "" {
+		r.archived = merged
+	}
+}
+
+// headCommit returns the plan's head commit of tree, on the plan's base
+// commit, which handle settles after each event (see settleBase), or nil when
+// the wiring writes none, the plan has no base commit or tree is empty (merge
+// gates MRG-004). It asks the wiring for each parent and tree's commit once
+// (see commits).
 func (r *planRun) headCommit(ctx context.Context, tree string) (*harnessv1alpha1.Commit, error) {
 	if r.k.cfg.HeadCommit == nil || r.commit == "" || tree == "" {
 		return nil, nil
 	}
-	if c, ok := r.commits[tree]; ok {
+	key := commitKey{r.commit, tree}
+	if c, ok := r.commits[key]; ok {
 		return c, nil
 	}
 	name, text, err := r.k.cfg.HeadCommit(ctx, PlanCommit{Plan: r.plan, Track: r.track, SignedOffBy: r.signedOffBy, Parent: r.commit, Tree: tree})
@@ -548,9 +603,9 @@ func (r *planRun) headCommit(ctx context.Context, tree string) (*harnessv1alpha1
 	}
 	c := &harnessv1alpha1.Commit{Name: name, Text: text}
 	if r.commits == nil {
-		r.commits = map[string]*harnessv1alpha1.Commit{}
+		r.commits = map[commitKey]*harnessv1alpha1.Commit{}
 	}
-	r.commits[tree] = c
+	r.commits[key] = c
 	return c, nil
 }
 
@@ -656,7 +711,7 @@ func newKernel(cfg Config) (*kernel, error) {
 	k := &kernel{
 		cfg: cfg, states: map[string]*workflowv1alpha1.State{}, plans: map[string]*planRun{},
 		invocations: map[string]*planRun{}, finished: map[string]bool{}, refusals: map[string][]*harnessv1alpha1.Refusal{},
-		trees: map[string]string{}, requestedIn: map[string]string{}, bases: map[string]TrunkHead{}, denied: map[planGate]bool{},
+		trees: map[string]string{}, requestedIn: map[string]string{}, bases: map[string]TrunkHead{}, denied: map[planGate]bool{}, updates: map[string]*forgev1alpha1.Update{},
 		grantRequests: map[string]*eventsv1alpha1.GrantRequested{}, grantAsked: map[string]bool{}, asks: map[string]*ask{},
 		results: map[string]*eventsv1alpha1.InvocationResult{}, documents: map[string]*runnerv1alpha1.Invocation{}, resolved: map[string]bool{}, ended: map[string]bool{}, firedBy: map[string]fired{},
 		requestedBy: map[string]bool{}, decisions: map[string][]decision{}, positionOf: map[string]uint64{}, ruled: map[string]bool{},
@@ -914,6 +969,11 @@ func (k *kernel) handle(ctx context.Context, entry *controlplanev1alpha1.Entry) 
 	e := entry.GetEvent()
 	if err := k.follow(e); err != nil {
 		return err
+	}
+	for _, r := range k.order {
+		if err := r.settleBase(ctx); err != nil {
+			return err
+		}
 	}
 	if err := k.fireFor(ctx, e); err != nil {
 		return err
@@ -1294,6 +1354,15 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 			if ok {
 				r.head = tree
 				r.credit(f.GetInvocation())
+			}
+			// An update that succeeded moves the plan's base to the trunk's
+			// head, and an implementing run that succeeded resolved the
+			// conflicts that the update left (trunk-update UPD-004 and
+			// UPD-006).
+			if u, isUpdate := k.updates[f.GetInvocation()]; isUpdate {
+				r.followUpdate(u, tree)
+			} else if doc.GetOutputMessage() == string(implementationOutput) {
+				r.conflicts = nil
 			}
 			r.stopped = nil
 		case eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED:
@@ -1744,7 +1813,11 @@ func (r *planRun) fire(ctx context.Context, e *cloudeventsv1.CloudEvent, trigger
 		// A transition for pending checks is taken only after a read that
 		// reported a pending result or none (ci-results CIR-004); the log holds
 		// the read's output, so a replay skips the same.
-		case r.skipsRequestMove(t), r.skipsChecksPending(t):
+		// A transition for a head that is behind is taken only after a read that
+		// reported it, and one for a conflict only after an update that listed
+		// conflicts, which also leave only escalate of the state's other result
+		// transitions (trunk-update UPD-001 and UPD-006).
+		case r.skipsRequestMove(t), r.skipsChecksPending(t), r.skipsBehind(t), r.skipsForUpdate(t):
 			continue
 		case i < len(made) && (t.Action != arbitrateAction || made[i].action == arbitrateAction):
 			d = made[i]
@@ -1785,6 +1858,37 @@ func (r *planRun) skipsChecksPending(t workflow.Transition) bool {
 	return len(out.GetResults()) > 0 && !slices.ContainsFunc(out.GetResults(), func(c *eventsv1alpha1.CheckIngested) bool {
 		return c.GetResult() == eventsv1alpha1.CheckIngested_RESULT_PENDING
 	})
+}
+
+// skipsBehind reports whether t is a transition for a head that is behind and
+// the result of the plan's last invocation, a read of the head state, does not
+// report the head commit not up to date with the trunk. A result with no
+// output that parses, or with no state, reports nothing (trunk-update UPD-001).
+func (r *planRun) skipsBehind(t workflow.Transition) bool {
+	if !t.Behind {
+		return false
+	}
+	var out factsv1alpha1.HeadState
+	if parseOutput(r.k.results[r.invocation], &out, "head state") != nil {
+		return true
+	}
+	return out.GetValue() == nil || out.GetValue().GetUpToDate()
+}
+
+// skipsForUpdate reports whether t is skipped for the result of the plan's last
+// invocation, an update: a transition for a conflict unless the result lists
+// conflicting paths, and, after a result that lists any, every other transition
+// on the result but escalate (trunk-update UPD-006).
+func (r *planRun) skipsForUpdate(t workflow.Transition) bool {
+	if !t.Conflict && (t.Trigger != workflow.Result || t.Action == escalate) {
+		return false
+	}
+	if r.k.documents[r.invocation].GetForgeAction().GetKind() != harnessv1alpha1.ForgeAction_KIND_UPDATE {
+		return false
+	}
+	var out forgev1alpha1.Update
+	conflicts := parseOutput(r.k.results[r.invocation], &out, "update") == nil && len(out.GetConflicts()) > 0
+	return conflicts != t.Conflict
 }
 
 // denial returns the words that name the denial of action by the
@@ -2222,7 +2326,8 @@ func (r *planRun) forgeAction(ctx context.Context, doc *runnerv1alpha1.Invocatio
 	case harnessv1alpha1.ForgeAction_KIND_MERGE:
 		return r.setMerge(ctx, doc.ForgeAction, titleOf(head), doc.Input.Tree)
 	case harnessv1alpha1.ForgeAction_KIND_CHECK_RESULTS, harnessv1alpha1.ForgeAction_KIND_HEAD_STATE,
-		harnessv1alpha1.ForgeAction_KIND_MERGE_STATUS, harnessv1alpha1.ForgeAction_KIND_UNSPECIFIED:
+		harnessv1alpha1.ForgeAction_KIND_MERGE_STATUS, harnessv1alpha1.ForgeAction_KIND_UPDATE,
+		harnessv1alpha1.ForgeAction_KIND_UNSPECIFIED:
 	}
 	return nil
 }
@@ -2470,8 +2575,10 @@ func (r *planRun) agentTask(ctx context.Context, task string, state *workflowv1a
 // when the last check failed the tree as the checks gate would (decision
 // 0375), the paths outside the plan after the scope gate's last decision
 // denied it (requirement SCP-006), and the metrics over their thresholds after
-// the budgets gate's last decision denied it (requirement MTR-009). It returns
-// nothing for any other task.
+// the budgets gate's last decision denied it (requirement MTR-009), and the
+// conflicts of the trunk's merge after an update that had some, until an
+// implementing run succeeds (trunk-update UPD-006). It returns nothing for any
+// other task.
 func (r *planRun) gateFindingsSections(inv *workflowv1alpha1.Invoke) string {
 	if inv.GetOutputMessage() != string(implementationOutput) {
 		return ""
@@ -2485,6 +2592,9 @@ func (r *planRun) gateFindingsSections(inv *workflowv1alpha1.Invoke) string {
 	}
 	if r.k.denied[planGate{r.plan, budgetsAction}] {
 		sections += "\n" + r.budgetsFindingsSection()
+	}
+	if len(r.conflicts) > 0 {
+		sections += "\n" + r.conflictsSection()
 	}
 	return sections
 }
@@ -2638,11 +2748,12 @@ func (r *planRun) recoverInDoubt(ctx context.Context) error {
 }
 
 // runsAgain reports whether a forge action of the kind in doubt is safe to run
-// again with nothing asked: a push, which does the same twice, and a read,
-// which changes nothing on the forge.
+// again with nothing asked: a push, which does the same twice, a read, which
+// changes nothing on the forge, and an update, which only fetches (trunk-update
+// UPD-002).
 func runsAgain(kind harnessv1alpha1.ForgeAction_Kind) bool {
 	return kind == harnessv1alpha1.ForgeAction_KIND_PUSH || kind == harnessv1alpha1.ForgeAction_KIND_CHECK_RESULTS ||
-		kind == harnessv1alpha1.ForgeAction_KIND_HEAD_STATE
+		kind == harnessv1alpha1.ForgeAction_KIND_HEAD_STATE || kind == harnessv1alpha1.ForgeAction_KIND_UPDATE
 }
 
 // ask asks the adapter of the plan's external action in doubt whether the

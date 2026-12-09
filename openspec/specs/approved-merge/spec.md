@@ -36,7 +36,7 @@ The control plane SHALL project `head.state` from the output of the plan's last 
 
 #### Scenario: Behind the trunk
 - **WHEN** the read reports the head commit not up to date
-- **THEN** the merge is denied by `invariant.approved-head`, and the plan goes back to implementing on retry
+- **THEN** the merge is denied by `invariant.approved-head`, and the plan goes to `updating`, which brings it up to date with the trunk (trunk-update UPD-001)
 
 #### Scenario: No read
 - **WHEN** the merge is decided for a head commit that no head state read of the plan reported

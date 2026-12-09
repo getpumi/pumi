@@ -125,10 +125,11 @@ func checkReadResult(result *eventsv1alpha1.CheckIngested, head string) error {
 
 // recordForge returns a, the attempt of an external action that succeeded, with
 // the events of its output: a read of the check results with its results, and a
-// merge with its merge.performed. It returns it failed, with none of its result,
-// when checkIngested, checkHeadState or mergePerformed refuses its output. It
-// returns any other attempt as it is.
-func (r *run) recordForge(a attempt) attempt {
+// merge with its merge.performed, and an update with the trunk merged into the
+// head commit, from the workspace work. It returns it failed, with none of its
+// result, when checkIngested, checkHeadState, mergePerformed or mergeTrunk
+// refuses its output. It returns any other attempt as it is.
+func (r *run) recordForge(ctx context.Context, work string, a attempt) attempt {
 	if r.doc.GetComponent().GetKind() != harnessv1alpha1.Component_KIND_EXTERNAL_ACTION ||
 		a.problem != nil || a.outcome != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
 		return a
@@ -142,6 +143,8 @@ func (r *run) recordForge(a attempt) attempt {
 		err = r.checkHeadState(a.result.GetOutput())
 	case harnessv1alpha1.ForgeAction_KIND_MERGE:
 		evs, err = r.mergePerformed(a.result.GetOutput())
+	case harnessv1alpha1.ForgeAction_KIND_UPDATE:
+		err = r.mergeTrunk(ctx, work, &a)
 	case harnessv1alpha1.ForgeAction_KIND_PUSH, harnessv1alpha1.ForgeAction_KIND_MERGE_STATUS,
 		harnessv1alpha1.ForgeAction_KIND_UNSPECIFIED:
 	}

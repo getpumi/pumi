@@ -194,8 +194,11 @@ func TestEveryTaskHasItsTextFile(t *testing.T) {
 	if !slices.Contains(tasks, "read-head") {
 		t.Error("no state names the task read-head")
 	}
-	if len(texts) != 13 {
-		t.Errorf("%d task texts are embedded, want 13: %q", len(texts), texts)
+	if !slices.Contains(tasks, "update") {
+		t.Error("no state names the task update")
+	}
+	if len(texts) != 14 {
+		t.Errorf("%d task texts are embedded, want 14: %q", len(texts), texts)
 	}
 }
 
@@ -253,6 +256,16 @@ func reversalTo(state string) string { return "reversal:" + state }
 // checks (ci-results CIR-004).
 const checksPending = "checks pending"
 
+// behind, in the allowed actions of a step, says that the head state read
+// reports the head commit not up to date, so the kernel takes the transition
+// marked behind (trunk-update UPD-001); conflicting says that the update lists
+// conflicting paths, so it takes the transition marked conflict and no other
+// transition on the result but escalate (UPD-006).
+const (
+	behind      = "head behind"
+	conflicting = "update conflicts"
+)
+
 // Triggers of the steps.
 var (
 	result    = workflow.Result
@@ -276,7 +289,7 @@ var (
 // as state:action, the requesters that a request may come back to, and the
 // reasons that the fake decider takes a transition into a wait.
 func knownSteps(w *workflow.Workflow) map[string]bool {
-	known := map[string]bool{personTasks: true, approvedException: true, checksPending: true}
+	known := map[string]bool{personTasks: true, approvedException: true, checksPending: true, behind: true, conflicting: true}
 	for _, tr := range w.Transitions() {
 		known[tr.State+":"+tr.Action] = true
 		if tr.Requester {
@@ -347,12 +360,19 @@ func allowedBy(w *workflow.Workflow, allow []string) func(workflow.Transition) b
 }
 
 // skippedBy reports whether the kernel skips tr when a step allows allow: a
-// transition for the requester, for a reversal or for pending checks that
-// allow does not name.
+// transition for the requester, for a reversal, for pending checks, for a head
+// that is behind or for a conflict that allow does not name, and, after an
+// update with conflicts, every transition on the result but escalate and the
+// one marked conflict.
 func skippedBy(tr workflow.Transition, allow []string) bool {
+	if slices.Contains(allow, conflicting) && tr.Trigger == workflow.Result && !tr.Conflict && tr.Action != "escalate" {
+		return true
+	}
 	return tr.Requester && !slices.Contains(allow, requesterOf(tr.Target)) ||
 		tr.Reversal && !slices.Contains(allow, reversalTo(tr.Target)) ||
-		tr.ChecksPending && !slices.Contains(allow, checksPending)
+		tr.ChecksPending && !slices.Contains(allow, checksPending) ||
+		tr.Behind && !slices.Contains(allow, behind) ||
+		tr.Conflict && !slices.Contains(allow, conflicting)
 }
 
 // fire fires the first allowed transition on trigger, and reports whether
@@ -1192,7 +1212,7 @@ func TestArchivedImplementingRunsAsImplementingAndGoesThroughTheArchiveStep(t *t
 		"archived-checking", "archived-checking-escalated", "archived-scope", "archived-scope-escalated",
 		"archived-budgets", "archived-budgets-escalated", "archived-dco-escalated",
 		"archived-outside-checks-escalated", "awaiting-approval", "awaiting-approval", "awaiting-approval-escalated",
-		"ready-to-merge", "ready-to-merge-escalated",
+		"ready-to-merge", "ready-to-merge-escalated", "updating",
 	}
 	if !slices.Equal(from, want) {
 		t.Errorf("the states that go to archived implementing are %q, want %q", from, want)
@@ -1330,8 +1350,8 @@ func TestAFailedInvocationRunsAgainThenEscalates(t *testing.T) {
 			t.Errorf("the transitions of %q on failed are %q, want %q", name, got, want)
 		}
 	}
-	if n != 35 {
-		t.Errorf("%d states start an invocation, want 35", n)
+	if n != 36 {
+		t.Errorf("%d states start an invocation, want 36", n)
 	}
 }
 
@@ -1733,8 +1753,185 @@ func TestReadyToMergeReadsTheHeadStateAndDecidesTheMergeOnIt(t *testing.T) {
 		for _, tr := range ts {
 			got = append(got, tr.Action+">"+tr.Target)
 		}
-		if want := []string{"merge>merging", "retry>" + back, "escalate>" + escalated}; !slices.Equal(got, want) {
+		if want := []string{"merge>merging", "advance>updating", "retry>" + back, "escalate>" + escalated}; !slices.Equal(got, want) {
 			t.Errorf("under %v the transitions of ready-to-merge on a result are %q, want %q", archive, got, want)
+		}
+		for _, tr := range w.Transitions() {
+			if tr.State == "ready-to-merge" && tr.Behind != (tr.Target == "updating") {
+				t.Errorf("the transition of ready-to-merge to %s has behind %v", tr.Target, tr.Behind)
+			}
+		}
+	}
+}
+
+// TestUpdatingStartsTheUpdate: updating starts the forge adapter's update in the
+// agent role, with the task update and the output Update; on a result with no
+// conflict it goes to archiving, or to checking under the archive step off; on
+// one with conflicts to implementing, or archived implementing; a failed or
+// in-doubt update runs again, then escalates, and the answer resumes it.
+//
+// Verifies: UPD-001, UPD-002, UPD-005, UPD-006
+func TestUpdatingStartsTheUpdate(t *testing.T) {
+	w := load(t)
+	inv := stateOf(t, w, "updating").GetInvoke()
+	if inv.GetKind() != workflowv1alpha1.Invoke_KIND_EXTERNAL_ACTION || inv.GetRole() != workflowv1alpha1.Invoke_ROLE_AGENT ||
+		inv.GetForgeAction() != harnessv1alpha1.ForgeAction_KIND_UPDATE || inv.GetTask() != "update" ||
+		inv.GetOutputMessage() != "pumi.forge.v1alpha1.Update" {
+		t.Errorf("updating invokes %v, want an external action in the agent role with forge_action KIND_UPDATE, the task update and the output Update", inv)
+	}
+	again := []string{"retry>updating", "escalate>updating-escalated"}
+	checkMoves(t, w, "updating", map[workflow.Trigger][]string{
+		workflow.InDoubt:    again,
+		workflow.Failed:     again,
+		workflow.CapReached: {"escalate>updating-escalated"},
+	})
+	checkMoves(t, w, "updating-escalated", map[workflow.Trigger][]string{
+		workflow.Event(events.TypeEscalationResolved): {"resume>updating", "escalate>updating-escalated"},
+	})
+	for archive, want := range map[configv1alpha1.Project_ArchiveStep][]string{
+		configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING: {"advance>implementing", "advance>archiving", "escalate>updating-escalated"},
+		configv1alpha1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE:  {"advance>archived-implementing", "advance>archiving", "escalate>updating-escalated"},
+		configv1alpha1.Project_ARCHIVE_STEP_OFF:                {"advance>implementing", "advance>checking", "escalate>updating-escalated"},
+	} {
+		ts, err := w.NewMachine(archive, (&storage{state: "updating"}).load, (&storage{}).store).Transitions(context.Background(), result)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, tr := range ts {
+			got = append(got, tr.Action+">"+tr.Target)
+			if tr.Conflict != strings.HasSuffix(tr.Target, "implementing") {
+				t.Errorf("under %v the transition of updating to %s has conflict %v", archive, tr.Target, tr.Conflict)
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("under %v the transitions of updating on a result are %q, want %q", archive, got, want)
+		}
+	}
+}
+
+// TestAnApprovedPlanThatFellBehindIsUpdatedAndApprovedAgain: from ready to merge
+// through updating, the checks, the push and the outside checks, back to
+// awaiting approval, for each archive step, and a conflict goes back to
+// implementing.
+//
+// Verifies: UPD-005, UPD-006
+func TestAnApprovedPlanThatFellBehindIsUpdatedAndApprovedAgain(t *testing.T) {
+	w := load(t)
+	checks := func() []step {
+		return []step{
+			{result, []string{"checking:checks", "scope:scope"}},
+			{result, []string{"budgets:budgets"}},
+			{result, []string{"dco:dco"}},
+			{result, []string{"pushing:advance"}},
+			{result, []string{"outside-checks:outsideChecks"}},
+		}
+	}
+	begin := []step{{result, []string{"ready-to-merge:advance", behind}}, {result, []string{"updating:advance"}}}
+	for name, tt := range map[string]struct {
+		archive configv1alpha1.Project_ArchiveStep
+		steps   []step
+		want    []string
+	}{
+		"after implementing": {
+			archive: configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING,
+			steps: append(append(append([]step{}, begin...), []step{{result, []string{"archiving:advance"}}}...),
+				append(checks(), step{result, []string{"report-coverage:advance"}}, step{result, []string{"conformance-audit:conformance"}})...),
+			want: []string{
+				"ready-to-merge", "updating", "archiving", "checking", "scope", "budgets", "dco", "pushing", "outside-checks",
+				"report-coverage", "conformance-audit", "awaiting-approval",
+			},
+		},
+		"after the conformance audit": {
+			archive: configv1alpha1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE,
+			steps: append(append([]step{}, begin...), []step{
+				{result, []string{"archiving:advance"}},
+				{result, []string{"archived-checking:checks", "archived-scope:scope"}},
+				{result, []string{"archived-budgets:budgets"}},
+				{result, []string{"archived-dco:dco"}},
+				{result, []string{"archived-pushing:advance"}},
+				{result, []string{"archived-outside-checks:outsideChecks"}},
+			}...),
+			want: []string{
+				"ready-to-merge", "updating", "archiving", "archived-checking", "archived-scope", "archived-budgets", "archived-dco",
+				"archived-pushing", "archived-outside-checks", "awaiting-approval",
+			},
+		},
+		"with the archive step off": {
+			archive: configv1alpha1.Project_ARCHIVE_STEP_OFF,
+			steps: append(append([]step{}, begin...),
+				append(checks(), step{result, []string{"report-coverage:advance"}}, step{result, []string{"conformance-audit:conformance"}})...),
+			want: []string{
+				"ready-to-merge", "updating", "checking", "scope", "budgets", "dco", "pushing", "outside-checks",
+				"report-coverage", "conformance-audit", "awaiting-approval",
+			},
+		},
+		"a conflict after implementing": {
+			archive: configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING,
+			steps: []step{
+				{result, []string{"ready-to-merge:advance", behind}},
+				{result, []string{"updating:advance", conflicting}},
+			},
+			want: []string{"ready-to-merge", "updating", "implementing"},
+		},
+		"a conflict with the archive step off": {
+			archive: configv1alpha1.Project_ARCHIVE_STEP_OFF,
+			steps: []step{
+				{result, []string{"ready-to-merge:advance", behind}},
+				{result, []string{"updating:advance", conflicting}},
+			},
+			want: []string{"ready-to-merge", "updating", "implementing"},
+		},
+		"a conflict after the conformance audit": {
+			archive: configv1alpha1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE,
+			steps: []step{
+				{result, []string{"ready-to-merge:advance", behind}},
+				{result, []string{"updating:advance", conflicting}},
+			},
+			want: []string{"ready-to-merge", "updating", "archived-implementing"},
+		},
+		"a conflict with the advance denied escalates": {
+			archive: configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING,
+			steps: []step{
+				{result, []string{"ready-to-merge:advance", behind}},
+				{result, []string{conflicting}},
+				{resolved, []string{"updating-escalated:resume"}},
+			},
+			want: []string{"ready-to-merge", "updating", "updating-escalated", "updating"},
+		},
+		"a head that is not behind is retried as before": {
+			archive: configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING,
+			steps:   []step{{result, []string{"ready-to-merge:advance", "ready-to-merge:retry"}}},
+			want:    []string{"ready-to-merge", "implementing"},
+		},
+		"an update that fails runs again, then escalates": {
+			archive: configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING,
+			steps: []step{
+				{result, []string{"ready-to-merge:advance", behind}},
+				{failed, []string{"updating:retry"}},
+				{failed, nil},
+			},
+			want: []string{"ready-to-merge", "updating", "updating", "updating-escalated"},
+		},
+		"an update that reaches a cap escalates": {
+			archive: configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING,
+			steps: []step{
+				{result, []string{"ready-to-merge:advance", behind}},
+				{capReached, nil},
+			},
+			want: []string{"ready-to-merge", "updating", "updating-escalated"},
+		},
+		"an update in doubt runs again": {
+			archive: configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING,
+			steps: []step{
+				{result, []string{"ready-to-merge:advance", behind}},
+				{workflow.InDoubt, []string{"updating:retry"}},
+			},
+			want: []string{"ready-to-merge", "updating", "updating"},
+		},
+	} {
+		if got := walk(t, w, tt.archive, "ready-to-merge", tt.steps); !slices.Equal(got, tt.want) {
+			t.Errorf("%s: the plan visits %q, want %q", name, got, tt.want)
 		}
 	}
 }
@@ -2215,7 +2412,7 @@ func TestTheFirstWorkflowUntilMergeApproval(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadFrom: %v", err)
 	}
-	merge := []string{"ready-to-merge", "ready-to-merge-escalated", "merging", "merging-escalated", "merged"}
+	merge := []string{"ready-to-merge", "ready-to-merge-escalated", "updating", "updating-escalated", "merging", "merging-escalated", "merged"}
 	got := map[string]*workflowv1alpha1.State{}
 	for _, s := range w.Definition().GetStates() {
 		got[s.GetName()] = s

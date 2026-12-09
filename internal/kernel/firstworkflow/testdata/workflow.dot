@@ -304,10 +304,11 @@ digraph {
 	pushing -> "outside-checks" [label="result / advance"];
 	"pushing-escalated" -> "pushing-escalated" [label="🔄 escalation.resolved / escalate"];
 	"pushing-escalated" -> pushing [label="escalation.resolved / resume"];
-	"ready-to-merge" -> "ready-to-merge-escalated" [label="entered / escalate"];
-	"ready-to-merge" -> merging [label="entered / merge"];
-	"ready-to-merge" -> "archived-implementing" [label="entered / retry [after_conformance]"];
-	"ready-to-merge" -> implementing [label="entered / retry [after_implementing, off]"];
+	"ready-to-merge" -> "ready-to-merge-escalated" [label="cap-reached / escalate\lfailed / escalate\lin-doubt / escalate\lresult / escalate\l"];
+	"ready-to-merge" -> "ready-to-merge" [label="🔄 failed / retry\l🔄 in-doubt / retry\l"];
+	"ready-to-merge" -> merging [label="result / merge"];
+	"ready-to-merge" -> "archived-implementing" [label="result / retry [after_conformance]"];
+	"ready-to-merge" -> implementing [label="result / retry [after_implementing, off]"];
 	"ready-to-merge-escalated" -> "ready-to-merge-escalated" [label="🔄 approval.recorded / escalate\l🔄 escalation.resolved / escalate\l🔄 override.recorded / escalate\l"];
 	"ready-to-merge-escalated" -> merging [label="approval.recorded / merge\loverride.recorded / merge\l"];
 	"ready-to-merge-escalated" -> "archived-implementing" [label="escalation.resolved / resume [after_conformance]"];

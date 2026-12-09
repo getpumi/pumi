@@ -401,6 +401,11 @@
           "$ref": "#/$defs/pumi.events.v1alpha1.InvocationResult.EvidenceCheck.jsonschema.json",
           "description": "What the runner found when it checked the evidence of an agent run's\n output (decision 0424). Unset for an output that holds no evidence and\n for a run that did not succeed or that stopped to ask for commands. A\n judge's result with output and none is no verdict."
         },
+        "harness": {
+          "default": "",
+          "description": "The name, in the configuration, of the harness adapter that ran an agent\n run: the fallback's adapter when the fallback ran (approved-merge\n AMG-004). Empty for an invocation that runs no model.",
+          "type": "string"
+        },
         "invocation": {
           "default": "",
           "description": "The invocation.",

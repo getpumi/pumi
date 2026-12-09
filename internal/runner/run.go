@@ -345,6 +345,27 @@ func Run(ctx context.Context, cfg Config) error {
 	return ctx.Err()
 }
 
+// openHidden opens the repository of cfg for a run of an adapter. With a forge
+// adapter, it first makes the process not dumpable, so that no other process
+// of the user reads the forge's token from the runner's own environment, and
+// keeps the token's variable from every git command of the repository
+// (forge-adapter FRG-004). RunOne and MergeStatus both start from it.
+func openHidden(ctx context.Context, cfg Config) (repository, error) {
+	if cfg.Forge != nil {
+		if err := hideEnvironment(); err != nil {
+			return repository{}, fmt.Errorf("runner: the runner's environment, which holds the forge's token, could not be hidden: %w", err)
+		}
+	}
+	repo, err := openRepository(ctx, cfg.Repository)
+	if err != nil {
+		return repository{}, err
+	}
+	if cfg.Forge != nil {
+		repo.hide = cfg.Forge.TokenEnv
+	}
+	return repo, nil
+}
+
 // RunOne claims an invocation through RunnerService, runs it and reports
 // its result. It reports whether it claimed one: Claim is a long poll,
 // which ends with none when no invocation was ready.
@@ -426,6 +447,12 @@ func Run(ctx context.Context, cfg Config) error {
 // whose results are not those of its head commit fails with none (ci-results
 // CIR-002, CIR-003 and CIR-005).
 //
+// A read of the head state whose output is the state of another commit than
+// the head commit fails with no output. A merge that succeeds is reported with
+// its merge.performed; one with no commit, or with trailers other than the
+// merge message's, fails with none (approved-merge AMG-001 and AMG-008). The
+// result of an agent run names its harness adapter (AMG-004).
+//
 // An external action runs the forge adapter, after the runner checked its
 // SHA-256, with the forge and the document's action in the harness
 // invocation; without a forge adapter it fails. Only the forge adapter's
@@ -456,19 +483,9 @@ func RunOne(ctx context.Context, cfg Config) (bool, error) {
 	if err := cfg.check(); err != nil {
 		return false, err
 	}
-	// No other process of the user may read the forge's token from the
-	// runner's own environment (forge-adapter FRG-004).
-	if cfg.Forge != nil {
-		if err := hideEnvironment(); err != nil {
-			return false, fmt.Errorf("runner: the runner's environment, which holds the forge's token, could not be hidden: %w", err)
-		}
-	}
-	repo, err := openRepository(ctx, cfg.Repository)
+	repo, err := openHidden(ctx, cfg)
 	if err != nil {
 		return false, err
-	}
-	if cfg.Forge != nil {
-		repo.hide = cfg.Forge.TokenEnv
 	}
 	// The lease is counted from before the claim, so that the runner never
 	// takes it to end later than the control plane does (decision 0205).
@@ -603,6 +620,11 @@ func (r *run) attempt(ctx context.Context) attempt {
 	// The adapter has exited, or never started: the runner reads the
 	// gateway's totals and ends the token (decisions 0230 and 0231).
 	totals, gerr := r.closeGateway()
+	// The result of an agent run names the harness adapter that ran it, the
+	// fallback's when it is the fallback's run (approved-merge AMG-004).
+	if err == nil && r.doc.GetComponent().GetKind() == harnessv1alpha1.Component_KIND_AGENT_RUN {
+		result.Harness = r.adapter
+	}
 	switch {
 	case err != nil && ctx.Err() != nil:
 		// The runner stopped before the adapter started, as while it
@@ -632,7 +654,7 @@ func (r *run) attempt(ctx context.Context) attempt {
 			return attempt{ended: ended}
 		}
 	}
-	return r.recordReads(attempt{result: result, outcome: outcome, problem: err, limited: limited})
+	return r.recordForge(attempt{result: result, outcome: outcome, problem: err, limited: limited})
 }
 
 // maker returns the maker of the model that the run of an agent run is

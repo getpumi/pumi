@@ -49,28 +49,19 @@ func checkingEvents(t *testing.T, inv, tree string, passed bool, protected []str
 }
 
 // basicsService returns a service that decides with the invariants, the core
-// and the public set's policies, and with a policy of the wiring that
-// permits a merge, because the public set has none; its projections of
-// verify.passed and paths.protected are the real ones, over the log, and
-// the facts of head.state and usage are fixed.
-func basicsService(t *testing.T, headTree string, upToDate bool, tokens int64) *Service {
+// and the public set's policies; its projections of verify.passed,
+// paths.protected and head.state are the real ones, over the log, and the fact
+// usage is fixed.
+func basicsService(t *testing.T, tokens int64) *Service {
 	t.Helper()
-	s := gateService(t,
-		fixed("head.state", &factsv1alpha1.HeadState{Change: "1", Value: &factsv1alpha1.HeadState_State{Commit: "commit-1", Tree: headTree, UpToDate: upToDate}}),
+	return gateService(t,
 		fixed("usage", &factsv1alpha1.Usage{Invocation: "i", Plan: "plan-a", Value: &factsv1alpha1.Usage_Totals{Tokens: tokens}}),
 	)
-	s.cfg.Policies = append(s.cfg.Policies, PolicyFile{Name: "permit-merge.cedar", Text: "@id(\"own.merge\")\npermit (principal, action == Pumi::Action::\"merge\", resource);\n"})
-	d, err := NewDecider(policy.Schema, policyFiles(s.cfg)...)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s.decider = d
-	return s
 }
 
 // basicsKeys are the keys of the decisions about the checks of plan-a at its
-// head tree tree-1.
-var basicsKeys = projections.Keys{Invocation: "i", HeadTree: "tree-1", BaseTree: basicsBase}
+// head tree tree-1 and its head commit commit-1.
+var basicsKeys = projections.Keys{Invocation: "i", HeadTree: "tree-1", HeadCommit: "commit-1", BaseTree: basicsBase}
 
 // want is what a decision is expected to be: allowed or denied, and, when
 // by is not empty, the policy that decides it, which a denial names among
@@ -132,8 +123,9 @@ func TestTheChecksGateAndTheMergeAreDecidedByTheLastChecks(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s := basicsService(t, tt.headTree, tt.upToDate, tt.tokens)
-			write(t, s, "plan-a", append([]proto.Message{&eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"}}, tt.log...)...)
+			s := basicsService(t, tt.tokens)
+			log := append([]proto.Message{&eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"}}, tt.log...)
+			write(t, s, "plan-a", append(log, headReading(t, "h1", "commit-1", tt.headTree, tt.upToDate)...)...)
 			expectDecision(t, s, "checks", tt.gate)
 			expectDecision(t, s, "merge", tt.merge)
 		})
@@ -152,17 +144,17 @@ func TestNoProfileOrOverrideLoosensTheChecksGate(t *testing.T) {
 	failed := checkingEvents(t, "c1", "tree-1", false, nil)
 	for _, gate := range []string{"checks", "mergeApproval"} {
 		t.Run(gate, func(t *testing.T) {
-			s := basicsService(t, "tree-1", true, 10)
-			write(t, s, "plan-a", append([]proto.Message{
+			s := basicsService(t, 10)
+			write(t, s, "plan-a", slices.Concat([]proto.Message{
 				&eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"},
 				&eventsv1alpha1.OverrideRecorded{Person: "michael", Decision: "d", Gate: gate, Tree: "tree-1", Reason: "r", Plan: "plan-a"},
-			}, failed...)...)
+			}, failed, headReading(t, "h1", "commit-1", "tree-1", true))...)
 			expectDecision(t, s, "checks", want{false, "invariant.verify"})
 			expectDecision(t, s, "merge", want{false, "invariant.verify"})
 		})
 	}
 	t.Run("a profile that warns every settable gate", func(t *testing.T) {
-		s := basicsService(t, "tree-1", true, 10)
+		s := basicsService(t, 10)
 		s.cfg.Settings.Responses = map[string]string{}
 		s.cfg.Settings.WarningsCap = 100
 		log := []proto.Message{&eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"}}
@@ -171,7 +163,7 @@ func TestNoProfileOrOverrideLoosensTheChecksGate(t *testing.T) {
 			log = append(log, &eventsv1alpha1.OverrideRecorded{Person: "michael", Decision: "d", Gate: gate, Tree: "tree-1", Reason: "r", Plan: "plan-a"})
 		}
 		log = append(log, &eventsv1alpha1.ApprovalRecorded{Person: "michael", Tree: "tree-1", Answer: eventsv1alpha1.ApprovalRecorded_ANSWER_APPROVED})
-		write(t, s, "plan-a", append(log, failed...)...)
+		write(t, s, "plan-a", slices.Concat(log, failed, headReading(t, "h1", "commit-1", "tree-1", true))...)
 		for _, action := range []string{"checks", "merge"} {
 			got, data := decideAndAppend(t, s, question{action: action, plan: "plan-a", keys: basicsKeys})
 			if got.Allow || !slices.Contains(data.GetDeterminingPolicies(), "invariant.verify") {

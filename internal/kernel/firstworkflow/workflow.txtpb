@@ -3311,7 +3311,8 @@ states {
 
 # 9. Awaiting approval: wait for a person. On approval.recorded: to ready to
 # merge on the mergeApproval gate, which a person's approval of the tree passes
-# (merge gates MRG-009); otherwise, after a rejection, back to
+# (merge gates MRG-009), which reads the head state before the merge is
+# decided (approved-merge AMG-001); otherwise, after a rejection, back to
 # implementing on resume, or to archived implementing under the archive step
 # after the conformance audit (decision 0380). On ruling.reversed, a person's
 # reversal of a ruling (requirements RVS-004 and RVS-005, decisions 0380 and
@@ -3451,46 +3452,82 @@ states {
   }
 }
 
-# 10. Ready to merge: a state that only decides, on entered. To merging on
-# merge, which the invariants guard (decision 0142); otherwise retry to
-# implementing, or to archived implementing under the archive step after the
-# conformance audit (decision 0380), for example when the head is no longer
-# up to date; otherwise escalate.
+# 10. Ready to merge (external action): the forge adapter reads the head state
+# of the plan's head commit, the forge action KIND_HEAD_STATE, and the merge
+# gate is decided on the read's result, which gives head.state (approved-merge
+# AMG-001 and AMG-002). To merging on merge, which the invariants guard
+# (decision 0142); otherwise retry to implementing, or to archived
+# implementing under the archive step after the conformance audit (decision
+# 0380), for example when the head is no longer up to date; otherwise
+# escalate. A read changes nothing on the forge, so one that fails or is in
+# doubt runs again on retry, then escalates.
 states {
   name: "ready-to-merge"
   parent: "active"
   gate: "merge"
-  wait {}
+  invoke {
+    role: ROLE_AGENT
+    kind: KIND_EXTERNAL_ACTION
+    task: "read-head"
+    output_message: "pumi.facts.v1alpha1.HeadState"
+    forge_action: KIND_HEAD_STATE
+  }
   transitions {
-    trigger { entered {} }
+    trigger { result {} }
     target: "merging"
     action: "merge"
   }
   transitions {
-    trigger { entered {} }
+    trigger { result {} }
     target: "implementing"
     action: "retry"
     archive_steps: [ARCHIVE_STEP_AFTER_IMPLEMENTING, ARCHIVE_STEP_OFF]
   }
   transitions {
-    trigger { entered {} }
+    trigger { result {} }
     target: "archived-implementing"
     action: "retry"
     archive_steps: ARCHIVE_STEP_AFTER_CONFORMANCE
   }
   transitions {
-    trigger { entered {} }
+    trigger { result {} }
+    target: "ready-to-merge-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "ready-to-merge"
+    action: "retry"
+  }
+  transitions {
+    trigger { in_doubt {} }
+    target: "ready-to-merge-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { cap_reached {} }
+    target: "ready-to-merge-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { failed {} }
+    target: "ready-to-merge"
+    action: "retry"
+  }
+  transitions {
+    trigger { failed {} }
     target: "ready-to-merge-escalated"
     action: "escalate"
   }
 }
 
 # Ready to merge, escalated: wait for a person (decision 0170). An override
-# goes on to merging, decided again by the merge gate, which now reads the
-# override. An answer goes back to implementing, or to archived
-# implementing under the archive step after the conformance audit (decision
-# 0380), decided by resume, which reads the usage and the hard caps; the
-# answer goes into the next invocation's input. Each trigger ends in
+# or an approval goes on to merging, decided again by the merge gate, which
+# reads the plan's last head state read that succeeded for the head commit
+# (approved-merge AMG-002). An answer goes back to implementing, or to
+# archived implementing under the archive step after the conformance audit
+# (decision 0380), decided by resume, which reads the usage and the hard
+# caps; the answer goes into the next invocation's input. Each trigger ends in
 # escalate, so a denied decision keeps the plan here. An override cannot
 # loosen the invariants that guard merge.
 states {
@@ -3537,8 +3574,11 @@ states {
 }
 
 # 11. Merging (external action): the forge adapter merges the approved head
-# commit, the forge action KIND_MERGE (forge-adapter FRG-003). To merged on
-# advance; otherwise escalate.
+# commit, the forge action KIND_MERGE (forge-adapter FRG-003), with the merge
+# message and its attestation trailers, and publishes the decision that
+# allowed the merge as the note of the merge commit (approved-merge AMG-003
+# and AMG-006). To merged on advance; otherwise escalate. A merge in doubt is
+# first resolved by asking the forge whether it happened (AMG-009).
 states {
   name: "merging"
   parent: "active"

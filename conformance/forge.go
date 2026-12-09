@@ -214,6 +214,10 @@ func (w *forgeWorld) action(kind harnessv1alpha1.ForgeAction_Kind) *harnessv1alp
 	case harnessv1alpha1.ForgeAction_KIND_MERGE:
 		a.MergeMessage = "A conformance change\n\nWhat the change does.\n\n" +
 			"Signed-off-by: Person <person@example.com>\nPumi-Tree: " + w.tree
+		// A decision.made as a CloudEvent, with no newline at its end, which
+		// an adapter that tidies the note's text would add.
+		a.Decision = `{"specVersion":"1.0","id":"pumi-conformance-decision","type":"dev.getpumi.decision.made",` +
+			`"textData":"the merge of ` + w.tree + `"}`
 	case harnessv1alpha1.ForgeAction_KIND_CHECK_RESULTS, harnessv1alpha1.ForgeAction_KIND_HEAD_STATE,
 		harnessv1alpha1.ForgeAction_KIND_MERGE_STATUS, harnessv1alpha1.ForgeAction_KIND_UNSPECIFIED:
 	}
@@ -421,7 +425,9 @@ func playHeadState(t T, a *ForgeAdapter) {
 }
 
 // playMerge checks the merge: it passes the head commit to the forge, lands
-// its tree on the trunk with the merge message and reports that commit.
+// its tree on the trunk with the merge message, in a squash commit or a merge
+// commit, reports that commit and publishes the decision as its note
+// (approved-merge AMG-006 and AMG-007).
 func playMerge(t T, a *ForgeAdapter) {
 	t.Helper()
 	w := newForgeWorld(t, a)
@@ -438,7 +444,7 @@ func playMerge(t T, a *ForgeAdapter) {
 		t.Errorf("the output names the merge commit %q, and the trunk moved from %s to %s; want the commit that landed", out.GetCommit(), before, after)
 		return
 	}
-	text, err := w.forge.commitOf(t.Context(), after)
+	text, err := w.forge.contentOf(t.Context(), after)
 	if err != nil {
 		t.Fatalf("conformance: %v", err)
 	}
@@ -451,6 +457,22 @@ func playMerge(t T, a *ForgeAdapter) {
 	}
 	if !slices.EqualFunc(out.GetTrailers(), want, func(x, y *eventsv1alpha1.MergePerformed_Trailer) bool { return proto.Equal(x, y) }) {
 		t.Errorf("the output has the trailers %v, want those of the merge commit, %v", out.GetTrailers(), want)
+	}
+	w.checkNote(t, after, action.GetDecision())
+}
+
+// checkNote checks that the note of the merge commit in refs/notes/pumi of the
+// forge is the decision, byte for byte.
+func (w *forgeWorld) checkNote(t T, commit, decision string) {
+	t.Helper()
+	note, found, err := w.forge.noteOf(t.Context(), commit)
+	switch {
+	case err != nil:
+		t.Fatalf("conformance: %v", err)
+	case !found:
+		t.Errorf("the merge commit %s has no note in refs/notes/pumi on the forge, want the decision (approved-merge AMG-006)", commit)
+	case note != decision:
+		t.Errorf("the note in refs/notes/pumi of the merge commit %s is %q, want exactly the decision %q (approved-merge AMG-006)", commit, note, decision)
 	}
 }
 

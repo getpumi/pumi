@@ -78,7 +78,7 @@ func TestTheHarnessInvocationOfAnExternalActionHasTheForge(t *testing.T) {
 	if action == nil || action.FullName() != "pumi.harness.v1alpha1.ForgeAction" {
 		t.Fatal("Forge.action is not a pumi.harness.v1alpha1.ForgeAction")
 	}
-	want := []string{"body", "branch", "head_commit", "kind", "merge_message", "title", "trunk"}
+	want := []string{"body", "branch", "decision", "head_commit", "kind", "merge_message", "title", "trunk"}
 	if got := fieldNames(action); !slices.Equal(got, want) {
 		t.Fatalf("ForgeAction has %q, want %q", got, want)
 	}

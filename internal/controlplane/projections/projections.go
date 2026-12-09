@@ -79,6 +79,7 @@ func All() []Projection {
 		attempts(), overrides(), warningsOpen(), approvedBy(), usage(), questionsOpen(), specValid(), narrativesValid(),
 		planReview(), planChanges(), refinementCheck(), grantPending(), verifyPassed(), pathsProtected(), pathsOutside(),
 		conformanceAudit(), ambiguityOpinions(), budgetsBreached(), dcoSigned(), outsideChecks(), arbitration(),
+		headState(),
 	}
 	slices.SortFunc(all, func(a, b Projection) int { return strings.Compare(a.Fact, b.Fact) })
 	return all
@@ -316,7 +317,9 @@ func openWarnings(project string, evs []*cloudeventsv1.CloudEvent) (int64, error
 // approvedBy projects approved.by: the people whose last approval.recorded
 // for the head tree approved it, sorted, so that a later rejection takes a
 // person's approval back. It is empty for a tree nobody approved, once the
-// plan of the decision exists (decision 0174).
+// plan of the decision exists (decision 0174). The kernel's followApproval in
+// internal/kernel applies the same rule to the Approved-by trailers of a merge
+// message; it cannot import this package, so a change to the rule changes both.
 func approvedBy() Projection {
 	return Projection{
 		Fact:  "approved.by",

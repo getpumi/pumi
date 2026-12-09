@@ -275,7 +275,11 @@ type InvocationResult struct {
 	// The model of an agent run: the model role's model, or its fallback's when
 	// the fallback on another adapter ran (requirement ARB-007, decision 0428).
 	// Empty for an invocation that runs no model.
-	Model         string `protobuf:"bytes,10,opt,name=model,proto3" json:"model,omitempty"`
+	Model string `protobuf:"bytes,10,opt,name=model,proto3" json:"model,omitempty"`
+	// The name, in the configuration, of the harness adapter that ran an agent
+	// run: the fallback's adapter when the fallback ran (approved-merge
+	// AMG-004). Empty for an invocation that runs no model.
+	Harness       string `protobuf:"bytes,11,opt,name=harness,proto3" json:"harness,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -376,6 +380,13 @@ func (x *InvocationResult) GetEvidenceCheck() *InvocationResult_EvidenceCheck {
 func (x *InvocationResult) GetModel() string {
 	if x != nil {
 		return x.Model
+	}
+	return ""
+}
+
+func (x *InvocationResult) GetHarness() string {
+	if x != nil {
+		return x.Harness
 	}
 	return ""
 }
@@ -801,7 +812,7 @@ const file_pumi_events_v1alpha1_invocations_proto_rawDesc = "" +
 	"invocation\x18\x01 \x01(\tR\n" +
 	"invocation\x12\x16\n" +
 	"\x06runner\x18\x02 \x01(\tR\x06runner\x12!\n" +
-	"\flease_number\x18\x03 \x01(\x03R\vleaseNumber\"\xcb\a\n" +
+	"\flease_number\x18\x03 \x01(\x03R\vleaseNumber\"\xe5\a\n" +
 	"\x10InvocationResult\x12\x1e\n" +
 	"\n" +
 	"invocation\x18\x01 \x01(\tR\n" +
@@ -815,7 +826,8 @@ const file_pumi_events_v1alpha1_invocations_proto_rawDesc = "" +
 	"\x05maker\x18\b \x01(\tR\x05maker\x12[\n" +
 	"\x0eevidence_check\x18\t \x01(\v24.pumi.events.v1alpha1.InvocationResult.EvidenceCheckR\revidenceCheck\x12\x14\n" +
 	"\x05model\x18\n" +
-	" \x01(\tR\x05model\x1a=\n" +
+	" \x01(\tR\x05model\x12\x18\n" +
+	"\aharness\x18\v \x01(\tR\aharness\x1a=\n" +
 	"\n" +
 	"OutputFile\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12\x1b\n" +

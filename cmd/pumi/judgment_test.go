@@ -17,7 +17,6 @@ import (
 	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
 	"getpumi.dev/pumi/internal/controlplane"
 	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
-	"getpumi.dev/pumi/internal/controlplane/projections"
 	"getpumi.dev/pumi/internal/kernel/firstworkflow"
 )
 
@@ -175,11 +174,10 @@ func TestTheJudgmentGatesHoldAtTheLevelsAProjectRuns(t *testing.T) {
 			})
 			t.Run("the implementation changes nothing", func(t *testing.T) {
 				p := newPumi(t, nil, caseSettings{}, nil, 0)
-				withHead := level
-				withHead.ExtraProjections = []projections.Projection{headStateOf("tree-1", true)}
-				p.level = &withHead
+				p.level = &level
 				p.startPlane()
 				p.checked(checksNothingOutput, underCaps)
+				p.readHead(headAt{"tree-1", true})
 				p.expectChecks(false, "invariant.verify", "invariant.verify", false)
 			})
 		})

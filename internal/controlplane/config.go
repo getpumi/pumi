@@ -55,8 +55,7 @@ type Config struct {
 	// workflow (decision 0337), or nil.
 	RefinementWorkflow *workflowv1alpha1.Workflow
 	// ExtraProjections are projections of facts of the catalog that no
-	// projection of the projections package gives, such as head.state, which
-	// E11's forge adapter brings (decision 0379). New refuses one for a fact
+	// projection of the projections package gives. New refuses one for a fact
 	// that a registered projection gives or that the catalog does not have.
 	// The wiring of pumi gives none; tests give fixed facts with them.
 	ExtraProjections []projections.Projection

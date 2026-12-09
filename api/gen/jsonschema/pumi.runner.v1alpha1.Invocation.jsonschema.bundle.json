@@ -269,7 +269,7 @@
         },
         "^(merge_message)$": {
           "default": "",
-          "description": "For a merge, the message of the merge commit.",
+          "description": "For a merge and a merge status, the message of the merge commit, which\n ends with one block of trailers: the attestation trailers (approved-merge\n AMG-003).",
           "type": "string"
         }
       },
@@ -282,6 +282,11 @@
         "branch": {
           "default": "",
           "description": "For a push, the branch to push to.",
+          "type": "string"
+        },
+        "decision": {
+          "default": "",
+          "description": "For a merge, the decision.made that allowed it, as the protojson of its\n CloudEvent. After the merge, the adapter writes it, byte for byte, as the\n git note of the merge commit in refs/notes/pumi, and pushes that ref\n (approved-merge AMG-006).",
           "type": "string"
         },
         "headCommit": {
@@ -316,7 +321,7 @@
         },
         "mergeMessage": {
           "default": "",
-          "description": "For a merge, the message of the merge commit.",
+          "description": "For a merge and a merge status, the message of the merge commit, which\n ends with one block of trailers: the attestation trailers (approved-merge\n AMG-003).",
           "type": "string"
         },
         "title": {

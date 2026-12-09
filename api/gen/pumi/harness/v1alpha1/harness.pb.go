@@ -101,7 +101,8 @@ const (
 	// commit.
 	ForgeAction_KIND_CHECK_RESULTS ForgeAction_Kind = 2
 	// Report the head: its commit, its tree and whether it is up to date with
-	// the trunk.
+	// the trunk. The answer is the pumi.facts.v1alpha1.HeadState of the head
+	// commit, which the merge decision reads (approved-merge AMG-001).
 	ForgeAction_KIND_HEAD_STATE ForgeAction_Kind = 3
 	// Merge the pull request of the head commit into the trunk. The adapter
 	// passes the head commit to the forge, which refuses the merge when the
@@ -109,7 +110,8 @@ const (
 	// those of the merge message.
 	ForgeAction_KIND_MERGE ForgeAction_Kind = 4
 	// Report whether the pull request of the head commit is merged, for a
-	// merge that is in doubt (decision 0202).
+	// merge that is in doubt (decision 0202). The action has the merge's own
+	// head_commit and merge_message (approved-merge AMG-009).
 	ForgeAction_KIND_MERGE_STATUS ForgeAction_Kind = 5
 )
 
@@ -777,8 +779,15 @@ type ForgeAction struct {
 	Title string `protobuf:"bytes,5,opt,name=title,proto3" json:"title,omitempty"`
 	// For a push, the body of the pull request.
 	Body string `protobuf:"bytes,6,opt,name=body,proto3" json:"body,omitempty"`
-	// For a merge, the message of the merge commit.
-	MergeMessage  string `protobuf:"bytes,7,opt,name=merge_message,json=mergeMessage,proto3" json:"merge_message,omitempty"`
+	// For a merge and a merge status, the message of the merge commit, which
+	// ends with one block of trailers: the attestation trailers (approved-merge
+	// AMG-003).
+	MergeMessage string `protobuf:"bytes,7,opt,name=merge_message,json=mergeMessage,proto3" json:"merge_message,omitempty"`
+	// For a merge, the decision.made that allowed it, as the protojson of its
+	// CloudEvent. After the merge, the adapter writes it, byte for byte, as the
+	// git note of the merge commit in refs/notes/pumi, and pushes that ref
+	// (approved-merge AMG-006).
+	Decision      string `protobuf:"bytes,8,opt,name=decision,proto3" json:"decision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -858,6 +867,13 @@ func (x *ForgeAction) GetBody() string {
 func (x *ForgeAction) GetMergeMessage() string {
 	if x != nil {
 		return x.MergeMessage
+	}
+	return ""
+}
+
+func (x *ForgeAction) GetDecision() string {
+	if x != nil {
+		return x.Decision
 	}
 	return ""
 }
@@ -2268,7 +2284,7 @@ const file_pumi_harness_v1alpha1_harness_proto_rawDesc = "" +
 	"repository\x12\x10\n" +
 	"\x03url\x18\x02 \x01(\tR\x03url\x12\x1b\n" +
 	"\ttoken_env\x18\x03 \x01(\tR\btokenEnv\x12:\n" +
-	"\x06action\x18\x04 \x01(\v2\".pumi.harness.v1alpha1.ForgeActionR\x06action\"\x88\x03\n" +
+	"\x06action\x18\x04 \x01(\v2\".pumi.harness.v1alpha1.ForgeActionR\x06action\"\xa4\x03\n" +
 	"\vForgeAction\x12;\n" +
 	"\x04kind\x18\x01 \x01(\x0e2'.pumi.harness.v1alpha1.ForgeAction.KindR\x04kind\x12>\n" +
 	"\vhead_commit\x18\x02 \x01(\v2\x1d.pumi.harness.v1alpha1.CommitR\n" +
@@ -2277,7 +2293,8 @@ const file_pumi_harness_v1alpha1_harness_proto_rawDesc = "" +
 	"\x06branch\x18\x04 \x01(\tR\x06branch\x12\x14\n" +
 	"\x05title\x18\x05 \x01(\tR\x05title\x12\x12\n" +
 	"\x04body\x18\x06 \x01(\tR\x04body\x12#\n" +
-	"\rmerge_message\x18\a \x01(\tR\fmergeMessage\"\x7f\n" +
+	"\rmerge_message\x18\a \x01(\tR\fmergeMessage\x12\x1a\n" +
+	"\bdecision\x18\b \x01(\tR\bdecision\"\x7f\n" +
 	"\x04Kind\x12\x14\n" +
 	"\x10KIND_UNSPECIFIED\x10\x00\x12\r\n" +
 	"\tKIND_PUSH\x10\x01\x12\x16\n" +

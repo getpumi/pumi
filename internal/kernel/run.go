@@ -87,7 +87,10 @@ type Config struct {
 	// Resolve asks the adapter of an external action in doubt whether the
 	// action happened (decision 0202). The forge adapter of epic E11 gives
 	// the first answer; the golden cases give a fake one.
-	Resolve func(ctx context.Context, invocation *runnerv1alpha1.Invocation) (happened bool, err error)
+	Resolve func(ctx context.Context, invocation *runnerv1alpha1.Invocation) (happened bool, commit string, err error)
+	// KernelVersion is the version of the kernel, which the Pumi-Kernel trailer
+	// of a merge names (approved-merge AMG-004).
+	KernelVersion string
 	// Idle, when set, is called each time the kernel has handled every
 	// event up to head, the head of the log, and waits for more. The golden
 	// cases use it to know when the kernel waits (decision 0183).
@@ -385,6 +388,15 @@ type planRun struct {
 	// PUL-003).
 	summary   string
 	followUps []*workflowv1alpha1.FollowUp
+	// writers are the harnesses and models of the agent runs whose result's
+	// tree became the plan's tree, in order, each once, and approvals holds, by
+	// tree, whether each person's last answer about it approved it: what the
+	// trailers of the merge message name. mergeDecision is the decision.made of
+	// merge that allowed the plan's last move to merge, or empty (approved-merge
+	// AMG-004 and AMG-006).
+	writers       []codeWriter
+	approvals     map[string]map[string]bool
+	mergeDecision string
 	// planText is the plan of the plan's last planning output, and changes
 	// its list of changes to the rough definition of done and the
 	// background (decision 0326).
@@ -1270,13 +1282,18 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 			if len(k.noVerdict(f.GetInvocation())) > 0 {
 				return nil
 			}
-			switch {
-			case ok:
-				r.head = tree
-			case r.stopped != nil && k.documents[f.GetInvocation()].GetInput().GetTree() == r.stopped.tree:
-				// The retry added nothing to the stopped work: that work is
-				// the plan's tree (decision 0348).
+			// A retry that started from the stopped run's tree continued its
+			// work (decision 0348): the stopped run wrote code in the plan's
+			// tree, whether or not the retry added to it (decision 0532,
+			// approved-merge AMG-004). A retry that added nothing leaves that
+			// work as the plan's tree.
+			if r.stopped != nil && k.documents[f.GetInvocation()].GetInput().GetTree() == r.stopped.tree {
 				r.head = r.stopped.tree
+				r.credit(r.stopped.invocation)
+			}
+			if ok {
+				r.head = tree
+				r.credit(f.GetInvocation())
 			}
 			r.stopped = nil
 		case eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED:
@@ -1324,6 +1341,19 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 			r.round, r.roundTree = nil, ""
 			r.followPersonWait(tf.GetToState())
 			r.waitingApproval = r.waitsForApproval(tf.GetToState())
+			if tf.GetAction() == mergeAction {
+				r.mergeDecision = tf.GetDecision()
+			}
+		}
+		return nil
+	},
+	events.TypeApprovalRecorded: func(k *kernel, e *cloudeventsv1.CloudEvent) error {
+		var a eventsv1alpha1.ApprovalRecorded
+		if err := unpack(e, &a); err != nil {
+			return err
+		}
+		if r, ok := k.plans[subjectOf(e)]; ok {
+			r.followApproval(&a)
 		}
 		return nil
 	},
@@ -1797,10 +1827,10 @@ func (r *planRun) decide(ctx context.Context, action, cause string) (decision, e
 		Invocation: invocation,
 		HeadTree:   r.k.documents[invocation].GetInput().GetTree(),
 	}
-	// The decisions of the dco and outsideChecks gates name the plan's head
-	// commit of the head tree, which their facts are keyed by (merge gates
-	// MRG-004).
-	if action == dcoAction || action == outsideChecksAction {
+	// The decisions of the dco and outsideChecks gates and of the merge name the
+	// plan's head commit of the head tree, which their facts are keyed by (merge
+	// gates MRG-004, approved-merge AMG-002).
+	if action == dcoAction || action == outsideChecksAction || action == mergeAction {
 		head, err := r.headCommit(ctx, keys.HeadTree)
 		if err != nil {
 			return decision{}, err
@@ -1867,6 +1897,11 @@ func (r *planRun) transition(ctx context.Context, e *cloudeventsv1.CloudEvent, t
 	// write the requirements (decision 0328).
 	if t.Action == planReviewAction {
 		r.reviewed = true
+	}
+	// The merge that this transition requests names the decision that allowed it
+	// (approved-merge AMG-006).
+	if t.Action == mergeAction {
+		r.mergeDecision = d.id
 	}
 	// The invocation that this transition requests is the first that is told
 	// of the dispute, or of the ruling against the work (arbitration ARB-003
@@ -2161,8 +2196,10 @@ const branchPrefix = "pumi/"
 // state's kind of action, the plan's head commit of the input tree, on which
 // every action is keyed, and the trunk. A push also gets the plan's branch,
 // which is the same for every push of the plan, and the title and the body of
-// its pull request (pull-request PUL-002 and PUL-003). Any other document has
-// none (forge-adapter FRG-003).
+// its pull request, which ends with the merge message as it stands
+// (pull-request PUL-002 and PUL-003, approved-merge AMG-005). A merge gets its
+// merge message and the decision that allowed it (AMG-003 and AMG-006). Any
+// other document has none (forge-adapter FRG-003).
 func (r *planRun) forgeAction(ctx context.Context, doc *runnerv1alpha1.Invocation, inv *workflowv1alpha1.Invoke) error {
 	doc.ForgeAction = nil
 	if inv.GetKind() != workflowv1alpha1.Invoke_KIND_EXTERNAL_ACTION {
@@ -2173,10 +2210,19 @@ func (r *planRun) forgeAction(ctx context.Context, doc *runnerv1alpha1.Invocatio
 		return err
 	}
 	doc.ForgeAction = &harnessv1alpha1.ForgeAction{Kind: inv.GetForgeAction(), HeadCommit: head, Trunk: r.k.cfg.TrunkBranch}
-	if inv.GetForgeAction() == harnessv1alpha1.ForgeAction_KIND_PUSH {
+	switch inv.GetForgeAction() {
+	case harnessv1alpha1.ForgeAction_KIND_PUSH:
 		doc.ForgeAction.Branch = branchPrefix + r.plan
 		doc.ForgeAction.Title = titleOf(head)
 		doc.ForgeAction.Body = r.pullRequestBody()
+		if doc.ForgeAction.Body != "" {
+			doc.ForgeAction.Body = strings.TrimRight(doc.ForgeAction.Body, "\n") + "\n\n"
+		}
+		doc.ForgeAction.Body += r.mergeSection(titleOf(head), doc.Input.Tree)
+	case harnessv1alpha1.ForgeAction_KIND_MERGE:
+		return r.setMerge(ctx, doc.ForgeAction, titleOf(head), doc.Input.Tree)
+	case harnessv1alpha1.ForgeAction_KIND_CHECK_RESULTS, harnessv1alpha1.ForgeAction_KIND_HEAD_STATE,
+		harnessv1alpha1.ForgeAction_KIND_MERGE_STATUS, harnessv1alpha1.ForgeAction_KIND_UNSPECIFIED:
 	}
 	return nil
 }
@@ -2540,13 +2586,14 @@ func (r *planRun) append(ctx context.Context, evs []*cloudeventsv1.CloudEvent) e
 //
 // A check in doubt runs again: the control plane grants it again, so the
 // kernel does nothing. For an external action other than a push or a read of
-// the check results, the kernel asks its adapter whether the action happened
-// (decision 0202); when it did, the kernel appends the invocation's
+// the check results or of the head state, the kernel asks its adapter whether
+// the action happened (decision 0202); when it did, the kernel appends, for a
+// merge, its merge.performed (approved-merge AMG-009), and the invocation's
 // invocation.finished, resolved on recovery, which is the state's result when
 // the kernel reads it. Otherwise, for an agent run, for a push, which does the
 // same when it runs twice (pull-request PUL-005), and for a read, which
-// changes nothing on the forge (ci-results CIR-006), the kernel fires the
-// state's transitions on in-doubt, with the invocation.requested as their
+// changes nothing on the forge (ci-results CIR-006, approved-merge AMG-001),
+// the kernel fires the state's transitions on in-doubt, with the invocation.requested as their
 // cause (decision 0200): retry runs the invocation again as a new one, and
 // escalate escalates.
 func (r *planRun) recoverInDoubt(ctx context.Context) error {
@@ -2568,7 +2615,7 @@ func (r *planRun) recoverInDoubt(ctx context.Context) error {
 	case workflowv1alpha1.Invoke_KIND_EXTERNAL_ACTION:
 		// A push and a read are safe to run again, so nothing is asked about
 		// them.
-		if kind := k.documents[inv].GetForgeAction().GetKind(); kind == harnessv1alpha1.ForgeAction_KIND_PUSH || kind == harnessv1alpha1.ForgeAction_KIND_CHECK_RESULTS {
+		if runsAgain(k.documents[inv].GetForgeAction().GetKind()) {
 			break
 		}
 		happened, err := r.ask(ctx)
@@ -2590,10 +2637,19 @@ func (r *planRun) recoverInDoubt(ctx context.Context) error {
 	return r.fire(ctx, &cloudeventsv1.CloudEvent{Id: r.requested}, InDoubt, ts)
 }
 
+// runsAgain reports whether a forge action of the kind in doubt is safe to run
+// again with nothing asked: a push, which does the same twice, and a read,
+// which changes nothing on the forge.
+func runsAgain(kind harnessv1alpha1.ForgeAction_Kind) bool {
+	return kind == harnessv1alpha1.ForgeAction_KIND_PUSH || kind == harnessv1alpha1.ForgeAction_KIND_CHECK_RESULTS ||
+		kind == harnessv1alpha1.ForgeAction_KIND_HEAD_STATE
+}
+
 // ask asks the adapter of the plan's external action in doubt whether the
 // action happened, and when it did, appends the invocation's
 // invocation.finished with the outcome resolved on recovery (decision
-// 0202). It reports whether the action happened. With no Resolve, the
+// 0202), after the merge.performed of a merge, in one append (approved-merge
+// AMG-009). It reports whether the action happened. With no Resolve, the
 // kernel cannot know whether running the action again is safe, so it
 // returns an error.
 func (r *planRun) ask(ctx context.Context) (bool, error) {
@@ -2602,20 +2658,32 @@ func (r *planRun) ask(ctx context.Context) (bool, error) {
 	if k.cfg.Resolve == nil {
 		return false, fmt.Errorf("the external action %s is in doubt, and the kernel has no adapter to ask whether it happened (decision 0202)", inv)
 	}
-	happened, err := k.cfg.Resolve(ctx, proto.CloneOf(k.documents[inv]))
+	happened, commit, err := k.cfg.Resolve(ctx, proto.CloneOf(k.documents[inv]))
 	if err != nil {
 		return false, fmt.Errorf("cannot ask whether the external action %s happened: %w", inv, err)
 	}
 	if !happened {
 		return false, nil
 	}
-	e, err := events.New(&eventsv1alpha1.InvocationFinished{
-		Invocation: inv, Outcome: eventsv1alpha1.InvocationFinished_OUTCOME_RESOLVED_ON_RECOVERY,
-	}, events.Attributes{ID: "kernel-" + rand.Text(), Source: Source, Subject: inv, Tenant: "kernel", Cause: r.requested})
-	if err != nil {
-		return false, fmt.Errorf("cannot build the kernel's event: %w", err)
+	var data []proto.Message
+	if action := k.documents[inv].GetForgeAction(); action.GetKind() == harnessv1alpha1.ForgeAction_KIND_MERGE {
+		if commit == "" {
+			return false, fmt.Errorf("the merge %s in doubt happened, and the adapter names no merge commit", inv)
+		}
+		data = append(data, &eventsv1alpha1.MergePerformed{Commit: commit, Trailers: shared.Trailers(action.GetMergeMessage())})
 	}
-	if err := r.append(ctx, []*cloudeventsv1.CloudEvent{e}); err != nil {
+	data = append(data, &eventsv1alpha1.InvocationFinished{
+		Invocation: inv, Outcome: eventsv1alpha1.InvocationFinished_OUTCOME_RESOLVED_ON_RECOVERY,
+	})
+	evs := make([]*cloudeventsv1.CloudEvent, 0, len(data))
+	for _, d := range data {
+		e, err := events.New(d, events.Attributes{ID: "kernel-" + rand.Text(), Source: Source, Subject: inv, Tenant: "kernel", Cause: r.requested})
+		if err != nil {
+			return false, fmt.Errorf("cannot build the kernel's event: %w", err)
+		}
+		evs = append(evs, e)
+	}
+	if err := r.append(ctx, evs); err != nil {
 		return false, err
 	}
 	k.resolved[inv] = true

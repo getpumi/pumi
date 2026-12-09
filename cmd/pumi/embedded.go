@@ -12,10 +12,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 
 	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
 	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
+	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
 	"getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1/runnerv1alpha1connect"
 	"getpumi.dev/pumi/internal/cli"
 	"getpumi.dev/pumi/internal/controlplane"
@@ -180,10 +183,12 @@ func newPlane(plane controlplane.Config, log *embeddedlog.Log, blobs blobstore.S
 // (decision 0355), and records the maker of each agent run's model
 // (decision 0261). It stops when any of them fails.
 //
+// The kernel asks the forge adapter whether a merge in doubt happened, and
+// names the build's version in each merge's trailers (approved-merge AMG-004
+// and AMG-009).
+//
 // Each of adjust changes the control plane's configuration before it is used.
-// pumi run gives none. A test gives what the release does not give yet, a
-// projection of head.state and a policy that permits the merge, to take a plan
-// to merged.
+// pumi run gives none; tests change the level with them.
 func runEmbedded(ctx context.Context, dir, configPath string, out io.Writer, adjust ...func(*controlplane.Config)) error {
 	cfg, err := readConfig(configPath)
 	if err != nil {
@@ -260,16 +265,17 @@ func runEmbedded(ctx context.Context, dir, configPath string, out io.Writer, adj
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	// The runner and the kernel's question about a merge in doubt use one
+	// configuration, and share the output.
+	rcfg := runnerConfig(cfg, gw, blobs, dir, work, out)
+	rcfg.Service = runnerClient
 	parts := []func() error{
 		func() error { return sock.Serve(ctx, personServer) },
-		func() error {
-			rcfg := runnerConfig(cfg, gw, blobs, dir, work, out)
-			rcfg.Service = runnerClient
-			return runner.Run(ctx, rcfg)
-		},
+		func() error { return runner.Run(ctx, rcfg) },
 		func() error {
 			kc := kernelConfig(cfg, plane)
 			kc.Client, kc.Workflow, kc.Refinement = kernelClient, wf, refinementWf
+			kc.Resolve, kc.KernelVersion = resolveMerge(rcfg), kernelVersion()
 			kc.Trunk = func(ctx context.Context) (kernel.TrunkHead, error) { return trunkHead(ctx, dir, cfg.file.GetTrunk()) }
 			kc.HeadCommit = func(ctx context.Context, c kernel.PlanCommit) (string, string, error) {
 				return headCommit(ctx, dir, c)
@@ -282,6 +288,29 @@ func runEmbedded(ctx context.Context, dir, configPath string, out io.Writer, adj
 		},
 	}
 	return runAll(cancel, parts)
+}
+
+// resolveMerge returns the kernel's Resolve for the runner's configuration
+// rcfg: it asks the forge adapter whether the merge in doubt happened
+// (approved-merge AMG-009). A merge is the only external action that the kernel
+// asks about, so any other is an error.
+func resolveMerge(rcfg runner.Config) func(context.Context, *runnerv1alpha1.Invocation) (bool, string, error) {
+	return func(ctx context.Context, doc *runnerv1alpha1.Invocation) (bool, string, error) {
+		if kind := doc.GetForgeAction().GetKind(); kind != harnessv1alpha1.ForgeAction_KIND_MERGE {
+			return false, "", fmt.Errorf("the forge adapter cannot say whether the action %v of %s happened", kind, doc.GetInvocation())
+		}
+		return runner.MergeStatus(ctx, rcfg, doc)
+	}
+}
+
+// kernelVersion returns the version of the main module as the build recorded
+// it, which the Pumi-Kernel trailer of a merge names, or (devel) for a build
+// that records none.
+func kernelVersion() string {
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" {
+		return info.Main.Version
+	}
+	return "(devel)"
 }
 
 // adjustedPlane returns the control plane's configuration that cfg.plane

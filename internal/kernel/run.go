@@ -283,13 +283,11 @@ type kernel struct {
 	// last is the position of the last event the kernel has handled.
 	last uint64
 	// merges holds the Pumi-Decision of each merge.performed by its commit,
-	// recorded the commits that a trunk.unattested of the log names, and
-	// checked the commits that a trunk check has reported since the kernel
-	// started. live is set once the kernel has handled the log it started on,
+	// and recorded the commits that a trunk.unattested of the log names.
+	// live is set once the kernel has handled the log it started on,
 	// after which a merge.performed runs the trunk check.
 	merges   map[string]string
 	recorded map[string]bool
-	checked  map[string]bool
 	live     bool
 }
 
@@ -743,7 +741,7 @@ func newKernel(cfg Config) (*kernel, error) {
 		appliedRulings: map[string]bool{}, requestOfRun: map[string]*openRequest{}, ruledBy: map[string]*eventsv1alpha1.ArbitrationRuled{},
 		rulingEvents: map[string]*eventsv1alpha1.ArbitrationRuled{}, appliedReversals: map[string]bool{},
 		ruledIn: map[string]string{},
-		merges:  map[string]string{}, recorded: map[string]bool{}, checked: map[string]bool{},
+		merges:  map[string]string{}, recorded: map[string]bool{},
 	}
 	for _, s := range cfg.Workflow.Definition().GetStates() {
 		k.states[s.GetName()] = s

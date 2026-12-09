@@ -40,9 +40,9 @@ func (k *kernel) indexTrunk(e *cloudeventsv1.CloudEvent) {
 }
 
 // checkTrunk runs the trunk check, when the wiring gives one, and records each
-// commit that it finds unattested, that it has not checked before and that no
-// trunk.unattested of the log names (trunk-check TRK-006 and TRK-007). A check
-// that fails marks no commit checked and is not an error of the kernel.
+// commit that it finds unattested and that no trunk.unattested of the log
+// names, so each commit is recorded once (trunk-check TRK-006 and TRK-007). A
+// check that fails records nothing and is not an error of the kernel.
 func (k *kernel) checkTrunk(ctx context.Context) error {
 	if k.cfg.CheckTrunk == nil {
 		return nil
@@ -62,15 +62,11 @@ func (k *kernel) checkTrunk(ctx context.Context) error {
 	// The report lists the newest commit first, and the log gets the oldest
 	// first.
 	for _, c := range slices.Backward(report.GetCommits()) {
-		if k.checked[c.GetCommit()] {
-			continue
-		}
 		if c.GetStatus() == attestationv1alpha1.TrunkReport_Commit_STATUS_UNATTESTED && !k.recorded[c.GetCommit()] {
 			if err := k.recordUnattested(ctx, c); err != nil {
 				return err
 			}
 		}
-		k.checked[c.GetCommit()] = true
 	}
 	return nil
 }

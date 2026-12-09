@@ -229,3 +229,36 @@ func TestThePushAndTheMergeCarryTheStart(t *testing.T) {
 		}
 	}
 }
+
+// TestARestartChecksTheTrunkOnceForTheMergesOfItsLog: the merge.performed
+// events of the log the kernel starts on run no check of their own.
+//
+// Verifies: TRK-006
+func TestARestartChecksTheTrunkOnceForTheMergesOfItsLog(t *testing.T) {
+	f := &fakeTrunk{c: &scriptClient{}}
+	started(t, trunkKernel(t, f),
+		logEvent(t, "m1", "i1", &eventsv1alpha1.MergePerformed{Commit: "merged-1"}),
+		logEvent(t, "m2", "i2", &eventsv1alpha1.MergePerformed{Commit: "merged-2"}))
+	if f.checks != 1 {
+		t.Errorf("%d checks at the start, want 1", f.checks)
+	}
+}
+
+// TestACheckEndedByTheKernelsStopIsNotReportedAsFailed: a check whose error
+// comes from a cancelled context is not given to TrunkCheckFailed.
+//
+// Verifies: TRK-006
+func TestACheckEndedByTheKernelsStopIsNotReportedAsFailed(t *testing.T) {
+	f := &fakeTrunk{c: &scriptClient{}, err: context.Canceled}
+	k := trunkKernel(t, f)
+	var failed []error
+	k.cfg.TrunkCheckFailed = func(err error) { failed = append(failed, err) }
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := k.checkTrunk(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(failed) != 0 {
+		t.Errorf("TrunkCheckFailed got %v after the kernel stopped", failed)
+	}
+}

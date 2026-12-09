@@ -93,7 +93,7 @@ type Memory interface {
 func Check(ctx context.Context, repo Repository, logDecisions map[string]*cloudeventsv1.CloudEvent) (*attestationv1alpha1.TrunkReport, error) {
 	name, head, err := repo.Trunk(ctx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("cannot read the trunk: %w", err)
 	}
 	start, err := repo.Start(ctx)
 	if err != nil {
@@ -104,7 +104,7 @@ func Check(ctx context.Context, repo Repository, logDecisions map[string]*cloude
 	}
 	history, err := repo.History(ctx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("cannot read the first-parent history of the trunk %s: %w", name, err)
 	}
 	at := slices.IndexFunc(history, func(c Commit) bool { return c.Name == start })
 	if at < 0 {
@@ -115,7 +115,7 @@ func Check(ctx context.Context, repo Repository, logDecisions map[string]*cloude
 		return nil, err
 	}
 	report := &attestationv1alpha1.TrunkReport{Trunk: name, TrunkCommit: head, Start: start, Profile: profile}
-	c := &checker{repo: repo, history: history, logDecisions: logDecisions, levels: map[string]*level{}}
+	c := &checker{repo: repo, history: history, start: at, logDecisions: logDecisions, levels: map[string]*level{}}
 	memory, _ := repo.(Memory)
 	for i, commit := range history {
 		out := &attestationv1alpha1.TrunkReport_Commit{Commit: commit.Name, Date: timestamppb.New(commit.Date)}
@@ -167,8 +167,11 @@ type level struct {
 
 // checker checks the commits of one history, reading each commit's level once.
 type checker struct {
-	repo         Repository
-	history      []Commit
+	repo    Repository
+	history []Commit
+	// start is the index of the start in history; the search for a level
+	// stops there (decision 0542).
+	start        int
 	logDecisions map[string]*cloudeventsv1.CloudEvent
 	levels       map[string]*level
 }
@@ -258,8 +261,11 @@ func (c *checker) published(commit Commit) (*cloudeventsv1.CloudEvent, error) {
 // the trailers name and it allowed a merge.
 func decisionOf(e *cloudeventsv1.CloudEvent, trailers map[string]string) (*eventsv1alpha1.DecisionMade, error) {
 	made := &eventsv1alpha1.DecisionMade{}
-	if e.GetType() != events.TypeDecisionMade || e.GetProtoData().UnmarshalTo(made) != nil {
-		return nil, unattested("its published event is not a decision.made")
+	if e.GetType() != events.TypeDecisionMade {
+		return nil, unattested("its published event %s is a %s, not a decision.made", e.GetId(), e.GetType())
+	}
+	if err := e.GetProtoData().UnmarshalTo(made); err != nil {
+		return nil, unattested("its published event %s does not hold a decision.made: %v", e.GetId(), err)
 	}
 	mode := "enforced"
 	if made.GetMode() == eventsv1alpha1.DecisionMade_MODE_SHADOW {
@@ -281,10 +287,10 @@ func decisionOf(e *cloudeventsv1.CloudEvent, trailers map[string]string) (*event
 }
 
 // allowedAgain evaluates the decision of the commit at index i again with the
-// level of the first commit, from its first parent back, whose policy set
-// digest is the decision's (trunk-check TRK-004).
+// level of the first commit, from its first parent back to the start, whose
+// policy set digest is the decision's (trunk-check TRK-004, decision 0542).
 func (c *checker) allowedAgain(ctx context.Context, i int, made *eventsv1alpha1.DecisionMade, tree string) error {
-	for _, parent := range c.history[i+1:] {
+	for _, parent := range c.history[i+1 : c.start+1] {
 		l, err := c.level(ctx, parent.Name)
 		if err != nil {
 			return err
@@ -302,7 +308,7 @@ func (c *checker) allowedAgain(ctx context.Context, i int, made *eventsv1alpha1.
 		}
 		return nil
 	}
-	return unattested("no commit before it has a level with the policy set digest %s of its decision", made.GetPolicySetDigest())
+	return unattested("no commit before it, back to the start, has a level with the policy set digest %s of its decision", made.GetPolicySetDigest())
 }
 
 // level returns the level of the commit, which it reads once.
@@ -312,7 +318,7 @@ func (c *checker) level(ctx context.Context, commit string) (*level, error) {
 	}
 	config, ok, err := c.repo.Level(ctx, commit)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("cannot read the level of strictness at %s: %w", commit, err)
 	}
 	l := &level{config: config, ok: ok}
 	if ok {

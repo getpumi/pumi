@@ -352,9 +352,11 @@ func TestTheLevelIsSearchedFromTheFirstParentBack(t *testing.T) {
 		"changed before the merge": {map[string]controlplane.Config{"m": b, "p": b, "pp": a}, attested},
 		"only the merge matches":   {map[string]controlplane.Config{"m": a, "p": b, "pp": b}, unattested},
 		"no level matches":         {map[string]controlplane.Config{"p": b, "pp": b}, unattested},
+		"only before the start":    {map[string]controlplane.Config{"p": b, "pp": b, "old": a}, unattested},
 	} {
 		t.Run(name, func(t *testing.T) {
-			r := repository(newMerge("m").commit(t, "m"), plain("p"), plain("pp"))
+			r := repository(newMerge("m").commit(t, "m"), plain("p"), plain("pp"), plain("old"))
+			r.start = "pp"
 			r.levels = tt.levels
 			c := check(t, r).GetCommits()[0]
 			if c.GetStatus() != tt.want {

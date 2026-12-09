@@ -10,6 +10,8 @@ When you finish a task of the change's `tasks.md`, tick it (`- [x]`). Leave a ta
 
 Plan review has passed the requirements of the change, so do not write under `openspec/changes/<plan>/specs/`: the run fails when you do. If a requirement is wrong, stop and fail the run with the question.
 
+Give each test that verifies a requirement that the change adds or modifies a comment line `Verifies: <ID>` that names the requirement's ID, such as `// Verifies: ABC-001` in Go. The coverage report lists a requirement's tests by these lines, and the conformance audit fails a requirement that has no such test unless the plan gives a reason for none.
+
 Before you report the change, run the tests of what you changed. When you know that the change is not finished, because a test you wrote or ran still fails or a task you were to do is not done, do not report it: stop and fail the run, saying what is left. A person may act on a reported change before the checks run, and the retry continues from your tree (decision 0348).
 
 If you find a question that the plan does not answer and that changes what you would build, stop and fail the run with the question; the retry is a new attempt. Report a summary of the change for the people who review it.

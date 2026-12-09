@@ -88,6 +88,11 @@
           "description": "For a merge and a merge status, the message of the merge commit, which\n ends with one block of trailers: the attestation trailers (approved-merge\n AMG-003).",
           "type": "string"
         },
+        "start": {
+          "default": "",
+          "description": "For a push and a merge, the start of the trunk check. The adapter creates\n refs/pumi/start on the forge at that commit when the forge has none, and\n never moves it (trunk-check TRK-008, decision 0540).",
+          "type": "string"
+        },
         "title": {
           "default": "",
           "description": "For a push, the title of the pull request.",

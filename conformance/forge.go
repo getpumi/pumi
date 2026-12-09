@@ -128,6 +128,9 @@ type forgeWorld struct {
 	traps           [3]string
 	branch          string
 	head            *harnessv1alpha1.Commit
+	// start is the start of the trunk check that a push and a merge give the
+	// adapter: the trunk's commit when the world was made.
+	start string
 	// written is what the last run wrote, all of it.
 	written struct{ stdout, stderr bytes.Buffer }
 }
@@ -156,7 +159,8 @@ func newForgeWorld(t T, a *ForgeAdapter) *forgeWorld {
 	if err := w.storeSignIn(); err != nil {
 		t.Fatalf("conformance: gh's stored sign-in could not be written: %v", err)
 	}
-	w.head = w.commit(t, w.forge.trunkCommit(t.Context()), "Plan conformance")
+	w.start = w.forge.trunkCommit(t.Context())
+	w.head = w.commit(t, w.start, "Plan conformance")
 	return w
 }
 
@@ -215,7 +219,9 @@ func (w *forgeWorld) action(kind harnessv1alpha1.ForgeAction_Kind) *harnessv1alp
 	switch kind {
 	case harnessv1alpha1.ForgeAction_KIND_PUSH:
 		a.Branch, a.Title, a.Body = w.branch, "A conformance change", "What the change does."
+		a.Start = w.start
 	case harnessv1alpha1.ForgeAction_KIND_MERGE:
+		a.Start = w.start
 		a.MergeMessage = "A conformance change\n\nWhat the change does.\n\n" +
 			"Signed-off-by: Person <person@example.com>\nPumi-Tree: " + w.tree
 		// A decision.made as a CloudEvent, with no newline at its end, which
@@ -326,18 +332,61 @@ func (w *forgeWorld) publish(t T) *fakePull {
 	return pull
 }
 
-// playPush checks the push: the head commit on the branch, and the one pull
-// request that the first push opens and a later head commit updates.
+// startRef is the ref of the forge that holds the start of the trunk check.
+const startRef = "refs/pumi/start"
+
+// giveStart sets up the start of the trunk check on the forge, when held is
+// set, at a commit other than the start that the action gives, and returns the
+// commit that refs/pumi/start must name after the action: the one it had, or
+// else the start given (trunk-check TRK-010).
+func (w *forgeWorld) giveStart(t T, held bool) string {
+	t.Helper()
+	if !held {
+		return w.start
+	}
+	other, err := w.forge.hashCommit(t.Context(), commitText(w.tree, w.start, "The start that the forge has\n"), true)
+	if err == nil {
+		err = w.forge.setRef(t.Context(), startRef, other)
+	}
+	if err != nil {
+		t.Fatalf("conformance: %v", err)
+	}
+	return other
+}
+
+// checkStart checks that refs/pumi/start on the forge names want.
+func (w *forgeWorld) checkStart(t T, want string) {
+	t.Helper()
+	if got := w.forge.resolve(t.Context(), startRef); got != want {
+		t.Errorf("%s on the forge names %q, want %s: the adapter creates it at the start given when the forge has none, and never moves it (trunk-check TRK-008)", startRef, got, want)
+	}
+}
+
+// playPush checks the push, with no refs/pumi/start on the forge and with one:
+// the head commit on the branch, the one pull request that the first push opens
+// and a later head commit updates, and the start of the trunk check.
 func playPush(t T, a *ForgeAdapter) {
 	t.Helper()
+	for _, held := range []bool{false, true} {
+		pushTwice(t, a, held)
+	}
+}
+
+// pushTwice plays two pushes on a forge that has refs/pumi/start when held is
+// set.
+func pushTwice(t T, a *ForgeAdapter, held bool) {
+	t.Helper()
 	w := newForgeWorld(t, a)
+	want := w.giveStart(t, held)
 	first := w.action(harnessv1alpha1.ForgeAction_KIND_PUSH)
 	w.checkPush(t, first)
+	w.checkStart(t, want)
 	// A later head commit of the plan is not a descendant of the earlier one.
 	w.head = w.commit(t, w.forge.trunkCommit(t.Context()), "Plan conformance, again")
 	later := w.action(harnessv1alpha1.ForgeAction_KIND_PUSH)
 	later.Title, later.Body = "A conformance change, reworked", "What the change now does."
 	w.checkPush(t, later)
+	w.checkStart(t, want)
 }
 
 // checkPush runs the push and checks what it left on the forge.
@@ -434,11 +483,21 @@ func playHeadState(t T, a *ForgeAdapter) {
 // playMerge checks the merge: it passes the head commit to the forge, lands
 // its tree on the trunk with the merge message, in a squash commit or a merge
 // commit, reports that commit and publishes the decision as its note
-// (approved-merge AMG-006 and AMG-007).
+// (approved-merge AMG-006 and AMG-007). It checks the merge with no
+// refs/pumi/start on the forge and with one (trunk-check TRK-010).
 func playMerge(t T, a *ForgeAdapter) {
+	t.Helper()
+	for _, held := range []bool{false, true} {
+		mergeOnce(t, a, held)
+	}
+}
+
+// mergeOnce plays a merge on a forge that has refs/pumi/start when held is set.
+func mergeOnce(t T, a *ForgeAdapter, held bool) {
 	t.Helper()
 	w := newForgeWorld(t, a)
 	w.publish(t)
+	want := w.giveStart(t, held)
 	before := w.forge.trunkCommit(t.Context())
 	action := w.action(harnessv1alpha1.ForgeAction_KIND_MERGE)
 	out, ok := complete[*eventsv1alpha1.MergePerformed](t, w, action)
@@ -446,6 +505,7 @@ func playMerge(t T, a *ForgeAdapter) {
 	if !ok {
 		return
 	}
+	w.checkStart(t, want)
 	after := w.forge.trunkCommit(t.Context())
 	if after == before || out.GetCommit() != after {
 		t.Errorf("the output names the merge commit %q, and the trunk moved from %s to %s; want the commit that landed", out.GetCommit(), before, after)
@@ -459,11 +519,11 @@ func playMerge(t T, a *ForgeAdapter) {
 	if !strings.HasPrefix(header, "tree "+w.tree+"\nparent "+before+"\n") || strings.TrimSpace(message) != action.GetMergeMessage() {
 		t.Errorf("the merge commit is %q, want the head's tree %s on %s with the message %q", text, w.tree, before, action.GetMergeMessage())
 	}
-	want := []*eventsv1alpha1.MergePerformed_Trailer{
+	trailers := []*eventsv1alpha1.MergePerformed_Trailer{
 		{Key: "Signed-off-by", Value: "Person <person@example.com>"}, {Key: "Pumi-Tree", Value: w.tree},
 	}
-	if !slices.EqualFunc(out.GetTrailers(), want, func(x, y *eventsv1alpha1.MergePerformed_Trailer) bool { return proto.Equal(x, y) }) {
-		t.Errorf("the output has the trailers %v, want those of the merge commit, %v", out.GetTrailers(), want)
+	if !slices.EqualFunc(out.GetTrailers(), trailers, func(x, y *eventsv1alpha1.MergePerformed_Trailer) bool { return proto.Equal(x, y) }) {
+		t.Errorf("the output has the trailers %v, want those of the merge commit, %v", out.GetTrailers(), trailers)
 	}
 	w.checkNote(t, after, action.GetDecision())
 }

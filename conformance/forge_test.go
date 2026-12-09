@@ -68,6 +68,9 @@ const (
 	faultUnfetchedTrunk   = "reports the new trunk commit without fetching it"
 	faultShallowTrunk     = "fetches the trunk with depth 1"
 	faultUpdatePushes     = "pushes a branch during the update"
+	faultNoStart          = "creates no refs/pumi/start"
+	faultStartElsewhere   = "creates refs/pumi/start at another commit"
+	faultStartMoved       = "moves an existing refs/pumi/start"
 
 	faultDismissedAsRequested = "reports a dismissed review as requesting changes"
 	faultRequestedAsCommented = "reports a review that requests changes as commented"
@@ -131,9 +134,9 @@ func failedForge(t *testing.T, fault string) map[string]string {
 }
 
 // TestRunForgePassesAGoodAdapter: a fake forge adapter that does each action
-// as the fake forge expects passes every scenario.
+// as the fake forge expects, and keeps refs/pumi/start, passes every scenario.
 //
-// Verifies: FRG-006, FRG-007, UPD-009
+// Verifies: FRG-006, FRG-007, UPD-009, TRK-010
 func TestRunForgePassesAGoodAdapter(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("the fake adapter is the test binary at /proc/self/exe, which only Linux has")
@@ -148,7 +151,7 @@ func TestRunForgePassesAGoodAdapter(t *testing.T) {
 // wrong, or that does not keep to the named token, fails the scenarios of
 // that and no other.
 //
-// Verifies: FRG-006, FRG-007, UPD-009
+// Verifies: FRG-006, FRG-007, UPD-009, TRK-010
 func TestRunForgeFailsOnlyTheScenarioOfTheFault(t *testing.T) {
 	t.Parallel()
 	for fault, want := range map[string][]string{
@@ -188,6 +191,9 @@ func TestRunForgeFailsOnlyTheScenarioOfTheFault(t *testing.T) {
 		faultUnfetchedTrunk:   {"forge-update"},
 		faultShallowTrunk:     {"forge-update"},
 		faultUpdatePushes:     {"forge-update"},
+		faultNoStart:          {"forge-merge", "forge-push"},
+		faultStartElsewhere:   {"forge-merge", "forge-push"},
+		faultStartMoved:       {"forge-merge", "forge-push"},
 	} {
 		t.Run(fault, func(t *testing.T) {
 			t.Parallel()
@@ -715,6 +721,9 @@ func (f *fakeForge) push() (proto.Message, error) {
 		return nil, fmt.Errorf("%s %s: status %d, %w", method, path, status, err)
 	}
 	out.Id, out.Url = strconv.Itoa(pull.Number), pull.URL
+	if err := f.keepStart(); err != nil {
+		return nil, err
+	}
 	return out, nil
 }
 
@@ -813,7 +822,41 @@ func (f *fakeForge) merge() (proto.Message, error) {
 			return nil, err
 		}
 	}
+	if status == http.StatusOK {
+		if err := f.keepStart(); err != nil {
+			return nil, err
+		}
+	}
 	return &eventsv1alpha1.MergePerformed{Commit: merged.SHA, Trailers: trailersOf(action.GetMergeMessage())}, nil
+}
+
+// keepStart creates refs/pumi/start on the forge at the action's start when the
+// forge has none, as the faults say not to.
+func (f *fakeForge) keepStart() error {
+	action := f.inv.GetForge().GetAction()
+	if action.GetStart() == "" || f.fault == faultNoStart {
+		return nil
+	}
+	ctx := contextOfRun()
+	// git reads the push refspec of the remote too, so it must be a valid one,
+	// also for a merge, which has no branch.
+	const unused = "+refs/heads/unused:refs/heads/unused"
+	listed, err := f.gitPushing(exec.CommandContext(ctx, "git", "ls-remote", "pumi", "refs/pumi/start"), "", unused)
+	if err != nil || (listed != "" && f.fault != faultStartMoved) {
+		return err
+	}
+	target := action.GetStart()
+	if f.fault == faultStartElsewhere {
+		target = action.GetHeadCommit().GetName()
+	}
+	if _, err := f.gitPushing(exec.CommandContext(ctx, "git", "hash-object", "-t", "commit", "-w", "--stdin"), action.GetHeadCommit().GetText(), unused); err != nil {
+		return err
+	}
+	if _, err := f.gitPushing(exec.CommandContext(ctx, "git", "fetch", "--quiet", "pumi"), "", unused); err != nil {
+		return err
+	}
+	_, err = f.gitPushing(exec.CommandContext(ctx, "git", "push", "--quiet", "pumi"), "", "+"+target+":refs/pumi/start")
+	return err
 }
 
 // afterMerge publishes the decision for the merge commit that the forge made,

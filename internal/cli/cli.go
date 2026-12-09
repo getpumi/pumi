@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	attestationv1alpha1 "getpumi.dev/pumi/api/gen/pumi/attestation/v1alpha1"
 	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	"getpumi.dev/pumi/internal/shared"
@@ -64,6 +65,9 @@ type Env struct {
 	// Now returns the time, of which pumi refine keeps the UTC date of the
 	// hand-over (decision 0342). It is time.Now when nil.
 	Now func() time.Time
+	// Verify runs the trunk check on the clone's trunk with the configuration
+	// file config, from the repository alone (trunk-check TRK-005).
+	Verify func(ctx context.Context, config string) (*attestationv1alpha1.TrunkReport, error)
 }
 
 // Branch is the commit that pumi branch writes on a new branch: the plan's
@@ -99,6 +103,10 @@ const usage = `Usage: pumi <command> [flags] [arguments]
 
 Commands:
   run --config <file>                  run the clone's plans until stopped
+  verify --config <file>               check from the repository alone that each commit of
+                                       the trunk after refs/pumi/start has a valid
+                                       attestation, and print the trunk report; exit with
+                                       status 1 when a commit is unattested
   status [--config <file>]             show each plan's track, state and open escalation,
                                        and each model role on its fallback; for a plan that
                                        awaits approval, its approval request with the
@@ -169,7 +177,7 @@ Commands:
   role reset [--config <file>] <role>  switch a model role back from its fallback
   version                              show pumi's version
 
-Every command but run and version reaches the control plane of the pumi run
+Every command but run, verify and version reaches the control plane of the pumi run
 that holds the clone's log. When none runs, it opens the log itself, which
 needs --config.
 `
@@ -212,6 +220,7 @@ var commands = map[string]func(ctx context.Context, name string, args []string, 
 		}
 		return env.Run(ctx, config, env.Stdout)
 	},
+	"verify": verifyTrunk,
 	"status": personCommand(0, nil, status),
 	"add": func(ctx context.Context, name string, args []string, env Env) error {
 		a := addFlags{signoff: signoffFlag{gitUser: env.GitUser}}

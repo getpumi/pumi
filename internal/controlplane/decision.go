@@ -576,14 +576,27 @@ func (s *Service) gateOf(at uint64, plan string) (string, error) {
 // and the basis that lists those facts. The settings and the hard caps
 // come from the wiring. An attribute that nothing gives is left out.
 func (s *Service) context(at uint64, attrs []string, keys projections.Keys) (cedar.RecordMap, *eventsv1alpha1.Basis, error) {
+	return contextOf(attrs, s.catalog, s.cfg.Settings.values(keys.Gate), s.cfg.HardCaps, func(f facts.Fact) (proto.Message, error) {
+		return s.project(at, f, keys)
+	})
+}
+
+// contextOf returns the context of a request whose action declares attrs, and
+// the basis that lists its facts: for each attribute, the fact of the catalog
+// that fact gives, the hard caps caps, or the setting of settings. An
+// attribute that nothing gives, such as a fact for which fact gives nil, is
+// left out. The live decision and the re-check of a published one build their
+// contexts with it, so both decide alike (decision 0542).
+func contextOf(attrs []string, catalog map[string]facts.Fact, settings map[string]cedar.Value, caps policy.Caps,
+	fact func(facts.Fact) (proto.Message, error),
+) (cedar.RecordMap, *eventsv1alpha1.Basis, error) {
 	context := cedar.RecordMap{}
 	basis := &eventsv1alpha1.Basis{}
-	settings := s.cfg.Settings.values(keys.Gate)
 	for _, name := range attrs {
-		f, isFact := s.catalog[name]
+		f, isFact := catalog[name]
 		switch {
 		case isFact:
-			msg, err := s.project(at, f, keys)
+			msg, err := fact(f)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -597,7 +610,7 @@ func (s *Service) context(at uint64, attrs []string, keys projections.Keys) (ced
 			basis.Facts = append(basis.Facts, packed)
 			context[cedar.String(name)] = factValue(msg, f)
 		case name == hardCaps:
-			context[cedar.String(name)] = capsRecord(s.cfg.HardCaps)
+			context[cedar.String(name)] = capsRecord(caps)
 		default:
 			if v, ok := settings[name]; ok {
 				context[cedar.String(name)] = v

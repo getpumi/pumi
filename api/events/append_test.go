@@ -55,8 +55,12 @@ var decision0156 = map[string][]Appender{
 	TypeMergePerformed: {AppenderKernel, AppenderRunnerReportExternalAction},
 	// A person brings in the result of an outside check with pumi ingest
 	// until the forge adapter does (merge gates MRG-006).
-	TypeCheckIngested:   {AppenderRunnerReportExternalAction, AppenderPerson},
-	TypeTrunkUnattested: {AppenderRunnerReportExternalAction},
+	TypeCheckIngested: {AppenderRunnerReportExternalAction, AppenderPerson},
+	// The kernel's trunk check records a commit without an attestation
+	// (trunk-check TRK-007).
+	//
+	// Verifies: TRK-007
+	TypeTrunkUnattested: {AppenderKernel, AppenderRunnerReportExternalAction},
 	TypeDecisionMade:    {AppenderControlPlane},
 	TypeLeaseGranted:    {AppenderControlPlane},
 	TypeLeaseReleased:   {AppenderControlPlane},

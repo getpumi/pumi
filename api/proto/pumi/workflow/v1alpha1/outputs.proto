@@ -429,6 +429,39 @@ message FollowUp {
   string reason = 2;
 }
 
+// FollowUpProposals is the structured output of the run that proposes a
+// follow-up for each comment of a pull request's reviews that asked for no
+// change (review-comments RVW-010).
+message FollowUpProposals {
+  // Proposal is what the run proposes for one comment.
+  message Proposal {
+    // Kind is what is proposed.
+    enum Kind {
+      KIND_UNSPECIFIED = 0;
+      // Nothing.
+      KIND_NOTHING = 1;
+      // An issue.
+      KIND_ISSUE = 2;
+      // A documentation change.
+      KIND_DOCUMENTATION = 3;
+    }
+
+    // The id of the comment, as the task lists it.
+    string comment = 1;
+    // What is proposed.
+    Kind kind = 2;
+    // The title of an issue or a documentation change.
+    string title = 3;
+    // Its text.
+    string text = 4;
+    // Why.
+    string reason = 5;
+  }
+
+  // The proposals, one for each comment.
+  repeated Proposal proposals = 1;
+}
+
 // CheckingOutput is the structured output of the checking stage of the
 // first workflow (decision 0171): the facts that VERIFY, the path checks,
 // and DCO produce, which the scope and DCO gates and the merge read. The

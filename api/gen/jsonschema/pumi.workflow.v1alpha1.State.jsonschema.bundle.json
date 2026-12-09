@@ -32,7 +32,9 @@
                 "KIND_HEAD_STATE",
                 "KIND_MERGE",
                 "KIND_MERGE_STATUS",
-                "KIND_UPDATE"
+                "KIND_UPDATE",
+                "KIND_REVIEWS",
+                "KIND_COMMENT"
               ],
               "type": "string"
             },
@@ -85,6 +87,11 @@
           "default": false,
           "description": "Whether the result of a check carries the workspace's tree, as the\n archive step's does (decisions 0278 and 0282). The runner drops the\n file changes of a check without it. Only a state that starts a check\n may set it.",
           "type": "boolean"
+        },
+        "^(review_comments)$": {
+          "default": false,
+          "description": "Whether the kernel adds to the task of an agent run each comment to triage\n of the plan's last read of the reviews that succeeded, with its id, author,\n text and the lines it names (review-comments RVW-010). The kernel fires\n failed for a run whose output does not propose exactly once for each. Only\n a state that starts a harness may set it (RVW-012).",
+          "type": "boolean"
         }
       },
       "properties": {
@@ -111,7 +118,9 @@
                 "KIND_HEAD_STATE",
                 "KIND_MERGE",
                 "KIND_MERGE_STATUS",
-                "KIND_UPDATE"
+                "KIND_UPDATE",
+                "KIND_REVIEWS",
+                "KIND_COMMENT"
               ],
               "type": "string"
             },
@@ -197,6 +206,11 @@
         "returnsTree": {
           "default": false,
           "description": "Whether the result of a check carries the workspace's tree, as the\n archive step's does (decisions 0278 and 0282). The runner drops the\n file changes of a check without it. Only a state that starts a check\n may set it.",
+          "type": "boolean"
+        },
+        "reviewComments": {
+          "default": false,
+          "description": "Whether the kernel adds to the task of an agent run each comment to triage\n of the plan's last read of the reviews that succeeded, with its id, author,\n text and the lines it names (review-comments RVW-010). The kernel fires\n failed for a run whose output does not propose exactly once for each. Only\n a state that starts a harness may set it (RVW-012).",
           "type": "boolean"
         },
         "role": {
@@ -367,6 +381,11 @@
           "description": "The name of the state the transition goes to.",
           "type": "string"
         },
+        "triage": {
+          "default": false,
+          "description": "Whether the transition holds only when there is a comment to triage\n (review-comments RVW-009): the kernel skips it unless the result of the\n state's read of the reviews, a pumi.forge.v1alpha1.Reviews, has one, and\n after a result that has one it skips every other result transition of the\n state but escalate. Only a transition on result of a state whose external\n action has the forge action reviews may set it (RVW-012).",
+          "type": "boolean"
+        },
         "trigger": {
           "$ref": "#/$defs/pumi.workflow.v1alpha1.Trigger.jsonschema.json",
           "description": "The trigger."
@@ -480,6 +499,11 @@
           "description": "Whether the plan waits here for a person's yes or no to a granted\n exception that changes protected files (requirement EXC-010, decision\n 0436). The kernel takes a transition into such a state only after a\n ruling for an exception request that has entries, and the answer that\n resolves the wait is a yes with the tree of EXC-011 or a no.",
           "type": "boolean"
         },
+        "^(read_reviews)$": {
+          "default": false,
+          "description": "Whether the kernel reads the reviews of the plan's pull request while the\n plan waits here and no person's approval of its tree is recorded: it\n requests the forge action reviews with the task read-reviews on entry and\n after each read ends, as an invocation that fires no transition and counts\n no attempt of the gate (review-comments RVW-001). Only a state with a gate\n that waits for neither of the above may set it (RVW-012).",
+          "type": "boolean"
+        },
         "^(tasks_for_a_person)$": {
           "default": false,
           "description": "Whether the plan waits here for a person to do its tasks for a person,\n the tasks of its last planning output that change protected paths or\n paths that no agent may write (decision 0470). The kernel takes a\n transition into such a state only when that output lists tasks for a\n person and the plan has not waited for them before, and the answer\n that resolves the wait may give the plan a tree.",
@@ -490,6 +514,11 @@
         "exceptionApproval": {
           "default": false,
           "description": "Whether the plan waits here for a person's yes or no to a granted\n exception that changes protected files (requirement EXC-010, decision\n 0436). The kernel takes a transition into such a state only after a\n ruling for an exception request that has entries, and the answer that\n resolves the wait is a yes with the tree of EXC-011 or a no.",
+          "type": "boolean"
+        },
+        "readReviews": {
+          "default": false,
+          "description": "Whether the kernel reads the reviews of the plan's pull request while the\n plan waits here and no person's approval of its tree is recorded: it\n requests the forge action reviews with the task read-reviews on entry and\n after each read ends, as an invocation that fires no transition and counts\n no attempt of the gate (review-comments RVW-001). Only a state with a gate\n that waits for neither of the above may set it (RVW-012).",
           "type": "boolean"
         },
         "tasksForAPerson": {

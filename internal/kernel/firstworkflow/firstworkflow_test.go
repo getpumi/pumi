@@ -46,7 +46,8 @@ var stages = []string{
 	"door", "planning", "spec", "second-opinion", "comparing", "plan-review", "implementing", "archiving", "checking",
 	"scope", "budgets", "dco", "pushing", "outside-checks", "report-coverage", "conformance-audit",
 	"archived-checking", "archived-scope", "archived-budgets", "archived-dco", "archived-pushing", "archived-outside-checks",
-	"awaiting-approval", "ready-to-merge", "merging", "merged", "cancelled",
+	"awaiting-approval", "ready-to-merge", "merging", "reading-comments", "proposing-follow-ups", "posting-follow-ups",
+	"merged", "cancelled",
 }
 
 // TestTheLoaderReadsTheEmbeddedWorkflow also checks that the first state is
@@ -167,8 +168,36 @@ func TestEveryGateHasAnEscalatedState(t *testing.T) {
 // because its text is its task id (decision 0297).
 func TestEveryTaskHasItsTextFile(t *testing.T) {
 	w := load(t)
+	tasks := tasksWithText(t, w)
+	texts, err := fs.Glob(files, "*.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range texts {
+		if !slices.Contains(tasks, strings.TrimSuffix(name, ".md")) {
+			t.Errorf("the text file %s is embedded, but no state names its task", name)
+		}
+	}
+	for _, task := range []string{"read-head", "update"} {
+		if !slices.Contains(tasks, task) {
+			t.Errorf("no state names the task %s", task)
+		}
+	}
+	checkReviewTexts(t, w)
+	if len(texts) != 18 {
+		t.Errorf("%d task texts are embedded, want 18: %q", len(texts), texts)
+	}
+}
+
+// tasksWithText returns the tasks of w whose text is a file, and checks that
+// each has one and that a check's task is its task id.
+func tasksWithText(t *testing.T, w *workflow.Workflow) []string {
+	t.Helper()
 	tasks := []string{}
 	for _, s := range w.Definition().GetStates() {
+		if s.GetWait().GetReadReviews() {
+			tasks = append(tasks, workflow.ReadReviewsTask)
+		}
 		task := s.GetInvoke().GetTask()
 		if task == "" {
 			continue
@@ -182,23 +211,18 @@ func TestEveryTaskHasItsTextFile(t *testing.T) {
 			t.Errorf("the task %q of state %q has no text", task, s.GetName())
 		}
 	}
-	texts, err := fs.Glob(files, "*.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range texts {
-		if !slices.Contains(tasks, strings.TrimSuffix(name, ".md")) {
-			t.Errorf("the text file %s is embedded, but no state names its task", name)
+	return tasks
+}
+
+// checkReviewTexts checks that the tasks of the reviews have a text.
+//
+// Verifies: RVW-001, RVW-009, RVW-010, RVW-011
+func checkReviewTexts(t *testing.T, w *workflow.Workflow) {
+	t.Helper()
+	for _, task := range []string{"read-reviews", "read-comments", "propose-follow-ups", "post-follow-ups"} {
+		if text, ok := w.Task(task); !ok || strings.TrimSpace(text) == "" {
+			t.Errorf("the task %q has no text", task)
 		}
-	}
-	if !slices.Contains(tasks, "read-head") {
-		t.Error("no state names the task read-head")
-	}
-	if !slices.Contains(tasks, "update") {
-		t.Error("no state names the task update")
-	}
-	if len(texts) != 14 {
-		t.Errorf("%d task texts are embedded, want 14: %q", len(texts), texts)
 	}
 }
 
@@ -266,6 +290,11 @@ const (
 	conflicting = "update conflicts"
 )
 
+// triaging, in the allowed actions of a step, says that the read of the reviews
+// has a comment to triage, so the kernel takes the transition marked triage and
+// no other transition on the result but escalate (review-comments RVW-009).
+const triaging = "comments to triage"
+
 // Triggers of the steps.
 var (
 	result    = workflow.Result
@@ -289,7 +318,7 @@ var (
 // as state:action, the requesters that a request may come back to, and the
 // reasons that the fake decider takes a transition into a wait.
 func knownSteps(w *workflow.Workflow) map[string]bool {
-	known := map[string]bool{personTasks: true, approvedException: true, checksPending: true, behind: true, conflicting: true}
+	known := map[string]bool{personTasks: true, approvedException: true, checksPending: true, behind: true, conflicting: true, triaging: true}
 	for _, tr := range w.Transitions() {
 		known[tr.State+":"+tr.Action] = true
 		if tr.Requester {
@@ -368,7 +397,11 @@ func skippedBy(tr workflow.Transition, allow []string) bool {
 	if slices.Contains(allow, conflicting) && tr.Trigger == workflow.Result && !tr.Conflict && tr.Action != "escalate" {
 		return true
 	}
-	return tr.Requester && !slices.Contains(allow, requesterOf(tr.Target)) ||
+	if slices.Contains(allow, triaging) && tr.Trigger == workflow.Result && !tr.Triage && tr.Action != "escalate" {
+		return true
+	}
+	return tr.Triage && !slices.Contains(allow, triaging) ||
+		tr.Requester && !slices.Contains(allow, requesterOf(tr.Target)) ||
 		tr.Reversal && !slices.Contains(allow, reversalTo(tr.Target)) ||
 		tr.ChecksPending && !slices.Contains(allow, checksPending) ||
 		tr.Behind && !slices.Contains(allow, behind) ||
@@ -430,11 +463,12 @@ func TestWalks(t *testing.T) {
 				{approval, []string{"awaiting-approval:mergeApproval"}},
 				{result, []string{"ready-to-merge:merge"}},
 				{result, []string{"merging:advance"}},
+				{result, []string{"reading-comments:advance"}},
 			},
 			want: []string{
 				"door", "planning", "spec", "plan-review", "implementing", "archiving", "checking",
 				"scope", "budgets", "dco", "pushing", "outside-checks", "report-coverage", "conformance-audit",
-				"awaiting-approval", "ready-to-merge", "merging", "merged",
+				"awaiting-approval", "ready-to-merge", "merging", "reading-comments", "merged",
 			},
 		},
 		{
@@ -938,7 +972,62 @@ func TestWalks(t *testing.T) {
 				{result, []string{"ready-to-merge:merge"}},
 				{result, []string{"merging:advance"}},
 			},
-			want: []string{"merging", "merging-escalated", "ready-to-merge", "merging", "merged"},
+			want: []string{"merging", "merging-escalated", "ready-to-merge", "merging", "reading-comments"},
+		},
+		{
+			name: "a merged plan with comments to triage gets its follow-ups proposed and posted",
+			from: "merging",
+			steps: []step{
+				{result, []string{"merging:advance"}},
+				{result, []string{"reading-comments:advance", triaging}},
+				{result, []string{"proposing-follow-ups:advance"}},
+				{result, []string{"posting-follow-ups:advance"}},
+			},
+			want: []string{"merging", "reading-comments", "proposing-follow-ups", "posting-follow-ups", "merged"},
+		},
+		{
+			name: "a merged plan with no comment to triage is merged",
+			from: "reading-comments",
+			steps: []step{
+				{result, []string{"reading-comments:advance"}},
+			},
+			want: []string{"reading-comments", "merged"},
+		},
+		{
+			name: "a read of the comments that fails or is in doubt runs again, then escalates, and the answer reads again",
+			from: "reading-comments",
+			steps: []step{
+				{failed, []string{"reading-comments:retry"}},
+				{workflow.InDoubt, []string{"reading-comments:retry"}},
+				{failed, nil},
+				{resolved, []string{"reading-comments-escalated:resume"}},
+				{capReached, nil},
+			},
+			want: []string{"reading-comments", "reading-comments", "reading-comments", "reading-comments-escalated", "reading-comments", "reading-comments-escalated"},
+		},
+		{
+			name: "a proposal that fails runs again, then escalates, and the answer proposes again",
+			from: "proposing-follow-ups",
+			steps: []step{
+				{failed, []string{"proposing-follow-ups:retry"}},
+				{workflow.InDoubt, []string{"proposing-follow-ups:retry"}},
+				{failed, nil},
+				{resolved, []string{"proposing-follow-ups-escalated:resume"}},
+				{capReached, nil},
+			},
+			want: []string{"proposing-follow-ups", "proposing-follow-ups", "proposing-follow-ups", "proposing-follow-ups-escalated", "proposing-follow-ups", "proposing-follow-ups-escalated"},
+		},
+		{
+			name: "a comment that is not posted runs again, then escalates, and the answer posts again",
+			from: "posting-follow-ups",
+			steps: []step{
+				{failed, []string{"posting-follow-ups:retry"}},
+				{workflow.InDoubt, []string{"posting-follow-ups:retry"}},
+				{failed, nil},
+				{resolved, []string{"posting-follow-ups-escalated:resume"}},
+				{capReached, nil},
+			},
+			want: []string{"posting-follow-ups", "posting-follow-ups", "posting-follow-ups", "posting-follow-ups-escalated", "posting-follow-ups", "posting-follow-ups-escalated"},
 		},
 		{
 			name: "pending outside checks are read again, and the plan goes on when they pass",
@@ -1350,8 +1439,8 @@ func TestAFailedInvocationRunsAgainThenEscalates(t *testing.T) {
 			t.Errorf("the transitions of %q on failed are %q, want %q", name, got, want)
 		}
 	}
-	if n != 36 {
-		t.Errorf("%d states start an invocation, want 36", n)
+	if n != 39 {
+		t.Errorf("%d states start an invocation, want 39", n)
 	}
 }
 
@@ -1955,6 +2044,73 @@ func TestMergingStartsTheMerge(t *testing.T) {
 	t.Error("the first workflow has no state merging")
 }
 
+// TestTheReviewStates: awaiting approval reads the reviews, and keeps its
+// transitions on approval.recorded; the states after the merge read the
+// comments, have the planner propose a follow-up for each, and post them.
+//
+// Verifies: RVW-001, RVW-007, RVW-009, RVW-010, RVW-011, RVW-012
+func TestTheReviewStates(t *testing.T) {
+	w := load(t)
+	awaiting := stateOf(t, w, "awaiting-approval")
+	if !awaiting.GetWait().GetReadReviews() || awaiting.GetGate() != "mergeApproval" {
+		t.Errorf("awaiting-approval is %v, want a wait with read_reviews and the gate mergeApproval", awaiting)
+	}
+	for archive, back := range map[configv1alpha1.Project_ArchiveStep]string{
+		configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING: "implementing",
+		configv1alpha1.Project_ARCHIVE_STEP_OFF:                "implementing",
+		configv1alpha1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE:  "archived-implementing",
+	} {
+		got := walk(t, w, archive, "awaiting-approval", []step{{approval, []string{"awaiting-approval:resume"}}})
+		if want := []string{"awaiting-approval", back}; !slices.Equal(got, want) {
+			t.Errorf("under %v a rejection visits %q, want %q", archive, got, want)
+		}
+	}
+	merging := stateOf(t, w, "merging")
+	if got, want := onResult(merging), []string{"advance>reading-comments", "escalate>merging-escalated"}; !slices.Equal(got, want) {
+		t.Errorf("the transitions of merging on result are %q, want %q", got, want)
+	}
+	for name, want := range map[string]struct {
+		kind    workflowv1alpha1.Invoke_Kind
+		action  harnessv1alpha1.ForgeAction_Kind
+		task    string
+		output  string
+		results []string
+	}{
+		"reading-comments": {
+			workflowv1alpha1.Invoke_KIND_EXTERNAL_ACTION, harnessv1alpha1.ForgeAction_KIND_REVIEWS,
+			"read-comments", "pumi.forge.v1alpha1.Reviews",
+			[]string{"advance>proposing-follow-ups", "advance>merged", "escalate>reading-comments-escalated"},
+		},
+		"proposing-follow-ups": {
+			workflowv1alpha1.Invoke_KIND_HARNESS, harnessv1alpha1.ForgeAction_KIND_UNSPECIFIED,
+			"propose-follow-ups", "pumi.workflow.v1alpha1.FollowUpProposals",
+			[]string{"advance>posting-follow-ups", "escalate>proposing-follow-ups-escalated"},
+		},
+		"posting-follow-ups": {
+			workflowv1alpha1.Invoke_KIND_EXTERNAL_ACTION, harnessv1alpha1.ForgeAction_KIND_COMMENT,
+			"post-follow-ups", "pumi.forge.v1alpha1.CommentPosted",
+			[]string{"advance>merged", "escalate>posting-follow-ups-escalated"},
+		},
+	} {
+		state := stateOf(t, w, name)
+		inv := state.GetInvoke()
+		if inv.GetRole() != workflowv1alpha1.Invoke_ROLE_AGENT || inv.GetKind() != want.kind || inv.GetForgeAction() != want.action ||
+			inv.GetTask() != want.task || inv.GetOutputMessage() != want.output {
+			t.Errorf("%s invokes %v", name, inv)
+		}
+		if got := onResult(state); !slices.Equal(got, want.results) {
+			t.Errorf("the transitions of %s on result are %q, want %q", name, got, want.results)
+		}
+	}
+	proposing := stateOf(t, w, "proposing-follow-ups").GetInvoke()
+	if proposing.GetModelRole() != "planner" || !proposing.GetReviewComments() {
+		t.Errorf("proposing-follow-ups invokes %v, want the model role planner and review_comments", proposing)
+	}
+	if first := stateOf(t, w, "reading-comments").GetTransitions()[0]; !first.GetTriage() {
+		t.Error("the first transition of reading-comments is not marked triage")
+	}
+}
+
 // graphHeader is the SPDX header of testdata/workflow.dot (decision 0068).
 const graphHeader = "// SPDX-License-Identifier: Apache-2.0\n// SPDX-FileCopyrightText: The Pumi Authors\n\n" +
 	"// The state machine of the first workflow, written by the test\n" +
@@ -1986,6 +2142,7 @@ func TestEachAgentStateHasAModelRoleOfItsOwn(t *testing.T) {
 	want := map[string]string{
 		"planning": "planner", "second-opinion": "second-opinion", "comparing": "comparer", "plan-review": "plan-reviewer",
 		"implementing": "implementer", "conformance-audit": "auditor", "archived-implementing": "implementer",
+		"proposing-follow-ups": "planner",
 	}
 	for _, a := range arbitrations {
 		want[a.state+"-advocating"], want[a.state+"-challenging"], want[a.state+"-ruling"] = "advocate", "challenger", "arbitrator"
@@ -2412,7 +2569,12 @@ func TestTheFirstWorkflowUntilMergeApproval(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadFrom: %v", err)
 	}
-	merge := []string{"ready-to-merge", "ready-to-merge-escalated", "updating", "updating-escalated", "merging", "merging-escalated", "merged"}
+	// Verifies: RVW-012
+	merge := []string{
+		"ready-to-merge", "ready-to-merge-escalated", "updating", "updating-escalated", "merging", "merging-escalated",
+		"reading-comments", "reading-comments-escalated", "proposing-follow-ups", "proposing-follow-ups-escalated",
+		"posting-follow-ups", "posting-follow-ups-escalated", "merged",
+	}
 	got := map[string]*workflowv1alpha1.State{}
 	for _, s := range w.Definition().GetStates() {
 		got[s.GetName()] = s
@@ -2448,9 +2610,13 @@ func TestTheFirstWorkflowUntilMergeApproval(t *testing.T) {
 }
 
 // checkKeepsTheReads checks that the states by name still read the check
-// results in the outside checks.
+// results in the outside checks, and the reviews while the plan awaits
+// approval.
 func checkKeepsTheReads(t *testing.T, states map[string]*workflowv1alpha1.State) {
 	t.Helper()
+	if !states["awaiting-approval"].GetWait().GetReadReviews() {
+		t.Error("awaiting-approval of the workflow up to merge approval does not read the reviews")
+	}
 	for _, r := range reads {
 		if states[r.state].GetInvoke().GetForgeAction() != harnessv1alpha1.ForgeAction_KIND_CHECK_RESULTS {
 			t.Errorf("the state %s is %v: the plan reads the check results before merge approval (CIR-008)", r.state, states[r.state])

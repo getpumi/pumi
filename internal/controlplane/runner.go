@@ -211,7 +211,11 @@ func (h *runnerHandler) Heartbeat(_ context.Context, req *runnerv1alpha1.Heartbe
 	if err != nil {
 		return nil, err
 	}
-	return &runnerv1alpha1.HeartbeatResponse{Cancel: cancel, LeaseTimeout: durationpb.New(timeout)}, nil
+	available, err := h.svc.reviewsAvailable(req.GetInvocation())
+	if err != nil {
+		return nil, err
+	}
+	return &runnerv1alpha1.HeartbeatResponse{Cancel: cancel, LeaseTimeout: durationpb.New(timeout), ReviewsAvailable: available}, nil
 }
 
 // cancelOf returns the first cancel request in the log that names
@@ -355,6 +359,9 @@ func (h *runnerHandler) reported(req *runnerv1alpha1.ReportRequest, doc *runnerv
 			return nil, err
 		}
 		if err := checkSwitch(i, e, doc); err != nil {
+			return nil, err
+		}
+		if err := checkRejection(i, e, doc); err != nil {
 			return nil, err
 		}
 		evs = append(evs, e)

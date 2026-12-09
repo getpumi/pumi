@@ -562,13 +562,14 @@ namespace Pumi {
     },
   };
 
-  // The permissions. They read no facts: a verdict, an approval, an override
-  // or a cancel spends nothing, so the hard caps do not apply to them, and
-  // the cancel that a reached cap causes is never forbidden by the cap
-  // (decision 0164). approve and override name every principal, so that the
-  // invariant people-decide, not request validation, denies one that is not
-  // a person, and the decision names it. writeVerdict names every runner, so
-  // that verdicts-by-gate-role denies one in the agent role.
+  // The permissions. They read no facts: a verdict, an approval, a rejection,
+  // an override or a cancel spends nothing, so the hard caps do not apply to
+  // them, and the cancel that a reached cap causes is never forbidden by the
+  // cap (decision 0164). approve, override and reject name every principal, so
+  // that the invariants people-decide and people-reject, not request
+  // validation, deny the others, and the decision names them. writeVerdict
+  // names every runner, so that verdicts-by-gate-role denies one in the agent
+  // role.
 
   // Writing a verdict, which only a runner in the gate role may do.
   action writeVerdict appliesTo {
@@ -579,6 +580,14 @@ namespace Pumi {
 
   // Approving, which only a person may do.
   action approve appliesTo {
+    principal: [Person, Agent, Runner, Kernel],
+    resource: [Plan],
+    context: {},
+  };
+
+  // Rejecting a tree, which only a person, or a runner that reports a review
+  // that requests changes, may do (review-comments RVW-005).
+  action reject appliesTo {
     principal: [Person, Agent, Runner, Kernel],
     resource: [Plan],
     context: {},

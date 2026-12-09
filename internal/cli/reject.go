@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: The Pumi Authors
+
+package cli
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+
+	"getpumi.dev/pumi/api/events"
+	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+)
+
+// rejectTree appends the person's rejection of the current tree of a plan that
+// waits for merge approval, with their comment: pumi reject <plan>
+// <comment>... It refuses, and appends nothing, an empty comment, a plan that
+// the log does not have and a plan that does not wait in a state with the
+// merge approval gate (review-comments RVW-006).
+func rejectTree(ctx context.Context, s *Session, args []string, w io.Writer) error {
+	name, comment := args[0], strings.TrimSpace(strings.Join(args[1:], " "))
+	if comment == "" {
+		return errors.New("a rejection needs a comment, because the agent is told it")
+	}
+	_, byName, err := readPlans(ctx, s)
+	if err != nil {
+		return err
+	}
+	p, ok := byName[name]
+	if !ok {
+		return fmt.Errorf("the log has no plan %s", name)
+	}
+	wf, err := s.View.GetWorkflow(ctx, &controlplanev1alpha1.GetWorkflowRequest{})
+	if err != nil {
+		return fmt.Errorf("cannot read the workflow: %w", err)
+	}
+	if state := stateOf(p, wf.GetWorkflow().GetInitial()); p.refinement || !approvalStates(wf.GetWorkflow())[state] {
+		return fmt.Errorf("a plan is rejected while it awaits approval, and the plan %s is in the state %s", name, state)
+	}
+	if p.inputTree == "" {
+		return fmt.Errorf("the plan %s has no tree to reject", name)
+	}
+	e, err := events.New(&eventsv1alpha1.ApprovalRecorded{
+		Person: s.Person, Tree: p.inputTree, Answer: eventsv1alpha1.ApprovalRecorded_ANSWER_REJECTED, Comment: comment,
+	}, attributes(s, name))
+	if err = appendAsPerson(ctx, s, e, err); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(w, "Rejected the tree %s of the plan %s.\n", p.inputTree, name)
+	return err
+}
+
+// readReviews tells the control plane that the reviews of a plan's pull request
+// are available, so that its waiting read starts at once: pumi read-reviews
+// <plan>. It appends no event (review-comments RVW-002).
+func readReviews(ctx context.Context, s *Session, args []string, w io.Writer) error {
+	name := args[0]
+	_, byName, err := readPlans(ctx, s)
+	if err != nil {
+		return err
+	}
+	if _, ok := byName[name]; !ok {
+		return fmt.Errorf("the log has no plan %s", name)
+	}
+	if _, err := s.View.ReviewsAvailable(ctx, &controlplanev1alpha1.ReviewsAvailableRequest{Plan: name}); err != nil {
+		return fmt.Errorf("cannot say that the reviews of the plan %s are available: %w", name, err)
+	}
+	_, err = fmt.Fprintf(w, "The reviews of the plan %s are read now if it waits for them.\n", name)
+	return err
+}

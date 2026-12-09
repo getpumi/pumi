@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: The Pumi Authors
+
+# "waiting" reads the reviews and waits for a person's tasks
+# (review-comments RVW-012).
+name: "small"
+version: "1"
+initial: "waiting"
+
+states {
+  name: "waiting"
+  gate: "mergeApproval"
+  wait {
+    read_reviews: true
+    tasks_for_a_person: true
+  }
+  transitions {
+    trigger { event: "dev.getpumi.approval.recorded" }
+    target: "done"
+    action: "escalate"
+  }
+}
+
+states {
+  name: "done"
+  final {}
+}

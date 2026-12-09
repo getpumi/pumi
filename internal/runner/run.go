@@ -162,6 +162,9 @@ type Forge struct {
 	Repository string
 	// URL is the forge's web URL, or empty for its public host.
 	URL string
+	// Reviewers is the person of each forge login, for the rejections of its
+	// reviews (review-comments RVW-008).
+	Reviewers map[string]string
 }
 
 // Models are the models that the configuration maps a model role to, for

@@ -146,7 +146,23 @@ func TestAnExternalActionStartsTheForgeAdapter(t *testing.T) {
 	}
 }
 
-// TestAForgeAdapterThatIsNotThePinnedOneOrNoneIsNotStarted: an external action
+// TestTheHarnessInvocationOfACommentCarriesTheBody: the forge adapter of a
+// comment gets the action, the head commit and the body.
+//
+// Verifies: FRG-001
+func TestTheHarnessInvocationOfACommentCarriesTheBody(t *testing.T) {
+	f := newFixture(t, forgeTokenMode)
+	f.withForge(t)
+	f.externalAction()
+	f.doc.ForgeAction.Kind, f.doc.ForgeAction.Body = harnessv1alpha1.ForgeAction_KIND_COMMENT, "b"
+	f.runOne(t)
+	action := sentInvocation(t, f.service.log()).GetForge().GetAction()
+	if action.GetKind() != harnessv1alpha1.ForgeAction_KIND_COMMENT || action.GetHeadCommit().GetName() != "c" || action.GetBody() != "b" {
+		t.Errorf("the forge adapter got the action %v", action)
+	}
+}
+
+// TestAForgeAdapterThatIsNotThePinnedOneOrNoneIsNotStarted:an external action
 // fails, with the reason in the log, without a start, when the forge adapter
 // has another SHA-256 than the configured one or there is none.
 //

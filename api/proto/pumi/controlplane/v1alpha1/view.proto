@@ -9,7 +9,8 @@ import "pumi/workflow/v1alpha1/workflow.proto";
 
 // ViewService serves what a person reads beside the event log: an
 // invocation's log, which stays out of the event log (decision 0034), and
-// the workflow that the kernel runs. The control plane serves it beside
+// the workflow that the kernel runs. It also takes the word that a plan's
+// reviews are available, which is no event. The control plane serves it beside
 // ControlPlaneService, whose four verbs it leaves unchanged, and refuses
 // runners. pumi run serves it on its socket (decision 0206).
 service ViewService {
@@ -24,7 +25,21 @@ service ViewService {
   // runs, such as its initial state, which pumi status shows for a plan
   // that has started and fired no transition.
   rpc GetWorkflow(GetWorkflowRequest) returns (GetWorkflowResponse);
+
+  // ReviewsAvailable tells the control plane that the reviews of the plan's
+  // pull request are available, so that its waiting read of them starts at
+  // once. It appends no event and records nobody (review-comments RVW-002).
+  rpc ReviewsAvailable(ReviewsAvailableRequest) returns (ReviewsAvailableResponse);
 }
+
+// ReviewsAvailableRequest is the request of ReviewsAvailable.
+message ReviewsAvailableRequest {
+  // The plan.
+  string plan = 1;
+}
+
+// ReviewsAvailableResponse is the response of ReviewsAvailable.
+message ReviewsAvailableResponse {}
 
 // ReadLogRequest is the request of ReadLog.
 message ReadLogRequest {

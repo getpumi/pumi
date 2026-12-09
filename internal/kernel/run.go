@@ -253,6 +253,12 @@ type kernel struct {
 	// invocation.finished the kernel appended.
 	documents map[string]*runnerv1alpha1.Invocation
 	resolved  map[string]bool
+	// countedReads holds the reads of the reviews that a plan's requests count,
+	// and cancelledReads those that the kernel cancelled or gave up on.
+	countedReads, cancelledReads map[string]bool
+	// replaying is whether the kernel reads the log again as it starts, when it
+	// requests and cancels no read of the reviews.
+	replaying bool
 	// ended holds the invocations whose last lease ended, released or
 	// expired, by the event that ended it.
 	ended map[string]bool
@@ -308,6 +314,9 @@ type planRun struct {
 	// implementing run that succeeds resolves them (UPD-006).
 	trunkMoved *TrunkHead
 	conflicts  []*forgev1alpha1.Update_Conflict
+	// review is what the log says of the reviews of the plan's pull request
+	// (review-comments RVW-001 to RVW-011).
+	review reviewState
 
 	// plan, track and dependsOn are what its plan.added says, and added
 	// is the id of that event.
@@ -709,6 +718,7 @@ func newKernel(cfg Config) (*kernel, error) {
 		}
 	}
 	k := &kernel{
+		countedReads: map[string]bool{}, cancelledReads: map[string]bool{},
 		cfg: cfg, states: map[string]*workflowv1alpha1.State{}, plans: map[string]*planRun{},
 		invocations: map[string]*planRun{}, finished: map[string]bool{}, refusals: map[string][]*harnessv1alpha1.Refusal{},
 		trees: map[string]string{}, requestedIn: map[string]string{}, bases: map[string]TrunkHead{}, denied: map[planGate]bool{}, updates: map[string]*forgev1alpha1.Update{},
@@ -830,13 +840,21 @@ func (k *kernel) start(ctx context.Context, known []*controlplanev1alpha1.Entry)
 	for _, e := range known {
 		k.index(e)
 	}
+	k.replaying = true
 	for _, e := range known {
 		if err := k.handle(ctx, e); err != nil {
 			return err
 		}
 	}
+	k.replaying = false
 	for _, r := range k.order {
 		if err := r.recoverInDoubt(ctx); err != nil {
+			return err
+		}
+		if err := r.recoverRead(ctx); err != nil {
+			return err
+		}
+		if err := r.settleReviews(ctx); err != nil {
 			return err
 		}
 	}
@@ -975,13 +993,21 @@ func (k *kernel) handle(ctx context.Context, entry *controlplanev1alpha1.Entry) 
 			return err
 		}
 	}
+	if r, ok := k.plans[subjectOf(e)]; ok && e.GetSource() != Source {
+		if err := r.gatherRejections(ctx, e); err != nil {
+			return err
+		}
+	}
 	if err := k.fireFor(ctx, e); err != nil {
 		return err
 	}
 	if err := k.recoverEnded(ctx, e); err != nil {
 		return err
 	}
-	return k.schedule(ctx)
+	if err := k.schedule(ctx); err != nil {
+		return err
+	}
+	return k.settleReviews(ctx)
 }
 
 // recoverEnded recovers the invocation whose lease e ends, when e is a
@@ -995,7 +1021,24 @@ func (k *kernel) recoverEnded(ctx context.Context, e *cloudeventsv1.CloudEvent) 
 	if !ok {
 		return nil
 	}
+	if subjectOf(e) == r.review.read && !k.replaying {
+		return r.recoverRead(ctx)
+	}
 	return r.recoverInDoubt(ctx)
+}
+
+// settleReviews settles the reads of the reviews of every plan, unless the
+// kernel reads the log again as it starts.
+func (k *kernel) settleReviews(ctx context.Context) error {
+	if k.replaying {
+		return nil
+	}
+	for _, r := range k.order {
+		if err := r.settleReviews(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // fireFor fires the transition of the trigger that e is, if any.
@@ -1068,6 +1111,13 @@ func (r *planRun) checkResult(ctx context.Context, e *cloudeventsv1.CloudEvent) 
 	}
 	if trigger, err = r.checkCommands(ctx, e); err != nil || trigger != workflow.Result {
 		return trigger, err
+	}
+	// A run that does not propose exactly once for each comment to triage
+	// failed (review-comments RVW-010).
+	if protoreflect.FullName(r.k.documents[r.invocation].GetOutputMessage()) == proposalsOutput {
+		if _, ok := r.proposalsOf(r.invocation); !ok {
+			return workflow.Failed, nil
+		}
 	}
 	if len(r.k.noVerdict(r.invocation)) > 0 {
 		return workflow.InDoubt, nil
@@ -1244,7 +1294,11 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 			return err
 		}
 		k.documents[req.GetInvocation()] = doc
-		if r, ok := k.plans[req.GetPlan()]; ok {
+		// A read of the reviews beside a wait state is not the state's
+		// invocation (review-comments RVW-001).
+		if r, ok := k.plans[req.GetPlan()]; ok && doc.GetRejections() != nil {
+			r.followRead(req.GetInvocation(), e.GetId())
+		} else if ok {
 			r.invocation, r.requested = req.GetInvocation(), e.GetId()
 			r.requests++
 			r.runs = append(r.runs, req.GetInvocation())
@@ -1292,6 +1346,18 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 		delete(k.requestedIn, f.GetInvocation())
 		r, found := k.invocations[f.GetInvocation()]
 		if !found {
+			return nil
+		}
+		if k.documents[f.GetInvocation()].GetRejections() != nil {
+			r.followReadEnd(f.GetInvocation(), e.GetId())
+			return nil
+		}
+		// The tree of a run that proposes follow-ups is never the plan's head
+		// or a stopped run's tree (review-comments RVW-010).
+		if protoreflect.FullName(k.documents[f.GetInvocation()].GetOutputMessage()) == proposalsOutput {
+			if proposals, valid := r.proposalsOf(f.GetInvocation()); valid && f.GetOutcome() == eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
+				r.review.proposals = proposals
+			}
 			return nil
 		}
 		// The tree of a run of an arbitration, such as a copy that a side ran
@@ -1363,6 +1429,9 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 				r.followUpdate(u, tree)
 			} else if doc.GetOutputMessage() == string(implementationOutput) {
 				r.conflicts = nil
+				r.review.sentBack = ""
+			} else if doc.GetForgeAction().GetKind() == harnessv1alpha1.ForgeAction_KIND_REVIEWS {
+				r.followComments(f.GetInvocation())
 			}
 			r.stopped = nil
 		case eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED:
@@ -1410,6 +1479,9 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 			r.round, r.roundTree = nil, ""
 			r.followPersonWait(tf.GetToState())
 			r.waitingApproval = r.waitsForApproval(tf.GetToState())
+			if r.readsReviews(tf.GetToState()) {
+				r.review.readCause = e.GetId()
+			}
 			if tf.GetAction() == mergeAction {
 				r.mergeDecision = tf.GetDecision()
 			}
@@ -1423,6 +1495,20 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 		}
 		if r, ok := k.plans[subjectOf(e)]; ok {
 			r.followApproval(&a)
+			if a.GetAnswer() == eventsv1alpha1.ApprovalRecorded_ANSWER_REJECTED {
+				r.followRejection(e.GetId(), &a)
+			}
+		}
+		return nil
+	},
+	// A cancelled read of the reviews is not the plan's running read.
+	events.TypeCancelRequested: func(k *kernel, e *cloudeventsv1.CloudEvent) error {
+		var c eventsv1alpha1.CancelRequested
+		if err := unpack(e, &c); err != nil {
+			return err
+		}
+		if r, ok := k.invocations[c.GetInvocation()]; ok && r.review.read == c.GetInvocation() {
+			r.forgetRead(c.GetInvocation())
 		}
 		return nil
 	},
@@ -1817,7 +1903,7 @@ func (r *planRun) fire(ctx context.Context, e *cloudeventsv1.CloudEvent, trigger
 		// reported it, and one for a conflict only after an update that listed
 		// conflicts, which also leave only escalate of the state's other result
 		// transitions (trunk-update UPD-001 and UPD-006).
-		case r.skipsRequestMove(t), r.skipsChecksPending(t), r.skipsBehind(t), r.skipsForUpdate(t):
+		case r.skipsRequestMove(t), r.skipsChecksPending(t), r.skipsBehind(t), r.skipsForUpdate(t), r.skipsTriage(t):
 			continue
 		case i < len(made) && (t.Action != arbitrateAction || made[i].action == arbitrateAction):
 			d = made[i]
@@ -2011,6 +2097,7 @@ func (r *planRun) transition(ctx context.Context, e *cloudeventsv1.CloudEvent, t
 	// of the dispute, or of the ruling against the work (arbitration ARB-003
 	// and ARB-011).
 	r.openFor(t.Action, trigger, r.state, e.GetId())
+	r.enterReviews(t.Target, tf.GetId())
 	evs := []*cloudeventsv1.CloudEvent{tf}
 	if inv, ok := target.GetEntry().(*workflowv1alpha1.State_Invoke); ok && !r.k.skipsMeasurement(inv.Invoke) {
 		req, err := r.request(ctx, t.Target, inv.Invoke, tf.GetId())
@@ -2091,7 +2178,7 @@ func (r *planRun) question(trigger string, denials []string) string {
 		}
 		q += " The run asked for commands that cannot be granted: " + strings.Join(names, "; ") + " (decision 0357)."
 	}
-	q += r.exceptionQuestion(trigger)
+	q += r.exceptionQuestion(trigger) + r.proposalsQuestion(trigger)
 	if a := r.k.asks[r.invocation]; a != nil && trigger == string(workflow.Asked) {
 		names := make([]string, 0, len(a.commands))
 		for _, c := range a.commands {
@@ -2305,7 +2392,7 @@ const branchPrefix = "pumi/"
 // merge message and the decision that allowed it (AMG-003 and AMG-006). Any
 // other document has none (forge-adapter FRG-003).
 func (r *planRun) forgeAction(ctx context.Context, doc *runnerv1alpha1.Invocation, inv *workflowv1alpha1.Invoke) error {
-	doc.ForgeAction = nil
+	doc.ForgeAction, doc.Rejections = nil, nil
 	if inv.GetKind() != workflowv1alpha1.Invoke_KIND_EXTERNAL_ACTION {
 		return nil
 	}
@@ -2325,6 +2412,12 @@ func (r *planRun) forgeAction(ctx context.Context, doc *runnerv1alpha1.Invocatio
 		doc.ForgeAction.Body += r.mergeSection(titleOf(head), doc.Input.Tree)
 	case harnessv1alpha1.ForgeAction_KIND_MERGE:
 		return r.setMerge(ctx, doc.ForgeAction, titleOf(head), doc.Input.Tree)
+	case harnessv1alpha1.ForgeAction_KIND_REVIEWS:
+		if inv.GetTask() == workflow.ReadReviewsTask {
+			doc.Rejections = r.rejectionsOfDocument()
+		}
+	case harnessv1alpha1.ForgeAction_KIND_COMMENT:
+		doc.ForgeAction.Body = r.followUpsBody()
 	case harnessv1alpha1.ForgeAction_KIND_CHECK_RESULTS, harnessv1alpha1.ForgeAction_KIND_HEAD_STATE,
 		harnessv1alpha1.ForgeAction_KIND_MERGE_STATUS, harnessv1alpha1.ForgeAction_KIND_UPDATE,
 		harnessv1alpha1.ForgeAction_KIND_UNSPECIFIED:
@@ -2545,6 +2638,9 @@ func (r *planRun) agentTask(ctx context.Context, task string, state *workflowv1a
 	// its model role, is told (requirements EXC-009 and EXC-012).
 	section += r.grantedSection()
 	section += r.refusedExceptionsSection(inv.GetModelRole())
+	// The run that proposes follow-ups is given the comments to triage
+	// (review-comments RVW-010).
+	section += r.reviewCommentsSection(inv)
 	// An agent run after a person refused commands to its model role, or, for
 	// planning, after the output listed a command that is not one simple
 	// command, gets them with the reasons (decisions 0356, 0357 and 0361).
@@ -2595,6 +2691,9 @@ func (r *planRun) gateFindingsSections(inv *workflowv1alpha1.Invoke) string {
 	}
 	if len(r.conflicts) > 0 {
 		sections += "\n" + r.conflictsSection()
+	}
+	if rejections := r.rejectionsSection(); rejections != "" {
+		sections += "\n" + rejections
 	}
 	return sections
 }
@@ -2748,12 +2847,13 @@ func (r *planRun) recoverInDoubt(ctx context.Context) error {
 }
 
 // runsAgain reports whether a forge action of the kind in doubt is safe to run
-// again with nothing asked: a push, which does the same twice, a read, which
-// changes nothing on the forge, and an update, which only fetches (trunk-update
-// UPD-002).
+// again with nothing asked: a push and a comment, which do the same twice, a
+// read, which changes nothing on the forge, and an update, which only fetches
+// (trunk-update UPD-002, review-comments RVW-009 and RVW-011).
 func runsAgain(kind harnessv1alpha1.ForgeAction_Kind) bool {
 	return kind == harnessv1alpha1.ForgeAction_KIND_PUSH || kind == harnessv1alpha1.ForgeAction_KIND_CHECK_RESULTS ||
-		kind == harnessv1alpha1.ForgeAction_KIND_HEAD_STATE || kind == harnessv1alpha1.ForgeAction_KIND_UPDATE
+		kind == harnessv1alpha1.ForgeAction_KIND_HEAD_STATE || kind == harnessv1alpha1.ForgeAction_KIND_UPDATE ||
+		kind == harnessv1alpha1.ForgeAction_KIND_REVIEWS || kind == harnessv1alpha1.ForgeAction_KIND_COMMENT
 }
 
 // ask asks the adapter of the plan's external action in doubt whether the

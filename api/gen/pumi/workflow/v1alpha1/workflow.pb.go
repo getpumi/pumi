@@ -433,9 +433,15 @@ type Invoke struct {
 	// The action that an external action does on the forge, which also fixes
 	// its output message (forge-adapter FRG-003). A state that starts an
 	// external action names one; no other state may.
-	ForgeAction   v1alpha1.ForgeAction_Kind `protobuf:"varint,16,opt,name=forge_action,json=forgeAction,proto3,enum=pumi.harness.v1alpha1.ForgeAction_Kind" json:"forge_action,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ForgeAction v1alpha1.ForgeAction_Kind `protobuf:"varint,16,opt,name=forge_action,json=forgeAction,proto3,enum=pumi.harness.v1alpha1.ForgeAction_Kind" json:"forge_action,omitempty"`
+	// Whether the kernel adds to the task of an agent run each comment to triage
+	// of the plan's last read of the reviews that succeeded, with its id, author,
+	// text and the lines it names (review-comments RVW-010). The kernel fires
+	// failed for a run whose output does not propose exactly once for each. Only
+	// a state that starts a harness may set it (RVW-012).
+	ReviewComments bool `protobuf:"varint,17,opt,name=review_comments,json=reviewComments,proto3" json:"review_comments,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Invoke) Reset() {
@@ -580,6 +586,13 @@ func (x *Invoke) GetForgeAction() v1alpha1.ForgeAction_Kind {
 	return v1alpha1.ForgeAction_Kind(0)
 }
 
+func (x *Invoke) GetReviewComments() bool {
+	if x != nil {
+		return x.ReviewComments
+	}
+	return false
+}
+
 // Wait is an entry that starts nothing: the state waits for an event.
 type Wait struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -596,8 +609,15 @@ type Wait struct {
 	// ruling for an exception request that has entries, and the answer that
 	// resolves the wait is a yes with the tree of EXC-011 or a no.
 	ExceptionApproval bool `protobuf:"varint,2,opt,name=exception_approval,json=exceptionApproval,proto3" json:"exception_approval,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// Whether the kernel reads the reviews of the plan's pull request while the
+	// plan waits here and no person's approval of its tree is recorded: it
+	// requests the forge action reviews with the task read-reviews on entry and
+	// after each read ends, as an invocation that fires no transition and counts
+	// no attempt of the gate (review-comments RVW-001). Only a state with a gate
+	// that waits for neither of the above may set it (RVW-012).
+	ReadReviews   bool `protobuf:"varint,3,opt,name=read_reviews,json=readReviews,proto3" json:"read_reviews,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Wait) Reset() {
@@ -640,6 +660,13 @@ func (x *Wait) GetTasksForAPerson() bool {
 func (x *Wait) GetExceptionApproval() bool {
 	if x != nil {
 		return x.ExceptionApproval
+	}
+	return false
+}
+
+func (x *Wait) GetReadReviews() bool {
+	if x != nil {
+		return x.ReadReviews
 	}
 	return false
 }
@@ -733,7 +760,14 @@ type Transition struct {
 	// that lists any it skips every other result transition of the state but
 	// escalate. Only a transition on result of a state whose external action has
 	// the forge action update may set it (UPD-008).
-	Conflict      bool `protobuf:"varint,9,opt,name=conflict,proto3" json:"conflict,omitempty"`
+	Conflict bool `protobuf:"varint,9,opt,name=conflict,proto3" json:"conflict,omitempty"`
+	// Whether the transition holds only when there is a comment to triage
+	// (review-comments RVW-009): the kernel skips it unless the result of the
+	// state's read of the reviews, a pumi.forge.v1alpha1.Reviews, has one, and
+	// after a result that has one it skips every other result transition of the
+	// state but escalate. Only a transition on result of a state whose external
+	// action has the forge action reviews may set it (RVW-012).
+	Triage        bool `protobuf:"varint,10,opt,name=triage,proto3" json:"triage,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -827,6 +861,13 @@ func (x *Transition) GetBehind() bool {
 func (x *Transition) GetConflict() bool {
 	if x != nil {
 		return x.Conflict
+	}
+	return false
+}
+
+func (x *Transition) GetTriage() bool {
+	if x != nil {
+		return x.Triage
 	}
 	return false
 }
@@ -1263,7 +1304,7 @@ const file_pumi_workflow_v1alpha1_workflow_proto_rawDesc = "" +
 	"\x04wait\x18\x05 \x01(\v2\x1c.pumi.workflow.v1alpha1.WaitH\x00R\x04wait\x125\n" +
 	"\x05final\x18\x06 \x01(\v2\x1d.pumi.workflow.v1alpha1.FinalH\x00R\x05final\x12D\n" +
 	"\vtransitions\x18\a \x03(\v2\".pumi.workflow.v1alpha1.TransitionR\vtransitionsB\a\n" +
-	"\x05entry\"\x8d\x06\n" +
+	"\x05entry\"\xb6\x06\n" +
 	"\x06Invoke\x127\n" +
 	"\x04role\x18\x01 \x01(\x0e2#.pumi.workflow.v1alpha1.Invoke.RoleR\x04role\x127\n" +
 	"\x04kind\x18\x02 \x01(\x0e2#.pumi.workflow.v1alpha1.Invoke.KindR\x04kind\x12\x12\n" +
@@ -1286,7 +1327,8 @@ const file_pumi_workflow_v1alpha1_workflow_proto_rawDesc = "" +
 	"\x11metric_thresholds\x18\x0e \x01(\bR\x10metricThresholds\x12\x1f\n" +
 	"\vhead_commit\x18\x0f \x01(\bR\n" +
 	"headCommit\x12J\n" +
-	"\fforge_action\x18\x10 \x01(\x0e2'.pumi.harness.v1alpha1.ForgeAction.KindR\vforgeAction\";\n" +
+	"\fforge_action\x18\x10 \x01(\x0e2'.pumi.harness.v1alpha1.ForgeAction.KindR\vforgeAction\x12'\n" +
+	"\x0freview_comments\x18\x11 \x01(\bR\x0ereviewComments\";\n" +
 	"\x04Role\x12\x14\n" +
 	"\x10ROLE_UNSPECIFIED\x10\x00\x12\x0e\n" +
 	"\n" +
@@ -1297,12 +1339,13 @@ const file_pumi_workflow_v1alpha1_workflow_proto_rawDesc = "" +
 	"\fKIND_HARNESS\x10\x01\x12\x0e\n" +
 	"\n" +
 	"KIND_CHECK\x10\x02\x12\x18\n" +
-	"\x14KIND_EXTERNAL_ACTION\x10\x03\"b\n" +
+	"\x14KIND_EXTERNAL_ACTION\x10\x03\"\x85\x01\n" +
 	"\x04Wait\x12+\n" +
 	"\x12tasks_for_a_person\x18\x01 \x01(\bR\x0ftasksForAPerson\x12-\n" +
-	"\x12exception_approval\x18\x02 \x01(\bR\x11exceptionApproval\"\x1f\n" +
+	"\x12exception_approval\x18\x02 \x01(\bR\x11exceptionApproval\x12!\n" +
+	"\fread_reviews\x18\x03 \x01(\bR\vreadReviews\"\x1f\n" +
 	"\x05Final\x12\x16\n" +
-	"\x06merged\x18\x01 \x01(\bR\x06merged\"\xdc\x02\n" +
+	"\x06merged\x18\x01 \x01(\bR\x06merged\"\xf4\x02\n" +
 	"\n" +
 	"Transition\x129\n" +
 	"\atrigger\x18\x01 \x01(\v2\x1f.pumi.workflow.v1alpha1.TriggerR\atrigger\x12\x16\n" +
@@ -1313,7 +1356,9 @@ const file_pumi_workflow_v1alpha1_workflow_proto_rawDesc = "" +
 	"\breversal\x18\x06 \x01(\bR\breversal\x12%\n" +
 	"\x0echecks_pending\x18\a \x01(\bR\rchecksPending\x12\x16\n" +
 	"\x06behind\x18\b \x01(\bR\x06behind\x12\x1a\n" +
-	"\bconflict\x18\t \x01(\bR\bconflict\"\xf5\x04\n" +
+	"\bconflict\x18\t \x01(\bR\bconflict\x12\x16\n" +
+	"\x06triage\x18\n" +
+	" \x01(\bR\x06triage\"\xf5\x04\n" +
 	"\aTrigger\x12J\n" +
 	"\x06result\x18\x01 \x01(\v20.pumi.workflow.v1alpha1.Trigger.InvocationResultH\x00R\x06result\x12H\n" +
 	"\aentered\x18\x02 \x01(\v2,.pumi.workflow.v1alpha1.Trigger.StateEnteredH\x00R\aentered\x12\x16\n" +

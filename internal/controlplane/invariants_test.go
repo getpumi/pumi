@@ -43,6 +43,9 @@ func policySet(t *testing.T, name, text string) *cedar.PolicySet {
 	return set
 }
 
+// The invariant people-reject is RVW-005's.
+//
+// Verifies: RVW-005
 func TestInvariantsAreTheSixForbidPoliciesOf0142(t *testing.T) {
 	set := policySet(t, "invariants.cedar", policy.Invariants)
 	ids := []string{}
@@ -54,7 +57,7 @@ func TestInvariantsAreTheSixForbidPoliciesOf0142(t *testing.T) {
 	}
 	sort.Strings(ids)
 	want := []string{
-		"invariant.approved-head", "invariant.caps", "invariant.people-decide",
+		"invariant.approved-head", "invariant.caps", "invariant.people-decide", "invariant.people-reject",
 		"invariant.protected-paths", "invariant.verdicts-by-gate-role", "invariant.verify",
 	}
 	if !slices.Equal(ids, want) {

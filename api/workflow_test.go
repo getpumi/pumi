@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -77,7 +78,7 @@ func TestAStateHasANameAParentAGateAnEntryAndOrderedTransitions(t *testing.T) {
 
 func TestAnInvokeEntryNamesTheRoleTheKindTheTaskTheOutputMessageTheModelRoleTheComponentReturnsTreeAndItsInputs(t *testing.T) {
 	inv := (&workflowv1alpha1.Invoke{}).ProtoReflect().Descriptor()
-	if got, want := fieldNames(inv), []string{"component", "coverage", "forge_action", "handoff", "head_commit", "kind", "metric_thresholds", "model_role", "narratives", "output_message", "plan_grants", "planning_output", "project_checks", "returns_tree", "role", "task"}; !slices.Equal(got, want) {
+	if got, want := fieldNames(inv), []string{"component", "coverage", "forge_action", "handoff", "head_commit", "kind", "metric_thresholds", "model_role", "narratives", "output_message", "plan_grants", "planning_output", "project_checks", "returns_tree", "review_comments", "role", "task"}; !slices.Equal(got, want) {
 		t.Fatalf("Invoke has %q, want %q (decisions 0168, 0233, 0272, 0282, 0298, 0317, 0332, 0356, 0377, 0400 and 0402)", got, want)
 	}
 	if f := fieldOf(t, inv, "project_checks"); f.Number() != 13 {
@@ -115,12 +116,13 @@ func TestAnInvokeEntryNamesTheForgeAction(t *testing.T) {
 	}
 }
 
-// Verifies: PRS-001
+// Verifies: PRS-001, RVW-001
 // TestWaitCarriesOnlyTasksForAPerson: a wait says only whether the plan waits
-// there for its tasks for a person (decision 0470).
+// there for its tasks for a person (decision 0470), for an exception's
+// approval, and whether the reviews are read there.
 func TestWaitCarriesOnlyTasksForAPerson(t *testing.T) {
 	md := (&workflowv1alpha1.Wait{}).ProtoReflect().Descriptor()
-	if got, want := fieldNames(md), []string{"exception_approval", "tasks_for_a_person"}; !slices.Equal(got, want) {
+	if got, want := fieldNames(md), []string{"exception_approval", "read_reviews", "tasks_for_a_person"}; !slices.Equal(got, want) {
 		t.Fatalf("%s has %q, want %q", md.FullName(), got, want)
 	}
 	if f := fieldOf(t, md, "tasks_for_a_person"); f.Kind() != protoreflect.BoolKind || f.IsList() {
@@ -142,7 +144,7 @@ func TestFinalCarriesMerged(t *testing.T) {
 
 func TestATransitionHasATriggerATargetAnActionAndTheArchiveStepsItHoldsUnder(t *testing.T) {
 	tr := (&workflowv1alpha1.Transition{}).ProtoReflect().Descriptor()
-	if got, want := fieldNames(tr), []string{"action", "archive_steps", "behind", "checks_pending", "conflict", "requester", "reversal", "target", "trigger"}; !slices.Equal(got, want) {
+	if got, want := fieldNames(tr), []string{"action", "archive_steps", "behind", "checks_pending", "conflict", "requester", "reversal", "target", "triage", "trigger"}; !slices.Equal(got, want) {
 		t.Fatalf("Transition has %q, want %q (decisions 0168 and 0296)", got, want)
 	}
 	if f := fieldOf(t, tr, "archive_steps"); !f.IsList() || f.Enum() == nil || f.Enum().FullName() != "pumi.config.v1alpha1.Project.ArchiveStep" {
@@ -423,6 +425,34 @@ func TestTheForgeSectionHasACheckInterval(t *testing.T) {
 	f := fieldOf(t, forge, "check_interval")
 	if f.Number() != 6 || f.Message() == nil || f.Message().FullName() != "google.protobuf.Duration" {
 		t.Errorf("Forge.check_interval is not a google.protobuf.Duration with the number 6")
+	}
+}
+
+// Verifies: RVW-008, RVW-009, RVW-010
+func TestTheReviewSchema(t *testing.T) {
+	forge := (&configv1alpha1.Forge{}).ProtoReflect().Descriptor()
+	if f := fieldOf(t, forge, "reviewers"); !f.IsMap() || f.Number() != 7 {
+		t.Error("Forge.reviewers is not a map with the number 7")
+	}
+	approval := (&eventsv1alpha1.ApprovalRecorded{}).ProtoReflect().Descriptor()
+	if got, want := fieldNames(approval), []string{"answer", "comment", "invocation", "line_comments", "person", "review", "tree"}; !slices.Equal(got, want) {
+		t.Errorf("ApprovalRecorded has %q, want %q", got, want)
+	}
+	if got, want := fieldNames(fieldOf(t, approval, "line_comments").Message()), []string{"author", "body", "id", "line", "lines", "path", "start_line"}; !slices.Equal(got, want) {
+		t.Errorf("LineComment has %q, want %q", got, want)
+	}
+	for name, fields := range map[string][]string{
+		"pumi.forge.v1alpha1.Reviews":              {"head_commit", "pull_request", "reviews"},
+		"pumi.forge.v1alpha1.CommentPosted":        {"id", "url"},
+		"pumi.workflow.v1alpha1.FollowUpProposals": {"proposals"},
+	} {
+		mt, _, err := Output(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := fieldNames(mt.Descriptor()); !slices.Equal(got, fields) {
+			t.Errorf("%s has %q, want %q", name, got, fields)
+		}
 	}
 }
 

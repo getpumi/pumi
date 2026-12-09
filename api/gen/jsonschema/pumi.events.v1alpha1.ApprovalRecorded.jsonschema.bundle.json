@@ -1,9 +1,99 @@
 {
   "$defs": {
+    "pumi.events.v1alpha1.ApprovalRecorded.LineComment.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "LineComment is a comment of a rejection on a line or lines of a file\n (review-comments RVW-003).",
+      "patternProperties": {
+        "^(start_line)$": {
+          "anyOf": [
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The first line of a comment on several lines, or 0."
+        }
+      },
+      "properties": {
+        "author": {
+          "default": "",
+          "description": "The login of its author.",
+          "type": "string"
+        },
+        "body": {
+          "default": "",
+          "description": "The comment.",
+          "type": "string"
+        },
+        "id": {
+          "default": "",
+          "description": "The forge's id of the comment.",
+          "type": "string"
+        },
+        "line": {
+          "anyOf": [
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The line that the comment is on, or the last of its lines."
+        },
+        "lines": {
+          "default": "",
+          "description": "The text of the lines it names, as the forge shows them.",
+          "type": "string"
+        },
+        "path": {
+          "default": "",
+          "description": "The path of the file.",
+          "type": "string"
+        },
+        "startLine": {
+          "anyOf": [
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The first line of a comment on several lines, or 0."
+        }
+      },
+      "title": "Line Comment",
+      "type": "object"
+    },
     "pumi.events.v1alpha1.ApprovalRecorded.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
-      "description": "ApprovalRecorded is the data of dev.getpumi.approval.recorded: a person\n approves or rejects.",
+      "description": "ApprovalRecorded is the data of dev.getpumi.approval.recorded: a person\n approves or rejects. A person or a runner's read of a pull request's reviews\n rejects, and only a person approves (review-comments RVW-005).",
+      "patternProperties": {
+        "^(line_comments)$": {
+          "description": "The line comments of a rejection that a review gave.",
+          "items": {
+            "$ref": "#/$defs/pumi.events.v1alpha1.ApprovalRecorded.LineComment.jsonschema.json"
+          },
+          "type": "array"
+        }
+      },
       "properties": {
         "answer": {
           "anyOf": [
@@ -28,9 +118,31 @@
           "description": "Approved or rejected.",
           "title": "Answer"
         },
+        "comment": {
+          "default": "",
+          "description": "The comment of a rejection (review-comments RVW-003 and RVW-006).",
+          "type": "string"
+        },
+        "invocation": {
+          "default": "",
+          "description": "The read of the reviews that recorded the rejection; empty for a person's\n answer.",
+          "type": "string"
+        },
+        "lineComments": {
+          "description": "The line comments of a rejection that a review gave.",
+          "items": {
+            "$ref": "#/$defs/pumi.events.v1alpha1.ApprovalRecorded.LineComment.jsonschema.json"
+          },
+          "type": "array"
+        },
         "person": {
           "default": "",
           "description": "The person.",
+          "type": "string"
+        },
+        "review": {
+          "default": "",
+          "description": "The forge's id of the review that the rejection records; empty for a\n person's answer.",
           "type": "string"
         },
         "tree": {

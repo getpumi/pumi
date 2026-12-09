@@ -68,6 +68,17 @@ const (
 	faultUnfetchedTrunk   = "reports the new trunk commit without fetching it"
 	faultShallowTrunk     = "fetches the trunk with depth 1"
 	faultUpdatePushes     = "pushes a branch during the update"
+
+	faultDismissedAsRequested = "reports a dismissed review as requesting changes"
+	faultRequestedAsCommented = "reports a review that requests changes as commented"
+	faultNoReview             = "leaves out a review"
+	faultNoLineComment        = "leaves out a line comment"
+	faultNoPath               = "reports a line comment without its path"
+	faultNoLine               = "reports a line comment without its line"
+	faultNoLines              = "reports a line comment without the text of its lines"
+	faultOtherPull            = "posts the comment on another pull request"
+	faultOtherBody            = "posts the comment with another body"
+	faultPostsAgain           = "posts the comment again when the action runs again"
 )
 
 // mergeCommits is a way of the fake forge adapter, not a fault: it merges with
@@ -86,7 +97,7 @@ func fakeForgeAdapterOf(fault string) ForgeAdapter {
 // forgeScenarioNames are the scenarios of RunForge.
 var forgeScenarioNames = []string{
 	"forge-push", "forge-check-results", "forge-head-state", "forge-merge", "forge-merge-head-moved", "forge-merge-status", "forge-token",
-	"forge-no-head-commit", "forge-update",
+	"forge-no-head-commit", "forge-update", "forge-reviews", "forge-comment",
 }
 
 // failedForge plays each scenario of RunForge against the fake forge adapter
@@ -140,6 +151,17 @@ func TestRunForgePassesAGoodAdapter(t *testing.T) {
 func TestRunForgeFailsOnlyTheScenarioOfTheFault(t *testing.T) {
 	t.Parallel()
 	for fault, want := range map[string][]string{
+		faultDismissedAsRequested: {"forge-reviews"},
+		faultRequestedAsCommented: {"forge-reviews"},
+		faultNoReview:             {"forge-reviews"},
+		faultNoLineComment:        {"forge-reviews"},
+		faultNoPath:               {"forge-reviews"},
+		faultNoLine:               {"forge-reviews"},
+		faultNoLines:              {"forge-reviews"},
+		faultOtherPull:            {"forge-comment"},
+		faultOtherBody:            {"forge-comment"},
+		faultPostsAgain:           {"forge-comment"},
+
 		faultNoPush:           {"forge-push"},
 		faultSecondPull:       {"forge-push"},
 		faultFailedAsPassed:   {"forge-check-results"},
@@ -467,6 +489,10 @@ func (f *fakeForge) run() (proto.Message, error) {
 		return f.mergeStatus()
 	case harnessv1alpha1.ForgeAction_KIND_UPDATE:
 		return f.update()
+	case harnessv1alpha1.ForgeAction_KIND_REVIEWS:
+		return f.reviews()
+	case harnessv1alpha1.ForgeAction_KIND_COMMENT:
+		return f.comment()
 	case harnessv1alpha1.ForgeAction_KIND_UNSPECIFIED:
 	}
 	return nil, fmt.Errorf("no action")
@@ -875,6 +901,145 @@ func (f *fakeForge) reportTrunk(ctx context.Context, fetch *exec.Cmd, gitDir, tr
 		return nil, err
 	}
 	return &forgev1alpha1.Update{TrunkCommit: commit, TrunkTree: tree}, nil
+}
+
+// reviews reports the reviews of the pull request of the head commit, with
+// their line comments and the text of the lines they name.
+func (f *fakeForge) reviews() (proto.Message, error) {
+	pull, err := f.pullOfHead()
+	if err != nil {
+		return nil, err
+	}
+	number := strconv.Itoa(pull.Number)
+	var listed []struct {
+		ID   int `json:"id"`
+		User struct {
+			Login string `json:"login"`
+		} `json:"user"`
+		State    string `json:"state"`
+		Body     string `json:"body"`
+		CommitID string `json:"commit_id"`
+		URL      string `json:"html_url"`
+	}
+	if err := f.get("/pulls/"+number+"/reviews", &listed); err != nil {
+		return nil, err
+	}
+	states := map[string]forgev1alpha1.Reviews_Review_State{
+		"CHANGES_REQUESTED": forgev1alpha1.Reviews_Review_STATE_CHANGES_REQUESTED,
+		"COMMENTED":         forgev1alpha1.Reviews_Review_STATE_COMMENTED,
+		"APPROVED":          forgev1alpha1.Reviews_Review_STATE_APPROVED,
+		"DISMISSED":         forgev1alpha1.Reviews_Review_STATE_DISMISSED,
+	}
+	out := &forgev1alpha1.Reviews{HeadCommit: f.inv.GetForge().GetAction().GetHeadCommit().GetName(), PullRequest: number}
+	for i, r := range listed {
+		if f.fault == faultNoReview && i == 1 {
+			continue
+		}
+		state := states[r.State]
+		switch {
+		case f.fault == faultDismissedAsRequested && state == forgev1alpha1.Reviews_Review_STATE_DISMISSED:
+			state = forgev1alpha1.Reviews_Review_STATE_CHANGES_REQUESTED
+		case f.fault == faultRequestedAsCommented && state == forgev1alpha1.Reviews_Review_STATE_CHANGES_REQUESTED:
+			state = forgev1alpha1.Reviews_Review_STATE_COMMENTED
+		}
+		review := &forgev1alpha1.Reviews_Review{
+			Id: strconv.Itoa(r.ID), Login: r.User.Login, State: state, Body: r.Body, Commit: r.CommitID, Url: r.URL,
+		}
+		comments, err := f.lineComments(number, r.ID)
+		if err != nil {
+			return nil, err
+		}
+		review.Comments = comments
+		out.Reviews = append(out.Reviews, review)
+	}
+	return out, nil
+}
+
+// lineComments returns the line comments of the review of the pull request.
+func (f *fakeForge) lineComments(pull string, review int) ([]*eventsv1alpha1.ApprovalRecorded_LineComment, error) {
+	var listed []struct {
+		ID   int `json:"id"`
+		User struct {
+			Login string `json:"login"`
+		} `json:"user"`
+		Path      string `json:"path"`
+		Line      int32  `json:"line"`
+		StartLine int32  `json:"start_line"`
+		Body      string `json:"body"`
+		DiffHunk  string `json:"diff_hunk"`
+	}
+	if err := f.get("/pulls/"+pull+"/reviews/"+strconv.Itoa(review)+"/comments", &listed); err != nil {
+		return nil, err
+	}
+	var out []*eventsv1alpha1.ApprovalRecorded_LineComment
+	for i, c := range listed {
+		if f.fault == faultNoLineComment && i == 0 {
+			continue
+		}
+		// The hunk ends at the commented line.
+		hunk := strings.Split(c.DiffHunk, "\n")
+		n := 1
+		if c.StartLine > 0 {
+			n = int(c.Line-c.StartLine) + 1
+		}
+		var lines []string
+		for _, line := range hunk[max(len(hunk)-n, 0):] {
+			lines = append(lines, line[min(1, len(line)):])
+		}
+		comment := &eventsv1alpha1.ApprovalRecorded_LineComment{
+			Id: strconv.Itoa(c.ID), Path: c.Path, Line: c.Line, StartLine: c.StartLine,
+			Lines: strings.Join(lines, "\n"), Body: c.Body, Author: c.User.Login,
+		}
+		switch f.fault {
+		case faultNoPath:
+			comment.Path = ""
+		case faultNoLine:
+			comment.Line = 0
+		case faultNoLines:
+			comment.Lines = ""
+		}
+		out = append(out, comment)
+	}
+	return out, nil
+}
+
+// comment posts the body as a comment on the pull request of the head commit,
+// unless an earlier comment has its first line.
+func (f *fakeForge) comment() (proto.Message, error) {
+	pull, err := f.pullOfHead()
+	if err != nil {
+		return nil, err
+	}
+	number := pull.Number
+	if f.fault == faultOtherPull {
+		number++
+	}
+	path := "/issues/" + strconv.Itoa(number) + "/comments"
+	type issueComment struct {
+		ID   int    `json:"id"`
+		Body string `json:"body"`
+		URL  string `json:"html_url"`
+	}
+	var listed []issueComment
+	if err := f.get(path, &listed); err != nil {
+		return nil, err
+	}
+	body := f.inv.GetForge().GetAction().GetBody()
+	first, _, _ := strings.Cut(body, "\n")
+	for _, c := range listed {
+		if line, _, _ := strings.Cut(c.Body, "\n"); line == first && f.fault != faultPostsAgain {
+			return &forgev1alpha1.CommentPosted{Id: strconv.Itoa(c.ID), Url: c.URL}, nil
+		}
+	}
+	if f.fault == faultOtherBody {
+		body += "\n\nSomething more."
+	}
+	var posted issueComment
+	status, err := f.call(f.token, http.MethodPost, path, map[string]string{"body": body}, &posted)
+	if err != nil || status != http.StatusCreated {
+		return nil, fmt.Errorf("POST %s: status %d, %w", path, status, err)
+	}
+	return &forgev1alpha1.CommentPosted{Id: strconv.Itoa(posted.ID), Url: posted.URL}, nil
 }
 
 // mergeStatus reports whether the pull request of the head commit is merged.

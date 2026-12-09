@@ -38,15 +38,25 @@ func (w *waiter) Close() error {
 	return nil
 }
 
-// await waits the check interval before a read of the check results, so that
-// the reads of a plan are spaced. Any other invocation, and a zero interval,
-// wait not at all. The wait is supervised as an adapter is: the runner renews
+// readsForRejections reports whether the invocation is a read of the reviews
+// whose document has rejections, which is one while the plan awaits approval.
+func (r *run) readsForRejections() bool {
+	return r.doc.GetComponent().GetKind() == harnessv1alpha1.Component_KIND_EXTERNAL_ACTION &&
+		r.doc.GetForgeAction().GetKind() == harnessv1alpha1.ForgeAction_KIND_REVIEWS && r.doc.GetRejections() != nil
+}
+
+// await waits the check interval before a read of the check results, or of the
+// reviews whose document has rejections, so that the reads of a plan are
+// spaced; a heartbeat's response that says that the reviews are available ends
+// the wait for them (review-comments RVW-002). Any other invocation, and a zero
+// interval, wait not at all. The wait is supervised as an adapter is: the runner renews
 // the lease, sends the log, and stops waiting on a cancel or when it stops. It
 // is not part of the wall time of the invocation's budget or usage (ci-results
 // CIR-005). It returns nil when the adapter may start, and otherwise how the
 // invocation ended without it.
 func (r *run) await(ctx context.Context) *execution {
-	if !r.readsChecks() || r.cfg.CheckInterval <= 0 {
+	reviews := r.readsForRejections()
+	if (!r.readsChecks() && !reviews) || r.cfg.CheckInterval <= 0 {
 		return nil
 	}
 	input := &waiter{stopped: make(chan struct{})}
@@ -63,6 +73,9 @@ func (r *run) await(ctx context.Context) *execution {
 		done <- nil
 	}()
 	s := &supervisor{run: r, stdin: input, written: written, done: done, beatLast: true}
+	if reviews {
+		s.available = func() { _ = input.Close() }
+	}
 	ex := s.supervise(ctx)
 	if ex.ended == nil {
 		ex.ended = ctx.Err()
@@ -145,6 +158,10 @@ func (r *run) recordForge(ctx context.Context, work string, a attempt) attempt {
 		evs, err = r.mergePerformed(a.result.GetOutput())
 	case harnessv1alpha1.ForgeAction_KIND_UPDATE:
 		err = r.mergeTrunk(ctx, work, &a)
+	case harnessv1alpha1.ForgeAction_KIND_REVIEWS:
+		evs, err = r.recordReviews(a.result.GetOutput())
+	case harnessv1alpha1.ForgeAction_KIND_COMMENT:
+		err = checkComment(a.result.GetOutput())
 	case harnessv1alpha1.ForgeAction_KIND_PUSH, harnessv1alpha1.ForgeAction_KIND_MERGE_STATUS,
 		harnessv1alpha1.ForgeAction_KIND_UNSPECIFIED:
 	}

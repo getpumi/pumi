@@ -120,6 +120,15 @@ const (
 	// pushes nothing (trunk-update UPD-002). The runner then merges the trunk
 	// commit into the head commit (UPD-003).
 	ForgeAction_KIND_UPDATE ForgeAction_Kind = 6
+	// Report every review of the pull request of the head commit, with its
+	// id, login, state, body, commit and line comments, each with its path,
+	// line or lines and the text of the lines it names. The adapter changes
+	// nothing on the forge.
+	ForgeAction_KIND_REVIEWS ForgeAction_Kind = 7
+	// Post body as a comment on the pull request of the head commit, once,
+	// also when the action runs again: the adapter finds its earlier comment
+	// by the body's first line, which the kernel makes unique to the plan.
+	ForgeAction_KIND_COMMENT ForgeAction_Kind = 8
 )
 
 // Enum value maps for ForgeAction_Kind.
@@ -132,6 +141,8 @@ var (
 		4: "KIND_MERGE",
 		5: "KIND_MERGE_STATUS",
 		6: "KIND_UPDATE",
+		7: "KIND_REVIEWS",
+		8: "KIND_COMMENT",
 	}
 	ForgeAction_Kind_value = map[string]int32{
 		"KIND_UNSPECIFIED":   0,
@@ -141,6 +152,8 @@ var (
 		"KIND_MERGE":         4,
 		"KIND_MERGE_STATUS":  5,
 		"KIND_UPDATE":        6,
+		"KIND_REVIEWS":       7,
+		"KIND_COMMENT":       8,
 	}
 )
 
@@ -774,6 +787,8 @@ func (x *Forge) GetAction() *ForgeAction {
 //   - merge: pumi.events.v1alpha1.MergePerformed
 //   - merge status: pumi.forge.v1alpha1.MergeStatus
 //   - update: pumi.forge.v1alpha1.Update
+//   - reviews: pumi.forge.v1alpha1.Reviews
+//   - comment: pumi.forge.v1alpha1.CommentPosted
 type ForgeAction struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The kind.
@@ -787,7 +802,8 @@ type ForgeAction struct {
 	Branch string `protobuf:"bytes,4,opt,name=branch,proto3" json:"branch,omitempty"`
 	// For a push, the title of the pull request.
 	Title string `protobuf:"bytes,5,opt,name=title,proto3" json:"title,omitempty"`
-	// For a push, the body of the pull request.
+	// For a push, the body of the pull request. For a comment, the body of the
+	// comment.
 	Body string `protobuf:"bytes,6,opt,name=body,proto3" json:"body,omitempty"`
 	// For a merge and a merge status, the message of the merge commit, which
 	// ends with one block of trailers: the attestation trailers (approved-merge
@@ -2294,7 +2310,7 @@ const file_pumi_harness_v1alpha1_harness_proto_rawDesc = "" +
 	"repository\x12\x10\n" +
 	"\x03url\x18\x02 \x01(\tR\x03url\x12\x1b\n" +
 	"\ttoken_env\x18\x03 \x01(\tR\btokenEnv\x12:\n" +
-	"\x06action\x18\x04 \x01(\v2\".pumi.harness.v1alpha1.ForgeActionR\x06action\"\xb6\x03\n" +
+	"\x06action\x18\x04 \x01(\v2\".pumi.harness.v1alpha1.ForgeActionR\x06action\"\xda\x03\n" +
 	"\vForgeAction\x12;\n" +
 	"\x04kind\x18\x01 \x01(\x0e2'.pumi.harness.v1alpha1.ForgeAction.KindR\x04kind\x12>\n" +
 	"\vhead_commit\x18\x02 \x01(\v2\x1d.pumi.harness.v1alpha1.CommitR\n" +
@@ -2304,7 +2320,7 @@ const file_pumi_harness_v1alpha1_harness_proto_rawDesc = "" +
 	"\x05title\x18\x05 \x01(\tR\x05title\x12\x12\n" +
 	"\x04body\x18\x06 \x01(\tR\x04body\x12#\n" +
 	"\rmerge_message\x18\a \x01(\tR\fmergeMessage\x12\x1a\n" +
-	"\bdecision\x18\b \x01(\tR\bdecision\"\x90\x01\n" +
+	"\bdecision\x18\b \x01(\tR\bdecision\"\xb4\x01\n" +
 	"\x04Kind\x12\x14\n" +
 	"\x10KIND_UNSPECIFIED\x10\x00\x12\r\n" +
 	"\tKIND_PUSH\x10\x01\x12\x16\n" +
@@ -2313,7 +2329,9 @@ const file_pumi_harness_v1alpha1_harness_proto_rawDesc = "" +
 	"\n" +
 	"KIND_MERGE\x10\x04\x12\x15\n" +
 	"\x11KIND_MERGE_STATUS\x10\x05\x12\x0f\n" +
-	"\vKIND_UPDATE\x10\x06\"\xd0\x01\n" +
+	"\vKIND_UPDATE\x10\x06\x12\x10\n" +
+	"\fKIND_REVIEWS\x10\a\x12\x10\n" +
+	"\fKIND_COMMENT\x10\b\"\xd0\x01\n" +
 	"\tComponent\x129\n" +
 	"\x04kind\x18\x01 \x01(\x0e2%.pumi.harness.v1alpha1.Component.KindR\x04kind\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x18\n" +

@@ -358,7 +358,12 @@ type Invocation struct {
 	// state that started it (forge-adapter FRG-003). The runner gives it to the
 	// forge adapter in the harness invocation's forge. Unset for any other
 	// invocation.
-	ForgeAction   *v1alpha1.ForgeAction `protobuf:"bytes,19,opt,name=forge_action,json=forgeAction,proto3" json:"forge_action,omitempty"`
+	ForgeAction *v1alpha1.ForgeAction `protobuf:"bytes,19,opt,name=forge_action,json=forgeAction,proto3" json:"forge_action,omitempty"`
+	// Set only for a read of the reviews while the plan awaits approval, whose
+	// runner waits the check interval before it and records each review that
+	// requests changes as a rejection. It stays in the runner's document, as
+	// base_commit does.
+	Rejections    *Invocation_Rejections `protobuf:"bytes,20,opt,name=rejections,proto3" json:"rejections,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -526,6 +531,13 @@ func (x *Invocation) GetForgeAction() *v1alpha1.ForgeAction {
 	return nil
 }
 
+func (x *Invocation) GetRejections() *Invocation_Rejections {
+	if x != nil {
+		return x.Rejections
+	}
+	return nil
+}
+
 // HeartbeatRequest is the request of Heartbeat.
 type HeartbeatRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -587,9 +599,13 @@ type HeartbeatResponse struct {
 	// The cancel request; unset when there is none.
 	Cancel *HeartbeatResponse_Cancel `protobuf:"bytes,1,opt,name=cancel,proto3" json:"cancel,omitempty"`
 	// How long the renewed lease lasts.
-	LeaseTimeout  *durationpb.Duration `protobuf:"bytes,2,opt,name=lease_timeout,json=leaseTimeout,proto3" json:"lease_timeout,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	LeaseTimeout *durationpb.Duration `protobuf:"bytes,2,opt,name=lease_timeout,json=leaseTimeout,proto3" json:"lease_timeout,omitempty"`
+	// Whether someone told the control plane that the reviews of the
+	// invocation's plan are available, so that the runner ends the wait of a
+	// read of the reviews (review-comments RVW-002).
+	ReviewsAvailable bool `protobuf:"varint,3,opt,name=reviews_available,json=reviewsAvailable,proto3" json:"reviews_available,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *HeartbeatResponse) Reset() {
@@ -636,6 +652,13 @@ func (x *HeartbeatResponse) GetLeaseTimeout() *durationpb.Duration {
 	return nil
 }
 
+func (x *HeartbeatResponse) GetReviewsAvailable() bool {
+	if x != nil {
+		return x.ReviewsAvailable
+	}
+	return false
+}
+
 // ReportRequest is the request of Report.
 type ReportRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -649,9 +672,10 @@ type ReportRequest struct {
 	// invocation.result and invocation.finished. The invocation decides which
 	// types are allowed: a gate-role invocation may report verdict.recorded
 	// and warning.raised, an external-action invocation merge.performed,
-	// check.ingested and trunk.unattested, and an agent-role invocation
-	// only dev.getpumi.model_role.switched, when a limit switched its model
-	// role to its fallback (decisions 0156 and 0246).
+	// check.ingested, trunk.unattested and approval.recorded, which only
+	// rejects and only in a read of the reviews (review-comments RVW-005), and
+	// an agent-role invocation only dev.getpumi.model_role.switched, when a
+	// limit switched its model role to its fallback (decisions 0156 and 0246).
 	Events []*v1.CloudEvent `protobuf:"bytes,4,rep,name=events,proto3" json:"events,omitempty"`
 	// The outcome, appended as invocation.finished.
 	Outcome       v1alpha11.InvocationFinished_Outcome `protobuf:"varint,5,opt,name=outcome,proto3,enum=pumi.events.v1alpha1.InvocationFinished_Outcome" json:"outcome,omitempty"`
@@ -871,6 +895,62 @@ func (*SendLogResponse) Descriptor() ([]byte, []int) {
 	return file_pumi_runner_v1alpha1_runner_proto_rawDescGZIP(), []int{9}
 }
 
+// Rejections is what the runner needs to record the rejections that a
+// pull request's reviews give (review-comments RVW-002 and RVW-003).
+type Invocation_Rejections struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The plan.
+	Plan string `protobuf:"bytes,1,opt,name=plan,proto3" json:"plan,omitempty"`
+	// The ids of the reviews that an approval.recorded of the plan names.
+	RecordedReviews []string `protobuf:"bytes,2,rep,name=recorded_reviews,json=recordedReviews,proto3" json:"recorded_reviews,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *Invocation_Rejections) Reset() {
+	*x = Invocation_Rejections{}
+	mi := &file_pumi_runner_v1alpha1_runner_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Invocation_Rejections) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Invocation_Rejections) ProtoMessage() {}
+
+func (x *Invocation_Rejections) ProtoReflect() protoreflect.Message {
+	mi := &file_pumi_runner_v1alpha1_runner_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Invocation_Rejections.ProtoReflect.Descriptor instead.
+func (*Invocation_Rejections) Descriptor() ([]byte, []int) {
+	return file_pumi_runner_v1alpha1_runner_proto_rawDescGZIP(), []int{3, 1}
+}
+
+func (x *Invocation_Rejections) GetPlan() string {
+	if x != nil {
+		return x.Plan
+	}
+	return ""
+}
+
+func (x *Invocation_Rejections) GetRecordedReviews() []string {
+	if x != nil {
+		return x.RecordedReviews
+	}
+	return nil
+}
+
 // Cancel is a request to cancel the invocation. The runner asks the
 // adapter to stop, allows the grace period, kills it, and reports the
 // outcome cancelled (decision 0035).
@@ -884,7 +964,7 @@ type HeartbeatResponse_Cancel struct {
 
 func (x *HeartbeatResponse_Cancel) Reset() {
 	*x = HeartbeatResponse_Cancel{}
-	mi := &file_pumi_runner_v1alpha1_runner_proto_msgTypes[11]
+	mi := &file_pumi_runner_v1alpha1_runner_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -896,7 +976,7 @@ func (x *HeartbeatResponse_Cancel) String() string {
 func (*HeartbeatResponse_Cancel) ProtoMessage() {}
 
 func (x *HeartbeatResponse_Cancel) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_runner_v1alpha1_runner_proto_msgTypes[11]
+	mi := &file_pumi_runner_v1alpha1_runner_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -936,7 +1016,8 @@ const file_pumi_runner_v1alpha1_runner_proto_rawDesc = "" +
 	"invocation\x12!\n" +
 	"\flease_number\x18\x03 \x01(\x03R\vleaseNumber\x12>\n" +
 	"\rlease_timeout\x18\x04 \x01(\v2\x19.google.protobuf.DurationR\fleaseTimeout\x12.\n" +
-	"\x13model_role_switched\x18\x05 \x01(\bR\x11modelRoleSwitched\"\xf2\b\n" +
+	"\x13model_role_switched\x18\x05 \x01(\bR\x11modelRoleSwitched\"\x8c\n" +
+	"\n" +
 	"\n" +
 	"Invocation\x12\x1e\n" +
 	"\n" +
@@ -963,10 +1044,17 @@ const file_pumi_runner_v1alpha1_runner_proto_rawDesc = "" +
 	"\x11metric_thresholds\x18\x10 \x03(\v26.pumi.runner.v1alpha1.Invocation.MetricThresholdsEntryR\x10metricThresholds\x12#\n" +
 	"\rarchived_tree\x18\x11 \x01(\tR\farchivedTree\x12A\n" +
 	"\ahandoff\x18\x12 \x01(\v2'.pumi.events.v1alpha1.PlanAdded.HandoffR\ahandoff\x12E\n" +
-	"\fforge_action\x18\x13 \x01(\v2\".pumi.harness.v1alpha1.ForgeActionR\vforgeAction\x1aC\n" +
+	"\fforge_action\x18\x13 \x01(\v2\".pumi.harness.v1alpha1.ForgeActionR\vforgeAction\x12K\n" +
+	"\n" +
+	"rejections\x18\x14 \x01(\v2+.pumi.runner.v1alpha1.Invocation.RejectionsR\n" +
+	"rejections\x1aC\n" +
 	"\x15MetricThresholdsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\"W\n" +
+	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\x1aK\n" +
+	"\n" +
+	"Rejections\x12\x12\n" +
+	"\x04plan\x18\x01 \x01(\tR\x04plan\x12)\n" +
+	"\x10recorded_reviews\x18\x02 \x03(\tR\x0frecordedReviews\"W\n" +
 	"\tIsolation\x12\x19\n" +
 	"\x15ISOLATION_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13ISOLATION_CONTAINER\x10\x01\x12\x16\n" +
@@ -975,10 +1063,11 @@ const file_pumi_runner_v1alpha1_runner_proto_rawDesc = "" +
 	"\n" +
 	"invocation\x18\x01 \x01(\tR\n" +
 	"invocation\x12!\n" +
-	"\flease_number\x18\x02 \x01(\x03R\vleaseNumber\"\xc8\x01\n" +
+	"\flease_number\x18\x02 \x01(\x03R\vleaseNumber\"\xf5\x01\n" +
 	"\x11HeartbeatResponse\x12F\n" +
 	"\x06cancel\x18\x01 \x01(\v2..pumi.runner.v1alpha1.HeartbeatResponse.CancelR\x06cancel\x12>\n" +
-	"\rlease_timeout\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\fleaseTimeout\x1a+\n" +
+	"\rlease_timeout\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\fleaseTimeout\x12+\n" +
+	"\x11reviews_available\x18\x03 \x01(\bR\x10reviewsAvailable\x1a+\n" +
 	"\x06Cancel\x12!\n" +
 	"\frequested_by\x18\x01 \x01(\tR\vrequestedBy\"\x95\x02\n" +
 	"\rReportRequest\x12\x1e\n" +
@@ -1018,7 +1107,7 @@ func file_pumi_runner_v1alpha1_runner_proto_rawDescGZIP() []byte {
 }
 
 var file_pumi_runner_v1alpha1_runner_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_pumi_runner_v1alpha1_runner_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_pumi_runner_v1alpha1_runner_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_pumi_runner_v1alpha1_runner_proto_goTypes = []any{
 	(Invocation_Isolation)(0),                 // 0: pumi.runner.v1alpha1.Invocation.Isolation
 	(*ProtocolVersion)(nil),                   // 1: pumi.runner.v1alpha1.ProtocolVersion
@@ -1032,51 +1121,53 @@ var file_pumi_runner_v1alpha1_runner_proto_goTypes = []any{
 	(*SendLogRequest)(nil),                    // 9: pumi.runner.v1alpha1.SendLogRequest
 	(*SendLogResponse)(nil),                   // 10: pumi.runner.v1alpha1.SendLogResponse
 	nil,                                       // 11: pumi.runner.v1alpha1.Invocation.MetricThresholdsEntry
-	(*HeartbeatResponse_Cancel)(nil),          // 12: pumi.runner.v1alpha1.HeartbeatResponse.Cancel
-	(*durationpb.Duration)(nil),               // 13: google.protobuf.Duration
-	(*v1alpha1.Component)(nil),                // 14: pumi.harness.v1alpha1.Component
-	(*v1alpha1.Input)(nil),                    // 15: pumi.harness.v1alpha1.Input
-	(v1alpha1.Role)(0),                        // 16: pumi.harness.v1alpha1.Role
-	(*v1alpha1.Capabilities)(nil),             // 17: pumi.harness.v1alpha1.Capabilities
-	(*v1alpha1.Usage)(nil),                    // 18: pumi.harness.v1alpha1.Usage
-	(*v1alpha11.PlanAdded_Handoff)(nil),       // 19: pumi.events.v1alpha1.PlanAdded.Handoff
-	(*v1alpha1.ForgeAction)(nil),              // 20: pumi.harness.v1alpha1.ForgeAction
-	(*v1alpha11.InvocationResult)(nil),        // 21: pumi.events.v1alpha1.InvocationResult
-	(*v1.CloudEvent)(nil),                     // 22: io.cloudevents.v1.CloudEvent
-	(v1alpha11.InvocationFinished_Outcome)(0), // 23: pumi.events.v1alpha1.InvocationFinished.Outcome
+	(*Invocation_Rejections)(nil),             // 12: pumi.runner.v1alpha1.Invocation.Rejections
+	(*HeartbeatResponse_Cancel)(nil),          // 13: pumi.runner.v1alpha1.HeartbeatResponse.Cancel
+	(*durationpb.Duration)(nil),               // 14: google.protobuf.Duration
+	(*v1alpha1.Component)(nil),                // 15: pumi.harness.v1alpha1.Component
+	(*v1alpha1.Input)(nil),                    // 16: pumi.harness.v1alpha1.Input
+	(v1alpha1.Role)(0),                        // 17: pumi.harness.v1alpha1.Role
+	(*v1alpha1.Capabilities)(nil),             // 18: pumi.harness.v1alpha1.Capabilities
+	(*v1alpha1.Usage)(nil),                    // 19: pumi.harness.v1alpha1.Usage
+	(*v1alpha11.PlanAdded_Handoff)(nil),       // 20: pumi.events.v1alpha1.PlanAdded.Handoff
+	(*v1alpha1.ForgeAction)(nil),              // 21: pumi.harness.v1alpha1.ForgeAction
+	(*v1alpha11.InvocationResult)(nil),        // 22: pumi.events.v1alpha1.InvocationResult
+	(*v1.CloudEvent)(nil),                     // 23: io.cloudevents.v1.CloudEvent
+	(v1alpha11.InvocationFinished_Outcome)(0), // 24: pumi.events.v1alpha1.InvocationFinished.Outcome
 }
 var file_pumi_runner_v1alpha1_runner_proto_depIdxs = []int32{
 	1,  // 0: pumi.runner.v1alpha1.ClaimRequest.protocol_versions:type_name -> pumi.runner.v1alpha1.ProtocolVersion
 	1,  // 1: pumi.runner.v1alpha1.ClaimResponse.protocol_version:type_name -> pumi.runner.v1alpha1.ProtocolVersion
 	4,  // 2: pumi.runner.v1alpha1.ClaimResponse.invocation:type_name -> pumi.runner.v1alpha1.Invocation
-	13, // 3: pumi.runner.v1alpha1.ClaimResponse.lease_timeout:type_name -> google.protobuf.Duration
-	14, // 4: pumi.runner.v1alpha1.Invocation.component:type_name -> pumi.harness.v1alpha1.Component
-	15, // 5: pumi.runner.v1alpha1.Invocation.input:type_name -> pumi.harness.v1alpha1.Input
-	16, // 6: pumi.runner.v1alpha1.Invocation.role:type_name -> pumi.harness.v1alpha1.Role
-	17, // 7: pumi.runner.v1alpha1.Invocation.capabilities:type_name -> pumi.harness.v1alpha1.Capabilities
-	18, // 8: pumi.runner.v1alpha1.Invocation.budget:type_name -> pumi.harness.v1alpha1.Usage
+	14, // 3: pumi.runner.v1alpha1.ClaimResponse.lease_timeout:type_name -> google.protobuf.Duration
+	15, // 4: pumi.runner.v1alpha1.Invocation.component:type_name -> pumi.harness.v1alpha1.Component
+	16, // 5: pumi.runner.v1alpha1.Invocation.input:type_name -> pumi.harness.v1alpha1.Input
+	17, // 6: pumi.runner.v1alpha1.Invocation.role:type_name -> pumi.harness.v1alpha1.Role
+	18, // 7: pumi.runner.v1alpha1.Invocation.capabilities:type_name -> pumi.harness.v1alpha1.Capabilities
+	19, // 8: pumi.runner.v1alpha1.Invocation.budget:type_name -> pumi.harness.v1alpha1.Usage
 	0,  // 9: pumi.runner.v1alpha1.Invocation.isolation:type_name -> pumi.runner.v1alpha1.Invocation.Isolation
 	11, // 10: pumi.runner.v1alpha1.Invocation.metric_thresholds:type_name -> pumi.runner.v1alpha1.Invocation.MetricThresholdsEntry
-	19, // 11: pumi.runner.v1alpha1.Invocation.handoff:type_name -> pumi.events.v1alpha1.PlanAdded.Handoff
-	20, // 12: pumi.runner.v1alpha1.Invocation.forge_action:type_name -> pumi.harness.v1alpha1.ForgeAction
-	12, // 13: pumi.runner.v1alpha1.HeartbeatResponse.cancel:type_name -> pumi.runner.v1alpha1.HeartbeatResponse.Cancel
-	13, // 14: pumi.runner.v1alpha1.HeartbeatResponse.lease_timeout:type_name -> google.protobuf.Duration
-	21, // 15: pumi.runner.v1alpha1.ReportRequest.result:type_name -> pumi.events.v1alpha1.InvocationResult
-	22, // 16: pumi.runner.v1alpha1.ReportRequest.events:type_name -> io.cloudevents.v1.CloudEvent
-	23, // 17: pumi.runner.v1alpha1.ReportRequest.outcome:type_name -> pumi.events.v1alpha1.InvocationFinished.Outcome
-	2,  // 18: pumi.runner.v1alpha1.RunnerService.Claim:input_type -> pumi.runner.v1alpha1.ClaimRequest
-	5,  // 19: pumi.runner.v1alpha1.RunnerService.Heartbeat:input_type -> pumi.runner.v1alpha1.HeartbeatRequest
-	7,  // 20: pumi.runner.v1alpha1.RunnerService.Report:input_type -> pumi.runner.v1alpha1.ReportRequest
-	9,  // 21: pumi.runner.v1alpha1.RunnerService.SendLog:input_type -> pumi.runner.v1alpha1.SendLogRequest
-	3,  // 22: pumi.runner.v1alpha1.RunnerService.Claim:output_type -> pumi.runner.v1alpha1.ClaimResponse
-	6,  // 23: pumi.runner.v1alpha1.RunnerService.Heartbeat:output_type -> pumi.runner.v1alpha1.HeartbeatResponse
-	8,  // 24: pumi.runner.v1alpha1.RunnerService.Report:output_type -> pumi.runner.v1alpha1.ReportResponse
-	10, // 25: pumi.runner.v1alpha1.RunnerService.SendLog:output_type -> pumi.runner.v1alpha1.SendLogResponse
-	22, // [22:26] is the sub-list for method output_type
-	18, // [18:22] is the sub-list for method input_type
-	18, // [18:18] is the sub-list for extension type_name
-	18, // [18:18] is the sub-list for extension extendee
-	0,  // [0:18] is the sub-list for field type_name
+	20, // 11: pumi.runner.v1alpha1.Invocation.handoff:type_name -> pumi.events.v1alpha1.PlanAdded.Handoff
+	21, // 12: pumi.runner.v1alpha1.Invocation.forge_action:type_name -> pumi.harness.v1alpha1.ForgeAction
+	12, // 13: pumi.runner.v1alpha1.Invocation.rejections:type_name -> pumi.runner.v1alpha1.Invocation.Rejections
+	13, // 14: pumi.runner.v1alpha1.HeartbeatResponse.cancel:type_name -> pumi.runner.v1alpha1.HeartbeatResponse.Cancel
+	14, // 15: pumi.runner.v1alpha1.HeartbeatResponse.lease_timeout:type_name -> google.protobuf.Duration
+	22, // 16: pumi.runner.v1alpha1.ReportRequest.result:type_name -> pumi.events.v1alpha1.InvocationResult
+	23, // 17: pumi.runner.v1alpha1.ReportRequest.events:type_name -> io.cloudevents.v1.CloudEvent
+	24, // 18: pumi.runner.v1alpha1.ReportRequest.outcome:type_name -> pumi.events.v1alpha1.InvocationFinished.Outcome
+	2,  // 19: pumi.runner.v1alpha1.RunnerService.Claim:input_type -> pumi.runner.v1alpha1.ClaimRequest
+	5,  // 20: pumi.runner.v1alpha1.RunnerService.Heartbeat:input_type -> pumi.runner.v1alpha1.HeartbeatRequest
+	7,  // 21: pumi.runner.v1alpha1.RunnerService.Report:input_type -> pumi.runner.v1alpha1.ReportRequest
+	9,  // 22: pumi.runner.v1alpha1.RunnerService.SendLog:input_type -> pumi.runner.v1alpha1.SendLogRequest
+	3,  // 23: pumi.runner.v1alpha1.RunnerService.Claim:output_type -> pumi.runner.v1alpha1.ClaimResponse
+	6,  // 24: pumi.runner.v1alpha1.RunnerService.Heartbeat:output_type -> pumi.runner.v1alpha1.HeartbeatResponse
+	8,  // 25: pumi.runner.v1alpha1.RunnerService.Report:output_type -> pumi.runner.v1alpha1.ReportResponse
+	10, // 26: pumi.runner.v1alpha1.RunnerService.SendLog:output_type -> pumi.runner.v1alpha1.SendLogResponse
+	23, // [23:27] is the sub-list for method output_type
+	19, // [19:23] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_pumi_runner_v1alpha1_runner_proto_init() }
@@ -1090,7 +1181,7 @@ func file_pumi_runner_v1alpha1_runner_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pumi_runner_v1alpha1_runner_proto_rawDesc), len(file_pumi_runner_v1alpha1_runner_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   12,
+			NumMessages:   13,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

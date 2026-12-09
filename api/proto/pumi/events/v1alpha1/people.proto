@@ -8,8 +8,28 @@ package pumi.events.v1alpha1;
 import "pumi/harness/v1alpha1/harness.proto";
 
 // ApprovalRecorded is the data of dev.getpumi.approval.recorded: a person
-// approves or rejects.
+// approves or rejects. A person or a runner's read of a pull request's reviews
+// rejects, and only a person approves (review-comments RVW-005).
 message ApprovalRecorded {
+  // LineComment is a comment of a rejection on a line or lines of a file
+  // (review-comments RVW-003).
+  message LineComment {
+    // The forge's id of the comment.
+    string id = 1;
+    // The path of the file.
+    string path = 2;
+    // The line that the comment is on, or the last of its lines.
+    int32 line = 3;
+    // The first line of a comment on several lines, or 0.
+    int32 start_line = 4;
+    // The text of the lines it names, as the forge shows them.
+    string lines = 5;
+    // The comment.
+    string body = 6;
+    // The login of its author.
+    string author = 7;
+  }
+
   // Answer is the person's answer.
   enum Answer {
     ANSWER_UNSPECIFIED = 0;
@@ -23,6 +43,16 @@ message ApprovalRecorded {
   string tree = 2;
   // Approved or rejected.
   Answer answer = 3;
+  // The comment of a rejection (review-comments RVW-003 and RVW-006).
+  string comment = 4;
+  // The line comments of a rejection that a review gave.
+  repeated LineComment line_comments = 5;
+  // The forge's id of the review that the rejection records; empty for a
+  // person's answer.
+  string review = 6;
+  // The read of the reviews that recorded the rejection; empty for a person's
+  // answer.
+  string invocation = 7;
 }
 
 // EscalationRaised is the data of dev.getpumi.escalation.raised: work

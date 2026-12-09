@@ -152,6 +152,79 @@ const (
 	testTrunkTree   = "PUMI_TEST_TRUNK_TREE"
 )
 
+// testReviews is the variable that names a directory of the reviews that the
+// test adapter, as the forge adapter, reports: first.json holds the reviews, a
+// JSON array, of the first read while the plan awaits approval, and after.json
+// those of the read after the merge. Every other read reports none.
+const testReviews = "PUMI_TEST_REVIEWS"
+
+// reviewsOutput returns the output of the test adapter as the forge adapter's
+// read of the reviews, which it logs to standard error. A read with no review
+// takes a moment, so that a plan that waits does not read without pause.
+func reviewsOutput(inv *harnessv1alpha1.Invocation) string {
+	head := inv.GetForge().GetAction().GetHeadCommit().GetName()
+	after := strings.Contains(inv.GetInput().GetTask(), "merged pull request")
+	fmt.Fprintf(os.Stderr, "%sreads the reviews of the head commit %s\n", testAdapterPrefix, head)
+	reviews := scriptedReviews(after)
+	if reviews == "[]" {
+		time.Sleep(300 * time.Millisecond)
+	}
+	return fmt.Sprintf(`{"headCommit":%q,"reviews":%s}`, head, reviews)
+}
+
+// scriptedReviews returns the reviews that the directory of testReviews holds
+// for a read after the merge, when after is set, or for the first read before
+// it, and no review otherwise.
+func scriptedReviews(after bool) string {
+	dir, set := os.LookupEnv(testReviews)
+	if !set {
+		return "[]"
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		panic(err)
+	}
+	defer func() { _ = root.Close() }()
+	name := "after.json"
+	if !after {
+		name = "first.json"
+		if _, err := root.Stat("first-taken"); err == nil {
+			return "[]"
+		}
+	}
+	data, err := root.ReadFile(name)
+	if err != nil {
+		return "[]"
+	}
+	if !after {
+		if err := root.WriteFile("first-taken", nil, 0o600); err != nil {
+			panic(err)
+		}
+	}
+	return string(data)
+}
+
+// commentOutput returns the output of the test adapter as the forge adapter's
+// comment, whose body it logs to standard error.
+func commentOutput(inv *harnessv1alpha1.Invocation) string {
+	fmt.Fprintf(os.Stderr, "%sposts the comment %q\n", testAdapterPrefix, inv.GetForge().GetAction().GetBody())
+	return `{"id":"1"}`
+}
+
+// proposalsOutput returns the output of the test adapter as the harness adapter
+// of a run that proposes follow-ups: nothing for each comment that its task
+// lists.
+func proposalsOutput(inv *harnessv1alpha1.Invocation) string {
+	var proposals []string
+	for line := range strings.Lines(inv.GetInput().GetTask()) {
+		if rest, ok := strings.CutPrefix(line, "### Comment "); ok {
+			id, _, _ := strings.Cut(rest, " by ")
+			proposals = append(proposals, fmt.Sprintf(`{"comment":%q,"kind":"KIND_NOTHING","reason":"The code is clear."}`, id))
+		}
+	}
+	return `{"proposals":[` + strings.Join(proposals, ",") + `]}`
+}
+
 // testPlanWrites is the variable that holds the content that the test adapter,
 // in an implementing run, writes to testPlanFile.
 const (
@@ -282,6 +355,12 @@ func firstWorkflowOutput(inv *harnessv1alpha1.Invocation) string {
 		return checkResultsOutput(inv)
 	case "pumi.forge.v1alpha1.Update":
 		return updateOutput(inv)
+	case "pumi.forge.v1alpha1.Reviews":
+		return reviewsOutput(inv)
+	case "pumi.forge.v1alpha1.CommentPosted":
+		return commentOutput(inv)
+	case "pumi.workflow.v1alpha1.FollowUpProposals":
+		return proposalsOutput(inv)
 	}
 	return `{"summary":"Implemented the plan."}`
 }
@@ -679,6 +758,137 @@ func TestAFailedReadAfterAPendingOneRunsAgain(t *testing.T) {
 	}
 }
 
+// reviewsSection returns a forge section like forgeSection's that maps the
+// forge login octo to the test's person, with the check interval.
+func reviewsSection(t *testing.T, interval string) string {
+	t.Helper()
+	return strings.Replace(forgeSection(t), "check_interval {}",
+		fmt.Sprintf("check_interval { %s } reviewers { key: \"octo\" value: %q }", interval, testPerson), 1)
+}
+
+// implementingTask returns the task of the clone's last implementing run, or
+// "" before one holds want.
+func (c *commandClone) waitImplementingTask(r *running, want ...string) {
+	c.t.Helper()
+	deadline := time.Now().Add(commandWait)
+	for {
+		for _, doc := range c.requestedDocuments() {
+			task := doc.GetInput().GetTask()
+			if doc.GetOutputMessage() != "pumi.workflow.v1alpha1.ImplementationOutput" {
+				continue
+			}
+			if !slices.ContainsFunc(want, func(w string) bool { return !strings.Contains(task, w) }) {
+				return
+			}
+		}
+		if time.Now().After(deadline) {
+			c.t.Fatalf("no implementing run has a task that holds %q; the output of pumi run:\n%s", want, r.out.String())
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// TestARunSendsWorkBackAndPostsTheFollowUps: pumi run with the first workflow
+// sends a plan whose first read of the reviews reports a review that requests
+// changes back to implementing, and after pumi approve of its next tree takes
+// it through the merge and the proposals for the other comments to merged, with
+// only pumi add and pumi approve.
+//
+// Verifies: RVW-013, RVW-001
+func TestARunSendsWorkBackAndPostsTheFollowUps(t *testing.T) {
+	t.Setenv(testForgeVariable, "test-forge-value")
+	dir := t.TempDir()
+	t.Setenv(testReviews, dir)
+	requested := `{"id":"r1","login":"octo","state":"STATE_CHANGES_REQUESTED","body":"Split this",` +
+		`"comments":[{"id":"c1","path":"a.go","line":12,"lines":"x := 1","body":"Too long","author":"octo"}]}`
+	writeFile(t, dir, "first.json", "["+requested+"]")
+	writeFile(t, dir, "after.json", "["+requested+`,{"id":"r2","login":"ana","state":"STATE_COMMENTED","body":"Maybe document it"}]`)
+	c := newMergingClone(t, reviewsSection(t, ""))
+	r := c.start()
+	c.must("add", "--track", "a", "a1")
+	c.waitImplementingTask(r, "## Rejections", "Split this", "a.go", "line 12", "x := 1", "Too long")
+	c.waitFired(r, "awaiting-approval", 2)
+	c.waitState(r, "a1", "awaiting-approval")
+	c.must("approve", "a1")
+	c.waitState(r, "a1", "merged")
+	r.stop(t)
+
+	log := c.log()
+	rejections := 0
+	for _, e := range ofType(log, events.TypeApprovalRecorded) {
+		if dataOf(t, e, &eventsv1alpha1.ApprovalRecorded{}).GetAnswer() == eventsv1alpha1.ApprovalRecorded_ANSWER_REJECTED {
+			rejections++
+		}
+	}
+	if rejections != 1 || len(ofType(log, events.TypeMergePerformed)) != 1 {
+		t.Errorf("the log has %d rejections and %d merges, want 1 and 1", rejections, len(ofType(log, events.TypeMergePerformed)))
+	}
+	var bodies []string
+	for _, doc := range c.requestedDocuments() {
+		if a := doc.GetForgeAction(); a.GetKind() == harnessv1alpha1.ForgeAction_KIND_COMMENT {
+			bodies = append(bodies, a.GetBody())
+		}
+	}
+	if len(bodies) != 1 || !strings.Contains(bodies[0], "Maybe document it") || !strings.Contains(bodies[0], "The code is clear.") ||
+		strings.Contains(bodies[0], "Split this") {
+		t.Errorf("the comment actions have the bodies %q, want one with the proposal for the comment", bodies)
+	}
+}
+
+// TestAPersonRejectsAndAsksForAReadNow: with a check interval of one hour, pumi
+// reject sends the plan back with the comment, and in awaiting-approval again
+// pumi read-reviews starts the read before the hour. The check results are read
+// after the same interval, so pumi run takes the plan to awaiting-approval with
+// no interval and is started again with the hour.
+//
+// Verifies: RVW-002, RVW-006, RVW-013
+func TestAPersonRejectsAndAsksForAReadNow(t *testing.T) {
+	t.Setenv(testForgeVariable, "test-forge-value")
+	c := newMergingClone(t, reviewsSection(t, ""))
+	hourly := func(on bool) {
+		t.Helper()
+		data, err := os.ReadFile(c.config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		from, to := "check_interval {  }", "check_interval { seconds: 3600 }"
+		if !on {
+			from, to = to, from
+		}
+		writeFile(t, filepath.Dir(c.config), filepath.Base(c.config), strings.Replace(string(data), from, to, 1))
+	}
+
+	r := c.start()
+	c.must("add", "--track", "a", "a1")
+	c.waitState(r, "a1", "awaiting-approval")
+	r.stop(t)
+	hourly(true)
+	r = c.start()
+	c.must("reject", "a1", "Name the error")
+	c.waitImplementingTask(r, "## Rejections", "Name the error", testPerson)
+	r.stop(t)
+	hourly(false)
+	r = c.start()
+	c.waitFired(r, "awaiting-approval", 2)
+	r.stop(t)
+	hourly(true)
+	r = c.start()
+	time.Sleep(time.Second)
+	reads := func() int { return strings.Count(r.out.String(), "reads the reviews of the head commit") }
+	if n := reads(); n != 0 {
+		t.Fatalf("pumi run read the reviews %d times within the hour, want none", n)
+	}
+	c.must("read-reviews", "a1")
+	deadline := time.Now().Add(commandWait)
+	for reads() == 0 {
+		if time.Now().After(deadline) {
+			t.Fatalf("no read of the reviews started; the output of pumi run:\n%s", r.out.String())
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	r.stop(t)
+}
+
 // pushesBeforeTheOutsideChecks returns the pushes that the clone's log
 // requests before a plan first enters outside-checks, and the head commit that
 // the DCO check was given.
@@ -730,10 +940,11 @@ func checkWhoHeldTheToken(t *testing.T, out, token string) {
 			t.Errorf("the forge adapter did not have the token, or its value is not masked: %s", line)
 		}
 	}
-	// The forge adapter runs four times: the push, the read of the check
-	// results, the read of the head state and the merge.
-	if forge != 4 || others == 0 {
-		t.Errorf("%d runs of the forge adapter and %d others logged the token, want 4 and some; the output:\n%s", forge, others, out)
+	// The forge adapter runs at least six times: the push, the read of the
+	// check results, a read of the reviews, the read of the head state, the
+	// merge and the read of the comments.
+	if forge < 6 || others == 0 {
+		t.Errorf("%d runs of the forge adapter and %d others logged the token, want 6 or more and some; the output:\n%s", forge, others, out)
 	}
 	if strings.Contains(out, token) {
 		t.Error("the output of pumi run holds the token")
@@ -863,7 +1074,8 @@ func TestARunBringsAnApprovedPlanUpToDateAndMergesItAfterASecondApproval(t *test
 		case harnessv1alpha1.ForgeAction_KIND_MERGE:
 			merges = append(merges, a)
 		case harnessv1alpha1.ForgeAction_KIND_CHECK_RESULTS, harnessv1alpha1.ForgeAction_KIND_HEAD_STATE,
-			harnessv1alpha1.ForgeAction_KIND_MERGE_STATUS, harnessv1alpha1.ForgeAction_KIND_UPDATE, harnessv1alpha1.ForgeAction_KIND_UNSPECIFIED:
+			harnessv1alpha1.ForgeAction_KIND_MERGE_STATUS, harnessv1alpha1.ForgeAction_KIND_UPDATE,
+			harnessv1alpha1.ForgeAction_KIND_REVIEWS, harnessv1alpha1.ForgeAction_KIND_COMMENT, harnessv1alpha1.ForgeAction_KIND_UNSPECIFIED:
 		}
 	}
 	if len(pushes) != 2 || len(merges) != 1 {

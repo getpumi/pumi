@@ -99,6 +99,9 @@ message Forge {
   // read of the check results (ci-results CIR-005): one minute when it is not
   // set, and no wait when it is set to zero. pumi refuses a negative one.
   google.protobuf.Duration check_interval = 6;
+  // The person of each forge login, for the rejections of its reviews
+  // (review-comments RVW-008). pumi refuses an empty login or person.
+  map<string, string> reviewers = 7;
 }
 
 // FirstWorkflow is how the configuration takes the first workflow built into

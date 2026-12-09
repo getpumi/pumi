@@ -116,6 +116,10 @@ type Transition struct {
 	// the kernel skips it unless the result of the state's update lists
 	// conflicting paths (trunk-update UPD-006).
 	Conflict bool
+	// Triage is whether the transition holds only when there is a comment to
+	// triage: the kernel skips it unless the result of the state's read of the
+	// reviews has one (review-comments RVW-009).
+	Triage bool
 }
 
 // ArchiveSteps are the archive steps of a project (decision 0278). A
@@ -429,6 +433,7 @@ func (l *loader) checkEntry(s *workflowv1alpha1.State) {
 	case nil:
 		l.problem("state %q has no entry: it must invoke, wait or be final", name)
 	case *workflowv1alpha1.State_Wait:
+		l.checkReadReviews(s, e.Wait)
 	case *workflowv1alpha1.State_Final:
 		if super {
 			l.problem("state %q is a superstate and final; a superstate only waits", name)
@@ -438,6 +443,38 @@ func (l *loader) checkEntry(s *workflowv1alpha1.State) {
 			l.problem("state %q is a superstate and starts an invocation; a superstate only waits", name)
 		}
 		l.checkInvoke(name, e.Invoke)
+	}
+}
+
+// ReadReviewsTask is the task of the reads of the reviews that a wait state
+// with read_reviews starts (review-comments RVW-001).
+const ReadReviewsTask = "read-reviews"
+
+// checkReadReviews checks read_reviews on the wait w of s, and reads the text
+// of the reads' task. It refuses it on a state with no gate and on a wait for
+// a person's tasks or an exception's approval (review-comments RVW-012).
+func (l *loader) checkReadReviews(s *workflowv1alpha1.State, w *workflowv1alpha1.Wait) {
+	if !w.GetReadReviews() {
+		return
+	}
+	name := s.GetName()
+	if s.GetGate() == "" {
+		l.problem("state %q sets read_reviews and has no gate (review-comments RVW-012)", name)
+	}
+	if w.GetTasksForAPerson() {
+		l.problem("state %q sets read_reviews and tasks_for_a_person; a wait that reads the reviews waits for no person's tasks (review-comments RVW-012)", name)
+	}
+	if w.GetExceptionApproval() {
+		l.problem("state %q sets read_reviews and exception_approval; a wait that reads the reviews waits for no exception's approval (review-comments RVW-012)", name)
+	}
+	l.readTask(name, ReadReviewsTask, false)
+}
+
+// checkReviewComments refuses review_comments on a state that does not start a
+// harness (review-comments RVW-012).
+func (l *loader) checkReviewComments(state string, inv *workflowv1alpha1.Invoke) {
+	if inv.GetReviewComments() && inv.GetKind() != workflowv1alpha1.Invoke_KIND_HARNESS {
+		l.problem("state %q starts a %s and sets review_comments, which only an agent run gets (review-comments RVW-012)", state, kindName(inv.GetKind()))
 	}
 }
 
@@ -454,6 +491,7 @@ func (l *loader) checkInvoke(state string, inv *workflowv1alpha1.Invoke) {
 	l.checkMetricThresholds(state, inv)
 	l.checkHeadCommit(state, inv)
 	l.checkForgeAction(state, inv)
+	l.checkReviewComments(state, inv)
 	switch harness := inv.GetKind() == workflowv1alpha1.Invoke_KIND_HARNESS; {
 	case harness && inv.GetModelRole() == "":
 		l.problem("state %q starts a harness and names no model role (decision 0233)", state)
@@ -686,10 +724,11 @@ func (l *loader) checkTransitions(s *workflowv1alpha1.State) {
 		tr := Transition{
 			Index: len(l.w.transitions), State: name, Trigger: trig, Target: t.GetTarget(), Action: t.GetAction(), ArchiveSteps: steps,
 			Requester: t.GetRequester(), Reversal: t.GetReversal(), ChecksPending: t.GetChecksPending(),
-			Behind: t.GetBehind(), Conflict: t.GetConflict(),
+			Behind: t.GetBehind(), Conflict: t.GetConflict(), Triage: t.GetTriage(),
 		}
 		l.checkChecksPending(at, tr, invoke)
 		l.checkBehindAndConflict(at, tr, invoke)
+		l.checkTriage(at, tr, invoke)
 		markLast(last, tr, i)
 		l.w.own[name] = append(l.w.own[name], len(l.w.transitions))
 		l.w.transitions = append(l.w.transitions, tr)
@@ -728,6 +767,16 @@ func (l *loader) checkBehindAndConflict(at string, tr Transition, inv *workflowv
 	}
 	if tr.Conflict && (tr.Trigger != Result || !external || inv.GetForgeAction() != harnessv1alpha1.ForgeAction_KIND_UPDATE) {
 		l.problem("%s sets conflict, which only a transition on %q of a state whose external action is the update, the forge action update, may set (trunk-update UPD-008)", at, Result)
+	}
+}
+
+// checkTriage refuses triage on the transition tr, which at names, unless it
+// is on result and its state, which starts inv, starts an external action that
+// reads the reviews (review-comments RVW-012).
+func (l *loader) checkTriage(at string, tr Transition, inv *workflowv1alpha1.Invoke) {
+	reads := inv.GetKind() == workflowv1alpha1.Invoke_KIND_EXTERNAL_ACTION && inv.GetForgeAction() == harnessv1alpha1.ForgeAction_KIND_REVIEWS
+	if tr.Triage && (tr.Trigger != Result || !reads) {
+		l.problem("%s sets triage, which only a transition on %q of a state that reads the reviews, an external action with the forge action reviews, may set (review-comments RVW-012)", at, Result)
 	}
 }
 

@@ -370,6 +370,9 @@ type Forge struct {
 	// read of the check results (ci-results CIR-005): one minute when it is not
 	// set, and no wait when it is set to zero. pumi refuses a negative one.
 	CheckInterval *durationpb.Duration `protobuf:"bytes,6,opt,name=check_interval,json=checkInterval,proto3" json:"check_interval,omitempty"`
+	// The person of each forge login, for the rejections of its reviews
+	// (review-comments RVW-008). pumi refuses an empty login or person.
+	Reviewers     map[string]string `protobuf:"bytes,7,rep,name=reviewers,proto3" json:"reviewers,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -442,6 +445,13 @@ func (x *Forge) GetUrl() string {
 func (x *Forge) GetCheckInterval() *durationpb.Duration {
 	if x != nil {
 		return x.CheckInterval
+	}
+	return nil
+}
+
+func (x *Forge) GetReviewers() map[string]string {
+	if x != nil {
+		return x.Reviewers
 	}
 	return nil
 }
@@ -1197,7 +1207,7 @@ const file_pumi_config_v1alpha1_config_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2\x1b.pumi.config.v1alpha1.CheckR\x05value:\x028\x01\x1a^\n" +
 	"\vGrantsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x129\n" +
-	"\x05value\x18\x02 \x01(\v2#.pumi.harness.v1alpha1.CapabilitiesR\x05value:\x028\x01\"\xd0\x01\n" +
+	"\x05value\x18\x02 \x01(\v2#.pumi.harness.v1alpha1.CapabilitiesR\x05value:\x028\x01\"\xd8\x02\n" +
 	"\x05Forge\x12\x1e\n" +
 	"\n" +
 	"executable\x18\x01 \x01(\tR\n" +
@@ -1208,7 +1218,11 @@ const file_pumi_config_v1alpha1_config_proto_rawDesc = "" +
 	"repository\x18\x04 \x01(\tR\n" +
 	"repository\x12\x10\n" +
 	"\x03url\x18\x05 \x01(\tR\x03url\x12@\n" +
-	"\x0echeck_interval\x18\x06 \x01(\v2\x19.google.protobuf.DurationR\rcheckInterval\"W\n" +
+	"\x0echeck_interval\x18\x06 \x01(\v2\x19.google.protobuf.DurationR\rcheckInterval\x12H\n" +
+	"\treviewers\x18\a \x03(\v2*.pumi.config.v1alpha1.Forge.ReviewersEntryR\treviewers\x1a<\n" +
+	"\x0eReviewersEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"W\n" +
 	"\rFirstWorkflow\x120\n" +
 	"\x14until_merge_approval\x18\x01 \x01(\bR\x12untilMergeApproval\x12\x14\n" +
 	"\x05tasks\x18\x02 \x01(\tR\x05tasks\"?\n" +
@@ -1297,7 +1311,7 @@ func file_pumi_config_v1alpha1_config_proto_rawDescGZIP() []byte {
 }
 
 var file_pumi_config_v1alpha1_config_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_pumi_config_v1alpha1_config_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
+var file_pumi_config_v1alpha1_config_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
 var file_pumi_config_v1alpha1_config_proto_goTypes = []any{
 	(Adapter_CredentialMode)(0),    // 0: pumi.config.v1alpha1.Adapter.CredentialMode
 	(Project_ArchiveStep)(0),       // 1: pumi.config.v1alpha1.Project.ArchiveStep
@@ -1315,20 +1329,21 @@ var file_pumi_config_v1alpha1_config_proto_goTypes = []any{
 	(*Settings)(nil),               // 13: pumi.config.v1alpha1.Settings
 	nil,                            // 14: pumi.config.v1alpha1.Config.ChecksEntry
 	nil,                            // 15: pumi.config.v1alpha1.Config.GrantsEntry
-	nil,                            // 16: pumi.config.v1alpha1.Models.AdaptersEntry
-	nil,                            // 17: pumi.config.v1alpha1.Models.RolesEntry
-	nil,                            // 18: pumi.config.v1alpha1.Gateway.ModelRolesEntry
-	nil,                            // 19: pumi.config.v1alpha1.Settings.MaxAttemptsEntry
-	nil,                            // 20: pumi.config.v1alpha1.Settings.MetricThresholdsEntry
-	(*v1alpha1.Invocation)(nil),    // 21: pumi.runner.v1alpha1.Invocation
-	(*v1alpha11.Usage)(nil),        // 22: pumi.harness.v1alpha1.Usage
-	(*durationpb.Duration)(nil),    // 23: google.protobuf.Duration
-	(*v1alpha11.Capabilities)(nil), // 24: pumi.harness.v1alpha1.Capabilities
+	nil,                            // 16: pumi.config.v1alpha1.Forge.ReviewersEntry
+	nil,                            // 17: pumi.config.v1alpha1.Models.AdaptersEntry
+	nil,                            // 18: pumi.config.v1alpha1.Models.RolesEntry
+	nil,                            // 19: pumi.config.v1alpha1.Gateway.ModelRolesEntry
+	nil,                            // 20: pumi.config.v1alpha1.Settings.MaxAttemptsEntry
+	nil,                            // 21: pumi.config.v1alpha1.Settings.MetricThresholdsEntry
+	(*v1alpha1.Invocation)(nil),    // 22: pumi.runner.v1alpha1.Invocation
+	(*v1alpha11.Usage)(nil),        // 23: pumi.harness.v1alpha1.Usage
+	(*durationpb.Duration)(nil),    // 24: google.protobuf.Duration
+	(*v1alpha11.Capabilities)(nil), // 25: pumi.harness.v1alpha1.Capabilities
 }
 var file_pumi_config_v1alpha1_config_proto_depIdxs = []int32{
-	21, // 0: pumi.config.v1alpha1.Config.base:type_name -> pumi.runner.v1alpha1.Invocation
+	22, // 0: pumi.config.v1alpha1.Config.base:type_name -> pumi.runner.v1alpha1.Invocation
 	12, // 1: pumi.config.v1alpha1.Config.project:type_name -> pumi.config.v1alpha1.Project
-	22, // 2: pumi.config.v1alpha1.Config.hard_caps:type_name -> pumi.harness.v1alpha1.Usage
+	23, // 2: pumi.config.v1alpha1.Config.hard_caps:type_name -> pumi.harness.v1alpha1.Usage
 	13, // 3: pumi.config.v1alpha1.Config.settings:type_name -> pumi.config.v1alpha1.Settings
 	10, // 4: pumi.config.v1alpha1.Config.gateway:type_name -> pumi.config.v1alpha1.Gateway
 	6,  // 5: pumi.config.v1alpha1.Config.models:type_name -> pumi.config.v1alpha1.Models
@@ -1336,26 +1351,27 @@ var file_pumi_config_v1alpha1_config_proto_depIdxs = []int32{
 	15, // 7: pumi.config.v1alpha1.Config.grants:type_name -> pumi.config.v1alpha1.Config.GrantsEntry
 	4,  // 8: pumi.config.v1alpha1.Config.first_workflow:type_name -> pumi.config.v1alpha1.FirstWorkflow
 	3,  // 9: pumi.config.v1alpha1.Config.forge:type_name -> pumi.config.v1alpha1.Forge
-	23, // 10: pumi.config.v1alpha1.Forge.check_interval:type_name -> google.protobuf.Duration
-	16, // 11: pumi.config.v1alpha1.Models.adapters:type_name -> pumi.config.v1alpha1.Models.AdaptersEntry
-	17, // 12: pumi.config.v1alpha1.Models.roles:type_name -> pumi.config.v1alpha1.Models.RolesEntry
-	8,  // 13: pumi.config.v1alpha1.Models.default_role:type_name -> pumi.config.v1alpha1.Role
-	0,  // 14: pumi.config.v1alpha1.Adapter.credential_mode:type_name -> pumi.config.v1alpha1.Adapter.CredentialMode
-	9,  // 15: pumi.config.v1alpha1.Role.fallback:type_name -> pumi.config.v1alpha1.Fallback
-	18, // 16: pumi.config.v1alpha1.Gateway.model_roles:type_name -> pumi.config.v1alpha1.Gateway.ModelRolesEntry
-	1,  // 17: pumi.config.v1alpha1.Project.archive_step:type_name -> pumi.config.v1alpha1.Project.ArchiveStep
-	19, // 18: pumi.config.v1alpha1.Settings.max_attempts:type_name -> pumi.config.v1alpha1.Settings.MaxAttemptsEntry
-	20, // 19: pumi.config.v1alpha1.Settings.metric_thresholds:type_name -> pumi.config.v1alpha1.Settings.MetricThresholdsEntry
-	5,  // 20: pumi.config.v1alpha1.Config.ChecksEntry.value:type_name -> pumi.config.v1alpha1.Check
-	24, // 21: pumi.config.v1alpha1.Config.GrantsEntry.value:type_name -> pumi.harness.v1alpha1.Capabilities
-	7,  // 22: pumi.config.v1alpha1.Models.AdaptersEntry.value:type_name -> pumi.config.v1alpha1.Adapter
-	8,  // 23: pumi.config.v1alpha1.Models.RolesEntry.value:type_name -> pumi.config.v1alpha1.Role
-	11, // 24: pumi.config.v1alpha1.Gateway.ModelRolesEntry.value:type_name -> pumi.config.v1alpha1.ModelRole
-	25, // [25:25] is the sub-list for method output_type
-	25, // [25:25] is the sub-list for method input_type
-	25, // [25:25] is the sub-list for extension type_name
-	25, // [25:25] is the sub-list for extension extendee
-	0,  // [0:25] is the sub-list for field type_name
+	24, // 10: pumi.config.v1alpha1.Forge.check_interval:type_name -> google.protobuf.Duration
+	16, // 11: pumi.config.v1alpha1.Forge.reviewers:type_name -> pumi.config.v1alpha1.Forge.ReviewersEntry
+	17, // 12: pumi.config.v1alpha1.Models.adapters:type_name -> pumi.config.v1alpha1.Models.AdaptersEntry
+	18, // 13: pumi.config.v1alpha1.Models.roles:type_name -> pumi.config.v1alpha1.Models.RolesEntry
+	8,  // 14: pumi.config.v1alpha1.Models.default_role:type_name -> pumi.config.v1alpha1.Role
+	0,  // 15: pumi.config.v1alpha1.Adapter.credential_mode:type_name -> pumi.config.v1alpha1.Adapter.CredentialMode
+	9,  // 16: pumi.config.v1alpha1.Role.fallback:type_name -> pumi.config.v1alpha1.Fallback
+	19, // 17: pumi.config.v1alpha1.Gateway.model_roles:type_name -> pumi.config.v1alpha1.Gateway.ModelRolesEntry
+	1,  // 18: pumi.config.v1alpha1.Project.archive_step:type_name -> pumi.config.v1alpha1.Project.ArchiveStep
+	20, // 19: pumi.config.v1alpha1.Settings.max_attempts:type_name -> pumi.config.v1alpha1.Settings.MaxAttemptsEntry
+	21, // 20: pumi.config.v1alpha1.Settings.metric_thresholds:type_name -> pumi.config.v1alpha1.Settings.MetricThresholdsEntry
+	5,  // 21: pumi.config.v1alpha1.Config.ChecksEntry.value:type_name -> pumi.config.v1alpha1.Check
+	25, // 22: pumi.config.v1alpha1.Config.GrantsEntry.value:type_name -> pumi.harness.v1alpha1.Capabilities
+	7,  // 23: pumi.config.v1alpha1.Models.AdaptersEntry.value:type_name -> pumi.config.v1alpha1.Adapter
+	8,  // 24: pumi.config.v1alpha1.Models.RolesEntry.value:type_name -> pumi.config.v1alpha1.Role
+	11, // 25: pumi.config.v1alpha1.Gateway.ModelRolesEntry.value:type_name -> pumi.config.v1alpha1.ModelRole
+	26, // [26:26] is the sub-list for method output_type
+	26, // [26:26] is the sub-list for method input_type
+	26, // [26:26] is the sub-list for extension type_name
+	26, // [26:26] is the sub-list for extension extendee
+	0,  // [0:26] is the sub-list for field type_name
 }
 
 func init() { file_pumi_config_v1alpha1_config_proto_init() }
@@ -1369,7 +1385,7 @@ func file_pumi_config_v1alpha1_config_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pumi_config_v1alpha1_config_proto_rawDesc), len(file_pumi_config_v1alpha1_config_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   19,
+			NumMessages:   20,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

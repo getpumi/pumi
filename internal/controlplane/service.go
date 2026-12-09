@@ -77,6 +77,8 @@ type Service struct {
 	projections map[string]projections.Projection
 	// runs is the state of RunnerService beside the log.
 	runs *runs
+	// reviews are the plans whose reviews someone said are available.
+	reviews availableReviews
 	// trace, when set, is called with "decided" after an append's
 	// permissions are decided and before it is written. Tests use it to
 	// append in between.

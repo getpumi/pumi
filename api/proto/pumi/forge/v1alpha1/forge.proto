@@ -7,10 +7,58 @@ syntax = "proto3";
 // holds (forge-adapter FRG-001). The actions are pumi.harness.v1alpha1's
 // ForgeAction, and the head state and the merge answer with
 // pumi.facts.v1alpha1.HeadState and pumi.events.v1alpha1.MergePerformed; the
-// update answers with Update.
+// update answers with Update, the reviews with Reviews and the comment with
+// CommentPosted.
 package pumi.forge.v1alpha1;
 
 import "pumi/events/v1alpha1/forge.proto";
+import "pumi/events/v1alpha1/people.proto";
+
+// Reviews is the output of reviews: every review of the pull request of the
+// head commit (forge-adapter FRG-001).
+message Reviews {
+  // Review is one review.
+  message Review {
+    // State is the state of a review.
+    enum State {
+      STATE_UNSPECIFIED = 0;
+      STATE_CHANGES_REQUESTED = 1;
+      STATE_COMMENTED = 2;
+      STATE_APPROVED = 3;
+      STATE_DISMISSED = 4;
+    }
+
+    // The forge's id of the review.
+    string id = 1;
+    // The login of its author.
+    string login = 2;
+    // The state.
+    State state = 3;
+    // The body.
+    string body = 4;
+    // The commit that the review is of.
+    string commit = 5;
+    // The line comments.
+    repeated pumi.events.v1alpha1.ApprovalRecorded.LineComment comments = 6;
+    // The review's web URL.
+    string url = 7;
+  }
+
+  // The head commit.
+  string head_commit = 1;
+  // The forge's number of the change.
+  string pull_request = 2;
+  // The reviews.
+  repeated Review reviews = 3;
+}
+
+// CommentPosted is the output of a comment: the comment on the pull request.
+message CommentPosted {
+  // The forge's id of the comment.
+  string id = 1;
+  // The comment's web URL.
+  string url = 2;
+}
 
 // PullRequest is the output of a push: the pull request of the branch.
 message PullRequest {

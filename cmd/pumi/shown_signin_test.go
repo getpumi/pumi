@@ -43,7 +43,7 @@ func TestShownRunsOnASignIn(t *testing.T) {
 	if key := os.Getenv(envProviderVariable); key != "" {
 		t.Skipf("%s names the key %s, so the adapter is in the API key mode, which TestShownRunsThroughTheGateway shows", envProviderVariable, key)
 	}
-	h, err := shownHarnessOf()
+	h, err := shownHarnessOf(os.Getenv)
 	if err != nil {
 		t.Fatal(err)
 	}

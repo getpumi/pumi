@@ -51,6 +51,10 @@ func TestWorktreeAndMainCloneOpenTheSameLog(t *testing.T) {
 	}
 }
 
+// TestOpenOutsideAGitCloneFails runs alone, not in parallel: Open finds the
+// clone with git, which reads GIT_CEILING_DIRECTORIES only from the process
+// environment, and the test sets it so that a repository above the temporary
+// directory is not found (decision 0587).
 func TestOpenOutsideAGitCloneFails(t *testing.T) {
 	t.Setenv("GIT_CEILING_DIRECTORIES", os.TempDir())
 	if l, err := Open(t.Context(), t.TempDir()); err == nil {

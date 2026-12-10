@@ -172,7 +172,7 @@ func shownSetup(t *testing.T) (string, shownPlan, string) {
 	if err != nil {
 		t.Fatalf("%s: %v", planPath, err)
 	}
-	h, err := shownHarnessOf()
+	h, err := shownHarnessOf(os.Getenv)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -253,7 +253,7 @@ func writeFile(t *testing.T, dir, name, content string) {
 func shownBase(run shownRun) *runnerv1alpha1.Invocation {
 	// shownSetup has refused a harness that PUMI_SHOWN_HARNESS does not
 	// name correctly.
-	h, _ := shownHarnessOf()
+	h, _ := shownHarnessOf(os.Getenv)
 	return &runnerv1alpha1.Invocation{
 		Component: &harnessv1alpha1.Component{Name: h.binary, Version: "0"},
 		Input:     &harnessv1alpha1.Input{Repo: "scale-wholesale", Tree: run.Tree},
@@ -359,7 +359,7 @@ func shownRunner(ctx context.Context, run shownRun, dir string) (runner.Config, 
 	if err != nil {
 		return runner.Config{}, nil, err
 	}
-	models, err := shownModels(ctx, run.Adapter)
+	models, err := shownModels(ctx, run.Adapter, os.Getenv)
 	if err != nil {
 		_ = blobs.Close()
 		return runner.Config{}, nil, err

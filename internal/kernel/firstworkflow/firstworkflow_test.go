@@ -55,6 +55,7 @@ var stages = []string{
 //
 // Verifies: PRQ-001
 func TestTheLoaderReadsTheEmbeddedWorkflow(t *testing.T) {
+	t.Parallel()
 	def := load(t).Definition()
 	if def.GetName() != "spec-to-merge" || def.GetVersion() != "1" || def.GetInitial() != "door" {
 		t.Errorf("the workflow is %q version %q from %q, want spec-to-merge version 1 from door", def.GetName(), def.GetVersion(), def.GetInitial())
@@ -71,6 +72,7 @@ func TestTheLoaderReadsTheEmbeddedWorkflow(t *testing.T) {
 }
 
 func TestEveryTransitionNamesACedarActionOfTheSchema(t *testing.T) {
+	t.Parallel()
 	// Read the actions from pumi.cedarschema itself, so that the test does
 	// not rely only on the list the loader checks against.
 	declared := []string{}
@@ -92,6 +94,7 @@ func TestEveryTransitionNamesACedarActionOfTheSchema(t *testing.T) {
 }
 
 func TestEveryStateHasAComment(t *testing.T) {
+	t.Parallel()
 	src, err := fs.ReadFile(files, File)
 	if err != nil {
 		t.Fatal(err)
@@ -113,6 +116,7 @@ func TestEveryStateHasAComment(t *testing.T) {
 }
 
 func TestEveryActiveStateIsInsideTheSuperstate(t *testing.T) {
+	t.Parallel()
 	for _, s := range load(t).Definition().GetStates() {
 		_, final := s.GetEntry().(*workflowv1alpha1.State_Final)
 		switch {
@@ -131,6 +135,7 @@ func TestEveryActiveStateIsInsideTheSuperstate(t *testing.T) {
 }
 
 func TestEveryGateHasAnEscalatedState(t *testing.T) {
+	t.Parallel()
 	def := load(t).Definition()
 	byName := map[string]*workflowv1alpha1.State{}
 	for _, s := range def.GetStates() {
@@ -167,6 +172,7 @@ func TestEveryGateHasAnEscalatedState(t *testing.T) {
 // run or an external action has a text file, and a check's task has none,
 // because its text is its task id (decision 0297).
 func TestEveryTaskHasItsTextFile(t *testing.T) {
+	t.Parallel()
 	w := load(t)
 	tasks := tasksWithText(t, w)
 	texts, err := fs.Glob(files, "*.md")
@@ -434,6 +440,7 @@ func fire(t *testing.T, m *workflow.Machine, trigger workflow.Trigger, allowed f
 
 // Verifies: WRN-013
 func TestWalks(t *testing.T) {
+	t.Parallel()
 	// The cases of issue #66. Each names the transitions the fake decider
 	// allows at each step and the states the plan visits.
 	tests := []struct {
@@ -1109,6 +1116,7 @@ func TestWalks(t *testing.T) {
 	w := load(t)
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			from := tt.from
 			if from == "" {
 				from = "door"
@@ -1132,6 +1140,7 @@ var reversed = workflow.Event(events.TypeRulingReversed)
 //
 // Verifies: RVS-004, RVS-005
 func TestARulingIsReversedAtFinalApproval(t *testing.T) {
+	t.Parallel()
 	w := load(t)
 	for archive, want := range map[configv1alpha1.Project_ArchiveStep][]reversalMove{
 		configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING: append(slices.Clone(everyReturn), escalateOnReversal),
@@ -1181,6 +1190,7 @@ var (
 //
 // Verifies: RVS-004, RVS-005
 func TestAReversalWalksBackToTheStateOfTheRulingsWork(t *testing.T) {
+	t.Parallel()
 	w := load(t)
 	for _, archive := range []configv1alpha1.Project_ArchiveStep{configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING, configv1alpha1.Project_ARCHIVE_STEP_OFF} {
 		for _, back := range everyReturn {
@@ -1209,6 +1219,7 @@ func TestAReversalWalksBackToTheStateOfTheRulingsWork(t *testing.T) {
 //
 // Verifies: BAS-004, BAS-005, BAS-006
 func TestTheChecksGateTakesNoOverrideOrApproval(t *testing.T) {
+	t.Parallel()
 	w := load(t)
 	for name, next := range map[string]struct{ scope, fix string }{
 		"checking":          {"scope", "implementing"},
@@ -1236,6 +1247,7 @@ func TestTheChecksGateTakesNoOverrideOrApproval(t *testing.T) {
 //
 // Verifies: MTR-006
 func TestTheBudgetsStatesRunTheMetricsProgramWithTheThresholds(t *testing.T) {
+	t.Parallel()
 	w := load(t)
 	for name, next := range map[string]struct{ dco, fix string }{
 		"budgets":          {"dco", "implementing"},
@@ -1264,6 +1276,7 @@ func TestTheBudgetsStatesRunTheMetricsProgramWithTheThresholds(t *testing.T) {
 // to merge and their escalated states, so that nothing changes under the
 // other archive steps (decision 0380).
 func TestArchivedImplementingRunsAsImplementingAndGoesThroughTheArchiveStep(t *testing.T) {
+	t.Parallel()
 	w := load(t)
 	if a, i := stateOf(t, w, "archived-implementing").GetInvoke(), stateOf(t, w, "implementing").GetInvoke(); !proto.Equal(a, i) {
 		t.Errorf("archived implementing starts %v, want implementing's %v", a, i)
@@ -1314,6 +1327,7 @@ func TestArchivedImplementingRunsAsImplementingAndGoesThroughTheArchiveStep(t *t
 // implementing, because a fix there would go to checking with a tree that is
 // not the archive step's (decision 0380).
 func TestNoFixAfterTheArchiveStepGoesToImplementing(t *testing.T) {
+	t.Parallel()
 	w := load(t)
 	archive := configv1alpha1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE
 	seen := map[string]bool{}
@@ -1392,6 +1406,7 @@ func stateOf(t *testing.T, w *workflow.Workflow, name string) *workflowv1alpha1.
 }
 
 func TestACancelGoesToCancelledFromEveryActiveState(t *testing.T) {
+	t.Parallel()
 	w := load(t)
 	n := 0
 	for _, s := range w.Definition().GetStates() {
@@ -1419,6 +1434,7 @@ func TestACancelGoesToCancelledFromEveryActiveState(t *testing.T) {
 // escalated state when retry is denied (decision 0235). An arbitration state
 // escalates to the escalated state of the state it arbitrates (ARB-002).
 func TestAFailedInvocationRunsAgainThenEscalates(t *testing.T) {
+	t.Parallel()
 	w := load(t)
 	n := 0
 	for _, s := range w.Definition().GetStates() {
@@ -1481,6 +1497,7 @@ func declared(w *workflow.Workflow, state string, trigger workflow.Trigger) []st
 
 // Verifies: ARB-001, ARB-002
 func TestJudgedDisputesGoToArbitration(t *testing.T) {
+	t.Parallel()
 	w := load(t)
 	for _, a := range arbitrations {
 		advocating, challenging, ruling := a.state+"-advocating", a.state+"-challenging", a.state+"-ruling"
@@ -1570,6 +1587,7 @@ func checkArbitrationRun(t *testing.T, w *workflow.Workflow, state, modelRole st
 //
 // Verifies: BSO-003, ARB-001
 func TestTheSecondOpinionIsComparedBeforeTheGate(t *testing.T) {
+	t.Parallel()
 	w := load(t)
 	so := stateOf(t, w, "second-opinion")
 	if so.GetGate() != "" {
@@ -1676,6 +1694,7 @@ var pushes = []struct {
 //
 // Verifies: PUL-001
 func TestThePushStatesStartThePush(t *testing.T) {
+	t.Parallel()
 	w := load(t)
 	for _, p := range pushes {
 		s := stateOf(t, w, p.push)
@@ -1698,6 +1717,7 @@ func TestThePushStatesStartThePush(t *testing.T) {
 //
 // Verifies: PUL-001, PUL-005
 func TestThePushIsBetweenTheDcoAndTheOutsideChecks(t *testing.T) {
+	t.Parallel()
 	w := load(t)
 	for _, p := range pushes {
 		escalated := p.push + "-escalated"
@@ -1745,6 +1765,7 @@ var reads = []struct{ state, passed string }{
 //
 // Verifies: CIR-001, CIR-004
 func TestTheOutsideChecksStatesReadTheForgesResults(t *testing.T) {
+	t.Parallel()
 	w := load(t)
 	for _, r := range reads {
 		s := stateOf(t, w, r.state)
@@ -1783,6 +1804,7 @@ func TestTheOutsideChecksStatesReadTheForgesResults(t *testing.T) {
 //
 // Verifies: PUL-004
 func TestTheImplementTaskAsksForTheFollowUps(t *testing.T) {
+	t.Parallel()
 	task, _ := load(t).Task("implement")
 	for _, want := range []string{"followUps", "outside the change's scope", "reason", "never deferred"} {
 		if !strings.Contains(task, want) {
@@ -1795,6 +1817,7 @@ func TestTheImplementTaskAsksForTheFollowUps(t *testing.T) {
 // that plan is in a final state that has merged (decision 0197), which in
 // the first workflow is merged and not cancelled.
 func TestOnlyMergedHasMerged(t *testing.T) {
+	t.Parallel()
 	merged := map[string]bool{}
 	for _, s := range load(t).Definition().GetStates() {
 		if f := s.GetFinal(); f != nil {
@@ -1813,6 +1836,7 @@ func TestOnlyMergedHasMerged(t *testing.T) {
 //
 // Verifies: AMG-001
 func TestReadyToMergeReadsTheHeadStateAndDecidesTheMergeOnIt(t *testing.T) {
+	t.Parallel()
 	w := load(t)
 	s := stateOf(t, w, "ready-to-merge")
 	inv := s.GetInvoke()
@@ -1861,6 +1885,7 @@ func TestReadyToMergeReadsTheHeadStateAndDecidesTheMergeOnIt(t *testing.T) {
 //
 // Verifies: UPD-001, UPD-002, UPD-005, UPD-006
 func TestUpdatingStartsTheUpdate(t *testing.T) {
+	t.Parallel()
 	w := load(t)
 	inv := stateOf(t, w, "updating").GetInvoke()
 	if inv.GetKind() != workflowv1alpha1.Invoke_KIND_EXTERNAL_ACTION || inv.GetRole() != workflowv1alpha1.Invoke_ROLE_AGENT ||
@@ -1906,6 +1931,7 @@ func TestUpdatingStartsTheUpdate(t *testing.T) {
 //
 // Verifies: UPD-005, UPD-006
 func TestAnApprovedPlanThatFellBehindIsUpdatedAndApprovedAgain(t *testing.T) {
+	t.Parallel()
 	w := load(t)
 	checks := func() []step {
 		return []step{
@@ -2030,6 +2056,7 @@ func TestAnApprovedPlanThatFellBehindIsUpdatedAndApprovedAgain(t *testing.T) {
 //
 // Verifies: FRG-003
 func TestMergingStartsTheMerge(t *testing.T) {
+	t.Parallel()
 	for _, s := range load(t).Definition().GetStates() {
 		if s.GetName() != "merging" {
 			continue
@@ -2050,6 +2077,7 @@ func TestMergingStartsTheMerge(t *testing.T) {
 //
 // Verifies: RVW-001, RVW-007, RVW-009, RVW-010, RVW-012, RVW-014
 func TestTheReviewStates(t *testing.T) {
+	t.Parallel()
 	w := load(t)
 	awaiting := stateOf(t, w, "awaiting-approval")
 	if !awaiting.GetWait().GetReadReviews() || awaiting.GetGate() != "mergeApproval" {
@@ -2118,6 +2146,7 @@ const graphHeader = "// SPDX-License-Identifier: Apache-2.0\n// SPDX-FileCopyrig
 	"// shows up as a diff of this graph.\n"
 
 func TestTheGraphIsCurrent(t *testing.T) {
+	t.Parallel()
 	got := graphHeader + load(t).Graph()
 	const name = "testdata/workflow.dot"
 	if *update {
@@ -2139,6 +2168,7 @@ func TestTheGraphIsCurrent(t *testing.T) {
 // archived implementing, which fixes the archived tree, names the
 // implementer's, as implementing does (decision 0380).
 func TestEachAgentStateHasAModelRoleOfItsOwn(t *testing.T) {
+	t.Parallel()
 	want := map[string]string{
 		"planning": "planner", "second-opinion": "second-opinion", "comparing": "comparer", "plan-review": "plan-reviewer",
 		"implementing": "implementer", "conformance-audit": "auditor", "archived-implementing": "implementer",
@@ -2166,6 +2196,7 @@ func TestEachAgentStateHasAModelRoleOfItsOwn(t *testing.T) {
 //
 // Verifies: PRQ-001
 func TestTheChecksNameTheirComponents(t *testing.T) {
+	t.Parallel()
 	w := load(t)
 	if got := w.Checks(); !slices.Equal(got, []string{"checks", "metrics", "spec"}) {
 		t.Errorf("Checks() = %q, want [checks metrics spec]", got)
@@ -2200,6 +2231,7 @@ func TestTheChecksNameTheirComponents(t *testing.T) {
 // Verifies: PRQ-003
 // Verifies: PRQ-004
 func TestThePlanningOutputGoesToTheSpecGateAndPlanReviewAnswersForTheChanges(t *testing.T) {
+	t.Parallel()
 	byName := map[string]*workflowv1alpha1.State{}
 	for _, s := range load(t).Definition().GetStates() {
 		byName[s.GetName()] = s
@@ -2235,6 +2267,7 @@ func TestThePlanningOutputGoesToTheSpecGateAndPlanReviewAnswersForTheChanges(t *
 // report's output is a CoverageReport. The checks run again on the
 // archived tree with the checks program.
 func TestTheArchiveAndCoverageStatesRunTheSpecCheckProgram(t *testing.T) {
+	t.Parallel()
 	want := map[string]string{
 		"door":              "spec check-narratives pumi.workflow.v1alpha1.NarrativesCheckOutput false",
 		"spec":              "spec validate-spec pumi.workflow.v1alpha1.SpecCheckOutput false",
@@ -2263,6 +2296,7 @@ func TestTheArchiveAndCoverageStatesRunTheSpecCheckProgram(t *testing.T) {
 // authority when the spec can be read more than one way (decision 0271),
 // and the audit's says to judge the coverage report (decision 0280).
 func TestTheNarrativeIsTheFinalAuthorityInTheTasksThatGetIt(t *testing.T) {
+	t.Parallel()
 	w := load(t)
 	n := 0
 	for _, s := range w.Definition().GetStates() {
@@ -2292,6 +2326,7 @@ func TestTheNarrativeIsTheFinalAuthorityInTheTasksThatGetIt(t *testing.T) {
 //
 // Verifies: WRN-013
 func TestAnApprovalDecidesAnEscalatedGateAsAnOverrideDoes(t *testing.T) {
+	t.Parallel()
 	overridden := 0
 	for _, st := range load(t).Definition().GetStates() {
 		var byOverride, byApproval []string
@@ -2337,6 +2372,7 @@ func transitionsOf(t *testing.T, state string, trigger workflow.Trigger) []strin
 //
 // Verifies: PGR-001, PGR-010
 func TestThePlanAndPlanReviewTasksAskForAndJudgeTheCommands(t *testing.T) {
+	t.Parallel()
 	w := load(t)
 	plan, _ := w.Task("plan")
 	for _, want := range []string{"commands", "beyond the project's checks", "reason", "task", "one simple command"} {
@@ -2360,6 +2396,7 @@ func TestThePlanAndPlanReviewTasksAskForAndJudgeTheCommands(t *testing.T) {
 //
 // Verifies: PGR-004, PGR-007, PGR-008, PGR-009
 func TestPlanningRequestsAGrantFirstAndTheGrantingStateGoesOnOrBack(t *testing.T) {
+	t.Parallel()
 	if got, want := transitionsOf(t, "planning", result), []string{
 		"granting:requestGrant", "second-opinion:ask", "spec:advance", "planning-escalated:escalate",
 	}; !slices.Equal(got, want) {
@@ -2394,6 +2431,7 @@ func TestPlanningRequestsAGrantFirstAndTheGrantingStateGoesOnOrBack(t *testing.T
 //
 // Verifies: ASK-005
 func TestEveryAgentStateAsksForAGrantAndWaitsForAPersonWhenItsAgentAsks(t *testing.T) {
+	t.Parallel()
 	w := load(t)
 	granted := workflow.Event(events.TypeGrantAllowed)
 	refused := workflow.Event(events.TypeGrantRefused)
@@ -2431,6 +2469,7 @@ var askers = []string{"planning", "second-opinion", "comparing", "plan-review", 
 //
 // Verifies: EXC-005, EXC-006, EXC-007, EXC-010, ASK-005
 func TestRequestsGoToArbitration(t *testing.T) {
+	t.Parallel()
 	w := load(t)
 	for _, name := range askers {
 		got := declared(w, name, workflow.Asked)
@@ -2476,6 +2515,7 @@ func TestRequestsGoToArbitration(t *testing.T) {
 //
 // Verifies: EXC-005, EXC-006, EXC-007, EXC-010
 func TestARequestIsWalkedBackToTheStateThatAsked(t *testing.T) {
+	t.Parallel()
 	w := load(t)
 	for _, tr := range w.Transitions() {
 		isBack := slices.Contains([]string{"request-ruling", "request-escalated", "exception-approving"}, tr.State) && tr.Action == "resume"
@@ -2526,6 +2566,7 @@ func TestARequestIsWalkedBackToTheStateThatAsked(t *testing.T) {
 //
 // Verifies: PGR-004, PGR-007, PGR-008
 func TestAPlanWaitsInGrantingForAPersonAndThenGoesOn(t *testing.T) {
+	t.Parallel()
 	w := load(t)
 	granted := workflow.Event(events.TypeGrantAllowed)
 	refused := workflow.Event(events.TypeGrantRefused)
@@ -2565,6 +2606,7 @@ func TestAPlanWaitsInGrantingForAPersonAndThenGoesOn(t *testing.T) {
 //
 // Verifies: OWF-002
 func TestTheFirstWorkflowUntilMergeApproval(t *testing.T) {
+	t.Parallel()
 	w, err := LoadFrom(Files(), Options{UntilMergeApproval: true})
 	if err != nil {
 		t.Fatalf("LoadFrom: %v", err)
@@ -2655,6 +2697,7 @@ func checkSameButDone(t *testing.T, got, first *workflowv1alpha1.State) {
 //
 // Verifies: OWF-003
 func TestTheProjectsTaskTextsReplaceTheFirstWorkflows(t *testing.T) {
+	t.Parallel()
 	const own = "Plan it our way.\n"
 	text := &fstest.MapFile{Data: []byte("<!--\nSPDX-License-Identifier: Apache-2.0\nSPDX-FileCopyrightText: The Pumi Authors\n-->\n" + own)}
 	w, err := LoadFrom(Files(), Options{Tasks: fstest.MapFS{"plan.md": text}})
@@ -2678,6 +2721,7 @@ func TestTheProjectsTaskTextsReplaceTheFirstWorkflows(t *testing.T) {
 		"a task of a state left out":       {file: "merge.md", until: true},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			tasks := fstest.MapFS{"plan.md": text, tc.file: text}
 			_, err := LoadFrom(Files(), Options{UntilMergeApproval: tc.until, Tasks: tasks})
 			if err == nil || !strings.Contains(err.Error(), tc.file) {
@@ -2691,6 +2735,7 @@ func TestTheProjectsTaskTextsReplaceTheFirstWorkflows(t *testing.T) {
 // folder of first_workflow is relative to the configuration file's directory,
 // or absolute, and the options take until_merge_approval as it is.
 func TestOptionsOfReadsTheTasksFolderFromTheConfigurationsDirectory(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	own := filepath.Join(dir, "own")
 	if err := os.Mkdir(own, 0o750); err != nil {
@@ -2701,6 +2746,7 @@ func TestOptionsOfReadsTheTasksFolderFromTheConfigurationsDirectory(t *testing.T
 	}
 	for name, tasks := range map[string]string{"relative": "own", "absolute": own} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			opts := OptionsOf(&configv1alpha1.FirstWorkflow{UntilMergeApproval: true, Tasks: tasks}, dir)
 			if !opts.UntilMergeApproval {
 				t.Error("UntilMergeApproval is false, want true")
@@ -2722,6 +2768,7 @@ func TestOptionsOfReadsTheTasksFolderFromTheConfigurationsDirectory(t *testing.T
 //
 // Verifies: OWF-002
 func TestAFirstWorkflowWithNoTransitionToReadyToMergeIsRefusedUpToMergeApproval(t *testing.T) {
+	t.Parallel()
 	base := fstest.MapFS{}
 	entries, err := fs.ReadDir(Files(), ".")
 	if err != nil {

@@ -2,9 +2,9 @@
 
 ## Purpose
 
-Pumi's own changes run on the workflow that Pumi ships to everyone, stopped at the point where a person approves the merge. When a change to Pumi adds or changes a step of that workflow, Pumi's own next run follows it at once, with no copy of the workflow to bring up to date and no step for a person to do. Only the instructions that Pumi gives its own agents, which differ from the shipped ones, are kept in Pumi's repository.
+Pumi's own changes run on the whole workflow that Pumi ships to everyone, through the merge, which Pumi makes after a person approves it. When a change to Pumi adds or changes a step of that workflow, Pumi's own next run follows it at once, with no copy of the workflow to bring up to date and no step for a person to do. Only the instructions that Pumi gives its own agents, which differ from the shipped ones, are kept in Pumi's repository.
 
-Agreed by 215039+WalkingDisaster@users.noreply.github.com on 2026-12-07.
+Agreed by 215039+WalkingDisaster@users.noreply.github.com on 2026-12-10.
 
 ## Requirements
 

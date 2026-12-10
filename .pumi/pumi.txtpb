@@ -34,13 +34,12 @@
 # lizard and the packages that getpumi/adapter-lizard's
 # .devcontainer/lizard/requirements.txt pins.
 
-# The full workflow: the first workflow of the running pumi up to merge
-# approval, ending in a final state done that does not merge, with Pumi's own
-# task texts from workflows/full in place of the first workflow's (decisions
-# 0347, 0412 and 0494). For a spec-only run (decision 0288), name
+# The full workflow: the whole first workflow of the running pumi, up to and
+# including the merge, with Pumi's own task texts from workflows/full in place
+# of the first workflow's (decisions 0347, 0494 and 0507, in place of 0412 and
+# 0496). For a spec-only run (decision 0288), name
 # workflow: "workflows/spec/workflow.txtpb" in place of first_workflow.
 first_workflow {
-  until_merge_approval: true
   tasks: "workflows/full"
 }
 trunk: "main"

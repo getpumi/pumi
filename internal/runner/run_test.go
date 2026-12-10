@@ -495,8 +495,10 @@ type fakeService struct {
 	// availableWhen, when set, makes the response of every heartbeat for
 	// which it reports true say that the reviews are available.
 	availableWhen func() bool
-	// heartbeatErr is the error of every Heartbeat when set.
-	heartbeatErr error
+	// heartbeatErr is the error of every Heartbeat when set, after the
+	// first heartbeatErrAfter ones, which succeed.
+	heartbeatErr      error
+	heartbeatErrAfter int
 	// logFailures is how many of the first SendLog calls fail because the
 	// control plane cannot be reached.
 	logFailures int
@@ -536,7 +538,7 @@ func (f *fakeService) Heartbeat(_ context.Context, req *runnerv1alpha1.Heartbeat
 		return nil, fmt.Errorf("a heartbeat of %s with the lease %d", req.GetInvocation(), req.GetLeaseNumber())
 	}
 	f.heartbeats++
-	if f.heartbeatErr != nil {
+	if f.heartbeatErr != nil && f.heartbeats > f.heartbeatErrAfter {
 		return nil, f.heartbeatErr
 	}
 	timeout := f.leaseTimeout
@@ -1311,18 +1313,21 @@ func TestTheLimitHoldsWhileHeartbeatsFail(t *testing.T) {
 	}
 }
 
-// TestAnUnreachableControlPlaneStopsTheAdapterWhenTheLeaseEnds takes over a
-// second, because the rule is a lease that ends in real time while its
-// heartbeats fail, and 1 s is the shortest lease that leaves room for a second
-// heartbeat under the load of the other tests (decisions 0583 and 0586).
+// TestAnUnreachableControlPlaneStopsTheAdapterWhenTheLeaseEnds takes over two
+// seconds, because the rule is a lease that ends in real time while its
+// heartbeats fail. The first heartbeat succeeds and renews the lease for 2 s
+// from when it was sent, so the time the runner takes to prepare the
+// workspace under the load of the other tests, which counts against the
+// claim's lease, cannot end the lease before a heartbeat fails; 2 s leaves
+// room for two failed heartbeats, every third of it (decisions 0583 and 0586).
 func TestAnUnreachableControlPlaneStopsTheAdapterWhenTheLeaseEnds(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, "stop")
-	// A lease of 1 s leaves room for a second heartbeat, every third of it,
-	// under the load of the other tests.
-	const lease = time.Second
+	const lease = 2 * time.Second
 	f.service.claim.LeaseTimeout = durationpb.New(lease)
+	f.service.leaseTimeout = lease
 	f.service.heartbeatErr = unreachable
+	f.service.heartbeatErrAfter = 1
 	start := time.Now()
 	ran, err := RunOne(t.Context(), f.cfg)
 	if !ran || err == nil || !strings.Contains(err.Error(), "lease") {
@@ -1331,8 +1336,8 @@ func TestAnUnreachableControlPlaneStopsTheAdapterWhenTheLeaseEnds(t *testing.T) 
 	if elapsed := time.Since(start); elapsed < lease {
 		t.Errorf("the runner stopped the adapter after %v, before the lease of %v ended (decision 0205)", elapsed, lease)
 	}
-	if f.service.heartbeats < 2 {
-		t.Errorf("the runner sent %d heartbeats, want it to go on after the first failed", f.service.heartbeats)
+	if failed := f.service.heartbeats - f.service.heartbeatErrAfter; failed < 2 {
+		t.Errorf("%d heartbeats failed before the runner stopped, want it to go on after the first failed", failed)
 	}
 	if len(f.service.reports) != 0 {
 		t.Errorf("the runner reported %v after the lease ended", f.service.reports)

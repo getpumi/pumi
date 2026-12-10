@@ -371,6 +371,10 @@ type addFlags struct {
 	track     string
 	dependsOn plans
 	signoff   signoffFlag
+	// change is the commit of the clone whose change folder of the plan
+	// the plan starts with, or "" for none (requirement PLN-016).
+	change     string
+	changeTree func(ctx context.Context, tree, folder string) (string, bool, error)
 }
 
 // plans is a flag that may be given more than once, each time with one
@@ -392,6 +396,7 @@ func (p *plans) Set(v string) error {
 func (a *addFlags) define(fs *flag.FlagSet) {
 	fs.StringVar(&a.track, "track", "", "the track the plan joins (required)")
 	fs.Var(&a.dependsOn, "depends-on", "a plan of the same track that the plan depends on; may be given more than once")
+	fs.StringVar(&a.change, "change", "", "a commit of the clone whose folder openspec/changes/<plan> the plan starts with")
 	a.signoff.define(fs)
 }
 
@@ -410,12 +415,37 @@ func (a *addFlags) add(ctx context.Context, s *Session, args []string, w io.Writ
 	if err != nil {
 		return err
 	}
-	e, err := events.New(&eventsv1alpha1.PlanAdded{Plan: name, Track: a.track, DependsOn: a.dependsOn, SignedOffBy: signedOffBy}, attributes(s, name))
+	change, err := a.changeOf(ctx, name)
+	if err != nil {
+		return err
+	}
+	e, err := events.New(&eventsv1alpha1.PlanAdded{Plan: name, Track: a.track, DependsOn: a.dependsOn, SignedOffBy: signedOffBy, ChangeTree: change}, attributes(s, name))
 	if err = appendAsPerson(ctx, s, e, err); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintf(w, "Added the plan %s to the track %s.\n", name, a.track)
 	return err
+}
+
+// changeOf returns the tree that holds only the change folder of the plan
+// name in the commit of --change, as pumi confirm records it, or "" when
+// the flag is not given (requirement PLN-016).
+func (a *addFlags) changeOf(ctx context.Context, name string) (string, error) {
+	if a.change == "" {
+		return "", nil
+	}
+	if a.changeTree == nil {
+		return "", errors.New("pumi add --change needs the wiring to read the clone's trees")
+	}
+	folder := "openspec/changes/" + name
+	tree, ok, err := a.changeTree(ctx, a.change, folder)
+	if err != nil {
+		return "", fmt.Errorf("the change of %s in %s: %w", name, a.change, err)
+	}
+	if !ok {
+		return "", fmt.Errorf("%s is not a commit of the clone with the folder %s", a.change, folder)
+	}
+	return tree, nil
 }
 
 // results are the results that pumi ingest takes, by the name it is given.

@@ -76,6 +76,58 @@ func TestAddRecordsTheGitUsersSignOffOnlyWithTheFlag(t *testing.T) {
 	}
 }
 
+// addRun runs pumi add with args on log, with a ChangeTree that finds the
+// folder openspec/changes/p only in the commit local-commit.
+func addRun(t *testing.T, log *fakeLog, args ...string) (string, error) {
+	t.Helper()
+	var out, stderr bytes.Buffer
+	err := Main(t.Context(), append([]string{"add"}, args...), Env{
+		Stdout: &out, Stderr: &stderr, GitUser: ann,
+		Connect: func(context.Context, string) (*Session, error) {
+			return &Session{Client: log, Person: "person@example.com", Close: func() error { return nil }}, nil
+		},
+		ChangeTree: func(_ context.Context, tree, folder string) (string, bool, error) {
+			if tree == "local-commit" && folder == "openspec/changes/p" {
+				return "change-of-p", true, nil
+			}
+			return "", false, nil
+		},
+	})
+	return out.String() + stderr.String(), err
+}
+
+// Verifies: PLN-016
+func TestAddRecordsTheChangeOfACommit(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--track", "t", "--change", "local-commit", "p"}, "change-of-p"},
+		{[]string{"--track", "t", "p"}, ""},
+	} {
+		log := &fakeLog{t: t}
+		if out, err := addRun(t, log, tc.args...); err != nil {
+			t.Fatalf("pumi add %v: %v\n%s", tc.args, err, out)
+		}
+		plans := appendedPlans(t, log)
+		if len(plans) != 1 || plans[0].GetPlan() != "p" || plans[0].GetChangeTree() != tc.want {
+			t.Errorf("pumi add %v appended %v, want the plan p with the change tree %q", tc.args, plans, tc.want)
+		}
+	}
+}
+
+// Verifies: PLN-016
+func TestAddRefusesACommitWithoutTheChangeFolder(t *testing.T) {
+	log := &fakeLog{t: t}
+	out, err := addRun(t, log, "--track", "t", "--change", "other-commit", "p")
+	if err == nil || !strings.Contains(err.Error(), "other-commit") || !strings.Contains(err.Error(), "openspec/changes/p") {
+		t.Errorf("pumi add --change other-commit = %v, want an error that names the commit and the folder\n%s", err, out)
+	}
+	if len(log.appends) != 0 {
+		t.Errorf("pumi add --change other-commit appended %v, want nothing", log.appends)
+	}
+}
+
 // Verifies: MRG-002
 func TestAddWithoutTheFlagDoesNotReadTheGitUser(t *testing.T) {
 	log := &fakeLog{t: t}

@@ -79,6 +79,28 @@ func TestChangeTreeHoldsOnlyTheChangeFolder(t *testing.T) {
 	}
 }
 
+// Verifies: PLN-016
+func TestChangeTreeTakesACommitThatNoBranchNames(t *testing.T) {
+	dir := newClone(t)
+	committedTree(t, dir, map[string]string{
+		"openspec/changes/a/proposal.md": "P.\n",
+		"src/main.go":                    "package main\n",
+	})
+	commit := gitOutput(t, dir, exec.CommandContext(t.Context(), "git", "rev-parse", "HEAD"))
+	git(t, dir, exec.CommandContext(t.Context(), "git", "reset", "--quiet", "--hard", "HEAD~1"))
+	change, ok, err := changeTree(t.Context(), dir, commit, "openspec/changes/a")
+	if err != nil || !ok {
+		t.Fatalf("changeTree of the commit %s = %v, %v, want its change folder", commit, ok, err)
+	}
+	if got, want := filesOf(t, dir, change), "openspec/changes/a/proposal.md"; got != want {
+		t.Errorf("the change tree holds\n%s\nwant\n%s", got, want)
+	}
+	missing := strings.Repeat("0", len(commit)-1) + "1"
+	if _, ok, err := changeTree(t.Context(), dir, missing, "openspec/changes/a"); ok || err != nil {
+		t.Errorf("changeTree of a commit the clone does not have = %v, %v, want no folder", ok, err)
+	}
+}
+
 // Verifies: PLN-004
 func TestAddChangeAddsTheChangeFolderToTheTrunksTree(t *testing.T) {
 	dir := newClone(t)

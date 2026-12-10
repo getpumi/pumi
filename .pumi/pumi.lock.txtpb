@@ -14,7 +14,7 @@ sets {
 }
 sets {
   name: "pumi"
-  version: "0.1.0"
-  digest: "sha256:9df5e6a9b49f125f2fa867ac37f7b94df6fa84cec828c6d8cb5f8ac31edbd26b"
+  version: "0.2.0"
+  digest: "sha256:1150e24c5384204e9faaaf78643ee744a180d7cad54f7327f7e81a66694f9cab"
   directory: ".pumi/policy/pumi"
 }

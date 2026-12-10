@@ -27,19 +27,19 @@ For a run whose lock chooses the public set's profile `default`, and for Pumi's 
 - **THEN** each such gate but `confirmation`, and in-doubt, has maxAttempts above 0 at both levels
 
 ### Requirement: [OWN-003] Pumi's own full workflow
-The workflow that `.pumi/pumi.txtpb` names (OWF-004) SHALL be the first workflow up to merge approval as OWF-002 derives it, with Pumi's own task texts (OWF-003), ending in a final state `done` that does not mark the plan merged. The file SHALL name its programs, roles and grants, and its plan and review tasks SHALL treat commands as PGR-001 and PGR-010 say.
+The workflow that `.pumi/pumi.txtpb` names (OWF-004) SHALL be the whole first workflow of the running `pumi`, up to and including the merge, with Pumi's own task texts (OWF-003). The file SHALL name its programs, roles and grants, and its plan and review tasks SHALL treat commands as PGR-001 and PGR-010 say.
 
 #### Scenario: The states of the first workflow
 - **WHEN** Pumi's own full workflow and the first workflow are loaded
-- **THEN** each state of the first workflow before `ready-to-merge` is in Pumi's own workflow with the same gate, invocation and transitions, a target `ready-to-merge` read as `done`, and Pumi's own workflow has no other state but `done`
+- **THEN** Pumi's own workflow has every state and transition of the first workflow, unchanged, among them `ready-to-merge`, `merging` and `merged`, and no state `done`
 
 #### Scenario: After merge approval
 - **WHEN** the mergeApproval gate passes a plan in Pumi's own `awaiting-approval` state
-- **THEN** the plan moves to `done`, which is final and does not mark the plan merged
+- **THEN** the plan moves to `ready-to-merge`
 
 #### Scenario: Programs, roles and grants
 - **WHEN** pumi reads `.pumi/pumi.txtpb` with Pumi's own full workflow
-- **THEN** it names a program for `spec`, `checks` and `metrics`, and a model role and a grant for each model role of the workflow
+- **THEN** it names a program for `spec`, `checks` and `metrics`, a forge adapter, and a model role and a grant for each model role of the workflow
 
 #### Scenario: The commands in the tasks
 - **WHEN** the tasks `plan` and `review-plan` of Pumi's own full workflow are read
@@ -59,10 +59,3 @@ For a run whose lock chooses the public set's profile `default` and for Pumi's o
 #### Scenario: Pumi's own responses
 - **WHEN** pumi reads the level of `.pumi/pumi.txtpb`
 - **THEN** the responses of planReview and conformance enforce, and the response of scope warns
-
-### Requirement: [OWN-005] One of Pumi's own changes runs the full workflow
-One of Pumi's own changes SHALL run with `.pumi/pumi.txtpb` at the self-development level through Pumi's own full workflow, in a clone whose trunk holds the level, from the door to a person's merge approval, and the pull request that brings the level SHALL show the run.
-
-#### Scenario: A shown run
-- **WHEN** a person adds one of Pumi's own changes with `pumi add --signoff` and runs `pumi run --config .pumi/pumi.txtpb` in a clone whose trunk holds this change
-- **THEN** the plan goes through the checking, scope, budgets, dco, outside checks and conformance audit states and waits in `awaiting-approval`, and after the person's `pumi approve` ends in `done`

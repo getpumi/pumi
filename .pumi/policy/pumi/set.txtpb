@@ -16,10 +16,12 @@
 # are those of .pumi/pumi.txtpb before the lock (decision 0416): 2 attempts
 # for every gate and for in-doubt, 1 reviewer for plan review and
 # conformance, the thresholds of decision 0398, each gate's usage budget at
-# the project's hard caps, and no outside checks, because CI and Michael's
-# review decide merges (decision 0065).
+# the project's hard caps. Its required outside checks are the jobs of
+# .github/workflows/ci.yml, which the main ruleset requires, so that Pumi
+# merges only after CI passed and the published decision shows it (decisions
+# 0065 and 0575, own-merge OMG-001).
 name: "pumi"
-version: "0.1.0"
+version: "0.2.0"
 public {
   name: "public"
   version: "0.10.0"
@@ -30,6 +32,7 @@ profiles {
   value {
     parallelism: 1
     warnings_cap: 20
+    outside_checks_enforced: ["image", "test", "lint", "dco", "spdx", "imports", "license", "buf", "cedar"]
     in_doubt_max_attempts: 2
     metric_thresholds { key: "function.cyclomatic_complexity" value: 47 }
     metric_thresholds { key: "function.parameters" value: 16 }

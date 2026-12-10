@@ -8,11 +8,13 @@ import (
 	"slices"
 	"testing"
 
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	forgev1alpha1 "getpumi.dev/pumi/api/gen/pumi/forge/v1alpha1"
 	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 	"getpumi.dev/pumi/internal/kernel"
@@ -60,7 +62,8 @@ func TestPumisOwnArbitrationsAreOfOtherMakers(t *testing.T) {
 		checkRuledForByArbitration(t, evs, "planReview")
 	})
 	t.Run("a conformance dispute", func(t *testing.T) {
-		checkOtherMakerArbiters(t, settings.Models, play(t, auditWithNoVerdict(int(level.Settings.MaxAttempts["in-doubt"]))),
+		checks := slices.Concat(level.Settings.OutsideChecksEnforced, level.Settings.OutsideChecksWarned)
+		checkOtherMakerArbiters(t, settings.Models, play(t, auditWithNoVerdict(int(level.Settings.MaxAttempts["in-doubt"]), checks)),
 			"conformance-audit-advocating")
 	})
 	t.Run("a request for a command", func(t *testing.T) {
@@ -70,16 +73,18 @@ func TestPumisOwnArbitrationsAreOfOtherMakers(t *testing.T) {
 }
 
 // auditWithNoVerdict are the steps of the first workflow's plan at a level with
-// metric thresholds, whose conformance audit, plan-a/12, gives no verdict on
-// each of its tries, up to the claim of the arbitrator's run.
-func auditWithNoVerdict(tries int) []step {
+// metric thresholds, whose read of the check results reports every required
+// check passed, ci and each of checks, and whose conformance audit, plan-a/12,
+// gives no verdict on each of its tries, up to the claim of the arbitrator's
+// run.
+func auditWithNoVerdict(tries int, checks []string) []step {
 	invocation := func(i int) string { return fmt.Sprintf("%s/%d", casePlan, i) }
 	steps := slices.Concat(throughImplementing, []step{
 		reportOutputOf(invocation(6), checksGoodOutput, ""), claimStep,
 		reportOutputOf(invocation(7), metricsUnderOutput, ""), claimStep,
 		reportOutputOf(invocation(8), dcoSignedOutput, ""), claimStep,
 		reportOutputOf(invocation(9), pushedOutput, ""), claimStep,
-		readPassed(invocation(10)), claimStep,
+		readAllPassed(invocation(10), checks), claimStep,
 		reportOutputOf(invocation(11), coverageEmptyOutput, ""), claimStep,
 	})
 	const audit = 12
@@ -90,6 +95,36 @@ func auditWithNoVerdict(tries int) []step {
 		steps = append(steps, reportJudgeOf(invocation(audit+i), auditOKOutput, misquoted))
 	}
 	return append(steps, argued(audit+tries, otherMaker)...)
+}
+
+// readAllPassed reports the claimed invocation, a read of the check results of
+// the head commit commit-1, as succeeded with a passed result of ci and of each
+// of checks, and the check.ingested of each, as the runner does.
+func readAllPassed(invocation string, checks []string) step {
+	return func(p *pumi) {
+		c, ok := p.claims[invocation]
+		if !ok {
+			p.t.Fatalf("the seed reports %s, which the runner did not claim", invocation)
+		}
+		var results []*eventsv1alpha1.CheckIngested
+		var ingested []*cloudeventsv1.CloudEvent
+		for i, check := range slices.Concat([]string{"ci"}, checks) {
+			read := &eventsv1alpha1.CheckIngested{Check: check, Commit: "commit-1", Result: eventsv1alpha1.CheckIngested_RESULT_PASSED}
+			e, err := events.New(read, events.Attributes{
+				ID: fmt.Sprintf("%s/check-ingested/%d", invocation, i+1), Source: "/runner", Subject: invocation, Tenant: "runner",
+			})
+			if err != nil {
+				p.t.Fatal(err)
+			}
+			results, ingested = append(results, read), append(ingested, e)
+		}
+		output, err := protojson.Marshal(&forgev1alpha1.CheckResults{HeadCommit: "commit-1", Results: results})
+		if err != nil {
+			p.t.Fatal(err)
+		}
+		p.report(&eventsv1alpha1.InvocationResult{Invocation: invocation, Usage: underCaps, Output: string(output)},
+			eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED, c.GetLeaseNumber(), ingested...)
+	}
 }
 
 // checkOtherMakerArbiters fails the test unless the plan entered the state

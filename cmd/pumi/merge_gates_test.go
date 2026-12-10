@@ -167,8 +167,8 @@ func dcoOutput(signed bool) string {
 // reports signed for the head commit and the person's answer for the tree, the
 // dco gate is allowed by gate.dco when signed is true and the mergeApproval gate
 // by gate.mergeApproval when the answer approves, each denied otherwise, and the
-// outsideChecks gate is allowed by gate.outsideChecks, since the level requires
-// no outside check that is missing.
+// outsideChecks gate is allowed by gate.outsideChecks, since each outside check
+// that the level enforces or warns is brought in passed, so none is missing.
 func expectMergeGates(t *testing.T, level controlplane.Config, signed bool, answer eventsv1alpha1.ApprovalRecorded_Answer) {
 	t.Helper()
 	p := newPumi(t, nil, caseSettings{}, nil, 0)
@@ -181,6 +181,9 @@ func expectMergeGates(t *testing.T, level controlplane.Config, signed bool, answ
 		t.Fatal(err)
 	}
 	p.appendAsPerson(e)
+	for _, check := range slices.Concat(level.Settings.OutsideChecksEnforced, level.Settings.OutsideChecksWarned) {
+		ingestStep(check, eventsv1alpha1.CheckIngested_RESULT_PASSED)(p)
+	}
 	for _, g := range []struct {
 		gate, policy string
 		allow        bool

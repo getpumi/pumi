@@ -2,9 +2,9 @@
 
 ## Purpose
 
-Pumi's own changes run on the workflow that Pumi ships to everyone, stopped at the point where a person approves the merge. When a change to Pumi adds or changes a step of that workflow, Pumi's own next run follows it at once, with no copy of the workflow to bring up to date and no step for a person to do. Only the instructions that Pumi gives its own agents, which differ from the shipped ones, are kept in Pumi's repository.
+Pumi's own changes run on the whole workflow that Pumi ships to everyone, through the merge, which Pumi makes after a person approves it. When a change to Pumi adds or changes a step of that workflow, Pumi's own next run follows it at once, with no copy of the workflow to bring up to date and no step for a person to do. Only the instructions that Pumi gives its own agents, which differ from the shipped ones, are kept in Pumi's repository.
 
-Agreed by 215039+WalkingDisaster@users.noreply.github.com on 2026-12-07.
+Agreed by 215039+WalkingDisaster@users.noreply.github.com on 2026-12-10.
 
 ## Requirements
 
@@ -50,11 +50,11 @@ Each file `<task>.md` in the folder that `tasks` names SHALL replace the text of
 - **THEN** loading the workflow fails with an error that names the file
 
 ### Requirement: [OWF-004] Pumi's own configuration names it
-Pumi's own configuration file, `.pumi/pumi.txtpb`, SHALL name `first_workflow` with `until_merge_approval` and the tasks `workflows/full`, and `.pumi/workflows/full/` SHALL hold only Pumi's own task texts, with no workflow file. The spec-only workflow, `.pumi/workflows/spec/workflow.txtpb` (decision 0288), stays a workflow file of its own.
+Pumi's own configuration file, `.pumi/pumi.txtpb`, SHALL name `first_workflow` with the tasks `workflows/full` and without `until_merge_approval`, so that Pumi's own runs go on to the merge, and `.pumi/workflows/full/` SHALL hold only Pumi's own task texts, with no workflow file. The spec-only workflow, `.pumi/workflows/spec/workflow.txtpb` (decision 0288), stays a workflow file of its own.
 
 #### Scenario: Pumi's own configuration
 - **WHEN** pumi reads `.pumi/pumi.txtpb`
-- **THEN** it names no `workflow`, and its `first_workflow` sets `until_merge_approval` and the tasks `workflows/full`
+- **THEN** it names no `workflow`, and its `first_workflow` sets the tasks `workflows/full` and does not set `until_merge_approval`
 
 #### Scenario: Pumi's own task texts
 - **WHEN** the files of `.pumi/workflows/full/` are listed

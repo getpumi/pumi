@@ -136,7 +136,7 @@ func TestAReadWithAWrongReviewFails(t *testing.T) {
 	}
 }
 
-// Verifies: FRG-001, RVW-011
+// Verifies: FRG-001, RVW-014
 func TestACommentWithNoIDFails(t *testing.T) {
 	f := reviewsFixture(t, `{}`, false)
 	f.doc.OutputMessage = "pumi.forge.v1alpha1.CommentPosted"

@@ -446,7 +446,7 @@ func TestTheCommentsToTriageGoToThePlanner(t *testing.T) {
 	}
 }
 
-// Verifies: RVW-010, RVW-011
+// Verifies: RVW-010, RVW-014, RVW-016
 func TestTheProposalsArePostedOnce(t *testing.T) {
 	for name, out := range map[string]string{
 		"missing": `{"proposals":[{"comment":"r2","kind":"KIND_NOTHING","reason":"x"}]}`,
@@ -592,7 +592,7 @@ func TestTheLinesOfALineCommentStayInsideTheirFence(t *testing.T) {
 	}
 }
 
-// Verifies: RVW-011
+// Verifies: RVW-015
 func TestTheFollowUpCommentMentionsNobody(t *testing.T) {
 	run, invocation := proposingRun(t)
 	run.finish(invocation, `{"proposals":[{"comment":"r2","kind":"KIND_NOTHING","reason":"@ana said so"},`+
@@ -608,7 +608,7 @@ func TestTheFollowUpCommentMentionsNobody(t *testing.T) {
 	}
 }
 
-// Verifies: RVW-011
+// Verifies: RVW-015
 func TestAMentionInsideACodeSpanStaysAsItIs(t *testing.T) {
 	for in, want := range map[string]string{
 		"`see @x`":           "`see @x`",

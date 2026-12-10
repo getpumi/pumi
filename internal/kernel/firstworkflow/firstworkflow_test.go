@@ -216,7 +216,7 @@ func tasksWithText(t *testing.T, w *workflow.Workflow) []string {
 
 // checkReviewTexts checks that the tasks of the reviews have a text.
 //
-// Verifies: RVW-001, RVW-009, RVW-010, RVW-011
+// Verifies: RVW-001, RVW-009, RVW-010, RVW-014
 func checkReviewTexts(t *testing.T, w *workflow.Workflow) {
 	t.Helper()
 	for _, task := range []string{"read-reviews", "read-comments", "propose-follow-ups", "post-follow-ups"} {
@@ -2048,7 +2048,7 @@ func TestMergingStartsTheMerge(t *testing.T) {
 // transitions on approval.recorded; the states after the merge read the
 // comments, have the planner propose a follow-up for each, and post them.
 //
-// Verifies: RVW-001, RVW-007, RVW-009, RVW-010, RVW-011, RVW-012
+// Verifies: RVW-001, RVW-007, RVW-009, RVW-010, RVW-012, RVW-014
 func TestTheReviewStates(t *testing.T) {
 	w := load(t)
 	awaiting := stateOf(t, w, "awaiting-approval")

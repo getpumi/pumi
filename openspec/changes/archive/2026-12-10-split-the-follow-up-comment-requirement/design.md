@@ -1,0 +1,15 @@
+<!--
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: The Pumi Authors
+-->
+## Background
+
+Epic: [getpumi/pumi#11](https://github.com/getpumi/pumi/issues/11), E11. RVW-011 came from the change `reviewers-send-work-back` (E11.7, pumi #267), archived in `openspec/changes/archive/`. Its text at getpumi/pumi main is 687 characters, and OpenSpec 2.2.0's strict validation of the living specs reports it as `requirements[10]` of `review-comments`: "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior." `openspec archive` does not validate the rebuilt specs strictly, which is how the requirement passed.
+
+- **The shown run ([0576](https://github.com/getpumi/design/blob/main/decisions/0576-shown-own-merge-is-the-next-change.md), [0577](https://github.com/getpumi/design/blob/main/decisions/0577-own-plan-added-with-its-change-from-a-commit.md)).** This plan is the shown run that ends E11: a build of it runs `pumi run --config .pumi/pumi.txtpb` with the trunk `main` as GitHub has it, adds the plan with `pumi add --change`, and Pumi pushes the head commit, opens the pull request, waits for the 9 CI jobs ([0575](https://github.com/getpumi/design/blob/main/decisions/0575-own-level-requires-the-ci-jobs.md)) and merges after Michael's `pumi approve`. `TestShownOwnRunMerges` checks the result afterward.
+- **The behavior stays.** RVW-011's six scenarios state what Pumi does at main: the comment's body, nobody mentioned, a mention already in a code span, posted once, another user's comment, and merged. A split keeps each scenario under the requirement whose behavior it shows. A MODIFIED requirement replaces its whole block, and the spec gate and `openspec archive` refuse one that drops a scenario of the living spec, so RVW-011 cannot keep only some of its scenarios: the delta removes RVW-011 and adds one requirement per behavior, as the change `verdicts-show-checked-proof` removed JRL-002 and added JRL-007. Requirement IDs are not reused: the new requirements get the next free IDs of the capability, RVW-014 (posting the proposals, going on to `merged`, filing nothing, running again then escalating), RVW-015 (mentioning nobody) and RVW-016 (posting once).
+- **Tests and comments.** At main the `Verifies:` lines that name RVW-011 are in `internal/runner/reviews_test.go`, `internal/kernel/reviews_test.go` and `internal/kernel/firstworkflow/firstworkflow_test.go`, and `internal/kernel/run.go` and `internal/kernel/reviews.go` name it in comments. The coverage report reads the `Verifies:` lines, so each new requirement needs a test that names it.
+
+## Rough definition of done
+
+The living spec `review-comments` states RVW-011's behaviors as separate requirements, each under 500 characters, with the same scenarios; `openspec validate --specs --strict` passes on the archived result; every requirement the change adds or modifies is named by a test's `Verifies:` line; and Pumi merges the change after Michael's approval, with CI green.

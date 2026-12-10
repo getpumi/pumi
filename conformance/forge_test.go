@@ -136,7 +136,7 @@ func failedForge(t *testing.T, fault string) map[string]string {
 // TestRunForgePassesAGoodAdapter: a fake forge adapter that does each action
 // as the fake forge expects, and keeps refs/pumi/start, passes every scenario.
 //
-// Verifies: FRG-006, FRG-007, UPD-009, TRK-010
+// Verifies: FRG-006, FRG-007, UPD-009, TRK-010, RVW-016
 func TestRunForgePassesAGoodAdapter(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("the fake adapter is the test binary at /proc/self/exe, which only Linux has")
@@ -151,7 +151,7 @@ func TestRunForgePassesAGoodAdapter(t *testing.T) {
 // wrong, or that does not keep to the named token, fails the scenarios of
 // that and no other.
 //
-// Verifies: FRG-006, FRG-007, UPD-009, TRK-010
+// Verifies: FRG-006, FRG-007, UPD-009, TRK-010, RVW-016
 func TestRunForgeFailsOnlyTheScenarioOfTheFault(t *testing.T) {
 	t.Parallel()
 	for fault, want := range map[string][]string{

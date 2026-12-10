@@ -34,22 +34,24 @@
 # lizard and the packages that getpumi/adapter-lizard's
 # .devcontainer/lizard/requirements.txt pins.
 
-# The full workflow: the first workflow of the running pumi up to merge
-# approval, ending in a final state done that does not merge, with Pumi's own
-# task texts from workflows/full in place of the first workflow's (decisions
-# 0347, 0412 and 0494). For a spec-only run (decision 0288), name
+# The full workflow: the whole first workflow of the running pumi, up to and
+# including the merge, with Pumi's own task texts from workflows/full in place
+# of the first workflow's (decisions 0347, 0494 and 0507, in place of 0412 and
+# 0496). For a spec-only run (decision 0288), name
 # workflow: "workflows/spec/workflow.txtpb" in place of first_workflow.
 first_workflow {
-  until_merge_approval: true
   tasks: "workflows/full"
 }
 trunk: "main"
 
-# The forge adapter, which pushes the plan's head commit to pumi/<plan> and
-# opens or updates its pull request before the outside checks (decisions
-# 0504 and 0512 to 0514). pumi run refuses to start unless the variable
-# PUMI_GITHUB_TOKEN holds a GitHub token that may push to getpumi/pumi and
-# open its pull requests; only the forge adapter gets it.
+# The forge adapter, which pushes the plan's head commit to pumi/<plan>,
+# opens or updates its pull request, fetches the trunk, reads the checks and
+# reviews, merges the pull request at the approved head commit, pushes
+# refs/notes/pumi and comments on the merged pull request (decisions 0504,
+# 0507 and 0512 to 0514). pumi run refuses to start unless the variable
+# PUMI_GITHUB_TOKEN holds a GitHub token that may do all of that on
+# getpumi/pumi, including merge into main under its ruleset; only the forge
+# adapter gets it.
 forge {
   executable: "../bin/adapters/adapter-github"
   sha256: "da4b108533273f7aa139bb85dbbf7f257647aee51353edff62d635008836a03d"

@@ -163,24 +163,40 @@ func dcoOutput(signed bool) string {
 	return fmt.Sprintf(`{"dcoSigned":{"headCommit":"commit-1","value":%t}}`, signed)
 }
 
-// expectMergeGates fails the test unless, at level, with a DCO check that
-// reports signed for the head commit and the person's answer for the tree, the
-// dco gate is allowed by gate.dco when signed is true and the mergeApproval gate
-// by gate.mergeApproval when the answer approves, each denied otherwise, and the
-// outsideChecks gate is allowed by gate.outsideChecks, since the level requires
-// no outside check that is missing.
-func expectMergeGates(t *testing.T, level controlplane.Config, signed bool, answer eventsv1alpha1.ApprovalRecorded_Answer) {
+// atLevel returns a pumi at level, whose plan has a head commit that the DCO
+// check reports signed when signed is true.
+func atLevel(t *testing.T, level controlplane.Config, signed bool) *pumi {
 	t.Helper()
 	p := newPumi(t, nil, caseSettings{}, nil, 0)
 	p.level = &level
 	p.startPlane()
 	p.checked(dcoOutput(signed), underCaps)
+	return p
+}
+
+// outsideChecksOf returns the outside checks that level enforces or warns.
+func outsideChecksOf(level controlplane.Config) []string {
+	return slices.Concat(level.Settings.OutsideChecksEnforced, level.Settings.OutsideChecksWarned)
+}
+
+// expectMergeGates fails the test unless, at level, with a DCO check that
+// reports signed for the head commit and the person's answer for the tree, the
+// dco gate is allowed by gate.dco when signed is true and the mergeApproval gate
+// by gate.mergeApproval when the answer approves, each denied otherwise, and the
+// outsideChecks gate is allowed by gate.outsideChecks, since each outside check
+// that the level enforces or warns is brought in passed, so none is missing.
+func expectMergeGates(t *testing.T, level controlplane.Config, signed bool, answer eventsv1alpha1.ApprovalRecorded_Answer) {
+	t.Helper()
+	p := atLevel(t, level, signed)
 	e, err := events.New(&eventsv1alpha1.ApprovalRecorded{Person: "person", Tree: "tree-1", Answer: answer},
 		events.Attributes{ID: "approval-1", Source: personSource, Subject: casePlan, Tenant: embeddedlog.Tenant})
 	if err != nil {
 		t.Fatal(err)
 	}
 	p.appendAsPerson(e)
+	for _, check := range outsideChecksOf(level) {
+		ingestStep(check, eventsv1alpha1.CheckIngested_RESULT_PASSED)(p)
+	}
 	for _, g := range []struct {
 		gate, policy string
 		allow        bool

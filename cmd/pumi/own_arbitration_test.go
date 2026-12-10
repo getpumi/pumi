@@ -60,7 +60,7 @@ func TestPumisOwnArbitrationsAreOfOtherMakers(t *testing.T) {
 		checkRuledForByArbitration(t, evs, "planReview")
 	})
 	t.Run("a conformance dispute", func(t *testing.T) {
-		checkOtherMakerArbiters(t, settings.Models, play(t, auditWithNoVerdict(int(level.Settings.MaxAttempts["in-doubt"]))),
+		checkOtherMakerArbiters(t, settings.Models, play(t, auditWithNoVerdict(int(level.Settings.MaxAttempts["in-doubt"]), outsideChecksOf(level))),
 			"conformance-audit-advocating")
 	})
 	t.Run("a request for a command", func(t *testing.T) {
@@ -70,16 +70,18 @@ func TestPumisOwnArbitrationsAreOfOtherMakers(t *testing.T) {
 }
 
 // auditWithNoVerdict are the steps of the first workflow's plan at a level with
-// metric thresholds, whose conformance audit, plan-a/12, gives no verdict on
-// each of its tries, up to the claim of the arbitrator's run.
-func auditWithNoVerdict(tries int) []step {
+// metric thresholds, whose read of the check results reports every required
+// check passed, ci and each of checks, and whose conformance audit, plan-a/12,
+// gives no verdict on each of its tries, up to the claim of the arbitrator's
+// run.
+func auditWithNoVerdict(tries int, checks []string) []step {
 	invocation := func(i int) string { return fmt.Sprintf("%s/%d", casePlan, i) }
 	steps := slices.Concat(throughImplementing, []step{
 		reportOutputOf(invocation(6), checksGoodOutput, ""), claimStep,
 		reportOutputOf(invocation(7), metricsUnderOutput, ""), claimStep,
 		reportOutputOf(invocation(8), dcoSignedOutput, ""), claimStep,
 		reportOutputOf(invocation(9), pushedOutput, ""), claimStep,
-		readPassed(invocation(10)), claimStep,
+		readPassed(invocation(10), checks...), claimStep,
 		reportOutputOf(invocation(11), coverageEmptyOutput, ""), claimStep,
 	})
 	const audit = 12

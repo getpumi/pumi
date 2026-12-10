@@ -170,10 +170,12 @@ func judgedThisWay(plan string, evs []*cloudeventsv1.CloudEvent) []string {
 
 // TestShownOwnRunIsJudgedThisWay reads the log of a run of one of Pumi's own
 // changes with .pumi/pumi.txtpb: the check of OJD-003 reports nothing on it, and
-// the plan reached awaiting approval or done. It shows each judge's result with
-// the counts of its quotes and commands, and each ruling. A person makes the
-// run, which needs the real models, so it is skipped unless the variables name
-// the clone and the plan (own-judging OJD-004).
+// the plan reached awaiting approval, done, which ended Pumi's own runs before
+// they went on to the merge (decision 0507), or a state after merge approval.
+// It shows each judge's result with the counts of its quotes and commands, and
+// each ruling. A person makes the run, which needs the real models, so it is
+// skipped unless the variables name the clone and the plan (own-judging
+// OJD-004).
 //
 // Verifies: OJD-004
 func TestShownOwnRunIsJudgedThisWay(t *testing.T) {
@@ -185,14 +187,9 @@ func TestShownOwnRunIsJudgedThisWay(t *testing.T) {
 	for _, finding := range judgedThisWay(plan, evs) {
 		t.Error(finding)
 	}
-	state := ""
-	for _, f := range firedIn(t, evs) {
-		if f.GetPlan() == plan {
-			state = f.GetToState()
-		}
-	}
-	if state != "awaiting-approval" && state != "done" {
-		t.Errorf("the plan %s is in the state %q, want awaiting-approval or done", plan, state)
+	state := lastStateOf(t, evs, plan)
+	if !slices.Contains([]string{"awaiting-approval", "done", "ready-to-merge", "merging", "merged"}, state) {
+		t.Errorf("the plan %s is in the state %q, want awaiting-approval, done or a state after merge approval", plan, state)
 	}
 	read, err := judgingOf(plan, evs)
 	if err != nil {

@@ -27,8 +27,10 @@ const (
 )
 
 // ciJobNames returns the name of each job of the project's CI, sorted: the
-// value of each name line of a job, after the line jobs:. The names of steps
-// are indented further and start a list item.
+// value of the job's name line, or its id when it has none, as GitHub names
+// its check run. The jobs are the keys indented by two spaces after the line
+// jobs:, up to the next line that is not indented; the names of steps are
+// indented further and start a list item.
 func ciJobNames(t *testing.T) []string {
 	t.Helper()
 	data, err := os.ReadFile(ownCI)
@@ -39,26 +41,24 @@ func ciJobNames(t *testing.T) []string {
 	if !ok {
 		t.Fatalf("%s has no jobs", ownCI)
 	}
+	if end := regexp.MustCompile(`(?m)^\S`).FindStringIndex(jobs); end != nil {
+		jobs = jobs[:end[0]]
+	}
+	id, name := regexp.MustCompile(`^  ([\w-]+):\s*$`), regexp.MustCompile(`^    name: (.+?)\s*$`)
 	var names []string
-	for _, m := range regexp.MustCompile(`(?m)^    name: (\S+)$`).FindAllStringSubmatch(jobs, -1) {
-		names = append(names, m[1])
+	for line := range strings.Lines(jobs) {
+		line = strings.TrimRight(line, "\n")
+		if m := id.FindStringSubmatch(line); m != nil {
+			names = append(names, m[1])
+		} else if m := name.FindStringSubmatch(line); m != nil && len(names) > 0 {
+			names[len(names)-1] = m[1]
+		}
 	}
 	if len(names) == 0 {
 		t.Fatalf("%s names no job", ownCI)
 	}
 	slices.Sort(names)
 	return names
-}
-
-// atOwnLevel returns a pumi at the level of Pumi's own runs, whose plan has a
-// head commit that the DCO check reports signed.
-func atOwnLevel(t *testing.T, level controlplane.Config) *pumi {
-	t.Helper()
-	p := newPumi(t, nil, caseSettings{}, nil, 0)
-	p.level = &level
-	p.startPlane()
-	p.checked(dcoOutput(true), underCaps)
-	return p
 }
 
 // TestTheOwnLevelRequiresTheCI: Pumi's own level enforces as outside checks
@@ -84,7 +84,7 @@ func TestTheOwnLevelRequiresTheCI(t *testing.T) {
 		{"the job test failed", "test", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			p := atOwnLevel(t, level)
+			p := atLevel(t, level, true)
 			for _, job := range jobs {
 				result := eventsv1alpha1.CheckIngested_RESULT_PASSED
 				if job == tc.failed {
@@ -124,7 +124,7 @@ func TestTheOwnMergeIsTheMaintainers(t *testing.T) {
 	if got := level.Settings.Responses["mergeApproval"]; got == controlplane.Warn {
 		t.Errorf("the own level's response of mergeApproval is %q, want enforce", got)
 	}
-	got := atOwnLevel(t, level).decide("mergeApproval")
+	got := atLevel(t, level, true).decide("mergeApproval")
 	if got.GetOutcome() == eventsv1alpha1.DecisionMade_OUTCOME_ALLOW {
 		t.Errorf("mergeApproval with no approval: allowed by %q, want it denied", got.GetDeterminingPolicies())
 	}

@@ -14,6 +14,7 @@ import (
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
 	attestationv1alpha1 "getpumi.dev/pumi/api/gen/pumi/attestation/v1alpha1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	"getpumi.dev/pumi/internal/controlplane"
 )
 
 // The variables of the shown run of one of Pumi's own changes through the
@@ -38,12 +39,7 @@ func TestShownOwnRunMerges(t *testing.T) {
 		t.Skipf("%s and %s are not set; a person makes the shown run of one of Pumi's own changes through the merge", envMergeClone, envMergePlan)
 	}
 	evs := readLog(t, shownRun{Repository: clone})
-	state := ""
-	for _, f := range firedIn(t, evs) {
-		if f.GetPlan() == plan {
-			state = f.GetToState()
-		}
-	}
+	state := lastStateOf(t, evs, plan)
 	if state != "merged" {
 		t.Errorf("the plan %s is in the state %q, want merged", plan, state)
 	}
@@ -51,10 +47,11 @@ func TestShownOwnRunMerges(t *testing.T) {
 	commit, head, trailers := shownMerge(t, evs, plan)
 	checkShownTrailers(t, trailers)
 	checkShownApproval(t, evs, plan, trailers)
-	checkShownChecks(t, evs, head)
+	path := filepath.Join(clone, ".pumi", "pumi.txtpb")
+	checkShownChecks(t, evs, head, shownLevel(t, clone, path))
 
-	report, err := verifyTrunk(t.Context(), clone, filepath.Join(clone, ".pumi", "pumi.txtpb"))
-	if report == nil {
+	report, err := verifyTrunk(t.Context(), clone, path)
+	if err != nil {
 		t.Fatalf("the trunk check: %v", err)
 	}
 	if !slices.ContainsFunc(report.GetCommits(), func(c *attestationv1alpha1.TrunkReport_Commit) bool {
@@ -66,7 +63,7 @@ func TestShownOwnRunMerges(t *testing.T) {
 	for _, tr := range trailers {
 		t.Logf("%s: %s", tr.GetKey(), tr.GetValue())
 	}
-	t.Logf("the trunk report: %v (error: %v)", report, err)
+	t.Logf("the trunk report: %v", report)
 }
 
 // shownMerge returns the merge commit, the head commit and the trailers of the
@@ -138,10 +135,25 @@ func checkShownApproval(t *testing.T, evs []*cloudeventsv1.CloudEvent, plan stri
 	}
 }
 
+// shownLevel returns the level of the configuration file at path, read from the
+// trunk of the clone that made the shown run, not from this test's checkout.
+func shownLevel(t *testing.T, clone, path string) controlplane.Config {
+	t.Helper()
+	cfg, err := readConfig(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	level, err := cfg.plane(t.Context(), clone)
+	if err != nil {
+		t.Fatalf("the level of %s in %s: %v", path, clone, err)
+	}
+	return level
+}
+
 // checkShownChecks fails the test unless, for the head commit head, the log has
-// a passed result that no person brought in of each outside check that Pumi's
-// own level enforces.
-func checkShownChecks(t *testing.T, evs []*cloudeventsv1.CloudEvent, head string) {
+// a passed result that no person brought in of each outside check that level
+// enforces.
+func checkShownChecks(t *testing.T, evs []*cloudeventsv1.CloudEvent, head string, level controlplane.Config) {
 	t.Helper()
 	var passed []string
 	for _, e := range ofType(evs, events.TypeCheckIngested) {
@@ -151,7 +163,7 @@ func checkShownChecks(t *testing.T, evs []*cloudeventsv1.CloudEvent, head string
 			passed = append(passed, c.GetCheck())
 		}
 	}
-	required := ownLevel(t).Settings.OutsideChecksEnforced
+	required := level.Settings.OutsideChecksEnforced
 	if len(required) == 0 {
 		t.Error("the own level requires no outside check")
 	}

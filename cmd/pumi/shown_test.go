@@ -470,6 +470,19 @@ func firedIn(t *testing.T, evs []*cloudeventsv1.CloudEvent) []*eventsv1alpha1.Tr
 	return out
 }
 
+// lastStateOf returns the state that the last transition.fired of plan in evs
+// entered, or "" when the plan fired none.
+func lastStateOf(t *testing.T, evs []*cloudeventsv1.CloudEvent, plan string) string {
+	t.Helper()
+	state := ""
+	for _, f := range firedIn(t, evs) {
+		if f.GetPlan() == plan {
+			state = f.GetToState()
+		}
+	}
+	return state
+}
+
 // TestShownRunReachesTheFinalState runs the plan with Claude Code to the
 // spike workflow's final state done (decision 0186). It shows the log and
 // the change, the difference between the input tree and the result's tree.

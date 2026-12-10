@@ -684,31 +684,39 @@ const (
 const pushedOutput = `{"id":"1","branch":"pumi/plan-a","headCommit":"commit-1"}`
 
 // reportReadOf reports the claimed invocation, a read of the check results of
-// the head commit commit-1, as succeeded with the result of the check ci, and
-// the check.ingested of it, as the runner does (ci-results CIR-003).
-func reportReadOf(invocation string, result eventsv1alpha1.CheckIngested_Result) step {
+// the head commit commit-1, as succeeded with the result of the check ci and
+// of each of also, and the check.ingested of each, as the runner does
+// (ci-results CIR-003).
+func reportReadOf(invocation string, result eventsv1alpha1.CheckIngested_Result, also ...string) step {
 	return func(p *pumi) {
 		c, ok := p.claims[invocation]
 		if !ok {
 			p.t.Fatalf("the seed reports %s, which the runner did not claim", invocation)
 		}
-		read := &eventsv1alpha1.CheckIngested{Check: "ci", Commit: "commit-1", Result: result}
-		output, err := protojson.Marshal(&forgev1alpha1.CheckResults{HeadCommit: "commit-1", Results: []*eventsv1alpha1.CheckIngested{read}})
-		if err != nil {
-			p.t.Fatal(err)
+		var results []*eventsv1alpha1.CheckIngested
+		var ingested []*cloudeventsv1.CloudEvent
+		for i, check := range slices.Concat([]string{"ci"}, also) {
+			read := &eventsv1alpha1.CheckIngested{Check: check, Commit: "commit-1", Result: result}
+			e, err := events.New(read, events.Attributes{
+				ID: fmt.Sprintf("%s/check-ingested/%d", invocation, i+1), Source: "/runner", Subject: invocation, Tenant: "runner",
+			})
+			if err != nil {
+				p.t.Fatal(err)
+			}
+			results, ingested = append(results, read), append(ingested, e)
 		}
-		e, err := events.New(read, events.Attributes{ID: invocation + "/check-ingested/1", Source: "/runner", Subject: invocation, Tenant: "runner"})
+		output, err := protojson.Marshal(&forgev1alpha1.CheckResults{HeadCommit: "commit-1", Results: results})
 		if err != nil {
 			p.t.Fatal(err)
 		}
 		p.report(&eventsv1alpha1.InvocationResult{Invocation: invocation, Usage: underCaps, Output: string(output)},
-			eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED, c.GetLeaseNumber(), e)
+			eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED, c.GetLeaseNumber(), ingested...)
 	}
 }
 
-// readPassed is reportReadOf of a read that reports ci passed.
-func readPassed(invocation string) step {
-	return reportReadOf(invocation, eventsv1alpha1.CheckIngested_RESULT_PASSED)
+// readPassed is reportReadOf of a read that reports ci and each of also passed.
+func readPassed(invocation string, also ...string) step {
+	return reportReadOf(invocation, eventsv1alpha1.CheckIngested_RESULT_PASSED, also...)
 }
 
 // throughDCO are the steps of the first workflow's plan from the checks to the

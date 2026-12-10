@@ -41,10 +41,12 @@ type Env struct {
 	// repository, in tree, and whether tree has it. pumi confirm reads the
 	// written changes with it (requirement PLN-012).
 	ReadFile func(ctx context.Context, tree, path string) ([]byte, bool, error)
-	// ChangeTree returns a tree that holds only the folder of tree at
-	// folder, at the same path, and whether tree has the folder. pumi
-	// confirm adds each plan with the tree of its change folder
-	// (requirement PLN-003).
+	// ChangeTree returns a tree that holds only the folder of tree, a tree
+	// or a commit of the clone, at folder, at the same path, and whether
+	// tree has the folder; a tree or commit the clone does not have has
+	// none. pumi confirm adds each plan with the tree of its change folder
+	// (requirement PLN-003), and pumi add --change with that of a commit
+	// (requirement PLN-016).
 	ChangeTree func(ctx context.Context, tree, folder string) (string, bool, error)
 	// TreeChanges returns the tree of the commit to, a commit of the clone,
 	// and each path whose object differs between the tree from and that
@@ -113,10 +115,11 @@ Commands:
                                        changes it made to its definition of done and background,
                                        and every ruling made along the way;
                                        for a refinement plan, what its check reported
-  add [--config <file>] --track <track> [--depends-on <plan>]... [--signoff] <plan>
+  add [--config <file>] --track <track> [--depends-on <plan>]... [--signoff] [--change <commit>] <plan>
                                        add a plan to a track; --signoff signs the plan off
                                        as the clone's git user, for the Signed-off-by line
-                                       of the plan's commit
+                                       of the plan's commit; --change starts the plan with
+                                       its folder openspec/changes/<plan> of a commit of the clone
   refine [--config <file>] [--track <track>] <file>
                                        hand over a groomed epic: refuse a document that
                                        is missing a part, otherwise add a new track with
@@ -223,7 +226,7 @@ var commands = map[string]func(ctx context.Context, name string, args []string, 
 	"verify": verifyTrunk,
 	"status": personCommand(0, nil, status),
 	"add": func(ctx context.Context, name string, args []string, env Env) error {
-		a := addFlags{signoff: signoffFlag{gitUser: env.GitUser}}
+		a := addFlags{signoff: signoffFlag{gitUser: env.GitUser}, changeTree: env.ChangeTree}
 		return personCommand(1, a.define, a.add)(ctx, name, args, env)
 	},
 	"refine": func(ctx context.Context, name string, args []string, env Env) error {

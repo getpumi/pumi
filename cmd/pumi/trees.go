@@ -77,8 +77,12 @@ func batchObject(r *bufio.Reader) (string, []byte, error) {
 
 // changeTree returns a tree that holds only the folder of tree at folder,
 // at the same path, in the clone at dir, and whether tree has a folder
-// there. pumi confirm adds each plan with the tree of its change folder
-// (requirement PLN-003).
+// there. tree may be a tree or a commit, which git cat-file reads alike;
+// one that the clone does not have has no folder. folder must be clean,
+// with no empty part: a trailing "/" would write a tree entry with no name.
+// pumi confirm adds each plan with the tree of its change folder
+// (requirement PLN-003), and pumi add --change with that of a commit
+// (requirement PLN-016).
 func changeTree(ctx context.Context, dir, tree, folder string) (string, bool, error) {
 	object, err := objectOf(ctx, dir, tree+":"+folder, "tree")
 	if err != nil || object == "" {

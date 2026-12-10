@@ -31,9 +31,17 @@ var ann = gitUserOf("Ann", "ann@example.com")
 // that gitUser reads, and returns its output and error.
 func gatesRun(t *testing.T, log controlplanev1alpha1connect.ControlPlaneServiceClient, gitUser func(context.Context) (string, string, error), args ...string) (string, error) {
 	t.Helper()
+	return gatesRunWith(t, log, gitUser, nil, args...)
+}
+
+// gatesRunWith is gatesRun with changeTree as the wiring's ChangeTree.
+func gatesRunWith(t *testing.T, log controlplanev1alpha1connect.ControlPlaneServiceClient, gitUser func(context.Context) (string, string, error),
+	changeTree func(context.Context, string, string) (string, bool, error), args ...string,
+) (string, error) {
+	t.Helper()
 	var out, stderr bytes.Buffer
 	err := Main(t.Context(), args, Env{
-		Stdout: &out, Stderr: &stderr, GitUser: gitUser,
+		Stdout: &out, Stderr: &stderr, GitUser: gitUser, ChangeTree: changeTree,
 		Connect: func(context.Context, string) (*Session, error) {
 			return &Session{Client: log, Person: "person@example.com", Close: func() error { return nil }}, nil
 		},
@@ -73,6 +81,50 @@ func TestAddRecordsTheGitUsersSignOffOnlyWithTheFlag(t *testing.T) {
 		if len(plans) != 1 || plans[0].GetPlan() != "p" || plans[0].GetSignedOffBy() != tc.want {
 			t.Errorf("pumi %v appended %v, want the plan p with the sign-off %q", tc.args, plans, tc.want)
 		}
+	}
+}
+
+// addRun runs pumi add with args on log, with a ChangeTree that finds the
+// folder openspec/changes/p only in the commit local-commit.
+func addRun(t *testing.T, log *fakeLog, args ...string) (string, error) {
+	t.Helper()
+	return gatesRunWith(t, log, ann, func(_ context.Context, tree, folder string) (string, bool, error) {
+		if tree == "local-commit" && folder == "openspec/changes/p" {
+			return "change-of-p", true, nil
+		}
+		return "", false, nil
+	}, append([]string{"add"}, args...)...)
+}
+
+// Verifies: PLN-016
+func TestAddRecordsTheChangeOfACommit(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--track", "t", "--change", "local-commit", "p"}, "change-of-p"},
+		{[]string{"--track", "t", "p"}, ""},
+	} {
+		log := &fakeLog{t: t}
+		if out, err := addRun(t, log, tc.args...); err != nil {
+			t.Fatalf("pumi add %v: %v\n%s", tc.args, err, out)
+		}
+		plans := appendedPlans(t, log)
+		if len(plans) != 1 || plans[0].GetPlan() != "p" || plans[0].GetChangeTree() != tc.want {
+			t.Errorf("pumi add %v appended %v, want the plan p with the change tree %q", tc.args, plans, tc.want)
+		}
+	}
+}
+
+// Verifies: PLN-016
+func TestAddRefusesACommitWithoutTheChangeFolder(t *testing.T) {
+	log := &fakeLog{t: t}
+	out, err := addRun(t, log, "--track", "t", "--change", "other-commit", "p")
+	if err == nil || !strings.Contains(err.Error(), "other-commit") || !strings.Contains(err.Error(), "openspec/changes/p") {
+		t.Errorf("pumi add --change other-commit = %v, want an error that names the commit and the folder\n%s", err, out)
+	}
+	if len(log.appends) != 0 {
+		t.Errorf("pumi add --change other-commit appended %v, want nothing", log.appends)
 	}
 }
 
@@ -351,5 +403,33 @@ func TestAddRefusesALineBreakInThePlanOrTrack(t *testing.T) {
 		if len(log.appends) != 0 {
 			t.Errorf("pumi %q appended %v, want nothing", args, log.appends)
 		}
+	}
+}
+
+// Verifies: PLN-016
+func TestAddWithAChangeRefusesAPlanThatIsNotAChangeName(t *testing.T) {
+	// Every folder is found, so only the check of the name refuses.
+	found := func(context.Context, string, string) (string, bool, error) { return "change", true, nil }
+	for _, name := range []string{"p/", "a/b", "P", "p--q"} {
+		log := &fakeLog{t: t}
+		out, err := gatesRunWith(t, log, ann, found, "add", "--track", "t", "--change", "local-commit", name)
+		if err == nil || !strings.Contains(err.Error(), "change name") {
+			t.Errorf("pumi add --change local-commit %q = %v, want an error that the plan is not a change name\n%s", name, err, out)
+		}
+		if len(log.appends) != 0 {
+			t.Errorf("pumi add --change local-commit %q appended %v, want nothing", name, log.appends)
+		}
+	}
+}
+
+// Verifies: PLN-016
+func TestAddWithAChangeReportsTheErrorOfReadingTheClone(t *testing.T) {
+	log := &fakeLog{t: t}
+	broken := func(context.Context, string, string) (string, bool, error) {
+		return "", false, errors.New("git cat-file: broken")
+	}
+	out, err := gatesRunWith(t, log, ann, broken, "add", "--track", "t", "--change", "local-commit", "p")
+	if err == nil || !strings.Contains(err.Error(), "git cat-file: broken") || len(log.appends) != 0 {
+		t.Errorf("pumi add --change with a failing read = %v, appended %v, want the read's error and nothing appended\n%s", err, log.appends, out)
 	}
 }

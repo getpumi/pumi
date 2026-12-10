@@ -794,7 +794,7 @@ func TestAPersonRejectsAndAsksForAReadNow(t *testing.T) {
 	// The runner learns of pumi read-reviews from a heartbeat's response, and
 	// sends a heartbeat each third of the lease's timeout; a short timeout
 	// keeps the test from waiting ten seconds for it (decision 0583).
-	r = c.startWith(func(plane *controlplane.Config) { plane.LeaseTimeout = 3 * time.Second })
+	r = c.startWith(func(plane *controlplane.Config) { plane.LeaseTimeout = shortLease })
 	time.Sleep(time.Second)
 	reads := func() int { return strings.Count(r.out.String(), "reads the reviews of the head commit") }
 	if n := reads(); n != 0 {

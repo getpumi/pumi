@@ -646,20 +646,27 @@ func TestCommandsWithNoRunOpenTheLog(t *testing.T) {
 	c.waitState(r, "a1", "merged")
 }
 
+// shortLease is the lease timeout of the tests that wait for a heartbeat to
+// carry a request to the runner, which sends one each third of it. A lease of
+// 3 s expired in CI under the load of the other tests, when a heartbeat came
+// more than 3 s after the last, and the runner then stopped the invocation.
+const shortLease = 6 * time.Second
+
 // TestCancelARunningPlan: pumi cancel cancels a plan as the person while
 // its agent run runs; the plan is cancelled at once, and the runner stops
 // the adapter and reports the outcome cancelled (decision 0192).
 //
-// It takes over a second, because it starts pumi run and the fake adapter as a
+// It takes a few seconds, because it starts pumi run and the fake adapter as a
 // process, and the cancel reaches the runner with the next heartbeat of the
-// lease, which the test shortens to one second (decisions 0583 and 0586).
+// lease, which shortLease brings to every two seconds (decisions 0583 and
+// 0586).
 func TestCancelARunningPlan(t *testing.T) {
 	t.Parallel()
 	c := newCommandClone(t, "tracks", adapterWaits)
 	// The runner learns of the cancel from a heartbeat's response, and sends
 	// a heartbeat each third of the lease's timeout; a short timeout keeps
 	// the test from waiting ten seconds for it (decision 0583).
-	r := c.startWith(func(plane *controlplane.Config) { plane.LeaseTimeout = 3 * time.Second })
+	r := c.startWith(func(plane *controlplane.Config) { plane.LeaseTimeout = shortLease })
 	c.must("add", "--track", "a", "a1")
 	c.waitEvent(r, events.TypeInvocationStarted)
 	if row := c.status("--config", c.config)["a1"]; row.state != "implementing" {

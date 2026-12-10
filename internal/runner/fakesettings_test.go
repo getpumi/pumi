@@ -20,9 +20,6 @@ import (
 // program and forge adapter in a workspace under the work directory, so the
 // fake finds the file by looking up from its working directory.
 const (
-	// fakeAdapterChild is set in the test process before the tests run, so
-	// that the test binary started again knows that it is the fake.
-	fakeAdapterChild = "PUMI_FAKE_ADAPTER_CHILD"
 	// fakeSettingsFile is the name of the file of the fake's settings.
 	fakeSettingsFile = "fake-adapter.json"
 )

@@ -365,14 +365,7 @@ func openHidden(ctx context.Context, cfg Config) (repository, error) {
 			return repository{}, fmt.Errorf("runner: the runner's environment, which holds the forge's token, could not be hidden: %w", err)
 		}
 	}
-	repo, err := openRepository(ctx, cfg.Repository)
-	if err != nil {
-		return repository{}, err
-	}
-	if cfg.Forge != nil {
-		repo.hide = cfg.Forge.TokenEnv
-	}
-	return repo, nil
+	return openRepository(ctx, cfg.Repository, cfg.gitEnviron())
 }
 
 // RunOne claims an invocation through RunnerService, runs it and reports

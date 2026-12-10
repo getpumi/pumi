@@ -96,7 +96,7 @@ func writeFile(t *testing.T, dir, name, content string) {
 // new directory, with the repository's tree checked out in the workspace.
 func checkedOut(t *testing.T, r *testRepo) (repository, string, string) {
 	t.Helper()
-	g, err := openRepository(t.Context(), r.dir)
+	g, err := openRepository(t.Context(), r.dir, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +181,7 @@ func TestTheChangedPaths(t *testing.T) {
 func TestACheckoutOfAMissingTreeFails(t *testing.T) {
 	t.Parallel()
 	r := newTestRepo(t)
-	g, err := openRepository(t.Context(), r.dir)
+	g, err := openRepository(t.Context(), r.dir, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,7 +205,7 @@ func TestTheWorkspaceGitHoldsTheBaseTree(t *testing.T) {
 	r.run(exec.CommandContext(t.Context(), "git", "-c", "user.name=Test", "-c", "user.email=test@example.com",
 		"commit", "--quiet", "--all", "--message=second"))
 	r.tree = strings.TrimSpace(r.run(exec.CommandContext(t.Context(), "git", "rev-parse", "HEAD^{tree}")))
-	g, err := openRepository(t.Context(), r.dir)
+	g, err := openRepository(t.Context(), r.dir, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,7 +247,7 @@ func TestTheWorkspaceGitHoldsTheArchivedTree(t *testing.T) {
 	r.run(exec.CommandContext(t.Context(), "git", "-c", "user.name=Test", "-c", "user.email=test@example.com",
 		"commit", "--quiet", "--all", "--message=fixed"))
 	r.tree = strings.TrimSpace(r.run(exec.CommandContext(t.Context(), "git", "rev-parse", "HEAD^{tree}")))
-	g, err := openRepository(t.Context(), r.dir)
+	g, err := openRepository(t.Context(), r.dir, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -279,7 +279,7 @@ func TestTheWorkspaceGitHoldsTheArchivedTree(t *testing.T) {
 func TestACheckoutWithAMissingArchivedTreeFails(t *testing.T) {
 	t.Parallel()
 	r := newTestRepo(t)
-	g, err := openRepository(t.Context(), r.dir)
+	g, err := openRepository(t.Context(), r.dir, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -308,7 +308,7 @@ func TestAWorkspaceWithNoBaseTreeHasNoBaseRef(t *testing.T) {
 func TestACheckoutWithAMissingBaseTreeFails(t *testing.T) {
 	t.Parallel()
 	r := newTestRepo(t)
-	g, err := openRepository(t.Context(), r.dir)
+	g, err := openRepository(t.Context(), r.dir, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -322,7 +322,7 @@ func TestACheckoutWithAMissingBaseTreeFails(t *testing.T) {
 
 func TestOpeningWhatIsNotARepositoryFails(t *testing.T) {
 	t.Parallel()
-	if _, err := openRepository(t.Context(), t.TempDir()); err == nil {
+	if _, err := openRepository(t.Context(), t.TempDir(), nil); err == nil {
 		t.Error("openRepository of an empty directory gives no error")
 	}
 }
@@ -517,22 +517,19 @@ func TestTheResultingTreeKeepsTheIgnoreRules(t *testing.T) {
 	}
 }
 
-// It runs alone, not in parallel: it sets PUMI_TEST_MARKS in the test
-// process's environment, which every git command of the runner inherits, so
-// that a hook that ran anywhere would leave a mark (decision 0587).
 func TestAHookTheAgentWritesNeverRunsOutsideTheWorkspace(t *testing.T) {
+	t.Parallel()
 	r := newTestRepo(t)
 	g, work, index := checkedOut(t, r)
+	// Each hook leaves a mark in the test's own directory, wherever it runs.
 	marks := t.TempDir()
-	// A hook that the runner ran would see the variable too.
-	t.Setenv("PUMI_TEST_MARKS", marks)
 	hooks := filepath.Join(work, ".git", "hooks")
 	if err := os.MkdirAll(hooks, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	names := []string{"pre-commit", "post-commit", "post-checkout", "post-index-change", "pre-auto-gc", "reference-transaction"}
 	for _, name := range names {
-		script := "#!/bin/sh\ntouch \"$PUMI_TEST_MARKS/" + name + "\"\n"
+		script := "#!/bin/sh\ntouch '" + filepath.Join(marks, name) + "'\n"
 		writeFile(t, hooks, name, script)
 		if err := openRoot(t, hooks).Chmod(name, 0o700); err != nil {
 			t.Fatal(err)
@@ -612,7 +609,7 @@ func TestAWorkspaceOfASHA256Repository(t *testing.T) {
 func TestAnEmptyInputTree(t *testing.T) {
 	t.Parallel()
 	r := newTestRepo(t)
-	g, err := openRepository(t.Context(), r.dir)
+	g, err := openRepository(t.Context(), r.dir, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

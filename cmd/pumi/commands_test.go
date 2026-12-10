@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -35,10 +36,6 @@ import (
 // testAdapterMode, when set, makes the test binary act as a harness adapter
 // in that mode, which the runner of pumi run starts for each invocation.
 const testAdapterMode = "PUMI_TEST_ADAPTER"
-
-// testChild is set in the environment of the test process, so that the test
-// binary started again knows that a test started it.
-const testChild = "PUMI_TEST_CHILD"
 
 // testAdapterPrefix starts each line the test adapter logs.
 const testAdapterPrefix = "test adapter: "
@@ -102,8 +99,10 @@ func TestMain(m *testing.M) {
 		os.Exit(testAdapter(mode))
 	}
 	// A test binary that a test started with no mode would run every test
-	// again, and start more; it stops instead.
-	if _, child := os.LookupEnv(testChild); child {
+	// again, and start more; it stops instead. go test starts it with -test.
+	// flags, and the runner starts an adapter with none, so a start with no
+	// such flag is a child, whatever environment the test gave it.
+	if !slices.ContainsFunc(os.Args[1:], func(a string) bool { return strings.HasPrefix(a, "-test.") }) {
 		fmt.Fprintln(os.Stderr, testAdapterPrefix+"started with no mode")
 		os.Exit(9)
 	}
@@ -111,7 +110,7 @@ func TestMain(m *testing.M) {
 	// commands and in pumi's, so the clones' is the only one. The variables
 	// are set once here, not by each test, so that the tests run in parallel
 	// (decision 0587).
-	for name, value := range map[string]string{"GIT_CONFIG_GLOBAL": os.DevNull, "GIT_CONFIG_NOSYSTEM": "1", testChild: "1"} {
+	for name, value := range map[string]string{"GIT_CONFIG_GLOBAL": os.DevNull, "GIT_CONFIG_NOSYSTEM": "1"} {
 		if err := os.Setenv(name, value); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
@@ -753,5 +752,27 @@ func TestACloneWithNoUserEmailRefusesThePersonsCommands(t *testing.T) {
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
 		t.Fatal(err)
+	}
+}
+
+// TestPumiRunExpiresTheLeasesOfTheLastRunAtStart: pumi run stops while its
+// runner holds the lease of an agent run, and the next pumi run appends the
+// lease's expiry when it starts, not when the lease timeout of 30 s ends
+// (decision 0588).
+func TestPumiRunExpiresTheLeasesOfTheLastRunAtStart(t *testing.T) {
+	t.Parallel()
+	c := newCommandClone(t, "tracks", adapterWaits)
+	r := c.start()
+	c.must("add", "--track", "a", "a1")
+	c.waitEvent(r, events.TypeInvocationStarted)
+	r.stop(t)
+	if expired := ofType(c.log(), events.TypeLeaseExpired); len(expired) != 0 {
+		t.Fatalf("the log has %d lease.expired events before pumi run starts again, want none", len(expired))
+	}
+	started := time.Now()
+	again := c.start()
+	c.waitEvent(again, events.TypeLeaseExpired)
+	if waited := time.Since(started); waited >= controlplane.DefaultLeaseTimeout {
+		t.Errorf("the lease of the last run expired %v after pumi run started, want at once", waited)
 	}
 }

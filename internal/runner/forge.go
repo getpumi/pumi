@@ -33,10 +33,23 @@ func (c Config) environ() []string {
 	return slices.Clone(c.Environ)
 }
 
-// environWithout returns the process's environment without the variable, or
-// all of it when variable is "".
-func environWithout(variable string) []string {
-	return without(os.Environ(), variable)
+// gitEnviron returns the environment of the runner's git commands: the
+// runner's, without the variable of the forge's token, since a workspace's
+// configuration is the agent's to write (forge-adapter FRG-004).
+func (c Config) gitEnviron() []string {
+	if c.Forge == nil {
+		return c.environ()
+	}
+	return without(c.environ(), c.Forge.TokenEnv)
+}
+
+// environOr returns a copy of env, or the process's environment when env is
+// nil.
+func environOr(env []string) []string {
+	if env == nil {
+		return os.Environ()
+	}
+	return slices.Clone(env)
 }
 
 // without returns env without the variable, or all of it when variable is "".

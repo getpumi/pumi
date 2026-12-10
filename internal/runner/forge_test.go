@@ -291,8 +291,8 @@ func TestABadForgeAdapterIsRefused(t *testing.T) {
 // Verifies: FRG-004
 func TestTheRunnersEnvironmentIsTheOneItIsGiven(t *testing.T) {
 	t.Parallel()
-	const variable = "PUMI_TEST_GIVEN_FORGE_VARIABLE"
-	given := append(os.Environ(), variable+"="+forgeValue)
+	const variable, value = "PUMI_TEST_GIVEN_FORGE_VARIABLE", "given-forge-token"
+	given := append(os.Environ(), variable+"="+value)
 	f := newFixture(t, forgeTokenMode)
 	f.withForge(t)
 	f.cfg.Forge.TokenEnv = variable
@@ -300,8 +300,12 @@ func TestTheRunnersEnvironmentIsTheOneItIsGiven(t *testing.T) {
 	f.cfg.Environ = given
 	f.externalAction()
 	f.runOne(t)
-	if log := f.service.log(); !strings.Contains(log, heldBy(true, forgeValue)) {
+	if log := f.service.log(); !strings.Contains(log, heldBy(true, value)) {
 		t.Errorf("the forge adapter did not have the given environment's token; the log is\n%s", log)
+	}
+	// The runner masks the token that its given environment holds (FRG-005).
+	if log := f.service.log(); strings.Contains(log, value) || !strings.Contains(log, "value "+maskedCredential) {
+		t.Errorf("the log does not mask the given environment's token; it is\n%s", log)
 	}
 	a := newFixture(t, forgeTokenMode)
 	a.withForge(t)
@@ -464,30 +468,29 @@ func TestAnOutputFileWhosePathHoldsTheTokenFails(t *testing.T) {
 }
 
 // TestNoGitCommandOfTheRunnerGetsTheTokensVariable: the git commands that the
-// runner runs on the project's repository and on a workspace's do not have
-// the token's variable, since a workspace's configuration is the agent's to
-// write.
-//
-// It runs alone, not in parallel: it reads the whole environment of git's
-// commands, which would also hold the token variables of the forge tests
-// that run in parallel (decision 0587).
+// runner runs on the project's repository and on a workspace's run in the
+// runner's given environment, without the token's variable, since a
+// workspace's configuration is the agent's to write.
 //
 // Verifies: FRG-004
 func TestNoGitCommandOfTheRunnerGetsTheTokensVariable(t *testing.T) {
-	const variable = "PUMI_TEST_FORGE_GIT_VARIABLE"
-	t.Setenv(variable, forgeValue)
-	g, err := openRepository(t.Context(), newTestRepo(t).dir)
+	t.Parallel()
+	const variable, marker = "PUMI_TEST_FORGE_GIT_VARIABLE", "PUMI_TEST_GIVEN_ENVIRONMENT=given"
+	cfg := Config{
+		Environ: append(os.Environ(), variable+"="+forgeValue, marker),
+		Forge:   &Forge{TokenEnv: variable},
+	}
+	g, err := openRepository(t.Context(), newTestRepo(t).dir, cfg.gitEnviron())
 	if err != nil {
 		t.Fatal(err)
 	}
-	g.hide = variable
 	// An alias that starts with ! runs in a shell with git's environment.
 	env := exec.CommandContext(t.Context(), "git", "-c", "alias.pumienv=!env", "pumienv")
 	got, err := g.run(env, "", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	ws := workspaceRepository{work: t.TempDir(), objectFormat: g.objectFormat, hide: variable}
+	ws := workspaceRepository{work: t.TempDir(), objectFormat: g.objectFormat, env: g.env}
 	ws.gitDir = filepath.Join(ws.work, ".git")
 	if _, err := ws.run(exec.CommandContext(t.Context(), "git", "init", "--quiet", "--template="), false, nil); err != nil {
 		t.Fatal(err)
@@ -499,6 +502,9 @@ func TestNoGitCommandOfTheRunnerGetsTheTokensVariable(t *testing.T) {
 	for name, out := range map[string]string{"the project's repository": got, "a workspace's repository": inWorkspace} {
 		if strings.Contains(out, forgeValue) {
 			t.Errorf("a git command on %s has the token's variable", name)
+		}
+		if !strings.Contains(out, marker) {
+			t.Errorf("a git command on %s does not run in the runner's given environment", name)
 		}
 	}
 }

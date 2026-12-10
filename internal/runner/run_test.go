@@ -49,17 +49,23 @@ const fakeAdapterPIDDir = "PUMI_FAKE_ADAPTER_PID_DIR"
 const fakeAdapterPrefix = "fake adapter: "
 
 func TestMain(m *testing.M) {
-	if os.Getenv(fakeAdapterChild) != "" {
+	// go test starts the test binary with -test. flags, and the runner starts
+	// an adapter with none, so the test binary started again with none is the
+	// fake, whatever environment the test gave it.
+	if !startedByGoTest() {
 		if err := loadFakeSettings(); err != nil {
 			fmt.Fprintln(os.Stderr, fakeAdapterPrefix+"no settings:", err)
 			os.Exit(9)
 		}
 		os.Exit(fakeAdapter(os.Getenv(fakeAdapterMode)))
 	}
-	if err := os.Setenv(fakeAdapterChild, "1"); err != nil {
-		panic(err)
-	}
 	os.Exit(m.Run())
+}
+
+// startedByGoTest reports whether the test binary was started with a -test.
+// flag, as go test always starts it.
+func startedByGoTest() bool {
+	return slices.ContainsFunc(os.Args[1:], func(a string) bool { return strings.HasPrefix(a, "-test.") })
 }
 
 // fakeAdapter acts as a harness adapter in mode and returns its exit
@@ -735,7 +741,7 @@ func (f *fixture) runOne(t *testing.T) *runnerv1alpha1.ReportRequest {
 // changed returns the paths that tree changes from the fixture's tree.
 func (f *fixture) changed(t *testing.T, tree string) []string {
 	t.Helper()
-	g, err := openRepository(t.Context(), f.repo.dir)
+	g, err := openRepository(t.Context(), f.repo.dir, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1022,7 +1028,7 @@ func TestTheAgentUsesTheWorkspaceGit(t *testing.T) {
 	if got, want := f.changed(t, tree), []string{"internal/runner/a.go", "internal/runner/lib/x.go"}; !slices.Equal(got, want) {
 		t.Errorf("the resulting tree changes %q, want %q", got, want)
 	}
-	g, err := openRepository(t.Context(), f.repo.dir)
+	g, err := openRepository(t.Context(), f.repo.dir, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

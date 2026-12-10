@@ -467,7 +467,10 @@ func TestTheProposalsArePostedOnce(t *testing.T) {
 		"an issue with no title": `{"proposals":[{"comment":"r2","kind":"KIND_NOTHING","reason":"documented"},` +
 			`{"comment":"c2","kind":"KIND_ISSUE","text":"x says nothing","reason":"readability"}]}`,
 	} {
-		t.Run(name, func(t *testing.T) { checkProposalsFail(t, out) })
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			checkProposalsFail(t, out)
+		})
 	}
 
 	run, invocation := proposingRun(t)

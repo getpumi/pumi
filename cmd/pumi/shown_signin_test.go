@@ -38,8 +38,12 @@ const (
 //
 // It is skipped when PUMI_SHOWN_API_KEY_ENV names a key, because then the
 // adapter is in the API key mode and TestShownRunsThroughTheGateway runs.
+//
+// It runs alone, not in parallel: it sets TMPDIR and PATH for the pumi
+// commands it starts, which the shown runs read from the process
+// environment, and it runs real harnesses, so it is not run with other tests
+// (decision 0587).
 func TestShownRunsOnASignIn(t *testing.T) {
-	t.Parallel()
 	if key := os.Getenv(envProviderVariable); key != "" {
 		t.Skipf("%s names the key %s, so the adapter is in the API key mode, which TestShownRunsThroughTheGateway shows", envProviderVariable, key)
 	}

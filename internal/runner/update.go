@@ -85,7 +85,7 @@ func (r repository) parentOf(ctx context.Context, commit string) (string, error)
 // the project's, as workspaceGit copies the other way. It fails when the
 // workspace lacks the trunk commit, a commit of its history or the base commit.
 func (r repository) fetchFromWorkspace(ctx context.Context, work, trunk, base string) error {
-	ws := workspaceRepository{work: work, gitDir: filepath.Join(work, ".git"), objectFormat: r.objectFormat, hide: r.hide}
+	ws := workspaceRepository{work: work, gitDir: filepath.Join(work, ".git"), objectFormat: r.objectFormat, env: r.env}
 	pack := ws.command(exec.CommandContext(ctx, "git", "pack-objects", "--revs", "--stdout", "--quiet"), false)
 	pack.Stdin = strings.NewReader(trunk + "\n^" + base + "\n")
 	return copyObjects(pack, r.command(exec.CommandContext(ctx, "git", "index-pack", "--stdin")))

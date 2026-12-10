@@ -488,22 +488,26 @@ func TestACallWithNoValidTokenIsRefused(t *testing.T) {
 	if err := f.gw.Close(closed); err != nil {
 		t.Fatalf("Close() error = %v", err)
 	}
-	for name, header := range map[string]http.Header{
-		"no token":      {},
-		"unknown token": keyHeader("not-a-token"),
-		"closed token":  keyHeader(closed),
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			status, respHeader, body := f.call(t, "/v1/messages", header, messages("claude-sonnet-5-5", false))
-			if status != http.StatusUnauthorized || !strings.Contains(body, `"authentication_error"`) {
-				t.Errorf("response = %d %q, want 401 with an authentication_error", status, body)
-			}
-			if got := respHeader.Get("X-Should-Retry"); got != "false" {
-				t.Errorf("X-Should-Retry = %q, want false", got)
-			}
-		})
-	}
+	// The calls run in parallel inside the group, which returns when they
+	// all have finished, so that the checks below see their effects.
+	t.Run("calls", func(t *testing.T) {
+		for name, header := range map[string]http.Header{
+			"no token":      {},
+			"unknown token": keyHeader("not-a-token"),
+			"closed token":  keyHeader(closed),
+		} {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				status, respHeader, body := f.call(t, "/v1/messages", header, messages("claude-sonnet-5-5", false))
+				if status != http.StatusUnauthorized || !strings.Contains(body, `"authentication_error"`) {
+					t.Errorf("response = %d %q, want 401 with an authentication_error", status, body)
+				}
+				if got := respHeader.Get("X-Should-Retry"); got != "false" {
+					t.Errorf("X-Should-Retry = %q, want false", got)
+				}
+			})
+		}
+	})
 	if n := len(f.provider.received()); n != 0 {
 		t.Errorf("the provider received %d requests, want 0", n)
 	}

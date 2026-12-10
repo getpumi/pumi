@@ -309,8 +309,12 @@ func (s *shownCommands) writeCappedConfig() {
 // gateway, so the test is skipped unless PUMI_SHOWN_API_KEY_ENV names the
 // key's variable; the shown run on a sign-in is the Claude Code adapter's
 // (getpumi/adapter-claude-code#5).
+//
+// It runs alone, not in parallel: it sets TMPDIR and PATH for the pumi
+// commands it starts, which the shown runs read from the process
+// environment, and it runs real harnesses, so it is not run with other tests
+// (decision 0587).
 func TestShownRunsThroughTheGateway(t *testing.T) {
-	t.Parallel()
 	if os.Getenv(envProviderVariable) == "" {
 		t.Skipf("%s does not name the provider's API key; only the API key mode goes through the gateway (decision 0240)", envProviderVariable)
 	}

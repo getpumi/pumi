@@ -135,7 +135,10 @@ func (f *fixture) checkNotStarted(t *testing.T) {
 func TestTheRunnerOpensTheInvocationWithTheGateway(t *testing.T) {
 	t.Parallel()
 	for _, keeps := range []bool{false, true} {
-		t.Run(fmt.Sprintf("keeps sign-in %v", keeps), func(t *testing.T) { checkGatewayOpened(t, keeps) })
+		t.Run(fmt.Sprintf("keeps sign-in %v", keeps), func(t *testing.T) {
+			t.Parallel()
+			checkGatewayOpened(t, keeps)
+		})
 	}
 }
 

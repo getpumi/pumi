@@ -370,22 +370,26 @@ func TestAResponsesCallWithNoValidTokenIsRefused(t *testing.T) {
 	if err := f.gw.Close(closed); err != nil {
 		t.Fatal(err)
 	}
-	for name, header := range map[string]http.Header{
-		"no token":      {},
-		"unknown token": bearer("not-a-token"),
-		"closed token":  bearer(closed),
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			status, _, body := f.call(t, "/v1/responses", header, responsesCall("gpt-6.1-sol", true, ""))
-			if status != http.StatusUnauthorized {
-				t.Errorf("response = %d %q, want 401", status, body)
-			}
-			if kind, _ := openAIError(t, body); kind != "authentication_error" {
-				t.Errorf("the refusal's type = %q, want authentication_error", kind)
-			}
-		})
-	}
+	// The calls run in parallel inside the group, which returns when they
+	// all have finished, so that the checks below see their effects.
+	t.Run("calls", func(t *testing.T) {
+		for name, header := range map[string]http.Header{
+			"no token":      {},
+			"unknown token": bearer("not-a-token"),
+			"closed token":  bearer(closed),
+		} {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				status, _, body := f.call(t, "/v1/responses", header, responsesCall("gpt-6.1-sol", true, ""))
+				if status != http.StatusUnauthorized {
+					t.Errorf("response = %d %q, want 401", status, body)
+				}
+				if kind, _ := openAIError(t, body); kind != "authentication_error" {
+					t.Errorf("the refusal's type = %q, want authentication_error", kind)
+				}
+			})
+		}
+	})
 	if n := len(f.openai.received()) + len(f.provider.received()); n != 0 {
 		t.Errorf("the providers received %d requests, want 0", n)
 	}

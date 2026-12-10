@@ -109,3 +109,16 @@ func getenv(t *testing.T, name string) string {
 	t.Helper()
 	return environmentOf(t).getenv(name)
 }
+
+// TestGetenvReadsTheLastEntryOfAName: the value of a name that the environment
+// lists twice is the last, as exec gives a process the last, and a name it
+// does not list, or lists only as a prefix of another, has the value "".
+func TestGetenvReadsTheLastEntryOfAName(t *testing.T) {
+	t.Parallel()
+	env := environment{vars: []string{"PUMI_A=first", "PUMI_AB=other", "PUMI_A=last", "PUMI_EMPTY="}}
+	for name, want := range map[string]string{"PUMI_A": "last", "PUMI_AB": "other", "PUMI_EMPTY": "", "PUMI_MISSING": "", "PUMI": ""} {
+		if got := env.getenv(name); got != want {
+			t.Errorf("getenv(%q) = %q, want %q", name, got, want)
+		}
+	}
+}

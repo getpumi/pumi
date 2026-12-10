@@ -291,7 +291,10 @@ func TestALimitOnACallThatNamesAModelIsPassedBack(t *testing.T) {
 func TestAServerErrorIsRetriedOnceAfterAWait(t *testing.T) {
 	t.Parallel()
 	for _, status := range []int{http.StatusInternalServerError, http.StatusServiceUnavailable, 529} {
-		t.Run(strconv.Itoa(status), func(t *testing.T) { checkRetried(t, status) })
+		t.Run(strconv.Itoa(status), func(t *testing.T) {
+			t.Parallel()
+			checkRetried(t, status)
+		})
 	}
 }
 

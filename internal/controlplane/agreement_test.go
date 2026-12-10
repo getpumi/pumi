@@ -170,7 +170,8 @@ func writeFile(t *testing.T, dir, name string, b []byte) {
 
 // TestDecideAgreesWithTheCedarCLIOnEveryRunTestsCase takes over a second,
 // because it runs cedar run-tests once for each file of cases, which is the CLI
-// that Decide has to agree with (decisions 0585 and 0586).
+// that Decide has to agree with: only the CLI itself shows that it decides
+// as Decide does (decisions 0582, 0585 and 0586).
 func TestDecideAgreesWithTheCedarCLIOnEveryRunTestsCase(t *testing.T) {
 	t.Parallel()
 	root := os.DirFS(repoRoot)

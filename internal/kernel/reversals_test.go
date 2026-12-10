@@ -144,7 +144,10 @@ func TestAReversalSendsTheWorkBack(t *testing.T) {
 			d.requestRuling("plan-review", asking("", [3]string{command, "r", "2.1"}), rulingOf(true, "it holds"))
 		}},
 	} {
-		t.Run(tc.name, func(t *testing.T) { checkReversalGoesTo(t, tc.ruled, tc.want) })
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			checkReversalGoesTo(t, tc.ruled, tc.want)
+		})
 	}
 }
 

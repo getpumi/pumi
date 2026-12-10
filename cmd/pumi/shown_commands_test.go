@@ -74,8 +74,6 @@ type shownCommands struct {
 func prepareCommands(t *testing.T, clone string, plan shownPlan, adapter string) *shownCommands {
 	t.Helper()
 	ctx := t.Context()
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
-	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	objects := gitOutput(t, clone, exec.CommandContext(ctx, "git", "rev-parse", "--path-format=absolute", "--git-common-dir"))
 	top := t.TempDir()
 	dir := filepath.Join(top, "repository")
@@ -281,8 +279,12 @@ func (s *shownCommands) entered(plan, state string) func(e *cloudeventsv1.CloudE
 // done with no person (decisions 0191, 0199 to 0201). It then adds a second
 // plan, which the person cancels with pumi cancel while its agent run runs
 // (decision 0192). It shows the commands, their output and the log.
+//
+// It runs alone, not in parallel: it sets TMPDIR and PATH for the pumi
+// commands it starts, which the shown runs read from the process
+// environment, and it runs real harnesses, so it is not run with other tests
+// (decision 0587).
 func TestShownCommandsRecoverAndCancel(t *testing.T) {
-	t.Parallel()
 	clone, plan, adapter := shownSetup(t)
 	s := prepareCommands(t, clone, plan, adapter)
 	ctx := t.Context()

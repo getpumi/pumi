@@ -172,7 +172,10 @@ func TestTheScopeGateHoldsAtTheLevelsAProjectRuns(t *testing.T) {
 		t.Run(l.name, func(t *testing.T) {
 			t.Parallel()
 			level := l.load(t)
-			t.Run("no path outside the plan", func(t *testing.T) { expectScope(t, level, checksGoodOutput, true, "gate.scope", 0) })
+			t.Run("no path outside the plan", func(t *testing.T) {
+				t.Parallel()
+				expectScope(t, level, checksGoodOutput, true, "gate.scope", 0)
+			})
 			t.Run("Makefile outside the plan", func(t *testing.T) {
 				t.Parallel()
 				if l.warnsScope {

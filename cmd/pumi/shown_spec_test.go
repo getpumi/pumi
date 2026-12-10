@@ -58,8 +58,6 @@ const specChange = "contracts-state-their-rules"
 func prepareSpecRun(t *testing.T, clone, commit, adapter string) *shownCommands {
 	t.Helper()
 	ctx := t.Context()
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
-	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	objects := gitOutput(t, clone, exec.CommandContext(ctx, "git", "rev-parse", "--path-format=absolute", "--git-common-dir"))
 	top := t.TempDir()
 	dir := filepath.Join(top, "repository")
@@ -148,8 +146,12 @@ func specConfig(t *testing.T, adapter string) string {
 
 // TestShownSpecAndArchive runs the shown run of the OpenSpec adapter: the
 // plan goes from the spec state through the archive step to done.
+//
+// It runs alone, not in parallel: it sets TMPDIR and PATH for the pumi
+// commands it starts, which the shown runs read from the process
+// environment, and it runs real harnesses, so it is not run with other tests
+// (decision 0587).
 func TestShownSpecAndArchive(t *testing.T) {
-	t.Parallel()
 	clone, commit, adapter := os.Getenv(envSpecClone), os.Getenv(envSpecCommit), os.Getenv(envSpecAdapter)
 	if clone == "" || commit == "" || adapter == "" {
 		t.Skipf("%s, %s and %s do not name a clone, the commit before %s was archived and the OpenSpec adapter",

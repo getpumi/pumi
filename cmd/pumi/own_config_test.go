@@ -137,9 +137,15 @@ func TestTheOwnArbitrationRolesHaveTheirGrants(t *testing.T) {
 		t.Fatalf("readConfig = %v, want the file read", err)
 	}
 	for _, role := range []string{"advocate", "challenger"} {
-		t.Run(role, func(t *testing.T) { checkOwnSideGrant(t, cfg, role) })
+		t.Run(role, func(t *testing.T) {
+			t.Parallel()
+			checkOwnSideGrant(t, cfg, role)
+		})
 	}
-	t.Run("arbitrator", func(t *testing.T) { checkOwnReadOnlyGrant(t, cfg, "arbitrator") })
+	t.Run("arbitrator", func(t *testing.T) {
+		t.Parallel()
+		checkOwnReadOnlyGrant(t, cfg, "arbitrator")
+	})
 }
 
 // checkOwnSideGrant fails the test unless the grant of the model role of a side

@@ -127,7 +127,10 @@ func TestASignInRunIsStoppedAtItsCap(t *testing.T) {
 		"tokens": {Tokens: 5 * oneFigureTokens},
 		"cost":   {CostMicrodollars: microdollars(5 * figurePicodollars)},
 	} {
-		t.Run(name, func(t *testing.T) { checkStoppedAtCap(t, budget) })
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			checkStoppedAtCap(t, budget)
+		})
 	}
 }
 
@@ -173,7 +176,10 @@ func TestASignInRunWithoutFiguresIsCheckedWhenItEnds(t *testing.T) {
 		{"past its token cap", &harnessv1alpha1.Usage{Tokens: 5}, eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED},
 		{"past its cost cap", &harnessv1alpha1.Usage{CostMicrodollars: 19}, eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED},
 	} {
-		t.Run(c.name, func(t *testing.T) { checkEndOfRun(t, c.budget, c.outcome) })
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			checkEndOfRun(t, c.budget, c.outcome)
+		})
 	}
 }
 

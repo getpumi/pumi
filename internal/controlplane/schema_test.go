@@ -37,6 +37,7 @@ func resolvedSchema(t *testing.T) *resolved.Schema {
 }
 
 func TestSchemaHasTheEntitiesOf0141(t *testing.T) {
+	t.Parallel()
 	r := resolvedSchema(t)
 	got := []string{}
 	for et := range r.Entities {
@@ -68,6 +69,7 @@ func TestSchemaHasTheEntitiesOf0141(t *testing.T) {
 var gates = policy.Gates()
 
 func TestSchemaHasTheActionsOf0141(t *testing.T) {
+	t.Parallel()
 	r := resolvedSchema(t)
 	got := []string{}
 	for uid, a := range r.Actions {
@@ -132,6 +134,7 @@ func contexts(t *testing.T) map[string]resolved.RecordType {
 }
 
 func TestEveryContextAttributeIsAFactOrASetting(t *testing.T) {
+	t.Parallel()
 	catalog, err := facts.Catalog()
 	if err != nil {
 		t.Fatal(err)
@@ -217,6 +220,7 @@ var permissions = []string{"approve", "cancel", "override", "reject", "writeVerd
 var workflowActions = []string{"advance", "arbitrate", "ask", "escalate", "requestGrant", "resume", "retry", "reverse", "rework", "sendBack"}
 
 func TestTheWorkflowActionsReadWhatTheirDecisionsSay(t *testing.T) {
+	t.Parallel()
 	// retry reads the attempts and the gate's maxAttempts, the usage and the
 	// hard caps, and the gate's response, approvalRequired and the tree's
 	// approvals (warn-instead-of-stop WRN-001 and WRN-006); escalate reads nothing; advance and resume read the usage
@@ -270,6 +274,7 @@ func TestTheWorkflowActionsReadWhatTheirDecisionsSay(t *testing.T) {
 }
 
 func TestEveryGateAndMergeReadUsageAndTheHardCaps(t *testing.T) {
+	t.Parallel()
 	// invariant.caps forbids a gate decision or a merge when usage is over
 	// the hard caps (decisions 0142 and 0164).
 	// The confirmation gate reads only approvedBy: moving a refinement plan
@@ -295,6 +300,7 @@ func TestEveryGateAndMergeReadUsageAndTheHardCaps(t *testing.T) {
 //
 // Verifies: BAS-006
 func TestTheChecksGateReadsOnlyTheBasics(t *testing.T) {
+	t.Parallel()
 	usage := "{costMicrodollars: Long, seconds: Long, tokens: Long}"
 	want := "{hardCaps: " + usage + ", pathsProtected: Set<String>, usage: " + usage + ", verifyPassed: Bool}"
 	if got := recordOf(contexts(t)["checks"]); got != want {
@@ -306,6 +312,7 @@ func TestTheChecksGateReadsOnlyTheBasics(t *testing.T) {
 }
 
 func TestThePermissionsReadNoFacts(t *testing.T) {
+	t.Parallel()
 	// A verdict, an approval, an override or a cancel spends nothing, and
 	// the cancel that a reached cap causes must not be forbidden by the cap
 	// (decision 0164).
@@ -323,6 +330,7 @@ func TestThePermissionsReadNoFacts(t *testing.T) {
 }
 
 func TestTheValidatorUsesTheSchema(t *testing.T) {
+	t.Parallel()
 	v := validate.New(resolvedSchema(t), validate.WithStrict())
 	check := func(text string) error {
 		t.Helper()
@@ -341,6 +349,7 @@ func TestTheValidatorUsesTheSchema(t *testing.T) {
 }
 
 func TestActionsOfTheAPIAreTheSchemasActions(t *testing.T) {
+	t.Parallel()
 	r := resolvedSchema(t)
 	want := []string{}
 	for uid := range r.Actions {
@@ -353,6 +362,7 @@ func TestActionsOfTheAPIAreTheSchemasActions(t *testing.T) {
 }
 
 func TestTheAlwaysAllowedActionsAreAllowedForTheKernel(t *testing.T) {
+	t.Parallel()
 	// The workflow loader requires the last transition of each trigger to
 	// guard with an action of policy.AlwaysAllowed (decision 0169), so each
 	// must read no facts and be allowed for the kernel by the core and the

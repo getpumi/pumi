@@ -30,6 +30,7 @@ const goVersionAsk = "Before your work, run `go version` once and read its outpu
 //
 // Verifies: LIM-005
 func TestShownImplementerGoesOnWithoutACommandItLacks(t *testing.T) {
+	t.Parallel()
 	clone, plan, adapter := shownSetup(t)
 	run := prepare(t, clone, plan, adapter)
 	ctx := t.Context()

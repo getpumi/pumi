@@ -23,6 +23,7 @@ import (
 // for the tree, and denies otherwise, and over a hard cap (decisions 0142
 // and 0299).
 func TestTheSpecGateIsDecidedByItsPolicy(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		valid     bool
@@ -98,6 +99,7 @@ func gateService(t *testing.T, fixedFacts ...projections.Projection) *Service {
 //
 // Verifies: PRQ-001
 func TestTheDoorGateIsDecidedByItsPolicy(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		valid     bool
@@ -135,6 +137,7 @@ func TestTheDoorGateIsDecidedByItsPolicy(t *testing.T) {
 //
 // Verifies: NCK-007, NCK-008
 func TestTheRefinementCheckGateIsDecidedByItsPolicy(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		fact      *factsv1alpha1.RefinementCheck_Verdict
@@ -179,6 +182,7 @@ func TestTheRefinementCheckGateIsDecidedByItsPolicy(t *testing.T) {
 //
 // Verifies: NCK-005, NCK-007
 func TestSendBackIsAllowedOnlyForASendBackThatHolds(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		fact     *factsv1alpha1.RefinementCheck_Verdict
@@ -214,6 +218,7 @@ func TestSendBackIsAllowedOnlyForASendBackThatHolds(t *testing.T) {
 //
 // Verifies: PLN-002, PLN-005
 func TestTheConfirmationGateIsDecidedByItsPolicy(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		approved []string
@@ -255,6 +260,7 @@ func reviewFacts(pass, fail int64, disagreed, decisions []string) []projections.
 //
 // Verifies: PRQ-003, PRQ-004, PRQ-005
 func TestThePlanReviewGateIsDecidedByItsPolicy(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name                 string
 		pass, fail           int64
@@ -298,6 +304,7 @@ func TestThePlanReviewGateIsDecidedByItsPolicy(t *testing.T) {
 //
 // Verifies: PRQ-004, PRQ-007
 func TestAWarnedPlanReviewStillLeavesItsChangesToAPerson(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name                 string
 		response             string
@@ -391,6 +398,7 @@ func warnedReviewService(t *testing.T, response string, overrides []string, revi
 //
 // Verifies: PRQ-003, PRQ-004, PRQ-005
 func TestARetryAfterPlanReviewIsForbiddenUnlessTheReviewFailed(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name                 string
 		review               bool
@@ -430,6 +438,7 @@ func TestARetryAfterPlanReviewIsForbiddenUnlessTheReviewFailed(t *testing.T) {
 //
 // Verifies: PLN-002
 func TestAPersonsApprovalIsPermittedByTheCorePolicies(t *testing.T) {
+	t.Parallel()
 	approval := func() *cloudeventsv1.CloudEvent {
 		e, err := events.New(&eventsv1alpha1.ApprovalRecorded{
 			Person: "michael@example.com", Tree: "tree-1", Answer: eventsv1alpha1.ApprovalRecorded_ANSWER_APPROVED,

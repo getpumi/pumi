@@ -11,6 +11,7 @@ import (
 
 // Verifies: EXC-009
 func TestDescribeExceptionNamesItsKindRuleDeferredWorkAndEntries(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		req  *harnessv1alpha1.ExceptionRequest
 		want string
@@ -33,6 +34,7 @@ func TestDescribeExceptionNamesItsKindRuleDeferredWorkAndEntries(t *testing.T) {
 
 // Verifies: EXC-009, EXC-010, EXC-012
 func TestARulingGrantsOnlyAnExceptionWithNoEntries(t *testing.T) {
+	t.Parallel()
 	deferral := &harnessv1alpha1.ExceptionRequest{Kind: harnessv1alpha1.ExceptionRequest_KIND_DEFERRAL}
 	license := &harnessv1alpha1.ExceptionRequest{Kind: harnessv1alpha1.ExceptionRequest_KIND_LICENSE_EXCEPTION,
 		Entries: []*harnessv1alpha1.ExceptionRequest_Entry{{Path: ".pumi/a.json"}}}
@@ -61,6 +63,7 @@ func TestARulingGrantsOnlyAnExceptionWithNoEntries(t *testing.T) {
 //
 // Verifies: RVS-001, RVS-006
 func TestTheMatterOfARulingInWords(t *testing.T) {
+	t.Parallel()
 	if got, want := GateWords("planReview"), "the gate `planReview`"; got != want {
 		t.Errorf("GateWords = %q, want %q", got, want)
 	}

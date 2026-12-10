@@ -53,6 +53,7 @@ func ended(t *testing.T, n int, invocation string, outcome eventsv1alpha1.Invoca
 //
 // Verifies: AMG-002
 func TestHeadStateIsTheLastSucceededReadOfTheHeadCommit(t *testing.T) {
+	t.Parallel()
 	p := byFact(t, "head.state")
 	const succeeded, failed = eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED, eventsv1alpha1.InvocationFinished_OUTCOME_FAILED
 	log := []*cloudeventsv1.CloudEvent{

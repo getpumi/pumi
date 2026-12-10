@@ -81,6 +81,7 @@ func checkDecision(t *testing.T, s *Service, action string, keys projections.Key
 
 // Verifies: ARB-010
 func TestARulingForTheWorkPassesTheDisputedGate(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name        string
 		otherMakers bool
@@ -115,6 +116,7 @@ func TestARulingForTheWorkPassesTheDisputedGate(t *testing.T) {
 
 // Verifies: ARB-011
 func TestARulingAgainstTheWorkReworks(t *testing.T) {
+	t.Parallel()
 	s := planReviewDispute(t, "")
 	write(t, s, "plan-a", ruled("conformance", true, true))
 	write(t, s, "plan-a", arbitrationRuns(t)...)
@@ -125,6 +127,7 @@ func TestARulingAgainstTheWorkReworks(t *testing.T) {
 
 // Verifies: ARB-011
 func TestReworkReadsTheMatterOfThePlansOwnLastRuling(t *testing.T) {
+	t.Parallel()
 	s := planReviewDispute(t, "")
 	write(t, s, "plan-a", arbitrationRuns(t)...)
 	write(t, s, "plan-a", ruled("planReview", false, true))
@@ -136,6 +139,7 @@ func TestReworkReadsTheMatterOfThePlansOwnLastRuling(t *testing.T) {
 
 // Verifies: ARB-011
 func TestARulingForTheWorkIsNotReworked(t *testing.T) {
+	t.Parallel()
 	s := planReviewDispute(t, "")
 	write(t, s, "plan-a", arbitrationRuns(t)...)
 	write(t, s, "plan-a", ruled("planReview", true, true))
@@ -150,6 +154,7 @@ func reversal(ruling, tree string) *eventsv1alpha1.RulingReversed {
 
 // Verifies: RVS-004
 func TestReverseReadsTheReversedMatter(t *testing.T) {
+	t.Parallel()
 	t.Run("a gate", func(t *testing.T) {
 		s := planReviewDispute(t, "")
 		write(t, s, "plan-a", arbitrationRuns(t)...)
@@ -213,6 +218,7 @@ func TestReverseReadsTheReversedMatter(t *testing.T) {
 
 // Verifies: RVS-003
 func TestAReversedRulingStillCountsForTheOnceRule(t *testing.T) {
+	t.Parallel()
 	s := planReviewDispute(t, "")
 	write(t, s, "plan-a", ruled("planReview", true, true))
 	write(t, s, "plan-a", reversal(requestIDs(t, s, events.TypeArbitrationRuled)[0], "tree-1"))
@@ -221,6 +227,7 @@ func TestAReversedRulingStillCountsForTheOnceRule(t *testing.T) {
 
 // Verifies: ARB-012
 func TestAGateIsArguedOutOncePerPlan(t *testing.T) {
+	t.Parallel()
 	t.Run("before and after a ruling", func(t *testing.T) {
 		s := planReviewDispute(t, "")
 		checkDecision(t, s, "arbitrate", disputeKeys, true, "core.arbitrate")
@@ -252,6 +259,7 @@ func requestIDs(t *testing.T, s *Service, typ string) []string {
 
 // Verifies: EXC-005
 func TestARequestIsArguedOnItsOwnMatter(t *testing.T) {
+	t.Parallel()
 	s := planReviewDispute(t, "")
 	write(t, s, "plan-a", ruled("planReview", false, true))
 	checkDecision(t, s, "arbitrate", disputeKeys, false, "core.arbitration.once")
@@ -287,6 +295,7 @@ func TestARequestIsArguedOnItsOwnMatter(t *testing.T) {
 
 // Verifies: ARB-013, PRQ-005
 func TestARecordedDecisionIsNotArgued(t *testing.T) {
+	t.Parallel()
 	t.Run("no arbitration", func(t *testing.T) {
 		s := planReviewDispute(t, "0277")
 		checkDecision(t, s, "arbitrate", disputeKeys, false, "core.arbitration.decisions")
@@ -308,6 +317,7 @@ func TestARecordedDecisionIsNotArgued(t *testing.T) {
 
 // Verifies: ARB-014
 func TestAMissingJudgmentIsDeniedAtEveryLevel(t *testing.T) {
+	t.Parallel()
 	inAudit := func(t *testing.T) *Service {
 		t.Helper()
 		s := gateService(t)
@@ -356,6 +366,7 @@ func checkNamedActions(t *testing.T, p *cedar.Policy, text string) {
 
 // Verifies: ARB-010
 func TestNoRulingPassesAMeasuredGate(t *testing.T) {
+	t.Parallel()
 	list, err := cedar.NewPolicyListFromBytes("core.cedar", []byte(policy.Core))
 	if err != nil {
 		t.Fatal(err)

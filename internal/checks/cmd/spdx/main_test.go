@@ -57,6 +57,9 @@ func commit(t *testing.T) {
 	git(t, exec.CommandContext(t.Context(), "git", "commit", "--quiet", "--message=change"))
 }
 
+// It runs alone, not in parallel: the check program reads the repository from
+// its working directory, as make runs it, so the test changes the working
+// directory of the test process (decision 0587).
 func TestRunChecksTheWholeTree(t *testing.T) {
 	newRepo(t)
 	write(t, "dir/untracked.yml", "name: x\n")
@@ -74,6 +77,9 @@ func TestRunChecksTheWholeTree(t *testing.T) {
 	}
 }
 
+// It runs alone, not in parallel: the check program reads the repository from
+// its working directory, as make runs it, so the test changes the working
+// directory of the test process (decision 0587).
 func TestRunPassesAGoodTree(t *testing.T) {
 	newRepo(t)
 	write(t, "bad.go", header+"\npackage p\n")
@@ -90,6 +96,9 @@ func TestRunPassesAGoodTree(t *testing.T) {
 	}
 }
 
+// It runs alone, not in parallel: the check program reads the repository from
+// its working directory, as make runs it, so the test changes the working
+// directory of the test process (decision 0587).
 func TestRunChecksOnlyTheChangedFiles(t *testing.T) {
 	newRepo(t)
 	write(t, "new.go", "package p\n")
@@ -109,6 +118,9 @@ func TestRunChecksOnlyTheChangedFiles(t *testing.T) {
 	}
 }
 
+// It runs alone, not in parallel: the check program reads the repository from
+// its working directory, as make runs it, so the test changes the working
+// directory of the test process (decision 0587).
 func TestRunPassesWhenNoFileChanged(t *testing.T) {
 	newRepo(t)
 	var stdout, stderr bytes.Buffer
@@ -120,6 +132,9 @@ func TestRunPassesWhenNoFileChanged(t *testing.T) {
 	}
 }
 
+// It runs alone, not in parallel: the check program reads the repository from
+// its working directory, as make runs it, so the test changes the working
+// directory of the test process (decision 0587).
 func TestRunRejectsTooManyArguments(t *testing.T) {
 	newRepo(t)
 	var stdout, stderr bytes.Buffer
@@ -131,6 +146,9 @@ func TestRunRejectsTooManyArguments(t *testing.T) {
 	}
 }
 
+// It runs alone, not in parallel: the check program reads the repository from
+// its working directory, as make runs it, so the test changes the working
+// directory of the test process (decision 0587).
 func TestRunFailsOnABadBase(t *testing.T) {
 	newRepo(t)
 	var stdout, stderr bytes.Buffer
@@ -142,6 +160,9 @@ func TestRunFailsOnABadBase(t *testing.T) {
 	}
 }
 
+// It runs alone, not in parallel: the check program reads the repository from
+// its working directory, as make runs it, so the test changes the working
+// directory of the test process (decision 0587).
 func TestRunFailsOutsideARepository(t *testing.T) {
 	t.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(t.TempDir()))
 	t.Chdir(t.TempDir())

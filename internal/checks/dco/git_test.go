@@ -20,13 +20,10 @@ type repo struct {
 	dir string
 }
 
-// newRepo creates an empty repository whose branch is main. It turns off the
-// user's and the system's git configuration for the test, so that a setting
-// such as commit.gpgSign does not change the commits.
+// newRepo creates an empty repository whose branch is main. git reads no
+// configuration of the user's or the system's (TestMain).
 func newRepo(t *testing.T) *repo {
 	t.Helper()
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
-	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	r := &repo{t: t, dir: t.TempDir()}
 	r.run("", "", exec.CommandContext(r.t.Context(), "git", "init", "--quiet", "--initial-branch=main"))
 	return r
@@ -59,6 +56,7 @@ func (r *repo) commit(author, message string) string {
 }
 
 func TestReadCommits(t *testing.T) {
+	t.Parallel()
 	r := newRepo(t)
 	base := r.commit(jane, "Base\n")
 	r.run("", "", exec.CommandContext(r.t.Context(), "git", "checkout", "--quiet", "-b", "side"))
@@ -102,6 +100,7 @@ func commitsEqual(a, b Commit) bool {
 }
 
 func TestReadCommitsOfAnEmptyRange(t *testing.T) {
+	t.Parallel()
 	r := newRepo(t)
 	r.commit(jane, "Base\n")
 	got, err := ReadCommits(t.Context(), r.dir, "main..main")
@@ -111,6 +110,7 @@ func TestReadCommitsOfAnEmptyRange(t *testing.T) {
 }
 
 func TestReadCommitsRejectsBadRanges(t *testing.T) {
+	t.Parallel()
 	r := newRepo(t)
 	r.commit(jane, "Base\n")
 	tests := []struct {

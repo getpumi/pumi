@@ -52,6 +52,7 @@ func checkingOutput(tree, base string, value bool, paths ...string) *workflowv1a
 
 // Verifies: BAS-005, BAS-008
 func TestVerifyPassedIsTheLastCheckingResultForTheHeadTree(t *testing.T) {
+	t.Parallel()
 	p := byFact(t, "verify.passed")
 	log := []*cloudeventsv1.CloudEvent{
 		added(t, 1, "plan-a"),
@@ -91,6 +92,7 @@ func TestVerifyPassedIsTheLastCheckingResultForTheHeadTree(t *testing.T) {
 
 // Verifies: BAS-005
 func TestVerifyPassedIsMissingWithoutAGateVersionOrAResult(t *testing.T) {
+	t.Parallel()
 	p := byFact(t, "verify.passed")
 	noVersion := &workflowv1alpha1.CheckingOutput{VerifyPassed: &factsv1alpha1.VerifyPassed{Tree: "tree-1", Value: true}}
 	log := []*cloudeventsv1.CloudEvent{
@@ -108,6 +110,7 @@ func TestVerifyPassedIsMissingWithoutAGateVersionOrAResult(t *testing.T) {
 
 // Verifies: BAS-005, BAS-008
 func TestPathsProtectedIsTheLastCheckingResultForTheHeadTree(t *testing.T) {
+	t.Parallel()
 	p := byFact(t, "paths.protected")
 	log := []*cloudeventsv1.CloudEvent{
 		added(t, 1, "plan-a"),
@@ -140,6 +143,7 @@ func TestPathsProtectedIsTheLastCheckingResultForTheHeadTree(t *testing.T) {
 
 // Verifies: BAS-005
 func TestPathsProtectedIsMissingWithNoBaseTreeInTheDocument(t *testing.T) {
+	t.Parallel()
 	p := byFact(t, "paths.protected")
 	log := []*cloudeventsv1.CloudEvent{
 		added(t, 1, "plan-a"),
@@ -153,6 +157,7 @@ func TestPathsProtectedIsMissingWithNoBaseTreeInTheDocument(t *testing.T) {
 
 // Verifies: BAS-005, BAS-008
 func TestBothFactsComeFromThePlansLastCheckOfTheTree(t *testing.T) {
+	t.Parallel()
 	verify, paths := byFact(t, "verify.passed"), byFact(t, "paths.protected")
 	noVersion := checkingOutput("tree-3", "base", true, "AGENTS.md")
 	noVersion.VerifyPassed.GateVersion = ""
@@ -192,6 +197,7 @@ func TestBothFactsComeFromThePlansLastCheckOfTheTree(t *testing.T) {
 
 // Verifies: BAS-005
 func TestTheChecksOfAPlanThatWasNeverAddedGiveNoFact(t *testing.T) {
+	t.Parallel()
 	log := []*cloudeventsv1.CloudEvent{
 		added(t, 1, "plan-a"),
 		checkingRequested(t, 2, "plan-c", "inv-1", "base"),
@@ -205,6 +211,7 @@ func TestTheChecksOfAPlanThatWasNeverAddedGiveNoFact(t *testing.T) {
 }
 
 func TestAnInvocationRequestWhoseDocumentCannotBeReadIsAnError(t *testing.T) {
+	t.Parallel()
 	// events.New refuses a request with no document, so the test puts one
 	// in the data of a valid event, as a log written by other code could
 	// hold it.
@@ -229,6 +236,7 @@ func TestAnInvocationRequestWhoseDocumentCannotBeReadIsAnError(t *testing.T) {
 }
 
 func TestTheFirstCheckingOutputThatDoesNotParseIsTheError(t *testing.T) {
+	t.Parallel()
 	log := []*cloudeventsv1.CloudEvent{
 		added(t, 1, "plan-a"),
 		checkingRequested(t, 2, "plan-a", "inv-1", "base"),
@@ -255,6 +263,7 @@ func outsideOutput(plan, tree, base string, paths ...string) *workflowv1alpha1.C
 
 // Verifies: SCP-004
 func TestPathsOutsideIsTheLastCheckingResultForTheHeadTree(t *testing.T) {
+	t.Parallel()
 	p := byFact(t, "paths.outside")
 	log := []*cloudeventsv1.CloudEvent{
 		added(t, 1, "plan-a"),
@@ -287,6 +296,7 @@ func TestPathsOutsideIsTheLastCheckingResultForTheHeadTree(t *testing.T) {
 
 // Verifies: SCP-004
 func TestPathsOutsideIsMissingWhenTheLastCheckGivesNoneOrOneForAnother(t *testing.T) {
+	t.Parallel()
 	p := byFact(t, "paths.outside")
 	noFact := &workflowv1alpha1.CheckingOutput{VerifyPassed: &factsv1alpha1.VerifyPassed{Tree: "tree-1", GateVersion: "v1", Value: true}}
 	log := []*cloudeventsv1.CloudEvent{added(t, 1, "plan-a")}
@@ -316,6 +326,7 @@ func TestPathsOutsideIsMissingWhenTheLastCheckGivesNoneOrOneForAnother(t *testin
 
 // Verifies: SCP-004
 func TestPathsOutsideIsMissingWithNoBaseTreeInTheDocument(t *testing.T) {
+	t.Parallel()
 	log := []*cloudeventsv1.CloudEvent{
 		added(t, 1, "plan-a"),
 		checkingRequested(t, 2, "plan-a", "inv-1", ""),

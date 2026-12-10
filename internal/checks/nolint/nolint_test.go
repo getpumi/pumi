@@ -14,6 +14,7 @@ func file(src string) *fstest.MapFile {
 }
 
 func TestCheckFindsDirectives(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		src  string
@@ -72,6 +73,7 @@ func TestCheckFindsDirectives(t *testing.T) {
 }
 
 func TestCheckIgnoresNonDirectives(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		src  string
@@ -98,6 +100,7 @@ func TestCheckIgnoresNonDirectives(t *testing.T) {
 }
 
 func TestCheckWalksTheTree(t *testing.T) {
+	t.Parallel()
 	const directive = "package p\n\nvar x = 1 //nolint\n"
 	fsys := fstest.MapFS{
 		"b.go":                     file(directive),
@@ -125,6 +128,7 @@ func TestCheckWalksTheTree(t *testing.T) {
 }
 
 func TestCheckReadsFilesThatDoNotParse(t *testing.T) {
+	t.Parallel()
 	got, err := Check(fstest.MapFS{"p.go": file("package p\n\nfunc f( { //nolint\n")})
 	if err != nil {
 		t.Fatalf("Check() error = %v", err)
@@ -136,6 +140,7 @@ func TestCheckReadsFilesThatDoNotParse(t *testing.T) {
 }
 
 func TestFindingString(t *testing.T) {
+	t.Parallel()
 	f := Finding{Path: "a/b.go", Line: 3, Column: 11, Text: "//nolint:gosec"}
 	want := "a/b.go:3:11: //nolint:gosec: suppress a finding with an exclusion rule in .golangci.yml, not a nolint comment (decision 0110)"
 	if got := f.String(); got != want {

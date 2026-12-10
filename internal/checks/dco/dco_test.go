@@ -30,6 +30,7 @@ func commit(author, message string) Commit {
 }
 
 func TestCheck(t *testing.T) {
+	t.Parallel()
 	merge := commit(jane, "Merge branch 'main' into topic\n")
 	merge.Parents = append(merge.Parents, "2222222222222222222222222222222222222222")
 	signedMerge := commit(jane, "Merge branch 'main' into topic\n\nSigned-off-by: "+jane+"\n")
@@ -156,6 +157,7 @@ func TestCheck(t *testing.T) {
 }
 
 func TestCheckReportsEachFailingCommitInOrder(t *testing.T) {
+	t.Parallel()
 	first := commit(jane, "First\n")
 	first.Hash = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	good := commit(jane, "Good\n\nSigned-off-by: "+jane+"\n")
@@ -168,6 +170,7 @@ func TestCheckReportsEachFailingCommitInOrder(t *testing.T) {
 }
 
 func TestFindingString(t *testing.T) {
+	t.Parallel()
 	f := Finding{Commit: commit(jane, "Add a feature\n\nBody.\n"), Problem: "no Signed-off-by line"}
 	want := `0123456789ab "Add a feature": no Signed-off-by line`
 	if got := f.String(); got != want {
@@ -176,6 +179,7 @@ func TestFindingString(t *testing.T) {
 }
 
 func TestParseIdentities(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		data    string
@@ -258,6 +262,7 @@ func TestParseIdentities(t *testing.T) {
 }
 
 func TestParseLog(t *testing.T) {
+	t.Parallel()
 	out := "aaaa\x1fbbbb cccc\x1fJane Doe\x1fjane@example.com\x1fMerge\n\nSigned-off-by: Jane Doe <jane@example.com>\n\x00" +
 		"dddd\x1f\x1fBob\x1fbob@example.com\x1fRoot\n\x00"
 	want := []Commit{
@@ -274,6 +279,7 @@ func TestParseLog(t *testing.T) {
 }
 
 func TestParseLogRejectsARecordWithTooFewFields(t *testing.T) {
+	t.Parallel()
 	_, err := ParseLog([]byte("aaaa\x1fbbbb\x1fJane\x00"))
 	if err == nil || !strings.Contains(err.Error(), "record 1 has 3 fields, want 5") {
 		t.Errorf("ParseLog() error = %v, want one about the fields of record 1", err)
@@ -281,6 +287,7 @@ func TestParseLogRejectsARecordWithTooFewFields(t *testing.T) {
 }
 
 func TestParseLogOfNoOutput(t *testing.T) {
+	t.Parallel()
 	got, err := ParseLog(nil)
 	if err != nil || len(got) != 0 {
 		t.Errorf("ParseLog(nil) = %v, %v; want no commits and no error", got, err)

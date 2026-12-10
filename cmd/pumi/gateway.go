@@ -11,7 +11,6 @@ import (
 	"log/slog"
 	"maps"
 	"net/url"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -26,8 +25,8 @@ import (
 )
 
 // providerURLs are the base URLs of the providers to which the gateway
-// sends the calls, by API (decision 0243). The tests set them to fake
-// providers.
+// sends the calls, by API (decision 0243). The tests give fake providers in
+// the environment of each command instead.
 var providerURLs = map[gateway.API]string{
 	gateway.MessagesAPI:  "https://api.anthropic.com",
 	gateway.ResponsesAPI: "https://api.openai.com",
@@ -63,17 +62,17 @@ func (m *modelGateway) shutdown(ctx context.Context) {
 }
 
 // serveGateway serves the model gateway of embedded mode on 127.0.0.1, at
-// a port the system picks, in front of providerURLs (decision 0231). The
+// a port the system picks, in front of the providers of env (decision 0231). The
 // calls of each adapter go to the provider of the API of its models
 // (adapterAPIs). For an
 // adapter in the API key mode, the gateway sends the key of the
-// environment variable that its entry names on every call of its
+// environment variable of env that its entry names on every call of its
 // invocations (decisions 0225 and 0245). An adapter in the sign-in mode
 // does not use the gateway: its harness talks to the provider directly
 // (decision 0240). serveGateway returns nil, and serves nothing, when no
 // adapter is in the API key mode. The gateway logs its refusals and the
 // calls it could not pass to log, which never holds a key or a token.
-func serveGateway(ctx context.Context, cfg *config, log io.Writer) (*modelGateway, error) {
+func serveGateway(ctx context.Context, cfg *config, env environment, log io.Writer) (*modelGateway, error) {
 	if err := checkPricedModels(cfg); err != nil {
 		return nil, err
 	}
@@ -87,7 +86,7 @@ func serveGateway(ctx context.Context, cfg *config, log io.Writer) (*modelGatewa
 		if a.GetCredentialMode() != configv1alpha1.Adapter_CREDENTIAL_MODE_API_KEY {
 			continue
 		}
-		if keys[name] = os.Getenv(a.GetApiKeyEnv()); keys[name] == "" {
+		if keys[name] = env.getenv(a.GetApiKeyEnv()); keys[name] == "" {
 			return nil, fmt.Errorf("the environment variable %s, which the api_key_env of the adapter %q names, is not set or is empty", a.GetApiKeyEnv(), name)
 		}
 	}
@@ -95,7 +94,7 @@ func serveGateway(ctx context.Context, cfg *config, log io.Writer) (*modelGatewa
 		return nil, nil
 	}
 	upstreams := map[gateway.API]*url.URL{}
-	for api, raw := range providerURLs {
+	for api, raw := range env.providers {
 		u, err := url.Parse(raw)
 		if err != nil {
 			return nil, fmt.Errorf("the provider's URL %q: %w", raw, err)

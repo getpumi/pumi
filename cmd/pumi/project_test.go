@@ -53,6 +53,7 @@ func (c *commandClone) withProject(project string) {
 // trunk's tree does not hold as missing, and its protected paths
 // (decision 0250).
 func TestRunAddsTheProjectSectionToTheTask(t *testing.T) {
+	t.Parallel()
 	c := newCommandClone(t, "tracks", adapterSucceeds)
 	c.withProject(projectText)
 	writeFile(t, c.dir, "AGENTS.md", "Write plain English.\n")
@@ -92,6 +93,7 @@ func TestRunAddsTheProjectSectionToTheTask(t *testing.T) {
 //
 // Verifies: LIM-002, GRT-002
 func TestRunTellsTheAgentTheCapabilitiesOfTheConfiguration(t *testing.T) {
+	t.Parallel()
 	c := newCommandClone(t, "tracks", adapterSucceeds)
 	b, err := os.ReadFile(c.config)
 	if err != nil {
@@ -162,8 +164,7 @@ func TestRunTellsTheAgentTheCapabilitiesOfTheConfiguration(t *testing.T) {
 // path that the tree does not hold or that is a directory; a tree that the
 // clone does not have is an error.
 func TestHasFileReadsTheTree(t *testing.T) {
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
-	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Parallel()
 	dir := newClone(t)
 	writeFile(t, dir, "docs/style.md", "Short lines.\n")
 	git(t, dir, exec.CommandContext(t.Context(), "git", "add", "docs/style.md"))
@@ -187,6 +188,7 @@ func TestHasFileReadsTheTree(t *testing.T) {
 //
 // Verifies: MRG-003, JRL-004
 func TestReadConfigRefusesABadProjectSection(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct{ project, want string }{
 		"an empty command":         {`project { name: "case" check_commands: "" }`, "check_commands"},
 		"an empty convention file": {`project { name: "case" convention_files: "" }`, "convention_files"},

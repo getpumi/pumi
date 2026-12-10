@@ -26,6 +26,7 @@ func declaredOf(t *testing.T, k *kernel, r *planRun, state string) []string {
 
 // Verifies: SCP-003
 func TestTheCheckGetsTheDeclaredPathsOfTheLastPlanningOutput(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, basicsProject(0), treeFiles{})
 	if got := declaredOf(t, k, r, "checking"); len(got) != 0 {
 		t.Errorf("before any planning output the check's declared paths are %q, want none", got)
@@ -53,6 +54,7 @@ func TestTheCheckGetsTheDeclaredPathsOfTheLastPlanningOutput(t *testing.T) {
 
 // Verifies: SCP-003
 func TestEveryCheckThatAsksForTheProjectChecksGetsTheDeclaredPaths(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, basicsProject(0), treeFiles{})
 	succeeded(t, k, r, "planning", `{"plan":"p","declaredPaths":["internal/**"]}`, "")
 	for _, state := range []string{"checking", "archived-checking"} {
@@ -106,6 +108,7 @@ func outsideOutput(paths string) string {
 
 // Verifies: SCP-006
 func TestImplementingAfterTheScopeGateDeniedGetsThePathsOutside(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, basicsProject(0), treeFiles{})
 	if got := taskOfState(t, k, r, "implementing"); strings.Contains(got, scopeHeading) {
 		t.Errorf("the first implementing task holds the scope gate's findings:\n%s", got)
@@ -140,6 +143,7 @@ func TestImplementingAfterTheScopeGateDeniedGetsThePathsOutside(t *testing.T) {
 
 // Verifies: SCP-006
 func TestAScopeDenialWithNoPathsGivenSaysNoneWasGiven(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, basicsProject(0), treeFiles{})
 	result(t, k, r, "checking", `{"verifyPassed":{"tree":"`+inputTree+`","gateVersion":"v1","value":true}}`)
 	scopeDecided(t, k, false)
@@ -150,6 +154,7 @@ func TestAScopeDenialWithNoPathsGivenSaysNoneWasGiven(t *testing.T) {
 
 // Verifies: SCP-006
 func TestTheScopeDenialIsFoundAgainAfterARestart(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, basicsProject(0), treeFiles{})
 	evs := succeeded(t, k, r, "checking", outsideOutput(`"Makefile"`), "")
 	denial := scopeDecided(t, k, false)
@@ -167,6 +172,7 @@ func TestTheScopeDenialIsFoundAgainAfterARestart(t *testing.T) {
 
 // Verifies: SCP-006
 func TestAnotherPlansScopeDenialGivesThePlanNoScopeFindings(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, basicsProject(0), treeFiles{})
 	result(t, k, r, "checking", outsideOutput(`"Makefile"`))
 	scopeDecidedFor(t, k, "p2", false)

@@ -41,6 +41,13 @@ type Config struct {
 	// LeaseTimeout is how long a lease lasts unless a heartbeat renews it;
 	// DefaultLeaseTimeout when it is 0.
 	LeaseTimeout time.Duration
+	// ExpireLeasesAtStart makes New expire at once each lease that the log
+	// holds as current, with the lease.expired that its timeout would
+	// write, instead of setting its timer again. The wiring sets it when the
+	// only runner runs in the control plane's own process, as in embedded
+	// mode, so that a lease in the log belonged to a runner that has ended
+	// (decision 0588).
+	ExpireLeasesAtStart bool
 	// ClaimWait is how long Claim waits for an invocation before it returns
 	// none; DefaultClaimWait when it is 0.
 	ClaimWait time.Duration

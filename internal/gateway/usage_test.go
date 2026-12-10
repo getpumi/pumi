@@ -11,6 +11,7 @@ import (
 )
 
 func TestPicodollarsPricesEachKindOfToken(t *testing.T) {
+	t.Parallel()
 	opus, _ := Price("claude-opus-5-5")
 	haiku, _ := Price("claude-haiku-5-5")
 	tests := []struct {
@@ -42,6 +43,7 @@ func TestPicodollarsPricesEachKindOfToken(t *testing.T) {
 }
 
 func TestTokensCountsEveryKind(t *testing.T) {
+	t.Parallel()
 	u := usage{input: 1, writeShort: 20, writeLong: 300, read: 4_000, output: 50_000, webSearches: 7}
 	if got := u.tokens(); got != 54_321 {
 		t.Errorf("tokens() = %d, want 54321", got)
@@ -49,6 +51,7 @@ func TestTokensCountsEveryKind(t *testing.T) {
 }
 
 func TestEveryModelHasAPrice(t *testing.T) {
+	t.Parallel()
 	for name, m := range prices {
 		for _, r := range []Rates{m.Standard} {
 			if r.Input <= 0 || r.CacheWriteShort <= r.Input || r.CacheWriteLong <= r.CacheWriteShort || r.CacheRead <= 0 || r.CacheRead >= r.Input || r.Output <= r.Input {
@@ -65,6 +68,7 @@ func TestEveryModelHasAPrice(t *testing.T) {
 }
 
 func TestUsageReaderReadsAStream(t *testing.T) {
+	t.Parallel()
 	r := newUsageReader(MessagesAPI, true)
 	// A stream arrives in pieces that split its lines.
 	stream := "event: message_start\n" +
@@ -87,6 +91,7 @@ func TestUsageReaderReadsAStream(t *testing.T) {
 }
 
 func TestUsageReaderReadsAResponse(t *testing.T) {
+	t.Parallel()
 	r := newUsageReader(MessagesAPI, false)
 	body := `{"model":"claude-sonnet-5-5","content":[{"type":"text","text":"usage"}],"usage":{"input_tokens":4,"cache_creation_input_tokens":10,"cache_read_input_tokens":4828,"output_tokens":13}}`
 	for _, part := range strings.SplitAfter(body, ",") {
@@ -104,6 +109,7 @@ func TestUsageReaderReadsAResponse(t *testing.T) {
 }
 
 func TestUsageReaderWithoutUsage(t *testing.T) {
+	t.Parallel()
 	for name, tt := range map[string]struct {
 		streaming bool
 		body      string
@@ -129,6 +135,7 @@ func TestUsageReaderWithoutUsage(t *testing.T) {
 // costs, and a figure of a model the table does not list is not priced
 // (decision 0241).
 func TestFigureCostPricesAFigureAsACall(t *testing.T) {
+	t.Parallel()
 	figure := &harnessv1alpha1.UsageFigure{
 		Model: "claude-opus-5-5", InputTokens: 1_000, FiveMinuteCacheWriteTokens: 20, OneHourCacheWriteTokens: 300,
 		CacheReadTokens: 4_000, OutputTokens: 50_000, WebSearches: 2, Speed: "fast", InferenceGeo: "us",
@@ -145,6 +152,7 @@ func TestFigureCostPricesAFigureAsACall(t *testing.T) {
 }
 
 func TestOpenAIModelsArePricedByTierAndPromptLength(t *testing.T) {
+	t.Parallel()
 	sol, _ := Price("gpt-6.1-sol")
 	tests := []struct {
 		name  string
@@ -179,6 +187,7 @@ func TestOpenAIModelsArePricedByTierAndPromptLength(t *testing.T) {
 // TestAnthropicModelsIgnoreTheOpenAITiers: a tier is OpenAI's; Anthropic's
 // calls are priced by their speed.
 func TestAnthropicModelsIgnoreTheOpenAITiers(t *testing.T) {
+	t.Parallel()
 	opus, _ := Price("claude-opus-5-5")
 	if got, want := opus.picodollars(usage{input: 1_000_000, tier: tierUltrafast}), int64(4_000_000_000_000); got != want {
 		t.Errorf("picodollars = %d, want %d", got, want)
@@ -186,6 +195,7 @@ func TestAnthropicModelsIgnoreTheOpenAITiers(t *testing.T) {
 }
 
 func TestUsageReaderReadsAResponsesStream(t *testing.T) {
+	t.Parallel()
 	r := newUsageReader(ResponsesAPI, true)
 	stream := "event: response.created\n" +
 		`data: {"type":"response.created","response":{"model":"gpt-6.2-sol","service_tier":"auto","usage":null}}` + "\r\n\r\n" +
@@ -208,6 +218,7 @@ func TestUsageReaderReadsAResponsesStream(t *testing.T) {
 }
 
 func TestUsageReaderReadsAResponsesResponse(t *testing.T) {
+	t.Parallel()
 	r := newUsageReader(ResponsesAPI, false)
 	body := `{"object":"response","model":"gpt-6.2-sol","service_tier":"flex","output":[],"usage":{"input_tokens":40,"input_tokens_details":{"cached_tokens":0},"output_tokens":13,"output_tokens_details":{"reasoning_tokens":0}}}`
 	if _, err := r.Write([]byte(body)); err != nil {
@@ -221,6 +232,7 @@ func TestUsageReaderReadsAResponsesResponse(t *testing.T) {
 }
 
 func TestLongCacheWritesReadsTheRequest(t *testing.T) {
+	t.Parallel()
 	for body, want := range map[string]bool{
 		`{"model":"m"}`: false,
 		`{"model":"m","prompt_cache_options":{"ttl":"30m"}}`:                                      false,

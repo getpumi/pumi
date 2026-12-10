@@ -149,6 +149,7 @@ func specConfig(t *testing.T, adapter string) string {
 // TestShownSpecAndArchive runs the shown run of the OpenSpec adapter: the
 // plan goes from the spec state through the archive step to done.
 func TestShownSpecAndArchive(t *testing.T) {
+	t.Parallel()
 	clone, commit, adapter := os.Getenv(envSpecClone), os.Getenv(envSpecCommit), os.Getenv(envSpecAdapter)
 	if clone == "" || commit == "" || adapter == "" {
 		t.Skipf("%s, %s and %s do not name a clone, the commit before %s was archived and the OpenSpec adapter",

@@ -49,8 +49,15 @@ const fakeAdapterPIDDir = "PUMI_FAKE_ADAPTER_PID_DIR"
 const fakeAdapterPrefix = "fake adapter: "
 
 func TestMain(m *testing.M) {
-	if mode, ok := os.LookupEnv(fakeAdapterMode); ok {
-		os.Exit(fakeAdapter(mode))
+	if os.Getenv(fakeAdapterChild) != "" {
+		if err := loadFakeSettings(); err != nil {
+			fmt.Fprintln(os.Stderr, fakeAdapterPrefix+"no settings:", err)
+			os.Exit(9)
+		}
+		os.Exit(fakeAdapter(os.Getenv(fakeAdapterMode)))
+	}
+	if err := os.Setenv(fakeAdapterChild, "1"); err != nil {
+		panic(err)
 	}
 	os.Exit(m.Run())
 }
@@ -648,9 +655,17 @@ type fixture struct {
 // newFixture returns a fixture whose adapter runs in mode.
 func newFixture(t *testing.T, mode string) *fixture {
 	t.Helper()
-	t.Setenv(fakeAdapterMode, mode)
+	setFake(t, fakeAdapterMode, mode)
 	pidDir := t.TempDir()
-	t.Setenv(fakeAdapterPIDDir, pidDir)
+	setFake(t, fakeAdapterPIDDir, pidDir)
+	// The fake's settings are above the work directory, which the tests
+	// check is left empty.
+	top := t.TempDir()
+	placeFake(t, top)
+	workDir := filepath.Join(top, "work")
+	if err := os.Mkdir(workDir, 0o750); err != nil {
+		t.Fatal(err)
+	}
 	repo := newTestRepo(t)
 	doc := &runnerv1alpha1.Invocation{
 		Invocation:     "plan-1/1",
@@ -685,7 +700,7 @@ func newFixture(t *testing.T, mode string) *fixture {
 		},
 		Roles:      map[string]string{"frontier": fakeAdapterName},
 		Repository: repo.dir,
-		WorkDir:    t.TempDir(),
+		WorkDir:    workDir,
 		// Long enough for an adapter that stops on its own to start, which
 		// takes a while with the race detector.
 		Grace:       10 * time.Second,
@@ -695,8 +710,8 @@ func newFixture(t *testing.T, mode string) *fixture {
 
 // cancelOnceWritten makes the heartbeats carry a cancel request once the
 // fake adapter wrote the file name to its process id directory. A test
-// whose grace period is short waits for the adapter so: a test binary
-// built with -race takes about a second to start, and a cancel at a fixed
+// whose grace period is short waits for the adapter so: under the load of
+// the other tests the adapter can start late, and a cancel at a fixed
 // heartbeat would let the runner kill the adapter before it wrote its
 // process id.
 func (f *fixture) cancelOnceWritten(name string) {
@@ -761,6 +776,7 @@ func checkEmpty(t *testing.T, dir string) {
 }
 
 func TestASuccessfulInvocation(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "success")
 	report := f.runOne(t)
 	if report.GetInvocation() != "plan-1/1" || report.GetLeaseNumber() != 4 {
@@ -787,6 +803,7 @@ func TestASuccessfulInvocation(t *testing.T) {
 }
 
 func TestTheAdapterGetsTheHarnessInvocation(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "success")
 	f.runOne(t)
 	inv := sentInvocation(t, f.service.log())
@@ -809,6 +826,7 @@ func TestTheAdapterGetsTheHarnessInvocation(t *testing.T) {
 }
 
 func TestTheLogComesFromStandardError(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "success")
 	f.runOne(t)
 	if log := f.service.log(); !strings.Contains(log, fakeAdapterPrefix+"pid ") {
@@ -838,6 +856,7 @@ func (b *syncBuffer) String() string {
 // adapter's standard error and its own lines, to Config.Output, each line
 // after the invocation's id, so that pumi run prints it (getpumi/pumi#88).
 func TestTheLogIsWrittenToTheOutput(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "exit 3")
 	var out syncBuffer
 	f.cfg.Output = &out
@@ -856,6 +875,7 @@ func TestTheLogIsWrittenToTheOutput(t *testing.T) {
 }
 
 func TestAnUnchangedWorkspaceGivesNoTree(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "unchanged")
 	report := f.runOne(t)
 	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED || report.GetResult().GetTree() != "" {
@@ -865,6 +885,7 @@ func TestAnUnchangedWorkspaceGivesNoTree(t *testing.T) {
 }
 
 func TestAFailedRun(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "failed")
 	report := f.runOne(t)
 	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED {
@@ -876,6 +897,7 @@ func TestAFailedRun(t *testing.T) {
 }
 
 func TestAnInvalidResultFailsTheInvocation(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{
 		"not json", "no result", "exit 3", "unknown field", "no output", "stopped unasked",
 		"usage after the result", "two results", "bare result", "empty line",
@@ -897,6 +919,7 @@ func TestAnInvalidResultFailsTheInvocation(t *testing.T) {
 }
 
 func TestOutputFilesAreUploaded(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "output files")
 	report := f.runOne(t)
 	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
@@ -922,6 +945,7 @@ func TestOutputFilesAreUploaded(t *testing.T) {
 }
 
 func TestABadOutputFileFailsTheInvocation(t *testing.T) {
+	t.Parallel()
 	for mode, named := range map[string]string{
 		"output file absolute":  `/pid" is not a path in the workspace`,
 		"output file above":     `"../index" is not a path in the workspace`,
@@ -953,6 +977,7 @@ func TestABadOutputFileFailsTheInvocation(t *testing.T) {
 }
 
 func TestAFailedUploadFailsTheInvocation(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "output files")
 	f.blobs.err = errors.New("the disk is full")
 	report := f.runOne(t)
@@ -970,6 +995,7 @@ func TestAFailedUploadFailsTheInvocation(t *testing.T) {
 }
 
 func TestOutputFilesOfAnInvocationThatFailsAreNotUploaded(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "output files outside the paths")
 	report := f.runOne(t)
 	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED {
@@ -981,6 +1007,7 @@ func TestOutputFilesOfAnInvocationThatFailsAreNotUploaded(t *testing.T) {
 }
 
 func TestTheAgentUsesTheWorkspaceGit(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "git")
 	refs := f.repo.run(exec.CommandContext(t.Context(), "git", "for-each-ref"))
 	report := f.runOne(t)
@@ -1007,6 +1034,7 @@ func TestTheAgentUsesTheWorkspaceGit(t *testing.T) {
 }
 
 func TestAWriteOutsideThePathsFailsTheInvocation(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "outside")
 	report := f.runOne(t)
 	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED {
@@ -1021,6 +1049,7 @@ func TestAWriteOutsideThePathsFailsTheInvocation(t *testing.T) {
 }
 
 func TestATreeTheRepositoryDoesNotHaveFailsTheInvocation(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "success")
 	f.service.claim.Invocation.Input.Tree = "0123456789abcdef0123456789abcdef01234567"
 	report := f.runOne(t)
@@ -1033,6 +1062,7 @@ func TestATreeTheRepositoryDoesNotHaveFailsTheInvocation(t *testing.T) {
 }
 
 func TestACancelStopsTheAdapter(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "stop")
 	f.service.cancelAt = 2
 	report := f.runOne(t)
@@ -1052,6 +1082,7 @@ func TestACancelStopsTheAdapter(t *testing.T) {
 }
 
 func TestAnAdapterThatDoesNotStopIsKilledAfterTheGracePeriod(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "ignore stop")
 	f.cancelOnceWritten("pid")
 	f.cfg.Grace = 500 * time.Millisecond
@@ -1067,6 +1098,7 @@ func TestAnAdapterThatDoesNotStopIsKilledAfterTheGracePeriod(t *testing.T) {
 }
 
 func TestProcessesTheAdapterStartedAreKilled(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		mode    string
 		outcome eventsv1alpha1.InvocationFinished_Outcome
@@ -1093,6 +1125,7 @@ func TestProcessesTheAdapterStartedAreKilled(t *testing.T) {
 // invocation is not reported as failed; like a stop while the adapter runs,
 // it ends without a report (decision 0182).
 func TestStoppingTheRunnerBeforeTheAdapterStartsReportsNothing(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "success")
 	ctx, cancel := context.WithCancel(t.Context())
 	f.service.onClaim = cancel
@@ -1111,6 +1144,7 @@ func TestStoppingTheRunnerBeforeTheAdapterStartsReportsNothing(t *testing.T) {
 }
 
 func TestStoppingTheRunnerStopsTheAdapterWithoutAReport(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"stop", "ignore stop"} {
 		t.Run(mode, func(t *testing.T) {
 			f := newFixture(t, mode)
@@ -1134,6 +1168,7 @@ func TestStoppingTheRunnerStopsTheAdapterWithoutAReport(t *testing.T) {
 }
 
 func TestLosingTheLeaseStopsTheAdapterWithoutAReport(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "stop")
 	f.service.heartbeatErr = connect.NewError(connect.CodeAborted, "the lease is not current")
 	ran, err := RunOne(t.Context(), f.cfg)
@@ -1166,6 +1201,7 @@ func (f *fixture) timedRunOne(t *testing.T) (*runnerv1alpha1.ReportRequest, time
 }
 
 func TestTheWallTimeLimitStopsTheAdapter(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "stop")
 	f.withLimit(1)
 	report, elapsed := f.timedRunOne(t)
@@ -1196,6 +1232,7 @@ func TestTheWallTimeLimitStopsTheAdapter(t *testing.T) {
 }
 
 func TestAnAdapterKilledAtTheLimitCountsTheGatewaysTotals(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "ignore stop")
 	f.withLimit(1)
 	f.cfg.Grace = 500 * time.Millisecond
@@ -1219,6 +1256,7 @@ func TestAnAdapterKilledAtTheLimitCountsTheGatewaysTotals(t *testing.T) {
 }
 
 func TestAnAdapterDoneBeforeTheLimitSucceeds(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "success")
 	f.withLimit(3_600)
 	report := f.runOne(t)
@@ -1231,6 +1269,7 @@ func TestAnAdapterDoneBeforeTheLimitSucceeds(t *testing.T) {
 }
 
 func TestTheLimitHoldsWhileHeartbeatsFail(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "stop")
 	// The lease ends 6 s after the claim, which no heartbeat renews, so the
 	// limit of 3 s comes first (decision 0205).
@@ -1250,6 +1289,7 @@ func TestTheLimitHoldsWhileHeartbeatsFail(t *testing.T) {
 }
 
 func TestAnUnreachableControlPlaneStopsTheAdapterWhenTheLeaseEnds(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "stop")
 	f.service.claim.LeaseTimeout = durationpb.New(time.Second)
 	f.service.heartbeatErr = unreachable
@@ -1271,6 +1311,7 @@ func TestAnUnreachableControlPlaneStopsTheAdapterWhenTheLeaseEnds(t *testing.T) 
 }
 
 func TestALogBatchThatCannotBeSentGoesAgain(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "success")
 	f.service.claim.LeaseTimeout = durationpb.New(time.Minute)
 	f.service.leaseTimeout = time.Minute
@@ -1285,6 +1326,7 @@ func TestALogBatchThatCannotBeSentGoesAgain(t *testing.T) {
 }
 
 func TestNoInvocationToClaim(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "success")
 	f.service.claim = nil
 	ran, err := RunOne(t.Context(), f.cfg)
@@ -1294,6 +1336,7 @@ func TestNoInvocationToClaim(t *testing.T) {
 }
 
 func TestRunRunsInvocationsUntilStopped(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "success")
 	ctx, cancel := context.WithCancel(t.Context())
 	errs := make(chan error, 1)
@@ -1310,6 +1353,7 @@ func TestRunRunsInvocationsUntilStopped(t *testing.T) {
 }
 
 func TestABadConfigIsRefused(t *testing.T) {
+	t.Parallel()
 	for name, change := range map[string]func(*Config){
 		"no service": func(c *Config) { c.Service = nil },
 		"a relative adapter": func(c *Config) {

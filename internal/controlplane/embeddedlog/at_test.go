@@ -12,6 +12,7 @@ import (
 )
 
 func TestSnapshotGivesTheHeadAndTheHashOfItsLine(t *testing.T) {
+	t.Parallel()
 	l := open(t, newClone(t))
 	if p, h := l.Snapshot(); p != 0 || h != "" {
 		t.Fatalf("Snapshot of an empty log = %d, %q; want 0 and no hash", p, h)
@@ -24,6 +25,7 @@ func TestSnapshotGivesTheHeadAndTheHashOfItsLine(t *testing.T) {
 }
 
 func TestAppendAtWritesOnlyWhileTheHeadIsWhereTheCallerSawIt(t *testing.T) {
+	t.Parallel()
 	l := open(t, newClone(t))
 	mustAppend(t, l, planAdded(t, "e1", "plan-1"))
 	positions, err := l.AppendAt(1, []*cloudeventsv1.CloudEvent{planAdded(t, "e2", "plan-1")}, nil)
@@ -39,6 +41,7 @@ func TestAppendAtWritesOnlyWhileTheHeadIsWhereTheCallerSawIt(t *testing.T) {
 }
 
 func TestAppendAtRunsItsCheckWithTheVersions(t *testing.T) {
+	t.Parallel()
 	l := open(t, newClone(t))
 	mustAppend(t, l, planAdded(t, "e1", "plan-1"))
 	refused := errors.New("refused")

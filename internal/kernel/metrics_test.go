@@ -42,6 +42,7 @@ func metricsKernel(t *testing.T, c *scriptClient, thresholds map[string]int64) (
 
 // Verifies: MTR-006
 func TestTheBudgetsStatesRequestACheckOfTheMetricsProgramWithTheThresholds(t *testing.T) {
+	t.Parallel()
 	k, r := metricsKernel(t, &scriptClient{}, levelThresholds)
 	for _, state := range []string{"budgets", "archived-budgets"} {
 		doc := documentOfState(t, k, r, state)
@@ -62,6 +63,7 @@ func TestTheBudgetsStatesRequestACheckOfTheMetricsProgramWithTheThresholds(t *te
 // because a request's document goes through the event's encoding, which
 // copies the map whatever thresholdsOf does.
 func TestTheThresholdsOfAnInvocationAreACopy(t *testing.T) {
+	t.Parallel()
 	k, _ := metricsKernel(t, &scriptClient{}, map[string]int64{"function.parameters": 7})
 	got := k.thresholdsOf(k.states["budgets"].GetInvoke())
 	got["function.parameters"] = 99
@@ -72,6 +74,7 @@ func TestTheThresholdsOfAnInvocationAreACopy(t *testing.T) {
 
 // Verifies: MTR-006
 func TestNoOtherStateGivesTheThresholdsToItsInvocation(t *testing.T) {
+	t.Parallel()
 	k, r := metricsKernel(t, &scriptClient{}, levelThresholds)
 	for _, s := range k.cfg.Workflow.Definition().GetStates() {
 		if s.GetInvoke().GetKind() != workflowv1alpha1.Invoke_KIND_CHECK || s.GetInvoke().GetMetricThresholds() {
@@ -129,6 +132,7 @@ var budgetsStates = []struct{ checking, state, next string }{
 
 // Verifies: MTR-006
 func TestAPlanThatEntersTheBudgetsStateWithThresholdsGetsARequestAndNoDecision(t *testing.T) {
+	t.Parallel()
 	for _, tt := range budgetsStates {
 		t.Run(tt.state, func(t *testing.T) {
 			c := &scriptClient{}
@@ -151,6 +155,7 @@ func TestAPlanThatEntersTheBudgetsStateWithThresholdsGetsARequestAndNoDecision(t
 
 // Verifies: MTR-006
 func TestAPlanThatEntersTheBudgetsStateWithNoThresholdStartsNoInvocationAndDecidesOnEntry(t *testing.T) {
+	t.Parallel()
 	for _, tt := range budgetsStates {
 		t.Run(tt.state, func(t *testing.T) {
 			c := &scriptClient{}
@@ -203,6 +208,7 @@ func budgetsDecisions(c *scriptClient) int {
 
 // Verifies: MTR-006
 func TestARestartAfterTheBudgetsDecisionWithNoThresholdDecidesNothingAgain(t *testing.T) {
+	t.Parallel()
 	c := &scriptClient{}
 	k, r := metricsKernel(t, c, nil)
 	entered := enterBudgets(t, k, r, c, "checking")
@@ -265,6 +271,7 @@ func budgetsDecided(t *testing.T, k *kernel, plan string, allow bool) *controlpl
 
 // Verifies: MTR-009
 func TestImplementingAfterTheBudgetsGateDeniedGetsTheUnitsOverTheirThresholds(t *testing.T) {
+	t.Parallel()
 	k, r := metricsKernel(t, &scriptClient{}, levelThresholds)
 	if got := taskOfState(t, k, r, "implementing"); strings.Contains(got, budgetsHeading) {
 		t.Errorf("the first implementing task holds the budgets gate's findings:\n%s", got)
@@ -300,6 +307,7 @@ func TestImplementingAfterTheBudgetsGateDeniedGetsTheUnitsOverTheirThresholds(t 
 
 // Verifies: MTR-009
 func TestTheBudgetsFindingsNameAMetricThatNoUnitGives(t *testing.T) {
+	t.Parallel()
 	// The thresholds come from the measurement's document, so a level with
 	// another metric and another threshold than the other tests gets them.
 	k, r := metricsKernel(t, &scriptClient{}, map[string]int64{"function.cyclomatic_complexity": 15, "function.parameters": 5})
@@ -318,6 +326,7 @@ func TestTheBudgetsFindingsNameAMetricThatNoUnitGives(t *testing.T) {
 
 // Verifies: MTR-009
 func TestABudgetsDenialWithNoMeasurementSaysNoneWasGiven(t *testing.T) {
+	t.Parallel()
 	k, r := metricsKernel(t, &scriptClient{}, nil)
 	budgetsDecided(t, k, "p1", false)
 	if got := taskOfState(t, k, r, "implementing"); !strings.Contains(got, budgetsHeading+"\n") || !strings.Contains(got, "\n- none given\n") ||
@@ -328,6 +337,7 @@ func TestABudgetsDenialWithNoMeasurementSaysNoneWasGiven(t *testing.T) {
 
 // Verifies: MTR-009
 func TestTheBudgetsDenialAndItsFindingsAreFoundAgainAfterARestart(t *testing.T) {
+	t.Parallel()
 	k, r := metricsKernel(t, &scriptClient{}, levelThresholds)
 	evs := succeeded(t, k, r, "budgets", reportOf("src/a.go:3:Run:9"), "")
 	denial := budgetsDecided(t, k, "p1", false)
@@ -345,6 +355,7 @@ func TestTheBudgetsDenialAndItsFindingsAreFoundAgainAfterARestart(t *testing.T) 
 
 // Verifies: MTR-009
 func TestAnotherPlansBudgetsDenialGivesThePlanNoBudgetsFindings(t *testing.T) {
+	t.Parallel()
 	k, r := metricsKernel(t, &scriptClient{}, levelThresholds)
 	result(t, k, r, "budgets", reportOf("src/a.go:3:Run:9"))
 	budgetsDecided(t, k, "p2", false)
@@ -355,6 +366,7 @@ func TestAnotherPlansBudgetsDenialGivesThePlanNoBudgetsFindings(t *testing.T) {
 
 // Verifies: MTR-009
 func TestABudgetsDenialOfANewerTreeListsNoUnitOfAnOlderMeasurement(t *testing.T) {
+	t.Parallel()
 	k, r := metricsKernel(t, &scriptClient{}, levelThresholds)
 	result(t, k, r, "budgets", reportOf("src/b.go:12:Load:8"))
 	budgetsDecided(t, k, "p1", false)
@@ -440,6 +452,7 @@ func measuringFirstPlan(t *testing.T, c *scriptClient, thresholds map[string]int
 
 // Verifies: MTR-006
 func TestAPlanThatStartsInAMeasuringStateWithNoThresholdStartsNoInvocationAndDecidesOnEntry(t *testing.T) {
+	t.Parallel()
 	c := &scriptClient{}
 	r := measuringFirstPlan(t, c, nil)
 	if err := r.begin(t.Context()); err != nil {
@@ -462,6 +475,7 @@ func TestAPlanThatStartsInAMeasuringStateWithNoThresholdStartsNoInvocationAndDec
 
 // Verifies: MTR-006
 func TestAPlanThatStartsInAMeasuringStateWithThresholdsGetsARequestAndNoDecision(t *testing.T) {
+	t.Parallel()
 	c := &scriptClient{}
 	r := measuringFirstPlan(t, c, levelThresholds)
 	if err := r.begin(t.Context()); err != nil {

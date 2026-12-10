@@ -16,6 +16,7 @@ import (
 )
 
 func TestOutputOfEveryTopLevelMessage(t *testing.T) {
+	t.Parallel()
 	schemas := os.DirFS(jsonSchemaDir)
 	for _, name := range topLevelMessages(t) {
 		mt, schema, err := Output(name)
@@ -38,6 +39,7 @@ func TestOutputOfEveryTopLevelMessage(t *testing.T) {
 
 // Verifies: MTR-001
 func TestTheMetricsReportIsAnOutputMessage(t *testing.T) {
+	t.Parallel()
 	const name = "pumi.metrics.v1alpha1.Report"
 	mt, schema, err := Output(name)
 	if err != nil {
@@ -57,6 +59,7 @@ func TestTheMetricsReportIsAnOutputMessage(t *testing.T) {
 
 // Verifies: MTR-001
 func TestAMetricsReportOfSeveralLanguagesReadsBackUnchanged(t *testing.T) {
+	t.Parallel()
 	report := &metricsv1alpha1.Report{
 		Tree:           "tree-1",
 		Adapter:        "lizard",
@@ -81,6 +84,7 @@ func TestAMetricsReportOfSeveralLanguagesReadsBackUnchanged(t *testing.T) {
 }
 
 func TestOutputRefuses(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{
 		"",
 		"pumi.workflow.v1alpha1.NoSuchMessage",

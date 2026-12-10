@@ -10,6 +10,7 @@ import (
 )
 
 func TestRefusalsNamesEachRefusal(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		refusals []*harnessv1alpha1.Refusal

@@ -159,6 +159,7 @@ func (p *pumi) readHead(head headAt) {
 //
 // Verifies: SCP-007
 func TestTheScopeGateHoldsAtTheLevelsAProjectRuns(t *testing.T) {
+	t.Parallel()
 	levels := []struct {
 		name       string
 		load       func(*testing.T) controlplane.Config
@@ -218,6 +219,7 @@ func expectScope(t *testing.T, level controlplane.Config, output string, allow b
 //
 // Verifies: BAS-010, AMG-002
 func TestTheBasicsHoldAtTheLevelsAProjectRuns(t *testing.T) {
+	t.Parallel()
 	levels := map[string]func(*testing.T) controlplane.Config{
 		"the public default profile": publicDefaultLevel,
 		"the repository's own file":  ownLevel,

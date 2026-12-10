@@ -21,6 +21,7 @@ import (
 //
 // Verifies: EXC-014
 func TestOnlyTheKernelAppendsAnExceptionRequest(t *testing.T) {
+	t.Parallel()
 	request := func(source string) *cloudeventsv1.CloudEvent {
 		e, err := events.New(&eventsv1alpha1.ExceptionRequested{Plan: "plan-a", Invocation: "i-1", ModelRole: "implementer", State: "implementing"},
 			events.Attributes{ID: newID(), Source: source, Subject: "plan-a", Tenant: embeddedlog.Tenant})
@@ -51,6 +52,7 @@ func TestOnlyTheKernelAppendsAnExceptionRequest(t *testing.T) {
 //
 // Verifies: RVS-003
 func TestOnlyAPersonAppendsAReversal(t *testing.T) {
+	t.Parallel()
 	reversed := func() *cloudeventsv1.CloudEvent {
 		e, err := events.New(&eventsv1alpha1.RulingReversed{Plan: "plan-a", Ruling: "ruling-1", Person: "michael@example.com", Reason: "no", Tree: "tree-1"},
 			events.Attributes{ID: newID(), Source: "/person/michael@example.com", Subject: "plan-a", Tenant: embeddedlog.Tenant})
@@ -103,6 +105,7 @@ func wantOneApproval(t *testing.T, s *Service) {
 //
 // Verifies: PGR-005
 func TestOnlyAPersonAppendsTheAnswerToAGrantRequest(t *testing.T) {
+	t.Parallel()
 	answers := map[string]proto.Message{
 		"grant.allowed": &eventsv1alpha1.GrantAllowed{Plan: "plan-a", Request: "request-1", Person: "michael@example.com"},
 		"grant.refused": &eventsv1alpha1.GrantRefused{Plan: "plan-a", Request: "request-1", Person: "michael@example.com", Reason: "not needed"},

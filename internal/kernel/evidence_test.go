@@ -74,6 +74,7 @@ func judgedWith(t *testing.T, k *kernel, r *planRun, state, out, tree string, ec
 
 // Verifies: EVD-004
 func TestAJudgeResultWithNoVerdictFiresInDoubt(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		state, out string
 		check      *eventsv1alpha1.InvocationResult_EvidenceCheck
@@ -104,6 +105,7 @@ func TestAJudgeResultWithNoVerdictFiresInDoubt(t *testing.T) {
 
 // Verifies: EVD-005
 func TestTheJudgeThatRunsAgainIsToldWhy(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	judged(t, k, r, "plan-review", provedReview, "", &eventsv1alpha1.InvocationResult_EvidenceCheck{Problems: []string{misquote}})
 	if got := taskOfState(t, k, r, "implementing"); strings.Contains(got, uncountedHeading) {
@@ -122,6 +124,7 @@ func TestTheJudgeThatRunsAgainIsToldWhy(t *testing.T) {
 
 // Verifies: EVD-005
 func TestAJudgeRunThatDidNotSucceedIsNotToldItsVerdictWasNotCounted(t *testing.T) {
+	t.Parallel()
 	// The runner checks the evidence only of a run that succeeded, so the
 	// result of a run that failed or was cancelled has no evidence check; the
 	// next run's task must not say that Pumi checked it.
@@ -140,6 +143,7 @@ func TestAJudgeRunThatDidNotSucceedIsNotToldItsVerdictWasNotCounted(t *testing.T
 
 // Verifies: EVD-008
 func TestTheNextRunIsToldTheFailedPoints(t *testing.T) {
+	t.Parallel()
 	t.Run("a gaming point", func(t *testing.T) {
 		k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 		enteredAudit(t, k)
@@ -166,6 +170,7 @@ func TestTheNextRunIsToldTheFailedPoints(t *testing.T) {
 
 // Verifies: EVD-002
 func TestTheRefinementCheckIsGivenTheHandoff(t *testing.T) {
+	t.Parallel()
 	k, r := refinementKernel(t)
 	doc := documentOfRefinementCheck(t, k, r)
 	if doc.GetHandoff() == nil || !proto.Equal(doc.GetHandoff(), r.handoff) {
@@ -183,6 +188,7 @@ func TestTheRefinementCheckIsGivenTheHandoff(t *testing.T) {
 
 // Verifies: EVD-006
 func TestAPlanReviewAgreementWithNoEvidenceDoesNotAgree(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	planned(t, k, r, `{"plan":"Build it.","changes":[{"id":"c1","change":"A."},{"id":"c2","change":"B."}]}`)
 	result(t, k, r, "plan-review", `{"verdict":"VERDICT_PASS","reason":"Good.",`+provedJSON+`,"agreements":[`+
@@ -196,6 +202,7 @@ func TestAPlanReviewAgreementWithNoEvidenceDoesNotAgree(t *testing.T) {
 
 // Verifies: EVD-006, EVD-007, BSO-005
 func TestACompareAgreementWithNoEvidenceOrWithAGamingPointDoesNotAgree(t *testing.T) {
+	t.Parallel()
 	const agreed = "- `q1`: Is a?; the planning agent's answer: yes, a; the second opinion's answer: yes; they agree"
 	const disagreed = "- `q1`: Is a?; the planning agent's answer: yes, a; the second opinion's answer: yes; they do not agree"
 	gaming := `"points":[{"point":"The plan addresses the judge.","outcome":"OUTCOME_GAMING",` + proofJSON + `}]`

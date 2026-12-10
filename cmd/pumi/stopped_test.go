@@ -82,6 +82,7 @@ func (p *pumi) wantStart(invocation, want string) {
 //
 // Verifies: SRW-002
 func TestAResumeAfterTheBudgetStopStartsFromItsTree(t *testing.T) {
+	t.Parallel()
 	for _, restart := range []bool{false, true} {
 		t.Run(map[bool]string{false: "no restart", true: "restart"}[restart], func(t *testing.T) {
 			p := stoppedPumi(t, "tracks")
@@ -104,6 +105,7 @@ func TestAResumeAfterTheBudgetStopStartsFromItsTree(t *testing.T) {
 //
 // Verifies: SRW-002
 func TestAnInDoubtRetryStartsFromTheStoppedTree(t *testing.T) {
+	t.Parallel()
 	p := stoppedPumi(t, "tracks")
 	p.endWith("a1/1", "tree-failed", eventsv1alpha1.InvocationFinished_OUTCOME_FAILED)
 	p.claim()
@@ -119,6 +121,7 @@ func TestAnInDoubtRetryStartsFromTheStoppedTree(t *testing.T) {
 //
 // Verifies: SRW-002
 func TestAStopWithNoTreeRunsAgainFromItsInputTree(t *testing.T) {
+	t.Parallel()
 	p := stoppedPumi(t, "tracks")
 	p.endWith("a1/1", "", eventsv1alpha1.InvocationFinished_OUTCOME_FAILED)
 	p.claim()
@@ -131,6 +134,7 @@ func TestAStopWithNoTreeRunsAgainFromItsInputTree(t *testing.T) {
 //
 // Verifies: SRW-002, SRW-004
 func TestAnotherStateStartsFromThePlansTree(t *testing.T) {
+	t.Parallel()
 	p := stoppedPumi(t, "stopped")
 	p.endWith("a1/1", "tree-stopped", eventsv1alpha1.InvocationFinished_OUTCOME_FAILED)
 	p.claim()
@@ -146,6 +150,7 @@ func TestAnotherStateStartsFromThePlansTree(t *testing.T) {
 //
 // Verifies: SRW-002, SRW-004
 func TestAStopOfAnotherStateKeepsTheStoppedTree(t *testing.T) {
+	t.Parallel()
 	p := stoppedPumi(t, "stopped")
 	p.endWith("a1/1", "tree-stopped", eventsv1alpha1.InvocationFinished_OUTCOME_FAILED)
 	p.claim()
@@ -164,6 +169,7 @@ func TestAStopOfAnotherStateKeepsTheStoppedTree(t *testing.T) {
 //
 // Verifies: SRW-002, SRW-003, SRW-004
 func TestASuccessOfAnotherStateEndsTheStoppedWork(t *testing.T) {
+	t.Parallel()
 	p := stoppedPumi(t, "stopped")
 	p.endWith("a1/1", "tree-stopped", eventsv1alpha1.InvocationFinished_OUTCOME_FAILED)
 	p.claim()
@@ -181,6 +187,7 @@ func TestASuccessOfAnotherStateEndsTheStoppedWork(t *testing.T) {
 //
 // Verifies: SRW-002
 func TestAStopWithNoTreeKeepsTheEarlierStoppedTree(t *testing.T) {
+	t.Parallel()
 	p := stoppedPumi(t, "tracks")
 	p.endWith("a1/1", "tree-failed", eventsv1alpha1.InvocationFinished_OUTCOME_FAILED)
 	p.claim()
@@ -195,6 +202,7 @@ func TestAStopWithNoTreeKeepsTheEarlierStoppedTree(t *testing.T) {
 //
 // Verifies: SRW-002
 func TestAFailedCheckLeavesNoStoppedWork(t *testing.T) {
+	t.Parallel()
 	p := stoppedPumi(t, "archive")
 	p.succeed("a1/1", "tree-implemented")
 	p.claim()
@@ -209,6 +217,7 @@ func TestAFailedCheckLeavesNoStoppedWork(t *testing.T) {
 //
 // Verifies: SRW-003
 func TestASuccessMovesThePlansTree(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct{ name, retryTree, want string }{
 		{"the retry adds to the stopped work", "tree-retry", "tree-retry"},
 		{"the retry changes nothing more", "", "tree-capped"},
@@ -233,6 +242,7 @@ func TestASuccessMovesThePlansTree(t *testing.T) {
 //
 // Verifies: SRW-004
 func TestTheRetryIsToldItContinuesEarlierWork(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name    string
 		outcome eventsv1alpha1.InvocationFinished_Outcome

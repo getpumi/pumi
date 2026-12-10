@@ -75,6 +75,7 @@ func resolve(d *disputed, tree string, changes []*harnessv1alpha1.PersonChange) 
 
 // Verifies: PRS-002
 func TestAPlanWithTasksForAPersonWaitsForThemAfterImplementing(t *testing.T) {
+	t.Parallel()
 	d := newDispute(t, nil)
 	to, question := firedTo(t, implemented(d, planWithTasks))
 	if to != tasksWait {
@@ -93,6 +94,7 @@ func TestAPlanWithTasksForAPersonWaitsForThemAfterImplementing(t *testing.T) {
 
 // Verifies: PRS-002
 func TestAPlanWithNoTasksForAPersonDoesNotWait(t *testing.T) {
+	t.Parallel()
 	d := newDispute(t, nil)
 	if to, _ := firedTo(t, implemented(d, `{"plan":"Build it.","declaredPaths":["internal/**"]}`)); to == tasksWait || to == "" {
 		t.Errorf("after implementing the plan went to %q, want the next state after implementing", to)
@@ -101,6 +103,7 @@ func TestAPlanWithNoTasksForAPersonDoesNotWait(t *testing.T) {
 
 // Verifies: PRS-003, PRS-004
 func TestThePersonsTreeIsTheTreeTheChecksStartFrom(t *testing.T) {
+	t.Parallel()
 	d := newDispute(t, nil)
 	implemented(d, planWithTasks)
 	changes := []*harnessv1alpha1.PersonChange{{Path: ".pumi/pumi.lock.txtpb", Object: "blob-lock"}}
@@ -128,6 +131,7 @@ func TestThePersonsTreeIsTheTreeTheChecksStartFrom(t *testing.T) {
 
 // Verifies: PRS-003
 func TestATreeInAnAnswerToAnotherEscalationIsNotThePlans(t *testing.T) {
+	t.Parallel()
 	d := newDispute(t, nil)
 	d.request("implementing")
 	d.finish(&eventsv1alpha1.InvocationResult{Output: `{"summary":"s"}`, Tree: "tree-impl"})
@@ -143,6 +147,7 @@ func TestATreeInAnAnswerToAnotherEscalationIsNotThePlans(t *testing.T) {
 
 // Verifies: PRS-003
 func TestAfterARestartThePersonsTreeIsStillThePlans(t *testing.T) {
+	t.Parallel()
 	d := newDispute(t, nil)
 	implemented(d, planWithTasks)
 	changes := []*harnessv1alpha1.PersonChange{{Path: ".pumi/pumi.lock.txtpb", Object: "blob-lock"}}
@@ -166,6 +171,7 @@ func TestAfterARestartThePersonsTreeIsStillThePlans(t *testing.T) {
 
 // Verifies: PRS-002
 func TestTheWaitIsNotSkippedWhileThePlanIsInIt(t *testing.T) {
+	t.Parallel()
 	d := newDispute(t, nil)
 	if to, _ := firedTo(t, implemented(d, planWithTasks)); to != tasksWait {
 		t.Fatalf("after implementing the plan went to %q, want %q", to, tasksWait)
@@ -182,6 +188,7 @@ const noTasks = `{"plan":"Build it.","declaredPaths":["internal/**"]}`
 
 // Verifies: PRS-002
 func TestAPlanWhoseLastPlanningOutputListsNoTasksDoesNotWait(t *testing.T) {
+	t.Parallel()
 	d := newDispute(t, nil)
 	d.request("planning")
 	d.finish(&eventsv1alpha1.InvocationResult{Output: planWithTasks, Tree: "tree-plan"})
@@ -192,6 +199,7 @@ func TestAPlanWhoseLastPlanningOutputListsNoTasksDoesNotWait(t *testing.T) {
 
 // Verifies: PRS-002
 func TestADeniedResumeKeepsThePlanInTheWait(t *testing.T) {
+	t.Parallel()
 	d := newDispute(t, nil)
 	implemented(d, planWithTasks)
 	e, err := events.New(&eventsv1alpha1.EscalationResolved{Escalation: "escalation", Person: "michael", Answer: "Done.", Tree: "tree-person"},
@@ -207,6 +215,7 @@ func TestADeniedResumeKeepsThePlanInTheWait(t *testing.T) {
 
 // Verifies: PRS-002
 func TestARestartBetweenTheDecisionAndTheTransitionStillSkipsTheWait(t *testing.T) {
+	t.Parallel()
 	d := newDispute(t, nil)
 	want, _ := firedTo(t, implemented(d, noTasks))
 	// The log as a kernel that stopped after its decisions, before the
@@ -242,6 +251,7 @@ func TestARestartBetweenTheDecisionAndTheTransitionStillSkipsTheWait(t *testing.
 
 // Verifies: PRS-003, PRS-004
 func TestASecondAnswerAddsToTheFirstAnswersChanges(t *testing.T) {
+	t.Parallel()
 	d := newDispute(t, nil)
 	implemented(d, planWithTasks)
 	answer := func(id, tree string, changes ...*harnessv1alpha1.PersonChange) *cloudeventsv1.CloudEvent {
@@ -271,6 +281,7 @@ func TestASecondAnswerAddsToTheFirstAnswersChanges(t *testing.T) {
 
 // Verifies: PRS-002
 func TestTheQuestionOfAPlanWithNoTreeNamesItsBaseTree(t *testing.T) {
+	t.Parallel()
 	d := newDispute(t, nil)
 	d.r.tree = "tree-base"
 	d.request("planning")

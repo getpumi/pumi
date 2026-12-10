@@ -119,6 +119,7 @@ func invocationCancels(t *testing.T, evs []*cloudeventsv1.CloudEvent, plan strin
 // heartbeat carries; the runner's report of the outcome cancelled changes
 // nothing more (decision 0192).
 func TestAPersonCancelsARunningPlan(t *testing.T) {
+	t.Parallel()
 	p := cancelPumi(t, "spike", caseSettings{})
 	p.doSteps(addPlanA, claimStep, cancelStep(casePlan))
 	evs := p.events()
@@ -147,6 +148,7 @@ func TestAPersonCancelsARunningPlan(t *testing.T) {
 // agent run before it learns of the cancel reports it succeeded, and the
 // plan stays cancelled (decision 0192).
 func TestAResultAfterTheCancelChangesNothing(t *testing.T) {
+	t.Parallel()
 	p := cancelPumi(t, "spike", caseSettings{})
 	p.doSteps(addPlanA, claimStep, cancelStep(casePlan))
 	before := len(p.events())
@@ -176,6 +178,7 @@ func checkNothingAfterTheReport(t *testing.T, p *pumi, before int) {
 // runs; the person's cancel moves b1 to cancelled, and b1 does not start
 // when a1 has merged (decisions 0189 and 0192).
 func TestAPersonCancelsAWaitingPlan(t *testing.T) {
+	t.Parallel()
 	p := cancelPumi(t, "tracks", caseSettings{Parallelism: 1})
 	p.doSteps(addStep("a1", "a"), addStep("b1", "b"), cancelStep("b1"))
 	checkCancelled(t, p.events(), "b1")
@@ -194,6 +197,7 @@ func TestAPersonCancelsAWaitingPlan(t *testing.T) {
 // with no running invocation; the person's cancel moves it to cancelled,
 // and the kernel asks no invocation to stop (decision 0192).
 func TestAPersonCancelsAnEscalatedPlan(t *testing.T) {
+	t.Parallel()
 	p := cancelPumi(t, "spike", caseSettings{})
 	p.doSteps(addPlanA, claimStep, reportStep(overCaps), cancelStep(casePlan))
 	evs := p.events()

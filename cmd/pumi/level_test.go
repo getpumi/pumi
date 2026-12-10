@@ -134,6 +134,7 @@ func (c *levelClone) level() (controlplane.Config, error) {
 
 // Verifies: LVL-005, LVL-004
 func TestTheLevelIsReadFromTrunk(t *testing.T) {
+	t.Parallel()
 	c := newLevelClone(t)
 	c.writeLevel(2, 1)
 	c.commit()
@@ -159,6 +160,7 @@ func TestTheLevelIsReadFromTrunk(t *testing.T) {
 
 // Verifies: LVL-005
 func TestALockOnlyInTheWorkingTreeIsRefused(t *testing.T) {
+	t.Parallel()
 	c := newLevelClone(t)
 	c.writeLevel(2, 1)
 	_, err := c.level()
@@ -169,6 +171,7 @@ func TestALockOnlyInTheWorkingTreeIsRefused(t *testing.T) {
 
 // Verifies: LVL-006, LVL-007, LVL-008
 func TestAPlanThatEditsItsLevelIsJudgedByTrunks(t *testing.T) {
+	t.Parallel()
 	c := newLevelClone(t)
 	c.writeLevel(1, 1)
 	c.commit()
@@ -229,6 +232,7 @@ profiles {
 
 // Verifies: BSO-007
 func TestShowingTheAnswersIsJudgedByTrunksLevel(t *testing.T) {
+	t.Parallel()
 	c := newLevelClone(t)
 	c.writeShown(false)
 	c.commit()
@@ -271,6 +275,7 @@ func digest(t *testing.T, level controlplane.Config) string {
 
 // Verifies: LVL-004
 func TestALockAndSettingsAreRefused(t *testing.T) {
+	t.Parallel()
 	c := newLevelClone(t)
 	c.write("pumi.txtpb", levelConfig(`policy_lock: "pumi.lock.txtpb"
 settings { parallelism: 2 }
@@ -282,6 +287,7 @@ settings { parallelism: 2 }
 }
 
 func TestALockOutsideTheRepositoryIsRefused(t *testing.T) {
+	t.Parallel()
 	for _, lock := range []string{"../pumi.lock.txtpb", "/etc/pumi.lock.txtpb", `policy\pumi.lock.txtpb`} {
 		c := newLevelClone(t)
 		c.write("pumi.txtpb", levelConfig(fmt.Sprintf("policy_lock: %q\n", lock)))
@@ -293,6 +299,7 @@ func TestALockOutsideTheRepositoryIsRefused(t *testing.T) {
 
 // Verifies: LVL-010
 func TestAFileWithNoLockKeepsItsSettings(t *testing.T) {
+	t.Parallel()
 	c := newLevelClone(t)
 	c.write("pumi.txtpb", levelConfig(`settings { parallelism: 2 max_attempts { key: "spec" value: 4 } }
 `))

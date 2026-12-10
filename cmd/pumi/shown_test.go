@@ -365,7 +365,7 @@ func shownRunner(ctx context.Context, run shownRun, dir string) (runner.Config, 
 		return runner.Config{}, nil, err
 	}
 	file := &config{file: &configv1alpha1.Config{Models: models}}
-	gw, err := serveGateway(ctx, file, os.Stderr)
+	gw, err := serveGateway(ctx, file, processEnvironment(), os.Stderr)
 	if err != nil {
 		_ = blobs.Close()
 		return runner.Config{}, nil, err
@@ -487,6 +487,7 @@ func lastStateOf(t *testing.T, evs []*cloudeventsv1.CloudEvent, plan string) str
 // spike workflow's final state done (decision 0186). It shows the log and
 // the change, the difference between the input tree and the result's tree.
 func TestShownRunReachesTheFinalState(t *testing.T) {
+	t.Parallel()
 	clone, plan, adapter := shownSetup(t)
 	run := prepare(t, clone, plan, adapter)
 	ctx, cancel := context.WithTimeout(t.Context(), runTimeout)
@@ -524,6 +525,7 @@ func TestShownRunReachesTheFinalState(t *testing.T) {
 // in-doubt, so the retry is denied, the plan escalates on in_doubt, and the
 // invocation is not run again (decisions 0191 and 0201). It shows the log.
 func TestShownRunKilledAndStartedAgain(t *testing.T) {
+	t.Parallel()
 	clone, plan, adapter := shownSetup(t)
 	run := prepare(t, clone, plan, adapter)
 	config, err := json.Marshal(run)
@@ -672,6 +674,7 @@ func command(pid string) string {
 // embedded mode on the run in PUMI_SHOWN_CHILD until it is killed. It is
 // skipped unless that variable is set.
 func TestShownPumi(t *testing.T) {
+	t.Parallel()
 	config := os.Getenv(envChild)
 	if config == "" {
 		t.Skipf("%s is not set; the killed shown run starts this test as its child", envChild)

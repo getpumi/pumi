@@ -282,6 +282,7 @@ func (s *shownCommands) entered(plan, state string) func(e *cloudeventsv1.CloudE
 // plan, which the person cancels with pumi cancel while its agent run runs
 // (decision 0192). It shows the commands, their output and the log.
 func TestShownCommandsRecoverAndCancel(t *testing.T) {
+	t.Parallel()
 	clone, plan, adapter := shownSetup(t)
 	s := prepareCommands(t, clone, plan, adapter)
 	ctx := t.Context()

@@ -377,11 +377,9 @@ func newMergingClone(t *testing.T, forge string) *commandClone {
 // the configuration file, such as "until_merge_approval: true".
 func newFirstWorkflowClone(t *testing.T, first, forge string) *commandClone {
 	t.Helper()
-	t.Setenv(testKeyEnv, testProviderKey)
+	setenv(t, testKeyEnv, testProviderKey)
 	p := fakeProvider(t)
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
-	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
-	t.Setenv(testAdapterMode, adapterFirstWorkflow)
+	setenv(t, testAdapterMode, adapterFirstWorkflow)
 	dir := newClone(t)
 	git(t, dir, exec.CommandContext(t.Context(), "git", "config", "user.email", testPerson))
 	// The judges quote go.mod.
@@ -432,7 +430,7 @@ func (c *commandClone) startWith(adjust func(*controlplane.Config)) *running {
 	c.t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &running{out: &syncBuffer{}, cancel: cancel, done: make(chan error, 1)}
-	go func() { r.done <- runEmbedded(ctx, c.dir, c.config, r.out, adjust) }()
+	go func() { r.done <- runEmbedded(ctx, c.environ(), c.dir, c.config, r.out, adjust) }()
 	c.t.Cleanup(func() { r.stop(c.t) })
 	c.waitServed(r)
 	return r
@@ -452,19 +450,18 @@ func (c *commandClone) checkNoLog() {
 //
 // Verifies: FRG-004
 func TestPumiRunNeedsTheForgesToken(t *testing.T) {
+	t.Parallel()
 	for name, set := range map[string]bool{"unset": false, "empty": true} {
 		t.Run(name, func(t *testing.T) {
-			t.Setenv(testForgeVariable, "")
+			setenv(t, testForgeVariable, "")
 			c := newMergingClone(t, forgeSection(t))
 			if !set {
-				if err := os.Unsetenv(testForgeVariable); err != nil {
-					t.Fatal(err)
-				}
+				unsetenv(t, testForgeVariable)
 			}
 			ctx, cancel := context.WithTimeout(t.Context(), commandWait)
 			defer cancel()
 			var out syncBuffer
-			err := execute(ctx, c.dir, []string{"run", "--config", c.config}, &out, &out)
+			err := execute(ctx, c.environ(), c.dir, []string{"run", "--config", c.config}, &out, &out)
 			if err == nil || !strings.Contains(err.Error(), testForgeVariable) {
 				t.Errorf("pumi run = %v, want an error that names %s", err, testForgeVariable)
 			}
@@ -479,11 +476,12 @@ func TestPumiRunNeedsTheForgesToken(t *testing.T) {
 //
 // Verifies: FRG-002
 func TestPumiRunRefusesAWorkflowThatMergesWithNoForge(t *testing.T) {
+	t.Parallel()
 	c := newMergingClone(t, "")
 	ctx, cancel := context.WithTimeout(t.Context(), commandWait)
 	defer cancel()
 	var out syncBuffer
-	err := execute(ctx, c.dir, []string{"run", "--config", c.config}, &out, &out)
+	err := execute(ctx, c.environ(), c.dir, []string{"run", "--config", c.config}, &out, &out)
 	if err == nil || !strings.Contains(err.Error(), "name a forge adapter in a `forge` section") {
 		t.Errorf("pumi run = %v, want an error that says to name a forge adapter in a `forge` section", err)
 	}
@@ -497,12 +495,13 @@ func TestPumiRunRefusesAWorkflowThatMergesWithNoForge(t *testing.T) {
 //
 // Verifies: FRG-003, FRG-004, FRG-005, AMG-010
 func TestARunThatMergesKeepsTheTokenToTheForgeAdapter(t *testing.T) {
+	t.Parallel()
 	random := make([]byte, 16)
 	if _, err := rand.Read(random); err != nil {
 		t.Fatal(err)
 	}
 	token := "token-" + hex.EncodeToString(random)
-	t.Setenv(testForgeVariable, token)
+	setenv(t, testForgeVariable, token)
 	c := newMergingClone(t, forgeSection(t))
 	r := c.start()
 	c.must("add", "--track", "a", "a1")
@@ -534,7 +533,8 @@ func TestARunThatMergesKeepsTheTokenToTheForgeAdapter(t *testing.T) {
 //
 // Verifies: AMG-010, AMG-003, AMG-006, AMG-008
 func TestARunMergesWithNoPersonButTheOneWhoApproves(t *testing.T) {
-	t.Setenv(testForgeVariable, "test-forge-value")
+	t.Parallel()
+	setenv(t, testForgeVariable, "test-forge-value")
 	c := newMergingClone(t, forgeSection(t))
 	git(t, c.dir, exec.CommandContext(t.Context(), "git", "config", "user.name", "Test Person"))
 	r := c.start()
@@ -599,7 +599,8 @@ func checkTheDecisionOfTheMerge(t *testing.T, evs []*cloudeventsv1.CloudEvent, t
 //
 // Verifies: AMG-009
 func TestPumiRunsResolveAsksTheForgeAdapter(t *testing.T) {
-	t.Setenv(testForgeVariable, "test-forge-value")
+	t.Parallel()
+	setenv(t, testForgeVariable, "test-forge-value")
 	c := newMergingClone(t, forgeSection(t))
 	cfg, err := readConfig(c.config)
 	if err != nil {
@@ -622,7 +623,9 @@ func TestPumiRunsResolveAsksTheForgeAdapter(t *testing.T) {
 	}
 	defer func() { _ = blobs.Close() }()
 	var out syncBuffer
-	resolve := resolveMerge(runnerConfig(cfg, nil, blobs, c.dir, t.TempDir(), &out))
+	rcfg := runnerConfig(cfg, nil, blobs, c.dir, t.TempDir(), &out)
+	rcfg.Environ = c.environ().vars
+	resolve := resolveMerge(rcfg)
 	happened, commit, err := resolve(t.Context(), &runnerv1alpha1.Invocation{
 		Invocation: "a1/9", IdempotencyKey: "a1/9",
 		Component:     &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_EXTERNAL_ACTION},
@@ -644,6 +647,7 @@ func TestPumiRunsResolveAsksTheForgeAdapter(t *testing.T) {
 //
 // Verifies: AMG-009
 func TestPumiRunsResolveAsksOnlyAboutAMerge(t *testing.T) {
+	t.Parallel()
 	resolve := resolveMerge(runner.Config{})
 	happened, commit, err := resolve(t.Context(), &runnerv1alpha1.Invocation{
 		Invocation:  "a1/9",
@@ -664,7 +668,8 @@ func TestPumiRunsResolveAsksOnlyAboutAMerge(t *testing.T) {
 //
 // Verifies: PUL-006, PUL-002
 func TestARunToMergeApprovalPushesWithNoPerson(t *testing.T) {
-	t.Setenv(testForgeVariable, "test-forge-value")
+	t.Parallel()
+	setenv(t, testForgeVariable, "test-forge-value")
 	c := newFirstWorkflowClone(t, "until_merge_approval: true", forgeSection(t))
 	r := c.start()
 	c.must("add", "--track", "a", "a1")
@@ -700,8 +705,9 @@ func TestARunToMergeApprovalPushesWithNoPerson(t *testing.T) {
 //
 // Verifies: CIR-008, CIR-001, CIR-003, CIR-004
 func TestARunToMergeApprovalReadsTheCheckResultsWithNoPerson(t *testing.T) {
-	t.Setenv(testForgeVariable, "test-forge-value")
-	t.Setenv(testPendingReads, t.TempDir())
+	t.Parallel()
+	setenv(t, testForgeVariable, "test-forge-value")
+	setenv(t, testPendingReads, t.TempDir())
 	c := newFirstWorkflowClone(t, "until_merge_approval: true", forgeSection(t))
 	r := c.startWith(func(plane *controlplane.Config) {
 		plane.Settings.OutsideChecksEnforced = []string{"ci"}
@@ -737,8 +743,9 @@ func TestARunToMergeApprovalReadsTheCheckResultsWithNoPerson(t *testing.T) {
 //
 // Verifies: CIR-001, CIR-004
 func TestAFailedReadAfterAPendingOneRunsAgain(t *testing.T) {
-	t.Setenv(testForgeVariable, "test-forge-value")
-	t.Setenv(testFailedRead, t.TempDir())
+	t.Parallel()
+	setenv(t, testForgeVariable, "test-forge-value")
+	setenv(t, testFailedRead, t.TempDir())
 	c := newFirstWorkflowClone(t, "until_merge_approval: true", forgeSection(t))
 	r := c.startWith(func(plane *controlplane.Config) {
 		plane.Settings.OutsideChecksEnforced = []string{"ci"}
@@ -796,9 +803,10 @@ func (c *commandClone) waitImplementingTask(r *running, want ...string) {
 //
 // Verifies: RVW-013, RVW-001
 func TestARunSendsWorkBackAndPostsTheFollowUps(t *testing.T) {
-	t.Setenv(testForgeVariable, "test-forge-value")
+	t.Parallel()
+	setenv(t, testForgeVariable, "test-forge-value")
 	dir := t.TempDir()
-	t.Setenv(testReviews, dir)
+	setenv(t, testReviews, dir)
 	requested := `{"id":"r1","login":"octo","state":"STATE_CHANGES_REQUESTED","body":"Split this",` +
 		`"comments":[{"id":"c1","path":"a.go","line":12,"lines":"x := 1","body":"Too long","author":"octo"}]}`
 	writeFile(t, dir, "first.json", "["+requested+"]")
@@ -839,11 +847,16 @@ func TestARunSendsWorkBackAndPostsTheFollowUps(t *testing.T) {
 // reject sends the plan back with the comment, and in awaiting-approval again
 // pumi read-reviews starts the read before the hour. The check results are read
 // after the same interval, so pumi run takes the plan to awaiting-approval with
-// no interval and is started again with the hour.
+// no interval and is started again with the hour. It takes several seconds,
+// because it starts pumi run four times and runs the plan through the first
+// workflow to awaiting-approval twice: the rule of each step is proved alone
+// elsewhere, and this test proves that the steps work together across the
+// restarts (decisions 0582 and 0586).
 //
 // Verifies: RVW-002, RVW-006, RVW-013
 func TestAPersonRejectsAndAsksForAReadNow(t *testing.T) {
-	t.Setenv(testForgeVariable, "test-forge-value")
+	t.Parallel()
+	setenv(t, testForgeVariable, "test-forge-value")
 	c := newMergingClone(t, reviewsSection(t, ""))
 	hourly := func(on bool) {
 		t.Helper()
@@ -872,7 +885,10 @@ func TestAPersonRejectsAndAsksForAReadNow(t *testing.T) {
 	c.waitFired(r, "awaiting-approval", 2)
 	r.stop(t)
 	hourly(true)
-	r = c.start()
+	// The runner learns of pumi read-reviews from a heartbeat's response, and
+	// sends a heartbeat each third of the lease's timeout; a short timeout
+	// keeps the test from waiting ten seconds for it (decision 0583).
+	r = c.startWith(func(plane *controlplane.Config) { plane.LeaseTimeout = 3 * time.Second })
 	time.Sleep(time.Second)
 	reads := func() int { return strings.Count(r.out.String(), "reads the reviews of the head commit") }
 	if n := reads(); n != 0 {
@@ -994,9 +1010,9 @@ func (c *commandClone) moveTheTrunk(files map[string]string) {
 	commit := gitOutput(c.t, c.dir, exec.CommandContext(c.t.Context(), "git", "rev-parse", "HEAD"))
 	tree := gitOutput(c.t, c.dir, exec.CommandContext(c.t.Context(), "git", "rev-parse", "HEAD^{tree}"))
 	git(c.t, c.dir, exec.CommandContext(c.t.Context(), "git", "checkout", "--quiet", "main"))
-	c.t.Setenv(testTrunkSource, c.dir)
-	c.t.Setenv(testTrunkCommit, commit)
-	c.t.Setenv(testTrunkTree, tree)
+	setenv(c.t, testTrunkSource, c.dir)
+	setenv(c.t, testTrunkCommit, commit)
+	setenv(c.t, testTrunkTree, tree)
 }
 
 // waitFired waits until the log has n transitions into state.
@@ -1044,7 +1060,8 @@ func (c *commandClone) requestedDocuments() []*runnerv1alpha1.Invocation {
 //
 // Verifies: UPD-010, UPD-007, UPD-004, UPD-005
 func TestARunBringsAnApprovedPlanUpToDateAndMergesItAfterASecondApproval(t *testing.T) {
-	t.Setenv(testForgeVariable, "test-forge-value")
+	t.Parallel()
+	setenv(t, testForgeVariable, "test-forge-value")
 	c := newMergingClone(t, forgeSection(t))
 	c.moveTheTrunk(map[string]string{"trunk.txt": "the trunk's change\n"})
 	r := c.start()
@@ -1065,7 +1082,7 @@ func TestARunBringsAnApprovedPlanUpToDateAndMergesItAfterASecondApproval(t *test
 	c.waitState(r, "a1", "merged")
 	r.stop(t)
 
-	trunk := os.Getenv(testTrunkCommit)
+	trunk := getenv(t, testTrunkCommit)
 	var pushes, merges []*harnessv1alpha1.ForgeAction
 	for _, doc := range c.requestedDocuments() {
 		switch a := doc.GetForgeAction(); a.GetKind() {
@@ -1107,13 +1124,14 @@ func TestARunBringsAnApprovedPlanUpToDateAndMergesItAfterASecondApproval(t *test
 //
 // Verifies: UPD-010, UPD-006
 func TestARunWhoseUpdateConflictsGoesBackToImplementing(t *testing.T) {
-	t.Setenv(testForgeVariable, "test-forge-value")
+	t.Parallel()
+	setenv(t, testForgeVariable, "test-forge-value")
 	c := newMergingClone(t, forgeSection(t)).withWritePaths()
 	writeFile(t, c.dir, testPlanFile, "one\ntwo\nthree\n")
 	git(t, c.dir, exec.CommandContext(t.Context(), "git", "add", "--all"))
 	git(t, c.dir, exec.CommandContext(t.Context(), "git", "commit", "--quiet", "--message=shared"))
 	c.moveTheTrunk(map[string]string{testPlanFile: "one\ntrunk\nthree\n"})
-	t.Setenv(testPlanWrites, "one\nplan\nthree\n")
+	setenv(t, testPlanWrites, "one\nplan\nthree\n")
 	r := c.start()
 	c.must("add", "--track", "a", "a1")
 	c.waitState(r, "a1", "awaiting-approval")

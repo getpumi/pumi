@@ -39,6 +39,7 @@ func oneofFieldNames(o protoreflect.OneofDescriptor) []string {
 }
 
 func TestWorkflowHasANameAVersionAnInitialStateAndStates(t *testing.T) {
+	t.Parallel()
 	wf := (&workflowv1alpha1.Workflow{}).ProtoReflect().Descriptor()
 	if got, want := string(wf.FullName()), "pumi.workflow.v1alpha1.Workflow"; got != want {
 		t.Errorf("the workflow message is %s, want %s (decision 0167)", got, want)
@@ -57,6 +58,7 @@ func TestWorkflowHasANameAVersionAnInitialStateAndStates(t *testing.T) {
 }
 
 func TestAStateHasANameAParentAGateAnEntryAndOrderedTransitions(t *testing.T) {
+	t.Parallel()
 	st := (&workflowv1alpha1.State{}).ProtoReflect().Descriptor()
 	want := []string{"final", "gate", "invoke", "name", "parent", "transitions", "wait"}
 	if got := fieldNames(st); !slices.Equal(got, want) {
@@ -77,6 +79,7 @@ func TestAStateHasANameAParentAGateAnEntryAndOrderedTransitions(t *testing.T) {
 }
 
 func TestAnInvokeEntryNamesTheRoleTheKindTheTaskTheOutputMessageTheModelRoleTheComponentReturnsTreeAndItsInputs(t *testing.T) {
+	t.Parallel()
 	inv := (&workflowv1alpha1.Invoke{}).ProtoReflect().Descriptor()
 	if got, want := fieldNames(inv), []string{"component", "coverage", "forge_action", "handoff", "head_commit", "kind", "metric_thresholds", "model_role", "narratives", "output_message", "plan_grants", "planning_output", "project_checks", "returns_tree", "review_comments", "role", "task"}; !slices.Equal(got, want) {
 		t.Fatalf("Invoke has %q, want %q (decisions 0168, 0233, 0272, 0282, 0298, 0317, 0332, 0356, 0377, 0400 and 0402)", got, want)
@@ -110,6 +113,7 @@ func TestAnInvokeEntryNamesTheRoleTheKindTheTaskTheOutputMessageTheModelRoleTheC
 
 // Verifies: FRG-001
 func TestAnInvokeEntryNamesTheForgeAction(t *testing.T) {
+	t.Parallel()
 	inv := (&workflowv1alpha1.Invoke{}).ProtoReflect().Descriptor()
 	if f := fieldOf(t, inv, "forge_action"); f.Number() != 16 || f.Enum() == nil || f.Enum().FullName() != "pumi.harness.v1alpha1.ForgeAction.Kind" {
 		t.Error("Invoke.forge_action is not a pumi.harness.v1alpha1.ForgeAction.Kind with the number 16")
@@ -121,6 +125,7 @@ func TestAnInvokeEntryNamesTheForgeAction(t *testing.T) {
 // there for its tasks for a person (decision 0470), for an exception's
 // approval, and whether the reviews are read there.
 func TestWaitCarriesOnlyTasksForAPerson(t *testing.T) {
+	t.Parallel()
 	md := (&workflowv1alpha1.Wait{}).ProtoReflect().Descriptor()
 	if got, want := fieldNames(md), []string{"exception_approval", "read_reviews", "tasks_for_a_person"}; !slices.Equal(got, want) {
 		t.Fatalf("%s has %q, want %q", md.FullName(), got, want)
@@ -133,6 +138,7 @@ func TestWaitCarriesOnlyTasksForAPerson(t *testing.T) {
 // TestFinalCarriesMerged: a final state says only whether the plan has
 // merged in it (decision 0197).
 func TestFinalCarriesMerged(t *testing.T) {
+	t.Parallel()
 	md := (&workflowv1alpha1.Final{}).ProtoReflect().Descriptor()
 	if got, want := fieldNames(md), []string{"merged"}; !slices.Equal(got, want) {
 		t.Fatalf("Final has %q, want %q", got, want)
@@ -143,6 +149,7 @@ func TestFinalCarriesMerged(t *testing.T) {
 }
 
 func TestATransitionHasATriggerATargetAnActionAndTheArchiveStepsItHoldsUnder(t *testing.T) {
+	t.Parallel()
 	tr := (&workflowv1alpha1.Transition{}).ProtoReflect().Descriptor()
 	if got, want := fieldNames(tr), []string{"action", "archive_steps", "behind", "checks_pending", "conflict", "requester", "reversal", "target", "triage", "trigger"}; !slices.Equal(got, want) {
 		t.Fatalf("Transition has %q, want %q (decisions 0168 and 0296)", got, want)
@@ -161,6 +168,7 @@ func TestATransitionHasATriggerATargetAnActionAndTheArchiveStepsItHoldsUnder(t *
 }
 
 func TestATriggerIsExactlyOneOfResultEnteredInDoubtCapReachedFailedAskedOrAnEventType(t *testing.T) {
+	t.Parallel()
 	trig := (&workflowv1alpha1.Trigger{}).ProtoReflect().Descriptor()
 	kind := oneofOf(t, trig, "kind")
 	if got, want := oneofFieldNames(kind), []string{"asked", "cap_reached", "entered", "event", "failed", "in_doubt", "result"}; !slices.Equal(got, want) || kind.IsSynthetic() {
@@ -227,6 +235,7 @@ states {
 `
 
 func TestTheSampleWorkflowParsesFromTextFormat(t *testing.T) {
+	t.Parallel()
 	var wf workflowv1alpha1.Workflow
 	if err := prototext.Unmarshal([]byte(sampleWorkflow), &wf); err != nil {
 		t.Fatal(err)
@@ -262,6 +271,7 @@ func TestTheSampleWorkflowParsesFromTextFormat(t *testing.T) {
 }
 
 func TestTextFormatRefusesTwoEntriesOrTwoTriggerKinds(t *testing.T) {
+	t.Parallel()
 	for name, text := range map[string]string{
 		"entry":   `states { name: "s" wait {} final {} }`,
 		"trigger": `states { name: "s" wait {} transitions { trigger { result {} entered {} } target: "s" action: "advance" } }`,
@@ -275,6 +285,7 @@ func TestTextFormatRefusesTwoEntriesOrTwoTriggerKinds(t *testing.T) {
 }
 
 func TestThePlanningOutputHasDeclaredPathsAndOpenQuestionsWithAnswers(t *testing.T) {
+	t.Parallel()
 	out := (&workflowv1alpha1.PlanningOutput{}).ProtoReflect().Descriptor()
 	if got, want := fieldNames(out), []string{"changes", "command_requests", "commands", "declared_paths", "exception_request", "no_test", "plan", "questions", "tasks_for_a_person"}; !slices.Equal(got, want) {
 		t.Fatalf("PlanningOutput has %q, want %q (decisions 0171, 0295, 0326, 0356 and 0470)", got, want)
@@ -310,6 +321,7 @@ func TestThePlanningOutputHasDeclaredPathsAndOpenQuestionsWithAnswers(t *testing
 
 // Verifies: PRS-001
 func TestThePlanningOutputListsTheTasksForAPerson(t *testing.T) {
+	t.Parallel()
 	out := (&workflowv1alpha1.PlanningOutput{}).ProtoReflect().Descriptor()
 	p := fieldOf(t, out, "tasks_for_a_person")
 	if !p.IsList() || p.Message() == nil {
@@ -321,6 +333,7 @@ func TestThePlanningOutputListsTheTasksForAPerson(t *testing.T) {
 }
 
 func TestTheSecondOpinionAnswersEachQuestion(t *testing.T) {
+	t.Parallel()
 	out := (&workflowv1alpha1.SecondOpinion{}).ProtoReflect().Descriptor()
 	if got, want := fieldNames(out), []string{"answers", "command_requests", "exception_request", "points"}; !slices.Equal(got, want) {
 		t.Fatalf("SecondOpinion has %q, want %q (decision 0171)", got, want)
@@ -339,6 +352,7 @@ func TestTheSecondOpinionAnswersEachQuestion(t *testing.T) {
 
 // Verifies: BSO-005
 func TestTheAnswerComparison(t *testing.T) {
+	t.Parallel()
 	const name = "pumi.workflow.v1alpha1.AnswerComparison"
 	mt, schema, err := Output(name)
 	if err != nil {
@@ -373,6 +387,7 @@ func TestTheAnswerComparison(t *testing.T) {
 
 // Verifies: EXC-007, EXC-010
 func TestTheWorkflowSchemaHasRequestersAndApprovals(t *testing.T) {
+	t.Parallel()
 	tr := (&workflowv1alpha1.Transition{}).ProtoReflect().Descriptor()
 	if f := fieldOf(t, tr, "requester"); f.Kind() != protoreflect.BoolKind || f.IsList() {
 		t.Errorf("Transition.requester is not a bool (decision 0434)")
@@ -385,6 +400,7 @@ func TestTheWorkflowSchemaHasRequestersAndApprovals(t *testing.T) {
 
 // Verifies: CIR-004
 func TestTheWorkflowSchemaHasChecksPending(t *testing.T) {
+	t.Parallel()
 	tr := (&workflowv1alpha1.Transition{}).ProtoReflect().Descriptor()
 	if f := fieldOf(t, tr, "checks_pending"); f.Kind() != protoreflect.BoolKind || f.IsList() || f.Number() != 7 {
 		t.Errorf("Transition.checks_pending is not a bool with the number 7")
@@ -393,6 +409,7 @@ func TestTheWorkflowSchemaHasChecksPending(t *testing.T) {
 
 // Verifies: UPD-008
 func TestTheWorkflowSchemaHasBehindAndConflict(t *testing.T) {
+	t.Parallel()
 	tr := (&workflowv1alpha1.Transition{}).ProtoReflect().Descriptor()
 	for name, number := range map[string]protoreflect.FieldNumber{"behind": 8, "conflict": 9} {
 		if f := fieldOf(t, tr, name); f.Kind() != protoreflect.BoolKind || f.IsList() || f.Number() != number {
@@ -403,6 +420,7 @@ func TestTheWorkflowSchemaHasBehindAndConflict(t *testing.T) {
 
 // Verifies: UPD-002, UPD-003
 func TestTheUpdateOutputHasTheTrunkCommitTreeAndConflicts(t *testing.T) {
+	t.Parallel()
 	mt, schema, err := Output("pumi.forge.v1alpha1.Update")
 	if err != nil {
 		t.Fatal(err)
@@ -421,6 +439,7 @@ func TestTheUpdateOutputHasTheTrunkCommitTreeAndConflicts(t *testing.T) {
 
 // Verifies: CIR-005
 func TestTheForgeSectionHasACheckInterval(t *testing.T) {
+	t.Parallel()
 	forge := (&configv1alpha1.Forge{}).ProtoReflect().Descriptor()
 	f := fieldOf(t, forge, "check_interval")
 	if f.Number() != 6 || f.Message() == nil || f.Message().FullName() != "google.protobuf.Duration" {
@@ -430,6 +449,7 @@ func TestTheForgeSectionHasACheckInterval(t *testing.T) {
 
 // Verifies: RVW-008, RVW-009, RVW-010
 func TestTheReviewSchema(t *testing.T) {
+	t.Parallel()
 	forge := (&configv1alpha1.Forge{}).ProtoReflect().Descriptor()
 	if f := fieldOf(t, forge, "reviewers"); !f.IsMap() || f.Number() != 7 {
 		t.Error("Forge.reviewers is not a map with the number 7")
@@ -458,6 +478,7 @@ func TestTheReviewSchema(t *testing.T) {
 
 // Verifies: RVS-005
 func TestTheWorkflowSchemaHasReversals(t *testing.T) {
+	t.Parallel()
 	tr := (&workflowv1alpha1.Transition{}).ProtoReflect().Descriptor()
 	if f := fieldOf(t, tr, "reversal"); f.Kind() != protoreflect.BoolKind || f.IsList() {
 		t.Errorf("Transition.reversal is not a bool (decision 0429)")
@@ -466,6 +487,7 @@ func TestTheWorkflowSchemaHasReversals(t *testing.T) {
 
 // Verifies: ARB-002
 func TestTheArbitrationOutputs(t *testing.T) {
+	t.Parallel()
 	for name, fields := range map[string][]string{
 		"pumi.workflow.v1alpha1.ArbitrationCase":      {"claim", "points"},
 		"pumi.workflow.v1alpha1.ArbitrationChallenge": {"points", "summary"},
@@ -495,6 +517,7 @@ func TestTheArbitrationOutputs(t *testing.T) {
 }
 
 func TestTheOutputMessagesRoundTripThroughProtojson(t *testing.T) {
+	t.Parallel()
 	for _, m := range []proto.Message{
 		&workflowv1alpha1.PlanningOutput{
 			Plan:          "Add the loader.",

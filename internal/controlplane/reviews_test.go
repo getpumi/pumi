@@ -92,6 +92,7 @@ func (p plane) decisions(t *testing.T) []string {
 
 // Verifies: RVW-005
 func TestARunnersRejectionIsDecidedWithReject(t *testing.T) {
+	t.Parallel()
 	p := newPlane(t, openLog(t))
 	p.requestRead(t, "a1/1", true)
 	res := p.claim(t)
@@ -108,6 +109,7 @@ func TestARunnersRejectionIsDecidedWithReject(t *testing.T) {
 
 // Verifies: RVW-005
 func TestOtherAnswersInARunnersReportAreRefused(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		rejects bool
 		subject string
@@ -141,6 +143,7 @@ func TestOtherAnswersInARunnersReportAreRefused(t *testing.T) {
 
 // Verifies: RVW-005
 func TestARejectionInAnAgentRunsReportIsRefused(t *testing.T) {
+	t.Parallel()
 	p := newPlane(t, openLog(t))
 	p.request(t, "a1/1", &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_AGENT_RUN, Name: "harness", Version: "1"})
 	res := p.claim(t)
@@ -152,6 +155,7 @@ func TestARejectionInAnAgentRunsReportIsRefused(t *testing.T) {
 
 // Verifies: RVW-005
 func TestAPersonsAnswerIsDecidedByItsKind(t *testing.T) {
+	t.Parallel()
 	p := newPlane(t, openLog(t))
 	person := controlplanev1alpha1connect.NewControlPlaneServiceClient(viewDial(t, p.svc, controlplane.CallerPerson))
 	for id, answer := range map[string]eventsv1alpha1.ApprovalRecorded_Answer{
@@ -174,6 +178,7 @@ func TestAPersonsAnswerIsDecidedByItsKind(t *testing.T) {
 
 // Verifies: RVW-005
 func TestTheKernelDoesNotReject(t *testing.T) {
+	t.Parallel()
 	p := newPlane(t, openLog(t))
 	e := approvalEvent(t, "k", "/kernel", "plan-a", &eventsv1alpha1.ApprovalRecorded{Person: "p", Tree: "t1", Answer: eventsv1alpha1.ApprovalRecorded_ANSWER_REJECTED})
 	if _, err := p.kernel.Append(t.Context(), &controlplanev1alpha1.AppendRequest{Events: []*cloudeventsv1.CloudEvent{e}}); connect.CodeOf(err) != connect.CodePermissionDenied {
@@ -183,6 +188,7 @@ func TestTheKernelDoesNotReject(t *testing.T) {
 
 // Verifies: RVW-002
 func TestReviewsAvailableReachesTheNextHeartbeatOfThePlansRead(t *testing.T) {
+	t.Parallel()
 	p := newPlane(t, openLog(t))
 	view := controlplanev1alpha1connect.NewViewServiceClient(viewDial(t, p.svc, controlplane.CallerPerson))
 	runnerView := controlplanev1alpha1connect.NewViewServiceClient(viewDial(t, p.svc, controlplane.CallerRunner))

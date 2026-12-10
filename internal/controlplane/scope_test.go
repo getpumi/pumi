@@ -82,6 +82,7 @@ func decideScope(t *testing.T, s *Service) (Decision, *eventsv1alpha1.DecisionMa
 
 // Verifies: SCP-004
 func TestTheScopeGatePassesATreeWithNoPathOutside(t *testing.T) {
+	t.Parallel()
 	s := scopeService(t, "enforce", false, outsideCheck(t)...)
 	got, data := decideScope(t, s)
 	if !got.Allow || !slices.Contains(data.GetDeterminingPolicies(), "gate.scope") {
@@ -94,6 +95,7 @@ func TestTheScopeGatePassesATreeWithNoPathOutside(t *testing.T) {
 
 // Verifies: SCP-004, SCP-005
 func TestTheScopeGateDeniesAPathOutsideUnderEnforce(t *testing.T) {
+	t.Parallel()
 	s := scopeService(t, "enforce", false, outsideCheck(t, "Makefile")...)
 	got, data := decideScope(t, s)
 	if got.Allow || slices.Contains(data.GetDeterminingPolicies(), "gate.scope") {
@@ -106,6 +108,7 @@ func TestTheScopeGateDeniesAPathOutsideUnderEnforce(t *testing.T) {
 
 // Verifies: SCP-005
 func TestAPathOutsidePassesWarnedUnderTheWarnResponse(t *testing.T) {
+	t.Parallel()
 	s := scopeService(t, "warn", false, outsideCheck(t, "Makefile")...)
 	got, data := decideScope(t, s)
 	if !got.Allow || !slices.Equal(data.GetDeterminingPolicies(), []string{"gate.warn"}) {
@@ -122,6 +125,7 @@ func TestAPathOutsidePassesWarnedUnderTheWarnResponse(t *testing.T) {
 
 // Verifies: SCP-005
 func TestAPathOutsideIsDeniedUnderTheWarnResponseAtTheWarningsCap(t *testing.T) {
+	t.Parallel()
 	s := scopeService(t, "warn", false, outsideCheck(t, "Makefile")...)
 	raise(t, s)
 	raise(t, s)
@@ -136,6 +140,7 @@ func TestAPathOutsideIsDeniedUnderTheWarnResponseAtTheWarningsCap(t *testing.T) 
 
 // Verifies: SCP-005
 func TestAPersonsOverridePassesAPathOutsideWithNoWarning(t *testing.T) {
+	t.Parallel()
 	log := append(outsideCheck(t, "Makefile"),
 		&eventsv1alpha1.OverrideRecorded{Person: "michael", Decision: "d", Gate: "scope", Tree: "tree-1", Reason: "r", Plan: "plan-a"})
 	s := scopeService(t, "enforce", false, log...)
@@ -150,6 +155,7 @@ func TestAPersonsOverridePassesAPathOutsideWithNoWarning(t *testing.T) {
 
 // Verifies: SCP-005
 func TestTheApprovalRequiredForTheScopeGateDeniesATreeNobodyApproved(t *testing.T) {
+	t.Parallel()
 	s := scopeService(t, "enforce", true, outsideCheck(t)...)
 	got, data := decideScope(t, s)
 	if got.Allow || !slices.Contains(data.GetDeterminingPolicies(), "gate.approval") {
@@ -163,6 +169,7 @@ func TestTheApprovalRequiredForTheScopeGateDeniesATreeNobodyApproved(t *testing.
 
 // Verifies: SCP-004
 func TestTheScopeGateDeniesWithNoCheckOfTheHeadTreeForThePlanAndBaseTree(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name string
 		log  []proto.Message
@@ -184,6 +191,7 @@ func TestTheScopeGateDeniesWithNoCheckOfTheHeadTreeForThePlanAndBaseTree(t *test
 
 // Verifies: SCP-004
 func TestARetryAfterAScopeDenialNeedsAttemptsLeft(t *testing.T) {
+	t.Parallel()
 	into := &eventsv1alpha1.TransitionFired{Plan: "plan-a", FromState: "implementing", ToState: "scope", Trigger: "t", Gate: "scope"}
 	s := scopeService(t, "enforce", false, append(outsideCheck(t, "Makefile"), into)...)
 	if got, _ := decideAsKernel(t, s, question{action: "retry", plan: "plan-a", keys: scopeKeys}); !got.Allow {

@@ -59,6 +59,7 @@ func newRulingLog(t *testing.T) *rulingLog {
 
 // Verifies: RVS-001
 func TestStatusListsEveryRulingOfAPlanThatAwaitsFinalApproval(t *testing.T) {
+	t.Parallel()
 	l := newRulingLog(t)
 	out := statusRun(t, l.fakeLog, exceptionWorkflow)
 	want := strings.Join([]string{
@@ -83,6 +84,7 @@ func TestStatusListsEveryRulingOfAPlanThatAwaitsFinalApproval(t *testing.T) {
 
 // Verifies: RVS-001
 func TestStatusListsTheRulingsOfACommandRequestAndAReversedRuling(t *testing.T) {
+	t.Parallel()
 	l := newRulingLog(t)
 	l.add(events.New(&eventsv1alpha1.GrantRequested{
 		Plan: "p1", Invocation: "p1/9", ModelRole: "implementer", State: "implementing",
@@ -118,6 +120,7 @@ func reverseRun(t *testing.T, log *fakeLog, args ...string) (asked []any, out st
 
 // Verifies: RVS-002
 func TestAPersonReversesARulingWithAReasonOnThePlansTree(t *testing.T) {
+	t.Parallel()
 	l := newRulingLog(t)
 	_, out, err := reverseRun(t, l.fakeLog, "p1", l.planReviewRuling, "the", "plan\nmisses", "FOO-002")
 	if err != nil {
@@ -140,6 +143,7 @@ func TestAPersonReversesARulingWithAReasonOnThePlansTree(t *testing.T) {
 
 // Verifies: RVS-002
 func TestAReversalThatIsRefusedAppendsNothing(t *testing.T) {
+	t.Parallel()
 	l := newRulingLog(t)
 	l.add(events.New(&eventsv1alpha1.RulingReversed{Plan: "p1", Ruling: l.deferralRuling, Person: "someone", Reason: "no", Tree: "tree-9"}, l.next()))
 	for name, tc := range map[string]struct {
@@ -169,6 +173,7 @@ func TestAReversalThatIsRefusedAppendsNothing(t *testing.T) {
 
 // Verifies: RVS-002, RVS-007
 func TestARulingForAnExceptionWithEntriesIsNotReversed(t *testing.T) {
+	t.Parallel()
 	f := exceptionLog(t, licenseRequest(), "awaiting-approval")
 	f.add(events.New(requested(t, "p1", "p1/9", "tree-9", ""), f.next()))
 	before := len(f.appends)
@@ -183,6 +188,7 @@ func TestARulingForAnExceptionWithEntriesIsNotReversed(t *testing.T) {
 
 // Verifies: RVS-007
 func TestAReversalOfARulingAgainstAnExceptionWithEntriesCarriesTheEntriesTree(t *testing.T) {
+	t.Parallel()
 	f := &fakeLog{t: t}
 	f.add(events.New(&eventsv1alpha1.PlanAdded{Plan: "p1", Track: "t"}, f.next()))
 	f.add(events.New(requested(t, "p1", "p1/9", "tree-9", ""), f.next()))
@@ -217,6 +223,7 @@ func TestAReversalOfARulingAgainstAnExceptionWithEntriesCarriesTheEntriesTree(t 
 //
 // Verifies: RVS-002
 func TestARulingReversedOnAnEarlierTreeIsReversedAgain(t *testing.T) {
+	t.Parallel()
 	l := newRulingLog(t)
 	l.add(events.New(&eventsv1alpha1.RulingReversed{Plan: "p1", Ruling: l.deferralRuling, Person: "someone", Reason: "no", Tree: "tree-8"}, l.next()))
 	before := len(l.appends)

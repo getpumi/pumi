@@ -120,7 +120,7 @@ func New(log *embeddedlog.Log, cfg Config) (*Service, error) {
 		}
 		s.projections[p.Fact] = p
 	}
-	if err := s.restoreLeases(); err != nil {
+	if err := s.restoreLeases(cfg.ExpireLeasesAtStart); err != nil {
 		return nil, err
 	}
 	return s, nil

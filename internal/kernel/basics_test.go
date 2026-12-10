@@ -73,6 +73,7 @@ func archivedOf(t *testing.T, k *kernel, r *planRun, state string) (string, bool
 
 // Verifies: BAS-004
 func TestACheckThatAsksForTheProjectChecksGetsThem(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, basicsProject(configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING), treeFiles{})
 	pc := documentOfState(t, k, r, "checking").GetInput().GetProjectChecks()
 	if pc == nil {
@@ -93,6 +94,7 @@ func TestACheckThatAsksForTheProjectChecksGetsThem(t *testing.T) {
 
 // Verifies: BAS-004
 func TestTheChecksAfterTheArchiveStepNameTheChangeAsArchived(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, basicsProject(configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING), treeFiles{})
 	succeeded(t, k, r, "implementing", `{"summary":"s"}`, "tree-impl")
 	if got, ok := archivedOf(t, k, r, "checking"); !ok || got != "" {
@@ -124,6 +126,7 @@ func TestTheChecksAfterTheArchiveStepNameTheChangeAsArchived(t *testing.T) {
 
 // Verifies: BAS-004
 func TestTheChecksBeforeTheArchiveStepAfterTheAuditNameNoArchivedChange(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, basicsProject(configv1alpha1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE), treeFiles{})
 	succeeded(t, k, r, "implementing", `{"summary":"s"}`, "tree-impl")
 	if got, ok := archivedOf(t, k, r, "checking"); !ok || got != "" {
@@ -137,6 +140,7 @@ func TestTheChecksBeforeTheArchiveStepAfterTheAuditNameNoArchivedChange(t *testi
 
 // Verifies: BAS-004
 func TestUnderNoArchiveStepNoCheckNamesAnArchivedChange(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, basicsProject(configv1alpha1.Project_ARCHIVE_STEP_OFF), treeFiles{})
 	succeeded(t, k, r, "implementing", `{"summary":"s"}`, "tree-impl")
 	// Even a result that carries a tree from an archive-like state names no
@@ -149,6 +153,7 @@ func TestUnderNoArchiveStepNoCheckNamesAnArchivedChange(t *testing.T) {
 
 // Verifies: BAS-007
 func TestImplementingAfterFailedChecksGetsTheirFindings(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, basicsProject(configv1alpha1.Project_ARCHIVE_STEP_OFF), treeFiles{})
 	const heading = "## The checks' findings"
 	if got := taskOfState(t, k, r, "implementing"); strings.Contains(got, heading) {
@@ -196,6 +201,7 @@ func TestImplementingAfterFailedChecksGetsTheirFindings(t *testing.T) {
 
 // Verifies: BAS-007
 func TestAChecksResultForAnotherTreeCountsAsFailed(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, basicsProject(configv1alpha1.Project_ARCHIVE_STEP_OFF), treeFiles{})
 	result(t, k, r, "checking", `{"verifyPassed":{"tree":"tree-9","gateVersion":"v1","value":true},`+
 		`"pathsProtected":{"baseTree":"b","headTree":"tree-9"}}`)
@@ -206,6 +212,7 @@ func TestAChecksResultForAnotherTreeCountsAsFailed(t *testing.T) {
 
 // Verifies: BAS-005, BAS-007
 func TestEachWayTheChecksGateDeniesCountsAsFailed(t *testing.T) {
+	t.Parallel()
 	verify := func(tree string, value bool) *factsv1alpha1.VerifyPassed {
 		return &factsv1alpha1.VerifyPassed{Tree: tree, GateVersion: "v1", Value: value}
 	}
@@ -264,6 +271,7 @@ func targetOf(t *testing.T, k *kernel, state, action string) string {
 //
 // Verifies: BAS-004
 func TestAFixAfterArchivedCheckingGoesThroughTheArchiveStepAgain(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, basicsProject(configv1alpha1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE), treeFiles{})
 	succeeded(t, k, r, "implementing", `{"summary":"s"}`, "tree-impl")
 	succeeded(t, k, r, "archiving", "", "tree-archived")

@@ -20,6 +20,7 @@ const (
 // TestClassify lists every rule of the check: which files are source, in
 // which comment syntax, and which are exempt.
 func TestClassify(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		path string
 		want Style
@@ -86,6 +87,7 @@ func file(src string) *fstest.MapFile {
 }
 
 func TestCheckPassesFilesWithHeaders(t *testing.T) {
+	t.Parallel()
 	fsys := fstest.MapFS{
 		"main.go":                         file(slashHeader + "\npackage main\n"),
 		"go.mod":                          file(slashHeader + "\nmodule example.com/m\n"),
@@ -116,6 +118,7 @@ func TestCheckPassesFilesWithHeaders(t *testing.T) {
 }
 
 func TestCheckFailsFilesWithoutHeaders(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		path string
@@ -166,6 +169,7 @@ const (
 )
 
 func TestCheckFailsCLAUDEmdWithMoreThanTheImport(t *testing.T) {
+	t.Parallel()
 	for _, src := range []string{"@AGENTS.md\nMore instructions.\n", htmlHeader + "@AGENTS.md\n", "@AGENTS.md", ""} {
 		got, err := Check(fstest.MapFS{"CLAUDE.md": file(src)}, []string{"CLAUDE.md"})
 		if err != nil {
@@ -179,6 +183,7 @@ func TestCheckFailsCLAUDEmdWithMoreThanTheImport(t *testing.T) {
 }
 
 func TestCheckReportsInTheOrderGiven(t *testing.T) {
+	t.Parallel()
 	fsys := fstest.MapFS{"b.go": file(""), "a.go": file("")}
 	got, err := Check(fsys, []string{"b.go", "a.go"})
 	if err != nil {
@@ -191,6 +196,7 @@ func TestCheckReportsInTheOrderGiven(t *testing.T) {
 }
 
 func TestCheckSkipsMissingFilesAndDirectories(t *testing.T) {
+	t.Parallel()
 	fsys := fstest.MapFS{"sub/p.go": file(slashHeader)}
 	got, err := Check(fsys, []string{"gone.go", "sub"})
 	if err != nil {
@@ -202,6 +208,7 @@ func TestCheckSkipsMissingFilesAndDirectories(t *testing.T) {
 }
 
 func TestCheckSkipsSymbolicLinks(t *testing.T) {
+	t.Parallel()
 	fsys := fstest.MapFS{"link.go": &fstest.MapFile{Data: []byte("target.go"), Mode: fs.ModeSymlink}}
 	got, err := Check(fsys, []string{"link.go"})
 	if err != nil || len(got) != 0 {
@@ -210,6 +217,7 @@ func TestCheckSkipsSymbolicLinks(t *testing.T) {
 }
 
 func TestFindingString(t *testing.T) {
+	t.Parallel()
 	f := Finding{Path: "a/p.go", Problem: missingSlash}
 	if got, want := f.String(), "a/p.go: "+missingSlash; got != want {
 		t.Errorf("String() = %q, want %q", got, want)

@@ -109,6 +109,7 @@ func checkedOut(t *testing.T, r *testRepo) (repository, string, string) {
 }
 
 func TestACheckoutHoldsTheTree(t *testing.T) {
+	t.Parallel()
 	r := newTestRepo(t)
 	_, work, _ := checkedOut(t, r)
 	root := openRoot(t, work)
@@ -130,6 +131,7 @@ func TestACheckoutHoldsTheTree(t *testing.T) {
 }
 
 func TestACheckoutLeavesTheRepositoryAlone(t *testing.T) {
+	t.Parallel()
 	r := newTestRepo(t)
 	r.write("README.md", "changed but not committed\n")
 	before := r.run(exec.CommandContext(t.Context(), "git", "status", "--porcelain"))
@@ -140,6 +142,7 @@ func TestACheckoutLeavesTheRepositoryAlone(t *testing.T) {
 }
 
 func TestAnUnchangedWorkspaceHasTheInputTree(t *testing.T) {
+	t.Parallel()
 	r := newTestRepo(t)
 	g, work, index := checkedOut(t, r)
 	got, err := g.writeTree(t.Context(), work, index)
@@ -152,6 +155,7 @@ func TestAnUnchangedWorkspaceHasTheInputTree(t *testing.T) {
 }
 
 func TestTheChangedPaths(t *testing.T) {
+	t.Parallel()
 	r := newTestRepo(t)
 	g, work, index := checkedOut(t, r)
 	writeFile(t, work, "internal/runner/b.go", "package runner\n")
@@ -175,6 +179,7 @@ func TestTheChangedPaths(t *testing.T) {
 }
 
 func TestACheckoutOfAMissingTreeFails(t *testing.T) {
+	t.Parallel()
 	r := newTestRepo(t)
 	g, err := openRepository(t.Context(), r.dir)
 	if err != nil {
@@ -193,6 +198,7 @@ func TestACheckoutOfAMissingTreeFails(t *testing.T) {
 // while its files and its one commit stay those of the input tree
 // (decision 0285).
 func TestTheWorkspaceGitHoldsTheBaseTree(t *testing.T) {
+	t.Parallel()
 	r := newTestRepo(t)
 	base := r.tree
 	r.write("README.md", "read me again\n")
@@ -230,6 +236,7 @@ func TestTheWorkspaceGitHoldsTheBaseTree(t *testing.T) {
 // it, beside the base tree, while its files and its one commit stay those
 // of the input tree (decision 0443).
 func TestTheWorkspaceGitHoldsTheArchivedTree(t *testing.T) {
+	t.Parallel()
 	r := newTestRepo(t)
 	base := r.tree
 	r.write("README.md", "archived\n")
@@ -270,6 +277,7 @@ func TestTheWorkspaceGitHoldsTheArchivedTree(t *testing.T) {
 // repository does not have, or a name that is not a tree's, fails the
 // checkout, as a missing base tree does.
 func TestACheckoutWithAMissingArchivedTreeFails(t *testing.T) {
+	t.Parallel()
 	r := newTestRepo(t)
 	g, err := openRepository(t.Context(), r.dir)
 	if err != nil {
@@ -287,6 +295,7 @@ func TestACheckoutWithAMissingArchivedTreeFails(t *testing.T) {
 // TestAWorkspaceWithNoBaseTreeHasNoBaseRef: an invocation with no base
 // tree gets no refs/pumi/base (decision 0285).
 func TestAWorkspaceWithNoBaseTreeHasNoBaseRef(t *testing.T) {
+	t.Parallel()
 	r := newTestRepo(t)
 	_, work, _ := checkedOut(t, r)
 	if got := inWorkspace(t, work, exec.CommandContext(t.Context(), "git", "for-each-ref", "refs/pumi/")); got != "" {
@@ -297,6 +306,7 @@ func TestAWorkspaceWithNoBaseTreeHasNoBaseRef(t *testing.T) {
 // TestACheckoutWithAMissingBaseTreeFails: a base tree that the repository
 // does not have fails the checkout, as a missing input tree does.
 func TestACheckoutWithAMissingBaseTreeFails(t *testing.T) {
+	t.Parallel()
 	r := newTestRepo(t)
 	g, err := openRepository(t.Context(), r.dir)
 	if err != nil {
@@ -311,6 +321,7 @@ func TestACheckoutWithAMissingBaseTreeFails(t *testing.T) {
 }
 
 func TestOpeningWhatIsNotARepositoryFails(t *testing.T) {
+	t.Parallel()
 	if _, err := openRepository(t.Context(), t.TempDir()); err == nil {
 		t.Error("openRepository of an empty directory gives no error")
 	}
@@ -333,6 +344,7 @@ func inWorkspace(t *testing.T, dir string, cmd *exec.Cmd) string {
 }
 
 func TestTheWorkspaceGitHasOneCommitOfTheInputTree(t *testing.T) {
+	t.Parallel()
 	r := newTestRepo(t)
 	_, work, _ := checkedOut(t, r)
 	if got := inWorkspace(t, work, exec.CommandContext(t.Context(), "git", "status", "--porcelain", "--untracked-files=all")); got != "" {
@@ -347,6 +359,7 @@ func TestTheWorkspaceGitHasOneCommitOfTheInputTree(t *testing.T) {
 }
 
 func TestTheWorkspaceGitShowsTheAgentsChanges(t *testing.T) {
+	t.Parallel()
 	r := newTestRepo(t)
 	_, work, _ := checkedOut(t, r)
 	writeFile(t, work, "README.md", "changed\n")
@@ -360,6 +373,7 @@ func TestTheWorkspaceGitShowsTheAgentsChanges(t *testing.T) {
 }
 
 func TestTheWorkspaceGitStartsWithNoHooks(t *testing.T) {
+	t.Parallel()
 	r := newTestRepo(t)
 	_, work, _ := checkedOut(t, r)
 	if entries, err := os.ReadDir(filepath.Join(work, ".git", "hooks")); err == nil && len(entries) > 0 {
@@ -368,6 +382,7 @@ func TestTheWorkspaceGitStartsWithNoHooks(t *testing.T) {
 }
 
 func TestAnAgentCommitLeavesTheResultingTreeTheSameAsTheFiles(t *testing.T) {
+	t.Parallel()
 	r := newTestRepo(t)
 	g, work, index := checkedOut(t, r)
 	writeFile(t, work, "internal/runner/b.go", "package runner\n")
@@ -430,6 +445,7 @@ func checkNoGit(t *testing.T, g repository, tree string) {
 }
 
 func TestANestedGitIsLeftOutOfTheResultingTree(t *testing.T) {
+	t.Parallel()
 	r := newTestRepo(t)
 	g, work, index := checkedOut(t, r)
 	// A nested repository with a commit, which git add would record as a
@@ -463,6 +479,7 @@ func TestANestedGitIsLeftOutOfTheResultingTree(t *testing.T) {
 }
 
 func TestTheResultingTreeKeepsTheIgnoreRules(t *testing.T) {
+	t.Parallel()
 	r := newTestRepo(t)
 	// A file that the .gitignore ignores but the input tree tracks stays,
 	// and its change is recorded.
@@ -500,6 +517,9 @@ func TestTheResultingTreeKeepsTheIgnoreRules(t *testing.T) {
 	}
 }
 
+// It runs alone, not in parallel: it sets PUMI_TEST_MARKS in the test
+// process's environment, which every git command of the runner inherits, so
+// that a hook that ran anywhere would leave a mark (decision 0587).
 func TestAHookTheAgentWritesNeverRunsOutsideTheWorkspace(t *testing.T) {
 	r := newTestRepo(t)
 	g, work, index := checkedOut(t, r)
@@ -544,6 +564,7 @@ func TestAHookTheAgentWritesNeverRunsOutsideTheWorkspace(t *testing.T) {
 }
 
 func TestAGitlinkOfTheInputTreeStays(t *testing.T) {
+	t.Parallel()
 	r := newTestRepo(t)
 	sub := newTestRepo(t)
 	commit := strings.TrimSpace(sub.run(exec.CommandContext(t.Context(), "git", "rev-parse", "HEAD")))
@@ -572,6 +593,7 @@ func TestAGitlinkOfTheInputTreeStays(t *testing.T) {
 }
 
 func TestAWorkspaceOfASHA256Repository(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	r := &testRepo{t: t, dir: dir}
 	r.run(exec.CommandContext(t.Context(), "git", "init", "--quiet", "--object-format=sha256"))
@@ -588,6 +610,7 @@ func TestAWorkspaceOfASHA256Repository(t *testing.T) {
 }
 
 func TestAnEmptyInputTree(t *testing.T) {
+	t.Parallel()
 	r := newTestRepo(t)
 	g, err := openRepository(t.Context(), r.dir)
 	if err != nil {

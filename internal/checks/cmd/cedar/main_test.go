@@ -54,6 +54,9 @@ func copyRepo(t *testing.T, extra map[string]string) {
 	}
 }
 
+// It runs alone, not in parallel: the check program reads the repository from
+// its working directory, as make runs it, so the test changes the working
+// directory of the test process (decision 0587).
 func TestRunPasses(t *testing.T) {
 	copyRepo(t, nil)
 	var stdout, stderr bytes.Buffer
@@ -68,6 +71,9 @@ func TestRunPasses(t *testing.T) {
 	}
 }
 
+// It runs alone, not in parallel: the check program reads the repository from
+// its working directory, as make runs it, so the test changes the working
+// directory of the test process (decision 0587).
 func TestRunFindings(t *testing.T) {
 	copyRepo(t, map[string]string{"x/a.cedar": "@id(\"a\") permit(principal,action,resource);\n"})
 	var stdout, stderr bytes.Buffer
@@ -82,6 +88,9 @@ func TestRunFindings(t *testing.T) {
 	}
 }
 
+// It runs alone, not in parallel: the check program reads the repository from
+// its working directory, as make runs it, so the test changes the working
+// directory of the test process (decision 0587).
 func TestRunCannotRun(t *testing.T) {
 	t.Chdir(t.TempDir())
 	var stdout, stderr bytes.Buffer
@@ -94,6 +103,7 @@ func TestRunCannotRun(t *testing.T) {
 }
 
 func TestRunUsage(t *testing.T) {
+	t.Parallel()
 	var stdout, stderr bytes.Buffer
 	if code := run([]string{"extra"}, &stdout, &stderr); code != 2 || stderr.String() != "usage: cedar\n" {
 		t.Errorf("run(extra) = %d, stderr %q; want 2 and the usage", code, stderr.String())

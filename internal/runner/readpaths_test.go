@@ -15,6 +15,7 @@ import (
 // harness that runs commands in a sandbox can let them read a toolchain
 // outside the workspace (decision 0269).
 func TestTheAdapterGetsTheReadPathsOfItsConfiguration(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "success")
 	a := f.cfg.Adapters[fakeAdapterName]
 	a.ReadPaths = []string{"/home/someone/go", "/opt/toolchain"}
@@ -31,6 +32,7 @@ func TestTheAdapterGetsTheReadPathsOfItsConfiguration(t *testing.T) {
 // TestAHarnessInvocationSharesNoReadPathWithTheRunner: changing the read
 // paths of the invocation changes nothing that the runner resolved.
 func TestAHarnessInvocationSharesNoReadPathWithTheRunner(t *testing.T) {
+	t.Parallel()
 	r := resolved()
 	r.ReadPaths = []string{"/home/someone/go"}
 	inv, err := HarnessInvocation(document(), r)

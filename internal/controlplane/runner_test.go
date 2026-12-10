@@ -19,6 +19,7 @@ import (
 	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
 	"getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1/runnerv1alpha1connect"
 	"getpumi.dev/pumi/internal/controlplane"
+	"getpumi.dev/pumi/internal/controlplane/clocktest"
 	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
 )
 
@@ -26,7 +27,7 @@ import (
 // and a gate runner client in-process.
 type plane struct {
 	svc    *controlplane.Service
-	clock  *fakeClock
+	clock  *clocktest.Clock
 	kernel controlplanev1alpha1connect.ControlPlaneServiceClient
 	runner runnerv1alpha1connect.RunnerServiceClient
 }
@@ -34,9 +35,16 @@ type plane struct {
 // newPlane returns an embedded control plane on log with a fake clock.
 func newPlane(t *testing.T, log *embeddedlog.Log) plane {
 	t.Helper()
-	clock := newFakeClock()
+	return newPlaneWith(t, log, func(*controlplane.Config) {})
+}
+
+// newPlaneWith is newPlane with the configuration that adjust changes.
+func newPlaneWith(t *testing.T, log *embeddedlog.Log, adjust func(*controlplane.Config)) plane {
+	t.Helper()
+	clock := clocktest.New()
 	cfg := config()
 	cfg.Clock = clock
+	adjust(&cfg)
 	svc, err := controlplane.New(log, cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -127,6 +135,7 @@ func (p plane) count(t *testing.T, typ string) int {
 // returns no invocation, with the protocol version, when none is ready
 // before the wait of the wiring ends.
 func TestClaimReturnsNoInvocationWhenTheWaitEnds(t *testing.T) {
+	t.Parallel()
 	p := newPlane(t, openLog(t))
 	type claimed struct {
 		res *runnerv1alpha1.ClaimResponse
@@ -137,7 +146,7 @@ func TestClaimReturnsNoInvocationWhenTheWaitEnds(t *testing.T) {
 		res, err := p.runner.Claim(t.Context(), &runnerv1alpha1.ClaimRequest{ProtocolVersions: []*runnerv1alpha1.ProtocolVersion{{Major: 0, Minor: 1}}})
 		done <- claimed{res, err}
 	}()
-	<-p.clock.added
+	<-p.clock.Added
 	p.clock.Advance(controlplane.DefaultClaimWait)
 	got := <-done
 	if got.err != nil || got.res.GetInvocation() != nil || got.res.GetProtocolVersion().GetMinor() != 1 {
@@ -149,6 +158,7 @@ func TestClaimReturnsNoInvocationWhenTheWaitEnds(t *testing.T) {
 // keeps the latest output of a running invocation outside the event log,
 // and drops it when the invocation ends (decision 0034).
 func TestSendLogKeepsTheRecentOutputOfARunningInvocation(t *testing.T) {
+	t.Parallel()
 	p := newPlane(t, openLog(t))
 	p.requestCheck(t, "invocation-1")
 	res := p.claim(t)
@@ -185,6 +195,7 @@ func TestSendLogKeepsTheRecentOutputOfARunningInvocation(t *testing.T) {
 // log with a current lease sets its timer again, so the lease still
 // expires when its runner is gone.
 func TestALeaseInTheLogExpiresAfterARestart(t *testing.T) {
+	t.Parallel()
 	dir := newClone(t)
 	log, err := embeddedlog.Open(t.Context(), dir)
 	if err != nil {
@@ -210,9 +221,38 @@ func TestALeaseInTheLogExpiresAfterARestart(t *testing.T) {
 	}
 }
 
+// TestAControlPlaneWithTheOnlyRunnerExpiresTheLeasesOfTheLogAtOnce: a
+// control plane that is told that the only runner runs in its own process, as
+// in embedded mode, expires each lease that the log holds as current when it
+// starts, without waiting for the lease's timeout, with the lease.expired
+// that the timeout would write, so the invocation is claimed again at once
+// (decision 0588).
+func TestAControlPlaneWithTheOnlyRunnerExpiresTheLeasesOfTheLogAtOnce(t *testing.T) {
+	t.Parallel()
+	dir := newClone(t)
+	log, err := embeddedlog.Open(t.Context(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := newPlane(t, log)
+	first.requestCheck(t, "invocation-1")
+	first.claim(t)
+	if err := log.Close(); err != nil {
+		t.Fatal(err)
+	}
+	second := newPlaneWith(t, openLogIn(t, dir), func(cfg *controlplane.Config) { cfg.ExpireLeasesAtStart = true })
+	if n := second.count(t, events.TypeLeaseExpired); n != 1 {
+		t.Fatalf("the log holds %d lease.expired events when the control plane has started, want 1", n)
+	}
+	if got := second.claim(t); got.GetLeaseNumber() != 2 {
+		t.Fatalf("the reclaim has lease %d, want 2", got.GetLeaseNumber())
+	}
+}
+
 // TestServerRefusesARunnerWithoutItsRoles: a runner's identity names the
 // roles of the invocations it takes, gate or agent (decision 0024).
 func TestServerRefusesARunnerWithoutItsRoles(t *testing.T) {
+	t.Parallel()
 	svc := newService(t)
 	for name, roles := range map[string][]string{
 		"no role":         nil,
@@ -232,6 +272,7 @@ func TestServerRefusesARunnerWithoutItsRoles(t *testing.T) {
 // external action whether the action happened (decision 0191). A check is
 // claimed again, as TestALeaseInTheLogExpiresAfterARestart shows.
 func TestAnAgentRunOrExternalActionIsNotClaimedAgainAfterItsLeaseExpires(t *testing.T) {
+	t.Parallel()
 	for name, kind := range map[string]harnessv1alpha1.Component_Kind{
 		"agent run":       harnessv1alpha1.Component_KIND_AGENT_RUN,
 		"external action": harnessv1alpha1.Component_KIND_EXTERNAL_ACTION,
@@ -244,8 +285,8 @@ func TestAnAgentRunOrExternalActionIsNotClaimedAgainAfterItsLeaseExpires(t *test
 			if n := p.count(t, events.TypeLeaseExpired); n != 1 {
 				t.Fatalf("the log holds %d lease.expired events after the timeout, want 1", n)
 			}
-			for len(p.clock.added) > 0 {
-				<-p.clock.added
+			for len(p.clock.Added) > 0 {
+				<-p.clock.Added
 			}
 			type claimed struct {
 				res *runnerv1alpha1.ClaimResponse
@@ -256,7 +297,7 @@ func TestAnAgentRunOrExternalActionIsNotClaimedAgainAfterItsLeaseExpires(t *test
 				res, err := p.runner.Claim(t.Context(), &runnerv1alpha1.ClaimRequest{ProtocolVersions: []*runnerv1alpha1.ProtocolVersion{{Major: 0, Minor: 1}}})
 				done <- claimed{res, err}
 			}()
-			<-p.clock.added
+			<-p.clock.Added
 			p.clock.Advance(controlplane.DefaultClaimWait)
 			if got := <-done; got.err != nil || got.res.GetInvocation() != nil {
 				t.Fatalf("Claim = %v, %v; want no invocation: the %s's lease expired", got.res, got.err, name)

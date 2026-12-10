@@ -84,6 +84,7 @@ func appendedEvents(t *testing.T, f *fakeLog) ([]any, []string) {
 
 // Verifies: PGR-005
 func TestAYesAllowsTheOpenRequestOfThePlan(t *testing.T) {
+	t.Parallel()
 	f := grantLog(t, grantRequest([3]string{"make license", "checks licenses", "3.2"}))
 	if out, err := grantRun(t, f, "p1", "yes", "it", "is", "needed"); err != nil {
 		t.Fatalf("pumi grant p1 yes: %v\n%s", err, out)
@@ -110,6 +111,7 @@ func sameGrant(got, want any) bool {
 
 // Verifies: PGR-005
 func TestAYesNeedsNoReason(t *testing.T) {
+	t.Parallel()
 	f := grantLog(t, grantRequest([3]string{"make license", "r", "3.2"}))
 	if out, err := grantRun(t, f, "p1", "yes"); err != nil {
 		t.Fatalf("pumi grant p1 yes: %v\n%s", err, out)
@@ -121,6 +123,7 @@ func TestAYesNeedsNoReason(t *testing.T) {
 
 // Verifies: PGR-005
 func TestANoRefusesTheOpenRequestWithTheReason(t *testing.T) {
+	t.Parallel()
 	f := grantLog(t, grantRequest([3]string{"make license", "checks licenses", "3.2"}))
 	if out, err := grantRun(t, f, "p1", "no", "make", "license", "is", "not", "needed", "for", "a", "schema", "change"); err != nil {
 		t.Fatalf("pumi grant p1 no: %v\n%s", err, out)
@@ -134,6 +137,7 @@ func TestANoRefusesTheOpenRequestWithTheReason(t *testing.T) {
 
 // Verifies: PGR-005
 func TestANoWithoutAReasonFailsAndAppendsNothing(t *testing.T) {
+	t.Parallel()
 	f := grantLog(t, grantRequest([3]string{"make license", "r", "3.2"}))
 	for _, args := range [][]string{{"p1", "no"}, {"p1", "no", "  "}} {
 		_, err := grantRun(t, f, args...)
@@ -148,6 +152,7 @@ func TestANoWithoutAReasonFailsAndAppendsNothing(t *testing.T) {
 
 // Verifies: PGR-005
 func TestAPlanWithNoOpenRequestFailsAndAppendsNothing(t *testing.T) {
+	t.Parallel()
 	answered := grantLog(t, grantRequest([3]string{"make license", "r", "3.2"}))
 	answered.add(events.New(&eventsv1alpha1.GrantAllowed{Plan: "p1", Request: "event-2", Person: "someone"}, answered.next()))
 	for name, f := range map[string]*fakeLog{
@@ -171,6 +176,7 @@ func TestAPlanWithNoOpenRequestFailsAndAppendsNothing(t *testing.T) {
 
 // Verifies: PGR-005
 func TestAnAnswerIsYesOrNo(t *testing.T) {
+	t.Parallel()
 	f := grantLog(t, grantRequest([3]string{"make license", "r", "3.2"}))
 	if _, err := grantRun(t, f, "p1", "maybe"); err == nil || !strings.Contains(err.Error(), "yes or no") {
 		t.Errorf("pumi grant p1 maybe = %v, want an error that the answer is yes or no", err)
@@ -182,6 +188,7 @@ func TestAnAnswerIsYesOrNo(t *testing.T) {
 
 // Verifies: PGR-005
 func TestAnOlderRequestIsNotOpenWhenTheLastIsAnswered(t *testing.T) {
+	t.Parallel()
 	f := grantLog(t,
 		grantRequest([3]string{"make a", "r", "1.1"}),
 		grantRequest([3]string{"make b", "r", "1.2"}),
@@ -198,6 +205,7 @@ func TestAnOlderRequestIsNotOpenWhenTheLastIsAnswered(t *testing.T) {
 
 // Verifies: PGR-006
 func TestStatusShowsTheOpenRequestAndHowToAnswerIt(t *testing.T) {
+	t.Parallel()
 	f := grantLog(t, grantRequest(
 		[3]string{"make license", "checks licenses", "3.2"},
 		[3]string{"make pins", "", ""},
@@ -228,6 +236,7 @@ func agentRequest(plan, invocation, role, state string) *eventsv1alpha1.GrantReq
 
 // Verifies: ASK-011
 func TestStatusShowsAnAgentsRequestWithTheRunTheRoleAndTheState(t *testing.T) {
+	t.Parallel()
 	f := grantLog(t, agentRequest("p1", "p1/7", "implementer", "implementing"))
 	f.add(events.New(&eventsv1alpha1.TransitionFired{Plan: "p1", FromState: "implementing", ToState: "implementing-asking", Trigger: "asked"}, f.next()))
 	out := statusRun(t, f, grantWorkflow)
@@ -249,6 +258,7 @@ func TestStatusShowsAnAgentsRequestWithTheRunTheRoleAndTheState(t *testing.T) {
 
 // Verifies: ASK-011
 func TestStatusShowsTheRequestOfARefinementPlan(t *testing.T) {
+	t.Parallel()
 	f := &fakeLog{t: t}
 	f.add(events.New(&eventsv1alpha1.PlanAdded{Plan: "r1", Track: "t", Handoff: confirmHandoff()}, f.next()))
 	f.add(events.New(agentRequest("r1", "r1/1", "refinement-checker", "check"), f.next()))
@@ -267,6 +277,7 @@ func TestStatusShowsTheRequestOfARefinementPlan(t *testing.T) {
 //
 // Verifies: ASK-011
 func TestStatusLeavesOutTheRequestOfAFinishedRefinementPlan(t *testing.T) {
+	t.Parallel()
 	refinement := &workflowv1alpha1.Workflow{
 		Initial: "check",
 		States: []*workflowv1alpha1.State{
@@ -288,6 +299,7 @@ func TestStatusLeavesOutTheRequestOfAFinishedRefinementPlan(t *testing.T) {
 
 // Verifies: ASK-011
 func TestAYesAnswersTheRequestOfAnAgentRun(t *testing.T) {
+	t.Parallel()
 	f := grantLog(t, agentRequest("p1", "p1/7", "implementer", "implementing"))
 	if out, err := grantRun(t, f, "p1", "yes"); err != nil {
 		t.Fatalf("pumi grant p1 yes: %v\n%s", err, out)
@@ -363,6 +375,7 @@ func approvalRun(t *testing.T, log *fakeLog, command string, args ...string) (as
 
 // Verifies: PGR-005
 func TestARequestInArbitrationIsNoOpenGrantRequest(t *testing.T) {
+	t.Parallel()
 	f := grantLog(t, agentRequest("p1", "p1/7", "implementer", "implementing"))
 	// The arbitration is known by the action of the transition, whatever its
 	// state is named.
@@ -380,6 +393,7 @@ func TestARequestInArbitrationIsNoOpenGrantRequest(t *testing.T) {
 
 // Verifies: EXC-010, EXC-011
 func TestAYesToAnExceptionPutsTheEntriesInThePlansTree(t *testing.T) {
+	t.Parallel()
 	f := exceptionLog(t, licenseRequest(), "exception-approving")
 	out := statusRun(t, f, exceptionWorkflow)
 	if !strings.Contains(out, "An arbitration granted a license exception: pumi grant p1 yes.") {
@@ -409,6 +423,7 @@ func TestAYesToAnExceptionPutsTheEntriesInThePlansTree(t *testing.T) {
 
 // Verifies: EXC-012
 func TestANoToAnExceptionCarriesTheReasonAndNoTree(t *testing.T) {
+	t.Parallel()
 	f := exceptionLog(t, licenseRequest(), "exception-approving")
 	if _, _, err := approvalRun(t, f, "grant", "p1", "no"); err == nil || !strings.Contains(err.Error(), "reason") {
 		t.Errorf("pumi grant p1 no = %v, want an error that asks for a reason", err)
@@ -429,6 +444,7 @@ func TestANoToAnExceptionCarriesTheReasonAndNoTree(t *testing.T) {
 
 // Verifies: EXC-009
 func TestStatusListsTheGrantedExceptionsOfAPlanThatAwaitsApproval(t *testing.T) {
+	t.Parallel()
 	deferral := &harnessv1alpha1.ExceptionRequest{
 		Kind: harnessv1alpha1.ExceptionRequest_KIND_DEFERRAL, Rule: "0092", Reason: "no runner", Task: "3.2", Deferred: "the Windows build",
 	}
@@ -464,6 +480,7 @@ func TestStatusListsTheGrantedExceptionsOfAPlanThatAwaitsApproval(t *testing.T) 
 
 // Verifies: PGR-006
 func TestStatusShowsNoRequestOnceItIsAnswered(t *testing.T) {
+	t.Parallel()
 	f := grantLog(t, grantRequest([3]string{"make license", "r", "3.2"}))
 	f.add(events.New(&eventsv1alpha1.GrantRefused{Plan: "p1", Request: "event-2", Person: "someone", Reason: "no"}, f.next()))
 	if out := statusRun(t, f, grantWorkflow); strings.Contains(out, "Grant request") || strings.Contains(out, "make license") {
@@ -473,6 +490,7 @@ func TestStatusShowsNoRequestOnceItIsAnswered(t *testing.T) {
 
 // Verifies: PGR-006
 func TestStatusShowsNoRequestOfAFinalPlan(t *testing.T) {
+	t.Parallel()
 	f := grantLog(t, grantRequest([3]string{"make license", "r", "3.2"}))
 	f.add(events.New(&eventsv1alpha1.TransitionFired{Plan: "p1", FromState: "granting", ToState: "done", Trigger: "cancel"}, f.next()))
 	if out := statusRun(t, f, grantWorkflow); strings.Contains(out, "Grant request") {
@@ -482,6 +500,7 @@ func TestStatusShowsNoRequestOfAFinalPlan(t *testing.T) {
 
 // Verifies: EXC-010
 func TestAPersonAnswersTheApprovalAgainAfterADeniedResume(t *testing.T) {
+	t.Parallel()
 	f := exceptionLog(t, licenseRequest(), "exception-approving")
 	f.add(events.New(&eventsv1alpha1.EscalationResolved{Escalation: "event-5", Person: "person@example.com", Tree: "tree-entries"}, f.next()))
 	f.add(events.New(&eventsv1alpha1.TransitionFired{

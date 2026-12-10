@@ -13,6 +13,7 @@ import (
 // models and OpenAI for the GPT models, and MakerOf returns it, or nothing
 // for a model the table does not list (decision 0261).
 func TestEachModelOfThePriceTableNamesItsMaker(t *testing.T) {
+	t.Parallel()
 	for name, m := range prices {
 		var want string
 		switch {

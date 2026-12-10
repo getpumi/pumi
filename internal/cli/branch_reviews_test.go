@@ -17,6 +17,7 @@ import (
 //
 // Verifies: RVW-010
 func TestTheTreeOfAProposingRunIsNotThePlans(t *testing.T) {
+	t.Parallel()
 	f := &fakeLog{t: t}
 	f.add(events.New(&eventsv1alpha1.PlanAdded{Plan: "a1", Track: "t"}, f.next()))
 	for invocation, run := range []struct{ id, output, tree string }{

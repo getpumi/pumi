@@ -56,7 +56,7 @@ func judgeFixture(t *testing.T, out proto.Message) *fixture {
 		t.Fatal(err)
 	}
 	f := newFixture(t, "judge")
-	t.Setenv(fakeAdapterOutput, string(data))
+	setFake(t, fakeAdapterOutput, string(data))
 	f.repo.write("go.mod", "module example.com/x\n")
 	f.repo.write("main.go", "package main\n\nfunc main() {}\n")
 	f.repo.run(exec.CommandContext(t.Context(), "git", "add", "--all"))
@@ -137,10 +137,11 @@ func checkRerun(t *testing.T, check *eventsv1alpha1.InvocationResult_EvidenceChe
 
 // Verifies: ARB-004
 func TestTheSidesExperimentsRunAgainOnTheirOwnTree(t *testing.T) {
+	t.Parallel()
 	const file = experimentFile
 	const command = "test -f " + file
 	t.Run("on the run's result tree", func(t *testing.T) {
-		t.Setenv(fakeAdapterWrites, "yes")
+		setFake(t, fakeAdapterWrites, "yes")
 		check := checkOf(t, judgeFixture(t, caseWith(ran(command, 0, ""))))
 		checkProblems(t, check)
 		checkRerun(t, check, command, 0, 0)
@@ -162,12 +163,12 @@ func TestTheSidesExperimentsRunAgainOnTheirOwnTree(t *testing.T) {
 		checkRerun(t, check, command, 0, 1)
 	})
 	t.Run("a quote is checked in the disputed tree", func(t *testing.T) {
-		t.Setenv(fakeAdapterWrites, "yes")
+		setFake(t, fakeAdapterWrites, "yes")
 		check := checkOf(t, judgeFixture(t, caseWith(fileQuote(file, 1, 1, "package runner"))))
 		checkProblems(t, check, []string{file})
 	})
 	t.Run("a challenge", func(t *testing.T) {
-		t.Setenv(fakeAdapterWrites, "yes")
+		setFake(t, fakeAdapterWrites, "yes")
 		check := checkOf(t, judgeFixture(t, &workflowv1alpha1.ArbitrationChallenge{
 			Summary: "s", Points: reviewWith(ran(command, 1, "")).GetPoints(),
 		}))
@@ -178,6 +179,7 @@ func TestTheSidesExperimentsRunAgainOnTheirOwnTree(t *testing.T) {
 
 // Verifies: ARB-004
 func TestARerunKeepsTheEndOfItsOutput(t *testing.T) {
+	t.Parallel()
 	check := checkOf(t, judgeFixture(t, caseWith(ran("printf %05000d%s 1 END", 0, ""))))
 	checkProblems(t, check)
 	reruns := check.GetReruns()
@@ -191,6 +193,7 @@ func TestARerunKeepsTheEndOfItsOutput(t *testing.T) {
 
 // Verifies: ARB-007
 func TestEveryAgentRunRecordsItsModel(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		mode, want string
 	}{
@@ -219,6 +222,7 @@ func TestEveryAgentRunRecordsItsModel(t *testing.T) {
 
 // Verifies: ARB-005
 func TestARulingIsAJudgesOutput(t *testing.T) {
+	t.Parallel()
 	f := judgeFixture(t, &workflowv1alpha1.ArbitrationRuling{
 		Ruling: workflowv1alpha1.ArbitrationRuling_RULING_FOR_THE_WORK, Reason: "r",
 		Points: reviewWith(fileQuote("main.go", 1, 1, "func main")).GetPoints(),
@@ -236,6 +240,7 @@ func TestARulingIsAJudgesOutput(t *testing.T) {
 
 // Verifies: BSO-005
 func TestTheCompareRunsEvidenceIsChecked(t *testing.T) {
+	t.Parallel()
 	comparison := func(e *harnessv1alpha1.Evidence) *workflowv1alpha1.AnswerComparison {
 		return &workflowv1alpha1.AnswerComparison{Comparisons: []*workflowv1alpha1.AnswerComparison_Comparison{
 			{QuestionId: "q1", Agree: true, Reason: "r", Evidence: []*harnessv1alpha1.Evidence{e}},
@@ -257,6 +262,7 @@ func TestTheCompareRunsEvidenceIsChecked(t *testing.T) {
 
 // Verifies: EVD-002
 func TestTheRunnerChecksEachQuote(t *testing.T) {
+	t.Parallel()
 	t.Run("a quote that holds", func(t *testing.T) {
 		check := checkOf(t, judgeFixture(t, reviewWith(fileQuote("go.mod", 1, 1, "  example.com/x "))))
 		checkProblems(t, check)
@@ -305,6 +311,7 @@ func TestTheRunnerChecksEachQuote(t *testing.T) {
 
 // Verifies: EVD-003
 func TestTheRunnerRunsEachCommandAgain(t *testing.T) {
+	t.Parallel()
 	t.Run("the same exit status", func(t *testing.T) {
 		check := checkOf(t, judgeFixture(t, reviewWith(ran("test -f go.mod", 0, ""))))
 		checkProblems(t, check)
@@ -364,6 +371,7 @@ func TestTheRunnerRunsEachCommandAgain(t *testing.T) {
 
 // Verifies: EVD-004
 func TestAJudgeOutputWithoutEvidenceIsNoVerdict(t *testing.T) {
+	t.Parallel()
 	both := fileQuote("go.mod", 1, 1, "module")
 	both.Command = ran("test -f go.mod", 0, "").GetCommand()
 	for name, tc := range map[string]struct {
@@ -418,6 +426,7 @@ func exists(path string) bool {
 
 // Verifies: EVD-003
 func TestTheCommandOfAnEvidenceWithMoreThanOneKindIsNotRunAgain(t *testing.T) {
+	t.Parallel()
 	both := fileQuote("go.mod", 1, 1, "module")
 	both.Command = ran("test -f missing.txt", 0, "").GetCommand()
 	f := judgeFixture(t, reviewWith(both))
@@ -430,6 +439,7 @@ func TestTheCommandOfAnEvidenceWithMoreThanOneKindIsNotRunAgain(t *testing.T) {
 
 // Verifies: EVD-003
 func TestTheWallTimeOfEachRerunCountsAgainstTheLimit(t *testing.T) {
+	t.Parallel()
 	// Each rerun alone fits in the 5 s that the adapter's run leaves, so
 	// only the time of both together reaches the limit.
 	f := judgeFixture(t, reviewWith(ran("sleep 3", 0, ""), ran("sleep 3", 0, "")))
@@ -444,6 +454,7 @@ func TestTheWallTimeOfEachRerunCountsAgainstTheLimit(t *testing.T) {
 
 // Verifies: EVD-003
 func TestALeaseThatEndsDuringARerunEndsTheInvocationWithoutAReport(t *testing.T) {
+	t.Parallel()
 	marker := filepath.Join(t.TempDir(), "rerunning")
 	f := judgeFixture(t, reviewWith(ran("touch "+marker, 0, ""), ran("sleep 60", 0, "")))
 	f.cfg.Grace = time.Second
@@ -460,6 +471,7 @@ func TestALeaseThatEndsDuringARerunEndsTheInvocationWithoutAReport(t *testing.T)
 
 // Verifies: EVD-003
 func TestACancelReachesACommandThatEndsBeforeTheNextHeartbeat(t *testing.T) {
+	t.Parallel()
 	f := judgeFixture(t, reviewWith(ran("test -f go.mod", 0, "")))
 	// No heartbeat is due for 10 s, so only the heartbeat at the start of
 	// the rerun can carry the cancel.
@@ -478,6 +490,7 @@ func TestACancelReachesACommandThatEndsBeforeTheNextHeartbeat(t *testing.T) {
 
 // Verifies: EVD-003
 func TestARerunKeepsTheLeaseThatEarlierHeartbeatsRenewed(t *testing.T) {
+	t.Parallel()
 	// The claim's lease of 1 s has ended when the last command runs again,
 	// while the heartbeats during the first rerun renewed it for 3 s.
 	marker := filepath.Join(t.TempDir(), "unreachable")
@@ -490,6 +503,7 @@ func TestARerunKeepsTheLeaseThatEarlierHeartbeatsRenewed(t *testing.T) {
 
 // Verifies: ARB-004
 func TestARerunsRecordedOutputHasItsCredentialsMasked(t *testing.T) {
+	t.Parallel()
 	check := checkOf(t, judgeFixture(t, caseWith(ran("printf %s "+testToken, 0, ""))))
 	reruns := check.GetReruns()
 	if len(reruns) != 1 {

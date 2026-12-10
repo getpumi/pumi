@@ -83,6 +83,7 @@ func startedPath(t *testing.T, log string) string {
 // agent run starts the adapter of its model role, and the runner opens it
 // with the gateway for that adapter (decision 0245).
 func TestTheModelRolePicksTheAdapter(t *testing.T) {
+	t.Parallel()
 	second := copyAdapter(t, "second-adapter")
 	for _, tc := range []struct{ role, adapter, path string }{
 		{"frontier", fakeAdapterName, "/proc/self/exe"},
@@ -127,6 +128,7 @@ func (f *fixture) checkPicked(t *testing.T, role, adapter, path string) {
 // sign-in mode has no gateway but its role's models, beside it in the same
 // configuration (decisions 0240 and 0254).
 func TestTheCredentialModeIsPerAdapter(t *testing.T) {
+	t.Parallel()
 	second := copyAdapter(t, "second-adapter")
 	for _, tc := range []struct {
 		role   string
@@ -154,6 +156,7 @@ func TestTheCredentialModeIsPerAdapter(t *testing.T) {
 // TestAModelRoleWithNoAdapterFailsTheInvocation: an agent run whose model
 // role the runner has no adapter for fails before any adapter starts.
 func TestAModelRoleWithNoAdapterFailsTheInvocation(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "success")
 	f.service.claim.Invocation.ModelRole = "unknown"
 	report := f.runOne(t)
@@ -171,6 +174,7 @@ func TestAModelRoleWithNoAdapterFailsTheInvocation(t *testing.T) {
 // match, with an error that names the adapter and both hashes; it opens no
 // gateway and starts nothing (decision 0245).
 func TestAnAdapterWhoseHashDiffersIsRefused(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "success")
 	pinned := strings.Repeat("0", 64)
 	f.cfg.Adapters[fakeAdapterName] = Adapter{Path: "/proc/self/exe", SHA256: pinned}
@@ -195,6 +199,7 @@ func TestAnAdapterWhoseHashDiffersIsRefused(t *testing.T) {
 // harness version that the adapter writes to its standard error is in the
 // log (decision 0245).
 func TestTheLogNamesTheAdapterAndItsHarnessVersion(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "success")
 	f.runOne(t)
 	log := f.service.log()
@@ -210,6 +215,7 @@ func TestTheLogNamesTheAdapterAndItsHarnessVersion(t *testing.T) {
 // configuration with an adapter in the sign-in mode, before it claims
 // anything (decision 0240).
 func TestRemoteModeRefusesASignInAdapter(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "success")
 	f.cfg.Adapters["mine"] = Adapter{Path: "/proc/self/exe", SHA256: fakeAdapterHash(t), SignIn: true}
 	f.cfg.Remote = true

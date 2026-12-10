@@ -93,6 +93,7 @@ func expectDecision(t *testing.T, s *Service, action string, w want) {
 //
 // Verifies: BAS-005, BAS-008, BAS-009
 func TestTheChecksGateAndTheMergeAreDecidedByTheLastChecks(t *testing.T) {
+	t.Parallel()
 	passed := checkingEvents(t, "c1", "tree-1", true, nil)
 	tests := []struct {
 		name     string
@@ -141,6 +142,7 @@ func TestTheChecksGateAndTheMergeAreDecidedByTheLastChecks(t *testing.T) {
 //
 // Verifies: BAS-006
 func TestNoProfileOrOverrideLoosensTheChecksGate(t *testing.T) {
+	t.Parallel()
 	failed := checkingEvents(t, "c1", "tree-1", false, nil)
 	for _, gate := range []string{"checks", "mergeApproval"} {
 		t.Run(gate, func(t *testing.T) {

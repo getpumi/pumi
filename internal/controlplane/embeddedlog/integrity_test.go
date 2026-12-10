@@ -57,6 +57,7 @@ func joinLines(lines [][]byte) []byte {
 }
 
 func TestOpenStopsOnADamagedLogAndRepairsNothing(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name   string
 		damage func(t *testing.T, pumi string, lines [][]byte)

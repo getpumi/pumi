@@ -17,16 +17,30 @@ import (
 // runner's own, from which the variable of the forge's token is removed for
 // every process but the forge adapter (forge-adapter FRG-004).
 func (r *run) environ(forgeAdapter bool) []string {
+	env := r.cfg.environ()
 	if forgeAdapter || r.cfg.Forge == nil {
-		return os.Environ()
+		return env
 	}
-	return environWithout(r.cfg.Forge.TokenEnv)
+	return without(env, r.cfg.Forge.TokenEnv)
 }
 
-// environWithout returns the runner's environment without the variable, or
+// environ returns the runner's environment: Environ, or the process's own
+// when it is nil.
+func (c Config) environ() []string {
+	if c.Environ == nil {
+		return os.Environ()
+	}
+	return slices.Clone(c.Environ)
+}
+
+// environWithout returns the process's environment without the variable, or
 // all of it when variable is "".
 func environWithout(variable string) []string {
-	env := os.Environ()
+	return without(os.Environ(), variable)
+}
+
+// without returns env without the variable, or all of it when variable is "".
+func without(env []string, variable string) []string {
 	if variable == "" {
 		return env
 	}
@@ -41,7 +55,14 @@ func (r *run) forgeToken() string {
 	if r.cfg.Forge == nil || r.cfg.Forge.TokenEnv == "" {
 		return ""
 	}
-	return os.Getenv(r.cfg.Forge.TokenEnv)
+	prefix := r.cfg.Forge.TokenEnv + "="
+	env := r.cfg.environ()
+	for i := len(env) - 1; i >= 0; i-- {
+		if value, found := strings.CutPrefix(env[i], prefix); found {
+			return value
+		}
+	}
+	return ""
 }
 
 // holdsForgeToken reports whether any of texts holds the forge's token.

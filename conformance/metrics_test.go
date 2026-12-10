@@ -63,7 +63,9 @@ func fakeMetricsAdapterOf(fault string) MetricsAdapter {
 			fakeMetricsFilesEnv + "=" + strings.Join(metricsMeasured, ","),
 			fakeMetricsNamesEnv + "=" + metricComplexity + "," + metricParameters,
 		},
-		// A test binary built with -race takes about a second to start.
+		// A test binary built with -race waits a second when it exits, unless
+		// GORACE sets atexit_sleep_ms=0 as make test does, and the tests run
+		// in parallel.
 		Timeout: 30 * time.Second,
 	}
 }
@@ -195,6 +197,7 @@ const (
 
 // Verifies: MTR-002
 func TestRunMetricsPassesAnAdapterThatKeepsTheContract(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "linux" {
 		t.Skip("the fake metrics adapter is the test binary at /proc/self/exe, which only Linux has")
 	}
@@ -203,6 +206,7 @@ func TestRunMetricsPassesAnAdapterThatKeepsTheContract(t *testing.T) {
 
 // Verifies: MTR-003
 func TestEveryMetricsScenarioPassesAnAdapterThatKeepsTheContract(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "linux" {
 		t.Skip("the fake metrics adapter is the test binary at /proc/self/exe, which only Linux has")
 	}
@@ -242,6 +246,7 @@ var metricsFaults = []struct{ fault, scenario string }{
 
 // Verifies: MTR-003
 func TestEachMetricsScenarioFailsOnlyForTheRuleItChecks(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "linux" {
 		t.Skip("the fake metrics adapter is the test binary at /proc/self/exe, which only Linux has")
 	}
@@ -264,6 +269,7 @@ func TestEachMetricsScenarioFailsOnlyForTheRuleItChecks(t *testing.T) {
 
 // Verifies: MTR-003
 func TestTheMetricsSuiteHasTheThreeScenarios(t *testing.T) {
+	t.Parallel()
 	got := []string{}
 	for _, s := range metricsScenarios {
 		got = append(got, s.name)
@@ -277,6 +283,7 @@ func TestTheMetricsSuiteHasTheThreeScenarios(t *testing.T) {
 // these tests, not the suite: the fake adapter passes every scenario with
 // samples of several languages.
 func TestTheSampleFilesOfTheTestsAreOfMoreThanOneLanguage(t *testing.T) {
+	t.Parallel()
 	// The sample files of the tests are of more than one language, and the
 	// fake adapter reads none of them, so a pass says nothing about a language.
 	exts := map[string]bool{}
@@ -289,6 +296,7 @@ func TestTheSampleFilesOfTheTestsAreOfMoreThanOneLanguage(t *testing.T) {
 }
 
 func TestRunMetricsRefusesAnAdapterItCannotRun(t *testing.T) {
+	t.Parallel()
 	for name, change := range map[string]func(*MetricsAdapter){
 		"no path":               func(a *MetricsAdapter) { a.Path = "" },
 		"no sample file":        func(a *MetricsAdapter) { a.Files = nil },
@@ -314,6 +322,7 @@ func TestRunMetricsRefusesAnAdapterItCannotRun(t *testing.T) {
 
 // Verifies: MTR-002
 func TestTheReportIsMeasuredOnTheInputTreeOfAKindCheckInvocation(t *testing.T) {
+	t.Parallel()
 	a := fakeMetricsAdapterOf("")
 	w, err := newMetricsWorld(t, &a)
 	if err != nil {
@@ -333,6 +342,7 @@ func TestTheReportIsMeasuredOnTheInputTreeOfAKindCheckInvocation(t *testing.T) {
 
 // Verifies: MTR-003
 func TestTheShapeOfAReportRefusesAFileThatIsNotACleanRelativePath(t *testing.T) {
+	t.Parallel()
 	a := fakeMetricsAdapterOf("")
 	w := &metricsWorld{a: &a, tree: "t"}
 	for _, f := range []string{"", ".", "..", "/src/a.py", "./src/a.py", "src//a.py", "../a.py"} {

@@ -39,6 +39,7 @@ const (
 // It is skipped when PUMI_SHOWN_API_KEY_ENV names a key, because then the
 // adapter is in the API key mode and TestShownRunsThroughTheGateway runs.
 func TestShownRunsOnASignIn(t *testing.T) {
+	t.Parallel()
 	if key := os.Getenv(envProviderVariable); key != "" {
 		t.Skipf("%s names the key %s, so the adapter is in the API key mode, which TestShownRunsThroughTheGateway shows", envProviderVariable, key)
 	}

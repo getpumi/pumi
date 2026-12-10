@@ -288,6 +288,7 @@ func keyHeader(token string) http.Header {
 }
 
 func TestServeListensOnLoopbackAtAPortTheSystemPicks(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "")
 	u, err := url.Parse(f.url)
 	if err != nil {
@@ -303,6 +304,7 @@ func TestServeListensOnLoopbackAtAPortTheSystemPicks(t *testing.T) {
 }
 
 func TestStreamingCallIsPassedThroughAndCounted(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "")
 	token := f.open(t, nil)
 
@@ -326,6 +328,7 @@ func TestStreamingCallIsPassedThroughAndCounted(t *testing.T) {
 }
 
 func TestNonStreamingCallIsPassedThroughAndCounted(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "")
 	token := f.open(t, nil)
 
@@ -342,6 +345,7 @@ func TestNonStreamingCallIsPassedThroughAndCounted(t *testing.T) {
 }
 
 func TestCallsAddUp(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "")
 	token := f.open(t, nil)
 
@@ -357,6 +361,7 @@ func TestCallsAddUp(t *testing.T) {
 }
 
 func TestGzipRequestBodyIsReadAndPassedThrough(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "")
 	token := f.open(t, nil)
 	var zipped bytes.Buffer
@@ -386,6 +391,7 @@ func TestGzipRequestBodyIsReadAndPassedThrough(t *testing.T) {
 }
 
 func TestSignInIsForwardedAndTheInvocationHeaderIsNot(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "")
 	if !f.gw.KeepsSignIn(testAdapter) {
 		t.Error("KeepsSignIn() = false with no API key, want true")
@@ -411,6 +417,7 @@ func TestSignInIsForwardedAndTheInvocationHeaderIsNot(t *testing.T) {
 }
 
 func TestSignInRefusesATokenSentOnlyAsTheCredential(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "")
 	token := f.open(t, nil)
 
@@ -425,6 +432,7 @@ func TestSignInRefusesATokenSentOnlyAsTheCredential(t *testing.T) {
 }
 
 func TestAPIKeyIsSentInPlaceOfTheHarnessCredential(t *testing.T) {
+	t.Parallel()
 	for name, header := range map[string]func(string) http.Header{
 		"token as API key": keyHeader,
 		"token as bearer": func(token string) http.Header {
@@ -473,6 +481,7 @@ func assertOnlyTheKeyReachedTheProvider(t *testing.T, p *provider) {
 }
 
 func TestACallWithNoValidTokenIsRefused(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, providerKey)
 	closed := f.open(t, nil)
 	if err := f.gw.Close(closed); err != nil {
@@ -505,6 +514,7 @@ func TestACallWithNoValidTokenIsRefused(t *testing.T) {
 }
 
 func TestOpenGivesEachInvocationItsOwnToken(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "")
 	a, err := f.gw.Open("inv-a", testAdapter, nil, nil)
 	if err != nil {
@@ -529,6 +539,7 @@ func TestOpenGivesEachInvocationItsOwnToken(t *testing.T) {
 }
 
 func TestAModelThePriceTableDoesNotListIsRefused(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "")
 	token := f.open(t, nil)
 
@@ -546,6 +557,7 @@ func TestAModelThePriceTableDoesNotListIsRefused(t *testing.T) {
 }
 
 func TestBatchesAreRefused(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "")
 	token := f.open(t, nil)
 
@@ -560,6 +572,7 @@ func TestBatchesAreRefused(t *testing.T) {
 }
 
 func TestOtherPathsArePassedThroughUncounted(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, providerKey)
 	f.provider.respond = func(w http.ResponseWriter, _ *http.Request, _ []byte) {
 		w.Header().Set("Content-Type", "application/json")
@@ -582,6 +595,7 @@ func TestOtherPathsArePassedThroughUncounted(t *testing.T) {
 }
 
 func TestAnErrorResponseIsPassedBackAndNotCounted(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "")
 	const invalid = `{"type":"error","error":{"type":"invalid_request_error","message":"max_tokens: too large"}}`
 	f.provider.respond = func(w http.ResponseWriter, _ *http.Request, _ []byte) {
@@ -602,6 +616,7 @@ func TestAnErrorResponseIsPassedBackAndNotCounted(t *testing.T) {
 }
 
 func TestTheNextCallIsRefusedAtTheTokenCap(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "")
 	token := f.open(t, &harnessv1alpha1.Usage{Tokens: nonStreamedTokens + 1})
 
@@ -627,6 +642,7 @@ func TestTheNextCallIsRefusedAtTheTokenCap(t *testing.T) {
 }
 
 func TestTheNextCallIsRefusedAtTheCostCap(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, providerKey)
 	// The call costs 22,281.7 microdollars, so it reaches a cap of 22,281.
 	token := f.open(t, &harnessv1alpha1.Usage{CostMicrodollars: streamedCost - 1})
@@ -645,6 +661,7 @@ func TestTheNextCallIsRefusedAtTheCostCap(t *testing.T) {
 }
 
 func TestACallInProgressFinishesWhenTheCapIsReached(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "")
 	release := make(chan struct{})
 	started := make(chan struct{})
@@ -704,6 +721,7 @@ func assertCapRefusal(t *testing.T, status int, header http.Header, body string)
 }
 
 func TestTheProviderKeyIsNeverLogged(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, providerKey)
 	token := f.open(t, &harnessv1alpha1.Usage{Tokens: 1})
 	f.provider.respond = func(w http.ResponseWriter, r *http.Request, body []byte) {
@@ -742,6 +760,7 @@ func TestTheProviderKeyIsNeverLogged(t *testing.T) {
 // adapter has no key, whose token must come in the invocation header
 // (decisions 0225, 0240 and 0245).
 func TestEachAdapterHasItsOwnCredential(t *testing.T) {
+	t.Parallel()
 	f := newFixtureWith(t, gateway.Config{APIKeys: map[string]string{"keyed": providerKey}})
 	if f.gw.KeepsSignIn("keyed") || !f.gw.KeepsSignIn("signed-in") {
 		t.Errorf("KeepsSignIn(keyed), KeepsSignIn(signed-in) = %v, %v; want false, true", f.gw.KeepsSignIn("keyed"), f.gw.KeepsSignIn("signed-in"))

@@ -118,7 +118,6 @@ func (l *Log) readLines(h head) error {
 		if err != nil {
 			return fmt.Errorf("%s line %d: %w", logPath, p, err)
 		}
-		rec.offset = l.end
 		l.add(rec)
 		l.hash = hashOf(line)
 		l.end += int64(len(line)) + 1
@@ -151,7 +150,7 @@ func (l *Log) check(line []byte) (record, error) {
 	case got != l.hash:
 		return record{}, fmt.Errorf("the prevhash is %q, want %s, the hash of the line before it", got, l.hash)
 	}
-	return record{length: len(line), typ: e.GetType(), subject: attrs["subject"].GetCeString()}, nil
+	return record{typ: e.GetType(), subject: attrs["subject"].GetCeString(), event: &e}, nil
 }
 
 // replaceHead replaces the head file with h: it writes and syncs head.tmp,

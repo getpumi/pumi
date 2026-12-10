@@ -28,6 +28,7 @@ import (
 //
 // Verifies: OJD-002
 func TestPumisOwnArbitrationsAreOfOtherMakers(t *testing.T) {
+	t.Parallel()
 	cfg, err := readConfig(ownConfig)
 	if err != nil {
 		t.Fatalf("readConfig = %v, want the file read", err)

@@ -31,6 +31,7 @@ import (
 //
 // Verifies: OWN-001, LVL-010
 func TestPumisOwnConfigurationNamesItsLevel(t *testing.T) {
+	t.Parallel()
 	cfg, err := readConfig(ownConfig)
 	if err != nil {
 		t.Fatal(err)
@@ -60,6 +61,7 @@ func TestPumisOwnConfigurationNamesItsLevel(t *testing.T) {
 //
 // Verifies: BSO-006
 func TestTheOwnLevelAnswersBlind(t *testing.T) {
+	t.Parallel()
 	if ownLevel(t).Settings.AnswersShown {
 		t.Error("Pumi's own level shows the answers, want it blind (decision 0432)")
 	}
@@ -74,6 +76,7 @@ func TestTheOwnLevelAnswersBlind(t *testing.T) {
 //
 // Verifies: OWN-002
 func TestEveryGateHasItsAttemptsAtBothLevels(t *testing.T) {
+	t.Parallel()
 	first, err := firstworkflow.Load()
 	if err != nil {
 		t.Fatal(err)
@@ -194,6 +197,7 @@ func checkPlanReviewAtLevel(t *testing.T, level controlplane.Config) {
 //
 // Verifies: OWN-004
 func TestTheJudgmentGatesOfTheRunHoldAtBothLevels(t *testing.T) {
+	t.Parallel()
 	levels := []struct {
 		name string
 		load func(*testing.T) controlplane.Config
@@ -320,6 +324,7 @@ func copyOwnDirectory(t *testing.T, src, dst *os.Root, dir string) {
 //
 // Verifies: OWN-004
 func TestTheOwnLevelEnforcesPlanReviewAndConformance(t *testing.T) {
+	t.Parallel()
 	level := ownLevel(t)
 	for _, gate := range []string{"planReview", "conformance"} {
 		if got := level.Settings.Responses[gate]; got == controlplane.Warn {

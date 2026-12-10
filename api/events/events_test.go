@@ -40,6 +40,7 @@ var v1Types = []string{
 }
 
 func TestTypesAreTheV1Types(t *testing.T) {
+	t.Parallel()
 	want := []string{}
 	for _, name := range v1Types {
 		want = append(want, "dev.getpumi."+name)
@@ -57,6 +58,7 @@ func TestTypesAreTheV1Types(t *testing.T) {
 
 // Verifies: ARB-016
 func TestOnlyTheKernelRulesAnArbitration(t *testing.T) {
+	t.Parallel()
 	if got, want := Appenders(TypeArbitrationRuled), []Appender{AppenderKernel}; !slices.Equal(got, want) {
 		t.Errorf("Appenders(arbitration.ruled) = %q, want %q", got, want)
 	}
@@ -84,6 +86,7 @@ func TestOnlyTheKernelRulesAnArbitration(t *testing.T) {
 
 // Verifies: EXC-014, ARB-016
 func TestOnlyTheKernelRequestsAnException(t *testing.T) {
+	t.Parallel()
 	if got, want := Appenders(TypeExceptionRequested), []Appender{AppenderKernel}; !slices.Equal(got, want) {
 		t.Errorf("Appenders(exception.requested) = %q, want %q", got, want)
 	}
@@ -108,6 +111,7 @@ func TestOnlyTheKernelRequestsAnException(t *testing.T) {
 
 // Verifies: RVS-003, ARB-016
 func TestOnlyAPersonReversesARuling(t *testing.T) {
+	t.Parallel()
 	if got, want := Appenders(TypeRulingReversed), []Appender{AppenderPerson}; !slices.Equal(got, want) {
 		t.Errorf("Appenders(ruling.reversed) = %q, want %q", got, want)
 	}
@@ -215,6 +219,7 @@ func dataMessages(t *testing.T) []string {
 // Types and the data messages agree, so a type cannot be added without a data
 // message, or a data message without a type.
 func TestEveryTypeHasDataAndEveryDataHasAType(t *testing.T) {
+	t.Parallel()
 	if got, want := typeConstants(t), Types(); !slices.Equal(got, want) {
 		t.Errorf("Type constants in events.go = %q, want Types() = %q", got, want)
 	}
@@ -238,6 +243,7 @@ func TestEveryTypeHasDataAndEveryDataHasAType(t *testing.T) {
 }
 
 func TestExtensionNames(t *testing.T) {
+	t.Parallel()
 	got := []string{ExtensionTenant, ExtensionSchemaVersion, ExtensionCause, ExtensionPrevHash}
 	want := []string{"tenant", "schemaversion", "cause", "prevhash"}
 	if !slices.Equal(got, want) {
@@ -282,6 +288,7 @@ func stringAttribute(t *testing.T, e *cloudeventsv1.CloudEvent, name string) str
 }
 
 func TestNewBuildsTheEnvelope(t *testing.T) {
+	t.Parallel()
 	data := &eventsv1alpha1.PlanAdded{Plan: "plan-1", Track: "main"}
 	e, err := New(data, attrs())
 	if err != nil {
@@ -311,6 +318,7 @@ func TestNewBuildsTheEnvelope(t *testing.T) {
 }
 
 func TestNewLeavesOutEmptyOptionalAttributes(t *testing.T) {
+	t.Parallel()
 	a := attrs()
 	a.Subject, a.Cause, a.PrevHash = "", "", ""
 	e, err := New(&eventsv1alpha1.TrunkUnattested{Commit: "c"}, a)
@@ -325,6 +333,7 @@ func TestNewLeavesOutEmptyOptionalAttributes(t *testing.T) {
 }
 
 func TestNewRefuses(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		data  proto.Message
@@ -365,6 +374,7 @@ func valid(t *testing.T) *cloudeventsv1.CloudEvent {
 }
 
 func TestValidateRefuses(t *testing.T) {
+	t.Parallel()
 	other, err := anypb.New(&eventsv1alpha1.TrunkUnattested{})
 	if err != nil {
 		t.Fatal(err)
@@ -438,6 +448,7 @@ func TestValidateRefuses(t *testing.T) {
 }
 
 func TestValidatePassesAValidEnvelope(t *testing.T) {
+	t.Parallel()
 	if err := Validate(valid(t)); err != nil {
 		t.Errorf("Validate() = %v", err)
 	}
@@ -448,6 +459,7 @@ func TestValidatePassesAValidEnvelope(t *testing.T) {
 // version of the schema, which under major version 0 is the only later
 // version that does not break (decision 0334).
 func TestValidatePassesOptionalCloudEventsAttributes(t *testing.T) {
+	t.Parallel()
 	e := valid(t)
 	e.Attributes["time"] = &cloudeventsv1.CloudEvent_CloudEventAttributeValue{
 		Attr: &cloudeventsv1.CloudEvent_CloudEventAttributeValue_CeTimestamp{CeTimestamp: timestamppb.Now()},
@@ -566,6 +578,7 @@ func splitPlanAdded(t *testing.T, a *eventsv1alpha1.PlanAdded) {
 // data set, in protojson, as the embedded log stores it, and in the
 // CloudEvents protobuf format, reads it back and checks that nothing changed.
 func TestRoundTrips(t *testing.T) {
+	t.Parallel()
 	for _, typ := range Types() {
 		t.Run(typ, func(t *testing.T) {
 			data, err := Data(typ)
@@ -641,6 +654,7 @@ func str(s string) *cloudeventsv1.CloudEvent_CloudEventAttributeValue {
 // accepts: the same major version, and under major version 0 the same minor
 // version (decision 0334).
 func TestCompatibleVersions(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		v, current string
 		want       bool
@@ -675,6 +689,7 @@ func completeHandoff() *eventsv1alpha1.PlanAdded_Handoff {
 }
 
 func TestNewPassesACompleteHandoff(t *testing.T) {
+	t.Parallel()
 	if _, err := New(&eventsv1alpha1.PlanAdded{Plan: "refine-e", Track: "e", Handoff: completeHandoff()}, attrs()); err != nil {
 		t.Errorf("New() = %v", err)
 	}
@@ -683,6 +698,7 @@ func TestNewPassesACompleteHandoff(t *testing.T) {
 // A refinement plan's plan.added holds a complete handoff document and
 // depends on no plan, from any client (decisions 0323 and 0337).
 func TestNewRefusesAnIncompleteHandoff(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		change func(*eventsv1alpha1.PlanAdded)
@@ -723,12 +739,14 @@ func TestNewRefusesAnIncompleteHandoff(t *testing.T) {
 // from its change folder (decision 0343), and a refinement plan has none: a
 // plan.added holds a handoff document or a change tree, not both.
 func TestNewPassesAChangeTree(t *testing.T) {
+	t.Parallel()
 	if _, err := New(&eventsv1alpha1.PlanAdded{Plan: "start-plans", Track: "e", ChangeTree: "t1"}, attrs()); err != nil {
 		t.Errorf("New() = %v", err)
 	}
 }
 
 func TestNewRefusesAHandoffWithAChangeTree(t *testing.T) {
+	t.Parallel()
 	a := &eventsv1alpha1.PlanAdded{Plan: "refine-e", Track: "e", Handoff: completeHandoff(), ChangeTree: "t1"}
 	if e, err := New(a, attrs()); err == nil || !strings.Contains(err.Error(), "change tree") {
 		t.Errorf("New() = %v, %v, want an error that names the change tree", e, err)
@@ -738,6 +756,7 @@ func TestNewRefusesAHandoffWithAChangeTree(t *testing.T) {
 // The day of the hand-over is a UTC date, YYYY-MM-DD, when it is set: the
 // agreement line of each written change names it (Q7 of create-the-plans).
 func TestNewChecksTheDayOfTheHandover(t *testing.T) {
+	t.Parallel()
 	for day, ok := range map[string]bool{"": true, "2026-11-29": true, "2026-11-29T10:00:00Z": false, "29.11.2026": false, "2026-13-01": false} {
 		h := completeHandoff()
 		h.HandedOverOn = day

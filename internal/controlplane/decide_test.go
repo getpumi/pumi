@@ -54,6 +54,7 @@ func withoutAttribute(req Request, name string) Request {
 }
 
 func TestDecideAllowsAndNamesThePoliciesAndFacts(t *testing.T) {
+	t.Parallel()
 	d := newDecider(t, permitAllText)
 	got := d.Decide(mergeRequest(t))
 	if !got.Allow {
@@ -72,6 +73,7 @@ func TestDecideAllowsAndNamesThePoliciesAndFacts(t *testing.T) {
 }
 
 func TestDecideDeniesWithTheForbiddingPolicy(t *testing.T) {
+	t.Parallel()
 	req := mergeRequest(t)
 	m := req.Context.Map()
 	m["verifyPassed"] = cedartypes.False
@@ -83,6 +85,7 @@ func TestDecideDeniesWithTheForbiddingPolicy(t *testing.T) {
 }
 
 func TestDecideDeniesAMissingFactThatPlainAuthorizationAllows(t *testing.T) {
+	t.Parallel()
 	req := withoutAttribute(mergeRequest(t), "verifyPassed")
 	set := policySet(t, "invariants.cedar and permit-all", policy.Invariants+"\n"+permitAllText)
 	plain, diag := cedar.Authorize(set, req.Entities, cedar.Request{
@@ -101,6 +104,7 @@ func TestDecideDeniesAMissingFactThatPlainAuthorizationAllows(t *testing.T) {
 }
 
 func TestDecideDeniesAnEvaluationError(t *testing.T) {
+	t.Parallel()
 	overflow := permitAllText + "\n@id(\"overflow\")\nforbid (principal, action == Pumi::Action::\"merge\", resource)\nwhen { context.usage.tokens * 9223372036854775807 > 0 };\n"
 	got := newDecider(t, overflow).Decide(mergeRequest(t))
 	if got.Allow {
@@ -115,6 +119,7 @@ func TestDecideDeniesAnEvaluationError(t *testing.T) {
 }
 
 func TestDecideDeniesInvalidEntities(t *testing.T) {
+	t.Parallel()
 	req := mergeRequest(t)
 	entities := cedartypes.EntityMap{}
 	for k, e := range req.Entities {
@@ -131,6 +136,7 @@ func TestDecideDeniesInvalidEntities(t *testing.T) {
 }
 
 func TestDecideDeniesByDefault(t *testing.T) {
+	t.Parallel()
 	got := newDecider(t, "").Decide(mergeRequest(t))
 	if got.Allow || len(got.DeterminingPolicies) != 0 || len(got.Reasons) != 1 || got.Reasons[0] != "no policy permits the request" {
 		t.Errorf("Decide() = %+v, want deny because nothing permits", got)
@@ -138,6 +144,7 @@ func TestDecideDeniesByDefault(t *testing.T) {
 }
 
 func TestNewDeciderRefuses(t *testing.T) {
+	t.Parallel()
 	for name, lower := range map[string]string{
 		"a policy that does not validate": "@id(\"x\")\nforbid (principal, action, resource)\nwhen { context.nothing };\n",
 		"a policy without an id":          "permit (principal, action, resource);\n",
@@ -160,6 +167,7 @@ func TestNewDeciderRefuses(t *testing.T) {
 }
 
 func TestDecideNamesAnUndeclaredContextAttribute(t *testing.T) {
+	t.Parallel()
 	req := mergeRequest(t)
 	m := req.Context.Map()
 	m["extra"] = cedartypes.True
@@ -171,6 +179,7 @@ func TestDecideNamesAnUndeclaredContextAttribute(t *testing.T) {
 }
 
 func TestDecideNamesTheForbidAsWellAsTheFailedPolicy(t *testing.T) {
+	t.Parallel()
 	overflow := permitAllText + "\n@id(\"overflow\")\nforbid (principal, action == Pumi::Action::\"merge\", resource)\nwhen { context.usage.tokens * 9223372036854775807 > 0 };\n"
 	req := mergeRequest(t)
 	m := req.Context.Map()
@@ -191,6 +200,7 @@ action read in [all] appliesTo { principal: User, resource: Doc };
 `
 
 func TestDecideKnowsTheSchemasActionGroups(t *testing.T) {
+	t.Parallel()
 	d, err := NewDecider(groupSchema, PolicyFile{Name: "group.cedar", Text: "@id(\"in-all\")\npermit (principal, action in Action::\"all\", resource);\n"})
 	if err != nil {
 		t.Fatal(err)

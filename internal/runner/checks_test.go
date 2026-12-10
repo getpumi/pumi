@@ -44,6 +44,7 @@ func newCheckFixture(t *testing.T, mode string) (*fixture, string) {
 // output is the fact, its file changes are dropped, and its standard
 // error is the log, which the blob store keeps (decisions 0272 and 0282).
 func TestACheckProgramReportsAFact(t *testing.T) {
+	t.Parallel()
 	f, program := newCheckFixture(t, "spec check")
 	report := f.runOne(t)
 	log := f.service.log()
@@ -89,6 +90,7 @@ func TestACheckProgramReportsAFact(t *testing.T) {
 // returns a tree, as the archive step's does, gets a result with the
 // workspace's tree (decisions 0278 and 0282).
 func TestTheArchiveStepReturnsTheTree(t *testing.T) {
+	t.Parallel()
 	f, _ := newCheckFixture(t, "archive")
 	f.service.claim.Invocation.ReturnsTree = true
 	report := f.runOne(t)
@@ -104,6 +106,7 @@ func TestTheArchiveStepReturnsTheTree(t *testing.T) {
 // fails when it writes outside the allowed paths, as an agent run does
 // (decisions 0159 and 0282).
 func TestTheArchiveStepIsConfinedToTheWritePaths(t *testing.T) {
+	t.Parallel()
 	f, _ := newCheckFixture(t, "archive outside")
 	f.service.claim.Invocation.ReturnsTree = true
 	report := f.runOne(t)
@@ -120,6 +123,7 @@ func TestTheArchiveStepIsConfinedToTheWritePaths(t *testing.T) {
 // tree in the workspace's .git, where the check program reads it, and
 // passes the base tree in the harness invocation (decision 0285).
 func TestACheckProgramReadsTheBaseTree(t *testing.T) {
+	t.Parallel()
 	f, _ := newCheckFixture(t, "read base")
 	f.service.claim.Invocation.Input.BaseTree = f.repo.tree
 	report := f.runOne(t)
@@ -139,6 +143,7 @@ func TestACheckProgramReadsTheBaseTree(t *testing.T) {
 // archived tree in the workspace's .git, where the archive step reads it
 // (decision 0443).
 func TestACheckProgramReadsTheArchivedTree(t *testing.T) {
+	t.Parallel()
 	f, _ := newCheckFixture(t, "read archived")
 	f.service.claim.Invocation.ArchivedTree = f.repo.tree
 	report := f.runOne(t)
@@ -155,6 +160,7 @@ func TestACheckProgramReadsTheArchivedTree(t *testing.T) {
 // program's SHA-256 before it starts it and refuses one that does not
 // match, naming the check and both hashes (decisions 0245 and 0272).
 func TestACheckProgramWhoseHashDiffersIsRefused(t *testing.T) {
+	t.Parallel()
 	f, program := newCheckFixture(t, "spec check")
 	pinned := strings.Repeat("0", 64)
 	f.cfg.Checks[specCheck] = Check{Path: program, SHA256: pinned}
@@ -175,6 +181,7 @@ func TestACheckProgramWhoseHashDiffersIsRefused(t *testing.T) {
 // without a result fails the invocation, as an adapter does (decision
 // 0158).
 func TestACheckProgramThatWritesNoResultFails(t *testing.T) {
+	t.Parallel()
 	f, _ := newCheckFixture(t, "no result")
 	report := f.runOne(t)
 	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED {
@@ -189,6 +196,7 @@ func TestACheckProgramThatWritesNoResultFails(t *testing.T) {
 // configuration names no program for fails before anything starts; the
 // runner does not fall back to an adapter (decision 0272).
 func TestACheckThatNamesNoProgramFails(t *testing.T) {
+	t.Parallel()
 	f, _ := newCheckFixture(t, "spec check")
 	f.service.claim.Invocation.Component.Name = "scope"
 	report := f.runOne(t)
@@ -204,6 +212,7 @@ func TestACheckThatNamesNoProgramFails(t *testing.T) {
 // TestTheLimitsApplyToCheckPrograms: the wall-time limit and a cancel stop
 // a check program as they stop an adapter (decisions 0035 and 0193).
 func TestTheLimitsApplyToCheckPrograms(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		set  func(f *fixture)
 		want eventsv1alpha1.InvocationFinished_Outcome
@@ -230,6 +239,7 @@ func TestTheLimitsApplyToCheckPrograms(t *testing.T) {
 // check program whose path is not absolute or whose SHA-256 is not 64
 // lowercase hexadecimal digits, before it claims anything.
 func TestABadCheckProgramIsRefused(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]Check{
 		"relative path": {Path: "spec-check", SHA256: strings.Repeat("a", 64)},
 		"bad hash":      {Path: "/opt/spec-check", SHA256: "ABC"},

@@ -48,6 +48,7 @@ func reviewCounts(c *factsv1alpha1.PlanReview_Counts) *factsv1alpha1.PlanReview 
 
 // Verifies: MKR-002, MKR-003
 func TestPlanReviewNamesTheMakersOfTheReviewsAndOfThePlanningRuns(t *testing.T) {
+	t.Parallel()
 	p := byFact(t, "plan.review")
 	pass := review(workflowv1alpha1.PlanReviewOutput_VERDICT_PASS, nil)
 	fail := review(workflowv1alpha1.PlanReviewOutput_VERDICT_FAIL, nil)
@@ -248,6 +249,7 @@ func TestPlanReviewNamesTheMakersOfTheReviewsAndOfThePlanningRuns(t *testing.T) 
 
 // Verifies: MKR-002, MKR-003
 func TestConformanceAuditNamesTheMakersOfTheAuditsAndOfTheImplementingRuns(t *testing.T) {
+	t.Parallel()
 	p := byFact(t, "conformance.audit")
 	pass := verdict(eventsv1alpha1.VerdictRecorded_VERDICT_PASS)
 	impl := &workflowv1alpha1.ImplementationOutput{Summary: "s"}
@@ -344,6 +346,7 @@ func TestConformanceAuditNamesTheMakersOfTheAuditsAndOfTheImplementingRuns(t *te
 
 // Verifies: MKR-002, MKR-004
 func TestAmbiguityOpinionsNameTheMakerOfTheSecondOpinion(t *testing.T) {
+	t.Parallel()
 	p := byFact(t, "ambiguity.opinions")
 	plan := &workflowv1alpha1.PlanningOutput{Plan: "p", Questions: []*workflowv1alpha1.PlanningOutput_Question{{Id: "q1", Text: "a?", AgentAnswer: "a"}}}
 	opinion := &workflowv1alpha1.SecondOpinion{Answers: []*workflowv1alpha1.SecondOpinion_Answer{{QuestionId: "q1", Answer: "a", Evidence: proof()}}}

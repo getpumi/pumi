@@ -128,6 +128,7 @@ func mergeTests(verifyPassed string) string {
 // git does not read the workspace, which belongs to another user, without
 // the safe.directory setting that the cedar job makes.
 func TestCheckPassesOnTheRepositorysPolicies(t *testing.T) {
+	t.Parallel()
 	const lower = "api/policy/testdata/permit-all"
 	const core = "api/policy/core"
 	out, err := check(t, newRepo(t, map[string]string{
@@ -156,6 +157,7 @@ func TestCheckPassesOnTheRepositorysPolicies(t *testing.T) {
 }
 
 func TestCheckFindsSetsAndTests(t *testing.T) {
+	t.Parallel()
 	dir := newRepo(t, map[string]string{
 		"a/b/lower.cedar":      permitAll,
 		"a/b/lower.tests.json": mergeTests("true"),
@@ -176,6 +178,7 @@ func TestCheckFindsSetsAndTests(t *testing.T) {
 }
 
 func TestCheckFails(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		changes map[string]string
 		want    string
@@ -235,6 +238,7 @@ func TestCheckFails(t *testing.T) {
 }
 
 func TestCheckReportsEveryFinding(t *testing.T) {
+	t.Parallel()
 	out, err := check(t, newRepo(t, map[string]string{
 		"x/a.cedar": "@id(\"a\") permit(principal,action,resource);\n",
 		"y/b.cedar": "@id(\"b\")\nforbid (principal, action, resource)\nwhen { context.nothing };\n",
@@ -250,6 +254,7 @@ func TestCheckReportsEveryFinding(t *testing.T) {
 }
 
 func TestCheckNamesWhereTheLowerSetStarts(t *testing.T) {
+	t.Parallel()
 	_, err := check(t, newRepo(t, map[string]string{
 		"x/lower.cedar": "@id(\"x\")\nforbid (principal, action, resource)\nwhen { context.nothing };\n",
 	}))
@@ -261,6 +266,7 @@ func TestCheckNamesWhereTheLowerSetStarts(t *testing.T) {
 }
 
 func TestCheckReadsOnlyTrackedFiles(t *testing.T) {
+	t.Parallel()
 	dir := newRepo(t, map[string]string{"x/lower.cedar": permitAll})
 	write(t, dir, "worktree/old.cedar", "@id(\"a\") permit(principal,action,resource);\n")
 	out, err := check(t, dir)
@@ -273,6 +279,7 @@ func TestCheckReadsOnlyTrackedFiles(t *testing.T) {
 }
 
 func TestCheckInlinesEntitiesFiles(t *testing.T) {
+	t.Parallel()
 	var cases []map[string]any
 	if err := json.Unmarshal([]byte(mergeTests("true")), &cases); err != nil {
 		t.Fatal(err)
@@ -297,6 +304,7 @@ func TestCheckInlinesEntitiesFiles(t *testing.T) {
 }
 
 func TestCheckEntitiesFileMissing(t *testing.T) {
+	t.Parallel()
 	tests := strings.Replace(mergeTests("true"), `"entities": [`, `"entities": "none.json", "x": [`, 1)
 	_, err := check(t, newRepo(t, map[string]string{"x/lower.cedar": permitAll, "x/lower.tests.json": tests}))
 	if err == nil || !strings.Contains(err.Error(), "x/none.json") {

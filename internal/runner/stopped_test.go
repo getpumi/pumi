@@ -95,6 +95,7 @@ func (f *fixture) wantStoppedTree(t *testing.T, report *runnerv1alpha1.ReportReq
 //
 // Verifies: SRW-001
 func TestAStoppedAgentRunKeepsItsTree(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, mode string
 		setup      func(f *fixture)
@@ -126,6 +127,7 @@ func TestAStoppedAgentRunKeepsItsTree(t *testing.T) {
 //
 // Verifies: SRW-001
 func TestAFailedFallbackKeepsItsOwnTree(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "limited but the fallback fails")
 	f.withFallback(t, false)
 	f.wantStoppedTree(t, f.runOne(t), eventsv1alpha1.InvocationFinished_OUTCOME_FAILED)
@@ -137,6 +139,7 @@ func TestAFailedFallbackKeepsItsOwnTree(t *testing.T) {
 //
 // Verifies: SRW-001
 func TestAStoppedRunThatWroteOutsideItsPathsKeepsNoTree(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, mode string
 		capped     bool
@@ -168,6 +171,7 @@ func TestAStoppedRunThatWroteOutsideItsPathsKeepsNoTree(t *testing.T) {
 //
 // Verifies: SRW-001
 func TestACancelledRunThatIsKilledKeepsNoTree(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "changed then ignore stop")
 	f.cancelOnceWritten("pid")
 	f.cfg.Grace = 500 * time.Millisecond
@@ -186,6 +190,7 @@ func TestACancelledRunThatIsKilledKeepsNoTree(t *testing.T) {
 //
 // Verifies: SRW-001
 func TestACancelledRunWhoseTotalsAreLostKeepsNoTree(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "changed then ignore stop")
 	f.cancelOnceWritten("pid")
 	f.cfg.Grace = 500 * time.Millisecond
@@ -205,6 +210,7 @@ func TestACancelledRunWhoseTotalsAreLostKeepsNoTree(t *testing.T) {
 //
 // Verifies: SRW-001
 func TestAFailedCheckThatChangedAFileKeepsNoTree(t *testing.T) {
+	t.Parallel()
 	f, _ := newCheckFixture(t, "changed then exit 1")
 	report := f.runOne(t)
 	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED {
@@ -222,6 +228,7 @@ func TestAFailedCheckThatChangedAFileKeepsNoTree(t *testing.T) {
 //
 // Verifies: SRW-005
 func TestOnlyASucceededInvocationStoresOutputFiles(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, mode string
 		setup      func(f *fixture)

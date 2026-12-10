@@ -23,6 +23,7 @@ import (
 //
 // Verifies: FRG-003
 func TestTheDocumentOfTheMergeNamesTheHeadCommitAndTheTrunk(t *testing.T) {
+	t.Parallel()
 	k, r := headCommitKernel(t, &headCommitWriter{}, "Ann <ann@example.com>", "c0")
 	k.cfg.TrunkBranch = "main"
 	doc := documentOfState(t, k, r, "merging")
@@ -124,6 +125,7 @@ func checkPush(t *testing.T, action *harnessv1alpha1.ForgeAction, tree, before, 
 
 // Verifies: PUL-002, PUL-003
 func TestThePushNamesTheBranchTheTitleAndTheBodyWithTheFollowUps(t *testing.T) {
+	t.Parallel()
 	k, r := pushKernel(t, &scriptClient{})
 	succeeded(t, k, r, "implementing",
 		`{"summary":"Adds X.","followUps":[{"work":"Rename Y","reason":"another topic"},{"work":"Fix Z","reason":"an unrelated defect"}]}`, "t1")
@@ -135,6 +137,7 @@ func TestThePushNamesTheBranchTheTitleAndTheBodyWithTheFollowUps(t *testing.T) {
 
 // Verifies: PUL-003
 func TestAFollowUpOfMoreThanOneLineStaysOneItem(t *testing.T) {
+	t.Parallel()
 	k, r := pushKernel(t, &scriptClient{})
 	succeeded(t, k, r, "implementing",
 		`{"summary":"Adds X.\n","followUps":[{"work":"Rename Y\nand Z","reason":"another\n\n## topic"}]}`, "t1")
@@ -146,6 +149,7 @@ func TestAFollowUpOfMoreThanOneLineStaysOneItem(t *testing.T) {
 //
 // Verifies: PUL-003
 func TestAnEmptySummaryLeavesOnlyTheFollowUps(t *testing.T) {
+	t.Parallel()
 	k, r := pushKernel(t, &scriptClient{})
 	succeeded(t, k, r, "implementing", `{"followUps":[{"work":"Rename Y","reason":"another topic"}]}`, "t1")
 	checkPush(t, pushOf(t, k, r, "pushing"), "t1", "## Proposed follow-up\n\n- Rename Y: another topic", "")
@@ -158,6 +162,7 @@ func TestAnEmptySummaryLeavesOnlyTheFollowUps(t *testing.T) {
 //
 // Verifies: PUL-002, PUL-003
 func TestALaterImplementationOutputReplacesTheBody(t *testing.T) {
+	t.Parallel()
 	k, r := pushKernel(t, &scriptClient{})
 	succeeded(t, k, r, "implementing", `{"summary":"Adds X.","followUps":[{"work":"Rename Y","reason":"another topic"}]}`, "t1")
 	succeeded(t, k, r, "implementing", `{"summary":"Adds X, with its test."}`, "t2")
@@ -177,6 +182,7 @@ func TestALaterImplementationOutputReplacesTheBody(t *testing.T) {
 //
 // Verifies: PUL-005
 func TestAPushInDoubtRunsAgainWithoutAsking(t *testing.T) {
+	t.Parallel()
 	for _, state := range []string{"pushing", "archived-pushing"} {
 		t.Run(state, func(t *testing.T) {
 			k, r := pushKernel(t, &scriptClient{})
@@ -261,6 +267,7 @@ var checkResultsStates = []string{"outside-checks", "archived-outside-checks"}
 //
 // Verifies: CIR-002
 func TestTheDocumentOfTheReadNamesTheHeadCommitOfTheNewestTree(t *testing.T) {
+	t.Parallel()
 	for _, state := range checkResultsStates {
 		t.Run(state, func(t *testing.T) {
 			k, r := pushKernel(t, &scriptClient{})
@@ -293,6 +300,7 @@ func checkRead(t *testing.T, action *harnessv1alpha1.ForgeAction, tree string) {
 //
 // Verifies: CIR-006
 func TestAReadInDoubtRunsAgainWithoutAsking(t *testing.T) {
+	t.Parallel()
 	for _, state := range checkResultsStates {
 		t.Run(state, func(t *testing.T) {
 			k, r := pushKernel(t, &scriptClient{})

@@ -75,6 +75,9 @@ func newRepo(t *testing.T, golangciLint string) {
 	}
 }
 
+// It runs alone, not in parallel: the check program reads the repository from
+// its working directory, as make runs it, so the test changes the working
+// directory of the test process (decision 0587).
 func TestRunCurrent(t *testing.T) {
 	args := servers(t)
 	newRepo(t, "2.15.0")
@@ -93,6 +96,9 @@ func TestRunCurrent(t *testing.T) {
 	}
 }
 
+// It runs alone, not in parallel: the check program reads the repository from
+// its working directory, as make runs it, so the test changes the working
+// directory of the test process (decision 0587).
 func TestRunOutOfDate(t *testing.T) {
 	args := servers(t)
 	newRepo(t, "2.14.0")
@@ -108,6 +114,9 @@ func TestRunOutOfDate(t *testing.T) {
 	}
 }
 
+// It runs alone, not in parallel: the check program reads the repository from
+// its working directory, as make runs it, so the test changes the working
+// directory of the test process (decision 0587).
 func TestRunCannotRun(t *testing.T) {
 	args := servers(t)
 	newRepo(t, "latest")
@@ -121,6 +130,7 @@ func TestRunCannotRun(t *testing.T) {
 }
 
 func TestRunUsage(t *testing.T) {
+	t.Parallel()
 	var stdout, stderr bytes.Buffer
 	if code := run([]string{"extra"}, &stdout, &stderr); code != 2 || stderr.String() != "usage: pins [-proxy url] [-crates url]\n" {
 		t.Errorf("run(extra) = %d, stderr %q; want 2 and the usage", code, stderr.String())

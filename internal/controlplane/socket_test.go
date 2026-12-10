@@ -51,6 +51,7 @@ var sockets atomic.Int64
 // embedded control plane over the Unix socket that pumi run serves
 // (decision 0206).
 func TestConformanceOverASocket(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	conformance.Run(t, start(func(t *testing.T, server *connect.Server) connect.Transport {
 		path := filepath.Join(dir, strconv.FormatInt(sockets.Add(1), 10))
@@ -89,6 +90,7 @@ func personServer(t *testing.T) *connect.Server {
 // TestTheSocketIsOnlyForItsUser: the socket's file can be read and written
 // only by the user who runs pumi (decision 0206).
 func TestTheSocketIsOnlyForItsUser(t *testing.T) {
+	t.Parallel()
 	path := serveSocket(t, personServer(t))
 	info, err := os.Lstat(path)
 	if err != nil {
@@ -102,6 +104,7 @@ func TestTheSocketIsOnlyForItsUser(t *testing.T) {
 // TestASocketLeftByAnEndedRunIsReplaced: a run that was killed leaves its
 // socket's file, and the next run listens at the same path.
 func TestASocketLeftByAnEndedRunIsReplaced(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "socket")
 	var lc net.ListenConfig
 	listener, err := lc.Listen(t.Context(), "unix", path)
@@ -144,6 +147,7 @@ func TestASocketLeftByAnEndedRunIsReplaced(t *testing.T) {
 // TestACallWithNoServerIsUnavailable: with no run serving the socket, a
 // call fails with CodeUnavailable, which the pumi commands read as no run.
 func TestACallWithNoServerIsUnavailable(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "socket")
 	client := controlplanev1alpha1connect.NewControlPlaneServiceClient(controlplane.SocketClient(path))
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)

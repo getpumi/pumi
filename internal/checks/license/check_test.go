@@ -40,6 +40,7 @@ func findings(fs []Finding) []string {
 }
 
 func TestEvaluate(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		in   func(t *testing.T) Input
 		want []string
@@ -154,6 +155,7 @@ func TestEvaluate(t *testing.T) {
 }
 
 func TestEvaluateChecked(t *testing.T) {
+	t.Parallel()
 	checked, fs := Evaluate(input(t, "gomod.json", "goroot-license.json", []Module{uuid, goVersion, yaml}, mplException))
 	if len(fs) != 0 {
 		t.Fatalf("Evaluate() findings = %q, want none", findings(fs))

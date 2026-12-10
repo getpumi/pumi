@@ -28,6 +28,7 @@ import (
 	"getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1/runnerv1alpha1connect"
 	"getpumi.dev/pumi/api/policy"
 	"getpumi.dev/pumi/internal/controlplane"
+	"getpumi.dev/pumi/internal/controlplane/clocktest"
 	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
 	"getpumi.dev/pumi/internal/controlplane/policysets"
 	"getpumi.dev/pumi/internal/kernel"
@@ -218,7 +219,7 @@ type pumi struct {
 	settings caseSettings
 	// clock is the control plane's time, which moves only when a case
 	// lets a lease expire.
-	clock *fakeClock
+	clock *clocktest.Clock
 
 	log          *embeddedlog.Log
 	reader       controlplanev1alpha1connect.ControlPlaneServiceClient
@@ -263,14 +264,15 @@ func newClone(t *testing.T) string {
 	return dir
 }
 
-// git runs cmd in dir, without the user's and the system's configuration.
-func git(t *testing.T, dir string, cmd *exec.Cmd) {
+// git runs cmd in dir, without the user's and the system's configuration,
+// with the variables env added to its environment.
+func git(t *testing.T, dir string, cmd *exec.Cmd, env ...string) {
 	t.Helper()
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(),
+	cmd.Env = append(append(os.Environ(),
 		"GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1",
 		"GIT_AUTHOR_NAME=Author", "GIT_AUTHOR_EMAIL=author@example.com",
-		"GIT_COMMITTER_NAME=Committer", "GIT_COMMITTER_EMAIL=committer@example.com")
+		"GIT_COMMITTER_NAME=Committer", "GIT_COMMITTER_EMAIL=committer@example.com"), env...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
@@ -290,7 +292,7 @@ func logFiles(clone string) (string, string) {
 // head file.
 func newPumi(t *testing.T, wf *workflow.Workflow, s caseSettings, lines [][]byte, n uint64) *pumi {
 	t.Helper()
-	p := &pumi{t: t, clone: newClone(t), wf: wf, settings: s, clock: newFakeClock(), claims: map[string]*runnerv1alpha1.ClaimResponse{}}
+	p := &pumi{t: t, clone: newClone(t), wf: wf, settings: s, clock: clocktest.New(), claims: map[string]*runnerv1alpha1.ClaimResponse{}}
 	if n > 0 {
 		logPath, headPath := logFiles(p.clone)
 		if err := os.MkdirAll(filepath.Dir(logPath), 0o750); err != nil {

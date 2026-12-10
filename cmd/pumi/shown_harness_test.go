@@ -135,6 +135,7 @@ func TestOnlyTheAPIKeyModeHasAKeyPathToCheck(t *testing.T) {
 // commands in a sandbox can run the go test commands of the plan with the
 // toolchain and modules of the machine (decision 0269).
 func TestTheShownRunsLetCommandsReadGo(t *testing.T) {
+	t.Parallel()
 	m, err := shownModels(t.Context(), writeAdapter(t))
 	if err != nil {
 		t.Fatal(err)

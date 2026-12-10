@@ -29,6 +29,7 @@ func numberedFields(md protoreflect.MessageDescriptor) []string {
 //
 // Verifies: TRK-005
 func TestTheTrunkReportsJSONIsItsProtoJSON(t *testing.T) {
+	t.Parallel()
 	report := &attestationv1alpha1.TrunkReport{Trunk: "main", Attested: 2, Commits: []*attestationv1alpha1.TrunkReport_Commit{
 		{Commit: "c", Status: attestationv1alpha1.TrunkReport_Commit_STATUS_ATTESTED, Decision: "d"},
 	}}
@@ -50,6 +51,7 @@ func TestTheTrunkReportsJSONIsItsProtoJSON(t *testing.T) {
 //
 // Verifies: TRK-001
 func TestTheTrunkReportHasTheFieldsOf0541(t *testing.T) {
+	t.Parallel()
 	report := (&attestationv1alpha1.TrunkReport{}).ProtoReflect().Descriptor()
 	want := []string{
 		"1 trunk", "2 trunk_commit", "3 start", "4 profile",

@@ -82,7 +82,9 @@ func fakeAdapterOf(api API, modes []Mode, fault string) Adapter {
 		Env:             []string{fakeEnv + "=1", fakeAPIEnv + "=" + name, fakeFaultEnv + "=" + fault},
 		NestedSession:   []string{fakeNestedEnv + "=1"},
 		ReportsRefusals: true, ReportsLimits: true,
-		// A test binary built with -race takes about a second to start.
+		// A test binary built with -race waits a second when it exits, unless
+		// GORACE sets atexit_sleep_ms=0 as make test does, and the tests run
+		// in parallel.
 		Timeout: 30 * time.Second, StopGrace: 10 * time.Second,
 	}
 }
@@ -92,6 +94,7 @@ var apis = []API{APIMessages, APIResponses}
 // TestRunPassesAGoodAdapter runs the suite against the fake adapter
 // without a fault, on each API, with each credential mode first.
 func TestRunPassesAGoodAdapter(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "linux" {
 		t.Skip("the fake adapter is the test binary at /proc/self/exe, which only Linux has")
 	}
@@ -233,6 +236,7 @@ var faults = []struct {
 // TestEachScenarioFailsAnAdapterThatBreaksIt runs each fault of the fake
 // adapter against the scenario that checks its rule, which must fail.
 func TestEachScenarioFailsAnAdapterThatBreaksIt(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "linux" {
 		t.Skip("the fake adapter is the test binary at /proc/self/exe, which only Linux has")
 	}
@@ -258,6 +262,7 @@ func TestEachScenarioFailsAnAdapterThatBreaksIt(t *testing.T) {
 //
 // Verifies: SEE-001, SEE-002
 func TestAReadOnlyRunReadsTheWorkspaceAndRunsNothing(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "linux" {
 		t.Skip("the fake adapter is the test binary at /proc/self/exe, which only Linux has")
 	}
@@ -292,6 +297,7 @@ func TestAReadOnlyRunReadsTheWorkspaceAndRunsNothing(t *testing.T) {
 // TestEveryScenarioHasAFault checks that the faults cover every scenario
 // whose rule an adapter can break.
 func TestEveryScenarioHasAFault(t *testing.T) {
+	t.Parallel()
 	for _, s := range scenarios {
 		found := false
 		for _, f := range faults {
@@ -304,6 +310,7 @@ func TestEveryScenarioHasAFault(t *testing.T) {
 }
 
 func TestScenariosAreSkippedForWhatTheAdapterSays(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "linux" {
 		t.Skip("the fake adapter is the test binary at /proc/self/exe, which only Linux has")
 	}
@@ -331,6 +338,7 @@ func TestScenariosAreSkippedForWhatTheAdapterSays(t *testing.T) {
 }
 
 func TestRefusalsAreCheckedOnlyWhereTheAdapterSaysItsHarnessReportsThem(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "linux" {
 		t.Skip("the fake adapter is the test binary at /proc/self/exe, which only Linux has")
 	}
@@ -342,6 +350,7 @@ func TestRefusalsAreCheckedOnlyWhereTheAdapterSaysItsHarnessReportsThem(t *testi
 }
 
 func TestRunRefusesAnAdapterItCannotRun(t *testing.T) {
+	t.Parallel()
 	good := fakeAdapterOf(APIMessages, []Mode{ModeAPIKey, ModeSignIn}, "")
 	for name, change := range map[string]func(*Adapter){
 		"no path":         func(a *Adapter) { a.Path = "" },

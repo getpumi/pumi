@@ -15,6 +15,7 @@ const policyJSON = `{
 }`
 
 func TestParsePolicy(t *testing.T) {
+	t.Parallel()
 	p, err := ParsePolicy([]byte(policyJSON))
 	if err != nil {
 		t.Fatal(err)
@@ -28,6 +29,7 @@ func TestParsePolicy(t *testing.T) {
 }
 
 func TestParsePolicyRejects(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct{ data, want string }{
 		"unknown field":   {`{"allowed": ["MIT"], "by_exception": [], "extra": 1}`, "unknown field"},
 		"trailing data":   {`{"allowed": ["MIT"], "by_exception": []} {}`, "data after"},
@@ -58,6 +60,7 @@ func testPolicy(t *testing.T) *Policy {
 }
 
 func TestParseExceptions(t *testing.T) {
+	t.Parallel()
 	p := testPolicy(t)
 	got, err := ParseExceptions([]byte(`{"exceptions": []}`), p)
 	if err != nil || len(got) != 0 {
@@ -76,6 +79,7 @@ func TestParseExceptions(t *testing.T) {
 }
 
 func TestParseExceptionsRejects(t *testing.T) {
+	t.Parallel()
 	p := testPolicy(t)
 	for name, tc := range map[string]struct{ data, want string }{
 		"missing list":   {`{}`, `"exceptions" is missing`},
@@ -98,6 +102,7 @@ func TestParseExceptionsRejects(t *testing.T) {
 }
 
 func TestPinnedTrivyVersion(t *testing.T) {
+	t.Parallel()
 	script := "#!/bin/sh\nset -eu\n\nGOLANGCI_LINT_VERSION=2.15.0\nTRIVY_VERSION=0.76.2\nTRIVY_SHA256_AMD64=abc\n"
 	got, err := PinnedTrivyVersion([]byte(script))
 	if err != nil || got != "0.76.2" {

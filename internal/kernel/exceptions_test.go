@@ -129,6 +129,7 @@ func checkTask(t *testing.T, task string, wants ...string) {
 
 // Verifies: EXC-002, ASK-002
 func TestTheAgentIsToldHowToAskForAnException(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{ProtectedPaths: []string{".pumi/**"}}, treeFiles{})
 	k.cfg.Base.Capabilities = testCapabilities()
 	for _, state := range []string{"planning", "second-opinion", "comparing", "plan-review", "implementing", "conformance-audit", "archived-implementing"} {
@@ -153,6 +154,7 @@ func TestTheAgentIsToldHowToAskForAnException(t *testing.T) {
 
 // Verifies: EXC-002, ASK-002
 func TestARefinementRunIsToldThatAPersonAnswers(t *testing.T) {
+	t.Parallel()
 	rk, rr := refinementKernel(t)
 	for _, state := range []string{"refining", "check"} {
 		section, ok := limitsOf(taskOf(t, mustRequest(t, rr, state, rk.refinementStates[state].GetInvoke())))
@@ -167,6 +169,7 @@ func TestARefinementRunIsToldThatAPersonAnswers(t *testing.T) {
 
 // Verifies: EXC-003
 func TestARequestThatCannotBeArguedFails(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		out, reason string
 	}{
@@ -201,6 +204,7 @@ func TestARequestThatCannotBeArguedFails(t *testing.T) {
 
 // Verifies: EXC-003
 func TestAnExceptionThatWasRefusedIsNotAskedForAgain(t *testing.T) {
+	t.Parallel()
 	d := exceptionDispute(t)
 	d.askFor("implementing", deferralOut, "")
 	d.rule(rulingOf(false, "the work can be done"))
@@ -218,6 +222,7 @@ func TestAnExceptionThatWasRefusedIsNotAskedForAgain(t *testing.T) {
 
 // Verifies: EXC-003
 func TestARefinementPlanCannotAskForAnException(t *testing.T) {
+	t.Parallel()
 	c := &scriptClient{}
 	k, r := refinementKernel(t)
 	k.cfg.Client = c
@@ -250,6 +255,7 @@ func TestARefinementPlanCannotAskForAnException(t *testing.T) {
 
 // Verifies: EXC-004
 func TestTheKernelRecordsAnExceptionRequest(t *testing.T) {
+	t.Parallel()
 	d := exceptionDispute(t)
 	planned(t, d.k, d.r, `{"plan":"the plan"}`)
 	evs := d.askFor("implementing", deferralOut, "tree-7")
@@ -286,6 +292,7 @@ func TestTheKernelRecordsAnExceptionRequest(t *testing.T) {
 
 // Verifies: EXC-004
 func TestARestartAppendsTheExceptionRequestOnlyOnce(t *testing.T) {
+	t.Parallel()
 	// A restart after the request was appended and before the transitions were
 	// decided appends it no more and fires asked once.
 	c := &scriptClient{failDecide: true}
@@ -318,6 +325,7 @@ func TestARestartAppendsTheExceptionRequestOnlyOnce(t *testing.T) {
 
 // Verifies: EXC-005, ASK-005
 func TestARequestGoesToArbitration(t *testing.T) {
+	t.Parallel()
 	t.Run("an exception", func(t *testing.T) {
 		d := exceptionDispute(t)
 		evs := d.askFor("implementing", licenseOut, "")
@@ -370,6 +378,7 @@ func TestARequestGoesToArbitration(t *testing.T) {
 
 // Verifies: EXC-006
 func TestTheRequestIsArguedOnItsTreeAndRuledWithItsMatter(t *testing.T) {
+	t.Parallel()
 	d := exceptionDispute(t)
 	evs := d.askFor("implementing", licenseOut, "tree-7")
 	requestID := ""
@@ -429,6 +438,7 @@ func TestTheRequestIsArguedOnItsTreeAndRuledWithItsMatter(t *testing.T) {
 
 // Verifies: EXC-007
 func TestThePlanGoesBackToTheStateThatAsked(t *testing.T) {
+	t.Parallel()
 	d := exceptionDispute(t)
 	d.askFor("implementing", deferralOut, "tree-7")
 	asked := d.r.invocation
@@ -462,6 +472,7 @@ func TestThePlanGoesBackToTheStateThatAsked(t *testing.T) {
 
 // Verifies: EXC-008
 func TestARulingGrantsOrRefusesTheCommandToTheRoleThatAsked(t *testing.T) {
+	t.Parallel()
 	const command = "go test ./internal/kernel/..."
 	d := exceptionDispute(t)
 	d.askFor("implementing", asking("", [3]string{command, "to see it", "2.1"}), "")
@@ -496,6 +507,7 @@ func TestARulingGrantsOrRefusesTheCommandToTheRoleThatAsked(t *testing.T) {
 
 // Verifies: EXC-009
 func TestAGrantedExceptionTakesEffectForThePlanOnly(t *testing.T) {
+	t.Parallel()
 	d := exceptionDispute(t)
 	d.askFor("implementing", deferralOut, "")
 	evs := d.rule(rulingOf(true, "no runner exists"))
@@ -524,6 +536,7 @@ func TestAGrantedExceptionTakesEffectForThePlanOnly(t *testing.T) {
 
 // Verifies: EXC-010
 func TestAGrantedEntryWaitsForAPerson(t *testing.T) {
+	t.Parallel()
 	d := exceptionDispute(t)
 	d.askFor("implementing", licenseOut, "tree-7")
 	d.argue()
@@ -555,6 +568,7 @@ func TestAGrantedEntryWaitsForAPerson(t *testing.T) {
 
 // Verifies: EXC-011
 func TestThePersonsYesIsThePlansTree(t *testing.T) {
+	t.Parallel()
 	d := exceptionDispute(t)
 	d.askFor("implementing", licenseOut, "tree-7")
 	d.rule(rulingOf(true, "the license is allowed"))
@@ -590,6 +604,7 @@ func TestThePersonsYesIsThePlansTree(t *testing.T) {
 
 // Verifies: EXC-012
 func TestARefusedExceptionReturnsTheWork(t *testing.T) {
+	t.Parallel()
 	d := exceptionDispute(t)
 	d.askFor("implementing", allowlistOut, "tree-7")
 	evs := d.rule(rulingOf(false, "the standard library suffices"))
@@ -623,6 +638,7 @@ func TestARefusedExceptionReturnsTheWork(t *testing.T) {
 
 // Verifies: EXC-008, EXC-009
 func TestARestartAppliesTheRulingThatTheLogHolds(t *testing.T) {
+	t.Parallel()
 	// A restart after the ruling was appended and before the transitions were
 	// decided applies the ruling it finds in the log before it has handled it,
 	// and appends it no more.
@@ -664,6 +680,7 @@ func TestARestartAppliesTheRulingThatTheLogHolds(t *testing.T) {
 
 // Verifies: EXC-004, EXC-006
 func TestARestartTakesTheRequestThatTheLogHolds(t *testing.T) {
+	t.Parallel()
 	// A restart after the request was appended and before the transitions were
 	// decided takes the request it finds in the log before it has handled it to
 	// arbitration, and the ruling then applies to it.
@@ -704,6 +721,7 @@ func TestARestartTakesTheRequestThatTheLogHolds(t *testing.T) {
 
 // Verifies: EXC-003
 func TestARequestThatCouldNotBeArguedCanBeAskedForAgain(t *testing.T) {
+	t.Parallel()
 	// Only a refusal by an arbitration or a person is final: a request that
 	// failed for its form can be asked for again in the right form.
 	d := exceptionDispute(t)
@@ -717,6 +735,7 @@ func TestARequestThatCouldNotBeArguedCanBeAskedForAgain(t *testing.T) {
 
 // Verifies: EXC-010, EXC-012
 func TestAnAnswerOutsideTheApprovalWaitRefusesNoException(t *testing.T) {
+	t.Parallel()
 	// An answer with no tree refuses the exception only in the wait for a
 	// person's approval; in request-escalated it lets the arbitration go on.
 	d := exceptionDispute(t)
@@ -730,6 +749,7 @@ func TestAnAnswerOutsideTheApprovalWaitRefusesNoException(t *testing.T) {
 
 // Verifies: ASK-010, EXC-005
 func TestARestartTakesTheGrantRequestThatTheLogHolds(t *testing.T) {
+	t.Parallel()
 	// As for an exception: a restart after a command request within the
 	// ceiling was appended takes it to arbitration, and the ruling grants it.
 	const command = "go test ./internal/kernel/..."

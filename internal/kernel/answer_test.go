@@ -16,6 +16,7 @@ import (
 // output, the next does not; a check in between leaves the answer for the next
 // agent run (decision 0170).
 func TestAPersonsAnswerReachesTheNextAgentRun(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	if got := taskOfState(t, k, r, "planning"); strings.Contains(got, "## A person's answer") {
 		t.Errorf("the first planning task holds an answer:\n%s", got)

@@ -20,6 +20,7 @@ import (
 // old lease number is refused, and the log does not change (decisions 0035
 // and 0191).
 func TestALateResultOfTheLostRunIsRefused(t *testing.T) {
+	t.Parallel()
 	wf, err := workflow.Load(os.DirFS(filepath.Join(workflowsDir, "recovery")), "workflow.txtpb")
 	if err != nil {
 		t.Fatal(err)

@@ -220,10 +220,8 @@ func fakeProvider(t *testing.T) *provider {
 	p := &provider{}
 	srv := httptest.NewServer(p)
 	t.Cleanup(srv.Close)
-	old := providerURLs[gateway.MessagesAPI]
-	providerURLs[gateway.MessagesAPI] = srv.URL
-	t.Setenv(testProviderEnv, srv.URL)
-	t.Cleanup(func() { providerURLs[gateway.MessagesAPI] = old })
+	setProvider(t, gateway.MessagesAPI, srv.URL)
+	setenv(t, testProviderEnv, srv.URL)
 	return p
 }
 
@@ -300,6 +298,7 @@ func (c *commandClone) resultOf(t *testing.T) *eventsv1alpha1.InvocationResult {
 // usage of the result is what the gateway counted, not what the adapter
 // reported (decisions 0230 and 0231).
 func TestRunCountsTheUsageAtTheGateway(t *testing.T) {
+	t.Parallel()
 	c := newCommandClone(t, "tracks", adapterSucceeds)
 	r := c.start()
 	c.must("add", "--track", "a", "a1")
@@ -327,7 +326,8 @@ const testKeyEnv = "PUMI_TEST_PROVIDER_KEY"
 // every call, the harness has no sign-in of its own and sends the token as
 // its API key, and the token never reaches the provider (decision 0225).
 func TestRunSendsTheAPIKeyOfTheNamedVariable(t *testing.T) {
-	t.Setenv(testKeyEnv, testProviderKey)
+	t.Parallel()
+	setenv(t, testKeyEnv, testProviderKey)
 	c := newCommandCloneWith(t, "tracks", adapterSucceeds, testModels(t, apiKeyMode))
 	r := c.start()
 	c.must("add", "--track", "a", "a1")
@@ -350,12 +350,13 @@ func TestRunSendsTheAPIKeyOfTheNamedVariable(t *testing.T) {
 // TestRunRefusesAnAPIKeyVariableThatIsNotSet: pumi run does not start when
 // the variable that the configuration file names is not set.
 func TestRunRefusesAnAPIKeyVariableThatIsNotSet(t *testing.T) {
-	t.Setenv(testKeyEnv, "")
+	t.Parallel()
+	setenv(t, testKeyEnv, "")
 	c := newCommandCloneWith(t, "tracks", adapterSucceeds, testModels(t, apiKeyMode))
 	ctx, cancel := context.WithTimeout(t.Context(), commandWait)
 	defer cancel()
 	var out bytes.Buffer
-	err := execute(ctx, c.dir, []string{"run", "--config", c.config}, &out, &out)
+	err := execute(ctx, c.environ(), c.dir, []string{"run", "--config", c.config}, &out, &out)
 	if err == nil || !strings.Contains(err.Error(), testKeyEnv) {
 		t.Errorf("pumi run = %v; want an error that names %s; its output:\n%s", err, testKeyEnv, out.String())
 	}
@@ -366,6 +367,7 @@ func TestRunRefusesAnAPIKeyVariableThatIsNotSet(t *testing.T) {
 // although the adapter completed, with the gateway's totals, and the plan
 // escalates on cap_reached (decisions 0203, 0228 and 0230).
 func TestAnAgentRunAtItsCostCapEscalates(t *testing.T) {
+	t.Parallel()
 	c := newCommandClone(t, "tracks", adapterCallsUntilRefused)
 	r := c.start()
 	c.must("add", "--track", "a", "a1")
@@ -417,6 +419,7 @@ var gatewayLine = regexp.MustCompile(`The model gateway serves at (http://127\.0
 // 127.0.0.1 at a port the system picks, refuses a call with no token, and
 // stops serving it when it stops (decision 0231).
 func TestRunServesTheGatewayUntilItStops(t *testing.T) {
+	t.Parallel()
 	c := newCommandClone(t, "tracks", adapterSucceeds)
 	r := c.start()
 	m := gatewayLine.FindStringSubmatch(r.out.String())

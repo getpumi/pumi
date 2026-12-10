@@ -57,6 +57,7 @@ func answerRun(t *testing.T, log *fakeLog, changes []*harnessv1alpha1.PersonChan
 
 // Verifies: EXC-011
 func TestAnswerRefusesAPlanThatWaitsForTheApprovalOfAnException(t *testing.T) {
+	t.Parallel()
 	f := exceptionLog(t, licenseRequest(), "exception-approving")
 	_, out, err := approvalRun(t, f, "answer", "p1", "ok")
 	if err == nil || !strings.Contains(err.Error(), "pumi grant") {
@@ -69,6 +70,7 @@ func TestAnswerRefusesAPlanThatWaitsForTheApprovalOfAnException(t *testing.T) {
 
 // Verifies: PRS-003
 func TestAnAnswerWithATreeGivesThePlanTheTreeAndItsChanges(t *testing.T) {
+	t.Parallel()
 	log := waitingIn(t, "tasks-for-a-person")
 	changes := []*harnessv1alpha1.PersonChange{{Path: ".pumi/pumi.txtpb", Object: "blob-1"}}
 	asked, out, err := answerRun(t, log, changes, "--tree", "abc123", "p", "Done.")
@@ -95,6 +97,7 @@ func TestAnAnswerWithATreeGivesThePlanTheTreeAndItsChanges(t *testing.T) {
 
 // Verifies: PRS-003
 func TestATreeIsRefusedWhenThePlanDoesNotWaitForItsTasksForAPerson(t *testing.T) {
+	t.Parallel()
 	log := waitingIn(t, "implementing-escalated")
 	_, out, err := answerRun(t, log, nil, "--tree", "abc123", "p", "Done.")
 	if err == nil || !strings.Contains(err.Error(), "does not wait for its tasks for a person") {
@@ -107,6 +110,7 @@ func TestATreeIsRefusedWhenThePlanDoesNotWaitForItsTasksForAPerson(t *testing.T)
 
 // Verifies: PRS-003
 func TestBranchWritesThePersonsTreeAfterTheChecksPassedIt(t *testing.T) {
+	t.Parallel()
 	f := waitingIn(t, "tasks-for-a-person")
 	a := f.next()
 	a.Subject = "p"
@@ -122,6 +126,7 @@ func TestBranchWritesThePersonsTreeAfterTheChecksPassedIt(t *testing.T) {
 
 // Verifies: PRS-003
 func TestAnAnswerToAPlanWithNoResultTreeComparesItsBaseTree(t *testing.T) {
+	t.Parallel()
 	f := &fakeLog{t: t}
 	f.add(events.New(&eventsv1alpha1.PlanAdded{Plan: "p", Track: "t"}, f.next()))
 	f.add(events.New(requested(t, "p", "p/1", "tree-0", "commit-0"), f.next()))

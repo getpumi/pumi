@@ -18,6 +18,7 @@ import (
 //
 // Verifies: PRQ-003
 func TestAnAgentRunThatWritesAFixedPathFails(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "success")
 	f.service.claim.Invocation.FixedPaths = []string{"internal/runner/b.go"}
 	report := f.runOne(t)
@@ -35,6 +36,7 @@ func TestAnAgentRunThatWritesAFixedPathFails(t *testing.T) {
 //
 // Verifies: PRQ-003
 func TestAnAgentRunThatWritesElsewhereSucceeds(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "success")
 	f.service.claim.Invocation.FixedPaths = []string{"internal/runner/specs/**"}
 	report := f.runOne(t)
@@ -50,6 +52,7 @@ func TestAnAgentRunThatWritesElsewhereSucceeds(t *testing.T) {
 // writes the requirements when it archives the change, so the fixed paths
 // do not bind it (decision 0328).
 func TestACheckIsNotBoundByTheFixedPaths(t *testing.T) {
+	t.Parallel()
 	f, _ := newCheckFixture(t, "archive")
 	f.service.claim.Invocation.ReturnsTree = true
 	f.service.claim.Invocation.FixedPaths = []string{"internal/runner/specs/**"}

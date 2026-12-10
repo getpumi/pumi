@@ -38,6 +38,7 @@ func readReport(t *testing.T, name string) *Report {
 }
 
 func TestParseReportGoMod(t *testing.T) {
+	t.Parallel()
 	r := readReport(t, "gomod.json")
 	if r.Version != "0.76.2" {
 		t.Errorf("Version = %q, want 0.76.2", r.Version)
@@ -64,6 +65,7 @@ func TestParseReportGoMod(t *testing.T) {
 }
 
 func TestParseReportNoLicense(t *testing.T) {
+	t.Parallel()
 	r := readReport(t, "gomod-no-license.json")
 	got, ok := r.Modules["github.com/google/uuid@v1.6.0"]
 	if !ok || len(got) != 0 {
@@ -72,6 +74,7 @@ func TestParseReportNoLicense(t *testing.T) {
 }
 
 func TestParseReportReplace(t *testing.T) {
+	t.Parallel()
 	r := readReport(t, "gomod-replace.json")
 	if got := r.Modules["github.com/gofrs/uuid@v4.4.0+incompatible"]; !slices.Equal(got, []string{"MIT"}) {
 		t.Errorf("Modules[gofrs/uuid] = %v, want [MIT]; all: %v", got, r.Modules)
@@ -79,6 +82,7 @@ func TestParseReportReplace(t *testing.T) {
 }
 
 func TestParseReportLicenseFile(t *testing.T) {
+	t.Parallel()
 	if got := readReport(t, "goroot-license.json").Files; !slices.Equal(got, []string{"BSD-3-Clause"}) {
 		t.Errorf("Files = %v, want [BSD-3-Clause]", got)
 	}
@@ -88,6 +92,7 @@ func TestParseReportLicenseFile(t *testing.T) {
 }
 
 func TestParseReportRejects(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct{ data, want string }{
 		"not json":       {"Trivy", "invalid character"},
 		"schema":         {`{"SchemaVersion": 3, "Trivy": {"Version": "0.76.2"}}`, "schema version 3"},

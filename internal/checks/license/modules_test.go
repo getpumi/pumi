@@ -110,6 +110,8 @@ func newRepo(t *testing.T, proxy string, extra map[string]string) string {
 	return root
 }
 
+// It runs alone, not in parallel: it sets the process environment from which
+// the check runs the go command (decision 0587).
 func TestBuildModules(t *testing.T) {
 	proxy, gopath := testGoEnv(t)
 	// The check sets cgo on and off itself, whatever the environment says.
@@ -133,6 +135,8 @@ func TestBuildModules(t *testing.T) {
 	}
 }
 
+// It runs alone, not in parallel: it sets the process environment from which
+// the check runs the go command (decision 0587).
 func TestBuildModulesRejectsAReplaceOutsideTheRepository(t *testing.T) {
 	proxy, _ := testGoEnv(t)
 	outside := t.TempDir()
@@ -152,6 +156,8 @@ func TestBuildModulesRejectsAReplaceOutsideTheRepository(t *testing.T) {
 	}
 }
 
+// It runs alone, not in parallel: it sets the process environment from which
+// the check runs the go command (decision 0587).
 func TestBuildModulesRejectsAnotherModuleReplacedInsideTheRepository(t *testing.T) {
 	proxy, _ := testGoEnv(t)
 	root := newRepo(t, proxy, nil)
@@ -171,6 +177,8 @@ func TestBuildModulesRejectsAnotherModuleReplacedInsideTheRepository(t *testing.
 	}
 }
 
+// It runs alone, not in parallel: it sets the process environment from which
+// the check runs the go command (decision 0587).
 func TestBuildModulesReportsAGoListError(t *testing.T) {
 	proxy, _ := testGoEnv(t)
 	root := newRepo(t, proxy, map[string]string{"cmd/core/main.go": "package main\n\nimport _ \"example.com/missing\"\n\nfunc main() {}\n"})
@@ -180,6 +188,7 @@ func TestBuildModulesReportsAGoListError(t *testing.T) {
 }
 
 func TestPlatforms(t *testing.T) {
+	t.Parallel()
 	got, err := Platforms(context.Background(), ".")
 	if err != nil {
 		t.Fatal(err)
@@ -197,6 +206,7 @@ func TestPlatforms(t *testing.T) {
 }
 
 func TestStandardLibrary(t *testing.T) {
+	t.Parallel()
 	m, err := StandardLibrary(context.Background(), ".")
 	if err != nil {
 		t.Fatal(err)

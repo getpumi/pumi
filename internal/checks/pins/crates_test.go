@@ -59,6 +59,7 @@ func sources(t *testing.T, overrides map[string]response) Sources {
 }
 
 func TestMaxStableVersion(t *testing.T) {
+	t.Parallel()
 	v, err := newCrates(t, nil).MaxStableVersion(t.Context(), "cedar-policy-cli")
 	if err != nil || v != "4.15.0" {
 		t.Errorf("MaxStableVersion(cedar-policy-cli) = %q, %v; want 4.15.0, nil", v, err)
@@ -66,6 +67,7 @@ func TestMaxStableVersion(t *testing.T) {
 }
 
 func TestMaxStableVersionErrors(t *testing.T) {
+	t.Parallel()
 	for name, resp := range map[string]response{
 		"unknown crate": {404, `{"errors":[{"detail":"crate does not exist"}]}`},
 		"server error":  {500, "boom"},

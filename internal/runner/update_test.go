@@ -167,7 +167,7 @@ func newUpdate(t *testing.T, plan edit, trunk ...edit) *updateCase {
 	git(t, dir, "commit")
 	c.head = git(t, dir, "head")
 	c.makeTrunk(trunk)
-	t.Setenv(forgeUpdateSource, c.src)
+	setFake(t, forgeUpdateSource, c.src)
 	f.doc.Input.Tree = objectOf(t, dir, c.head+"^{tree}")
 	f.doc.BaseCommit = c.c1
 	f.doc.OutputMessage = "pumi.forge.v1alpha1.Update"
@@ -230,7 +230,7 @@ func (c *updateCase) reports(commit, tree string) {
 	if commit != "" {
 		out = `{"trunkCommit":"` + commit + `","trunkTree":"` + tree + `"}`
 	}
-	c.t.Setenv(fakeAdapterOutput, out)
+	setFake(c.t, fakeAdapterOutput, out)
 }
 
 // run runs the update and returns its report.
@@ -266,6 +266,7 @@ func (c *updateCase) holds(commit string) {
 
 // Verifies: UPD-003
 func TestAnUpdateWithNoConflictMergesTheTrunkIntoThePlan(t *testing.T) {
+	t.Parallel()
 	c := newUpdate(t, put("a.txt", "1\n2\n3\n4\n5\n6\n7\n8\nnine\n"), put("b.txt", "trunk b\n"))
 	out := c.succeeds(c.run())
 	tree := c.f.service.report(t).GetResult().GetTree()
@@ -284,6 +285,7 @@ func TestAnUpdateWithNoConflictMergesTheTrunkIntoThePlan(t *testing.T) {
 
 // Verifies: UPD-003
 func TestAnUpdateOfATrunkSeveralCommitsAheadMergesFromTheBaseCommit(t *testing.T) {
+	t.Parallel()
 	c := newUpdate(t, put("a.txt", "1\n2\n3\n4\n5\n6\n7\n8\nnine\n"),
 		put("a.txt", "one\n2\n3\n4\n5\n6\n7\n8\n9\n"), put("b.txt", "trunk b\n"))
 	out := c.succeeds(c.run())
@@ -303,6 +305,7 @@ func TestAnUpdateOfATrunkSeveralCommitsAheadMergesFromTheBaseCommit(t *testing.T
 
 // Verifies: UPD-003
 func TestAnUpdateWithTheSameLinesChangedListsTheConflictWithItsMarkers(t *testing.T) {
+	t.Parallel()
 	c := newUpdate(t, put("a.txt", "1\n2\n3\n4\n5\n6\n7\n8\nplan\n"), put("a.txt", "1\n2\n3\n4\n5\n6\n7\n8\ntrunk\n"))
 	out := c.succeeds(c.run())
 	tree := c.f.service.report(t).GetResult().GetTree()
@@ -317,6 +320,7 @@ func TestAnUpdateWithTheSameLinesChangedListsTheConflictWithItsMarkers(t *testin
 
 // Verifies: UPD-003
 func TestAConflictThatLeavesNoMarkersIsListedWithTheSidesThatHoldTheFile(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name        string
 		plan, trunk edit
@@ -350,6 +354,7 @@ func TestAConflictThatLeavesNoMarkersIsListedWithTheSidesThatHoldTheFile(t *test
 
 // Verifies: UPD-003
 func TestAConflictOfTwoBinaryFilesIsListedWithNoMarkers(t *testing.T) {
+	t.Parallel()
 	c := newUpdate(t, put("a.txt", "plan\x00binary\n"), put("a.txt", "trunk\x00binary\n"))
 	out := c.succeeds(c.run())
 	want := &forgev1alpha1.Update_Conflict{Path: "a.txt", InBase: true, InPlan: true, InTrunk: true}
@@ -360,6 +365,7 @@ func TestAConflictOfTwoBinaryFilesIsListedWithNoMarkers(t *testing.T) {
 
 // Verifies: UPD-003
 func TestAnUpdateWhoseTrunkTheWorkspaceDoesNotHoldFailsWithNoTreeAndNoOutput(t *testing.T) {
+	t.Parallel()
 	one := []edit{put("b.txt", "t\n")}
 	for _, tc := range []struct {
 		name  string
@@ -376,7 +382,7 @@ func TestAnUpdateWhoseTrunkTheWorkspaceDoesNotHoldFailsWithNoTreeAndNoOutput(t *
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.fetch != "" {
-				t.Setenv(forgeUpdateFetch, tc.fetch)
+				setFake(t, forgeUpdateFetch, tc.fetch)
 			}
 			c := newUpdate(t, put("a.txt", "1\n2\n3\n4\n5\n6\n7\n8\nnine\n"), tc.trunk...)
 			if tc.set != nil {
@@ -398,6 +404,7 @@ func TestAnUpdateWhoseTrunkTheWorkspaceDoesNotHoldFailsWithNoTreeAndNoOutput(t *
 // two regular files only, the candidate for markers, whatever the order of the
 // stages.
 func TestTheConflictedFileInfoGivesEachPathsSidesAndMarkersOnlyForTwoRegularFiles(t *testing.T) {
+	t.Parallel()
 	const tree = "1111111111111111111111111111111111111111"
 	out := "0\x00" + tree + "\x00" +
 		"100644 aaaa 1\ta.txt\x00100644 bbbb 2\ta.txt\x00120000 cccc 3\ta.txt\x00" +

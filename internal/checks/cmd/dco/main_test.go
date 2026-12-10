@@ -58,6 +58,9 @@ func newRepo(t *testing.T, identities string, messages ...string) {
 	}
 }
 
+// It runs alone, not in parallel: the check program reads the repository from
+// its working directory, as make runs it, so the test changes the working
+// directory of the test process (decision 0587).
 func TestRunPassesWhenEveryCommitIsSignedOff(t *testing.T) {
 	newRepo(t, identities,
 		"One\n\nSigned-off-by: Jane Doe <jane@example.com>\n",
@@ -74,6 +77,9 @@ func TestRunPassesWhenEveryCommitIsSignedOff(t *testing.T) {
 	}
 }
 
+// It runs alone, not in parallel: the check program reads the repository from
+// its working directory, as make runs it, so the test changes the working
+// directory of the test process (decision 0587).
 func TestRunFailsOnCommitsWithoutSignOff(t *testing.T) {
 	newRepo(t, identities,
 		"One\n\nSigned-off-by: Jane Doe <jane@example.com>\n",
@@ -94,6 +100,9 @@ func TestRunFailsOnCommitsWithoutSignOff(t *testing.T) {
 	}
 }
 
+// It runs alone, not in parallel: the check program reads the repository from
+// its working directory, as make runs it, so the test changes the working
+// directory of the test process (decision 0587).
 func TestRunReportsErrors(t *testing.T) {
 	tests := []struct {
 		name       string

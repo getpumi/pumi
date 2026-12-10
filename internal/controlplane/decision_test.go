@@ -153,6 +153,7 @@ func basisNames(d *eventsv1alpha1.DecisionMade) []string {
 }
 
 func TestSettingsGiveEverySettingOfTheSchema(t *testing.T) {
+	t.Parallel()
 	want := []string{}
 	for _, s := range policy.Settings() {
 		want = append(want, s.Name)
@@ -164,6 +165,7 @@ func TestSettingsGiveEverySettingOfTheSchema(t *testing.T) {
 }
 
 func TestMaxAttemptsIsTheGatesOwn(t *testing.T) {
+	t.Parallel()
 	// The profile sets maxAttempts for each gate (decision 0044), and a
 	// gate with no setting has none, so a decision that reads it denies.
 	settings := Settings{MaxAttempts: map[string]int64{"dco": 3, "spec": 1}}
@@ -215,6 +217,7 @@ func attemptsIn(t *testing.T, d *eventsv1alpha1.DecisionMade) *factsv1alpha1.Att
 }
 
 func TestRetryReadsTheAttemptsAndTheMaxAttemptsOfTheGateItRetries(t *testing.T) {
+	t.Parallel()
 	// retry reads attempts and the profile's maxAttempts for the gate of the
 	// state the plan is in, which the plan's last transition entered, and
 	// core.attempts-left forbids it when the gate has none left (decision
@@ -250,6 +253,7 @@ func TestRetryReadsTheAttemptsAndTheMaxAttemptsOfTheGateItRetries(t *testing.T) 
 }
 
 func TestARetryOutsideAGateDenies(t *testing.T) {
+	t.Parallel()
 	// A plan with no transition, or in a state with no gate, has no gate to
 	// retry, so its retry reads the in-doubt attempts and maxAttempts, and
 	// with no maxAttempts for in-doubt it is denied (decisions 0143 and
@@ -295,6 +299,7 @@ func checkInDoubtRetries(t *testing.T, s *Service, tests []inDoubtRetry) {
 }
 
 func TestARetryOutsideAGateReadsTheInDoubtAttempts(t *testing.T) {
+	t.Parallel()
 	// A retry from a state with no gate is the retry of an invocation in
 	// doubt. It reads the plan's in-doubt attempts, its in-doubt transitions
 	// back into the state they left, and the profile's maxAttempts for
@@ -321,6 +326,7 @@ func TestARetryOutsideAGateReadsTheInDoubtAttempts(t *testing.T) {
 }
 
 func TestARetryOutsideAGateCountsTheRunsAgainOfAFailedInvocation(t *testing.T) {
+	t.Parallel()
 	// A failed invocation fires failed, and a state with no gate runs it
 	// again on retry (decision 0235). Such a retry reads the same in-doubt
 	// attempts, which count the plan's transitions on in-doubt and on failed
@@ -344,6 +350,7 @@ func TestARetryOutsideAGateCountsTheRunsAgainOfAFailedInvocation(t *testing.T) {
 }
 
 func TestAPlanNeverAddedIsDeniedExceptForThePermissions(t *testing.T) {
+	t.Parallel()
 	// A plan with no plan.added is unknown: a workflow action, a gate or
 	// merge for it is denied before Cedar, with that reason and no facts
 	// (decision 0176). A permission is still decided by Cedar (decision
@@ -365,6 +372,7 @@ func TestAPlanNeverAddedIsDeniedExceptForThePermissions(t *testing.T) {
 }
 
 func TestAGateWithNoMaxAttemptsDenies(t *testing.T) {
+	t.Parallel()
 	s := testService(t)
 	s.cfg.Settings.MaxAttempts = map[string]int64{"spec": 1}
 	dcoFacts(s)
@@ -377,6 +385,7 @@ func TestAGateWithNoMaxAttemptsDenies(t *testing.T) {
 }
 
 func TestTheWorkflowActionsAreDecided(t *testing.T) {
+	t.Parallel()
 	// The five workflow actions (decisions 0169 and 0171): escalate reads no
 	// facts and a core policy permits it for the kernel; advance and resume
 	// read the usage and the hard caps; ask reads questions.open, which has
@@ -440,6 +449,7 @@ func usageIn(t *testing.T, d *eventsv1alpha1.DecisionMade) *factsv1alpha1.Usage 
 }
 
 func TestAdvanceReadsTheUsageOfTheResult(t *testing.T) {
+	t.Parallel()
 	// The usage fact is the usage of the invocation's invocation.result,
 	// which the runner fills with the model gateway's totals (decision
 	// 0230), and the hard caps apply to it. The usage projection is the
@@ -482,6 +492,7 @@ func TestAdvanceReadsTheUsageOfTheResult(t *testing.T) {
 //
 // Verifies: LVL-001
 func TestTheCoreAndTheInvariantsAreInEveryPolicySet(t *testing.T) {
+	t.Parallel()
 	files := policyFiles(Config{Policies: []PolicyFile{{Name: "lower.cedar", Text: permitAllText}}})
 	names := []string{}
 	for _, f := range files {
@@ -496,6 +507,7 @@ func TestTheCoreAndTheInvariantsAreInEveryPolicySet(t *testing.T) {
 }
 
 func TestDecideAllowsWithEveryFactAndRecordsTheBasis(t *testing.T) {
+	t.Parallel()
 	s := testService(t)
 	dcoFacts(s)
 	write(t, s, "plan-a", &eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"},
@@ -517,6 +529,7 @@ func TestDecideAllowsWithEveryFactAndRecordsTheBasis(t *testing.T) {
 }
 
 func TestDecideDeniesWithoutAFactAndLeavesItOutOfTheBasis(t *testing.T) {
+	t.Parallel()
 	s := testService(t)
 	dcoFacts(s)
 	delete(s.projections, "dco.signed")
@@ -535,6 +548,7 @@ func TestDecideDeniesWithoutAFactAndLeavesItOutOfTheBasis(t *testing.T) {
 }
 
 func TestDecideReadsTheLogOnlyUpToTheHeadItDecidesAt(t *testing.T) {
+	t.Parallel()
 	s := testService(t)
 	write(t, s, "plan-a", &eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"},
 		&eventsv1alpha1.TransitionFired{Plan: "plan-a", FromState: "a", ToState: "dco", Trigger: "t", Gate: "dco"})
@@ -560,6 +574,7 @@ func TestDecideReadsTheLogOnlyUpToTheHeadItDecidesAt(t *testing.T) {
 }
 
 func TestAFailingOrWrongProjectionGivesNoFact(t *testing.T) {
+	t.Parallel()
 	s := testService(t)
 	write(t, s, "plan-a", &eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"})
 	for name, p := range map[string]projections.Projection{
@@ -593,6 +608,7 @@ func verdict(t *testing.T) *cloudeventsv1.CloudEvent {
 }
 
 func TestAVerdictIsWrittenOnlyFromTheGateRole(t *testing.T) {
+	t.Parallel()
 	s := testService(t)
 	gate := principal{caller: CallerRunner, id: "r1", role: "gate"}
 	positions, err := s.appendAs(t.Context(), gate, []*cloudeventsv1.CloudEvent{verdict(t)}, nil)
@@ -624,6 +640,7 @@ func TestAVerdictIsWrittenOnlyFromTheGateRole(t *testing.T) {
 }
 
 func TestAPermissionIsDecidedAgainWhenTheHeadMoves(t *testing.T) {
+	t.Parallel()
 	s := testService(t)
 	moved := false
 	s.trace = func(string) {
@@ -666,6 +683,7 @@ func cancel(t *testing.T, subject string, data *eventsv1alpha1.CancelRequested) 
 }
 
 func TestTheCancelPermissionIsDecidedForThePlanTheCancelNames(t *testing.T) {
+	t.Parallel()
 	// A cancel with a plan and no invocation cancels the plan; one with an
 	// invocation cancels that invocation (decision 0170). The plan the data
 	// names is the Cedar resource, and the subject is when it names none.

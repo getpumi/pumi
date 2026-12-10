@@ -80,6 +80,7 @@ func topLevelMessages(t *testing.T) []string {
 }
 
 func TestEveryTopLevelMessageHasAJSONSchema(t *testing.T) {
+	t.Parallel()
 	want := []string{}
 	for _, name := range topLevelMessages(t) {
 		want = append(want, name+".jsonschema.bundle.json")

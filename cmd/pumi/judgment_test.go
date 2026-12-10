@@ -104,6 +104,7 @@ func expectDecision(t *testing.T, what string, res *controlplanev1alpha1.DecideR
 //
 // Verifies: JDG-012
 func TestTheJudgmentGatesHoldAtTheLevelsAProjectRuns(t *testing.T) {
+	t.Parallel()
 	levels := []struct {
 		name string
 		load func(*testing.T) controlplane.Config
@@ -194,6 +195,7 @@ func TestTheJudgmentGatesHoldAtTheLevelsAProjectRuns(t *testing.T) {
 //
 // Verifies: JDG-012, JDG-008
 func TestARoundOfJudgesAtTheLevelsAProjectRuns(t *testing.T) {
+	t.Parallel()
 	levels := map[string]func(*testing.T) controlplane.Config{
 		"the public default profile": publicDefaultLevel,
 		"the repository's own file":  ownLevel,

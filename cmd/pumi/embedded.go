@@ -190,9 +190,12 @@ func newPlane(plane controlplane.Config, log *embeddedlog.Log, blobs blobstore.S
 // names the build's version in each merge's trailers (approved-merge AMG-004
 // and AMG-009).
 //
+// It reads the variables that the configuration names, and the providers'
+// URLs, from env, and gives the runner env's variables.
+//
 // Each of adjust changes the control plane's configuration before it is used.
 // pumi run gives none; tests change the level with them.
-func runEmbedded(ctx context.Context, dir, configPath string, out io.Writer, adjust ...func(*controlplane.Config)) error {
+func runEmbedded(ctx context.Context, env environment, dir, configPath string, out io.Writer, adjust ...func(*controlplane.Config)) error {
 	cfg, err := readConfig(configPath)
 	if err != nil {
 		return err
@@ -213,7 +216,7 @@ func runEmbedded(ctx context.Context, dir, configPath string, out io.Writer, adj
 	if err != nil {
 		return err
 	}
-	if err := checkWorkflows(cfg, wf, refinementWf, level.Settings.MetricThresholds); err != nil {
+	if err := checkWorkflows(cfg, env, wf, refinementWf, level.Settings.MetricThresholds); err != nil {
 		return err
 	}
 	id, err := person(ctx, dir)
@@ -233,6 +236,11 @@ func runEmbedded(ctx context.Context, dir, configPath string, out io.Writer, adj
 		return err
 	}
 	defer func() { _ = blobs.Close() }()
+	// The only runner of embedded mode is the one in this process, so the
+	// control plane expires the leases that the log holds when it starts,
+	// which a runner that ended with an earlier pumi run held (decision 0588).
+	// A command that reads the log without pumi run leaves them.
+	level.ExpireLeasesAtStart = true
 	svc, plane, err := newPlane(level, log, blobs, cfg)
 	if err != nil {
 		return err
@@ -256,7 +264,7 @@ func runEmbedded(ctx context.Context, dir, configPath string, out io.Writer, adj
 		return err
 	}
 	defer func() { _ = os.RemoveAll(work) }()
-	gw, err := serveGateway(ctx, cfg, out)
+	gw, err := serveGateway(ctx, cfg, env, out)
 	if err != nil {
 		_ = sock.Close()
 		return err
@@ -271,7 +279,7 @@ func runEmbedded(ctx context.Context, dir, configPath string, out io.Writer, adj
 	// The runner and the kernel's question about a merge in doubt use one
 	// configuration, and share the output.
 	rcfg := runnerConfig(cfg, gw, blobs, dir, work, out)
-	rcfg.Service = runnerClient
+	rcfg.Service, rcfg.Environ = runnerClient, env.vars
 	parts := []func() error{
 		func() error { return sock.Serve(ctx, personServer) },
 		func() error { return runner.Run(ctx, rcfg) },
@@ -393,12 +401,12 @@ func kernelConfig(cfg *config, plane controlplane.Config) kernel.Config {
 // agent run of a model role with no grant (decisions 0257, 0272 and 0355,
 // forge-adapter FRG-002 and FRG-004), and a level that sets a metric
 // threshold, in thresholds, when the configuration names no program for the
-// metrics (code-metrics MTR-005).
-func checkWorkflows(cfg *config, wf, refinementWf *workflow.Workflow, thresholds map[string]int64) error {
+// metrics (code-metrics MTR-005). It reads the token's variable from env.
+func checkWorkflows(cfg *config, env environment, wf, refinementWf *workflow.Workflow, thresholds map[string]int64) error {
 	if err := resolveRoles(cfg, wf, refinementWf); err != nil {
 		return err
 	}
-	if err := errors.Join(checkPrograms(cfg, wf, thresholds), checkForgeNamed(cfg, wf), checkForgeToken(cfg, wf)); err != nil {
+	if err := errors.Join(checkPrograms(cfg, wf, thresholds), checkForgeNamed(cfg, wf), checkForgeToken(cfg, env, wf)); err != nil {
 		return err
 	}
 	return checkGrants(cfg, wf, refinementWf)

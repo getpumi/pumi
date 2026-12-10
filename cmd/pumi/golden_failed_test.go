@@ -67,6 +67,7 @@ func lastFired(t *testing.T, evs []*cloudeventsv1.CloudEvent) *eventsv1alpha1.Tr
 // advance to done; retry is allowed, and the run is requested again as a
 // new invocation (decision 0235).
 func TestAFailedAgentRunRunsAgain(t *testing.T) {
+	t.Parallel()
 	p := cancelPumi(t, "spike", failedSettings)
 	p.doSteps(addPlanA, claimStep, reportFailedOf("plan-a/1"))
 	evs := p.events()
@@ -88,6 +89,7 @@ func TestAFailedAgentRunRunsAgain(t *testing.T) {
 // escalates with a question that says the run failed (decisions 0169 and
 // 0235).
 func TestAFailedAgentRunWhoseRetryIsDeniedEscalates(t *testing.T) {
+	t.Parallel()
 	p := cancelPumi(t, "spike", failedSettings)
 	p.doSteps(addPlanA, claimStep, reportFailedOf("plan-a/1"), claimStep, reportFailedOf("plan-a/2"))
 	evs := p.events()
@@ -109,6 +111,7 @@ func TestAFailedAgentRunWhoseRetryIsDeniedEscalates(t *testing.T) {
 // names each of them (decision 0249). The refusals of the first run, which
 // is not the one that escalates, are not named.
 func TestTheReasonOfAnEscalationNamesTheRefusals(t *testing.T) {
+	t.Parallel()
 	p := cancelPumi(t, "spike", failedSettings)
 	p.doSteps(addPlanA, claimStep, reportFailedWithRefusalsOf("plan-a/1"), claimStep, reportFailedOf("plan-a/2"))
 	raised := kernelEvents(p.events(), events.TypeEscalationRaised, casePlan)

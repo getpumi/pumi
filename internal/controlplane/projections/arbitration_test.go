@@ -17,6 +17,7 @@ import (
 
 // Verifies: ARB-009
 func TestTheArbitrationFact(t *testing.T) {
+	t.Parallel()
 	planAdded := func(t *testing.T) *cloudeventsv1.CloudEvent {
 		t.Helper()
 		return event(t, 1, &eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"})

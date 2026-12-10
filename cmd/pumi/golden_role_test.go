@@ -18,6 +18,7 @@ import (
 // the kernel writes the role into the invocation document (decision
 // 0233).
 func TestTheInvocationDocumentCarriesTheStatesModelRole(t *testing.T) {
+	t.Parallel()
 	p := cancelPumi(t, "spike", caseSettings{})
 	p.doSteps(addPlanA)
 	requested := kernelEvents(p.events(), events.TypeInvocationRequested, casePlan)

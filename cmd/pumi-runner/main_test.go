@@ -10,6 +10,7 @@ import (
 )
 
 func TestRunWritesNameAndVersion(t *testing.T) {
+	t.Parallel()
 	var buf bytes.Buffer
 	if err := run(&buf); err != nil {
 		t.Fatalf("run() error = %v", err)

@@ -14,6 +14,7 @@ import (
 )
 
 func TestParsePlanReadsTheFrontMatter(t *testing.T) {
+	t.Parallel()
 	src := "---\n" +
 		"plan: PL-02\n" +
 		"change: a-humans-work-counts\n" +
@@ -45,6 +46,7 @@ func TestParsePlanReadsTheFrontMatter(t *testing.T) {
 }
 
 func TestParsePlanRefusesAPlanWithoutWhatTheRunNeeds(t *testing.T) {
+	t.Parallel()
 	for name, src := range map[string]string{
 		"no front matter":   "# PL-01\n",
 		"unended":           "---\nplan: PL-01\n",
@@ -62,6 +64,7 @@ func TestParsePlanRefusesAPlanWithoutWhatTheRunNeeds(t *testing.T) {
 }
 
 func TestTheSpikeTaskGivesThePlanFile(t *testing.T) {
+	t.Parallel()
 	wf, err := workflow.Load(os.DirFS(filepath.Join(workflowsDir, "spike")), "workflow.txtpb")
 	if err != nil {
 		t.Fatal(err)

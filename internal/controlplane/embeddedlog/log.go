@@ -71,12 +71,14 @@ type Log struct {
 	trace func(step string)
 }
 
-// record is what the Log keeps in memory for one committed event.
+// record is what the Log keeps in memory for one committed event: its type
+// and subject, which the indexes hold, and the event, decoded once when it is
+// read on open or appended, so that a Read does not decode the line again.
+// Read returns copies, so that a caller cannot change what the Log holds.
 type record struct {
-	offset  int64
-	length  int
 	typ     string
 	subject string
+	event   *cloudeventsv1.CloudEvent
 }
 
 // Open opens the event log of the git clone that dir is in: the files in
@@ -269,10 +271,7 @@ func (l *Log) Read(f Filter) ([]Entry, uint64, error) {
 		if f.Subject != "" && r.subject != f.Subject {
 			continue
 		}
-		e, err := l.event(p, r)
-		if err != nil {
-			return nil, 0, err
-		}
+		e, _ := proto.Clone(r.event).(*cloudeventsv1.CloudEvent)
 		entries = append(entries, Entry{Position: p, Event: e})
 		if f.Limit > 0 && len(entries) == f.Limit {
 			break
@@ -301,19 +300,6 @@ func (l *Log) candidates(f Filter) []uint64 {
 	}
 	i, _ := slices.BinarySearch(positions, f.After+1)
 	return positions[i:]
-}
-
-// event reads the committed event at position p, whose record is r.
-func (l *Log) event(p uint64, r record) (*cloudeventsv1.CloudEvent, error) {
-	line := make([]byte, r.length)
-	if _, err := l.file.ReadAt(line, r.offset); err != nil {
-		return nil, fmt.Errorf("%s line %d: %w", filepath.Join(l.dir, logName), p, err)
-	}
-	var e cloudeventsv1.CloudEvent
-	if err := protojson.Unmarshal(line, &e); err != nil {
-		return nil, fmt.Errorf("%s line %d: %w", filepath.Join(l.dir, logName), p, err)
-	}
-	return &e, nil
 }
 
 // Append writes evs to the end of the log, all or none, and returns their
@@ -447,10 +433,9 @@ func (l *Log) encode(evs []*cloudeventsv1.CloudEvent) ([]byte, []record, string,
 			return nil, nil, "", fmt.Errorf("event %d of the append: its protojson has a newline", i+1)
 		}
 		records = append(records, record{
-			offset:  l.end + int64(buf.Len()),
-			length:  len(line),
 			typ:     e.GetType(),
 			subject: e.GetAttributes()["subject"].GetCeString(),
+			event:   e,
 		})
 		buf.Write(line)
 		buf.WriteByte('\n')

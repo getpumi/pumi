@@ -83,6 +83,7 @@ func switchedClaims(t *testing.T, p *pumi, invocations ...string) map[string]boo
 // handle the switch, which changes only which adapter the runner starts
 // (decisions 0235 and 0246).
 func TestAFallbackSwitchesTheRoleForTheNextRun(t *testing.T) {
+	t.Parallel()
 	p := cancelPumi(t, "spike", failedSettings)
 	p.doSteps(addPlanA, claimStep, reportSwitchedOf("plan-a/1", eventsv1alpha1.InvocationFinished_OUTCOME_FAILED), claimStep)
 	if got := switchedClaims(t, p, "plan-a/1", "plan-a/2"); got["plan-a/1"] || !got["plan-a/2"] {

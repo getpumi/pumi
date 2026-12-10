@@ -71,6 +71,7 @@ func (f *fixture) checkNoGateway(t *testing.T) {
 // and the adapter gets no gateway address or token but the role's models
 // (decisions 0240 and 0254). A runner with no gateway at all runs it too.
 func TestASignInRunStartsNoGateway(t *testing.T) {
+	t.Parallel()
 	for _, withGateway := range []bool{true, false} {
 		t.Run(map[bool]string{true: "beside a gateway", false: "with no gateway"}[withGateway], func(t *testing.T) {
 			f := newFixture(t, "success")
@@ -98,6 +99,7 @@ func TestASignInRunStartsNoGateway(t *testing.T) {
 // the runner's count and price of the adapter's figures, with the measured
 // wall time, not the result's own figures (decision 0241).
 func TestASignInRunUnderItsCapIsTheRunnersCount(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "figures")
 	f.signIn()
 	report := f.runOne(t)
@@ -119,6 +121,7 @@ func TestASignInRunUnderItsCapIsTheRunnersCount(t *testing.T) {
 // cost cap, the runner closes the adapter's standard input and reports
 // cap reached, with the runner's count (decision 0241).
 func TestASignInRunIsStoppedAtItsCap(t *testing.T) {
+	t.Parallel()
 	for name, budget := range map[string]*harnessv1alpha1.Usage{
 		"tokens": {Tokens: 5 * oneFigureTokens},
 		"cost":   {CostMicrodollars: microdollars(5 * figurePicodollars)},
@@ -159,6 +162,7 @@ func checkStoppedAtCap(t *testing.T, budget *harnessv1alpha1.Usage) {
 // result, and the caps are checked when the run ends (decisions 0241 and
 // 0243).
 func TestASignInRunWithoutFiguresIsCheckedWhenItEnds(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name    string
 		budget  *harnessv1alpha1.Usage
@@ -204,6 +208,7 @@ func checkEndOfRun(t *testing.T, budget *harnessv1alpha1.Usage, want eventsv1alp
 // figure whose model the price table does not list, so it stops the run
 // and fails it, as the gateway refuses such a call.
 func TestAFigureOfAnUnlistedModelFailsASignInRun(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "unlisted figure")
 	f.signIn()
 	report := f.runOne(t)
@@ -222,6 +227,7 @@ func TestAFigureOfAnUnlistedModelFailsASignInRun(t *testing.T) {
 // allowed paths fails a run on the sign-in path as it does through the
 // gateway (decisions 0159 and 0241).
 func TestTheConfinementCheckHoldsOnTheSignInPath(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "outside")
 	f.signIn()
 	report := f.runOne(t)
@@ -238,6 +244,7 @@ func TestTheConfinementCheckHoldsOnTheSignInPath(t *testing.T) {
 // starts; and a runner with a sign-in adapter but no price table is
 // refused (decisions 0226, 0241 and 0254).
 func TestASignInRunIsRefused(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name   string
 		setup  func(f *fixture)

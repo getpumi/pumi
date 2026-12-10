@@ -27,6 +27,7 @@ func controlPlaneService(t *testing.T) protoreflect.ServiceDescriptor {
 }
 
 func TestControlPlaneServiceHasTheFourVerbs(t *testing.T) {
+	t.Parallel()
 	methods := controlPlaneService(t).Methods()
 	got := []string{}
 	for i := range methods.Len() {
@@ -64,19 +65,29 @@ func fieldsOf(msg protoreflect.MessageDescriptor, path string, seen map[protoref
 }
 
 func TestNoRequestNamesItsPrincipalOrTenant(t *testing.T) {
-	methods := controlPlaneService(t).Methods()
+	t.Parallel()
+	checkNoPrincipalOrTenant(t, controlPlaneService(t), "caller")
+}
+
+// checkNoPrincipalOrTenant fails the test when a field of a request of
+// service names the principal or the tenant of who, which come from its
+// identity (decision 0156).
+func checkNoPrincipalOrTenant(t *testing.T, service protoreflect.ServiceDescriptor, who string) {
+	t.Helper()
+	methods := service.Methods()
 	for i := range methods.Len() {
 		in := methods.Get(i).Input()
 		fieldsOf(in, string(in.Name()), map[protoreflect.FullName]bool{}, func(path string, f protoreflect.FieldDescriptor) {
 			name := strings.ToLower(string(f.Name()))
 			if strings.Contains(name, "principal") || strings.Contains(name, "tenant") {
-				t.Errorf("%s names the caller's principal or tenant, which come from its identity (decision 0156)", path)
+				t.Errorf("%s names the %s's principal or tenant, which come from its identity (decision 0156)", path, who)
 			}
 		})
 	}
 }
 
 func TestDecideTakesNoFactValues(t *testing.T) {
+	t.Parallel()
 	in := controlPlaneService(t).Methods().ByName("Decide").Input()
 	keys := []string{}
 	fieldsOf(in, string(in.Name()), map[protoreflect.FullName]bool{}, func(path string, f protoreflect.FieldDescriptor) {
@@ -126,6 +137,7 @@ func field(t *testing.T, message, name string) protoreflect.FieldDescriptor {
 }
 
 func TestPositionsAndVersions(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		message, field string
 		list           bool
@@ -147,6 +159,7 @@ func TestPositionsAndVersions(t *testing.T) {
 }
 
 func TestQueryAndSubscribeTakeTheSameFilter(t *testing.T) {
+	t.Parallel()
 	q, s := field(t, "QueryRequest", "filter"), field(t, "SubscribeRequest", "filter")
 	if q.Message() == nil || q.Message() != s.Message() {
 		t.Fatalf("QueryRequest.filter and SubscribeRequest.filter are not the same message")
@@ -163,6 +176,7 @@ func TestQueryAndSubscribeTakeTheSameFilter(t *testing.T) {
 }
 
 func TestAConditionIsAVersionOrNoEvents(t *testing.T) {
+	t.Parallel()
 	version, none := field(t, "Condition", "version"), field(t, "Condition", "no_events")
 	field(t, "Condition", "subject")
 	if version.ContainingOneof() == nil || version.ContainingOneof() != none.ContainingOneof() {

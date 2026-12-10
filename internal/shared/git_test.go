@@ -12,6 +12,7 @@ import (
 // input line that git diff-tree --stdin prints back and reads the modes,
 // objects, status and path of each changed path.
 func TestParseDiffTreeReadsEachPathAfterTheInputLine(t *testing.T) {
+	t.Parallel()
 	raw := "base head\n" +
 		":000000 100644 0000 1111 A\x00docs/new.md\x00" +
 		":100644 100755 2222 3333 M\x00a file\twith a tab\x00" +
@@ -33,6 +34,7 @@ func TestParseDiffTreeReadsEachPathAfterTheInputLine(t *testing.T) {
 // TestParseDiffTreeOfNoChangesIsEmpty: the input line alone means that the
 // trees do not differ.
 func TestParseDiffTreeOfNoChangesIsEmpty(t *testing.T) {
+	t.Parallel()
 	got, err := ParseDiffTree("base head\n")
 	if err != nil || len(got) != 0 {
 		t.Errorf("ParseDiffTree = %#v, %v, want no changes and no error", got, err)
@@ -43,6 +45,7 @@ func TestParseDiffTreeOfNoChangesIsEmpty(t *testing.T) {
 // with a field and no path, or with a field that is not git's is an error
 // that quotes what git printed.
 func TestParseDiffTreeRefusesMalformedOutput(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ raw, want string }{
 		{"base head", `git diff-tree printed "base head"`},
 		{"", `git diff-tree printed ""`},
@@ -62,6 +65,7 @@ func TestParseDiffTreeRefusesMalformedOutput(t *testing.T) {
 // diff-tree from the empty tree becomes one entry "<mode> <object>\t<path>"
 // per path, each ended by a NUL, as git update-index -z --index-info reads.
 func TestIndexInfoListsEachAddedPathForUpdateIndex(t *testing.T) {
+	t.Parallel()
 	raw := "empty tree\n" +
 		":000000 100644 0000 1111 A\x00docs/new.md\x00" +
 		":000000 100755 0000 2222 A\x00a file\twith a tab\x00"
@@ -78,6 +82,7 @@ func TestIndexInfoListsEachAddedPathForUpdateIndex(t *testing.T) {
 // tree, with a status other than A, is an error that names the status and
 // the path, and a malformed output is ParseDiffTree's error.
 func TestIndexInfoRefusesAPathThatIsNotAdded(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ raw, want string }{
 		{"base head\n:100644 100644 0000 1111 M\x00a.go\x00", `git diff-tree printed the status "M" for "a.go"`},
 		{"base head", `git diff-tree printed "base head"`},

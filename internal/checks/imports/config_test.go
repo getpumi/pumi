@@ -29,6 +29,7 @@ const goodConfig = `{
 }`
 
 func TestParseConfig(t *testing.T) {
+	t.Parallel()
 	got, err := ParseConfig([]byte(goodConfig))
 	if err != nil {
 		t.Fatal(err)
@@ -53,6 +54,7 @@ func TestParseConfig(t *testing.T) {
 // .pumi/imports.json and checks that it lists the five components of
 // decision 0105.
 func TestParseConfigReadsTheRepositoryFile(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile("../../../.pumi/imports.json")
 	if err != nil {
 		t.Fatal(err)
@@ -72,6 +74,7 @@ func TestParseConfigReadsTheRepositoryFile(t *testing.T) {
 }
 
 func TestParseConfigRejectsNoComponents(t *testing.T) {
+	t.Parallel()
 	data := `{"api": {"path": "api", "modules": []}, "conformance": {"path": "conformance", "modules": []}, "components": [], "shared": {"path": "s"}, "checks": {"path": "c", "modules": []}, "commands": {"path": "cmd", "modules": []}}`
 	_, err := ParseConfig([]byte(data))
 	if err == nil || !strings.Contains(err.Error(), `"components" is empty`) {
@@ -80,6 +83,7 @@ func TestParseConfigRejectsNoComponents(t *testing.T) {
 }
 
 func TestParseConfigRejectsBadFiles(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name, old, new, want string
 	}{

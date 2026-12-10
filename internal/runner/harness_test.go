@@ -56,6 +56,7 @@ func resolved() Resolved {
 }
 
 func TestAHarnessInvocationCarriesNoRunnerOnlyField(t *testing.T) {
+	t.Parallel()
 	inv, err := HarnessInvocation(document(), resolved())
 	if err != nil {
 		t.Fatal(err)
@@ -77,6 +78,7 @@ func TestAHarnessInvocationCarriesNoRunnerOnlyField(t *testing.T) {
 }
 
 func TestAHarnessInvocationCarriesTheRest(t *testing.T) {
+	t.Parallel()
 	doc, r := document(), resolved()
 	got, err := HarnessInvocation(doc, r)
 	if err != nil {
@@ -102,6 +104,7 @@ func TestAHarnessInvocationCarriesTheRest(t *testing.T) {
 
 // Verifies: MTR-002
 func TestAHarnessInvocationCarriesNoMetricThreshold(t *testing.T) {
+	t.Parallel()
 	doc := document()
 	doc.MetricThresholds = map[string]int64{"function.parameters": 7}
 	inv, err := HarnessInvocation(doc, resolved())
@@ -125,6 +128,7 @@ func TestAHarnessInvocationCarriesNoMetricThreshold(t *testing.T) {
 }
 
 func TestAHarnessInvocationSharesNothingWithTheDocument(t *testing.T) {
+	t.Parallel()
 	doc := document()
 	inv, err := HarnessInvocation(doc, resolved())
 	if err != nil {
@@ -138,6 +142,7 @@ func TestAHarnessInvocationSharesNothingWithTheDocument(t *testing.T) {
 }
 
 func TestHarnessInvocationRefuses(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name   string
 		change func(*runnerv1alpha1.Invocation, *Resolved)
@@ -163,6 +168,7 @@ func TestHarnessInvocationRefuses(t *testing.T) {
 }
 
 func TestHarnessInvocationWithoutAnOutput(t *testing.T) {
+	t.Parallel()
 	doc, r := document(), resolved()
 	doc.OutputMessage, r.JSONSchema = "", ""
 	inv, err := HarnessInvocation(doc, r)
@@ -175,6 +181,7 @@ func TestHarnessInvocationWithoutAnOutput(t *testing.T) {
 }
 
 func TestAnAgentRunNeedsAGatewayAndNetworkAccess(t *testing.T) {
+	t.Parallel()
 	// From E7 every agent run goes through the gateway and reaches at least
 	// the gateway (decision 0226).
 	for _, c := range []struct {
@@ -211,6 +218,7 @@ func TestAnAgentRunNeedsAGatewayAndNetworkAccess(t *testing.T) {
 }
 
 func TestACheckMayHaveNoGateway(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []harnessv1alpha1.Component_Kind{harnessv1alpha1.Component_KIND_CHECK, harnessv1alpha1.Component_KIND_EXTERNAL_ACTION} {
 		t.Run(kind.String(), func(t *testing.T) {
 			doc, r := document(), resolved()
@@ -235,9 +243,10 @@ func TestACheckMayHaveNoGateway(t *testing.T) {
 //
 // Verifies: FRG-001
 func TestAHarnessInvocationOfAnExternalActionCarriesTheForge(t *testing.T) {
+	t.Parallel()
 	const value = "value-of-the-token-8d2f"
-	t.Setenv(forgeVariable, value)
-	forge := &Forge{Repository: "o/r", URL: "http://forge.test", TokenEnv: forgeVariable}
+	variable := tokenVariable(t, value)
+	forge := &Forge{Repository: "o/r", URL: "http://forge.test", TokenEnv: variable}
 	action := &harnessv1alpha1.ForgeAction{
 		Kind: harnessv1alpha1.ForgeAction_KIND_MERGE, HeadCommit: &harnessv1alpha1.Commit{Name: "c"}, Trunk: "main",
 	}
@@ -247,7 +256,7 @@ func TestAHarnessInvocationOfAnExternalActionCarriesTheForge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := &harnessv1alpha1.Forge{Repository: "o/r", Url: "http://forge.test", TokenEnv: forgeVariable, Action: action}
+	want := &harnessv1alpha1.Forge{Repository: "o/r", Url: "http://forge.test", TokenEnv: variable, Action: action}
 	if !proto.Equal(inv.GetForge(), want) {
 		t.Errorf("the forge is %v, want %v", inv.GetForge(), want)
 	}
@@ -281,6 +290,7 @@ func signInResolved() Resolved {
 }
 
 func TestASignInRunHasTheModelsAndNoGateway(t *testing.T) {
+	t.Parallel()
 	inv, err := HarnessInvocation(document(), signInResolved())
 	if err != nil {
 		t.Fatal(err)
@@ -295,6 +305,7 @@ func TestASignInRunHasTheModelsAndNoGateway(t *testing.T) {
 }
 
 func TestHarnessInvocationRefusesTheWrongPath(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name   string
 		change func(*runnerv1alpha1.Invocation, *Resolved)

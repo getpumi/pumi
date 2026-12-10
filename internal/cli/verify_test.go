@@ -39,6 +39,7 @@ func verify(t *testing.T, report *attestationv1alpha1.TrunkReport, checkErr erro
 //
 // Verifies: TRK-005
 func TestVerifyNeedsTheConfigurationFile(t *testing.T) {
+	t.Parallel()
 	out, configs, err := verify(t, &attestationv1alpha1.TrunkReport{}, nil)
 	if err == nil || !strings.Contains(err.Error(), "--config") || out != "" || len(configs) != 0 {
 		t.Errorf("error %v, output %q, checks %q, want a refusal that names --config", err, out, configs)
@@ -50,6 +51,7 @@ func TestVerifyNeedsTheConfigurationFile(t *testing.T) {
 //
 // Verifies: TRK-005
 func TestVerifyPrintsTheReport(t *testing.T) {
+	t.Parallel()
 	for name, tt := range map[string]struct {
 		report *attestationv1alpha1.TrunkReport
 		fails  bool
@@ -77,6 +79,7 @@ func TestVerifyPrintsTheReport(t *testing.T) {
 //
 // Verifies: TRK-005
 func TestAFailedVerifyPrintsNothing(t *testing.T) {
+	t.Parallel()
 	out, _, err := verify(t, nil, errors.New("no refs/pumi/start"), "--config", "pumi.txtpb")
 	if err == nil || !strings.Contains(err.Error(), "refs/pumi/start") || out != "" {
 		t.Errorf("error %v, output %q, want the error and no output", err, out)
@@ -87,6 +90,7 @@ func TestAFailedVerifyPrintsNothing(t *testing.T) {
 //
 // Verifies: TRK-005
 func TestTheUsageListsVerify(t *testing.T) {
+	t.Parallel()
 	if !strings.Contains(usage, "verify --config <file>") {
 		t.Errorf("the usage does not list verify:\n%s", usage)
 	}

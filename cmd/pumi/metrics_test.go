@@ -89,6 +89,7 @@ const refusal = "name a metrics adapter under `checks` for `metrics` or remove t
 
 // Verifies: MTR-005
 func TestALevelWithAThresholdAndNoMetricsProgramIsRefused(t *testing.T) {
+	t.Parallel()
 	wf, err := firstworkflow.Load()
 	if err != nil {
 		t.Fatal(err)
@@ -120,6 +121,7 @@ func TestALevelWithAThresholdAndNoMetricsProgramIsRefused(t *testing.T) {
 
 // Verifies: MTR-005
 func TestALevelWithNoThresholdNeedsNoMetricsProgram(t *testing.T) {
+	t.Parallel()
 	wf, err := firstworkflow.Load()
 	if err != nil {
 		t.Fatal(err)
@@ -140,6 +142,7 @@ func TestALevelWithNoThresholdNeedsNoMetricsProgram(t *testing.T) {
 
 // Verifies: MTR-005
 func TestAnotherMissingProgramIsStillNamedWhenTheLevelHasNoThreshold(t *testing.T) {
+	t.Parallel()
 	wf, err := firstworkflow.Load()
 	if err != nil {
 		t.Fatal(err)
@@ -153,6 +156,7 @@ func TestAnotherMissingProgramIsStillNamedWhenTheLevelHasNoThreshold(t *testing.
 
 // Verifies: MTR-004
 func TestAThresholdOfTheSettingsSectionThatCannotHoldIsRefused(t *testing.T) {
+	t.Parallel()
 	c := newLevelClone(t)
 	c.write("pumi.txtpb", levelConfig(`settings { metric_thresholds { key: "function.parameters" value: -1 } }
 `))
@@ -214,6 +218,7 @@ func (p *pumi) warnings() int {
 //
 // Verifies: MTR-010
 func TestTheBudgetsGateHoldsAtTheDefaultLevelOfAProject(t *testing.T) {
+	t.Parallel()
 	level := publicDefaultLevel(t)
 	if want := map[string]int64{"function.cyclomatic_complexity": 15, "function.parameters": 7}; !maps.Equal(level.Settings.MetricThresholds, want) {
 		t.Fatalf("the level's thresholds are %v, want %v", level.Settings.MetricThresholds, want)
@@ -257,6 +262,7 @@ func TestTheBudgetsGateHoldsAtTheDefaultLevelOfAProject(t *testing.T) {
 //
 // Verifies: MTR-010
 func TestTheBudgetsGateHoldsAtTheOwnLevelOfTheRepository(t *testing.T) {
+	t.Parallel()
 	level := ownLevel(t)
 	thresholds := level.Settings.MetricThresholds
 	cyclomatic, params := thresholds["function.cyclomatic_complexity"], thresholds["function.parameters"]
@@ -302,6 +308,7 @@ func TestTheBudgetsGateHoldsAtTheOwnLevelOfTheRepository(t *testing.T) {
 //
 // Verifies: MTR-005
 func TestPumiRunRefusesAThresholdWithNoMetricsProgramBeforeTheLogOpens(t *testing.T) {
+	t.Parallel()
 	first, err := filepath.Abs(filepath.Join("..", "..", "internal", "kernel", "firstworkflow", "workflow.txtpb"))
 	if err != nil {
 		t.Fatal(err)
@@ -315,7 +322,7 @@ func TestPumiRunRefusesAThresholdWithNoMetricsProgramBeforeTheLogOpens(t *testin
   default_role { adapter: "a" model: "m" }`, 1)
 	config += forgeSection(t)
 	c.write("pumi.txtpb", config)
-	err = runEmbedded(t.Context(), c.dir, c.config, io.Discard)
+	err = runEmbedded(t.Context(), environmentOf(t), c.dir, c.config, io.Discard)
 	if err == nil || !strings.Contains(err.Error(), refusal) {
 		t.Fatalf("pumi run = %v, want the refusal %q", err, refusal)
 	}
@@ -368,6 +375,7 @@ func (o overlayFS) Open(name string) (fs.File, error) {
 
 // Verifies: MTR-005
 func TestACheckNamedMetricsWithoutTheFlagNeedsAProgramLikeAnyOther(t *testing.T) {
+	t.Parallel()
 	wf := firstWorkflowWith(t, -1, "    metric_thresholds: true\n", "")
 	cfg, level := metricsLevelThroughSettings(t, `settings { parallelism: 1 }`, builtInPrograms)
 	err := checkPrograms(cfg, wf, level.Settings.MetricThresholds)
@@ -378,6 +386,7 @@ func TestACheckNamedMetricsWithoutTheFlagNeedsAProgramLikeAnyOther(t *testing.T)
 
 // Verifies: MTR-005
 func TestTheFlagExemptsAMeasuringCheckOfAnotherName(t *testing.T) {
+	t.Parallel()
 	wf := firstWorkflowWith(t, -1, `component: "metrics"`, `component: "measure"`)
 	cfg, level := metricsLevelThroughSettings(t, `settings { parallelism: 1 }`, builtInPrograms)
 	if err := checkPrograms(cfg, wf, level.Settings.MetricThresholds); err != nil {
@@ -392,6 +401,7 @@ func TestTheFlagExemptsAMeasuringCheckOfAnotherName(t *testing.T) {
 
 // Verifies: MTR-005
 func TestACheckThatOneStateStartsWithoutTheFlagNeedsAProgram(t *testing.T) {
+	t.Parallel()
 	wf := firstWorkflowWith(t, 1, "    metric_thresholds: true\n", "")
 	cfg, level := metricsLevelThroughSettings(t, `settings { parallelism: 1 }`, builtInPrograms)
 	err := checkPrograms(cfg, wf, level.Settings.MetricThresholds)
@@ -407,6 +417,7 @@ func TestACheckThatOneStateStartsWithoutTheFlagNeedsAProgram(t *testing.T) {
 //
 // Verifies: MTR-005
 func TestTheOwnConfigurationNamesAProgramForItsThresholds(t *testing.T) {
+	t.Parallel()
 	cfg, err := readConfig(ownConfig)
 	if err != nil {
 		t.Fatal(err)

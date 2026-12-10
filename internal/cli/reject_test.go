@@ -59,6 +59,7 @@ func runReviews(t *testing.T, f *fakeLog, args ...string) ([]string, error) {
 
 // Verifies: RVW-006
 func TestRejectRecordsThePersonsRejectionOfThePlansTree(t *testing.T) {
+	t.Parallel()
 	f := reviewLog(t)
 	if _, err := runReviews(t, f, "reject", "a1", "Name the error"); err != nil {
 		t.Fatal(err)
@@ -79,6 +80,7 @@ func TestRejectRecordsThePersonsRejectionOfThePlansTree(t *testing.T) {
 
 // Verifies: RVW-006
 func TestRejectRefuses(t *testing.T) {
+	t.Parallel()
 	for name, args := range map[string][]string{
 		"an empty comment":        {"reject", "a1", " "},
 		"a plan the log has not":  {"reject", "zz", "no"},
@@ -100,6 +102,7 @@ func TestRejectRefuses(t *testing.T) {
 
 // Verifies: RVW-002
 func TestReadReviewsTellsTheControlPlaneAndAppendsNothing(t *testing.T) {
+	t.Parallel()
 	f := reviewLog(t)
 	plans, err := runReviews(t, f, "read-reviews", "a1")
 	if err != nil {
@@ -112,6 +115,7 @@ func TestReadReviewsTellsTheControlPlaneAndAppendsNothing(t *testing.T) {
 
 // Verifies: RVW-006
 func TestRejectInTheEscalatedApprovalStateNamesPumiAnswer(t *testing.T) {
+	t.Parallel()
 	f := &fakeLog{t: t}
 	f.add(events.New(&eventsv1alpha1.PlanAdded{Plan: "a1", Track: "t"}, f.next()))
 	f.add(events.New(requested(t, "a1", "a1/1", "tree-5", ""), f.next()))

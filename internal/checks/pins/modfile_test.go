@@ -9,6 +9,7 @@ import (
 )
 
 func TestParseModFile(t *testing.T) {
+	t.Parallel()
 	src := `// SPDX-License-Identifier: Apache-2.0
 
 module getpumi.dev/pumi/tools/buf
@@ -53,18 +54,21 @@ require (
 }
 
 func TestParseModFileUnclosedBlock(t *testing.T) {
+	t.Parallel()
 	if _, err := ParseModFile([]byte("module x\n\nrequire (\n\ta.b/c v1.0.0\n")); err == nil {
 		t.Error("ParseModFile accepted a block without a closing parenthesis")
 	}
 }
 
 func TestParseModFileBadRequire(t *testing.T) {
+	t.Parallel()
 	if _, err := ParseModFile([]byte("module x\n\nrequire a.b/c\n")); err == nil {
 		t.Error("ParseModFile accepted a require line without a version")
 	}
 }
 
 func TestCompareSemver(t *testing.T) {
+	t.Parallel()
 	ordered := []string{"v0.9.0", "v1.0.0-rc.1", "v1.0.0", "v1.2.0", "v1.10.0", "v2.0.0+incompatible", "v2.0.1"}
 	for i, a := range ordered {
 		for j, b := range ordered {
@@ -83,6 +87,7 @@ func TestCompareSemver(t *testing.T) {
 }
 
 func TestParseGoVersion(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]GoVersion{
 		"go1.27.4": {1, 27, 4},
 		"1.27.0":   {1, 27, 0},

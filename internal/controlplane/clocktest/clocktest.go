@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: The Pumi Authors
 
-package controlplane_test
+// Package clocktest holds the one fake of controlplane.Clock that tests use,
+// so that a test moves the control plane's time, such as past a lease
+// timeout, without sleeping. Only tests import it.
+package clocktest
 
 import (
 	"slices"
@@ -11,50 +14,49 @@ import (
 	"getpumi.dev/pumi/internal/controlplane"
 )
 
-// fakeClock is a controlplane.Clock whose time moves only when Advance
-// moves it, so tests do not sleep.
-type fakeClock struct {
+// Clock is a controlplane.Clock whose time moves only when Advance moves it.
+type Clock struct {
 	mu     sync.Mutex
 	now    time.Time
-	timers []*fakeTimer
-	// added receives a value, without blocking, each time a timer is set.
-	added chan struct{}
+	timers []*timer
+	// Added receives a value, without blocking, each time a timer is set.
+	Added chan struct{}
 }
 
-// newFakeClock returns a fake clock at a fixed time.
-func newFakeClock() *fakeClock {
-	return &fakeClock{now: time.Date(2026, 11, 21, 0, 0, 0, 0, time.UTC), added: make(chan struct{}, 64)}
+// New returns a fake clock at a fixed time.
+func New() *Clock {
+	return &Clock{now: time.Date(2026, 11, 21, 0, 0, 0, 0, time.UTC), Added: make(chan struct{}, 64)}
 }
 
-// fakeTimer is a timer of a fakeClock.
-type fakeTimer struct {
-	clock *fakeClock
+// timer is a timer of a Clock.
+type timer struct {
+	clock *Clock
 	at    time.Time
 	f     func()
 }
 
 // Now returns the clock's time.
-func (c *fakeClock) Now() time.Time {
+func (c *Clock) Now() time.Time {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.now
 }
 
 // AfterFunc sets a timer that calls f in Advance once d has passed.
-func (c *fakeClock) AfterFunc(d time.Duration, f func()) controlplane.Timer {
+func (c *Clock) AfterFunc(d time.Duration, f func()) controlplane.Timer {
 	c.mu.Lock()
-	t := &fakeTimer{clock: c, at: c.now.Add(d), f: f}
+	t := &timer{clock: c, at: c.now.Add(d), f: f}
 	c.timers = append(c.timers, t)
 	c.mu.Unlock()
 	select {
-	case c.added <- struct{}{}:
+	case c.Added <- struct{}{}:
 	default:
 	}
 	return t
 }
 
 // Stop stops the timer and reports whether it was set.
-func (t *fakeTimer) Stop() bool {
+func (t *timer) Stop() bool {
 	c := t.clock
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -69,7 +71,7 @@ func (t *fakeTimer) Stop() bool {
 // Advance moves the clock forward by d and calls, in the order of their
 // times, the functions of the timers that are due, including those that
 // they set, and returns when they have returned.
-func (c *fakeClock) Advance(d time.Duration) {
+func (c *Clock) Advance(d time.Duration) {
 	c.mu.Lock()
 	end := c.now.Add(d)
 	c.mu.Unlock()

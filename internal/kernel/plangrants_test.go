@@ -182,6 +182,7 @@ func commandsOf(g *eventsv1alpha1.GrantRequested) []string {
 
 // Verifies: PGR-001
 func TestThePlanningOutputSectionListsEachCommandWithItsReasonAndTask(t *testing.T) {
+	t.Parallel()
 	k, r := grantKernel(t, &scriptClient{})
 	planned(t, k, r, output([3]string{"go test ./internal/kernel/...", "runs the new kernel tests", "2.1"}, [3]string{"make license", "", ""}))
 	task := taskOfState(t, k, r, "plan-review")
@@ -198,6 +199,7 @@ func TestThePlanningOutputSectionListsEachCommandWithItsReasonAndTask(t *testing
 
 // Verifies: PGR-001
 func TestThePlanningOutputSectionSaysThePlanListsNoCommands(t *testing.T) {
+	t.Parallel()
 	k, r := grantKernel(t, &scriptClient{})
 	planned(t, k, r, `{"plan":"p"}`)
 	if task := taskOfState(t, k, r, "plan-review"); !strings.Contains(task, "the plan lists no commands beyond the project's checks") {
@@ -207,6 +209,7 @@ func TestThePlanningOutputSectionSaysThePlanListsNoCommands(t *testing.T) {
 
 // Verifies: PGR-003, PGR-004
 func TestTheKernelRecordsOneRequestForTheCommandsBeyondTheCeilingBeforeItDecides(t *testing.T) {
+	t.Parallel()
 	c := &scriptClient{}
 	k, r := grantKernel(t, c)
 	planned(t, k, r, output([3]string{"go test ./cmd/...", "runs the cmd tests", "2.7"}, [3]string{"make license", "checks licenses", "3.1"}))
@@ -237,6 +240,7 @@ func TestTheKernelRecordsOneRequestForTheCommandsBeyondTheCeilingBeforeItDecides
 
 // Verifies: PGR-003
 func TestTheKernelAppendsNoRequestWhenEveryCommandIsWithinTheCeiling(t *testing.T) {
+	t.Parallel()
 	for name, out := range map[string]string{
 		"commands within the ceiling": output([3]string{"go test ./cmd/...", "r", "2.7"}, [3]string{"make test", "r", "2.8"}),
 		"no commands":                 `{"plan":"p"}`,
@@ -275,6 +279,7 @@ func replay(t *testing.T, c *scriptClient, out string) (*kernel, *scriptClient) 
 
 // Verifies: PGR-003
 func TestARestartDoesNotAppendTheRequestAgain(t *testing.T) {
+	t.Parallel()
 	// The kernel stops after it appended the request and before it decided.
 	c := &scriptClient{failDecide: true}
 	k, r := grantKernel(t, c)
@@ -320,6 +325,7 @@ func answered(t *testing.T, k *kernel, allow bool, reason string, commands ...st
 
 // Verifies: PGR-007
 func TestACommandAllowedForOnePlanIsNotAskedAgainForThatPlanButIsForAnother(t *testing.T) {
+	t.Parallel()
 	c := &scriptClient{}
 	k, r := grantKernel(t, c)
 	answered(t, k, true, "", "make license")
@@ -345,6 +351,7 @@ func TestACommandAllowedForOnePlanIsNotAskedAgainForThatPlanButIsForAnother(t *t
 
 // Verifies: PGR-008
 func TestTheNextPlanningTaskListsTheCommandsAPersonRefused(t *testing.T) {
+	t.Parallel()
 	k, r := grantKernel(t, &scriptClient{})
 	answered(t, k, false, "not needed for a schema change", "make license")
 	task := taskOfState(t, k, r, "planning")
@@ -360,6 +367,7 @@ func TestTheNextPlanningTaskListsTheCommandsAPersonRefused(t *testing.T) {
 
 // Verifies: PGR-008
 func TestAPlanWithNoRefusalHasNoSectionOnRefusedCommands(t *testing.T) {
+	t.Parallel()
 	k, r := grantKernel(t, &scriptClient{})
 	if task := taskOfState(t, k, r, "planning"); strings.Contains(task, "## Refused commands") {
 		t.Errorf("the planning task holds a section on refused commands with none refused:\n%s", task)
@@ -368,6 +376,7 @@ func TestAPlanWithNoRefusalHasNoSectionOnRefusedCommands(t *testing.T) {
 
 // Verifies: PGR-012
 func TestACommandThatIsNotOneSimpleCommandFailsThePlanningRunAndNoOneIsAsked(t *testing.T) {
+	t.Parallel()
 	c := &scriptClient{}
 	k, r := grantKernel(t, c)
 	out := output([3]string{"go test ; rm -rf .", "tests", "2.1"}, [3]string{"make license", "licenses", "3.1"})
@@ -412,6 +421,7 @@ func TestACommandThatIsNotOneSimpleCommandFailsThePlanningRunAndNoOneIsAsked(t *
 
 // Verifies: PGR-012
 func TestACommandThatIsNotSimpleEscalatesWhenTheRetryIsDenied(t *testing.T) {
+	t.Parallel()
 	c := &scriptClient{deny: map[string]bool{"retry": true}}
 	k, r := grantKernel(t, c)
 	planned(t, k, r, output([3]string{"go test && curl x", "tests", "2.1"}))
@@ -440,6 +450,7 @@ func TestACommandThatIsNotSimpleEscalatesWhenTheRetryIsDenied(t *testing.T) {
 
 // Verifies: PGR-012
 func TestACommandThatIsNotSimpleFiresItsTransitionsOnceAcrossARestart(t *testing.T) {
+	t.Parallel()
 	c := &scriptClient{}
 	k, r := grantKernel(t, c)
 	out := output([3]string{"go test | sh", "tests", "2.1"})
@@ -459,6 +470,7 @@ func TestACommandThatIsNotSimpleFiresItsTransitionsOnceAcrossARestart(t *testing
 
 // Verifies: PGR-009
 func TestTheImplementerGetsTheChecksAndThePlansCommandsAndNothingElse(t *testing.T) {
+	t.Parallel()
 	k, r := grantKernel(t, &scriptClient{})
 	// make license is beyond the ceiling and allowed for the plan, make lint is
 	// beyond it and unanswered, make pins was refused.
@@ -511,6 +523,7 @@ func checkSection(t *testing.T, section string, want []string, stopped bool) {
 
 // Verifies: PGR-009
 func TestAStateWithoutPlanGrantsKeepsTheCommandsOfItsRolesGrant(t *testing.T) {
+	t.Parallel()
 	k, r := grantKernel(t, &scriptClient{})
 	planned(t, k, r, output([3]string{"go test ./cmd/...", "r", "2.7"}))
 	for _, name := range []string{"planning", "plan-review"} {
@@ -525,6 +538,7 @@ func TestAStateWithoutPlanGrantsKeepsTheCommandsOfItsRolesGrant(t *testing.T) {
 
 // Verifies: PGR-007
 func TestAnAnswerThatNamesAnotherPlansRequestAllowsNothingAndFiresNothing(t *testing.T) {
+	t.Parallel()
 	c := &scriptClient{}
 	k, _ := grantKernel(t, c)
 	follow(t, k, &eventsv1alpha1.GrantRequested{
@@ -556,6 +570,7 @@ func TestAnAnswerThatNamesAnotherPlansRequestAllowsNothingAndFiresNothing(t *tes
 
 // Verifies: PGR-003
 func TestACommandListedTwiceIsRequestedOnce(t *testing.T) {
+	t.Parallel()
 	c := &scriptClient{}
 	k, r := grantKernel(t, c)
 	planned(t, k, r, output([3]string{"make license", "checks licenses", "3.1"}, [3]string{"make license", "again", "3.2"}))
@@ -569,6 +584,7 @@ func TestACommandListedTwiceIsRequestedOnce(t *testing.T) {
 
 // Verifies: PGR-003
 func TestARefinementPlanAsksForNoGrant(t *testing.T) {
+	t.Parallel()
 	c := &scriptClient{}
 	k, r := grantKernel(t, c)
 	r.refinement = true
@@ -583,6 +599,7 @@ func TestARefinementPlanAsksForNoGrant(t *testing.T) {
 
 // Verifies: PGR-012
 func TestACommandWithNoCommandNameFailsThePlanningRun(t *testing.T) {
+	t.Parallel()
 	for _, command := range []string{"", "   ", "GOWORK=off"} {
 		c := &scriptClient{}
 		k, r := grantKernel(t, c)

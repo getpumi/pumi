@@ -19,6 +19,7 @@ import (
 // identity (decision 0156), and the embedded control plane serves only the
 // callers it knows, in the tenant of its log (decision 0157).
 func TestServerRefusesAnIdentityItCannotServe(t *testing.T) {
+	t.Parallel()
 	svc := newService(t)
 	for name, id := range map[string]controlplane.Identity{
 		"no caller":         {Principal: "p", Tenant: embeddedlog.Tenant},
@@ -41,6 +42,7 @@ func TestServerRefusesAnIdentityItCannotServe(t *testing.T) {
 // TestNewRefusesAWiringItCannotDecideWith: the policies of the wiring must
 // parse and validate against the schema, and the project needs a name.
 func TestNewRefusesAWiringItCannotDecideWith(t *testing.T) {
+	t.Parallel()
 	for name, change := range map[string]func(*controlplane.Config){
 		"a policy that does not parse": func(c *controlplane.Config) {
 			c.Policies = append(c.Policies, controlplane.PolicyFile{Name: "bad.cedar", Text: "permit ("})

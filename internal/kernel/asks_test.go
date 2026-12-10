@@ -140,6 +140,7 @@ const licenseRequest = `the change adds a module`
 
 // Verifies: ASK-002
 func TestEveryAgentStateThatCanAskTellsTheAgentHowToAsk(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, testProject, treeFiles{"AGENTS.md": true})
 	k.cfg.Base.Capabilities = testCapabilities()
 	states := agentStates(t, k.cfg.Workflow)
@@ -193,6 +194,7 @@ func checkAskingSection(t *testing.T, name, section string, canAsk, arbitrated b
 
 // Verifies: ASK-002
 func TestAStateWithNoTransitionOnAskedSaysNothingAboutAsking(t *testing.T) {
+	t.Parallel()
 	k, r := recoveryKernel(t, &scriptClient{})
 	task := taskOf(t, mustRequest(t, r, "implementing", k.states["implementing"].GetInvoke()))
 	section, ok := limitsOf(task)
@@ -206,6 +208,7 @@ func TestAStateWithNoTransitionOnAskedSaysNothingAboutAsking(t *testing.T) {
 
 // Verifies: ASK-004
 func TestTheKernelRecordsTheImplementersRequestBeforeItFiresAsked(t *testing.T) {
+	t.Parallel()
 	c := &scriptClient{}
 	k, r := grantKernel(t, c)
 	fin := askRun(t, k, r, "implementing", asking("", [3]string{"make license", licenseRequest, "3.1"}), "")
@@ -240,6 +243,7 @@ func TestTheKernelRecordsTheImplementersRequestBeforeItFiresAsked(t *testing.T) 
 
 // Verifies: ASK-004
 func TestTheSameCommandAskedTwiceIsRequestedOnce(t *testing.T) {
+	t.Parallel()
 	c := &scriptClient{}
 	k, r := grantKernel(t, c)
 	fin := askRun(t, k, r, "implementing", asking("", [3]string{"go test ./cmd/...", "r", "2.7"}, [3]string{"go test ./cmd/...", "again", "2.8"}), "")
@@ -253,6 +257,7 @@ func TestTheSameCommandAskedTwiceIsRequestedOnce(t *testing.T) {
 
 // Verifies: ASK-004
 func TestARestartDoesNotAppendTheAgentsRequestAgainAndFiresAskedOnce(t *testing.T) {
+	t.Parallel()
 	// The kernel stops after it appended the request and before it decided.
 	c := &scriptClient{failDecide: true}
 	k, r := grantKernel(t, c)
@@ -286,6 +291,7 @@ func TestARestartDoesNotAppendTheAgentsRequestAgainAndFiresAskedOnce(t *testing.
 
 // Verifies: ASK-004
 func TestAPlannersRequestKeepsTheLastPlanningOutputAndAsksForNoPlanCommands(t *testing.T) {
+	t.Parallel()
 	c := &scriptClient{}
 	k, r := grantKernel(t, c)
 	planned(t, k, r, `{"plan":"the plan","declaredPaths":["internal/**"],"commands":[{"command":"make generate","reason":"r","task":"1.1"}]}`)
@@ -313,6 +319,7 @@ func TestAPlannersRequestKeepsTheLastPlanningOutputAndAsksForNoPlanCommands(t *t
 
 // Verifies: ASK-007, PGR-009, GRT-002
 func TestAYesGrantsTheCommandToTheRoleForTheRestOfThePlan(t *testing.T) {
+	t.Parallel()
 	k, r := grantKernel(t, &scriptClient{})
 	planned(t, k, r, output([3]string{"go test ./internal/kernel/...", "r", "2.1"}))
 	answeredBy(t, k, "implementer", "implementing", true, "", "make license")
@@ -348,6 +355,7 @@ func TestAYesGrantsTheCommandToTheRoleForTheRestOfThePlan(t *testing.T) {
 
 // Verifies: ASK-007, GRT-002
 func TestAYesGivesARoleWithNoToolForRunningCommandsThatTool(t *testing.T) {
+	t.Parallel()
 	k, r := grantKernel(t, &scriptClient{})
 	k.cfg.Grants["plan-reviewer"] = &harnessv1alpha1.Capabilities{Tools: []harnessv1alpha1.Capabilities_ToolKind{toolRead}}
 	answeredBy(t, k, "plan-reviewer", "plan-review", true, "", "go test ./internal/kernel/...")
@@ -370,6 +378,7 @@ func TestAYesGivesARoleWithNoToolForRunningCommandsThatTool(t *testing.T) {
 
 // Verifies: ASK-008
 func TestTheRerunStartsFromTheTreeOfTheRunThatAsked(t *testing.T) {
+	t.Parallel()
 	c := &scriptClient{}
 	k, r := grantKernel(t, c)
 	r.tree = "base-tree"
@@ -406,6 +415,7 @@ func TestTheRerunStartsFromTheTreeOfTheRunThatAsked(t *testing.T) {
 
 // Verifies: ASK-008
 func TestARunThatAsksWithNoTreeIsRerunFromItsInputTreeWithNoEarlierWork(t *testing.T) {
+	t.Parallel()
 	c := &scriptClient{}
 	k, r := grantKernel(t, c)
 	r.head = "tree-before"
@@ -425,6 +435,7 @@ func TestARunThatAsksWithNoTreeIsRerunFromItsInputTreeWithNoEarlierWork(t *testi
 
 // Verifies: ASK-009
 func TestANoKeepsTheCommandOutAndTellsEveryLaterRunOfTheRoleWhy(t *testing.T) {
+	t.Parallel()
 	c := &scriptClient{}
 	k, r := grantKernel(t, c)
 	answeredBy(t, k, "implementer", "implementing", false, "the license check runs in CI", "make license")
@@ -455,6 +466,7 @@ func TestANoKeepsTheCommandOutAndTellsEveryLaterRunOfTheRoleWhy(t *testing.T) {
 
 // Verifies: ASK-009
 func TestALaterYesForARefusedCommandGrantsItAndLeavesTheRefusalsOfTheOthers(t *testing.T) {
+	t.Parallel()
 	k, r := grantKernel(t, &scriptClient{})
 	answeredBy(t, k, "implementer", "implementing", false, "not now", "make license", "make pins")
 	follow(t, k, &eventsv1alpha1.GrantRequested{Plan: "p1", Invocation: "p1/2", ModelRole: "implementer", State: "implementing",
@@ -472,6 +484,7 @@ func TestALaterYesForARefusedCommandGrantsItAndLeavesTheRefusalsOfTheOthers(t *t
 
 // Verifies: ASK-010
 func TestACommandThatIsNotSimpleFailsTheRunAndIsNamedToTheNextRunOfTheRole(t *testing.T) {
+	t.Parallel()
 	c := &scriptClient{}
 	k, r := grantKernel(t, c)
 	fin := askRun(t, k, r, "implementing", asking("", [3]string{"go test ./... ; rm -rf .", "r", "2.1"}), "")
@@ -502,6 +515,7 @@ func TestACommandThatIsNotSimpleFailsTheRunAndIsNamedToTheNextRunOfTheRole(t *te
 
 // Verifies: ASK-010
 func TestARequestFromAStateThatCannotAskFailsTheRun(t *testing.T) {
+	t.Parallel()
 	c := &scriptClient{}
 	k, r := recoveryKernel(t, c)
 	fin := askRun(t, k, r, "implementing", asking("", [3]string{"make license", "r", "3.1"}), "")
@@ -525,6 +539,7 @@ func TestARequestFromAStateThatCannotAskFailsTheRun(t *testing.T) {
 
 // Verifies: ASK-010
 func TestTheQuestionOfTheEscalationNamesTheCommandThatWasAskedFor(t *testing.T) {
+	t.Parallel()
 	c := &scriptClient{deny: map[string]bool{"retry": true}}
 	k, r := grantKernel(t, c)
 	fin := askRun(t, k, r, "implementing", asking("", [3]string{"go test && curl x", "r", "2.1"}), "")
@@ -552,6 +567,7 @@ func TestTheQuestionOfTheEscalationNamesTheCommandThatWasAskedFor(t *testing.T) 
 //
 // Verifies: ASK-004
 func TestTheQuestionNamesACommandListedTwiceOnce(t *testing.T) {
+	t.Parallel()
 	c := &scriptClient{deny: map[string]bool{"requestGrant": true}}
 	k, r := grantKernel(t, c)
 	fin := askRun(t, k, r, "implementing", asking("", [3]string{"make license", "r", "3.1"}, [3]string{"make license", "r", "3.2"}), "")
@@ -567,6 +583,7 @@ func TestTheQuestionNamesACommandListedTwiceOnce(t *testing.T) {
 
 // Verifies: ASK-010
 func TestARestartAfterARequestThatCannotBeGrantedFiresFailedOnceAndAppendsNoRequest(t *testing.T) {
+	t.Parallel()
 	c := &scriptClient{failDecide: true}
 	k, r := grantKernel(t, c)
 	out := asking("", [3]string{"go test | sh", "r", "2.1"})
@@ -590,6 +607,7 @@ func TestARestartAfterARequestThatCannotBeGrantedFiresFailedOnceAndAppendsNoRequ
 
 // Verifies: ASK-009
 func TestALaterNoTakesBackTheCommandAnEarlierYesGrantedToTheRole(t *testing.T) {
+	t.Parallel()
 	k, r := grantKernel(t, &scriptClient{})
 	answeredBy(t, k, "implementer", "implementing", true, "", "make license")
 	follow(t, k, &eventsv1alpha1.GrantRequested{Plan: "p1", Invocation: "p1/2", ModelRole: "implementer", State: "implementing",
@@ -610,6 +628,7 @@ func TestALaterNoTakesBackTheCommandAnEarlierYesGrantedToTheRole(t *testing.T) {
 //
 // Verifies: ASK-003, ASK-010
 func TestOnlyATransitionOnAskedThatHoldsUnderTheArchiveStepLetsARunAsk(t *testing.T) {
+	t.Parallel()
 	testdata := os.DirFS(filepath.Join("workflow", "testdata"))
 	src, err := fs.ReadFile(testdata, "valid-asked.txtpb")
 	if err != nil {
@@ -649,6 +668,7 @@ func TestOnlyATransitionOnAskedThatHoldsUnderTheArchiveStepLetsARunAsk(t *testin
 //
 // Verifies: ASK-007
 func TestACommandTheRoleAlreadyHasIsNotListedTwice(t *testing.T) {
+	t.Parallel()
 	k, r := grantKernel(t, &scriptClient{})
 	planned(t, k, r, output())
 	answeredBy(t, k, "implementer", "implementing", true, "", "make test")
@@ -664,6 +684,7 @@ func TestACommandTheRoleAlreadyHasIsNotListedTwice(t *testing.T) {
 //
 // Verifies: ASK-009
 func TestARefusalToThePlannerTellsItNotToAskAgain(t *testing.T) {
+	t.Parallel()
 	k, r := grantKernel(t, &scriptClient{})
 	answeredBy(t, k, "planner", "planning", false, "use go list", "go mod graph")
 	task := taskOf(t, mustRequest(t, r, "planning", k.states["planning"].GetInvoke()))

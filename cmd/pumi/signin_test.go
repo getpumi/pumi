@@ -18,6 +18,7 @@ import (
 // runner's count and price of the figures the adapter passed (decisions
 // 0240, 0241 and 0254).
 func TestASignInRunTalksToTheProviderDirectly(t *testing.T) {
+	t.Parallel()
 	c := newCommandCloneWith(t, "tracks", adapterSucceeds, testModels(t, signInMode))
 	r := c.start()
 	c.must("add", "--track", "a", "a1")
@@ -51,6 +52,7 @@ func TestASignInRunTalksToTheProviderDirectly(t *testing.T) {
 // reached with its count of every call the provider answered, and the plan
 // escalates (decisions 0203 and 0241).
 func TestASignInRunAtItsCostCapEscalates(t *testing.T) {
+	t.Parallel()
 	c := newCommandCloneWith(t, "tracks", adapterCallsUntilRefused, testModels(t, signInMode))
 	r := c.start()
 	c.must("add", "--track", "a", "a1")

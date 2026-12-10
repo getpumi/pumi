@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
@@ -23,6 +24,7 @@ func attr(e *cloudeventsv1.CloudEvent, name string) string {
 }
 
 func TestWorktreeAndMainCloneOpenTheSameLog(t *testing.T) {
+	t.Parallel()
 	main := newClone(t)
 	worktree := addWorktree(t, main)
 
@@ -58,6 +60,7 @@ func TestOpenOutsideAGitCloneFails(t *testing.T) {
 }
 
 func TestEachEventIsOneLineChainedByPrevhash(t *testing.T) {
+	t.Parallel()
 	l := open(t, newClone(t))
 	first := mustAppend(t, l, planAdded(t, "e1", "plan-1"), planAdded(t, "e2", "plan-2"), leaseGranted(t, "e3", "lease-1"))
 	second := mustAppend(t, l, planAdded(t, "e4", "plan-1"))
@@ -113,6 +116,7 @@ func checkLine(t *testing.T, n int, line []byte, prevhash string) {
 }
 
 func TestAppendWritesOnceSyncsThenReplacesHead(t *testing.T) {
+	t.Parallel()
 	l := open(t, newClone(t))
 	var steps []string
 	l.trace = func(step string) { steps = append(steps, step) }
@@ -124,6 +128,7 @@ func TestAppendWritesOnceSyncsThenReplacesHead(t *testing.T) {
 }
 
 func TestAppendDoesNotChangeTheCallersEvents(t *testing.T) {
+	t.Parallel()
 	l := open(t, newClone(t))
 	mustAppend(t, l, planAdded(t, "e1", "plan-1"))
 	e := planAdded(t, "e2", "plan-1")
@@ -136,7 +141,39 @@ func TestAppendDoesNotChangeTheCallersEvents(t *testing.T) {
 	}
 }
 
+// TestAReadGivesTheCallerItsOwnCopy: a caller that changes an event that Read
+// gave it changes nothing that a later Read gives, and an event reads the same
+// before and after the log is opened again.
+func TestAReadGivesTheCallerItsOwnCopy(t *testing.T) {
+	t.Parallel()
+	dir := newClone(t)
+	l := open(t, dir)
+	mustAppend(t, l, planAdded(t, "e1", "plan-1"))
+	first, _, err := l.Read(Filter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := proto.Clone(first[0].Event)
+	first[0].Event.Id = "changed by the caller"
+	again, _, err := l.Read(Filter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !proto.Equal(again[0].Event, want) {
+		t.Errorf("Read gave %v after the caller changed its copy, want %v", again[0].Event, want)
+	}
+	closeLog(t, l)
+	reopened, _, err := open(t, dir).Read(Filter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !proto.Equal(reopened[0].Event, want) {
+		t.Errorf("Read gave %v after the log was opened again, want %v", reopened[0].Event, want)
+	}
+}
+
 func TestAppendRefusedByItsCheckWritesNothing(t *testing.T) {
+	t.Parallel()
 	l := open(t, newClone(t))
 	mustAppend(t, l, planAdded(t, "e1", "plan-1"))
 	refused := errors.New("plan-1 is not at version 0")
@@ -155,6 +192,7 @@ func TestAppendRefusedByItsCheckWritesNothing(t *testing.T) {
 }
 
 func TestAppendRefusesAnInvalidEventAndWritesNothing(t *testing.T) {
+	t.Parallel()
 	l := open(t, newClone(t))
 	bad := planAdded(t, "e2", "plan-1")
 	bad.Id = ""
@@ -170,6 +208,7 @@ func TestAppendRefusesAnInvalidEventAndWritesNothing(t *testing.T) {
 }
 
 func TestAFailedHeadWriteUndoesTheAppend(t *testing.T) {
+	t.Parallel()
 	dir := newClone(t)
 	l := open(t, dir)
 	mustAppend(t, l, planAdded(t, "e1", "plan-1"))
@@ -193,6 +232,7 @@ func TestAFailedHeadWriteUndoesTheAppend(t *testing.T) {
 }
 
 func TestLinesAfterTheCommittedHeadAreDroppedOnOpen(t *testing.T) {
+	t.Parallel()
 	dir := newClone(t)
 	l := open(t, dir)
 	mustAppend(t, l, planAdded(t, "e1", "plan-1"), planAdded(t, "e2", "plan-1"))
@@ -234,6 +274,7 @@ func TestLinesAfterTheCommittedHeadAreDroppedOnOpen(t *testing.T) {
 }
 
 func TestIndexesAreRebuiltOnOpen(t *testing.T) {
+	t.Parallel()
 	dir := newClone(t)
 	l := open(t, dir)
 	mustAppend(t, l, planAdded(t, "e1", "plan-1"), leaseGranted(t, "e2", "lease-1"))
@@ -280,6 +321,7 @@ func TestIndexesAreRebuiltOnOpen(t *testing.T) {
 // Open uses, from a worktree too, without opening the log, so that a pumi
 // command finds the socket of a run that holds the log (decision 0206).
 func TestDirOfNamesTheDirectoryOfTheLog(t *testing.T) {
+	t.Parallel()
 	main := newClone(t)
 	worktree := addWorktree(t, main)
 	got, err := DirOf(t.Context(), worktree)

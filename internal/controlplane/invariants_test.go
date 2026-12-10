@@ -47,6 +47,7 @@ func policySet(t *testing.T, name, text string) *cedar.PolicySet {
 //
 // Verifies: RVW-005
 func TestInvariantsAreTheSixForbidPoliciesOf0142(t *testing.T) {
+	t.Parallel()
 	set := policySet(t, "invariants.cedar", policy.Invariants)
 	ids := []string{}
 	for id, p := range set.All() {
@@ -66,6 +67,7 @@ func TestInvariantsAreTheSixForbidPoliciesOf0142(t *testing.T) {
 }
 
 func TestInvariantsValidateStrictly(t *testing.T) {
+	t.Parallel()
 	v := validate.New(resolvedSchema(t), validate.WithStrict())
 	for id, p := range policySet(t, "invariants.cedar", policy.Invariants).All() {
 		if err := v.Policy(string(id), (*xast.Policy)(p.AST())); err != nil {
@@ -159,6 +161,7 @@ func forbiddenReads(t *testing.T) map[string]string {
 }
 
 func TestNoInvariantReadsAModelFactOrOverrides(t *testing.T) {
+	t.Parallel()
 	forbidden := forbiddenReads(t)
 	if len(forbidden) != 7 {
 		t.Errorf("forbidden reads = %v, want overrides and the six model-judgment facts", slices.Sorted(maps.Keys(forbidden)))
@@ -177,6 +180,7 @@ func TestNoInvariantReadsAModelFactOrOverrides(t *testing.T) {
 }
 
 func TestContextReadsFindsWhatAPolicyReads(t *testing.T) {
+	t.Parallel()
 	set := policySet(t, "fixture", `
 @id("reads")
 forbid (principal, action == Pumi::Action::"planReview", resource)
@@ -235,6 +239,7 @@ func uid(t *testing.T, s string) cedartypes.EntityUID {
 }
 
 func TestInvariantsDecideTheRunTestsCasesWithAPermitAllLayer(t *testing.T) {
+	t.Parallel()
 	permitAll, err := fs.ReadFile(os.DirFS("../../api/policy/testdata"), "permit-all.cedar")
 	if err != nil {
 		t.Fatal(err)

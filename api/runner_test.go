@@ -5,7 +5,6 @@ package api
 
 import (
 	"slices"
-	"strings"
 	"testing"
 
 	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
@@ -51,6 +50,7 @@ func fieldNames(md protoreflect.MessageDescriptor) []string {
 }
 
 func TestRunnerServiceHasClaimHeartbeatReportAndSendLog(t *testing.T) {
+	t.Parallel()
 	methods := runnerService(t).Methods()
 	got := []string{}
 	for i := range methods.Len() {
@@ -67,19 +67,12 @@ func TestRunnerServiceHasClaimHeartbeatReportAndSendLog(t *testing.T) {
 }
 
 func TestNoRunnerRequestNamesItsPrincipalOrTenant(t *testing.T) {
-	methods := runnerService(t).Methods()
-	for i := range methods.Len() {
-		in := methods.Get(i).Input()
-		fieldsOf(in, string(in.Name()), map[protoreflect.FullName]bool{}, func(path string, f protoreflect.FieldDescriptor) {
-			name := strings.ToLower(string(f.Name()))
-			if strings.Contains(name, "principal") || strings.Contains(name, "tenant") {
-				t.Errorf("%s names the runner's principal or tenant, which come from its identity (decision 0156)", path)
-			}
-		})
-	}
+	t.Parallel()
+	checkNoPrincipalOrTenant(t, runnerService(t), "runner")
 }
 
 func TestClaimStatesTheProtocolVersions(t *testing.T) {
+	t.Parallel()
 	m := runnerService(t).Methods().ByName("Claim")
 	versions := fieldOf(t, m.Input(), "protocol_versions")
 	if !versions.IsList() || versions.Message() == nil {
@@ -102,6 +95,7 @@ func TestClaimStatesTheProtocolVersions(t *testing.T) {
 }
 
 func TestHeartbeatCanCarryACancelRequest(t *testing.T) {
+	t.Parallel()
 	m := runnerService(t).Methods().ByName("Heartbeat")
 	if fieldOf(t, m.Input(), "lease_number").Kind() != protoreflect.Int64Kind {
 		t.Error("HeartbeatRequest.lease_number is not an int64")
@@ -123,6 +117,7 @@ func TestHeartbeatCanCarryACancelRequest(t *testing.T) {
 }
 
 func TestReportCarriesTheLeaseNumberAndTheResult(t *testing.T) {
+	t.Parallel()
 	in := runnerService(t).Methods().ByName("Report").Input()
 	if fieldOf(t, in, "lease_number").Kind() != protoreflect.Int64Kind {
 		t.Error("ReportRequest.lease_number is not an int64 (decision 0035)")
@@ -146,6 +141,7 @@ func TestReportCarriesTheLeaseNumberAndTheResult(t *testing.T) {
 }
 
 func TestTheInvocationResultCarriesTheRefusals(t *testing.T) {
+	t.Parallel()
 	result := (&eventsv1alpha1.InvocationResult{}).ProtoReflect().Descriptor()
 	f := fieldOf(t, result, "refusals")
 	if !f.IsList() || f.Message() != (&harnessv1alpha1.Refusal{}).ProtoReflect().Descriptor() {
@@ -155,6 +151,7 @@ func TestTheInvocationResultCarriesTheRefusals(t *testing.T) {
 
 // Verifies: AMG-004
 func TestTheInvocationResultNamesTheHarness(t *testing.T) {
+	t.Parallel()
 	result := (&eventsv1alpha1.InvocationResult{}).ProtoReflect().Descriptor()
 	if f := fieldOf(t, result, "harness"); f.Kind() != protoreflect.StringKind || f.IsList() || f.Number() != 11 {
 		t.Error("InvocationResult.harness is not a string with the number 11")
@@ -163,6 +160,7 @@ func TestTheInvocationResultNamesTheHarness(t *testing.T) {
 
 // Verifies: EVD-004, ARB-004, ARB-007
 func TestTheInvocationResultCarriesTheEvidenceCheck(t *testing.T) {
+	t.Parallel()
 	result := (&eventsv1alpha1.InvocationResult{}).ProtoReflect().Descriptor()
 	if f := fieldOf(t, result, "model"); f.Kind() != protoreflect.StringKind || f.IsList() || f.Number() != 10 {
 		t.Error("InvocationResult.model is not a string with the number 10")
@@ -188,6 +186,7 @@ func TestTheInvocationResultCarriesTheEvidenceCheck(t *testing.T) {
 }
 
 func TestSendLogCarriesTheLeaseNumberAndTheOutput(t *testing.T) {
+	t.Parallel()
 	m := runnerService(t).Methods().ByName("SendLog")
 	if m == nil {
 		t.Fatal("RunnerService has no SendLog (decision 0163)")
@@ -205,6 +204,7 @@ func TestSendLogCarriesTheLeaseNumberAndTheOutput(t *testing.T) {
 }
 
 func TestTheInvocationDocumentHasEveryFieldOf0024(t *testing.T) {
+	t.Parallel()
 	doc := (&runnerv1alpha1.Invocation{}).ProtoReflect().Descriptor()
 	want := []string{
 		"archived_tree", "base_commit", "budget", "capabilities", "component", "credential_handles", "fixed_paths",

@@ -137,6 +137,7 @@ func taskText(t *testing.T, wf *workflow.Workflow, name string) string {
 // with the plan's declared paths once its planning output gives them
 // (decision 0250). Checks and external actions get no section.
 func TestEveryAgentTaskOfTheFirstWorkflowHasTheProjectSection(t *testing.T) {
+	t.Parallel()
 	files := treeFiles{"AGENTS.md": true, "docs/style.md": true}
 	k, r := firstWorkflowKernel(t, testProject, files)
 	states := agentStates(t, k.cfg.Workflow)
@@ -254,6 +255,7 @@ func planned(t *testing.T, k *kernel, r *planRun, out string) {
 // again, the section names the declared paths of its last output, also an
 // output that declares none.
 func TestALaterPlanningOutputReplacesTheDeclaredPaths(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	planned(t, k, r, `{"plan":"p","declaredPaths":["internal/a/**"]}`)
 	planned(t, k, r, `{"plan":"p"}`)
@@ -270,6 +272,7 @@ func TestALaterPlanningOutputReplacesTheDeclaredPaths(t *testing.T) {
 // convention files or protected paths, the section is still there and
 // says that each list is empty, so the agent knows the project gives none.
 func TestAnEmptyProjectSectionSaysEachListIsEmpty(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	inv := k.states["planning"].GetInvoke()
 	req, err := r.request(t.Context(), "planning", inv, "cause")
@@ -305,6 +308,7 @@ func TestAnEmptyProjectSectionSaysEachListIsEmpty(t *testing.T) {
 // TestAMissingConventionFileIsNamedAsMissing: a convention file that the
 // plan's input tree does not hold stays in the section, marked as missing.
 func TestAMissingConventionFileIsNamedAsMissing(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{Conventions: []string{"AGENTS.md", "CONVENTIONS.md"}}, treeFiles{"AGENTS.md": true})
 	req, err := r.request(t.Context(), "implementing", k.states["implementing"].GetInvoke(), "cause")
 	if err != nil {
@@ -320,6 +324,7 @@ func TestAMissingConventionFileIsNamedAsMissing(t *testing.T) {
 // convention files and no HasFile is refused, because the kernel could not
 // say which of them are missing.
 func TestTheKernelNeedsAWayToReadTheTreeForConventionFiles(t *testing.T) {
+	t.Parallel()
 	wf, err := firstworkflow.Load()
 	if err != nil {
 		t.Fatal(err)
@@ -333,6 +338,7 @@ func TestTheKernelNeedsAWayToReadTheTreeForConventionFiles(t *testing.T) {
 // TestAnErrorReadingTheTreeFailsTheRequest: when HasFile fails, the kernel
 // does not guess whether the file is there.
 func TestAnErrorReadingTheTreeFailsTheRequest(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{Conventions: []string{"AGENTS.md"}}, treeFiles{})
 	k.cfg.HasFile = func(context.Context, string, string) (bool, error) { return false, fs.ErrPermission }
 	if _, err := r.request(t.Context(), "planning", k.states["planning"].GetInvoke(), "cause"); !errors.Is(err, fs.ErrPermission) {
@@ -378,6 +384,7 @@ func taskOfState(t *testing.T, k *kernel, r *planRun, state string) string {
 // project section; no other task gets them (decisions 0271, 0279 and
 // 0298).
 func TestTheNarrativesReachTheSecondOpinionPlanReviewAndTheAudit(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	var asking []string
 	for name, inv := range agentStates(t, k.cfg.Workflow) {
@@ -439,6 +446,7 @@ func TestTheNarrativesReachTheSecondOpinionPlanReviewAndTheAudit(t *testing.T) {
 // narrative starts a new spec check, whose narratives replace the old ones
 // (decision 0279).
 func TestALaterSpecCheckReplacesTheNarratives(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	result(t, k, r, "spec", `{"specValid":{"value":true},"changeNarrative":"Old.","capabilityNarratives":{"a":"Old a."}}`)
 	result(t, k, r, "spec", `{"specValid":{"value":true},"changeNarrative":"New."}`)
@@ -454,6 +462,7 @@ func TestALaterSpecCheckReplacesTheNarratives(t *testing.T) {
 // reason that the last planning output gives for each requirement it gives
 // no test (decisions 0280, 0294, 0295 and 0298).
 func TestTheCoverageReportReachesTheAuditWithThePlansReasons(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	var asking []string
 	for name, inv := range agentStates(t, k.cfg.Workflow) {
@@ -499,6 +508,7 @@ func TestTheCoverageReportReachesTheAuditWithThePlansReasons(t *testing.T) {
 // id, which names the check program's operation, such as validate-spec
 // (decisions 0284 and 0297).
 func TestACheckGetsItsTaskIDAsItsTask(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, testProject, treeFiles{"AGENTS.md": true, "docs/style.md": true})
 	for state, want := range map[string]string{"door": "check-narratives", "spec": "validate-spec", "report-coverage": "report-coverage", "archiving": "archive-change", "checking": "run-checks"} {
 		if got := taskOfState(t, k, r, state); got != want {
@@ -512,6 +522,7 @@ func TestACheckGetsItsTaskIDAsItsTask(t *testing.T) {
 // a judge to quote a narrative from its file in the tree, not as a part of a
 // handoff document, which the judge does not have (decision 0471).
 func TestTheNarrativesSayWhereAJudgeQuotesThemFrom(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	result(t, k, r, "spec", `{"specValid":{"value":true},"changeNarrative":"Plans carry their narrative.","capabilityNarratives":{"kernel":"The kernel moves plans."}}`)
 	want := "Each narrative below is in a file of the tree: the change's in the change's `proposal.md`, " +

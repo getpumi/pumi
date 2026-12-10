@@ -13,6 +13,7 @@ import (
 
 // Verifies: JDG-005, JDG-007, BSO-001, BSO-005, EVD-006, EVD-007
 func TestDisagreedQuestionsAreThoseTheCompareRunDidNotFindToAgree(t *testing.T) {
+	t.Parallel()
 	proof := []*harnessv1alpha1.Evidence{{Quote: &harnessv1alpha1.Evidence_Quote{Path: "main.go", FirstLine: 3, LastLine: 3, Text: "func main() {}"}}}
 	questions := []*workflowv1alpha1.PlanningOutput_Question{{Id: "q2"}, {Id: "q1"}}
 	answer := func(id string) *workflowv1alpha1.SecondOpinion_Answer {

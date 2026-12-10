@@ -134,6 +134,7 @@ func (p rolePlane) reportWith(t *testing.T, res *runnerv1alpha1.ClaimResponse, e
 // person switched the role back (decision 0246). Another role is not
 // switched.
 func TestAModelRoleStaysOnItsFallbackUntilAPersonSwitchesItBack(t *testing.T) {
+	t.Parallel()
 	dir := newClone(t)
 	log, err := embeddedlog.Open(t.Context(), dir)
 	if err != nil {
@@ -173,6 +174,7 @@ func TestAModelRoleStaysOnItsFallbackUntilAPersonSwitchesItBack(t *testing.T) {
 // limit; a person switches a role back, naming themselves and no
 // invocation (decision 0246). Nothing of a refused append is written.
 func TestABadSwitchIsRefused(t *testing.T) {
+	t.Parallel()
 	other := toFallback("plan-a/1")
 	other.Role = "review"
 	byPerson := toFallback("plan-a/1")

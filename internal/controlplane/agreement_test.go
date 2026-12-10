@@ -121,6 +121,7 @@ func writeFile(t *testing.T, dir, name string, b []byte) {
 }
 
 func TestDecideAgreesWithTheCedarCLIOnEveryRunTestsCase(t *testing.T) {
+	t.Parallel()
 	root := os.DirFS(repoRoot)
 	seen := map[string]bool{}
 	files := runTestsFiles(t)
@@ -205,6 +206,7 @@ func checkAgreement(t *testing.T, d *Decider, policies string, c agreementCase) 
 }
 
 func TestAgreementCasesInlineAnEntitiesFile(t *testing.T) {
+	t.Parallel()
 	root := fstest.MapFS{
 		"p/x.tests.json": {Data: []byte(`[{"name":"a","entities":"e.json"},{"name":"b","entities":[]}]`)},
 		"p/e.json":       {Data: []byte(`[{"uid":{"type":"T","id":"1"},"attrs":{},"parents":[]}]`)},

@@ -234,6 +234,7 @@ func entersAwaiting(t *testing.T, step configv1alpha1.Project_ArchiveStep) *revi
 
 // Verifies: RVW-001
 func TestTheReviewsAreReadWhileThePlanAwaitsApproval(t *testing.T) {
+	t.Parallel()
 	run := entersAwaiting(t, configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING)
 	read := run.last()
 	action := read.GetForgeAction()
@@ -261,6 +262,7 @@ func TestTheReviewsAreReadWhileThePlanAwaitsApproval(t *testing.T) {
 
 // Verifies: RVW-001
 func TestAnApprovalOrLeavingTheStateCancelsTheRead(t *testing.T) {
+	t.Parallel()
 	t.Run("approval", func(t *testing.T) {
 		run := entersAwaiting(t, configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING)
 		run.drain()
@@ -291,6 +293,7 @@ func TestAnApprovalOrLeavingTheStateCancelsTheRead(t *testing.T) {
 
 // Verifies: RVW-001
 func TestAReadInDoubtIsRequestedAgainAfterARestart(t *testing.T) {
+	t.Parallel()
 	run := entersAwaiting(t, configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING)
 	run.drain()
 	read := run.last().GetInvocation()
@@ -320,6 +323,7 @@ func rejection(read, person, review, comment string, lines ...*eventsv1alpha1.Ap
 
 // Verifies: RVW-007
 func TestARejectionSendsThePlanBackWithItsComments(t *testing.T) {
+	t.Parallel()
 	for step, back := range map[configv1alpha1.Project_ArchiveStep]string{
 		configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING: "implementing",
 		configv1alpha1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE:  "archived-implementing",
@@ -422,6 +426,7 @@ func proposingRun(t *testing.T) (*reviewRun, string) {
 
 // Verifies: RVW-009, RVW-010
 func TestTheCommentsToTriageGoToThePlanner(t *testing.T) {
+	t.Parallel()
 	run, _ := proposingRun(t)
 	doc := run.last()
 	task := doc.GetInput().GetTask()
@@ -448,6 +453,7 @@ func TestTheCommentsToTriageGoToThePlanner(t *testing.T) {
 
 // Verifies: RVW-010, RVW-014, RVW-016
 func TestTheProposalsArePostedOnce(t *testing.T) {
+	t.Parallel()
 	for name, out := range map[string]string{
 		"missing": `{"proposals":[{"comment":"r2","kind":"KIND_NOTHING","reason":"x"}]}`,
 		"twice":   `{"proposals":[{"comment":"r2","kind":"KIND_NOTHING"},{"comment":"r2","kind":"KIND_NOTHING"},{"comment":"c2","kind":"KIND_NOTHING"}]}`,
@@ -525,6 +531,7 @@ func checkPostedAfterDoubt(t *testing.T, run *reviewRun, comment *runnerv1alpha1
 
 // Verifies: RVW-001, RVW-007
 func TestARejectionThatAReadReportsLateDoesNotCount(t *testing.T) {
+	t.Parallel()
 	t.Run("after an approval", func(t *testing.T) {
 		run := entersAwaiting(t, configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING)
 		run.drain()
@@ -557,6 +564,7 @@ func TestARejectionThatAReadReportsLateDoesNotCount(t *testing.T) {
 
 // Verifies: RVW-001
 func TestAReadNoRunnerClaimedIsNotRequestedAgainAfterARestart(t *testing.T) {
+	t.Parallel()
 	run := entersAwaiting(t, configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING)
 	run.drain()
 	read := run.last().GetInvocation()
@@ -576,6 +584,7 @@ func TestAReadNoRunnerClaimedIsNotRequestedAgainAfterARestart(t *testing.T) {
 
 // Verifies: RVW-007
 func TestTheRejectionsAreNotToldAgainAfterAnImplementingRunSucceeds(t *testing.T) {
+	t.Parallel()
 	run := sentBack(t, configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING, "implementing")
 	run.drain()
 	run.finish(run.last().GetInvocation(), `{"summary":"Split it"}`, "t2", eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED)
@@ -586,6 +595,7 @@ func TestTheRejectionsAreNotToldAgainAfterAnImplementingRunSucceeds(t *testing.T
 
 // Verifies: RVW-007
 func TestTheLinesOfALineCommentStayInsideTheirFence(t *testing.T) {
+	t.Parallel()
 	text := lineCommentText(&eventsv1alpha1.ApprovalRecorded_LineComment{Path: "doc.md", Line: 4, StartLine: 2, Lines: "```go\nx := 1\n```\n"})
 	if !strings.Contains(text, "````\n```go\nx := 1\n```\n````") || !strings.Contains(text, "lines 2 to 4") {
 		t.Errorf("the line comment's text is\n%s", text)
@@ -594,6 +604,7 @@ func TestTheLinesOfALineCommentStayInsideTheirFence(t *testing.T) {
 
 // Verifies: RVW-015
 func TestTheFollowUpCommentMentionsNobody(t *testing.T) {
+	t.Parallel()
 	run, invocation := proposingRun(t)
 	run.finish(invocation, `{"proposals":[{"comment":"r2","kind":"KIND_NOTHING","reason":"@ana said so"},`+
 		`{"comment":"c2","kind":"KIND_ISSUE","title":"Ask @getpumi/core","text":"cc @octo-cat, (@bob) and x@y.dev; keep `+"`@ana`"+`","reason":"@ana"}]}`,
@@ -610,6 +621,7 @@ func TestTheFollowUpCommentMentionsNobody(t *testing.T) {
 
 // Verifies: RVW-015
 func TestAMentionInsideACodeSpanStaysAsItIs(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		"`see @x`":           "`see @x`",
 		"a `b` @c `d @e`":    "a `b` `@c` `d @e`",

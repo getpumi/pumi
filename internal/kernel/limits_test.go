@@ -87,6 +87,7 @@ func limitsOf(task string) (string, bool) {
 
 // Verifies: LIM-001
 func TestEveryAgentStateOfTheFirstWorkflowGetsTheLimitsRightAfterTheProjectSection(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, testProject, treeFiles{"AGENTS.md": true})
 	k.cfg.Base.Capabilities = testCapabilities()
 	for name, inv := range agentStates(t, k.cfg.Workflow) {
@@ -105,6 +106,7 @@ func TestEveryAgentStateOfTheFirstWorkflowGetsTheLimitsRightAfterTheProjectSecti
 
 // Verifies: LIM-001
 func TestACheckAndAnExternalActionGetOnlyTheirTaskText(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, testProject, treeFiles{"AGENTS.md": true})
 	k.cfg.Base.Capabilities = testCapabilities()
 	checkOtherTasks(t, r)
@@ -112,6 +114,7 @@ func TestACheckAndAnExternalActionGetOnlyTheirTaskText(t *testing.T) {
 
 // Verifies: LIM-001
 func TestTheRetryOfAStoppedRunHasTheLimitsAndEndsWithEarlierWork(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	k.cfg.Base.Capabilities = testCapabilities()
 	r.stopped = &stoppedRun{
@@ -132,6 +135,7 @@ func TestTheRetryOfAStoppedRunHasTheLimitsAndEndsWithEarlierWork(t *testing.T) {
 
 // Verifies: LIM-002
 func TestTheConfiguredCommandsPathsAndHostsAppearAsWrittenAndInOrder(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	k.cfg.Base.Capabilities = testCapabilities()
 	// Planning keeps the commands of its capabilities; the implementing state
@@ -152,6 +156,7 @@ func TestTheConfiguredCommandsPathsAndHostsAppearAsWrittenAndInOrder(t *testing.
 
 // Verifies: LIM-002
 func TestTheSectionMatchesTheCapabilitiesOfTheRecordedDocument(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	k.cfg.Base.Capabilities = testCapabilities()
 	for name, inv := range agentStates(t, k.cfg.Workflow) {
@@ -196,6 +201,7 @@ func listedEntries(section string) []string {
 
 // Verifies: LIM-002
 func TestThePathsFixedByPlanReviewAppearOnlyAfterIt(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	k.cfg.Base.Capabilities = testCapabilities()
 	fixedText := "Plan review has fixed these paths, which you may not write, even where the paths above cover them:\n\n- `openspec/changes/p1/specs/**`\n"
@@ -213,6 +219,7 @@ func TestThePathsFixedByPlanReviewAppearOnlyAfterIt(t *testing.T) {
 
 // Verifies: LIM-003
 func TestTheSectionSaysTheRuleOfTheEntries(t *testing.T) {
+	t.Parallel()
 	rule := "A command is allowed when it begins with one of these entries. An entry that begins with NAME=value assignments allows a command only with exactly those assignments."
 	with := limitsSection(&harnessv1alpha1.Capabilities{
 		Commands: []string{"go test"}, Tools: []harnessv1alpha1.Capabilities_ToolKind{toolRun},
@@ -224,6 +231,7 @@ func TestTheSectionSaysTheRuleOfTheEntries(t *testing.T) {
 
 // Verifies: LIM-003
 func TestTheSectionNamesEachKindOfTool(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		tools []harnessv1alpha1.Capabilities_ToolKind
 		want  string
@@ -240,6 +248,7 @@ func TestTheSectionNamesEachKindOfTool(t *testing.T) {
 
 // Verifies: LIM-003
 func TestTheSectionSaysEachKindOfNetworkAccess(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		network *harnessv1alpha1.Capabilities_Network
 		want    string
@@ -259,6 +268,7 @@ func TestTheSectionSaysEachKindOfNetworkAccess(t *testing.T) {
 
 // Verifies: LIM-003
 func TestTheSectionSaysNoneForEachEmptyList(t *testing.T) {
+	t.Parallel()
 	if got := limitsSection(&harnessv1alpha1.Capabilities{}, nil, askMode{}); got != emptyLimits {
 		t.Errorf("the section for empty capabilities =\n%s\nwant\n%s", got, emptyLimits)
 	}
@@ -269,6 +279,7 @@ func TestTheSectionSaysNoneForEachEmptyList(t *testing.T) {
 
 // Verifies: LIM-003
 func TestCommandsWithoutTheToolToRunThemAreNotListed(t *testing.T) {
+	t.Parallel()
 	got := limitsSection(&harnessv1alpha1.Capabilities{
 		Commands: []string{"make test"}, Tools: []harnessv1alpha1.Capabilities_ToolKind{toolRead, toolEdit},
 	}, nil, askMode{})
@@ -284,6 +295,7 @@ func TestCommandsWithoutTheToolToRunThemAreNotListed(t *testing.T) {
 
 // Verifies: LIM-005
 func TestARunThatReadsButRunsNoCommandsMayReadThroughAShell(t *testing.T) {
+	t.Parallel()
 	readOnly := limitsSection(&harnessv1alpha1.Capabilities{
 		Tools: []harnessv1alpha1.Capabilities_ToolKind{toolRead},
 	}, nil, askMode{})
@@ -304,6 +316,7 @@ func TestARunThatReadsButRunsNoCommandsMayReadThroughAShell(t *testing.T) {
 
 // Verifies: LIM-004
 func TestTheSectionEndsByTellingTheAgentARefusalStopsOnlyWhatWasRefused(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	k.cfg.Base.Capabilities = testCapabilities()
 	for name, inv := range agentStates(t, k.cfg.Workflow) {

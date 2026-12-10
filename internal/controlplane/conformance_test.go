@@ -21,6 +21,7 @@ import (
 	"getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1/runnerv1alpha1connect"
 	"getpumi.dev/pumi/api/policy"
 	"getpumi.dev/pumi/internal/controlplane"
+	"getpumi.dev/pumi/internal/controlplane/clocktest"
 	"getpumi.dev/pumi/internal/controlplane/conformance"
 	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
 )
@@ -29,6 +30,7 @@ import (
 // control plane through connectinprocess, the transport of embedded mode
 // (decision 0161).
 func TestConformanceInProcess(t *testing.T) {
+	t.Parallel()
 	conformance.Run(t, start(func(_ *testing.T, server *connect.Server) connect.Transport {
 		return connectinprocess.New(server)
 	}))
@@ -38,6 +40,7 @@ func TestConformanceInProcess(t *testing.T) {
 // control plane over HTTP to a test server, the transport of remote mode
 // (decision 0161).
 func TestConformanceOverHTTP(t *testing.T) {
+	t.Parallel()
 	conformance.Run(t, start(func(t *testing.T, server *connect.Server) connect.Transport {
 		mux := http.NewServeMux()
 		connecthttp.Mount(mux, server)
@@ -62,7 +65,7 @@ var callerOf = map[conformance.Caller]controlplane.Caller{
 func start(transport func(*testing.T, *connect.Server) connect.Transport) conformance.Start {
 	return func(t *testing.T) conformance.Plane {
 		t.Helper()
-		clock := newFakeClock()
+		clock := clocktest.New()
 		cfg := config()
 		cfg.Clock = clock
 		svc, err := controlplane.New(openLog(t), cfg)

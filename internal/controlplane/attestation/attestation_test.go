@@ -199,6 +199,7 @@ func check(t *testing.T, r *fakeRepository) *attestationv1alpha1.TrunkReport {
 //
 // Verifies: TRK-001, TRK-003
 func TestTheReportOfATrunk(t *testing.T) {
+	t.Parallel()
 	r := repository(plain("c3"), newMerge("2").commit(t, "c2"), plain("c1"))
 	r.profile = "self-development@1.2.0"
 	got := check(t, r)
@@ -234,6 +235,7 @@ func TestTheReportOfATrunk(t *testing.T) {
 //
 // Verifies: TRK-002
 func TestTheStartOfTheTrunkCheck(t *testing.T) {
+	t.Parallel()
 	r := repository(plain("c4"), plain("c3"), plain("c2"), plain("c1"))
 	r.start = "c2"
 	var statuses []attestationv1alpha1.TrunkReport_Commit_Status
@@ -270,6 +272,7 @@ func reasonOf(t *testing.T, m attestation.Commit) (attestationv1alpha1.TrunkRepo
 //
 // Verifies: TRK-003, TRK-004
 func TestWhatAttestsACommit(t *testing.T) {
+	t.Parallel()
 	changed := func(change func(m *merge)) func(*testing.T) attestation.Commit {
 		return func(t *testing.T) attestation.Commit {
 			t.Helper()
@@ -367,6 +370,7 @@ func TestWhatAttestsACommit(t *testing.T) {
 //
 // Verifies: TRK-004
 func TestTheLevelIsSearchedFromTheFirstParentBack(t *testing.T) {
+	t.Parallel()
 	a, b := levelA(), levelB()
 	for name, tt := range map[string]struct {
 		levels map[string]controlplane.Config
@@ -399,6 +403,7 @@ func TestTheLevelIsSearchedFromTheFirstParentBack(t *testing.T) {
 //
 // Verifies: TRK-006
 func TestALaterCheckJudgesOnlyTheCommitsAfterTheOneItReached(t *testing.T) {
+	t.Parallel()
 	r := repository(newMerge("m2").commit(t, "m2"), plain("h"), newMerge("m1").commit(t, "m1"), plain("s"))
 	report, err := attestation.Check(t.Context(), r, nil, "h")
 	if err != nil {
@@ -422,6 +427,7 @@ func TestALaterCheckJudgesOnlyTheCommitsAfterTheOneItReached(t *testing.T) {
 //
 // Verifies: TRK-006
 func TestACheckOfATrunkThatHasNotMovedReadsNothing(t *testing.T) {
+	t.Parallel()
 	r := repository(newMerge("m").commit(t, "m"), plain("s"))
 	report, err := attestation.Check(t.Context(), r, nil, "m")
 	if err != nil {
@@ -438,6 +444,7 @@ func TestACheckOfATrunkThatHasNotMovedReadsNothing(t *testing.T) {
 //
 // Verifies: TRK-006
 func TestAReachedCommitOffTheHistoryChecksItAll(t *testing.T) {
+	t.Parallel()
 	r := repository(newMerge("m").commit(t, "m"), plain("h"), plain("s"))
 	report, err := attestation.Check(t.Context(), r, nil, "gone")
 	if err != nil {
@@ -454,6 +461,7 @@ func TestAReachedCommitOffTheHistoryChecksItAll(t *testing.T) {
 //
 // Verifies: TRK-009
 func TestADecisionTheCloneLacksComesFromTheLog(t *testing.T) {
+	t.Parallel()
 	m := newMerge("m")
 	commit := m.commit(t, "m")
 	commit.Note = nil

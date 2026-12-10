@@ -363,7 +363,7 @@ func TestTheRunnerRunsEachCommandAgain(t *testing.T) {
 		pidDir := t.TempDir()
 		marker := filepath.Join(pidDir, "rerunning")
 		f := judgeFixture(t, reviewWith(ran("touch "+marker, 0, ""), ran("sleep 60", 0, "")))
-		f.cfg.Grace = time.Second
+		f.cfg.Grace = rerunGrace
 		f.service.cancelWhen = func() bool {
 			_, err := os.Stat(marker)
 			return err == nil
@@ -377,7 +377,7 @@ func TestTheRunnerRunsEachCommandAgain(t *testing.T) {
 	t.Run("the wall-time limit ends the invocation", func(t *testing.T) {
 		t.Parallel()
 		f := judgeFixture(t, reviewWith(ran("sleep 60", 0, "")))
-		f.cfg.Grace = time.Second
+		f.cfg.Grace = rerunGrace
 		f.doc.Budget.Seconds = 5
 		report := f.runOne(t)
 		if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED || report.GetResult().GetOutput() != "" {
@@ -438,6 +438,13 @@ func (s *failingHeartbeats) Heartbeat(ctx context.Context, req *runnerv1alpha1.H
 	return s.fakeService.Heartbeat(ctx, req)
 }
 
+// rerunGrace is the grace period of the tests that stop a rerun after the
+// adapter has exited. The grace period is also how long the runner waits for
+// the adapter's output after it exits (WaitDelay); under the load of the other
+// tests that output came more than 1 s after the exit in CI, which failed the
+// invocation before any rerun, so it is several seconds.
+const rerunGrace = 5 * time.Second
+
 // exists reports whether there is a file at path.
 func exists(path string) bool {
 	_, err := os.Stat(path)
@@ -469,7 +476,7 @@ func TestTheWallTimeOfEachRerunCountsAgainstTheLimit(t *testing.T) {
 	// Each rerun alone fits in the 5 s that the adapter's run leaves, so
 	// only the time of both together reaches the limit.
 	f := judgeFixture(t, reviewWith(ran("sleep 3", 0, ""), ran("sleep 3", 0, "")))
-	f.cfg.Grace = time.Second
+	f.cfg.Grace = rerunGrace
 	f.doc.Budget.Seconds = 5
 	report := f.runOne(t)
 	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED || report.GetResult().GetOutput() != "" {
@@ -478,12 +485,16 @@ func TestTheWallTimeOfEachRerunCountsAgainstTheLimit(t *testing.T) {
 	}
 }
 
+// TestALeaseThatEndsDuringARerunEndsTheInvocationWithoutAReport takes about
+// five seconds, because the rerun it stops runs out rerunGrace (decisions 0583
+// and 0586).
+//
 // Verifies: EVD-003
 func TestALeaseThatEndsDuringARerunEndsTheInvocationWithoutAReport(t *testing.T) {
 	t.Parallel()
 	marker := filepath.Join(t.TempDir(), "rerunning")
 	f := judgeFixture(t, reviewWith(ran("touch "+marker, 0, ""), ran("sleep 60", 0, "")))
-	f.cfg.Grace = time.Second
+	f.cfg.Grace = rerunGrace
 	f.cfg.Service = &failingHeartbeats{fakeService: f.service, when: func() bool { return exists(marker) },
 		err: connect.NewError(connect.CodeAborted, "the lease is not current")}
 	claimed, err := RunOne(t.Context(), f.cfg)

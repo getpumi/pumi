@@ -457,6 +457,12 @@ func TestTheCommandOfAnEvidenceWithMoreThanOneKindIsNotRunAgain(t *testing.T) {
 	}
 }
 
+// TestTheWallTimeOfEachRerunCountsAgainstTheLimit takes about six seconds,
+// because the limit is on wall time: two reruns of sleep 3 run against a budget
+// of 5 s, which is the shortest budget that leaves each rerun alone room to
+// fit, also when the fake adapter starts late under the load of the other tests
+// (decisions 0583 and 0586).
+//
 // Verifies: EVD-003
 func TestTheWallTimeOfEachRerunCountsAgainstTheLimit(t *testing.T) {
 	t.Parallel()
@@ -508,6 +514,11 @@ func TestACancelReachesACommandThatEndsBeforeTheNextHeartbeat(t *testing.T) {
 	}
 }
 
+// TestARerunKeepsTheLeaseThatEarlierHeartbeatsRenewed takes about two seconds,
+// because the rule is a lease that ends in real time while a rerun sleeps; the
+// times are the shortest that leave the fake adapter room to start under the
+// load of the other tests (decisions 0583 and 0586).
+//
 // Verifies: EVD-003
 func TestARerunKeepsTheLeaseThatEarlierHeartbeatsRenewed(t *testing.T) {
 	t.Parallel()

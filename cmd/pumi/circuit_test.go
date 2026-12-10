@@ -139,6 +139,12 @@ func (c *commandClone) checkCalls(from int, want ...string) {
 // pumi run starts again, and pumi status shows the role as switched.
 // pumi role reset switches it back, and the plan after that runs on the
 // role's own adapter and model again (decision 0246).
+//
+// It takes over a second, because pumi run runs three plans and is started
+// again in between, with the fake adapters as processes. The switch has to last
+// across plans and a restart of pumi run, which no smaller scope shows; the
+// switch's rules are proved alone in the runner and the control plane
+// (decisions 0582 and 0586).
 func TestTheCircuitBreaker(t *testing.T) {
 	t.Parallel()
 	c := newCircuitClone(t, false, testModel)

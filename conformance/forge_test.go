@@ -216,6 +216,10 @@ func TestRunForgeFailsOnlyTheScenarioOfTheFault(t *testing.T) {
 // TestRunForgePassesAnAdapterThatMergesWithAMergeCommit: the merge commit may
 // be a squash commit or a merge commit.
 //
+// It takes about two seconds, because the suite runs every forge scenario
+// against the fake GitHub with git, which is what an adapter that passes has to
+// show (decision 0586).
+//
 // Verifies: AMG-007
 func TestRunForgePassesAnAdapterThatMergesWithAMergeCommit(t *testing.T) {
 	t.Parallel()

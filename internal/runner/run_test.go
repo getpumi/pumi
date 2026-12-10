@@ -1204,6 +1204,9 @@ func (f *fixture) timedRunOne(t *testing.T) (*runnerv1alpha1.ReportRequest, time
 	return report, time.Since(start)
 }
 
+// TestTheWallTimeLimitStopsTheAdapter takes over a second, because the rule is
+// the wall-time limit of a process, and 1 s is the shortest limit a budget
+// gives (decisions 0583 and 0586).
 func TestTheWallTimeLimitStopsTheAdapter(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, "stop")
@@ -1235,6 +1238,10 @@ func TestTheWallTimeLimitStopsTheAdapter(t *testing.T) {
 	}
 }
 
+// TestAnAdapterKilledAtTheLimitCountsTheGatewaysTotals takes about one and a
+// half seconds, because the rule is a kill after the wall-time limit of 1 s,
+// the shortest a budget gives, and a grace period of half a second (decisions
+// 0583 and 0586).
 func TestAnAdapterKilledAtTheLimitCountsTheGatewaysTotals(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, "ignore stop")
@@ -1272,38 +1279,51 @@ func TestAnAdapterDoneBeforeTheLimitSucceeds(t *testing.T) {
 	}
 }
 
+// TestTheLimitHoldsWhileHeartbeatsFail takes about two seconds, because the
+// rule is the wall-time limit of a process while its heartbeats fail; the limit
+// of 2 s is the shortest that a failed heartbeat comes before (decisions 0583
+// and 0586).
 func TestTheLimitHoldsWhileHeartbeatsFail(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, "stop")
-	// The lease ends 6 s after the claim, which no heartbeat renews, so the
-	// limit of 3 s comes first (decision 0205).
-	f.service.claim.LeaseTimeout = durationpb.New(6 * time.Second)
+	// The lease ends 4.5 s after the claim, which no heartbeat renews, so the
+	// limit of 2 s comes first, also when the adapter starts late under the
+	// load of the other tests, and a heartbeat, every 1.5 s, is sent before
+	// it (decision 0205).
+	f.service.claim.LeaseTimeout = durationpb.New(4500 * time.Millisecond)
 	f.service.heartbeatErr = unreachable
-	f.withLimit(3)
+	f.withLimit(2)
 	report, elapsed := f.timedRunOne(t)
 	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED {
 		t.Errorf("the outcome is %v, want cap reached; the log is\n%s", report.GetOutcome(), f.service.log())
 	}
-	if elapsed < 3*time.Second {
-		t.Errorf("the runner stopped the adapter after %v, before the limit of 3s", elapsed)
+	if elapsed < 2*time.Second {
+		t.Errorf("the runner stopped the adapter after %v, before the limit of 2s", elapsed)
 	}
 	if f.service.heartbeats == 0 {
 		t.Error("the runner sent no heartbeat while the adapter ran")
 	}
 }
 
+// TestAnUnreachableControlPlaneStopsTheAdapterWhenTheLeaseEnds takes over a
+// second, because the rule is a lease that ends in real time while its
+// heartbeats fail, and 1 s is the shortest lease that leaves room for a second
+// heartbeat under the load of the other tests (decisions 0583 and 0586).
 func TestAnUnreachableControlPlaneStopsTheAdapterWhenTheLeaseEnds(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, "stop")
-	f.service.claim.LeaseTimeout = durationpb.New(time.Second)
+	// A lease of 1 s leaves room for a second heartbeat, every third of it,
+	// under the load of the other tests.
+	const lease = time.Second
+	f.service.claim.LeaseTimeout = durationpb.New(lease)
 	f.service.heartbeatErr = unreachable
 	start := time.Now()
 	ran, err := RunOne(t.Context(), f.cfg)
 	if !ran || err == nil || !strings.Contains(err.Error(), "lease") {
 		t.Errorf("RunOne = %v, %v; want true and an error that says the lease ended", ran, err)
 	}
-	if elapsed := time.Since(start); elapsed < time.Second {
-		t.Errorf("the runner stopped the adapter after %v, before the lease of 1s ended (decision 0205)", elapsed)
+	if elapsed := time.Since(start); elapsed < lease {
+		t.Errorf("the runner stopped the adapter after %v, before the lease of %v ended (decision 0205)", elapsed, lease)
 	}
 	if f.service.heartbeats < 2 {
 		t.Errorf("the runner sent %d heartbeats, want it to go on after the first failed", f.service.heartbeats)

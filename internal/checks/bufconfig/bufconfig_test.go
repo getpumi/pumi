@@ -201,6 +201,10 @@ func tree(t *testing.T, dir string) map[string]string {
 // checks that the result is exactly the committed api/gen, the JSON Schemas
 // in api/gen/jsonschema included: no file differs, is missing or is left over
 // (decisions 0090 and 0160).
+//
+// It takes about two seconds, because it runs make generate's buf and plugins
+// on the whole schema, which is what it proves the committed code matches
+// (decision 0586).
 func TestGeneratedCodeIsCurrent(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

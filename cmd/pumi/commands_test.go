@@ -650,6 +650,10 @@ func TestCommandsWithNoRunOpenTheLog(t *testing.T) {
 // TestCancelARunningPlan: pumi cancel cancels a plan as the person while
 // its agent run runs; the plan is cancelled at once, and the runner stops
 // the adapter and reports the outcome cancelled (decision 0192).
+//
+// It takes over a second, because it starts pumi run and the fake adapter as a
+// process, and the cancel reaches the runner with the next heartbeat of the
+// lease, which the test shortens to one second (decisions 0583 and 0586).
 func TestCancelARunningPlan(t *testing.T) {
 	t.Parallel()
 	c := newCommandClone(t, "tracks", adapterWaits)

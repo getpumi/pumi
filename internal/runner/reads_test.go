@@ -112,6 +112,11 @@ func (f *fixture) checkFailsWithNothing(t *testing.T, why string) {
 // sooner than the check interval after the claim, the lease is renewed while
 // the runner waits, and the read's seconds do not hold the wait.
 //
+// It takes about four seconds, because the rule is a wait in real time before
+// the forge adapter starts, and the interval has to be longer than the fake
+// adapter can start late or run under the load of the other tests (decisions
+// 0583 and 0586).
+//
 // Verifies: CIR-005
 func TestTheRunnerWaitsTheCheckIntervalBeforeARead(t *testing.T) {
 	t.Parallel()

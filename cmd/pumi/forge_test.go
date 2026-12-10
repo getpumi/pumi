@@ -701,6 +701,12 @@ func (c *commandClone) waitImplementingTask(r *running, want ...string) {
 // it through the merge and the proposals for the other comments to merged, with
 // only pumi add and pumi approve.
 //
+// It takes several seconds, because pumi run takes the plan through the first
+// workflow twice, before and after the review sends it back, with the fake
+// adapters as processes. It is the one test of that flow to merged through pumi
+// run; the rules of the reviews are proved alone in the kernel, the runner and
+// the control plane (decisions 0582 and 0586).
+//
 // Verifies: RVW-013, RVW-001
 func TestARunSendsWorkBackAndPostsTheFollowUps(t *testing.T) {
 	t.Parallel()
@@ -958,6 +964,12 @@ func (c *commandClone) requestedDocuments() []*runnerv1alpha1.Invocation {
 // approve, and merges the new head commit, whose parent is the trunk commit and
 // whose tree holds the trunk's change, with only pumi add and pumi approve.
 //
+// It takes several seconds, because pumi run takes the plan through the first
+// workflow twice, before and after the update, with the fake adapters as
+// processes. It is the one test of the update to merged through pumi run; the
+// update's rules are proved alone in the kernel, the first workflow and the
+// runner (decisions 0582 and 0586).
+//
 // Verifies: UPD-010, UPD-007, UPD-004, UPD-005
 func TestARunBringsAnApprovedPlanUpToDateAndMergesItAfterASecondApproval(t *testing.T) {
 	t.Parallel()
@@ -1021,6 +1033,12 @@ func TestARunBringsAnApprovedPlanUpToDateAndMergesItAfterASecondApproval(t *test
 // TestARunWhoseUpdateConflictsGoesBackToImplementing: the trunk commit changed
 // the same line of a file as the plan, so the update lists the file as
 // conflicting and the plan goes back to implementing, whose task names it.
+//
+// It takes a few seconds, because pumi run takes the plan through the first
+// workflow to the update, with the fake adapters as processes. It is the one
+// test that the conflict the runner finds reaches the task of the next run
+// through pumi run; the conflict's rules are proved alone in the runner, the
+// kernel and the first workflow (decisions 0582 and 0586).
 //
 // Verifies: UPD-010, UPD-006
 func TestARunWhoseUpdateConflictsGoesBackToImplementing(t *testing.T) {

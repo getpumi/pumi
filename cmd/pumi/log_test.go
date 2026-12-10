@@ -46,6 +46,11 @@ func TestStatusThroughTheSocketShowsTheInitialState(t *testing.T) {
 
 // TestLogPrintsTheRecentOutputOfARunningInvocation: while pumi run runs
 // an invocation, pumi log prints its recent output through the socket.
+//
+// It takes over a second, because it starts pumi run and the fake adapter as a
+// process and asks pumi log through the socket until the adapter's line
+// arrives. Reading the output of a running invocation through the socket is the
+// rule, so it needs a running invocation (decision 0586).
 func TestLogPrintsTheRecentOutputOfARunningInvocation(t *testing.T) {
 	t.Parallel()
 	c := newCommandClone(t, "tracks", adapterWaits)

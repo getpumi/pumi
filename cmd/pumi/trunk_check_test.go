@@ -77,6 +77,13 @@ func TestPumiRunPrintsAFailedTrunkCheckAndGoesOn(t *testing.T) {
 // one trunk.unattested of the commit by hand, and pumi verify reports the
 // merge attested and the commit by hand unattested.
 //
+// It takes several seconds, because pumi run takes a plan through the first
+// workflow to merged before pumi verify reads the trunk. A merge by Pumi with
+// its note is what makes a commit attested, so a smaller scope would need a
+// hand-made note, which would not show that pumi run and pumi verify agree; the
+// trunk check's rules are proved alone in the kernel and the command line
+// (decisions 0582 and 0586).
+//
 // Verifies: TRK-007, TRK-008, TRK-011
 func TestAMergeByHandBesideAMergeByPumiIsReportedByBoth(t *testing.T) {
 	t.Parallel()

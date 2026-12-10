@@ -10,7 +10,7 @@
 # final image holds only the cedar binary. The official rust image is on the
 # same Debian release as the golang image, so the binary links the same C
 # library. make pins reports a newer release of the crate.
-FROM rust:1.100.0-trixie@sha256:e84068000361bf3d4a5ba2b7647f62893528b1eb9f847d7a23b493f5ce8ea254 AS cedar
+FROM rust:1.100.1-trixie@sha256:df62ac7989cb1de3fe91497ed50fdb5148534baafcb75bdabef0a5f7b965f7a2 AS cedar
 ARG CEDAR_VERSION=4.15.0
 RUN cargo install --locked --root /cedar cedar-policy-cli@$CEDAR_VERSION
 

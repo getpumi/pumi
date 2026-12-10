@@ -36,8 +36,8 @@ const ownConfig = "../../.pumi/pumi.txtpb"
 
 // The workflows of Pumi's own runs, relative to the configuration file's
 // directory: the workflow file with only the spec state (decision 0288), and
-// the folder of Pumi's own task texts of the full workflow, which is the first
-// workflow up to merge approval (own-level OWN-003, decision 0494).
+// the folder of Pumi's own task texts of the full workflow, which is the whole
+// first workflow (own-level OWN-003, decision 0494).
 const (
 	ownSpecWorkflow = "workflows/spec/workflow.txtpb"
 	ownFullTasks    = "workflows/full"
@@ -171,7 +171,7 @@ func checkOwnSideGrant(t *testing.T, cfg *config, role string) {
 // has the states its decision gives it, and starts only checks for which
 // the configuration names a program (decisions 0288 and 0272). The full
 // workflow is derived from the first workflow, and
-// TestTheOwnFullWorkflowIsTheFirstWorkflowUpToMergeApproval checks it.
+// TestTheOwnFullWorkflowIsTheWholeFirstWorkflow checks it.
 func TestTheOwnWorkflowsLoad(t *testing.T) {
 	cfg, err := readConfig(ownConfig)
 	if err != nil {
@@ -190,7 +190,7 @@ func TestTheOwnWorkflowsLoad(t *testing.T) {
 }
 
 // TestTheOwnConfigurationNamesTheFirstWorkflow: the configuration of Pumi's
-// own runs names the first workflow up to merge approval with the task texts of
+// own runs names the whole first workflow with the task texts of
 // workflows/full, which holds only task texts of agent runs of that workflow
 // (own-workflow OWF-004).
 //
@@ -203,8 +203,8 @@ func TestTheOwnConfigurationNamesTheFirstWorkflow(t *testing.T) {
 	if w := cfg.file.GetWorkflow(); w != "" {
 		t.Errorf("the configuration names the workflow file %q, want none", w)
 	}
-	if f := cfg.file.GetFirstWorkflow(); !f.GetUntilMergeApproval() || f.GetTasks() != ownFullTasks {
-		t.Errorf("first_workflow is %v, want it up to merge approval with the tasks %s", f, ownFullTasks)
+	if f := cfg.file.GetFirstWorkflow(); f.GetUntilMergeApproval() || f.GetTasks() != ownFullTasks {
+		t.Errorf("first_workflow is %v, want the whole first workflow with the tasks %s", f, ownFullTasks)
 	}
 	wf, err := cfg.workflow()
 	if err != nil {
@@ -251,8 +251,8 @@ func checkOwnTaskText(t *testing.T, cfg *config, wf *workflow.Workflow, id strin
 }
 
 // TestAStateAddedToTheFirstWorkflowIsInPumisOwn: a state that the first
-// workflow gains before merge approval is in Pumi's own workflow, with no
-// change under .pumi/ (own-workflow OWF-005).
+// workflow gains is in Pumi's own workflow, with no change under .pumi/
+// (own-workflow OWF-005).
 //
 // Verifies: OWF-005
 func TestAStateAddedToTheFirstWorkflowIsInPumisOwn(t *testing.T) {
@@ -452,9 +452,9 @@ func TestTheOwnConfigurationNamesAnOwnWorkflow(t *testing.T) {
 		t.Fatalf("readConfig = %v, want the file read", err)
 	}
 	w, first := cfg.file.GetWorkflow(), cfg.file.GetFirstWorkflow()
-	full := first.GetUntilMergeApproval() && first.GetTasks() == ownFullTasks
+	full := first != nil && !first.GetUntilMergeApproval() && first.GetTasks() == ownFullTasks
 	if w != ownSpecWorkflow && !full {
-		t.Errorf("the workflow is %q and first_workflow %v, want %q or the first workflow up to merge approval with the tasks %s",
+		t.Errorf("the workflow is %q and first_workflow %v, want %q or the whole first workflow with the tasks %s",
 			w, first, ownSpecWorkflow, ownFullTasks)
 	}
 }
@@ -520,25 +520,44 @@ func TestTheOwnConfigurationServesTheRefinementWorkflow(t *testing.T) {
 	}
 }
 
-// TestTheOwnFullWorkflowIsTheFirstWorkflowUpToMergeApproval: Pumi's own full
-// workflow is the first workflow up to merge approval as firstworkflow.LoadFrom
-// derives it (own-workflow OWF-002, whose tests check the cut), and it passes the checks of the programs the configuration names, the model
-// roles and the grants. Its plan and plan review tasks treat commands as
-// PGR-001 and PGR-010 say (own-level OWN-003).
+// TestTheOwnFullWorkflowIsTheWholeFirstWorkflow: Pumi's own full workflow is
+// the whole first workflow, up to and including the merge: a plan that the
+// mergeApproval gate passes in awaiting-approval goes to ready-to-merge. It
+// passes the checks of the programs the configuration names, a forge adapter
+// among them, the model roles and the grants. Its plan and plan review tasks
+// treat commands as PGR-001 and PGR-010 say (own-level OWN-003).
 //
 // Verifies: OWN-003
-func TestTheOwnFullWorkflowIsTheFirstWorkflowUpToMergeApproval(t *testing.T) {
-	first, err := firstworkflow.LoadFrom(firstworkflow.Files(), firstworkflow.Options{UntilMergeApproval: true})
+func TestTheOwnFullWorkflowIsTheWholeFirstWorkflow(t *testing.T) {
+	first, err := firstworkflow.Load()
 	if err != nil {
 		t.Fatal(err)
 	}
 	full := ownFullWorkflowLoaded(t)
 	if !proto.Equal(full.Definition(), first.Definition()) {
-		t.Errorf("the full workflow is %v, want the first workflow up to merge approval %v", full.Definition(), first.Definition())
+		t.Errorf("the full workflow is %v, want the whole first workflow %v", full.Definition(), first.Definition())
+	}
+	states := map[string]*workflowv1alpha1.State{}
+	for _, s := range full.Definition().GetStates() {
+		states[s.GetName()] = s
+	}
+	for _, name := range []string{"ready-to-merge", "merging", "merged"} {
+		if states[name] == nil {
+			t.Errorf("the full workflow has no state %s", name)
+		}
+	}
+	if states[firstworkflow.Done] != nil {
+		t.Errorf("the full workflow has the state %s, which does not merge", firstworkflow.Done)
+	}
+	if got := targets(states["awaiting-approval"], "mergeApproval"); !slices.Equal(got, []string{"ready-to-merge"}) {
+		t.Errorf("the mergeApproval gate goes to %q, want ready-to-merge", got)
 	}
 	cfg, err := readConfig(ownConfig)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if cfg.forge() == nil {
+		t.Error("the configuration names no forge adapter")
 	}
 	checkOwnWorkflow(t, cfg, ownLevel(t), full)
 	checkOwnTaskText(t, cfg, full, "plan")

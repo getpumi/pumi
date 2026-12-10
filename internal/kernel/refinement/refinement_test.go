@@ -41,6 +41,7 @@ func targets(s *workflowv1alpha1.State, action string) []string {
 
 // Verifies: HND-004, NCK-006, NCK-008
 func TestRefinementWorkflowStartsInTheCheckOfTheNarratives(t *testing.T) {
+	t.Parallel()
 	def, byName := states(t)
 	if def.GetInitial() != "check" {
 		t.Fatalf("initial state = %q, want check", def.GetInitial())
@@ -73,6 +74,7 @@ func TestRefinementWorkflowStartsInTheCheckOfTheNarratives(t *testing.T) {
 
 // Verifies: ASK-005
 func TestTheCheckAndTheRefiningAskForAGrantAndWaitForAPerson(t *testing.T) {
+	t.Parallel()
 	wf, err := refinement.Load()
 	if err != nil {
 		t.Fatal(err)
@@ -84,6 +86,7 @@ func TestTheCheckAndTheRefiningAskForAGrantAndWaitForAPerson(t *testing.T) {
 
 // Verifies: HND-004, NCK-008
 func TestRefinementWorkflowEndsInRefinedOrSentBackAndMergesNeither(t *testing.T) {
+	t.Parallel()
 	def, _ := states(t)
 	finals := map[string]bool{}
 	for _, s := range def.GetStates() {
@@ -116,6 +119,7 @@ func onTrigger(s *workflowv1alpha1.State, is func(*workflowv1alpha1.Trigger) boo
 
 // Verifies: HND-004, PLN-001, HND-006
 func TestRefiningWritesTheChangesOnThePlannerModelRole(t *testing.T) {
+	t.Parallel()
 	_, byName := states(t)
 	// Only the check and refining invoke.
 	for name, s := range byName {
@@ -160,6 +164,7 @@ func TestRefiningWritesTheChangesOnThePlannerModelRole(t *testing.T) {
 
 // Verifies: HND-004, PLN-002, PLN-005
 func TestConfirmingWaitsForAPersonsConfirmation(t *testing.T) {
+	t.Parallel()
 	_, byName := states(t)
 	confirming := byName["confirming"]
 	if confirming.GetWait() == nil || confirming.GetGate() != "confirmation" {
@@ -188,6 +193,7 @@ func TestConfirmingWaitsForAPersonsConfirmation(t *testing.T) {
 
 // Verifies: NCK-008, WRN-013
 func TestAPersonAnswersOrOverridesAnEscalatedCheck(t *testing.T) {
+	t.Parallel()
 	_, byName := states(t)
 	escalated := byName["check-escalated"]
 	approval := func(tr *workflowv1alpha1.Trigger) bool { return tr.GetEvent() == "dev.getpumi.approval.recorded" }
@@ -213,6 +219,7 @@ func TestAPersonAnswersOrOverridesAnEscalatedCheck(t *testing.T) {
 
 // Verifies: NCK-006
 func TestRefinementWorkflowNamesTheModelRoleOfItsCheck(t *testing.T) {
+	t.Parallel()
 	wf, err := refinement.Load()
 	if err != nil {
 		t.Fatal(err)
@@ -239,6 +246,7 @@ func TestRefinementWorkflowNamesTheModelRoleOfItsCheck(t *testing.T) {
 
 // Verifies: PLN-014
 func TestTheTaskOfTheWritingAsksForWhyAndWhatChanges(t *testing.T) {
+	t.Parallel()
 	wf, err := refinement.Load()
 	if err != nil {
 		t.Fatal(err)
@@ -270,6 +278,7 @@ func TestTheTaskOfTheWritingAsksForWhyAndWhatChanges(t *testing.T) {
 
 // Verifies: PLN-001, PLN-008, PLN-002
 func TestTheTaskOfTheWritingNamesThePartsOfAChange(t *testing.T) {
+	t.Parallel()
 	wf, err := refinement.Load()
 	if err != nil {
 		t.Fatal(err)

@@ -88,6 +88,7 @@ func load(f files) (Level, error) {
 
 // Verifies: LVL-002, LVL-004
 func TestALockThatPinsThePublicSetChoosesDefault(t *testing.T) {
+	t.Parallel()
 	version, digest := publicPin(t)
 	f := files{"pumi.lock.txtpb": fmt.Sprintf(`profile: "default"
 profile_set: "public"
@@ -120,6 +121,7 @@ sets { name: "public" version: %q digest: %q }
 
 // Verifies: LVL-009, LVL-004
 func TestAProfileOfTheProjectsOwnSet(t *testing.T) {
+	t.Parallel()
 	level, err := load(repo(t))
 	if err != nil {
 		t.Fatal(err)
@@ -148,6 +150,7 @@ func TestAProfileOfTheProjectsOwnSet(t *testing.T) {
 
 // Verifies: MTR-004
 func TestTheThresholdsOfTheChosenProfileReachTheSettings(t *testing.T) {
+	t.Parallel()
 	f := withOwnGates(t, `    gates { key: "spec" value { max_attempts: 1 } }
     metric_thresholds { key: "function.parameters" value: 5 }
 `)
@@ -170,6 +173,7 @@ func TestTheThresholdsOfTheChosenProfileReachTheSettings(t *testing.T) {
 
 // Verifies: MTR-004
 func TestAThresholdBelowZeroOrWithNoNameIsRefusedNamingIt(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name, threshold string
 		want            []string
@@ -178,6 +182,7 @@ func TestAThresholdBelowZeroOrWithNoNameIsRefusedNamingIt(t *testing.T) {
 		{"no name", `metric_thresholds { key: "" value: 3 }`, []string{"no name", "3"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			_, err := load(withOwnGates(t, "    gates { key: \"spec\" value { max_attempts: 1 } }\n    "+c.threshold+"\n"))
 			if err == nil {
 				t.Fatal("load = nil, want a refusal")
@@ -201,6 +206,7 @@ func TestAThresholdBelowZeroOrWithNoNameIsRefusedNamingIt(t *testing.T) {
 
 // Verifies: MTR-004
 func TestTheDefaultProfileChecksTwoMetricsAndTheBudgetsGateWarns(t *testing.T) {
+	t.Parallel()
 	level, err := load(lockOfDefault(t))
 	if err != nil {
 		t.Fatal(err)
@@ -216,6 +222,7 @@ func TestTheDefaultProfileChecksTwoMetricsAndTheBudgetsGateWarns(t *testing.T) {
 
 // Verifies: LVL-003
 func TestARefusalNamesTheSetAndWhatPumiFound(t *testing.T) {
+	t.Parallel()
 	version, digest := publicPin(t)
 	tests := []struct {
 		name    string
@@ -276,6 +283,7 @@ func TestARefusalNamesTheSetAndWhatPumiFound(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			f := repo(t)
 			tt.edit(f)
 			if !tt.keepPin {
@@ -328,6 +336,7 @@ func repin(t *testing.T, f files) {
 
 // Verifies: LVL-009
 func TestAProjectSetWithAPermitIsRefused(t *testing.T) {
+	t.Parallel()
 	f := repo(t)
 	f["policy/own/forbid.cedar"] = forbidSpec + `
 @id("own.scope")
@@ -346,6 +355,7 @@ permit (
 
 // Verifies: LVL-009
 func TestAProjectSetThatNamesAnotherPublicSetIsRefused(t *testing.T) {
+	t.Parallel()
 	f := repo(t)
 	version, _ := publicPin(t)
 	f["policy/own/set.txtpb"] = strings.Replace(f["policy/own/set.txtpb"], fmt.Sprintf(`public { name: "public" version: %q`, version), `public { name: "public" version: "8.8.8"`, 1)
@@ -362,8 +372,10 @@ func TestAProjectSetThatNamesAnotherPublicSetIsRefused(t *testing.T) {
 //
 // Verifies: JDG-010
 func TestOnlyPlanReviewAndTheAuditCountJudges(t *testing.T) {
+	t.Parallel()
 	for _, gate := range []string{"refinementCheck", "spec", "door", "ambiguity", "scope", "mergeApproval", "checks"} {
 		t.Run(gate, func(t *testing.T) {
+			t.Parallel()
 			_, err := load(withOwnGates(t, fmt.Sprintf("    gates { key: %q value { max_attempts: 2 reviewers: 2 } }\n", gate)))
 			if err == nil || !strings.Contains(err.Error(), gate) || !strings.Contains(err.Error(), "reviewers") {
 				t.Errorf("load = %v, want a refusal that names the gate %s and the reviewers setting", err, gate)
@@ -384,6 +396,7 @@ func TestOnlyPlanReviewAndTheAuditCountJudges(t *testing.T) {
 
 // Verifies: LVL-001
 func TestThePublicPinIsTheBundledSet(t *testing.T) {
+	t.Parallel()
 	version, digest := publicPin(t)
 	if version != "0.10.0" || !strings.HasPrefix(digest, "sha256:") || len(digest) != len("sha256:")+64 {
 		t.Errorf("the public set is %s %s, want version 0.10.0 and a sha256 digest", version, digest)
@@ -398,6 +411,7 @@ func TestThePublicPinIsTheBundledSet(t *testing.T) {
 }
 
 func TestTheDigestCoversEachFileAndItsName(t *testing.T) {
+	t.Parallel()
 	base := Digest([]byte("set"), map[string][]byte{"a.cedar": []byte("x"), "b.cedar": []byte("y")})
 	for name, d := range map[string]string{
 		"another set file":    Digest([]byte("set2"), map[string][]byte{"a.cedar": []byte("x"), "b.cedar": []byte("y")}),

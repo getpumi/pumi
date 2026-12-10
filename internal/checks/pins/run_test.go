@@ -80,6 +80,7 @@ func find(t *testing.T, pins []Pin, name, file string) Pin {
 }
 
 func TestRunAllCurrent(t *testing.T) {
+	t.Parallel()
 	pins := runAt(t, nil, nil, recorded)
 	want := []string{
 		"golangci-lint 2.15.0 in .devcontainer/install-tools.sh: current",
@@ -105,6 +106,7 @@ func TestRunAllCurrent(t *testing.T) {
 }
 
 func TestRunNewerRelease(t *testing.T) {
+	t.Parallel()
 	pins := runAt(t, map[string]string{
 		InstallScript: "GOLANGCI_LINT_VERSION=2.14.0\nTRIVY_VERSION=0.76.1\n",
 	}, nil, recorded)
@@ -121,6 +123,7 @@ func TestRunNewerRelease(t *testing.T) {
 }
 
 func TestRunNewerCedar(t *testing.T) {
+	t.Parallel()
 	pins := runAt(t, map[string]string{
 		Dockerfile: "FROM rust:1.100.0-trixie@sha256:223c AS cedar\nARG CEDAR_VERSION=4.14.1\n\nFROM golang:1.27.4-trixie@sha256:f18c\n\nENV PUMI_GO_OLDER=go1.26.11\n",
 	}, nil, recorded)
@@ -131,6 +134,7 @@ func TestRunNewerCedar(t *testing.T) {
 }
 
 func TestRunCedarCrateUnknown(t *testing.T) {
+	t.Parallel()
 	_, err := Run(t.Context(), newRepo(t, currentFiles(), nil), sources(t, map[string]response{
 		"/api/v1/crates/cedar-policy-cli": {404, `{"errors":[{"detail":"crate does not exist"}]}`},
 	}), recorded)
@@ -140,6 +144,7 @@ func TestRunCedarCrateUnknown(t *testing.T) {
 }
 
 func TestRunNewMajorVersion(t *testing.T) {
+	t.Parallel()
 	pins := runAt(t, nil, map[string]response{
 		"/github.com/golangci/golangci-lint/v3/@latest": {200, `{"Version":"v3.0.1","Time":"2026-11-18T10:00:00Z"}`},
 		"/github.com/golangci/golangci-lint/v4/@latest": {404, "not found"},
@@ -155,6 +160,7 @@ func TestRunNewMajorVersion(t *testing.T) {
 }
 
 func TestRunNewerGoPatch(t *testing.T) {
+	t.Parallel()
 	pins := runAt(t, map[string]string{
 		CoreModFile: "module getpumi.dev/pumi\n\ngo 1.27.0\n\ntoolchain go1.27.3\n",
 		Dockerfile:  cedarStage + "FROM golang:1.27.3-trixie@sha256:f18c\n\nENV PUMI_GO_OLDER=go1.26.10\n",
@@ -196,6 +202,7 @@ var moveTo127 = []struct{ name, file, newest string }{
 }
 
 func TestRunNewGoMinorBeforeDue(t *testing.T) {
+	t.Parallel()
 	pins := runAt(t, on126, nil, due127.Add(-time.Second))
 	for _, c := range moveTo127 {
 		p := find(t, pins, c.name, c.file)
@@ -210,6 +217,7 @@ func TestRunNewGoMinorBeforeDue(t *testing.T) {
 }
 
 func TestRunNewGoMinorDue(t *testing.T) {
+	t.Parallel()
 	pins := runAt(t, on126, nil, due127)
 	for _, c := range moveTo127 {
 		p := find(t, pins, c.name, c.file)
@@ -220,6 +228,7 @@ func TestRunNewGoMinorDue(t *testing.T) {
 }
 
 func TestRunGoMinorWithoutPatchRelease(t *testing.T) {
+	t.Parallel()
 	// Go 1.28.0 is out, but not 1.28.1, so nothing is due for 1.28 yet and
 	// the check asks for no release time of 1.28.
 	list := strings.Join([]string{"v0.0.1-go1.26.11.linux-amd64", "v0.0.1-go1.27.0.linux-amd64", "v0.0.1-go1.27.1.linux-amd64", "v0.0.1-go1.27.4.linux-amd64", "v0.0.1-go1.28.0.linux-amd64"}, "\n") + "\n"
@@ -234,6 +243,7 @@ func TestRunGoMinorWithoutPatchRelease(t *testing.T) {
 }
 
 func TestRunOlderGoTooOld(t *testing.T) {
+	t.Parallel()
 	pins := runAt(t, map[string]string{
 		APIModFile: "module getpumi.dev/pumi/api\n\ngo 1.25.0\n\ntoolchain go1.27.4\n",
 		Dockerfile: cedarStage + "FROM golang:1.27.4-trixie@sha256:f18c\n\nENV PUMI_GO_OLDER=go1.25.14\n",
@@ -250,6 +260,7 @@ func TestRunOlderGoTooOld(t *testing.T) {
 }
 
 func TestRunOlderGoTooOldInTheConformanceModule(t *testing.T) {
+	t.Parallel()
 	pins := runAt(t, map[string]string{
 		ConformanceModFile: "module getpumi.dev/pumi/conformance\n\ngo 1.25.0\n\ntoolchain go1.27.3\n",
 	}, nil, recorded)
@@ -262,6 +273,7 @@ func TestRunOlderGoTooOldInTheConformanceModule(t *testing.T) {
 }
 
 func TestRunGoAheadOfOlder(t *testing.T) {
+	t.Parallel()
 	// The api module may require the newest release; that is not out of date.
 	pins := runAt(t, map[string]string{
 		APIModFile: "module getpumi.dev/pumi/api\n\ngo 1.27.0\n\ntoolchain go1.27.4\n",
@@ -272,6 +284,7 @@ func TestRunGoAheadOfOlder(t *testing.T) {
 }
 
 func TestRunTools(t *testing.T) {
+	t.Parallel()
 	buf := `// SPDX-License-Identifier: Apache-2.0
 
 module getpumi.dev/pumi/tools/buf
@@ -295,6 +308,7 @@ require github.com/spf13/cobra v1.10.1 // indirect
 }
 
 func TestRunToolWithoutModule(t *testing.T) {
+	t.Parallel()
 	_, err := Run(t.Context(), newRepo(t, currentFiles(), map[string]string{
 		"tools/x.mod": "module getpumi.dev/pumi/tools/x\n\ntool example.com/x/cmd/x\n",
 	}), sources(t, nil), recorded)
@@ -304,6 +318,7 @@ func TestRunToolWithoutModule(t *testing.T) {
 }
 
 func TestRunMissingPins(t *testing.T) {
+	t.Parallel()
 	for name, changes := range map[string]map[string]string{
 		"no Trivy":                 {InstallScript: "GOLANGCI_LINT_VERSION=2.15.0\n"},
 		"two Trivy":                {InstallScript: "GOLANGCI_LINT_VERSION=2.15.0\nTRIVY_VERSION=0.76.2\nTRIVY_VERSION=0.76.1\n"},
@@ -321,6 +336,7 @@ func TestRunMissingPins(t *testing.T) {
 		"bad Cedar":                {Dockerfile: "ARG CEDAR_VERSION=4\nFROM golang:1.27.4-trixie@sha256:f18c\n\nENV PUMI_GO_OLDER=go1.26.11\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			if _, err := Run(t.Context(), newRepo(t, currentFiles(), changes), sources(t, nil), recorded); err == nil {
 				t.Error("Run() returned no error")
 			}
@@ -340,6 +356,7 @@ var list128 = strings.Join([]string{
 var due128 = time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC)
 
 func TestRunGoPatchBehindBeforeNewMinorDue(t *testing.T) {
+	t.Parallel()
 	pins := runAt(t, map[string]string{
 		CoreModFile: "module getpumi.dev/pumi\n\ngo 1.27.0\n\ntoolchain go1.27.3\n",
 		Dockerfile:  cedarStage + "FROM golang:1.27.4-trixie@sha256:f18c\n\nENV PUMI_GO_OLDER=go1.26.10\n",
@@ -366,6 +383,7 @@ func TestRunGoPatchBehindBeforeNewMinorDue(t *testing.T) {
 }
 
 func TestRunDueDateTwoMinorsBehind(t *testing.T) {
+	t.Parallel()
 	// The pins are on 1.26, 1.27 is not due yet, and 1.28.0 has no patch
 	// release. The pins become out of date when 1.27 is due.
 	list := strings.Join([]string{
@@ -381,6 +399,7 @@ func TestRunDueDateTwoMinorsBehind(t *testing.T) {
 }
 
 func TestRunNewMajorPrerelease(t *testing.T) {
+	t.Parallel()
 	pins := runAt(t, nil, map[string]response{
 		"/github.com/golangci/golangci-lint/v3/@latest": {200, `{"Version":"v3.0.0-beta.1","Time":"2026-11-18T10:00:00Z"}`},
 	}, recorded)
@@ -390,6 +409,7 @@ func TestRunNewMajorPrerelease(t *testing.T) {
 }
 
 func TestRunToolMajorFromPath(t *testing.T) {
+	t.Parallel()
 	mod := `module getpumi.dev/pumi/tools/x
 
 tool gopkg.in/yaml.v3/cmd/y

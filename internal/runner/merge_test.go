@@ -21,7 +21,7 @@ import (
 func headStateFixture(t *testing.T, commit string) *fixture {
 	t.Helper()
 	f := newFixture(t, forgeReadMode)
-	t.Setenv(fakeAdapterOutput, `{"change":"1","value":{"commit":"`+commit+`","tree":"t","upToDate":true}}`)
+	setFake(t, fakeAdapterOutput, `{"change":"1","value":{"commit":"`+commit+`","tree":"t","upToDate":true}}`)
 	f.withForge(t)
 	f.externalAction()
 	f.doc.OutputMessage = "pumi.facts.v1alpha1.HeadState"
@@ -37,6 +37,7 @@ func headStateFixture(t *testing.T, commit string) *fixture {
 //
 // Verifies: AMG-001
 func TestAHeadStateReadOfAnotherCommitFails(t *testing.T) {
+	t.Parallel()
 	good := headStateFixture(t, "h2").runOne(t)
 	if good.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED || good.GetResult().GetOutput() == "" {
 		t.Errorf("the read of h2 is %v with the output %q, want succeeded with an output", good.GetOutcome(), good.GetResult().GetOutput())
@@ -57,6 +58,7 @@ func TestAHeadStateReadOfAnotherCommitFails(t *testing.T) {
 //
 // Verifies: AMG-004
 func TestTheResultOfAnAgentRunNamesItsHarness(t *testing.T) {
+	t.Parallel()
 	report := newFixture(t, "success").runOne(t)
 	if got := report.GetResult().GetHarness(); got != fakeAdapterName {
 		t.Errorf("the harness is %q, want %q", got, fakeAdapterName)
@@ -79,7 +81,7 @@ const mergeMessage = "Plan a1\n\nSummary.\n\nSigned-off-by: J <j@example.com>\nP
 func mergeFixture(t *testing.T, out string) *fixture {
 	t.Helper()
 	f := newFixture(t, forgeReadMode)
-	t.Setenv(fakeAdapterOutput, out)
+	setFake(t, fakeAdapterOutput, out)
 	f.withForge(t)
 	f.externalAction()
 	f.doc.ForgeAction.MergeMessage = mergeMessage
@@ -92,6 +94,7 @@ func mergeFixture(t *testing.T, out string) *fixture {
 //
 // Verifies: AMG-008
 func TestAMergeIsReportedAsMergePerformed(t *testing.T) {
+	t.Parallel()
 	f := mergeFixture(t, `{"commit":"m","trailers":[{"key":"Signed-off-by","value":"J <j@example.com>"},{"key":"Pumi-Decision","value":"d1"}]}`)
 	report := f.runOne(t)
 	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED || len(report.GetEvents()) != 1 {
@@ -120,6 +123,7 @@ func TestAMergeIsReportedAsMergePerformed(t *testing.T) {
 //
 // Verifies: AMG-008
 func TestAMergeWithNoCommitOrOtherTrailersFails(t *testing.T) {
+	t.Parallel()
 	const signed = `{"key":"Signed-off-by","value":"J <j@example.com>"}`
 	const decision = `{"key":"Pumi-Decision","value":"d1"}`
 	for name, tc := range map[string]struct{ out, why string }{
@@ -130,6 +134,7 @@ func TestAMergeWithNoCommitOrOtherTrailersFails(t *testing.T) {
 		"with a trailer of its own": {`{"commit":"m","trailers":[` + signed + `,` + decision + `,` + decision + `]}`, "trailers"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			mergeFixture(t, tc.out).checkFailsWithNothing(t, tc.why)
 		})
 	}
@@ -141,6 +146,7 @@ func TestAMergeWithNoCommitOrOtherTrailersFails(t *testing.T) {
 //
 // Verifies: AMG-009
 func TestMergeStatusAsksTheForgeAdapter(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		out    string
 		merged bool
@@ -150,6 +156,7 @@ func TestMergeStatusAsksTheForgeAdapter(t *testing.T) {
 		"not merged": {`{}`, false, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			f := mergeFixture(t, tc.out)
 			out := &syncBuffer{}
 			f.cfg.Output = out
@@ -186,6 +193,7 @@ func checkAskedTheMergeStatus(t *testing.T, f *fixture, log string) {
 //
 // Verifies: AMG-009, FRG-005
 func TestMergeStatusGivesTheForgeAdapterTheTokenAndMasksIt(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, forgeTokenMode)
 	f.withForge(t)
 	f.externalAction()
@@ -206,6 +214,7 @@ func TestMergeStatusGivesTheForgeAdapterTheTokenAndMasksIt(t *testing.T) {
 //
 // Verifies: AMG-009
 func TestMergeStatusRefusesAWrongAdapterOrAnswer(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		out, why string
 		change   func(*Config)
@@ -216,6 +225,7 @@ func TestMergeStatusRefusesAWrongAdapterOrAnswer(t *testing.T) {
 		"merged with no commit":     {`{"merged":true}`, "no merge commit", func(*Config) {}},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			f := mergeFixture(t, tc.out)
 			tc.change(&f.cfg)
 			merged, commit, err := MergeStatus(t.Context(), f.cfg, f.doc)

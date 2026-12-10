@@ -50,6 +50,12 @@ var protocolVersions = []*runnerv1alpha1.ProtocolVersion{{Major: 0, Minor: 1}}
 // Config is what the wiring gives the in-process runner, which runs one
 // harness adapter (decision 0180).
 type Config struct {
+	// Environ is the environment of the runner, as os.Environ gives it, from
+	// which it makes the environment of each process it starts and reads the
+	// forge's token (forge-adapter FRG-004). Nil means the process's own.
+	// pumi run gives it the environment it was given, so that tests can run
+	// several in parallel without changing each other's (decision 0587).
+	Environ []string
 	// Service is the client of RunnerService, through which the runner
 	// claims invocations and reports their results (decision 0152).
 	Service runnerv1alpha1connect.RunnerServiceClient
@@ -359,14 +365,7 @@ func openHidden(ctx context.Context, cfg Config) (repository, error) {
 			return repository{}, fmt.Errorf("runner: the runner's environment, which holds the forge's token, could not be hidden: %w", err)
 		}
 	}
-	repo, err := openRepository(ctx, cfg.Repository)
-	if err != nil {
-		return repository{}, err
-	}
-	if cfg.Forge != nil {
-		repo.hide = cfg.Forge.TokenEnv
-	}
-	return repo, nil
+	return openRepository(ctx, cfg.Repository, cfg.gitEnviron())
 }
 
 // RunOne claims an invocation through RunnerService, runs it and reports

@@ -78,6 +78,7 @@ func measured(t *testing.T, thresholds map[string]int64, report *metricsv1alpha1
 
 // Verifies: MTR-007
 func TestBudgetsBreachedIsEmptyWhenEveryUnitIsUnderEveryThreshold(t *testing.T) {
+	t.Parallel()
 	log := measured(t, bothThresholds, reportFor("tree-1", "1.0",
 		unitOf("a.go", 1, "f", 15, 7), unitOf("b.go", 2, "g", 3, 2)))
 	want := &factsv1alpha1.BudgetsBreached{Tree: "tree-1", MetricsAdapterVersion: "1.0"}
@@ -88,6 +89,7 @@ func TestBudgetsBreachedIsEmptyWhenEveryUnitIsUnderEveryThreshold(t *testing.T) 
 
 // Verifies: MTR-007
 func TestBudgetsBreachedNamesAMetricOverItsThresholdOnceForSeveralUnits(t *testing.T) {
+	t.Parallel()
 	log := measured(t, bothThresholds, reportFor("tree-1", "1.0",
 		unitOf("a.go", 1, "f", 16, 3), unitOf("b.go", 2, "g", 17, 2), unitOf("b.go", 9, "h", 1, 0)))
 	want := &factsv1alpha1.BudgetsBreached{Tree: "tree-1", MetricsAdapterVersion: "1.0", Value: []string{complexity}}
@@ -103,6 +105,7 @@ func TestBudgetsBreachedNamesAMetricOverItsThresholdOnceForSeveralUnits(t *testi
 
 // Verifies: MTR-007
 func TestBudgetsBreachedHoldsACheckedMetricThatNoUnitGives(t *testing.T) {
+	t.Parallel()
 	// Every unit gives the cyclomatic complexity and an unchecked metric at 99.
 	unit := func(name string) *metricsv1alpha1.Unit {
 		return &metricsv1alpha1.Unit{File: "a.go", Line: 1, Name: name, Values: map[string]int64{complexity: 3, "function.unchecked": 99}}
@@ -116,6 +119,7 @@ func TestBudgetsBreachedHoldsACheckedMetricThatNoUnitGives(t *testing.T) {
 
 // Verifies: MTR-007
 func TestBudgetsBreachedIsMissingWithoutAMeasurementOfTheHeadTree(t *testing.T) {
+	t.Parallel()
 	under := unitOf("a.go", 1, "f", 1, 1)
 	for name, log := range map[string][]*cloudeventsv1.CloudEvent{
 		"no measurement": {added(t, 1, "plan-a")},
@@ -168,6 +172,7 @@ func TestBudgetsBreachedIsMissingWithoutAMeasurementOfTheHeadTree(t *testing.T) 
 
 // Verifies: MTR-007
 func TestBudgetsBreachedIsTheLastMeasurementOfTheHeadTreeAndTheReportsTreeAndVersion(t *testing.T) {
+	t.Parallel()
 	over := reportFor("tree-1", "1.0", unitOf("a.go", 1, "f", 99, 99))
 	under := reportFor("tree-1", "2.0", unitOf("a.go", 1, "f", 1, 1))
 	log := []*cloudeventsv1.CloudEvent{
@@ -190,6 +195,7 @@ func TestBudgetsBreachedIsTheLastMeasurementOfTheHeadTreeAndTheReportsTreeAndVer
 
 // Verifies: MTR-007
 func TestBudgetsBreachedUsesTheThresholdsOfTheMeasurementsOwnDocument(t *testing.T) {
+	t.Parallel()
 	report := reportFor("tree-1", "1.0", unitOf("a.go", 1, "f", 10, 3))
 	log := measured(t, map[string]int64{complexity: 5, parameters: 7}, report)
 	want := &factsv1alpha1.BudgetsBreached{Tree: "tree-1", MetricsAdapterVersion: "1.0", Value: []string{complexity}}
@@ -206,6 +212,7 @@ func TestBudgetsBreachedUsesTheThresholdsOfTheMeasurementsOwnDocument(t *testing
 
 // Verifies: MTR-007
 func TestAMetricsReportThatDoesNotParseIsAnErrorThatNamesTheInvocation(t *testing.T) {
+	t.Parallel()
 	log := []*cloudeventsv1.CloudEvent{
 		added(t, 1, "plan-a"),
 		measurementRequested(t, 2, "plan-a", "m1", "tree-1", bothThresholds),

@@ -39,6 +39,7 @@ func documentOfState(t *testing.T, k *kernel, r *planRun, state string) *runnerv
 //
 // Verifies: PRQ-001
 func TestTheDoorsNarrativesWinOverTheSpecChecks(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	result(t, k, r, "door", `{"narrativesValid":{"value":true},"changeNarrative":"From the door.","capabilityNarratives":{"a":"Door a."}}`)
 	result(t, k, r, "spec", `{"specValid":{"value":true},"changeNarrative":"Edited while planning.","capabilityNarratives":{"a":"Edited a."}}`)
@@ -55,6 +56,7 @@ func TestTheDoorsNarrativesWinOverTheSpecChecks(t *testing.T) {
 //
 // Verifies: PRQ-004, PRQ-005
 func TestPlanReviewGetsThePlanningOutputWithItsChanges(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	var asking []string
 	for name, inv := range agentStates(t, k.cfg.Workflow) {
@@ -105,6 +107,7 @@ func TestPlanReviewGetsThePlanningOutputWithItsChanges(t *testing.T) {
 // listed to plan review as withdrawn, below the changes it answers, until a
 // later output makes it again (decision 0457).
 func TestPlanReviewIsToldOfTheChangesALaterPlanningLeftOut(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	const heading = "The changes that an earlier planning output made and the last one left out or worded otherwise, which the plan no longer makes:"
 	planned(t, k, r, `{"plan":"Build it.","changes":[`+
@@ -148,6 +151,7 @@ func TestPlanReviewIsToldOfTheChangesALaterPlanningLeftOut(t *testing.T) {
 //
 // Verifies: PRQ-002
 func TestPlanningAfterAFailedSpecCheckGetsTheFindings(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	if got := taskOfState(t, k, r, "planning"); strings.Contains(got, "## The spec gate's findings") {
 		t.Errorf("the first planning task holds findings:\n%s", got)
@@ -192,6 +196,7 @@ func TestPlanningAfterAFailedSpecCheckGetsTheFindings(t *testing.T) {
 //
 // Verifies: PRQ-003
 func TestAgentRunsAfterPlanReviewMayNotWriteTheRequirements(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	if got := documentOfState(t, k, r, "implementing").GetFixedPaths(); len(got) != 0 {
 		t.Errorf("the fixed paths before plan review = %q, want none", got)
@@ -220,6 +225,7 @@ func TestAgentRunsAfterPlanReviewMayNotWriteTheRequirements(t *testing.T) {
 //
 // Verifies: PRQ-003
 func TestAnOverrideOfPlanReviewAlsoFixesTheRequirements(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	follow(t, k, &eventsv1alpha1.TransitionFired{Plan: "p1", FromState: "plan-review-escalated", ToState: "implementing", Trigger: "dev.getpumi.override.recorded"}, "override")
 	if got, want := documentOfState(t, k, r, "implementing").GetFixedPaths(), []string{"openspec/changes/p1/specs/**"}; !slices.Equal(got, want) {
@@ -233,6 +239,7 @@ func TestAnOverrideOfPlanReviewAlsoFixesTheRequirements(t *testing.T) {
 // not agree with, a change with no answer included, or says none were given; a
 // new planning output starts again with no reasons (decision 0388).
 func TestPlanningAfterPlanReviewGetsItsReasons(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	planned(t, k, r, `{"plan":"Build it.","changes":[{"id":"c1","change":"A."},{"id":"c2","change":"B."},{"id":"c3","change":"C."}]}`)
 	if got := taskOfState(t, k, r, "planning"); strings.Contains(got, "## Plan review's reasons") {

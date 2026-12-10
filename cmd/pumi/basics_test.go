@@ -159,6 +159,7 @@ func (p *pumi) readHead(head headAt) {
 //
 // Verifies: SCP-007
 func TestTheScopeGateHoldsAtTheLevelsAProjectRuns(t *testing.T) {
+	t.Parallel()
 	levels := []struct {
 		name       string
 		load       func(*testing.T) controlplane.Config
@@ -169,9 +170,14 @@ func TestTheScopeGateHoldsAtTheLevelsAProjectRuns(t *testing.T) {
 	}
 	for _, l := range levels {
 		t.Run(l.name, func(t *testing.T) {
+			t.Parallel()
 			level := l.load(t)
-			t.Run("no path outside the plan", func(t *testing.T) { expectScope(t, level, checksGoodOutput, true, "gate.scope", 0) })
+			t.Run("no path outside the plan", func(t *testing.T) {
+				t.Parallel()
+				expectScope(t, level, checksGoodOutput, true, "gate.scope", 0)
+			})
 			t.Run("Makefile outside the plan", func(t *testing.T) {
+				t.Parallel()
 				if l.warnsScope {
 					expectScope(t, level, checksOutsideOutput, true, "gate.warn", 1)
 				} else {
@@ -218,12 +224,14 @@ func expectScope(t *testing.T, level controlplane.Config, output string, allow b
 //
 // Verifies: BAS-010, AMG-002
 func TestTheBasicsHoldAtTheLevelsAProjectRuns(t *testing.T) {
+	t.Parallel()
 	levels := map[string]func(*testing.T) controlplane.Config{
 		"the public default profile": publicDefaultLevel,
 		"the repository's own file":  ownLevel,
 	}
 	for name, load := range levels {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			level := load(t)
 			upToDate := &headAt{"tree-1", true}
 			over := &eventsv1alpha1.InvocationResult_Usage{
@@ -250,6 +258,7 @@ func TestTheBasicsHoldAtTheLevelsAProjectRuns(t *testing.T) {
 				{"the head is up to date at the plan's tree", checksGoodOutput, underCaps, upToDate, true, "core.checks", "core.merge", false},
 			} {
 				t.Run(c.name, func(t *testing.T) {
+					t.Parallel()
 					p := newPumi(t, nil, caseSettings{}, nil, 0)
 					p.level = &level
 					p.startPlane()

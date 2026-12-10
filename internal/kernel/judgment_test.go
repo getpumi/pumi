@@ -56,6 +56,7 @@ func gateDecided(t *testing.T, k *kernel, allow bool) {
 
 // Verifies: JDG-003
 func TestImplementingAfterAFailingAuditGetsItsReasons(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	if got := taskOfState(t, k, r, "implementing"); strings.Contains(got, auditHeading) {
 		t.Errorf("the first implementing task holds the audit's findings:\n%s", got)
@@ -90,6 +91,7 @@ func TestImplementingAfterAFailingAuditGetsItsReasons(t *testing.T) {
 
 // Verifies: JDG-003
 func TestAFailingAuditWithNoReasonSaysNoneWasGiven(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	result(t, k, r, "conformance-audit", `{"verdict":"VERDICT_FAIL"}`)
 	gateDecided(t, k, false)
@@ -100,6 +102,7 @@ func TestAFailingAuditWithNoReasonSaysNoneWasGiven(t *testing.T) {
 
 // Verifies: JDG-003
 func TestOnlyTheFailingVerdictsOfTheRoundGiveReasons(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	k.cfg.Reviewers = map[string]int64{"conformance": 2}
 	enteredAudit(t, k)
@@ -114,6 +117,7 @@ func TestOnlyTheFailingVerdictsOfTheRoundGiveReasons(t *testing.T) {
 
 // Verifies: JDG-004
 func TestTheSecondOpinionTaskListsTheOpenQuestions(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	planned(t, k, r, twoQuestions)
 	want := strings.Join([]string{
@@ -138,6 +142,7 @@ func TestTheSecondOpinionTaskListsTheOpenQuestions(t *testing.T) {
 
 // Verifies: BSO-001
 func TestTheSecondOpinionIsBlind(t *testing.T) {
+	t.Parallel()
 	const answer = "File order."
 	const planOutput = `{"plan":"p","questions":[{"id":"q1","text":"Which order?","agentAnswer":"File order."}]}`
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
@@ -161,6 +166,7 @@ func TestTheSecondOpinionIsBlind(t *testing.T) {
 
 // Verifies: BSO-002, JDG-004
 func TestAShownSecondOpinionSeesTheAnswers(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	k.cfg.AnswersShown = true
 	planned(t, k, r, twoQuestions)
@@ -181,6 +187,7 @@ func TestAShownSecondOpinionSeesTheAnswers(t *testing.T) {
 
 // Verifies: BSO-004
 func TestTheCompareRunSeesBothAnswers(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	planOutput := `{"plan":"p","questions":[` +
 		`{"id":"q1","text":"Which order?","agentAnswer":"File order."},` +
@@ -217,6 +224,7 @@ func TestTheCompareRunSeesBothAnswers(t *testing.T) {
 
 // Verifies: JDG-007
 func TestPlanningAfterTheCompareRunGetsBothAnswers(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	if got := taskOfState(t, k, r, "planning"); strings.Contains(got, secondOpinionHeading) {
 		t.Errorf("the first planning task holds the second opinion:\n%s", got)
@@ -253,6 +261,7 @@ func TestPlanningAfterTheCompareRunGetsBothAnswers(t *testing.T) {
 
 // Verifies: JDG-007
 func TestAQuestionTheSecondOpinionDidNotAnswerDoesNotAgree(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	planned(t, k, r, twoQuestions)
 	result(t, k, r, "second-opinion", `{"answers":[{"questionId":"q1","answer":"yes",`+proofJSON+`}]}`)
@@ -265,6 +274,7 @@ func TestAQuestionTheSecondOpinionDidNotAnswerDoesNotAgree(t *testing.T) {
 
 // Verifies: JDG-011
 func TestTheChecksNameThePlansChange(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, basicsProject(0), treeFiles{})
 	req, err := r.request(t.Context(), "checking", k.states["checking"].GetInvoke(), "cause")
 	if err != nil {
@@ -303,6 +313,7 @@ func requestsCausedBy(c *scriptClient, cause string) []*cloudeventsv1.CloudEvent
 
 // Verifies: JDG-008
 func TestTwoReviewersTheSecondReviewIsCausedByTheFirstResult(t *testing.T) {
+	t.Parallel()
 	c := &scriptClient{}
 	k, r := reviewKernel(t, c, 2)
 	evs := succeeded(t, k, r, "plan-review", "", "tree-2")
@@ -343,6 +354,7 @@ func TestTwoReviewersTheSecondReviewIsCausedByTheFirstResult(t *testing.T) {
 
 // Verifies: JDG-008
 func TestNoReviewersSettingMeansOneRun(t *testing.T) {
+	t.Parallel()
 	for name, reviewers := range map[string]int64{"no setting": 0, "one reviewer": 1} {
 		c := &scriptClient{}
 		k, r := reviewKernel(t, c, reviewers)
@@ -358,6 +370,7 @@ func TestNoReviewersSettingMeansOneRun(t *testing.T) {
 
 // Verifies: JDG-008
 func TestARestartInTheMiddleOfARoundRequestsNoOtherReview(t *testing.T) {
+	t.Parallel()
 	c := &scriptClient{}
 	k, r := reviewKernel(t, c, 2)
 	evs := succeeded(t, k, r, "plan-review", "", "")
@@ -391,6 +404,7 @@ func TestARestartInTheMiddleOfARoundRequestsNoOtherReview(t *testing.T) {
 
 // Verifies: JDG-008
 func TestAFailedReviewFiresItsOwnTriggerAndRequestsNoSecondReview(t *testing.T) {
+	t.Parallel()
 	c := &scriptClient{}
 	k, r := reviewKernel(t, c, 2)
 	req, err := r.request(t.Context(), "plan-review", k.states["plan-review"].GetInvoke(), "cause")
@@ -468,6 +482,7 @@ func implementingTask(t *testing.T, evs []*cloudeventsv1.CloudEvent) string {
 
 // Verifies: JDG-003
 func TestAFailingAuditThatTheGateDeniesGivesItsReasons(t *testing.T) {
+	t.Parallel()
 	c := &scriptClient{}
 	k, r := auditKernel(t, c, "conformance")
 	got := implementingTask(t, audited(t, k, r, c, `{"verdict":"VERDICT_FAIL","reason":"FOO-002 has no code"}`))
@@ -478,6 +493,7 @@ func TestAFailingAuditThatTheGateDeniesGivesItsReasons(t *testing.T) {
 
 // Verifies: JDG-003
 func TestTheAuditsFindingsAfterARestart(t *testing.T) {
+	t.Parallel()
 	c := &scriptClient{}
 	k, r := auditKernel(t, c, "conformance")
 	log := succeeded(t, k, r, "conformance-audit", `{"verdict":"VERDICT_FAIL","reason":"FOO-002 has no code"}`, "")
@@ -506,6 +522,7 @@ func TestTheAuditsFindingsAfterARestart(t *testing.T) {
 
 // Verifies: JDG-003
 func TestAPassingAuditThatTheGateDeniesGivesTheSection(t *testing.T) {
+	t.Parallel()
 	// A project set's policy can deny a round that the public set passes.
 	c := &scriptClient{}
 	k, r := auditKernel(t, c, "conformance")
@@ -517,6 +534,7 @@ func TestAPassingAuditThatTheGateDeniesGivesTheSection(t *testing.T) {
 
 // Verifies: JDG-003
 func TestAFailingAuditThatTheGateAllowsGivesNoSection(t *testing.T) {
+	t.Parallel()
 	// A gate in warn mode lets the plan go on; a person can still send it
 	// back to implementing later.
 	c := &scriptClient{}
@@ -532,6 +550,7 @@ func TestAFailingAuditThatTheGateAllowsGivesNoSection(t *testing.T) {
 
 // Verifies: JDG-003
 func TestAnOverrideAfterADeniedGateGivesNoSection(t *testing.T) {
+	t.Parallel()
 	c := &scriptClient{}
 	k, r := auditKernel(t, c, "conformance", "retry")
 	audited(t, k, r, c, `{"verdict":"VERDICT_FAIL","reason":"FOO-002 has no code"}`)
@@ -560,6 +579,7 @@ func TestAnOverrideAfterADeniedGateGivesNoSection(t *testing.T) {
 
 // Verifies: JDG-008
 func TestReviewAPassingFirstAuditRequestsTheSecond(t *testing.T) {
+	t.Parallel()
 	c := &scriptClient{}
 	k, r := grantKernel(t, c)
 	k.cfg.Reviewers = map[string]int64{"conformance": 2}
@@ -575,6 +595,7 @@ func TestReviewAPassingFirstAuditRequestsTheSecond(t *testing.T) {
 
 // Verifies: JDG-008
 func TestOnlyAStateJudgedInTheGateRoleCountsJudges(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name, state, gate, action, out string
 	}{
@@ -582,6 +603,7 @@ func TestOnlyAStateJudgedInTheGateRoleCountsJudges(t *testing.T) {
 		{name: "a check in the gate role", state: "checking", gate: "checks", action: "checks", out: `{"verifyPassed":{"value":true}}`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			sc := &scriptClient{}
 			k, r := grantKernel(t, sc)
 			k.cfg.Reviewers = map[string]int64{c.gate: 2}
@@ -602,6 +624,7 @@ func TestOnlyAStateJudgedInTheGateRoleCountsJudges(t *testing.T) {
 
 // Verifies: JDG-005, JDG-007
 func TestThePlanningTaskSaysWhatTheGateCounted(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	planned(t, k, r, twoQuestions)
 	result(t, k, r, "second-opinion", `{"answers":[{"questionId":"q1","answer":"yes",`+proofJSON+`},{"questionId":"q2","answer":"no",`+proofJSON+`}]}`)

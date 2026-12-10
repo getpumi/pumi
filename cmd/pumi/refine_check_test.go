@@ -53,7 +53,7 @@ const (
 // as the track epic.
 func checkClone(t *testing.T, output string) (*commandClone, *running) {
 	t.Helper()
-	t.Setenv(testAdapterOutput, output)
+	setenv(t, testAdapterOutput, output)
 	c := newCommandClone(t, "tracks", adapterReportsOutput)
 	r := c.start()
 	c.must("refine", "--track", "epic", writeEpic(t, "epic.md", completeEpic))
@@ -83,6 +83,7 @@ func (c *commandClone) checkStatus(want ...string) {
 
 // Verifies: HND-004, NCK-003
 func TestARefinementCheckThatPassesWithANote(t *testing.T) {
+	t.Parallel()
 	c, r := checkClone(t, checkAccepts)
 	c.waitState(r, "refine-epic", "refining")
 	c.checkStatus("Refinement check: refine-epic (invocation refine-epic/1)", "Verdict: pass",
@@ -93,6 +94,7 @@ func TestARefinementCheckThatPassesWithANote(t *testing.T) {
 
 // Verifies: NCK-005, NCK-007
 func TestARefinementCheckThatSendsTheEpicBack(t *testing.T) {
+	t.Parallel()
 	c, r := checkClone(t, checkSendsBack)
 	c.waitState(r, "refine-epic", "sent-back")
 	if plans := c.plansAdded(); len(plans) != 1 || plans[0] != "refine-epic" {
@@ -111,12 +113,14 @@ func TestARefinementCheckThatSendsTheEpicBack(t *testing.T) {
 
 // Verifies: NCK-007
 func TestARefinementCheckQuoteWithOtherWhiteSpace(t *testing.T) {
+	t.Parallel()
 	c, r := checkClone(t, checkQuotesOtherWhiteSpace)
 	c.waitState(r, "refine-epic", "sent-back")
 }
 
 // Verifies: NCK-007, NCK-008
 func TestARefinementCheckThatDoesNotHoldEscalates(t *testing.T) {
+	t.Parallel()
 	cases := []struct{ name, output string }{
 		{"a quote that the document does not hold", checkQuotesWhatTheDocumentDoesNotHold},
 		{"a quote that names the wrong part", checkQuotesTheWrongPart},
@@ -125,6 +129,7 @@ func TestARefinementCheckThatDoesNotHoldEscalates(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			c, r := checkClone(t, tc.output)
 			row := c.waitState(r, "refine-epic", "check-escalated")
 			if row.escalation == "" {
@@ -136,6 +141,7 @@ func TestARefinementCheckThatDoesNotHoldEscalates(t *testing.T) {
 
 // Verifies: NCK-008
 func TestAnAnswerRunsTheRefinementCheckAgain(t *testing.T) {
+	t.Parallel()
 	c, r := checkClone(t, checkGivesNoVerdict)
 	c.waitState(r, "refine-epic", "check-escalated")
 	c.must("answer", "refine-epic", "Check", "again.")

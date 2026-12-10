@@ -23,6 +23,7 @@ func writeFile(t *testing.T, name, src string) {
 }
 
 func TestRunPassesWithoutDirectives(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "p.go"), "package p\n\n// f does nothing.\nfunc f() {}\n")
 	var stdout, stderr bytes.Buffer
@@ -35,6 +36,7 @@ func TestRunPassesWithoutDirectives(t *testing.T) {
 }
 
 func TestRunFailsOnDirectives(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "a", "p.go"), "package p\n\nvar x = 1 //nolint:gosec\n")
 	writeFile(t, filepath.Join(dir, "b.go"), "package p\n\n//nolint\nfunc f() {}\n")
@@ -52,6 +54,9 @@ func TestRunFailsOnDirectives(t *testing.T) {
 	}
 }
 
+// It runs alone, not in parallel: the check program reads the repository from
+// its working directory, as make runs it, so the test changes the working
+// directory of the test process (decision 0587).
 func TestRunDefaultsToTheWorkingDirectory(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "p.go"), "package p\n\n//nolint\nfunc f() {}\n")
@@ -66,6 +71,7 @@ func TestRunDefaultsToTheWorkingDirectory(t *testing.T) {
 }
 
 func TestRunReportsUsageErrors(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		args []string
@@ -76,6 +82,7 @@ func TestRunReportsUsageErrors(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			var stdout, stderr bytes.Buffer
 			if code := run(tt.args, &stdout, &stderr); code != 2 {
 				t.Errorf("run() = %d, want 2", code)
@@ -94,6 +101,7 @@ func (failingWriter) Write([]byte) (int, error) {
 }
 
 func TestRunFailsWhenItCannotWriteTheFindings(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "p.go"), "package p\n\n//nolint\nfunc f() {}\n")
 	var stderr bytes.Buffer

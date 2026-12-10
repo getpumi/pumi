@@ -30,6 +30,7 @@ var askingOutputs = []string{
 
 // Verifies: ASK-001, BSO-005
 func TestEveryAgentOutputHasCommandRequests(t *testing.T) {
+	t.Parallel()
 	for _, name := range askingOutputs {
 		mt, _, err := Output(name)
 		if err != nil {
@@ -49,6 +50,7 @@ func TestEveryAgentOutputHasCommandRequests(t *testing.T) {
 
 // Verifies: ASK-001, BSO-005
 func TestCommandRequestsInTheOutputSchemas(t *testing.T) {
+	t.Parallel()
 	for _, name := range askingOutputs {
 		_, schema, err := Output(name)
 		if err != nil {
@@ -84,6 +86,7 @@ func TestCommandRequestsInTheOutputSchemas(t *testing.T) {
 
 // Verifies: EXC-001
 func TestAnExceptionRequestHasItsFields(t *testing.T) {
+	t.Parallel()
 	req := (&harnessv1alpha1.ExceptionRequest{}).ProtoReflect().Descriptor()
 	names := func(md protoreflect.MessageDescriptor) []string {
 		var out []string
@@ -127,6 +130,7 @@ func TestAnExceptionRequestHasItsFields(t *testing.T) {
 
 // Verifies: EXC-001
 func TestTheOutputsCanAskForAnException(t *testing.T) {
+	t.Parallel()
 	for _, name := range askingOutputs {
 		mt, schema, err := Output(name)
 		if err != nil {
@@ -164,6 +168,7 @@ func TestTheOutputsCanAskForAnException(t *testing.T) {
 
 // Verifies: EXC-001
 func TestAnImplementationOutputThatAsksForAnException(t *testing.T) {
+	t.Parallel()
 	out := `{"summary": "", "exceptionRequest": {"kind": "KIND_LICENSE_EXCEPTION", "rule": "0078", "reason": "the module is MPL-2.0", "task": "3.1",
 		"points": [{"point": "the license is allowed", "outcome": "OUTCOME_PASS"}],
 		"entries": [{"path": ".pumi/license-exceptions.json", "content": "{}"}]}}`
@@ -180,6 +185,7 @@ func TestAnImplementationOutputThatAsksForAnException(t *testing.T) {
 
 // Verifies: ASK-001
 func TestAnImplementationOutputThatAsks(t *testing.T) {
+	t.Parallel()
 	out := `{"summary": "", "commandRequests": [{"command": "make license", "reason": "the change adds a module", "task": "3.1"}]}`
 	var got workflowv1alpha1.ImplementationOutput
 	if err := protojson.Unmarshal([]byte(out), &got); err != nil {

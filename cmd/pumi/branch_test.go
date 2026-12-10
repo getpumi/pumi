@@ -36,6 +36,7 @@ func (c *commandClone) withWritePaths() *commandClone {
 // trunk's commit with its tree (decision 0313), and an error for a trunk
 // the clone does not have.
 func TestTrunkHeadReadsTheCommitAndItsTree(t *testing.T) {
+	t.Parallel()
 	dir := newClone(t)
 	head, err := trunkHead(t.Context(), dir, "main")
 	if err != nil {
@@ -59,6 +60,7 @@ func TestTrunkHeadReadsTheCommitAndItsTree(t *testing.T) {
 //
 // Verifies: MRG-011
 func TestBranchWritesThePlansLastTreeOnABranch(t *testing.T) {
+	t.Parallel()
 	c := newCommandClone(t, "tracks", adapterWritesAFile).withWritePaths()
 	base := gitOutput(t, c.dir, exec.CommandContext(t.Context(), "git", "rev-parse", "main"))
 	r := c.start()
@@ -97,6 +99,7 @@ func TestBranchWritesThePlansLastTreeOnABranch(t *testing.T) {
 // TestBranchRefusesABranchThatExists: pumi branch does not move a branch
 // that exists, such as the trunk, and says so.
 func TestBranchRefusesABranchThatExists(t *testing.T) {
+	t.Parallel()
 	c := newCommandClone(t, "tracks", adapterWritesAFile).withWritePaths()
 	main := gitOutput(t, c.dir, exec.CommandContext(t.Context(), "git", "rev-parse", "main"))
 	r := c.start()

@@ -42,6 +42,7 @@ func requested(t *testing.T, data *eventsv1alpha1.InvocationRequested) *cloudeve
 }
 
 func TestInvocationRequestedCarriesItsDocument(t *testing.T) {
+	t.Parallel()
 	data, err := InvocationRequested("plan-1", document())
 	if err != nil {
 		t.Fatal(err)
@@ -68,6 +69,7 @@ func TestInvocationRequestedCarriesItsDocument(t *testing.T) {
 }
 
 func TestInvocationRequestedRefusesABadDocument(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		change func(*eventsv1alpha1.InvocationRequested)
@@ -85,6 +87,7 @@ func TestInvocationRequestedRefusesABadDocument(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			data, err := InvocationRequested("plan-1", document())
 			if err != nil {
 				t.Fatal(err)
@@ -99,6 +102,7 @@ func TestInvocationRequestedRefusesABadDocument(t *testing.T) {
 }
 
 func TestInvocationRequestedRefusesAnIncompleteDocument(t *testing.T) {
+	t.Parallel()
 	for name, change := range map[string]func(*runnerv1alpha1.Invocation){
 		"no invocation":        func(d *runnerv1alpha1.Invocation) { d.Invocation = "" },
 		"no role":              func(d *runnerv1alpha1.Invocation) { d.Role = harnessv1alpha1.Role_ROLE_UNSPECIFIED },
@@ -107,6 +111,7 @@ func TestInvocationRequestedRefusesAnIncompleteDocument(t *testing.T) {
 		"no idempotency key":   func(d *runnerv1alpha1.Invocation) { d.IdempotencyKey = "" },
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			doc := document()
 			change(doc)
 			if _, err := InvocationRequested("plan-1", doc); err == nil {
@@ -128,6 +133,7 @@ func TestInvocationRequestedRefusesAnIncompleteDocument(t *testing.T) {
 }
 
 func TestInvocationRequestedNeedsAPlan(t *testing.T) {
+	t.Parallel()
 	if _, err := InvocationRequested("", document()); err == nil || !strings.Contains(err.Error(), "plan") {
 		t.Fatalf("InvocationRequested with no plan = %v, want an error that names the plan", err)
 	}

@@ -17,6 +17,7 @@ import (
 //
 // Verifies: PUL-004
 func TestAnImplementationOutputThatListsFollowUps(t *testing.T) {
+	t.Parallel()
 	out := `{"summary":"s","followUps":[{"work":"Rename Y","reason":"another topic"}]}`
 	var got workflowv1alpha1.ImplementationOutput
 	if err := protojson.Unmarshal([]byte(out), &got); err != nil {

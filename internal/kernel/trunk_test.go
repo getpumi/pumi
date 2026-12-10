@@ -120,6 +120,7 @@ func unattestedOf(t *testing.T, c *scriptClient) []string {
 //
 // Verifies: TRK-006, TRK-007
 func TestTheKernelChecksTheTrunkWhenItStartsAndBeforeAPlanStarts(t *testing.T) {
+	t.Parallel()
 	f := &fakeTrunk{c: &scriptClient{}, unattested: []string{"h2", "h1"}}
 	k := trunkKernel(t, f)
 	started(t, k, logEvent(t, "add", "a1", &eventsv1alpha1.PlanAdded{Plan: "a1", Track: "a"}))
@@ -141,6 +142,7 @@ func TestTheKernelChecksTheTrunkWhenItStartsAndBeforeAPlanStarts(t *testing.T) {
 //
 // Verifies: TRK-006, TRK-007
 func TestTheKernelChecksAgainAfterAMerge(t *testing.T) {
+	t.Parallel()
 	f := &fakeTrunk{c: &scriptClient{}, unattested: []string{"h1"}}
 	k := trunkKernel(t, f)
 	started(t, k)
@@ -164,6 +166,7 @@ func TestTheKernelChecksAgainAfterAMerge(t *testing.T) {
 //
 // Verifies: TRK-007
 func TestARestartedKernelRecordsNoCommitTwice(t *testing.T) {
+	t.Parallel()
 	f := &fakeTrunk{c: &scriptClient{}, unattested: []string{"h2", "h1"}}
 	started(t, trunkKernel(t, f), logEvent(t, "u", "h1", &eventsv1alpha1.TrunkUnattested{Commit: "h1", Reason: "r"}))
 	if got, want := unattestedOf(t, f.c), []string{"h2 h2 by hand: h2"}; !slices.Equal(got, want) {
@@ -176,6 +179,7 @@ func TestARestartedKernelRecordsNoCommitTwice(t *testing.T) {
 //
 // Verifies: TRK-009
 func TestTheCheckGetsTheDecisionOfEachMergeFromTheLog(t *testing.T) {
+	t.Parallel()
 	f := &fakeTrunk{c: &scriptClient{}}
 	k := trunkKernel(t, f)
 	made := logEvent(t, "d1", "a1", &eventsv1alpha1.DecisionMade{Action: "merge", Plan: "a1"})
@@ -193,6 +197,7 @@ func TestTheCheckGetsTheDecisionOfEachMergeFromTheLog(t *testing.T) {
 //
 // Verifies: TRK-006
 func TestAFailedTrunkCheckStopsNothing(t *testing.T) {
+	t.Parallel()
 	f := &fakeTrunk{c: &scriptClient{}, unattested: []string{"h1"}, err: errors.New("no trunk")}
 	k := trunkKernel(t, f)
 	var failed []string
@@ -222,6 +227,7 @@ func TestAFailedTrunkCheckStopsNothing(t *testing.T) {
 //
 // Verifies: TRK-008
 func TestThePushAndTheMergeCarryTheStart(t *testing.T) {
+	t.Parallel()
 	k, r := pushKernel(t, &scriptClient{})
 	k.cfg.Start = func(context.Context) (string, error) { return "c1", nil }
 	for state, want := range map[string]string{"pushing": "c1", "archived-pushing": "c1", "merging": "c1", "outside-checks": ""} {
@@ -240,6 +246,7 @@ func TestThePushAndTheMergeCarryTheStart(t *testing.T) {
 //
 // Verifies: TRK-006
 func TestARestartChecksTheTrunkOnceForTheMergesOfItsLog(t *testing.T) {
+	t.Parallel()
 	f := &fakeTrunk{c: &scriptClient{}}
 	started(t, trunkKernel(t, f),
 		logEvent(t, "m1", "i1", &eventsv1alpha1.MergePerformed{Commit: "merged-1"}),
@@ -254,6 +261,7 @@ func TestARestartChecksTheTrunkOnceForTheMergesOfItsLog(t *testing.T) {
 //
 // Verifies: TRK-006
 func TestACheckEndedByTheKernelsStopIsNotReportedAsFailed(t *testing.T) {
+	t.Parallel()
 	f := &fakeTrunk{c: &scriptClient{}, err: context.Canceled}
 	k := trunkKernel(t, f)
 	var failed []error
@@ -274,6 +282,7 @@ func TestACheckEndedByTheKernelsStopIsNotReportedAsFailed(t *testing.T) {
 //
 // Verifies: TRK-006
 func TestALaterCheckIsGivenTheCommitTheLastCheckReached(t *testing.T) {
+	t.Parallel()
 	f := &fakeTrunk{c: &scriptClient{}, head: "c1"}
 	k := trunkKernel(t, f)
 	started(t, k)

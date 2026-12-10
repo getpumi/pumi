@@ -20,6 +20,7 @@ import (
 //
 // Verifies: LVL-001
 func TestWithNoPinnedSetTheSpecGateDenies(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name     string
 		policies []PolicyFile
@@ -30,6 +31,7 @@ func TestWithNoPinnedSetTheSpecGateDenies(t *testing.T) {
 		{"the public set", publicPolicies(t), true, []string{"gate.spec"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			s := testService(t)
 			s.cfg.Policies = tt.policies
 			d, err := NewDecider(policy.Schema, policyFiles(s.cfg)...)
@@ -58,6 +60,7 @@ func TestWithNoPinnedSetTheSpecGateDenies(t *testing.T) {
 //
 // Verifies: LVL-004
 func TestReviewersAreTheGatesOwn(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name      string
 		reviewers map[string]int64
@@ -67,6 +70,7 @@ func TestReviewersAreTheGatesOwn(t *testing.T) {
 		{"plan review needs 1 reviewer", map[string]int64{"planReview": 1, "conformance": 2}, true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			s := gateService(t, append(reviewFacts(1, 0, nil, nil),
 				fixed("overrides", &factsv1alpha1.Overrides{Plan: "plan-a", Tree: "tree-1"}),
 				fixed("usage", &factsv1alpha1.Usage{Invocation: "i", Plan: "plan-a", Value: &factsv1alpha1.Usage_Totals{Tokens: 10}}),
@@ -87,6 +91,7 @@ func TestReviewersAreTheGatesOwn(t *testing.T) {
 //
 // Verifies: LVL-006
 func TestTheDigestCoversTheLock(t *testing.T) {
+	t.Parallel()
 	files := Config{Policies: []PolicyFile{{Name: "public/gates.cedar", Text: "x"}}}
 	strict, loose := files, files
 	strict.Lock = PolicyFile{Name: "pumi.lock.txtpb", Text: `profile: "strict"`}
@@ -110,6 +115,7 @@ func TestTheDigestCoversTheLock(t *testing.T) {
 //
 // Verifies: LVL-007, LVL-004
 func TestTheTrunksAttemptsDecideARetry(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name     string
 		attempts int64
@@ -119,6 +125,7 @@ func TestTheTrunksAttemptsDecideARetry(t *testing.T) {
 		{"a level that gives 5 attempts", 5, true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			s := gateService(t, reviewFacts(0, 1, nil, nil)...)
 			s.cfg.Settings.MaxAttempts = map[string]int64{"planReview": tt.attempts}
 			usageFact(s)
@@ -143,6 +150,7 @@ func TestTheTrunksAttemptsDecideARetry(t *testing.T) {
 //
 // Verifies: LVL-009
 func TestAProjectSetsForbidDeniesTheSpecGate(t *testing.T) {
+	t.Parallel()
 	s := testService(t)
 	s.cfg.Policies = append(publicPolicies(t), PolicyFile{Name: "own/forbid.cedar", Text: `@id("own.no-spec")
 forbid (

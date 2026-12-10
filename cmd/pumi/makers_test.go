@@ -99,6 +99,7 @@ func (j makerJudge) decidedBy(t *testing.T, level controlplane.Config, judgeMake
 //
 // Verifies: MKR-009
 func TestTheMakerRequirementHoldsAtTheLevelsAProjectRuns(t *testing.T) {
+	t.Parallel()
 	levels := []struct {
 		name  string
 		load  func(*testing.T) controlplane.Config
@@ -110,9 +111,11 @@ func TestTheMakerRequirementHoldsAtTheLevelsAProjectRuns(t *testing.T) {
 	for _, l := range levels {
 		for _, j := range makerJudges {
 			t.Run(l.name+", the "+j.gate+" gate, a judge of the work's maker", func(t *testing.T) {
+				t.Parallel()
 				j.decidedBy(t, l.load(t), "Anthropic", l.warns)
 			})
 			t.Run(l.name+", the "+j.gate+" gate, a judge of another maker", func(t *testing.T) {
+				t.Parallel()
 				j.decidedBy(t, l.load(t), "OpenAI", false)
 			})
 		}
@@ -125,6 +128,7 @@ func TestTheMakerRequirementHoldsAtTheLevelsAProjectRuns(t *testing.T) {
 //
 // Verifies: ARB-006
 func TestTheKernelGetsTheModelAndMakerOfEachRole(t *testing.T) {
+	t.Parallel()
 	cfg := &config{file: &configv1alpha1.Config{Models: &configv1alpha1.Models{Roles: map[string]*configv1alpha1.Role{
 		"arbitrator": {Adapter: "claude-code", Model: "claude-opus-5-5"},
 		"z-other":    {Adapter: "codex", Model: "gpt-6.2-sol"},
@@ -144,6 +148,7 @@ func TestTheKernelGetsTheModelAndMakerOfEachRole(t *testing.T) {
 //
 // Verifies: BSO-002, BSO-007
 func TestTheKernelGetsTheLevelsSettings(t *testing.T) {
+	t.Parallel()
 	cfg := &config{file: &configv1alpha1.Config{}}
 	for _, shown := range []bool{true, false} {
 		plane := controlplane.Config{Settings: controlplane.Settings{AnswersShown: shown, Parallelism: 3}}

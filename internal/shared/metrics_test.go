@@ -27,6 +27,7 @@ func reportOf(units ...*metricsv1alpha1.Unit) *metricsv1alpha1.Report {
 
 // Verifies: MTR-007
 func TestNoMetricIsOverWhenEveryValueIsUnderItsThreshold(t *testing.T) {
+	t.Parallel()
 	r := reportOf(
 		unit("a.go", 1, "f", map[string]int64{complexity: 15, parameters: 7}),
 		unit("b.go", 2, "g", map[string]int64{complexity: 3, parameters: 2}),
@@ -38,6 +39,7 @@ func TestNoMetricIsOverWhenEveryValueIsUnderItsThreshold(t *testing.T) {
 
 // Verifies: MTR-007
 func TestAValueOverItsThresholdIsReturnedWithItsPlace(t *testing.T) {
+	t.Parallel()
 	r := reportOf(unit("src/a.go", 3, "Run", map[string]int64{parameters: 9}))
 	got := MetricBreaches(r, map[string]int64{parameters: 7})
 	want := []MetricBreach{{Metric: parameters, File: "src/a.go", Line: 3, Name: "Run", Value: 9, Threshold: 7}}
@@ -48,6 +50,7 @@ func TestAValueOverItsThresholdIsReturnedWithItsPlace(t *testing.T) {
 
 // Verifies: MTR-007
 func TestAValueEqualToItsThresholdIsNotOver(t *testing.T) {
+	t.Parallel()
 	r := reportOf(unit("a.go", 1, "f", map[string]int64{parameters: 7}))
 	if got := MetricBreaches(r, map[string]int64{parameters: 7}); len(got) != 0 {
 		t.Errorf("MetricBreaches = %v, want none", got)
@@ -60,6 +63,7 @@ func TestAValueEqualToItsThresholdIsNotOver(t *testing.T) {
 
 // Verifies: MTR-007, MTR-009
 func TestSeveralUnitsOverTheSameThresholdAreEachReturned(t *testing.T) {
+	t.Parallel()
 	r := reportOf(
 		unit("a.go", 1, "f", map[string]int64{complexity: 16, parameters: 3}),
 		unit("b.go", 2, "g", map[string]int64{complexity: 17, parameters: 2}),
@@ -77,6 +81,7 @@ func TestSeveralUnitsOverTheSameThresholdAreEachReturned(t *testing.T) {
 
 // Verifies: MTR-007, MTR-009
 func TestACheckedMetricThatNoUnitGivesIsReturnedAsGivenByNone(t *testing.T) {
+	t.Parallel()
 	// Every unit gives only the cyclomatic complexity and an unchecked
 	// metric at 99.
 	r := reportOf(
@@ -97,6 +102,7 @@ func TestACheckedMetricThatNoUnitGivesIsReturnedAsGivenByNone(t *testing.T) {
 
 // Verifies: MTR-007
 func TestAMetricThatIsNotCheckedIsIgnored(t *testing.T) {
+	t.Parallel()
 	r := reportOf(unit("a.go", 1, "f", map[string]int64{complexity: 99, parameters: 99}))
 	if got := MetricBreaches(r, map[string]int64{parameters: 100}); len(got) != 0 {
 		t.Errorf("MetricBreaches = %v, want none, because only the parameters are checked and they are under 100", got)
@@ -108,6 +114,7 @@ func TestAMetricThatIsNotCheckedIsIgnored(t *testing.T) {
 
 // Verifies: MTR-009
 func TestTheBreachesAreSortedByMetricFileLineAndName(t *testing.T) {
+	t.Parallel()
 	r := reportOf(
 		unit("b.go", 9, "z", map[string]int64{parameters: 9, complexity: 20}),
 		unit("a.go", 9, "y", map[string]int64{parameters: 9}),
@@ -138,6 +145,7 @@ func TestTheBreachesAreSortedByMetricFileLineAndName(t *testing.T) {
 
 // Verifies: MTR-007
 func TestTheNamesOfTheBreachedMetricsAreSortedAndEachOnce(t *testing.T) {
+	t.Parallel()
 	breaches := []MetricBreach{
 		{Metric: parameters, File: "a.go", Value: 9, Threshold: 7},
 		{Metric: complexity, File: "a.go", Value: 20, Threshold: 15},

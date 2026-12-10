@@ -49,6 +49,7 @@ func (p *pumi) treeOf(invocation string) string {
 // trunk as it is then; a2's invocation in doubt runs again from the tree a2
 // started from, also after a restart (decision 0209).
 func TestAPlanStartsFromTheTrunksTree(t *testing.T) {
+	t.Parallel()
 	wf, err := workflow.Load(os.DirFS(filepath.Join(workflowsDir, "tracks")), "workflow.txtpb")
 	if err != nil {
 		t.Fatal(err)
@@ -87,6 +88,7 @@ func TestAPlanStartsFromTheTrunksTree(t *testing.T) {
 // trunk's tree when the plan started as its base tree, also after the
 // trunk moves (decision 0285).
 func TestTheInputNamesThePlansBaseTree(t *testing.T) {
+	t.Parallel()
 	wf, err := workflow.Load(os.DirFS(filepath.Join(workflowsDir, "tracks")), "workflow.txtpb")
 	if err != nil {
 		t.Fatal(err)
@@ -113,6 +115,7 @@ func TestTheInputNamesThePlansBaseTree(t *testing.T) {
 // TestWithNoTrunkThereIsNoBaseTree: when the wiring gives no trunk, an
 // invocation names no base tree (decision 0285).
 func TestWithNoTrunkThereIsNoBaseTree(t *testing.T) {
+	t.Parallel()
 	wf, err := workflow.Load(os.DirFS(filepath.Join(workflowsDir, "tracks")), "workflow.txtpb")
 	if err != nil {
 		t.Fatal(err)
@@ -132,6 +135,7 @@ func TestWithNoTrunkThereIsNoBaseTree(t *testing.T) {
 // the trunk's commit when the plan started as its base commit, also after
 // the trunk moves and after a restart (decisions 0313 and 0316).
 func TestTheInputNamesThePlansBaseCommit(t *testing.T) {
+	t.Parallel()
 	wf, err := workflow.Load(os.DirFS(filepath.Join(workflowsDir, "tracks")), "workflow.txtpb")
 	if err != nil {
 		t.Fatal(err)
@@ -165,6 +169,7 @@ func TestTheInputNamesThePlansBaseCommit(t *testing.T) {
 // invocation from the archive step's tree, while the base tree stays the
 // trunk's (decision 0315).
 func TestALaterInvocationStartsFromThePlansLastResultTree(t *testing.T) {
+	t.Parallel()
 	wf, err := workflow.Load(os.DirFS(filepath.Join(workflowsDir, "archive")), "workflow.txtpb")
 	if err != nil {
 		t.Fatal(err)
@@ -194,6 +199,7 @@ func TestALaterInvocationStartsFromThePlansLastResultTree(t *testing.T) {
 //
 // Verifies: SRW-002
 func TestARetryStartsFromTheStoppedTree(t *testing.T) {
+	t.Parallel()
 	wf, err := workflow.Load(os.DirFS(filepath.Join(workflowsDir, "tracks")), "workflow.txtpb")
 	if err != nil {
 		t.Fatal(err)

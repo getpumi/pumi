@@ -178,6 +178,7 @@ func runMakerCases(t *testing.T, cases []makerCase) {
 
 // Verifies: MKR-005
 func TestAGateThatEnforcesAnotherMakerDoesNotCountASameMakerPass(t *testing.T) {
+	t.Parallel()
 	pass, fail := workflowv1alpha1.PlanReviewOutput_VERDICT_PASS, workflowv1alpha1.PlanReviewOutput_VERDICT_FAIL
 	auditPass, auditFail := eventsv1alpha1.VerdictRecorded_VERDICT_PASS, eventsv1alpha1.VerdictRecorded_VERDICT_FAIL
 	enforce := func(c makerCase) makerCase {
@@ -222,6 +223,7 @@ func TestAGateThatEnforcesAnotherMakerDoesNotCountASameMakerPass(t *testing.T) {
 
 // Verifies: MKR-006
 func TestAGateThatWarnsOnASameMakerPassCountsItWithAWarning(t *testing.T) {
+	t.Parallel()
 	pass, fail := workflowv1alpha1.PlanReviewOutput_VERDICT_PASS, workflowv1alpha1.PlanReviewOutput_VERDICT_FAIL
 	auditPass := eventsv1alpha1.VerdictRecorded_VERDICT_PASS
 	warn := func(c makerCase) makerCase {
@@ -290,6 +292,7 @@ func TestAGateThatWarnsOnASameMakerPassCountsItWithAWarning(t *testing.T) {
 
 // Verifies: MKR-007
 func TestADistinctMakersGateNeedsPassesFromEnoughMakers(t *testing.T) {
+	t.Parallel()
 	pass := workflowv1alpha1.PlanReviewOutput_VERDICT_PASS
 	audit := eventsv1alpha1.VerdictRecorded_VERDICT_PASS
 	two := func(c makerCase, otherMaker string, distinct bool) makerCase {
@@ -339,6 +342,7 @@ func TestADistinctMakersGateNeedsPassesFromEnoughMakers(t *testing.T) {
 
 // Verifies: MKR-001
 func TestWithNoMakerSettingTheDecisionsReadOtherMakerOffAndNoDistinctMakers(t *testing.T) {
+	t.Parallel()
 	values := Settings{}.values("planReview")
 	if got := values["otherMaker"]; got != cedar.String("off") {
 		t.Errorf("otherMaker = %v, want off", got)

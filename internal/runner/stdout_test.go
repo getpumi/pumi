@@ -11,6 +11,7 @@ import (
 )
 
 func TestTheStandardOutputIsReadLineByLineAcrossWrites(t *testing.T) {
+	t.Parallel()
 	var figures []string
 	s := &stdoutReader{usage: func(u *harnessv1alpha1.UsageFigure) { figures = append(figures, u.GetModel()) }}
 	out := `{"usage":{"model":"a"}}` + "\n\n" + `{"usage":{"model":"b"}}` + "\n" + `{"result":{"status":"STATUS_COMPLETED"}}`
@@ -33,12 +34,14 @@ func TestTheStandardOutputIsReadLineByLineAcrossWrites(t *testing.T) {
 }
 
 func TestALineThatBreaksTheProtocolNamesItsNumber(t *testing.T) {
+	t.Parallel()
 	for name, out := range map[string]string{
 		"does not parse":   `{"usage":{}}` + "\n" + `{"status":"STATUS_COMPLETED"}` + "\n",
 		"holds neither":    `{"usage":{}}` + "\n" + `{}` + "\n",
 		"after the result": `{"usage":{}}` + "\n" + `{"result":{"status":"STATUS_COMPLETED"}}` + "\n" + `{"usage":{}}` + "\n",
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			s := &stdoutReader{usage: func(*harnessv1alpha1.UsageFigure) {}}
 			if _, err := s.Write([]byte(out)); err != nil {
 				t.Fatal(err)

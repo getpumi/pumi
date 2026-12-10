@@ -128,6 +128,7 @@ func callsOf(c *scriptClient, call string) int {
 
 // Verifies: RVS-005
 func TestAReversalSendsTheWorkBack(t *testing.T) {
+	t.Parallel()
 	const command = "go test ./x"
 	for _, tc := range []struct {
 		name, want string
@@ -143,7 +144,10 @@ func TestAReversalSendsTheWorkBack(t *testing.T) {
 			d.requestRuling("plan-review", asking("", [3]string{command, "r", "2.1"}), rulingOf(true, "it holds"))
 		}},
 	} {
-		t.Run(tc.name, func(t *testing.T) { checkReversalGoesTo(t, tc.ruled, tc.want) })
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			checkReversalGoesTo(t, tc.ruled, tc.want)
+		})
 	}
 }
 
@@ -244,8 +248,10 @@ func (d *disputed) restartInto(again *disputed) {
 
 // Verifies: RVS-005
 func TestTheWorkGoesBackFromTheStateThatRuled(t *testing.T) {
+	t.Parallel()
 	const from, to = "plan-review-ruling", "plan-review-judge"
 	t.Run("a ruling state of any name", func(t *testing.T) {
+		t.Parallel()
 		d := renamedDispute(t, from, to)
 		d.planReviewRuling()
 		if got := lastTo(t, d.reverse(d.lastRuling(), "no")); got != "planning" {
@@ -253,6 +259,7 @@ func TestTheWorkGoesBackFromTheStateThatRuled(t *testing.T) {
 		}
 	})
 	t.Run("after a restart before the reversal", func(t *testing.T) {
+		t.Parallel()
 		d := renamedDispute(t, from, to)
 		d.planReviewRuling()
 		again := renamedDispute(t, from, to)
@@ -266,6 +273,7 @@ func TestTheWorkGoesBackFromTheStateThatRuled(t *testing.T) {
 
 // Verifies: RVS-004
 func TestAReversalIsBoundToTheTree(t *testing.T) {
+	t.Parallel()
 	// The plan's tree is tree-9, which implementing left and the audit judged,
 	// and not the tree that the plan started from. The decision of reverse is
 	// allowed, as core.reverse allows it, only on the tree of the reversal.
@@ -274,6 +282,7 @@ func TestAReversalIsBoundToTheTree(t *testing.T) {
 		{"on another tree", "tree-8", "awaiting-approval-escalated"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			d := exceptionDispute(t)
 			d.request("implementing")
 			res := proved(implementationText, opus)
@@ -295,6 +304,7 @@ func TestAReversalIsBoundToTheTree(t *testing.T) {
 		})
 	}
 	t.Run("over a hard cap", func(t *testing.T) {
+		t.Parallel()
 		d := exceptionDispute(t)
 		d.planReviewRuling()
 		d.c.policies = map[string][]string{"reverse": {"invariant.caps"}}
@@ -305,6 +315,7 @@ func TestAReversalIsBoundToTheTree(t *testing.T) {
 		checkTask(t, raisedQuestion(t, evs), "reverse denied by invariant.caps")
 	})
 	t.Run("a reversal of a ruling of another plan", func(t *testing.T) {
+		t.Parallel()
 		d := exceptionDispute(t)
 		d.planReviewRuling()
 		other := d.lastRuling()
@@ -318,6 +329,7 @@ func TestAReversalIsBoundToTheTree(t *testing.T) {
 
 // Verifies: RVS-006
 func TestTheNextTaskCarriesTheReversal(t *testing.T) {
+	t.Parallel()
 	d := exceptionDispute(t)
 	d.planReviewRuling()
 	d.reverse(d.lastRuling(), "the plan misses FOO-002")
@@ -337,6 +349,7 @@ func TestTheNextTaskCarriesTheReversal(t *testing.T) {
 
 // Verifies: RVS-006
 func TestTheNextTaskCarriesTheReversalOfARulingAgainstTheWork(t *testing.T) {
+	t.Parallel()
 	d := exceptionDispute(t)
 	d.auditRuling(againstWork, "conformance")
 	d.reverse(d.lastRuling(), "it is fine")
@@ -351,6 +364,7 @@ func TestTheNextTaskCarriesTheReversalOfARulingAgainstTheWork(t *testing.T) {
 
 // Verifies: RVS-006
 func TestTheNextTaskCarriesTheReversalAfterARestart(t *testing.T) {
+	t.Parallel()
 	d := exceptionDispute(t)
 	d.planReviewRuling()
 	d.reverse(d.lastRuling(), "the plan misses FOO-002")
@@ -363,6 +377,7 @@ func TestTheNextTaskCarriesTheReversalAfterARestart(t *testing.T) {
 
 // Verifies: RVS-007
 func TestAReversedGrantedDeferral(t *testing.T) {
+	t.Parallel()
 	d := exceptionDispute(t)
 	d.requestRuling("implementing", deferralOut, rulingOf(true, "no runner exists"))
 	checkTask(t, d.nextTask("implementing"), "## Granted exceptions", "the Windows build")
@@ -379,6 +394,7 @@ func TestAReversedGrantedDeferral(t *testing.T) {
 
 // Verifies: RVS-007
 func TestAReversedRefusedExceptionWithEntries(t *testing.T) {
+	t.Parallel()
 	d := exceptionDispute(t)
 	d.requestRuling("implementing", licenseOut, rulingOf(false, "the standard library suffices"))
 	change := &harnessv1alpha1.PersonChange{Path: ".pumi/license-exceptions.json", Object: "object-1"}
@@ -420,11 +436,13 @@ func TestAReversedRefusedExceptionWithEntries(t *testing.T) {
 
 // Verifies: RVS-008
 func TestAReversedCommandRuling(t *testing.T) {
+	t.Parallel()
 	const command = "go test ./internal/kernel/..."
 	commandsOf := func(d *disputed, state string) []string {
 		return documentOf(t, mustRequest(t, d.r, state, d.k.states[state].GetInvoke())).GetCapabilities().GetCommands()
 	}
 	t.Run("a granted command", func(t *testing.T) {
+		t.Parallel()
 		d := exceptionDispute(t)
 		d.requestRuling("implementing", asking("", [3]string{command, "to see it", "2.1"}), rulingOf(true, "it holds"))
 		if !slices.Contains(commandsOf(d, "implementing"), command) {
@@ -446,6 +464,7 @@ func TestAReversedCommandRuling(t *testing.T) {
 		}
 	})
 	t.Run("a refused command", func(t *testing.T) {
+		t.Parallel()
 		d := exceptionDispute(t)
 		d.requestRuling("implementing", asking("", [3]string{command, "to see it", "2.1"}), rulingOf(false, "make test runs it"))
 		if slices.Contains(commandsOf(d, "implementing"), command) {
@@ -463,7 +482,9 @@ func TestAReversedCommandRuling(t *testing.T) {
 
 // Verifies: RVS-003
 func TestNoAgentReopensARuling(t *testing.T) {
+	t.Parallel()
 	t.Run("a later dispute of a reversed matter", func(t *testing.T) {
+		t.Parallel()
 		d := exceptionDispute(t)
 		d.planReviewRuling()
 		d.reverse(d.lastRuling(), "the plan misses FOO-002")
@@ -479,6 +500,7 @@ func TestNoAgentReopensARuling(t *testing.T) {
 		}
 	})
 	t.Run("asked again after a reversal", func(t *testing.T) {
+		t.Parallel()
 		d := exceptionDispute(t)
 		d.requestRuling("implementing", deferralOut, rulingOf(true, "no runner exists"))
 		d.reverse(d.lastRuling(), "build it now")
@@ -492,6 +514,7 @@ func TestNoAgentReopensARuling(t *testing.T) {
 		checkTask(t, d.nextTask("implementing"), "## Refused exceptions", "build it now", "cannot appeal")
 	})
 	t.Run("a refused exception that a reversal granted", func(t *testing.T) {
+		t.Parallel()
 		d := exceptionDispute(t)
 		d.requestRuling("implementing", deferralOut, rulingOf(false, "the work can be done"))
 		d.reverse(d.lastRuling(), "it cannot")
@@ -514,6 +537,7 @@ func TestNoAgentReopensARuling(t *testing.T) {
 		{"a command that a reversal refused", "implementing", "it holds", "make test runs it", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			d := exceptionDispute(t)
 			const command = "go test ./x"
 			d.requestRuling("implementing", asking("", [3]string{command, "r", "2.1"}), rulingOf(tc.forWork, tc.rulingReason))
@@ -534,6 +558,7 @@ func TestNoAgentReopensARuling(t *testing.T) {
 //
 // Verifies: RVS-005
 func TestAReversalWithNoStateToGoBackToEscalatesWithWhy(t *testing.T) {
+	t.Parallel()
 	d := exceptionDispute(t)
 	d.planReviewRuling()
 	ruling := d.lastRuling()

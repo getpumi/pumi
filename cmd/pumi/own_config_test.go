@@ -51,6 +51,7 @@ const (
 //
 // Verifies: FRG-002
 func TestTheOwnConfigurationIsRead(t *testing.T) {
+	t.Parallel()
 	cfg, err := readConfig(ownConfig)
 	if err != nil {
 		t.Fatalf("readConfig = %v, want the file read", err)
@@ -92,6 +93,7 @@ func TestTheOwnConfigurationIsRead(t *testing.T) {
 //
 // Verifies: BSO-008
 func TestTheOwnCompareRunOnlyReads(t *testing.T) {
+	t.Parallel()
 	cfg, err := readConfig(ownConfig)
 	if err != nil {
 		t.Fatalf("readConfig = %v, want the file read", err)
@@ -129,14 +131,21 @@ func checkOwnReadOnlyGrant(t *testing.T, cfg *config, role string) {
 //
 // Verifies: OJD-001
 func TestTheOwnArbitrationRolesHaveTheirGrants(t *testing.T) {
+	t.Parallel()
 	cfg, err := readConfig(ownConfig)
 	if err != nil {
 		t.Fatalf("readConfig = %v, want the file read", err)
 	}
 	for _, role := range []string{"advocate", "challenger"} {
-		t.Run(role, func(t *testing.T) { checkOwnSideGrant(t, cfg, role) })
+		t.Run(role, func(t *testing.T) {
+			t.Parallel()
+			checkOwnSideGrant(t, cfg, role)
+		})
 	}
-	t.Run("arbitrator", func(t *testing.T) { checkOwnReadOnlyGrant(t, cfg, "arbitrator") })
+	t.Run("arbitrator", func(t *testing.T) {
+		t.Parallel()
+		checkOwnReadOnlyGrant(t, cfg, "arbitrator")
+	})
 }
 
 // checkOwnSideGrant fails the test unless the grant of the model role of a side
@@ -173,6 +182,7 @@ func checkOwnSideGrant(t *testing.T, cfg *config, role string) {
 // workflow is derived from the first workflow, and
 // TestTheOwnFullWorkflowIsTheWholeFirstWorkflow checks it.
 func TestTheOwnWorkflowsLoad(t *testing.T) {
+	t.Parallel()
 	cfg, err := readConfig(ownConfig)
 	if err != nil {
 		t.Fatalf("readConfig = %v, want the file read", err)
@@ -196,6 +206,7 @@ func TestTheOwnWorkflowsLoad(t *testing.T) {
 //
 // Verifies: OWF-004
 func TestTheOwnConfigurationNamesTheFirstWorkflow(t *testing.T) {
+	t.Parallel()
 	cfg, err := readConfig(ownConfig)
 	if err != nil {
 		t.Fatalf("readConfig = %v, want the file read", err)
@@ -256,6 +267,7 @@ func checkOwnTaskText(t *testing.T, cfg *config, wf *workflow.Workflow, id strin
 //
 // Verifies: OWF-005
 func TestAStateAddedToTheFirstWorkflowIsInPumisOwn(t *testing.T) {
+	t.Parallel()
 	base, def := copyOfTheFirstWorkflow(t)
 	extra := &workflowv1alpha1.State{
 		Name: "extra", Parent: "active",
@@ -363,6 +375,7 @@ func checkOwnRoles(t *testing.T, cfg *config, wf *workflow.Workflow) {
 //
 // Verifies: PRQ-001, PRQ-002, PRQ-004
 func TestTheOwnFullWorkflowPlansTheRequirements(t *testing.T) {
+	t.Parallel()
 	def := ownFullWorkflowLoaded(t).Definition()
 	if def.GetInitial() != "door" {
 		t.Errorf("the initial state is %q, want door", def.GetInitial())
@@ -447,6 +460,7 @@ func checkAttempts(t *testing.T, attempts map[string]int64, wf *workflow.Workflo
 // TestTheOwnConfigurationNamesAnOwnWorkflow: the configuration file names
 // one of the two workflows of Pumi's own runs.
 func TestTheOwnConfigurationNamesAnOwnWorkflow(t *testing.T) {
+	t.Parallel()
 	cfg, err := readConfig(ownConfig)
 	if err != nil {
 		t.Fatalf("readConfig = %v, want the file read", err)
@@ -465,6 +479,7 @@ func TestTheOwnConfigurationNamesAnOwnWorkflow(t *testing.T) {
 // executable that has not been built, as in CI, which does not build the
 // adapters.
 func TestTheOwnAdaptersMatchTheirHashes(t *testing.T) {
+	t.Parallel()
 	cfg, err := readConfig(ownConfig)
 	if err != nil {
 		t.Fatalf("readConfig = %v, want the file read", err)
@@ -505,6 +520,7 @@ func TestTheOwnAdaptersMatchTheirHashes(t *testing.T) {
 //
 // Verifies: NCK-006
 func TestTheOwnConfigurationServesTheRefinementWorkflow(t *testing.T) {
+	t.Parallel()
 	cfg, err := readConfig(ownConfig)
 	if err != nil {
 		t.Fatalf("readConfig = %v, want the file read", err)
@@ -529,6 +545,7 @@ func TestTheOwnConfigurationServesTheRefinementWorkflow(t *testing.T) {
 //
 // Verifies: OWN-003
 func TestTheOwnFullWorkflowIsTheWholeFirstWorkflow(t *testing.T) {
+	t.Parallel()
 	first, err := firstworkflow.Load()
 	if err != nil {
 		t.Fatal(err)
@@ -572,6 +589,7 @@ func TestTheOwnFullWorkflowIsTheWholeFirstWorkflow(t *testing.T) {
 // so that no agent is asked for what its grant does not give it (decision
 // 0373).
 func TestTheOwnTasksTellOnlyRunnersHowToRunCommands(t *testing.T) {
+	t.Parallel()
 	cfg, err := readConfig(ownConfig)
 	if err != nil {
 		t.Fatalf("readConfig = %v, want the file read", err)
@@ -611,6 +629,7 @@ func TestTheOwnTasksTellOnlyRunnersHowToRunCommands(t *testing.T) {
 //
 // Verifies: PUL-006
 func TestTheOwnConfigurationNamesTheGitHubAdapter(t *testing.T) {
+	t.Parallel()
 	cfg, err := readConfig(ownConfig)
 	if err != nil {
 		t.Fatalf("readConfig = %v, want the file read", err)
@@ -633,6 +652,7 @@ func TestTheOwnConfigurationNamesTheGitHubAdapter(t *testing.T) {
 //
 // Verifies: PUL-004
 func TestTheOwnImplementTaskAsksForTheFollowUps(t *testing.T) {
+	t.Parallel()
 	checkTaskMentions(t, ownFullWorkflowLoaded(t), "implement", "followUps")
 }
 
@@ -674,6 +694,7 @@ const ownAgentIdentities = "../../.pumi/agent-identities.json"
 // person's sign-off (decision 0405), are the emails of the agent identities
 // that make dco reads, so the two lists cannot drift apart.
 func TestTheOwnAgentEmailsAreTheAgentIdentities(t *testing.T) {
+	t.Parallel()
 	cfg, err := readConfig(ownConfig)
 	if err != nil {
 		t.Fatal(err)
@@ -713,6 +734,7 @@ func TestTheOwnAgentEmailsAreTheAgentIdentities(t *testing.T) {
 // that Pumi's own runs keep only the texts that are Pumi's own and follow the
 // first workflow's texts for every other task (decision 0494).
 func TestTheOwnTaskTextsDifferFromTheFirstWorkflows(t *testing.T) {
+	t.Parallel()
 	cfg, err := readConfig(ownConfig)
 	if err != nil {
 		t.Fatalf("readConfig = %v, want the file read", err)

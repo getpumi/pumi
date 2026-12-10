@@ -133,8 +133,12 @@ func (f *fixture) checkNotStarted(t *testing.T) {
 // invocation, reads the totals after the adapter exits and closes the
 // token (decision 0231).
 func TestTheRunnerOpensTheInvocationWithTheGateway(t *testing.T) {
+	t.Parallel()
 	for _, keeps := range []bool{false, true} {
-		t.Run(fmt.Sprintf("keeps sign-in %v", keeps), func(t *testing.T) { checkGatewayOpened(t, keeps) })
+		t.Run(fmt.Sprintf("keeps sign-in %v", keeps), func(t *testing.T) {
+			t.Parallel()
+			checkGatewayOpened(t, keeps)
+		})
 	}
 }
 
@@ -166,8 +170,10 @@ func checkGatewayOpened(t *testing.T, keeps bool) {
 // gateway's totals with the measured wall time, and the adapter's own
 // figures go to the log (decision 0230).
 func TestTheUsageIsTheGatewaysTotals(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"success", "failed", "exit 3"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			f := newFixture(t, mode)
 			report := f.runOne(t)
 			u := report.GetResult().GetUsage()
@@ -187,8 +193,10 @@ func TestTheUsageIsTheGatewaysTotals(t *testing.T) {
 // invocation at a cap, the outcome is cap reached, whatever the adapter
 // reports (decision 0228).
 func TestAGatewayCapIsCapReached(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"success", "failed", "exit 3", "not json"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			f := newFixture(t, mode)
 			f.gateway.totals.CapReached = true
 			report := f.runOne(t)
@@ -208,6 +216,7 @@ func TestAGatewayCapIsCapReached(t *testing.T) {
 // TestACancelOutranksAGatewayCap: a cancelled invocation stays cancelled
 // when the gateway also refused a call at a cap.
 func TestACancelOutranksAGatewayCap(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "stop")
 	f.gateway.totals.CapReached = true
 	f.cancelOnceWritten("pid")
@@ -221,6 +230,7 @@ func TestACancelOutranksAGatewayCap(t *testing.T) {
 // access is none or unspecified, fails before the adapter starts, and the
 // gateway opens nothing (decision 0226).
 func TestAnAgentRunIsRefused(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name   string
 		setup  func(f *fixture)
@@ -234,6 +244,7 @@ func TestAnAgentRunIsRefused(t *testing.T) {
 		{"when the gateway cannot open it", func(f *fixture) { f.gateway.openErr = errors.New("the gateway is closed") }, "the gateway is closed"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			f := newFixture(t, "success")
 			c.setup(f)
 			report := f.runOne(t)
@@ -254,6 +265,7 @@ func TestAnAgentRunIsRefused(t *testing.T) {
 // TestACheckRunsWithoutTheGateway: a check makes no model calls, so the
 // runner opens no gateway for it; its usage is the measured wall time.
 func TestACheckRunsWithoutTheGateway(t *testing.T) {
+	t.Parallel()
 	f, _ := newCheckFixture(t, "success")
 	f.service.claim.Invocation.OutputMessage = "pumi.workflow.v1alpha1.ImplementationOutput"
 	f.cfg.Gateway = nil
@@ -272,6 +284,7 @@ func TestACheckRunsWithoutTheGateway(t *testing.T) {
 // TestTheGatewayIsClosedWhenTheRunnerStops: a run that ends without a
 // report still closes its token.
 func TestTheGatewayIsClosedWhenTheRunnerStops(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "stop")
 	f.service.heartbeatErr = errors.New("the lease is not current")
 	if _, err := RunOne(t.Context(), f.cfg); err == nil {
@@ -286,6 +299,7 @@ func TestTheGatewayIsClosedWhenTheRunnerStops(t *testing.T) {
 // log that Open gets, such as a fallback, is in the invocation's log, with
 // the token masked (decisions 0232 and 0233).
 func TestTheGatewayWritesToTheInvocationsLog(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "success")
 	f.gateway.line = "pumi gateway: 2026-11-24T12:00:00Z: the call fell back with the token " + testToken + "\n"
 	report := f.runOne(t)

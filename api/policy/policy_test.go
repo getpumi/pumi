@@ -13,6 +13,7 @@ import (
 )
 
 func TestSchemaIsEmbedded(t *testing.T) {
+	t.Parallel()
 	if !strings.HasPrefix(Schema, "// SPDX-License-Identifier: Apache-2.0\n") {
 		t.Errorf("Schema does not start with the SPDX lines: %.80q", Schema)
 	}
@@ -22,6 +23,7 @@ func TestSchemaIsEmbedded(t *testing.T) {
 }
 
 func TestSettings(t *testing.T) {
+	t.Parallel()
 	settings := Settings()
 	names := make([]string, 0, len(settings))
 	for _, s := range settings {
@@ -47,6 +49,7 @@ func TestSettings(t *testing.T) {
 }
 
 func TestUsageBudgetHasTheShapeOfUsage(t *testing.T) {
+	t.Parallel()
 	catalog, err := facts.Catalog()
 	if err != nil {
 		t.Fatal(err)
@@ -65,6 +68,7 @@ func TestUsageBudgetHasTheShapeOfUsage(t *testing.T) {
 }
 
 func TestInvariantsAreEmbedded(t *testing.T) {
+	t.Parallel()
 	if !strings.HasPrefix(Invariants, "// SPDX-License-Identifier: Apache-2.0\n") {
 		t.Errorf("Invariants does not start with the SPDX lines: %.80q", Invariants)
 	}
@@ -74,6 +78,7 @@ func TestInvariantsAreEmbedded(t *testing.T) {
 }
 
 func TestCoreIsEmbedded(t *testing.T) {
+	t.Parallel()
 	if !strings.HasPrefix(Core, "// SPDX-License-Identifier: Apache-2.0\n") {
 		t.Errorf("Core does not start with the SPDX lines: %.80q", Core)
 	}
@@ -84,6 +89,7 @@ func TestCoreIsEmbedded(t *testing.T) {
 
 // Verifies: LVL-001
 func TestPublicSetIsEmbedded(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"public/set.txtpb", "public/gates.cedar"} {
 		b, err := Public.ReadFile(name)
 		if err != nil {
@@ -114,6 +120,7 @@ func TestPublicSetIsEmbedded(t *testing.T) {
 // The test in internal/controlplane that the schema has the actions of
 // decision 0141 checks Gates() against the schema's actions.
 func TestGatesAreTheGatesOfTheSchema(t *testing.T) {
+	t.Parallel()
 	if got := Gates(); !slices.IsSorted(got) || len(slices.Compact(slices.Clone(got))) != len(got) {
 		t.Errorf("Gates() = %q, want a sorted list with no gate twice", got)
 	}
@@ -125,6 +132,7 @@ func TestGatesAreTheGatesOfTheSchema(t *testing.T) {
 }
 
 func TestDefaultHardCaps(t *testing.T) {
+	t.Parallel()
 	caps := DefaultHardCaps()
 	if caps.Tokens <= 0 || caps.CostMicrodollars <= 0 || caps.Seconds <= 0 {
 		t.Errorf("DefaultHardCaps() = %+v, want every cap above zero", caps)
@@ -156,6 +164,7 @@ func TestDefaultHardCaps(t *testing.T) {
 }
 
 func TestActionsAreTheActionsTheSchemaDeclares(t *testing.T) {
+	t.Parallel()
 	// The control plane's tests check the same list against the schema as
 	// cedar-go reads it; this test shows the names and their order.
 	want := []string{
@@ -169,6 +178,7 @@ func TestActionsAreTheActionsTheSchemaDeclares(t *testing.T) {
 }
 
 func TestAlwaysAllowedAreEscalateAndCancel(t *testing.T) {
+	t.Parallel()
 	// The workflow loader requires the last transition of each trigger to
 	// guard with one of these (decisions 0169 and 0177).
 	got := AlwaysAllowed()
@@ -195,6 +205,7 @@ func TestAlwaysAllowedAreEscalateAndCancel(t *testing.T) {
 //
 // Verifies: WRN-007, BAS-006
 func TestSettableGatesAreTheGatesButConfirmationAndChecks(t *testing.T) {
+	t.Parallel()
 	got := SettableGates()
 	want := slices.DeleteFunc(Gates(), func(g string) bool { return g == "confirmation" || g == "checks" })
 	if !slices.Equal(got, want) || slices.Contains(got, "confirmation") || slices.Contains(got, "checks") {
@@ -209,6 +220,10 @@ func TestSettableGatesAreTheGatesButConfirmationAndChecks(t *testing.T) {
 // every transition of every workflow it loads, and reading the schema each
 // time made each load of the first workflow take about two seconds under
 // the race detector.
+//
+// It runs alone, not in parallel: testing.AllocsPerRun counts the
+// allocations of the whole process, and refuses a parallel test (decision
+// 0587).
 func TestActionsReadsTheSchemaOnce(t *testing.T) {
 	if n := testing.AllocsPerRun(10, func() { Actions() }); n > 1 {
 		t.Errorf("Actions() allocates %v times a call, want at most 1, a copy of the list read once", n)
@@ -216,6 +231,7 @@ func TestActionsReadsTheSchemaOnce(t *testing.T) {
 }
 
 func TestActionsReturnsANewListEachCall(t *testing.T) {
+	t.Parallel()
 	first := Actions()
 	first[0] = "changed"
 	if got := Actions(); got[0] == "changed" {

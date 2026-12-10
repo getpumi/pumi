@@ -80,7 +80,7 @@ func circuitModels(t *testing.T, mode string, noFallback bool) string {
 // provider limits the models limited.
 func newCircuitClone(t *testing.T, noFallback bool, limited ...string) *commandClone {
 	t.Helper()
-	t.Setenv(testKeyEnv, testProviderKey)
+	setenv(t, testKeyEnv, testProviderKey)
 	c := newCommandCloneWith(t, "tracks", adapterStopsAtALimit, circuitModels(t, apiKeyMode, noFallback))
 	c.provider.limit(limited...)
 	return c
@@ -139,7 +139,14 @@ func (c *commandClone) checkCalls(from int, want ...string) {
 // pumi run starts again, and pumi status shows the role as switched.
 // pumi role reset switches it back, and the plan after that runs on the
 // role's own adapter and model again (decision 0246).
+//
+// It takes over a second, because pumi run runs three plans and is started
+// again in between, with the fake adapters as processes. The switch has to last
+// across plans and a restart of pumi run, which no smaller scope shows; the
+// switch's rules are proved alone in the runner and the control plane
+// (decisions 0582 and 0586).
 func TestTheCircuitBreaker(t *testing.T) {
+	t.Parallel()
 	c := newCircuitClone(t, false, testModel)
 	r := c.start()
 	c.must("add", "--track", "a", "a1")
@@ -187,6 +194,7 @@ func TestTheCircuitBreaker(t *testing.T) {
 // fallback at once and fails the same way; with no attempt left, the plan
 // escalates. There is one switch (decisions 0235 and 0246).
 func TestALimitOnTheFallbackFails(t *testing.T) {
+	t.Parallel()
 	c := newCircuitClone(t, false, testModel, testFallback)
 	r := c.start()
 	c.must("add", "--track", "a", "a1")
@@ -205,6 +213,7 @@ func TestALimitOnTheFallbackFails(t *testing.T) {
 // not switch; the run fails with the limit as its reason, runs again
 // once, and the plan escalates (decisions 0235 and 0246).
 func TestALimitOnARoleWithNoFallbackFails(t *testing.T) {
+	t.Parallel()
 	c := newCircuitClone(t, true, testModel)
 	r := c.start()
 	c.must("add", "--track", "a", "a1")
@@ -220,6 +229,7 @@ func TestALimitOnARoleWithNoFallbackFails(t *testing.T) {
 // TestRoleResetRefusesARoleThatIsNotSwitched: pumi role reset switches
 // back only a model role that is on its fallback.
 func TestRoleResetRefusesARoleThatIsNotSwitched(t *testing.T) {
+	t.Parallel()
 	c := newCircuitClone(t, false)
 	out, err := c.pumi("role", "reset", "--config", c.config, "implementer")
 	if err == nil || !strings.Contains(err.Error(), "implementer") {
@@ -235,7 +245,8 @@ func TestRoleResetRefusesARoleThatIsNotSwitched(t *testing.T) {
 // implementer and auditor stay on the default, and pumi role reset
 // switches back plan-reviewer alone (decision 0264).
 func TestALimitOnOneRoleThatUsesTheDefaultSwitchesOnlyThatRole(t *testing.T) {
-	t.Setenv(testKeyEnv, testProviderKey)
+	t.Parallel()
+	setenv(t, testKeyEnv, testProviderKey)
 	models := adapterEntry(t, testAdapterName, "/proc/self/exe", apiKeyMode) + ` ` +
 		adapterEntry(t, fallbackAdapterName, "/proc/self/exe", apiKeyMode) + ` ` +
 		fmt.Sprintf(`default_role { adapter: %q model: %q fallback { adapter: %q model: %q } }`, testAdapterName, testModel, fallbackAdapterName, testFallback)

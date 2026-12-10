@@ -56,6 +56,7 @@ func models(parts ...string) string {
 // fallback is on its own adapter gives the gateway its fallback model
 // (decision 0233).
 func TestAFallbackOnTheSameAdapterIsTheGatewaysFallbackModel(t *testing.T) {
+	t.Parallel()
 	same := `roles { key: "implementer" value { adapter: "claude-code" model: "claude-opus-5-5" fallback { adapter: "claude-code" model: "claude-sonnet-5-5" } } }`
 	cfg, err := readConfig(writeTestConfig(t, models(signedIn, same)))
 	if err != nil {
@@ -71,6 +72,7 @@ func TestAFallbackOnTheSameAdapterIsTheGatewaysFallbackModel(t *testing.T) {
 // a file that breaks its rules is refused when it is read, with an error
 // that says why (decisions 0240, 0245 and 0253).
 func TestReadConfig(t *testing.T) {
+	t.Parallel()
 	cfg, err := readConfig(writeTestConfig(t, models(signedIn, keyed, implementer)))
 	if err != nil {
 		t.Fatalf("readConfig = %v, want the file read", err)
@@ -152,6 +154,7 @@ func TestReadConfig(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			_, err := readConfig(writeTestConfig(t, tc.file))
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Errorf("readConfig = %v, want an error that names %s", err, tc.want)
@@ -191,6 +194,7 @@ func noExternalActionConfig(t *testing.T, rest string) string {
 //
 // Verifies: FRG-002
 func TestTheReplacedCheckAdapterIsUsedForNothing(t *testing.T) {
+	t.Parallel()
 	cfg, err := readConfig(noExternalActionConfig(t, models(signedIn, `check_adapter: "gemini"`)))
 	if err != nil {
 		t.Fatalf("readConfig = %v, want the file accepted", err)
@@ -217,6 +221,7 @@ func TestTheReplacedCheckAdapterIsUsedForNothing(t *testing.T) {
 //
 // Verifies: FRG-002
 func TestAForgeSection(t *testing.T) {
+	t.Parallel()
 	section := func(fields map[string]string) string {
 		var b strings.Builder
 		b.WriteString("forge { ")
@@ -252,6 +257,7 @@ func TestAForgeSection(t *testing.T) {
 		"a URL with no host":      {"url", "https:///x"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			fields := maps.Clone(good)
 			fields[tc.field] = tc.value
 			_, err := readConfig(writeTestConfig(t, models(signedIn)+"\n"+section(fields)))
@@ -267,6 +273,7 @@ func TestAForgeSection(t *testing.T) {
 //
 // Verifies: RVW-008
 func TestTheReviewersOfTheForge(t *testing.T) {
+	t.Parallel()
 	const section = `forge { executable: "bin/forge" sha256: "%s" token_env: "PUMI_VARIABLE_1" repository: "o/r" %s }`
 	read := func(reviewers string) (*config, error) {
 		return readConfig(writeTestConfig(t, models(signedIn)+"\n"+fmt.Sprintf(section, validSHA, reviewers)))
@@ -283,6 +290,7 @@ func TestTheReviewersOfTheForge(t *testing.T) {
 		"an empty login":  `reviewers { key: "" value: "octo@example.com" }`,
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			if _, err := read(reviewers); err == nil || !strings.Contains(err.Error(), "forge.reviewers") {
 				t.Errorf("readConfig = %v, want an error that names forge.reviewers", err)
 			}
@@ -296,6 +304,7 @@ func TestTheReviewersOfTheForge(t *testing.T) {
 //
 // Verifies: CIR-005
 func TestTheCheckIntervalOfTheForge(t *testing.T) {
+	t.Parallel()
 	section := func(interval string) string {
 		return models(signedIn) + "\n" + `forge { executable: "bin/forge" sha256: "` + validSHA +
 			`" token_env: "PUMI_VARIABLE_1" repository: "o/r" ` + interval + ` }`
@@ -309,6 +318,7 @@ func TestTheCheckIntervalOfTheForge(t *testing.T) {
 		"two seconds": {"check_interval { seconds: 2 }", 2 * time.Second},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			cfg, err := readConfig(writeTestConfig(t, section(tc.interval)))
 			if err != nil {
 				t.Fatalf("readConfig = %v, want the file read", err)
@@ -323,6 +333,7 @@ func TestTheCheckIntervalOfTheForge(t *testing.T) {
 		"negative nanoseconds": "check_interval { nanos: -1 }",
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			_, err := readConfig(writeTestConfig(t, section(interval)))
 			if err == nil || !strings.Contains(err.Error(), "forge.check_interval") {
 				t.Errorf("readConfig = %v, want an error that names forge.check_interval", err)
@@ -337,12 +348,14 @@ func TestTheCheckIntervalOfTheForge(t *testing.T) {
 //
 // Verifies: FRG-002
 func TestAForgeURLWithAUserIsRefused(t *testing.T) {
+	t.Parallel()
 	const userInfo = "url-secret-5d2c"
 	for name, u := range map[string]string{
 		"a user and a password": "https://x-access-token:" + userInfo + "@forge.example.com",
 		"a user only":           "https://" + userInfo + "@forge.example.com",
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			text := models(signedIn) + "\n" + `forge { executable: "bin/forge" sha256: "` + validSHA +
 				`" token_env: "PUMI_VARIABLE_1" repository: "o/r" url: "` + u + `" }`
 			_, err := readConfig(writeTestConfig(t, text))
@@ -360,6 +373,7 @@ func TestAForgeURLWithAUserIsRefused(t *testing.T) {
 //
 // Verifies: FRG-002
 func TestAWorkflowThatStartsAnExternalActionNeedsAForge(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		path func(*testing.T) string
 		want bool
@@ -378,6 +392,7 @@ func TestAWorkflowThatStartsAnExternalActionNeedsAForge(t *testing.T) {
 		}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			cfg, err := readConfig(tc.path(t))
 			if err != nil {
 				t.Fatal(err)
@@ -400,6 +415,7 @@ func TestAWorkflowThatStartsAnExternalActionNeedsAForge(t *testing.T) {
 //
 // Verifies: OWF-001
 func TestTheConfigurationNamesOneWorkflow(t *testing.T) {
+	t.Parallel()
 	write := func(t *testing.T, named string) string {
 		t.Helper()
 		dir := t.TempDir()
@@ -411,6 +427,7 @@ func TestTheConfigurationNamesOneWorkflow(t *testing.T) {
 		"Neither": "",
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			_, err := readConfig(write(t, named))
 			// first_workflow holds the word workflow, so look for each apart.
 			if err == nil || !strings.Contains(err.Error(), "first_workflow") ||
@@ -420,6 +437,7 @@ func TestTheConfigurationNamesOneWorkflow(t *testing.T) {
 		})
 	}
 	t.Run("The first workflow as it is built in", func(t *testing.T) {
+		t.Parallel()
 		checkIsTheFirstWorkflow(t, write(t, "first_workflow {}"))
 	})
 }

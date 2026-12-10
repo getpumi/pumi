@@ -21,12 +21,9 @@ type repo struct {
 	dir string
 }
 
-// newRepo creates an empty repository whose branch is main. It turns off the
-// user's and the system's git configuration for the test.
+// newRepo creates an empty repository whose branch is main.
 func newRepo(t *testing.T) *repo {
 	t.Helper()
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
-	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	r := &repo{t: t, dir: t.TempDir()}
 	r.git(exec.CommandContext(t.Context(), "git", "init", "--quiet", "--initial-branch=main"))
 	return r
@@ -80,6 +77,7 @@ func (r *repo) tag() {
 }
 
 func TestFilesListsTrackedAndUntrackedFiles(t *testing.T) {
+	t.Parallel()
 	r := newRepo(t)
 	r.write(".gitignore", "/bin/\n")
 	r.write("a.go", "")
@@ -100,6 +98,7 @@ func TestFilesListsTrackedAndUntrackedFiles(t *testing.T) {
 }
 
 func TestChangedFilesListsAddedAndModifiedFiles(t *testing.T) {
+	t.Parallel()
 	r := newRepo(t)
 	r.write("same.go", "")
 	r.write("modified.go", "")
@@ -125,6 +124,7 @@ func TestChangedFilesListsAddedAndModifiedFiles(t *testing.T) {
 }
 
 func TestChangedFilesWithNoChanges(t *testing.T) {
+	t.Parallel()
 	r := newRepo(t)
 	r.write("a.go", "")
 	r.commit()
@@ -136,6 +136,7 @@ func TestChangedFilesWithNoChanges(t *testing.T) {
 }
 
 func TestChangedFilesRejectsBadBases(t *testing.T) {
+	t.Parallel()
 	r := newRepo(t)
 	r.write("a.go", "")
 	r.commit()
@@ -161,6 +162,7 @@ func TestChangedFilesRejectsBadBases(t *testing.T) {
 // CI passes HEAD^1, the first parent of a pull request's merge commit, which
 // is the commit that the pull request merges into.
 func TestChangedFilesAgainstTheFirstParent(t *testing.T) {
+	t.Parallel()
 	r := newRepo(t)
 	r.write("a.go", "")
 	r.commit()

@@ -275,6 +275,7 @@ func (c *commandClone) checkStartsWithItsChange(plan string) {
 //
 // Verifies: PLN-001, PLN-002, PLN-003, PLN-004, PLN-005, PLN-006, PLN-011, PLN-013, PLN-015, HND-004
 func TestAPersonConfirmsTheWrittenPlansThroughPumiRun(t *testing.T) {
+	t.Parallel()
 	c, r := confirmClone(t)
 	c.checkWriting()
 	before := len(c.log())

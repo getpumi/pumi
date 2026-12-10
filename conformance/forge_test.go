@@ -93,7 +93,9 @@ const mergeCommits = "merges with a merge commit"
 func fakeForgeAdapterOf(fault string) ForgeAdapter {
 	return ForgeAdapter{
 		Path: "/proc/self/exe", Env: []string{fakeForgeEnv + "=" + fault},
-		// A test binary built with -race takes about a second to start.
+		// A test binary built with -race waits a second when it exits, unless
+		// GORACE sets atexit_sleep_ms=0 as make test does, and the tests run
+		// in parallel.
 		Timeout: 60 * time.Second, StopGrace: 10 * time.Second,
 	}
 }
@@ -138,6 +140,7 @@ func failedForge(t *testing.T, fault string) map[string]string {
 //
 // Verifies: FRG-006, FRG-007, UPD-009, TRK-010, RVW-016
 func TestRunForgePassesAGoodAdapter(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "linux" {
 		t.Skip("the fake adapter is the test binary at /proc/self/exe, which only Linux has")
 	}
@@ -213,6 +216,10 @@ func TestRunForgeFailsOnlyTheScenarioOfTheFault(t *testing.T) {
 // TestRunForgePassesAnAdapterThatMergesWithAMergeCommit: the merge commit may
 // be a squash commit or a merge commit.
 //
+// It takes about two seconds, because the suite runs every forge scenario
+// against the fake GitHub with git, which is what an adapter that passes has to
+// show (decision 0586).
+//
 // Verifies: AMG-007
 func TestRunForgePassesAnAdapterThatMergesWithAMergeCommit(t *testing.T) {
 	t.Parallel()
@@ -266,6 +273,7 @@ func TestRunForgeHoldsTheAdapterToTheProcessContract(t *testing.T) {
 
 // Verifies: FRG-006
 func TestRunForgeRefusesAnAdapterWithNoPath(t *testing.T) {
+	t.Parallel()
 	if err := (&ForgeAdapter{}).validate(); err == nil {
 		t.Error("validate() = nil, want an error for an adapter with no Path")
 	}

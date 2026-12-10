@@ -66,6 +66,7 @@ func roleState(t *testing.T, wf map[string]*workflowv1alpha1.Invoke, role string
 
 // Verifies: GRT-002
 func TestEachAgentRunGetsOnlyTheGrantOfItsModelRole(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	withGrants(k)
 	states := agentStates(t, k.cfg.Workflow)
@@ -96,6 +97,7 @@ func TestEachAgentRunGetsOnlyTheGrantOfItsModelRole(t *testing.T) {
 
 // Verifies: GRT-002
 func TestTheTaskSectionListsTheGrantAndNotTheCeiling(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{Commands: []string{"make test"}}, treeFiles{})
 	withGrants(k)
 	name, inv := roleState(t, agentStates(t, k.cfg.Workflow), "implementer")
@@ -110,6 +112,7 @@ func TestTheTaskSectionListsTheGrantAndNotTheCeiling(t *testing.T) {
 
 // Verifies: GRT-002
 func TestTheRetryOfAStoppedRunGetsItsRolesGrant(t *testing.T) {
+	t.Parallel()
 	// The project's check is the one command of the implementer's grant, and
 	// the plan lists none, so the implementing state's commands equal it.
 	k, r := firstWorkflowKernel(t, Project{Commands: []string{"make test"}}, treeFiles{})
@@ -126,6 +129,7 @@ func TestTheRetryOfAStoppedRunGetsItsRolesGrant(t *testing.T) {
 
 // Verifies: GRT-002
 func TestACheckKeepsTheCeiling(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	withGrants(k)
 	checked := false
@@ -147,6 +151,7 @@ func TestACheckKeepsTheCeiling(t *testing.T) {
 
 // Verifies: GRT-002
 func TestAnAgentRunWhoseModelRoleHasNoGrantFailsTheRequest(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	withGrants(k)
 	delete(k.cfg.Grants, "implementer")
@@ -158,6 +163,7 @@ func TestAnAgentRunWhoseModelRoleHasNoGrantFailsTheRequest(t *testing.T) {
 
 // Verifies: GRT-002
 func TestWithNoGrantsAnAgentRunKeepsTheBaseCapabilities(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	k.cfg.Base.Capabilities = testCapabilities()
 	doc := documentOf(t, mustRequest(t, r, "planning", k.states["planning"].GetInvoke()))
@@ -175,6 +181,7 @@ const implementersPaths = "The paths that the run that implements the plan may w
 // the first workflow set plan_grants, and the implementing task does not
 // (decision 0381).
 func TestThePlanningTaskNamesThePathsTheImplementerMayWrite(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	withGrants(k)
 	k.cfg.Grants["implementer"].WritePaths = []string{"cmd/**", "go.mod"}
@@ -201,6 +208,7 @@ func TestThePlanningTaskNamesThePathsTheImplementerMayWrite(t *testing.T) {
 // the implementing run keeps the ceiling, so the planning task lists the
 // ceiling's write paths (decision 0381).
 func TestWithNoGrantsThePlanningTaskNamesTheCeilingsWritePaths(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	k.cfg.Base.Capabilities = testCapabilities()
 	k.cfg.Base.Capabilities.WritePaths = []string{"internal/**"}
@@ -217,6 +225,7 @@ func TestWithNoGrantsThePlanningTaskNamesTheCeilingsWritePaths(t *testing.T) {
 // fails with an error that names the role, as the implementing request
 // would (decisions 0355 and 0381).
 func TestAPlanningRequestFailsWhenTheImplementersRoleHasNoGrant(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	withGrants(k)
 	delete(k.cfg.Grants, "implementer")

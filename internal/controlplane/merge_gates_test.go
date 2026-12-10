@@ -88,6 +88,7 @@ func warnedGates(t *testing.T, s *Service) []string {
 
 // Verifies: MRG-005
 func TestTheDcoGatePassesAHeadCommitThatAPersonSignedOff(t *testing.T) {
+	t.Parallel()
 	s := mergeService(t, "dco", "enforce", false, nil, nil, dcoChecking(t, "h1", true)...)
 	got, data := decideGate(t, s, "dco")
 	if !got.Allow || !slices.Equal(data.GetDeterminingPolicies(), []string{"gate.dco"}) {
@@ -97,6 +98,7 @@ func TestTheDcoGatePassesAHeadCommitThatAPersonSignedOff(t *testing.T) {
 
 // Verifies: MRG-005
 func TestTheDcoGateDeniesAHeadCommitThatNoPersonSignedOffUnderEnforce(t *testing.T) {
+	t.Parallel()
 	s := mergeService(t, "dco", "enforce", false, nil, nil, dcoChecking(t, "h1", false)...)
 	if got, data := decideGate(t, s, "dco"); got.Allow {
 		t.Errorf("allowed by %q, want a denial", data.GetDeterminingPolicies())
@@ -108,6 +110,7 @@ func TestTheDcoGateDeniesAHeadCommitThatNoPersonSignedOffUnderEnforce(t *testing
 
 // Verifies: MRG-005
 func TestTheDcoGateDeniesWhenTheCheckWasForAnotherHeadCommit(t *testing.T) {
+	t.Parallel()
 	s := mergeService(t, "dco", "enforce", false, nil, nil, dcoChecking(t, "h0", true)...)
 	if got, data := decideGate(t, s, "dco"); got.Allow {
 		t.Errorf("allowed by %q, want a denial because the fact is for another commit", data.GetDeterminingPolicies())
@@ -120,6 +123,7 @@ func TestTheDcoGateDeniesWhenTheCheckWasForAnotherHeadCommit(t *testing.T) {
 
 // Verifies: MRG-008
 func TestTheOutsideChecksGatePassesWhenEveryRequiredCheckPassed(t *testing.T) {
+	t.Parallel()
 	s := mergeService(t, "outsideChecks", "enforce", false, []string{"ci"}, []string{"lint"},
 		ingest("ci", eventsv1alpha1.CheckIngested_RESULT_PASSED), ingest("lint", eventsv1alpha1.CheckIngested_RESULT_PASSED))
 	got, data := decideGate(t, s, "outsideChecks")
@@ -133,6 +137,7 @@ func TestTheOutsideChecksGatePassesWhenEveryRequiredCheckPassed(t *testing.T) {
 
 // Verifies: MRG-008
 func TestTheOutsideChecksGatePassesWhenTheLevelRequiresNoCheck(t *testing.T) {
+	t.Parallel()
 	s := mergeService(t, "outsideChecks", "enforce", false, nil, nil)
 	if got, data := decideGate(t, s, "outsideChecks"); !got.Allow || !slices.Equal(data.GetDeterminingPolicies(), []string{"gate.outsideChecks"}) {
 		t.Errorf("allow %v by %q (reasons %q), want an allow by gate.outsideChecks", got.Allow, data.GetDeterminingPolicies(), got.Reasons)
@@ -141,6 +146,7 @@ func TestTheOutsideChecksGatePassesWhenTheLevelRequiresNoCheck(t *testing.T) {
 
 // Verifies: MRG-008
 func TestTheOutsideChecksGateDeniesAnEnforcedCheckThatFailedOrHasNoResult(t *testing.T) {
+	t.Parallel()
 	for name, log := range map[string][]proto.Message{
 		"a failed check":                   {ingest("ci", eventsv1alpha1.CheckIngested_RESULT_FAILED)},
 		"a check that passed, then failed": {ingest("ci", eventsv1alpha1.CheckIngested_RESULT_PASSED), ingest("ci", eventsv1alpha1.CheckIngested_RESULT_FAILED)},
@@ -148,6 +154,7 @@ func TestTheOutsideChecksGateDeniesAnEnforcedCheckThatFailedOrHasNoResult(t *tes
 		"no result":                        nil,
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			s := mergeService(t, "outsideChecks", "enforce", false, []string{"ci"}, nil, log...)
 			if got, data := decideGate(t, s, "outsideChecks"); got.Allow {
 				t.Errorf("allowed by %q, want a denial", data.GetDeterminingPolicies())
@@ -158,6 +165,7 @@ func TestTheOutsideChecksGateDeniesAnEnforcedCheckThatFailedOrHasNoResult(t *tes
 
 // Verifies: MRG-008
 func TestAWarnedOutsideCheckWithNoResultPassesWithAWarningUnderTheCap(t *testing.T) {
+	t.Parallel()
 	s := mergeService(t, "outsideChecks", "enforce", false, []string{"ci"}, []string{"lint"}, ingest("ci", eventsv1alpha1.CheckIngested_RESULT_PASSED))
 	got, data := decideGate(t, s, "outsideChecks")
 	if !got.Allow || !slices.Equal(data.GetDeterminingPolicies(), []string{"gate.outsideChecks.warned"}) {
@@ -176,6 +184,7 @@ func TestAWarnedOutsideCheckWithNoResultPassesWithAWarningUnderTheCap(t *testing
 
 // Verifies: MRG-008
 func TestTheOutsideChecksGateIsDecidedAgainAfterACheckIngested(t *testing.T) {
+	t.Parallel()
 	s := mergeService(t, "outsideChecks", "enforce", false, []string{"ci"}, nil, ingest("ci", eventsv1alpha1.CheckIngested_RESULT_PENDING))
 	if got, _ := decideGate(t, s, "outsideChecks"); got.Allow {
 		t.Fatal("the outside checks gate passed a pending check")
@@ -188,6 +197,7 @@ func TestTheOutsideChecksGateIsDecidedAgainAfterACheckIngested(t *testing.T) {
 
 // Verifies: MRG-009
 func TestTheMergeApprovalGatePassesATreeAPersonApproved(t *testing.T) {
+	t.Parallel()
 	s := mergeService(t, "mergeApproval", "enforce", true, nil, nil)
 	if got, _ := decideGate(t, s, "mergeApproval"); got.Allow {
 		t.Fatal("the merge approval gate passed a tree nobody approved")
@@ -205,6 +215,7 @@ func TestTheMergeApprovalGatePassesATreeAPersonApproved(t *testing.T) {
 //
 // Verifies: UPD-007
 func TestAnApprovalOfAnEarlierTreeDoesNotPassTheGateForTheUpdatedTree(t *testing.T) {
+	t.Parallel()
 	s := mergeService(t, "mergeApproval", "enforce", true, nil, nil)
 	approve(t, s, "tree-1")
 	updated := question{action: "mergeApproval", plan: "plan-a", keys: projections.Keys{Invocation: "i", HeadTree: "tree-2", HeadCommit: "h2"}}
@@ -220,6 +231,7 @@ func TestAnApprovalOfAnEarlierTreeDoesNotPassTheGateForTheUpdatedTree(t *testing
 
 // Verifies: MRG-009
 func TestTheMergeApprovalGateDeniesATreeThatAPersonRejected(t *testing.T) {
+	t.Parallel()
 	rejection := &eventsv1alpha1.ApprovalRecorded{Person: "michael", Tree: "tree-1", Answer: eventsv1alpha1.ApprovalRecorded_ANSWER_REJECTED}
 	s := mergeService(t, "mergeApproval", "enforce", false, nil, nil, rejection)
 	if got, data := decideGate(t, s, "mergeApproval"); got.Allow {
@@ -229,6 +241,7 @@ func TestTheMergeApprovalGateDeniesATreeThatAPersonRejected(t *testing.T) {
 
 // Verifies: MRG-010
 func TestAWarnedDcoGatePassesAnUnsignedHeadCommitWithAWarning(t *testing.T) {
+	t.Parallel()
 	s := mergeService(t, "dco", "warn", false, nil, nil, dcoChecking(t, "h1", false)...)
 	got, data := decideGate(t, s, "dco")
 	if !got.Allow || !slices.Equal(data.GetDeterminingPolicies(), []string{"gate.warn"}) {
@@ -241,6 +254,7 @@ func TestAWarnedDcoGatePassesAnUnsignedHeadCommitWithAWarning(t *testing.T) {
 
 // Verifies: MRG-010
 func TestAWarnedMergeApprovalGateAndOutsideChecksGatePassWithAWarning(t *testing.T) {
+	t.Parallel()
 	s := mergeService(t, "mergeApproval", "warn", false, nil, nil)
 	if got, data := decideGate(t, s, "mergeApproval"); !got.Allow || !slices.Equal(data.GetDeterminingPolicies(), []string{"gate.warn"}) {
 		t.Errorf("merge approval: allow %v by %q, want an allow by gate.warn", got.Allow, data.GetDeterminingPolicies())
@@ -256,6 +270,7 @@ func TestAWarnedMergeApprovalGateAndOutsideChecksGatePassWithAWarning(t *testing
 
 // Verifies: MRG-010
 func TestAnOverridePassesAFailedOutsideCheckWithNoWarning(t *testing.T) {
+	t.Parallel()
 	override := &eventsv1alpha1.OverrideRecorded{Person: "michael", Decision: "d", Gate: "outsideChecks", Tree: "tree-1", Reason: "r", Plan: "plan-a"}
 	s := mergeService(t, "outsideChecks", "enforce", false, []string{"ci"}, nil, ingest("ci", eventsv1alpha1.CheckIngested_RESULT_FAILED), override)
 	got, data := decideGate(t, s, "outsideChecks")
@@ -269,6 +284,7 @@ func TestAnOverridePassesAFailedOutsideCheckWithNoWarning(t *testing.T) {
 
 // Verifies: MRG-010
 func TestTheApprovalRequiredForTheDcoGateDeniesASignedTreeNobodyApproved(t *testing.T) {
+	t.Parallel()
 	s := mergeService(t, "dco", "enforce", true, nil, nil, dcoChecking(t, "h1", true)...)
 	got, data := decideGate(t, s, "dco")
 	if got.Allow || !slices.Contains(data.GetDeterminingPolicies(), "gate.approval") {

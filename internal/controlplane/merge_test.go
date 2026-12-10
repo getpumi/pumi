@@ -54,6 +54,7 @@ func headReading(t *testing.T, inv, commit, tree string, upToDate bool) []proto.
 //
 // Verifies: AMG-002
 func TestTheMergeIsDecidedByTheHeadStateRead(t *testing.T) {
+	t.Parallel()
 	passed := checkingEvents(t, "c1", "tree-1", true, nil)
 	keys := projections.Keys{Invocation: "h", HeadTree: "tree-1", HeadCommit: "commit-1", BaseTree: basicsBase}
 	for _, tt := range []struct {
@@ -69,6 +70,7 @@ func TestTheMergeIsDecidedByTheHeadStateRead(t *testing.T) {
 		{"no read", nil, false, ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			s := gateService(t)
 			log := append([]proto.Message{&eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"}}, passed...)
 			write(t, s, "plan-a", append(log, tt.read...)...)

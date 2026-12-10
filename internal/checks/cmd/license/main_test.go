@@ -42,6 +42,12 @@ func newRepo(t *testing.T, exceptions string) {
 	}
 }
 
+// It runs alone, not in parallel: the check program reads the repository from
+// its working directory, as make runs it, so the test changes the working
+// directory of the test process (decision 0587).
+//
+// It takes over a second, because the program runs the go command and the
+// pinned Trivy on the repository, as make license does (decision 0586).
 func TestRunPasses(t *testing.T) {
 	newRepo(t, `{"exceptions": []}`)
 	var stdout, stderr bytes.Buffer
@@ -58,6 +64,12 @@ func TestRunPasses(t *testing.T) {
 	}
 }
 
+// It runs alone, not in parallel: the check program reads the repository from
+// its working directory, as make runs it, so the test changes the working
+// directory of the test process (decision 0587).
+//
+// It takes over a second, because the program runs the go command and the
+// pinned Trivy on the repository, as make notices does (decision 0586).
 func TestRunWritesNotices(t *testing.T) {
 	newRepo(t, `{"exceptions": []}`)
 	var stdout, stderr bytes.Buffer
@@ -77,6 +89,12 @@ func TestRunWritesNotices(t *testing.T) {
 	}
 }
 
+// It runs alone, not in parallel: the check program reads the repository from
+// its working directory, as make runs it, so the test changes the working
+// directory of the test process (decision 0587).
+//
+// It takes over a second, because the program runs the go command and the
+// pinned Trivy before it finds the failure (decision 0586).
 func TestRunFailsAndWritesNoNotices(t *testing.T) {
 	newRepo(t, `{"exceptions": [{"module": "example.com/gone", "license": "MPL-2.0", "reason": "r"}]}`)
 	var stdout, stderr bytes.Buffer
@@ -95,6 +113,7 @@ func TestRunFailsAndWritesNoNotices(t *testing.T) {
 }
 
 func TestRunRejectsArguments(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{{"extra"}, {"-notices"}, {"-other"}} {
 		var stdout, stderr bytes.Buffer
 		if code := run(args, &stdout, &stderr); code != 2 {
@@ -106,6 +125,9 @@ func TestRunRejectsArguments(t *testing.T) {
 	}
 }
 
+// It runs alone, not in parallel: the check program reads the repository from
+// its working directory, as make runs it, so the test changes the working
+// directory of the test process (decision 0587).
 func TestRunReportsAnError(t *testing.T) {
 	newRepo(t, `{"exceptions": []}`)
 	if err := os.Remove(".pumi/licenses.json"); err != nil {

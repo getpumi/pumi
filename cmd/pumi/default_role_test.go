@@ -51,6 +51,7 @@ func readWithBuiltInWorkflow(t *testing.T, models string) (*config, error) {
 // that lists only the default role runs every agent state of the built-in
 // workflow on it, with its fallback (decision 0257).
 func TestOnlyTheDefaultServesEveryRoleOfTheBuiltInWorkflow(t *testing.T) {
+	t.Parallel()
 	cfg, err := readWithBuiltInWorkflow(t, models(signedIn, keyed, defaultOnClaude))
 	if err != nil {
 		t.Fatalf("resolveRoles = %v, want the default to serve every role", err)
@@ -73,6 +74,7 @@ func TestOnlyTheDefaultServesEveryRoleOfTheBuiltInWorkflow(t *testing.T) {
 // puts plan-reviewer and auditor on codex runs those two there and the
 // other agent states on the default (decision 0257).
 func TestTheRolesTheConfigurationListsAreNotTheDefault(t *testing.T) {
+	t.Parallel()
 	onCodex := `roles { key: "plan-reviewer" value { adapter: "codex" model: "gpt-6.2-sol" } } ` +
 		`roles { key: "auditor" value { adapter: "codex" model: "gpt-6.2-sol" } }`
 	cfg, err := readWithBuiltInWorkflow(t, models(signedIn, keyed, defaultOnClaude, onCodex))
@@ -96,6 +98,7 @@ func TestTheRolesTheConfigurationListsAreNotTheDefault(t *testing.T) {
 // neither a role that the workflow names nor a default is refused, with an
 // error that names the missing roles and the default role (decision 0257).
 func TestARoleThatIsNotListedWithNoDefaultIsRefused(t *testing.T) {
+	t.Parallel()
 	only := `roles { key: "implementer" value { adapter: "claude-code" model: "claude-opus-5-5" } }`
 	_, err := readWithBuiltInWorkflow(t, models(signedIn, keyed, only))
 	if err == nil {
@@ -118,6 +121,7 @@ func TestARoleThatIsNotListedWithNoDefaultIsRefused(t *testing.T) {
 //
 // Verifies: NCK-006
 func TestTheDefaultServesTheRefinementCheckerAndWithNoneItIsRefused(t *testing.T) {
+	t.Parallel()
 	wf, err := firstworkflow.Load()
 	if err != nil {
 		t.Fatal(err)
@@ -197,7 +201,8 @@ func (c *commandClone) results() []*eventsv1alpha1.InvocationResult {
 // invocation records the model's maker, Anthropic (decisions 0257 and
 // 0261).
 func TestADefaultAloneRunsEveryAgentState(t *testing.T) {
-	t.Setenv(testKeyEnv, testProviderKey)
+	t.Parallel()
+	setenv(t, testKeyEnv, testProviderKey)
 	c := newCommandCloneWith(t, "roles", adapterSucceeds, rolesModels(t, ""))
 	r := c.start()
 	c.must("add", "--track", "a", "a1")
@@ -216,7 +221,8 @@ func TestADefaultAloneRunsEveryAgentState(t *testing.T) {
 // on its role's adapter and records its model's maker (decisions 0245,
 // 0257 and 0261).
 func TestPlanReviewerAndAuditorRunOnAnotherAdapter(t *testing.T) {
-	t.Setenv(testKeyEnv, testProviderKey)
+	t.Parallel()
+	setenv(t, testKeyEnv, testProviderKey)
 	second := filepath.Join(t.TempDir(), "second-adapter")
 	if err := os.Symlink("/proc/self/exe", second); err != nil {
 		t.Fatal(err)

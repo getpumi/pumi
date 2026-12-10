@@ -17,6 +17,7 @@ import (
 
 // Verifies: ARB-009
 func TestTheArbitrationFact(t *testing.T) {
+	t.Parallel()
 	planAdded := func(t *testing.T) *cloudeventsv1.CloudEvent {
 		t.Helper()
 		return event(t, 1, &eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"})
@@ -79,6 +80,7 @@ func TestTheArbitrationFact(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			got := project(t, byFact(t, "arbitration"), projections.Keys{Plan: "plan-a", Matter: tt.matter}, tt.events(t))
 			if !proto.Equal(got, tt.want) {
 				t.Errorf("arbitration = %v, want %v", got, tt.want)

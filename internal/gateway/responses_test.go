@@ -179,6 +179,7 @@ func openAIError(t *testing.T, body string) (kind, message string) {
 }
 
 func TestAResponsesCallIsStreamedThroughAndCounted(t *testing.T) {
+	t.Parallel()
 	f, _ := openAIFixture(t)
 	token := f.openCodex(t, nil)
 	sent := responsesCall("gpt-6.1-sol", true, "")
@@ -210,6 +211,7 @@ func TestAResponsesCallIsStreamedThroughAndCounted(t *testing.T) {
 }
 
 func TestAResponsesCallThatIsNotStreamedIsCounted(t *testing.T) {
+	t.Parallel()
 	f, _ := openAIFixture(t)
 	token := f.openCodex(t, nil)
 
@@ -227,6 +229,7 @@ func TestAResponsesCallThatIsNotStreamedIsCounted(t *testing.T) {
 // TestEachAdapterReachesItsOwnProvider: the calls of an invocation go to
 // the provider of its adapter's API, each with its own key.
 func TestEachAdapterReachesItsOwnProvider(t *testing.T) {
+	t.Parallel()
 	f, _ := openAIFixture(t)
 	codex := f.openCodex(t, nil)
 	claude := f.open(t, nil)
@@ -255,6 +258,7 @@ func TestEachAdapterReachesItsOwnProvider(t *testing.T) {
 // over 272,000 input tokens at the long-context rates, and each web
 // search.
 func TestAResponsesCallIsPricedAsOpenAIBillsIt(t *testing.T) {
+	t.Parallel()
 	const webSearch = `{"id":"ws_1","type":"web_search_call","status":"completed","action":{"type":"search","query":"pumi"}}`
 	long := `{"input_tokens":300000,"input_tokens_details":{"cached_tokens":0,"cache_write_tokens":0},"output_tokens":1000,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":301000}`
 	atLimit := `{"input_tokens":272000,"input_tokens_details":{"cached_tokens":0,"cache_write_tokens":0},"output_tokens":1000,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":273000}`
@@ -284,6 +288,7 @@ func TestAResponsesCallIsPricedAsOpenAIBillsIt(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			tt.check(t, true)
 			tt.check(t, false)
 		})
@@ -330,6 +335,7 @@ func (tt pricedCall) check(t *testing.T, stream bool) {
 }
 
 func TestAResponsesCallAtTheCapIsRefusedInOpenAIsForm(t *testing.T) {
+	t.Parallel()
 	f, _ := openAIFixture(t)
 	token := f.openCodex(t, &harnessv1alpha1.Usage{Tokens: plainTokens})
 
@@ -358,26 +364,32 @@ func TestAResponsesCallAtTheCapIsRefusedInOpenAIsForm(t *testing.T) {
 }
 
 func TestAResponsesCallWithNoValidTokenIsRefused(t *testing.T) {
+	t.Parallel()
 	f, _ := openAIFixture(t)
 	closed := f.openCodex(t, nil)
 	if err := f.gw.Close(closed); err != nil {
 		t.Fatal(err)
 	}
-	for name, header := range map[string]http.Header{
-		"no token":      {},
-		"unknown token": bearer("not-a-token"),
-		"closed token":  bearer(closed),
-	} {
-		t.Run(name, func(t *testing.T) {
-			status, _, body := f.call(t, "/v1/responses", header, responsesCall("gpt-6.1-sol", true, ""))
-			if status != http.StatusUnauthorized {
-				t.Errorf("response = %d %q, want 401", status, body)
-			}
-			if kind, _ := openAIError(t, body); kind != "authentication_error" {
-				t.Errorf("the refusal's type = %q, want authentication_error", kind)
-			}
-		})
-	}
+	// The calls run in parallel inside the group, which returns when they
+	// all have finished, so that the checks below see their effects.
+	t.Run("calls", func(t *testing.T) {
+		for name, header := range map[string]http.Header{
+			"no token":      {},
+			"unknown token": bearer("not-a-token"),
+			"closed token":  bearer(closed),
+		} {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				status, _, body := f.call(t, "/v1/responses", header, responsesCall("gpt-6.1-sol", true, ""))
+				if status != http.StatusUnauthorized {
+					t.Errorf("response = %d %q, want 401", status, body)
+				}
+				if kind, _ := openAIError(t, body); kind != "authentication_error" {
+					t.Errorf("the refusal's type = %q, want authentication_error", kind)
+				}
+			})
+		}
+	})
 	if n := len(f.openai.received()) + len(f.provider.received()); n != 0 {
 		t.Errorf("the providers received %d requests, want 0", n)
 	}
@@ -387,6 +399,7 @@ func TestAResponsesCallWithNoValidTokenIsRefused(t *testing.T) {
 // price table lists for the API it uses, or the gateway refuses it, because
 // it could not price it.
 func TestACallToAModelOfAnotherAPIIsRefused(t *testing.T) {
+	t.Parallel()
 	f, _ := openAIFixture(t)
 	codex := f.openCodex(t, nil)
 	claude := f.open(t, nil)
@@ -412,6 +425,7 @@ func TestACallToAModelOfAnotherAPIIsRefused(t *testing.T) {
 }
 
 func TestAResponsesRoleFallsBackOnceOnALimit(t *testing.T) {
+	t.Parallel()
 	f, w := openAIFixture(t)
 	limited := `{"error":{"message":"Rate limit reached for gpt-6.2-sol","type":"requests","param":null,"code":"rate_limit_exceeded"}}`
 	n := 0
@@ -450,6 +464,7 @@ func TestAResponsesRoleFallsBackOnceOnALimit(t *testing.T) {
 }
 
 func TestAResponsesServerErrorIsRetriedOnceAfterAWait(t *testing.T) {
+	t.Parallel()
 	f, w := openAIFixture(t)
 	n := 0
 	f.openai.respond = func(w http.ResponseWriter, r *http.Request, body []byte) {
@@ -486,6 +501,7 @@ func TestAResponsesServerErrorIsRetriedOnceAfterAWait(t *testing.T) {
 // invocation of the Responses API in OpenAI's form, because it cannot
 // count them.
 func TestCodexsOtherRequests(t *testing.T) {
+	t.Parallel()
 	f, _ := openAIFixture(t)
 	const list = `{"object":"list","data":[{"id":"gpt-6.1-sol","object":"model","created":1,"owned_by":"openai"}]}`
 	f.openai.respond = func(w http.ResponseWriter, r *http.Request, body []byte) {
@@ -543,6 +559,7 @@ func (f *fixture) assertNotPassed(t *testing.T, method, path, token string) {
 // TestABackgroundResponseIsRefused: the gateway cannot count a response
 // that runs in the background, whose usage comes only to a later request.
 func TestABackgroundResponseIsRefused(t *testing.T) {
+	t.Parallel()
 	f, _ := openAIFixture(t)
 	token := f.openCodex(t, nil)
 
@@ -559,6 +576,7 @@ func TestABackgroundResponseIsRefused(t *testing.T) {
 }
 
 func TestNewRefusesARoleOrAnAdapterItCannotUse(t *testing.T) {
+	t.Parallel()
 	u, err := url.Parse("https://api.openai.com")
 	if err != nil {
 		t.Fatal(err)
@@ -576,6 +594,7 @@ func TestNewRefusesARoleOrAnAdapterItCannotUse(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			if _, err := gateway.New(cfg); err == nil {
 				t.Error("New() succeeded, want an error")
 			}
@@ -584,6 +603,7 @@ func TestNewRefusesARoleOrAnAdapterItCannotUse(t *testing.T) {
 }
 
 func TestOpenRefusesAnAdapterWithNoAPI(t *testing.T) {
+	t.Parallel()
 	f, _ := openAIFixture(t)
 	if _, err := f.gw.Open("inv-x", "unknown-adapter", nil, nil); err == nil || !strings.Contains(err.Error(), "unknown-adapter") {
 		t.Errorf("Open() error = %v, want one that names the adapter", err)

@@ -220,6 +220,7 @@ func planAddedAt(t *testing.T, data []any, i int) *eventsv1alpha1.PlanAdded {
 
 // Verifies: PLN-002, PLN-003, PLN-005
 func TestConfirmAddsTheProposedPlansWithTheApprovalInOneAppend(t *testing.T) {
+	t.Parallel()
 	log := confirmLog(t, "confirming", defaultProposal())
 	out, err := confirmRun(t, log, writtenTree(), "refine-e")
 	if err != nil {
@@ -261,6 +262,7 @@ func TestConfirmAddsTheProposedPlansWithTheApprovalInOneAppend(t *testing.T) {
 
 // Verifies: PLN-002
 func TestConfirmAddsThePlansInThePersonsOrder(t *testing.T) {
+	t.Parallel()
 	// The person removes the dependency, so the plans are added with none,
 	// in the proposal's order.
 	log := confirmLog(t, "confirming", defaultProposal())
@@ -289,6 +291,7 @@ func TestConfirmAddsThePlansInThePersonsOrder(t *testing.T) {
 
 // Verifies: PLN-007, PLN-010, PLN-011, PLN-012
 func TestConfirmRefusesAndAppendsNothing(t *testing.T) {
+	t.Parallel()
 	without := func(path string) map[string]string {
 		files := writtenTree()
 		delete(files, path)
@@ -343,6 +346,7 @@ func TestConfirmRefusesAndAppendsNothing(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			log := confirmLog(t, tt.state, tt.plans)
 			_, err := confirmRun(t, log, tt.files, tt.args...)
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
@@ -357,6 +361,7 @@ func TestConfirmRefusesAndAppendsNothing(t *testing.T) {
 
 // Verifies: PLN-015
 func TestConfirmRefusesAChangeWithoutWhyOrWhatChanges(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name         string
 		why, changes string
@@ -369,6 +374,7 @@ func TestConfirmRefusesAChangeWithoutWhyOrWhatChanges(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			files := writtenTree()
 			files["openspec/changes/start-plans/proposal.md"] = proposalWith("Plans start at once.", "",
 				"Agreed by person@example.com on 2026-11-30.", tt.why, tt.changes)
@@ -391,6 +397,7 @@ func TestConfirmRefusesAChangeWithoutWhyOrWhatChanges(t *testing.T) {
 
 // Verifies: PLN-015
 func TestConfirmAcceptsAWhyOfAnyLength(t *testing.T) {
+	t.Parallel()
 	line := "Agreed by person@example.com on 2026-11-30."
 	files := writtenTree()
 	files["openspec/changes/start-plans/proposal.md"] = proposalWith("Plans start at\nonce.", "", line, "Short.", "- A change.")
@@ -407,6 +414,7 @@ func TestConfirmAcceptsAWhyOfAnyLength(t *testing.T) {
 
 // Verifies: PLN-006
 func TestStatusShowsTheProposalOfARefinementPlanThatWaitsForConfirmation(t *testing.T) {
+	t.Parallel()
 	log := confirmLog(t, "confirming", defaultProposal())
 	out := statusRunWith(t, log, fakeView{workflow: approvalWorkflow, refinement: refinementWorkflow})
 	want := strings.Join([]string{
@@ -451,6 +459,7 @@ func statusRunWith(t *testing.T, log *fakeLog, view fakeView) string {
 
 // Verifies: PLN-013
 func TestRefineKeepsTheUTCDateOfTheHandover(t *testing.T) {
+	t.Parallel()
 	file := filepath.Join(t.TempDir(), "e.md")
 	if err := os.WriteFile(file, []byte(complete), 0o600); err != nil {
 		t.Fatal(err)

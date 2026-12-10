@@ -179,6 +179,7 @@ func judgedThisWay(plan string, evs []*cloudeventsv1.CloudEvent) []string {
 //
 // Verifies: OJD-004
 func TestShownOwnRunIsJudgedThisWay(t *testing.T) {
+	t.Parallel()
 	clone, plan := os.Getenv(envOwnClone), os.Getenv(envOwnPlan)
 	if clone == "" || plan == "" {
 		t.Skipf("%s and %s are not set; a person makes the shown run of one of Pumi's own changes", envOwnClone, envOwnPlan)
@@ -245,6 +246,7 @@ func requestedRun(t *testing.T, role harnessv1alpha1.Role, output string) *event
 //
 // Verifies: OJD-003
 func TestTheLogCheckOfJudgingThisWay(t *testing.T) {
+	t.Parallel()
 	const (
 		review = "pumi.workflow.v1alpha1.PlanReviewOutput"
 		audit  = "pumi.events.v1alpha1.VerdictRecorded"
@@ -350,6 +352,7 @@ func TestTheLogCheckOfJudgingThisWay(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			got := judgedThisWay(casePlan, c.log)
 			switch {
 			case c.want == "" && len(got) != 0:

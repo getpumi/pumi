@@ -10,7 +10,6 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io/fs"
-	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -77,37 +76,6 @@ func firstRead() bool {
 	return true
 }
 
-// testFailedRead is the variable that names a directory in which the test
-// adapter, as the forge adapter, counts its reads of the check results: when
-// it is set, the first read reports ci pending, the second names another head
-// commit, which the runner fails, and every later one reports ci passed.
-const testFailedRead = "PUMI_TEST_FAILED_READ"
-
-// readNumber returns the number of this read of the check results, from 1, of
-// a test that sets testFailedRead, or 0 when it is not set, and records the
-// read in the variable's directory.
-func readNumber() int {
-	dir, set := os.LookupEnv(testFailedRead)
-	if !set {
-		return 0
-	}
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		panic(err)
-	}
-	defer func() { _ = root.Close() }()
-	for n := 1; ; n++ {
-		name := fmt.Sprint("read-", n)
-		if _, err := root.Stat(name); err == nil {
-			continue
-		}
-		if err := root.WriteFile(name, nil, 0o600); err != nil {
-			panic(err)
-		}
-		return n
-	}
-}
-
 // checkResultsOutput returns the output of the test adapter as the forge
 // adapter's read of the check results, ci passed or, on the first read of a
 // test that sets testPendingReads, pending, for the head commit of its forge
@@ -116,10 +84,7 @@ func checkResultsOutput(inv *harnessv1alpha1.Invocation) string {
 	head := inv.GetForge().GetAction().GetHeadCommit().GetName()
 	fmt.Fprintf(os.Stderr, "%sreads the check results of the head commit %s\n", testAdapterPrefix, head)
 	result := "RESULT_PASSED"
-	switch n := readNumber(); {
-	case n == 2:
-		return `{"headCommit":"another-commit","results":[]}`
-	case n == 1 || firstRead():
+	if firstRead() {
 		result = "RESULT_PENDING"
 	}
 	return fmt.Sprintf(`{"headCommit":%q,"results":[{"check":"ci","commit":%q,"result":%q}]}`, head, head, result)
@@ -377,11 +342,9 @@ func newMergingClone(t *testing.T, forge string) *commandClone {
 // the configuration file, such as "until_merge_approval: true".
 func newFirstWorkflowClone(t *testing.T, first, forge string) *commandClone {
 	t.Helper()
-	t.Setenv(testKeyEnv, testProviderKey)
+	setenv(t, testKeyEnv, testProviderKey)
 	p := fakeProvider(t)
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
-	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
-	t.Setenv(testAdapterMode, adapterFirstWorkflow)
+	setenv(t, testAdapterMode, adapterFirstWorkflow)
 	dir := newClone(t)
 	git(t, dir, exec.CommandContext(t.Context(), "git", "config", "user.email", testPerson))
 	// The judges quote go.mod.
@@ -432,7 +395,7 @@ func (c *commandClone) startWith(adjust func(*controlplane.Config)) *running {
 	c.t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &running{out: &syncBuffer{}, cancel: cancel, done: make(chan error, 1)}
-	go func() { r.done <- runEmbedded(ctx, c.dir, c.config, r.out, adjust) }()
+	go func() { r.done <- runEmbedded(ctx, c.environ(), c.dir, c.config, r.out, adjust) }()
 	c.t.Cleanup(func() { r.stop(c.t) })
 	c.waitServed(r)
 	return r
@@ -452,19 +415,19 @@ func (c *commandClone) checkNoLog() {
 //
 // Verifies: FRG-004
 func TestPumiRunNeedsTheForgesToken(t *testing.T) {
+	t.Parallel()
 	for name, set := range map[string]bool{"unset": false, "empty": true} {
 		t.Run(name, func(t *testing.T) {
-			t.Setenv(testForgeVariable, "")
+			t.Parallel()
+			setenv(t, testForgeVariable, "")
 			c := newMergingClone(t, forgeSection(t))
 			if !set {
-				if err := os.Unsetenv(testForgeVariable); err != nil {
-					t.Fatal(err)
-				}
+				unsetenv(t, testForgeVariable)
 			}
 			ctx, cancel := context.WithTimeout(t.Context(), commandWait)
 			defer cancel()
 			var out syncBuffer
-			err := execute(ctx, c.dir, []string{"run", "--config", c.config}, &out, &out)
+			err := execute(ctx, c.environ(), c.dir, []string{"run", "--config", c.config}, &out, &out)
 			if err == nil || !strings.Contains(err.Error(), testForgeVariable) {
 				t.Errorf("pumi run = %v, want an error that names %s", err, testForgeVariable)
 			}
@@ -479,51 +442,16 @@ func TestPumiRunNeedsTheForgesToken(t *testing.T) {
 //
 // Verifies: FRG-002
 func TestPumiRunRefusesAWorkflowThatMergesWithNoForge(t *testing.T) {
+	t.Parallel()
 	c := newMergingClone(t, "")
 	ctx, cancel := context.WithTimeout(t.Context(), commandWait)
 	defer cancel()
 	var out syncBuffer
-	err := execute(ctx, c.dir, []string{"run", "--config", c.config}, &out, &out)
+	err := execute(ctx, c.environ(), c.dir, []string{"run", "--config", c.config}, &out, &out)
 	if err == nil || !strings.Contains(err.Error(), "name a forge adapter in a `forge` section") {
 		t.Errorf("pumi run = %v, want an error that says to name a forge adapter in a `forge` section", err)
 	}
 	c.checkNoLog()
-}
-
-// TestARunThatMergesKeepsTheTokenToTheForgeAdapter: pumi run takes a plan
-// through the first workflow to merged with the test adapter as the forge
-// adapter, which has the token; no agent run or check has the variable, and
-// neither the files of the log nor the output of pumi run hold the value.
-//
-// Verifies: FRG-003, FRG-004, FRG-005, AMG-010
-func TestARunThatMergesKeepsTheTokenToTheForgeAdapter(t *testing.T) {
-	random := make([]byte, 16)
-	if _, err := rand.Read(random); err != nil {
-		t.Fatal(err)
-	}
-	token := "token-" + hex.EncodeToString(random)
-	t.Setenv(testForgeVariable, token)
-	c := newMergingClone(t, forgeSection(t))
-	r := c.start()
-	c.must("add", "--track", "a", "a1")
-	c.waitState(r, "a1", "awaiting-approval")
-	c.must("approve", "a1")
-	c.waitState(r, "a1", "merged")
-	r.stop(t)
-
-	checkWhoHeldTheToken(t, r.out.String(), token)
-	var merged bool
-	for _, e := range ofType(c.log(), events.TypeInvocationResult) {
-		var res eventsv1alpha1.InvocationResult
-		if err := e.GetProtoData().UnmarshalTo(&res); err != nil {
-			t.Fatal(err)
-		}
-		merged = merged || strings.Contains(res.GetOutput(), `"commit"`)
-	}
-	if !merged {
-		t.Error("the log has no result of the merge")
-	}
-	checkNoFileHolds(t, filepath.Join(c.dir, ".git", "pumi"), token)
 }
 
 // TestARunMergesWithNoPersonButTheOneWhoApproves: pumi run with the first
@@ -531,10 +459,24 @@ func TestARunThatMergesKeepsTheTokenToTheForgeAdapter(t *testing.T) {
 // with only pumi add and pumi approve, and the log holds the merge.performed of
 // the merge commit, whose trailers start with the plan's sign-off and end with
 // the five Pumi- trailers. The merge was given the decision that allowed it.
+// Only the forge adapter had the token: no agent run or check had the
+// variable, and neither the files of the log nor the output of pumi run hold
+// the value.
 //
-// Verifies: AMG-010, AMG-003, AMG-006, AMG-008
+// It takes several seconds, because pumi run takes the plan through every
+// state of the first workflow; it is the one test of that flow to merged, and
+// its rules are proved alone in the kernel, the runner and the control plane
+// (decisions 0582 and 0586).
+//
+// Verifies: AMG-010, AMG-003, AMG-006, AMG-008, FRG-003, FRG-004, FRG-005
 func TestARunMergesWithNoPersonButTheOneWhoApproves(t *testing.T) {
-	t.Setenv(testForgeVariable, "test-forge-value")
+	t.Parallel()
+	random := make([]byte, 16)
+	if _, err := rand.Read(random); err != nil {
+		t.Fatal(err)
+	}
+	token := "token-" + hex.EncodeToString(random)
+	setenv(t, testForgeVariable, token)
 	c := newMergingClone(t, forgeSection(t))
 	git(t, c.dir, exec.CommandContext(t.Context(), "git", "config", "user.name", "Test Person"))
 	r := c.start()
@@ -566,6 +508,8 @@ func TestARunMergesWithNoPersonButTheOneWhoApproves(t *testing.T) {
 		t.Errorf("the trailers are %v", values)
 	}
 	checkTheDecisionOfTheMerge(t, c.log(), values)
+	checkWhoHeldTheToken(t, r.out.String(), token)
+	checkNoFileHolds(t, filepath.Join(c.dir, ".git", "pumi"), token)
 }
 
 // checkTheDecisionOfTheMerge fails the test unless the merge's forge action in
@@ -599,7 +543,8 @@ func checkTheDecisionOfTheMerge(t *testing.T, evs []*cloudeventsv1.CloudEvent, t
 //
 // Verifies: AMG-009
 func TestPumiRunsResolveAsksTheForgeAdapter(t *testing.T) {
-	t.Setenv(testForgeVariable, "test-forge-value")
+	t.Parallel()
+	setenv(t, testForgeVariable, "test-forge-value")
 	c := newMergingClone(t, forgeSection(t))
 	cfg, err := readConfig(c.config)
 	if err != nil {
@@ -622,7 +567,9 @@ func TestPumiRunsResolveAsksTheForgeAdapter(t *testing.T) {
 	}
 	defer func() { _ = blobs.Close() }()
 	var out syncBuffer
-	resolve := resolveMerge(runnerConfig(cfg, nil, blobs, c.dir, t.TempDir(), &out))
+	rcfg := runnerConfig(cfg, nil, blobs, c.dir, t.TempDir(), &out)
+	rcfg.Environ = c.environ().vars
+	resolve := resolveMerge(rcfg)
 	happened, commit, err := resolve(t.Context(), &runnerv1alpha1.Invocation{
 		Invocation: "a1/9", IdempotencyKey: "a1/9",
 		Component:     &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_EXTERNAL_ACTION},
@@ -644,6 +591,7 @@ func TestPumiRunsResolveAsksTheForgeAdapter(t *testing.T) {
 //
 // Verifies: AMG-009
 func TestPumiRunsResolveAsksOnlyAboutAMerge(t *testing.T) {
+	t.Parallel()
 	resolve := resolveMerge(runner.Config{})
 	happened, commit, err := resolve(t.Context(), &runnerv1alpha1.Invocation{
 		Invocation:  "a1/9",
@@ -655,18 +603,29 @@ func TestPumiRunsResolveAsksOnlyAboutAMerge(t *testing.T) {
 	}
 }
 
-// TestARunToMergeApprovalPushesWithNoPerson: pumi run with the first workflow
-// until merge approval and the test adapter as the forge adapter takes a plan to
-// done. Before the plan entered the outside checks it asked the forge adapter
-// to push the plan's head commit to pumi/a1, with the title and the body of the
+// TestARunToMergeApprovalPushesAndReadsTheCheckResultsWithNoPerson: pumi run
+// with the first workflow until merge approval, the test adapter as the forge
+// adapter and a level that requires the outside check ci takes a plan to done
+// on the results that the forge adapter reads, ci pending and then passed.
+// Before the plan entered the outside checks it asked the forge adapter to
+// push the plan's head commit to pumi/a1, with the title and the body of the
 // pull request. The person only adds and approves the plan; pumi status, which
 // the test waits with, changes nothing.
 //
-// Verifies: PUL-006, PUL-002
-func TestARunToMergeApprovalPushesWithNoPerson(t *testing.T) {
-	t.Setenv(testForgeVariable, "test-forge-value")
+// It takes several seconds, because pumi run takes the plan through the first
+// workflow to done; it is the one test of that flow, and its rules are proved
+// alone in the kernel, the runner and the control plane (decisions 0582 and
+// 0586).
+//
+// Verifies: CIR-008, CIR-001, CIR-003, CIR-004, PUL-006, PUL-002
+func TestARunToMergeApprovalPushesAndReadsTheCheckResultsWithNoPerson(t *testing.T) {
+	t.Parallel()
+	setenv(t, testForgeVariable, "test-forge-value")
+	setenv(t, testPendingReads, t.TempDir())
 	c := newFirstWorkflowClone(t, "until_merge_approval: true", forgeSection(t))
-	r := c.start()
+	r := c.startWith(func(plane *controlplane.Config) {
+		plane.Settings.OutsideChecksEnforced = []string{"ci"}
+	})
 	c.must("add", "--track", "a", "a1")
 	c.waitState(r, "a1", "awaiting-approval")
 	c.must("approve", "a1")
@@ -685,34 +644,10 @@ func TestARunToMergeApprovalPushesWithNoPerson(t *testing.T) {
 	if head == "" || push.GetHeadCommit().GetName() != head {
 		t.Errorf("the push has the head commit %q, want the plan's head commit %q, which the DCO check had", push.GetHeadCommit().GetName(), head)
 	}
-	want := fmt.Sprintf("pushes to the branch pumi/a1 the head commit %s with the title %q and the body %q", head, "Plan a1", push.GetBody())
-	if !strings.Contains(r.out.String(), want) {
-		t.Errorf("the forge adapter was not asked for the push: the output does not hold %q:\n%s", want, r.out.String())
+	pushed := fmt.Sprintf("pushes to the branch pumi/a1 the head commit %s with the title %q and the body %q", head, "Plan a1", push.GetBody())
+	if !strings.Contains(r.out.String(), pushed) {
+		t.Errorf("the forge adapter was not asked for the push: the output does not hold %q:\n%s", pushed, r.out.String())
 	}
-}
-
-// TestARunToMergeApprovalReadsTheCheckResultsWithNoPerson: pumi run with the
-// first workflow until merge approval, the test adapter as the forge adapter and
-// a level that requires the outside check ci takes a plan to done on the results
-// that the forge adapter reads, ci pending and then passed. The person only adds
-// and approves the plan; pumi status, which the test waits with, changes
-// nothing.
-//
-// Verifies: CIR-008, CIR-001, CIR-003, CIR-004
-func TestARunToMergeApprovalReadsTheCheckResultsWithNoPerson(t *testing.T) {
-	t.Setenv(testForgeVariable, "test-forge-value")
-	t.Setenv(testPendingReads, t.TempDir())
-	c := newFirstWorkflowClone(t, "until_merge_approval: true", forgeSection(t))
-	r := c.startWith(func(plane *controlplane.Config) {
-		plane.Settings.OutsideChecksEnforced = []string{"ci"}
-	})
-	c.must("add", "--track", "a", "a1")
-	c.waitState(r, "a1", "awaiting-approval")
-	c.must("approve", "a1")
-	c.waitState(r, "a1", "done")
-	r.stop(t)
-
-	_, head := c.pushesBeforeTheOutsideChecks()
 	var got []string
 	for _, e := range ofType(c.log(), events.TypeCheckIngested) {
 		check := dataOf(t, e, &eventsv1alpha1.CheckIngested{})
@@ -727,34 +662,6 @@ func TestARunToMergeApprovalReadsTheCheckResultsWithNoPerson(t *testing.T) {
 	}
 	if n := len(ofType(c.log(), events.TypeEscalationRaised)); n != 0 {
 		t.Errorf("the plan escalated %d times, want never", n)
-	}
-}
-
-// TestAFailedReadAfterAPendingOneRunsAgain: a read that fails after a read
-// that reported ci pending runs again, because reading again while a result is
-// pending uses no attempt of the outsideChecks gate (decision 0525), and the
-// plan reaches merge approval with no escalation.
-//
-// Verifies: CIR-001, CIR-004
-func TestAFailedReadAfterAPendingOneRunsAgain(t *testing.T) {
-	t.Setenv(testForgeVariable, "test-forge-value")
-	t.Setenv(testFailedRead, t.TempDir())
-	c := newFirstWorkflowClone(t, "until_merge_approval: true", forgeSection(t))
-	r := c.startWith(func(plane *controlplane.Config) {
-		plane.Settings.OutsideChecksEnforced = []string{"ci"}
-		// Two attempts, as Pumi's own profile gives the gate: the entry and
-		// the run again of the failed read.
-		plane.Settings.MaxAttempts = maps.Clone(plane.Settings.MaxAttempts)
-		plane.Settings.MaxAttempts["outsideChecks"] = 2
-	})
-	c.must("add", "--track", "a", "a1")
-	c.waitState(r, "a1", "awaiting-approval")
-	r.stop(t)
-	if n := len(ofType(c.log(), events.TypeEscalationRaised)); n != 0 {
-		t.Errorf("the plan escalated %d times, want never; the output:\n%s", n, r.out.String())
-	}
-	if n := strings.Count(r.out.String(), "reads the check results of the head commit"); n != 3 {
-		t.Errorf("the forge adapter read the check results %d times, want 3", n)
 	}
 }
 
@@ -794,11 +701,18 @@ func (c *commandClone) waitImplementingTask(r *running, want ...string) {
 // it through the merge and the proposals for the other comments to merged, with
 // only pumi add and pumi approve.
 //
+// It takes several seconds, because pumi run takes the plan through the first
+// workflow twice, before and after the review sends it back, with the fake
+// adapters as processes. It is the one test of that flow to merged through pumi
+// run; the rules of the reviews are proved alone in the kernel, the runner and
+// the control plane (decisions 0582 and 0586).
+//
 // Verifies: RVW-013, RVW-001
 func TestARunSendsWorkBackAndPostsTheFollowUps(t *testing.T) {
-	t.Setenv(testForgeVariable, "test-forge-value")
+	t.Parallel()
+	setenv(t, testForgeVariable, "test-forge-value")
 	dir := t.TempDir()
-	t.Setenv(testReviews, dir)
+	setenv(t, testReviews, dir)
 	requested := `{"id":"r1","login":"octo","state":"STATE_CHANGES_REQUESTED","body":"Split this",` +
 		`"comments":[{"id":"c1","path":"a.go","line":12,"lines":"x := 1","body":"Too long","author":"octo"}]}`
 	writeFile(t, dir, "first.json", "["+requested+"]")
@@ -839,11 +753,16 @@ func TestARunSendsWorkBackAndPostsTheFollowUps(t *testing.T) {
 // reject sends the plan back with the comment, and in awaiting-approval again
 // pumi read-reviews starts the read before the hour. The check results are read
 // after the same interval, so pumi run takes the plan to awaiting-approval with
-// no interval and is started again with the hour.
+// no interval and is started again with the hour. It takes several seconds,
+// because it starts pumi run four times and runs the plan through the first
+// workflow to awaiting-approval twice: the rule of each step is proved alone
+// elsewhere, and this test proves that the steps work together across the
+// restarts (decisions 0582 and 0586).
 //
 // Verifies: RVW-002, RVW-006, RVW-013
 func TestAPersonRejectsAndAsksForAReadNow(t *testing.T) {
-	t.Setenv(testForgeVariable, "test-forge-value")
+	t.Parallel()
+	setenv(t, testForgeVariable, "test-forge-value")
 	c := newMergingClone(t, reviewsSection(t, ""))
 	hourly := func(on bool) {
 		t.Helper()
@@ -872,7 +791,10 @@ func TestAPersonRejectsAndAsksForAReadNow(t *testing.T) {
 	c.waitFired(r, "awaiting-approval", 2)
 	r.stop(t)
 	hourly(true)
-	r = c.start()
+	// The runner learns of pumi read-reviews from a heartbeat's response, and
+	// sends a heartbeat each third of the lease's timeout; a short timeout
+	// keeps the test from waiting ten seconds for it (decision 0583).
+	r = c.startWith(func(plane *controlplane.Config) { plane.LeaseTimeout = shortLease })
 	time.Sleep(time.Second)
 	reads := func() int { return strings.Count(r.out.String(), "reads the reviews of the head commit") }
 	if n := reads(); n != 0 {
@@ -994,9 +916,9 @@ func (c *commandClone) moveTheTrunk(files map[string]string) {
 	commit := gitOutput(c.t, c.dir, exec.CommandContext(c.t.Context(), "git", "rev-parse", "HEAD"))
 	tree := gitOutput(c.t, c.dir, exec.CommandContext(c.t.Context(), "git", "rev-parse", "HEAD^{tree}"))
 	git(c.t, c.dir, exec.CommandContext(c.t.Context(), "git", "checkout", "--quiet", "main"))
-	c.t.Setenv(testTrunkSource, c.dir)
-	c.t.Setenv(testTrunkCommit, commit)
-	c.t.Setenv(testTrunkTree, tree)
+	setenv(c.t, testTrunkSource, c.dir)
+	setenv(c.t, testTrunkCommit, commit)
+	setenv(c.t, testTrunkTree, tree)
 }
 
 // waitFired waits until the log has n transitions into state.
@@ -1042,9 +964,16 @@ func (c *commandClone) requestedDocuments() []*runnerv1alpha1.Invocation {
 // approve, and merges the new head commit, whose parent is the trunk commit and
 // whose tree holds the trunk's change, with only pumi add and pumi approve.
 //
+// It takes several seconds, because pumi run takes the plan through the first
+// workflow twice, before and after the update, with the fake adapters as
+// processes. It is the one test of the update to merged through pumi run; the
+// update's rules are proved alone in the kernel, the first workflow and the
+// runner (decisions 0582 and 0586).
+//
 // Verifies: UPD-010, UPD-007, UPD-004, UPD-005
 func TestARunBringsAnApprovedPlanUpToDateAndMergesItAfterASecondApproval(t *testing.T) {
-	t.Setenv(testForgeVariable, "test-forge-value")
+	t.Parallel()
+	setenv(t, testForgeVariable, "test-forge-value")
 	c := newMergingClone(t, forgeSection(t))
 	c.moveTheTrunk(map[string]string{"trunk.txt": "the trunk's change\n"})
 	r := c.start()
@@ -1065,7 +994,7 @@ func TestARunBringsAnApprovedPlanUpToDateAndMergesItAfterASecondApproval(t *test
 	c.waitState(r, "a1", "merged")
 	r.stop(t)
 
-	trunk := os.Getenv(testTrunkCommit)
+	trunk := getenv(t, testTrunkCommit)
 	var pushes, merges []*harnessv1alpha1.ForgeAction
 	for _, doc := range c.requestedDocuments() {
 		switch a := doc.GetForgeAction(); a.GetKind() {
@@ -1105,15 +1034,22 @@ func TestARunBringsAnApprovedPlanUpToDateAndMergesItAfterASecondApproval(t *test
 // the same line of a file as the plan, so the update lists the file as
 // conflicting and the plan goes back to implementing, whose task names it.
 //
+// It takes a few seconds, because pumi run takes the plan through the first
+// workflow to the update, with the fake adapters as processes. It is the one
+// test that the conflict the runner finds reaches the task of the next run
+// through pumi run; the conflict's rules are proved alone in the runner, the
+// kernel and the first workflow (decisions 0582 and 0586).
+//
 // Verifies: UPD-010, UPD-006
 func TestARunWhoseUpdateConflictsGoesBackToImplementing(t *testing.T) {
-	t.Setenv(testForgeVariable, "test-forge-value")
+	t.Parallel()
+	setenv(t, testForgeVariable, "test-forge-value")
 	c := newMergingClone(t, forgeSection(t)).withWritePaths()
 	writeFile(t, c.dir, testPlanFile, "one\ntwo\nthree\n")
 	git(t, c.dir, exec.CommandContext(t.Context(), "git", "add", "--all"))
 	git(t, c.dir, exec.CommandContext(t.Context(), "git", "commit", "--quiet", "--message=shared"))
 	c.moveTheTrunk(map[string]string{testPlanFile: "one\ntrunk\nthree\n"})
-	t.Setenv(testPlanWrites, "one\nplan\nthree\n")
+	setenv(t, testPlanWrites, "one\nplan\nthree\n")
 	r := c.start()
 	c.must("add", "--track", "a", "a1")
 	c.waitState(r, "a1", "awaiting-approval")

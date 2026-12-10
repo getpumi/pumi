@@ -28,6 +28,7 @@ var (
 // of each adapter from the models that its roles and fallbacks name, as the
 // price table lists them (decisions 0243 and 0261).
 func TestEachAdapterUsesTheAPIOfItsModels(t *testing.T) {
+	t.Parallel()
 	cfg, err := readConfig(writeTestConfig(t, models(claudeKeyed, codexKeyed, twoAPIs)))
 	if err != nil {
 		t.Fatal(err)
@@ -44,15 +45,16 @@ func TestEachAdapterUsesTheAPIOfItsModels(t *testing.T) {
 // TestAnAdapterWhoseModelsUseTwoAPIsIsRefused: one harness speaks one API,
 // so pumi run refuses an adapter whose roles name models of two.
 func TestAnAdapterWhoseModelsUseTwoAPIsIsRefused(t *testing.T) {
+	t.Parallel()
 	mixed := `roles { key: "reviewer" value { adapter: "codex" model: "gpt-6.2-sol" } } ` +
 		`roles { key: "implementer" value { adapter: "claude-code" model: "claude-opus-5-5" fallback { adapter: "codex" model: "claude-sonnet-5-5" } } }`
 	cfg, err := readConfig(writeTestConfig(t, models(claudeKeyed, codexKeyed, mixed)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("PUMI_TEST_ANTHROPIC_KEY", "sk-ant-key")
-	t.Setenv("PUMI_TEST_OPENAI_KEY", "sk-proj-key")
-	gw, err := serveGateway(t.Context(), cfg, io.Discard)
+	setenv(t, "PUMI_TEST_ANTHROPIC_KEY", "sk-ant-key")
+	setenv(t, "PUMI_TEST_OPENAI_KEY", "sk-proj-key")
+	gw, err := serveGateway(t.Context(), cfg, environmentOf(t), io.Discard)
 	if err == nil {
 		gw.shutdown(t.Context())
 		t.Fatal("serveGateway succeeded, want an error")
@@ -108,23 +110,21 @@ func postAs(t *testing.T, url, token, body string) int {
 // sends the calls of a codex invocation to OpenAI with the OpenAI key, and
 // those of a claude-code invocation to Anthropic with the Anthropic key.
 func TestTheGatewaySendsEachAdapterToItsProvider(t *testing.T) {
+	t.Parallel()
 	anthropic := &recorder{body: `{"model":"claude-opus-5-5","usage":{"input_tokens":3,"output_tokens":4}}`}
 	openai := &recorder{body: `{"object":"response","model":"gpt-6.2-sol","service_tier":"default","usage":{"input_tokens":5,"input_tokens_details":{"cached_tokens":0,"cache_write_tokens":0},"output_tokens":6}}`}
-	old := providerURLs
-	t.Cleanup(func() { providerURLs = old })
-	providerURLs = map[gateway.API]string{}
 	for api, p := range map[gateway.API]http.Handler{gateway.MessagesAPI: anthropic, gateway.ResponsesAPI: openai} {
 		srv := httptest.NewServer(p)
 		t.Cleanup(srv.Close)
-		providerURLs[api] = srv.URL
+		setProvider(t, api, srv.URL)
 	}
-	t.Setenv("PUMI_TEST_ANTHROPIC_KEY", "sk-ant-key")
-	t.Setenv("PUMI_TEST_OPENAI_KEY", "sk-proj-key")
+	setenv(t, "PUMI_TEST_ANTHROPIC_KEY", "sk-ant-key")
+	setenv(t, "PUMI_TEST_OPENAI_KEY", "sk-proj-key")
 	cfg, err := readConfig(writeTestConfig(t, models(claudeKeyed, codexKeyed, twoAPIs)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	gw, err := serveGateway(t.Context(), cfg, io.Discard)
+	gw, err := serveGateway(t.Context(), cfg, environmentOf(t), io.Discard)
 	if err != nil {
 		t.Fatalf("serveGateway = %v", err)
 	}

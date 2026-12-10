@@ -9,6 +9,7 @@ import (
 )
 
 func TestOutside(t *testing.T) {
+	t.Parallel()
 	got, err := outside([]string{"a/x", "README.md", "b/y"}, []string{"a/**"})
 	if err != nil {
 		t.Fatal(err)
@@ -19,6 +20,7 @@ func TestOutside(t *testing.T) {
 }
 
 func TestOutsideRefusesABadGlob(t *testing.T) {
+	t.Parallel()
 	if _, err := outside([]string{"a/x"}, []string{"a/["}); err == nil {
 		t.Error("outside with a bad glob gives no error")
 	}

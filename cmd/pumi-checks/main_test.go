@@ -125,7 +125,7 @@ type outcome struct {
 func check(t *testing.T, line string) outcome {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
-	if err := run(t.Context(), nil, openStdin(t, line), &stdout, &stderr); err != nil {
+	if err := run(t.Context(), waitDelay, nil, openStdin(t, line), &stdout, &stderr); err != nil {
 		t.Fatalf("run() = %v; stderr: %s", err, stderr.String())
 	}
 	return outcomeOf(t, &stdout, &stderr)
@@ -171,8 +171,9 @@ func inputOf(base, head string, pc *harnessv1alpha1.ProjectChecks) *harnessv1alp
 }
 
 func TestVersion(t *testing.T) {
+	t.Parallel()
 	var stdout bytes.Buffer
-	if err := run(t.Context(), []string{"--version"}, strings.NewReader(""), &stdout, &bytes.Buffer{}); err != nil {
+	if err := run(t.Context(), waitDelay, []string{"--version"}, strings.NewReader(""), &stdout, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
 	if want := "pumi-checks " + shared.Version() + "\n"; stdout.String() != want {
@@ -182,6 +183,7 @@ func TestVersion(t *testing.T) {
 
 // Verifies: BAS-001
 func TestEveryCommandPasses(t *testing.T) {
+	t.Parallel()
 	dir, base, head := workspace(t,
 		files{"openspec/changes/c/tasks.md": "- [ ] 1.1", "internal/kernel/run.go": "a"},
 		files{"openspec/changes/c/tasks.md": "- [x] 1.1", "internal/kernel/run.go": "b"})
@@ -204,6 +206,7 @@ func TestEveryCommandPasses(t *testing.T) {
 
 // Verifies: BAS-001
 func TestACommandThatFailsStopsTheRest(t *testing.T) {
+	t.Parallel()
 	dir, base, head := workspace(t, files{"a.txt": "a"}, files{"a.txt": "b"})
 	pc := &harnessv1alpha1.ProjectChecks{CheckCommands: []string{"echo built", "echo boom; exit 2", "touch ran-third"}}
 	got := check(t, invocation(t, dir, inputOf(base, head, pc)))
@@ -226,6 +229,7 @@ func TestACommandThatFailsStopsTheRest(t *testing.T) {
 
 // Verifies: BAS-001
 func TestAFindingHoldsTheLast40LinesOfTheOutput(t *testing.T) {
+	t.Parallel()
 	dir, base, head := workspace(t, files{"a.txt": "a"}, files{"a.txt": "b"})
 	pc := &harnessv1alpha1.ProjectChecks{CheckCommands: []string{"for i in $(seq 1 100); do echo line $i; done; exit 1"}}
 	got := check(t, invocation(t, dir, inputOf(base, head, pc)))
@@ -240,6 +244,7 @@ func TestAFindingHoldsTheLast40LinesOfTheOutput(t *testing.T) {
 
 // Verifies: BAS-001
 func TestNoCheckCommandsIsNotAPass(t *testing.T) {
+	t.Parallel()
 	dir, base, head := workspace(t, files{"a.txt": "a"}, files{"a.txt": "b"})
 	got := check(t, invocation(t, dir, inputOf(base, head, &harnessv1alpha1.ProjectChecks{})))
 	if v := got.out.GetVerifyPassed(); v.GetValue() {
@@ -252,6 +257,7 @@ func TestNoCheckCommandsIsNotAPass(t *testing.T) {
 
 // Verifies: BAS-001
 func TestAnUnknownTaskFails(t *testing.T) {
+	t.Parallel()
 	dir, base, head := workspace(t, files{"a.txt": "a"}, files{"a.txt": "b"})
 	in := inputOf(base, head, &harnessv1alpha1.ProjectChecks{CheckCommands: []string{"echo x"}})
 	in.Task = "archive-change"
@@ -292,6 +298,7 @@ func hashCommit(t *testing.T, format, text string) string {
 
 // Verifies: MRG-003
 func TestTheDcoCheckNamesASha256HeadCommit(t *testing.T) {
+	t.Parallel()
 	text := shared.HeadCommitText("tree-1", "base-1", "1700000000 +0000", "p1", "a", "Ann <ann@example.com>")
 	name := hashCommit(t, "sha256", text)
 	got := dcoInput(t, &harnessv1alpha1.Commit{Name: name, Text: text})
@@ -310,6 +317,7 @@ func dcoInput(t *testing.T, head *harnessv1alpha1.Commit) outcome {
 
 // Verifies: MRG-003
 func TestTheDcoCheckDoesNotCountASignOffOfAListedAgent(t *testing.T) {
+	t.Parallel()
 	text := shared.HeadCommitText("tree-1", "base-1", "1700000000 +0000", "p1", "a", "Claude <NoReply@Anthropic.com>")
 	name := hashCommit(t, "sha1", text)
 	in := &harnessv1alpha1.Input{
@@ -328,6 +336,7 @@ func TestTheDcoCheckDoesNotCountASignOffOfAListedAgent(t *testing.T) {
 
 // Verifies: MRG-003
 func TestTheDcoCheckReportsAHeadCommitSignedOffByAPersonAsSigned(t *testing.T) {
+	t.Parallel()
 	got, name := dcoOf(t, "Ann <ann@example.com>")
 	signed := got.out.GetDcoSigned()
 	if got.status != harnessv1alpha1.Result_STATUS_COMPLETED || !signed.GetValue() || signed.GetHeadCommit() != name || len(got.out.GetFindings()) != 0 {
@@ -337,6 +346,7 @@ func TestTheDcoCheckReportsAHeadCommitSignedOffByAPersonAsSigned(t *testing.T) {
 
 // Verifies: MRG-003
 func TestTheDcoCheckReportsNoSignOffAsNotSignedWithAFinding(t *testing.T) {
+	t.Parallel()
 	got, name := dcoOf(t, "")
 	signed := got.out.GetDcoSigned()
 	if got.status != harnessv1alpha1.Result_STATUS_COMPLETED || signed.GetValue() || signed.GetHeadCommit() != name {
@@ -349,6 +359,7 @@ func TestTheDcoCheckReportsNoSignOffAsNotSignedWithAFinding(t *testing.T) {
 
 // Verifies: MRG-003
 func TestTheDcoCheckDoesNotCountASignOffOfTheAuthorOnly(t *testing.T) {
+	t.Parallel()
 	got, name := dcoOf(t, shared.PumiIdentity)
 	signed := got.out.GetDcoSigned()
 	if got.status != harnessv1alpha1.Result_STATUS_COMPLETED || signed.GetValue() || signed.GetHeadCommit() != name || len(got.out.GetFindings()) == 0 {
@@ -358,6 +369,7 @@ func TestTheDcoCheckDoesNotCountASignOffOfTheAuthorOnly(t *testing.T) {
 
 // Verifies: MRG-003
 func TestTheDcoCheckFailsOnATextThatIsNotTheCommit(t *testing.T) {
+	t.Parallel()
 	text := shared.HeadCommitText("tree-1", "base-1", "1700000000 +0000", "p1", "a", "Ann <ann@example.com>")
 	name := hashCommit(t, "sha1", text+"changed")
 	got := dcoInput(t, &harnessv1alpha1.Commit{Name: name, Text: text})
@@ -371,6 +383,7 @@ func TestTheDcoCheckFailsOnATextThatIsNotTheCommit(t *testing.T) {
 
 // Verifies: MRG-003
 func TestTheDcoCheckFailsWithNoHeadCommitInTheInput(t *testing.T) {
+	t.Parallel()
 	got := dcoInput(t, nil)
 	if got.status != harnessv1alpha1.Result_STATUS_FAILED || !strings.Contains(got.stderr, "the input has no head commit") {
 		t.Errorf("status %v, log %q, want failed with a log that says the input has no head commit", got.status, got.stderr)
@@ -389,6 +402,7 @@ func protectedOf(t *testing.T, base, head files, protected []string, archived st
 
 // Verifies: BAS-002
 func TestAProtectedFileIsEdited(t *testing.T) {
+	t.Parallel()
 	base := files{"AGENTS.md": "a", "internal/kernel/run.go": "a", ".github/workflows/ci.yml": "a"}
 	head := files{"AGENTS.md": "b", "internal/kernel/run.go": "b", ".github/workflows/ci.yml": "a"}
 	dir, baseTree, headTree := workspace(t, base, head)
@@ -405,6 +419,7 @@ func TestAProtectedFileIsEdited(t *testing.T) {
 
 // Verifies: BAS-002
 func TestAProtectedFileIsDeletedOrAdded(t *testing.T) {
+	t.Parallel()
 	got := protectedOf(t, files{".github/workflows/ci.yml": "a", "z.txt": "z"}, files{"z.txt": "z", ".github/new.yml": "n", "AGENTS.md": "x"},
 		[]string{".github/**", "AGENTS.md"}, "")
 	want := []string{".github/new.yml", ".github/workflows/ci.yml", "AGENTS.md"}
@@ -415,6 +430,7 @@ func TestAProtectedFileIsDeletedOrAdded(t *testing.T) {
 
 // Verifies: BAS-002
 func TestNoProtectedFileChanges(t *testing.T) {
+	t.Parallel()
 	got := protectedOf(t, files{"AGENTS.md": "a", "internal/kernel/run.go": "a"}, files{"AGENTS.md": "a", "internal/kernel/run.go": "b"},
 		[]string{"AGENTS.md", ".github/**"}, "")
 	if p := got.out.GetPathsProtected(); p == nil || len(p.GetValue()) != 0 || p.GetHeadTree() == "" {
@@ -458,6 +474,7 @@ var archiveProtected = []string{"openspec/specs/**", "openspec/changes/*/proposa
 
 // Verifies: BAS-003
 func TestTheArchiveStepsTreeIsNotAProtectedChange(t *testing.T) {
+	t.Parallel()
 	got := protectedOf(t, archiveBase, archiveHead(nil), archiveProtected, "c")
 	if p := got.out.GetPathsProtected(); p == nil || len(p.GetValue()) != 0 {
 		t.Errorf("paths.protected = %v, want it empty", p)
@@ -466,6 +483,7 @@ func TestTheArchiveStepsTreeIsNotAProtectedChange(t *testing.T) {
 
 // Verifies: BAS-003
 func TestAnotherLivingSpecIsProtected(t *testing.T) {
+	t.Parallel()
 	got := protectedOf(t, archiveBase, archiveHead(files{"openspec/specs/other/spec.md": "changed"}), archiveProtected, "c")
 	if v := got.out.GetPathsProtected().GetValue(); !slices.Equal(v, []string{"openspec/specs/other/spec.md"}) {
 		t.Errorf("paths.protected = %q, want only openspec/specs/other/spec.md", v)
@@ -474,6 +492,7 @@ func TestAnotherLivingSpecIsProtected(t *testing.T) {
 
 // Verifies: BAS-003
 func TestAProposalEditedBeforeTheArchiveIsProtected(t *testing.T) {
+	t.Parallel()
 	got := protectedOf(t, archiveBase, archiveHead(files{"openspec/changes/archive/2026-12-02-c/proposal.md": "edited"}), archiveProtected, "c")
 	if v := got.out.GetPathsProtected().GetValue(); !slices.Equal(v, []string{"openspec/changes/c/proposal.md"}) {
 		t.Errorf("paths.protected = %q, want openspec/changes/c/proposal.md", v)
@@ -482,6 +501,7 @@ func TestAProposalEditedBeforeTheArchiveIsProtected(t *testing.T) {
 
 // Verifies: BAS-003
 func TestNoArchivedChangeNamedLeavesNothingOut(t *testing.T) {
+	t.Parallel()
 	base := files{"openspec/specs/basic-checks/spec.md": "old", "internal/a.go": "a"}
 	head := files{"openspec/specs/basic-checks/spec.md": "new", "internal/a.go": "a"}
 	got := protectedOf(t, base, head, archiveProtected, "")
@@ -511,6 +531,7 @@ func moveArchive(folder string) files {
 
 // Verifies: BAS-003
 func TestWhatTheArchiveOfTheChangeDoesNotLeaveOut(t *testing.T) {
+	t.Parallel()
 	// Every protected change of the archive step's tree when nothing is
 	// left out.
 	all := []string{"openspec/changes/c/proposal.md", "openspec/specs/basic-checks/spec.md"}
@@ -559,6 +580,7 @@ func TestWhatTheArchiveOfTheChangeDoesNotLeaveOut(t *testing.T) {
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			got := protectedOf(t, c.base, c.head, archiveProtected, "c")
 			if v := got.out.GetPathsProtected().GetValue(); !slices.Equal(v, c.want) {
 				t.Errorf("paths.protected = %q, want %q", v, c.want)
@@ -585,6 +607,7 @@ const nothingWords = "changes nothing outside the plan's change"
 
 // Verifies: JDG-011
 func TestAnImplementationThatOnlyTicksTheChangesTasksDoesNotPass(t *testing.T) {
+	t.Parallel()
 	got, ran := runForNothing(t,
 		files{"openspec/changes/c/tasks.md": "- [ ] 1.1", "internal/a.go": "a"},
 		files{"openspec/changes/c/tasks.md": "- [x] 1.1", "internal/a.go": "a"}, "c", "")
@@ -604,6 +627,7 @@ func TestAnImplementationThatOnlyTicksTheChangesTasksDoesNotPass(t *testing.T) {
 
 // Verifies: JDG-011
 func TestTheTasksOfAChangeNamedArchiveDoNotPass(t *testing.T) {
+	t.Parallel()
 	got, ran := runForNothing(t,
 		files{"openspec/changes/archive/tasks.md": "- [ ] 1.1", "openspec/changes/archive/specs/a/spec.md": "a"},
 		files{"openspec/changes/archive/tasks.md": "- [x] 1.1", "openspec/changes/archive/specs/a/spec.md": "b"}, "archive", "")
@@ -614,6 +638,7 @@ func TestTheTasksOfAChangeNamedArchiveDoNotPass(t *testing.T) {
 
 // Verifies: JDG-011
 func TestTheArchiveStepsWorkAloneDoesNotPass(t *testing.T) {
+	t.Parallel()
 	got, ran := runForNothing(t, archiveBase, archiveHead(nil), "c", "c")
 	if v := got.out.GetVerifyPassed(); v.GetValue() {
 		t.Errorf("verify.passed = %v, want false", v)
@@ -628,6 +653,7 @@ func TestTheArchiveStepsWorkAloneDoesNotPass(t *testing.T) {
 
 // Verifies: JDG-011
 func TestNoChangeAtAllDoesNotPass(t *testing.T) {
+	t.Parallel()
 	same := files{"internal/a.go": "a"}
 	got, ran := runForNothing(t, same, same, "", "")
 	if v := got.out.GetVerifyPassed(); v.GetValue() {
@@ -643,6 +669,7 @@ func TestNoChangeAtAllDoesNotPass(t *testing.T) {
 
 // Verifies: JDG-011
 func TestACodeChangeBesideTheChangesTasksPasses(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name       string
 		base, head files
@@ -671,6 +698,7 @@ func TestACodeChangeBesideTheChangesTasksPasses(t *testing.T) {
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			got, ran := runForNothing(t, c.base, c.head, c.change, c.archived)
 			if v := got.out.GetVerifyPassed(); !v.GetValue() {
 				t.Errorf("verify.passed = %v, want true; findings %q", v, got.out.GetFindings())
@@ -683,11 +711,12 @@ func TestACodeChangeBesideTheChangesTasksPasses(t *testing.T) {
 }
 
 func TestTheProgramRefusesALineThatDoesNotParse(t *testing.T) {
+	t.Parallel()
 	var stdout, stderr bytes.Buffer
-	if err := run(t.Context(), nil, strings.NewReader("{not json\n"), &stdout, &stderr); err == nil {
+	if err := run(t.Context(), waitDelay, nil, strings.NewReader("{not json\n"), &stdout, &stderr); err == nil {
 		t.Error("run() with a line that does not parse gives no error")
 	}
-	if err := run(t.Context(), nil, strings.NewReader(""), &stdout, &stderr); err == nil {
+	if err := run(t.Context(), waitDelay, nil, strings.NewReader(""), &stdout, &stderr); err == nil {
 		t.Error("run() with no line gives no error")
 	}
 	if stdout.Len() != 0 {
@@ -697,6 +726,7 @@ func TestTheProgramRefusesALineThatDoesNotParse(t *testing.T) {
 
 // Verifies: BAS-002
 func TestAWorkspaceThatIsNotTheInputIsRefused(t *testing.T) {
+	t.Parallel()
 	dir, base, head := workspace(t, files{"a.txt": "a"}, files{"a.txt": "b"})
 	pc := &harnessv1alpha1.ProjectChecks{CheckCommands: []string{"echo ok"}}
 	// Each input names real trees of the workspace, so that only the
@@ -712,6 +742,7 @@ func TestAWorkspaceThatIsNotTheInputIsRefused(t *testing.T) {
 			"the tree of the workspace's HEAD is " + head + ", not the input tree " + base},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			got := check(t, invocation(t, dir, inputOf(c.base, c.head, pc)))
 			if want := "pumi-checks: " + c.log + "\n"; got.status != harnessv1alpha1.Result_STATUS_FAILED || got.stderr != want {
 				t.Errorf("status %v, log %q, want failed with the log %q", got.status, got.stderr, want)
@@ -722,6 +753,7 @@ func TestAWorkspaceThatIsNotTheInputIsRefused(t *testing.T) {
 
 // Verifies: BAS-001, BAS-002
 func TestAnInputThatLacksWhatTheTaskNeedsIsRefused(t *testing.T) {
+	t.Parallel()
 	dir, base, head := workspace(t, files{"a.txt": "a"}, files{"a.txt": "b"})
 	pc := &harnessv1alpha1.ProjectChecks{CheckCommands: []string{"touch ran"}}
 	for _, c := range []struct {
@@ -735,6 +767,7 @@ func TestAnInputThatLacksWhatTheTaskNeedsIsRefused(t *testing.T) {
 		{"no workspace", "", inputOf(base, head, pc), "the invocation has no workspace"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			got := check(t, invocation(t, c.dir, c.in))
 			if want := "pumi-checks: " + c.log + "\n"; got.status != harnessv1alpha1.Result_STATUS_FAILED || got.stderr != want {
 				t.Errorf("status %v, log %q, want failed with the log %q", got.status, got.stderr, want)
@@ -748,6 +781,7 @@ func TestAnInputThatLacksWhatTheTaskNeedsIsRefused(t *testing.T) {
 
 // Verifies: BAS-001
 func TestACommandKilledByASignalIsStopped(t *testing.T) {
+	t.Parallel()
 	dir, base, head := workspace(t, files{"a.txt": "a"}, files{"a.txt": "b"})
 	pc := &harnessv1alpha1.ProjectChecks{CheckCommands: []string{"kill -9 $$"}}
 	got := check(t, invocation(t, dir, inputOf(base, head, pc)))
@@ -759,6 +793,7 @@ func TestACommandKilledByASignalIsStopped(t *testing.T) {
 
 // Verifies: BAS-001
 func TestAFindingHoldsWhatTheCommandWroteToStandardError(t *testing.T) {
+	t.Parallel()
 	dir, base, head := workspace(t, files{"a.txt": "a"}, files{"a.txt": "b"})
 	pc := &harnessv1alpha1.ProjectChecks{CheckCommands: []string{"echo out; echo err >&2; exit 1"}}
 	got := check(t, invocation(t, dir, inputOf(base, head, pc)))
@@ -769,6 +804,7 @@ func TestAFindingHoldsWhatTheCommandWroteToStandardError(t *testing.T) {
 }
 
 func TestTheTailKeepsOnlyTheEndOfTheOutput(t *testing.T) {
+	t.Parallel()
 	var tail tailWriter
 	if _, err := tail.Write([]byte(strings.Repeat("a", tailBytes))); err != nil {
 		t.Fatal(err)
@@ -810,6 +846,11 @@ func killOnCleanup(t *testing.T, dir, pidFile string) {
 // started and waits.
 const holdingCommand = "sleep 60 & echo $! > bg.pid; touch started; wait"
 
+// shortWait is the wait for the output of a cancelled command in the tests
+// that cancel one, so that they do not wait out the program's own
+// (decision 0583).
+const shortWait = 100 * time.Millisecond
+
 // waitForFile waits until the file name exists in dir.
 func waitForFile(t *testing.T, dir, name string) {
 	t.Helper()
@@ -825,6 +866,7 @@ func waitForFile(t *testing.T, dir, name string) {
 
 // Verifies: BAS-001
 func TestACancelledCommandEndsWhileItsProcessesHoldTheOutput(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	killOnCleanup(t, dir, "bg.pid")
 	ctx, cancel := context.WithCancel(t.Context())
@@ -833,7 +875,7 @@ func TestACancelledCommandEndsWhileItsProcessesHoldTheOutput(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		verify(ctx, dir, []string{holdingCommand}, io.Discard, out)
+		verify(ctx, dir, []string{holdingCommand}, shortWait, io.Discard, out)
 	}()
 	waitForFile(t, dir, "started")
 	cancel()
@@ -849,6 +891,7 @@ func TestACancelledCommandEndsWhileItsProcessesHoldTheOutput(t *testing.T) {
 
 // Verifies: BAS-001
 func TestClosingStandardInputStopsTheChecks(t *testing.T) {
+	t.Parallel()
 	dir, base, head := workspace(t, files{"a.txt": "a"}, files{"a.txt": "b"})
 	killOnCleanup(t, dir, "bg.pid")
 	pc := &harnessv1alpha1.ProjectChecks{CheckCommands: []string{holdingCommand, "touch ran-second"}}
@@ -857,7 +900,7 @@ func TestClosingStandardInputStopsTheChecks(t *testing.T) {
 	t.Cleanup(func() { _ = w.Close() })
 	var stdout, stderr bytes.Buffer
 	done := make(chan error, 1)
-	go func() { done <- run(context.Background(), nil, r, &stdout, &stderr) }()
+	go func() { done <- run(context.Background(), shortWait, nil, r, &stdout, &stderr) }()
 	waitForFile(t, dir, "started")
 	_ = w.Close()
 	select {
@@ -895,6 +938,7 @@ func outsideOf(t *testing.T, base, head files, declared []string, change, archiv
 
 // Verifies: SCP-001
 func TestEveryChangeIsDeclared(t *testing.T) {
+	t.Parallel()
 	got, baseTree, headTree := outsideOf(t,
 		files{"openspec/changes/c/tasks.md": "- [ ] 1.1", "internal/kernel/run.go": "a"},
 		files{"openspec/changes/c/tasks.md": "- [x] 1.1", "internal/kernel/run.go": "b"},
@@ -907,6 +951,7 @@ func TestEveryChangeIsDeclared(t *testing.T) {
 
 // Verifies: SCP-001
 func TestAPathOutsideTheDeclaredPaths(t *testing.T) {
+	t.Parallel()
 	got, _, _ := outsideOf(t,
 		files{"internal/kernel/run.go": "a", "cmd/pumi/main.go": "a", "z.txt": "z"},
 		files{"internal/kernel/run.go": "b", "Makefile": "m", "z.txt": "z", "b/new.go": "n"},
@@ -919,6 +964,7 @@ func TestAPathOutsideTheDeclaredPaths(t *testing.T) {
 
 // Verifies: SCP-001
 func TestThePlansOwnChangeFolderIsInside(t *testing.T) {
+	t.Parallel()
 	got, _, _ := outsideOf(t,
 		files{"internal/a.go": "a"},
 		files{"internal/a.go": "a", "openspec/changes/c/specs/x/spec.md": "x", "openspec/changes/c/design.md": "d"},
@@ -938,6 +984,7 @@ func TestThePlansOwnChangeFolderIsInside(t *testing.T) {
 
 // Verifies: SCP-001
 func TestNoDeclaredPaths(t *testing.T) {
+	t.Parallel()
 	got, _, _ := outsideOf(t,
 		files{"internal/kernel/run.go": "a"},
 		files{"internal/kernel/run.go": "b", "openspec/changes/c/tasks.md": "t"}, nil, "c", "")
@@ -948,6 +995,7 @@ func TestNoDeclaredPaths(t *testing.T) {
 
 // Verifies: SCP-001
 func TestADeclaredPatternThatCannotBeReadIsReported(t *testing.T) {
+	t.Parallel()
 	dir, base, head := workspace(t, files{"a.go": "a"}, files{"a.go": "b"})
 	pc := &harnessv1alpha1.ProjectChecks{CheckCommands: []string{"touch ran"}, DeclaredPaths: []string{"internal/["}, Change: "c"}
 	got := check(t, invocation(t, dir, inputOf(base, head, pc)))
@@ -980,6 +1028,7 @@ func TestADeclaredPatternThatCannotBeReadIsReported(t *testing.T) {
 
 // Verifies: SCP-002
 func TestTheArchiveStepsTreeIsInsideThePlan(t *testing.T) {
+	t.Parallel()
 	got, _, _ := outsideOf(t, archiveBase, archiveHead(nil), []string{"internal/**"}, "c", "c")
 	if p := got.out.GetPathsOutside(); p == nil || len(p.GetValue()) != 0 {
 		t.Errorf("paths.outside = %v, want a fact with no paths", p)
@@ -988,6 +1037,7 @@ func TestTheArchiveStepsTreeIsInsideThePlan(t *testing.T) {
 
 // Verifies: SCP-002
 func TestAnotherLivingSpecAfterTheArchiveIsOutside(t *testing.T) {
+	t.Parallel()
 	got, _, _ := outsideOf(t, archiveBase, archiveHead(files{"openspec/specs/other/spec.md": "changed"}), []string{"internal/**"}, "c", "c")
 	if v := got.out.GetPathsOutside().GetValue(); !slices.Equal(v, []string{"openspec/specs/other/spec.md"}) {
 		t.Errorf("paths.outside = %q, want only openspec/specs/other/spec.md", v)
@@ -996,6 +1046,7 @@ func TestAnotherLivingSpecAfterTheArchiveIsOutside(t *testing.T) {
 
 // Verifies: SCP-002
 func TestNoArchivedChangeNamedLeavesTheLivingSpecsOutside(t *testing.T) {
+	t.Parallel()
 	got, _, _ := outsideOf(t,
 		files{"openspec/specs/plan-scope/spec.md": "old", "internal/a.go": "a"},
 		files{"openspec/specs/plan-scope/spec.md": "new", "internal/a.go": "a"}, []string{"internal/**"}, "c", "")
@@ -1006,6 +1057,7 @@ func TestNoArchivedChangeNamedLeavesTheLivingSpecsOutside(t *testing.T) {
 
 // Verifies: SCP-002
 func TestAChangedFileOfAnOlderArchivedFolderIsOutside(t *testing.T) {
+	t.Parallel()
 	base := files{"internal/a.go": "a", "openspec/changes/archive/2026-11-01-c/proposal.md": "old"}
 	head := files{"internal/a.go": "b", "openspec/changes/archive/2026-11-01-c/proposal.md": "new", "openspec/changes/archive/2026-11-01-c/design.md": "added"}
 	got, _, _ := outsideOf(t, base, head, []string{"internal/**"}, "c", "c")
@@ -1016,6 +1068,7 @@ func TestAChangedFileOfAnOlderArchivedFolderIsOutside(t *testing.T) {
 
 // Verifies: MRG-003
 func TestTheDcoCheckCountsOnlyAWellFormedSignOffWhoseEmailIsNotTheAuthors(t *testing.T) {
+	t.Parallel()
 	for line, want := range map[string]bool{
 		"Signed-off-by: Ann <ann@example.com>":         true,
 		"signed-off-by: Ann <ann@example.com>":         true,
@@ -1028,6 +1081,7 @@ func TestTheDcoCheckCountsOnlyAWellFormedSignOffWhoseEmailIsNotTheAuthors(t *tes
 		"Acked-by: Ann <ann@example.com>":              false,
 	} {
 		t.Run(line, func(t *testing.T) {
+			t.Parallel()
 			text := "tree tree-1\nparent base-1\nauthor " + shared.PumiIdentity + " 1700000000 +0000\n" +
 				"committer " + shared.PumiIdentity + " 1700000000 +0000\n\nPlan p1\n\n" + line + "\n"
 			name := hashCommit(t, "sha1", text)
@@ -1050,6 +1104,7 @@ const zeroObject = "0000000000000000000000000000000000000000"
 
 // Verifies: PRS-005
 func TestAPersonsChangeIsNotAProtectedPathOrOutsideTheDeclaredPaths(t *testing.T) {
+	t.Parallel()
 	base := files{".pumi/a.txtpb": "a", ".pumi/gone.md": "g", "x.go": "a"}
 	head := files{".pumi/a.txtpb": "b", ".pumi/new.md": "n", ".pumi/later.md": "agent", "x.go": "b", "y.go": "c"}
 	dir, baseTree, headTree := workspace(t, base, head)
@@ -1073,6 +1128,7 @@ func TestAPersonsChangeIsNotAProtectedPathOrOutsideTheDeclaredPaths(t *testing.T
 
 // Verifies: PRS-005
 func TestAPersonsDeletionIsNotAProtectedPath(t *testing.T) {
+	t.Parallel()
 	base := files{".pumi/gone.md": "g", "x.go": "a"}
 	dir, baseTree, headTree := workspace(t, base, files{"x.go": "b"})
 	pc := &harnessv1alpha1.ProjectChecks{

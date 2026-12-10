@@ -361,30 +361,37 @@ func (s *Service) expire(invocation string, number int64) {
 	if l == nil || l.number != number || r.clock.Now().Before(l.deadline) {
 		return
 	}
+	_ = s.appendExpiry(invocation, number, l.holder)
+	delete(r.leases, invocation)
+	delete(r.output, invocation)
+}
+
+// appendExpiry appends lease.expired for lease number of invocation, held by
+// holder, while the log holds it as current, and returns the log's error.
+func (s *Service) appendExpiry(invocation string, number int64, holder string) error {
 	for {
 		st, err := s.state(invocation)
-		if err != nil || !st.holds(number, l.holder) {
-			break
+		if err != nil || !st.holds(number, holder) {
+			return err
 		}
 		e, err := event(&eventsv1alpha1.LeaseExpired{Lease: invocation, Number: number}, source, invocation, "")
 		if err != nil {
-			break
+			return err
 		}
 		condition := []*controlplanev1alpha1.Condition{atVersion(invocation, st.version)}
 		_, err = s.log.Append([]*cloudeventsv1.CloudEvent{e},
 			func(version func(string) uint64) error { return conflicts(condition, version) })
 		if !isConflict(err) {
-			break
+			return err
 		}
 	}
-	delete(r.leases, invocation)
-	delete(r.output, invocation)
 }
 
 // restoreLeases sets the timers of the leases that the log holds as
 // current when the control plane starts, each with its full timeout from
-// now, because the times of the last heartbeats are not kept.
-func (s *Service) restoreLeases() error {
+// now, because the times of the last heartbeats are not kept. With atOnce
+// it expires them instead (decision 0588).
+func (s *Service) restoreLeases(atOnce bool) error {
 	open, err := s.openInvocations()
 	if err != nil {
 		return err
@@ -393,6 +400,12 @@ func (s *Service) restoreLeases() error {
 		st, err := s.state(doc.GetInvocation())
 		if err != nil {
 			return err
+		}
+		if st.grant != nil && !st.ended && !st.finished && atOnce {
+			if err := s.appendExpiry(doc.GetInvocation(), st.grant.GetNumber(), st.grant.GetHolder()); err != nil {
+				return err
+			}
+			continue
 		}
 		if st.grant != nil && !st.ended && !st.finished {
 			s.startLease(doc.GetInvocation(), &lease{

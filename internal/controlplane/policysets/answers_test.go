@@ -10,6 +10,7 @@ import (
 
 // Verifies: BSO-002
 func TestShowAnswersIsTheAmbiguityGatesSetting(t *testing.T) {
+	t.Parallel()
 	level, err := load(withOwnGates(t, "    gates { key: \"ambiguity\" value { max_attempts: 2 show_answers: true } }\n"))
 	if err != nil {
 		t.Fatalf("a profile that sets show_answers for the gate ambiguity is refused: %v", err)
@@ -34,6 +35,7 @@ func TestShowAnswersIsTheAmbiguityGatesSetting(t *testing.T) {
 
 // Verifies: BSO-006
 func TestTheDefaultProfileAnswersBlind(t *testing.T) {
+	t.Parallel()
 	level, err := load(lockOfDefault(t))
 	if err != nil {
 		t.Fatal(err)

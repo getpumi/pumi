@@ -42,6 +42,7 @@ func result(t *testing.T, done <-chan error) error {
 }
 
 func TestWaitReturnsAtOnceWhenTheHeadIsPastThePosition(t *testing.T) {
+	t.Parallel()
 	l := open(t, newClone(t))
 	mustAppend(t, l, planAdded(t, "1", "plan-a"))
 	if err := result(t, waitResult(t.Context(), l, 0)); err != nil {
@@ -50,6 +51,7 @@ func TestWaitReturnsAtOnceWhenTheHeadIsPastThePosition(t *testing.T) {
 }
 
 func TestWaitReturnsWhenAnAppendMovesTheHeadPastThePosition(t *testing.T) {
+	t.Parallel()
 	l := open(t, newClone(t))
 	mustAppend(t, l, planAdded(t, "1", "plan-a"))
 	done := waitResult(t.Context(), l, 2)
@@ -63,6 +65,7 @@ func TestWaitReturnsWhenAnAppendMovesTheHeadPastThePosition(t *testing.T) {
 }
 
 func TestWaitReturnsTheContextsErrorWhenItIsDone(t *testing.T) {
+	t.Parallel()
 	l := open(t, newClone(t))
 	ctx, cancel := context.WithCancel(t.Context())
 	done := waitResult(ctx, l, 0)
@@ -74,6 +77,7 @@ func TestWaitReturnsTheContextsErrorWhenItIsDone(t *testing.T) {
 }
 
 func TestWaitReturnsErrClosedWhenTheLogCloses(t *testing.T) {
+	t.Parallel()
 	l := open(t, newClone(t))
 	done := waitResult(t.Context(), l, 0)
 	notYet(t, done)

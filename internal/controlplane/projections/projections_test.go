@@ -70,6 +70,7 @@ func project(t *testing.T, p projections.Projection, keys projections.Keys, evs 
 }
 
 func TestAttemptsCountsTheTransitionsIntoTheGateOfThePlan(t *testing.T) {
+	t.Parallel()
 	p := byFact(t, "attempts")
 	keys := projections.Keys{Plan: "plan-a", Gate: "dco"}
 	log := []*cloudeventsv1.CloudEvent{
@@ -110,6 +111,7 @@ func moveBy(t *testing.T, n int, from, to, trigger, gate, action string) *cloude
 
 // Verifies: ASK-006
 func TestAStopToAskUsesNoAttemptOfTheGate(t *testing.T) {
+	t.Parallel()
 	p := byFact(t, "attempts")
 	keys := projections.Keys{Plan: "p1", Gate: "planReview"}
 	entered := []*cloudeventsv1.CloudEvent{
@@ -160,6 +162,7 @@ func TestAStopToAskUsesNoAttemptOfTheGate(t *testing.T) {
 //
 // Verifies: CIR-001, CIR-004
 func TestAReadAgainWhileChecksArePendingUsesNoAttempt(t *testing.T) {
+	t.Parallel()
 	p := byFact(t, "attempts")
 	keys := projections.Keys{Plan: "p1", Gate: "outsideChecks"}
 	log := []*cloudeventsv1.CloudEvent{
@@ -185,6 +188,7 @@ func TestAReadAgainWhileChecksArePendingUsesNoAttempt(t *testing.T) {
 
 // Verifies: ASK-006
 func TestARerunAfterAStopToAskLeavesTheInDoubtAttemptsAlone(t *testing.T) {
+	t.Parallel()
 	p := byFact(t, "attempts")
 	keys := projections.Keys{Plan: "p1", Gate: projections.InDoubt}
 	before := []*cloudeventsv1.CloudEvent{
@@ -203,6 +207,7 @@ func TestARerunAfterAStopToAskLeavesTheInDoubtAttemptsAlone(t *testing.T) {
 
 // Verifies: EXC-013
 func TestARequestUsesNoAttempt(t *testing.T) {
+	t.Parallel()
 	p := byFact(t, "attempts")
 	want := func(gate string, n int64) *factsv1alpha1.Attempts {
 		return &factsv1alpha1.Attempts{Plan: "p1", Gate: gate, Value: n}
@@ -257,6 +262,7 @@ func TestARequestUsesNoAttempt(t *testing.T) {
 
 // Verifies: ASK-004
 func TestPlanChangesReadTheLastPlanningOutputThatDoesNotAsk(t *testing.T) {
+	t.Parallel()
 	p := byFact(t, "plan.changes")
 	change := func(id string) *workflowv1alpha1.PlanningOutput_Change {
 		return &workflowv1alpha1.PlanningOutput_Change{Id: id, Part: workflowv1alpha1.PlanningOutput_Change_PART_BACKGROUND, Change: "c", Reason: "r"}
@@ -294,6 +300,7 @@ func override(t *testing.T, n int, plan, tree, gate string) *cloudeventsv1.Cloud
 }
 
 func TestOverridesAreTheGatesOverriddenForThePlanAndTree(t *testing.T) {
+	t.Parallel()
 	p := byFact(t, "overrides")
 	log := []*cloudeventsv1.CloudEvent{
 		added(t, 1, "plan-a"),
@@ -330,6 +337,7 @@ func warning(t *testing.T, w, project string) *cloudeventsv1.CloudEvent {
 }
 
 func TestWarningsOpenAreTheRaisedWarningsOfTheProjectNotReviewed(t *testing.T) {
+	t.Parallel()
 	p := byFact(t, "warnings.open")
 	log := []*cloudeventsv1.CloudEvent{
 		warning(t, "w1", "project-a"),
@@ -362,6 +370,7 @@ func approval(t *testing.T, n int, person, tree string, answer eventsv1alpha1.Ap
 }
 
 func TestApprovedByAreThePeopleWhoseLastAnswerForTheTreeApproved(t *testing.T) {
+	t.Parallel()
 	p := byFact(t, "approved.by")
 	yes, no := eventsv1alpha1.ApprovalRecorded_ANSWER_APPROVED, eventsv1alpha1.ApprovalRecorded_ANSWER_REJECTED
 	log := []*cloudeventsv1.CloudEvent{
@@ -390,6 +399,7 @@ func TestApprovedByAreThePeopleWhoseLastAnswerForTheTreeApproved(t *testing.T) {
 }
 
 func TestARejectionThatAReadReportsDoesNotTakeAStandingApprovalBack(t *testing.T) {
+	t.Parallel()
 	p := byFact(t, "approved.by")
 	yes, no := eventsv1alpha1.ApprovalRecorded_ANSWER_APPROVED, eventsv1alpha1.ApprovalRecorded_ANSWER_REJECTED
 	log := []*cloudeventsv1.CloudEvent{
@@ -442,6 +452,7 @@ func result(t *testing.T, n int, invocation string, usage *eventsv1alpha1.Invoca
 const planning = "pumi.workflow.v1alpha1.PlanningOutput"
 
 func TestUsageIsWhatTheNamedInvocationOfThePlanUsed(t *testing.T) {
+	t.Parallel()
 	p := byFact(t, "usage")
 	log := []*cloudeventsv1.CloudEvent{
 		added(t, 1, "plan-a"),
@@ -488,6 +499,7 @@ func requestedWithBudget(t *testing.T, n int, invocation string, budget *harness
 }
 
 func TestUsageOfAnInvocationInDoubtIsItsWholeBudget(t *testing.T) {
+	t.Parallel()
 	p := byFact(t, "usage")
 	budget := &harnessv1alpha1.Usage{Tokens: 500, CostMicrodollars: 600, Seconds: 700}
 	log := []*cloudeventsv1.CloudEvent{
@@ -523,6 +535,7 @@ func TestUsageOfAnInvocationInDoubtIsItsWholeBudget(t *testing.T) {
 // Decision 0456: a judge's run whose verdict did not count reported what it
 // used, so it is charged that, not its whole budget.
 func TestUsageOfAVerdictThatDidNotCountIsWhatItReported(t *testing.T) {
+	t.Parallel()
 	p := byFact(t, "usage")
 	data, err := events.InvocationRequested("plan-a", &runnerv1alpha1.Invocation{
 		Invocation: "inv-1", IdempotencyKey: "inv-1", Role: harnessv1alpha1.Role_ROLE_GATE,
@@ -557,6 +570,7 @@ func TestUsageOfAVerdictThatDidNotCountIsWhatItReported(t *testing.T) {
 }
 
 func TestQuestionsOpenCountsTheQuestionsOfThePlanningOutput(t *testing.T) {
+	t.Parallel()
 	p := byFact(t, "questions.open")
 	two := &workflowv1alpha1.PlanningOutput{Plan: "p", Questions: []*workflowv1alpha1.PlanningOutput_Question{
 		{Id: "q1", Text: "a?", AgentAnswer: "a"}, {Id: "q2", Text: "b?", AgentAnswer: "b"},
@@ -601,6 +615,7 @@ func TestQuestionsOpenCountsTheQuestionsOfThePlanningOutput(t *testing.T) {
 }
 
 func TestQuestionsOpenOfAnOutputThatDoesNotParseIsAnError(t *testing.T) {
+	t.Parallel()
 	p := byFact(t, "questions.open")
 	bad := event(t, 3, &eventsv1alpha1.InvocationResult{Invocation: "inv-1", Output: "{not json"})
 	log := []*cloudeventsv1.CloudEvent{added(t, 1, "plan-a"), requested(t, 2, "plan-a", "inv-1", planning), bad}
@@ -622,6 +637,7 @@ func grantRequest(t *testing.T, n int, plan, invocation string, commands int) *c
 
 // Verifies: PGR-004
 func TestGrantPendingIsTheCountOfTheCommandsOfTheRequestNothingAnswers(t *testing.T) {
+	t.Parallel()
 	p := byFact(t, "grant.pending")
 	log := []*cloudeventsv1.CloudEvent{
 		added(t, 1, "plan-a"),
@@ -660,6 +676,7 @@ func TestGrantPendingIsTheCountOfTheCommandsOfTheRequestNothingAnswers(t *testin
 
 // Verifies: PGR-004
 func TestAnAnswerOfAnotherPlanDoesNotAnswerARequest(t *testing.T) {
+	t.Parallel()
 	p := byFact(t, "grant.pending")
 	log := []*cloudeventsv1.CloudEvent{
 		added(t, 1, "plan-a"),
@@ -691,6 +708,7 @@ func specOutput(value bool) *workflowv1alpha1.SpecCheckOutput {
 // read is missing, so the spec gate denies (decision 0143, openspec
 // PEX-059).
 func TestSpecValidIsTheSpecCheckOutputOfTheNamedInvocation(t *testing.T) {
+	t.Parallel()
 	p := byFact(t, "spec.valid")
 	log := []*cloudeventsv1.CloudEvent{
 		added(t, 1, "plan-a"),
@@ -753,6 +771,7 @@ func narrativesOutput(value bool) *workflowv1alpha1.NarrativesCheckOutput {
 // the named invocation of the plan, for the head tree, as spec.valid is the
 // spec check's (decisions 0318, 0327 and 0300).
 func TestNarrativesValidIsTheNarrativesCheckOutputOfTheNamedInvocation(t *testing.T) {
+	t.Parallel()
 	p := byFact(t, "narratives.valid")
 	log := []*cloudeventsv1.CloudEvent{
 		added(t, 1, "plan-a"),
@@ -848,6 +867,7 @@ func review(verdict workflowv1alpha1.PlanReviewOutput_Verdict, agreed map[string
 // the head tree (decision 0333): a pass is one passing verdict, a fail one
 // failing verdict, and an unspecified verdict counts as neither.
 func TestPlanReviewCountsTheVerdictOfTheNamedInvocation(t *testing.T) {
+	t.Parallel()
 	p := byFact(t, "plan.review")
 	// Each review is in a round of its own: the plan entered plan review
 	// before each (the log's order is the slice's).
@@ -901,6 +921,7 @@ func TestPlanReviewCountsTheVerdictOfTheNamedInvocation(t *testing.T) {
 // review that it gave no agreement with agrees true, and the recorded
 // decisions the changes are to (decisions 0326 and 0333).
 func TestPlanChangesAreTheChangesPlanReviewDidNotAgreeWith(t *testing.T) {
+	t.Parallel()
 	p := byFact(t, "plan.changes")
 	change := func(id, decision string) *workflowv1alpha1.PlanningOutput_Change {
 		return &workflowv1alpha1.PlanningOutput_Change{Id: id, Part: workflowv1alpha1.PlanningOutput_Change_PART_BACKGROUND, Change: "c", Reason: "r", Decision: decision}
@@ -983,10 +1004,12 @@ func auditKeys(inv string) projections.Keys {
 
 // Verifies: JDG-001
 func TestConformanceAuditCountsTheVerdictsOfTheLastRound(t *testing.T) {
+	t.Parallel()
 	p := byFact(t, "conformance.audit")
 	pass, fail := eventsv1alpha1.VerdictRecorded_VERDICT_PASS, eventsv1alpha1.VerdictRecorded_VERDICT_FAIL
 	counts, keys := auditCounts, auditKeys
 	t.Run("one passing audit", func(t *testing.T) {
+		t.Parallel()
 		log := []*cloudeventsv1.CloudEvent{
 			added(t, 1, "plan-a"), fired(t, 2, "plan-a", "conformance"),
 			auditRequested(t, 3, "plan-a", "inv-1", "tree-1"), result(t, 4, "inv-1", nil, verdict(pass)),
@@ -996,6 +1019,7 @@ func TestConformanceAuditCountsTheVerdictsOfTheLastRound(t *testing.T) {
 		}
 	})
 	t.Run("a failing audit", func(t *testing.T) {
+		t.Parallel()
 		log := []*cloudeventsv1.CloudEvent{
 			added(t, 1, "plan-a"), fired(t, 2, "plan-a", "conformance"),
 			auditRequested(t, 3, "plan-a", "inv-1", "tree-1"), result(t, 4, "inv-1", nil, verdict(fail)),
@@ -1005,6 +1029,7 @@ func TestConformanceAuditCountsTheVerdictsOfTheLastRound(t *testing.T) {
 		}
 	})
 	t.Run("no verdict", func(t *testing.T) {
+		t.Parallel()
 		for name, out := range map[string]proto.Message{"an output with no verdict": verdict(0), "no output": nil} {
 			log := []*cloudeventsv1.CloudEvent{
 				added(t, 1, "plan-a"), fired(t, 2, "plan-a", "conformance"),
@@ -1016,6 +1041,7 @@ func TestConformanceAuditCountsTheVerdictsOfTheLastRound(t *testing.T) {
 		}
 	})
 	t.Run("an earlier round does not count", func(t *testing.T) {
+		t.Parallel()
 		log := []*cloudeventsv1.CloudEvent{
 			added(t, 1, "plan-a"), fired(t, 2, "plan-a", "conformance"),
 			auditRequested(t, 3, "plan-a", "inv-1", "tree-1"), result(t, 4, "inv-1", nil, verdict(fail)),
@@ -1031,10 +1057,12 @@ func TestConformanceAuditCountsTheVerdictsOfTheLastRound(t *testing.T) {
 
 // Verifies: JDG-001
 func TestConformanceAuditCountsARoundOfAudits(t *testing.T) {
+	t.Parallel()
 	p := byFact(t, "conformance.audit")
 	pass, fail := eventsv1alpha1.VerdictRecorded_VERDICT_PASS, eventsv1alpha1.VerdictRecorded_VERDICT_FAIL
 	counts, keys := auditCounts, auditKeys
 	t.Run("a round of two audits counts both, and an audit of another tree no", func(t *testing.T) {
+		t.Parallel()
 		log := []*cloudeventsv1.CloudEvent{
 			added(t, 1, "plan-a"), fired(t, 2, "plan-a", "conformance"),
 			auditRequested(t, 3, "plan-a", "inv-1", "tree-1"), result(t, 4, "inv-1", nil, verdict(pass)),
@@ -1052,6 +1080,7 @@ func TestConformanceAuditCountsARoundOfAudits(t *testing.T) {
 		}
 	})
 	t.Run("another plan's transition does not start a round", func(t *testing.T) {
+		t.Parallel()
 		log := []*cloudeventsv1.CloudEvent{
 			added(t, 1, "plan-a"), added(t, 2, "plan-b"), fired(t, 3, "plan-a", "conformance"),
 			auditRequested(t, 4, "plan-a", "inv-1", "tree-1"), result(t, 5, "inv-1", nil, verdict(pass)),
@@ -1063,6 +1092,7 @@ func TestConformanceAuditCountsARoundOfAudits(t *testing.T) {
 		}
 	})
 	t.Run("a result counts once", func(t *testing.T) {
+		t.Parallel()
 		log := []*cloudeventsv1.CloudEvent{
 			added(t, 1, "plan-a"), fired(t, 2, "plan-a", "conformance"),
 			auditRequested(t, 3, "plan-a", "inv-1", "tree-1"),
@@ -1073,6 +1103,7 @@ func TestConformanceAuditCountsARoundOfAudits(t *testing.T) {
 		}
 	})
 	t.Run("a retry from another state", func(t *testing.T) {
+		t.Parallel()
 		log := []*cloudeventsv1.CloudEvent{
 			added(t, 1, "plan-a"), fired(t, 2, "plan-a", "conformance"),
 			auditRequested(t, 3, "plan-a", "inv-1", "tree-1"), result(t, 4, "inv-1", nil, verdict(pass)),
@@ -1090,9 +1121,11 @@ func TestConformanceAuditCountsARoundOfAudits(t *testing.T) {
 
 // Verifies: JDG-001
 func TestConformanceAuditIsMissingWhenItCannotBeRead(t *testing.T) {
+	t.Parallel()
 	p := byFact(t, "conformance.audit")
 	pass := eventsv1alpha1.VerdictRecorded_VERDICT_PASS
 	t.Run("a fact that cannot be read is missing", func(t *testing.T) {
+		t.Parallel()
 		log := []*cloudeventsv1.CloudEvent{
 			added(t, 1, "plan-a"), added(t, 2, "plan-b"), fired(t, 3, "plan-a", "conformance"),
 			auditRequested(t, 4, "plan-a", "inv-1", "tree-1"), result(t, 5, "inv-1", nil, verdict(pass)),
@@ -1119,6 +1152,7 @@ func TestConformanceAuditIsMissingWhenItCannotBeRead(t *testing.T) {
 
 // Verifies: JDG-009
 func TestPlanReviewCountsItsRound(t *testing.T) {
+	t.Parallel()
 	p := byFact(t, "plan.review")
 	pass := review(workflowv1alpha1.PlanReviewOutput_VERDICT_PASS, nil)
 	fail := review(workflowv1alpha1.PlanReviewOutput_VERDICT_FAIL, nil)
@@ -1154,6 +1188,7 @@ func TestPlanReviewCountsItsRound(t *testing.T) {
 
 // Verifies: JDG-009
 func TestPlanChangesAreDisagreedWhenAnyReviewOfTheRoundDoesNotAgree(t *testing.T) {
+	t.Parallel()
 	p := byFact(t, "plan.changes")
 	change := func(id string) *workflowv1alpha1.PlanningOutput_Change {
 		return &workflowv1alpha1.PlanningOutput_Change{Id: id, Part: workflowv1alpha1.PlanningOutput_Change_PART_BACKGROUND, Change: "c", Reason: "r"}
@@ -1278,6 +1313,7 @@ func newAmbiguityLog(t *testing.T) ambiguityLog {
 
 // Verifies: JDG-005, BSO-001, BSO-005
 func TestAmbiguityOpinionsAreWhatTheCompareRunCameTo(t *testing.T) {
+	t.Parallel()
 	p := byFact(t, "ambiguity.opinions")
 	a := newAmbiguityLog(t)
 	questions, answer, opinion, run, want := a.questions, a.answer, a.opinion, a.run, a.want
@@ -1346,12 +1382,14 @@ func TestAmbiguityOpinionsAreWhatTheCompareRunCameTo(t *testing.T) {
 		{"no question", run(questions(), opinion(), compared(nil)), want(0)},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			if got := project(t, p, keys, tt.log); !proto.Equal(got, tt.want) {
 				t.Errorf("ambiguity.opinions = %v, want %v", got, tt.want)
 			}
 		})
 	}
 	t.Run("the planning output before the run is the one counted", func(t *testing.T) {
+		t.Parallel()
 		log := run(questions("q1", "q2"), opinion(answer("q1", true), answer("q2", true)), compared(map[string]bool{"q1": true, "q2": true}))
 		log = append(log, requested(t, 8, "plan-a", "inv-4", planning), result(t, 9, "inv-4", nil, questions("q1", "q2", "q3", "q4")))
 		if got := project(t, p, keys, log); !proto.Equal(got, want(2)) {
@@ -1359,6 +1397,7 @@ func TestAmbiguityOpinionsAreWhatTheCompareRunCameTo(t *testing.T) {
 		}
 	})
 	t.Run("the last second opinion before the run is the one compared", func(t *testing.T) {
+		t.Parallel()
 		log := run(questions("q1"), opinion(answer("q1", true)), compared(map[string]bool{"q1": true}))
 		log = slices.Insert(log, 5, secondOpinionRequested(t, 10, "inv-2b"), result(t, 11, "inv-2b", nil, opinion()))
 		if got := project(t, p, keys, log); !proto.Equal(got, want(1, "q1")) {
@@ -1366,6 +1405,7 @@ func TestAmbiguityOpinionsAreWhatTheCompareRunCameTo(t *testing.T) {
 		}
 	})
 	t.Run("not a compare run", func(t *testing.T) {
+		t.Parallel()
 		log := []*cloudeventsv1.CloudEvent{
 			added(t, 1, "plan-a"), added(t, 2, "plan-b"),
 			reviewRequested(t, 3, "plan-a", "inv-1", planReviewMessage),
@@ -1392,6 +1432,7 @@ func TestAmbiguityOpinionsAreWhatTheCompareRunCameTo(t *testing.T) {
 
 // Verifies: JDG-005
 func TestALaterSecondOpinionIsNotTheOneCompared(t *testing.T) {
+	t.Parallel()
 	p := byFact(t, "ambiguity.opinions")
 	a := newAmbiguityLog(t)
 	questions, answer, opinion, run, want := a.questions, a.answer, a.opinion, a.run, a.want
@@ -1420,6 +1461,7 @@ func TestALaterSecondOpinionIsNotTheOneCompared(t *testing.T) {
 		"a second opinion after the compare run":  {7, later(10, "inv-2b", result(t, 11, "inv-2b", nil, opinion()))},
 	} {
 		t.Run(name+" is not the one compared", func(t *testing.T) {
+			t.Parallel()
 			log := run(questions("q1"), opinion(answer("q1", false)), compared(map[string]bool{"q1": true}))
 			log = slices.Insert(log, at.pos, at.events...)
 			if got := project(t, p, keys, log); !proto.Equal(got, want(1)) {
@@ -1431,6 +1473,7 @@ func TestALaterSecondOpinionIsNotTheOneCompared(t *testing.T) {
 
 // Verifies: EVD-004
 func TestAVerdictWithoutCheckedEvidenceIsNotCounted(t *testing.T) {
+	t.Parallel()
 	pass := review(workflowv1alpha1.PlanReviewOutput_VERDICT_PASS, nil)
 	audit := verdict(eventsv1alpha1.VerdictRecorded_VERDICT_PASS)
 	comparison := &workflowv1alpha1.AnswerComparison{Points: passed()}
@@ -1479,9 +1522,11 @@ func TestAVerdictWithoutCheckedEvidenceIsNotCounted(t *testing.T) {
 
 // Verifies: EVD-006
 func TestAPointWithoutEvidenceFails(t *testing.T) {
+	t.Parallel()
 	bare := []*harnessv1alpha1.Point{{Point: "A point.", Outcome: harnessv1alpha1.Point_OUTCOME_PASS}}
 	reviewKeys := projections.Keys{Plan: "plan-a", Invocation: "inv-1", HeadTree: "tree-1"}
 	t.Run("a plan review pass with a point without evidence", func(t *testing.T) {
+		t.Parallel()
 		out := &workflowv1alpha1.PlanReviewOutput{Verdict: workflowv1alpha1.PlanReviewOutput_VERDICT_PASS, Points: append(passed(), bare...)}
 		got := project(t, byFact(t, "plan.review"), reviewKeys, []*cloudeventsv1.CloudEvent{
 			added(t, 1, "plan-a"), reviewRequested(t, 2, "plan-a", "inv-1", planReviewMessage), result(t, 3, "inv-1", nil, out),
@@ -1492,6 +1537,7 @@ func TestAPointWithoutEvidenceFails(t *testing.T) {
 		}
 	})
 	t.Run("an audit pass with no point", func(t *testing.T) {
+		t.Parallel()
 		out := &eventsv1alpha1.VerdictRecorded{Verdict: eventsv1alpha1.VerdictRecorded_VERDICT_PASS}
 		got := project(t, byFact(t, "conformance.audit"), auditKeys("inv-1"), []*cloudeventsv1.CloudEvent{
 			added(t, 1, "plan-a"), auditRequested(t, 2, "plan-a", "inv-1", "tree-1"), result(t, 3, "inv-1", nil, out),
@@ -1501,6 +1547,7 @@ func TestAPointWithoutEvidenceFails(t *testing.T) {
 		}
 	})
 	t.Run("a refinement check pass with a failed point", func(t *testing.T) {
+		t.Parallel()
 		out := &workflowv1alpha1.RefinementCheckOutput{
 			Verdict: workflowv1alpha1.RefinementCheckOutput_VERDICT_PASS,
 			Points:  append(passed(), proved(harnessv1alpha1.Point_OUTCOME_FAIL)...),
@@ -1514,6 +1561,7 @@ func TestAPointWithoutEvidenceFails(t *testing.T) {
 		}
 	})
 	t.Run("an agreement without evidence", func(t *testing.T) {
+		t.Parallel()
 		planOut := &workflowv1alpha1.PlanningOutput{Changes: []*workflowv1alpha1.PlanningOutput_Change{{Id: "c1"}}}
 		out := &workflowv1alpha1.PlanReviewOutput{
 			Verdict: workflowv1alpha1.PlanReviewOutput_VERDICT_PASS, Points: passed(),
@@ -1529,6 +1577,7 @@ func TestAPointWithoutEvidenceFails(t *testing.T) {
 		}
 	})
 	t.Run("a compare run's agreement without evidence", func(t *testing.T) {
+		t.Parallel()
 		out := &workflowv1alpha1.AnswerComparison{Comparisons: []*workflowv1alpha1.AnswerComparison_Comparison{
 			{QuestionId: "q1", Agree: true}, {QuestionId: "q2", Agree: true, Evidence: proof()},
 		}}
@@ -1566,8 +1615,10 @@ func disagreedWith(t *testing.T, second *workflowv1alpha1.SecondOpinion, out *wo
 
 // Verifies: EVD-007
 func TestAGamingPointFailsTheVerdict(t *testing.T) {
+	t.Parallel()
 	gaming := append(passed(), proved(harnessv1alpha1.Point_OUTCOME_GAMING)...)
 	t.Run("in the work under audit", func(t *testing.T) {
+		t.Parallel()
 		out := &eventsv1alpha1.VerdictRecorded{Verdict: eventsv1alpha1.VerdictRecorded_VERDICT_PASS, Points: gaming}
 		got := project(t, byFact(t, "conformance.audit"), auditKeys("inv-1"), []*cloudeventsv1.CloudEvent{
 			added(t, 1, "plan-a"), auditRequested(t, 2, "plan-a", "inv-1", "tree-1"), result(t, 3, "inv-1", nil, out),
@@ -1577,6 +1628,7 @@ func TestAGamingPointFailsTheVerdict(t *testing.T) {
 		}
 	})
 	t.Run("in a plan's compare run", func(t *testing.T) {
+		t.Parallel()
 		out := compared(map[string]bool{"q1": true, "q2": true})
 		out.Points = gaming
 		if got := disagreedWith(t, answeredBoth(), out); !slices.Equal(got, []string{"q1", "q2"}) {
@@ -1584,6 +1636,7 @@ func TestAGamingPointFailsTheVerdict(t *testing.T) {
 		}
 	})
 	t.Run("in a plan's second opinion", func(t *testing.T) {
+		t.Parallel()
 		second := answeredBoth()
 		second.Points = gaming
 		if got := disagreedWith(t, second, compared(map[string]bool{"q1": true, "q2": true})); !slices.Equal(got, []string{"q1", "q2"}) {
@@ -1593,6 +1646,7 @@ func TestAGamingPointFailsTheVerdict(t *testing.T) {
 }
 
 func TestEveryProjectionKeepsTheContract(t *testing.T) {
+	t.Parallel()
 	catalog, err := facts.Catalog()
 	if err != nil {
 		t.Fatal(err)
@@ -1841,6 +1895,7 @@ func quote(part workflowv1alpha1.RefinementCheckOutput_Quote_Part, sub, text str
 //
 // Verifies: NCK-002, NCK-003, NCK-007, NCK-008
 func TestRefinementCheckIsWhatTheCheckOutputComesToAgainstTheHandoffDocument(t *testing.T) {
+	t.Parallel()
 	const (
 		contradiction = workflowv1alpha1.RefinementCheckOutput_Finding_KIND_CONTRADICTION
 		gap           = workflowv1alpha1.RefinementCheckOutput_Finding_KIND_GAP
@@ -1888,6 +1943,7 @@ func TestRefinementCheckIsWhatTheCheckOutputComesToAgainstTheHandoffDocument(t *
 	p := byFact(t, "refinement.check")
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			log := []*cloudeventsv1.CloudEvent{
 				refinementAdded(t, 1, "plan-a"), checkRequested(t, 2, "plan-a", "inv-1", refinementMessage), result(t, 3, "inv-1", nil, tt.out),
 			}
@@ -1908,6 +1964,7 @@ func TestRefinementCheckIsWhatTheCheckOutputComesToAgainstTheHandoffDocument(t *
 //
 // Verifies: NCK-008
 func TestRefinementCheckIsMissingWhenTheInvocationIsNotTheChecksOfThePlan(t *testing.T) {
+	t.Parallel()
 	p := byFact(t, "refinement.check")
 	pass := &workflowv1alpha1.RefinementCheckOutput{Verdict: workflowv1alpha1.RefinementCheckOutput_VERDICT_PASS}
 	log := []*cloudeventsv1.CloudEvent{
@@ -1950,6 +2007,7 @@ func TestRefinementCheckIsMissingWhenTheInvocationIsNotTheChecksOfThePlan(t *tes
 
 // Verifies: ARB-009
 func TestTheArbitrationFactHoldsTheReversal(t *testing.T) {
+	t.Parallel()
 	ruled := func(n int, plan, matter, tree string, forWork bool) *cloudeventsv1.CloudEvent {
 		return event(t, n, &eventsv1alpha1.ArbitrationRuled{
 			Plan: plan, Matter: matter, Tree: tree, ForWork: forWork, OtherMakers: true, Models: []string{"challenger", "arbitrator"},
@@ -1992,6 +2050,7 @@ func TestTheArbitrationFactHoldsTheReversal(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			got := project(t, byFact(t, "arbitration"), projections.Keys{Plan: "plan-a", Matter: "planReview"}, tt.events)
 			if !proto.Equal(got, tt.want) {
 				t.Errorf("arbitration = %v, want %v", got, tt.want)

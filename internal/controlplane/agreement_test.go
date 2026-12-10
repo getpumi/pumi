@@ -36,6 +36,8 @@ type agreementCase struct {
 		Context   json.RawMessage `json:"context"`
 	} `json:"request"`
 	Entities  json.RawMessage `json:"entities"`
+	Decision  string          `json:"decision"`
+	Reason    json.RawMessage `json:"reason,omitempty"`
 	NumErrors int             `json:"num_errors"`
 }
 
@@ -90,26 +92,72 @@ func agreementCases(t *testing.T, root fs.FS, p string) []agreementCase {
 	return cases
 }
 
-// cliDecision runs the Rust cedar CLI's authorize command on one request
-// in dir, where the schema, policies, entities and request files are, and
-// returns ALLOW for exit status 0 and DENY for exit status 2.
-func cliDecision(t *testing.T, dir string) string {
+// checkFileAgrees decides the cases of the run-tests file p with Decide, as
+// make cedar joins its policies, checks those decisions with the cedar CLI and
+// records each decision of a case without evaluation errors in seen.
+func checkFileAgrees(t *testing.T, root fs.FS, p string, seen map[string]bool) {
 	t.Helper()
-	cmd := exec.CommandContext(t.Context(), "cedar", "authorize",
-		"--schema", "schema.cedarschema", "--policies", "policies.cedar",
-		"--entities", "entities.json", "--request-json", "request.json")
+	lowerName := strings.TrimSuffix(p, ".tests.json") + ".cedar"
+	lower, err := fs.ReadFile(root, lowerName)
+	if err != nil {
+		t.Fatalf("%s has no policy file beside it: %v", p, err)
+	}
+	// As make cedar does, a lower set is joined to the invariants, and
+	// the invariants' own cases run on the invariants alone.
+	files, joined := []PolicyFile{{Name: lowerName, Text: string(lower)}}, string(lower)
+	if lowerName != invariantsPath {
+		files = append([]PolicyFile{{Name: invariantsPath, Text: policy.Invariants}}, files...)
+		joined = policy.Invariants + "\n" + joined
+	}
+	d, err := NewDecider(policy.Schema, files...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := agreementCases(t, root, p)
+	for i, c := range cases {
+		decision := decide(t, d, c)
+		if c.NumErrors > 0 {
+			if decision != "deny" {
+				t.Errorf("%s: Decide() = %s for the case %q, whose evaluation has %d errors", p, decision, c.Name, c.NumErrors)
+			}
+			continue
+		}
+		seen[decision] = true
+		cases[i].Decision = decision
+	}
+	for _, line := range cliFailures(t, joined, cases) {
+		t.Errorf("%s: the cedar CLI does not decide as Decide: %s", p, line)
+	}
+}
+
+// cliFailures runs the Rust cedar CLI's run-tests command once on the cases
+// with the schema and the policies text, and returns the lines of the cases
+// it failed. Each case's decision is the one to check against the CLI.
+func cliFailures(t *testing.T, policies string, cases []agreementCase) []string {
+	t.Helper()
+	dir := t.TempDir()
+	tests, err := json.Marshal(cases)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, dir, "schema.cedarschema", []byte(policy.Schema))
+	writeFile(t, dir, "policies.cedar", []byte(policies))
+	writeFile(t, dir, "tests.json", tests)
+	cmd := exec.CommandContext(t.Context(), "cedar", "run-tests",
+		"--schema", "schema.cedarschema", "--policies", "policies.cedar", "--tests", "tests.json")
 	cmd.Dir = dir
 	out, err := cmd.CombinedOutput()
-	var exit *exec.ExitError
-	switch {
-	case err == nil:
-		return "ALLOW"
-	case errors.As(err, &exit) && exit.ExitCode() == 2:
-		return "DENY"
-	default:
-		t.Fatalf("cedar authorize: %v\n%s", err, out)
-		return ""
+	var failed []string
+	for _, line := range strings.Split(string(out), "\n") {
+		if strings.Contains(line, "... fail") || strings.Contains(line, "... error") {
+			failed = append(failed, strings.TrimSpace(line))
+		}
 	}
+	var exit *exec.ExitError
+	if err != nil && (!errors.As(err, &exit) || len(failed) == 0) {
+		t.Fatalf("cedar run-tests: %v\n%s", err, out)
+	}
+	return failed
 }
 
 // writeFile writes b to name in dir.
@@ -120,7 +168,12 @@ func writeFile(t *testing.T, dir, name string, b []byte) {
 	}
 }
 
+// TestDecideAgreesWithTheCedarCLIOnEveryRunTestsCase takes over a second,
+// because it runs cedar run-tests once for each file of cases, which is the CLI
+// that Decide has to agree with: only the CLI itself shows that it decides
+// as Decide does (decisions 0582, 0585 and 0586).
 func TestDecideAgreesWithTheCedarCLIOnEveryRunTestsCase(t *testing.T) {
+	t.Parallel()
 	root := os.DirFS(repoRoot)
 	seen := map[string]bool{}
 	files := runTestsFiles(t)
@@ -128,53 +181,19 @@ func TestDecideAgreesWithTheCedarCLIOnEveryRunTestsCase(t *testing.T) {
 		t.Fatal("the repository has no cedar run-tests files")
 	}
 	for _, p := range files {
-		lowerName := strings.TrimSuffix(p, ".tests.json") + ".cedar"
-		lower, err := fs.ReadFile(root, lowerName)
-		if err != nil {
-			t.Fatalf("%s has no policy file beside it: %v", p, err)
-		}
-		// As make cedar does, a lower set is joined to the invariants, and
-		// the invariants' own cases run on the invariants alone.
-		files, joined := []PolicyFile{{Name: lowerName, Text: string(lower)}}, string(lower)
-		if lowerName != invariantsPath {
-			files = append([]PolicyFile{{Name: invariantsPath, Text: policy.Invariants}}, files...)
-			joined = policy.Invariants + "\n" + joined
-		}
-		d, err := NewDecider(policy.Schema, files...)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, c := range agreementCases(t, root, p) {
-			t.Run(p+"/"+c.Name, func(t *testing.T) {
-				seen[checkAgreement(t, d, joined, c)] = true
-			})
-		}
+		checkFileAgrees(t, root, p, seen)
 	}
-	// Both decisions occur, so the test shows that each exit status is
-	// read, not only that the two deciders agree on one answer.
-	if !seen["ALLOW"] || !seen["DENY"] {
-		t.Errorf("the cedar CLI decided %v; the cases need both ALLOW and DENY", seen)
+	// Both decisions occur, so the test shows that the CLI is checked on
+	// each, not only that the two deciders agree on one answer.
+	if !seen["allow"] || !seen["deny"] {
+		t.Errorf("the cases were decided %v; they need both allow and deny", seen)
 	}
 }
 
-// checkAgreement decides c with d and with the cedar CLI on the policies
-// text, fails when the two decisions differ, and returns the CLI's
-// decision. A case whose evaluation has errors is the one intended
-// difference: the CLI skips a policy that fails, as cedar run-tests
-// expects, and Decide denies (decision 0146).
-func checkAgreement(t *testing.T, d *Decider, policies string, c agreementCase) string {
+// decide decides c with d and returns allow or deny, as run-tests writes a
+// decision.
+func decide(t *testing.T, d *Decider, c agreementCase) string {
 	t.Helper()
-	dir := t.TempDir()
-	writeFile(t, dir, "schema.cedarschema", []byte(policy.Schema))
-	writeFile(t, dir, "policies.cedar", []byte(policies))
-	writeFile(t, dir, "entities.json", c.Entities)
-	request, err := json.Marshal(c.Request)
-	if err != nil {
-		t.Fatal(err)
-	}
-	writeFile(t, dir, "request.json", request)
-	cli := cliDecision(t, dir)
-
 	var context cedartypes.Record
 	if err := json.Unmarshal(c.Request.Context, &context); err != nil {
 		t.Fatalf("cannot read the context: %v", err)
@@ -190,21 +209,14 @@ func checkAgreement(t *testing.T, d *Decider, policies string, c agreementCase) 
 		Context:   context,
 		Entities:  entities,
 	})
-	decide := "DENY"
 	if got.Allow {
-		decide = "ALLOW"
+		return "allow"
 	}
-	want := cli
-	if c.NumErrors > 0 {
-		want = "DENY"
-	}
-	if decide != want {
-		t.Errorf("Decide() = %s (%+v), cedar authorize = %s, %d evaluation errors expected", decide, got, cli, c.NumErrors)
-	}
-	return cli
+	return "deny"
 }
 
 func TestAgreementCasesInlineAnEntitiesFile(t *testing.T) {
+	t.Parallel()
 	root := fstest.MapFS{
 		"p/x.tests.json": {Data: []byte(`[{"name":"a","entities":"e.json"},{"name":"b","entities":[]}]`)},
 		"p/e.json":       {Data: []byte(`[{"uid":{"type":"T","id":"1"},"attrs":{},"parents":[]}]`)},

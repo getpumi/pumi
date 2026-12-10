@@ -220,6 +220,7 @@ func trailersOf(decision string, before ...string) string {
 //
 // Verifies: AMG-002, AMG-003, AMG-004, AMG-006, AMG-007
 func TestTheMergeHasTheMergeMessageAndTheDecision(t *testing.T) {
+	t.Parallel()
 	p := writtenAndApproved(t, signOff)
 	p.readHead(t)
 	if got := p.gate.headCommits["merge"]; got != "head-t2b" {
@@ -261,6 +262,7 @@ func checkDecisionField(t *testing.T, text, id string) {
 
 // Verifies: AMG-003
 func TestAPlanWithNoSignOffHasNoSignedOffByTrailer(t *testing.T) {
+	t.Parallel()
 	p := writtenAndApproved(t, "")
 	p.readHead(t)
 	want := trailersOf(p.mergeDecision(t), "Assisted-by: claude-code (m1)", "Assisted-by: codex (m2)", "Reviewed-by: jane@example.com")
@@ -275,6 +277,7 @@ func TestAPlanWithNoSignOffHasNoSignedOffByTrailer(t *testing.T) {
 //
 // Verifies: AMG-004
 func TestTheWorkOfAStoppedRunThatARetryKeptIsCredited(t *testing.T) {
+	t.Parallel()
 	p := newMergePlan(t, "")
 	p.ran(t, "implementing", "claude-code", "m1", "", "t2b", eventsv1alpha1.InvocationFinished_OUTCOME_FAILED)
 	p.ran(t, "implementing", "codex", "m2", `{"summary":"Adds X."}`, "", passedOK)
@@ -291,6 +294,7 @@ func TestTheWorkOfAStoppedRunThatARetryKeptIsCredited(t *testing.T) {
 //
 // Verifies: AMG-006
 func TestAnOverrideOfTheDeniedMergeGivesTheMergeItsDecision(t *testing.T) {
+	t.Parallel()
 	p := writtenAndApproved(t, signOff)
 	p.gate.deny = map[string]bool{"merge": true, "retry": true}
 	p.readHead(t)
@@ -321,6 +325,7 @@ func TestAnOverrideOfTheDeniedMergeGivesTheMergeItsDecision(t *testing.T) {
 //
 // Verifies: AMG-004, AMG-006
 func TestARetriedMergeKeepsItsMessageAndDecision(t *testing.T) {
+	t.Parallel()
 	p := writtenAndApproved(t, signOff)
 	p.readHead(t)
 	first := p.mergeAction(t)
@@ -340,6 +345,7 @@ func TestARetriedMergeKeepsItsMessageAndDecision(t *testing.T) {
 //
 // Verifies: AMG-005
 func TestThePushShowsTheMergeMessage(t *testing.T) {
+	t.Parallel()
 	p := newMergePlan(t, signOff)
 	p.ran(t, "implementing", "claude-code", "m1", `{"summary":"Adds X."}`, "t1", passedOK)
 	want := "Adds X.\n\n## Merge commit message\n\n```\nPlan a1\n\nAdds X.\n\n" +
@@ -357,6 +363,7 @@ func TestThePushShowsTheMergeMessage(t *testing.T) {
 //
 // Verifies: AMG-005
 func TestTheMergeMessagesFenceOutlastsTheSummarys(t *testing.T) {
+	t.Parallel()
 	p := newMergePlan(t, "")
 	p.ran(t, "implementing", "", "", `{"summary":"Run:\n\n`+"````"+`\nmake test\n`+"````"+`"}`, "t1", passedOK)
 	body := pushOf(t, p.k, p.r, "pushing").GetBody()
@@ -368,6 +375,7 @@ func TestTheMergeMessagesFenceOutlastsTheSummarys(t *testing.T) {
 
 // Verifies: AMG-001
 func TestAHeadStateReadInDoubtRunsAgainWithoutAsking(t *testing.T) {
+	t.Parallel()
 	k, r := pushKernel(t, &scriptClient{})
 	req := mustRequest(t, r, "ready-to-merge", k.states["ready-to-merge"].GetInvoke())
 	checkRetriedWithoutAsking(t, req, "ready-to-merge", harnessv1alpha1.ForgeAction_KIND_HEAD_STATE)
@@ -402,6 +410,7 @@ func mergeInDoubt(t *testing.T, happened bool, commit string) (*mergePlan, *harn
 //
 // Verifies: AMG-009
 func TestAMergeInDoubtThatHappenedIsRecordedAndThePlanMerges(t *testing.T) {
+	t.Parallel()
 	p, action := mergeInDoubt(t, true, "m")
 	appended := slices.Clone(p.gate.appended)
 	if len(appended) != 2 || appended[0].GetType() != events.TypeMergePerformed || appended[1].GetType() != events.TypeInvocationFinished {
@@ -438,6 +447,7 @@ func TestAMergeInDoubtThatHappenedIsRecordedAndThePlanMerges(t *testing.T) {
 //
 // Verifies: AMG-009
 func TestAMergeInDoubtThatHappenedWithNoCommitIsAnError(t *testing.T) {
+	t.Parallel()
 	p := writtenAndApproved(t, signOff)
 	p.readHead(t)
 	p.mergeAction(t)
@@ -461,6 +471,7 @@ func TestAMergeInDoubtThatHappenedWithNoCommitIsAnError(t *testing.T) {
 //
 // Verifies: AMG-009
 func TestAMergeInDoubtThatDidNotHappenRunsAgain(t *testing.T) {
+	t.Parallel()
 	p, _ := mergeInDoubt(t, false, "")
 	for _, e := range p.gate.appended {
 		if e.GetType() == events.TypeMergePerformed || e.GetType() == events.TypeInvocationFinished {
@@ -481,6 +492,7 @@ func TestAMergeInDoubtThatDidNotHappenRunsAgain(t *testing.T) {
 //
 // Verifies: AMG-004
 func TestAStoppedRunThatARetryContinuedIsCredited(t *testing.T) {
+	t.Parallel()
 	p := newMergePlan(t, "")
 	p.ran(t, "implementing", "claude-code", "m1", "", "t2b", eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED)
 	p.ran(t, "implementing", "codex", "m2", `{"summary":"Adds X."}`, "t2c", passedOK)

@@ -5,7 +5,6 @@ package main
 
 import (
 	"fmt"
-	"os"
 	"os/exec"
 	"slices"
 	"strings"
@@ -26,6 +25,7 @@ import (
 //
 // Verifies: MRG-001
 func TestTheWiringWritesThePlansHeadCommitInTheClone(t *testing.T) {
+	t.Parallel()
 	dir, parent, tree, date := cloneWithAnOldCommit(t)
 	for _, tc := range []struct {
 		name, signoff, wantMessage string
@@ -34,6 +34,7 @@ func TestTheWiringWritesThePlansHeadCommitInTheClone(t *testing.T) {
 		{"without one", "", "Plan p\n\nTrack: t\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			c := kernel.PlanCommit{Plan: "p", Track: "t", SignedOffBy: tc.signoff, Parent: parent, Tree: tree}
 			name, text, err := headCommit(t.Context(), dir, c)
 			if err != nil {
@@ -59,6 +60,7 @@ func TestTheWiringWritesThePlansHeadCommitInTheClone(t *testing.T) {
 //
 // Verifies: MRG-001
 func TestTheWiringRefusesAParentThatTheCloneDoesNotHave(t *testing.T) {
+	t.Parallel()
 	dir, parent, tree, _ := cloneWithAnOldCommit(t)
 	missing := strings.Repeat("0", len(parent))
 	_, _, err := headCommit(t.Context(), dir, kernel.PlanCommit{Plan: "p", Track: "t", Parent: missing, Tree: tree})
@@ -73,8 +75,9 @@ func TestTheWiringRefusesAParentThatTheCloneDoesNotHave(t *testing.T) {
 // raw, "<seconds> <zone>".
 func cloneWithAnOldCommit(t *testing.T) (dir, parent, tree, date string) {
 	t.Helper()
-	t.Setenv("GIT_COMMITTER_DATE", "2020-01-02T03:04:05+0200")
 	dir = newClone(t)
+	git(t, dir, exec.CommandContext(t.Context(), "git", "commit", "--quiet", "--amend", "--allow-empty", "--no-edit"),
+		"GIT_COMMITTER_DATE=2020-01-02T03:04:05+0200")
 	parent = gitOutput(t, dir, exec.CommandContext(t.Context(), "git", "rev-parse", "main"))
 	tree = gitOutput(t, dir, exec.CommandContext(t.Context(), "git", "rev-parse", "main^{tree}"))
 	date = gitOutput(t, dir, exec.CommandContext(t.Context(), "git", "log", "-1", "--format=%cd", "--date=raw", "main"))
@@ -100,9 +103,8 @@ func catCommit(t *testing.T, dir, name string) string {
 //
 // Verifies: MRG-002
 func TestTheWiringReadsTheClonesGitUser(t *testing.T) {
+	t.Parallel()
 	// No global configuration may give the clone a user.
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
-	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	dir := newClone(t)
 	ctx := t.Context()
 	if name, email, err := gitUser(ctx, dir); err != nil || name != "" || email != "" {
@@ -131,6 +133,7 @@ func TestTheWiringReadsTheClonesGitUser(t *testing.T) {
 //
 // Verifies: MRG-001, MRG-002, MRG-011
 func TestAPlanAddedWithASignOffIsSignedOffInItsBranch(t *testing.T) {
+	t.Parallel()
 	c := newCommandClone(t, "tracks", adapterWritesAFile).withWritePaths()
 	git(t, c.dir, exec.CommandContext(t.Context(), "git", "config", "user.name", ""))
 	if out, err := c.pumi("add", "--config", c.config, "--track", "a", "--signoff", "a0"); err == nil || !strings.Contains(err.Error(), "no name") {
@@ -225,17 +228,21 @@ func expectMergeGates(t *testing.T, level controlplane.Config, signed bool, answ
 //
 // Verifies: MRG-012
 func TestTheMergeGatesHoldAtTheLevelsAProjectRuns(t *testing.T) {
+	t.Parallel()
 	levels := map[string]func(*testing.T) controlplane.Config{
 		"the public default profile": publicDefaultLevel,
 		"the repository's own file":  ownLevel,
 	}
 	for name, load := range levels {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			level := load(t)
 			t.Run("signed and approved", func(t *testing.T) {
+				t.Parallel()
 				expectMergeGates(t, level, true, eventsv1alpha1.ApprovalRecorded_ANSWER_APPROVED)
 			})
 			t.Run("not signed and rejected", func(t *testing.T) {
+				t.Parallel()
 				expectMergeGates(t, level, false, eventsv1alpha1.ApprovalRecorded_ANSWER_REJECTED)
 			})
 		})

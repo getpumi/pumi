@@ -23,6 +23,7 @@ func dcoOutput(commit string, value bool) *workflowv1alpha1.CheckingOutput {
 
 // Verifies: MRG-005
 func TestDcoSignedIsTheLastCheckingOutputOfTheHeadTreeForTheHeadCommit(t *testing.T) {
+	t.Parallel()
 	p := byFact(t, "dco.signed")
 	log := []*cloudeventsv1.CloudEvent{
 		added(t, 1, "plan-a"),
@@ -71,6 +72,7 @@ func ingested(t *testing.T, n int, commit, check string, result eventsv1alpha1.C
 
 // Verifies: MRG-007
 func TestOutsideChecksAreTheChecksWhoseLastResultForTheCommitPassed(t *testing.T) {
+	t.Parallel()
 	p := byFact(t, "outside.checks")
 	passed, failed, pending := eventsv1alpha1.CheckIngested_RESULT_PASSED, eventsv1alpha1.CheckIngested_RESULT_FAILED, eventsv1alpha1.CheckIngested_RESULT_PENDING
 	log := []*cloudeventsv1.CloudEvent{

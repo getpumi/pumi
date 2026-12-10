@@ -82,6 +82,7 @@ func statusRun(t *testing.T, log *fakeLog, wf *workflowv1alpha1.Workflow) string
 //
 // Verifies: PRQ-006
 func TestStatusShowsTheChangesWithTheApprovalRequest(t *testing.T) {
+	t.Parallel()
 	f := &fakeLog{t: t}
 	f.add(events.New(&eventsv1alpha1.PlanAdded{Plan: "p", Track: "t"}, f.next()))
 	f.add(events.New(&eventsv1alpha1.PlanAdded{Plan: "q", Track: "t"}, f.next()))
@@ -133,6 +134,7 @@ func TestStatusShowsTheChangesWithTheApprovalRequest(t *testing.T) {
 // plan whose last output makes each such change again lists none (decision
 // 0457).
 func TestTheApprovalRequestListsTheChangesALaterPlanningLeftOut(t *testing.T) {
+	t.Parallel()
 	f := &fakeLog{t: t}
 	f.add(events.New(&eventsv1alpha1.PlanAdded{Plan: "p", Track: "t"}, f.next()))
 	f.add(events.New(&eventsv1alpha1.PlanAdded{Plan: "q", Track: "t"}, f.next()))

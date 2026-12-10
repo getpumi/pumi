@@ -25,6 +25,7 @@ const testBinary = "/proc/self/exe"
 // TestASecondProcessCannotOpenTheLog. It does nothing unless helperDir is
 // set. It prints what Open returned and exits with status 3 when Open fails.
 func TestOpenInAnotherProcess(t *testing.T) {
+	t.Parallel()
 	dir := os.Getenv(helperDir)
 	if dir == "" {
 		t.Skip("run only by TestASecondProcessCannotOpenTheLog")
@@ -39,6 +40,7 @@ func TestOpenInAnotherProcess(t *testing.T) {
 }
 
 func TestASecondProcessCannotOpenTheLog(t *testing.T) {
+	t.Parallel()
 	dir := newClone(t)
 	l := open(t, dir)
 
@@ -65,6 +67,7 @@ func TestASecondProcessCannotOpenTheLog(t *testing.T) {
 }
 
 func TestASecondOpenInTheSameProcessFails(t *testing.T) {
+	t.Parallel()
 	dir := newClone(t)
 	open(t, dir)
 	l, err := Open(t.Context(), dir)

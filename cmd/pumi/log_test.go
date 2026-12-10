@@ -29,6 +29,7 @@ import (
 // started and fired no transition in the workflow's initial state, as pumi
 // status with the configuration file does.
 func TestStatusThroughTheSocketShowsTheInitialState(t *testing.T) {
+	t.Parallel()
 	c := newCommandClone(t, "tracks", adapterWaits)
 	r := c.start()
 	c.must("add", "--track", "a", "a1")
@@ -45,7 +46,13 @@ func TestStatusThroughTheSocketShowsTheInitialState(t *testing.T) {
 
 // TestLogPrintsTheRecentOutputOfARunningInvocation: while pumi run runs
 // an invocation, pumi log prints its recent output through the socket.
+//
+// It takes over a second, because it starts pumi run and the fake adapter as a
+// process and asks pumi log through the socket until the adapter's line
+// arrives. Reading the output of a running invocation through the socket is the
+// rule, so it needs a running invocation (decision 0586).
 func TestLogPrintsTheRecentOutputOfARunningInvocation(t *testing.T) {
+	t.Parallel()
 	c := newCommandClone(t, "tracks", adapterWaits)
 	r := c.start()
 	c.must("add", "--track", "a", "a1")
@@ -72,6 +79,7 @@ func TestLogPrintsTheRecentOutputOfARunningInvocation(t *testing.T) {
 // pumi run runs and from the log opened in its own process after it
 // stopped.
 func TestLogPrintsTheStoredLog(t *testing.T) {
+	t.Parallel()
 	c := newCommandClone(t, "tracks", adapterSucceeds)
 	r := c.start()
 	c.must("add", "--track", "a", "a1")
@@ -153,6 +161,7 @@ func (c *commandClone) requestAsKernel(plan, invocation string) {
 // and has sent no output, and fails for an invocation that the log does
 // not have.
 func TestLogSaysWhenThereIsNoLog(t *testing.T) {
+	t.Parallel()
 	c := newCommandClone(t, "tracks", adapterWaits)
 	c.must("add", "--config", c.config, "--track", "a", "a1")
 	c.requestAsKernel("a1", "a1/1")
@@ -168,6 +177,7 @@ func TestLogSaysWhenThereIsNoLog(t *testing.T) {
 // is current and whose runner sent no output, as after pumi run stopped
 // while it ran, has no output to print yet.
 func TestLogOfARunningInvocationWithNoOutputSaysSo(t *testing.T) {
+	t.Parallel()
 	c := newCommandClone(t, "tracks", adapterWaits)
 	r := c.start()
 	c.must("add", "--track", "a", "a1")

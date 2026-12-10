@@ -22,7 +22,7 @@ import (
 func readFixture(t *testing.T, out string) *fixture {
 	t.Helper()
 	f := newFixture(t, forgeReadMode)
-	t.Setenv(fakeAdapterOutput, out)
+	setFake(t, fakeAdapterOutput, out)
 	f.withForge(t)
 	f.externalAction()
 	f.doc.OutputMessage = "pumi.forge.v1alpha1.CheckResults"
@@ -43,6 +43,7 @@ const passedAndPending = `{"headCommit":"h2","results":[` +
 //
 // Verifies: CIR-003
 func TestEachResultReadIsReportedAsACheckIngested(t *testing.T) {
+	t.Parallel()
 	report := readFixture(t, passedAndPending).runOne(t)
 	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
 		t.Fatalf("the outcome is %v, want succeeded", report.GetOutcome())
@@ -73,6 +74,7 @@ func TestEachResultReadIsReportedAsACheckIngested(t *testing.T) {
 //
 // Verifies: CIR-002
 func TestAReadWithAWrongResultFails(t *testing.T) {
+	t.Parallel()
 	const good = `{"check":"ci","commit":"h2","result":"RESULT_PASSED"}`
 	of := func(results ...string) string {
 		return `{"headCommit":"h2","results":[` + strings.Join(results, ",") + `]}`
@@ -86,6 +88,7 @@ func TestAReadWithAWrongResultFails(t *testing.T) {
 		"an unknown result":           {of(good, `{"check":"lint","commit":"h2","result":9}`), "not passed, failed or pending"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			readFixture(t, tc.out).checkFailsWithNothing(t, tc.why)
 		})
 	}
@@ -109,10 +112,18 @@ func (f *fixture) checkFailsWithNothing(t *testing.T, why string) {
 // sooner than the check interval after the claim, the lease is renewed while
 // the runner waits, and the read's seconds do not hold the wait.
 //
+// It takes about four seconds, because the rule is a wait in real time before
+// the forge adapter starts, and the interval has to be longer than the fake
+// adapter can start late or run under the load of the other tests (decisions
+// 0583 and 0586).
+//
 // Verifies: CIR-005
 func TestTheRunnerWaitsTheCheckIntervalBeforeARead(t *testing.T) {
-	// Long enough that a test binary built with -race, which takes about a
-	// second to start, neither starts that late by itself nor runs that long.
+	t.Parallel()
+	// Long enough that the fake adapter, a test binary built with -race,
+	// neither starts that late by itself nor runs that long, under the load
+	// of the other tests. Without GORACE=atexit_sleep_ms=0 it also waits a
+	// second when it exits.
 	const interval = 4 * time.Second
 	f := readFixture(t, passedAndPending)
 	f.cfg.CheckInterval = interval
@@ -162,6 +173,7 @@ func adapterStart(t *testing.T, log string) time.Time {
 //
 // Verifies: CIR-005
 func TestACancelWhileTheRunnerWaitsReportsTheReadCancelled(t *testing.T) {
+	t.Parallel()
 	f := readFixture(t, passedAndPending)
 	f.cfg.CheckInterval = time.Hour
 	f.service.cancelAt = 2
@@ -183,6 +195,7 @@ func TestACancelWhileTheRunnerWaitsReportsTheReadCancelled(t *testing.T) {
 //
 // Verifies: CIR-005, CIR-006
 func TestAStopWhileTheRunnerWaitsEndsTheReadWithoutAReport(t *testing.T) {
+	t.Parallel()
 	f := readFixture(t, passedAndPending)
 	f.cfg.CheckInterval = time.Hour
 	ctx, stop := context.WithTimeout(t.Context(), 200*time.Millisecond)
@@ -201,6 +214,7 @@ func TestAStopWhileTheRunnerWaitsEndsTheReadWithoutAReport(t *testing.T) {
 //
 // Verifies: CIR-005
 func TestOnlyAReadWaitsTheCheckInterval(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, forgeTokenMode)
 	f.withForge(t)
 	f.externalAction()
@@ -222,6 +236,7 @@ func TestOnlyAReadWaitsTheCheckInterval(t *testing.T) {
 //
 // Verifies: CIR-005
 func TestACancelSeenByTheHeartbeatAfterTheWaitKeepsTheForgeAdapterFromStarting(t *testing.T) {
+	t.Parallel()
 	f := readFixture(t, passedAndPending)
 	f.cfg.CheckInterval = 200 * time.Millisecond
 	// A lease of an hour sends the first heartbeat after 20 minutes, so the

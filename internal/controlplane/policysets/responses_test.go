@@ -43,6 +43,7 @@ func withOwnGates(t *testing.T, gates string) files {
 //
 // Verifies: WRN-001, WRN-014
 func TestAProfileGivesEachGateAResponseAndApproval(t *testing.T) {
+	t.Parallel()
 	f := withOwnGates(t, `    gates { key: "scope" value { max_attempts: 2 response: RESPONSE_WARN } }
     gates { key: "planReview" value { max_attempts: 2 approval_required: true } }
     gates { key: "spec" value { max_attempts: 2 response: RESPONSE_ENFORCE } }
@@ -73,6 +74,7 @@ func TestAProfileGivesEachGateAResponseAndApproval(t *testing.T) {
 //
 // Verifies: WRN-007
 func TestTheConfirmationGateTakesNoResponseOrApproval(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name  string
 		gates string
@@ -83,6 +85,7 @@ func TestTheConfirmationGateTakesNoResponseOrApproval(t *testing.T) {
 `},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			_, err := load(withOwnGates(t, tt.gates))
 			if err == nil || !strings.Contains(err.Error(), "confirmation") {
 				t.Errorf("load = %v, want a refusal that names the confirmation gate", err)
@@ -98,6 +101,7 @@ func TestTheConfirmationGateTakesNoResponseOrApproval(t *testing.T) {
 //
 // Verifies: WRN-008, WRN-014
 func TestTheDefaultProfileSetsEachGatesResponseAndApproval(t *testing.T) {
+	t.Parallel()
 	level, err := load(lockOfDefault(t))
 	if err != nil {
 		t.Fatal(err)
@@ -133,6 +137,7 @@ func TestTheDefaultProfileSetsEachGatesResponseAndApproval(t *testing.T) {
 //
 // Verifies: BAS-006
 func TestTheChecksGateTakesNoResponseOrApproval(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name  string
 		gates string
@@ -145,6 +150,7 @@ func TestTheChecksGateTakesNoResponseOrApproval(t *testing.T) {
 `},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			_, err := load(withOwnGates(t, tt.gates))
 			if err == nil || !strings.Contains(err.Error(), "checks") {
 				t.Errorf("load = %v, want a refusal that names the checks gate", err)
@@ -169,6 +175,7 @@ func TestTheChecksGateTakesNoResponseOrApproval(t *testing.T) {
 //
 // Verifies: WRN-014
 func TestAResponseValueThisReleaseDoesNotKnowIsRefused(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name  string
 		gates string
@@ -180,6 +187,7 @@ func TestAResponseValueThisReleaseDoesNotKnowIsRefused(t *testing.T) {
 `, []string{"confirmation", "response value 3"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			wantRefusal(t, withOwnGates(t, tt.gates), tt.want)
 		})
 	}

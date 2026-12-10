@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -25,6 +26,7 @@ import (
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	"getpumi.dev/pumi/internal/controlplane"
 )
 
 // The tests of the pumi commands run them in this process, on a temporary
@@ -85,15 +87,34 @@ const testPerson = "person@example.com"
 
 // commandWait is how long a test waits for pumi run to reach a state. A
 // passing test waits only as long as pumi run takes, so the limit only bounds
-// how long a stuck test waits before it fails. It was 30 seconds until
-// TestAFailedReadAfterAPendingOneRunsAgain, which waits through 14
-// invocations of about a second each under -race, took more than 30 seconds
-// in CI's test job on the heads of #277 and #278.
+// how long a stuck test waits before it fails. It was 30 seconds until a
+// test that waited through 14 invocations took more than 30 seconds in CI's
+// test job on the heads of #277 and #278, when each test adapter waited a
+// second when it exited (GORACE's atexit_sleep_ms, which make test now sets
+// to 0).
 const commandWait = 2 * time.Minute
 
 func TestMain(m *testing.M) {
 	if mode, ok := os.LookupEnv(testAdapterMode); ok {
 		os.Exit(testAdapter(mode))
+	}
+	// A test binary that a test started with no mode would run every test
+	// again, and start more; it stops instead. go test starts it with -test.
+	// flags, and the runner starts an adapter with none, so a start with no
+	// such flag is a child, whatever environment the test gave it.
+	if !slices.ContainsFunc(os.Args[1:], func(a string) bool { return strings.HasPrefix(a, "-test.") }) {
+		fmt.Fprintln(os.Stderr, testAdapterPrefix+"started with no mode")
+		os.Exit(9)
+	}
+	// git reads no configuration of the user or the system, in the tests'
+	// commands and in pumi's, so the clones' is the only one. The variables
+	// are set once here, not by each test, so that the tests run in parallel
+	// (decision 0587).
+	for name, value := range map[string]string{"GIT_CONFIG_GLOBAL": os.DevNull, "GIT_CONFIG_NOSYSTEM": "1"} {
+		if err := os.Setenv(name, value); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
 	}
 	os.Exit(m.Run())
 }
@@ -254,7 +275,7 @@ type commandClone struct {
 // configuration of the user or the system, so the clone's is the only one.
 func newCommandClone(t *testing.T, workflow, mode string) *commandClone {
 	t.Helper()
-	t.Setenv(testKeyEnv, testProviderKey)
+	setenv(t, testKeyEnv, testProviderKey)
 	return newCommandCloneWith(t, workflow, mode, testModels(t, apiKeyMode))
 }
 
@@ -274,16 +295,26 @@ const (
 const testAdapterName = "test"
 
 // testAdapterHash returns the SHA-256 of the test binary, which is the
-// test adapter.
+// test adapter. It hashes the binary once for every test of the package,
+// because each clone's configuration names it (decision 0585).
 func testAdapterHash(t *testing.T) string {
 	t.Helper()
-	b, err := os.ReadFile("/proc/self/exe")
+	hash, err := adapterHash()
 	if err != nil {
 		t.Fatal(err)
 	}
-	sum := sha256.Sum256(b)
-	return hex.EncodeToString(sum[:])
+	return hash
 }
+
+// adapterHash is the SHA-256 of the test binary, read once.
+var adapterHash = sync.OnceValues(func() (string, error) {
+	b, err := os.ReadFile("/proc/self/exe")
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:]), nil
+})
 
 // adapterEntry returns the entry of the adapters of a model configuration,
 // in text format, that names the executable path with the SHA-256 of the
@@ -320,12 +351,10 @@ func testRole(adapter string) string {
 func newCommandCloneWith(t *testing.T, workflow, mode, models string) *commandClone {
 	t.Helper()
 	p := fakeProvider(t)
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
-	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
-	t.Setenv(testAdapterMode, mode)
+	setenv(t, testAdapterMode, mode)
 	// The test adapter is also the forge adapter of the clone, whose token
 	// the test sets.
-	t.Setenv(testForgeVariable, "test-forge-value")
+	setenv(t, testForgeVariable, "test-forge-value")
 	dir := newClone(t)
 	git(t, dir, exec.CommandContext(t.Context(), "git", "config", "user.email", testPerson))
 	wf, err := filepath.Abs(filepath.Join(workflowsDir, workflow, "workflow.txtpb"))
@@ -358,7 +387,7 @@ models { %s }
 func (c *commandClone) pumi(args ...string) (string, error) {
 	c.t.Helper()
 	var out bytes.Buffer
-	err := execute(c.t.Context(), c.dir, args, &out, &out)
+	err := execute(c.t.Context(), c.environ(), c.dir, args, &out, &out)
 	return out.String(), err
 }
 
@@ -386,7 +415,9 @@ func (c *commandClone) start() *running {
 	c.t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &running{out: &syncBuffer{}, cancel: cancel, done: make(chan error, 1)}
-	go func() { r.done <- execute(ctx, c.dir, []string{"run", "--config", c.config}, r.out, r.out) }()
+	go func() {
+		r.done <- execute(ctx, c.environ(), c.dir, []string{"run", "--config", c.config}, r.out, r.out)
+	}()
 	c.t.Cleanup(func() { r.stop(c.t) })
 	c.waitServed(r)
 	return r
@@ -505,8 +536,9 @@ func (c *commandClone) waitEvent(r *running, typ string) *cloudeventsv1.CloudEve
 }
 
 func TestVersionWritesNameAndVersion(t *testing.T) {
+	t.Parallel()
 	var out bytes.Buffer
-	if err := execute(t.Context(), t.TempDir(), []string{"version"}, &out, &out); err != nil {
+	if err := execute(t.Context(), environmentOf(t), t.TempDir(), []string{"version"}, &out, &out); err != nil {
 		t.Fatalf("pumi version: %v", err)
 	}
 	if got := out.String(); !strings.HasPrefix(got, "pumi ") || !strings.HasSuffix(got, "\n") {
@@ -515,8 +547,9 @@ func TestVersionWritesNameAndVersion(t *testing.T) {
 }
 
 func TestAnUnknownCommandFails(t *testing.T) {
+	t.Parallel()
 	var out bytes.Buffer
-	if err := execute(t.Context(), t.TempDir(), []string{"frobnicate"}, &out, &out); err == nil {
+	if err := execute(t.Context(), environmentOf(t), t.TempDir(), []string{"frobnicate"}, &out, &out); err == nil {
 		t.Errorf("pumi frobnicate succeeded, want an error; it wrote\n%s", out.String())
 	}
 }
@@ -527,6 +560,7 @@ func TestAnUnknownCommandFails(t *testing.T) {
 // merged from the trunk's tree, printing the adapter's lines. After the run
 // stops, pumi status opens the log itself with the configuration file.
 func TestRunRunsThePlansAndPrintsTheRunnersOutput(t *testing.T) {
+	t.Parallel()
 	c := newCommandClone(t, "tracks", adapterSucceeds)
 	trunk := gitOutput(t, c.dir, exec.CommandContext(t.Context(), "git", "rev-parse", "main^{tree}"))
 	r := c.start()
@@ -558,6 +592,7 @@ func TestRunRunsThePlansAndPrintsTheRunnersOutput(t *testing.T) {
 // pumi/blobs/local/<sha256> in the clone's common git directory, and the
 // invocation's result records its path and hash (decision 0232).
 func TestRunStoresTheOutputFilesInTheBlobStore(t *testing.T) {
+	t.Parallel()
 	c := newCommandClone(t, "tracks", adapterReportsAFile)
 	writeFile(t, c.dir, ".gitignore", "/out/\n")
 	git(t, c.dir, exec.CommandContext(t.Context(), "git", "add", ".gitignore"))
@@ -592,6 +627,7 @@ func TestRunStoresTheOutputFilesInTheBlobStore(t *testing.T) {
 // clone's log with the configuration file, and without one it fails; the
 // next pumi run runs what the commands appended.
 func TestCommandsWithNoRunOpenTheLog(t *testing.T) {
+	t.Parallel()
 	c := newCommandClone(t, "tracks", adapterSucceeds)
 	if out, err := c.pumi("status"); err == nil || !strings.Contains(out+err.Error(), "--config") {
 		t.Errorf("pumi status with no run and no configuration file = %q, %v; want an error that names --config", out, err)
@@ -610,12 +646,27 @@ func TestCommandsWithNoRunOpenTheLog(t *testing.T) {
 	c.waitState(r, "a1", "merged")
 }
 
+// shortLease is the lease timeout of the tests that wait for a heartbeat to
+// carry a request to the runner, which sends one each third of it. A lease of
+// 3 s expired in CI under the load of the other tests, when a heartbeat came
+// more than 3 s after the last, and the runner then stopped the invocation.
+const shortLease = 6 * time.Second
+
 // TestCancelARunningPlan: pumi cancel cancels a plan as the person while
 // its agent run runs; the plan is cancelled at once, and the runner stops
 // the adapter and reports the outcome cancelled (decision 0192).
+//
+// It takes a few seconds, because it starts pumi run and the fake adapter as a
+// process, and the cancel reaches the runner with the next heartbeat of the
+// lease, which shortLease brings to every two seconds (decisions 0583 and
+// 0586).
 func TestCancelARunningPlan(t *testing.T) {
+	t.Parallel()
 	c := newCommandClone(t, "tracks", adapterWaits)
-	r := c.start()
+	// The runner learns of the cancel from a heartbeat's response, and sends
+	// a heartbeat each third of the lease's timeout; a short timeout keeps
+	// the test from waiting ten seconds for it (decision 0583).
+	r := c.startWith(func(plane *controlplane.Config) { plane.LeaseTimeout = shortLease })
 	c.must("add", "--track", "a", "a1")
 	c.waitEvent(r, events.TypeInvocationStarted)
 	if row := c.status("--config", c.config)["a1"]; row.state != "implementing" {
@@ -641,6 +692,7 @@ func TestCancelARunningPlan(t *testing.T) {
 // TestCancelOfAPlanThatWasNotAddedFails: pumi cancel names a plan of the
 // log.
 func TestCancelOfAPlanThatWasNotAddedFails(t *testing.T) {
+	t.Parallel()
 	c := newCommandClone(t, "tracks", adapterSucceeds)
 	if out, err := c.pumi("cancel", "--config", c.config, "nope"); err == nil {
 		t.Errorf("pumi cancel of a plan that was not added succeeded: %q", out)
@@ -654,6 +706,7 @@ func TestCancelOfAPlanThatWasNotAddedFails(t *testing.T) {
 // escalation, and pumi answer resolves it as the person; the answer's
 // resume is denied over the caps, so the plan escalates again.
 func TestAnswerAnEscalation(t *testing.T) {
+	t.Parallel()
 	c := newCommandClone(t, "spike", adapterOverCaps)
 	r := c.start()
 	if out, err := c.pumi("answer", "plan-a", "Go", "on."); err == nil {
@@ -688,6 +741,7 @@ func TestAnswerAnEscalation(t *testing.T) {
 // clone's git user.email, and a clone without one refuses the commands
 // that act as a person (decision 0208).
 func TestACloneWithNoUserEmailRefusesThePersonsCommands(t *testing.T) {
+	t.Parallel()
 	c := newCommandClone(t, "tracks", adapterSucceeds)
 	git(t, c.dir, exec.CommandContext(t.Context(), "git", "config", "--unset", "user.email"))
 	for _, args := range [][]string{
@@ -705,5 +759,27 @@ func TestACloneWithNoUserEmailRefusesThePersonsCommands(t *testing.T) {
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
 		t.Fatal(err)
+	}
+}
+
+// TestPumiRunExpiresTheLeasesOfTheLastRunAtStart: pumi run stops while its
+// runner holds the lease of an agent run, and the next pumi run appends the
+// lease's expiry when it starts, not when the lease timeout of 30 s ends
+// (decision 0588).
+func TestPumiRunExpiresTheLeasesOfTheLastRunAtStart(t *testing.T) {
+	t.Parallel()
+	c := newCommandClone(t, "tracks", adapterWaits)
+	r := c.start()
+	c.must("add", "--track", "a", "a1")
+	c.waitEvent(r, events.TypeInvocationStarted)
+	r.stop(t)
+	if expired := ofType(c.log(), events.TypeLeaseExpired); len(expired) != 0 {
+		t.Fatalf("the log has %d lease.expired events before pumi run starts again, want none", len(expired))
+	}
+	started := time.Now()
+	again := c.start()
+	c.waitEvent(again, events.TypeLeaseExpired)
+	if waited := time.Since(started); waited >= controlplane.DefaultLeaseTimeout {
+		t.Errorf("the lease of the last run expired %v after pumi run started, want at once", waited)
 	}
 }

@@ -14,6 +14,7 @@ const complete = "## Epic narrative\n\nThe story.\n\n## Background\n\nWhy.\n\n##
 
 // Verifies: HND-001
 func TestParseHandoffReadsACompleteDocument(t *testing.T) {
+	t.Parallel()
 	h := parseHandoff(complete)
 	if gaps := h.missing(); len(gaps) != 0 {
 		t.Fatalf("a complete document is missing %v", gaps)
@@ -29,6 +30,7 @@ func TestParseHandoffReadsACompleteDocument(t *testing.T) {
 
 // Verifies: HND-002
 func TestParseHandoffIgnoresHeadingsInCodeBlocks(t *testing.T) {
+	t.Parallel()
 	text := strings.Replace(complete, "## Background\n\nWhy.\n", "```\n## Background\nWhy.\n```\n", 1)
 	gaps := parseHandoff(text).missing()
 	if len(gaps) != 1 || !strings.Contains(gaps[0], "background") {

@@ -80,6 +80,7 @@ func settled(t *testing.T, r *planRun) {
 
 // Verifies: UPD-001
 func TestAHeadBehindTheTrunkFiresTheTransitionToTheUpdateOnlyThen(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name string
 		out  string
@@ -91,6 +92,7 @@ func TestAHeadBehindTheTrunkFiresTheTransitionToTheUpdateOnlyThen(t *testing.T) 
 		{"a read that does not parse", `not json`, true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			k, r := pushKernel(t, &scriptClient{})
 			evs := succeeded(t, k, r, "ready-to-merge", tt.out, "")
 			if got := r.skipsBehind(behindTransition(t, k)); got != tt.skip {
@@ -113,6 +115,7 @@ func TestAHeadBehindTheTrunkFiresTheTransitionToTheUpdateOnlyThen(t *testing.T) 
 
 // Verifies: UPD-002
 func TestTheDocumentOfTheUpdateNamesTheHeadCommitAndTheTrunk(t *testing.T) {
+	t.Parallel()
 	k, r := pushKernel(t, &scriptClient{})
 	doc := documentOfState(t, k, r, "updating")
 	action := doc.GetForgeAction()
@@ -130,6 +133,7 @@ func TestTheDocumentOfTheUpdateNamesTheHeadCommitAndTheTrunk(t *testing.T) {
 
 // Verifies: UPD-002
 func TestAnUpdateInDoubtRunsAgainWithoutAsking(t *testing.T) {
+	t.Parallel()
 	k, r := pushKernel(t, &scriptClient{})
 	req := mustRequest(t, r, "updating", k.states["updating"].GetInvoke())
 	checkRetriedWithoutAsking(t, req, "updating", harnessv1alpha1.ForgeAction_KIND_UPDATE)
@@ -165,6 +169,7 @@ func checkBase(t *testing.T, k *kernel, r *planRun, baseTree string) {
 
 // Verifies: UPD-004
 func TestAnUpdateMovesThePlansBaseToTheTrunk(t *testing.T) {
+	t.Parallel()
 	k, r := pushKernel(t, &scriptClient{})
 	evs := updated(t, k, r, `{"trunkCommit":"c2","trunkTree":"tt2"}`)
 	checkBase(t, k, r, "tt2")
@@ -179,6 +184,7 @@ func TestAnUpdateMovesThePlansBaseToTheTrunk(t *testing.T) {
 //
 // Verifies: UPD-004
 func TestAnUpdateThatKeepsTheTreeGivesAHeadCommitOnTheTrunk(t *testing.T) {
+	t.Parallel()
 	k, r := pushKernel(t, &scriptClient{})
 	before := documentOfState(t, k, r, "pushing").GetForgeAction().GetHeadCommit()
 	if !strings.Contains(before.GetText(), "parent c0\n") {
@@ -193,6 +199,7 @@ func TestAnUpdateThatKeepsTheTreeGivesAHeadCommitOnTheTrunk(t *testing.T) {
 
 // Verifies: UPD-004
 func TestAnUpdateOfAPlanWithAChangeTreeAddsTheChangeFolderToTheBase(t *testing.T) {
+	t.Parallel()
 	setup := func() (*kernel, *planRun) {
 		k, r := pushKernel(t, &scriptClient{})
 		r.changeTree = "change-1"
@@ -214,6 +221,7 @@ func TestAnUpdateOfAPlanWithAChangeTreeAddsTheChangeFolderToTheBase(t *testing.T
 
 // Verifies: UPD-004
 func TestAnUpdateThatDidNotSucceedLeavesThePlansBase(t *testing.T) {
+	t.Parallel()
 	k, r := pushKernel(t, &scriptClient{})
 	req := mustRequest(t, r, "updating", k.states["updating"].GetInvoke())
 	if err := k.follow(req); err != nil {
@@ -240,6 +248,7 @@ const conflictsOutput = `{"trunkCommit":"c2","trunkTree":"tt2","conflicts":[` +
 
 // Verifies: UPD-006
 func TestAnUpdateWithConflictsGoesBackToImplementingWithTheirPaths(t *testing.T) {
+	t.Parallel()
 	k, r := pushKernel(t, &scriptClient{})
 	updated(t, k, r, conflictsOutput)
 	task := taskOfState(t, k, r, "implementing")
@@ -269,6 +278,7 @@ func TestAnUpdateWithConflictsGoesBackToImplementingWithTheirPaths(t *testing.T)
 
 // Verifies: UPD-006
 func TestAnUpdateWithNoConflictGivesNoSection(t *testing.T) {
+	t.Parallel()
 	k, r := pushKernel(t, &scriptClient{})
 	updated(t, k, r, `{"trunkCommit":"c2","trunkTree":"tt2"}`)
 	if got := taskOfState(t, k, r, "implementing"); strings.Contains(got, "conflicts") {
@@ -303,6 +313,7 @@ func checkSkips(t *testing.T, k *kernel, r *planRun, conflicts bool) {
 
 // Verifies: UPD-006
 func TestAConflictSkipsTheTransitionsOfTheResultButEscalate(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name      string
 		out       string
@@ -312,6 +323,7 @@ func TestAConflictSkipsTheTransitionsOfTheResultButEscalate(t *testing.T) {
 		{"none", `{"trunkCommit":"c2","trunkTree":"tt2"}`, false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			k, r := pushKernel(t, &scriptClient{})
 			evs := updated(t, k, r, tt.out)
 			checkSkips(t, k, r, tt.conflicts)
@@ -323,6 +335,7 @@ func TestAConflictSkipsTheTransitionsOfTheResultButEscalate(t *testing.T) {
 
 // Verifies: UPD-006
 func TestOnlyTheUpdatesResultSkipsAStatesTransitions(t *testing.T) {
+	t.Parallel()
 	k, r := pushKernel(t, &scriptClient{})
 	succeeded(t, k, r, "ready-to-merge", headStateOutput(false), "")
 	for _, tr := range transitionsOf(t, k, "ready-to-merge", workflow.Result) {
@@ -341,6 +354,7 @@ func TestOnlyTheUpdatesResultSkipsAStatesTransitions(t *testing.T) {
 //
 // Verifies: UPD-005
 func TestTheArchiveRoundAfterAnUpdateComparesWithTheMergedTree(t *testing.T) {
+	t.Parallel()
 	k, r := pushKernel(t, &scriptClient{})
 	succeeded(t, k, r, "archiving", "", "archived-t1")
 	updated(t, k, r, `{"trunkCommit":"c2","trunkTree":"tt2"}`)

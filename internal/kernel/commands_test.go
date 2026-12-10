@@ -7,6 +7,7 @@ import "testing"
 
 // Verifies: GRT-007
 func TestCommandWithinTakesTheCeilingEntriesAsPrefixes(t *testing.T) {
+	t.Parallel()
 	ceiling := []string{"go test", "GOWORK=off make lint", "make test"}
 	for _, tt := range []struct {
 		command string
@@ -39,6 +40,7 @@ func TestCommandWithinTakesTheCeilingEntriesAsPrefixes(t *testing.T) {
 
 // Verifies: PGR-002
 func TestSimpleCommandRefusesWhatChainsAnotherCommand(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name    string
 		command string
@@ -95,6 +97,7 @@ func TestSimpleCommandRefusesWhatChainsAnotherCommand(t *testing.T) {
 
 // Verifies: PGR-002
 func TestAPlanCommandIsWithinTheCeilingOnlyWhenItIsSimpleAndWithin(t *testing.T) {
+	t.Parallel()
 	ceiling := []string{"go test", "make test"}
 	for _, tt := range []struct {
 		command string

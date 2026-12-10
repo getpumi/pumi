@@ -88,6 +88,7 @@ func rules(t *testing.T, r result) []string {
 // TestLintReportsTheStandardRules checks that buf lint uses the STANDARD rules
 // outside the vendored directory and reports nothing in it.
 func TestLintReportsTheStandardRules(t *testing.T) {
+	t.Parallel()
 	cmd := exec.CommandContext(t.Context(), "go", "tool", fixtureModfile, "buf", "lint",
 		"--config", fixtureConfig, "--error-format", "json")
 	r := run(t, cmd, "testdata/lint")
@@ -106,6 +107,7 @@ func TestLintReportsTheStandardRules(t *testing.T) {
 // field even when its number and name are reserved, which the WIRE and
 // WIRE_JSON categories allow.
 func TestBreakingUsesTheFileCategory(t *testing.T) {
+	t.Parallel()
 	cmd := exec.CommandContext(t.Context(), "go", "tool", nestedModfile, "buf", "breaking",
 		"--against", "../base", "--config", nestedConfig, "--against-config", nestedConfig,
 		"--error-format", "json")
@@ -122,6 +124,7 @@ func TestBreakingUsesTheFileCategory(t *testing.T) {
 // that moves to another file of the same package, which the PACKAGE category
 // allows and the FILE category does not.
 func TestBreakingReportsAMovedMessage(t *testing.T) {
+	t.Parallel()
 	cmd := exec.CommandContext(t.Context(), "go", "tool", nestedModfile, "buf", "breaking",
 		"--against", "../base", "--config", nestedConfig, "--against-config", nestedConfig,
 		"--error-format", "json")
@@ -198,7 +201,12 @@ func tree(t *testing.T, dir string) map[string]string {
 // checks that the result is exactly the committed api/gen, the JSON Schemas
 // in api/gen/jsonschema included: no file differs, is missing or is left over
 // (decisions 0090 and 0160).
+//
+// It takes about two seconds, because it runs make generate's buf and plugins
+// on the whole schema, which is what it proves the committed code matches
+// (decision 0586).
 func TestGeneratedCodeIsCurrent(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	copyInputs(t, dir)
 	cmd := exec.CommandContext(t.Context(), "go", "tool", "-modfile=tools/buf.mod", "buf", "generate")

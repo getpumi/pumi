@@ -40,6 +40,7 @@ func reportCapReachedOf(invocation string) step {
 // transition, not its result transitions, so the plan escalates instead
 // of advancing, although the usage is under the hard caps (decision 0203).
 func TestAnAgentRunAtItsWallTimeLimitEscalates(t *testing.T) {
+	t.Parallel()
 	checkCapEscalation(t, reportCapReachedOf("plan-a/1"), "wall-time limit")
 }
 
@@ -98,5 +99,6 @@ func reportTokenCapOf(invocation string) step {
 // escalates, and the question names the token or cost cap (decisions 0203
 // and 0228).
 func TestAnAgentRunAtItsTokenCapEscalates(t *testing.T) {
+	t.Parallel()
 	checkCapEscalation(t, reportTokenCapOf("plan-a/1"), "token or cost cap")
 }

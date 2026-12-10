@@ -11,6 +11,7 @@ import (
 )
 
 func TestNotices(t *testing.T) {
+	t.Parallel()
 	stdDir, uuidDir, mplDir := t.TempDir(), t.TempDir(), t.TempDir()
 	writeFiles(t, stdDir, map[string]string{"LICENSE": "Copyright 2009 The Go Authors.\n", "PATENTS": "Additional IP Rights Grant (Patents)\n", "README.md": "not a notice\n"})
 	writeFiles(t, uuidDir, map[string]string{"LICENSE": "Copyright (c) 2009,2014 Google Inc.\n", "uuid.go": "package uuid\n", "license.go": "package uuid\n", "NOTICE.json": "{}"})
@@ -52,6 +53,7 @@ func TestNotices(t *testing.T) {
 }
 
 func TestNoticesAddsAMissingFinalNewline(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeFiles(t, dir, map[string]string{"COPYING": "text without a newline"})
 	got, err := Notices([]Checked{{Module: Module{Path: "example.com/m", Version: "v1.0.0", Dir: dir}, Licenses: []string{"MIT"}}})
@@ -64,6 +66,7 @@ func TestNoticesAddsAMissingFinalNewline(t *testing.T) {
 }
 
 func TestNoticesFailsWithoutALicenseFile(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeFiles(t, dir, map[string]string{"m.go": "package m\n"})
 	_, err := Notices([]Checked{{Module: Module{Path: "example.com/m", Version: "v1.0.0", Dir: dir}, Licenses: []string{"MIT"}}})

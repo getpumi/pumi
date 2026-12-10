@@ -16,6 +16,7 @@ import (
 // configuration names its program, while an agent run keeps the
 // component of the base (decision 0272).
 func TestACheckNamesItsComponent(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	for state, want := range map[string]string{"spec": "spec", "checking": "checks", "planning": "scripted"} {
 		req, err := r.request(t.Context(), state, k.states[state].GetInvoke(), "cause")
@@ -43,6 +44,7 @@ func TestACheckNamesItsComponent(t *testing.T) {
 // returns_tree from the state that started it, as the archive state sets
 // it (decision 0282).
 func TestACheckThatReturnsATreeSaysSo(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	for _, set := range []bool{false, true} {
 		inv := proto.CloneOf(k.states["spec"].GetInvoke())

@@ -17,6 +17,7 @@ import (
 // so that cmd/pumi wires the components without a transport of its own
 // (decisions 0152 and 0161).
 func TestClientCallsTheServicesInProcess(t *testing.T) {
+	t.Parallel()
 	svc, err := controlplane.New(openLog(t), config())
 	if err != nil {
 		t.Fatal(err)

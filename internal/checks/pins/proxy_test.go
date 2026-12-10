@@ -53,6 +53,7 @@ func newProxy(t *testing.T, overrides map[string]response) *Proxy {
 }
 
 func TestLatest(t *testing.T) {
+	t.Parallel()
 	p := newProxy(t, nil)
 	v, found, err := p.Latest(t.Context(), "github.com/golangci/golangci-lint/v2")
 	if err != nil || !found || v != "v2.15.0" {
@@ -65,6 +66,7 @@ func TestLatest(t *testing.T) {
 }
 
 func TestLatestEscapesUpperCase(t *testing.T) {
+	t.Parallel()
 	p := newProxy(t, map[string]response{
 		"/github.com/!burnt!sushi/toml/@latest": {200, `{"Version":"v1.5.0","Time":"2025-03-13T09:13:49Z"}`},
 	})
@@ -75,6 +77,7 @@ func TestLatestEscapesUpperCase(t *testing.T) {
 }
 
 func TestLatestGone(t *testing.T) {
+	t.Parallel()
 	p := newProxy(t, map[string]response{
 		"/example.com/gone/@latest": {410, "gone"},
 	})
@@ -84,6 +87,7 @@ func TestLatestGone(t *testing.T) {
 }
 
 func TestLatestServerError(t *testing.T) {
+	t.Parallel()
 	p := newProxy(t, map[string]response{
 		"/example.com/broken/@latest": {502, "bad gateway"},
 	})
@@ -93,6 +97,7 @@ func TestLatestServerError(t *testing.T) {
 }
 
 func TestGoReleases(t *testing.T) {
+	t.Parallel()
 	p := newProxy(t, nil)
 	got, err := p.GoReleases(t.Context())
 	if err != nil {
@@ -124,6 +129,7 @@ func countOf(vs []GoVersion, v GoVersion) int {
 }
 
 func TestGoReleaseTime(t *testing.T) {
+	t.Parallel()
 	p := newProxy(t, nil)
 	got, err := p.GoReleaseTime(t.Context(), GoVersion{1, 27, 1})
 	want := time.Date(2026, 8, 28, 16, 20, 6, 0, time.UTC)

@@ -93,6 +93,7 @@ func expectDecision(t *testing.T, s *Service, action string, w want) {
 //
 // Verifies: BAS-005, BAS-008, BAS-009
 func TestTheChecksGateAndTheMergeAreDecidedByTheLastChecks(t *testing.T) {
+	t.Parallel()
 	passed := checkingEvents(t, "c1", "tree-1", true, nil)
 	tests := []struct {
 		name     string
@@ -123,6 +124,7 @@ func TestTheChecksGateAndTheMergeAreDecidedByTheLastChecks(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			s := basicsService(t, tt.tokens)
 			log := append([]proto.Message{&eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"}}, tt.log...)
 			write(t, s, "plan-a", append(log, headReading(t, "h1", "commit-1", tt.headTree, tt.upToDate)...)...)
@@ -141,9 +143,11 @@ func TestTheChecksGateAndTheMergeAreDecidedByTheLastChecks(t *testing.T) {
 //
 // Verifies: BAS-006
 func TestNoProfileOrOverrideLoosensTheChecksGate(t *testing.T) {
+	t.Parallel()
 	failed := checkingEvents(t, "c1", "tree-1", false, nil)
 	for _, gate := range []string{"checks", "mergeApproval"} {
 		t.Run(gate, func(t *testing.T) {
+			t.Parallel()
 			s := basicsService(t, 10)
 			write(t, s, "plan-a", slices.Concat([]proto.Message{
 				&eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"},
@@ -154,6 +158,7 @@ func TestNoProfileOrOverrideLoosensTheChecksGate(t *testing.T) {
 		})
 	}
 	t.Run("a profile that warns every settable gate", func(t *testing.T) {
+		t.Parallel()
 		s := basicsService(t, 10)
 		s.cfg.Settings.Responses = map[string]string{}
 		s.cfg.Settings.WarningsCap = 100

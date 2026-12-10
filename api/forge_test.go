@@ -17,6 +17,7 @@ import (
 //
 // Verifies: FRG-001
 func TestEachForgeActionsOutputIsAnOutputMessage(t *testing.T) {
+	t.Parallel()
 	for kind, want := range map[harnessv1alpha1.ForgeAction_Kind]string{
 		harnessv1alpha1.ForgeAction_KIND_PUSH:          "pumi.forge.v1alpha1.PullRequest",
 		harnessv1alpha1.ForgeAction_KIND_CHECK_RESULTS: "pumi.forge.v1alpha1.CheckResults",
@@ -28,6 +29,7 @@ func TestEachForgeActionsOutputIsAnOutputMessage(t *testing.T) {
 		harnessv1alpha1.ForgeAction_KIND_COMMENT:       "pumi.forge.v1alpha1.CommentPosted",
 	} {
 		t.Run(kind.String(), func(t *testing.T) {
+			t.Parallel()
 			name, _ := ForgeOutput(kind)
 			mt, schema, err := Output(name)
 			if err != nil {
@@ -52,6 +54,7 @@ func TestEachForgeActionsOutputIsAnOutputMessage(t *testing.T) {
 //
 // Verifies: FRG-001
 func TestAnUnknownForgeActionHasNoOutput(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []harnessv1alpha1.ForgeAction_Kind{harnessv1alpha1.ForgeAction_KIND_UNSPECIFIED, 99} {
 		if name, ok := ForgeOutput(kind); ok || name != "" {
 			t.Errorf("ForgeOutput(%v) = %q, %v, want none", kind, name, ok)

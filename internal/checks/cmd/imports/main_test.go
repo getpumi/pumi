@@ -60,6 +60,9 @@ func newModule(t *testing.T, broken bool) {
 	}
 }
 
+// It runs alone, not in parallel: the check program reads the repository from
+// its working directory, as make runs it, so the test changes the working
+// directory of the test process (decision 0587).
 func TestRunPassesAGoodModule(t *testing.T) {
 	newModule(t, false)
 	var stdout, stderr bytes.Buffer
@@ -76,6 +79,9 @@ func TestRunPassesAGoodModule(t *testing.T) {
 	}
 }
 
+// It runs alone, not in parallel: the check program reads the repository from
+// its working directory, as make runs it, so the test changes the working
+// directory of the test process (decision 0587).
 func TestRunFailsABrokenRule(t *testing.T) {
 	newModule(t, true)
 	var stdout, stderr bytes.Buffer
@@ -92,6 +98,9 @@ func TestRunFailsABrokenRule(t *testing.T) {
 	}
 }
 
+// It runs alone, not in parallel: the check program reads the repository from
+// its working directory, as make runs it, so the test changes the working
+// directory of the test process (decision 0587).
 func TestRunFailsWithoutAConfiguration(t *testing.T) {
 	newModule(t, false)
 	if err := os.Remove(".pumi/imports.json"); err != nil {
@@ -106,6 +115,9 @@ func TestRunFailsWithoutAConfiguration(t *testing.T) {
 	}
 }
 
+// It runs alone, not in parallel: the check program reads the repository from
+// its working directory, as make runs it, so the test changes the working
+// directory of the test process (decision 0587).
 func TestRunFailsOnABadConfiguration(t *testing.T) {
 	newModule(t, false)
 	if err := os.WriteFile(".pumi/imports.json", []byte(strings.Replace(config, `"path": "api"`, `"path": ""`, 1)), 0o600); err != nil {
@@ -120,6 +132,9 @@ func TestRunFailsOnABadConfiguration(t *testing.T) {
 	}
 }
 
+// It runs alone, not in parallel: the check program reads the repository from
+// its working directory, as make runs it, so the test changes the working
+// directory of the test process (decision 0587).
 func TestRunRejectsArguments(t *testing.T) {
 	newModule(t, false)
 	var stdout, stderr bytes.Buffer
@@ -133,6 +148,10 @@ func TestRunRejectsArguments(t *testing.T) {
 
 // TestRunPassesTheRepository runs the check on this repository with its
 // .pumi/imports.json, as make imports does.
+//
+// It runs alone, not in parallel: the check program reads the repository from
+// its working directory, as make runs it, so the test changes the working
+// directory of the test process (decision 0587).
 func TestRunPassesTheRepository(t *testing.T) {
 	t.Chdir("../../../..")
 	var stdout, stderr bytes.Buffer
@@ -152,6 +171,7 @@ func TestRunPassesTheRepository(t *testing.T) {
 }
 
 func TestFormatBinary(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		bin  imports.Binary
 		want string

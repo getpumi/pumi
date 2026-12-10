@@ -66,6 +66,7 @@ func appendedPlans(t *testing.T, log *fakeLog) []*eventsv1alpha1.PlanAdded {
 
 // Verifies: MRG-002
 func TestAddRecordsTheGitUsersSignOffOnlyWithTheFlag(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		args []string
 		want string
@@ -98,6 +99,7 @@ func addRun(t *testing.T, log *fakeLog, args ...string) (string, error) {
 
 // Verifies: PLN-016
 func TestAddRecordsTheChangeOfACommit(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		args []string
 		want string
@@ -118,6 +120,7 @@ func TestAddRecordsTheChangeOfACommit(t *testing.T) {
 
 // Verifies: PLN-016
 func TestAddRefusesACommitWithoutTheChangeFolder(t *testing.T) {
+	t.Parallel()
 	log := &fakeLog{t: t}
 	out, err := addRun(t, log, "--track", "t", "--change", "other-commit", "p")
 	if err == nil || !strings.Contains(err.Error(), "other-commit") || !strings.Contains(err.Error(), "openspec/changes/p") {
@@ -130,6 +133,7 @@ func TestAddRefusesACommitWithoutTheChangeFolder(t *testing.T) {
 
 // Verifies: MRG-002
 func TestAddWithoutTheFlagDoesNotReadTheGitUser(t *testing.T) {
+	t.Parallel()
 	log := &fakeLog{t: t}
 	readUser := func(context.Context) (string, string, error) {
 		t.Error("pumi add read the git user without --signoff")
@@ -142,6 +146,7 @@ func TestAddWithoutTheFlagDoesNotReadTheGitUser(t *testing.T) {
 
 // Verifies: MRG-002
 func TestConfirmRecordsTheGitUsersSignOffInEachPlan(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		args []string
 		want string
@@ -167,6 +172,7 @@ func TestConfirmRecordsTheGitUsersSignOffInEachPlan(t *testing.T) {
 
 // Verifies: MRG-002
 func TestASignOffIsRefusedWhenTheGitUserLacksANameOrAnEmail(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		user func(context.Context) (string, string, error)
 		want string
@@ -181,6 +187,7 @@ func TestASignOffIsRefusedWhenTheGitUserLacksANameOrAnEmail(t *testing.T) {
 		"the read fails":        {func(context.Context) (string, string, error) { return "", "", errors.New("git is not here") }, "git is not here"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			log := &fakeLog{t: t}
 			out, err := gatesRun(t, log, tc.user, "add", "--track", "t", "--signoff", "p")
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
@@ -202,6 +209,7 @@ func TestASignOffIsRefusedWhenTheGitUserLacksANameOrAnEmail(t *testing.T) {
 
 // Verifies: MRG-002
 func TestASignOffNeedsTheWiringToReadTheGitUser(t *testing.T) {
+	t.Parallel()
 	log := &fakeLog{t: t}
 	out, err := gatesRun(t, log, nil, "add", "--track", "t", "--signoff", "p")
 	if err == nil || len(log.appends) != 0 {
@@ -272,12 +280,14 @@ func ingested(t *testing.T, log *fakeLog) ([]*eventsv1alpha1.CheckIngested, []st
 
 // Verifies: MRG-006
 func TestIngestAppendsTheResultOfACheckAsThePerson(t *testing.T) {
+	t.Parallel()
 	for arg, want := range map[string]eventsv1alpha1.CheckIngested_Result{
 		"passed":  eventsv1alpha1.CheckIngested_RESULT_PASSED,
 		"failed":  eventsv1alpha1.CheckIngested_RESULT_FAILED,
 		"pending": eventsv1alpha1.CheckIngested_RESULT_PENDING,
 	} {
 		t.Run(arg, func(t *testing.T) {
+			t.Parallel()
 			log := decidedLog(t)
 			if out, err := gatesRun(t, log, nil, "ingest", commit, "ci", arg); err != nil {
 				t.Fatalf("pumi ingest %s ci %s: %v\n%s", commit, arg, err, out)
@@ -295,6 +305,7 @@ func TestIngestAppendsTheResultOfACheckAsThePerson(t *testing.T) {
 
 // Verifies: MRG-006
 func TestIngestRefusesWhatItCannotTake(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		args []string
 		want string
@@ -310,6 +321,7 @@ func TestIngestRefusesWhatItCannotTake(t *testing.T) {
 		"too few arguments":         {[]string{commit, "ci"}, "takes 3 arguments"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			log := decidedLog(t)
 			out, err := gatesRun(t, log, nil, append([]string{"ingest"}, tc.args...)...)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
@@ -324,6 +336,7 @@ func TestIngestRefusesWhatItCannotTake(t *testing.T) {
 
 // Verifies: MRG-006
 func TestIngestTakesACommitOf64Digits(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("0f", 32)
 	log := dcoLog(t, long)
 	if out, err := gatesRun(t, log, nil, "ingest", long, "ci", "passed"); err != nil {
@@ -348,6 +361,7 @@ func signedLog(t *testing.T) *fakeLog {
 
 // Verifies: MRG-011
 func TestBranchPassesThePlanItsTrackAndItsSignOffToTheWiring(t *testing.T) {
+	t.Parallel()
 	b, out, err := branchRun(t, signedLog(t), "p", "pumi/p")
 	if err != nil {
 		t.Fatalf("pumi branch p pumi/p: %v\n%s", err, out)
@@ -365,6 +379,7 @@ func TestBranchPassesThePlanItsTrackAndItsSignOffToTheWiring(t *testing.T) {
 
 // Verifies: MRG-011
 func TestBranchPassesNoSignOffForAPlanWithNone(t *testing.T) {
+	t.Parallel()
 	b, out, err := branchRun(t, planLog(t, "commit-7"), "p", "pumi/p")
 	if err != nil {
 		t.Fatalf("pumi branch p pumi/p: %v\n%s", err, out)
@@ -378,6 +393,7 @@ func TestBranchPassesNoSignOffForAPlanWithNone(t *testing.T) {
 // names the command and the flag, not what either does, so it verifies no
 // requirement.
 func TestTheUsageNamesIngestAndTheSignOffFlag(t *testing.T) {
+	t.Parallel()
 	var out, stderr bytes.Buffer
 	_ = Main(t.Context(), nil, Env{Stdout: &out, Stderr: &stderr})
 	for _, s := range []string{"ingest", "--signoff"} {
@@ -389,6 +405,7 @@ func TestTheUsageNamesIngestAndTheSignOffFlag(t *testing.T) {
 
 // Verifies: MRG-001
 func TestAddRefusesALineBreakInThePlanOrTrack(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{
 		{"add", "--track", "t", "p\nSigned-off-by: X <x@example.com>"},
 		{"add", "--track", "t", "p\rx"},
@@ -408,6 +425,7 @@ func TestAddRefusesALineBreakInThePlanOrTrack(t *testing.T) {
 
 // Verifies: PLN-016
 func TestAddWithAChangeRefusesAPlanThatIsNotAChangeName(t *testing.T) {
+	t.Parallel()
 	// Every folder is found, so only the check of the name refuses.
 	found := func(context.Context, string, string) (string, bool, error) { return "change", true, nil }
 	for _, name := range []string{"p/", "a/b", "P", "p--q"} {
@@ -424,6 +442,7 @@ func TestAddWithAChangeRefusesAPlanThatIsNotAChangeName(t *testing.T) {
 
 // Verifies: PLN-016
 func TestAddWithAChangeReportsTheErrorOfReadingTheClone(t *testing.T) {
+	t.Parallel()
 	log := &fakeLog{t: t}
 	broken := func(context.Context, string, string) (string, bool, error) {
 		return "", false, errors.New("git cat-file: broken")

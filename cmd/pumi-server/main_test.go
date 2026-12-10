@@ -14,6 +14,7 @@ import (
 )
 
 func TestRunWritesNameAndVersion(t *testing.T) {
+	t.Parallel()
 	var buf bytes.Buffer
 	if err := run(&buf, policy.Schema, core...); err != nil {
 		t.Fatalf("run() error = %v", err)
@@ -24,6 +25,7 @@ func TestRunWritesNameAndVersion(t *testing.T) {
 }
 
 func TestRunRefusesPoliciesThatTheDeciderRefuses(t *testing.T) {
+	t.Parallel()
 	var buf bytes.Buffer
 	bad := controlplane.PolicyFile{Name: "bad.cedar", Text: "permit (principal, action, resource);\n"}
 	err := run(&buf, policy.Schema, append(slices.Clone(core), bad)...)
@@ -36,6 +38,7 @@ func TestRunRefusesPoliciesThatTheDeciderRefuses(t *testing.T) {
 }
 
 func TestTheServerDecidesWithTheInvariantsAndTheCore(t *testing.T) {
+	t.Parallel()
 	// The core invariants (decision 0142) and the core policies of the
 	// workflow actions, such as the permit of escalate (decision 0169).
 	want := []controlplane.PolicyFile{

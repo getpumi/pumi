@@ -22,12 +22,14 @@ func valueNames(e protoreflect.EnumDescriptor) []string {
 }
 
 func TestHarnessHasNoService(t *testing.T) {
+	t.Parallel()
 	if n := harnessv1alpha1.File_pumi_harness_v1alpha1_harness_proto.Services().Len(); n != 0 {
 		t.Errorf("pumi.harness.v1alpha1 has %d services, want none (decision 0152)", n)
 	}
 }
 
 func TestTheHarnessInvocationHasTheFieldsOf0158(t *testing.T) {
+	t.Parallel()
 	inv := (&harnessv1alpha1.Invocation{}).ProtoReflect().Descriptor()
 	want := []string{
 		"budget", "capabilities", "component", "fallback_model", "forge", "gateway", "idempotency_key", "input",
@@ -65,6 +67,7 @@ func TestTheHarnessInvocationHasTheFieldsOf0158(t *testing.T) {
 //
 // Verifies: FRG-001
 func TestTheHarnessInvocationOfAnExternalActionHasTheForge(t *testing.T) {
+	t.Parallel()
 	inv := (&harnessv1alpha1.Invocation{}).ProtoReflect().Descriptor()
 	f := fieldOf(t, inv, "forge")
 	if f.Number() != 15 || f.Message() == nil || f.Message().FullName() != "pumi.harness.v1alpha1.Forge" {
@@ -97,6 +100,7 @@ func TestTheHarnessInvocationOfAnExternalActionHasTheForge(t *testing.T) {
 }
 
 func TestTheHarnessInvocationHoldsNoRunnerOnlyField(t *testing.T) {
+	t.Parallel()
 	inv := (&harnessv1alpha1.Invocation{}).ProtoReflect().Descriptor()
 	fieldsOf(inv, "Invocation", map[protoreflect.FullName]bool{}, func(path string, f protoreflect.FieldDescriptor) {
 		name := strings.ToLower(string(f.Name()))
@@ -109,6 +113,7 @@ func TestTheHarnessInvocationHoldsNoRunnerOnlyField(t *testing.T) {
 }
 
 func TestTheCapabilityListIsThatOf0159(t *testing.T) {
+	t.Parallel()
 	caps := (&harnessv1alpha1.Capabilities{}).ProtoReflect().Descriptor()
 	if got, want := fieldNames(caps), []string{"commands", "network", "tools", "write_paths"}; !slices.Equal(got, want) {
 		t.Fatalf("Capabilities has %q, want %q", got, want)
@@ -132,6 +137,7 @@ func TestTheCapabilityListIsThatOf0159(t *testing.T) {
 }
 
 func TestTheResultIsThatOf0160(t *testing.T) {
+	t.Parallel()
 	result := (&harnessv1alpha1.Result{}).ProtoReflect().Descriptor()
 	if got, want := fieldNames(result), []string{"output", "output_files", "refusals", "status", "usage"}; !slices.Equal(got, want) {
 		t.Fatalf("Result has %q, want %q (decisions 0160 and 0249)", got, want)
@@ -152,6 +158,7 @@ func TestTheResultIsThatOf0160(t *testing.T) {
 }
 
 func TestARefusalHasTheKindOfToolAndWhatWasAsked(t *testing.T) {
+	t.Parallel()
 	result := (&harnessv1alpha1.Result{}).ProtoReflect().Descriptor()
 	refusals := fieldOf(t, result, "refusals")
 	if !refusals.IsList() || refusals.Message() != (&harnessv1alpha1.Refusal{}).ProtoReflect().Descriptor() {
@@ -173,6 +180,7 @@ func TestARefusalHasTheKindOfToolAndWhatWasAsked(t *testing.T) {
 }
 
 func TestEachLineOfStandardOutputIsAUsageFigureOrTheResult(t *testing.T) {
+	t.Parallel()
 	line := (&harnessv1alpha1.Line{}).ProtoReflect().Descriptor()
 	if got, want := fieldNames(line), []string{"result", "usage"}; !slices.Equal(got, want) {
 		t.Fatalf("Line has %q, want %q (decision 0241)", got, want)
@@ -189,6 +197,7 @@ func TestEachLineOfStandardOutputIsAUsageFigureOrTheResult(t *testing.T) {
 }
 
 func TestAUsageFigureHasTheModelAndEveryKindOfTokenThePriceTablePrices(t *testing.T) {
+	t.Parallel()
 	figure := (&harnessv1alpha1.UsageFigure{}).ProtoReflect().Descriptor()
 	want := []string{
 		"cache_read_tokens", "five_minute_cache_write_tokens", "inference_geo", "input_tokens", "model",

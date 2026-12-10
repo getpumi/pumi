@@ -38,6 +38,7 @@ func filesOf(t *testing.T, dir, tree string) string {
 
 // Verifies: PLN-012
 func TestReadTreeFileReadsAFileOfATree(t *testing.T) {
+	t.Parallel()
 	dir := newClone(t)
 	tree := committedTree(t, dir, map[string]string{"openspec/changes/a/proposal.md": "## Narrative\n\nA.\n"})
 	got, ok, err := readTreeFile(t.Context(), dir, tree, "openspec/changes/a/proposal.md")
@@ -56,6 +57,7 @@ func TestReadTreeFileReadsAFileOfATree(t *testing.T) {
 
 // Verifies: PLN-003
 func TestChangeTreeHoldsOnlyTheChangeFolder(t *testing.T) {
+	t.Parallel()
 	dir := newClone(t)
 	tree := committedTree(t, dir, map[string]string{
 		"openspec/changes/a/proposal.md":       "P.\n",
@@ -81,6 +83,7 @@ func TestChangeTreeHoldsOnlyTheChangeFolder(t *testing.T) {
 
 // Verifies: PLN-016
 func TestChangeTreeTakesACommitThatNoBranchNames(t *testing.T) {
+	t.Parallel()
 	dir := newClone(t)
 	committedTree(t, dir, map[string]string{
 		"openspec/changes/a/proposal.md": "P.\n",
@@ -103,6 +106,7 @@ func TestChangeTreeTakesACommitThatNoBranchNames(t *testing.T) {
 
 // Verifies: PLN-004
 func TestAddChangeAddsTheChangeFolderToTheTrunksTree(t *testing.T) {
+	t.Parallel()
 	dir := newClone(t)
 	written := committedTree(t, dir, map[string]string{
 		"openspec/changes/a/proposal.md": "P.\n",
@@ -132,6 +136,7 @@ func TestAddChangeAddsTheChangeFolderToTheTrunksTree(t *testing.T) {
 
 // Verifies: PRS-003
 func TestTreeChangesListsEachPathThePersonChangedWithItsObject(t *testing.T) {
+	t.Parallel()
 	dir := newClone(t)
 	from := committedTree(t, dir, map[string]string{".pumi/pumi.txtpb": "a\n", "gone.txt": "g\n", "same.txt": "s\n"})
 	git(t, dir, exec.CommandContext(t.Context(), "git", "rm", "--quiet", "gone.txt"))
@@ -171,6 +176,7 @@ func TestTreeChangesListsEachPathThePersonChangedWithItsObject(t *testing.T) {
 
 // Verifies: EXC-011
 func TestTheEntriesTree(t *testing.T) {
+	t.Parallel()
 	dir := newClone(t)
 	tree := committedTree(t, dir, map[string]string{
 		".pumi/license-exceptions.json": "{}\n", "keep.txt": "k\n", "internal/x.go": "package x\n",
@@ -216,6 +222,7 @@ func TestTheEntriesTree(t *testing.T) {
 
 // Verifies: EXC-011
 func TestTheEntriesTreeOfOddEntries(t *testing.T) {
+	t.Parallel()
 	dir := newClone(t)
 	tree := committedTree(t, dir, map[string]string{".pumi/license-exceptions.json": "{}\n"})
 	entries := []*harnessv1alpha1.ExceptionRequest_Entry{{Path: ".pumi/license-exceptions.json", Content: "{\"mpl\":true}\n"}}
@@ -240,6 +247,7 @@ func TestTheEntriesTreeOfOddEntries(t *testing.T) {
 
 // Verifies: PRS-003
 func TestTreeChangesListsAMovedFileAtBothPaths(t *testing.T) {
+	t.Parallel()
 	dir := newClone(t)
 	from := committedTree(t, dir, map[string]string{".pumi/old.md": "same\n"})
 	git(t, dir, exec.CommandContext(t.Context(), "git", "mv", ".pumi/old.md", ".pumi/new.md"))

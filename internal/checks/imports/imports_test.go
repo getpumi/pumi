@@ -102,12 +102,10 @@ func fixtureConfig() *Config {
 
 // fixture writes the base fixture, changed by change, to a temporary
 // directory and returns it. A file whose new content is empty is removed.
-// go list runs with GOPROXY=off, so the tests show that the check needs no
-// network.
+// go list runs with GOPROXY=off (TestMain), so the tests show that the check
+// needs no network.
 func fixture(t *testing.T, change map[string]string) string {
 	t.Helper()
-	t.Setenv("GOPROXY", "off")
-	t.Setenv("GOFLAGS", "")
 	files := baseFixture()
 	for name, src := range change {
 		if src == "" {
@@ -165,6 +163,7 @@ const (
 )
 
 func TestCheckPassesAGoodLayout(t *testing.T) {
+	t.Parallel()
 	// The go command skips these files and directories, and so does the
 	// check.
 	res, err := Check(t.Context(), fixture(t, map[string]string{
@@ -188,6 +187,7 @@ func TestCheckPassesAGoodLayout(t *testing.T) {
 }
 
 func TestCheckCountsModulesPerBinary(t *testing.T) {
+	t.Parallel()
 	res, err := Check(t.Context(), fixture(t, map[string]string{
 		"cmd/other/main.go": goFile("main", runner),
 	}), fixtureConfig())
@@ -205,6 +205,7 @@ func TestCheckCountsModulesPerBinary(t *testing.T) {
 }
 
 func TestCheckCountsAModuleThatABinaryImportsDirectlyAsDirect(t *testing.T) {
+	t.Parallel()
 	res, err := Check(t.Context(), fixture(t, map[string]string{
 		"internal/runner/runner.go": goFile("runner", shared, deep),
 	}), &Config{
@@ -232,6 +233,7 @@ func TestCheckCountsAModuleThatABinaryImportsDirectlyAsDirect(t *testing.T) {
 // another user: the .git directory here is empty, so git fails. go list
 // would read the git status of the main packages to stamp the build.
 func TestCheckDoesNotNeedGit(t *testing.T) {
+	t.Parallel()
 	dir := fixture(t, nil)
 	if err := os.Mkdir(filepath.Join(dir, ".git"), 0o750); err != nil {
 		t.Fatal(err)
@@ -242,6 +244,7 @@ func TestCheckDoesNotNeedGit(t *testing.T) {
 }
 
 func TestCheckFailsAComponentThatImportsAnotherComponent(t *testing.T) {
+	t.Parallel()
 	got := findings(t, map[string]string{
 		"internal/runner/runner.go": goFile("runner", shared, kernel),
 	})
@@ -249,6 +252,7 @@ func TestCheckFailsAComponentThatImportsAnotherComponent(t *testing.T) {
 }
 
 func TestCheckFailsAComponentThatImportsAnotherComponentsSubpackage(t *testing.T) {
+	t.Parallel()
 	got := findings(t, map[string]string{
 		"internal/runner/runner.go": goFile("runner", kernel+"/sub"),
 	})
@@ -256,6 +260,7 @@ func TestCheckFailsAComponentThatImportsAnotherComponentsSubpackage(t *testing.T
 }
 
 func TestCheckFailsAComponentTestThatImportsAnotherComponent(t *testing.T) {
+	t.Parallel()
 	got := findings(t, map[string]string{
 		"internal/runner/runner_test.go": goFile("runner_test", runner, kernel),
 	})
@@ -263,6 +268,7 @@ func TestCheckFailsAComponentTestThatImportsAnotherComponent(t *testing.T) {
 }
 
 func TestCheckFailsANonCmdPackageThatImportsMoreThanOneComponent(t *testing.T) {
+	t.Parallel()
 	got := findings(t, map[string]string{
 		// The changes to runner.go and kernel_test.go avoid import cycles.
 		"internal/kernel/kernel.go":      goFile("kernel", lib, runner),
@@ -281,6 +287,7 @@ func TestCheckFailsANonCmdPackageThatImportsMoreThanOneComponent(t *testing.T) {
 }
 
 func TestCheckFailsSharedThatImportsAThirdPartyModule(t *testing.T) {
+	t.Parallel()
 	got := findings(t, map[string]string{
 		"internal/shared/shared.go": goFile("shared", lib),
 	})
@@ -288,6 +295,7 @@ func TestCheckFailsSharedThatImportsAThirdPartyModule(t *testing.T) {
 }
 
 func TestCheckFailsImportsOfCmdAndOfChecksFromOutside(t *testing.T) {
+	t.Parallel()
 	got := findings(t, map[string]string{
 		"internal/shared/shared.go":  goFile("shared", check),
 		"internal/checks/c/c.go":     goFile("c", "os"),
@@ -302,6 +310,7 @@ func TestCheckFailsImportsOfCmdAndOfChecksFromOutside(t *testing.T) {
 }
 
 func TestCheckFailsAComponentThatImportsACheck(t *testing.T) {
+	t.Parallel()
 	got := findings(t, map[string]string{
 		"internal/runner/runner.go": goFile("runner", check),
 	})
@@ -309,6 +318,7 @@ func TestCheckFailsAComponentThatImportsACheck(t *testing.T) {
 }
 
 func TestCheckFailsACmdPackageThatImportsACheck(t *testing.T) {
+	t.Parallel()
 	got := findings(t, map[string]string{
 		"cmd/core/main.go": goFile("main", kernel, check),
 	})
@@ -316,6 +326,7 @@ func TestCheckFailsACmdPackageThatImportsACheck(t *testing.T) {
 }
 
 func TestCheckFailsACheckThatImportsCmd(t *testing.T) {
+	t.Parallel()
 	got := findings(t, map[string]string{
 		"cmd/core/lib/lib.go":    goFile("lib"),
 		"internal/checks/c/c.go": goFile("c", core+"/cmd/core/lib"),
@@ -324,6 +335,7 @@ func TestCheckFailsACheckThatImportsCmd(t *testing.T) {
 }
 
 func TestCheckFailsAThirdPartyModuleThatIsNotOnTheList(t *testing.T) {
+	t.Parallel()
 	got := findings(t, map[string]string{
 		"internal/runner/runner.go":      goFile("runner", lib),
 		"internal/checks/c/c.go":         goFile("c", deep),
@@ -341,6 +353,7 @@ func TestCheckFailsAThirdPartyModuleThatIsNotOnTheList(t *testing.T) {
 }
 
 func TestCheckFailsTheAPIModuleImportingTheCore(t *testing.T) {
+	t.Parallel()
 	got := findings(t, map[string]string{
 		// The core imports the api module, so these imports are of core
 		// packages that do not import it, to avoid an import cycle.
@@ -361,6 +374,7 @@ func TestCheckFailsTheAPIModuleImportingTheCore(t *testing.T) {
 // cycle, which stops go list from loading the core: shared imports the api
 // module, and the api module imports shared. The core is not checked then.
 func TestCheckReportsTheAPIModuleImportingTheCoreInACycle(t *testing.T) {
+	t.Parallel()
 	res, err := Check(t.Context(), fixture(t, map[string]string{
 		"api/api.go":                goFile("api", shared),
 		"internal/runner/runner.go": goFile("runner", kernel),
@@ -378,6 +392,7 @@ func TestCheckReportsTheAPIModuleImportingTheCoreInACycle(t *testing.T) {
 // platform or behind a build tag are checked too, so CI on one platform sees
 // every import.
 func TestCheckReadsFilesThatTheBuildLeavesOut(t *testing.T) {
+	t.Parallel()
 	other := "windows"
 	if runtime.GOOS == "windows" {
 		other = "linux"
@@ -400,6 +415,7 @@ func TestCheckReadsFilesThatTheBuildLeavesOut(t *testing.T) {
 // kernel and the runner, which is allowed, and the kernel's external test
 // imports cmd/core/lib, which breaks a rule of its own.
 func TestCheckDoesNotBlameATestDependency(t *testing.T) {
+	t.Parallel()
 	got := findings(t, map[string]string{
 		"cmd/core/lib/lib.go":              goFile("lib", kernel, runner),
 		"internal/kernel/kernel_x_test.go": goFile("kernel_test", core+"/cmd/core/lib"),
@@ -408,6 +424,7 @@ func TestCheckDoesNotBlameATestDependency(t *testing.T) {
 }
 
 func TestCheckFailsWhenTheAPIPathIsNotTheAPIModule(t *testing.T) {
+	t.Parallel()
 	for _, api := range []string{"third", "third/deep"} {
 		cfg := fixtureConfig()
 		cfg.API.Path = api
@@ -436,6 +453,7 @@ replace (
 `
 
 func TestCheckFailsTheAPIModuleImportingAThirdPartyModuleNotOnItsList(t *testing.T) {
+	t.Parallel()
 	got := findings(t, map[string]string{
 		"api/go.mod":                apiGoMod,
 		"api/api.go":                goFile("api", lib),
@@ -451,6 +469,7 @@ func TestCheckFailsTheAPIModuleImportingAThirdPartyModuleNotOnItsList(t *testing
 }
 
 func TestCheckPassesTheAPIModuleImportingAModuleOnItsList(t *testing.T) {
+	t.Parallel()
 	cfg := fixtureConfig()
 	cfg.API.Modules = []Module{{Module: lib, Reason: "r"}}
 	res, err := Check(t.Context(), fixture(t, map[string]string{
@@ -505,6 +524,7 @@ replace (
 `
 
 func TestCheckFailsTheConformanceModuleImportingTheCore(t *testing.T) {
+	t.Parallel()
 	got := findings(t, map[string]string{
 		"conformance/go.mod":          conformanceGoMod + "\nrequire example.com/core v0.0.0\n\nreplace example.com/core => ../\n",
 		"conformance/conformance.go":  goFile("conformance", shared),
@@ -521,6 +541,7 @@ func TestCheckFailsTheConformanceModuleImportingTheCore(t *testing.T) {
 }
 
 func TestCheckFailsTheConformanceModuleImportingAThirdPartyModuleNotOnItsList(t *testing.T) {
+	t.Parallel()
 	got := findings(t, map[string]string{
 		"conformance/go.mod":          conformanceThirdGoMod,
 		"conformance/conformance.go":  goFile("conformance", lib),
@@ -533,6 +554,7 @@ func TestCheckFailsTheConformanceModuleImportingAThirdPartyModuleNotOnItsList(t 
 }
 
 func TestCheckPassesTheConformanceModuleImportingAModuleOnItsList(t *testing.T) {
+	t.Parallel()
 	cfg := fixtureConfig()
 	cfg.Conformance.Modules = []Module{{Module: lib, Reason: "r"}}
 	res, err := Check(t.Context(), fixture(t, map[string]string{
@@ -550,6 +572,7 @@ func TestCheckPassesTheConformanceModuleImportingAModuleOnItsList(t *testing.T) 
 // TestCheckFailsTheAPIModuleImportingTheConformanceModule shows that the
 // import is reported alone, because go list cannot load the core then.
 func TestCheckFailsTheAPIModuleImportingTheConformanceModule(t *testing.T) {
+	t.Parallel()
 	got := findings(t, map[string]string{
 		"api/api.go":                goFile("api", conf),
 		"internal/runner/runner.go": goFile("runner", kernel),
@@ -560,6 +583,7 @@ func TestCheckFailsTheAPIModuleImportingTheConformanceModule(t *testing.T) {
 }
 
 func TestCheckFailsWhenTheConformancePathIsNotTheConformanceModule(t *testing.T) {
+	t.Parallel()
 	for _, path := range []string{"third", "third/deep"} {
 		cfg := fixtureConfig()
 		cfg.Conformance.Path = path
@@ -571,6 +595,7 @@ func TestCheckFailsWhenTheConformancePathIsNotTheConformanceModule(t *testing.T)
 }
 
 func TestCheckFailsAPackageInNoGroup(t *testing.T) {
+	t.Parallel()
 	got := findings(t, map[string]string{
 		"internal/other/other.go": goFile("other", kernel, runner),
 		"core.go":                 goFile("core"),
@@ -582,6 +607,7 @@ func TestCheckFailsAPackageInNoGroup(t *testing.T) {
 }
 
 func TestCheckFailsWhenAListedPathHasNoPackage(t *testing.T) {
+	t.Parallel()
 	dir := fixture(t, nil)
 	cfg := fixtureConfig()
 	cfg.Components = append(cfg.Components, Component{Name: "gateway", Path: "internal/gateway"})
@@ -592,6 +618,7 @@ func TestCheckFailsWhenAListedPathHasNoPackage(t *testing.T) {
 }
 
 func TestCheckFailsWhenThePackagesCannotBeLoaded(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		change map[string]string
@@ -608,6 +635,7 @@ func TestCheckFailsWhenThePackagesCannotBeLoaded(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			_, err := Check(t.Context(), fixture(t, tt.change), fixtureConfig())
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Errorf("Check() error = %v, want one that contains %q", err, tt.want)
@@ -617,6 +645,7 @@ func TestCheckFailsWhenThePackagesCannotBeLoaded(t *testing.T) {
 }
 
 func TestFindingString(t *testing.T) {
+	t.Parallel()
 	f := Finding{Package: "a/b", Import: "c/d", Problem: "a problem"}
 	if got, want := f.String(), "a/b imports c/d: a problem"; got != want {
 		t.Errorf("String() = %q, want %q", got, want)

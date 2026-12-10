@@ -83,6 +83,7 @@ var decision0156 = map[string][]Appender{
 }
 
 func TestAppendTableListsEveryTypeAndNoOther(t *testing.T) {
+	t.Parallel()
 	for _, typ := range Types() {
 		if len(appendTable[typ]) == 0 {
 			t.Errorf("the append table has no appender for %s", typ)
@@ -96,6 +97,7 @@ func TestAppendTableListsEveryTypeAndNoOther(t *testing.T) {
 }
 
 func TestAppendTableNamesOnlyKnownAppenders(t *testing.T) {
+	t.Parallel()
 	for typ, appenders := range appendTable {
 		for _, a := range appenders {
 			if !slices.Contains(allAppenders, a) {
@@ -109,6 +111,7 @@ func TestAppendTableNamesOnlyKnownAppenders(t *testing.T) {
 }
 
 func TestAppendTableIsDecision0156(t *testing.T) {
+	t.Parallel()
 	if len(decision0156) != len(Types()) {
 		t.Fatalf("the test's table has %d types, want %d", len(decision0156), len(Types()))
 	}
@@ -121,6 +124,7 @@ func TestAppendTableIsDecision0156(t *testing.T) {
 }
 
 func TestMayAppend(t *testing.T) {
+	t.Parallel()
 	for _, typ := range Types() {
 		for _, a := range allAppenders {
 			want := slices.Contains(decision0156[typ], a)
@@ -139,6 +143,7 @@ func TestMayAppend(t *testing.T) {
 //
 // Verifies: RVW-005
 func TestAReadOfTheReviewsReportsRejections(t *testing.T) {
+	t.Parallel()
 	if !MayAppend(TypeApprovalRecorded, AppenderRunnerReportExternalAction) {
 		t.Error("an external action's Report may not append approval.recorded")
 	}
@@ -148,6 +153,7 @@ func TestAReadOfTheReviewsReportsRejections(t *testing.T) {
 // its result and its end, and, when the provider's limit switched the
 // model role to its fallback, the switch (decisions 0156 and 0246).
 func TestAnAgentRoleReportWritesOnlyItsResult(t *testing.T) {
+	t.Parallel()
 	got := []string{}
 	for _, typ := range Types() {
 		if MayAppend(typ, AppenderRunnerReportAgentRole) {
@@ -161,6 +167,7 @@ func TestAnAgentRoleReportWritesOnlyItsResult(t *testing.T) {
 }
 
 func TestAppendersReturnsACopy(t *testing.T) {
+	t.Parallel()
 	got := Appenders(TypeCancelRequested)
 	if len(got) == 0 {
 		t.Fatal("Appenders(cancel.requested) is empty")

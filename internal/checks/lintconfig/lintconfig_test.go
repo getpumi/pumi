@@ -101,6 +101,7 @@ const installTools = "../../../.devcontainer/install-tools.sh"
 // version the other tests here could pass or fail for reasons that have
 // nothing to do with .golangci.yml.
 func TestGolangciLintVersion(t *testing.T) {
+	t.Parallel()
 	script, err := os.ReadFile(installTools)
 	if err != nil {
 		t.Fatal(err)
@@ -120,6 +121,7 @@ func TestGolangciLintVersion(t *testing.T) {
 // linters of decision 0109, which shows that it does not inherit golangci-lint's
 // default set.
 func TestEnabledLinters(t *testing.T) {
+	t.Parallel()
 	want := []string{
 		"bodyclose", "contextcheck", "dupl", "errcheck", "errorlint",
 		"exhaustive", "forcetypeassert", "gocognit", "godox", "gosec",
@@ -133,6 +135,7 @@ func TestEnabledLinters(t *testing.T) {
 }
 
 func TestEnabledFormatters(t *testing.T) {
+	t.Parallel()
 	want := []string{"gofmt", "goimports"}
 	cmd := exec.CommandContext(t.Context(), "golangci-lint", "formatters", "--config", config, "--json")
 	if got := names(t, output(t, cmd)); !reflect.DeepEqual(got, want) {
@@ -141,6 +144,7 @@ func TestEnabledFormatters(t *testing.T) {
 }
 
 func TestThresholds(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		fixture string
 		want    []string
@@ -151,6 +155,7 @@ func TestThresholds(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.fixture, func(t *testing.T) {
+			t.Parallel()
 			if got := lint(t, tt.fixture); !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("golangci-lint reported issues from %q, want %q", got, tt.want)
 			}

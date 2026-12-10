@@ -56,7 +56,7 @@ func judgeFixture(t *testing.T, out proto.Message) *fixture {
 		t.Fatal(err)
 	}
 	f := newFixture(t, "judge")
-	t.Setenv(fakeAdapterOutput, string(data))
+	setFake(t, fakeAdapterOutput, string(data))
 	f.repo.write("go.mod", "module example.com/x\n")
 	f.repo.write("main.go", "package main\n\nfunc main() {}\n")
 	f.repo.run(exec.CommandContext(t.Context(), "git", "add", "--all"))
@@ -137,15 +137,18 @@ func checkRerun(t *testing.T, check *eventsv1alpha1.InvocationResult_EvidenceChe
 
 // Verifies: ARB-004
 func TestTheSidesExperimentsRunAgainOnTheirOwnTree(t *testing.T) {
+	t.Parallel()
 	const file = experimentFile
 	const command = "test -f " + file
 	t.Run("on the run's result tree", func(t *testing.T) {
-		t.Setenv(fakeAdapterWrites, "yes")
+		t.Parallel()
+		setFake(t, fakeAdapterWrites, "yes")
 		check := checkOf(t, judgeFixture(t, caseWith(ran(command, 0, ""))))
 		checkProblems(t, check)
 		checkRerun(t, check, command, 0, 0)
 	})
 	t.Run("the output of the rerun", func(t *testing.T) {
+		t.Parallel()
 		check := checkOf(t, judgeFixture(t, caseWith(ran("printf %s%s re run", 0, "other text"))))
 		checkProblems(t, check)
 		if got := check.GetReruns(); len(got) != 1 || got[0].GetOutput() != "rerun" {
@@ -153,6 +156,7 @@ func TestTheSidesExperimentsRunAgainOnTheirOwnTree(t *testing.T) {
 		}
 	})
 	t.Run("on the disputed tree with no result tree", func(t *testing.T) {
+		t.Parallel()
 		report := judgeFixture(t, caseWith(ran(command, 0, ""))).runOne(t)
 		if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
 			t.Errorf("the outcome is %v, want succeeded: a side's problem is no failure", report.GetOutcome())
@@ -162,12 +166,14 @@ func TestTheSidesExperimentsRunAgainOnTheirOwnTree(t *testing.T) {
 		checkRerun(t, check, command, 0, 1)
 	})
 	t.Run("a quote is checked in the disputed tree", func(t *testing.T) {
-		t.Setenv(fakeAdapterWrites, "yes")
+		t.Parallel()
+		setFake(t, fakeAdapterWrites, "yes")
 		check := checkOf(t, judgeFixture(t, caseWith(fileQuote(file, 1, 1, "package runner"))))
 		checkProblems(t, check, []string{file})
 	})
 	t.Run("a challenge", func(t *testing.T) {
-		t.Setenv(fakeAdapterWrites, "yes")
+		t.Parallel()
+		setFake(t, fakeAdapterWrites, "yes")
 		check := checkOf(t, judgeFixture(t, &workflowv1alpha1.ArbitrationChallenge{
 			Summary: "s", Points: reviewWith(ran(command, 1, "")).GetPoints(),
 		}))
@@ -178,6 +184,7 @@ func TestTheSidesExperimentsRunAgainOnTheirOwnTree(t *testing.T) {
 
 // Verifies: ARB-004
 func TestARerunKeepsTheEndOfItsOutput(t *testing.T) {
+	t.Parallel()
 	check := checkOf(t, judgeFixture(t, caseWith(ran("printf %05000d%s 1 END", 0, ""))))
 	checkProblems(t, check)
 	reruns := check.GetReruns()
@@ -191,6 +198,7 @@ func TestARerunKeepsTheEndOfItsOutput(t *testing.T) {
 
 // Verifies: ARB-007
 func TestEveryAgentRunRecordsItsModel(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		mode, want string
 	}{
@@ -198,6 +206,7 @@ func TestEveryAgentRunRecordsItsModel(t *testing.T) {
 		"the fallback ran": {"limited but the fallback", fallbackModel},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			f := newFixture(t, tc.mode)
 			f.withFallback(t, false)
 			if got := f.runOne(t).GetResult().GetModel(); got != tc.want {
@@ -206,6 +215,7 @@ func TestEveryAgentRunRecordsItsModel(t *testing.T) {
 		})
 	}
 	t.Run("a check has none", func(t *testing.T) {
+		t.Parallel()
 		f := newFixture(t, "success")
 		f.withFallback(t, false)
 		f.service.claim.Invocation.Component.Kind = harnessv1alpha1.Component_KIND_CHECK
@@ -219,6 +229,7 @@ func TestEveryAgentRunRecordsItsModel(t *testing.T) {
 
 // Verifies: ARB-005
 func TestARulingIsAJudgesOutput(t *testing.T) {
+	t.Parallel()
 	f := judgeFixture(t, &workflowv1alpha1.ArbitrationRuling{
 		Ruling: workflowv1alpha1.ArbitrationRuling_RULING_FOR_THE_WORK, Reason: "r",
 		Points: reviewWith(fileQuote("main.go", 1, 1, "func main")).GetPoints(),
@@ -236,6 +247,7 @@ func TestARulingIsAJudgesOutput(t *testing.T) {
 
 // Verifies: BSO-005
 func TestTheCompareRunsEvidenceIsChecked(t *testing.T) {
+	t.Parallel()
 	comparison := func(e *harnessv1alpha1.Evidence) *workflowv1alpha1.AnswerComparison {
 		return &workflowv1alpha1.AnswerComparison{Comparisons: []*workflowv1alpha1.AnswerComparison_Comparison{
 			{QuestionId: "q1", Agree: true, Reason: "r", Evidence: []*harnessv1alpha1.Evidence{e}},
@@ -257,7 +269,9 @@ func TestTheCompareRunsEvidenceIsChecked(t *testing.T) {
 
 // Verifies: EVD-002
 func TestTheRunnerChecksEachQuote(t *testing.T) {
+	t.Parallel()
 	t.Run("a quote that holds", func(t *testing.T) {
+		t.Parallel()
 		check := checkOf(t, judgeFixture(t, reviewWith(fileQuote("go.mod", 1, 1, "  example.com/x "))))
 		checkProblems(t, check)
 		if check.GetQuotes() != 1 || check.GetCommands() != 0 {
@@ -278,10 +292,12 @@ func TestTheRunnerChecksEachQuote(t *testing.T) {
 		"no words":                  {fileQuote("go.mod", 1, 1, "  "), []string{"go.mod"}},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			checkProblems(t, checkOf(t, judgeFixture(t, reviewWith(tc.evidence))), tc.want)
 		})
 	}
 	t.Run("a handoff quote", func(t *testing.T) {
+		t.Parallel()
 		handoffQuote := func(text string) *harnessv1alpha1.Evidence {
 			return &harnessv1alpha1.Evidence{HandoffQuote: &harnessv1alpha1.Evidence_HandoffQuote{
 				Part: harnessv1alpha1.Evidence_HandoffQuote_PART_EPIC_NARRATIVE, Text: text,
@@ -305,7 +321,9 @@ func TestTheRunnerChecksEachQuote(t *testing.T) {
 
 // Verifies: EVD-003
 func TestTheRunnerRunsEachCommandAgain(t *testing.T) {
+	t.Parallel()
 	t.Run("the same exit status", func(t *testing.T) {
+		t.Parallel()
 		check := checkOf(t, judgeFixture(t, reviewWith(ran("test -f go.mod", 0, ""))))
 		checkProblems(t, check)
 		if check.GetCommands() != 1 || check.GetQuotes() != 0 {
@@ -313,18 +331,22 @@ func TestTheRunnerRunsEachCommandAgain(t *testing.T) {
 		}
 	})
 	t.Run("the same failing exit status", func(t *testing.T) {
+		t.Parallel()
 		checkProblems(t, checkOf(t, judgeFixture(t, reviewWith(ran("test -f missing.txt", 1, "")))))
 	})
 	t.Run("a different exit status", func(t *testing.T) {
+		t.Parallel()
 		check := checkOf(t, judgeFixture(t, reviewWith(ran("test -f missing.txt", 0, ""))))
 		checkProblems(t, check, []string{"test -f missing.txt", "status 1", " 0"})
 	})
 	t.Run("a command the run was not granted", func(t *testing.T) {
+		t.Parallel()
 		check := checkOf(t, judgeFixture(t, reviewWith(
 			ran("ls", 0, ""), ran("test -f a | cat", 0, ""), ran("rm go.mod", 0, ""), ran("test -f go.mod", 0, ""))))
 		checkProblems(t, check, []string{"ls"}, []string{"test -f a | cat"}, []string{"rm go.mod"})
 	})
 	t.Run("different output", func(t *testing.T) {
+		t.Parallel()
 		f := judgeFixture(t, reviewWith(ran("printf %s%s re run", 0, "other text")))
 		checkProblems(t, checkOf(t, f))
 		if !strings.Contains(f.service.log(), "rerun") {
@@ -332,14 +354,16 @@ func TestTheRunnerRunsEachCommandAgain(t *testing.T) {
 		}
 	})
 	t.Run("in order, in one checkout", func(t *testing.T) {
+		t.Parallel()
 		check := checkOf(t, judgeFixture(t, reviewWith(ran("touch new.txt", 0, ""), ran("test -f new.txt", 0, ""))))
 		checkProblems(t, check)
 	})
 	t.Run("a cancel ends the invocation", func(t *testing.T) {
+		t.Parallel()
 		pidDir := t.TempDir()
 		marker := filepath.Join(pidDir, "rerunning")
 		f := judgeFixture(t, reviewWith(ran("touch "+marker, 0, ""), ran("sleep 60", 0, "")))
-		f.cfg.Grace = time.Second
+		f.cfg.Grace = rerunGrace
 		f.service.cancelWhen = func() bool {
 			_, err := os.Stat(marker)
 			return err == nil
@@ -351,8 +375,9 @@ func TestTheRunnerRunsEachCommandAgain(t *testing.T) {
 		}
 	})
 	t.Run("the wall-time limit ends the invocation", func(t *testing.T) {
+		t.Parallel()
 		f := judgeFixture(t, reviewWith(ran("sleep 60", 0, "")))
-		f.cfg.Grace = time.Second
+		f.cfg.Grace = rerunGrace
 		f.doc.Budget.Seconds = 5
 		report := f.runOne(t)
 		if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED || report.GetResult().GetOutput() != "" {
@@ -364,6 +389,7 @@ func TestTheRunnerRunsEachCommandAgain(t *testing.T) {
 
 // Verifies: EVD-004
 func TestAJudgeOutputWithoutEvidenceIsNoVerdict(t *testing.T) {
+	t.Parallel()
 	both := fileQuote("go.mod", 1, 1, "module")
 	both.Command = ran("test -f go.mod", 0, "").GetCommand()
 	for name, tc := range map[string]struct {
@@ -375,6 +401,7 @@ func TestAJudgeOutputWithoutEvidenceIsNoVerdict(t *testing.T) {
 		"no kind":              {reviewWith(&harnessv1alpha1.Evidence{}), [][]string{{"no quote"}}},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			checkProblems(t, checkOf(t, judgeFixture(t, tc.out)), tc.want...)
 		})
 	}
@@ -385,6 +412,7 @@ func TestAJudgeOutputWithoutEvidenceIsNoVerdict(t *testing.T) {
 		"an implementing run": &workflowv1alpha1.ImplementationOutput{Summary: "done"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			f := judgeFixture(t, out)
 			report := f.runOne(t)
 			if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED || report.GetResult().GetEvidenceCheck() != nil {
@@ -410,6 +438,13 @@ func (s *failingHeartbeats) Heartbeat(ctx context.Context, req *runnerv1alpha1.H
 	return s.fakeService.Heartbeat(ctx, req)
 }
 
+// rerunGrace is the grace period of the tests that stop a rerun after the
+// adapter has exited. The grace period is also how long the runner waits for
+// the adapter's output after it exits (WaitDelay); under the load of the other
+// tests that output came more than 1 s after the exit in CI, which failed the
+// invocation before any rerun, so it is several seconds.
+const rerunGrace = 5 * time.Second
+
 // exists reports whether there is a file at path.
 func exists(path string) bool {
 	_, err := os.Stat(path)
@@ -418,6 +453,7 @@ func exists(path string) bool {
 
 // Verifies: EVD-003
 func TestTheCommandOfAnEvidenceWithMoreThanOneKindIsNotRunAgain(t *testing.T) {
+	t.Parallel()
 	both := fileQuote("go.mod", 1, 1, "module")
 	both.Command = ran("test -f missing.txt", 0, "").GetCommand()
 	f := judgeFixture(t, reviewWith(both))
@@ -428,12 +464,19 @@ func TestTheCommandOfAnEvidenceWithMoreThanOneKindIsNotRunAgain(t *testing.T) {
 	}
 }
 
+// TestTheWallTimeOfEachRerunCountsAgainstTheLimit takes about six seconds,
+// because the limit is on wall time: two reruns of sleep 3 run against a budget
+// of 5 s, which is the shortest budget that leaves each rerun alone room to
+// fit, also when the fake adapter starts late under the load of the other tests
+// (decisions 0583 and 0586).
+//
 // Verifies: EVD-003
 func TestTheWallTimeOfEachRerunCountsAgainstTheLimit(t *testing.T) {
+	t.Parallel()
 	// Each rerun alone fits in the 5 s that the adapter's run leaves, so
 	// only the time of both together reaches the limit.
 	f := judgeFixture(t, reviewWith(ran("sleep 3", 0, ""), ran("sleep 3", 0, "")))
-	f.cfg.Grace = time.Second
+	f.cfg.Grace = rerunGrace
 	f.doc.Budget.Seconds = 5
 	report := f.runOne(t)
 	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED || report.GetResult().GetOutput() != "" {
@@ -442,11 +485,16 @@ func TestTheWallTimeOfEachRerunCountsAgainstTheLimit(t *testing.T) {
 	}
 }
 
+// TestALeaseThatEndsDuringARerunEndsTheInvocationWithoutAReport takes about
+// five seconds, because the rerun it stops runs out rerunGrace (decisions 0583
+// and 0586).
+//
 // Verifies: EVD-003
 func TestALeaseThatEndsDuringARerunEndsTheInvocationWithoutAReport(t *testing.T) {
+	t.Parallel()
 	marker := filepath.Join(t.TempDir(), "rerunning")
 	f := judgeFixture(t, reviewWith(ran("touch "+marker, 0, ""), ran("sleep 60", 0, "")))
-	f.cfg.Grace = time.Second
+	f.cfg.Grace = rerunGrace
 	f.cfg.Service = &failingHeartbeats{fakeService: f.service, when: func() bool { return exists(marker) },
 		err: connect.NewError(connect.CodeAborted, "the lease is not current")}
 	claimed, err := RunOne(t.Context(), f.cfg)
@@ -460,6 +508,7 @@ func TestALeaseThatEndsDuringARerunEndsTheInvocationWithoutAReport(t *testing.T)
 
 // Verifies: EVD-003
 func TestACancelReachesACommandThatEndsBeforeTheNextHeartbeat(t *testing.T) {
+	t.Parallel()
 	f := judgeFixture(t, reviewWith(ran("test -f go.mod", 0, "")))
 	// No heartbeat is due for 10 s, so only the heartbeat at the start of
 	// the rerun can carry the cancel.
@@ -476,8 +525,14 @@ func TestACancelReachesACommandThatEndsBeforeTheNextHeartbeat(t *testing.T) {
 	}
 }
 
+// TestARerunKeepsTheLeaseThatEarlierHeartbeatsRenewed takes about two seconds,
+// because the rule is a lease that ends in real time while a rerun sleeps; the
+// times are the shortest that leave the fake adapter room to start under the
+// load of the other tests (decisions 0583 and 0586).
+//
 // Verifies: EVD-003
 func TestARerunKeepsTheLeaseThatEarlierHeartbeatsRenewed(t *testing.T) {
+	t.Parallel()
 	// The claim's lease of 1 s has ended when the last command runs again,
 	// while the heartbeats during the first rerun renewed it for 3 s.
 	marker := filepath.Join(t.TempDir(), "unreachable")
@@ -490,6 +545,7 @@ func TestARerunKeepsTheLeaseThatEarlierHeartbeatsRenewed(t *testing.T) {
 
 // Verifies: ARB-004
 func TestARerunsRecordedOutputHasItsCredentialsMasked(t *testing.T) {
+	t.Parallel()
 	check := checkOf(t, judgeFixture(t, caseWith(ran("printf %s "+testToken, 0, ""))))
 	reruns := check.GetReruns()
 	if len(reruns) != 1 {

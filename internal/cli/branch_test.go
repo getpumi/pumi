@@ -151,6 +151,7 @@ func oneRun(t *testing.T, tree, baseCommit string) *fakeLog {
 // with the plan's base commit as its parent and a message that names the
 // plan, its track and the invocation (decisions 0313 to 0315).
 func TestBranchWritesThePlansLastTree(t *testing.T) {
+	t.Parallel()
 	b, out, err := branchRun(t, planLog(t, "commit-0"), "p", "pumi/p")
 	if err != nil {
 		t.Fatalf("pumi branch p pumi/p: %v\n%s", err, out)
@@ -171,6 +172,7 @@ func TestBranchWritesThePlansLastTree(t *testing.T) {
 // with an error that says which, and writes no branch (decisions 0289 and
 // 0313).
 func TestBranchRefuses(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		log  *fakeLog
 		want string
@@ -180,6 +182,7 @@ func TestBranchRefuses(t *testing.T) {
 		"a plan with no base commit":   {log: oneRun(t, "tree-1", ""), want: "the log records no base commit for the plan q"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			b, out, err := branchRun(t, tc.log, "q", "pumi/q")
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Errorf("pumi branch q pumi/q = %v, want an error that says %q\n%s", err, tc.want, out)
@@ -193,6 +196,7 @@ func TestBranchRefuses(t *testing.T) {
 
 // TestBranchTakesAPlanAndABranch: pumi branch takes two arguments.
 func TestBranchTakesAPlanAndABranch(t *testing.T) {
+	t.Parallel()
 	if _, out, err := branchRun(t, planLog(t, "commit-0"), "p"); err == nil {
 		t.Errorf("pumi branch p succeeded, want an error for the missing branch\n%s", out)
 	}
@@ -242,6 +246,7 @@ func runsLog(t *testing.T, invs ...loggedInvocation) *fakeLog {
 //
 // Verifies: SRW-003
 func TestBranchWritesTheStoppedTreeThatARetryKept(t *testing.T) {
+	t.Parallel()
 	capped, ok := eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED, eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED
 	for name, tc := range map[string]struct {
 		retryTree, wantTree, wantInvocation string
@@ -250,6 +255,7 @@ func TestBranchWritesTheStoppedTreeThatARetryKept(t *testing.T) {
 		"the retry adds to the stopped work": {"tree-retry", "tree-retry", "r/2"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			log := runsLog(t,
 				loggedInvocation{name: "r/1", input: "tree-0", tree: "tree-capped", outcome: capped},
 				loggedInvocation{name: "r/2", input: "tree-capped", tree: tc.retryTree, outcome: ok})
@@ -274,6 +280,7 @@ func TestBranchWritesTheStoppedTreeThatARetryKept(t *testing.T) {
 //
 // Verifies: SRW-003
 func TestBranchRefusesAPlanWhoseOnlyTreeStopped(t *testing.T) {
+	t.Parallel()
 	log := runsLog(t, loggedInvocation{name: "r/1", input: "tree-0", tree: "tree-capped", outcome: eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED})
 	b, out, err := branchRun(t, log, "r", "pumi/r")
 	if want := "the plan r has no result tree"; err == nil || !strings.Contains(err.Error(), want) {
@@ -292,6 +299,7 @@ func TestBranchRefusesAPlanWhoseOnlyTreeStopped(t *testing.T) {
 //
 // Verifies: SRW-002, SRW-003
 func TestBranchFollowsTheStoppedRecord(t *testing.T) {
+	t.Parallel()
 	capped, failed, ok := eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED, eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED
 	for name, tc := range map[string]struct {
 		invs                     []loggedInvocation
@@ -319,6 +327,7 @@ func TestBranchFollowsTheStoppedRecord(t *testing.T) {
 		}, "tree-implemented", "r/1"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			b, out, err := branchRun(t, runsLog(t, tc.invs...), "r", "pumi/r")
 			if err != nil {
 				t.Fatalf("pumi branch r pumi/r: %v\n%s", err, out)

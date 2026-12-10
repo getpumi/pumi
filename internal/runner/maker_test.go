@@ -25,6 +25,7 @@ func testMaker(model string) string {
 // records the maker of the model of its model role, which the runner takes
 // from the configuration's Maker (decision 0261).
 func TestTheResultRecordsTheMakerOfTheRolesModel(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "success")
 	f.withFallback(t, false)
 	f.cfg.Maker = testMaker
@@ -38,6 +39,7 @@ func TestTheResultRecordsTheMakerOfTheRolesModel(t *testing.T) {
 // fallback run's, and records the maker of the fallback's model, which ran
 // (decisions 0246 and 0260).
 func TestTheResultAfterAFallbackRecordsTheFallbacksMaker(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "limited but the fallback")
 	f.withFallback(t, false)
 	f.cfg.Maker = testMaker
@@ -49,6 +51,7 @@ func TestTheResultAfterAFallbackRecordsTheFallbacksMaker(t *testing.T) {
 // TestACheckRecordsNoMaker: a check runs no model, so its result names no
 // maker.
 func TestACheckRecordsNoMaker(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "success")
 	f.withFallback(t, false)
 	f.cfg.Maker = testMaker

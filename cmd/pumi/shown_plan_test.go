@@ -14,6 +14,7 @@ import (
 )
 
 func TestParsePlanReadsTheFrontMatter(t *testing.T) {
+	t.Parallel()
 	src := "---\n" +
 		"plan: PL-02\n" +
 		"change: a-humans-work-counts\n" +
@@ -45,6 +46,7 @@ func TestParsePlanReadsTheFrontMatter(t *testing.T) {
 }
 
 func TestParsePlanRefusesAPlanWithoutWhatTheRunNeeds(t *testing.T) {
+	t.Parallel()
 	for name, src := range map[string]string{
 		"no front matter":   "# PL-01\n",
 		"unended":           "---\nplan: PL-01\n",
@@ -54,6 +56,7 @@ func TestParsePlanRefusesAPlanWithoutWhatTheRunNeeds(t *testing.T) {
 		"no plan":           "---\nchange: c\npaths:\n  - a\nbase_commit: 5120cea038a9cccd5caff4985842dc30f81788d7\n---\n",
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			if _, err := parsePlan([]byte(src)); err == nil {
 				t.Errorf("parsePlan(%q) = nil error, want one", src)
 			}
@@ -62,6 +65,7 @@ func TestParsePlanRefusesAPlanWithoutWhatTheRunNeeds(t *testing.T) {
 }
 
 func TestTheSpikeTaskGivesThePlanFile(t *testing.T) {
+	t.Parallel()
 	wf, err := workflow.Load(os.DirFS(filepath.Join(workflowsDir, "spike")), "workflow.txtpb")
 	if err != nil {
 		t.Fatal(err)

@@ -102,6 +102,7 @@ func grantsConfig(t *testing.T, base, grants string, extra ...string) string {
 
 // Verifies: GRT-001
 func TestReadConfigReadsTheCeilingAndEachGrantAsWritten(t *testing.T) {
+	t.Parallel()
 	path := grantsConfig(t, `commands: "make test" commands: "go test" `+grantRead+grantNet,
 		grantEntry("planner", `commands: "go test" `+grantRead+grantNet)+
 			grantEntry("implementer", `commands: "make test" `+grantRead+grantNet)+
@@ -125,6 +126,7 @@ func TestReadConfigReadsTheCeilingAndEachGrantAsWritten(t *testing.T) {
 
 // Verifies: GRT-004, GRT-007, GRT-008, GRT-009, GRT-005
 func TestReadConfigRefusesAGrantBeyondTheCeiling(t *testing.T) {
+	t.Parallel()
 	hosts := `network { access: ACCESS_HOSTS hosts: "proxy.golang.org" }`
 	cases := map[string]struct {
 		ceiling string
@@ -218,6 +220,7 @@ func TestReadConfigRefusesAGrantBeyondTheCeiling(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			_, err := readConfig(grantsConfig(t, tc.ceiling, grantEntry("implementer", tc.grant)))
 			checkRefusal(t, err, tc.refused, tc.want)
 		})
@@ -246,6 +249,7 @@ func checkRefusal(t *testing.T, err error, refused bool, want []string) {
 
 // Verifies: GRT-005
 func TestReadConfigRefusesAGrantThatCannotReachItsModels(t *testing.T) {
+	t.Parallel()
 	_, err := readConfig(grantsConfig(t, grantRead+grantNet, grantEntry("plan-reviewer", grantRead)))
 	if err == nil || !strings.Contains(err.Error(), "plan-reviewer") || !strings.Contains(err.Error(), "network access") {
 		t.Errorf("readConfig = %v, want a refusal that names plan-reviewer and its network access", err)
@@ -254,6 +258,7 @@ func TestReadConfigRefusesAGrantThatCannotReachItsModels(t *testing.T) {
 
 // Verifies: GRT-003, ARB-015, BSO-008
 func TestCheckGrantsRefusesAWorkflowWithARoleThatHasNoGrant(t *testing.T) {
+	t.Parallel()
 	wf, err := firstworkflow.Load()
 	if err != nil {
 		t.Fatal(err)
@@ -276,6 +281,7 @@ func TestCheckGrantsRefusesAWorkflowWithARoleThatHasNoGrant(t *testing.T) {
 		"the compare run":                "comparer",
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			err := checkGrants(configWithGrantsFor(t, all, without), wf, refinementWf)
 			if err == nil {
 				t.Fatal("checkGrants = nil, want a refusal")
@@ -314,9 +320,11 @@ func configWithGrantsFor(t *testing.T, roles []string, without string) *config {
 
 // Verifies: GRT-003
 func TestRunWithAMissingGrantFailsBeforeItRequestsAnything(t *testing.T) {
+	t.Parallel()
 	// refinement-checker is a role of the refinement workflow only.
 	for _, role := range []string{"implementer", "refinement-checker"} {
 		t.Run(role, func(t *testing.T) {
+			t.Parallel()
 			c := newCommandClone(t, "tracks", adapterWaits)
 			c.must("add", "--config", c.config, "--track", "a", "a1")
 			before := len(ofType(c.log(), events.TypeInvocationRequested))
@@ -333,7 +341,7 @@ func TestRunWithAMissingGrantFailsBeforeItRequestsAnything(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), commandWait)
 			defer cancel()
 			var out bytes.Buffer
-			err = execute(ctx, c.dir, []string{"run", "--config", c.config}, &out, &out)
+			err = execute(ctx, c.environ(), c.dir, []string{"run", "--config", c.config}, &out, &out)
 			// The refusal comes from the check before the log opens, not from
 			// the kernel's request of the plan's first invocation.
 			if err == nil || !strings.Contains(err.Error(), strconv.Quote(role)) || !strings.Contains(err.Error(), "the workflows have agent runs") {

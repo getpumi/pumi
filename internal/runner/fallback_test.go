@@ -119,6 +119,7 @@ func checkOneSwitch(t *testing.T, report *runnerv1alpha1.ReportRequest) {
 // both runs' usage, both runs in the log and the switch of the role
 // (decision 0246).
 func TestALimitSwitchesTheRoleToItsFallback(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "limited but the fallback")
 	fallback := f.withFallback(t, false)
 	report := f.runOne(t)
@@ -158,6 +159,7 @@ func TestALimitSwitchesTheRoleToItsFallback(t *testing.T) {
 // fallback adapter's harness invocation names the fallback's model, with
 // no fallback of its own (decisions 0246 and 0254).
 func TestASignInFallbackGetsTheFallbacksModel(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "limited but the fallback")
 	f.withFallback(t, true)
 	report := f.runOne(t)
@@ -180,6 +182,7 @@ func TestASignInFallbackGetsTheFallbacksModel(t *testing.T) {
 // reason, the role stays switched, and the runner does not fall back
 // again (decision 0246).
 func TestALimitOnTheFallbackFailsTheInvocation(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "limited")
 	fallback := f.withFallback(t, false)
 	report := f.runOne(t)
@@ -200,6 +203,7 @@ func TestALimitOnTheFallbackFailsTheInvocation(t *testing.T) {
 // is on its fallback, so the runner starts only the fallback adapter,
 // with the fallback's model, and reports no switch (decision 0246).
 func TestASwitchedRoleRunsOnItsFallback(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "limited but the fallback")
 	fallback := f.withFallback(t, true)
 	f.service.claim.ModelRoleSwitched = true
@@ -226,6 +230,7 @@ func TestASwitchedRoleRunsOnItsFallback(t *testing.T) {
 // fallback, and the limit stops the fallback's run; there is no second
 // fallback (decision 0246).
 func TestALimitOnASwitchedRoleFailsTheInvocation(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "limited")
 	fallback := f.withFallback(t, false)
 	f.service.claim.ModelRoleSwitched = true
@@ -245,6 +250,7 @@ func TestALimitOnASwitchedRoleFailsTheInvocation(t *testing.T) {
 // fallback on another adapter does not switch; the invocation fails with
 // the limit as its reason (decision 0246).
 func TestALimitOnARoleWithNoFallbackFailsTheInvocation(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "limited")
 	report := f.runOne(t)
 	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED {
@@ -264,6 +270,7 @@ func TestALimitOnARoleWithNoFallbackFailsTheInvocation(t *testing.T) {
 // itself: the invocation fails before any adapter starts, and the log
 // says how a person switches the role back (decision 0246).
 func TestASwitchedRoleWithNoFallbackFailsTheInvocation(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "success")
 	f.service.claim.ModelRoleSwitched = true
 	report := f.runOne(t)
@@ -279,6 +286,7 @@ func TestASwitchedRoleWithNoFallbackFailsTheInvocation(t *testing.T) {
 // TestACheckDoesNotFallBack: a check names no model role, so a limit that
 // stops it fails it and switches nothing.
 func TestACheckDoesNotFallBack(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "limited")
 	f.withFallback(t, false)
 	f.service.claim.Invocation.Component.Kind = harnessv1alpha1.Component_KIND_CHECK
@@ -294,6 +302,7 @@ func TestACheckDoesNotFallBack(t *testing.T) {
 // refuses a configuration whose fallback names an adapter it does not
 // list.
 func TestAFallbackOnAnAdapterTheRunnerDoesNotHaveIsRefused(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "success")
 	f.cfg.Fallbacks = map[string]Fallback{"frontier": {Adapter: "missing", Model: fallbackModel}}
 	if _, err := RunOne(t.Context(), f.cfg); err == nil || !strings.Contains(err.Error(), `"missing"`) {

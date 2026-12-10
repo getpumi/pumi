@@ -1665,6 +1665,7 @@ func seed(t *testing.T, wf *workflow.Workflow, s caseSettings, dir string, steps
 // TestGoldenCases plays each golden case, and again with a restart at
 // every position (decisions 0182 and 0183).
 func TestGoldenCases(t *testing.T) {
+	t.Parallel()
 	dirs, err := filepath.Glob(filepath.Join(goldenDir, "*", "*"))
 	if err != nil {
 		t.Fatal(err)

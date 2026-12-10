@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -18,8 +19,34 @@ import (
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 )
 
-// forgeVariable is the variable of the forge's token in these tests.
-const forgeVariable = "PUMI_TEST_FORGE_VARIABLE"
+// fakeForgeVariable is the fake's setting that names the variable of the
+// forge's token of its test. Each test has a variable of its own, so that a
+// test that runs in parallel does not see another's token (decision 0587).
+const fakeForgeVariable = "PUMI_FAKE_ADAPTER_TOKEN_VARIABLE"
+
+// tokenVariables counts the variables that tokenVariable has made.
+var tokenVariables atomic.Int64
+
+// tokenVariable returns the variable of the forge's token of the test t, which
+// it sets to value in the test process's environment the first time, and
+// gives its name to the fake.
+func tokenVariable(t *testing.T, value string) string {
+	t.Helper()
+	s := settingsOf(t)
+	s.mu.Lock()
+	name, made := s.values[fakeForgeVariable]
+	s.mu.Unlock()
+	if made {
+		return name
+	}
+	name = fmt.Sprintf("PUMI_TEST_FORGE_VARIABLE_%d", tokenVariables.Add(1))
+	if err := os.Setenv(name, value); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Unsetenv(name) })
+	setFake(t, fakeForgeVariable, name)
+	return name
+}
 
 // forgeValue is its value, which nothing else holds by chance.
 const forgeValue = "forge-value-6c1f0b9e2a7d4455"
@@ -57,7 +84,7 @@ func forgeModes(mode string, inv *harnessv1alpha1.Invocation, done string) (int,
 	if mode != forgeTokenMode && mode != forgeLeakMode && mode != forgeRefusedMode && mode != forgeFileMode {
 		return 0, false
 	}
-	value, set := os.LookupEnv(forgeVariable)
+	value, set := os.LookupEnv(os.Getenv(fakeForgeVariable))
 	sum := sha256.Sum256([]byte(value))
 	fmt.Fprintf(os.Stderr, "%sholds the token's variable %t, sha256 %s, value %s\n", fakeAdapterPrefix, set, hex.EncodeToString(sum[:]), value)
 	output := done
@@ -98,10 +125,10 @@ func heldBy(set bool, value string) string {
 // puts the token in the runner's environment and returns the adapter's path.
 func (f *fixture) withForge(t *testing.T) string {
 	t.Helper()
-	t.Setenv(forgeVariable, forgeValue)
+	variable := tokenVariable(t, forgeValue)
 	adapter := copyAdapter(t, "forge-adapter")
 	f.cfg.Forge = &Forge{
-		Path: adapter, SHA256: fakeAdapterHash(t), TokenEnv: forgeVariable,
+		Path: adapter, SHA256: fakeAdapterHash(t), TokenEnv: variable,
 		Repository: "o/r", URL: "http://forge.test",
 	}
 	return adapter
@@ -124,6 +151,7 @@ func (f *fixture) externalAction() {
 //
 // Verifies: FRG-003, FRG-001
 func TestAnExternalActionStartsTheForgeAdapter(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, forgeTokenMode)
 	adapter := f.withForge(t)
 	f.externalAction()
@@ -140,7 +168,7 @@ func TestAnExternalActionStartsTheForgeAdapter(t *testing.T) {
 		t.Errorf("the log does not hold %q; it is\n%s", want, log)
 	}
 	forge := sentInvocation(t, log).GetForge()
-	if forge.GetRepository() != "o/r" || forge.GetUrl() != "http://forge.test" || forge.GetTokenEnv() != forgeVariable ||
+	if forge.GetRepository() != "o/r" || forge.GetUrl() != "http://forge.test" || forge.GetTokenEnv() != tokenVariable(t, forgeValue) ||
 		forge.GetAction().GetKind() != harnessv1alpha1.ForgeAction_KIND_MERGE {
 		t.Errorf("the forge adapter got the forge %v", forge)
 	}
@@ -151,6 +179,7 @@ func TestAnExternalActionStartsTheForgeAdapter(t *testing.T) {
 //
 // Verifies: FRG-001
 func TestTheHarnessInvocationOfACommentCarriesTheBody(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, forgeTokenMode)
 	f.withForge(t)
 	f.externalAction()
@@ -168,6 +197,7 @@ func TestTheHarnessInvocationOfACommentCarriesTheBody(t *testing.T) {
 //
 // Verifies: FRG-003
 func TestAForgeAdapterThatIsNotThePinnedOneOrNoneIsNotStarted(t *testing.T) {
+	t.Parallel()
 	pinned := strings.Repeat("0", 64)
 	for name, tc := range map[string]struct {
 		change func(*Config)
@@ -177,6 +207,7 @@ func TestAForgeAdapterThatIsNotThePinnedOneOrNoneIsNotStarted(t *testing.T) {
 		"none":            {func(c *Config) { c.Forge = nil }, []string{"no forge adapter"}},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			f := newFixture(t, forgeTokenMode)
 			f.withForge(t)
 			tc.change(&f.cfg)
@@ -202,11 +233,13 @@ func TestAForgeAdapterThatIsNotThePinnedOneOrNoneIsNotStarted(t *testing.T) {
 //
 // Verifies: FRG-003
 func TestAnExternalActionWithNoHeadCommitIsNotStarted(t *testing.T) {
+	t.Parallel()
 	for name, head := range map[string]*harnessv1alpha1.Commit{
 		"no head commit":         nil,
 		"a head commit, no name": {Text: "tree t"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			f := newFixture(t, forgeTokenMode)
 			f.withForge(t)
 			f.externalAction()
@@ -229,11 +262,13 @@ func TestAnExternalActionWithNoHeadCommitIsNotStarted(t *testing.T) {
 //
 // Verifies: FRG-003
 func TestABadForgeAdapterIsRefused(t *testing.T) {
+	t.Parallel()
 	for name, forge := range map[string]Forge{
 		"relative path": {Path: "forge", SHA256: strings.Repeat("a", 64)},
 		"bad hash":      {Path: "/opt/forge", SHA256: "ABC"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			f := newFixture(t, forgeTokenMode)
 			f.cfg.Forge = &forge
 			ran, err := RunOne(t.Context(), f.cfg)
@@ -247,11 +282,47 @@ func TestABadForgeAdapterIsRefused(t *testing.T) {
 	}
 }
 
+// TestTheRunnersEnvironmentIsTheOneItIsGiven: a runner given an environment
+// in Config.Environ starts its processes from that environment, not from the
+// process's own: the forge adapter has the token's variable that only the
+// given environment holds, and an agent run's adapter does not (decision
+// 0587).
+//
+// Verifies: FRG-004
+func TestTheRunnersEnvironmentIsTheOneItIsGiven(t *testing.T) {
+	t.Parallel()
+	const variable, value = "PUMI_TEST_GIVEN_FORGE_VARIABLE", "given-forge-token"
+	given := append(os.Environ(), variable+"="+value)
+	f := newFixture(t, forgeTokenMode)
+	f.withForge(t)
+	f.cfg.Forge.TokenEnv = variable
+	setFake(t, fakeForgeVariable, variable)
+	f.cfg.Environ = given
+	f.externalAction()
+	f.runOne(t)
+	if log := f.service.log(); !strings.Contains(log, heldBy(true, value)) {
+		t.Errorf("the forge adapter did not have the given environment's token; the log is\n%s", log)
+	}
+	// The runner masks the token that its given environment holds (FRG-005).
+	if log := f.service.log(); strings.Contains(log, value) || !strings.Contains(log, "value "+maskedCredential) {
+		t.Errorf("the log does not mask the given environment's token; it is\n%s", log)
+	}
+	a := newFixture(t, forgeTokenMode)
+	a.withForge(t)
+	a.cfg.Forge.TokenEnv = variable
+	a.cfg.Environ = given
+	a.runOne(t)
+	if log := a.service.log(); !strings.Contains(log, heldBy(false, "")) {
+		t.Errorf("the harness adapter of an agent run had the token's variable; the log is\n%s", log)
+	}
+}
+
 // TestTheForgeAdapterHasTheToken: the forge adapter's environment holds the
 // token's variable with the value that the runner's holds.
 //
 // Verifies: FRG-004
 func TestTheForgeAdapterHasTheToken(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, forgeTokenMode)
 	f.withForge(t)
 	f.externalAction()
@@ -267,10 +338,12 @@ func TestTheForgeAdapterHasTheToken(t *testing.T) {
 //
 // Verifies: FRG-004
 func TestNoAdapterCheckOrRerunGetsTheTokensVariable(t *testing.T) {
+	t.Parallel()
 	t.Run("an agent run and the rerun of its evidence", func(t *testing.T) {
+		t.Parallel()
 		// printenv exits with status 1 when the variable is not set.
-		f := judgeFixture(t, reviewWith(ran("printenv "+forgeVariable, 1, "")))
-		t.Setenv(fakeAdapterMode, forgeTokenMode)
+		f := judgeFixture(t, reviewWith(ran("printenv "+tokenVariable(t, forgeValue), 1, "")))
+		setFake(t, fakeAdapterMode, forgeTokenMode)
 		f.withForge(t)
 		f.doc.Capabilities.Commands = []string{"printenv"}
 		report := f.runOne(t)
@@ -284,6 +357,7 @@ func TestNoAdapterCheckOrRerunGetsTheTokensVariable(t *testing.T) {
 		}
 	})
 	t.Run("a check", func(t *testing.T) {
+		t.Parallel()
 		f, _ := newCheckFixture(t, forgeTokenMode)
 		f.withForge(t)
 		f.runOne(t)
@@ -299,6 +373,7 @@ func TestNoAdapterCheckOrRerunGetsTheTokensVariable(t *testing.T) {
 //
 // Verifies: FRG-005
 func TestTheLogMasksTheToken(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, forgeTokenMode)
 	f.withForge(t)
 	f.externalAction()
@@ -320,6 +395,7 @@ func TestTheLogMasksTheToken(t *testing.T) {
 //
 // Verifies: FRG-005
 func TestAnOutputThatHoldsTheTokenFails(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, forgeLeakMode)
 	f.withForge(t)
 	f.externalAction()
@@ -340,8 +416,9 @@ func TestAnOutputThatHoldsTheTokenFails(t *testing.T) {
 //
 // Verifies: FRG-005
 func TestAnAgentRunWhoseOutputHoldsTheTokenFails(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, forgeTokenMode)
-	t.Setenv(fakeAdapterOutput, `{"summary":"`+forgeValue+`"}`)
+	setFake(t, fakeAdapterOutput, `{"summary":"`+forgeValue+`"}`)
 	f.withForge(t)
 	report := f.runOne(t)
 	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED || report.GetResult().GetOutput() != "" {
@@ -356,6 +433,7 @@ func TestAnAgentRunWhoseOutputHoldsTheTokenFails(t *testing.T) {
 //
 // Verifies: FRG-005
 func TestARefusalThatHoldsTheTokenIsMasked(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, forgeRefusedMode)
 	f.withForge(t)
 	f.externalAction()
@@ -374,6 +452,7 @@ func TestARefusalThatHoldsTheTokenIsMasked(t *testing.T) {
 //
 // Verifies: FRG-005
 func TestAnOutputFileWhosePathHoldsTheTokenFails(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, forgeFileMode)
 	f.withForge(t)
 	f.externalAction()
@@ -389,26 +468,29 @@ func TestAnOutputFileWhosePathHoldsTheTokenFails(t *testing.T) {
 }
 
 // TestNoGitCommandOfTheRunnerGetsTheTokensVariable: the git commands that the
-// runner runs on the project's repository and on a workspace's do not have
-// the token's variable, since a workspace's configuration is the agent's to
-// write.
+// runner runs on the project's repository and on a workspace's run in the
+// runner's given environment, without the token's variable, since a
+// workspace's configuration is the agent's to write.
 //
 // Verifies: FRG-004
 func TestNoGitCommandOfTheRunnerGetsTheTokensVariable(t *testing.T) {
-	const variable = "PUMI_TEST_FORGE_GIT_VARIABLE"
-	t.Setenv(variable, forgeValue)
-	g, err := openRepository(t.Context(), newTestRepo(t).dir)
+	t.Parallel()
+	const variable, marker = "PUMI_TEST_FORGE_GIT_VARIABLE", "PUMI_TEST_GIVEN_ENVIRONMENT=given"
+	cfg := Config{
+		Environ: append(os.Environ(), variable+"="+forgeValue, marker),
+		Forge:   &Forge{TokenEnv: variable},
+	}
+	g, err := openRepository(t.Context(), newTestRepo(t).dir, cfg.gitEnviron())
 	if err != nil {
 		t.Fatal(err)
 	}
-	g.hide = variable
 	// An alias that starts with ! runs in a shell with git's environment.
 	env := exec.CommandContext(t.Context(), "git", "-c", "alias.pumienv=!env", "pumienv")
 	got, err := g.run(env, "", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	ws := workspaceRepository{work: t.TempDir(), objectFormat: g.objectFormat, hide: variable}
+	ws := workspaceRepository{work: t.TempDir(), objectFormat: g.objectFormat, env: g.env}
 	ws.gitDir = filepath.Join(ws.work, ".git")
 	if _, err := ws.run(exec.CommandContext(t.Context(), "git", "init", "--quiet", "--template="), false, nil); err != nil {
 		t.Fatal(err)
@@ -418,8 +500,14 @@ func TestNoGitCommandOfTheRunnerGetsTheTokensVariable(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, out := range map[string]string{"the project's repository": got, "a workspace's repository": inWorkspace} {
-		if strings.Contains(out, forgeValue) {
+		// The check is on the variable's name: other tests in this process put
+		// the same token value into the process's environment under their own
+		// names (tokenVariable).
+		if strings.Contains(out, variable+"=") {
 			t.Errorf("a git command on %s has the token's variable", name)
+		}
+		if !strings.Contains(out, marker) {
+			t.Errorf("a git command on %s does not run in the runner's given environment", name)
 		}
 	}
 }

@@ -39,8 +39,6 @@ type verifyClone struct {
 // with the files of the level in files, by path.
 func newVerifyClone(t *testing.T, rest string, files map[string]string) *verifyClone {
 	t.Helper()
-	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(t.TempDir(), "gitconfig"))
-	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	c := &verifyClone{t: t, dir: newClone(t)}
 	c.config = filepath.Join(c.dir, filepath.FromSlash(verifyConfig))
 	writeFile(t, c.dir, verifyConfig, fmt.Sprintf(`first_workflow {}
@@ -140,7 +138,7 @@ func (c *verifyClone) merge(name string, note bool) string {
 func (c *verifyClone) verify() (*attestationv1alpha1.TrunkReport, error) {
 	c.t.Helper()
 	var out, stderr syncBuffer
-	err := execute(c.t.Context(), c.dir, []string{"verify", "--config", c.config}, &out, &stderr)
+	err := execute(c.t.Context(), environmentOf(c.t), c.dir, []string{"verify", "--config", c.config}, &out, &stderr)
 	if out.buf.Len() == 0 {
 		return nil, err
 	}
@@ -166,6 +164,7 @@ func statuses(report *attestationv1alpha1.TrunkReport) []string {
 //
 // Verifies: TRK-003, TRK-004, TRK-005
 func TestVerifyReportsAMergeByPumiAttested(t *testing.T) {
+	t.Parallel()
 	c := newVerifyClone(t, "", nil)
 	start := c.git("rev-parse", "HEAD")
 	merged := c.merge("a", true)
@@ -189,6 +188,7 @@ func TestVerifyReportsAMergeByPumiAttested(t *testing.T) {
 //
 // Verifies: TRK-005, TRK-011
 func TestVerifyReportsACommitByHandAndFails(t *testing.T) {
+	t.Parallel()
 	c := newVerifyClone(t, "", nil)
 	merged := c.merge("b", true)
 	writeFile(t, c.dir, "hand", "hand")
@@ -207,6 +207,7 @@ func TestVerifyReportsACommitByHandAndFails(t *testing.T) {
 //
 // Verifies: TRK-002, TRK-005
 func TestVerifyWithNoStartPrintsNothing(t *testing.T) {
+	t.Parallel()
 	c := newVerifyClone(t, "", nil)
 	c.git("update-ref", "-d", "refs/pumi/start")
 	report, err := c.verify()
@@ -219,6 +220,7 @@ func TestVerifyWithNoStartPrintsNothing(t *testing.T) {
 //
 // Verifies: TRK-005, TRK-009
 func TestVerifyFindsAMergeWhoseNoteWasNotFetchedUnattested(t *testing.T) {
+	t.Parallel()
 	c := newVerifyClone(t, "", nil)
 	c.merge("a", false)
 	report, err := c.verify()
@@ -232,6 +234,7 @@ func TestVerifyFindsAMergeWhoseNoteWasNotFetchedUnattested(t *testing.T) {
 //
 // Verifies: TRK-001
 func TestVerifyGivesTheProfileOfTheLock(t *testing.T) {
+	t.Parallel()
 	set := levelSet(t, 1, 0)
 	version, digest := publicPin(t)
 	lock := fmt.Sprintf(`profile: "own"
@@ -254,6 +257,7 @@ sets { name: "own" version: "0.1.0" digest: %q directory: ".pumi/policy/own" }
 //
 // Verifies: TRK-006
 func TestTheHistoryReadsOnlyTheCommitsAfterTheOneReached(t *testing.T) {
+	t.Parallel()
 	c := newVerifyClone(t, "", nil)
 	reached := c.merge("a", true)
 	newer := c.merge("b", true)

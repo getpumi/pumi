@@ -63,6 +63,7 @@ func headCommitKernel(t *testing.T, w *headCommitWriter, signoff, commit string)
 
 // Verifies: MRG-003
 func TestTheDcoCheckIsGivenTheProjectsAgentEmails(t *testing.T) {
+	t.Parallel()
 	w := &headCommitWriter{}
 	k, r := headCommitKernel(t, w, "Ann <ann@example.com>", "c0")
 	k.cfg.Project.AgentEmails = []string{"noreply@anthropic.com"}
@@ -76,6 +77,7 @@ func TestTheDcoCheckIsGivenTheProjectsAgentEmails(t *testing.T) {
 
 // Verifies: MRG-004
 func TestTheDcoStateRequestsTheCheckWithThePlansHeadCommit(t *testing.T) {
+	t.Parallel()
 	w := &headCommitWriter{}
 	k, r := headCommitKernel(t, w, "Ann <ann@example.com>", "c0")
 	for _, state := range []string{"dco", "archived-dco"} {
@@ -99,6 +101,7 @@ func TestTheDcoStateRequestsTheCheckWithThePlansHeadCommit(t *testing.T) {
 
 // Verifies: MRG-004
 func TestAStateThatDoesNotAskForTheHeadCommitDoesNotGetIt(t *testing.T) {
+	t.Parallel()
 	k, r := headCommitKernel(t, &headCommitWriter{}, "", "c0")
 	for _, state := range []string{"checking", "planning", "implementing", "spec", "budgets"} {
 		if got := documentOfState(t, k, r, state).GetInput().GetHeadCommit(); got != nil {
@@ -109,6 +112,7 @@ func TestAStateThatDoesNotAskForTheHeadCommitDoesNotGetIt(t *testing.T) {
 
 // Verifies: MRG-004
 func TestAPlanWithNoBaseCommitHasNoHeadCommit(t *testing.T) {
+	t.Parallel()
 	w := &headCommitWriter{}
 	k, r := headCommitKernel(t, w, "Ann <ann@example.com>", "")
 	if got := documentOfState(t, k, r, "dco").GetInput().GetHeadCommit(); got != nil {
@@ -125,6 +129,7 @@ func TestAPlanWithNoBaseCommitHasNoHeadCommit(t *testing.T) {
 
 // Verifies: MRG-004
 func TestTheDecisionsOfTheDcoAndOutsideChecksGatesNameTheHeadCommit(t *testing.T) {
+	t.Parallel()
 	w := &headCommitWriter{}
 	k, r := headCommitKernel(t, w, "", "c0")
 	rec := &decideRecorder{}
@@ -161,6 +166,7 @@ func TestTheDecisionsOfTheDcoAndOutsideChecksGatesNameTheHeadCommit(t *testing.T
 
 // Verifies: MRG-004
 func TestTheHeadCommitIsTheSameAfterARestart(t *testing.T) {
+	t.Parallel()
 	k, r := headCommitKernel(t, &headCommitWriter{}, "Ann <ann@example.com>", "c0")
 	evs := succeeded(t, k, r, "implementing", `{"summary":"s"}`, "tree-impl")
 	first := documentOfState(t, k, r, "dco").GetInput().GetHeadCommit()
@@ -180,6 +186,7 @@ func TestTheHeadCommitIsTheSameAfterARestart(t *testing.T) {
 
 // Verifies: MRG-005
 func TestADeniedDcoGateEscalatesAndRequestsNoImplementingRun(t *testing.T) {
+	t.Parallel()
 	k, r := headCommitKernel(t, &headCommitWriter{}, "", "c0")
 	rec := &appendRecorder{}
 	k.cfg.Client = rec
@@ -251,6 +258,7 @@ func finishRead(t *testing.T, k *kernel, r *planRun, state, out string) {
 //
 // Verifies: CIR-004
 func TestAPendingReadIsReadAgainAndAFailedOneEscalates(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		out   string
 		again bool
@@ -264,6 +272,7 @@ func TestAPendingReadIsReadAgainAndAFailedOneEscalates(t *testing.T) {
 	} {
 		for _, state := range checkResultsStates {
 			t.Run(name+" in "+state, func(t *testing.T) {
+				t.Parallel()
 				c := &scriptClient{deny: map[string]bool{"outsideChecks": true}}
 				k, r := pushKernel(t, c)
 				finishRead(t, k, r, state, tc.out)
@@ -332,6 +341,7 @@ func (g *outsideGate) Decide(ctx context.Context, req *controlplanev1alpha1.Deci
 //
 // Verifies: CIR-007
 func TestAPersonsResultCountsInTheDecisionOnTheNextRead(t *testing.T) {
+	t.Parallel()
 	c := &scriptClient{}
 	k, r := pushKernel(t, c)
 	manual := &eventsv1alpha1.CheckIngested{Commit: "head-" + inputTree, Check: "manual", Result: eventsv1alpha1.CheckIngested_RESULT_PASSED}
@@ -357,6 +367,7 @@ func TestAPersonsResultCountsInTheDecisionOnTheNextRead(t *testing.T) {
 
 // Verifies: MRG-008
 func TestACheckIngestedThatPassesTheLastRequiredCheckMovesTheEscalatedPlanOn(t *testing.T) {
+	t.Parallel()
 	k, r := headCommitKernel(t, &headCommitWriter{}, "", "c0")
 	rec := &appendRecorder{}
 	k.cfg.Client = rec

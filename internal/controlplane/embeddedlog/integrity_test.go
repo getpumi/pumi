@@ -57,6 +57,7 @@ func joinLines(lines [][]byte) []byte {
 }
 
 func TestOpenStopsOnADamagedLogAndRepairsNothing(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name   string
 		damage func(t *testing.T, pumi string, lines [][]byte)
@@ -109,6 +110,7 @@ func TestOpenStopsOnADamagedLogAndRepairsNothing(t *testing.T) {
 		}, "head:"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			dir := newClone(t)
 			l := open(t, dir)
 			mustAppend(t, l, planAdded(t, "e1", "plan-1"), planAdded(t, "e2", "plan-1"))

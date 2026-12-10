@@ -34,6 +34,7 @@ const (
 //
 // Verifies: OMG-003
 func TestShownOwnRunMerges(t *testing.T) {
+	t.Parallel()
 	clone, plan := os.Getenv(envMergeClone), os.Getenv(envMergePlan)
 	if clone == "" || plan == "" {
 		t.Skipf("%s and %s are not set; a person makes the shown run of one of Pumi's own changes through the merge", envMergeClone, envMergePlan)

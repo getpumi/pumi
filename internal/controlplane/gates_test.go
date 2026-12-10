@@ -23,6 +23,7 @@ import (
 // for the tree, and denies otherwise, and over a hard cap (decisions 0142
 // and 0299).
 func TestTheSpecGateIsDecidedByItsPolicy(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		valid     bool
@@ -39,6 +40,7 @@ func TestTheSpecGateIsDecidedByItsPolicy(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			s := testService(t)
 			s.cfg.Policies = publicPolicies(t)
 			d, err := NewDecider(policy.Schema, policyFiles(s.cfg)...)
@@ -98,6 +100,7 @@ func gateService(t *testing.T, fixedFacts ...projections.Projection) *Service {
 //
 // Verifies: PRQ-001
 func TestTheDoorGateIsDecidedByItsPolicy(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		valid     bool
@@ -114,6 +117,7 @@ func TestTheDoorGateIsDecidedByItsPolicy(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			s := gateService(t,
 				fixed("narratives.valid", &factsv1alpha1.NarrativesValid{Tree: "tree-1", SpecAdapterVersion: "v", Value: tt.valid}),
 				fixed("overrides", &factsv1alpha1.Overrides{Plan: "plan-a", Tree: "tree-1", Value: tt.overrides}),
@@ -135,6 +139,7 @@ func TestTheDoorGateIsDecidedByItsPolicy(t *testing.T) {
 //
 // Verifies: NCK-007, NCK-008
 func TestTheRefinementCheckGateIsDecidedByItsPolicy(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		fact      *factsv1alpha1.RefinementCheck_Verdict
@@ -154,6 +159,7 @@ func TestTheRefinementCheckGateIsDecidedByItsPolicy(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			fixedFacts := []projections.Projection{
 				fixed("overrides", &factsv1alpha1.Overrides{Plan: "plan-a", Tree: "tree-1", Value: tt.overrides}),
 				fixed("usage", &factsv1alpha1.Usage{Invocation: "i", Plan: "plan-a", Value: &factsv1alpha1.Usage_Totals{Tokens: tt.usage}}),
@@ -179,6 +185,7 @@ func TestTheRefinementCheckGateIsDecidedByItsPolicy(t *testing.T) {
 //
 // Verifies: NCK-005, NCK-007
 func TestSendBackIsAllowedOnlyForASendBackThatHolds(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		fact     *factsv1alpha1.RefinementCheck_Verdict
@@ -192,6 +199,7 @@ func TestSendBackIsAllowedOnlyForASendBackThatHolds(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			var fixedFacts []projections.Projection
 			if tt.fact != nil {
 				tt.fact.Models = []string{"refinement-checker"}
@@ -214,6 +222,7 @@ func TestSendBackIsAllowedOnlyForASendBackThatHolds(t *testing.T) {
 //
 // Verifies: PLN-002, PLN-005
 func TestTheConfirmationGateIsDecidedByItsPolicy(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		approved []string
@@ -225,6 +234,7 @@ func TestTheConfirmationGateIsDecidedByItsPolicy(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			s := gateService(t, fixed("approved.by", &factsv1alpha1.ApprovedBy{Tree: "tree-1", Value: tt.approved}))
 			write(t, s, "plan-a", &eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"})
 			got, data := decideAsKernel(t, s, question{action: "confirmation", plan: "plan-a", keys: projections.Keys{Invocation: "i", HeadTree: "tree-1"}})
@@ -255,6 +265,7 @@ func reviewFacts(pass, fail int64, disagreed, decisions []string) []projections.
 //
 // Verifies: PRQ-003, PRQ-004, PRQ-005
 func TestThePlanReviewGateIsDecidedByItsPolicy(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name                 string
 		pass, fail           int64
@@ -272,6 +283,7 @@ func TestThePlanReviewGateIsDecidedByItsPolicy(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			s := gateService(t, append(reviewFacts(tt.pass, tt.fail, tt.disagreed, tt.decisions),
 				fixed("overrides", &factsv1alpha1.Overrides{Plan: "plan-a", Tree: "tree-1", Value: tt.overrides}),
 				fixed("usage", &factsv1alpha1.Usage{Invocation: "i", Plan: "plan-a", Value: &factsv1alpha1.Usage_Totals{Tokens: 10}}),
@@ -298,6 +310,7 @@ func TestThePlanReviewGateIsDecidedByItsPolicy(t *testing.T) {
 //
 // Verifies: PRQ-004, PRQ-007
 func TestAWarnedPlanReviewStillLeavesItsChangesToAPerson(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name                 string
 		response             string
@@ -322,6 +335,7 @@ func TestAWarnedPlanReviewStillLeavesItsChangesToAPerson(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			s := warnedReviewService(t, tt.response, tt.overrides, reviewFacts(tt.pass, tt.fail, tt.disagreed, tt.decisions))
 			got, data := decideAndAppend(t, s, question{action: "planReview", plan: "plan-a", keys: projections.Keys{Invocation: "i", HeadTree: "tree-1"}})
 			if got.Allow != tt.allow || !slices.Equal(data.GetDeterminingPolicies(), tt.policies) {
@@ -391,6 +405,7 @@ func warnedReviewService(t *testing.T, response string, overrides []string, revi
 //
 // Verifies: PRQ-003, PRQ-004, PRQ-005
 func TestARetryAfterPlanReviewIsForbiddenUnlessTheReviewFailed(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name                 string
 		review               bool
@@ -407,6 +422,7 @@ func TestARetryAfterPlanReviewIsForbiddenUnlessTheReviewFailed(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			var review []projections.Projection
 			if tt.review {
 				review = reviewFacts(tt.pass, tt.fail, tt.disagreed, tt.decisions)
@@ -430,6 +446,7 @@ func TestARetryAfterPlanReviewIsForbiddenUnlessTheReviewFailed(t *testing.T) {
 //
 // Verifies: PLN-002
 func TestAPersonsApprovalIsPermittedByTheCorePolicies(t *testing.T) {
+	t.Parallel()
 	approval := func() *cloudeventsv1.CloudEvent {
 		e, err := events.New(&eventsv1alpha1.ApprovalRecorded{
 			Person: "michael@example.com", Tree: "tree-1", Answer: eventsv1alpha1.ApprovalRecorded_ANSWER_APPROVED,

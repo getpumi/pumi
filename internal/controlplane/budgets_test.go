@@ -81,6 +81,7 @@ func decideBudgets(t *testing.T, s *Service) (Decision, *eventsv1alpha1.Decision
 
 // Verifies: MTR-008
 func TestTheBudgetsGatePassesATreeUnderEveryThreshold(t *testing.T) {
+	t.Parallel()
 	s := budgetsService(t, bothThresholds, "enforce", false, measurement(t, "tree-1", bothThresholds, 15, 7)...)
 	got, data := decideBudgets(t, s)
 	if !got.Allow || !slices.Equal(data.GetDeterminingPolicies(), []string{"gate.budgets"}) {
@@ -93,6 +94,7 @@ func TestTheBudgetsGatePassesATreeUnderEveryThreshold(t *testing.T) {
 
 // Verifies: MTR-008
 func TestTheBudgetsGateDeniesAMetricOverItsThresholdUnderEnforce(t *testing.T) {
+	t.Parallel()
 	s := budgetsService(t, bothThresholds, "enforce", false, measurement(t, "tree-1", bothThresholds, 3, 9)...)
 	got, data := decideBudgets(t, s)
 	if got.Allow || slices.Contains(data.GetDeterminingPolicies(), "gate.budgets") {
@@ -105,6 +107,7 @@ func TestTheBudgetsGateDeniesAMetricOverItsThresholdUnderEnforce(t *testing.T) {
 
 // Verifies: MTR-008
 func TestAMetricOverItsThresholdPassesWarnedUnderTheWarnResponse(t *testing.T) {
+	t.Parallel()
 	s := budgetsService(t, bothThresholds, "warn", false, measurement(t, "tree-1", bothThresholds, 3, 9)...)
 	got, data := decideBudgets(t, s)
 	if !got.Allow || !slices.Equal(data.GetDeterminingPolicies(), []string{"gate.warn"}) {
@@ -121,6 +124,7 @@ func TestAMetricOverItsThresholdPassesWarnedUnderTheWarnResponse(t *testing.T) {
 
 // Verifies: MTR-008
 func TestAMetricOverItsThresholdIsDeniedUnderTheWarnResponseAtTheWarningsCap(t *testing.T) {
+	t.Parallel()
 	s := budgetsService(t, bothThresholds, "warn", false, measurement(t, "tree-1", bothThresholds, 3, 9)...)
 	raise(t, s)
 	raise(t, s)
@@ -135,6 +139,7 @@ func TestAMetricOverItsThresholdIsDeniedUnderTheWarnResponseAtTheWarningsCap(t *
 
 // Verifies: MTR-008
 func TestAPersonsOverridePassesAMetricOverItsThresholdWithNoWarning(t *testing.T) {
+	t.Parallel()
 	log := append(measurement(t, "tree-1", bothThresholds, 3, 9),
 		&eventsv1alpha1.OverrideRecorded{Person: "michael", Decision: "d", Gate: "budgets", Tree: "tree-1", Reason: "r", Plan: "plan-a"})
 	s := budgetsService(t, bothThresholds, "enforce", false, log...)
@@ -149,6 +154,7 @@ func TestAPersonsOverridePassesAMetricOverItsThresholdWithNoWarning(t *testing.T
 
 // Verifies: MTR-008
 func TestTheApprovalRequiredForTheBudgetsGateDeniesATreeNobodyApproved(t *testing.T) {
+	t.Parallel()
 	s := budgetsService(t, bothThresholds, "enforce", true, measurement(t, "tree-1", bothThresholds, 1, 1)...)
 	got, data := decideBudgets(t, s)
 	if got.Allow || !slices.Contains(data.GetDeterminingPolicies(), "gate.approval") {
@@ -162,6 +168,7 @@ func TestTheApprovalRequiredForTheBudgetsGateDeniesATreeNobodyApproved(t *testin
 
 // Verifies: MTR-008
 func TestTheBudgetsGateDeniesATreeThatWasNotMeasuredAlsoUnderWarn(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name string
 		log  []proto.Message
@@ -170,6 +177,7 @@ func TestTheBudgetsGateDeniesATreeThatWasNotMeasuredAlsoUnderWarn(t *testing.T) 
 		{"a measurement of another tree", measurement(t, "tree-0", bothThresholds, 1, 1)},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			s := budgetsService(t, bothThresholds, "warn", false, tt.log...)
 			got, data := decideBudgets(t, s)
 			if got.Allow || !slices.Contains(data.GetDeterminingPolicies(), "gate.budgets.unmeasured") {
@@ -184,6 +192,7 @@ func TestTheBudgetsGateDeniesATreeThatWasNotMeasuredAlsoUnderWarn(t *testing.T) 
 
 // Verifies: MTR-008
 func TestTheBudgetsGatePassesALevelThatChecksNoMetricWithNoMeasurement(t *testing.T) {
+	t.Parallel()
 	s := budgetsService(t, nil, "enforce", false)
 	got, data := decideBudgets(t, s)
 	if !got.Allow || !slices.Equal(data.GetDeterminingPolicies(), []string{"gate.budgets"}) {
@@ -193,6 +202,7 @@ func TestTheBudgetsGatePassesALevelThatChecksNoMetricWithNoMeasurement(t *testin
 
 // Verifies: MTR-008
 func TestARetryAfterABudgetsDenialNeedsAttemptsLeft(t *testing.T) {
+	t.Parallel()
 	into := &eventsv1alpha1.TransitionFired{Plan: "plan-a", FromState: "scope", ToState: "budgets", Trigger: "t", Gate: "budgets"}
 	s := budgetsService(t, bothThresholds, "enforce", false, append(measurement(t, "tree-1", bothThresholds, 3, 9), into)...)
 	if got, _ := decideAsKernel(t, s, question{action: "retry", plan: "plan-a", keys: budgetsKeys}); !got.Allow {

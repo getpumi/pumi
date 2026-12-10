@@ -17,13 +17,10 @@ import (
 )
 
 // newClone creates a git repository with one commit in a temporary
-// directory and returns its working tree. It turns off the user's and the
-// system's git configuration for the test. The commands have constant
+// directory and returns its working tree. The commands have constant
 // arguments, because gosec reports a command built from variables (G204).
 func newClone(t *testing.T) string {
 	t.Helper()
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
-	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	dir := filepath.Join(t.TempDir(), "main")
 	if err := os.Mkdir(dir, 0o750); err != nil {
 		t.Fatal(err)

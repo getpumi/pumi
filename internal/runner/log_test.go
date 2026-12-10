@@ -26,6 +26,7 @@ func (f *fakeService) sentBatches() []string {
 // invocation, which holds the gateway token. Neither the batches nor what
 // pumi run prints hold it (decision 0232).
 func TestACredentialInOneBatchIsMasked(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "success")
 	var out syncBuffer
 	f.cfg.Output = &out
@@ -46,6 +47,7 @@ func TestACredentialInOneBatchIsMasked(t *testing.T) {
 // the first half of the token, waits for several log batches and writes
 // the second half. No batch holds either half (decision 0232).
 func TestACredentialSplitAcrossTwoBatchesIsMasked(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "split credential")
 	var out syncBuffer
 	f.cfg.Output = &out
@@ -75,6 +77,7 @@ func TestACredentialSplitAcrossTwoBatchesIsMasked(t *testing.T) {
 // blob store and records its hash in the result, also when the invocation
 // failed or reached a cap (decisions 0034 and 0232).
 func TestTheFullLogIsStored(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		mode    string
 		limit   int64
@@ -86,6 +89,7 @@ func TestTheFullLogIsStored(t *testing.T) {
 		{"stop", 1, eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED},
 	} {
 		t.Run(tc.mode, func(t *testing.T) {
+			t.Parallel()
 			f := newFixture(t, tc.mode)
 			if tc.limit > 0 {
 				f.withLimit(tc.limit)
@@ -121,6 +125,7 @@ func (f *fixture) checkStoredLog(t *testing.T, report *runnerv1alpha1.ReportRequ
 // an invocation whose input tree the repository does not have holds the
 // runner's reason, and is stored.
 func TestAnInvocationThatFailsBeforeTheAdapterStartsStoresItsLog(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "success")
 	f.service.claim.Invocation.Input.Tree = "0123456789abcdef0123456789abcdef01234567"
 	report := f.runOne(t)
@@ -133,6 +138,7 @@ func TestAnInvocationThatFailsBeforeTheAdapterStartsStoresItsLog(t *testing.T) {
 // TestAFailedLogUploadKeepsTheOutcome: when the blob store fails, the
 // result has no log hash, the log says why and the outcome stands.
 func TestAFailedLogUploadKeepsTheOutcome(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "unchanged")
 	f.blobs.err = errBlobStore
 	report := f.runOne(t)
@@ -148,6 +154,7 @@ func TestAFailedLogUploadKeepsTheOutcome(t *testing.T) {
 // TestTheMasker covers the masking of the log buffer directly: values
 // that overlap, a value at the end of the log and empty values.
 func TestTheMasker(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name    string
 		secrets []string
@@ -164,6 +171,7 @@ func TestTheMasker(t *testing.T) {
 		{"twice", []string{"k1"}, []string{"k1k1"}, maskedCredential + maskedCredential},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			l := &logBuffer{}
 			l.mask(tc.secrets...)
 			var sent strings.Builder

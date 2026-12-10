@@ -89,6 +89,7 @@ func writeRounds(t *testing.T, s *Service, round [][]proto.Message) projections.
 //
 // Verifies: JDG-002
 func TestTheConformanceGateDecidesOnTheAudit(t *testing.T) {
+	t.Parallel()
 	pass, fail := eventsv1alpha1.VerdictRecorded_VERDICT_PASS, eventsv1alpha1.VerdictRecorded_VERDICT_FAIL
 	tests := []struct {
 		name         string
@@ -131,6 +132,7 @@ func TestTheConformanceGateDecidesOnTheAudit(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			s := gateService(t)
 			usageFact(s)
 			s.cfg.Settings.MaxAttempts = map[string]int64{"conformance": tt.maxAttempts}
@@ -158,6 +160,7 @@ func TestTheConformanceGateDecidesOnTheAudit(t *testing.T) {
 //
 // Verifies: JDG-001, JDG-002
 func TestARetryOutsideTheAuditsStateIsNotGivenTheAudit(t *testing.T) {
+	t.Parallel()
 	s := gateService(t)
 	usageFact(s)
 	s.cfg.Settings.MaxAttempts = map[string]int64{"mergeApproval": 2}
@@ -192,6 +195,7 @@ func secondOpinion(t *testing.T, answers []*workflowv1alpha1.SecondOpinion_Answe
 //
 // Verifies: JDG-006
 func TestTheAmbiguityGateDecidesOnTheCompareRun(t *testing.T) {
+	t.Parallel()
 	answer := func(id string) *workflowv1alpha1.SecondOpinion_Answer {
 		return &workflowv1alpha1.SecondOpinion_Answer{QuestionId: id, Answer: "x", Evidence: proof()}
 	}
@@ -214,6 +218,7 @@ func TestTheAmbiguityGateDecidesOnTheCompareRun(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			s := gateService(t)
 			usageFact(s)
 			write(t, s, "plan-a", &eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"}, entered("ambiguity"))

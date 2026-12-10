@@ -30,6 +30,7 @@ func (d *decideRecorder) Decide(_ context.Context, req *controlplanev1alpha1.Dec
 // head tree, so that the facts keyed by tree, such as overrides and
 // spec.valid, are keyed to the tree it ran on (decision 0300).
 func TestADecisionNamesTheInputTreeAsTheHeadTree(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	rec := &decideRecorder{}
 	k.cfg.Client = rec

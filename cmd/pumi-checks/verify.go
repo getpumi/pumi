@@ -60,8 +60,9 @@ func report(in *harnessv1alpha1.Input, protected []string) *workflowv1alpha1.Che
 // exits with status 0. It adds a finding for the failure, or for having no
 // command (basic-checks BAS-001). When ctx ends, the command that runs is
 // killed, without the processes it started, which stay in the program's
-// process group for the runner to kill.
-func verify(ctx context.Context, dir string, commands []string, log io.Writer, out *workflowv1alpha1.CheckingOutput) {
+// process group for the runner to kill, and its Wait waits wait for the
+// copies of its output to end.
+func verify(ctx context.Context, dir string, commands []string, wait time.Duration, log io.Writer, out *workflowv1alpha1.CheckingOutput) {
 	if len(commands) == 0 {
 		logf(log, "the project has no check commands")
 		out.Findings = append(out.Findings, "The project has no check commands, so nothing shows that its tests pass.")
@@ -77,7 +78,7 @@ func verify(ctx context.Context, dir string, commands []string, log io.Writer, o
 		cmd.Env = append(os.Environ(), commandVariable+"="+command)
 		cmd.Stdout = io.MultiWriter(log, &tail)
 		cmd.Stderr = cmd.Stdout
-		cmd.WaitDelay = waitDelay
+		cmd.WaitDelay = wait
 		if err := cmd.Run(); err != nil {
 			out.Findings = append(out.Findings, failure(command, err, tail.lastLines(tailLines)))
 			logf(log, "%s failed: %v", command, err)

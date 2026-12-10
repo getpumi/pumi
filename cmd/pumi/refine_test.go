@@ -73,6 +73,7 @@ func headOf(t *testing.T, c *commandClone) string {
 
 // Verifies: HND-002
 func TestRefineRefusesADocumentThatIsMissingAPart(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, text, reason string
 	}{
@@ -90,6 +91,7 @@ func TestRefineRefusesADocumentThatIsMissingAPart(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			c := refineClone(t)
 			before := len(c.log())
 			file := writeEpic(t, "epic.md", tc.text)
@@ -109,6 +111,7 @@ func TestRefineRefusesADocumentThatIsMissingAPart(t *testing.T) {
 
 // Verifies: HND-001, HND-003
 func TestRefineKeepsACompleteDocumentAndStartsATrack(t *testing.T) {
+	t.Parallel()
 	c := refineClone(t)
 	head := headOf(t, c)
 	file := writeEpic(t, "epic-15.md", completeEpic)
@@ -149,6 +152,7 @@ func TestRefineKeepsACompleteDocumentAndStartsATrack(t *testing.T) {
 
 // Verifies: HND-003
 func TestRefineNamesTheTrackWithTheFlag(t *testing.T) {
+	t.Parallel()
 	c := refineClone(t)
 	c.must("refine", "--config", c.config, "--track", "e15", writeEpic(t, "epic-15.md", completeEpic))
 	rows := c.status("--config", c.config)
@@ -159,6 +163,7 @@ func TestRefineNamesTheTrackWithTheFlag(t *testing.T) {
 
 // Verifies: HND-003
 func TestRefineRefusesATrackThatHasAPlan(t *testing.T) {
+	t.Parallel()
 	c := refineClone(t)
 	before := len(c.log())
 	out, err := c.pumi("refine", "--config", c.config, "--track", "base", writeEpic(t, "epic.md", completeEpic))
@@ -175,6 +180,7 @@ func TestRefineRefusesATrackThatHasAPlan(t *testing.T) {
 
 // Verifies: HND-004
 func TestARefinementPlanWaitsAndTakesNoSlot(t *testing.T) {
+	t.Parallel()
 	c := newCommandClone(t, "tracks", adapterWaits)
 	r := c.start()
 	c.must("add", "--track", "a", "a1")
@@ -218,6 +224,7 @@ func (c *commandClone) waitRequested(r *running, invocation string) {
 // TestRefineReadsTheFile: pumi refine fails for a file that does not
 // exist.
 func TestRefineReadsTheFile(t *testing.T) {
+	t.Parallel()
 	c := refineClone(t)
 	if _, err := c.pumi("refine", "--config", c.config, filepath.Join(t.TempDir(), "missing.md")); err == nil || !os.IsNotExist(unwrapAll(err)) {
 		t.Errorf("pumi refine of a missing file returned %v, want a not-exist error", err)

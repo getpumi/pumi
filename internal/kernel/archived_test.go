@@ -44,12 +44,14 @@ func checkNoArchivedSection(t *testing.T, k *kernel, r *planRun, states ...strin
 
 // Verifies: SEE-003
 func TestAnAgentRunOnTheArchivedTreeIsToldTheChangeIsArchived(t *testing.T) {
+	t.Parallel()
 	const out = `{"summary":"s"}`
 	archiving := func(t *testing.T, step configv1alpha1.Project_ArchiveStep) (*kernel, *planRun) {
 		t.Helper()
 		return firstWorkflowKernel(t, basicsProject(step), treeFiles{})
 	}
 	t.Run("the audit after the archive step after implementing", func(t *testing.T) {
+		t.Parallel()
 		k, r := archiving(t, configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING)
 		checkNoArchivedSection(t, k, r, "implementing")
 		succeeded(t, k, r, "implementing", out, "tree-impl")
@@ -57,6 +59,7 @@ func TestAnAgentRunOnTheArchivedTreeIsToldTheChangeIsArchived(t *testing.T) {
 		checkArchivedSection(t, k, r, "conformance-audit")
 	})
 	t.Run("the audit before the archive step after the audit", func(t *testing.T) {
+		t.Parallel()
 		k, r := archiving(t, configv1alpha1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE)
 		succeeded(t, k, r, "implementing", out, "tree-impl")
 		checkNoArchivedSection(t, k, r, "conformance-audit")
@@ -64,6 +67,7 @@ func TestAnAgentRunOnTheArchivedTreeIsToldTheChangeIsArchived(t *testing.T) {
 		checkArchivedSection(t, k, r, "archived-implementing")
 	})
 	t.Run("a later tree", func(t *testing.T) {
+		t.Parallel()
 		k, r := archiving(t, configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING)
 		succeeded(t, k, r, "implementing", out, "tree-impl")
 		succeeded(t, k, r, "archiving", "", "tree-archived")
@@ -71,6 +75,7 @@ func TestAnAgentRunOnTheArchivedTreeIsToldTheChangeIsArchived(t *testing.T) {
 		checkNoArchivedSection(t, k, r, "implementing")
 	})
 	t.Run("no archive step has succeeded yet", func(t *testing.T) {
+		t.Parallel()
 		k, r := archiving(t, configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING)
 		// Before any archive step, no tree, not even an empty name, is the
 		// archived tree.
@@ -80,6 +85,7 @@ func TestAnAgentRunOnTheArchivedTreeIsToldTheChangeIsArchived(t *testing.T) {
 		checkNoArchivedSection(t, k, r, "implementing")
 	})
 	t.Run("the archive step off", func(t *testing.T) {
+		t.Parallel()
 		k, r := archiving(t, configv1alpha1.Project_ARCHIVE_STEP_OFF)
 		succeeded(t, k, r, "implementing", out, "tree-impl")
 		// Even a result that carries a tree from the archive state does not
@@ -88,6 +94,7 @@ func TestAnAgentRunOnTheArchivedTreeIsToldTheChangeIsArchived(t *testing.T) {
 		checkNoArchivedSection(t, k, r, "implementing", "conformance-audit")
 	})
 	t.Run("after a restart", func(t *testing.T) {
+		t.Parallel()
 		k, r := archiving(t, configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING)
 		evs := succeeded(t, k, r, "implementing", out, "tree-impl")
 		evs = append(evs, succeeded(t, k, r, "archiving", "", "tree-archived")...)
@@ -107,6 +114,7 @@ func TestAnAgentRunOnTheArchivedTreeIsToldTheChangeIsArchived(t *testing.T) {
 //
 // Verifies: SEE-004
 func TestPumisOwnAuditAfterTheArchiveStepIsToldTheChangeIsArchived(t *testing.T) {
+	t.Parallel()
 	src, err := os.ReadFile("../../.pumi/pumi.txtpb")
 	if err != nil {
 		t.Fatal(err)
@@ -152,8 +160,10 @@ func checkNoArchivedTree(t *testing.T, k *kernel, r *planRun, states ...string) 
 // step names the tree that the plan's last archive step that succeeded
 // left, and no other document names one (decision 0443).
 func TestALaterArchiveStepIsGivenTheArchivedTree(t *testing.T) {
+	t.Parallel()
 	const out = `{"summary":"s"}`
 	t.Run("the first archive step", func(t *testing.T) {
+		t.Parallel()
 		k, r := firstWorkflowKernel(t, basicsProject(configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING), treeFiles{})
 		succeeded(t, k, r, "implementing", out, "tree-impl")
 		if got := archivedTreeOf(t, k, r, "archiving"); got != "" {
@@ -161,6 +171,7 @@ func TestALaterArchiveStepIsGivenTheArchivedTree(t *testing.T) {
 		}
 	})
 	t.Run("a later round", func(t *testing.T) {
+		t.Parallel()
 		k, r := firstWorkflowKernel(t, basicsProject(configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING), treeFiles{})
 		succeeded(t, k, r, "implementing", out, "tree-impl")
 		succeeded(t, k, r, "archiving", "", "tree-archived")
@@ -171,6 +182,7 @@ func TestALaterArchiveStepIsGivenTheArchivedTree(t *testing.T) {
 		checkNoArchivedTree(t, k, r, "implementing", "checking", "conformance-audit")
 	})
 	t.Run("after a restart", func(t *testing.T) {
+		t.Parallel()
 		k, r := firstWorkflowKernel(t, basicsProject(configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING), treeFiles{})
 		evs := succeeded(t, k, r, "implementing", out, "tree-impl")
 		evs = append(evs, succeeded(t, k, r, "archiving", "", "tree-archived")...)
@@ -194,6 +206,7 @@ func TestALaterArchiveStepIsGivenTheArchivedTree(t *testing.T) {
 // passed is the archived tree for the checks and the runs after it
 // (decision 0444).
 func TestALaterArchiveRoundWithNoTreeMakesItsInputTreeArchived(t *testing.T) {
+	t.Parallel()
 	const out = `{"summary":"s"}`
 	rounds := func(t *testing.T) (*kernel, *planRun, []*cloudeventsv1.CloudEvent) {
 		t.Helper()
@@ -214,10 +227,12 @@ func TestALaterArchiveRoundWithNoTreeMakesItsInputTreeArchived(t *testing.T) {
 		checkArchivedSection(t, k, r, "conformance-audit")
 	}
 	t.Run("in the run", func(t *testing.T) {
+		t.Parallel()
 		k, r, _ := rounds(t)
 		check(t, k, r)
 	})
 	t.Run("after a restart", func(t *testing.T) {
+		t.Parallel()
 		_, _, evs := rounds(t)
 		k2, r2 := firstWorkflowKernel(t, basicsProject(configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING), treeFiles{})
 		for _, e := range evs {
@@ -228,6 +243,7 @@ func TestALaterArchiveRoundWithNoTreeMakesItsInputTreeArchived(t *testing.T) {
 		check(t, k2, r2)
 	})
 	t.Run("a first archive step with no tree", func(t *testing.T) {
+		t.Parallel()
 		k, r := firstWorkflowKernel(t, basicsProject(configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING), treeFiles{})
 		succeeded(t, k, r, "implementing", out, "tree-impl")
 		succeeded(t, k, r, "archiving", "", "")

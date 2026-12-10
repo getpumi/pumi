@@ -32,6 +32,7 @@ var builtInPrograms = programText("spec", `executable: "bin/adapter-openspec" sh
 // executable and a SHA-256 in lowercase hexadecimal, as an adapter does
 // (decisions 0245 and 0272).
 func TestReadConfigRefusesABadCheckProgram(t *testing.T) {
+	t.Parallel()
 	base := models(signedIn, keyed, implementer)
 	for name, tc := range map[string]struct{ file, want string }{
 		"no executable":           {programText("spec", `sha256: "`+validSHA+`"`), `check program "spec": it has no executable`},
@@ -40,6 +41,7 @@ func TestReadConfigRefusesABadCheckProgram(t *testing.T) {
 		"an empty component name": {programText("", `executable: "a" sha256: "`+validSHA+`"`), "a check program with no component name"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			_, err := readConfig(writeTestConfig(t, base+" "+tc.file))
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Errorf("readConfig = %v, want an error that names %s", err, tc.want)
@@ -52,6 +54,7 @@ func TestReadConfigRefusesABadCheckProgram(t *testing.T) {
 // program is refused with an error that names the check, and a program
 // for a check that the workflow does not use is accepted (decision 0272).
 func TestEachCheckOfTheWorkflowNeedsAProgram(t *testing.T) {
+	t.Parallel()
 	wf, err := firstworkflow.Load()
 	if err != nil {
 		t.Fatal(err)
@@ -78,6 +81,7 @@ func TestEachCheckOfTheWorkflowNeedsAProgram(t *testing.T) {
 // set the archive step archives after implementing, and one that sets it
 // keeps its setting (decision 0278).
 func TestTheArchiveStepIsAfterImplementingByDefault(t *testing.T) {
+	t.Parallel()
 	for setting, want := range map[string]configv1alpha1.Project_ArchiveStep{
 		"": configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING,
 		"archive_step: ARCHIVE_STEP_AFTER_IMPLEMENTING": configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING,
@@ -105,6 +109,7 @@ func TestTheArchiveStepIsAfterImplementingByDefault(t *testing.T) {
 // program by its component name, with a relative executable made absolute
 // from the directory of the configuration file (decision 0272).
 func TestTheRunnerGetsTheCheckPrograms(t *testing.T) {
+	t.Parallel()
 	path := writeTestConfig(t, models(signedIn, keyed, implementer)+" "+builtInPrograms)
 	cfg, err := readConfig(path)
 	if err != nil {

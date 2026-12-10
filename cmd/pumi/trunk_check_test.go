@@ -31,6 +31,7 @@ func startOf(t *testing.T, dir string) string {
 //
 // Verifies: TRK-006, TRK-008
 func TestPumiRunWritesTheStartAtTheTrunksHead(t *testing.T) {
+	t.Parallel()
 	c := newCommandClone(t, "tracks", adapterWritesAFile)
 	head := gitOutput(t, c.dir, exec.CommandContext(t.Context(), "git", "rev-parse", "main"))
 	r := c.start()
@@ -55,6 +56,7 @@ func TestPumiRunWritesTheStartAtTheTrunksHead(t *testing.T) {
 //
 // Verifies: TRK-006
 func TestPumiRunPrintsAFailedTrunkCheckAndGoesOn(t *testing.T) {
+	t.Parallel()
 	c := newCommandClone(t, "tracks", adapterWritesAFile)
 	git(t, c.dir, exec.CommandContext(t.Context(), "git", "branch", "--move", "main", "elsewhere"))
 	r := c.start()
@@ -75,9 +77,17 @@ func TestPumiRunPrintsAFailedTrunkCheckAndGoesOn(t *testing.T) {
 // one trunk.unattested of the commit by hand, and pumi verify reports the
 // merge attested and the commit by hand unattested.
 //
+// It takes several seconds, because pumi run takes a plan through the first
+// workflow to merged before pumi verify reads the trunk. A merge by Pumi with
+// its note is what makes a commit attested, so a smaller scope would need a
+// hand-made note, which would not show that pumi run and pumi verify agree; the
+// trunk check's rules are proved alone in the kernel and the command line
+// (decisions 0582 and 0586).
+//
 // Verifies: TRK-007, TRK-008, TRK-011
 func TestAMergeByHandBesideAMergeByPumiIsReportedByBoth(t *testing.T) {
-	t.Setenv(testForgeVariable, "test-forge-value")
+	t.Parallel()
+	setenv(t, testForgeVariable, "test-forge-value")
 	c := newMergingClone(t, forgeSection(t))
 	text, err := os.ReadFile(c.config)
 	if err != nil {
@@ -116,7 +126,7 @@ func TestAMergeByHandBesideAMergeByPumiIsReportedByBoth(t *testing.T) {
 	}
 
 	var out, stderr syncBuffer
-	if err := execute(t.Context(), c.dir, []string{"verify", "--config", c.config}, &out, &stderr); err == nil {
+	if err := execute(t.Context(), c.environ(), c.dir, []string{"verify", "--config", c.config}, &out, &stderr); err == nil {
 		t.Error("pumi verify exits with no error with a commit by hand")
 	}
 	report := &attestationv1alpha1.TrunkReport{}

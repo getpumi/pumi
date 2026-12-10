@@ -250,10 +250,11 @@ func checkForgeNamed(cfg *config, wf *workflow.Workflow) error {
 
 // checkForgeToken refuses a workflow that starts an external action when the
 // variable of the forge's token is unset or empty, naming it, before the log
-// opens (forge-adapter FRG-004). The value is not read for anything else.
-func checkForgeToken(cfg *config, wf *workflow.Workflow) error {
+// opens (forge-adapter FRG-004), as env holds it. The value is not read for
+// anything else.
+func checkForgeToken(cfg *config, env environment, wf *workflow.Workflow) error {
 	f := cfg.file.GetForge()
-	if f == nil || !wf.StartsExternalActions() || os.Getenv(f.GetTokenEnv()) != "" {
+	if f == nil || !wf.StartsExternalActions() || env.getenv(f.GetTokenEnv()) != "" {
 		return nil
 	}
 	return fmt.Errorf("the environment variable %s, which forge.token_env names for the forge's token, is unset or empty (forge-adapter FRG-004)", f.GetTokenEnv())

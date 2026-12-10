@@ -49,6 +49,7 @@ func madeBy(t *testing.T, id, cause, action string, outcome eventsv1alpha1.Decis
 //
 // Verifies: WRN-012
 func TestAnEscalationNamesThePoliciesThatDenied(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	rec := &appendRecorder{}
 	k.cfg.Client = rec
@@ -88,6 +89,7 @@ func TestAnEscalationNamesThePoliciesThatDenied(t *testing.T) {
 //
 // Verifies: WRN-012
 func TestADenialNamesTheActionAndThePoliciesThatDeniedIt(t *testing.T) {
+	t.Parallel()
 	if got, want := denial("spec", nil), "spec denied, as no policy permits it"; got != want {
 		t.Errorf("denial = %q, want %q", got, want)
 	}
@@ -103,6 +105,7 @@ func TestADenialNamesTheActionAndThePoliciesThatDeniedIt(t *testing.T) {
 //
 // Verifies: WRN-002
 func TestADecisionsWriteEndsAtItsWarning(t *testing.T) {
+	t.Parallel()
 	decision := madeBy(t, "d1", "cause", "spec", eventsv1alpha1.DecisionMade_OUTCOME_ALLOW, "gate.warn")
 	warning := func(cause string) *cloudeventsv1.CloudEvent {
 		e, err := events.New(&eventsv1alpha1.WarningRaised{Gate: "spec", Tree: "t", Plan: "p1", Decision: cause},

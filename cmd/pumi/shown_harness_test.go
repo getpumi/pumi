@@ -22,9 +22,15 @@ func writeAdapter(t *testing.T) string {
 	return filepath.Join(dir, "adapter")
 }
 
+// lookup returns a getenv of the environment vars, so that a test gives the
+// shown runs' helpers an environment of its own (decision 0587).
+func lookup(vars map[string]string) func(string) string {
+	return func(name string) string { return vars[name] }
+}
+
 func TestTheShownHarnessIsClaudeCodeByDefault(t *testing.T) {
-	t.Setenv(envHarness, "")
-	h, err := shownHarnessOf()
+	t.Parallel()
+	h, err := shownHarnessOf(lookup(nil))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,8 +40,8 @@ func TestTheShownHarnessIsClaudeCodeByDefault(t *testing.T) {
 }
 
 func TestTheShownHarnessRefusesAHarnessItDoesNotKnow(t *testing.T) {
-	t.Setenv(envHarness, "gemini")
-	if h, err := shownHarnessOf(); err == nil {
+	t.Parallel()
+	if h, err := shownHarnessOf(lookup(map[string]string{envHarness: "gemini"})); err == nil {
 		t.Errorf("shownHarnessOf() = %+v, want an error", h)
 	}
 }
@@ -45,10 +51,9 @@ func TestTheShownHarnessRefusesAHarnessItDoesNotKnow(t *testing.T) {
 // the Codex adapter for the role and its fallback, with OpenAI's models, in the API key mode when PUMI_SHOWN_API_KEY_ENV names
 // the key's variable (decisions 0243 and 0245).
 func TestTheShownCodexRunsUseTheCodexAdapterAndOpenAIModels(t *testing.T) {
-	t.Setenv(envHarness, "codex")
-	t.Setenv(envProviderVariable, "PUMI_OPENAI_KEY")
+	t.Parallel()
 	path := writeAdapter(t)
-	m, err := shownModels(t.Context(), path)
+	m, err := shownModels(t.Context(), path, lookup(map[string]string{envHarness: "codex", envProviderVariable: "PUMI_OPENAI_KEY"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,9 +72,8 @@ func TestTheShownCodexRunsUseTheCodexAdapterAndOpenAIModels(t *testing.T) {
 }
 
 func TestTheShownCodexRunsOnASignInHaveNoKey(t *testing.T) {
-	t.Setenv(envHarness, "codex")
-	t.Setenv(envProviderVariable, "")
-	m, err := shownModels(t.Context(), writeAdapter(t))
+	t.Parallel()
+	m, err := shownModels(t.Context(), writeAdapter(t), lookup(map[string]string{envHarness: "codex"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,6 +88,7 @@ func TestTheShownCodexRunsOnASignInHaveNoKey(t *testing.T) {
 // sends it as its bearer token on the API key path, and codex always in
 // the header X-Pumi-Token, from the adapter's variable.
 func TestTheGatewayTokenIsFoundInTheHarnessEnvironment(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		harness, environ string
 		want             gatewayToken
@@ -93,8 +98,8 @@ func TestTheGatewayTokenIsFoundInTheHarnessEnvironment(t *testing.T) {
 		"codex header":  {"codex", "PATH=/bin\x00PUMI_CODEX_GATEWAY_HEADER=tok-3\x00", gatewayToken{value: "tok-3", header: true}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			t.Setenv(envHarness, c.harness)
-			h, err := shownHarnessOf()
+			t.Parallel()
+			h, err := shownHarnessOf(lookup(map[string]string{envHarness: c.harness}))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -104,8 +109,7 @@ func TestTheGatewayTokenIsFoundInTheHarnessEnvironment(t *testing.T) {
 			}
 		})
 	}
-	t.Setenv(envHarness, "codex")
-	h, err := shownHarnessOf()
+	h, err := shownHarnessOf(lookup(map[string]string{envHarness: "codex"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,9 +122,9 @@ func TestTheGatewayTokenIsFoundInTheHarnessEnvironment(t *testing.T) {
 // the token in a header while the gateway holds the key, and Claude Code's
 // adapter gives claude the token as its bearer token.
 func TestOnlyTheAPIKeyModeHasAKeyPathToCheck(t *testing.T) {
+	t.Parallel()
 	for harness, want := range map[string]bool{"claude-code": false, "codex": true} {
-		t.Setenv(envHarness, harness)
-		h, err := shownHarnessOf()
+		h, err := shownHarnessOf(lookup(map[string]string{envHarness: harness}))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -135,7 +139,8 @@ func TestOnlyTheAPIKeyModeHasAKeyPathToCheck(t *testing.T) {
 // commands in a sandbox can run the go test commands of the plan with the
 // toolchain and modules of the machine (decision 0269).
 func TestTheShownRunsLetCommandsReadGo(t *testing.T) {
-	m, err := shownModels(t.Context(), writeAdapter(t))
+	t.Parallel()
+	m, err := shownModels(t.Context(), writeAdapter(t), lookup(nil))
 	if err != nil {
 		t.Fatal(err)
 	}

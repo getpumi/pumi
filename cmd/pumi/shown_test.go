@@ -172,7 +172,7 @@ func shownSetup(t *testing.T) (string, shownPlan, string) {
 	if err != nil {
 		t.Fatalf("%s: %v", planPath, err)
 	}
-	h, err := shownHarnessOf()
+	h, err := shownHarnessOf(os.Getenv)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -253,7 +253,7 @@ func writeFile(t *testing.T, dir, name, content string) {
 func shownBase(run shownRun) *runnerv1alpha1.Invocation {
 	// shownSetup has refused a harness that PUMI_SHOWN_HARNESS does not
 	// name correctly.
-	h, _ := shownHarnessOf()
+	h, _ := shownHarnessOf(os.Getenv)
 	return &runnerv1alpha1.Invocation{
 		Component: &harnessv1alpha1.Component{Name: h.binary, Version: "0"},
 		Input:     &harnessv1alpha1.Input{Repo: "scale-wholesale", Tree: run.Tree},
@@ -359,13 +359,13 @@ func shownRunner(ctx context.Context, run shownRun, dir string) (runner.Config, 
 	if err != nil {
 		return runner.Config{}, nil, err
 	}
-	models, err := shownModels(ctx, run.Adapter)
+	models, err := shownModels(ctx, run.Adapter, os.Getenv)
 	if err != nil {
 		_ = blobs.Close()
 		return runner.Config{}, nil, err
 	}
 	file := &config{file: &configv1alpha1.Config{Models: models}}
-	gw, err := serveGateway(ctx, file, os.Stderr)
+	gw, err := serveGateway(ctx, file, processEnvironment(), os.Stderr)
 	if err != nil {
 		_ = blobs.Close()
 		return runner.Config{}, nil, err
@@ -487,6 +487,7 @@ func lastStateOf(t *testing.T, evs []*cloudeventsv1.CloudEvent, plan string) str
 // spike workflow's final state done (decision 0186). It shows the log and
 // the change, the difference between the input tree and the result's tree.
 func TestShownRunReachesTheFinalState(t *testing.T) {
+	t.Parallel()
 	clone, plan, adapter := shownSetup(t)
 	run := prepare(t, clone, plan, adapter)
 	ctx, cancel := context.WithTimeout(t.Context(), runTimeout)
@@ -524,6 +525,7 @@ func TestShownRunReachesTheFinalState(t *testing.T) {
 // in-doubt, so the retry is denied, the plan escalates on in_doubt, and the
 // invocation is not run again (decisions 0191 and 0201). It shows the log.
 func TestShownRunKilledAndStartedAgain(t *testing.T) {
+	t.Parallel()
 	clone, plan, adapter := shownSetup(t)
 	run := prepare(t, clone, plan, adapter)
 	config, err := json.Marshal(run)
@@ -672,6 +674,7 @@ func command(pid string) string {
 // embedded mode on the run in PUMI_SHOWN_CHILD until it is killed. It is
 // skipped unless that variable is set.
 func TestShownPumi(t *testing.T) {
+	t.Parallel()
 	config := os.Getenv(envChild)
 	if config == "" {
 		t.Skipf("%s is not set; the killed shown run starts this test as its child", envChild)

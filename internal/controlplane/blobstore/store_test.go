@@ -48,6 +48,7 @@ func entries(t *testing.T, dir string) []string {
 }
 
 func TestWriteAndRead(t *testing.T) {
+	t.Parallel()
 	l, pumi := newLocal(t)
 	hash, err := l.Put(t.Context(), "local", strings.NewReader("report\n"))
 	if err != nil {
@@ -67,6 +68,7 @@ func TestWriteAndRead(t *testing.T) {
 }
 
 func TestAnEmptyBlob(t *testing.T) {
+	t.Parallel()
 	l, _ := newLocal(t)
 	hash, err := l.Put(t.Context(), "local", strings.NewReader(""))
 	if err != nil || hash != hashOf("") {
@@ -78,6 +80,7 @@ func TestAnEmptyBlob(t *testing.T) {
 }
 
 func TestTheSameBlobTwice(t *testing.T) {
+	t.Parallel()
 	l, pumi := newLocal(t)
 	first, err := l.Put(t.Context(), "local", strings.NewReader("same"))
 	if err != nil {
@@ -99,6 +102,7 @@ func TestTheSameBlobTwice(t *testing.T) {
 }
 
 func TestAMissingBlob(t *testing.T) {
+	t.Parallel()
 	l, _ := newLocal(t)
 	content, err := l.Get(t.Context(), "local", hashOf("never written"))
 	if !errors.Is(err, ErrNotFound) {
@@ -107,6 +111,7 @@ func TestAMissingBlob(t *testing.T) {
 }
 
 func TestADamagedBlobIsRefused(t *testing.T) {
+	t.Parallel()
 	l, pumi := newLocal(t)
 	hash, err := l.Put(t.Context(), "local", strings.NewReader("report\n"))
 	if err != nil {
@@ -131,6 +136,7 @@ func TestADamagedBlobIsRefused(t *testing.T) {
 }
 
 func TestWritingTheSameBlobAgainReplacesADamagedOne(t *testing.T) {
+	t.Parallel()
 	l, pumi := newLocal(t)
 	hash, err := l.Put(t.Context(), "local", strings.NewReader("report\n"))
 	if err != nil {
@@ -153,6 +159,7 @@ func TestWritingTheSameBlobAgainReplacesADamagedOne(t *testing.T) {
 }
 
 func TestTwoTenants(t *testing.T) {
+	t.Parallel()
 	l, pumi := newLocal(t)
 	a, err := l.Put(t.Context(), "tenant-a", strings.NewReader("shared content"))
 	if err != nil {
@@ -178,6 +185,7 @@ func TestTwoTenants(t *testing.T) {
 }
 
 func TestABadTenantIsRefused(t *testing.T) {
+	t.Parallel()
 	l, pumi := newLocal(t)
 	for _, tenant := range []string{"", ".", "..", "a/b", `a\b`, ".hidden", "a b", "../escape"} {
 		if _, err := l.Put(t.Context(), tenant, strings.NewReader("x")); err == nil {
@@ -195,6 +203,7 @@ func TestABadTenantIsRefused(t *testing.T) {
 }
 
 func TestABadHashIsRefused(t *testing.T) {
+	t.Parallel()
 	l, _ := newLocal(t)
 	good := hashOf("x")
 	for _, hash := range []string{
@@ -219,6 +228,7 @@ func (f *failingReader) Read(p []byte) (int, error) {
 }
 
 func TestAFailedWriteLeavesNoBlob(t *testing.T) {
+	t.Parallel()
 	l, pumi := newLocal(t)
 	if _, err := l.Put(t.Context(), "local", &failingReader{strings.NewReader("part of it")}); err == nil {
 		t.Fatal("Put = nil; want the read's error")
@@ -232,6 +242,7 @@ func TestAFailedWriteLeavesNoBlob(t *testing.T) {
 }
 
 func TestACrashBeforeTheRenameLeavesNoBlob(t *testing.T) {
+	t.Parallel()
 	// The process stops after the content is written and synced to the
 	// temporary file and before the rename: the blob is absent, and the
 	// temporary file, whose name is not a hash, is never read as one.
@@ -261,6 +272,7 @@ func TestACrashBeforeTheRenameLeavesNoBlob(t *testing.T) {
 }
 
 func TestPutSyncsBeforeTheRenameAndAfter(t *testing.T) {
+	t.Parallel()
 	l, _ := newLocal(t)
 	steps := []string{}
 	l.crash = func(step string) bool {
@@ -277,6 +289,7 @@ func TestPutSyncsBeforeTheRenameAndAfter(t *testing.T) {
 }
 
 func TestForTenant(t *testing.T) {
+	t.Parallel()
 	l, _ := newLocal(t)
 	s := ForTenant(l, "local")
 	hash, err := s.Put(t.Context(), bytes.NewReader([]byte("scoped")))
@@ -292,6 +305,7 @@ func TestForTenant(t *testing.T) {
 }
 
 func TestAClosedStoreRefusesCalls(t *testing.T) {
+	t.Parallel()
 	l, _ := newLocal(t)
 	if err := l.Close(); err != nil {
 		t.Fatal(err)
@@ -327,6 +341,7 @@ func reopen(t *testing.T, l *Local, pumi string) *Local {
 }
 
 func TestOpeningRemovesTheTemporaryFilesThatACrashLeft(t *testing.T) {
+	t.Parallel()
 	l, pumi := newLocal(t)
 	a, err := l.Put(t.Context(), "tenant-a", strings.NewReader("kept a"))
 	if err != nil {
@@ -370,6 +385,7 @@ func TestOpeningRemovesTheTemporaryFilesThatACrashLeft(t *testing.T) {
 }
 
 func TestOpeningLeavesAStoreWithNoTemporaryFilesUnchanged(t *testing.T) {
+	t.Parallel()
 	l, pumi := newLocal(t)
 	hash, err := l.Put(t.Context(), "local", strings.NewReader("kept"))
 	if err != nil {
@@ -393,6 +409,7 @@ func TestOpeningLeavesAStoreWithNoTemporaryFilesUnchanged(t *testing.T) {
 }
 
 func TestOpeningAStoreWithNoBlobs(t *testing.T) {
+	t.Parallel()
 	pumi := t.TempDir()
 	l, err := OpenLocal(pumi)
 	if err != nil {

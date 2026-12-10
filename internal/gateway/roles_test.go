@@ -153,6 +153,7 @@ func (f *fixture) logLines(parts ...string) []string {
 }
 
 func TestACallThatNamesARoleGoesToTheRolesModel(t *testing.T) {
+	t.Parallel()
 	f, _ := rolesFixture(t)
 	token := f.open(t, nil)
 
@@ -172,6 +173,7 @@ func TestACallThatNamesARoleGoesToTheRolesModel(t *testing.T) {
 }
 
 func TestACompressedCallThatNamesARoleGoesToTheRolesModel(t *testing.T) {
+	t.Parallel()
 	f, _ := rolesFixture(t)
 	token := f.open(t, nil)
 	var zipped bytes.Buffer
@@ -194,6 +196,7 @@ func TestACompressedCallThatNamesARoleGoesToTheRolesModel(t *testing.T) {
 }
 
 func TestACallThatNamesAModelGoesToThatModel(t *testing.T) {
+	t.Parallel()
 	f, _ := rolesFixture(t)
 	token := f.open(t, nil)
 
@@ -206,6 +209,7 @@ func TestACallThatNamesAModelGoesToThatModel(t *testing.T) {
 }
 
 func TestNewRefusesARoleItCannotUse(t *testing.T) {
+	t.Parallel()
 	for name, r := range map[string]gateway.Role{
 		"no model":                       {Fallback: fallback},
 		"a model the table lacks":        {Model: "claude-unknown", Fallback: fallback},
@@ -213,6 +217,7 @@ func TestNewRefusesARoleItCannotUse(t *testing.T) {
 		"the fallback is the same model": {Model: model, Fallback: model},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			upstream, err := url.Parse("https://api.anthropic.com")
 			if err != nil {
 				t.Fatal(err)
@@ -226,6 +231,7 @@ func TestNewRefusesARoleItCannotUse(t *testing.T) {
 }
 
 func TestAUsageOrRateLimitFallsBackOnceToTheRolesFallback(t *testing.T) {
+	t.Parallel()
 	f, w := rolesFixture(t)
 	f.respondInTurn(response{http.StatusTooManyRequests, rateLimited}, ok)
 	token := f.open(t, nil)
@@ -251,6 +257,7 @@ func TestAUsageOrRateLimitFallsBackOnceToTheRolesFallback(t *testing.T) {
 }
 
 func TestALimitOnBothModelsIsPassedBack(t *testing.T) {
+	t.Parallel()
 	f, _ := rolesFixture(t)
 	f.respondInTurn(response{http.StatusTooManyRequests, rateLimited})
 	token := f.open(t, nil)
@@ -269,6 +276,7 @@ func TestALimitOnBothModelsIsPassedBack(t *testing.T) {
 }
 
 func TestALimitOnACallThatNamesAModelIsPassedBack(t *testing.T) {
+	t.Parallel()
 	f, _ := rolesFixture(t)
 	f.respondInTurn(response{http.StatusTooManyRequests, rateLimited})
 	token := f.open(t, nil)
@@ -281,8 +289,12 @@ func TestALimitOnACallThatNamesAModelIsPassedBack(t *testing.T) {
 }
 
 func TestAServerErrorIsRetriedOnceAfterAWait(t *testing.T) {
+	t.Parallel()
 	for _, status := range []int{http.StatusInternalServerError, http.StatusServiceUnavailable, 529} {
-		t.Run(strconv.Itoa(status), func(t *testing.T) { checkRetried(t, status) })
+		t.Run(strconv.Itoa(status), func(t *testing.T) {
+			t.Parallel()
+			checkRetried(t, status)
+		})
 	}
 }
 
@@ -316,6 +328,7 @@ func checkRetried(t *testing.T, status int) {
 }
 
 func TestARetryThatFailsIsPassedBack(t *testing.T) {
+	t.Parallel()
 	f, w := rolesFixture(t)
 	f.respondInTurn(response{529, overloaded})
 	token := f.open(t, nil)
@@ -334,6 +347,7 @@ func TestARetryThatFailsIsPassedBack(t *testing.T) {
 }
 
 func TestARetryAndAFallbackEachHappenAtMostOnce(t *testing.T) {
+	t.Parallel()
 	f, w := rolesFixture(t)
 	f.respondInTurn(response{http.StatusServiceUnavailable, unavailable}, response{http.StatusTooManyRequests, rateLimited},
 		response{http.StatusServiceUnavailable, unavailable})
@@ -350,6 +364,7 @@ func TestARetryAndAFallbackEachHappenAtMostOnce(t *testing.T) {
 }
 
 func TestAnErrorAfterTheResponseStartedIsNotRetried(t *testing.T) {
+	t.Parallel()
 	f, w := rolesFixture(t)
 	const started = "event: message_start\n" +
 		`data: {"type":"message_start","message":{"model":"claude-opus-5-5","id":"msg_3","type":"message","role":"assistant","content":[],"usage":{"input_tokens":5,"output_tokens":1}}}` + "\n\n" +
@@ -372,8 +387,10 @@ func TestAnErrorAfterTheResponseStartedIsNotRetried(t *testing.T) {
 }
 
 func TestOtherErrorsAreNotRetried(t *testing.T) {
+	t.Parallel()
 	for _, status := range []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound} {
 		t.Run(http.StatusText(status), func(t *testing.T) {
+			t.Parallel()
 			f, w := rolesFixture(t)
 			f.respondInTurn(response{status, `{"type":"error","error":{"type":"error","message":"no"}}`})
 			token := f.open(t, nil)
@@ -388,6 +405,7 @@ func TestOtherErrorsAreNotRetried(t *testing.T) {
 }
 
 func TestARetryIsRefusedWhenTheCapIsReachedDuringTheWait(t *testing.T) {
+	t.Parallel()
 	f, w := rolesFixture(t)
 	token := f.open(t, &harnessv1alpha1.Usage{Tokens: nonStreamedTokens})
 	// The first call fails with a server error; during the wait before its
@@ -414,6 +432,7 @@ func TestARetryIsRefusedWhenTheCapIsReachedDuringTheWait(t *testing.T) {
 }
 
 func TestAFallbackIsRefusedWhenTheCapIsReachedDuringTheCall(t *testing.T) {
+	t.Parallel()
 	f, _ := rolesFixture(t)
 	token := f.open(t, &harnessv1alpha1.Usage{Tokens: nonStreamedTokens})
 	// While the provider has the first call, a second call of the
@@ -450,6 +469,7 @@ func TestAFallbackIsRefusedWhenTheCapIsReachedDuringTheCall(t *testing.T) {
 }
 
 func TestAHarnessThatEndsTheCallDuringTheWaitGetsNoRetry(t *testing.T) {
+	t.Parallel()
 	f := newFixtureWith(t, gateway.Config{
 		Roles:     map[string]gateway.Role{role: {Model: model, Fallback: fallback}},
 		RetryWait: time.Hour,
@@ -501,6 +521,7 @@ func waitFor(t *testing.T, cond func() bool) {
 // the gateway passes the limit back after one call (decisions 0233 and
 // 0246).
 func TestALimitOnARoleWithoutAFallbackIsPassedBack(t *testing.T) {
+	t.Parallel()
 	f := newFixtureWith(t, gateway.Config{Roles: map[string]gateway.Role{role: {Model: model}}})
 	f.respondInTurn(response{http.StatusTooManyRequests, rateLimited})
 	token := f.open(t, nil)
@@ -521,6 +542,7 @@ func TestALimitOnARoleWithoutAFallbackIsPassedBack(t *testing.T) {
 // invocations of the role's own adapter still go to the role's model
 // (decision 0246).
 func TestACallOfTheFallbacksAdapterGoesToTheFallbacksModel(t *testing.T) {
+	t.Parallel()
 	const other = "other-adapter"
 	f := newFixtureWith(t, gateway.Config{
 		Roles:        map[string]gateway.Role{role: {Model: model}},
@@ -549,6 +571,7 @@ func TestACallOfTheFallbacksAdapterGoesToTheFallbacksModel(t *testing.T) {
 // TestNewRefusesABadAdapterRole: an adapter's model role needs a model in
 // the price table and has no fallback model (decision 0246).
 func TestNewRefusesABadAdapterRole(t *testing.T) {
+	t.Parallel()
 	u, err := url.Parse("https://api.anthropic.com")
 	if err != nil {
 		t.Fatal(err)

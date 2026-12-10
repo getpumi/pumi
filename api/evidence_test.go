@@ -60,6 +60,7 @@ func checkJudgeOutput(t *testing.T, name string) {
 
 // Verifies: EVD-001
 func TestEveryJudgeOutputListsItsPointsWithEvidence(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{
 		"pumi.workflow.v1alpha1.PlanReviewOutput",
 		"pumi.workflow.v1alpha1.RefinementCheckOutput",
@@ -104,6 +105,7 @@ func TestEveryJudgeOutputListsItsPointsWithEvidence(t *testing.T) {
 
 // Verifies: EVD-001
 func TestAPlanReviewWithEveryKindOfEvidenceRoundTrips(t *testing.T) {
+	t.Parallel()
 	want := &workflowv1alpha1.PlanReviewOutput{
 		Verdict: workflowv1alpha1.PlanReviewOutput_VERDICT_PASS,
 		Points: []*harnessv1alpha1.Point{{
@@ -134,6 +136,7 @@ func TestAPlanReviewWithEveryKindOfEvidenceRoundTrips(t *testing.T) {
 // the part of a handoff quote by its number, so the two enums must have the
 // same names and numbers.
 func TestTheHandoffQuotePartsOfAFindingAndOfEvidenceAreTheSame(t *testing.T) {
+	t.Parallel()
 	finding := workflowv1alpha1.RefinementCheckOutput_Quote_PART_UNSPECIFIED.Descriptor()
 	evidence := harnessv1alpha1.Evidence_HandoffQuote_PART_UNSPECIFIED.Descriptor()
 	if finding.Values().Len() != evidence.Values().Len() {

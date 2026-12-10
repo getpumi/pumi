@@ -9,6 +9,7 @@ import "testing"
 // within one segment of a path, `**` matches across segments, and a glob with
 // neither matches only the same path.
 func TestStarMatchesWithinASegmentAndDoubleStarAcrossSegments(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		glob string
 		yes  []string
@@ -46,6 +47,7 @@ func TestStarMatchesWithinASegmentAndDoubleStarAcrossSegments(t *testing.T) {
 }
 
 func TestMatchesAnyOfSeveralGlobs(t *testing.T) {
+	t.Parallel()
 	globs := []string{"a/**", "b/*.go"}
 	for p, want := range map[string]bool{"a/x": true, "b/x.go": true, "c/x.go": false} {
 		if ok, err := MatchesAny(p, globs); err != nil || ok != want {
@@ -55,12 +57,14 @@ func TestMatchesAnyOfSeveralGlobs(t *testing.T) {
 }
 
 func TestNoGlobMatchesNothing(t *testing.T) {
+	t.Parallel()
 	if ok, err := MatchesAny("README.md", nil); err != nil || ok {
 		t.Errorf("MatchesAny with no globs = %v, %v; want false", ok, err)
 	}
 }
 
 func TestMatchesAnyRefusesAGlobItCannotRead(t *testing.T) {
+	t.Parallel()
 	for _, glob := range []string{"a/[", "/abs/**", "a/../b", ""} {
 		if _, err := MatchesAny("a/b", []string{glob}); err == nil {
 			t.Errorf("MatchesAny with the glob %q gives no error", glob)

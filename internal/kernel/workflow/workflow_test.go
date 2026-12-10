@@ -27,6 +27,7 @@ func load(t *testing.T, name string) (*Workflow, error) {
 }
 
 func TestAValidWorkflowLoads(t *testing.T) {
+	t.Parallel()
 	w, err := load(t, "valid")
 	if err != nil {
 		t.Fatalf("Load: %v", err)
@@ -44,6 +45,7 @@ func TestAValidWorkflowLoads(t *testing.T) {
 // TestFromDefinitionGivesWhatLoadGives: a definition already parsed, with the
 // directory of its task texts, loads as its file does.
 func TestFromDefinitionGivesWhatLoadGives(t *testing.T) {
+	t.Parallel()
 	want, err := load(t, "valid")
 	if err != nil {
 		t.Fatalf("Load: %v", err)
@@ -70,6 +72,7 @@ func TestFromDefinitionGivesWhatLoadGives(t *testing.T) {
 
 // Verifies: ASK-003
 func TestAHarnessStateMayHaveATransitionOnAsked(t *testing.T) {
+	t.Parallel()
 	w, err := load(t, "valid-asked")
 	if err != nil {
 		t.Fatalf("Load: %v", err)
@@ -93,6 +96,7 @@ func TestAHarnessStateMayHaveATransitionOnAsked(t *testing.T) {
 }
 
 func TestModelRolesListsTheRolesOfTheAgentRuns(t *testing.T) {
+	t.Parallel()
 	w, err := load(t, "valid")
 	if err != nil {
 		t.Fatal(err)
@@ -106,6 +110,7 @@ func TestModelRolesListsTheRolesOfTheAgentRuns(t *testing.T) {
 // states that start a check, by which the configuration names their
 // programs (decision 0272).
 func TestChecksListsTheComponentsOfTheChecks(t *testing.T) {
+	t.Parallel()
 	w, err := load(t, "valid")
 	if err != nil {
 		t.Fatal(err)
@@ -123,6 +128,7 @@ func TestChecksListsTheComponentsOfTheChecks(t *testing.T) {
 }
 
 func TestTheTaskTextsAreReadWithoutTheirSPDXHeader(t *testing.T) {
+	t.Parallel()
 	w, err := load(t, "valid")
 	if err != nil {
 		t.Fatal(err)
@@ -161,6 +167,7 @@ states { name: "done" final {} }
 
 // Verifies: JRL-005
 func TestATaskWithAJudgingRulesHeadingIsRefused(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		text    string
 		refused bool
@@ -181,6 +188,7 @@ func TestATaskWithAJudgingRulesHeadingIsRefused(t *testing.T) {
 		"emphasis around the title":           {"## **Pumi's judging rules**\n", true},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			_, err := Load(fstest.MapFS{
 				"workflow.txtpb": {Data: []byte(oneJudge)},
 				"judge.md":       {Data: []byte(tc.text)},
@@ -196,6 +204,7 @@ func TestATaskWithAJudgingRulesHeadingIsRefused(t *testing.T) {
 }
 
 func TestTheLoaderRefuses(t *testing.T) {
+	t.Parallel()
 	// Each fixture is the valid one with one change, and its error names
 	// the state or transition and the reason (decisions 0168 to 0170).
 	tests := []struct {
@@ -274,6 +283,7 @@ func TestTheLoaderRefuses(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.fixture, func(t *testing.T) {
+			t.Parallel()
 			w, err := load(t, tt.fixture)
 			if err == nil {
 				t.Fatalf("Load = %v, want an error", w)
@@ -288,6 +298,7 @@ func TestTheLoaderRefuses(t *testing.T) {
 }
 
 func TestEveryFixtureIsTested(t *testing.T) {
+	t.Parallel()
 	names, err := fs.Glob(os.DirFS("testdata"), "*.txtpb")
 	if err != nil {
 		t.Fatal(err)
@@ -298,6 +309,7 @@ func TestEveryFixtureIsTested(t *testing.T) {
 }
 
 func TestEveryProtoFileOfTheAPIModuleIsSearchedForOutputMessages(t *testing.T) {
+	t.Parallel()
 	var want []string
 	err := fs.WalkDir(os.DirFS("../../../api/proto"), ".", func(p string, d fs.DirEntry, err error) error {
 		if err == nil && !d.IsDir() && strings.HasSuffix(p, ".proto") {
@@ -350,6 +362,7 @@ func summary(ts []Transition) []string {
 }
 
 func TestTransitionsAreTheStatesOwnThenItsSuperstatesInFileOrder(t *testing.T) {
+	t.Parallel()
 	m, _ := machine(t, "review")
 	ctx := context.Background()
 	tests := []struct {
@@ -381,6 +394,7 @@ func TestTransitionsAreTheStatesOwnThenItsSuperstatesInFileOrder(t *testing.T) {
 }
 
 func TestEachTransitionHasItsOwnIndex(t *testing.T) {
+	t.Parallel()
 	w, err := load(t, "valid")
 	if err != nil {
 		t.Fatal(err)
@@ -397,6 +411,7 @@ func TestEachTransitionHasItsOwnIndex(t *testing.T) {
 }
 
 func TestFireTakesTheTransitionByItsIndex(t *testing.T) {
+	t.Parallel()
 	// The kernel decides and then fires the transition it chose; the machine
 	// has no guards, so firing a later transition, such as escalate, needs no
 	// decision of the earlier ones (decision 0169).
@@ -415,6 +430,7 @@ func TestFireTakesTheTransitionByItsIndex(t *testing.T) {
 }
 
 func TestFireReentersAStateThatTransitionsToItself(t *testing.T) {
+	t.Parallel()
 	m, s := machine(t, "review-escalated")
 	ctx := context.Background()
 	ts, err := m.Transitions(ctx, Event(events.TypeOverrideRecorded))
@@ -430,6 +446,7 @@ func TestFireReentersAStateThatTransitionsToItself(t *testing.T) {
 }
 
 func TestFireTakesASuperstatesTransitionFromASubstate(t *testing.T) {
+	t.Parallel()
 	m, s := machine(t, "planning")
 	ctx := context.Background()
 	ts, err := m.Transitions(ctx, Event(events.TypeCancelRequested))
@@ -445,6 +462,7 @@ func TestFireTakesASuperstatesTransitionFromASubstate(t *testing.T) {
 }
 
 func TestFireRefusesATransitionOfAnotherState(t *testing.T) {
+	t.Parallel()
 	m, s := machine(t, "planning")
 	ctx := context.Background()
 	planning, err := m.Transitions(ctx, Result)
@@ -467,6 +485,7 @@ func TestFireRefusesATransitionOfAnotherState(t *testing.T) {
 }
 
 func TestAFinalStateHasNoTransitions(t *testing.T) {
+	t.Parallel()
 	m, _ := machine(t, "done")
 	ctx := context.Background()
 	ts, err := m.Transitions(ctx, Event(events.TypeCancelRequested))
@@ -479,6 +498,7 @@ func TestAFinalStateHasNoTransitions(t *testing.T) {
 }
 
 func TestAnUnknownStateIsAnError(t *testing.T) {
+	t.Parallel()
 	m, _ := machine(t, "elsewhere")
 	if _, err := m.Transitions(context.Background(), Result); err == nil || !strings.Contains(err.Error(), `"elsewhere"`) {
 		t.Errorf("Transitions in an unknown state: %v, want an error that names it", err)
@@ -486,6 +506,7 @@ func TestAnUnknownStateIsAnError(t *testing.T) {
 }
 
 func TestGraphIsTheDOTOfTheMachineInItsInitialState(t *testing.T) {
+	t.Parallel()
 	// Each transition is labeled with its trigger, the event type without
 	// its dev.getpumi. prefix, and the Cedar action that guards it, so that
 	// a change to the workflow shows up as a readable diff of the graph.
@@ -516,6 +537,7 @@ func TestGraphIsTheDOTOfTheMachineInItsInitialState(t *testing.T) {
 // returns the workspace's tree may name no output message, as the archive
 // step does (decision 0278).
 func TestACheckNeedsNoTaskTextFile(t *testing.T) {
+	t.Parallel()
 	w, err := load(t, "valid-archive")
 	if err != nil {
 		t.Fatalf("Load: %v", err)
@@ -545,6 +567,7 @@ func archiveMachine(t *testing.T, step configv1alpha1.Project_ArchiveStep, state
 // every step, and the unspecified step is after implementing (decisions
 // 0278 and 0296).
 func TestTheMachineSkipsTheTransitionsOfAnotherArchiveStep(t *testing.T) {
+	t.Parallel()
 	afterImplementing := []string{"planning:advance>archiving", "planning:escalate>planning-escalated"}
 	other := []string{"planning:advance>review", "planning:escalate>planning-escalated"}
 	for step, want := range map[configv1alpha1.Project_ArchiveStep][]string{

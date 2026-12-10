@@ -18,6 +18,7 @@ import (
 // runner's count and price of the figures the adapter passed (decisions
 // 0240, 0241 and 0254).
 func TestASignInRunTalksToTheProviderDirectly(t *testing.T) {
+	t.Parallel()
 	c := newCommandCloneWith(t, "tracks", adapterSucceeds, testModels(t, signInMode))
 	r := c.start()
 	c.must("add", "--track", "a", "a1")
@@ -50,7 +51,14 @@ func TestASignInRunTalksToTheProviderDirectly(t *testing.T) {
 // stops the run once the figures reach the budget's cost, reports cap
 // reached with its count of every call the provider answered, and the plan
 // escalates (decisions 0203 and 0241).
+//
+// It takes about two and a half seconds, because the fake adapter waits half a
+// second after each of its five calls, so that the runner reads the call's
+// figure before the next one. It proves that the figures of a sign-in run reach
+// the runner through pumi run; the cap's rule is proved alone in the runner and
+// the escalation in the kernel (decisions 0582 and 0586).
 func TestASignInRunAtItsCostCapEscalates(t *testing.T) {
+	t.Parallel()
 	c := newCommandCloneWith(t, "tracks", adapterCallsUntilRefused, testModels(t, signInMode))
 	r := c.start()
 	c.must("add", "--track", "a", "a1")

@@ -63,6 +63,7 @@ func refinementKernel(t *testing.T) (*kernel, *planRun) {
 
 // Verifies: NCK-006
 func TestTheChecksTaskHoldsThePartsOfTheHandoffDocumentAndNothingElse(t *testing.T) {
+	t.Parallel()
 	k, r := refinementKernel(t)
 	if !r.refinement {
 		t.Fatal("the plan is not a refinement plan")
@@ -109,6 +110,7 @@ func TestTheChecksTaskHoldsThePartsOfTheHandoffDocumentAndNothingElse(t *testing
 
 // Verifies: NCK-006
 func TestTheChecksInvocationAsksForTheGateRoleAndTheModelRoleOfTheCheck(t *testing.T) {
+	t.Parallel()
 	k, r := refinementKernel(t)
 	doc := documentOfRefinementCheck(t, k, r)
 	if doc.GetRole() != harnessv1alpha1.Role_ROLE_GATE || doc.GetModelRole() != "refinement-checker" ||
@@ -145,6 +147,7 @@ func documentOfRefinementCheck(t *testing.T, k *kernel, r *planRun) *runnerv1alp
 
 // Verifies: NCK-006
 func TestNoTaskOfTheFirstWorkflowGetsTheHandoffDocument(t *testing.T) {
+	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	for name, inv := range agentStates(t, k.cfg.Workflow) {
 		if inv.GetHandoff() {
@@ -161,6 +164,7 @@ func TestNoTaskOfTheFirstWorkflowGetsTheHandoffDocument(t *testing.T) {
 // its task says that the plan has none, as the other sections say when they
 // have nothing.
 func TestAStateThatAsksForTheHandoffDocumentOfAPlanWithNoneSaysSo(t *testing.T) {
+	t.Parallel()
 	_, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	if got := r.handoffSection(); !strings.Contains(got, "- none yet: the plan has no handoff document\n") {
 		t.Errorf("the handoff section of a plan with no handoff document is\n%s", got)
@@ -194,6 +198,7 @@ func handedOver() *eventsv1alpha1.PlanAdded {
 
 // Verifies: PLN-001, PLN-009, PLN-013
 func TestTheWritingsTaskHoldsTheHandoffDocumentTheTrackThePersonAndTheAgreementLine(t *testing.T) {
+	t.Parallel()
 	k, _ := refinementKernel(t)
 	delete(k.plans, "refine-e")
 	k.order = nil
@@ -241,6 +246,7 @@ func TestTheWritingsTaskHoldsTheHandoffDocumentTheTrackThePersonAndTheAgreementL
 
 // Verifies: LIM-001
 func TestTheWritingOfARefinementPlansChangesGetsTheLimitsSection(t *testing.T) {
+	t.Parallel()
 	k, _ := refinementKernel(t)
 	delete(k.plans, "refine-e")
 	k.order = nil
@@ -260,6 +266,7 @@ func TestTheWritingOfARefinementPlansChangesGetsTheLimitsSection(t *testing.T) {
 
 // Verifies: PLN-013
 func TestNoOtherTaskGetsTheAgreementLine(t *testing.T) {
+	t.Parallel()
 	k, r := refinementKernel(t)
 	if task := taskOf(t, mustRequest(t, r, "check", k.refinementStates["check"].GetInvoke())); strings.Contains(task, "## The plans to write") {
 		t.Errorf("the check's task holds the section of the writing:\n%s", task)
@@ -302,6 +309,7 @@ func changeKernel(t *testing.T, trunk TrunkHead, add bool) *kernel {
 
 // Verifies: PLN-004
 func TestAPlanWithAChangeTreeStartsFromTheTrunkWithItsChange(t *testing.T) {
+	t.Parallel()
 	k := changeKernel(t, TrunkHead{Tree: "trunk-2", Commit: "commit-2"}, true)
 	follow(t, k, &eventsv1alpha1.PlanAdded{Plan: "start-plans", Track: "e", ChangeTree: "change-1"}, "add-start-plans")
 	follow(t, k, &eventsv1alpha1.PlanAdded{Plan: "other", Track: "f"}, "add-other")
@@ -323,6 +331,7 @@ func TestAPlanWithAChangeTreeStartsFromTheTrunkWithItsChange(t *testing.T) {
 
 // Verifies: PLN-004
 func TestAPlanWithAChangeTreeKeepsItsBaseAfterARestart(t *testing.T) {
+	t.Parallel()
 	k := changeKernel(t, TrunkHead{Tree: "trunk-3", Commit: "commit-3"}, true)
 	follow(t, k, &eventsv1alpha1.PlanAdded{Plan: "start-plans", Track: "e", ChangeTree: "change-1"}, "add-start-plans")
 	k.bases["start-plans"] = TrunkHead{Tree: "trunk-2+change-1", Commit: "commit-2"}
@@ -336,6 +345,7 @@ func TestAPlanWithAChangeTreeKeepsItsBaseAfterARestart(t *testing.T) {
 }
 
 func TestAPlanWithAChangeTreeNeedsAddChange(t *testing.T) {
+	t.Parallel()
 	k := changeKernel(t, TrunkHead{Tree: "trunk-2", Commit: "commit-2"}, false)
 	follow(t, k, &eventsv1alpha1.PlanAdded{Plan: "start-plans", Track: "e", ChangeTree: "change-1"}, "add-start-plans")
 	if err := k.plans["start-plans"].readTrunk(t.Context()); err == nil {

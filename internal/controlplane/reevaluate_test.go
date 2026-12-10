@@ -64,6 +64,7 @@ func withVerifyPassed(t *testing.T, d *eventsv1alpha1.DecisionMade, passed bool)
 //
 // Verifies: TRK-004
 func TestAMergeDecisionIsAllowedAgainWithItsLevel(t *testing.T) {
+	t.Parallel()
 	cfg, data := mergeDecided(t)
 	got, err := Reevaluate(cfg, data, "tree-1")
 	if err != nil {
@@ -80,6 +81,7 @@ func TestAMergeDecisionIsAllowedAgainWithItsLevel(t *testing.T) {
 //
 // Verifies: TRK-004
 func TestAMergeDecisionWhoseBasisOrTreeDoesNotAllowItIsDenied(t *testing.T) {
+	t.Parallel()
 	cfg, data := mergeDecided(t)
 	for name, tt := range map[string]struct {
 		decision *eventsv1alpha1.DecisionMade
@@ -89,6 +91,7 @@ func TestAMergeDecisionWhoseBasisOrTreeDoesNotAllowItIsDenied(t *testing.T) {
 		"another tree":        {data, "tree-2"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			got, err := Reevaluate(cfg, tt.decision, tt.tree)
 			if err != nil {
 				t.Fatal(err)
@@ -105,6 +108,7 @@ func TestAMergeDecisionWhoseBasisOrTreeDoesNotAllowItIsDenied(t *testing.T) {
 //
 // Verifies: TRK-004
 func TestADecisionIsNotEvaluatedWithAnotherLevel(t *testing.T) {
+	t.Parallel()
 	cfg, data := mergeDecided(t)
 	other := cfg
 	other.Lock = PolicyFile{Name: "lock", Text: "another"}

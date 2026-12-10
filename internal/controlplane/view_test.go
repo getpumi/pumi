@@ -22,6 +22,7 @@ import (
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 	"getpumi.dev/pumi/internal/controlplane"
 	"getpumi.dev/pumi/internal/controlplane/blobstore"
+	"getpumi.dev/pumi/internal/controlplane/clocktest"
 	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
 )
 
@@ -46,7 +47,7 @@ func newViewPlane(t *testing.T) viewPlane {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = blobs.Close() })
-	clock := newFakeClock()
+	clock := clocktest.New()
 	cfg := config()
 	cfg.Clock = clock
 	cfg.Blobs = blobs
@@ -104,6 +105,7 @@ func (p viewPlane) readLog(t *testing.T, invocation string) ([]controlplanev1alp
 // TestReadLogOfAnInvocationTheLogDoesNotHaveIsNotFound: ReadLog names an
 // invocation of the log.
 func TestReadLogOfAnInvocationTheLogDoesNotHaveIsNotFound(t *testing.T) {
+	t.Parallel()
 	p := newViewPlane(t)
 	_, _, err := p.readLog(t, "nope")
 	if connect.CodeOf(err) != connect.CodeNotFound {
@@ -114,6 +116,7 @@ func TestReadLogOfAnInvocationTheLogDoesNotHaveIsNotFound(t *testing.T) {
 // TestReadLogSendsNothingBeforeTheInvocationHasALog: an invocation that is
 // requested and not running has no log yet, and ReadLog sends no chunk.
 func TestReadLogSendsNothingBeforeTheInvocationHasALog(t *testing.T) {
+	t.Parallel()
 	p := newViewPlane(t)
 	p.requestCheck(t, "invocation-1")
 	sources, out, err := p.readLog(t, "invocation-1")
@@ -127,6 +130,7 @@ func TestReadLogSendsNothingBeforeTheInvocationHasALog(t *testing.T) {
 // marked recent, and a running invocation with no output yet sends one
 // empty recent chunk.
 func TestReadLogSendsTheRecentOutputOfARunningInvocation(t *testing.T) {
+	t.Parallel()
 	p := newViewPlane(t)
 	p.requestCheck(t, "invocation-1")
 	res := p.claim(t)
@@ -163,6 +167,7 @@ func TestReadLogSendsTheRecentOutputOfARunningInvocation(t *testing.T) {
 // invocation reports, ReadLog sends the full log that its result stores in
 // the blob store, marked stored.
 func TestReadLogSendsTheStoredLogOfAnInvocationThatReported(t *testing.T) {
+	t.Parallel()
 	p := newViewPlane(t)
 	p.requestCheck(t, "invocation-1")
 	res := p.claim(t)
@@ -198,6 +203,7 @@ func TestReadLogSendsTheStoredLogOfAnInvocationThatReported(t *testing.T) {
 // TestReadLogOfAStoredLogTheBlobStoreDoesNotHoldFails: a result whose log
 // is missing from the blob store is an error, not a log.
 func TestReadLogOfAStoredLogTheBlobStoreDoesNotHoldFails(t *testing.T) {
+	t.Parallel()
 	p := newViewPlane(t)
 	p.requestCheck(t, "invocation-2")
 	res := p.claim(t)
@@ -217,6 +223,7 @@ func TestReadLogOfAStoredLogTheBlobStoreDoesNotHoldFails(t *testing.T) {
 // TestGetWorkflowReturnsTheWorkflowOfTheWiring: GetWorkflow returns the
 // workflow that the kernel runs, as the wiring gives it.
 func TestGetWorkflowReturnsTheWorkflowOfTheWiring(t *testing.T) {
+	t.Parallel()
 	p := newViewPlane(t)
 	res, err := p.person.GetWorkflow(t.Context(), &controlplanev1alpha1.GetWorkflowRequest{})
 	if err != nil {
@@ -230,6 +237,7 @@ func TestGetWorkflowReturnsTheWorkflowOfTheWiring(t *testing.T) {
 // TestGetWorkflowWithNoWorkflowIsNotFound: a wiring that gives no workflow
 // has none to return.
 func TestGetWorkflowWithNoWorkflowIsNotFound(t *testing.T) {
+	t.Parallel()
 	svc := newService(t)
 	client := controlplanev1alpha1connect.NewViewServiceClient(viewDial(t, svc, controlplane.CallerPerson))
 	_, err := client.GetWorkflow(t.Context(), &controlplanev1alpha1.GetWorkflowRequest{})
@@ -241,6 +249,7 @@ func TestGetWorkflowWithNoWorkflowIsNotFound(t *testing.T) {
 // TestViewServiceRefusesARunner: a runner calls only RunnerService
 // (decision 0152).
 func TestViewServiceRefusesARunner(t *testing.T) {
+	t.Parallel()
 	p := newViewPlane(t)
 	runner := controlplanev1alpha1connect.NewViewServiceClient(viewDial(t, p.svc, controlplane.CallerRunner))
 	_, err := runner.GetWorkflow(t.Context(), &controlplanev1alpha1.GetWorkflowRequest{})

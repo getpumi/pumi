@@ -98,6 +98,7 @@ func decisionID(t *testing.T, s *Service) string {
 //
 // Verifies: WRN-002
 func TestAWarnedGateLetsTheWorkGoOn(t *testing.T) {
+	t.Parallel()
 	s := specService(t, false, "warn", false, nil, 10)
 	got, data := decideAndAppend(t, s, specQuestion)
 	if !got.Allow || !slices.Equal(data.GetDeterminingPolicies(), []string{"gate.warn"}) {
@@ -130,6 +131,7 @@ func TestAWarnedGateLetsTheWorkGoOn(t *testing.T) {
 //
 // Verifies: WRN-009
 func TestOnlyAWarnedGateThatTheCheckFailsRecordsAWarning(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name      string
 		valid     bool
@@ -145,6 +147,7 @@ func TestOnlyAWarnedGateThatTheCheckFailsRecordsAWarning(t *testing.T) {
 		{"a warned check over a hard cap", false, "warn", nil, 6_000_000, false, []string{"invariant.caps"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			s := specService(t, tt.valid, tt.response, false, tt.overrides, tt.tokens)
 			got, data := decideAndAppend(t, s, specQuestion)
 			if got.Allow != tt.allow || !slices.Equal(data.GetDeterminingPolicies(), tt.by) {
@@ -178,6 +181,7 @@ func raise(t *testing.T, s *Service) string {
 //
 // Verifies: WRN-003
 func TestTooManyOpenWarningsStopTheWorkAgain(t *testing.T) {
+	t.Parallel()
 	s := specService(t, false, "warn", false, nil, 10)
 	first := raise(t, s)
 	raise(t, s)
@@ -208,6 +212,7 @@ func TestTooManyOpenWarningsStopTheWorkAgain(t *testing.T) {
 //
 // Verifies: WRN-003
 func TestTwoDecisionsAtTheEdgeOfTheCapDecideAgain(t *testing.T) {
+	t.Parallel()
 	s := specService(t, false, "warn", false, nil, 10)
 	raise(t, s)
 	decisions := 0
@@ -237,6 +242,7 @@ func TestTwoDecisionsAtTheEdgeOfTheCapDecideAgain(t *testing.T) {
 //
 // Verifies: WRN-011
 func TestADecisionRecordsItsActionAndPlan(t *testing.T) {
+	t.Parallel()
 	s := specService(t, true, "enforce", false, nil, 10)
 	for _, action := range []string{"spec", "escalate"} {
 		q := specQuestion
@@ -261,6 +267,7 @@ func approve(t *testing.T, s *Service, tree string) {
 //
 // Verifies: WRN-006, WRN-013
 func TestAGateThatRequiresApprovalWaitsForOne(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name      string
 		valid     bool
@@ -277,6 +284,7 @@ func TestAGateThatRequiresApprovalWaitsForOne(t *testing.T) {
 		{"an approved spec that is not valid", false, "enforce", nil, true, false, nil},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			s := specService(t, tt.valid, tt.response, true, tt.overrides, 10)
 			if tt.approved {
 				approve(t, s, "tree-1")
@@ -299,6 +307,7 @@ func TestAGateThatRequiresApprovalWaitsForOne(t *testing.T) {
 //
 // Verifies: WRN-006, WRN-013
 func TestARetryWaitsForTheApprovalOfTheTree(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name     string
 		approved string
@@ -310,6 +319,7 @@ func TestARetryWaitsForTheApprovalOfTheTree(t *testing.T) {
 		{"an approval of the tree", "tree-1", true, []string{"core.workflow-actions"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			s := specService(t, true, "enforce", true, nil, 10)
 			if tt.approved != "" {
 				approve(t, s, tt.approved)
@@ -388,8 +398,10 @@ func gateQuestion(gate string) question {
 //
 // Verifies: WRN-002, WRN-005, WRN-006
 func TestEverySettableGateWarnsAndWaitsForApproval(t *testing.T) {
+	t.Parallel()
 	for _, gate := range policy.SettableGates() {
 		t.Run(gate, func(t *testing.T) {
+			t.Parallel()
 			checkWarned(t, gate)
 			checkWaitsForApproval(t, gate)
 			other := "scope"
@@ -442,6 +454,7 @@ func checkOverriddenWithApproval(t *testing.T, gate, overridden string, allow bo
 //
 // Verifies: WRN-003
 func TestACancelledDecisionAppendsNothing(t *testing.T) {
+	t.Parallel()
 	s := specService(t, false, "warn", false, nil, 10)
 	before, _ := s.log.Snapshot()
 	ctx, cancel := context.WithCancel(t.Context())
@@ -462,8 +475,10 @@ func TestACancelledDecisionAppendsNothing(t *testing.T) {
 //
 // Verifies: WRN-005
 func TestAnOverridePassesEverySettableGate(t *testing.T) {
+	t.Parallel()
 	for _, gate := range []string{"ambiguity", "budgets", "conformance", "dco", "mergeApproval", "outsideChecks", "scope"} {
 		t.Run(gate, func(t *testing.T) {
+			t.Parallel()
 			checkOverride(t, gate, "tree-1", true)
 			checkOverride(t, gate, "tree-2", false)
 		})

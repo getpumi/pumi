@@ -36,6 +36,7 @@ import (
 	"os"
 	"os/signal"
 	"slices"
+	"time"
 
 	"google.golang.org/protobuf/encoding/protojson"
 
@@ -69,7 +70,7 @@ const (
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	err := run(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr)
+	err := run(ctx, waitDelay, os.Args[1:], os.Stdin, os.Stdout, os.Stderr)
 	stop()
 	if err != nil {
 		logf(os.Stderr, "%v", err)
@@ -82,9 +83,10 @@ func main() {
 // stdin, runs the checks of its task in the invocation's workspace, and
 // writes the result as one line to stdout and its log to stderr. When stdin
 // closes after the line, it stops the checks and writes what it has with the
-// status stopped. It returns an error, and writes no result, only when the
-// line cannot be read.
-func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
+// status stopped. A cancelled check command's Wait waits wait for the copies
+// of its output to end. It returns an error, and writes no result, only when
+// the line cannot be read.
+func run(ctx context.Context, wait time.Duration, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	if len(args) == 1 && args[0] == "--version" {
 		return shared.WriteVersion(stdout, "pumi-checks")
 	}
@@ -106,7 +108,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		_, _ = io.Copy(io.Discard, stdin)
 		cancel(errStopped)
 	}()
-	result := execute(ctx, &inv, stderr)
+	result := execute(ctx, &inv, wait, stderr)
 	if errors.Is(context.Cause(ctx), errStopped) {
 		result.Status = harnessv1alpha1.Result_STATUS_STOPPED
 	}
@@ -121,7 +123,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 // execute runs the task of the invocation and returns its result. A task it
 // cannot run, an input that lacks what the task needs and a workspace that is
 // not the input's give the status failed, and the reason goes to the log.
-func execute(ctx context.Context, inv *harnessv1alpha1.Invocation, log io.Writer) *harnessv1alpha1.Result {
+func execute(ctx context.Context, inv *harnessv1alpha1.Invocation, wait time.Duration, log io.Writer) *harnessv1alpha1.Result {
 	failed := func(format string, a ...any) *harnessv1alpha1.Result {
 		logf(log, format, a...)
 		return &harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_FAILED}
@@ -166,7 +168,7 @@ func execute(ctx context.Context, inv *harnessv1alpha1.Invocation, log io.Writer
 		logf(log, "the implementation changes nothing outside the plan's change; no check command runs")
 		out.Findings = append(out.Findings, nothingFinding)
 	} else {
-		verify(ctx, inv.GetWorkspace(), pc.GetCheckCommands(), log, out)
+		verify(ctx, inv.GetWorkspace(), pc.GetCheckCommands(), wait, log, out)
 	}
 	text, err := protojson.Marshal(out)
 	if err != nil {

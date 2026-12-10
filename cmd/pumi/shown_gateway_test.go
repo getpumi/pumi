@@ -91,10 +91,10 @@ var shownHarnesses = map[string]shownHarness{
 	},
 }
 
-// shownHarnessOf returns the harness that PUMI_SHOWN_HARNESS names, or
-// Claude Code when it is not set.
-func shownHarnessOf() (shownHarness, error) {
-	name := os.Getenv(envHarness)
+// shownHarnessOf returns the harness that PUMI_SHOWN_HARNESS names in the
+// environment that getenv reads, or Claude Code when it is not set.
+func shownHarnessOf(getenv func(string) string) (shownHarness, error) {
+	name := getenv(envHarness)
 	if name == "" {
 		name = "claude-code"
 	}
@@ -125,8 +125,8 @@ func (h shownHarness) tokenIn(environ []byte) (gatewayToken, bool) {
 // the checks. Its read paths are Go's root and module cache, so that a
 // harness that runs commands in a sandbox can run the plan's go test
 // commands (decision 0269).
-func shownModels(ctx context.Context, path string) (*configv1alpha1.Models, error) {
-	h, err := shownHarnessOf()
+func shownModels(ctx context.Context, path string, getenv func(string) string) (*configv1alpha1.Models, error) {
+	h, err := shownHarnessOf(getenv)
 	if err != nil {
 		return nil, err
 	}
@@ -142,7 +142,7 @@ func shownModels(ctx context.Context, path string) (*configv1alpha1.Models, erro
 		Executable: path, Sha256: hash, CredentialMode: configv1alpha1.Adapter_CREDENTIAL_MODE_SIGN_IN,
 		ReadPaths: strings.Fields(string(goEnv)),
 	}
-	if key := os.Getenv(envProviderVariable); key != "" {
+	if key := getenv(envProviderVariable); key != "" {
 		a.CredentialMode, a.ApiKeyEnv = configv1alpha1.Adapter_CREDENTIAL_MODE_API_KEY, key
 	}
 	return &configv1alpha1.Models{
@@ -204,7 +204,7 @@ type gatewayToken struct {
 // that the test can look for it in the logs. It never shows the token.
 func (s *shownCommands) tokenOf(b *background) gatewayToken {
 	s.t.Helper()
-	h, err := shownHarnessOf()
+	h, err := shownHarnessOf(os.Getenv)
 	if err != nil {
 		s.t.Fatal(err)
 	}
@@ -254,7 +254,7 @@ func environOf(pid string) []byte {
 // header X-Pumi-Token.
 func checkTokenPath(t *testing.T, invocation string, tok gatewayToken) {
 	t.Helper()
-	h, err := shownHarnessOf()
+	h, err := shownHarnessOf(os.Getenv)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -309,6 +309,11 @@ func (s *shownCommands) writeCappedConfig() {
 // gateway, so the test is skipped unless PUMI_SHOWN_API_KEY_ENV names the
 // key's variable; the shown run on a sign-in is the Claude Code adapter's
 // (getpumi/adapter-claude-code#5).
+//
+// It runs alone, not in parallel: it sets TMPDIR and PATH for the pumi
+// commands it starts, which the shown runs read from the process
+// environment, and it runs real harnesses, so it is not run with other tests
+// (decision 0587).
 func TestShownRunsThroughTheGateway(t *testing.T) {
 	if os.Getenv(envProviderVariable) == "" {
 		t.Skipf("%s does not name the provider's API key; only the API key mode goes through the gateway (decision 0240)", envProviderVariable)

@@ -17,6 +17,7 @@ import (
 const usageNote = runnerPrefix + "the adapter passed the usage of a call"
 
 func TestALimitedRunFailsWithTheLimitAsItsReason(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "limited")
 	report := f.runOne(t)
 	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED {
@@ -31,6 +32,7 @@ func TestALimitedRunFailsWithTheLimitAsItsReason(t *testing.T) {
 }
 
 func TestTheRefusalsGoIntoTheResult(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "refusals")
 	report := f.runOne(t)
 	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
@@ -47,6 +49,7 @@ func TestTheRefusalsGoIntoTheResult(t *testing.T) {
 }
 
 func TestUsageFiguresAreReadBeforeTheResult(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "usage then stop")
 	// The cancel comes only once the runner logged the figure, and the
 	// adapter writes its result only after the cancel closes its standard

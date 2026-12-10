@@ -35,6 +35,7 @@ func modelsOf(t *testing.T, calls []providerCall) []string {
 // and the gateway sends the call to the model that the configuration file
 // maps the role to (decision 0233).
 func TestRunSendsACallOfTheModelRoleToTheRolesModel(t *testing.T) {
+	t.Parallel()
 	c := newCommandClone(t, "tracks", adapterSucceeds)
 	r := c.start()
 	c.must("add", "--track", "a", "a1")
@@ -50,6 +51,7 @@ func TestRunSendsACallOfTheModelRoleToTheRolesModel(t *testing.T) {
 // role's fallback model, the plan goes on, and the invocation's stored log
 // holds the fallback (decision 0233).
 func TestALimitedCallFallsBackAndTheLogSaysSo(t *testing.T) {
+	t.Parallel()
 	c := newCommandClone(t, "tracks", adapterSucceeds)
 	c.provider.limited = map[string]bool{testModel: true}
 	r := c.start()
@@ -72,6 +74,7 @@ func TestALimitedCallFallsBackAndTheLogSaysSo(t *testing.T) {
 //
 // Verifies: NCK-006
 func TestRunRefusesAModelRoleTheConfigurationDoesNotMap(t *testing.T) {
+	t.Parallel()
 	adapter := adapterEntry(t, testAdapterName, "/proc/self/exe", signInMode)
 	for name, tc := range map[string]struct{ models, want string }{
 		"no roles":     {adapter, `"implementer"`},
@@ -89,11 +92,12 @@ func TestRunRefusesAModelRoleTheConfigurationDoesNotMap(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			c := newCommandCloneWith(t, "tracks", adapterSucceeds, tc.models)
 			ctx, cancel := context.WithTimeout(t.Context(), commandWait)
 			defer cancel()
 			var out bytes.Buffer
-			err := execute(ctx, c.dir, []string{"run", "--config", c.config}, &out, &out)
+			err := execute(ctx, c.environ(), c.dir, []string{"run", "--config", c.config}, &out, &out)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Errorf("pumi run = %v; want an error that names %s; its output:\n%s", err, tc.want, out.String())
 			}
@@ -106,6 +110,7 @@ func TestRunRefusesAModelRoleTheConfigurationDoesNotMap(t *testing.T) {
 // adapter; the invocation's log says that the second adapter ran it, with its
 // SHA-256 (decision 0245).
 func TestTheModelRolePicksTheAdapterOfItsAgentRun(t *testing.T) {
+	t.Parallel()
 	second := filepath.Join(t.TempDir(), "second-adapter")
 	if err := os.Symlink("/proc/self/exe", second); err != nil {
 		t.Fatal(err)
@@ -127,6 +132,7 @@ func TestTheModelRolePicksTheAdapterOfItsAgentRun(t *testing.T) {
 // another SHA-256 for the adapter, so the runner does not start it, and
 // the invocation's log names the adapter and both hashes (decision 0245).
 func TestAnAdapterWhoseHashDiffersFailsItsInvocation(t *testing.T) {
+	t.Parallel()
 	pinned := strings.Repeat("ab", 32)
 	models := strings.Replace(testModels(t, signInMode), testAdapterHash(t), pinned, 1)
 	c := newCommandCloneWith(t, "tracks", adapterSucceeds, models)

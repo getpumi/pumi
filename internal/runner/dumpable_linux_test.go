@@ -14,6 +14,7 @@ import (
 //
 // Verifies: FRG-004
 func TestARunnerWithAForgeHidesItsEnvironment(t *testing.T) {
+	t.Parallel()
 	// An earlier test's runner may have hidden the process already.
 	if _, _, errno := syscall.RawSyscall(syscall.SYS_PRCTL, syscall.PR_SET_DUMPABLE, 1, 0); errno != 0 {
 		t.Fatal(errno)

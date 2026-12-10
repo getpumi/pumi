@@ -68,6 +68,7 @@ func ciJobNames(t *testing.T) []string {
 //
 // Verifies: OMG-001
 func TestTheOwnLevelRequiresTheCI(t *testing.T) {
+	t.Parallel()
 	jobs := ciJobNames(t)
 	level := ownLevel(t)
 	if got := slices.Sorted(slices.Values(level.Settings.OutsideChecksEnforced)); !slices.Equal(got, jobs) {
@@ -84,6 +85,7 @@ func TestTheOwnLevelRequiresTheCI(t *testing.T) {
 		{"the job test failed", "test", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			p := atLevel(t, level, true)
 			for _, job := range jobs {
 				result := eventsv1alpha1.CheckIngested_RESULT_PASSED
@@ -107,6 +109,7 @@ func TestTheOwnLevelRequiresTheCI(t *testing.T) {
 //
 // Verifies: OMG-002
 func TestTheOwnMergeIsTheMaintainers(t *testing.T) {
+	t.Parallel()
 	cfg, err := readConfig(ownConfig)
 	if err != nil {
 		t.Fatalf("readConfig = %v, want the file read", err)

@@ -57,6 +57,7 @@ func warned(t *testing.T) *fakeLog {
 //
 // Verifies: WRN-004
 func TestAPersonListsAndReviewsAWarning(t *testing.T) {
+	t.Parallel()
 	f := warned(t)
 	out, err := personRun(t, f, "warnings")
 	if err != nil {
@@ -95,6 +96,7 @@ func TestAPersonListsAndReviewsAWarning(t *testing.T) {
 //
 // Verifies: WRN-004
 func TestReviewRefusesAWarningReviewedOrNotAWarning(t *testing.T) {
+	t.Parallel()
 	f := warned(t)
 	f.add(events.New(&eventsv1alpha1.WarningReviewed{Warning: "warning-1", Person: "other@example.com"}, f.next()))
 	for _, id := range []string{"warning-1", "event-1", "nothing"} {
@@ -140,6 +142,7 @@ func denied(t *testing.T) *fakeLog {
 //
 // Verifies: WRN-010
 func TestAPersonOverridesTheScopeGate(t *testing.T) {
+	t.Parallel()
 	f := denied(t)
 	if _, err := personRun(t, f, "override", "p1", "scope", "The", "extra", "file", "is", "needed."); err != nil {
 		t.Fatal(err)
@@ -162,6 +165,7 @@ func TestAPersonOverridesTheScopeGate(t *testing.T) {
 //
 // Verifies: WRN-010, BAS-006
 func TestOverrideRefuses(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		args []string
 		want string
@@ -198,6 +202,7 @@ func TestOverrideRefuses(t *testing.T) {
 //
 // Verifies: WRN-013
 func TestAPersonApprovesAPlansTree(t *testing.T) {
+	t.Parallel()
 	f := denied(t)
 	if _, err := personRun(t, f, "approve", "p1"); err != nil {
 		t.Fatal(err)
@@ -237,6 +242,7 @@ func TestAPersonApprovesAPlansTree(t *testing.T) {
 //
 // Verifies: WRN-004
 func TestAReviewOfAWarningWithNoPlanTakesTheWarningsSubject(t *testing.T) {
+	t.Parallel()
 	f := &fakeLog{t: t}
 	f.add(events.New(&eventsv1alpha1.WarningRaised{Gate: "budgets", Tree: "tree-2", Message: "Too big."},
 		events.Attributes{ID: "warning-2", Source: "/runner", Subject: "p1/3", Tenant: "local"}))

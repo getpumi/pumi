@@ -12,6 +12,15 @@ SHUFFLE ?= on
 # The golden cases of cmd/pumi replay each run from every write position, so
 # that package takes more than go test's default 10 minutes on CI's runners.
 TEST_FLAGS := -race -shuffle=$(SHUFFLE) -count=1 -timeout=30m
+# A program built with -race sleeps one second when it exits while it has more
+# than one thread, so that the race detector can report what those threads do
+# last (GORACE's atexit_sleep_ms, 1000 by default). Many tests start the test
+# binary again as a fake adapter, and each such run would last a second longer;
+# Go's own runtime tests turn the sleep off for their child processes the same
+# way. The race detector still checks every access while the program runs.
+TEST_ENV := GORACE=atexit_sleep_ms=0
+# TEST_RUNS are the five runs of make test.
+TEST_RUNS := test-core test-api test-api-older test-conformance test-conformance-older
 
 # GO_OLDER is the older supported Go release, on which the api and
 # conformance modules are also tested (decisions 0085, 0117 and 0244). The
@@ -42,7 +51,7 @@ AGAINST ?= $(if $(shell git rev-parse --quiet --verify 'origin/main^{commit}' 2>
 # BUF runs the pinned buf (decision 0086).
 BUF := go tool -modfile=tools/buf.mod buf
 
-.PHONY: build test lint dco spdx imports license notices pins image generate buf cedar
+.PHONY: build test $(TEST_RUNS) lint dco spdx imports license notices pins image generate buf cedar
 
 # build compiles every package in the three modules and writes the six
 # binaries to bin/.
@@ -55,15 +64,27 @@ build:
 # test runs the tests of the three modules (decisions 0117 and 0244), runs
 # those of the api and conformance modules again on the older Go release, which
 # adapters may build with, and writes a coverage profile for each run to
-# coverage/.
+# coverage/. The five runs, TEST_RUNS, run at the same time, and make prints
+# the output of each when it ends, so that the output of one run stays together.
 test:
 	@test -n "$(GO_OLDER)" || { echo "make test: GO_OLDER is not set; run make test in the devcontainer" >&2; exit 1; }
 	mkdir -p coverage
-	go test $(TEST_FLAGS) -coverprofile=coverage/core.out ./...
-	cd api && go test $(TEST_FLAGS) -coverprofile=../coverage/api.out ./...
-	cd api && GOTOOLCHAIN=$(GO_OLDER) go test $(TEST_FLAGS) -coverprofile=../coverage/api-$(GO_OLDER).out ./...
-	cd conformance && go test $(TEST_FLAGS) -coverprofile=../coverage/conformance.out ./...
-	cd conformance && GOTOOLCHAIN=$(GO_OLDER) go test $(TEST_FLAGS) -coverprofile=../coverage/conformance-$(GO_OLDER).out ./...
+	$(MAKE) --no-print-directory -j$(words $(TEST_RUNS)) --output-sync=target $(TEST_RUNS)
+
+test-core:
+	$(TEST_ENV) go test $(TEST_FLAGS) -coverprofile=coverage/core.out ./...
+
+test-api:
+	cd api && $(TEST_ENV) go test $(TEST_FLAGS) -coverprofile=../coverage/api.out ./...
+
+test-api-older:
+	cd api && $(TEST_ENV) GOTOOLCHAIN=$(GO_OLDER) go test $(TEST_FLAGS) -coverprofile=../coverage/api-$(GO_OLDER).out ./...
+
+test-conformance:
+	cd conformance && $(TEST_ENV) go test $(TEST_FLAGS) -coverprofile=../coverage/conformance.out ./...
+
+test-conformance-older:
+	cd conformance && $(TEST_ENV) GOTOOLCHAIN=$(GO_OLDER) go test $(TEST_FLAGS) -coverprofile=../coverage/conformance-$(GO_OLDER).out ./...
 
 # lint runs the nolint check on the whole repository (decision 0110), first
 # because it is fast, and then golangci-lint with .golangci.yml on the three

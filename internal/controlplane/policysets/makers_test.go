@@ -13,12 +13,14 @@ import (
 
 // Verifies: MKR-001
 func TestAMakerSettingForAnotherGateIsRefusedNamingTheGate(t *testing.T) {
+	t.Parallel()
 	for _, gate := range policy.Gates() {
 		switch gate {
 		case "planReview", "ambiguity", "conformance":
 			continue
 		}
 		t.Run("other_maker for "+gate, func(t *testing.T) {
+			t.Parallel()
 			_, err := load(withOwnGates(t, fmt.Sprintf("    gates { key: %q value { max_attempts: 2 other_maker: OTHER_MAKER_WARN } }\n", gate)))
 			if err == nil || !strings.Contains(err.Error(), gate) || !strings.Contains(err.Error(), "other_maker") {
 				t.Errorf("load = %v, want a refusal that names the gate %s and the setting other_maker", err, gate)
@@ -31,6 +33,7 @@ func TestAMakerSettingForAnotherGateIsRefusedNamingTheGate(t *testing.T) {
 			continue
 		}
 		t.Run("distinct_makers for "+gate, func(t *testing.T) {
+			t.Parallel()
 			_, err := load(withOwnGates(t, fmt.Sprintf("    gates { key: %q value { max_attempts: 2 distinct_makers: true } }\n", gate)))
 			if err == nil || !strings.Contains(err.Error(), gate) || !strings.Contains(err.Error(), "distinct_makers") {
 				t.Errorf("load = %v, want a refusal that names the gate %s and the setting distinct_makers", err, gate)
@@ -41,6 +44,7 @@ func TestAMakerSettingForAnotherGateIsRefusedNamingTheGate(t *testing.T) {
 
 // Verifies: MKR-001
 func TestAnOtherMakerValueThisReleaseDoesNotKnowIsRefused(t *testing.T) {
+	t.Parallel()
 	_, err := load(withOwnGates(t, "    gates { key: \"planReview\" value { max_attempts: 2 other_maker: 3 } }\n"))
 	if err == nil || !strings.Contains(err.Error(), "planReview") || !strings.Contains(err.Error(), "other_maker value 3") {
 		t.Errorf("load = %v, want a refusal that names the gate planReview and the other_maker value 3", err)
@@ -49,6 +53,7 @@ func TestAnOtherMakerValueThisReleaseDoesNotKnowIsRefused(t *testing.T) {
 
 // Verifies: MKR-001
 func TestAProfileGivesTheMakerSettingsToTheGatesThatTakeThem(t *testing.T) {
+	t.Parallel()
 	level, err := load(withOwnGates(t, `    gates { key: "planReview" value { max_attempts: 2 other_maker: OTHER_MAKER_ENFORCE distinct_makers: true } }
     gates { key: "ambiguity" value { max_attempts: 2 other_maker: OTHER_MAKER_WARN } }
     gates { key: "conformance" value { max_attempts: 2 distinct_makers: true } }
@@ -73,6 +78,7 @@ func TestAProfileGivesTheMakerSettingsToTheGatesThatTakeThem(t *testing.T) {
 
 // Verifies: MKR-008
 func TestTheDefaultProfileWarnsOnASameMakerJudge(t *testing.T) {
+	t.Parallel()
 	level, err := load(lockOfDefault(t))
 	if err != nil {
 		t.Fatal(err)

@@ -13,6 +13,7 @@ import (
 // withdrawn; one that a still later output holds again is no longer, and none
 // is listed twice (decision 0457).
 func TestWithdrawnListsEachEarlierChangeTheLastOutputLeftOut(t *testing.T) {
+	t.Parallel()
 	same := func(a, b string) bool { return a == b }
 	cases := []struct {
 		name                      string

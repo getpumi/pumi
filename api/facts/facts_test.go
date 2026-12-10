@@ -51,6 +51,7 @@ var want = map[string]struct {
 
 // Verifies: ARB-016
 func TestCatalogIsTheV1Catalog(t *testing.T) {
+	t.Parallel()
 	if Budget != 22 || CatalogVersion != "0.2.3" {
 		t.Errorf("the budget is %d and the catalog version %s, want 22 and 0.2.3 (decision 0430)", Budget, CatalogVersion)
 	}
@@ -88,6 +89,7 @@ func TestCatalogIsTheV1Catalog(t *testing.T) {
 
 // Verifies: ARB-009
 func TestTheArbitrationFactRecordsAReversal(t *testing.T) {
+	t.Parallel()
 	md := (&factsv1alpha1.Arbitration_Ruling{}).ProtoReflect().Descriptor()
 	for name, kind := range map[protoreflect.Name]protoreflect.Kind{
 		"reversed":      protoreflect.BoolKind,
@@ -104,6 +106,7 @@ func TestTheArbitrationFactRecordsAReversal(t *testing.T) {
 // planning output in invocation.result gives the open questions (decision
 // 0171).
 func TestQuestionsOpenIsProducedFromTheInvocationResult(t *testing.T) {
+	t.Parallel()
 	catalog, err := Catalog()
 	if err != nil {
 		t.Fatal(err)
@@ -121,6 +124,7 @@ func TestQuestionsOpenIsProducedFromTheInvocationResult(t *testing.T) {
 // pumi.facts.v1alpha1 package other than FactOptions is in the catalog, so a
 // message cannot be added without a fact option.
 func TestEveryMessageIsAFact(t *testing.T) {
+	t.Parallel()
 	catalog, err := Catalog()
 	if err != nil {
 		t.Fatal(err)
@@ -143,6 +147,7 @@ func TestEveryMessageIsAFact(t *testing.T) {
 // TestModelFactsRecordTheirModels checks that the value of every fact from
 // model judgment names the model of each verdict or opinion (decision 0137).
 func TestModelFactsRecordTheirModels(t *testing.T) {
+	t.Parallel()
 	catalog, err := Catalog()
 	if err != nil {
 		t.Fatal(err)
@@ -181,6 +186,7 @@ func namesModelsIn(md protoreflect.MessageDescriptor, seen map[protoreflect.Full
 }
 
 func TestCatalogVersionAndBudget(t *testing.T) {
+	t.Parallel()
 	// A prerelease version 0.y.z until Pumi is stable, from 0.1.0, with z
 	// raised by the facts that break nothing (decisions 0334, 0335 and 0363).
 	// The reshaped ambiguity.opinions breaks the fact, so the version goes to
@@ -296,6 +302,7 @@ func opts() *factsv1alpha1.FactOptions {
 }
 
 func TestDescribeReadsAFact(t *testing.T) {
+	t.Parallel()
 	md := synthetic(t, "Good", opts(), field{"tree", tString, false, key, "", false}, field{"value", tBool, false, val, "", false})
 	f, err := Describe(md)
 	if err != nil {
@@ -308,6 +315,7 @@ func TestDescribeReadsAFact(t *testing.T) {
 }
 
 func TestDescribeRefuses(t *testing.T) {
+	t.Parallel()
 	with := func(change func(*factsv1alpha1.FactOptions)) *factsv1alpha1.FactOptions {
 		o := opts()
 		change(o)
@@ -343,6 +351,7 @@ func TestDescribeRefuses(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			refuses(t, synthetic(t, tt.name, tt.opts, tt.fields...), tt.want)
 		})
 	}
@@ -379,6 +388,7 @@ func nestedMessage(name string, fields ...field) *descriptorpb.DescriptorProto {
 }
 
 func TestDescribeReadsARecord(t *testing.T) {
+	t.Parallel()
 	inner := nestedMessage("Inner", field{name: "ok", typ: tBool})
 	totals := nestedMessage("Totals",
 		field{name: "count", typ: tInt64},
@@ -397,6 +407,7 @@ func TestDescribeReadsARecord(t *testing.T) {
 }
 
 func TestDescribeRefusesARecordCedarCannotHold(t *testing.T) {
+	t.Parallel()
 	entry := nestedMessage("ValueEntry", field{name: "key", typ: tString}, field{name: "value", typ: tInt64})
 	entry.Options = &descriptorpb.MessageOptions{MapEntry: proto.Bool(true)}
 	tests := []struct {
@@ -412,6 +423,7 @@ func TestDescribeRefusesARecordCedarCannotHold(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			md := syntheticWith(t, tt.name, record(), []*descriptorpb.DescriptorProto{tt.inner},
 				field{name: "tree", typ: tString, role: key},
 				field{name: "value", typ: tMsg, role: val, typeName: ".pumi.facts.test." + tt.name + ".Totals"})
@@ -419,6 +431,7 @@ func TestDescribeRefusesARecordCedarCannotHold(t *testing.T) {
 		})
 	}
 	t.Run("RecordIsMap", func(t *testing.T) {
+		t.Parallel()
 		md := syntheticWith(t, "RecordIsMap", record(), []*descriptorpb.DescriptorProto{entry},
 			field{name: "tree", typ: tString, role: key},
 			field{name: "value", typ: tMsg, repeated: true, role: val, typeName: ".pumi.facts.test.RecordIsMap.ValueEntry"})
@@ -439,6 +452,7 @@ func facts(t *testing.T, n int) []protoreflect.MessageDescriptor {
 }
 
 func TestFromMessagesKeepsTheBudget(t *testing.T) {
+	t.Parallel()
 	if _, err := FromMessages(facts(t, 22)); err != nil {
 		t.Errorf("FromMessages(22 facts) = %v, want no error", err)
 	}
@@ -449,6 +463,7 @@ func TestFromMessagesKeepsTheBudget(t *testing.T) {
 }
 
 func TestFromMessagesRefusesADuplicateName(t *testing.T) {
+	t.Parallel()
 	mds := facts(t, 2)
 	o := opts()
 	o.Name = "test.fact0"
@@ -460,6 +475,7 @@ func TestFromMessagesRefusesADuplicateName(t *testing.T) {
 }
 
 func TestFromMessagesRefusesADuplicateAttribute(t *testing.T) {
+	t.Parallel()
 	a, b := opts(), opts()
 	a.Name, b.Name = "plan.reviewCount", "planReview.count"
 	mds := []protoreflect.MessageDescriptor{
@@ -473,6 +489,7 @@ func TestFromMessagesRefusesADuplicateAttribute(t *testing.T) {
 }
 
 func TestDescribeRefusesANameThatIsNoCedarIdentifier(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"head.up-to-date", "1st.fact", "a..b", ".a", "a b"} {
 		o := opts()
 		o.Name = name
@@ -482,6 +499,7 @@ func TestDescribeRefusesANameThatIsNoCedarIdentifier(t *testing.T) {
 }
 
 func TestAttributeIsTheCedarContextName(t *testing.T) {
+	t.Parallel()
 	for name, want := range map[string]string{
 		"verify.passed":      "verifyPassed",
 		"ambiguity.opinions": "ambiguityOpinions",
@@ -496,6 +514,7 @@ func TestAttributeIsTheCedarContextName(t *testing.T) {
 }
 
 func TestValueTypeIsTheCedarType(t *testing.T) {
+	t.Parallel()
 	catalog, err := Catalog()
 	if err != nil {
 		t.Fatal(err)

@@ -11,6 +11,7 @@ import (
 )
 
 func TestVersionFromBuildInfo(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		info *debug.BuildInfo
@@ -25,6 +26,7 @@ func TestVersionFromBuildInfo(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			if got := versionFrom(tt.info, tt.ok); got != tt.want {
 				t.Errorf("versionFrom() = %q, want %q", got, tt.want)
 			}
@@ -33,6 +35,7 @@ func TestVersionFromBuildInfo(t *testing.T) {
 }
 
 func TestWriteVersionNamesTheBinary(t *testing.T) {
+	t.Parallel()
 	var buf bytes.Buffer
 	if err := WriteVersion(&buf, "pumi-kernel"); err != nil {
 		t.Fatalf("WriteVersion() error = %v", err)
@@ -48,6 +51,7 @@ type failingWriter struct{}
 func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("closed") }
 
 func TestWriteVersionReturnsWriteError(t *testing.T) {
+	t.Parallel()
 	if err := WriteVersion(failingWriter{}, "pumi"); err == nil {
 		t.Error("WriteVersion() error = nil, want the writer's error")
 	}

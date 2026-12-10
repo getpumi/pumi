@@ -21,7 +21,7 @@ import (
 func reviewsFixture(t *testing.T, out string, rejects bool) *fixture {
 	t.Helper()
 	f := newFixture(t, forgeReadMode)
-	t.Setenv(fakeAdapterOutput, out)
+	setFake(t, fakeAdapterOutput, out)
 	f.withForge(t)
 	f.cfg.Forge.Reviewers = map[string]string{"octo": "octo@example.com"}
 	f.externalAction()
@@ -40,6 +40,7 @@ const mappedReview = `{"id":"r1","login":"octo","state":"STATE_CHANGES_REQUESTED
 
 // Verifies: RVW-002
 func TestAReadWithRejectionsWaitsUntilTheReviewsAreAvailable(t *testing.T) {
+	t.Parallel()
 	f := reviewsFixture(t, `{"headCommit":"h2"}`, true)
 	f.cfg.CheckInterval = time.Hour
 	var available time.Time
@@ -68,6 +69,7 @@ func TestAReadWithRejectionsWaitsUntilTheReviewsAreAvailable(t *testing.T) {
 
 // Verifies: RVW-002
 func TestAReadWithNoRejectionsStartsAtOnce(t *testing.T) {
+	t.Parallel()
 	f := reviewsFixture(t, `{"headCommit":"h2"}`, false)
 	f.cfg.CheckInterval = time.Hour
 	ctx, stop := context.WithTimeout(t.Context(), time.Minute)
@@ -82,6 +84,7 @@ func TestAReadWithNoRejectionsStartsAtOnce(t *testing.T) {
 
 // Verifies: RVW-003
 func TestAReviewThatRequestsChangesIsARejection(t *testing.T) {
+	t.Parallel()
 	others := []string{
 		`{"id":"r2","login":"octo","state":"STATE_COMMENTED","body":"b"}`,
 		`{"id":"r3","login":"octo","state":"STATE_APPROVED"}`,
@@ -118,6 +121,7 @@ func TestAReviewThatRequestsChangesIsARejection(t *testing.T) {
 
 // Verifies: RVW-004
 func TestAReadWithAWrongReviewFails(t *testing.T) {
+	t.Parallel()
 	of := func(review string) string {
 		return `{"headCommit":"h2","reviews":[` + mappedReview + `,` + review + `]}`
 	}
@@ -131,6 +135,7 @@ func TestAReadWithAWrongReviewFails(t *testing.T) {
 		"a line below 1":      {of(`{"id":"r9","login":"a","state":"STATE_COMMENTED","comments":[{"path":"a.go"}]}`), "line"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			reviewsFixture(t, tc.out, true).checkFailsWithNothing(t, tc.why)
 		})
 	}
@@ -138,6 +143,7 @@ func TestAReadWithAWrongReviewFails(t *testing.T) {
 
 // Verifies: FRG-001, RVW-014
 func TestACommentWithNoIDFails(t *testing.T) {
+	t.Parallel()
 	f := reviewsFixture(t, `{}`, false)
 	f.doc.OutputMessage = "pumi.forge.v1alpha1.CommentPosted"
 	f.doc.ForgeAction.Kind = harnessv1alpha1.ForgeAction_KIND_COMMENT

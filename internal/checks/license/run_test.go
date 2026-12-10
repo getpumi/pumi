@@ -66,6 +66,11 @@ func newCheckedRepo(t *testing.T, script, exceptions string) string {
 	return root
 }
 
+// It runs alone, not in parallel: it sets the process environment from which
+// the check runs the go command (decision 0587).
+//
+// It takes about two seconds, because it runs the go command and the pinned
+// Trivy on a module, which the check is about (decision 0586).
 func TestRunWithTrivy(t *testing.T) {
 	root := newCheckedRepo(t, installScript(t), `{"exceptions": []}`)
 	res, err := Run(context.Background(), root)
@@ -84,6 +89,12 @@ func TestRunWithTrivy(t *testing.T) {
 	}
 }
 
+// It runs alone, not in parallel: it sets the process environment from which
+// the check runs the go command (decision 0587).
+//
+// It takes about two seconds, because it runs the go command and the pinned
+// Trivy on a module, and only Trivy itself shows that its configuration is
+// ignored (decision 0586).
 func TestRunIgnoresTrivyConfiguration(t *testing.T) {
 	root := newCheckedRepo(t, installScript(t), `{"exceptions": []}`)
 	writeFiles(t, root, map[string]string{"trivy.yaml": "license:\n  ignored:\n    - MIT\n"})
@@ -97,6 +108,8 @@ func TestRunIgnoresTrivyConfiguration(t *testing.T) {
 	}
 }
 
+// It runs alone, not in parallel: it sets the process environment from which
+// the check runs the go command (decision 0587).
 func TestRunNeedsTrivy(t *testing.T) {
 	root := newCheckedRepo(t, installScript(t), `{"exceptions": []}`)
 	gobin, err := exec.LookPath("go")
@@ -109,6 +122,12 @@ func TestRunNeedsTrivy(t *testing.T) {
 	}
 }
 
+// It runs alone, not in parallel: it sets the process environment from which
+// the check runs the go command (decision 0587).
+//
+// It takes about two seconds, because it runs the go command and the pinned
+// Trivy on a module, and an exception is stale only when Trivy no longer
+// reports it (decision 0586).
 func TestRunFailsAStaleExceptionWithTrivy(t *testing.T) {
 	root := newCheckedRepo(t, installScript(t), `{"exceptions": [{"module": "example.com/gone", "license": "MPL-2.0", "reason": "r"}]}`)
 	res, err := Run(context.Background(), root)
@@ -121,6 +140,12 @@ func TestRunFailsAStaleExceptionWithTrivy(t *testing.T) {
 	}
 }
 
+// It runs alone, not in parallel: it sets the process environment from which
+// the check runs the go command (decision 0587).
+//
+// It takes about two seconds, because it runs the go command and asks the Trivy
+// on the PATH for its version, which the rule compares with the pin (decision
+// 0586).
 func TestRunRejectsAnotherTrivyVersion(t *testing.T) {
 	root := newCheckedRepo(t, "TRIVY_VERSION=0.0.1\n", `{"exceptions": []}`)
 	_, err := Run(context.Background(), root)
@@ -129,6 +154,8 @@ func TestRunRejectsAnotherTrivyVersion(t *testing.T) {
 	}
 }
 
+// It runs alone, not in parallel: it sets the process environment from which
+// the check runs the go command (decision 0587).
 func TestRunRejectsAModuleCacheOutsideGOPATH(t *testing.T) {
 	root := newCheckedRepo(t, installScript(t), `{"exceptions": []}`)
 	t.Setenv("GOMODCACHE", t.TempDir())
@@ -138,6 +165,8 @@ func TestRunRejectsAModuleCacheOutsideGOPATH(t *testing.T) {
 	}
 }
 
+// It runs alone, not in parallel: it sets the process environment from which
+// the check runs the go command (decision 0587).
 func TestRunReportsABadConfiguration(t *testing.T) {
 	for _, name := range []string{PolicyPath, ExceptionsPath, InstallScript} {
 		t.Run(name, func(t *testing.T) {

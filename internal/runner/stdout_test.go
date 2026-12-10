@@ -41,6 +41,7 @@ func TestALineThatBreaksTheProtocolNamesItsNumber(t *testing.T) {
 		"after the result": `{"usage":{}}` + "\n" + `{"result":{"status":"STATUS_COMPLETED"}}` + "\n" + `{"usage":{}}` + "\n",
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			s := &stdoutReader{usage: func(*harnessv1alpha1.UsageFigure) {}}
 			if _, err := s.Write([]byte(out)); err != nil {
 				t.Fatal(err)

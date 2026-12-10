@@ -221,6 +221,7 @@ func TestTheLimitsApplyToCheckPrograms(t *testing.T) {
 		"cancel":    {func(f *fixture) { f.service.cancelAt = 2 }, eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			f, _ := newCheckFixture(t, "stop")
 			f.service.claim.Invocation.OutputMessage = "pumi.workflow.v1alpha1.ImplementationOutput"
 			tc.set(f)
@@ -245,6 +246,7 @@ func TestABadCheckProgramIsRefused(t *testing.T) {
 		"bad hash":      {Path: "/opt/spec-check", SHA256: "ABC"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			f, _ := newCheckFixture(t, "spec check")
 			f.cfg.Checks[specCheck] = c
 			ran, err := RunOne(t.Context(), f.cfg)

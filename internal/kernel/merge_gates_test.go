@@ -272,6 +272,7 @@ func TestAPendingReadIsReadAgainAndAFailedOneEscalates(t *testing.T) {
 	} {
 		for _, state := range checkResultsStates {
 			t.Run(name+" in "+state, func(t *testing.T) {
+				t.Parallel()
 				c := &scriptClient{deny: map[string]bool{"outsideChecks": true}}
 				k, r := pushKernel(t, c)
 				finishRead(t, k, r, state, tc.out)

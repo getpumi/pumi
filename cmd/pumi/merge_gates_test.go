@@ -34,6 +34,7 @@ func TestTheWiringWritesThePlansHeadCommitInTheClone(t *testing.T) {
 		{"without one", "", "Plan p\n\nTrack: t\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			c := kernel.PlanCommit{Plan: "p", Track: "t", SignedOffBy: tc.signoff, Parent: parent, Tree: tree}
 			name, text, err := headCommit(t.Context(), dir, c)
 			if err != nil {
@@ -234,11 +235,14 @@ func TestTheMergeGatesHoldAtTheLevelsAProjectRuns(t *testing.T) {
 	}
 	for name, load := range levels {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			level := load(t)
 			t.Run("signed and approved", func(t *testing.T) {
+				t.Parallel()
 				expectMergeGates(t, level, true, eventsv1alpha1.ApprovalRecorded_ANSWER_APPROVED)
 			})
 			t.Run("not signed and rejected", func(t *testing.T) {
+				t.Parallel()
 				expectMergeGates(t, level, false, eventsv1alpha1.ApprovalRecorded_ANSWER_REJECTED)
 			})
 		})

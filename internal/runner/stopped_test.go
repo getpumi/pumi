@@ -113,6 +113,7 @@ func TestAStoppedAgentRunKeepsItsTree(t *testing.T) {
 		}, eventsv1alpha1.InvocationFinished_OUTCOME_FAILED},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			f := newFixture(t, tc.mode)
 			tc.setup(f)
 			f.wantStoppedTree(t, f.runOne(t), tc.want)
@@ -149,6 +150,7 @@ func TestAStoppedRunThatWroteOutsideItsPathsKeepsNoTree(t *testing.T) {
 		{"at the cap", "outside then exit 1", true, eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			f := newFixture(t, tc.mode)
 			f.gateway.totals.CapReached = tc.capped
 			report := f.runOne(t)
@@ -239,6 +241,7 @@ func TestOnlyASucceededInvocationStoresOutputFiles(t *testing.T) {
 		{"a cancel", "output files then stop", func(f *fixture) { f.cancelOnceWritten("pid") }, eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			f := newFixture(t, tc.mode)
 			tc.setup(f)
 			report := f.runOne(t)

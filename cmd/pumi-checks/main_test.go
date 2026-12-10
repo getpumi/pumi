@@ -580,6 +580,7 @@ func TestWhatTheArchiveOfTheChangeDoesNotLeaveOut(t *testing.T) {
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			got := protectedOf(t, c.base, c.head, archiveProtected, "c")
 			if v := got.out.GetPathsProtected().GetValue(); !slices.Equal(v, c.want) {
 				t.Errorf("paths.protected = %q, want %q", v, c.want)
@@ -697,6 +698,7 @@ func TestACodeChangeBesideTheChangesTasksPasses(t *testing.T) {
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			got, ran := runForNothing(t, c.base, c.head, c.change, c.archived)
 			if v := got.out.GetVerifyPassed(); !v.GetValue() {
 				t.Errorf("verify.passed = %v, want true; findings %q", v, got.out.GetFindings())
@@ -740,6 +742,7 @@ func TestAWorkspaceThatIsNotTheInputIsRefused(t *testing.T) {
 			"the tree of the workspace's HEAD is " + head + ", not the input tree " + base},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			got := check(t, invocation(t, dir, inputOf(c.base, c.head, pc)))
 			if want := "pumi-checks: " + c.log + "\n"; got.status != harnessv1alpha1.Result_STATUS_FAILED || got.stderr != want {
 				t.Errorf("status %v, log %q, want failed with the log %q", got.status, got.stderr, want)
@@ -764,6 +767,7 @@ func TestAnInputThatLacksWhatTheTaskNeedsIsRefused(t *testing.T) {
 		{"no workspace", "", inputOf(base, head, pc), "the invocation has no workspace"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			got := check(t, invocation(t, c.dir, c.in))
 			if want := "pumi-checks: " + c.log + "\n"; got.status != harnessv1alpha1.Result_STATUS_FAILED || got.stderr != want {
 				t.Errorf("status %v, log %q, want failed with the log %q", got.status, got.stderr, want)
@@ -1072,6 +1076,7 @@ func TestTheDcoCheckCountsOnlyAWellFormedSignOffWhoseEmailIsNotTheAuthors(t *tes
 		"Acked-by: Ann <ann@example.com>":              false,
 	} {
 		t.Run(line, func(t *testing.T) {
+			t.Parallel()
 			text := "tree tree-1\nparent base-1\nauthor " + shared.PumiIdentity + " 1700000000 +0000\n" +
 				"committer " + shared.PumiIdentity + " 1700000000 +0000\n\nPlan p1\n\n" + line + "\n"
 			name := hashCommit(t, "sha1", text)

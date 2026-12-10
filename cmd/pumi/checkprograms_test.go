@@ -41,6 +41,7 @@ func TestReadConfigRefusesABadCheckProgram(t *testing.T) {
 		"an empty component name": {programText("", `executable: "a" sha256: "`+validSHA+`"`), "a check program with no component name"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			_, err := readConfig(writeTestConfig(t, base+" "+tc.file))
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Errorf("readConfig = %v, want an error that names %s", err, tc.want)

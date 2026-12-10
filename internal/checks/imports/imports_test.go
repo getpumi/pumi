@@ -635,6 +635,7 @@ func TestCheckFailsWhenThePackagesCannotBeLoaded(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			_, err := Check(t.Context(), fixture(t, tt.change), fixtureConfig())
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Errorf("Check() error = %v, want one that contains %q", err, tt.want)

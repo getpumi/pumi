@@ -418,6 +418,7 @@ func TestPumiRunNeedsTheForgesToken(t *testing.T) {
 	t.Parallel()
 	for name, set := range map[string]bool{"unset": false, "empty": true} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			setenv(t, testForgeVariable, "")
 			c := newMergingClone(t, forgeSection(t))
 			if !set {

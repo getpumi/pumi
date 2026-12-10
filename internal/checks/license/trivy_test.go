@@ -103,6 +103,7 @@ func TestParseReportRejects(t *testing.T) {
 		"listed twice":   {`{"SchemaVersion": 2, "Trivy": {"Version": "1"}, "Results": [{"Target": "go.mod", "Class": "lang-pkgs", "Type": "gomod", "Packages": [{"Name": "m", "Version": "v1"}, {"Name": "m", "Version": "v1"}]}]}`, "m@v1 is listed twice"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			_, err := ParseReport([]byte(tc.data))
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Errorf("ParseReport() error = %v, want one containing %q", err, tc.want)

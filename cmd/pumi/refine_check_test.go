@@ -129,6 +129,7 @@ func TestARefinementCheckThatDoesNotHoldEscalates(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			c, r := checkClone(t, tc.output)
 			row := c.waitState(r, "refine-epic", "check-escalated")
 			if row.escalation == "" {

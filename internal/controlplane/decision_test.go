@@ -469,6 +469,7 @@ func TestAdvanceReadsTheUsageOfTheResult(t *testing.T) {
 		{"over the time cap", &eventsv1alpha1.InvocationResult_Usage{Seconds: caps.Seconds + 1}, false, forbidden},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			s := testService(t)
 			writeAdapterUsage(t, s, c.usage)
 			d, data := decideAsKernel(t, s, question{action: "advance", plan: "plan-a", keys: projections.Keys{Invocation: "i"}})

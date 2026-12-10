@@ -351,6 +351,7 @@ func TestDescribeRefuses(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			refuses(t, synthetic(t, tt.name, tt.opts, tt.fields...), tt.want)
 		})
 	}
@@ -422,6 +423,7 @@ func TestDescribeRefusesARecordCedarCannotHold(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			md := syntheticWith(t, tt.name, record(), []*descriptorpb.DescriptorProto{tt.inner},
 				field{name: "tree", typ: tString, role: key},
 				field{name: "value", typ: tMsg, role: val, typeName: ".pumi.facts.test." + tt.name + ".Totals"})
@@ -429,6 +431,7 @@ func TestDescribeRefusesARecordCedarCannotHold(t *testing.T) {
 		})
 	}
 	t.Run("RecordIsMap", func(t *testing.T) {
+		t.Parallel()
 		md := syntheticWith(t, "RecordIsMap", record(), []*descriptorpb.DescriptorProto{entry},
 			field{name: "tree", typ: tString, role: key},
 			field{name: "value", typ: tMsg, repeated: true, role: val, typeName: ".pumi.facts.test.RecordIsMap.ValueEntry"})

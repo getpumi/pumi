@@ -132,6 +132,7 @@ func TestTheConformanceGateDecidesOnTheAudit(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			s := gateService(t)
 			usageFact(s)
 			s.cfg.Settings.MaxAttempts = map[string]int64{"conformance": tt.maxAttempts}
@@ -217,6 +218,7 @@ func TestTheAmbiguityGateDecidesOnTheCompareRun(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			s := gateService(t)
 			usageFact(s)
 			write(t, s, "plan-a", &eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"}, entered("ambiguity"))

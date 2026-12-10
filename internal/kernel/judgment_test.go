@@ -603,6 +603,7 @@ func TestOnlyAStateJudgedInTheGateRoleCountsJudges(t *testing.T) {
 		{name: "a check in the gate role", state: "checking", gate: "checks", action: "checks", out: `{"verifyPassed":{"value":true}}`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			sc := &scriptClient{}
 			k, r := grantKernel(t, sc)
 			k.cfg.Reviewers = map[string]int64{c.gate: 2}

@@ -88,6 +88,7 @@ func TestRejectRefuses(t *testing.T) {
 		"read-reviews of no plan": {"read-reviews", "zz"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			f := reviewLog(t)
 			plans, err := runReviews(t, f, args...)
 			if err == nil {

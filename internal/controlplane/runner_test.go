@@ -278,6 +278,7 @@ func TestAnAgentRunOrExternalActionIsNotClaimedAgainAfterItsLeaseExpires(t *test
 		"external action": harnessv1alpha1.Component_KIND_EXTERNAL_ACTION,
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			p := newPlane(t, openLog(t))
 			p.request(t, "invocation-1", &harnessv1alpha1.Component{Kind: kind, Name: "component", Version: "1"})
 			res := p.claim(t)

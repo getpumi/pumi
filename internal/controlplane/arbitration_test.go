@@ -96,6 +96,7 @@ func TestARulingForTheWorkPassesTheDisputedGate(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			s := planReviewDispute(t, "")
 			s.cfg.Settings.WarningsCap = tt.warningsCap
 			write(t, s, "plan-a", arbitrationRuns(t)...)
@@ -156,6 +157,7 @@ func reversal(ruling, tree string) *eventsv1alpha1.RulingReversed {
 func TestReverseReadsTheReversedMatter(t *testing.T) {
 	t.Parallel()
 	t.Run("a gate", func(t *testing.T) {
+		t.Parallel()
 		s := planReviewDispute(t, "")
 		write(t, s, "plan-a", arbitrationRuns(t)...)
 		write(t, s, "plan-a", ruled("planReview", true, true))
@@ -168,6 +170,7 @@ func TestReverseReadsTheReversedMatter(t *testing.T) {
 		checkDecision(t, s, "reverse", rulingKeys, true, "core.reverse")
 	})
 	t.Run("a request", func(t *testing.T) {
+		t.Parallel()
 		s := planReviewDispute(t, "")
 		write(t, s, "plan-a", &eventsv1alpha1.GrantRequested{
 			Plan: "plan-a", Invocation: "i-2", ModelRole: "plan-reviewer", State: "plan-review",
@@ -179,12 +182,14 @@ func TestReverseReadsTheReversedMatter(t *testing.T) {
 		checkDecision(t, s, "reverse", rulingKeys, true, "core.reverse")
 	})
 	t.Run("another tree", func(t *testing.T) {
+		t.Parallel()
 		s := planReviewDispute(t, "")
 		write(t, s, "plan-a", ruled("planReview", true, true))
 		write(t, s, "plan-a", reversal(requestIDs(t, s, events.TypeArbitrationRuled)[0], "tree-0"))
 		checkDecision(t, s, "reverse", rulingKeys, false)
 	})
 	t.Run("another plan's reversal", func(t *testing.T) {
+		t.Parallel()
 		s := planReviewDispute(t, "")
 		write(t, s, "plan-a", ruled("planReview", true, true))
 		other := reversal(requestIDs(t, s, events.TypeArbitrationRuled)[0], "tree-1")
@@ -193,6 +198,7 @@ func TestReverseReadsTheReversedMatter(t *testing.T) {
 		checkDecision(t, s, "reverse", rulingKeys, false)
 	})
 	t.Run("another plan's later reversal", func(t *testing.T) {
+		t.Parallel()
 		s := planReviewDispute(t, "")
 		write(t, s, "plan-a", ruled("planReview", true, true))
 		write(t, s, "plan-a", reversal(requestIDs(t, s, events.TypeArbitrationRuled)[0], "tree-1"))
@@ -207,6 +213,7 @@ func TestReverseReadsTheReversedMatter(t *testing.T) {
 		checkDecision(t, s, "reverse", rulingKeys, true, "core.reverse")
 	})
 	t.Run("over a hard cap", func(t *testing.T) {
+		t.Parallel()
 		s := planReviewDispute(t, "")
 		write(t, s, "plan-a", ruled("planReview", true, true))
 		write(t, s, "plan-a", reversal(requestIDs(t, s, events.TypeArbitrationRuled)[0], "tree-1"))
@@ -229,6 +236,7 @@ func TestAReversedRulingStillCountsForTheOnceRule(t *testing.T) {
 func TestAGateIsArguedOutOncePerPlan(t *testing.T) {
 	t.Parallel()
 	t.Run("before and after a ruling", func(t *testing.T) {
+		t.Parallel()
 		s := planReviewDispute(t, "")
 		checkDecision(t, s, "arbitrate", disputeKeys, true, "core.arbitrate")
 		other := ruled("planReview", false, true)
@@ -237,6 +245,7 @@ func TestAGateIsArguedOutOncePerPlan(t *testing.T) {
 		checkDecision(t, s, "arbitrate", disputeKeys, false, "core.arbitration.once")
 	})
 	t.Run("another gate's ruling", func(t *testing.T) {
+		t.Parallel()
 		s := planReviewDispute(t, "")
 		write(t, s, "plan-a", ruled("conformance", false, true))
 		checkDecision(t, s, "arbitrate", disputeKeys, true, "core.arbitrate")
@@ -297,11 +306,13 @@ func TestARequestIsArguedOnItsOwnMatter(t *testing.T) {
 func TestARecordedDecisionIsNotArgued(t *testing.T) {
 	t.Parallel()
 	t.Run("no arbitration", func(t *testing.T) {
+		t.Parallel()
 		s := planReviewDispute(t, "0277")
 		checkDecision(t, s, "arbitrate", disputeKeys, false, "core.arbitration.decisions")
 	})
 	for _, response := range []string{Enforce, Warn} {
 		t.Run("a ruling with a recorded decision under "+response, func(t *testing.T) {
+			t.Parallel()
 			s := planReviewDispute(t, "0277")
 			s.cfg.Settings.Responses = map[string]string{"planReview": response}
 			write(t, s, "plan-a", arbitrationRuns(t)...)
@@ -329,6 +340,7 @@ func TestAMissingJudgmentIsDeniedAtEveryLevel(t *testing.T) {
 		return s
 	}
 	t.Run("a warned gate with no audit", func(t *testing.T) {
+		t.Parallel()
 		s := inAudit(t)
 		checkDecision(t, s, "conformance", disputeKeys, false, "core.arbitration.unjudged")
 		if got := warnedGates(t, s); len(got) != 0 {
@@ -336,6 +348,7 @@ func TestAMissingJudgmentIsDeniedAtEveryLevel(t *testing.T) {
 		}
 	})
 	t.Run("over a hard cap", func(t *testing.T) {
+		t.Parallel()
 		s := inAudit(t)
 		p := fixed("usage", &factsv1alpha1.Usage{Invocation: "i-2", Plan: "plan-a", Value: &factsv1alpha1.Usage_Totals{Tokens: policy.DefaultHardCaps().Tokens + 1}})
 		s.projections[p.Fact] = p

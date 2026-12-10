@@ -89,6 +89,7 @@ func TestTheFullLogIsStored(t *testing.T) {
 		{"stop", 1, eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED},
 	} {
 		t.Run(tc.mode, func(t *testing.T) {
+			t.Parallel()
 			f := newFixture(t, tc.mode)
 			if tc.limit > 0 {
 				f.withLimit(tc.limit)
@@ -170,6 +171,7 @@ func TestTheMasker(t *testing.T) {
 		{"twice", []string{"k1"}, []string{"k1k1"}, maskedCredential + maskedCredential},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			l := &logBuffer{}
 			l.mask(tc.secrets...)
 			var sent strings.Builder

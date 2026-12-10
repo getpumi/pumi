@@ -42,6 +42,7 @@ func TestParsePolicyRejects(t *testing.T) {
 		"comment in json": {"{\"allowed\": [\"MIT\"], // no\n \"by_exception\": []}", "invalid character"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			_, err := ParsePolicy([]byte(tc.data))
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Errorf("ParsePolicy() error = %v, want one containing %q", err, tc.want)
@@ -93,6 +94,7 @@ func TestParseExceptionsRejects(t *testing.T) {
 		"never allowed":  {`{"exceptions": [{"module": "m", "license": "GPL-3.0-only", "reason": "r"}]}`, "GPL-3.0-only is not a license that passes by exception"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			_, err := ParseExceptions([]byte(tc.data), p)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Errorf("ParseExceptions() error = %v, want one containing %q", err, tc.want)
@@ -114,6 +116,7 @@ func TestPinnedTrivyVersion(t *testing.T) {
 		"empty":   "TRIVY_VERSION=\n",
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			if got, err := PinnedTrivyVersion([]byte(script)); err == nil {
 				t.Errorf("PinnedTrivyVersion() = %q, want an error", got)
 			}

@@ -92,6 +92,7 @@ func TestAHeadBehindTheTrunkFiresTheTransitionToTheUpdateOnlyThen(t *testing.T) 
 		{"a read that does not parse", `not json`, true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			k, r := pushKernel(t, &scriptClient{})
 			evs := succeeded(t, k, r, "ready-to-merge", tt.out, "")
 			if got := r.skipsBehind(behindTransition(t, k)); got != tt.skip {
@@ -322,6 +323,7 @@ func TestAConflictSkipsTheTransitionsOfTheResultButEscalate(t *testing.T) {
 		{"none", `{"trunkCommit":"c2","trunkTree":"tt2"}`, false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			k, r := pushKernel(t, &scriptClient{})
 			evs := updated(t, k, r, tt.out)
 			checkSkips(t, k, r, tt.conflicts)

@@ -187,6 +187,7 @@ func TestASignOffIsRefusedWhenTheGitUserLacksANameOrAnEmail(t *testing.T) {
 		"the read fails":        {func(context.Context) (string, string, error) { return "", "", errors.New("git is not here") }, "git is not here"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			log := &fakeLog{t: t}
 			out, err := gatesRun(t, log, tc.user, "add", "--track", "t", "--signoff", "p")
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
@@ -286,6 +287,7 @@ func TestIngestAppendsTheResultOfACheckAsThePerson(t *testing.T) {
 		"pending": eventsv1alpha1.CheckIngested_RESULT_PENDING,
 	} {
 		t.Run(arg, func(t *testing.T) {
+			t.Parallel()
 			log := decidedLog(t)
 			if out, err := gatesRun(t, log, nil, "ingest", commit, "ci", arg); err != nil {
 				t.Fatalf("pumi ingest %s ci %s: %v\n%s", commit, arg, err, out)
@@ -319,6 +321,7 @@ func TestIngestRefusesWhatItCannotTake(t *testing.T) {
 		"too few arguments":         {[]string{commit, "ci"}, "takes 3 arguments"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			log := decidedLog(t)
 			out, err := gatesRun(t, log, nil, append([]string{"ingest"}, tc.args...)...)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {

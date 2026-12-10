@@ -87,6 +87,7 @@ func TestInvocationRequestedRefusesABadDocument(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			data, err := InvocationRequested("plan-1", document())
 			if err != nil {
 				t.Fatal(err)
@@ -110,6 +111,7 @@ func TestInvocationRequestedRefusesAnIncompleteDocument(t *testing.T) {
 		"no idempotency key":   func(d *runnerv1alpha1.Invocation) { d.IdempotencyKey = "" },
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			doc := document()
 			change(doc)
 			if _, err := InvocationRequested("plan-1", doc); err == nil {

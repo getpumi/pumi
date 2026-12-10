@@ -20,6 +20,7 @@ func TestAMakerSettingForAnotherGateIsRefusedNamingTheGate(t *testing.T) {
 			continue
 		}
 		t.Run("other_maker for "+gate, func(t *testing.T) {
+			t.Parallel()
 			_, err := load(withOwnGates(t, fmt.Sprintf("    gates { key: %q value { max_attempts: 2 other_maker: OTHER_MAKER_WARN } }\n", gate)))
 			if err == nil || !strings.Contains(err.Error(), gate) || !strings.Contains(err.Error(), "other_maker") {
 				t.Errorf("load = %v, want a refusal that names the gate %s and the setting other_maker", err, gate)
@@ -32,6 +33,7 @@ func TestAMakerSettingForAnotherGateIsRefusedNamingTheGate(t *testing.T) {
 			continue
 		}
 		t.Run("distinct_makers for "+gate, func(t *testing.T) {
+			t.Parallel()
 			_, err := load(withOwnGates(t, fmt.Sprintf("    gates { key: %q value { max_attempts: 2 distinct_makers: true } }\n", gate)))
 			if err == nil || !strings.Contains(err.Error(), gate) || !strings.Contains(err.Error(), "distinct_makers") {
 				t.Errorf("load = %v, want a refusal that names the gate %s and the setting distinct_makers", err, gate)

@@ -35,6 +35,7 @@ func TestPicodollarsPricesEachKindOfToken(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			if got := tt.model.picodollars(tt.usage); got != tt.want {
 				t.Errorf("picodollars(%+v) = %d, want %d", tt.usage, got, tt.want)
 			}
@@ -119,6 +120,7 @@ func TestUsageReaderWithoutUsage(t *testing.T) {
 		"JSON with no usage": {false, `{"type":"message"}`},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			r := newUsageReader(MessagesAPI, tt.streaming)
 			if _, err := r.Write([]byte(tt.body)); err != nil {
 				t.Fatal(err)
@@ -177,6 +179,7 @@ func TestOpenAIModelsArePricedByTierAndPromptLength(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			if got := sol.picodollars(tt.usage); got != tt.want {
 				t.Errorf("picodollars(%+v) = %d, want %d", tt.usage, got, tt.want)
 			}

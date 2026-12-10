@@ -153,6 +153,7 @@ func TestNewDeciderRefuses(t *testing.T) {
 		"text that does not parse":        "permit (",
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			_, err := NewDecider(policy.Schema,
 				PolicyFile{Name: "invariants.cedar", Text: policy.Invariants},
 				PolicyFile{Name: "lower.cedar", Text: lower})

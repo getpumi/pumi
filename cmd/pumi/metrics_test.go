@@ -102,6 +102,7 @@ func TestALevelWithAThresholdAndNoMetricsProgramIsRefused(t *testing.T) {
 	}
 	for name, load := range levels {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			cfg, level := load(t, builtInPrograms)
 			if got := level.Settings.MetricThresholds; !maps.Equal(got, map[string]int64{"function.parameters": 7}) {
 				t.Fatalf("the level's thresholds are %v, want function.parameters 7", got)
@@ -233,6 +234,7 @@ func TestTheBudgetsGateHoldsAtTheDefaultLevelOfAProject(t *testing.T) {
 		{"a unit at function.parameters 9", reportOfValues("3", "9"), "gate.warn", 1},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			p := newPumi(t, nil, caseSettings{}, nil, 0)
 			p.level = &level
 			p.startPlane()
@@ -284,6 +286,7 @@ func TestTheBudgetsGateHoldsAtTheOwnLevelOfTheRepository(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			p := newPumi(t, nil, caseSettings{}, nil, 0)
 			p.level = &level
 			p.startPlane()

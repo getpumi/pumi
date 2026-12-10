@@ -149,6 +149,7 @@ func TestCheckFailsFilesWithoutHeaders(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			got, err := Check(fstest.MapFS{tt.path: file(tt.src)}, []string{tt.path})
 			if err != nil {
 				t.Fatalf("Check() error = %v", err)

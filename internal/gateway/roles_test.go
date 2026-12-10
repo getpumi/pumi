@@ -217,6 +217,7 @@ func TestNewRefusesARoleItCannotUse(t *testing.T) {
 		"the fallback is the same model": {Model: model, Fallback: model},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			upstream, err := url.Parse("https://api.anthropic.com")
 			if err != nil {
 				t.Fatal(err)
@@ -386,6 +387,7 @@ func TestOtherErrorsAreNotRetried(t *testing.T) {
 	t.Parallel()
 	for _, status := range []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound} {
 		t.Run(http.StatusText(status), func(t *testing.T) {
+			t.Parallel()
 			f, w := rolesFixture(t)
 			f.respondInTurn(response{status, `{"type":"error","error":{"type":"error","message":"no"}}`})
 			token := f.open(t, nil)

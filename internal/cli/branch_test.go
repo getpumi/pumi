@@ -182,6 +182,7 @@ func TestBranchRefuses(t *testing.T) {
 		"a plan with no base commit":   {log: oneRun(t, "tree-1", ""), want: "the log records no base commit for the plan q"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			b, out, err := branchRun(t, tc.log, "q", "pumi/q")
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Errorf("pumi branch q pumi/q = %v, want an error that says %q\n%s", err, tc.want, out)
@@ -254,6 +255,7 @@ func TestBranchWritesTheStoppedTreeThatARetryKept(t *testing.T) {
 		"the retry adds to the stopped work": {"tree-retry", "tree-retry", "r/2"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			log := runsLog(t,
 				loggedInvocation{name: "r/1", input: "tree-0", tree: "tree-capped", outcome: capped},
 				loggedInvocation{name: "r/2", input: "tree-capped", tree: tc.retryTree, outcome: ok})
@@ -325,6 +327,7 @@ func TestBranchFollowsTheStoppedRecord(t *testing.T) {
 		}, "tree-implemented", "r/1"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			b, out, err := branchRun(t, runsLog(t, tc.invs...), "r", "pumi/r")
 			if err != nil {
 				t.Fatalf("pumi branch r pumi/r: %v\n%s", err, out)

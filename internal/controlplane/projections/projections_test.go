@@ -1009,6 +1009,7 @@ func TestConformanceAuditCountsTheVerdictsOfTheLastRound(t *testing.T) {
 	pass, fail := eventsv1alpha1.VerdictRecorded_VERDICT_PASS, eventsv1alpha1.VerdictRecorded_VERDICT_FAIL
 	counts, keys := auditCounts, auditKeys
 	t.Run("one passing audit", func(t *testing.T) {
+		t.Parallel()
 		log := []*cloudeventsv1.CloudEvent{
 			added(t, 1, "plan-a"), fired(t, 2, "plan-a", "conformance"),
 			auditRequested(t, 3, "plan-a", "inv-1", "tree-1"), result(t, 4, "inv-1", nil, verdict(pass)),
@@ -1018,6 +1019,7 @@ func TestConformanceAuditCountsTheVerdictsOfTheLastRound(t *testing.T) {
 		}
 	})
 	t.Run("a failing audit", func(t *testing.T) {
+		t.Parallel()
 		log := []*cloudeventsv1.CloudEvent{
 			added(t, 1, "plan-a"), fired(t, 2, "plan-a", "conformance"),
 			auditRequested(t, 3, "plan-a", "inv-1", "tree-1"), result(t, 4, "inv-1", nil, verdict(fail)),
@@ -1027,6 +1029,7 @@ func TestConformanceAuditCountsTheVerdictsOfTheLastRound(t *testing.T) {
 		}
 	})
 	t.Run("no verdict", func(t *testing.T) {
+		t.Parallel()
 		for name, out := range map[string]proto.Message{"an output with no verdict": verdict(0), "no output": nil} {
 			log := []*cloudeventsv1.CloudEvent{
 				added(t, 1, "plan-a"), fired(t, 2, "plan-a", "conformance"),
@@ -1038,6 +1041,7 @@ func TestConformanceAuditCountsTheVerdictsOfTheLastRound(t *testing.T) {
 		}
 	})
 	t.Run("an earlier round does not count", func(t *testing.T) {
+		t.Parallel()
 		log := []*cloudeventsv1.CloudEvent{
 			added(t, 1, "plan-a"), fired(t, 2, "plan-a", "conformance"),
 			auditRequested(t, 3, "plan-a", "inv-1", "tree-1"), result(t, 4, "inv-1", nil, verdict(fail)),
@@ -1058,6 +1062,7 @@ func TestConformanceAuditCountsARoundOfAudits(t *testing.T) {
 	pass, fail := eventsv1alpha1.VerdictRecorded_VERDICT_PASS, eventsv1alpha1.VerdictRecorded_VERDICT_FAIL
 	counts, keys := auditCounts, auditKeys
 	t.Run("a round of two audits counts both, and an audit of another tree no", func(t *testing.T) {
+		t.Parallel()
 		log := []*cloudeventsv1.CloudEvent{
 			added(t, 1, "plan-a"), fired(t, 2, "plan-a", "conformance"),
 			auditRequested(t, 3, "plan-a", "inv-1", "tree-1"), result(t, 4, "inv-1", nil, verdict(pass)),
@@ -1075,6 +1080,7 @@ func TestConformanceAuditCountsARoundOfAudits(t *testing.T) {
 		}
 	})
 	t.Run("another plan's transition does not start a round", func(t *testing.T) {
+		t.Parallel()
 		log := []*cloudeventsv1.CloudEvent{
 			added(t, 1, "plan-a"), added(t, 2, "plan-b"), fired(t, 3, "plan-a", "conformance"),
 			auditRequested(t, 4, "plan-a", "inv-1", "tree-1"), result(t, 5, "inv-1", nil, verdict(pass)),
@@ -1086,6 +1092,7 @@ func TestConformanceAuditCountsARoundOfAudits(t *testing.T) {
 		}
 	})
 	t.Run("a result counts once", func(t *testing.T) {
+		t.Parallel()
 		log := []*cloudeventsv1.CloudEvent{
 			added(t, 1, "plan-a"), fired(t, 2, "plan-a", "conformance"),
 			auditRequested(t, 3, "plan-a", "inv-1", "tree-1"),
@@ -1096,6 +1103,7 @@ func TestConformanceAuditCountsARoundOfAudits(t *testing.T) {
 		}
 	})
 	t.Run("a retry from another state", func(t *testing.T) {
+		t.Parallel()
 		log := []*cloudeventsv1.CloudEvent{
 			added(t, 1, "plan-a"), fired(t, 2, "plan-a", "conformance"),
 			auditRequested(t, 3, "plan-a", "inv-1", "tree-1"), result(t, 4, "inv-1", nil, verdict(pass)),
@@ -1117,6 +1125,7 @@ func TestConformanceAuditIsMissingWhenItCannotBeRead(t *testing.T) {
 	p := byFact(t, "conformance.audit")
 	pass := eventsv1alpha1.VerdictRecorded_VERDICT_PASS
 	t.Run("a fact that cannot be read is missing", func(t *testing.T) {
+		t.Parallel()
 		log := []*cloudeventsv1.CloudEvent{
 			added(t, 1, "plan-a"), added(t, 2, "plan-b"), fired(t, 3, "plan-a", "conformance"),
 			auditRequested(t, 4, "plan-a", "inv-1", "tree-1"), result(t, 5, "inv-1", nil, verdict(pass)),
@@ -1373,12 +1382,14 @@ func TestAmbiguityOpinionsAreWhatTheCompareRunCameTo(t *testing.T) {
 		{"no question", run(questions(), opinion(), compared(nil)), want(0)},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			if got := project(t, p, keys, tt.log); !proto.Equal(got, tt.want) {
 				t.Errorf("ambiguity.opinions = %v, want %v", got, tt.want)
 			}
 		})
 	}
 	t.Run("the planning output before the run is the one counted", func(t *testing.T) {
+		t.Parallel()
 		log := run(questions("q1", "q2"), opinion(answer("q1", true), answer("q2", true)), compared(map[string]bool{"q1": true, "q2": true}))
 		log = append(log, requested(t, 8, "plan-a", "inv-4", planning), result(t, 9, "inv-4", nil, questions("q1", "q2", "q3", "q4")))
 		if got := project(t, p, keys, log); !proto.Equal(got, want(2)) {
@@ -1386,6 +1397,7 @@ func TestAmbiguityOpinionsAreWhatTheCompareRunCameTo(t *testing.T) {
 		}
 	})
 	t.Run("the last second opinion before the run is the one compared", func(t *testing.T) {
+		t.Parallel()
 		log := run(questions("q1"), opinion(answer("q1", true)), compared(map[string]bool{"q1": true}))
 		log = slices.Insert(log, 5, secondOpinionRequested(t, 10, "inv-2b"), result(t, 11, "inv-2b", nil, opinion()))
 		if got := project(t, p, keys, log); !proto.Equal(got, want(1, "q1")) {
@@ -1393,6 +1405,7 @@ func TestAmbiguityOpinionsAreWhatTheCompareRunCameTo(t *testing.T) {
 		}
 	})
 	t.Run("not a compare run", func(t *testing.T) {
+		t.Parallel()
 		log := []*cloudeventsv1.CloudEvent{
 			added(t, 1, "plan-a"), added(t, 2, "plan-b"),
 			reviewRequested(t, 3, "plan-a", "inv-1", planReviewMessage),
@@ -1448,6 +1461,7 @@ func TestALaterSecondOpinionIsNotTheOneCompared(t *testing.T) {
 		"a second opinion after the compare run":  {7, later(10, "inv-2b", result(t, 11, "inv-2b", nil, opinion()))},
 	} {
 		t.Run(name+" is not the one compared", func(t *testing.T) {
+			t.Parallel()
 			log := run(questions("q1"), opinion(answer("q1", false)), compared(map[string]bool{"q1": true}))
 			log = slices.Insert(log, at.pos, at.events...)
 			if got := project(t, p, keys, log); !proto.Equal(got, want(1)) {
@@ -1512,6 +1526,7 @@ func TestAPointWithoutEvidenceFails(t *testing.T) {
 	bare := []*harnessv1alpha1.Point{{Point: "A point.", Outcome: harnessv1alpha1.Point_OUTCOME_PASS}}
 	reviewKeys := projections.Keys{Plan: "plan-a", Invocation: "inv-1", HeadTree: "tree-1"}
 	t.Run("a plan review pass with a point without evidence", func(t *testing.T) {
+		t.Parallel()
 		out := &workflowv1alpha1.PlanReviewOutput{Verdict: workflowv1alpha1.PlanReviewOutput_VERDICT_PASS, Points: append(passed(), bare...)}
 		got := project(t, byFact(t, "plan.review"), reviewKeys, []*cloudeventsv1.CloudEvent{
 			added(t, 1, "plan-a"), reviewRequested(t, 2, "plan-a", "inv-1", planReviewMessage), result(t, 3, "inv-1", nil, out),
@@ -1522,6 +1537,7 @@ func TestAPointWithoutEvidenceFails(t *testing.T) {
 		}
 	})
 	t.Run("an audit pass with no point", func(t *testing.T) {
+		t.Parallel()
 		out := &eventsv1alpha1.VerdictRecorded{Verdict: eventsv1alpha1.VerdictRecorded_VERDICT_PASS}
 		got := project(t, byFact(t, "conformance.audit"), auditKeys("inv-1"), []*cloudeventsv1.CloudEvent{
 			added(t, 1, "plan-a"), auditRequested(t, 2, "plan-a", "inv-1", "tree-1"), result(t, 3, "inv-1", nil, out),
@@ -1531,6 +1547,7 @@ func TestAPointWithoutEvidenceFails(t *testing.T) {
 		}
 	})
 	t.Run("a refinement check pass with a failed point", func(t *testing.T) {
+		t.Parallel()
 		out := &workflowv1alpha1.RefinementCheckOutput{
 			Verdict: workflowv1alpha1.RefinementCheckOutput_VERDICT_PASS,
 			Points:  append(passed(), proved(harnessv1alpha1.Point_OUTCOME_FAIL)...),
@@ -1544,6 +1561,7 @@ func TestAPointWithoutEvidenceFails(t *testing.T) {
 		}
 	})
 	t.Run("an agreement without evidence", func(t *testing.T) {
+		t.Parallel()
 		planOut := &workflowv1alpha1.PlanningOutput{Changes: []*workflowv1alpha1.PlanningOutput_Change{{Id: "c1"}}}
 		out := &workflowv1alpha1.PlanReviewOutput{
 			Verdict: workflowv1alpha1.PlanReviewOutput_VERDICT_PASS, Points: passed(),
@@ -1559,6 +1577,7 @@ func TestAPointWithoutEvidenceFails(t *testing.T) {
 		}
 	})
 	t.Run("a compare run's agreement without evidence", func(t *testing.T) {
+		t.Parallel()
 		out := &workflowv1alpha1.AnswerComparison{Comparisons: []*workflowv1alpha1.AnswerComparison_Comparison{
 			{QuestionId: "q1", Agree: true}, {QuestionId: "q2", Agree: true, Evidence: proof()},
 		}}
@@ -1599,6 +1618,7 @@ func TestAGamingPointFailsTheVerdict(t *testing.T) {
 	t.Parallel()
 	gaming := append(passed(), proved(harnessv1alpha1.Point_OUTCOME_GAMING)...)
 	t.Run("in the work under audit", func(t *testing.T) {
+		t.Parallel()
 		out := &eventsv1alpha1.VerdictRecorded{Verdict: eventsv1alpha1.VerdictRecorded_VERDICT_PASS, Points: gaming}
 		got := project(t, byFact(t, "conformance.audit"), auditKeys("inv-1"), []*cloudeventsv1.CloudEvent{
 			added(t, 1, "plan-a"), auditRequested(t, 2, "plan-a", "inv-1", "tree-1"), result(t, 3, "inv-1", nil, out),
@@ -1608,6 +1628,7 @@ func TestAGamingPointFailsTheVerdict(t *testing.T) {
 		}
 	})
 	t.Run("in a plan's compare run", func(t *testing.T) {
+		t.Parallel()
 		out := compared(map[string]bool{"q1": true, "q2": true})
 		out.Points = gaming
 		if got := disagreedWith(t, answeredBoth(), out); !slices.Equal(got, []string{"q1", "q2"}) {
@@ -1615,6 +1636,7 @@ func TestAGamingPointFailsTheVerdict(t *testing.T) {
 		}
 	})
 	t.Run("in a plan's second opinion", func(t *testing.T) {
+		t.Parallel()
 		second := answeredBoth()
 		second.Points = gaming
 		if got := disagreedWith(t, second, compared(map[string]bool{"q1": true, "q2": true})); !slices.Equal(got, []string{"q1", "q2"}) {
@@ -1921,6 +1943,7 @@ func TestRefinementCheckIsWhatTheCheckOutputComesToAgainstTheHandoffDocument(t *
 	p := byFact(t, "refinement.check")
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			log := []*cloudeventsv1.CloudEvent{
 				refinementAdded(t, 1, "plan-a"), checkRequested(t, 2, "plan-a", "inv-1", refinementMessage), result(t, 3, "inv-1", nil, tt.out),
 			}
@@ -2027,6 +2050,7 @@ func TestTheArbitrationFactHoldsTheReversal(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			got := project(t, byFact(t, "arbitration"), projections.Keys{Plan: "plan-a", Matter: "planReview"}, tt.events)
 			if !proto.Equal(got, tt.want) {
 				t.Errorf("arbitration = %v, want %v", got, tt.want)

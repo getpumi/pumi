@@ -111,9 +111,11 @@ func TestTheMakerRequirementHoldsAtTheLevelsAProjectRuns(t *testing.T) {
 	for _, l := range levels {
 		for _, j := range makerJudges {
 			t.Run(l.name+", the "+j.gate+" gate, a judge of the work's maker", func(t *testing.T) {
+				t.Parallel()
 				j.decidedBy(t, l.load(t), "Anthropic", l.warns)
 			})
 			t.Run(l.name+", the "+j.gate+" gate, a judge of another maker", func(t *testing.T) {
+				t.Parallel()
 				j.decidedBy(t, l.load(t), "OpenAI", false)
 			})
 		}

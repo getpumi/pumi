@@ -339,6 +339,7 @@ func TestAConflictThatLeavesNoMarkersIsListedWithTheSidesThatHoldTheFile(t *test
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			c := newUpdate(t, tc.plan, tc.trunk)
 			out := c.succeeds(c.run())
 			tree := c.f.service.report(t).GetResult().GetTree()
@@ -381,6 +382,7 @@ func TestAnUpdateWhoseTrunkTheWorkspaceDoesNotHoldFailsWithNoTreeAndNoOutput(t *
 		{name: "a trunk that does not descend from the base", fetch: "with the base", trunk: one, why: "ancestor", set: (*updateCase).rewriteTrunk},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			if tc.fetch != "" {
 				setFake(t, forgeUpdateFetch, tc.fetch)
 			}

@@ -443,6 +443,7 @@ func TestAPIKeyIsSentInPlaceOfTheHarnessCredential(t *testing.T) {
 		"token in header beside a sign-in": signInHeader,
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			f := newFixture(t, providerKey)
 			if f.gw.KeepsSignIn(testAdapter) {
 				t.Error("KeepsSignIn() = true with an API key, want false")
@@ -493,6 +494,7 @@ func TestACallWithNoValidTokenIsRefused(t *testing.T) {
 		"closed token":  keyHeader(closed),
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			status, respHeader, body := f.call(t, "/v1/messages", header, messages("claude-sonnet-5-5", false))
 			if status != http.StatusUnauthorized || !strings.Contains(body, `"authentication_error"`) {
 				t.Errorf("response = %d %q, want 401 with an authentication_error", status, body)

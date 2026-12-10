@@ -350,6 +350,7 @@ func TestNewRefuses(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			a := attrs()
 			tt.attrs(&a)
 			e, err := New(tt.data, a)
@@ -431,6 +432,7 @@ func TestValidateRefuses(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			var e *cloudeventsv1.CloudEvent
 			if tt.change != nil {
 				e = valid(t)
@@ -581,6 +583,7 @@ func TestRoundTrips(t *testing.T) {
 	t.Parallel()
 	for _, typ := range Types() {
 		t.Run(typ, func(t *testing.T) {
+			t.Parallel()
 			data, err := Data(typ)
 			if err != nil {
 				t.Fatal(err)
@@ -722,6 +725,7 @@ func TestNewRefusesAnIncompleteHandoff(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			a := &eventsv1alpha1.PlanAdded{Plan: "refine-e", Track: "e", Handoff: completeHandoff()}
 			tt.change(a)
 			e, err := New(a, attrs())

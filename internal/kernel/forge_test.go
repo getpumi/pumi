@@ -185,6 +185,7 @@ func TestAPushInDoubtRunsAgainWithoutAsking(t *testing.T) {
 	t.Parallel()
 	for _, state := range []string{"pushing", "archived-pushing"} {
 		t.Run(state, func(t *testing.T) {
+			t.Parallel()
 			k, r := pushKernel(t, &scriptClient{})
 			if k.states[state].GetInvoke() == nil {
 				t.Fatalf("the first workflow has no state %s that starts an invocation", state)
@@ -270,6 +271,7 @@ func TestTheDocumentOfTheReadNamesTheHeadCommitOfTheNewestTree(t *testing.T) {
 	t.Parallel()
 	for _, state := range checkResultsStates {
 		t.Run(state, func(t *testing.T) {
+			t.Parallel()
 			k, r := pushKernel(t, &scriptClient{})
 			if k.states[state].GetInvoke() == nil {
 				t.Fatalf("the first workflow has no state %s that starts an invocation", state)
@@ -303,6 +305,7 @@ func TestAReadInDoubtRunsAgainWithoutAsking(t *testing.T) {
 	t.Parallel()
 	for _, state := range checkResultsStates {
 		t.Run(state, func(t *testing.T) {
+			t.Parallel()
 			k, r := pushKernel(t, &scriptClient{})
 			if k.states[state].GetInvoke() == nil {
 				t.Fatalf("the first workflow has no state %s that starts an invocation", state)

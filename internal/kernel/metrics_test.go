@@ -135,6 +135,7 @@ func TestAPlanThatEntersTheBudgetsStateWithThresholdsGetsARequestAndNoDecision(t
 	t.Parallel()
 	for _, tt := range budgetsStates {
 		t.Run(tt.state, func(t *testing.T) {
+			t.Parallel()
 			c := &scriptClient{}
 			k, r := metricsKernel(t, c, levelThresholds)
 			entered := enterBudgets(t, k, r, c, tt.checking)
@@ -158,6 +159,7 @@ func TestAPlanThatEntersTheBudgetsStateWithNoThresholdStartsNoInvocationAndDecid
 	t.Parallel()
 	for _, tt := range budgetsStates {
 		t.Run(tt.state, func(t *testing.T) {
+			t.Parallel()
 			c := &scriptClient{}
 			k, r := metricsKernel(t, c, nil)
 			entered := enterBudgets(t, k, r, c, tt.checking)

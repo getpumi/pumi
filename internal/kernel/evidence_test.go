@@ -87,6 +87,7 @@ func TestAJudgeResultWithNoVerdictFiresInDoubt(t *testing.T) {
 		"implement":  {"implementing", implementationText, nil, workflow.Result, true},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 			finished := judged(t, k, r, tc.state, tc.out, "tree-2", tc.check)
 			got, err := r.checkResult(t.Context(), finished)
@@ -145,6 +146,7 @@ func TestAJudgeRunThatDidNotSucceedIsNotToldItsVerdictWasNotCounted(t *testing.T
 func TestTheNextRunIsToldTheFailedPoints(t *testing.T) {
 	t.Parallel()
 	t.Run("a gaming point", func(t *testing.T) {
+		t.Parallel()
 		k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 		enteredAudit(t, k)
 		judged(t, k, r, "conformance-audit", gamingAudit, "", &eventsv1alpha1.InvocationResult_EvidenceCheck{})
@@ -157,6 +159,7 @@ func TestTheNextRunIsToldTheFailedPoints(t *testing.T) {
 		}
 	})
 	t.Run("a point without evidence", func(t *testing.T) {
+		t.Parallel()
 		k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 		judged(t, k, r, "plan-review", unprovedReview, "", &eventsv1alpha1.InvocationResult_EvidenceCheck{})
 		section, ok := sectionOf(taskOfState(t, k, r, "planning"), reviewHeading)
@@ -217,6 +220,7 @@ func TestACompareAgreementWithNoEvidenceOrWithAGamingPointDoesNotAgree(t *testin
 		"a second opinion with a gaming point": {gamingOpinion, `{"comparisons":[{"questionId":"q1","agree":true,` + proofJSON + `}]}`, disagreed},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 			planned(t, k, r, twoQuestions)
 			result(t, k, r, "second-opinion", tc.opinion)

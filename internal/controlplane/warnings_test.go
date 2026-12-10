@@ -147,6 +147,7 @@ func TestOnlyAWarnedGateThatTheCheckFailsRecordsAWarning(t *testing.T) {
 		{"a warned check over a hard cap", false, "warn", nil, 6_000_000, false, []string{"invariant.caps"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			s := specService(t, tt.valid, tt.response, false, tt.overrides, tt.tokens)
 			got, data := decideAndAppend(t, s, specQuestion)
 			if got.Allow != tt.allow || !slices.Equal(data.GetDeterminingPolicies(), tt.by) {
@@ -283,6 +284,7 @@ func TestAGateThatRequiresApprovalWaitsForOne(t *testing.T) {
 		{"an approved spec that is not valid", false, "enforce", nil, true, false, nil},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			s := specService(t, tt.valid, tt.response, true, tt.overrides, 10)
 			if tt.approved {
 				approve(t, s, "tree-1")
@@ -317,6 +319,7 @@ func TestARetryWaitsForTheApprovalOfTheTree(t *testing.T) {
 		{"an approval of the tree", "tree-1", true, []string{"core.workflow-actions"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			s := specService(t, true, "enforce", true, nil, 10)
 			if tt.approved != "" {
 				approve(t, s, tt.approved)
@@ -398,6 +401,7 @@ func TestEverySettableGateWarnsAndWaitsForApproval(t *testing.T) {
 	t.Parallel()
 	for _, gate := range policy.SettableGates() {
 		t.Run(gate, func(t *testing.T) {
+			t.Parallel()
 			checkWarned(t, gate)
 			checkWaitsForApproval(t, gate)
 			other := "scope"
@@ -474,6 +478,7 @@ func TestAnOverridePassesEverySettableGate(t *testing.T) {
 	t.Parallel()
 	for _, gate := range []string{"ambiguity", "budgets", "conformance", "dco", "mergeApproval", "outsideChecks", "scope"} {
 		t.Run(gate, func(t *testing.T) {
+			t.Parallel()
 			checkOverride(t, gate, "tree-1", true)
 			checkOverride(t, gate, "tree-2", false)
 		})

@@ -56,6 +56,7 @@ func TestParsePlanRefusesAPlanWithoutWhatTheRunNeeds(t *testing.T) {
 		"no plan":           "---\nchange: c\npaths:\n  - a\nbase_commit: 5120cea038a9cccd5caff4985842dc30f81788d7\n---\n",
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			if _, err := parsePlan([]byte(src)); err == nil {
 				t.Errorf("parsePlan(%q) = nil error, want one", src)
 			}

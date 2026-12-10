@@ -211,6 +211,7 @@ func TestReadConfigRefusesABadProjectSection(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			dir := t.TempDir()
 			writeFile(t, dir, "pumi.txtpb", "workflow: \"workflow.txtpb\"\ntrunk: \"main\"\n"+tc.project+"\n"+models(signedIn, implementer, keyed)+"\n")
 			_, err := readConfig(dir + "/pumi.txtpb")

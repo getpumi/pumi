@@ -85,6 +85,7 @@ func TestAResumeAfterTheBudgetStopStartsFromItsTree(t *testing.T) {
 	t.Parallel()
 	for _, restart := range []bool{false, true} {
 		t.Run(map[bool]string{false: "no restart", true: "restart"}[restart], func(t *testing.T) {
+			t.Parallel()
 			p := stoppedPumi(t, "tracks")
 			p.endWith("a1/1", "tree-capped", eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED)
 			if restart {
@@ -223,6 +224,7 @@ func TestASuccessMovesThePlansTree(t *testing.T) {
 		{"the retry changes nothing more", "", "tree-capped"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			p := stoppedPumi(t, "archive")
 			p.endWith("a1/1", "tree-capped", eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED)
 			answerPlanStep("a1", "Go on.")(p)
@@ -252,6 +254,7 @@ func TestTheRetryIsToldItContinuesEarlierWork(t *testing.T) {
 		{"failed", eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, "failed"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			p := stoppedPumi(t, "tracks")
 			if task := p.taskOf("a1/1"); strings.Contains(task, earlierWork) {
 				t.Errorf("the task of a1/1, the first run, has the section %q:\n%s", earlierWork, task)

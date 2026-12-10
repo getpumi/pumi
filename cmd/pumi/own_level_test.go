@@ -98,6 +98,7 @@ func TestEveryGateHasItsAttemptsAtBothLevels(t *testing.T) {
 		level := load(t)
 		for name, wf := range workflows {
 			t.Run(levelName+", "+name, func(t *testing.T) {
+				t.Parallel()
 				checkAttempts(t, level.Settings.MaxAttempts, wf)
 			})
 		}
@@ -177,11 +178,13 @@ func planReviewRun(t *testing.T, level controlplane.Config, output string) *pumi
 func checkPlanReviewAtLevel(t *testing.T, level controlplane.Config) {
 	t.Helper()
 	t.Run("the planReview gate passes a review that passes the plan", func(t *testing.T) {
+		t.Parallel()
 		p := planReviewRun(t, level, reviewNoAgreement)
 		expectDecision(t, "the planReview gate", p.decideOn("planReview"), true, "gate.planReview")
 		p.expectWarnings()
 	})
 	t.Run("the planReview gate denies a review that fails the plan", func(t *testing.T) {
+		t.Parallel()
 		p := planReviewRun(t, level, ownReviewFailsOutput)
 		expectDecision(t, "the planReview gate", p.decideOn("planReview"), false, "")
 		p.expectWarnings()
@@ -214,12 +217,15 @@ func TestTheJudgmentGatesOfTheRunHoldAtBothLevels(t *testing.T) {
 	}
 	for _, l := range levels {
 		t.Run(l.name, func(t *testing.T) {
+			t.Parallel()
 			level := l.load(t)
 			for _, c := range checks {
 				t.Run("the "+c.gate+" gate passes a tree that its check passes", func(t *testing.T) {
+					t.Parallel()
 					checkOfGate(t, level, c.gate, c.message, c.pass, true, c.by)
 				})
 				t.Run("the "+c.gate+" gate denies a tree that its check fails", func(t *testing.T) {
+					t.Parallel()
 					checkOfGate(t, level, c.gate, c.message, c.fail, false, "")
 				})
 			}

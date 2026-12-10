@@ -352,6 +352,7 @@ func TestTheLogCheckOfJudgingThisWay(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			got := judgedThisWay(casePlan, c.log)
 			switch {
 			case c.want == "" && len(got) != 0:

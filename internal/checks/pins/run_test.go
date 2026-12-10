@@ -336,6 +336,7 @@ func TestRunMissingPins(t *testing.T) {
 		"bad Cedar":                {Dockerfile: "ARG CEDAR_VERSION=4\nFROM golang:1.27.4-trixie@sha256:f18c\n\nENV PUMI_GO_OLDER=go1.26.11\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			if _, err := Run(t.Context(), newRepo(t, currentFiles(), changes), sources(t, nil), recorded); err == nil {
 				t.Error("Run() returned no error")
 			}

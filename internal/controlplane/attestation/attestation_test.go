@@ -348,6 +348,7 @@ func TestWhatAttestsACommit(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			status, reason := reasonOf(t, tt.commit(t))
 			if status != unattested {
 				t.Fatalf("status %v, want unattested", status)
@@ -383,6 +384,7 @@ func TestTheLevelIsSearchedFromTheFirstParentBack(t *testing.T) {
 		"only before the start":    {map[string]controlplane.Config{"p": b, "pp": b, "old": a}, unattested},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			r := repository(newMerge("m").commit(t, "m"), plain("p"), plain("pp"), plain("old"))
 			r.start = "pp"
 			r.levels = tt.levels

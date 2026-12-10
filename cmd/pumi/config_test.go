@@ -154,6 +154,7 @@ func TestReadConfig(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			_, err := readConfig(writeTestConfig(t, tc.file))
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Errorf("readConfig = %v, want an error that names %s", err, tc.want)
@@ -256,6 +257,7 @@ func TestAForgeSection(t *testing.T) {
 		"a URL with no host":      {"url", "https:///x"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			fields := maps.Clone(good)
 			fields[tc.field] = tc.value
 			_, err := readConfig(writeTestConfig(t, models(signedIn)+"\n"+section(fields)))
@@ -288,6 +290,7 @@ func TestTheReviewersOfTheForge(t *testing.T) {
 		"an empty login":  `reviewers { key: "" value: "octo@example.com" }`,
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			if _, err := read(reviewers); err == nil || !strings.Contains(err.Error(), "forge.reviewers") {
 				t.Errorf("readConfig = %v, want an error that names forge.reviewers", err)
 			}
@@ -315,6 +318,7 @@ func TestTheCheckIntervalOfTheForge(t *testing.T) {
 		"two seconds": {"check_interval { seconds: 2 }", 2 * time.Second},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			cfg, err := readConfig(writeTestConfig(t, section(tc.interval)))
 			if err != nil {
 				t.Fatalf("readConfig = %v, want the file read", err)
@@ -329,6 +333,7 @@ func TestTheCheckIntervalOfTheForge(t *testing.T) {
 		"negative nanoseconds": "check_interval { nanos: -1 }",
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			_, err := readConfig(writeTestConfig(t, section(interval)))
 			if err == nil || !strings.Contains(err.Error(), "forge.check_interval") {
 				t.Errorf("readConfig = %v, want an error that names forge.check_interval", err)
@@ -350,6 +355,7 @@ func TestAForgeURLWithAUserIsRefused(t *testing.T) {
 		"a user only":           "https://" + userInfo + "@forge.example.com",
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			text := models(signedIn) + "\n" + `forge { executable: "bin/forge" sha256: "` + validSHA +
 				`" token_env: "PUMI_VARIABLE_1" repository: "o/r" url: "` + u + `" }`
 			_, err := readConfig(writeTestConfig(t, text))
@@ -386,6 +392,7 @@ func TestAWorkflowThatStartsAnExternalActionNeedsAForge(t *testing.T) {
 		}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			cfg, err := readConfig(tc.path(t))
 			if err != nil {
 				t.Fatal(err)
@@ -420,6 +427,7 @@ func TestTheConfigurationNamesOneWorkflow(t *testing.T) {
 		"Neither": "",
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			_, err := readConfig(write(t, named))
 			// first_workflow holds the word workflow, so look for each apart.
 			if err == nil || !strings.Contains(err.Error(), "first_workflow") ||
@@ -429,6 +437,7 @@ func TestTheConfigurationNamesOneWorkflow(t *testing.T) {
 		})
 	}
 	t.Run("The first workflow as it is built in", func(t *testing.T) {
+		t.Parallel()
 		checkIsTheFirstWorkflow(t, write(t, "first_workflow {}"))
 	})
 }

@@ -264,6 +264,7 @@ func TestTheReviewsAreReadWhileThePlanAwaitsApproval(t *testing.T) {
 func TestAnApprovalOrLeavingTheStateCancelsTheRead(t *testing.T) {
 	t.Parallel()
 	t.Run("approval", func(t *testing.T) {
+		t.Parallel()
 		run := entersAwaiting(t, configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING)
 		run.drain()
 		read := run.last().GetInvocation()
@@ -280,6 +281,7 @@ func TestAnApprovalOrLeavingTheStateCancelsTheRead(t *testing.T) {
 		}
 	})
 	t.Run("leaving", func(t *testing.T) {
+		t.Parallel()
 		run := entersAwaiting(t, configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING)
 		run.drain()
 		read := run.last().GetInvocation()
@@ -329,6 +331,7 @@ func TestARejectionSendsThePlanBackWithItsComments(t *testing.T) {
 		configv1alpha1.Project_ARCHIVE_STEP_AFTER_CONFORMANCE:  "archived-implementing",
 	} {
 		t.Run(back, func(t *testing.T) {
+			t.Parallel()
 			run := sentBack(t, step, back)
 			checkHolds(t, run.last().GetInput().GetTask(),
 				"octo@example.com", "Split this", "a.go", "line 12", "the long line", "Too long", "kim@example.com", "And rename")
@@ -533,6 +536,7 @@ func checkPostedAfterDoubt(t *testing.T, run *reviewRun, comment *runnerv1alpha1
 func TestARejectionThatAReadReportsLateDoesNotCount(t *testing.T) {
 	t.Parallel()
 	t.Run("after an approval", func(t *testing.T) {
+		t.Parallel()
 		run := entersAwaiting(t, configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING)
 		run.drain()
 		read := run.last().GetInvocation()
@@ -549,6 +553,7 @@ func TestARejectionThatAReadReportsLateDoesNotCount(t *testing.T) {
 		}
 	})
 	t.Run("after its cancel", func(t *testing.T) {
+		t.Parallel()
 		run := entersAwaiting(t, configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING)
 		run.drain()
 		read := run.last().GetInvocation()

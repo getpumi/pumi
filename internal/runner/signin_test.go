@@ -74,6 +74,7 @@ func TestASignInRunStartsNoGateway(t *testing.T) {
 	t.Parallel()
 	for _, withGateway := range []bool{true, false} {
 		t.Run(map[bool]string{true: "beside a gateway", false: "with no gateway"}[withGateway], func(t *testing.T) {
+			t.Parallel()
 			f := newFixture(t, "success")
 			f.signIn()
 			if !withGateway {
@@ -256,6 +257,7 @@ func TestASignInRunIsRefused(t *testing.T) {
 		{"with no model for its role", func(f *fixture) { f.cfg.Models = nil }, "0254"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			f := newFixture(t, "success")
 			f.signIn()
 			c.setup(f)
@@ -268,6 +270,7 @@ func TestASignInRunIsRefused(t *testing.T) {
 		})
 	}
 	t.Run("with no price table", func(t *testing.T) {
+		t.Parallel()
 		f := newFixture(t, "success")
 		f.signIn()
 		f.cfg.Price = nil

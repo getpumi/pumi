@@ -257,6 +257,7 @@ func TestInvariantsDecideTheRunTestsCasesWithAPermitAllLayer(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.Name, func(t *testing.T) {
+			t.Parallel()
 			checkCase(t, set, v, caps, tt)
 		})
 	}

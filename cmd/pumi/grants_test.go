@@ -220,6 +220,7 @@ func TestReadConfigRefusesAGrantBeyondTheCeiling(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			_, err := readConfig(grantsConfig(t, tc.ceiling, grantEntry("implementer", tc.grant)))
 			checkRefusal(t, err, tc.refused, tc.want)
 		})
@@ -280,6 +281,7 @@ func TestCheckGrantsRefusesAWorkflowWithARoleThatHasNoGrant(t *testing.T) {
 		"the compare run":                "comparer",
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			err := checkGrants(configWithGrantsFor(t, all, without), wf, refinementWf)
 			if err == nil {
 				t.Fatal("checkGrants = nil, want a refusal")
@@ -322,6 +324,7 @@ func TestRunWithAMissingGrantFailsBeforeItRequestsAnything(t *testing.T) {
 	// refinement-checker is a role of the refinement workflow only.
 	for _, role := range []string{"implementer", "refinement-checker"} {
 		t.Run(role, func(t *testing.T) {
+			t.Parallel()
 			c := newCommandClone(t, "tracks", adapterWaits)
 			c.must("add", "--config", c.config, "--track", "a", "a1")
 			before := len(ofType(c.log(), events.TypeInvocationRequested))

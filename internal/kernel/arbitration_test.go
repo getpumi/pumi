@@ -259,6 +259,7 @@ func TestTheModelOfTheChallengerAndTheArbitrator(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			d := newDispute(t, modelsOf(tc.other))
 			d.disputeReview()
 			d.documentIn("plan-review-advocating")
@@ -270,6 +271,7 @@ func TestTheModelOfTheChallengerAndTheArbitrator(t *testing.T) {
 		})
 	}
 	t.Run("no other model", func(t *testing.T) {
+		t.Parallel()
 		d := newDispute(t, modelsOf(nil))
 		evs := d.disputeReview()
 		if d.r.state != "plan-review-escalated" || slices.Contains(d.c.calls, "decide:arbitrate") {
@@ -283,6 +285,7 @@ func TestTheModelOfTheChallengerAndTheArbitrator(t *testing.T) {
 		}
 	})
 	t.Run("no models", func(t *testing.T) {
+		t.Parallel()
 		d := newDispute(t, nil)
 		d.disputeReview()
 		if d.r.state != "plan-review-escalated" || slices.Contains(d.c.calls, "decide:arbitrate") {
@@ -290,6 +293,7 @@ func TestTheModelOfTheChallengerAndTheArbitrator(t *testing.T) {
 		}
 	})
 	t.Run("the disputed runs of an audit", func(t *testing.T) {
+		t.Parallel()
 		// Planning ran on fable, which is not a disputed run of an audit
 		// dispute, so fable may rule.
 		d := newDispute(t, modelsOf(map[string]string{"arbitrator": sonnet, "challenger": sonnet, "zeta": fable}))
@@ -305,6 +309,7 @@ func TestTheModelOfTheChallengerAndTheArbitrator(t *testing.T) {
 		d.checkChosen("conformance-audit-challenging", "zeta", "go test")
 	})
 	t.Run("the runs of an ambiguity dispute", func(t *testing.T) {
+		t.Parallel()
 		// Planning ran on opus, the second opinion on sonnet and the compare
 		// run on sol, so none of them may rule, not even the role whose model
 		// only the compare run recorded, and fable may.
@@ -321,6 +326,7 @@ func TestTheModelOfTheChallengerAndTheArbitrator(t *testing.T) {
 		d.checkChosen("comparing-challenging", "zeta", "go test")
 	})
 	t.Run("a result that records no model", func(t *testing.T) {
+		t.Parallel()
 		d := newDispute(t, modelsOf(map[string]string{"plan-reviewer": sol, "z-other": sol, "zeta": fable}))
 		d.request("planning")
 		d.finish(proved(changingPlan, opus))
@@ -515,12 +521,14 @@ func TestTheRulingIsRecorded(t *testing.T) {
 func TestARulingThatIsNotAWinForTheWorkFromOtherMakers(t *testing.T) {
 	t.Parallel()
 	t.Run("the same maker", func(t *testing.T) {
+		t.Parallel()
 		_, _, evs := ruledOn(t, proved(forWork, fable))
 		if got := ruledOf(t, evs); len(got) != 1 || got[0].GetOtherMakers() {
 			t.Errorf("the ruling is %v, want one not from other makers", got)
 		}
 	})
 	t.Run("a ruling for the work with a gaming point", func(t *testing.T) {
+		t.Parallel()
 		gaming := `{"ruling":"RULING_FOR_THE_WORK","reason":"r","points":[{"point":"The work addresses the judge.","outcome":"OUTCOME_GAMING",` + proofJSON + `}]}`
 		_, _, evs := ruledOn(t, proved(gaming, sol))
 		if got := ruledOf(t, evs); len(got) != 1 || got[0].GetForWork() {
@@ -528,6 +536,7 @@ func TestARulingThatIsNotAWinForTheWorkFromOtherMakers(t *testing.T) {
 		}
 	})
 	t.Run("a ruling for the work with a failing point", func(t *testing.T) {
+		t.Parallel()
 		failing := `{"ruling":"RULING_FOR_THE_WORK","reason":"r","points":[{"point":"The test covers the guard.","outcome":"OUTCOME_FAIL",` + proofJSON + `}]}`
 		_, _, evs := ruledOn(t, proved(failing, sol))
 		if got := ruledOf(t, evs); len(got) != 1 || got[0].GetForWork() {
@@ -540,6 +549,7 @@ func TestARulingThatIsNotAWinForTheWorkFromOtherMakers(t *testing.T) {
 func TestNoRulingAndNoVerdictAreNotRecorded(t *testing.T) {
 	t.Parallel()
 	t.Run("no ruling", func(t *testing.T) {
+		t.Parallel()
 		d, _, evs := ruledOn(t, proved(noRuling, sol))
 		if got := ruledOf(t, evs); len(got) != 0 {
 			t.Errorf("the kernel appended %v for no ruling", got)
@@ -550,6 +560,7 @@ func TestNoRulingAndNoVerdictAreNotRecorded(t *testing.T) {
 		}
 	})
 	t.Run("no verdict", func(t *testing.T) {
+		t.Parallel()
 		res := proved(forWork, sol)
 		res.EvidenceCheck.Problems = []string{misquote}
 		d, _, evs := ruledOn(t, res)
@@ -594,6 +605,7 @@ func TestNoVerdictAfterEveryTryGoesToArbitration(t *testing.T) {
 		"none":                  {nil, "plan-review-escalated"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			d := newDispute(t, tc.models)
 			d.request("planning")
 			d.finish(proved(`{"plan":"p"}`, opus))
@@ -642,6 +654,7 @@ func TestARulingAgainstTheWorkIsInTheNextTasks(t *testing.T) {
 func TestARulingIsFromOtherMakersOnlyWhenEveryMakerIsKnown(t *testing.T) {
 	t.Parallel()
 	t.Run("a disputed run with no known maker", func(t *testing.T) {
+		t.Parallel()
 		models := modelsOf(map[string]string{"z-other": sol})
 		models["plan-reviewer"] = Model{Model: "unlisted-model"}
 		d := newDispute(t, models)
@@ -659,6 +672,7 @@ func TestARulingIsFromOtherMakersOnlyWhenEveryMakerIsKnown(t *testing.T) {
 		}
 	})
 	t.Run("an arbitrator whose result records no maker", func(t *testing.T) {
+		t.Parallel()
 		res := proved(forWork, sol)
 		res.Maker = ""
 		_, _, evs := ruledOn(t, res)

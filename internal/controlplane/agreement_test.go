@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 
@@ -123,6 +124,7 @@ func writeFile(t *testing.T, dir, name string, b []byte) {
 func TestDecideAgreesWithTheCedarCLIOnEveryRunTestsCase(t *testing.T) {
 	t.Parallel()
 	root := os.DirFS(repoRoot)
+	var mu sync.Mutex
 	seen := map[string]bool{}
 	files := runTestsFiles(t)
 	if len(files) == 0 {
@@ -145,11 +147,19 @@ func TestDecideAgreesWithTheCedarCLIOnEveryRunTestsCase(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, c := range agreementCases(t, root, p) {
-			t.Run(p+"/"+c.Name, func(t *testing.T) {
-				seen[checkAgreement(t, d, joined, c)] = true
-			})
-		}
+		// The cases run in parallel inside the group, which returns when
+		// they all have finished, so that seen is complete below.
+		t.Run(p, func(t *testing.T) {
+			for _, c := range agreementCases(t, root, p) {
+				t.Run(c.Name, func(t *testing.T) {
+					t.Parallel()
+					decision := checkAgreement(t, d, joined, c)
+					mu.Lock()
+					defer mu.Unlock()
+					seen[decision] = true
+				})
+			}
+		})
 	}
 	// Both decisions occur, so the test shows that each exit status is
 	// read, not only that the two deciders agree on one answer.

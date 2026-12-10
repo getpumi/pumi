@@ -170,9 +170,11 @@ func TestTheScopeGateHoldsAtTheLevelsAProjectRuns(t *testing.T) {
 	}
 	for _, l := range levels {
 		t.Run(l.name, func(t *testing.T) {
+			t.Parallel()
 			level := l.load(t)
 			t.Run("no path outside the plan", func(t *testing.T) { expectScope(t, level, checksGoodOutput, true, "gate.scope", 0) })
 			t.Run("Makefile outside the plan", func(t *testing.T) {
+				t.Parallel()
 				if l.warnsScope {
 					expectScope(t, level, checksOutsideOutput, true, "gate.warn", 1)
 				} else {
@@ -226,6 +228,7 @@ func TestTheBasicsHoldAtTheLevelsAProjectRuns(t *testing.T) {
 	}
 	for name, load := range levels {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			level := load(t)
 			upToDate := &headAt{"tree-1", true}
 			over := &eventsv1alpha1.InvocationResult_Usage{
@@ -252,6 +255,7 @@ func TestTheBasicsHoldAtTheLevelsAProjectRuns(t *testing.T) {
 				{"the head is up to date at the plan's tree", checksGoodOutput, underCaps, upToDate, true, "core.checks", "core.merge", false},
 			} {
 				t.Run(c.name, func(t *testing.T) {
+					t.Parallel()
 					p := newPumi(t, nil, caseSettings{}, nil, 0)
 					p.level = &level
 					p.startPlane()

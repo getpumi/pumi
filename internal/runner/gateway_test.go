@@ -170,6 +170,7 @@ func TestTheUsageIsTheGatewaysTotals(t *testing.T) {
 	t.Parallel()
 	for _, mode := range []string{"success", "failed", "exit 3"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			f := newFixture(t, mode)
 			report := f.runOne(t)
 			u := report.GetResult().GetUsage()
@@ -192,6 +193,7 @@ func TestAGatewayCapIsCapReached(t *testing.T) {
 	t.Parallel()
 	for _, mode := range []string{"success", "failed", "exit 3", "not json"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			f := newFixture(t, mode)
 			f.gateway.totals.CapReached = true
 			report := f.runOne(t)
@@ -239,6 +241,7 @@ func TestAnAgentRunIsRefused(t *testing.T) {
 		{"when the gateway cannot open it", func(f *fixture) { f.gateway.openErr = errors.New("the gateway is closed") }, "the gateway is closed"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			f := newFixture(t, "success")
 			c.setup(f)
 			report := f.runOne(t)

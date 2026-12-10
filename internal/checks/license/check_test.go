@@ -146,6 +146,7 @@ func TestEvaluate(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			_, got := Evaluate(tc.in(t))
 			if !slices.Equal(findings(got), tc.want) {
 				t.Errorf("Evaluate() findings = %q, want %q", findings(got), tc.want)

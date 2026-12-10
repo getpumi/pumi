@@ -229,6 +229,7 @@ func TestCheckFails(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			out, err := check(t, newRepo(t, c.changes))
 			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Errorf("Check() = %v, want an error with %q; output:\n%s", err, c.want, out)

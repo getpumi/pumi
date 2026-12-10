@@ -159,6 +159,7 @@ func TestAReversalThatIsRefusedAppendsNothing(t *testing.T) {
 		"a ruling reversed already": {[]string{"p1", l.deferralRuling, "why"}, "reversed already"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			before := len(l.appends)
 			_, _, err := reverseRun(t, l.fakeLog, tc.args...)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {

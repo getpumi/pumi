@@ -77,6 +77,7 @@ func TestMaxStableVersionErrors(t *testing.T) {
 		"a prerelease":  {200, `{"crate":{"name":"x","max_stable_version":"5.0.0-rc.1"}}`},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			c := newCrates(t, map[string]response{"/api/v1/crates/x": resp})
 			if v, err := c.MaxStableVersion(t.Context(), "x"); err == nil {
 				t.Errorf("MaxStableVersion(x) = %q, want an error", v)

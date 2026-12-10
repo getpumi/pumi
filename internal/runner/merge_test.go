@@ -134,6 +134,7 @@ func TestAMergeWithNoCommitOrOtherTrailersFails(t *testing.T) {
 		"with a trailer of its own": {`{"commit":"m","trailers":[` + signed + `,` + decision + `,` + decision + `]}`, "trailers"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			mergeFixture(t, tc.out).checkFailsWithNothing(t, tc.why)
 		})
 	}
@@ -155,6 +156,7 @@ func TestMergeStatusAsksTheForgeAdapter(t *testing.T) {
 		"not merged": {`{}`, false, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			f := mergeFixture(t, tc.out)
 			out := &syncBuffer{}
 			f.cfg.Output = out
@@ -223,6 +225,7 @@ func TestMergeStatusRefusesAWrongAdapterOrAnswer(t *testing.T) {
 		"merged with no commit":     {`{"merged":true}`, "no merge commit", func(*Config) {}},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			f := mergeFixture(t, tc.out)
 			tc.change(&f.cfg)
 			merged, commit, err := MergeStatus(t.Context(), f.cfg, f.doc)

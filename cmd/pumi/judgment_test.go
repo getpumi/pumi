@@ -114,6 +114,7 @@ func TestTheJudgmentGatesHoldAtTheLevelsAProjectRuns(t *testing.T) {
 	}
 	for _, l := range levels {
 		t.Run(l.name, func(t *testing.T) {
+			t.Parallel()
 			level := l.load(t)
 			audit := func(t *testing.T, output string) *pumi {
 				t.Helper()
@@ -142,6 +143,7 @@ func TestTheJudgmentGatesHoldAtTheLevelsAProjectRuns(t *testing.T) {
 				{name: "the audit gives no verdict", output: auditNoVerdict, retryBy: "gate.conformance.retry"},
 			} {
 				t.Run(c.name, func(t *testing.T) {
+					t.Parallel()
 					p := audit(t, c.output)
 					by := ""
 					if c.gate {
@@ -166,14 +168,17 @@ func TestTheJudgmentGatesHoldAtTheLevelsAProjectRuns(t *testing.T) {
 				return p
 			}
 			t.Run("the compare run reports that the answers agree", func(t *testing.T) {
+				t.Parallel()
 				p := comparison(t, opinionSameAnswer, compareAgrees)
 				expectDecision(t, "the ambiguity gate", p.decideOnInvocation("ambiguity", casePlan+"/3"), true, "gate.ambiguity")
 			})
 			t.Run("the compare run reports that the answers differ", func(t *testing.T) {
+				t.Parallel()
 				p := comparison(t, opinionOtherAnswer, compareDiffers)
 				expectDecision(t, "the ambiguity gate", p.decideOnInvocation("ambiguity", casePlan+"/3"), false, "")
 			})
 			t.Run("the implementation changes nothing", func(t *testing.T) {
+				t.Parallel()
 				p := newPumi(t, nil, caseSettings{}, nil, 0)
 				p.level = &level
 				p.startPlane()
@@ -202,9 +207,11 @@ func TestARoundOfJudgesAtTheLevelsAProjectRuns(t *testing.T) {
 	}
 	for name, load := range levels {
 		t.Run(name+", the planReview reviewers as the level sets them", func(t *testing.T) {
+			t.Parallel()
 			roundAtLevel(t, load(t))
 		})
 		t.Run(name+", 2 planReview reviewers", func(t *testing.T) {
+			t.Parallel()
 			level := load(t)
 			level.Settings.Reviewers = maps.Clone(level.Settings.Reviewers)
 			if level.Settings.Reviewers == nil {

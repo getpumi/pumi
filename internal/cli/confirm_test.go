@@ -346,6 +346,7 @@ func TestConfirmRefusesAndAppendsNothing(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			log := confirmLog(t, tt.state, tt.plans)
 			_, err := confirmRun(t, log, tt.files, tt.args...)
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
@@ -373,6 +374,7 @@ func TestConfirmRefusesAChangeWithoutWhyOrWhatChanges(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			files := writtenTree()
 			files["openspec/changes/start-plans/proposal.md"] = proposalWith("Plans start at once.", "",
 				"Agreed by person@example.com on 2026-11-30.", tt.why, tt.changes)

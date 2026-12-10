@@ -154,6 +154,7 @@ func TestHarnessInvocationRefuses(t *testing.T) {
 		{"a JSON Schema without an output message", func(d *runnerv1alpha1.Invocation, _ *Resolved) { d.OutputMessage = "" }},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			doc, r := document(), resolved()
 			if c.change == nil {
 				doc = nil
@@ -197,6 +198,7 @@ func TestAnAgentRunNeedsAGatewayAndNetworkAccess(t *testing.T) {
 		{"unspecified access", &harnessv1alpha1.Gateway{BaseUrl: "http://127.0.0.1:7070", Token: "short-lived"}, harnessv1alpha1.Capabilities_Network_ACCESS_UNSPECIFIED, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			doc, r := document(), resolved()
 			doc.Capabilities.Network.Access = c.access
 			r.Gateway = c.gateway
@@ -221,6 +223,7 @@ func TestACheckMayHaveNoGateway(t *testing.T) {
 	t.Parallel()
 	for _, kind := range []harnessv1alpha1.Component_Kind{harnessv1alpha1.Component_KIND_CHECK, harnessv1alpha1.Component_KIND_EXTERNAL_ACTION} {
 		t.Run(kind.String(), func(t *testing.T) {
+			t.Parallel()
 			doc, r := document(), resolved()
 			doc.Component.Kind = kind
 			doc.Capabilities.Network.Access = harnessv1alpha1.Capabilities_Network_ACCESS_NONE
@@ -324,6 +327,7 @@ func TestHarnessInvocationRefusesTheWrongPath(t *testing.T) {
 		}, "0254"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			doc, r := document(), signInResolved()
 			c.change(doc, &r)
 			if inv, err := HarnessInvocation(doc, r); err == nil || !strings.Contains(err.Error(), c.reason) {

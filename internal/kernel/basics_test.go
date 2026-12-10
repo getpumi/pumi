@@ -237,6 +237,7 @@ func TestEachWayTheChecksGateDeniesCountsAsFailed(t *testing.T) {
 		{"paths.protected holds a path", "tree-1", &workflowv1alpha1.CheckingOutput{VerifyPassed: verify("tree-1", true), PathsProtected: paths("tree-1", "AGENTS.md")}, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			r := &planRun{}
 			c.out.Findings = []string{"a finding"}
 			r.followChecks(c.out, c.tree)

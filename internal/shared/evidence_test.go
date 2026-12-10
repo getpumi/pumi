@@ -179,6 +179,7 @@ func TestAProblemBelongsToTheQuoteItNames(t *testing.T) {
 		{"a command's problem", "the command `go test` exited with status 1 when run again, not 0 as the output gave", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			if got := QuoteFailed(tc.problem, q); got != tc.want {
 				t.Errorf("QuoteFailed(%q) = %v, want %v", tc.problem, got, tc.want)
 			}

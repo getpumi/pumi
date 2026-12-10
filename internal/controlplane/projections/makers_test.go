@@ -240,6 +240,7 @@ func TestPlanReviewNamesTheMakersOfTheReviewsAndOfThePlanningRuns(t *testing.T) 
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			if got := project(t, p, keys(tt.inv), tt.log); !proto.Equal(got, reviewCounts(tt.want)) {
 				t.Errorf("plan.review = %v, want %v", got, reviewCounts(tt.want))
 			}
@@ -337,6 +338,7 @@ func TestConformanceAuditNamesTheMakersOfTheAuditsAndOfTheImplementingRuns(t *te
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			if got := project(t, p, auditKeys(tt.inv), tt.log); !proto.Equal(got, want(tt.want)) {
 				t.Errorf("conformance.audit = %v, want %v", got, want(tt.want))
 			}
@@ -376,12 +378,14 @@ func TestAmbiguityOpinionsNameTheMakerOfTheSecondOpinion(t *testing.T) {
 		{"a planning run after a fallback to the second opinion's maker", run("OpenAI", "OpenAI"), want(false, []string{"OpenAI"}, []string{"OpenAI"})},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			if got := project(t, p, keys, tt.log); !proto.Equal(got, tt.want) {
 				t.Errorf("ambiguity.opinions = %v, want %v", got, tt.want)
 			}
 		})
 	}
 	t.Run("a planning run requested after the second opinion is not work", func(t *testing.T) {
+		t.Parallel()
 		log := slices.Insert(run("Anthropic", "OpenAI"), 5, requested(t, 8, "plan-a", "inv-4", planning), madeBy(t, 9, "inv-4", "OpenAI", plan))
 		expected := want(true, []string{"OpenAI"}, []string{"Anthropic"})
 		if got := project(t, p, keys, log); !proto.Equal(got, expected) {

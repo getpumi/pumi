@@ -91,6 +91,7 @@ func TestAMergeDecisionWhoseBasisOrTreeDoesNotAllowItIsDenied(t *testing.T) {
 		"another tree":        {data, "tree-2"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			got, err := Reevaluate(cfg, tt.decision, tt.tree)
 			if err != nil {
 				t.Fatal(err)

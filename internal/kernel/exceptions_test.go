@@ -189,6 +189,7 @@ func TestARequestThatCannotBeArguedFails(t *testing.T) {
 			"command requests"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			d := exceptionDispute(t)
 			evs := d.askFor("implementing", tc.out, "")
 			if len(exceptionsOf(t, evs)) != 0 {
@@ -327,6 +328,7 @@ func TestARestartAppendsTheExceptionRequestOnlyOnce(t *testing.T) {
 func TestARequestGoesToArbitration(t *testing.T) {
 	t.Parallel()
 	t.Run("an exception", func(t *testing.T) {
+		t.Parallel()
 		d := exceptionDispute(t)
 		evs := d.askFor("implementing", licenseOut, "")
 		if to := lastTo(t, evs); to != "request-advocating" {
@@ -334,6 +336,7 @@ func TestARequestGoesToArbitration(t *testing.T) {
 		}
 	})
 	t.Run("a command within the ceiling", func(t *testing.T) {
+		t.Parallel()
 		d := exceptionDispute(t)
 		evs := d.askFor("implementing", asking("", [3]string{"go test ./internal/kernel/...", "to see it", "2.1"}), "")
 		if len(requestsOf(t, d.c)) != 1 || lastTo(t, evs) != "request-advocating" {
@@ -341,6 +344,7 @@ func TestARequestGoesToArbitration(t *testing.T) {
 		}
 	})
 	t.Run("a command beyond the ceiling", func(t *testing.T) {
+		t.Parallel()
 		d := exceptionDispute(t)
 		evs := d.askFor("implementing", asking("", [3]string{"make license", "the change adds a module", "3.1"}, [3]string{"go test ./x", "r", "3.2"}), "")
 		if slices.Contains(d.c.calls, "decide:arbitrate") {
@@ -351,6 +355,7 @@ func TestARequestGoesToArbitration(t *testing.T) {
 		}
 	})
 	t.Run("plan review asks after a dispute", func(t *testing.T) {
+		t.Parallel()
 		d := exceptionDispute(t)
 		d.disputeReview()
 		d.argue()
@@ -361,6 +366,7 @@ func TestARequestGoesToArbitration(t *testing.T) {
 		}
 	})
 	t.Run("no other model", func(t *testing.T) {
+		t.Parallel()
 		d := newDispute(t, modelsOf(nil))
 		d.k.cfg.Project.ProtectedPaths = []string{".pumi/**"}
 		// The control plane allows requestGrant only while a grant request is

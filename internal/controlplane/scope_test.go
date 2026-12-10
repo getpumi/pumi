@@ -181,6 +181,7 @@ func TestTheScopeGateDeniesWithNoCheckOfTheHeadTreeForThePlanAndBaseTree(t *test
 		{"a fact for another head tree", scopeChecking(t, "tree-1", "plan-a", basicsBase, "tree-0", nil)},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			s := scopeService(t, "enforce", false, tt.log...)
 			if got, data := decideScope(t, s); got.Allow {
 				t.Errorf("allowed by %q, want a denial because the fact is missing", data.GetDeterminingPolicies())

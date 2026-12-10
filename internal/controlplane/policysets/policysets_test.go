@@ -182,6 +182,7 @@ func TestAThresholdBelowZeroOrWithNoNameIsRefusedNamingIt(t *testing.T) {
 		{"no name", `metric_thresholds { key: "" value: 3 }`, []string{"no name", "3"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			_, err := load(withOwnGates(t, "    gates { key: \"spec\" value { max_attempts: 1 } }\n    "+c.threshold+"\n"))
 			if err == nil {
 				t.Fatal("load = nil, want a refusal")
@@ -282,6 +283,7 @@ func TestARefusalNamesTheSetAndWhatPumiFound(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			f := repo(t)
 			tt.edit(f)
 			if !tt.keepPin {
@@ -373,6 +375,7 @@ func TestOnlyPlanReviewAndTheAuditCountJudges(t *testing.T) {
 	t.Parallel()
 	for _, gate := range []string{"refinementCheck", "spec", "door", "ambiguity", "scope", "mergeApproval", "checks"} {
 		t.Run(gate, func(t *testing.T) {
+			t.Parallel()
 			_, err := load(withOwnGates(t, fmt.Sprintf("    gates { key: %q value { max_attempts: 2 reviewers: 2 } }\n", gate)))
 			if err == nil || !strings.Contains(err.Error(), gate) || !strings.Contains(err.Error(), "reviewers") {
 				t.Errorf("load = %v, want a refusal that names the gate %s and the reviewers setting", err, gate)

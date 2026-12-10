@@ -31,6 +31,7 @@ func TestWithNoPinnedSetTheSpecGateDenies(t *testing.T) {
 		{"the public set", publicPolicies(t), true, []string{"gate.spec"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			s := testService(t)
 			s.cfg.Policies = tt.policies
 			d, err := NewDecider(policy.Schema, policyFiles(s.cfg)...)
@@ -69,6 +70,7 @@ func TestReviewersAreTheGatesOwn(t *testing.T) {
 		{"plan review needs 1 reviewer", map[string]int64{"planReview": 1, "conformance": 2}, true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			s := gateService(t, append(reviewFacts(1, 0, nil, nil),
 				fixed("overrides", &factsv1alpha1.Overrides{Plan: "plan-a", Tree: "tree-1"}),
 				fixed("usage", &factsv1alpha1.Usage{Invocation: "i", Plan: "plan-a", Value: &factsv1alpha1.Usage_Totals{Tokens: 10}}),
@@ -123,6 +125,7 @@ func TestTheTrunksAttemptsDecideARetry(t *testing.T) {
 		{"a level that gives 5 attempts", 5, true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			s := gateService(t, reviewFacts(0, 1, nil, nil)...)
 			s.cfg.Settings.MaxAttempts = map[string]int64{"planReview": tt.attempts}
 			usageFact(s)

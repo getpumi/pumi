@@ -85,6 +85,7 @@ func TestTheOwnLevelRequiresTheCI(t *testing.T) {
 		{"the job test failed", "test", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			p := atLevel(t, level, true)
 			for _, job := range jobs {
 				result := eventsv1alpha1.CheckIngested_RESULT_PASSED

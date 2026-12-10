@@ -306,6 +306,7 @@ func TestIndexesAreRebuiltOnOpen(t *testing.T) {
 		{"unknown subject", Filter{Subject: "plan-3"}, []string{}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			entries, head, err := l.Read(c.filter)
 			if err != nil {
 				t.Fatal(err)

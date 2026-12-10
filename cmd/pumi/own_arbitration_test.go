@@ -55,16 +55,19 @@ func TestPumisOwnArbitrationsAreOfOtherMakers(t *testing.T) {
 	}
 
 	t.Run("a plan review dispute", func(t *testing.T) {
+		t.Parallel()
 		evs := play(t, slices.Concat(disagreedReview(), argued(5, otherMaker),
 			[]step{reportArguedOf(casePlan+"/7", rulingForOutput, otherMaker), claimStep}))
 		checkOtherMakerArbiters(t, settings.Models, evs, "plan-review-advocating")
 		checkRuledForByArbitration(t, evs, "planReview")
 	})
 	t.Run("a conformance dispute", func(t *testing.T) {
+		t.Parallel()
 		checkOtherMakerArbiters(t, settings.Models, play(t, auditWithNoVerdict(int(level.Settings.MaxAttempts["in-doubt"]), outsideChecksOf(level))),
 			"conformance-audit-advocating")
 	})
 	t.Run("a request for a command", func(t *testing.T) {
+		t.Parallel()
 		checkOtherMakerArbiters(t, settings.Models, play(t, slices.Concat(askedFor(implementationAsksWithin), argued(6, otherMaker))),
 			"request-advocating")
 	})

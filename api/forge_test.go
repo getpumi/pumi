@@ -29,6 +29,7 @@ func TestEachForgeActionsOutputIsAnOutputMessage(t *testing.T) {
 		harnessv1alpha1.ForgeAction_KIND_COMMENT:       "pumi.forge.v1alpha1.CommentPosted",
 	} {
 		t.Run(kind.String(), func(t *testing.T) {
+			t.Parallel()
 			name, _ := ForgeOutput(kind)
 			mt, schema, err := Output(name)
 			if err != nil {

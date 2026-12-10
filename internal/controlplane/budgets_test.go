@@ -177,6 +177,7 @@ func TestTheBudgetsGateDeniesATreeThatWasNotMeasuredAlsoUnderWarn(t *testing.T) 
 		{"a measurement of another tree", measurement(t, "tree-0", bothThresholds, 1, 1)},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			s := budgetsService(t, bothThresholds, "warn", false, tt.log...)
 			got, data := decideBudgets(t, s)
 			if got.Allow || !slices.Contains(data.GetDeterminingPolicies(), "gate.budgets.unmeasured") {

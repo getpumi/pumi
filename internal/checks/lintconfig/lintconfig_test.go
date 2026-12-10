@@ -155,6 +155,7 @@ func TestThresholds(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.fixture, func(t *testing.T) {
+			t.Parallel()
 			if got := lint(t, tt.fixture); !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("golangci-lint reported issues from %q, want %q", got, tt.want)
 			}

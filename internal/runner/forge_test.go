@@ -207,6 +207,7 @@ func TestAForgeAdapterThatIsNotThePinnedOneOrNoneIsNotStarted(t *testing.T) {
 		"none":            {func(c *Config) { c.Forge = nil }, []string{"no forge adapter"}},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			f := newFixture(t, forgeTokenMode)
 			f.withForge(t)
 			tc.change(&f.cfg)
@@ -238,6 +239,7 @@ func TestAnExternalActionWithNoHeadCommitIsNotStarted(t *testing.T) {
 		"a head commit, no name": {Text: "tree t"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			f := newFixture(t, forgeTokenMode)
 			f.withForge(t)
 			f.externalAction()
@@ -266,6 +268,7 @@ func TestABadForgeAdapterIsRefused(t *testing.T) {
 		"bad hash":      {Path: "/opt/forge", SHA256: "ABC"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			f := newFixture(t, forgeTokenMode)
 			f.cfg.Forge = &forge
 			ran, err := RunOne(t.Context(), f.cfg)
@@ -333,6 +336,7 @@ func TestTheForgeAdapterHasTheToken(t *testing.T) {
 func TestNoAdapterCheckOrRerunGetsTheTokensVariable(t *testing.T) {
 	t.Parallel()
 	t.Run("an agent run and the rerun of its evidence", func(t *testing.T) {
+		t.Parallel()
 		// printenv exits with status 1 when the variable is not set.
 		f := judgeFixture(t, reviewWith(ran("printenv "+tokenVariable(t, forgeValue), 1, "")))
 		setFake(t, fakeAdapterMode, forgeTokenMode)
@@ -349,6 +353,7 @@ func TestNoAdapterCheckOrRerunGetsTheTokensVariable(t *testing.T) {
 		}
 	})
 	t.Run("a check", func(t *testing.T) {
+		t.Parallel()
 		f, _ := newCheckFixture(t, forgeTokenMode)
 		f.withForge(t)
 		f.runOne(t)

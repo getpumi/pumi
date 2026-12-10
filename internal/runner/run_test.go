@@ -903,6 +903,7 @@ func TestAnInvalidResultFailsTheInvocation(t *testing.T) {
 		"usage after the result", "two results", "bare result", "empty line",
 	} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			f := newFixture(t, mode)
 			report := f.runOne(t)
 			if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED {
@@ -955,6 +956,7 @@ func TestABadOutputFileFailsTheInvocation(t *testing.T) {
 		"output file empty":     `"" is not a path in the workspace`,
 	} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			f := newFixture(t, mode)
 			report := f.runOne(t)
 			if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED {
@@ -1107,6 +1109,7 @@ func TestProcessesTheAdapterStartedAreKilled(t *testing.T) {
 		{"ignore stop with child", eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED},
 	} {
 		t.Run(c.mode, func(t *testing.T) {
+			t.Parallel()
 			f := newFixture(t, c.mode)
 			if c.outcome == eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED {
 				f.cancelOnceWritten("child")
@@ -1147,6 +1150,7 @@ func TestStoppingTheRunnerStopsTheAdapterWithoutAReport(t *testing.T) {
 	t.Parallel()
 	for _, mode := range []string{"stop", "ignore stop"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			f := newFixture(t, mode)
 			f.cfg.Grace = 500 * time.Millisecond
 			ctx, cancel := context.WithCancel(t.Context())
@@ -1367,6 +1371,7 @@ func TestABadConfigIsRefused(t *testing.T) {
 		"no blob store":                func(c *Config) { c.Blobs = nil },
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			f := newFixture(t, "success")
 			change(&f.cfg)
 			if ran, err := RunOne(t.Context(), f.cfg); err == nil {

@@ -128,6 +128,7 @@ func TestParseConfigRejectsBadFiles(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			if !strings.Contains(goodConfig, tt.old) {
 				t.Fatalf("goodConfig does not contain %q", tt.old)
 			}

@@ -92,6 +92,7 @@ func TestRunRefusesAModelRoleTheConfigurationDoesNotMap(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			c := newCommandCloneWith(t, "tracks", adapterSucceeds, tc.models)
 			ctx, cancel := context.WithTimeout(t.Context(), commandWait)
 			defer cancel()

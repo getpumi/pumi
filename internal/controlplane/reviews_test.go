@@ -125,6 +125,7 @@ func TestOtherAnswersInARunnersReportAreRefused(t *testing.T) {
 		"a read after the merge": {false, "plan-a", func(*eventsv1alpha1.ApprovalRecorded) {}},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			p := newPlane(t, openLog(t))
 			p.requestRead(t, "a1/1", tc.rejects)
 			res := p.claim(t)

@@ -135,6 +135,7 @@ func TestAReadWithAWrongReviewFails(t *testing.T) {
 		"a line below 1":      {of(`{"id":"r9","login":"a","state":"STATE_COMMENTED","comments":[{"path":"a.go"}]}`), "line"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			reviewsFixture(t, tc.out, true).checkFailsWithNothing(t, tc.why)
 		})
 	}

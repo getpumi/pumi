@@ -85,6 +85,7 @@ func TestTheConfirmationGateTakesNoResponseOrApproval(t *testing.T) {
 `},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			_, err := load(withOwnGates(t, tt.gates))
 			if err == nil || !strings.Contains(err.Error(), "confirmation") {
 				t.Errorf("load = %v, want a refusal that names the confirmation gate", err)
@@ -149,6 +150,7 @@ func TestTheChecksGateTakesNoResponseOrApproval(t *testing.T) {
 `},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			_, err := load(withOwnGates(t, tt.gates))
 			if err == nil || !strings.Contains(err.Error(), "checks") {
 				t.Errorf("load = %v, want a refusal that names the checks gate", err)
@@ -185,6 +187,7 @@ func TestAResponseValueThisReleaseDoesNotKnowIsRefused(t *testing.T) {
 `, []string{"confirmation", "response value 3"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			wantRefusal(t, withOwnGates(t, tt.gates), tt.want)
 		})
 	}

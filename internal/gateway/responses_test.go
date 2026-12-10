@@ -288,6 +288,7 @@ func TestAResponsesCallIsPricedAsOpenAIBillsIt(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			tt.check(t, true)
 			tt.check(t, false)
 		})
@@ -375,6 +376,7 @@ func TestAResponsesCallWithNoValidTokenIsRefused(t *testing.T) {
 		"closed token":  bearer(closed),
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			status, _, body := f.call(t, "/v1/responses", header, responsesCall("gpt-6.1-sol", true, ""))
 			if status != http.StatusUnauthorized {
 				t.Errorf("response = %d %q, want 401", status, body)
@@ -588,6 +590,7 @@ func TestNewRefusesARoleOrAnAdapterItCannotUse(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			if _, err := gateway.New(cfg); err == nil {
 				t.Error("New() succeeded, want an error")
 			}

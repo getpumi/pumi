@@ -154,6 +154,7 @@ func TestTheOutsideChecksGateDeniesAnEnforcedCheckThatFailedOrHasNoResult(t *tes
 		"no result":                        nil,
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			s := mergeService(t, "outsideChecks", "enforce", false, []string{"ci"}, nil, log...)
 			if got, data := decideGate(t, s, "outsideChecks"); got.Allow {
 				t.Errorf("allowed by %q, want a denial", data.GetDeterminingPolicies())

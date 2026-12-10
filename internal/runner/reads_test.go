@@ -88,6 +88,7 @@ func TestAReadWithAWrongResultFails(t *testing.T) {
 		"an unknown result":           {of(good, `{"check":"lint","commit":"h2","result":9}`), "not passed, failed or pending"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			readFixture(t, tc.out).checkFailsWithNothing(t, tc.why)
 		})
 	}

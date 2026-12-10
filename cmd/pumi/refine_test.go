@@ -91,6 +91,7 @@ func TestRefineRefusesADocumentThatIsMissingAPart(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			c := refineClone(t)
 			before := len(c.log())
 			file := writeEpic(t, "epic.md", tc.text)

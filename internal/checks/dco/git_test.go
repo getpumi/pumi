@@ -123,6 +123,7 @@ func TestReadCommitsRejectsBadRanges(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			_, err := ReadCommits(t.Context(), r.dir, tt.revRange)
 			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
 				t.Errorf("ReadCommits() error = %v, want one containing %q", err, tt.wantErr)

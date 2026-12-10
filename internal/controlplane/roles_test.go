@@ -192,6 +192,7 @@ func TestABadSwitchIsRefused(t *testing.T) {
 		"a switch back by run": back(""),
 	} {
 		t.Run("runner "+name, func(t *testing.T) {
+			t.Parallel()
 			p := newRolePlane(t, openLog(t))
 			p.requestAgentRun(t, "plan-a/1", "frontier")
 			res := p.claimAgentRun(t, "plan-a/1", false)
@@ -214,6 +215,7 @@ func TestABadSwitchIsRefused(t *testing.T) {
 		"no person":          toFallback(""),
 	} {
 		t.Run("person "+name, func(t *testing.T) {
+			t.Parallel()
 			p := newRolePlane(t, openLog(t))
 			_, err := p.person.Append(t.Context(), &controlplanev1alpha1.AppendRequest{Events: []*cloudeventsv1.CloudEvent{switchEvent(t, "back-1", s)}})
 			if code := connect.CodeOf(err); code != connect.CodeInvalidArgument {

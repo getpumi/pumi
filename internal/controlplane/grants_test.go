@@ -112,6 +112,7 @@ func TestOnlyAPersonAppendsTheAnswerToAGrantRequest(t *testing.T) {
 	}
 	for name, data := range answers {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			answer := func() *cloudeventsv1.CloudEvent {
 				e, err := events.New(data, events.Attributes{ID: newID(), Source: "/person/michael@example.com", Subject: "plan-a", Tenant: embeddedlog.Tenant})
 				if err != nil {

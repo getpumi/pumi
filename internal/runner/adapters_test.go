@@ -90,6 +90,7 @@ func TestTheModelRolePicksTheAdapter(t *testing.T) {
 		{"review", "second", second},
 	} {
 		t.Run(tc.role, func(t *testing.T) {
+			t.Parallel()
 			f := newFixture(t, "success")
 			f.cfg.Adapters["second"] = Adapter{Path: second, SHA256: fakeAdapterHash(t)}
 			f.cfg.Roles["review"] = "second"
@@ -135,6 +136,7 @@ func TestTheCredentialModeIsPerAdapter(t *testing.T) {
 		signIn bool
 	}{{"frontier", false}, {"review", true}} {
 		t.Run(tc.role, func(t *testing.T) {
+			t.Parallel()
 			f := newFixture(t, "success")
 			f.cfg.Adapters["second"] = Adapter{Path: second, SHA256: fakeAdapterHash(t), SignIn: true}
 			f.cfg.Roles["review"] = "second"

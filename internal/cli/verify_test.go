@@ -60,6 +60,7 @@ func TestVerifyPrintsTheReport(t *testing.T) {
 		"an unattested": {&attestationv1alpha1.TrunkReport{Trunk: "main", Unattested: 1}, true},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			out, configs, err := verify(t, tt.report, nil, "--config", "pumi.txtpb")
 			if (err != nil) != tt.fails {
 				t.Errorf("error %v, want failing %v", err, tt.fails)

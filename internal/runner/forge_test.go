@@ -500,7 +500,10 @@ func TestNoGitCommandOfTheRunnerGetsTheTokensVariable(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, out := range map[string]string{"the project's repository": got, "a workspace's repository": inWorkspace} {
-		if strings.Contains(out, forgeValue) {
+		// The check is on the variable's name: other tests in this process put
+		// the same token value into the process's environment under their own
+		// names (tokenVariable).
+		if strings.Contains(out, variable+"=") {
 			t.Errorf("a git command on %s has the token's variable", name)
 		}
 		if !strings.Contains(out, marker) {

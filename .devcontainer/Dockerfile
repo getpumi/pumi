@@ -16,7 +16,7 @@ RUN cargo install --locked --root /cedar cedar-policy-cli@$CEDAR_VERSION
 
 # The official golang image for the newest Go release, pinned by the digest of
 # its multi-platform index. It includes gcc, which -race needs.
-FROM golang:1.27.4-trixie@sha256:f18c3d73a184fb0582828510722e723b63a93f7188d11dd223d9be6f6880e65d
+FROM golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28
 
 LABEL org.opencontainers.image.source=https://github.com/getpumi/pumi
 

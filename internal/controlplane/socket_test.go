@@ -10,12 +10,14 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect/v2"
 
+	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
 	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
 	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
 	"getpumi.dev/pumi/internal/controlplane"
@@ -158,5 +160,37 @@ func TestACallWithNoServerIsUnavailable(t *testing.T) {
 	}
 	if controlplane.NotServed(nil) || controlplane.NotServed(connect.NewError(connect.CodeInternal, "internal")) {
 		t.Error("NotServed reports a call that succeeded or failed with another code")
+	}
+}
+
+// largeQuery answers every Query with one event of five MiB, larger than
+// Connect's default limit of four MiB on a message a client reads.
+type largeQuery struct {
+	controlplanev1alpha1connect.UnimplementedControlPlaneServiceHandler
+}
+
+func (largeQuery) Query(context.Context, *controlplanev1alpha1.QueryRequest) (*controlplanev1alpha1.QueryResponse, error) {
+	data := strings.Repeat("x", 5<<20)
+	return &controlplanev1alpha1.QueryResponse{Head: 1, Events: []*controlplanev1alpha1.Entry{{
+		Position: 1,
+		Event:    &cloudeventsv1.CloudEvent{Data: &cloudeventsv1.CloudEvent_TextData{TextData: data}},
+	}}}, nil
+}
+
+// TestAClientOverTheSocketReadsALargeAnswer: the pumi commands read the log
+// of a run over the socket, and a plan's log grows past four MiB, so a client
+// from SocketClient reads an answer of any size.
+func TestAClientOverTheSocketReadsALargeAnswer(t *testing.T) {
+	t.Parallel()
+	server := connect.NewServer()
+	controlplanev1alpha1connect.RegisterControlPlaneServiceHandler(server, largeQuery{})
+	path := serveSocket(t, server)
+	client := controlplanev1alpha1connect.NewControlPlaneServiceClient(controlplane.SocketClient(path))
+	res, err := client.Query(t.Context(), &controlplanev1alpha1.QueryRequest{})
+	if err != nil {
+		t.Fatalf("Query of an answer of five MiB: %v", err)
+	}
+	if got := len(res.GetEvents()[0].GetEvent().GetTextData()); got != 5<<20 {
+		t.Errorf("the event's data has %d bytes, want %d", got, 5<<20)
 	}
 }

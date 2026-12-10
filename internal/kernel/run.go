@@ -342,7 +342,7 @@ type planRun struct {
 	trunkMoved *TrunkHead
 	conflicts  []*forgev1alpha1.Update_Conflict
 	// review is what the log says of the reviews of the plan's pull request
-	// (review-comments RVW-001 to RVW-011).
+	// (review-comments RVW-001 to RVW-010 and RVW-012 to RVW-016).
 	review reviewState
 
 	// plan, track and dependsOn are what its plan.added says, and added
@@ -2920,7 +2920,7 @@ func (r *planRun) recoverInDoubt(ctx context.Context) error {
 // runsAgain reports whether a forge action of the kind in doubt is safe to run
 // again with nothing asked: a push and a comment, which do the same twice, a
 // read, which changes nothing on the forge, and an update, which only fetches
-// (trunk-update UPD-002, review-comments RVW-009 and RVW-011).
+// (trunk-update UPD-002, review-comments RVW-009, RVW-014 and RVW-016).
 func runsAgain(kind harnessv1alpha1.ForgeAction_Kind) bool {
 	return kind == harnessv1alpha1.ForgeAction_KIND_PUSH || kind == harnessv1alpha1.ForgeAction_KIND_CHECK_RESULTS ||
 		kind == harnessv1alpha1.ForgeAction_KIND_HEAD_STATE || kind == harnessv1alpha1.ForgeAction_KIND_UPDATE ||

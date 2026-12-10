@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: The Pumi Authors
 
-// The reviews of a plan's pull request (review-comments RVW-001 to RVW-011):
-// the kernel reads them beside a wait state with read_reviews, gives the
-// rejections they and people record to the next implementing run, and, after
-// the merge, has the comments that asked for no change triaged and posted.
+// The reviews of a plan's pull request (review-comments RVW-001 to RVW-010 and
+// RVW-012 to RVW-016): the kernel reads them beside a wait state with
+// read_reviews, gives the rejections they and people record to the next
+// implementing run, and, after the merge, has the comments that asked for no
+// change triaged and posted.
 
 package kernel
 
@@ -452,9 +453,10 @@ var mention = regexp.MustCompile(`(^|[^\w@./-])@([A-Za-z0-9][A-Za-z0-9-]*(?:/[A-
 
 // quietMentions puts each @mention of text outside its code spans in a code
 // span, where GitHub notifies nobody, so that the comment Pumi posts with the
-// person's token pings no one (decision 0574). Text inside a code span, a run
-// of backticks to the next run of the same length, stays as it is; a run that
-// no run closes is escaped, so that it cannot pair with an added span.
+// person's token pings no one (requirement RVW-015, decision 0574). Text
+// inside a code span, a run of backticks to the next run of the same length,
+// stays as it is; a run that no run closes is escaped, so that it cannot pair
+// with an added span.
 func quietMentions(text string) string {
 	var out strings.Builder
 	for text != "" {
@@ -510,7 +512,8 @@ func spanEnd(text string, n int) int {
 
 // followUpsBody returns the body of the comment that posts the proposals. Its
 // first line names the plan, by which the forge adapter finds an earlier
-// comment (requirement RVW-011). It mentions nobody (decision 0574).
+// comment (requirement RVW-016). It mentions nobody (requirement RVW-015,
+// decision 0574).
 func (r *planRun) followUpsBody() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Proposed follow-ups of the plan %s\n\nPumi files nothing: a person decides what to file.\n", r.plan)

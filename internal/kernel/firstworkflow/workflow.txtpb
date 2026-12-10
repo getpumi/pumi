@@ -3922,8 +3922,8 @@ states {
 
 # 14. Posting follow-ups (external action): the forge adapter posts the
 # proposals as one comment on the merged pull request, the forge action
-# KIND_COMMENT, once (review-comments RVW-011). To merged on advance; otherwise
-# escalate. A comment that fails or is in doubt runs again on retry, then
+# KIND_COMMENT, once (review-comments RVW-014 and RVW-016). To merged on
+# advance; otherwise escalate. A comment that fails or is in doubt runs again on retry, then
 # escalates, and the kernel does not ask whether it happened, because the
 # adapter posts it once.
 states {

@@ -1287,29 +1287,31 @@ func TestAnAdapterDoneBeforeTheLimitSucceeds(t *testing.T) {
 	}
 }
 
-// TestTheLimitHoldsWhileHeartbeatsFail takes about two seconds, because the
-// rule is the wall-time limit of a process while its heartbeats fail; the limit
-// of 2 s is the shortest that a failed heartbeat comes before (decisions 0583
-// and 0586).
+// TestTheLimitHoldsWhileHeartbeatsFail takes about four seconds, because the
+// rule is the wall-time limit of a process while its heartbeats fail. The first
+// heartbeat, 1.5 s after the adapter starts, succeeds and renews the lease
+// for 4.5 s, so the time the runner takes to prepare the workspace under the
+// load of the other tests, which counts against the claim's lease, cannot end
+// the lease before the limit; the second, at 3 s, fails before the limit of
+// 4 s (decisions 0205, 0583 and 0586).
 func TestTheLimitHoldsWhileHeartbeatsFail(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, "stop")
-	// The lease ends 4.5 s after the claim, which no heartbeat renews, so the
-	// limit of 2 s comes first, also when the adapter starts late under the
-	// load of the other tests, and a heartbeat, every 1.5 s, is sent before
-	// it (decision 0205).
-	f.service.claim.LeaseTimeout = durationpb.New(4500 * time.Millisecond)
+	const lease = 4500 * time.Millisecond
+	f.service.claim.LeaseTimeout = durationpb.New(lease)
+	f.service.leaseTimeout = lease
 	f.service.heartbeatErr = unreachable
-	f.withLimit(2)
+	f.service.heartbeatErrAfter = 1
+	f.withLimit(4)
 	report, elapsed := f.timedRunOne(t)
 	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED {
 		t.Errorf("the outcome is %v, want cap reached; the log is\n%s", report.GetOutcome(), f.service.log())
 	}
-	if elapsed < 2*time.Second {
-		t.Errorf("the runner stopped the adapter after %v, before the limit of 2s", elapsed)
+	if elapsed < 4*time.Second {
+		t.Errorf("the runner stopped the adapter after %v, before the limit of 4s", elapsed)
 	}
-	if f.service.heartbeats == 0 {
-		t.Error("the runner sent no heartbeat while the adapter ran")
+	if f.service.heartbeats <= f.service.heartbeatErrAfter {
+		t.Error("no heartbeat failed while the adapter ran")
 	}
 }
 

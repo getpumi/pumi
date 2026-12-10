@@ -371,10 +371,10 @@ type addFlags struct {
 	track     string
 	dependsOn plans
 	signoff   signoffFlag
-	// change is the commit of the clone whose change folder of the plan
-	// the plan starts with, or "" for none (requirement PLN-016).
-	change     string
-	changeTree func(ctx context.Context, tree, folder string) (string, bool, error)
+	// changeCommit is the commit of --change, whose change folder of the
+	// plan the plan starts with, or "" for none (requirement PLN-016).
+	changeCommit string
+	changeTree   func(ctx context.Context, tree, folder string) (string, bool, error)
 }
 
 // plans is a flag that may be given more than once, each time with one
@@ -396,7 +396,7 @@ func (p *plans) Set(v string) error {
 func (a *addFlags) define(fs *flag.FlagSet) {
 	fs.StringVar(&a.track, "track", "", "the track the plan joins (required)")
 	fs.Var(&a.dependsOn, "depends-on", "a plan of the same track that the plan depends on; may be given more than once")
-	fs.StringVar(&a.change, "change", "", "a commit of the clone whose folder openspec/changes/<plan> the plan starts with")
+	fs.StringVar(&a.changeCommit, "change", "", "a commit of the clone whose folder openspec/changes/<plan> the plan starts with")
 	a.signoff.define(fs)
 }
 
@@ -427,23 +427,33 @@ func (a *addFlags) add(ctx context.Context, s *Session, args []string, w io.Writ
 	return err
 }
 
+// changeFolder returns the folder of the plan's change, which pumi confirm
+// and pumi add --change take from a tree (requirements PLN-003, PLN-016).
+func changeFolder(plan string) string { return "openspec/changes/" + plan }
+
 // changeOf returns the tree that holds only the change folder of the plan
 // name in the commit of --change, as pumi confirm records it, or "" when
-// the flag is not given (requirement PLN-016).
+// the flag is not given (requirement PLN-016). The plan's name must be a
+// change name (decision 0283), as pumi confirm requires, because it names
+// the folder: a name with "/" would name a folder inside another change,
+// and one that ends with "/" a tree that git cannot read.
 func (a *addFlags) changeOf(ctx context.Context, name string) (string, error) {
-	if a.change == "" {
+	if a.changeCommit == "" {
 		return "", nil
+	}
+	if !changeName.MatchString(name) {
+		return "", fmt.Errorf("the plan %q is not a change name of lowercase letters, digits and single hyphens, which --change needs to name its folder", name)
 	}
 	if a.changeTree == nil {
 		return "", errors.New("pumi add --change needs the wiring to read the clone's trees")
 	}
-	folder := "openspec/changes/" + name
-	tree, ok, err := a.changeTree(ctx, a.change, folder)
+	folder := changeFolder(name)
+	tree, ok, err := a.changeTree(ctx, a.changeCommit, folder)
 	if err != nil {
-		return "", fmt.Errorf("the change of %s in %s: %w", name, a.change, err)
+		return "", fmt.Errorf("the change of %s in %s: %w", name, a.changeCommit, err)
 	}
 	if !ok {
-		return "", fmt.Errorf("%s is not a commit of the clone with the folder %s", a.change, folder)
+		return "", fmt.Errorf("the clone has no commit %s, or that commit has no folder %s", a.changeCommit, folder)
 	}
 	return tree, nil
 }

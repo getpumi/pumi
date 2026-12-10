@@ -41,10 +41,12 @@ type Env struct {
 	// repository, in tree, and whether tree has it. pumi confirm reads the
 	// written changes with it (requirement PLN-012).
 	ReadFile func(ctx context.Context, tree, path string) ([]byte, bool, error)
-	// ChangeTree returns a tree that holds only the folder of tree at
-	// folder, at the same path, and whether tree has the folder. pumi
-	// confirm adds each plan with the tree of its change folder
-	// (requirement PLN-003).
+	// ChangeTree returns a tree that holds only the folder of tree, a tree
+	// or a commit of the clone, at folder, at the same path, and whether
+	// tree has the folder; a tree or commit the clone does not have has
+	// none. pumi confirm adds each plan with the tree of its change folder
+	// (requirement PLN-003), and pumi add --change with that of a commit
+	// (requirement PLN-016).
 	ChangeTree func(ctx context.Context, tree, folder string) (string, bool, error)
 	// TreeChanges returns the tree of the commit to, a commit of the clone,
 	// and each path whose object differs between the tree from and that

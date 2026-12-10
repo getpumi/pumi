@@ -431,7 +431,7 @@ func (f *confirmFlags) events(ctx context.Context, s *Session, r *refinementRead
 	}
 	evs := []*cloudeventsv1.CloudEvent{approval}
 	for _, pp := range order {
-		folder := "openspec/changes/" + pp.Plan
+		folder := changeFolder(pp.Plan)
 		if err := f.checkChange(ctx, r, pp.Plan, folder, subs[oneLine(pp.Title)], line); err != nil {
 			return nil, err
 		}

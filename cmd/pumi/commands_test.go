@@ -25,6 +25,7 @@ import (
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	"getpumi.dev/pumi/internal/controlplane"
 )
 
 // The tests of the pumi commands run them in this process, on a temporary
@@ -89,11 +90,11 @@ const testPerson = "person@example.com"
 
 // commandWait is how long a test waits for pumi run to reach a state. A
 // passing test waits only as long as pumi run takes, so the limit only bounds
-// how long a stuck test waits before it fails. It was 30 seconds until
-// TestAFailedReadAfterAPendingOneRunsAgain, which waits through 14
-// invocations, took more than 30 seconds in CI's test job on the heads of
-// #277 and #278, when each test adapter waited a second when it exited
-// (GORACE's atexit_sleep_ms, which make test now sets to 0).
+// how long a stuck test waits before it fails. It was 30 seconds until a
+// test that waited through 14 invocations took more than 30 seconds in CI's
+// test job on the heads of #277 and #278, when each test adapter waited a
+// second when it exited (GORACE's atexit_sleep_ms, which make test now sets
+// to 0).
 const commandWait = 2 * time.Minute
 
 func TestMain(m *testing.M) {
@@ -295,16 +296,26 @@ const (
 const testAdapterName = "test"
 
 // testAdapterHash returns the SHA-256 of the test binary, which is the
-// test adapter.
+// test adapter. It hashes the binary once for every test of the package,
+// because each clone's configuration names it (decision 0585).
 func testAdapterHash(t *testing.T) string {
 	t.Helper()
-	b, err := os.ReadFile("/proc/self/exe")
+	hash, err := adapterHash()
 	if err != nil {
 		t.Fatal(err)
 	}
-	sum := sha256.Sum256(b)
-	return hex.EncodeToString(sum[:])
+	return hash
 }
+
+// adapterHash is the SHA-256 of the test binary, read once.
+var adapterHash = sync.OnceValues(func() (string, error) {
+	b, err := os.ReadFile("/proc/self/exe")
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:]), nil
+})
 
 // adapterEntry returns the entry of the adapters of a model configuration,
 // in text format, that names the executable path with the SHA-256 of the
@@ -642,7 +653,10 @@ func TestCommandsWithNoRunOpenTheLog(t *testing.T) {
 func TestCancelARunningPlan(t *testing.T) {
 	t.Parallel()
 	c := newCommandClone(t, "tracks", adapterWaits)
-	r := c.start()
+	// The runner learns of the cancel from a heartbeat's response, and sends
+	// a heartbeat each third of the lease's timeout; a short timeout keeps
+	// the test from waiting ten seconds for it (decision 0583).
+	r := c.startWith(func(plane *controlplane.Config) { plane.LeaseTimeout = 3 * time.Second })
 	c.must("add", "--track", "a", "a1")
 	c.waitEvent(r, events.TypeInvocationStarted)
 	if row := c.status("--config", c.config)["a1"]; row.state != "implementing" {

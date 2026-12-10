@@ -125,7 +125,7 @@ type outcome struct {
 func check(t *testing.T, line string) outcome {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
-	if err := run(t.Context(), nil, openStdin(t, line), &stdout, &stderr); err != nil {
+	if err := run(t.Context(), waitDelay, nil, openStdin(t, line), &stdout, &stderr); err != nil {
 		t.Fatalf("run() = %v; stderr: %s", err, stderr.String())
 	}
 	return outcomeOf(t, &stdout, &stderr)
@@ -173,7 +173,7 @@ func inputOf(base, head string, pc *harnessv1alpha1.ProjectChecks) *harnessv1alp
 func TestVersion(t *testing.T) {
 	t.Parallel()
 	var stdout bytes.Buffer
-	if err := run(t.Context(), []string{"--version"}, strings.NewReader(""), &stdout, &bytes.Buffer{}); err != nil {
+	if err := run(t.Context(), waitDelay, []string{"--version"}, strings.NewReader(""), &stdout, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
 	if want := "pumi-checks " + shared.Version() + "\n"; stdout.String() != want {
@@ -713,10 +713,10 @@ func TestACodeChangeBesideTheChangesTasksPasses(t *testing.T) {
 func TestTheProgramRefusesALineThatDoesNotParse(t *testing.T) {
 	t.Parallel()
 	var stdout, stderr bytes.Buffer
-	if err := run(t.Context(), nil, strings.NewReader("{not json\n"), &stdout, &stderr); err == nil {
+	if err := run(t.Context(), waitDelay, nil, strings.NewReader("{not json\n"), &stdout, &stderr); err == nil {
 		t.Error("run() with a line that does not parse gives no error")
 	}
-	if err := run(t.Context(), nil, strings.NewReader(""), &stdout, &stderr); err == nil {
+	if err := run(t.Context(), waitDelay, nil, strings.NewReader(""), &stdout, &stderr); err == nil {
 		t.Error("run() with no line gives no error")
 	}
 	if stdout.Len() != 0 {
@@ -846,6 +846,11 @@ func killOnCleanup(t *testing.T, dir, pidFile string) {
 // started and waits.
 const holdingCommand = "sleep 60 & echo $! > bg.pid; touch started; wait"
 
+// shortWait is the wait for the output of a cancelled command in the tests
+// that cancel one, so that they do not wait out the program's own
+// (decision 0583).
+const shortWait = 100 * time.Millisecond
+
 // waitForFile waits until the file name exists in dir.
 func waitForFile(t *testing.T, dir, name string) {
 	t.Helper()
@@ -870,7 +875,7 @@ func TestACancelledCommandEndsWhileItsProcessesHoldTheOutput(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		verify(ctx, dir, []string{holdingCommand}, io.Discard, out)
+		verify(ctx, dir, []string{holdingCommand}, shortWait, io.Discard, out)
 	}()
 	waitForFile(t, dir, "started")
 	cancel()
@@ -895,7 +900,7 @@ func TestClosingStandardInputStopsTheChecks(t *testing.T) {
 	t.Cleanup(func() { _ = w.Close() })
 	var stdout, stderr bytes.Buffer
 	done := make(chan error, 1)
-	go func() { done <- run(context.Background(), nil, r, &stdout, &stderr) }()
+	go func() { done <- run(context.Background(), shortWait, nil, r, &stdout, &stderr) }()
 	waitForFile(t, dir, "started")
 	_ = w.Close()
 	select {

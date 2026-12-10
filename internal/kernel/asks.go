@@ -28,11 +28,7 @@ import (
 // is only as far as the work got, so the plan keeps none of it (decision 0357,
 // requirements ASK-004 and EXC-004).
 func (k *kernel) followAsk(res *eventsv1alpha1.InvocationResult, doc *runnerv1alpha1.Invocation) bool {
-	if doc.GetComponent().GetKind() != harnessv1alpha1.Component_KIND_AGENT_RUN {
-		return false
-	}
-	asked := commandRequestsOf(doc.GetOutputMessage(), res.GetOutput())
-	excepted := exceptionRequestOf(doc.GetOutputMessage(), res.GetOutput())
+	asked, excepted := askedBy(res, doc)
 	if len(asked) == 0 && excepted == nil {
 		return false
 	}
@@ -45,6 +41,16 @@ func (k *kernel) followAsk(res *eventsv1alpha1.InvocationResult, doc *runnerv1al
 		k.excs[res.GetInvocation()] = &excAsk{request: excepted, withCommands: len(asked) > 0}
 	}
 	return true
+}
+
+// askedBy returns the commands and the exception that res, the result of
+// the invocation whose document is doc, asks for. Only an agent run asks.
+func askedBy(res *eventsv1alpha1.InvocationResult, doc *runnerv1alpha1.Invocation) ([]*harnessv1alpha1.CommandRequest, *harnessv1alpha1.ExceptionRequest) {
+	if doc.GetComponent().GetKind() != harnessv1alpha1.Component_KIND_AGENT_RUN {
+		return nil, nil
+	}
+	return commandRequestsOf(doc.GetOutputMessage(), res.GetOutput()),
+		exceptionRequestOf(doc.GetOutputMessage(), res.GetOutput())
 }
 
 // askMode says what the task of an agent run tells it about asking: whether it

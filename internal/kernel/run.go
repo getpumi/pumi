@@ -130,6 +130,14 @@ type Config struct {
 	// name a missing one as missing. It is required when Project lists
 	// convention files.
 	HasFile func(ctx context.Context, tree, path string) (bool, error)
+	// ChangedPaths returns the paths of the files that differ between the trees
+	// from and to, from which the kernel names the living specs that the archive
+	// step changed in a push and a merge (merge-message MSG-004). Without it
+	// they name none.
+	ChangedPaths func(ctx context.Context, from, to string) ([]string, error)
+	// Identities holds, by person, the name and address that Pumi publishes for
+	// the person in the Reviewed-by trailer of a merge (merge-message MSG-006).
+	Identities map[string]string
 	// Reviewers holds, by gate, the reviewers setting of the profile: how many
 	// results a round of the runs of a state with that gate needs before the
 	// kernel fires the state's result transition. A gate with no entry, or an
@@ -330,11 +338,15 @@ type planRun struct {
 	// signedOffBy is the sign-off of the person who added the plan, which its
 	// plan.added names, or empty (merge gates MRG-001).
 	signedOffBy string
-	// commits holds the plan's head commits that headCommit wrote, by parent and
-	// tree. The plan, its track and its sign-off, the other inputs of the commit,
-	// do not change while the plan runs, but its base commit, the parent, moves
-	// to the trunk's when an update succeeds (trunk-update UPD-004).
+	// commits holds the plan's head commits that headCommit wrote, by parent,
+	// tree and title. The plan, its track and its sign-off, the other inputs of
+	// the commit, do not change while the plan runs, but its base commit, the
+	// parent, moves to the trunk's when an update succeeds (trunk-update
+	// UPD-004), and its title changes with a later planning output.
 	commits map[commitKey]*harnessv1alpha1.Commit
+	// title is the title that the plan's last planning output that asks for
+	// nothing gave, as it gave it, or empty (merge-message MSG-002).
+	title string
 	// trunkMoved is the trunk's head that the plan's last update that succeeded
 	// reported, until settleBase takes it as the plan's base (trunk-update
 	// UPD-004), and conflicts the paths that update left in conflict, until an
@@ -363,8 +375,11 @@ type planRun struct {
 	requested  string
 	requests   int
 	// tree is the plan's base tree: the trunk's tree when the plan started
-	// (decision 0209), or empty when the wiring gives no trunk. commit is
-	// the trunk's commit of that tree (decision 0313).
+	// (decision 0209) or, after an update of the plan, the trunk's tree that
+	// the update merged in (settleBase), in both with the plan's change folder
+	// added when the plan was added with a change tree (decision 0343). It is
+	// empty when the wiring gives no trunk. commit is the trunk's commit under
+	// that tree (decision 0313).
 	tree   string
 	commit string
 	// head is the newest tree that a result of the plan carries, the input
@@ -574,13 +589,14 @@ type TrunkHead struct {
 
 // PlanCommit is what the wiring writes the plan's head commit from: the plan,
 // its track and its sign-off, `Name <email>` or empty, from its plan.added,
-// the plan's base commit as the parent, and the tree (merge gates MRG-001).
+// the plan's base commit as the parent, the tree and the plan's title, which
+// shared.PlanTitle gives (merge gates MRG-001, merge-message MSG-002).
 type PlanCommit struct {
-	Plan, Track, SignedOffBy, Parent, Tree string
+	Plan, Track, SignedOffBy, Parent, Tree, Title string
 }
 
-// commitKey is the parent and the tree of a head commit of a plan.
-type commitKey struct{ parent, tree string }
+// commitKey is the parent, the tree and the title of a head commit of a plan.
+type commitKey struct{ parent, tree, title string }
 
 // settleBase takes the trunk commit and tree that the plan's last update
 // reported as the plan's base commit and base tree, with the plan's change
@@ -623,17 +639,18 @@ func (r *planRun) followUpdate(u *forgev1alpha1.Update, merged string) {
 // headCommit returns the plan's head commit of tree, on the plan's base
 // commit, which handle settles after each event (see settleBase), or nil when
 // the wiring writes none, the plan has no base commit or tree is empty (merge
-// gates MRG-004). It asks the wiring for each parent and tree's commit once
-// (see commits).
+// gates MRG-004). It asks the wiring for the commit of each parent, tree and
+// title once (see commits).
 func (r *planRun) headCommit(ctx context.Context, tree string) (*harnessv1alpha1.Commit, error) {
 	if r.k.cfg.HeadCommit == nil || r.commit == "" || tree == "" {
 		return nil, nil
 	}
-	key := commitKey{r.commit, tree}
+	title := shared.PlanTitle(r.title, r.plan)
+	key := commitKey{r.commit, tree, title}
 	if c, ok := r.commits[key]; ok {
 		return c, nil
 	}
-	name, text, err := r.k.cfg.HeadCommit(ctx, PlanCommit{Plan: r.plan, Track: r.track, SignedOffBy: r.signedOffBy, Parent: r.commit, Tree: tree})
+	name, text, err := r.k.cfg.HeadCommit(ctx, PlanCommit{Plan: r.plan, Track: r.track, SignedOffBy: r.signedOffBy, Parent: r.commit, Tree: tree, Title: title})
 	if err != nil {
 		return nil, fmt.Errorf("cannot write the head commit of the tree %s of the plan %s: %w", tree, r.plan, err)
 	}
@@ -2456,14 +2473,7 @@ func (r *planRun) forgeAction(ctx context.Context, doc *runnerv1alpha1.Invocatio
 	doc.ForgeAction = &harnessv1alpha1.ForgeAction{Kind: inv.GetForgeAction(), HeadCommit: head, Trunk: r.k.cfg.TrunkBranch}
 	switch inv.GetForgeAction() {
 	case harnessv1alpha1.ForgeAction_KIND_PUSH:
-		doc.ForgeAction.Branch = branchPrefix + r.plan
-		doc.ForgeAction.Title = titleOf(head)
-		doc.ForgeAction.Body = r.pullRequestBody()
-		if doc.ForgeAction.Body != "" {
-			doc.ForgeAction.Body = strings.TrimRight(doc.ForgeAction.Body, "\n") + "\n\n"
-		}
-		doc.ForgeAction.Body += r.mergeSection(titleOf(head), doc.Input.Tree)
-		return r.setStart(ctx, doc.ForgeAction)
+		return r.setPush(ctx, doc.ForgeAction, head, doc.Input.Tree)
 	case harnessv1alpha1.ForgeAction_KIND_MERGE:
 		if err := r.setStart(ctx, doc.ForgeAction); err != nil {
 			return err
@@ -2496,8 +2506,28 @@ func (r *planRun) setStart(ctx context.Context, action *harnessv1alpha1.ForgeAct
 	return nil
 }
 
+// setPush gives the forge action of a push of tree, whose head commit is head,
+// the plan's branch, the title and the body of its pull request, which ends with
+// the merge message as it stands, and the start of the trunk check
+// (pull-request PUL-002 and PUL-003, approved-merge AMG-005).
+func (r *planRun) setPush(ctx context.Context, action *harnessv1alpha1.ForgeAction, head *harnessv1alpha1.Commit, tree string) error {
+	specsLine, err := r.livingSpecsLine(ctx, tree)
+	if err != nil {
+		return err
+	}
+	action.Branch = branchPrefix + r.plan
+	action.Title = titleOf(head)
+	action.Body = r.pullRequestBody(specsLine)
+	if action.Body != "" {
+		action.Body = strings.TrimRight(action.Body, "\n") + "\n\n"
+	}
+	action.Body += r.mergeSection(titleOf(head), specsLine, tree)
+	return r.setStart(ctx, action)
+}
+
 // titleOf returns the first line of the message of the commit c, which follows
-// the blank line after its headers, or "" when c is nil (pull-request PUL-003).
+// the blank line after its headers, or "" when c is nil: the plan's title, which
+// shared.PlanTitle gave the head commit (pull-request PUL-003).
 func titleOf(c *harnessv1alpha1.Commit) string {
 	_, message, _ := strings.Cut(c.GetText(), "\n\n")
 	title, _, _ := strings.Cut(message, "\n")
@@ -2505,17 +2535,25 @@ func titleOf(c *harnessv1alpha1.Commit) string {
 }
 
 // pullRequestBody returns the body of the plan's pull request: the summary of
-// its last implementation output that asks for nothing, followed, when that
-// output lists follow-ups, by the section that lists each one's work and reason
-// (pull-request PUL-003, decision 0092). Each follow-up is one list item, so
-// its line breaks become spaces.
-func (r *planRun) pullRequestBody() string {
-	if len(r.followUps) == 0 {
+// its last implementation output that asks for nothing, then specsLine, the line
+// on the living specs, followed, when that output lists follow-ups, by the section
+// that lists each one's work and reason, each after a blank line (pull-request
+// PUL-003, decision 0092). Each follow-up is one list item, so its line breaks
+// become spaces.
+func (r *planRun) pullRequestBody(specsLine string) string {
+	if len(r.followUps) == 0 && specsLine == "" {
 		return r.summary
 	}
 	var b strings.Builder
 	if summary := strings.TrimRight(r.summary, "\n"); summary != "" {
 		b.WriteString(summary + "\n\n")
+	}
+	if specsLine != "" {
+		b.WriteString(specsLine)
+		if len(r.followUps) == 0 {
+			return b.String()
+		}
+		b.WriteString("\n\n")
 	}
 	b.WriteString("## Proposed follow-up\n")
 	for _, f := range r.followUps {

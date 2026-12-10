@@ -60,6 +60,9 @@ forge {
   # The maintainer's GitHub login, mapped to the git user.email that
   # pumi approve and pumi reject record as the person (RVW-008).
   reviewers { key: "WalkingDisaster" value: "215039+WalkingDisaster@users.noreply.github.com" }
+  # The name and address that the Reviewed-by trailer of a merge publishes
+  # for the maintainer (merge-message MSG-005 and MSG-006, decision 0589).
+  identities { key: "WalkingDisaster" value: "WalkingDisaster <215039+WalkingDisaster@users.noreply.github.com>" }
 }
 
 # The lock, read from the trunk commit, which chooses the profile

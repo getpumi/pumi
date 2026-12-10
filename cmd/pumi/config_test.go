@@ -15,6 +15,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"getpumi.dev/pumi/internal/controlplane"
 	"getpumi.dev/pumi/internal/kernel/firstworkflow"
 	"getpumi.dev/pumi/internal/runner"
 )
@@ -293,6 +294,54 @@ func TestTheReviewersOfTheForge(t *testing.T) {
 			t.Parallel()
 			if _, err := read(reviewers); err == nil || !strings.Contains(err.Error(), "forge.reviewers") {
 				t.Errorf("readConfig = %v, want an error that names forge.reviewers", err)
+			}
+		})
+	}
+}
+
+// TestTheIdentitiesOfTheForge: forge.identities gives the kernel the identity
+// that Pumi publishes for the person of each login, and an identity for a login
+// that forge.reviewers does not map, a value that is not `Name <email>` and two
+// identities of one person are refused.
+//
+// Verifies: MSG-005
+func TestTheIdentitiesOfTheForge(t *testing.T) {
+	t.Parallel()
+	const section = `forge { executable: "bin/forge" sha256: "%s" token_env: "PUMI_VARIABLE_1" repository: "o/r" %s }`
+	read := func(fields string) (*config, error) {
+		return readConfig(writeTestConfig(t, models(signedIn)+"\n"+fmt.Sprintf(section, validSHA, fields)))
+	}
+	const octo = `reviewers { key: "octo" value: "octo@example.com" } `
+	const identity = "Octo Cat <octo@users.noreply.example.com>"
+	cfg, err := read(octo + `identities { key: "octo" value: "` + identity + `" }`)
+	if err != nil {
+		t.Fatalf("readConfig = %v, want the file read", err)
+	}
+	if got := kernelConfig(cfg, controlplane.Config{}).Identities; len(got) != 1 || got["octo@example.com"] != identity {
+		t.Errorf("the kernel's identities are %v, want %s for octo@example.com", got, identity)
+	}
+	cfg, err = read(octo + `reviewers { key: "octo2" value: "octo@example.com" } identities { key: "octo" value: "` + identity + `" } ` +
+		`identities { key: "octo2" value: "` + identity + `" }`)
+	if err != nil {
+		t.Fatalf("readConfig of two logins of one person with one identity = %v, want the file read", err)
+	}
+	if got := kernelConfig(cfg, controlplane.Config{}).Identities; len(got) != 1 || got["octo@example.com"] != identity {
+		t.Errorf("the kernel's identities are %v, want %s for octo@example.com", got, identity)
+	}
+	for name, tc := range map[string]struct{ fields, want string }{
+		"a login with no reviewer": {octo + `identities { key: "ghost" value: "` + identity + `" }`, "ghost"},
+		"no name":                  {octo + `identities { key: "octo" value: "octo@users.noreply.example.com" }`, "octo"},
+		"no address":               {octo + `identities { key: "octo" value: "Octo Cat" }`, "octo"},
+		"one person, two identities": {
+			octo + `reviewers { key: "octo2" value: "octo@example.com" } identities { key: "octo" value: "` + identity + `" } ` +
+				`identities { key: "octo2" value: "Other <other@example.com>" }`, "octo2",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			_, err := read(tc.fields)
+			if err == nil || !strings.Contains(err.Error(), "forge.identities") || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("readConfig = %v, want an error that names forge.identities and %s", err, tc.want)
 			}
 		})
 	}

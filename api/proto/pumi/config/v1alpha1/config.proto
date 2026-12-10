@@ -102,6 +102,12 @@ message Forge {
   // The person of each forge login, for the rejections of its reviews
   // (review-comments RVW-008). pumi refuses an empty login or person.
   map<string, string> reviewers = 7;
+  // The name and address, in `Name <email>` form, that Pumi publishes for the
+  // person of each login of reviewers, which the Reviewed-by trailer of a merge
+  // gives in place of the person (merge-message MSG-005 and MSG-006, decision
+  // 0589). pumi refuses a login that reviewers does not map, a value of another
+  // form and two logins of one person with different identities.
+  map<string, string> identities = 8;
 }
 
 // FirstWorkflow is how the configuration takes the first workflow built into

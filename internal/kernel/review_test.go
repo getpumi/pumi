@@ -5,6 +5,7 @@ package kernel
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -54,7 +55,7 @@ func TestTheDoorsNarrativesWinOverTheSpecChecks(t *testing.T) {
 // plan, the declared paths and each listed change by its id; an unspecified
 // part reads as the background (decisions 0326 and 0332).
 //
-// Verifies: PRQ-004, PRQ-005
+// Verifies: PRQ-004, PRQ-005, MSG-001
 func TestPlanReviewGetsThePlanningOutputWithItsChanges(t *testing.T) {
 	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
@@ -71,12 +72,16 @@ func TestPlanReviewGetsThePlanningOutputWithItsChanges(t *testing.T) {
 	if got := taskOfState(t, k, r, "plan-review"); !strings.Contains(got, before) {
 		t.Errorf("the plan review's task before planning =\n%s\nwant it to hold\n%s", got, before)
 	}
-	planned(t, k, r, `{"plan":"Build it.","declaredPaths":["internal/a/**"],"changes":[`+
+	planned(t, k, r, `{"title":"Adds X","plan":"Build it.","declaredPaths":["internal/a/**"],"changes":[`+
 		`{"id":"c1","part":"PART_DEFINITION_OF_DONE","change":"Also cover\nB.","reason":"B is needed.","decision":"0277"},`+
 		`{"id":"c2","change":"Use the log.","reason":"It is there."}]}`)
 	want := strings.Join([]string{
 		"",
 		"## The planning output",
+		"",
+		"The title:",
+		"",
+		"> Adds X",
 		"",
 		"The plan:",
 		"",
@@ -102,7 +107,36 @@ func TestPlanReviewGetsThePlanningOutputWithItsChanges(t *testing.T) {
 	}
 }
 
-// TestPlanReviewIsToldOfTheChangesALaterPlanningLeftOut: each change of an
+// TestPlanReviewSeesTheTitleThatPumiPublishes: plan review is given the title
+// that the plan's head commit gets, and is told when that is not the one the
+// planning output gave.
+//
+// Verifies: MSG-001, MSG-002
+func TestPlanReviewSeesTheTitleThatPumiPublishes(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct{ title, want string }{
+		"a title that starts like a trailer": {
+			"kernel: names X",
+			"The title:\n\n> Plan p1\n\nPumi publishes the title above, because the planning output's title is empty or starts like a trailer. The planning output gave:\n\n> kernel: names X\n\nThe plan:\n",
+		},
+		"no title": {
+			"",
+			"The title:\n\n> Plan p1\n\nPumi publishes the title above, because the planning output's title is empty or starts like a trailer. The planning output gave:\n\n> none\n\nThe plan:\n",
+		},
+		"a title on two lines": {"Adds X\n  and Y ", "The title:\n\n> Adds X and Y\n\nThe plan:\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
+			planned(t, k, r, `{"title":`+strconv.Quote(tc.title)+`,"plan":"Build it."}`)
+			if got := taskOfState(t, k, r, "plan-review"); !strings.Contains(got, tc.want) {
+				t.Errorf("the plan review's task =\n%s\nwant it to hold\n%s", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestPlanReviewIsToldOfTheChangesALaterPlanningLeftOut:each change of an
 // earlier planning output that a later one leaves out or words otherwise is
 // listed to plan review as withdrawn, below the changes it answers, until a
 // later output makes it again (decision 0457).

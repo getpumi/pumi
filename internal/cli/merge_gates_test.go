@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -366,7 +367,7 @@ func TestBranchPassesThePlanItsTrackAndItsSignOffToTheWiring(t *testing.T) {
 	if err != nil {
 		t.Fatalf("pumi branch p pumi/p: %v\n%s", err, out)
 	}
-	want := Branch{Name: "pumi/p", Plan: "p", Track: "t", SignedOffBy: "Ann <ann@example.com>", Tree: "tree-1", Parent: "commit-0"}
+	want := Branch{Name: "pumi/p", Plan: "p", Track: "t", SignedOffBy: "Ann <ann@example.com>", Tree: "tree-1", Parent: "commit-0", Title: "Plan p"}
 	if b == nil || *b != want {
 		t.Fatalf("pumi branch asked for %+v, want %+v", b, want)
 	}
@@ -384,8 +385,106 @@ func TestBranchPassesNoSignOffForAPlanWithNone(t *testing.T) {
 	if err != nil {
 		t.Fatalf("pumi branch p pumi/p: %v\n%s", err, out)
 	}
-	if want := (Branch{Name: "pumi/p", Plan: "p", Track: "t", Tree: "tree-1", Parent: "commit-7"}); b == nil || *b != want {
+	if want := (Branch{Name: "pumi/p", Plan: "p", Track: "t", Tree: "tree-1", Parent: "commit-7", Title: "Plan p"}); b == nil || *b != want {
 		t.Errorf("pumi branch asked for %+v, want %+v, with no sign-off", b, want)
+	}
+}
+
+// planningRun adds to the log f the planning run inv of the plan p, whose
+// output is output.
+func planningRun(t *testing.T, f *fakeLog, inv, output string) {
+	t.Helper()
+	f.add(events.New(planning(t, "p", inv), f.next()))
+	f.add(events.New(&eventsv1alpha1.InvocationResult{Invocation: inv, Output: output}, f.next()))
+	f.add(events.New(&eventsv1alpha1.InvocationFinished{Invocation: inv, Outcome: eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED}, f.next()))
+}
+
+// The wiring's reader, which fakeTitle stands in for, tells which output
+// gives a title; the kernel's tests show how it reads one.
+//
+// Verifies: MRG-011, MSG-002
+func TestBranchGivesTheWiringThePlansTitle(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		outputs []string
+		want    string
+	}{
+		"the last output that gives a title": {[]string{"Adds X", noTitle, noTitle}, "Adds X"},
+		"a later title":                      {[]string{"Adds X", "Adds X\n  and Y "}, "Adds X and Y"},
+		"an empty title":                     {[]string{"Adds X", ""}, "Plan p"},
+		"no planning output":                 {nil, "Plan p"},
+		"a trailer":                          {[]string{"Adds X", "Signed-off-by: Jane <jane@example.com>"}, "Plan p"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			log := signedLog(t)
+			for i, out := range tc.outputs {
+				planningRun(t, log, fmt.Sprintf("p/%d", i+2), out)
+			}
+			b, out, err := branchRun(t, log, "p", "pumi/p")
+			if err != nil {
+				t.Fatalf("pumi branch p pumi/p: %v\n%s", err, out)
+			}
+			if b == nil || b.Title != tc.want {
+				t.Errorf("pumi branch asked for %+v, want the title %q", b, tc.want)
+			}
+		})
+	}
+}
+
+// updateRun adds to the log f the trunk update inv of the plan p, which ended
+// with outcome, whose trunk commit is commit and whose merged tree is tree.
+func updateRun(t *testing.T, f *fakeLog, inv, commit, tree string, outcome eventsv1alpha1.InvocationFinished_Outcome) {
+	t.Helper()
+	req := planning(t, "p", inv)
+	doc, err := events.Document(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc.Component.Kind, doc.OutputMessage = harnessv1alpha1.Component_KIND_EXTERNAL_ACTION, updateName
+	if req, err = events.InvocationRequested("p", doc); err != nil {
+		t.Fatal(err)
+	}
+	f.add(events.New(req, f.next()))
+	f.add(events.New(&eventsv1alpha1.InvocationResult{Invocation: inv, Output: commit, Tree: tree}, f.next()))
+	f.add(events.New(&eventsv1alpha1.InvocationFinished{Invocation: inv, Outcome: outcome}, f.next()))
+}
+
+// TestBranchTakesTheBaseOfTheLastUpdate: after a trunk update that succeeded,
+// the kernel writes the plan's head commit on the update's trunk commit, and
+// so does pumi branch. An update that did not succeed moves no base.
+//
+// Verifies: MRG-011
+func TestBranchTakesTheBaseOfTheLastUpdate(t *testing.T) {
+	t.Parallel()
+	ok, failed := eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED, eventsv1alpha1.InvocationFinished_OUTCOME_FAILED
+	type update struct {
+		commit  string
+		outcome eventsv1alpha1.InvocationFinished_Outcome
+	}
+	for name, tc := range map[string]struct {
+		updates []update
+		want    string
+	}{
+		"an update":                 {[]update{{"commit-2", ok}}, "commit-2"},
+		"a later update":            {[]update{{"commit-2", ok}, {"commit-3", ok}}, "commit-3"},
+		"an update that failed":     {[]update{{"commit-2", failed}}, "commit-0"},
+		"a failure after an update": {[]update{{"commit-2", ok}, {"commit-3", failed}}, "commit-2"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			log := signedLog(t)
+			for i, u := range tc.updates {
+				updateRun(t, log, fmt.Sprintf("p/%d", i+2), u.commit, "tree-2", u.outcome)
+			}
+			b, out, err := branchRun(t, log, "p", "pumi/p")
+			if err != nil {
+				t.Fatalf("pumi branch p pumi/p: %v\n%s", err, out)
+			}
+			if b == nil || b.Parent != tc.want || !strings.Contains(out, "with the parent "+tc.want) {
+				t.Errorf("pumi branch asked for %+v and wrote %q, want the parent %s", b, out, tc.want)
+			}
+		})
 	}
 }
 

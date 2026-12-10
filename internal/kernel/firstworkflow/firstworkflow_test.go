@@ -1813,6 +1813,35 @@ func TestTheImplementTaskAsksForTheFollowUps(t *testing.T) {
 	}
 }
 
+// checkTaskSays fails the test unless the first workflow's task id holds each
+// of wants.
+func checkTaskSays(t *testing.T, id string, wants ...string) {
+	t.Helper()
+	task, _ := load(t).Task(id)
+	for _, want := range wants {
+		if !strings.Contains(task, want) {
+			t.Errorf("the %s task does not say %q:\n%s", id, want, task)
+		}
+	}
+}
+
+// TestThePlanAndPlanReviewTasksAskForAndJudgeTheTitle: the planning agent
+// reports the plan's title and plan review judges it.
+//
+// Verifies: MSG-001
+func TestThePlanAndPlanReviewTasksAskForAndJudgeTheTitle(t *testing.T) {
+	t.Parallel()
+	checkTaskSays(t, "plan", "the title: one line that says what the change does", "Do not start it like a trailer")
+	checkTaskSays(t, "review-plan", "Judge the plan's title", "Fail a plan whose title does not say in one line what the change does")
+}
+
+// Verifies: MSG-003
+func TestTheImplementTaskSaysThatTheSummaryIsTheBody(t *testing.T) {
+	t.Parallel()
+	checkTaskSays(t, "implement", "The summary is the body of the pull request and of the merge commit",
+		"in the third person", "Do not say that the living specs under")
+}
+
 // TestOnlyMergedHasMerged: a plan that depends on another starts only when
 // that plan is in a final state that has merged (decision 0197), which in
 // the first workflow is merged and not cancelled.

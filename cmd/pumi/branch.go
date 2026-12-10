@@ -43,7 +43,7 @@ func writeBranch(ctx context.Context, dir string, b cli.Branch) (string, error) 
 	// The commit is the plan's head commit, which the kernel's wiring writes
 	// for the same plan and tree (merge gates MRG-011).
 	commit, _, err := headCommit(ctx, dir, kernel.PlanCommit{
-		Plan: b.Plan, Track: b.Track, SignedOffBy: b.SignedOffBy, Parent: b.Parent, Tree: b.Tree,
+		Plan: b.Plan, Track: b.Track, SignedOffBy: b.SignedOffBy, Parent: b.Parent, Tree: b.Tree, Title: b.Title,
 	})
 	if err != nil {
 		return "", err

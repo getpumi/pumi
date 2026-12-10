@@ -30,12 +30,12 @@ func TestTheWiringWritesThePlansHeadCommitInTheClone(t *testing.T) {
 	for _, tc := range []struct {
 		name, signoff, wantMessage string
 	}{
-		{"with a sign-off", "Ann <ann@example.com>", "Plan p\n\nTrack: t\n\nSigned-off-by: Ann <ann@example.com>\n"},
-		{"without one", "", "Plan p\n\nTrack: t\n"},
+		{"with a sign-off", "Ann <ann@example.com>", "Adds X\n\nPlan: p\nTrack: t\n\nSigned-off-by: Ann <ann@example.com>\n"},
+		{"without one", "", "Adds X\n\nPlan: p\nTrack: t\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			c := kernel.PlanCommit{Plan: "p", Track: "t", SignedOffBy: tc.signoff, Parent: parent, Tree: tree}
+			c := kernel.PlanCommit{Plan: "p", Track: "t", SignedOffBy: tc.signoff, Parent: parent, Tree: tree, Title: "Adds X"}
 			name, text, err := headCommit(t.Context(), dir, c)
 			if err != nil {
 				t.Fatalf("headCommit: %v", err)
@@ -146,7 +146,7 @@ func TestAPlanAddedWithASignOffIsSignedOffInItsBranch(t *testing.T) {
 	r.stop(t)
 	c.must("branch", "--config", c.config, "a1", "pumi/a1")
 	message := gitOutput(t, c.dir, exec.CommandContext(t.Context(), "git", "log", "-1", "--format=%B", "pumi/a1"))
-	if want := "Plan a1\n\nTrack: a\n\nSigned-off-by: Person <" + testPerson + ">"; strings.TrimSpace(message) != want {
+	if want := "Plan a1\n\nPlan: a1\nTrack: a\n\nSigned-off-by: Person <" + testPerson + ">"; strings.TrimSpace(message) != want {
 		t.Errorf("the commit of a1 has the message %q, want %q", message, want)
 	}
 	for _, e := range ofType(c.log(), events.TypePlanAdded) {

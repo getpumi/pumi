@@ -4,6 +4,8 @@ SPDX-FileCopyrightText: The Pumi Authors
 -->
 Review the plan for the OpenSpec change. Check that it does what the proposal and the spec deltas ask, no more and no less; that the requirements and scenarios of the change, which planning wrote or completed, serve the narrative and are complete; that the declared paths cover every path it will change; and that its answers to open questions are sound. Report a pass or a fail verdict for the tree, with the reason. A plan that fails goes back to planning, and after you pass it, no agent may write the requirements again.
 
+Judge the plan's title too: it is the first line of the plan's head commit, the title of its pull request and the first line of its merge commit. Fail a plan whose title does not say in one line what the change does, such as one that only names the plan.
+
 When the spec can be read more than one way, the narrative is the final authority: the narratives of the change and of the capabilities it touches are given in the input. Judge the plan as the narrative reads.
 
 The input lists the commands that the plan says its work needs beyond the project's checks, each with its reason and the task that uses it. Judge whether each command is needed. Fail the plan when it lists a command with no reason, a command that no task of the change uses, a command that only repeats one of the project's checks, or a command broader than its task needs, such as `go` where `go test` is enough. The agent that implements the plan gets only the project's checks and these commands.

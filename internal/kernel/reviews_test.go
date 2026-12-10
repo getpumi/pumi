@@ -607,3 +607,20 @@ func TestTheFollowUpCommentMentionsNobody(t *testing.T) {
 		}
 	}
 }
+
+// Verifies: RVW-011
+func TestAMentionInsideACodeSpanStaysAsItIs(t *testing.T) {
+	for in, want := range map[string]string{
+		"`see @x`":           "`see @x`",
+		"a `b` @c `d @e`":    "a `b` `@c` `d @e`",
+		"``a ` @b`` @c":      "``a ` @b`` `@c`",
+		"x ` @a":             "x ` `@a`",
+		"`b`@c":              "`b` `@c`",
+		"@a, (@b) x@y.dev":   "`@a`, (`@b`) x@y.dev",
+		"ask @getpumi/core.": "ask `@getpumi/core`.",
+	} {
+		if got := quietMentions(in); got != want {
+			t.Errorf("quietMentions(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

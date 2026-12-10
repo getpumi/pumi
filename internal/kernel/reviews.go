@@ -446,15 +446,57 @@ func (r *planRun) reviewCommentsSection(inv *workflowv1alpha1.Invoke) string {
 	return b.String()
 }
 
-// mention matches an @mention of a login or a team that is not inside a word,
-// an email address or a code span: GitHub notifies the person or team it names.
-var mention = regexp.MustCompile("(^|[^\\w`@./-])@([A-Za-z0-9][A-Za-z0-9-]*(?:/[A-Za-z0-9._-]+)?)")
+// mention matches an @mention of a login or a team that is not inside a word
+// or an email address: GitHub notifies the person or team it names.
+var mention = regexp.MustCompile(`(^|[^\w@./-])@([A-Za-z0-9][A-Za-z0-9-]*(?:/[A-Za-z0-9_-]+)?)`)
 
-// quietMentions puts each @mention of text in a code span, where GitHub
-// notifies nobody, so that the comment Pumi posts with the person's token
-// pings no one (decision 0574).
+// quietMentions puts each @mention of text outside its code spans in a code
+// span, where GitHub notifies nobody, so that the comment Pumi posts with the
+// person's token pings no one (decision 0574). Text inside a code span, a run
+// of backticks to the next run of the same length, stays as it is.
 func quietMentions(text string) string {
-	return mention.ReplaceAllString(text, "${1}`@${2}`")
+	var out strings.Builder
+	for text != "" {
+		open := strings.IndexByte(text, '`')
+		if open < 0 {
+			open = len(text)
+		}
+		quiet := mention.ReplaceAllString(text[:open], "${1}`@${2}`")
+		if strings.HasPrefix(quiet, "`@") && strings.HasSuffix(out.String(), "`") {
+			// A span right after another would join its backticks to the run before.
+			out.WriteByte(' ')
+		}
+		out.WriteString(quiet)
+		text = text[open:]
+		ticks := backtickRun(text)
+		end := spanEnd(text, ticks)
+		out.WriteString(text[:end])
+		text = text[end:]
+	}
+	return out.String()
+}
+
+// backtickRun returns the number of backticks that text starts with.
+func backtickRun(text string) int {
+	return len(text) - len(strings.TrimLeft(text, "`"))
+}
+
+// spanEnd returns where the code span that text starts with, opened by a run
+// of n backticks, ends: after the next run of exactly n backticks, or, when no
+// run closes it, after the opening run, which is then plain backticks.
+func spanEnd(text string, n int) int {
+	for i := n; i < len(text); {
+		if text[i] != '`' {
+			i++
+			continue
+		}
+		run := backtickRun(text[i:])
+		if run == n {
+			return i + run
+		}
+		i += run
+	}
+	return n
 }
 
 // followUpsBody returns the body of the comment that posts the proposals. Its

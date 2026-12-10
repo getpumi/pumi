@@ -453,7 +453,8 @@ var mention = regexp.MustCompile(`(^|[^\w@./-])@([A-Za-z0-9][A-Za-z0-9-]*(?:/[A-
 // quietMentions puts each @mention of text outside its code spans in a code
 // span, where GitHub notifies nobody, so that the comment Pumi posts with the
 // person's token pings no one (decision 0574). Text inside a code span, a run
-// of backticks to the next run of the same length, stays as it is.
+// of backticks to the next run of the same length, stays as it is; a run that
+// no run closes is escaped, so that it cannot pair with an added span.
 func quietMentions(text string) string {
 	var out strings.Builder
 	for text != "" {
@@ -462,15 +463,23 @@ func quietMentions(text string) string {
 			open = len(text)
 		}
 		quiet := mention.ReplaceAllString(text[:open], "${1}`@${2}`")
-		if strings.HasPrefix(quiet, "`@") && strings.HasSuffix(out.String(), "`") {
-			// A span right after another would join its backticks to the run before.
+		text = text[open:]
+		// Backticks that touch join into one run, which ends or opens a span
+		// elsewhere, so an added span keeps a space from the ones beside it.
+		if strings.HasPrefix(quiet, "`") && strings.HasSuffix(out.String(), "`") {
 			out.WriteByte(' ')
 		}
 		out.WriteString(quiet)
-		text = text[open:]
+		if strings.HasSuffix(quiet, "`") && text != "" {
+			out.WriteByte(' ')
+		}
 		ticks := backtickRun(text)
 		end := spanEnd(text, ticks)
-		out.WriteString(text[:end])
+		if end == ticks && end > 0 {
+			out.WriteString(strings.Repeat("\\`", ticks))
+		} else {
+			out.WriteString(text[:end])
+		}
 		text = text[end:]
 	}
 	return out.String()

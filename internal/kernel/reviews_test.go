@@ -591,3 +591,38 @@ func TestTheLinesOfALineCommentStayInsideTheirFence(t *testing.T) {
 		t.Errorf("the line comment's text is\n%s", text)
 	}
 }
+
+// Verifies: RVW-011
+func TestTheFollowUpCommentMentionsNobody(t *testing.T) {
+	run, invocation := proposingRun(t)
+	run.finish(invocation, `{"proposals":[{"comment":"r2","kind":"KIND_NOTHING","reason":"@ana said so"},`+
+		`{"comment":"c2","kind":"KIND_ISSUE","title":"Ask @getpumi/core","text":"cc @octo-cat, (@bob) and x@y.dev; keep `+"`@ana`"+`","reason":"@ana"}]}`,
+		"t9", eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED)
+	run.drain()
+	body := run.last().GetForgeAction().GetBody()
+	checkHolds(t, body, "`@ana` said so", "Ask `@getpumi/core`", "cc `@octo-cat`, (`@bob`) and x@y.dev; keep `@ana`", "Why: `@ana`")
+	for _, bare := range []string{" @ana", " @octo-cat", "(@bob", " @getpumi"} {
+		if strings.Contains(body, bare) {
+			t.Errorf("the body mentions %q:\n%s", bare, body)
+		}
+	}
+}
+
+// Verifies: RVW-011
+func TestAMentionInsideACodeSpanStaysAsItIs(t *testing.T) {
+	for in, want := range map[string]string{
+		"`see @x`":           "`see @x`",
+		"a `b` @c `d @e`":    "a `b` `@c` `d @e`",
+		"``a ` @b`` @c":      "``a ` @b`` `@c`",
+		"x ` @a":             "x \\` `@a`",
+		"@a`c`":              "`@a` `c`",
+		"`a` `` @b":          "`a` \\`\\` `@b`",
+		"`b`@c":              "`b` `@c`",
+		"@a, (@b) x@y.dev":   "`@a`, (`@b`) x@y.dev",
+		"ask @getpumi/core.": "ask `@getpumi/core`.",
+	} {
+		if got := quietMentions(in); got != want {
+			t.Errorf("quietMentions(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

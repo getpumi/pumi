@@ -10,6 +10,12 @@
 
 version: "2"
 
+run:
+  # golangci-lint takes a lock in the temporary directory and gives up after
+  # five seconds when another run holds it; two pumi runs on one computer
+  # failed their checks that way. A second run waits for the first instead.
+  allow-serial-runners: true
+
 linters:
   # Each linter is named, so an upgrade of golangci-lint never turns on a new
   # linter by itself (decision 0062).

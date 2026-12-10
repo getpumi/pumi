@@ -11,6 +11,7 @@ package kernel
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -445,9 +446,71 @@ func (r *planRun) reviewCommentsSection(inv *workflowv1alpha1.Invoke) string {
 	return b.String()
 }
 
+// mention matches an @mention of a login or a team that is not inside a word
+// or an email address: GitHub notifies the person or team it names.
+var mention = regexp.MustCompile(`(^|[^\w@./-])@([A-Za-z0-9][A-Za-z0-9-]*(?:/[A-Za-z0-9_-]+)?)`)
+
+// quietMentions puts each @mention of text outside its code spans in a code
+// span, where GitHub notifies nobody, so that the comment Pumi posts with the
+// person's token pings no one (decision 0574). Text inside a code span, a run
+// of backticks to the next run of the same length, stays as it is; a run that
+// no run closes is escaped, so that it cannot pair with an added span.
+func quietMentions(text string) string {
+	var out strings.Builder
+	for text != "" {
+		open := strings.IndexByte(text, '`')
+		if open < 0 {
+			open = len(text)
+		}
+		quiet := mention.ReplaceAllString(text[:open], "${1}`@${2}`")
+		text = text[open:]
+		// Backticks that touch join into one run, which ends or opens a span
+		// elsewhere, so an added span keeps a space from the ones beside it.
+		if strings.HasPrefix(quiet, "`") && strings.HasSuffix(out.String(), "`") {
+			out.WriteByte(' ')
+		}
+		out.WriteString(quiet)
+		if strings.HasSuffix(quiet, "`") && text != "" {
+			out.WriteByte(' ')
+		}
+		ticks := backtickRun(text)
+		end := spanEnd(text, ticks)
+		if end == ticks && end > 0 {
+			out.WriteString(strings.Repeat("\\`", ticks))
+		} else {
+			out.WriteString(text[:end])
+		}
+		text = text[end:]
+	}
+	return out.String()
+}
+
+// backtickRun returns the number of backticks that text starts with.
+func backtickRun(text string) int {
+	return len(text) - len(strings.TrimLeft(text, "`"))
+}
+
+// spanEnd returns where the code span that text starts with, opened by a run
+// of n backticks, ends: after the next run of exactly n backticks, or, when no
+// run closes it, after the opening run, which is then plain backticks.
+func spanEnd(text string, n int) int {
+	for i := n; i < len(text); {
+		if text[i] != '`' {
+			i++
+			continue
+		}
+		run := backtickRun(text[i:])
+		if run == n {
+			return i + run
+		}
+		i += run
+	}
+	return n
+}
+
 // followUpsBody returns the body of the comment that posts the proposals. Its
 // first line names the plan, by which the forge adapter finds an earlier
-// comment (requirement RVW-011).
+// comment (requirement RVW-011). It mentions nobody (decision 0574).
 func (r *planRun) followUpsBody() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Proposed follow-ups of the plan %s\n\nPumi files nothing: a person decides what to file.\n", r.plan)
@@ -462,7 +525,7 @@ func (r *planRun) followUpsBody() string {
 			}
 		}
 	}
-	return b.String()
+	return quietMentions(b.String())
 }
 
 // proposalText says what is proposed and why.

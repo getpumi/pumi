@@ -91,7 +91,7 @@ func newReviewKernel(t *testing.T, c *logClient, step configv1alpha1.Project_Arc
 			Input:     &harnessv1alpha1.Input{Repo: "case", Tree: "t1"},
 		},
 		HeadCommit: func(_ context.Context, pc PlanCommit) (string, string, error) {
-			return "head-" + pc.Tree, shared.HeadCommitText(pc.Tree, pc.Parent, "1700000000 +0000", pc.Plan, pc.Track, pc.SignedOffBy), nil
+			return "head-" + pc.Tree, shared.HeadCommitText(pc.Tree, pc.Parent, "1700000000 +0000", pc.Title, pc.Plan, pc.Track, pc.SignedOffBy), nil
 		},
 		Resolve: func(context.Context, *runnerv1alpha1.Invocation) (bool, string, error) {
 			t.Error("the kernel asked whether an action happened")

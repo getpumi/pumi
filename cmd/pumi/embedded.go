@@ -302,6 +302,9 @@ func runKernel(ctx context.Context, kc kernel.Config, dir, configPath, trunk str
 		return headCommit(ctx, dir, c)
 	}
 	kc.HasFile = func(ctx context.Context, tree, path string) (bool, error) { return hasFile(ctx, dir, tree, path) }
+	kc.ChangedPaths = func(ctx context.Context, from, to string) ([]string, error) {
+		return changedPaths(ctx, dir, from, to)
+	}
 	kc.AddChange = func(ctx context.Context, tree, change string) (string, error) {
 		return addChange(ctx, dir, tree, change)
 	}
@@ -380,6 +383,9 @@ func kernelConfig(cfg *config, plane controlplane.Config) kernel.Config {
 		// The forge action of an external action names the trunk
 		// (forge-adapter FRG-003).
 		TrunkBranch: cfg.file.GetTrunk(),
+		// The Reviewed-by trailer of a merge names the published identity of
+		// each person that forge.identities gives one (merge-message MSG-006).
+		Identities: cfg.identities(),
 		// The kernel chooses the model roles of an arbitration's challenger
 		// and arbitrator by their models and makers (arbitration ARB-006).
 		Models:      kernelModels(cfg),

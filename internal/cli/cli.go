@@ -14,7 +14,9 @@ import (
 
 	attestationv1alpha1 "getpumi.dev/pumi/api/gen/pumi/attestation/v1alpha1"
 	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
 	"getpumi.dev/pumi/internal/shared"
 )
 
@@ -60,6 +62,17 @@ type Env struct {
 	// exception that tree, so that the plan's tree holds exactly the entries
 	// (requirement EXC-011).
 	EntriesTree func(ctx context.Context, tree string, entries []*harnessv1alpha1.ExceptionRequest_Entry) (string, []*harnessv1alpha1.PersonChange, error)
+	// PlanningTitle returns the title of the result res of the invocation
+	// whose document is doc, and whether the result gives the plan one, as the
+	// kernel reads it, which pumi branch writes in the plan's head commit
+	// (merge-message MSG-002).
+	PlanningTitle func(doc *runnerv1alpha1.Invocation, res *eventsv1alpha1.InvocationResult) (string, bool, error)
+	// UpdatedBase returns the base commit that the result res of the invocation
+	// whose document is doc gives its plan once that invocation succeeds, and
+	// whether it gives one, as the kernel reads it, which pumi branch makes the
+	// parent of the plan's head commit (merge gates MRG-011, trunk-update
+	// UPD-004).
+	UpdatedBase func(doc *runnerv1alpha1.Invocation, res *eventsv1alpha1.InvocationResult) (string, bool, error)
 	// GitUser returns the clone's git user.name and user.email, which pumi add
 	// and pumi confirm record as the sign-off of a plan with --signoff (merge
 	// gates MRG-002). It may return them empty; the commands refuse that.
@@ -84,6 +97,9 @@ type Branch struct {
 	SignedOffBy string
 	// Tree is the commit's tree, and Parent its parent.
 	Tree, Parent string
+	// Title is the plan's title, the first line of the commit's message
+	// (merge-message MSG-002).
+	Title string
 }
 
 // Session is the person's session with the control plane.
@@ -268,7 +284,7 @@ var commands = map[string]func(ctx context.Context, name string, args []string, 
 		return personCommand(1, nil, resetRole)(ctx, name+" reset", args[1:], env)
 	},
 	"branch": func(ctx context.Context, name string, args []string, env Env) error {
-		return personCommand(2, nil, writeBranch(env.Branch))(ctx, name, args, env)
+		return personCommand(2, nil, writeBranch(env.Branch, env.PlanningTitle, env.UpdatedBase))(ctx, name, args, env)
 	},
 	"log": func(ctx context.Context, name string, args []string, env Env) error {
 		return personCommand(1, nil, func(ctx context.Context, s *Session, args []string, w io.Writer) error {

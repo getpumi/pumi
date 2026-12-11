@@ -9,6 +9,7 @@ The change may hold only its narratives and a rough definition of done. When the
 Report:
 
 - the plan, as Markdown: what you will change and in what order;
+- the title: one line that says what the change does, such as `Reviewed-by names the published identity`, not the plan's name. It is the first line of the plan's head commit, and so the title of its pull request and the first line of its merge commit; the plan's name goes on a `Plan:` line below it. Do not start it like a trailer, with a word and a colon such as `Signed-off-by:`: Pumi then uses `Plan <plan>` in its place;
 - the declared paths: the patterns of every path the change will touch, relative to the root of the repository. Include each file that must change when another file of the change does, such as a list of files that a test checks is complete. A change to a path outside them fails the scope gate;
 - the open questions: anything the change leaves ambiguous that changes what you would build. Give each your own answer. Do not ask about what you can find out from the repository;
 - the requirements with no test: each requirement that the change adds or modifies and that no test of the change will verify, by its ID, with the reason and how it is verified instead. Every other such requirement needs a test with a `Verifies:` line that names its ID;

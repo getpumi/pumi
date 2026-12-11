@@ -27,7 +27,7 @@ func headCommit(ctx context.Context, dir string, c kernel.PlanCommit) (name, tex
 	if err != nil {
 		return "", "", err
 	}
-	text = shared.HeadCommitText(c.Tree, c.Parent, date, c.Plan, c.Track, c.SignedOffBy)
+	text = shared.HeadCommitText(c.Tree, c.Parent, date, c.Title, c.Plan, c.Track, c.SignedOffBy)
 	name, err = gitRun(dir, text, exec.CommandContext(ctx, "git", "hash-object", "-t", "commit", "-w", "--stdin"))
 	if err != nil {
 		return "", "", err

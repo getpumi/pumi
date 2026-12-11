@@ -181,6 +181,41 @@ func TestHasFileReadsTheTree(t *testing.T) {
 	}
 }
 
+// TestChangedPathsReportsThePathsThatDiffer: the wiring reports the paths of
+// the files that differ between two trees of the clone, and none for the same
+// tree twice.
+//
+// Verifies: MSG-004
+func TestChangedPathsReportsThePathsThatDiffer(t *testing.T) {
+	t.Parallel()
+	dir := newClone(t)
+	from := committedTree(t, dir, map[string]string{"openspec/specs/a/spec.md": "A.\n", "README.md": "Read.\n"})
+	to := committedTree(t, dir, map[string]string{"openspec/specs/a/spec.md": "A, changed.\n", "openspec/specs/b/spec.md": "B.\n"})
+	got, err := changedPaths(t.Context(), dir, from, to)
+	if want := []string{"openspec/specs/a/spec.md", "openspec/specs/b/spec.md"}; err != nil || !slices.Equal(got, want) {
+		t.Errorf("changedPaths = %q, %v; want %q", got, err, want)
+	}
+	if got, err := changedPaths(t.Context(), dir, to, to); err != nil || len(got) != 0 {
+		t.Errorf("changedPaths of the same tree twice = %q, %v; want none", got, err)
+	}
+	// git diff-tree --stdin passes over a name that is not an object's full
+	// name with no error, so each is refused, named with its type.
+	commit := gitOutput(t, dir, exec.CommandContext(t.Context(), "git", "rev-parse", "HEAD"))
+	for name, tc := range map[string]struct{ input, typ string }{
+		"a tree that the clone does not have": {strings.Repeat("1", len(to)), "missing"},
+		"a commit":                            {commit, "commit"},
+		"a ref name":                          {"HEAD^{tree}", "tree"},
+		"a short id":                          {to[:12], "tree"},
+	} {
+		for _, trees := range [][2]string{{tc.input, to}, {from, tc.input}} {
+			_, err := changedPaths(t.Context(), dir, trees[0], trees[1])
+			if err == nil || !strings.Contains(err.Error(), tc.input) || !strings.Contains(err.Error(), tc.typ) {
+				t.Errorf("changedPaths of %s = %v, want an error that names %s and the type %s", name, err, tc.input, tc.typ)
+			}
+		}
+	}
+}
+
 // TestReadConfigRefusesABadProjectSection: an empty command, a convention
 // file that is not a path inside the repository, an agent email that is not a
 // bare email and a judging rule that would remove or replace Pumi's are

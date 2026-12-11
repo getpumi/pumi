@@ -303,6 +303,7 @@ func (r *planRun) followPlanning(res *eventsv1alpha1.InvocationResult, output pr
 	if err := parseOutput(res, &out, "planning output"); err != nil {
 		return err
 	}
+	r.title = out.GetTitle()
 	r.declared, r.noTest, r.planned = out.GetDeclaredPaths(), out.GetNoTest(), true
 	r.tasksForAPerson = out.GetTasksForAPerson()
 	// The output replaces the plan whole; an earlier change it leaves out is
@@ -349,6 +350,40 @@ func (r *planRun) followJudgment(res *eventsv1alpha1.InvocationResult, output pr
 	}
 	r.audit = append(r.audit, &out)
 	return nil
+}
+
+// PlanningTitle returns the title that res, the result of the invocation whose
+// document is doc, gives its plan, and whether it gives one: only a planning
+// output that asks for nothing does. The wiring gives it to pumi branch, so
+// that it reads the title that the kernel keeps (merge-message MSG-002).
+func PlanningTitle(doc *runnerv1alpha1.Invocation, res *eventsv1alpha1.InvocationResult) (string, bool, error) {
+	if protoreflect.FullName(doc.GetOutputMessage()) != planningOutput || res.GetOutput() == "" {
+		return "", false, nil
+	}
+	if asked, excepted := askedBy(res, doc); len(asked) > 0 || excepted != nil {
+		return "", false, nil
+	}
+	var out workflowv1alpha1.PlanningOutput
+	if err := parseOutput(res, &out, "planning output"); err != nil {
+		return "", false, err
+	}
+	return out.GetTitle(), true, nil
+}
+
+// UpdatedBase returns the base commit that res, the result of the invocation
+// whose document is doc, gives its plan once that invocation succeeds, and
+// whether it gives one: only a trunk update's does. The wiring gives it to
+// pumi branch, so that its parent is that of the head commit the kernel checked
+// (merge gates MRG-011, trunk-update UPD-004).
+func UpdatedBase(doc *runnerv1alpha1.Invocation, res *eventsv1alpha1.InvocationResult) (string, bool, error) {
+	if protoreflect.FullName(doc.GetOutputMessage()) != updateOutput || res.GetOutput() == "" {
+		return "", false, nil
+	}
+	var out forgev1alpha1.Update
+	if err := parseOutput(res, &out, "update"); err != nil {
+		return "", false, err
+	}
+	return out.GetTrunkCommit(), true, nil
 }
 
 // parseOutput reads the output of res into m, which is what, such as the
@@ -868,7 +903,9 @@ func earlierWorkSection(s *stoppedRun) string {
 }
 
 // planningOutputSection returns the section of the task of an agent run that
-// asks for the planning output (decisions 0326 and 0332): the plan, the
+// asks for the planning output (decisions 0326 and 0332): the title as
+// shared.PlanTitle gives it to the plan's head commit, saying so when that is
+// not the output's title (merge-message MSG-001 and MSG-002), the plan, the
 // declared paths and each change of the plan's last planning output, with its
 // id, the part it changes, what and why, and the recorded decision it is to,
 // or none.
@@ -878,6 +915,11 @@ func (r *planRun) planningOutputSection() string {
 	if !r.planned {
 		b.WriteString("\n- none yet: the plan has no planning output\n")
 		return b.String()
+	}
+	title := shared.PlanTitle(r.title, r.plan)
+	quote(&b, "The title:", title)
+	if title != strings.Join(strings.Fields(r.title), " ") {
+		quote(&b, "Pumi publishes the title above, because the planning output's title is empty or starts like a trailer. The planning output gave:", r.title)
 	}
 	quote(&b, "The plan:", r.planText)
 	list(&b, "The declared paths:", quoted(r.declared))

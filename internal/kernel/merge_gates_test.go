@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"google.golang.org/protobuf/reflect/protoreflect"
+
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
 	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
@@ -93,9 +95,148 @@ func TestTheDcoStateRequestsTheCheckWithThePlansHeadCommit(t *testing.T) {
 			t.Errorf("%s requests the component %q, want checks", state, doc.GetComponent().GetName())
 		}
 	}
-	want := PlanCommit{Plan: "p1", Track: "a", SignedOffBy: "Ann <ann@example.com>", Parent: "c0", Tree: inputTree}
+	want := PlanCommit{Plan: "p1", Track: "a", SignedOffBy: "Ann <ann@example.com>", Parent: "c0", Tree: inputTree, Title: "Plan p1"}
 	if len(w.asked) == 0 || w.asked[0] != want {
 		t.Errorf("the wiring was asked for %+v, want %+v", w.asked, want)
+	}
+}
+
+// askedTitle returns the title of the head commit that the wiring w was asked
+// for when the plan's dco state started.
+func askedTitle(t *testing.T, k *kernel, r *planRun, w *headCommitWriter) string {
+	t.Helper()
+	documentOfState(t, k, r, "dco")
+	if len(w.asked) == 0 {
+		t.Fatal("the wiring was asked for no head commit")
+	}
+	return w.asked[len(w.asked)-1].Title
+}
+
+// Verifies: MRG-001, MSG-002
+func TestTheHeadCommitHasTheTitleOfTheLastPlanningOutput(t *testing.T) {
+	t.Parallel()
+	w := &headCommitWriter{}
+	k, r := headCommitKernel(t, w, "", "c0")
+	succeeded(t, k, r, "planning", `{"title":"Adds X"}`, "")
+	if got := askedTitle(t, k, r, w); got != "Adds X" {
+		t.Errorf("the head commit has the title %q, want Adds X", got)
+	}
+	succeeded(t, k, r, "planning", `{"title":"Other","commandRequests":[{"command":"make license","reason":"r","task":"1.1"}]}`, "")
+	if got := askedTitle(t, k, r, w); got != "Adds X" {
+		t.Errorf("after an output that asks for commands the title is %q, want Adds X", got)
+	}
+	asked := len(w.asked)
+	succeeded(t, k, r, "planning", `{"title":"Adds Y"}`, "")
+	if got := askedTitle(t, k, r, w); got != "Adds Y" || len(w.asked) != asked+1 {
+		t.Errorf("after a new title the wiring was asked %d more times, the last with %q, want once with Adds Y", len(w.asked)-asked, got)
+	}
+}
+
+// TestPlanningTitleReadsAsTheKernelDoes: the title that the wiring gives pumi
+// branch is the one the kernel keeps of the same result.
+//
+// Verifies: MRG-011, MSG-002
+func TestPlanningTitleReadsAsTheKernelDoes(t *testing.T) {
+	t.Parallel()
+	const (
+		agent    = harnessv1alpha1.Component_KIND_AGENT_RUN
+		check    = harnessv1alpha1.Component_KIND_CHECK
+		commands = `"command_requests":[{"command":"make license","reason":"r","task":"1.1"}]`
+		excepted = `"exception_request":{"kind":"KIND_DEFERRAL","rule":"0092","reason":"r","task":"1.1","deferred":"d"}`
+	)
+	for name, tc := range map[string]struct {
+		kind    harnessv1alpha1.Component_Kind
+		message protoreflect.FullName
+		output  string
+		title   string
+		ok      bool
+	}{
+		"a title":                     {agent, planningOutput, `{"title":"Adds X"}`, "Adds X", true},
+		"no title":                    {agent, planningOutput, `{"plan":"p"}`, "", true},
+		"a null exception request":    {agent, planningOutput, `{"title":"Adds X","exceptionRequest":null}`, "Adds X", true},
+		"commands":                    {agent, planningOutput, `{"title":"Other",` + commands + `}`, "", false},
+		"an exception":                {agent, planningOutput, `{"title":"Other",` + excepted + `}`, "", false},
+		"a request of no agent run":   {check, planningOutput, `{"title":"Adds X",` + commands + `}`, "Adds X", true},
+		"no output":                   {agent, planningOutput, "", "", false},
+		"the output of another stage": {agent, planReviewOutput, `{"title":"Other"}`, "", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			doc := &runnerv1alpha1.Invocation{Component: &harnessv1alpha1.Component{Kind: tc.kind}, OutputMessage: string(tc.message)}
+			title, ok, err := PlanningTitle(doc, &eventsv1alpha1.InvocationResult{Invocation: "p1/1", Output: tc.output})
+			if err != nil || title != tc.title || ok != tc.ok {
+				t.Errorf("PlanningTitle = %q, %t, %v; want %q, %t", title, ok, err, tc.title, tc.ok)
+			}
+		})
+	}
+}
+
+// TestUpdatedBaseReadsAsTheKernelDoes: the base commit that the wiring gives
+// pumi branch is the one the kernel takes from the same result.
+//
+// Verifies: MRG-011
+func TestUpdatedBaseReadsAsTheKernelDoes(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		message protoreflect.FullName
+		output  string
+		commit  string
+		ok      bool
+	}{
+		"an update":                 {updateOutput, `{"trunkCommit":"c2","trunkTree":"t2"}`, "c2", true},
+		"no output":                 {updateOutput, "", "", false},
+		"the output of another run": {planningOutput, `{"title":"Adds X"}`, "", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			doc := &runnerv1alpha1.Invocation{OutputMessage: string(tc.message)}
+			commit, ok, err := UpdatedBase(doc, &eventsv1alpha1.InvocationResult{Invocation: "p1/1", Output: tc.output})
+			if err != nil || commit != tc.commit || ok != tc.ok {
+				t.Errorf("UpdatedBase = %q, %t, %v; want %q, %t", commit, ok, err, tc.commit, tc.ok)
+			}
+		})
+	}
+}
+
+// Verifies: MRG-011
+func TestUpdatedBaseRefusesAnOutputThatDoesNotParse(t *testing.T) {
+	t.Parallel()
+	doc := &runnerv1alpha1.Invocation{OutputMessage: string(updateOutput)}
+	_, ok, err := UpdatedBase(doc, &eventsv1alpha1.InvocationResult{Invocation: "p1/1", Output: `{"trunkCommit":`})
+	if ok || err == nil || !strings.Contains(err.Error(), "p1/1") {
+		t.Errorf("UpdatedBase = %t, %v; want an error that names p1/1", ok, err)
+	}
+}
+
+// Verifies: MSG-002
+func TestPlanningTitleRefusesAnOutputThatDoesNotParse(t *testing.T) {
+	t.Parallel()
+	doc := &runnerv1alpha1.Invocation{OutputMessage: string(planningOutput)}
+	_, ok, err := PlanningTitle(doc, &eventsv1alpha1.InvocationResult{Invocation: "p1/1", Output: `{"title":`})
+	if ok || err == nil || !strings.Contains(err.Error(), "p1/1") {
+		t.Errorf("PlanningTitle = %t, %v; want an error that names p1/1", ok, err)
+	}
+}
+
+// Verifies: MRG-001, MSG-002
+func TestAPlanWithNoTitleNamesThePlan(t *testing.T) {
+	t.Parallel()
+	for name, out := range map[string]string{
+		"no planning output": "",
+		"no title":           `{"plan":"p"}`,
+		"a trailer":          `{"title":"Signed-off-by: Jane <jane@example.com>"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := &headCommitWriter{}
+			k, r := headCommitKernel(t, w, "", "c0")
+			if out != "" {
+				succeeded(t, k, r, "planning", out, "")
+			}
+			if got := askedTitle(t, k, r, w); got != "Plan p1" {
+				t.Errorf("the head commit has the title %q, want Plan p1", got)
+			}
+		})
 	}
 }
 

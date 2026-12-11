@@ -282,6 +282,16 @@
           "description": "The executable, relative to the directory of the configuration file or\n absolute.",
           "type": "string"
         },
+        "identities": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "The name and address, in `Name \u003cemail\u003e` form, that Pumi publishes for the\n person of each login of reviewers, which the Reviewed-by trailer of a merge\n gives in place of the person (merge-message MSG-005 and MSG-006, decision\n 0589). pumi refuses a login that reviewers does not map, a value of another\n form and two logins of one person with different identities.",
+          "propertyNames": {
+            "type": "string"
+          },
+          "type": "object"
+        },
         "repository": {
           "default": "",
           "description": "The repository on the forge, such as owner/name.",

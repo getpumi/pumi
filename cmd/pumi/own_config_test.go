@@ -656,6 +656,20 @@ func TestTheOwnImplementTaskAsksForTheFollowUps(t *testing.T) {
 	checkTaskMentions(t, ownFullWorkflowLoaded(t), "implement", "followUps")
 }
 
+// TestTheOwnTasksAskForTheTitleAndTheSummary: Pumi's own tasks ask the
+// planning agent for the plan's title, plan review to judge it and the
+// implementer for a summary that is the body of the merge.
+//
+// Verifies: MSG-001, MSG-003
+func TestTheOwnTasksAskForTheTitleAndTheSummary(t *testing.T) {
+	t.Parallel()
+	wf := ownFullWorkflowLoaded(t)
+	checkTaskMentions(t, wf, "plan", "the title: one line that says what the change does", "Do not start it like a trailer")
+	checkTaskMentions(t, wf, "review-plan", "Judge the plan's title", "Fail a plan whose title does not say in one line what the change does")
+	checkTaskMentions(t, wf, "implement", "The summary is the body of the pull request and of the merge commit",
+		"in the third person", "Do not say that the living specs under")
+}
+
 // ownFullWorkflowLoaded loads the full workflow of Pumi's own runs, as the
 // configuration names it.
 func ownFullWorkflowLoaded(t *testing.T) *workflow.Workflow {

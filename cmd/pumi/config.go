@@ -29,6 +29,7 @@ import (
 	"getpumi.dev/pumi/internal/kernel/firstworkflow"
 	"getpumi.dev/pumi/internal/kernel/workflow"
 	"getpumi.dev/pumi/internal/runner"
+	"getpumi.dev/pumi/internal/shared"
 )
 
 // config is the configuration file of pumi, read (decision 0207).
@@ -223,7 +224,48 @@ func checkForgeSection(path string, f *configv1alpha1.Forge) []error {
 			problem("forge.reviewers maps the login %q to an empty person", login)
 		}
 	}
+	checkIdentities(f, problem)
 	return errs
+}
+
+// checkIdentities reports to problem each identity of forge.identities that is
+// for a login that forge.reviewers does not map, that is not `Name <email>`, or
+// that differs from that of another login of the same person (merge-message
+// MSG-005).
+func checkIdentities(f *configv1alpha1.Forge, problem func(format string, args ...any)) {
+	// first holds, by person, the first login that gives the person an
+	// identity.
+	first := map[string]string{}
+	for _, login := range slices.Sorted(maps.Keys(f.GetIdentities())) {
+		identity := f.GetIdentities()[login]
+		person, reviewer := f.GetReviewers()[login]
+		if !reviewer {
+			problem("forge.identities gives an identity for the login %q, which forge.reviewers does not map", login)
+			continue
+		}
+		if shared.ParseIdentity(identity) == (shared.SignOff{}) {
+			problem("forge.identities maps the login %q to %q, which is not `Name <email>`", login, identity)
+		}
+		other, ok := first[person]
+		if !ok {
+			first[person] = login
+			continue
+		}
+		if f.GetIdentities()[other] != identity {
+			problem("forge.identities gives the logins %q and %q of the person %q different identities", other, login, person)
+		}
+	}
+}
+
+// identities returns the identity that forge.identities publishes for each
+// person that forge.reviewers gives its login (merge-message MSG-006).
+func (c *config) identities() map[string]string {
+	f := c.file.GetForge()
+	out := map[string]string{}
+	for login, identity := range f.GetIdentities() {
+		out[f.GetReviewers()[login]] = identity
+	}
+	return out
 }
 
 // isWebURL reports whether s is an absolute http or https URL with a host.

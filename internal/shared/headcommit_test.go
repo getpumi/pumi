@@ -13,11 +13,11 @@ import (
 // Verifies: MRG-001
 func TestTheHeadCommitTextHasTheTreeTheParentAndPumiAsAuthorAndCommitter(t *testing.T) {
 	t.Parallel()
-	got := shared.HeadCommitText("t1", "c0", "1700000000 +0100", "p", "t", "Ann <ann@example.com>")
+	got := shared.HeadCommitText("t1", "c0", "1700000000 +0100", "Adds X", "p", "t", "Ann <ann@example.com>")
 	want := "tree t1\nparent c0\n" +
 		"author Pumi <pumi@pumi.invalid> 1700000000 +0100\n" +
 		"committer Pumi <pumi@pumi.invalid> 1700000000 +0100\n" +
-		"\nPlan p\n\nTrack: t\n\nSigned-off-by: Ann <ann@example.com>\n"
+		"\nAdds X\n\nPlan: p\nTrack: t\n\nSigned-off-by: Ann <ann@example.com>\n"
 	if got != want {
 		t.Errorf("HeadCommitText = %q, want %q", got, want)
 	}
@@ -26,21 +26,73 @@ func TestTheHeadCommitTextHasTheTreeTheParentAndPumiAsAuthorAndCommitter(t *test
 // Verifies: MRG-001
 func TestTheHeadCommitTextOfAPlanWithNoSignOffHasNoSignedOffByLine(t *testing.T) {
 	t.Parallel()
-	got := shared.HeadCommitText("t1", "c0", "1700000000 +0000", "p", "t", "")
-	if !strings.HasSuffix(got, "\n\nPlan p\n\nTrack: t\n") || strings.Contains(got, "Signed-off-by") {
-		t.Errorf("HeadCommitText = %q, want the message Plan p, a blank line and Track: t, with no Signed-off-by line", got)
+	got := shared.HeadCommitText("t1", "c0", "1700000000 +0000", "Adds X", "p", "t", "")
+	if !strings.HasSuffix(got, "\n\nAdds X\n\nPlan: p\nTrack: t\n") || strings.Contains(got, "Signed-off-by") {
+		t.Errorf("HeadCommitText = %q, want the message Adds X, a blank line, Plan: p and Track: t, with no Signed-off-by line", got)
 	}
 }
 
 // Verifies: MRG-001
 func TestTheHeadCommitTextIsTheSameForTheSameInputs(t *testing.T) {
 	t.Parallel()
-	a := shared.HeadCommitText("t1", "c0", "1700000000 +0000", "p", "t", "Ann <ann@example.com>")
-	b := shared.HeadCommitText("t1", "c0", "1700000000 +0000", "p", "t", "Ann <ann@example.com>")
+	a := shared.HeadCommitText("t1", "c0", "1700000000 +0000", "Adds X", "p", "t", "Ann <ann@example.com>")
+	b := shared.HeadCommitText("t1", "c0", "1700000000 +0000", "Adds X", "p", "t", "Ann <ann@example.com>")
 	if a != b {
 		t.Errorf("the same inputs gave %q and %q", a, b)
 	}
-	if c := shared.HeadCommitText("t2", "c0", "1700000000 +0000", "p", "t", "Ann <ann@example.com>"); c == a {
+	if c := shared.HeadCommitText("t2", "c0", "1700000000 +0000", "Adds X", "p", "t", "Ann <ann@example.com>"); c == a {
 		t.Error("another tree gave the same text")
+	}
+	if c := shared.HeadCommitText("t1", "c0", "1700000000 +0000", "Adds Y", "p", "t", "Ann <ann@example.com>"); c == a {
+		t.Error("another title gave the same text")
+	}
+}
+
+// Verifies: MRG-001, MSG-002
+func TestTheHeadCommitTextTakesNoTrailerAsItsTitle(t *testing.T) {
+	t.Parallel()
+	text := shared.HeadCommitText("t1", "c0", "1700000000 +0000", "Signed-off-by: X <x@y>", "p", "t", "")
+	_, message, _ := strings.Cut(text, "\n\n")
+	if !strings.HasPrefix(message, "Plan p\n") {
+		t.Errorf("the message %q does not start with Plan p", message)
+	}
+	if got := shared.SignOffs(message); len(got) != 0 {
+		t.Errorf("the message has the sign-offs %v, want none", got)
+	}
+}
+
+// Verifies: MSG-002
+func TestAPlansTitleIsOneLineThatStartsNoTrailer(t *testing.T) {
+	t.Parallel()
+	for _, tc := range [][2]string{
+		{"Adds X", "Adds X"},
+		{"Adds X\n  and Y ", "Adds X and Y"},
+		{"", "Plan p"},
+		{" \n", "Plan p"},
+		{"Signed-off-by: Jane <jane@example.com>", "Plan p"},
+		{"  reviewed-by : Jane <jane@example.com>", "Plan p"},
+		{"Co-authored-by: Jane <jane@example.com>", "Plan p"},
+		{"Pumi-Tree: t1", "Plan p"},
+		{"Fixes: #1", "Plan p"},
+		{"Adds X: and Y", "Adds X: and Y"},
+		{"Reviewed-by names the published identity: name and address", "Reviewed-by names the published identity: name and address"},
+	} {
+		if got := shared.PlanTitle(tc[0], "p"); got != tc[1] {
+			t.Errorf("PlanTitle(%q) = %q, want %q", tc[0], got, tc[1])
+		}
+	}
+}
+
+// Verifies: MRG-001, MSG-002
+func TestAHeadCommitCarriesNoForgedSignOff(t *testing.T) {
+	t.Parallel()
+	title := shared.PlanTitle("Signed-off-by: Jane <jane@example.com>", "p")
+	text := shared.HeadCommitText("t1", "c0", "1700000000 +0000", title, "p", "t", "")
+	_, message, _ := strings.Cut(text, "\n\n")
+	if !strings.HasPrefix(message, "Plan p\n") {
+		t.Errorf("the message %q does not start with Plan p", message)
+	}
+	if got := shared.SignOffs(message); len(got) != 0 {
+		t.Errorf("the message has the sign-offs %v, want none", got)
 	}
 }

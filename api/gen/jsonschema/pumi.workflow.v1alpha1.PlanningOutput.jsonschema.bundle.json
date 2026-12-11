@@ -616,6 +616,11 @@
             "$ref": "#/$defs/pumi.workflow.v1alpha1.PlanningOutput.TaskForAPerson.jsonschema.json"
           },
           "type": "array"
+        },
+        "title": {
+          "default": "",
+          "description": "One line that says what the change does, which is the first line of the\n plan's head commit, and so the pull request's title and the merge commit's\n first line; plan review judges it (merge-message MSG-001 and MSG-002,\n decision 0590).",
+          "type": "string"
         }
       },
       "title": "Planning Output",

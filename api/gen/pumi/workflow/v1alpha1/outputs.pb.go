@@ -454,8 +454,13 @@ type PlanningOutput struct {
 	// 0434). An output that has one is a request, and the rest of it is only as
 	// far as the work got.
 	ExceptionRequest *v1alpha1.ExceptionRequest `protobuf:"bytes,9,opt,name=exception_request,json=exceptionRequest,proto3" json:"exception_request,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// One line that says what the change does, which is the first line of the
+	// plan's head commit, and so the pull request's title and the merge commit's
+	// first line; plan review judges it (merge-message MSG-001 and MSG-002,
+	// decision 0590).
+	Title         string `protobuf:"bytes,10,opt,name=title,proto3" json:"title,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PlanningOutput) Reset() {
@@ -549,6 +554,13 @@ func (x *PlanningOutput) GetExceptionRequest() *v1alpha1.ExceptionRequest {
 		return x.ExceptionRequest
 	}
 	return nil
+}
+
+func (x *PlanningOutput) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
 }
 
 // PlanReviewOutput is the structured output of the plan review stage of the
@@ -2581,7 +2593,7 @@ var File_pumi_workflow_v1alpha1_outputs_proto protoreflect.FileDescriptor
 
 const file_pumi_workflow_v1alpha1_outputs_proto_rawDesc = "" +
 	"\n" +
-	"$pumi/workflow/v1alpha1/outputs.proto\x12\x16pumi.workflow.v1alpha1\x1a\x1epumi/facts/v1alpha1/code.proto\x1a$pumi/harness/v1alpha1/evidence.proto\x1a#pumi/harness/v1alpha1/harness.proto\"\xa9\t\n" +
+	"$pumi/workflow/v1alpha1/outputs.proto\x12\x16pumi.workflow.v1alpha1\x1a\x1epumi/facts/v1alpha1/code.proto\x1a$pumi/harness/v1alpha1/evidence.proto\x1a#pumi/harness/v1alpha1/harness.proto\"\xbf\t\n" +
 	"\x0ePlanningOutput\x12\x12\n" +
 	"\x04plan\x18\x01 \x01(\tR\x04plan\x12%\n" +
 	"\x0edeclared_paths\x18\x02 \x03(\tR\rdeclaredPaths\x12M\n" +
@@ -2591,7 +2603,9 @@ const file_pumi_workflow_v1alpha1_outputs_proto_rawDesc = "" +
 	"\bcommands\x18\x06 \x03(\v2..pumi.workflow.v1alpha1.PlanningOutput.CommandR\bcommands\x12P\n" +
 	"\x10command_requests\x18\a \x03(\v2%.pumi.harness.v1alpha1.CommandRequestR\x0fcommandRequests\x12b\n" +
 	"\x12tasks_for_a_person\x18\b \x03(\v25.pumi.workflow.v1alpha1.PlanningOutput.TaskForAPersonR\x0ftasksForAPerson\x12T\n" +
-	"\x11exception_request\x18\t \x01(\v2'.pumi.harness.v1alpha1.ExceptionRequestR\x10exceptionRequest\x1aQ\n" +
+	"\x11exception_request\x18\t \x01(\v2'.pumi.harness.v1alpha1.ExceptionRequestR\x10exceptionRequest\x12\x14\n" +
+	"\x05title\x18\n" +
+	" \x01(\tR\x05title\x1aQ\n" +
 	"\bQuestion\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12!\n" +

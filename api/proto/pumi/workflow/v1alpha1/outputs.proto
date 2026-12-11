@@ -112,6 +112,11 @@ message PlanningOutput {
   // 0434). An output that has one is a request, and the rest of it is only as
   // far as the work got.
   pumi.harness.v1alpha1.ExceptionRequest exception_request = 9;
+  // One line that says what the change does, which is the first line of the
+  // plan's head commit, and so the pull request's title and the merge commit's
+  // first line; plan review judges it (merge-message MSG-001 and MSG-002,
+  // decision 0590).
+  string title = 10;
 
   // TaskForAPerson is one task that only a person may do.
   message TaskForAPerson {

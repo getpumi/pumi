@@ -188,6 +188,19 @@ func misbehaving(t *testing.T) quote.Parser {
 }
 
 // Verifies: QIX-001
+func TestAParserMayRunForAMinute(t *testing.T) {
+	t.Parallel()
+	h, err := quote.NewHost(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = h.Close(context.WithoutCancel(t.Context())) })
+	if h.Time != time.Minute {
+		t.Errorf("a host lets a parser run %v, want a minute", h.Time)
+	}
+}
+
+// Verifies: QIX-001
 // Slow: the first test to call misbehaving builds a WebAssembly module with
 // the go command, about two seconds; the memory case fills the 256 MiB limit
 // in the interpreter, about two seconds; the loop case waits out the host's

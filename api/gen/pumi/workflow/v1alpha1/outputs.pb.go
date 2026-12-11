@@ -2088,16 +2088,29 @@ func (x *PlanReviewOutput_Agreement) GetEvidence() []*v1alpha1.Evidence {
 	return nil
 }
 
-// Quote is a quoted part of the handoff document.
+// Quote is a quoted part of the handoff document. The check gives the unit,
+// or a first and a last unit, from `pumi-quote index --handoff`; the runner
+// resolves them and writes the part, the sub-narrative, the text and the
+// parser (decision 0608).
 type RefinementCheckOutput_Quote struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The part that the quote is from.
+	// The part that the quote is from. Pumi writes it.
 	Part RefinementCheckOutput_Quote_Part `protobuf:"varint,1,opt,name=part,proto3,enum=pumi.workflow.v1alpha1.RefinementCheckOutput_Quote_Part" json:"part,omitempty"`
 	// The title of the sub-narrative, for a part of a sub-narrative; empty
-	// for the epic narrative and the background.
+	// for the epic narrative and the background. Pumi writes it.
 	SubNarrative string `protobuf:"bytes,2,opt,name=sub_narrative,json=subNarrative,proto3" json:"sub_narrative,omitempty"`
-	// The quoted text, word for word apart from white space.
-	Text          string `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
+	// The quoted text. Pumi writes it.
+	Text string `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
+	// The ID of the unit, or of the first unit of a run, that the quote
+	// names.
+	Unit string `protobuf:"bytes,4,opt,name=unit,proto3" json:"unit,omitempty"`
+	// The ID of the last unit of a run, a sibling after unit, or empty for
+	// one unit.
+	LastUnit string `protobuf:"bytes,5,opt,name=last_unit,json=lastUnit,proto3" json:"last_unit,omitempty"`
+	// The parser that indexed the document, markdown. Pumi writes it.
+	Parser string `protobuf:"bytes,6,opt,name=parser,proto3" json:"parser,omitempty"`
+	// The SHA-256 of the parser's module, in hex. Pumi writes it.
+	ParserSha256  string `protobuf:"bytes,7,opt,name=parser_sha256,json=parserSha256,proto3" json:"parser_sha256,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2149,6 +2162,34 @@ func (x *RefinementCheckOutput_Quote) GetSubNarrative() string {
 func (x *RefinementCheckOutput_Quote) GetText() string {
 	if x != nil {
 		return x.Text
+	}
+	return ""
+}
+
+func (x *RefinementCheckOutput_Quote) GetUnit() string {
+	if x != nil {
+		return x.Unit
+	}
+	return ""
+}
+
+func (x *RefinementCheckOutput_Quote) GetLastUnit() string {
+	if x != nil {
+		return x.LastUnit
+	}
+	return ""
+}
+
+func (x *RefinementCheckOutput_Quote) GetParser() string {
+	if x != nil {
+		return x.Parser
+	}
+	return ""
+}
+
+func (x *RefinementCheckOutput_Quote) GetParserSha256() string {
+	if x != nil {
+		return x.ParserSha256
 	}
 	return ""
 }
@@ -2647,7 +2688,7 @@ const file_pumi_workflow_v1alpha1_outputs_proto_rawDesc = "" +
 	"\aVerdict\x12\x17\n" +
 	"\x13VERDICT_UNSPECIFIED\x10\x00\x12\x10\n" +
 	"\fVERDICT_PASS\x10\x01\x12\x10\n" +
-	"\fVERDICT_FAIL\x10\x02\"\xe6\b\n" +
+	"\fVERDICT_FAIL\x10\x02\"\xd4\t\n" +
 	"\x15RefinementCheckOutput\x12O\n" +
 	"\averdict\x18\x01 \x01(\x0e25.pumi.workflow.v1alpha1.RefinementCheckOutput.VerdictR\averdict\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\x12Q\n" +
@@ -2655,11 +2696,15 @@ const file_pumi_workflow_v1alpha1_outputs_proto_rawDesc = "" +
 	"\x05notes\x18\x04 \x03(\tR\x05notes\x12P\n" +
 	"\x10command_requests\x18\x05 \x03(\v2%.pumi.harness.v1alpha1.CommandRequestR\x0fcommandRequests\x12T\n" +
 	"\x11exception_request\x18\a \x01(\v2'.pumi.harness.v1alpha1.ExceptionRequestR\x10exceptionRequest\x124\n" +
-	"\x06points\x18\x06 \x03(\v2\x1c.pumi.harness.v1alpha1.PointR\x06points\x1a\xa5\x02\n" +
+	"\x06points\x18\x06 \x03(\v2\x1c.pumi.harness.v1alpha1.PointR\x06points\x1a\x93\x03\n" +
 	"\x05Quote\x12L\n" +
 	"\x04part\x18\x01 \x01(\x0e28.pumi.workflow.v1alpha1.RefinementCheckOutput.Quote.PartR\x04part\x12#\n" +
 	"\rsub_narrative\x18\x02 \x01(\tR\fsubNarrative\x12\x12\n" +
-	"\x04text\x18\x03 \x01(\tR\x04text\"\x94\x01\n" +
+	"\x04text\x18\x03 \x01(\tR\x04text\x12\x12\n" +
+	"\x04unit\x18\x04 \x01(\tR\x04unit\x12\x1b\n" +
+	"\tlast_unit\x18\x05 \x01(\tR\blastUnit\x12\x16\n" +
+	"\x06parser\x18\x06 \x01(\tR\x06parser\x12#\n" +
+	"\rparser_sha256\x18\a \x01(\tR\fparserSha256\"\x94\x01\n" +
 	"\x04Part\x12\x14\n" +
 	"\x10PART_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13PART_EPIC_NARRATIVE\x10\x01\x12\x13\n" +

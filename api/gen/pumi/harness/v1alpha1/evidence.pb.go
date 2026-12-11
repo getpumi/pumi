@@ -283,17 +283,33 @@ func (x *Evidence) GetHandoffQuote() *Evidence_HandoffQuote {
 	return nil
 }
 
-// Quote is a quote of a file of the judged tree.
+// Quote is a quote of a file of the judged tree. The judge gives the path
+// and the unit, or a first and a last unit, from `pumi-quote index`; the
+// runner resolves them and writes the other fields, replacing whatever the
+// judge gave in them (decisions 0604 to 0606).
 type Evidence_Quote struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The path of the file, relative to the root of the repository.
 	Path string `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
-	// The first line of the quote, counted from 1.
+	// The first line of the quote, counted from 1. Pumi writes it.
 	FirstLine int32 `protobuf:"varint,2,opt,name=first_line,json=firstLine,proto3" json:"first_line,omitempty"`
-	// The last line of the quote, not before the first.
+	// The last line of the quote, not before the first. Pumi writes it.
 	LastLine int32 `protobuf:"varint,3,opt,name=last_line,json=lastLine,proto3" json:"last_line,omitempty"`
-	// The quoted text, word for word apart from white space.
-	Text          string `protobuf:"bytes,4,opt,name=text,proto3" json:"text,omitempty"`
+	// The quoted text. Pumi writes it.
+	Text string `protobuf:"bytes,4,opt,name=text,proto3" json:"text,omitempty"`
+	// The ID of the unit, or of the first unit of a run, that the quote
+	// names.
+	Unit string `protobuf:"bytes,5,opt,name=unit,proto3" json:"unit,omitempty"`
+	// The ID of the last unit of a run, a sibling after unit, or empty for
+	// one unit.
+	LastUnit string `protobuf:"bytes,6,opt,name=last_unit,json=lastUnit,proto3" json:"last_unit,omitempty"`
+	// The parser that indexed the file, the path of a project's module or
+	// the name of one of Pumi's own. Pumi writes it.
+	Parser string `protobuf:"bytes,7,opt,name=parser,proto3" json:"parser,omitempty"`
+	// The SHA-256 of the parser's module, in hex. Pumi writes it.
+	ParserSha256 string `protobuf:"bytes,8,opt,name=parser_sha256,json=parserSha256,proto3" json:"parser_sha256,omitempty"`
+	// The git blob of the file in the judged tree. Pumi writes it.
+	Blob          string `protobuf:"bytes,9,opt,name=blob,proto3" json:"blob,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -352,6 +368,41 @@ func (x *Evidence_Quote) GetLastLine() int32 {
 func (x *Evidence_Quote) GetText() string {
 	if x != nil {
 		return x.Text
+	}
+	return ""
+}
+
+func (x *Evidence_Quote) GetUnit() string {
+	if x != nil {
+		return x.Unit
+	}
+	return ""
+}
+
+func (x *Evidence_Quote) GetLastUnit() string {
+	if x != nil {
+		return x.LastUnit
+	}
+	return ""
+}
+
+func (x *Evidence_Quote) GetParser() string {
+	if x != nil {
+		return x.Parser
+	}
+	return ""
+}
+
+func (x *Evidence_Quote) GetParserSha256() string {
+	if x != nil {
+		return x.ParserSha256
+	}
+	return ""
+}
+
+func (x *Evidence_Quote) GetBlob() string {
+	if x != nil {
+		return x.Blob
 	}
 	return ""
 }
@@ -421,17 +472,29 @@ func (x *Evidence_Command) GetOutput() string {
 	return ""
 }
 
-// HandoffQuote is a quote of a named part of the handoff document that the
-// run's task gives.
+// HandoffQuote is a quote of the handoff document that the run's task
+// gives. The judge gives the unit, or a first and a last unit, from
+// `pumi-quote index --handoff`; the runner resolves them and writes the
+// part, the sub-narrative, the text and the parser (decision 0608).
 type Evidence_HandoffQuote struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The part that the quote is from.
+	// The part that the quote is from. Pumi writes it.
 	Part Evidence_HandoffQuote_Part `protobuf:"varint,1,opt,name=part,proto3,enum=pumi.harness.v1alpha1.Evidence_HandoffQuote_Part" json:"part,omitempty"`
 	// The title of the sub-narrative, for a part of a sub-narrative; empty
-	// for the epic narrative and the background.
+	// for the epic narrative and the background. Pumi writes it.
 	SubNarrative string `protobuf:"bytes,2,opt,name=sub_narrative,json=subNarrative,proto3" json:"sub_narrative,omitempty"`
-	// The quoted text, word for word apart from white space.
-	Text          string `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
+	// The quoted text. Pumi writes it.
+	Text string `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
+	// The ID of the unit, or of the first unit of a run, that the quote
+	// names.
+	Unit string `protobuf:"bytes,4,opt,name=unit,proto3" json:"unit,omitempty"`
+	// The ID of the last unit of a run, a sibling after unit, or empty for
+	// one unit.
+	LastUnit string `protobuf:"bytes,5,opt,name=last_unit,json=lastUnit,proto3" json:"last_unit,omitempty"`
+	// The parser that indexed the document, markdown. Pumi writes it.
+	Parser string `protobuf:"bytes,6,opt,name=parser,proto3" json:"parser,omitempty"`
+	// The SHA-256 of the parser's module, in hex. Pumi writes it.
+	ParserSha256  string `protobuf:"bytes,7,opt,name=parser_sha256,json=parserSha256,proto3" json:"parser_sha256,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -487,6 +550,34 @@ func (x *Evidence_HandoffQuote) GetText() string {
 	return ""
 }
 
+func (x *Evidence_HandoffQuote) GetUnit() string {
+	if x != nil {
+		return x.Unit
+	}
+	return ""
+}
+
+func (x *Evidence_HandoffQuote) GetLastUnit() string {
+	if x != nil {
+		return x.LastUnit
+	}
+	return ""
+}
+
+func (x *Evidence_HandoffQuote) GetParser() string {
+	if x != nil {
+		return x.Parser
+	}
+	return ""
+}
+
+func (x *Evidence_HandoffQuote) GetParserSha256() string {
+	if x != nil {
+		return x.ParserSha256
+	}
+	return ""
+}
+
 var File_pumi_harness_v1alpha1_evidence_proto protoreflect.FileDescriptor
 
 const file_pumi_harness_v1alpha1_evidence_proto_rawDesc = "" +
@@ -500,26 +591,35 @@ const file_pumi_harness_v1alpha1_evidence_proto_rawDesc = "" +
 	"\x13OUTCOME_UNSPECIFIED\x10\x00\x12\x10\n" +
 	"\fOUTCOME_PASS\x10\x01\x12\x10\n" +
 	"\fOUTCOME_FAIL\x10\x02\x12\x12\n" +
-	"\x0eOUTCOME_GAMING\x10\x03\"\xd0\x05\n" +
+	"\x0eOUTCOME_GAMING\x10\x03\"\xc1\a\n" +
 	"\bEvidence\x12;\n" +
 	"\x05quote\x18\x01 \x01(\v2%.pumi.harness.v1alpha1.Evidence.QuoteR\x05quote\x12A\n" +
 	"\acommand\x18\x02 \x01(\v2'.pumi.harness.v1alpha1.Evidence.CommandR\acommand\x12Q\n" +
-	"\rhandoff_quote\x18\x03 \x01(\v2,.pumi.harness.v1alpha1.Evidence.HandoffQuoteR\fhandoffQuote\x1ak\n" +
+	"\rhandoff_quote\x18\x03 \x01(\v2,.pumi.harness.v1alpha1.Evidence.HandoffQuoteR\fhandoffQuote\x1a\xed\x01\n" +
 	"\x05Quote\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12\x1d\n" +
 	"\n" +
 	"first_line\x18\x02 \x01(\x05R\tfirstLine\x12\x1b\n" +
 	"\tlast_line\x18\x03 \x01(\x05R\blastLine\x12\x12\n" +
-	"\x04text\x18\x04 \x01(\tR\x04text\x1a\\\n" +
+	"\x04text\x18\x04 \x01(\tR\x04text\x12\x12\n" +
+	"\x04unit\x18\x05 \x01(\tR\x04unit\x12\x1b\n" +
+	"\tlast_unit\x18\x06 \x01(\tR\blastUnit\x12\x16\n" +
+	"\x06parser\x18\a \x01(\tR\x06parser\x12#\n" +
+	"\rparser_sha256\x18\b \x01(\tR\fparserSha256\x12\x12\n" +
+	"\x04blob\x18\t \x01(\tR\x04blob\x1a\\\n" +
 	"\aCommand\x12\x18\n" +
 	"\acommand\x18\x01 \x01(\tR\acommand\x12\x1f\n" +
 	"\vexit_status\x18\x02 \x01(\x05R\n" +
 	"exitStatus\x12\x16\n" +
-	"\x06output\x18\x03 \x01(\tR\x06output\x1a\xa5\x02\n" +
+	"\x06output\x18\x03 \x01(\tR\x06output\x1a\x93\x03\n" +
 	"\fHandoffQuote\x12E\n" +
 	"\x04part\x18\x01 \x01(\x0e21.pumi.harness.v1alpha1.Evidence.HandoffQuote.PartR\x04part\x12#\n" +
 	"\rsub_narrative\x18\x02 \x01(\tR\fsubNarrative\x12\x12\n" +
-	"\x04text\x18\x03 \x01(\tR\x04text\"\x94\x01\n" +
+	"\x04text\x18\x03 \x01(\tR\x04text\x12\x12\n" +
+	"\x04unit\x18\x04 \x01(\tR\x04unit\x12\x1b\n" +
+	"\tlast_unit\x18\x05 \x01(\tR\blastUnit\x12\x16\n" +
+	"\x06parser\x18\x06 \x01(\tR\x06parser\x12#\n" +
+	"\rparser_sha256\x18\a \x01(\tR\fparserSha256\"\x94\x01\n" +
 	"\x04Part\x12\x14\n" +
 	"\x10PART_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13PART_EPIC_NARRATIVE\x10\x01\x12\x13\n" +

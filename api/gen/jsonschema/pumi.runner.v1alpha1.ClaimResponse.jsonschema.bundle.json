@@ -799,7 +799,7 @@
         },
         "handoff": {
           "$ref": "#/$defs/pumi.events.v1alpha1.PlanAdded.Handoff.jsonschema.json",
-          "description": "The handoff document of the plan, in the document of a run whose state\n gives its task the document, so that the runner can check the quotes of\n it that the run's output cites (requirement EVD-002). It stays in the\n runner's document, as base_commit does: the adapter reads the document's\n parts in its task."
+          "description": "The handoff document of the plan, in the document of a run whose state\n gives its task the document, so that the runner can check the quotes of\n it that the run's output cites (requirement EVD-010). It stays in the\n runner's document, as base_commit does: the adapter reads the document's\n parts in its task."
         },
         "idempotencyKey": {
           "default": "",

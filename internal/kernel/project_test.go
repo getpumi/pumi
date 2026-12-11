@@ -192,9 +192,15 @@ func TestEveryAgentTaskOfTheFirstWorkflowHasTheProjectSection(t *testing.T) {
 func checkAgentTasks(t *testing.T, r *planRun, states map[string]*workflowv1alpha1.Invoke, project, when string) {
 	t.Helper()
 	for name, inv := range states {
-		section := project + strings.TrimSuffix(emptyLimits, closingWords) + arbitratedWords + closingWords
+		limits := emptyLimits
+		// A judge and a side of an arbitration may run pumi-quote, whatever
+		// their grant (quote-index QIX-005).
+		if isJudge(r.states[name]) || isArbitration(inv.GetOutputMessage()) {
+			limits = quoteLimits
+		}
+		section := project + strings.TrimSuffix(limits, closingWords) + arbitratedWords + closingWords
 		if isArbitration(inv.GetOutputMessage()) || !canAskIn(inv.GetOutputMessage()) {
-			section = project + emptyLimits
+			section = project + limits
 		}
 		req, err := r.request(t.Context(), name, inv, "cause")
 		if err != nil {

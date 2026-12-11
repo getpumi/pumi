@@ -23,41 +23,6 @@ Agreed by 215039+WalkingDisaster@users.noreply.github.com on 2026-12-04.
 - **WHEN** a plan review's agreement or a second opinion's answer is read
 - **THEN** it has `evidence`, a list of `Evidence`
 
-### Requirement: [EVD-002] Pumi checks every quote
-After a judge's run succeeds, the runner SHALL check each quote of its output in a fresh checkout of the run's trees: the path names a file there, its first and last line exist with the first not after the last, and the quote's text, apart from white space, is part of those lines that starts and ends at the edges of words. A handoff quote SHALL be found so in the part of the run's handoff document that it names. Each miss SHALL be a problem of the result's evidence check.
-
-#### Scenario: A quote that holds
-- **WHEN** a plan review's point quotes `go.mod` lines 1 to 1 with the text of part of that line
-- **THEN** the result's evidence check counts one quote and has no problem
-
-#### Scenario: A quote that is not on its lines
-- **WHEN** the quoted text is in the file, but not on the lines the quote names
-- **THEN** the evidence check has a problem that names the path and the lines
-
-#### Scenario: A file that is not there
-- **WHEN** a quote names a path that the tree does not hold, or a path outside the tree such as `../x`
-- **THEN** the evidence check has a problem that names the path
-
-#### Scenario: Lines that are not there
-- **WHEN** a quote's last line is after the file's last line, or its first line is 0 or after its last line
-- **THEN** the evidence check has a problem
-
-#### Scenario: A handoff quote
-- **WHEN** a refinement check's point quotes the epic narrative of the handoff document, once with text it holds and once with text it does not
-- **THEN** the first quote holds and the second is a problem
-
-#### Scenario: A quote that stops before punctuation
-- **WHEN** a handoff quote ends with the words "open for it" and the part reads "open for it; a later head commit", or a quote of a file ends just before a closing parenthesis
-- **THEN** the quote holds, as it does when it keeps the semicolon or the parenthesis
-
-#### Scenario: A quote that cuts a word
-- **WHEN** a quote's text is "lan that reaches" and the lines read "a plan that reaches", where the letter before the quote is part of its first word
-- **THEN** the evidence check has a problem
-
-#### Scenario: A quote with no word
-- **WHEN** a quote's text is only punctuation, such as ";" or ",", which the lines hold
-- **THEN** the evidence check has a problem
-
 ### Requirement: [EVD-003] Pumi runs every command again
 The runner SHALL run each command of the output again, in order, from the root of that checkout, supervised as the adapter's run is, and compare its exit status with the one the judge gave; a different status SHALL be a problem. A command that is not one simple command within the run's granted commands SHALL NOT be run and SHALL be a problem. The output of each run SHALL go to the run's log and SHALL NOT be compared.
 
@@ -162,3 +127,37 @@ The section of the narratives SHALL say that the change's narrative is in the ch
 #### Scenario: The second opinion
 - **WHEN** the second opinion's task holds the narratives
 - **THEN** it says where each narrative is in the tree and that it is quoted from there, not as a part of a handoff document
+
+### Requirement: [EVD-010] Pumi resolves every quote
+After a judge's run succeeds, the runner SHALL resolve each quote of its output in a fresh checkout of the run's trees: the path names a file there, or the quote names the handoff document, and the quote names a unit of its index (quote-index QIX-004), or a first and a last unit with the same parent, the first before the last. Each quote that does not resolve SHALL be a problem of the result's evidence check.
+
+#### Scenario: A quote that holds
+- **WHEN** a plan review's point quotes the unit `1` of `go.mod`
+- **THEN** the result's evidence check counts one quote and has no problem
+
+#### Scenario: A unit that is not there
+- **WHEN** a quote names a unit that the file's index does not have, or a first and last unit that are not siblings in that order
+- **THEN** the evidence check has a problem that names the path and the unit
+
+#### Scenario: A file that is not there
+- **WHEN** a quote names a path that the tree does not hold, or a path outside the tree such as `../x`
+- **THEN** the evidence check has a problem that names the path
+
+### Requirement: [EVD-011] Pumi writes what a quote holds
+For each quote that resolves, the runner SHALL write into the output it reports the text and the first and last line of the unit, or of the run from the first unit to the last, the parser and its SHA-256 and, for a file, its git blob in the judged tree, replacing whatever the judge gave in those fields. For a quote of the handoff document it SHALL write the part and sub-narrative the text is in, and a quote whose text is in no part SHALL be a problem.
+
+#### Scenario: A file's unit
+- **WHEN** a plan review's point quotes the unit `1` of a `go.mod` of one line
+- **THEN** the reported quote holds that line's text, line 1 to 1, the parser `lines` with its SHA-256 and the blob of `go.mod`
+
+#### Scenario: A run of units
+- **WHEN** a quote names `changedPaths/2` to `changedPaths/3` of a Go file
+- **THEN** the reported quote holds the text from the start of the second statement to the end of the third, and their lines
+
+#### Scenario: Text the judge typed
+- **WHEN** a quote names a unit that resolves and also gives text and lines that are not the unit's
+- **THEN** the quote holds, and the reported quote holds the unit's text and lines
+
+#### Scenario: A handoff quote
+- **WHEN** a refinement check's point quotes the first paragraph under the handoff document's `Epic narrative` heading, and another quotes the heading itself
+- **THEN** the first holds, with the part epic narrative, and the second is a problem

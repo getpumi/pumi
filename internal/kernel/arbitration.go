@@ -570,17 +570,28 @@ func pointLines(points []*harnessv1alpha1.Point) []string {
 	return lines
 }
 
-// evidenceLine returns the evidence e as its author gave it, on one line.
+// evidenceLine returns the evidence e on one line: what its author named and,
+// for a quote that Pumi resolved, what Pumi resolved it to.
 func evidenceLine(e *harnessv1alpha1.Evidence) string {
 	switch {
 	case e.GetQuote() != nil:
 		q := e.GetQuote()
-		return fmt.Sprintf("quote of %s:%d-%d %q", q.GetPath(), q.GetFirstLine(), q.GetLastLine(), oneLine(q.GetText()))
+		what := "quote of " + q.GetPath() + " " + shared.QuoteUnits(q.GetUnit(), q.GetLastUnit())
+		if q.GetParser() == "" {
+			// Pumi resolved nothing for the quote (judging-evidence EVD-011).
+			return what
+		}
+		return fmt.Sprintf("%s, lines %d-%d: %q", what, q.GetFirstLine(), q.GetLastLine(), oneLine(q.GetText()))
 	case e.GetCommand() != nil:
 		c := e.GetCommand()
 		return fmt.Sprintf("command %s, exit status %d, output %q", code(c.GetCommand()), c.GetExitStatus(), oneLine(c.GetOutput()))
 	case e.GetHandoffQuote() != nil:
-		return fmt.Sprintf("quote of the handoff document %q", oneLine(e.GetHandoffQuote().GetText()))
+		q := e.GetHandoffQuote()
+		what := "quote of the handoff document " + shared.QuoteUnits(q.GetUnit(), q.GetLastUnit())
+		if q.GetParser() == "" {
+			return what
+		}
+		return fmt.Sprintf("%s: %q", what, oneLine(q.GetText()))
 	}
 	return "an evidence with nothing in it"
 }
@@ -601,6 +612,10 @@ func (s *shown) line(e *harnessv1alpha1.Evidence) string {
 		return s.command(e.GetCommand())
 	case e.GetQuote() != nil:
 		if slices.ContainsFunc(s.problems, func(p string) bool { return shared.QuoteFailed(p, e.GetQuote()) }) {
+			return evidenceLine(e) + " (this quote did not hold)"
+		}
+	case e.GetHandoffQuote() != nil:
+		if slices.ContainsFunc(s.problems, func(p string) bool { return shared.HandoffQuoteFailed(p, e.GetHandoffQuote()) }) {
 			return evidenceLine(e) + " (this quote did not hold)"
 		}
 	}

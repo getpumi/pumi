@@ -1039,7 +1039,11 @@ type Project struct {
 	// cannot replace them: an empty rule, a rule with a line break and a rule
 	// that names "Pumi's judging rules" or "The project's judging rules" in any
 	// case are refused (decisions 0446 and 0447).
-	JudgingRules  []string `protobuf:"bytes,7,rep,name=judging_rules,json=judgingRules,proto3" json:"judging_rules,omitempty"`
+	JudgingRules []string `protobuf:"bytes,7,rep,name=judging_rules,json=judgingRules,proto3" json:"judging_rules,omitempty"`
+	// The project's parsers, the first matching glob choosing. After them,
+	// *.go files use Pumi's Go parser, *.md files its Markdown parser and any
+	// other file its line parser.
+	QuoteParsers  []*Project_QuoteParser `protobuf:"bytes,8,rep,name=quote_parsers,json=quoteParsers,proto3" json:"quote_parsers,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1123,6 +1127,13 @@ func (x *Project) GetJudgingRules() []string {
 	return nil
 }
 
+func (x *Project) GetQuoteParsers() []*Project_QuoteParser {
+	if x != nil {
+		return x.QuoteParsers
+	}
+	return nil
+}
+
 // Settings are the profile settings that pumi reads from the file
 // (decisions 0189 and 0201).
 type Settings struct {
@@ -1191,6 +1202,65 @@ func (x *Settings) GetMetricThresholds() map[string]int64 {
 		return x.MetricThresholds
 	}
 	return nil
+}
+
+// QuoteParser maps a path glob to a project's parser module, a WebAssembly
+// module that splits a file into the units that judges quote (decision
+// 0602, quote-index QIX-003).
+type Project_QuoteParser struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The glob, as Go's path.Match reads it: without a slash it matches a
+	// path's last element, with one the whole path.
+	Glob string `protobuf:"bytes,1,opt,name=glob,proto3" json:"glob,omitempty"`
+	// The path of the module in the repository, which the project's
+	// protected paths must cover. Pumi reads it from the plan's base commit.
+	Module        string `protobuf:"bytes,2,opt,name=module,proto3" json:"module,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Project_QuoteParser) Reset() {
+	*x = Project_QuoteParser{}
+	mi := &file_pumi_config_v1alpha1_config_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Project_QuoteParser) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Project_QuoteParser) ProtoMessage() {}
+
+func (x *Project_QuoteParser) ProtoReflect() protoreflect.Message {
+	mi := &file_pumi_config_v1alpha1_config_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Project_QuoteParser.ProtoReflect.Descriptor instead.
+func (*Project_QuoteParser) Descriptor() ([]byte, []int) {
+	return file_pumi_config_v1alpha1_config_proto_rawDescGZIP(), []int{10, 0}
+}
+
+func (x *Project_QuoteParser) GetGlob() string {
+	if x != nil {
+		return x.Glob
+	}
+	return ""
+}
+
+func (x *Project_QuoteParser) GetModule() string {
+	if x != nil {
+		return x.Module
+	}
+	return ""
 }
 
 var File_pumi_config_v1alpha1_config_proto protoreflect.FileDescriptor
@@ -1291,7 +1361,7 @@ const file_pumi_config_v1alpha1_config_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2\x1f.pumi.config.v1alpha1.ModelRoleR\x05value:\x028\x01\"=\n" +
 	"\tModelRole\x12\x14\n" +
 	"\x05model\x18\x01 \x01(\tR\x05model\x12\x1a\n" +
-	"\bfallback\x18\x02 \x01(\tR\bfallback\"\xbb\x03\n" +
+	"\bfallback\x18\x02 \x01(\tR\bfallback\"\xc6\x04\n" +
 	"\aProject\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12'\n" +
 	"\x0fprotected_paths\x18\x02 \x03(\tR\x0eprotectedPaths\x12%\n" +
@@ -1299,7 +1369,11 @@ const file_pumi_config_v1alpha1_config_proto_rawDesc = "" +
 	"\x10convention_files\x18\x04 \x03(\tR\x0fconventionFiles\x12L\n" +
 	"\farchive_step\x18\x05 \x01(\x0e2).pumi.config.v1alpha1.Project.ArchiveStepR\varchiveStep\x12!\n" +
 	"\fagent_emails\x18\x06 \x03(\tR\vagentEmails\x12#\n" +
-	"\rjudging_rules\x18\a \x03(\tR\fjudgingRules\"\x8a\x01\n" +
+	"\rjudging_rules\x18\a \x03(\tR\fjudgingRules\x12N\n" +
+	"\rquote_parsers\x18\b \x03(\v2).pumi.config.v1alpha1.Project.QuoteParserR\fquoteParsers\x1a9\n" +
+	"\vQuoteParser\x12\x12\n" +
+	"\x04glob\x18\x01 \x01(\tR\x04glob\x12\x16\n" +
+	"\x06module\x18\x02 \x01(\tR\x06module\"\x8a\x01\n" +
 	"\vArchiveStep\x12\x1c\n" +
 	"\x18ARCHIVE_STEP_UNSPECIFIED\x10\x00\x12#\n" +
 	"\x1fARCHIVE_STEP_AFTER_IMPLEMENTING\x10\x01\x12\"\n" +
@@ -1330,7 +1404,7 @@ func file_pumi_config_v1alpha1_config_proto_rawDescGZIP() []byte {
 }
 
 var file_pumi_config_v1alpha1_config_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_pumi_config_v1alpha1_config_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
+var file_pumi_config_v1alpha1_config_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
 var file_pumi_config_v1alpha1_config_proto_goTypes = []any{
 	(Adapter_CredentialMode)(0),    // 0: pumi.config.v1alpha1.Adapter.CredentialMode
 	(Project_ArchiveStep)(0),       // 1: pumi.config.v1alpha1.Project.ArchiveStep
@@ -1353,17 +1427,18 @@ var file_pumi_config_v1alpha1_config_proto_goTypes = []any{
 	nil,                            // 18: pumi.config.v1alpha1.Models.AdaptersEntry
 	nil,                            // 19: pumi.config.v1alpha1.Models.RolesEntry
 	nil,                            // 20: pumi.config.v1alpha1.Gateway.ModelRolesEntry
-	nil,                            // 21: pumi.config.v1alpha1.Settings.MaxAttemptsEntry
-	nil,                            // 22: pumi.config.v1alpha1.Settings.MetricThresholdsEntry
-	(*v1alpha1.Invocation)(nil),    // 23: pumi.runner.v1alpha1.Invocation
-	(*v1alpha11.Usage)(nil),        // 24: pumi.harness.v1alpha1.Usage
-	(*durationpb.Duration)(nil),    // 25: google.protobuf.Duration
-	(*v1alpha11.Capabilities)(nil), // 26: pumi.harness.v1alpha1.Capabilities
+	(*Project_QuoteParser)(nil),    // 21: pumi.config.v1alpha1.Project.QuoteParser
+	nil,                            // 22: pumi.config.v1alpha1.Settings.MaxAttemptsEntry
+	nil,                            // 23: pumi.config.v1alpha1.Settings.MetricThresholdsEntry
+	(*v1alpha1.Invocation)(nil),    // 24: pumi.runner.v1alpha1.Invocation
+	(*v1alpha11.Usage)(nil),        // 25: pumi.harness.v1alpha1.Usage
+	(*durationpb.Duration)(nil),    // 26: google.protobuf.Duration
+	(*v1alpha11.Capabilities)(nil), // 27: pumi.harness.v1alpha1.Capabilities
 }
 var file_pumi_config_v1alpha1_config_proto_depIdxs = []int32{
-	23, // 0: pumi.config.v1alpha1.Config.base:type_name -> pumi.runner.v1alpha1.Invocation
+	24, // 0: pumi.config.v1alpha1.Config.base:type_name -> pumi.runner.v1alpha1.Invocation
 	12, // 1: pumi.config.v1alpha1.Config.project:type_name -> pumi.config.v1alpha1.Project
-	24, // 2: pumi.config.v1alpha1.Config.hard_caps:type_name -> pumi.harness.v1alpha1.Usage
+	25, // 2: pumi.config.v1alpha1.Config.hard_caps:type_name -> pumi.harness.v1alpha1.Usage
 	13, // 3: pumi.config.v1alpha1.Config.settings:type_name -> pumi.config.v1alpha1.Settings
 	10, // 4: pumi.config.v1alpha1.Config.gateway:type_name -> pumi.config.v1alpha1.Gateway
 	6,  // 5: pumi.config.v1alpha1.Config.models:type_name -> pumi.config.v1alpha1.Models
@@ -1371,7 +1446,7 @@ var file_pumi_config_v1alpha1_config_proto_depIdxs = []int32{
 	15, // 7: pumi.config.v1alpha1.Config.grants:type_name -> pumi.config.v1alpha1.Config.GrantsEntry
 	4,  // 8: pumi.config.v1alpha1.Config.first_workflow:type_name -> pumi.config.v1alpha1.FirstWorkflow
 	3,  // 9: pumi.config.v1alpha1.Config.forge:type_name -> pumi.config.v1alpha1.Forge
-	25, // 10: pumi.config.v1alpha1.Forge.check_interval:type_name -> google.protobuf.Duration
+	26, // 10: pumi.config.v1alpha1.Forge.check_interval:type_name -> google.protobuf.Duration
 	16, // 11: pumi.config.v1alpha1.Forge.reviewers:type_name -> pumi.config.v1alpha1.Forge.ReviewersEntry
 	17, // 12: pumi.config.v1alpha1.Forge.identities:type_name -> pumi.config.v1alpha1.Forge.IdentitiesEntry
 	18, // 13: pumi.config.v1alpha1.Models.adapters:type_name -> pumi.config.v1alpha1.Models.AdaptersEntry
@@ -1381,18 +1456,19 @@ var file_pumi_config_v1alpha1_config_proto_depIdxs = []int32{
 	9,  // 17: pumi.config.v1alpha1.Role.fallback:type_name -> pumi.config.v1alpha1.Fallback
 	20, // 18: pumi.config.v1alpha1.Gateway.model_roles:type_name -> pumi.config.v1alpha1.Gateway.ModelRolesEntry
 	1,  // 19: pumi.config.v1alpha1.Project.archive_step:type_name -> pumi.config.v1alpha1.Project.ArchiveStep
-	21, // 20: pumi.config.v1alpha1.Settings.max_attempts:type_name -> pumi.config.v1alpha1.Settings.MaxAttemptsEntry
-	22, // 21: pumi.config.v1alpha1.Settings.metric_thresholds:type_name -> pumi.config.v1alpha1.Settings.MetricThresholdsEntry
-	5,  // 22: pumi.config.v1alpha1.Config.ChecksEntry.value:type_name -> pumi.config.v1alpha1.Check
-	26, // 23: pumi.config.v1alpha1.Config.GrantsEntry.value:type_name -> pumi.harness.v1alpha1.Capabilities
-	7,  // 24: pumi.config.v1alpha1.Models.AdaptersEntry.value:type_name -> pumi.config.v1alpha1.Adapter
-	8,  // 25: pumi.config.v1alpha1.Models.RolesEntry.value:type_name -> pumi.config.v1alpha1.Role
-	11, // 26: pumi.config.v1alpha1.Gateway.ModelRolesEntry.value:type_name -> pumi.config.v1alpha1.ModelRole
-	27, // [27:27] is the sub-list for method output_type
-	27, // [27:27] is the sub-list for method input_type
-	27, // [27:27] is the sub-list for extension type_name
-	27, // [27:27] is the sub-list for extension extendee
-	0,  // [0:27] is the sub-list for field type_name
+	21, // 20: pumi.config.v1alpha1.Project.quote_parsers:type_name -> pumi.config.v1alpha1.Project.QuoteParser
+	22, // 21: pumi.config.v1alpha1.Settings.max_attempts:type_name -> pumi.config.v1alpha1.Settings.MaxAttemptsEntry
+	23, // 22: pumi.config.v1alpha1.Settings.metric_thresholds:type_name -> pumi.config.v1alpha1.Settings.MetricThresholdsEntry
+	5,  // 23: pumi.config.v1alpha1.Config.ChecksEntry.value:type_name -> pumi.config.v1alpha1.Check
+	27, // 24: pumi.config.v1alpha1.Config.GrantsEntry.value:type_name -> pumi.harness.v1alpha1.Capabilities
+	7,  // 25: pumi.config.v1alpha1.Models.AdaptersEntry.value:type_name -> pumi.config.v1alpha1.Adapter
+	8,  // 26: pumi.config.v1alpha1.Models.RolesEntry.value:type_name -> pumi.config.v1alpha1.Role
+	11, // 27: pumi.config.v1alpha1.Gateway.ModelRolesEntry.value:type_name -> pumi.config.v1alpha1.ModelRole
+	28, // [28:28] is the sub-list for method output_type
+	28, // [28:28] is the sub-list for method input_type
+	28, // [28:28] is the sub-list for extension type_name
+	28, // [28:28] is the sub-list for extension extendee
+	0,  // [0:28] is the sub-list for field type_name
 }
 
 func init() { file_pumi_config_v1alpha1_config_proto_init() }
@@ -1406,7 +1482,7 @@ func file_pumi_config_v1alpha1_config_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pumi_config_v1alpha1_config_proto_rawDesc), len(file_pumi_config_v1alpha1_config_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   21,
+			NumMessages:   22,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

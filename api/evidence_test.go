@@ -89,9 +89,9 @@ func TestEveryJudgeOutputListsItsPointsWithEvidence(t *testing.T) {
 		t.Errorf("Evidence has %d oneofs, want none, so that an adapter's JSON Schema needs none", n)
 	}
 	for field, want := range map[string][]string{
-		"quote":         {"first_line", "last_line", "path", "text"},
+		"quote":         {"blob", "first_line", "last_line", "last_unit", "parser", "parser_sha256", "path", "text", "unit"},
 		"command":       {"command", "exit_status", "output"},
-		"handoff_quote": {"part", "sub_narrative", "text"},
+		"handoff_quote": {"last_unit", "parser", "parser_sha256", "part", "sub_narrative", "text", "unit"},
 	} {
 		if got := fieldNames(fieldOf(t, evidence, field).Message()); !slices.Equal(got, want) {
 			t.Errorf("Evidence.%s has %q, want %q", field, got, want)
@@ -148,4 +148,27 @@ func TestTheHandoffQuotePartsOfAFindingAndOfEvidenceAreTheSame(t *testing.T) {
 			t.Errorf("%s is %s = %d, but %s is %s = %d", finding.FullName(), f.Name(), f.Number(), evidence.FullName(), e.Name(), e.Number())
 		}
 	}
+}
+
+// checkFields fails the test unless the message md has each field with its
+// number, of the kind, not a list.
+func checkFields(t *testing.T, md protoreflect.MessageDescriptor, fields map[string]protoreflect.FieldNumber, kind protoreflect.Kind) {
+	t.Helper()
+	for name, number := range fields {
+		f := fieldOf(t, md, name)
+		if f.Number() != number || f.Kind() != kind || f.IsList() {
+			t.Errorf("%s.%s is %v number %d, want a %v with number %d", md.FullName(), name, f.Kind(), f.Number(), kind, number)
+		}
+	}
+}
+
+// Verifies: EVD-010, EVD-011, NCK-007
+func TestAQuoteNamesUnitsAndHoldsWhatPumiResolved(t *testing.T) {
+	t.Parallel()
+	units := map[string]protoreflect.FieldNumber{"unit": 5, "last_unit": 6, "parser": 7, "parser_sha256": 8, "blob": 9}
+	checkFields(t, (&harnessv1alpha1.Evidence_Quote{}).ProtoReflect().Descriptor(), units, protoreflect.StringKind)
+	checkFields(t, (&harnessv1alpha1.Evidence_HandoffQuote{}).ProtoReflect().Descriptor(),
+		map[string]protoreflect.FieldNumber{"unit": 4, "last_unit": 5, "parser": 6, "parser_sha256": 7}, protoreflect.StringKind)
+	checkFields(t, (&workflowv1alpha1.RefinementCheckOutput_Quote{}).ProtoReflect().Descriptor(),
+		map[string]protoreflect.FieldNumber{"unit": 4, "last_unit": 5, "parser": 6, "parser_sha256": 7}, protoreflect.StringKind)
 }

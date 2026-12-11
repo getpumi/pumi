@@ -2427,7 +2427,7 @@ func (r *planRun) requestedEvent(state string, inv *workflowv1alpha1.Invoke, doc
 // that an adapter that does not know a field never receives it: the project's
 // checks (decision 0377), the level's thresholds, which Pumi compares the
 // report to (metrics MTR-004 and MTR-006), the handoff document, which stays
-// in the runner's document (requirement EVD-002), the plan's head commit of
+// in the runner's document (requirement EVD-010), the plan's head commit of
 // the input tree (merge gates MRG-004), and the forge action of an external
 // action (forge-adapter FRG-003).
 func (r *planRun) askedInput(ctx context.Context, doc *runnerv1alpha1.Invocation, inv *workflowv1alpha1.Invoke) error {
@@ -2437,7 +2437,7 @@ func (r *planRun) askedInput(ctx context.Context, doc *runnerv1alpha1.Invocation
 	}
 	doc.MetricThresholds = r.k.thresholdsOf(inv)
 	// The runner checks the quotes of the handoff document that the run's
-	// output cites (requirement EVD-002).
+	// output cites (requirement EVD-010).
 	doc.Handoff = nil
 	if inv.GetHandoff() {
 		doc.Handoff = proto.CloneOf(r.handoff)
@@ -2636,6 +2636,11 @@ func (r *planRun) prepareAgent(ctx context.Context, doc *runnerv1alpha1.Invocati
 	// The commands that a person granted to the model role after its run asked
 	// come last, for the rest of the plan (decision 0357).
 	r.grantRole(doc, inv.GetModelRole())
+	// Every judge and every side of an arbitration may run pumi-quote,
+	// whatever the configuration grants (quote-index QIX-005, decision 0603).
+	if isJudge(r.states[state]) || isArbitration(inv.GetOutputMessage()) {
+		grantQuote(doc)
+	}
 	canAsk := r.canAsk(state) && canAskIn(inv.GetOutputMessage())
 	// A state that tries arbitrate on asked tells its run that an arbitration
 	// decides a command within the ceiling and how to ask for an exception

@@ -67,18 +67,22 @@ The check SHALL run as an agent invocation in the gate role under the model role
 - **THEN** the command refuses the configuration and names the model role `refinement-checker` in its reason
 
 ### Requirement: [NCK-007] A send-back that holds
-The refinement plan SHALL end as sent back only for a send-back verdict that has at least one finding, in which every finding names its kind, quotes at least one part of the handoff document, each quote naming the part it is from and found in that part word for word apart from white space, and says what a plan could not do.
+The refinement plan SHALL end as sent back only for a send-back verdict that has at least one finding, in which every finding names its kind, quotes at least one unit of the handoff document that the runner resolved and wrote with the part it is in (judging-evidence EVD-002), the part's text holding the quote's text word for word apart from white space, and says what a plan could not do.
 
 #### Scenario: A finding that quotes what the document does not hold
-- **WHEN** the check sends an epic back with a finding whose quote is not in the handoff document
+- **WHEN** the check sends an epic back with a finding whose quote's text is not in the handoff document
 - **THEN** the refinement plan does not end, and it waits for a person with an open escalation
 
 #### Scenario: A quote that names the wrong part
-- **WHEN** the check sends an epic back with a finding that quotes the background but names the epic narrative as the part it is from
+- **WHEN** the output of a send-back that the projections read has a quote of the background with the part epic narrative
 - **THEN** the refinement plan does not end, and it waits for a person with an open escalation
 
+#### Scenario: A resolved quote
+- **WHEN** the check sends an epic back with a contradiction that quotes a unit of the epic narrative, which the runner resolved, and says what a plan could not do
+- **THEN** the refinement plan ends as sent back
+
 #### Scenario: A quote with other white space
-- **WHEN** the check sends an epic back with a contradiction whose quote is a sentence of the epic narrative with its line breaks replaced by spaces, and says what a plan could not do
+- **WHEN** the output of a send-back that the projections read has a contradiction whose quote is a sentence of the epic narrative with its line breaks replaced by spaces, and says what a plan could not do
 - **THEN** the refinement plan ends as sent back
 
 ### Requirement: [NCK-008] A verdict that does not hold

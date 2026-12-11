@@ -286,6 +286,23 @@ message Project {
   // that names "Pumi's judging rules" or "The project's judging rules" in any
   // case are refused (decisions 0446 and 0447).
   repeated string judging_rules = 7;
+
+  // QuoteParser maps a path glob to a project's parser module, a WebAssembly
+  // module that splits a file into the units that judges quote (decision
+  // 0602, quote-index QIX-003).
+  message QuoteParser {
+    // The glob, as Go's path.Match reads it: without a slash it matches a
+    // path's last element, with one the whole path.
+    string glob = 1;
+    // The path of the module in the repository, which the project's
+    // protected paths must cover. Pumi reads it from the plan's base commit.
+    string module = 2;
+  }
+
+  // The project's parsers, the first matching glob choosing. After them,
+  // *.go files use Pumi's Go parser, *.md files its Markdown parser and any
+  // other file its line parser.
+  repeated QuoteParser quote_parsers = 8;
 }
 
 // Settings are the profile settings that pumi reads from the file

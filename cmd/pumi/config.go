@@ -11,6 +11,7 @@ import (
 	"maps"
 	"net/url"
 	"os"
+	pathpkg "path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -607,8 +608,9 @@ func (c *config) project() kernel.Project {
 // checkProject returns the errors of the project section p of the file at
 // path (decision 0250): an empty command, a convention file that is not a
 // clean path inside the repository, with forward slashes, an archive
-// step that is unknown (decision 0278), and a judging rule that
-// kernel.CheckJudgingRule refuses (decision 0447).
+// step that is unknown (decision 0278), a judging rule that
+// kernel.CheckJudgingRule refuses (decision 0447), and a quote parser that
+// checkQuoteParsers refuses (decision 0602).
 func checkProject(path string, p *configv1alpha1.Project) []error {
 	var errs []error
 	for i, c := range p.GetCheckCommands() {
@@ -634,7 +636,42 @@ func checkProject(path string, p *configv1alpha1.Project) []error {
 			errs = append(errs, fmt.Errorf("the configuration file %s: project.judging_rules[%d] %q: %w (decision 0447)", path, i, rule, err))
 		}
 	}
+	return append(errs, checkQuoteParsers(path, p)...)
+}
+
+// checkQuoteParsers returns why the project's parsers are refused: a glob
+// that is empty or not a pattern, and a module that is not a clean path of
+// the repository that the project's protected paths cover (quote-index
+// QIX-003, decision 0602).
+func checkQuoteParsers(path string, p *configv1alpha1.Project) []error {
+	var errs []error
+	for i, q := range p.GetQuoteParsers() {
+		if _, err := pathpkg.Match(q.GetGlob(), ""); q.GetGlob() == "" || err != nil {
+			errs = append(errs, fmt.Errorf("the configuration file %s: project.quote_parsers[%d] glob %q is not a pattern", path, i, q.GetGlob()))
+		}
+		if !isRepoPath(q.GetModule()) || pathpkg.Clean(q.GetModule()) != q.GetModule() {
+			errs = append(errs, fmt.Errorf("the configuration file %s: project.quote_parsers[%d] module %q is not a clean path inside the repository", path, i, q.GetModule()))
+			continue
+		}
+		ok, err := shared.MatchesAny(q.GetModule(), p.GetProtectedPaths())
+		if err != nil {
+			errs = append(errs, fmt.Errorf("the configuration file %s: project.quote_parsers[%d] module %s: the protected paths: %w", path, i, q.GetModule(), err))
+			continue
+		}
+		if !ok {
+			errs = append(errs, fmt.Errorf("the configuration file %s: project.quote_parsers[%d] module %s is not covered by the project's protected paths (decision 0602)", path, i, q.GetModule()))
+		}
+	}
 	return errs
+}
+
+// quoteParsers returns the project's parsers for the runner, in order.
+func (c *config) quoteParsers() []runner.QuoteParser {
+	var out []runner.QuoteParser
+	for _, q := range c.file.GetProject().GetQuoteParsers() {
+		out = append(out, runner.QuoteParser{Glob: q.GetGlob(), Module: q.GetModule()})
+	}
+	return out
 }
 
 // isRepoPath reports whether p is a clean path inside the repository,

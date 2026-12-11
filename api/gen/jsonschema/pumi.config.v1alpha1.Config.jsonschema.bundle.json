@@ -435,6 +435,25 @@
       "title": "Models",
       "type": "object"
     },
+    "pumi.config.v1alpha1.Project.QuoteParser.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "QuoteParser maps a path glob to a project's parser module, a WebAssembly\n module that splits a file into the units that judges quote (decision\n 0602, quote-index QIX-003).",
+      "properties": {
+        "glob": {
+          "default": "",
+          "description": "The glob, as Go's path.Match reads it: without a slash it matches a\n path's last element, with one the whole path.",
+          "type": "string"
+        },
+        "module": {
+          "default": "",
+          "description": "The path of the module in the repository, which the project's\n protected paths must cover. Pumi reads it from the plan's base commit.",
+          "type": "string"
+        }
+      },
+      "title": "Quote Parser",
+      "type": "object"
+    },
     "pumi.config.v1alpha1.Project.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
@@ -496,6 +515,13 @@
           "description": "The project's protected path patterns.",
           "items": {
             "type": "string"
+          },
+          "type": "array"
+        },
+        "^(quote_parsers)$": {
+          "description": "The project's parsers, the first matching glob choosing. After them,\n *.go files use Pumi's Go parser, *.md files its Markdown parser and any\n other file its line parser.",
+          "items": {
+            "$ref": "#/$defs/pumi.config.v1alpha1.Project.QuoteParser.jsonschema.json"
           },
           "type": "array"
         }
@@ -562,6 +588,13 @@
           "description": "The project's protected path patterns.",
           "items": {
             "type": "string"
+          },
+          "type": "array"
+        },
+        "quoteParsers": {
+          "description": "The project's parsers, the first matching glob choosing. After them,\n *.go files use Pumi's Go parser, *.md files its Markdown parser and any\n other file its line parser.",
+          "items": {
+            "$ref": "#/$defs/pumi.config.v1alpha1.Project.QuoteParser.jsonschema.json"
           },
           "type": "array"
         }
@@ -1416,7 +1449,7 @@
         },
         "handoff": {
           "$ref": "#/$defs/pumi.events.v1alpha1.PlanAdded.Handoff.jsonschema.json",
-          "description": "The handoff document of the plan, in the document of a run whose state\n gives its task the document, so that the runner can check the quotes of\n it that the run's output cites (requirement EVD-002). It stays in the\n runner's document, as base_commit does: the adapter reads the document's\n parts in its task."
+          "description": "The handoff document of the plan, in the document of a run whose state\n gives its task the document, so that the runner can check the quotes of\n it that the run's output cites (requirement EVD-010). It stays in the\n runner's document, as base_commit does: the adapter reads the document's\n parts in its task."
         },
         "idempotencyKey": {
           "default": "",

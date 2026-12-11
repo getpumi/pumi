@@ -37,16 +37,32 @@ message Point {
 // and 0424). Exactly one of its fields is set. They are three plain fields and
 // not a oneof, so that an adapter's JSON Schema needs none.
 message Evidence {
-  // Quote is a quote of a file of the judged tree.
+  // Quote is a quote of a file of the judged tree. The judge gives the path
+  // and the unit, or a first and a last unit, from `pumi-quote index`; the
+  // runner resolves them and writes the other fields, replacing whatever the
+  // judge gave in them (decisions 0604 to 0606).
   message Quote {
     // The path of the file, relative to the root of the repository.
     string path = 1;
-    // The first line of the quote, counted from 1.
+    // The first line of the quote, counted from 1. Pumi writes it.
     int32 first_line = 2;
-    // The last line of the quote, not before the first.
+    // The last line of the quote, not before the first. Pumi writes it.
     int32 last_line = 3;
-    // The quoted text, word for word apart from white space.
+    // The quoted text. Pumi writes it.
     string text = 4;
+    // The ID of the unit, or of the first unit of a run, that the quote
+    // names.
+    string unit = 5;
+    // The ID of the last unit of a run, a sibling after unit, or empty for
+    // one unit.
+    string last_unit = 6;
+    // The parser that indexed the file, the path of a project's module or
+    // the name of one of Pumi's own. Pumi writes it.
+    string parser = 7;
+    // The SHA-256 of the parser's module, in hex. Pumi writes it.
+    string parser_sha256 = 8;
+    // The git blob of the file in the judged tree. Pumi writes it.
+    string blob = 9;
   }
 
   // Command is a command that the judge ran, from the root of the
@@ -60,8 +76,10 @@ message Evidence {
     string output = 3;
   }
 
-  // HandoffQuote is a quote of a named part of the handoff document that the
-  // run's task gives.
+  // HandoffQuote is a quote of the handoff document that the run's task
+  // gives. The judge gives the unit, or a first and a last unit, from
+  // `pumi-quote index --handoff`; the runner resolves them and writes the
+  // part, the sub-narrative, the text and the parser (decision 0608).
   message HandoffQuote {
     // Part is the part of the handoff document that a quote is from, as
     // pumi.workflow.v1alpha1.RefinementCheckOutput.Quote.Part names it.
@@ -79,13 +97,23 @@ message Evidence {
       PART_INTENDED_DIFFERENCE = 5;
     }
 
-    // The part that the quote is from.
+    // The part that the quote is from. Pumi writes it.
     Part part = 1;
     // The title of the sub-narrative, for a part of a sub-narrative; empty
-    // for the epic narrative and the background.
+    // for the epic narrative and the background. Pumi writes it.
     string sub_narrative = 2;
-    // The quoted text, word for word apart from white space.
+    // The quoted text. Pumi writes it.
     string text = 3;
+    // The ID of the unit, or of the first unit of a run, that the quote
+    // names.
+    string unit = 4;
+    // The ID of the last unit of a run, a sibling after unit, or empty for
+    // one unit.
+    string last_unit = 5;
+    // The parser that indexed the document, markdown. Pumi writes it.
+    string parser = 6;
+    // The SHA-256 of the parser's module, in hex. Pumi writes it.
+    string parser_sha256 = 7;
   }
 
   // A quote of a file.

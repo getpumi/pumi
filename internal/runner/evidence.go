@@ -4,14 +4,10 @@
 package runner
 
 import (
-	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"math"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -36,7 +32,7 @@ const rerunOutputLimit = 4000
 // checkEvidence checks the evidence of the output of an agent run that
 // succeeded, when the output message is a judge's or that of a side of an
 // arbitration and the output does not ask for commands, and puts what it found
-// in result (decisions 0424 and 0427, requirements EVD-002 to EVD-004 and
+// in result (decisions 0424 and 0427, requirements EVD-003, EVD-004, EVD-010 and
 // ARB-004). For a side, the quotes are checked in the checkout of the input
 // trees, and the commands run in a checkout of the result's tree when it has
 // one, so that an experiment on a patched copy runs again, and each rerun is
@@ -73,10 +69,18 @@ func (r *run) checkEvidence(ctx context.Context, ex *execution, mt protoreflect.
 		}
 		return eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, nil, fmt.Errorf("the input tree could not be checked out to check the evidence: %w", err)
 	}
-	c := &evidenceCheck{run: r, work: work, check: &eventsv1alpha1.InvocationResult_EvidenceCheck{}, spent: ex.elapsed, record: side}
-	evidence := evidenceOf(msg.ProtoReflect())
-	if err := c.kindsAndQuotes(evidence); err != nil {
+	quotes, err := r.newResolver(ctx, work, trees.Input)
+	if err != nil {
 		return eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, nil, err
+	}
+	defer quotes.close(ctx)
+	c := &evidenceCheck{run: r, work: work, check: &eventsv1alpha1.InvocationResult_EvidenceCheck{}, spent: ex.elapsed, record: side, quotes: quotes}
+	evidence := collect[*harnessv1alpha1.Evidence](msg.ProtoReflect())
+	if stopped, err := c.superviseQuotes(ctx, msg, evidence, result); err != nil {
+		return eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, nil, err
+	} else if stopped != nil {
+		final, ended := stoppedOutcome(outcome, stopped, result)
+		return final, ended, nil
 	}
 	// A side's experiments run on its own result tree, when it has one.
 	experiments := ""
@@ -90,25 +94,42 @@ func (r *run) checkEvidence(ctx context.Context, ex *execution, mt protoreflect.
 		return eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, nil, err
 	}
 	stopped, err := c.commands(ctx, evidence)
-	switch {
-	case err != nil:
+	if err != nil {
 		return eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, nil, err
-	case stopped != nil && stopped.ended != nil:
-		return outcome, stopped.ended, nil
-	case stopped != nil:
-		// As for the adapter, an invocation that does not succeed has no
-		// output files, and one that reached a cap no structured output.
-		result.OutputFiles = nil
-		if stopped.cancelled {
-			return eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED, nil, nil
-		}
-		result.Output = ""
-		return eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED, nil, nil
+	}
+	if stopped != nil {
+		final, ended := stoppedOutcome(outcome, stopped, result)
+		return final, ended, nil
 	}
 	result.EvidenceCheck = c.check
-	r.log.note("the runner checked the evidence of the output: %d quotes and %d commands, %d problems (decision 0424)",
-		c.check.GetQuotes(), c.check.GetCommands(), len(c.check.GetProblems()))
+	r.noteCheck(c.check)
 	return outcome, nil, nil
+}
+
+// noteCheck writes the evidence check to the log, with each of its problems,
+// so that a person reading the log sees why a verdict does not count.
+func (r *run) noteCheck(check *eventsv1alpha1.InvocationResult_EvidenceCheck) {
+	r.log.note("the runner checked the evidence of the output: %d quotes and %d commands, %d problems (decision 0424)",
+		check.GetQuotes(), check.GetCommands(), len(check.GetProblems()))
+	for _, p := range check.GetProblems() {
+		r.log.note("the evidence of the output does not hold: %s", p)
+	}
+}
+
+// stoppedOutcome returns the outcome of an invocation whose evidence check
+// stopped, and the error that ended the run, if one did.
+func stoppedOutcome(outcome eventsv1alpha1.InvocationFinished_Outcome, stopped *execution, result *eventsv1alpha1.InvocationResult) (eventsv1alpha1.InvocationFinished_Outcome, error) {
+	if stopped.ended != nil {
+		return outcome, stopped.ended
+	}
+	// As for the adapter, an invocation that does not succeed has no output
+	// files, and one that reached a cap no structured output.
+	result.OutputFiles = nil
+	if stopped.cancelled {
+		return eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED, nil
+	}
+	result.Output = ""
+	return eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED, nil
 }
 
 // checkedOutput reports whether the runner checks the evidence of the output of
@@ -149,31 +170,6 @@ func asksForCommands(m protoreflect.Message) bool {
 	return fd != nil && m.Get(fd).List().Len() > 0
 }
 
-// evidenceOf returns every Evidence that the message m holds, in the order of
-// its fields and of their lists. It skips maps: no judge's output holds
-// Evidence in one.
-func evidenceOf(m protoreflect.Message) []*harnessv1alpha1.Evidence {
-	if e, ok := m.Interface().(*harnessv1alpha1.Evidence); ok {
-		return []*harnessv1alpha1.Evidence{e}
-	}
-	var all []*harnessv1alpha1.Evidence
-	fields := m.Descriptor().Fields()
-	for i := range fields.Len() {
-		fd := fields.Get(i)
-		switch {
-		case fd.Message() == nil || fd.IsMap() || !m.Has(fd):
-		case fd.IsList():
-			list := m.Get(fd).List()
-			for j := range list.Len() {
-				all = append(all, evidenceOf(list.Get(j).Message())...)
-			}
-		default:
-			all = append(all, evidenceOf(m.Get(fd).Message())...)
-		}
-	}
-	return all
-}
-
 // evidenceCheck checks the evidence of one output in the checkout work.
 type evidenceCheck struct {
 	run   *run
@@ -185,6 +181,8 @@ type evidenceCheck struct {
 	// record is set for a side of an arbitration, whose reruns the check
 	// records (arbitration ARB-004).
 	record bool
+	// quotes resolves the quotes in the checkout of the judged tree.
+	quotes *resolver
 }
 
 // tail is a writer that keeps the end of what is written to it.
@@ -228,19 +226,14 @@ func kinds(e *harnessv1alpha1.Evidence) int {
 }
 
 // kindsAndQuotes counts the evidence, adds a problem when there is none and
-// for each evidence that holds no kind or more than one, and checks each quote
-// of a file in the checkout and of the handoff document (requirements EVD-002
-// and EVD-004).
-func (c *evidenceCheck) kindsAndQuotes(evidence []*harnessv1alpha1.Evidence) error {
+// for each evidence that holds no kind or more than one, and resolves each
+// quote of a file in the checkout and of the handoff document, writing what
+// it holds into it (requirements EVD-004, EVD-010 and EVD-011).
+func (c *evidenceCheck) kindsAndQuotes(ctx context.Context, evidence []*harnessv1alpha1.Evidence) {
 	if len(evidence) == 0 {
 		c.problem("the output cites no evidence")
-		return nil
+		return
 	}
-	root, err := os.OpenRoot(c.work)
-	if err != nil {
-		return fmt.Errorf("the checkout for the evidence could not be opened: %w", err)
-	}
-	defer func() { _ = root.Close() }()
 	for _, e := range evidence {
 		switch n := kinds(e); {
 		case n == 0:
@@ -249,76 +242,19 @@ func (c *evidenceCheck) kindsAndQuotes(evidence []*harnessv1alpha1.Evidence) err
 			c.problem("an evidence holds more than one of a quote, a command and a handoff quote: %s", protojson.MarshalOptions{}.Format(e))
 		case e.GetQuote() != nil:
 			c.check.Quotes++
-			c.quote(root, e.GetQuote())
+			c.fileQuote(ctx, e.GetQuote())
 		case e.GetHandoffQuote() != nil:
 			c.check.Quotes++
-			c.handoffQuote(e.GetHandoffQuote())
+			q := e.GetHandoffQuote()
+			q.Text, q.Part, q.SubNarrative, q.Parser, q.ParserSha256 = "", 0, "", "", ""
+			text, part, title, parser, ok := c.handoffQuote(ctx, q.GetUnit(), q.GetLastUnit())
+			if ok {
+				q.Text, q.Part, q.SubNarrative, q.Parser, q.ParserSha256 = text, part, title, parser.Name, parser.SHA256()
+			}
 		default:
 			c.check.Commands++
 		}
 	}
-	return nil
-}
-
-// quote adds a problem when the quote q does not hold in the checkout: its
-// path names a file there, its first and last line exist with the first not
-// after the last, and its text, apart from white space, is a part of those
-// lines that starts and ends at the edges of words (requirement EVD-002).
-func (c *evidenceCheck) quote(root *os.Root, q *harnessv1alpha1.Evidence_Quote) {
-	what := shared.QuoteWhat(q)
-	lines, err := linesOf(root, q.GetPath())
-	if err != nil {
-		c.problem("%s names no file of the tree: %v", what, err)
-		return
-	}
-	first, last := int(q.GetFirstLine()), int(q.GetLastLine())
-	switch {
-	case first < 1 || first > last || last > len(lines):
-		c.problem("%s names lines that are not there; the file has %d", what, len(lines))
-	case !shared.HoldsWords(strings.Join(lines[first-1:last], "\n"), q.GetText()):
-		c.problem("%s", shared.Misquote(q))
-	}
-}
-
-// linesOf returns the lines of the file at path of the checkout root, which
-// is a path of the tree: local, and with no .git in it. The root refuses a
-// link that leads out of the checkout.
-func linesOf(root *os.Root, path string) ([]string, error) {
-	name := filepath.FromSlash(path)
-	if !filepath.IsLocal(name) || slices.ContainsFunc(strings.Split(path, "/"), func(s string) bool { return strings.EqualFold(s, ".git") }) {
-		return nil, errors.New("it is not a path in the tree")
-	}
-	info, err := root.Stat(name)
-	if err != nil {
-		return nil, err
-	}
-	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("it is not a regular file but %v", info.Mode().Type()&fs.ModeType)
-	}
-	f, err := root.Open(name)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = f.Close() }()
-	data, err := io.ReadAll(f)
-	if err != nil {
-		return nil, err
-	}
-	if len(data) == 0 {
-		return nil, nil
-	}
-	return strings.Split(string(bytes.TrimSuffix(data, []byte("\n"))), "\n"), nil
-}
-
-// handoffQuote adds a problem when the quote q is not found in the part of
-// the run's handoff document that it names (requirement EVD-002).
-func (c *evidenceCheck) handoffQuote(q *harnessv1alpha1.Evidence_HandoffQuote) {
-	for _, part := range shared.HandoffParts(c.run.doc.GetHandoff(), q.GetPart(), q.GetSubNarrative()) {
-		if shared.HoldsWords(part, q.GetText()) {
-			return
-		}
-	}
-	c.problem("the handoff quote %q is not in the part %v %s of the run's handoff document", q.GetText(), q.GetPart(), q.GetSubNarrative())
 }
 
 // commands runs each command of the evidence again, in order, and adds a

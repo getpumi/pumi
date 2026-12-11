@@ -143,7 +143,7 @@ func quotedEvidence(evidence []*harnessv1alpha1.Evidence) string {
 // word and is a part of the text that starts and ends at the edges of words,
 // so that punctuation beside its first or last word may be left out of it or
 // kept in it, while a quote that cuts a word, or holds only punctuation, does
-// not hold (requirement EVD-002, decision 0511). A word is made of letters,
+// not hold (requirement NCK-007, decision 0511). A word is made of letters,
 // digits and _, so a mark that joins two words, such as ' or -, is an edge.
 func HoldsWords(text, quote string) bool {
 	t, q := oneSpace(text), oneSpace(quote)
@@ -193,7 +193,7 @@ func wordRune(r rune) bool {
 // sub-narrative, that part of each sub-narrative whose title is subNarrative,
 // apart from white space. The projection of refinement.check and the runner's
 // check of a handoff quote both use it, so that they agree (requirements
-// NCK-007 and EVD-002).
+// NCK-007 and EVD-010).
 func HandoffParts(handoff *eventsv1alpha1.PlanAdded_Handoff, part harnessv1alpha1.Evidence_HandoffQuote_Part, subNarrative string) []string {
 	switch part {
 	case harnessv1alpha1.Evidence_HandoffQuote_PART_EPIC_NARRATIVE:
@@ -230,27 +230,36 @@ func HandoffParts(handoff *eventsv1alpha1.PlanAdded_Handoff, part harnessv1alpha
 	return parts
 }
 
-// misquoteText is the middle of the problem of a quote whose text is not on its
-// lines.
-const misquoteText = " is not on those lines: "
-
 // QuoteWhat names the quote q in the problems of an evidence check, each of
-// which starts with it (requirement EVD-002).
+// which starts with it and a colon: the file's path and the unit, or the
+// first and last unit of a run (requirement EVD-010, decision 0605).
 func QuoteWhat(q *harnessv1alpha1.Evidence_Quote) string {
-	return fmt.Sprintf("the quote of %s lines %d-%d", q.GetPath(), q.GetFirstLine(), q.GetLastLine())
+	return "the quote of " + q.GetPath() + " " + QuoteUnits(q.GetUnit(), q.GetLastUnit())
 }
 
-// Misquote returns the problem of the quote q whose text is not on its lines
-// (requirement EVD-002).
-func Misquote(q *harnessv1alpha1.Evidence_Quote) string {
-	return QuoteWhat(q) + misquoteText + strconv.Quote(q.GetText())
+// QuoteUnits names a unit, or the run of units from unit to last.
+func QuoteUnits(unit, last string) string {
+	if last == "" || last == unit {
+		return strconv.Quote(unit)
+	}
+	return strconv.Quote(unit) + " to " + strconv.Quote(last)
 }
 
-// QuoteFailed reports whether problem is a problem of the quote q: its
-// misquote, or a problem of its path and lines that is no misquote, which every
-// quote of that path and those lines has (requirement EVD-002, arbitration
+// HandoffQuoteWhat names the quote of the handoff document of the unit, or
+// of the run from unit to last, as a problem of it starts.
+func HandoffQuoteWhat(unit, last string) string {
+	return "the quote of the handoff document " + QuoteUnits(unit, last)
+}
+
+// HandoffQuoteFailed reports whether problem is a problem of the handoff
+// quote q, which names the same units (requirement EVD-011, arbitration
 // ARB-005).
+func HandoffQuoteFailed(problem string, q *harnessv1alpha1.Evidence_HandoffQuote) bool {
+	return strings.HasPrefix(problem, HandoffQuoteWhat(q.GetUnit(), q.GetLastUnit())+": ")
+}
+
+// QuoteFailed reports whether problem is a problem of the quote q, which
+// names the same path and units (requirement EVD-010, arbitration ARB-005).
 func QuoteFailed(problem string, q *harnessv1alpha1.Evidence_Quote) bool {
-	what := QuoteWhat(q)
-	return problem == Misquote(q) || (strings.HasPrefix(problem, what+" ") && !strings.HasPrefix(problem, what+misquoteText))
+	return strings.HasPrefix(problem, QuoteWhat(q)+": ")
 }

@@ -17,6 +17,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -26,10 +27,18 @@ import (
 	"getpumi.dev/pumi/internal/cli"
 	"getpumi.dev/pumi/internal/gateway"
 	"getpumi.dev/pumi/internal/kernel"
+	"getpumi.dev/pumi/internal/runner/quote"
 )
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	if filepath.Base(os.Args[0]) == quote.Name {
+		// Started through the link that the runner puts on a judge's PATH,
+		// pumi is pumi-quote (quote-index QIX-005).
+		code := quote.Main(ctx, os.Args[0], os.Args[1:], os.Stdout, os.Stderr)
+		stop()
+		os.Exit(code)
+	}
 	err := execute(ctx, processEnvironment(), ".", os.Args[1:], os.Stdout, os.Stderr)
 	stop()
 	if err != nil {

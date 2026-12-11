@@ -171,7 +171,7 @@ func TestTheNextRunIsToldTheFailedPoints(t *testing.T) {
 	})
 }
 
-// Verifies: EVD-002
+// Verifies: EVD-010, QIX-006
 func TestTheRefinementCheckIsGivenTheHandoff(t *testing.T) {
 	t.Parallel()
 	k, r := refinementKernel(t)

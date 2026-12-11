@@ -5,6 +5,7 @@ package runner
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,6 +18,7 @@ import (
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
+	"getpumi.dev/pumi/internal/runner/quote"
 	"getpumi.dev/pumi/internal/shared"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
@@ -31,6 +33,11 @@ const fakeAdapterOutput = "PUMI_FAKE_ADAPTER_OUTPUT"
 // fake adapter write experimentFile into its workspace in the mode judge.
 const fakeAdapterWrites = "PUMI_FAKE_ADAPTER_WRITES"
 
+// fakeAdapterQuote is the environment variable that, when it is set, makes the
+// fake adapter run pumi-quote from its PATH in the mode judge and log what it
+// printed.
+const fakeAdapterQuote = "PUMI_FAKE_ADAPTER_QUOTE"
+
 // experimentFile is the file that a side's run writes as an experiment.
 const experimentFile = "internal/runner/x_test.go"
 
@@ -41,6 +48,23 @@ func judged(usage *harnessv1alpha1.Usage) int {
 	if os.Getenv(fakeAdapterWrites) != "" {
 		write(experimentFile, "package runner\n")
 	}
+	if os.Getenv(fakeAdapterQuote) != "" {
+		// pumi-quote, found on the PATH, shows a unit of go.mod and one of
+		// the handoff document, as the judged tree has them, after the run
+		// changed go.mod in its workspace.
+		write("go.mod", "module changed\n")
+		for name, cmd := range map[string]*exec.Cmd{
+			"show":    exec.CommandContext(context.Background(), "pumi-quote", "show", "go.mod", "1"),
+			"handoff": exec.CommandContext(context.Background(), "pumi-quote", "show", "--handoff", "Epic narrative/1"),
+		} {
+			out, err := cmd.CombinedOutput()
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "%spumi-quote %s failed: %v: %s\n", fakeAdapterPrefix, name, err, out)
+				return 9
+			}
+			fmt.Fprintf(os.Stderr, "pumi-quote %s: %s\n", name, strings.TrimSpace(string(out)))
+		}
+	}
 	return result(&harnessv1alpha1.Result{
 		Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: os.Getenv(fakeAdapterOutput), Usage: usage,
 	})
@@ -48,7 +72,7 @@ func judged(usage *harnessv1alpha1.Usage) int {
 
 // judgeFixture returns a fixture of a judge's run whose adapter writes out,
 // whose input tree holds go.mod and main.go, and whose grant has the commands
-// test, touch, printf and sleep.
+// test, touch, printf, sleep and pumi-quote.
 func judgeFixture(t *testing.T, out proto.Message) *fixture {
 	t.Helper()
 	data, err := protojson.Marshal(out)
@@ -58,14 +82,13 @@ func judgeFixture(t *testing.T, out proto.Message) *fixture {
 	f := newFixture(t, "judge")
 	setFake(t, fakeAdapterOutput, string(data))
 	f.repo.write("go.mod", "module example.com/x\n")
-	f.repo.write("main.go", "package main\n\nfunc main() {}\n")
-	f.repo.run(exec.CommandContext(t.Context(), "git", "add", "--all"))
-	f.repo.run(exec.CommandContext(t.Context(), "git", "-c", "user.name=Test", "-c", "user.email=test@example.com",
-		"commit", "--quiet", "--message=second"))
-	f.repo.tree = strings.TrimSpace(f.repo.run(exec.CommandContext(t.Context(), "git", "rev-parse", "HEAD^{tree}")))
+	f.repo.write("main.go", "package main\n\nfunc main() {}\n\nfunc helper() {}\n")
+	f.repo.commit(t)
 	f.doc.Input.Tree = f.repo.tree
 	f.doc.OutputMessage = string(out.ProtoReflect().Descriptor().FullName())
-	f.doc.Capabilities.Commands = []string{"test", "touch", "printf", "sleep"}
+	// The kernel grants every judge pumi-quote (quote-index QIX-005).
+	f.doc.Capabilities.Commands = []string{"test", "touch", "printf", "sleep", "pumi-quote index", "pumi-quote show"}
+	f.cfg.QuoteProgram = testExecutable(t)
 	return f
 }
 
@@ -79,8 +102,15 @@ func reviewWith(evidence ...*harnessv1alpha1.Evidence) *workflowv1alpha1.PlanRev
 	}
 }
 
-func fileQuote(path string, first, last int32, text string) *harnessv1alpha1.Evidence {
-	return &harnessv1alpha1.Evidence{Quote: &harnessv1alpha1.Evidence_Quote{Path: path, FirstLine: first, LastLine: last, Text: text}}
+// fileQuote returns a quote of the unit of the file at path.
+func fileQuote(path, unit string) *harnessv1alpha1.Evidence {
+	return &harnessv1alpha1.Evidence{Quote: &harnessv1alpha1.Evidence_Quote{Path: path, Unit: unit}}
+}
+
+// fileRun returns a quote of the run of units from first to last of the file
+// at path.
+func fileRun(path, first, last string) *harnessv1alpha1.Evidence {
+	return &harnessv1alpha1.Evidence{Quote: &harnessv1alpha1.Evidence_Quote{Path: path, Unit: first, LastUnit: last}}
 }
 
 func ran(command string, status int32, output string) *harnessv1alpha1.Evidence {
@@ -168,7 +198,7 @@ func TestTheSidesExperimentsRunAgainOnTheirOwnTree(t *testing.T) {
 	t.Run("a quote is checked in the disputed tree", func(t *testing.T) {
 		t.Parallel()
 		setFake(t, fakeAdapterWrites, "yes")
-		check := checkOf(t, judgeFixture(t, caseWith(fileQuote(file, 1, 1, "package runner"))))
+		check := checkOf(t, judgeFixture(t, caseWith(fileQuote(file, "1"))))
 		checkProblems(t, check, []string{file})
 	})
 	t.Run("a challenge", func(t *testing.T) {
@@ -232,7 +262,7 @@ func TestARulingIsAJudgesOutput(t *testing.T) {
 	t.Parallel()
 	f := judgeFixture(t, &workflowv1alpha1.ArbitrationRuling{
 		Ruling: workflowv1alpha1.ArbitrationRuling_RULING_FOR_THE_WORK, Reason: "r",
-		Points: reviewWith(fileQuote("main.go", 1, 1, "func main")).GetPoints(),
+		Points: reviewWith(fileQuote("main.go", "nothing")).GetPoints(),
 	})
 	report := f.runOne(t)
 	result := report.GetResult()
@@ -241,7 +271,7 @@ func TestARulingIsAJudgesOutput(t *testing.T) {
 		t.Errorf("a judge's check records reruns: %v", result.GetEvidenceCheck().GetReruns())
 	}
 	if got := shared.NoVerdict(f.doc.GetOutputMessage(), result); len(got) != 1 {
-		t.Errorf("NoVerdict = %q, want the problem of the misquote", got)
+		t.Errorf("NoVerdict = %q, want the problem of the quote that did not resolve", got)
 	}
 }
 
@@ -253,13 +283,13 @@ func TestTheCompareRunsEvidenceIsChecked(t *testing.T) {
 			{QuestionId: "q1", Agree: true, Reason: "r", Evidence: []*harnessv1alpha1.Evidence{e}},
 		}}
 	}
-	f := judgeFixture(t, comparison(fileQuote("main.go", 1, 1, "func main")))
+	f := judgeFixture(t, comparison(fileQuote("main.go", "nothing")))
 	result := f.runOne(t).GetResult()
 	checkProblems(t, result.GetEvidenceCheck(), []string{"main.go"})
 	if got := shared.NoVerdict(f.doc.GetOutputMessage(), result); len(got) != 1 {
-		t.Errorf("NoVerdict = %q, want the problem of the misquote", got)
+		t.Errorf("NoVerdict = %q, want the problem of the quote that did not resolve", got)
 	}
-	f = judgeFixture(t, comparison(fileQuote("go.mod", 1, 1, "  example.com/x ")))
+	f = judgeFixture(t, comparison(fileQuote("go.mod", "1")))
 	result = f.runOne(t).GetResult()
 	checkProblems(t, result.GetEvidenceCheck())
 	if got := shared.NoVerdict(f.doc.GetOutputMessage(), result); len(got) != 0 {
@@ -267,12 +297,12 @@ func TestTheCompareRunsEvidenceIsChecked(t *testing.T) {
 	}
 }
 
-// Verifies: EVD-002
-func TestTheRunnerChecksEachQuote(t *testing.T) {
+// Verifies: EVD-010
+func TestTheRunnerResolvesEachQuote(t *testing.T) {
 	t.Parallel()
 	t.Run("a quote that holds", func(t *testing.T) {
 		t.Parallel()
-		check := checkOf(t, judgeFixture(t, reviewWith(fileQuote("go.mod", 1, 1, "  example.com/x "))))
+		check := checkOf(t, judgeFixture(t, reviewWith(fileQuote("go.mod", "1"))))
 		checkProblems(t, check)
 		if check.GetQuotes() != 1 || check.GetCommands() != 0 {
 			t.Errorf("the check counts %d quotes and %d commands, want 1 and 0", check.GetQuotes(), check.GetCommands())
@@ -282,41 +312,143 @@ func TestTheRunnerChecksEachQuote(t *testing.T) {
 		evidence *harnessv1alpha1.Evidence
 		want     []string
 	}{
-		"not on its lines":          {fileQuote("main.go", 1, 1, "func main"), []string{"main.go", "1-1"}},
-		"a missing path":            {fileQuote("nope.go", 1, 1, "package"), []string{"nope.go"}},
-		"a path outside the tree":   {fileQuote("../x", 1, 1, "package"), []string{"../x"}},
-		"the workspace's .git":      {fileQuote(".git/HEAD", 1, 1, "ref:"), []string{".git/HEAD"}},
-		"a last line after the end": {fileQuote("go.mod", 1, 2, "module"), []string{"go.mod", "1-2"}},
-		"a first line 0":            {fileQuote("go.mod", 0, 1, "module"), []string{"go.mod", "0-1"}},
-		"a first after the last":    {fileQuote("main.go", 3, 1, "package"), []string{"main.go", "3-1"}},
-		"no words":                  {fileQuote("go.mod", 1, 1, "  "), []string{"go.mod"}},
+		"a unit that is not there":      {fileQuote("main.go", "nothing"), []string{"main.go", "nothing"}},
+		"a last unit that is not":       {fileRun("main.go", "main", "other"), []string{"main.go", "other"}},
+		"a last unit that is before":    {fileRun("main.go", "helper", "main"), []string{`"main" comes before "helper"`}},
+		"a last unit of another parent": {fileRun("main.go", "main", "main/1"), []string{`is not a sibling of "main"`}},
+		"the handoff as a file":         {fileQuote("--handoff", "1"), []string{"--handoff", "is not a path in the tree"}},
+		"a missing path":                {fileQuote("nope.go", "1"), []string{"nope.go"}},
+		"a path outside the tree":       {fileQuote("../x", "1"), []string{"../x"}},
+		"the workspace's .git":          {fileQuote(".git/HEAD", "1"), []string{".git/HEAD"}},
+		"no unit":                       {fileQuote("go.mod", ""), []string{`the file has no unit ""`}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			checkProblems(t, checkOf(t, judgeFixture(t, reviewWith(tc.evidence))), tc.want)
 		})
 	}
-	t.Run("a handoff quote", func(t *testing.T) {
+	t.Run("a parser the base commit does not hold", func(t *testing.T) {
 		t.Parallel()
-		handoffQuote := func(text string) *harnessv1alpha1.Evidence {
-			return &harnessv1alpha1.Evidence{HandoffQuote: &harnessv1alpha1.Evidence_HandoffQuote{
-				Part: harnessv1alpha1.Evidence_HandoffQuote_PART_EPIC_NARRATIVE, Text: text,
-			}}
-		}
-		f := judgeFixture(t, &workflowv1alpha1.RefinementCheckOutput{
-			Verdict: workflowv1alpha1.RefinementCheckOutput_VERDICT_PASS,
-			Points:  reviewWith(handoffQuote("confirms the order."), handoffQuote("the order is fixed")).GetPoints(),
-		})
-		f.doc.Handoff = &eventsv1alpha1.PlanAdded_Handoff{EpicNarrative: "A person confirms the order."}
-		check := checkOf(t, f)
-		checkProblems(t, check, []string{"the order is fixed"})
-		if check.GetQuotes() != 2 {
-			t.Errorf("the check counts %d quotes, want 2", check.GetQuotes())
-		}
-		if strings.Contains(f.service.log(), "A person confirms the order.") {
-			t.Error("the adapter got the handoff document")
-		}
+		f := judgeFixture(t, reviewWith(fileQuote("go.mod", "1")))
+		f.cfg.QuoteParsers = []QuoteParser{{Glob: "*.mod", Module: ".pumi/mod.wasm"}}
+		f.doc.BaseCommit = f.repo.head(t)
+		checkProblems(t, checkOf(t, f), []string{"go.mod", ".pumi/mod.wasm"})
 	})
+}
+
+// reportedOutput runs the fixture's invocation and returns the output it
+// reported, read into out, and its evidence check.
+func reportedOutput(t *testing.T, f *fixture, out proto.Message) *eventsv1alpha1.InvocationResult_EvidenceCheck {
+	t.Helper()
+	report := f.runOne(t)
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
+		t.Fatalf("the outcome is %v, want succeeded; the log is\n%s", report.GetOutcome(), f.service.log())
+	}
+	if err := protojson.Unmarshal([]byte(report.GetResult().GetOutput()), out); err != nil {
+		t.Fatal(err)
+	}
+	return report.GetResult().GetEvidenceCheck()
+}
+
+// TestTheRunnerWritesWhatAFilesUnitHolds: the runner writes the text, lines,
+// parser and blob of a file's unit, over what the judge typed
+// (judging-evidence EVD-011).
+//
+// Verifies: EVD-011
+func TestTheRunnerWritesWhatAFilesUnitHolds(t *testing.T) {
+	t.Parallel()
+	typed := fileQuote("main.go", "main")
+	typed.Quote.Text, typed.Quote.FirstLine, typed.Quote.LastLine = "func main", 9, 9
+	f := judgeFixture(t, reviewWith(typed, fileRun("go.mod", "1/1", "1/1")))
+	var got workflowv1alpha1.PlanReviewOutput
+	checkProblems(t, reportedOutput(t, f, &got))
+	q := got.GetPoints()[0].GetEvidence()[0].GetQuote()
+	blob := strings.TrimSpace(f.repo.run(exec.CommandContext(t.Context(), "git", "rev-parse", "HEAD:main.go")))
+	if q.GetText() != "func main() {}" || q.GetFirstLine() != 3 || q.GetLastLine() != 3 || q.GetParser() != "go" ||
+		q.GetParserSha256() != quote.Builtin("go").SHA256() || q.GetBlob() != blob || q.GetUnit() != "main" {
+		t.Errorf("the reported quote is %v, want main's text, line 3, the go parser and the blob %s", q, blob)
+	}
+	if q := got.GetPoints()[0].GetEvidence()[1].GetQuote(); q.GetText() != "module example.com/x" || q.GetParser() != "lines" {
+		t.Errorf("the reported run is %v", q)
+	}
+}
+
+// TestTheRunnerUsesTheParserOfTheBaseCommit: the runner indexes a file with
+// the project's parser of the plan's base commit, not the judged tree's
+// (quote-index QIX-003).
+//
+// Verifies: EVD-011, QIX-003
+func TestTheRunnerUsesTheParserOfTheBaseCommit(t *testing.T) {
+	t.Parallel()
+	f := judgeFixture(t, reviewWith(fileQuote("main.go", "1/1")))
+	f.repo.write(".pumi/lines.wasm", string(quote.Builtin("lines").Module))
+	f.repo.commit(t)
+	f.doc.BaseCommit = f.repo.head(t)
+	// The judged tree changes the module; the base commit's is used.
+	f.repo.write(".pumi/lines.wasm", "not a module")
+	f.repo.commit(t)
+	f.doc.Input.Tree = f.repo.tree
+	f.cfg.QuoteParsers = []QuoteParser{{Glob: "*.go", Module: ".pumi/lines.wasm"}}
+	var got workflowv1alpha1.PlanReviewOutput
+	checkProblems(t, reportedOutput(t, f, &got))
+	q := got.GetPoints()[0].GetEvidence()[0].GetQuote()
+	if q.GetText() != "package main" || q.GetParser() != ".pumi/lines.wasm" || q.GetParserSha256() != quote.Builtin("lines").SHA256() {
+		t.Errorf("the reported quote is %v, want the first line by the project's parser", q)
+	}
+}
+
+// TestTheRunnerWritesWhatAHandoffUnitHolds: the runner writes the text and
+// part of each unit of the handoff document (judging-evidence EVD-011).
+//
+// Verifies: EVD-011, QIX-006
+func TestTheRunnerWritesWhatAHandoffUnitHolds(t *testing.T) {
+	t.Parallel()
+	handoffQuote := func(unit string) *harnessv1alpha1.Evidence {
+		return &harnessv1alpha1.Evidence{HandoffQuote: &harnessv1alpha1.Evidence_HandoffQuote{Unit: unit}}
+	}
+	f := judgeFixture(t, &workflowv1alpha1.RefinementCheckOutput{
+		Verdict: workflowv1alpha1.RefinementCheckOutput_VERDICT_SEND_BACK,
+		Points:  reviewWith(handoffQuote("E/Epic narrative/1"), handoffQuote("E/Epic narrative"), handoffQuote("nothing")).GetPoints(),
+		Findings: []*workflowv1alpha1.RefinementCheckOutput_Finding{{
+			Kind: workflowv1alpha1.RefinementCheckOutput_Finding_KIND_GAP, PlanCouldNot: "p",
+			Quotes: []*workflowv1alpha1.RefinementCheckOutput_Quote{{Unit: "E/Background/1"}},
+		}},
+	})
+	f.doc.Handoff = &eventsv1alpha1.PlanAdded_Handoff{
+		Document:      "# E\n\n## Epic narrative\n\nA person confirms\nthe order.\n\n## Background\n\nThe order is old.\n",
+		EpicNarrative: "A person confirms the order.", Background: "The order is old.",
+	}
+	var got workflowv1alpha1.RefinementCheckOutput
+	check := reportedOutput(t, f, &got)
+	checkProblems(t, check, []string{"Epic narrative", "no part"}, []string{"nothing"})
+	if check.GetQuotes() != 4 {
+		t.Errorf("the check counts %d quotes, want 4", check.GetQuotes())
+	}
+	q := got.GetPoints()[0].GetEvidence()[0].GetHandoffQuote()
+	if q.GetText() != "A person confirms\nthe order." || q.GetPart() != harnessv1alpha1.Evidence_HandoffQuote_PART_EPIC_NARRATIVE || q.GetParser() != "markdown" {
+		t.Errorf("the reported handoff quote is %v", q)
+	}
+	fq := got.GetFindings()[0].GetQuotes()[0]
+	if fq.GetText() != "The order is old." || fq.GetPart() != workflowv1alpha1.RefinementCheckOutput_Quote_PART_BACKGROUND {
+		t.Errorf("the reported finding's quote is %v", fq)
+	}
+}
+
+// Verifies: QIX-005, QIX-006
+func TestAJudgeRunsPumiQuoteFromItsPath(t *testing.T) {
+	t.Parallel()
+	f := judgeFixture(t, reviewWith(fileQuote("go.mod", "1")))
+	setFake(t, fakeAdapterQuote, "yes")
+	// The side of an arbitration may write; pumi-quote still shows the
+	// judged tree.
+	f.doc.Capabilities.WritePaths = append(f.doc.Capabilities.WritePaths, "go.mod")
+	f.doc.Handoff = &eventsv1alpha1.PlanAdded_Handoff{Document: "## Epic narrative\n\nUnits.\n", EpicNarrative: "Units."}
+	checkProblems(t, checkOf(t, f))
+	for _, want := range []string{"pumi-quote show: module example.com/x", "pumi-quote handoff: Units."} {
+		if !strings.Contains(f.service.log(), want) {
+			t.Errorf("the log does not hold %q; it is\n%s", want, f.service.log())
+		}
+	}
 }
 
 // Verifies: EVD-003
@@ -390,7 +522,7 @@ func TestTheRunnerRunsEachCommandAgain(t *testing.T) {
 // Verifies: EVD-004
 func TestAJudgeOutputWithoutEvidenceIsNoVerdict(t *testing.T) {
 	t.Parallel()
-	both := fileQuote("go.mod", 1, 1, "module")
+	both := fileQuote("go.mod", "1")
 	both.Command = ran("test -f go.mod", 0, "").GetCommand()
 	for name, tc := range map[string]struct {
 		out  proto.Message
@@ -454,7 +586,7 @@ func exists(path string) bool {
 // Verifies: EVD-003
 func TestTheCommandOfAnEvidenceWithMoreThanOneKindIsNotRunAgain(t *testing.T) {
 	t.Parallel()
-	both := fileQuote("go.mod", 1, 1, "module")
+	both := fileQuote("go.mod", "1")
 	both.Command = ran("test -f missing.txt", 0, "").GetCommand()
 	f := judgeFixture(t, reviewWith(both))
 	check := checkOf(t, f)
@@ -525,6 +657,26 @@ func TestACancelReachesACommandThatEndsBeforeTheNextHeartbeat(t *testing.T) {
 	}
 }
 
+// Verifies: EVD-010
+func TestTheRunnerKeepsTheLeaseWhileItResolvesTheQuotes(t *testing.T) {
+	t.Parallel()
+	// The quotes are resolved under the lease, as a rerun runs: a heartbeat
+	// at the start carries the cancel that arrived since the last one, and
+	// the check stops.
+	f := judgeFixture(t, reviewWith(fileQuote("go.mod", "1")))
+	f.service.claim.LeaseTimeout = durationpb.New(30 * time.Second)
+	f.service.leaseTimeout = 30 * time.Second
+	f.service.cancelWhen = func() bool {
+		checkouts, err := filepath.Glob(filepath.Join(f.cfg.WorkDir, "*", "evidence"))
+		return err == nil && len(checkouts) > 0
+	}
+	report := f.runOne(t)
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED || report.GetResult().GetEvidenceCheck() != nil {
+		t.Errorf("the outcome is %v with the check %v, want cancelled with none; the log is\n%s",
+			report.GetOutcome(), report.GetResult().GetEvidenceCheck(), f.service.log())
+	}
+}
+
 // TestARerunKeepsTheLeaseThatEarlierHeartbeatsRenewed takes about two seconds,
 // because the rule is a lease that ends in real time while a rerun sleeps; the
 // times are the shortest that leave the fake adapter room to start under the
@@ -554,4 +706,53 @@ func TestARerunsRecordedOutputHasItsCredentialsMasked(t *testing.T) {
 	if got := reruns[0].GetOutput(); strings.Contains(got, testToken) || !strings.Contains(got, maskedCredential) {
 		t.Errorf("the recorded output is %q, want the gateway token masked", got)
 	}
+}
+
+// Verifies: EVD-011
+func TestAQuoteThatDoesNotResolveKeepsNothingTheJudgeTyped(t *testing.T) {
+	t.Parallel()
+	typed := fileQuote("main.go", "nothing")
+	typed.Quote.Text, typed.Quote.FirstLine, typed.Quote.LastLine, typed.Quote.Parser, typed.Quote.Blob = "func main", 3, 3, "go", "b"
+	handoff := &harnessv1alpha1.Evidence{HandoffQuote: &harnessv1alpha1.Evidence_HandoffQuote{
+		Unit: "nothing", Text: "typed", Part: harnessv1alpha1.Evidence_HandoffQuote_PART_BACKGROUND, SubNarrative: "s",
+	}}
+	f := judgeFixture(t, reviewWith(typed, handoff))
+	f.doc.Handoff = &eventsv1alpha1.PlanAdded_Handoff{Document: "## Epic narrative\n\nUnits.\n", EpicNarrative: "Units."}
+	var got workflowv1alpha1.PlanReviewOutput
+	checkProblems(t, reportedOutput(t, f, &got), []string{"main.go", "nothing"}, []string{"the handoff document", "nothing"})
+	// The log names each problem, so that a person reading it sees why.
+	if want := `the evidence of the output does not hold: the quote of main.go "nothing"`; !strings.Contains(f.service.log(), want) {
+		t.Errorf("the log does not hold %q; it is\n%s", want, f.service.log())
+	}
+	ev := got.GetPoints()[0].GetEvidence()
+	if q := ev[0].GetQuote(); q.GetText() != "" || q.GetFirstLine() != 0 || q.GetLastLine() != 0 || q.GetParser() != "" || q.GetBlob() != "" || q.GetUnit() != "nothing" {
+		t.Errorf("the reported quote is %v, want only its path and unit", q)
+	}
+	if q := ev[1].GetHandoffQuote(); q.GetText() != "" || q.GetPart() != harnessv1alpha1.Evidence_HandoffQuote_PART_UNSPECIFIED || q.GetSubNarrative() != "" || q.GetUnit() != "nothing" {
+		t.Errorf("the reported handoff quote is %v, want only its unit", q)
+	}
+}
+
+// Verifies: QIX-005
+func TestOnlyARunGrantedPumiQuoteHasIt(t *testing.T) {
+	t.Parallel()
+	t.Run("a run not granted it", func(t *testing.T) {
+		t.Parallel()
+		f := judgeFixture(t, reviewWith(ran("test -f go.mod", 0, "")))
+		f.doc.Capabilities.Commands = []string{"test"}
+		setFake(t, fakeAdapterQuote, "yes")
+		report := f.runOne(t)
+		if report.GetOutcome() == eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED || !strings.Contains(f.service.log(), `"pumi-quote": executable file not found`) {
+			t.Errorf("the run's outcome is %v and its log\n%s\nwant pumi-quote not found", report.GetOutcome(), f.service.log())
+		}
+	})
+	t.Run("a run granted it with no program", func(t *testing.T) {
+		t.Parallel()
+		f := judgeFixture(t, reviewWith(fileQuote("go.mod", "1")))
+		f.cfg.QuoteProgram = ""
+		report := f.runOne(t)
+		if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED || !strings.Contains(f.service.log(), "pumi-quote") {
+			t.Errorf("the run's outcome is %v and its log\n%s\nwant a failure that names pumi-quote", report.GetOutcome(), f.service.log())
+		}
+	})
 }

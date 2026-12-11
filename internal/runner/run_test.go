@@ -29,6 +29,7 @@ import (
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
+	"getpumi.dev/pumi/internal/runner/quote"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/durationpb"
@@ -49,6 +50,11 @@ const fakeAdapterPIDDir = "PUMI_FAKE_ADAPTER_PID_DIR"
 const fakeAdapterPrefix = "fake adapter: "
 
 func TestMain(m *testing.M) {
+	// Started through the link that the runner puts on a judge's PATH, the
+	// test binary is pumi-quote, as pumi is.
+	if filepath.Base(os.Args[0]) == quote.Name {
+		os.Exit(quote.Main(context.Background(), os.Args[0], os.Args[1:], os.Stdout, os.Stderr))
+	}
 	// go test starts the test binary with -test. flags, and the runner starts
 	// an adapter with none, so the test binary started again with none is the
 	// fake, whatever environment the test gave it.
@@ -60,6 +66,17 @@ func TestMain(m *testing.M) {
 		os.Exit(fakeAdapter(os.Getenv(fakeAdapterMode)))
 	}
 	os.Exit(m.Run())
+}
+
+// testExecutable returns the path of the test binary, which the runner links
+// as pumi-quote.
+func testExecutable(t *testing.T) string {
+	t.Helper()
+	path, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return path
 }
 
 // startedByGoTest reports whether the test binary was started with a -test.

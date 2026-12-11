@@ -361,7 +361,7 @@ func TestAYesGivesARoleWithNoToolForRunningCommandsThatTool(t *testing.T) {
 	answeredBy(t, k, "plan-reviewer", "plan-review", true, "", "go test ./internal/kernel/...")
 	doc := documentOf(t, mustRequest(t, r, "plan-review", k.states["plan-review"].GetInvoke()))
 	caps := doc.GetCapabilities()
-	if !slices.Equal(caps.GetCommands(), []string{"go test ./internal/kernel/..."}) || !slices.Equal(caps.GetTools(), []harnessv1alpha1.Capabilities_ToolKind{toolRead, toolRun}) {
+	if !slices.Equal(caps.GetCommands(), append([]string{"go test ./internal/kernel/..."}, quoteCommands...)) || !slices.Equal(caps.GetTools(), []harnessv1alpha1.Capabilities_ToolKind{toolRead, toolRun}) {
 		t.Errorf("the plan review run's capabilities are %v, want the command and the tool for running commands after reading", caps)
 	}
 	if len(caps.GetWritePaths()) != 0 || caps.GetNetwork().GetAccess() != harnessv1alpha1.Capabilities_Network_ACCESS_UNSPECIFIED {

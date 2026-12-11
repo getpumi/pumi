@@ -188,7 +188,10 @@ message RefinementCheckOutput {
     VERDICT_SEND_BACK = 2;
   }
 
-  // Quote is a quoted part of the handoff document.
+  // Quote is a quoted part of the handoff document. The check gives the unit,
+  // or a first and a last unit, from `pumi-quote index --handoff`; the runner
+  // resolves them and writes the part, the sub-narrative, the text and the
+  // parser (decision 0608).
   message Quote {
     // Part is the part of the handoff document that a quote is from.
     enum Part {
@@ -205,13 +208,23 @@ message RefinementCheckOutput {
       PART_INTENDED_DIFFERENCE = 5;
     }
 
-    // The part that the quote is from.
+    // The part that the quote is from. Pumi writes it.
     Part part = 1;
     // The title of the sub-narrative, for a part of a sub-narrative; empty
-    // for the epic narrative and the background.
+    // for the epic narrative and the background. Pumi writes it.
     string sub_narrative = 2;
-    // The quoted text, word for word apart from white space.
+    // The quoted text. Pumi writes it.
     string text = 3;
+    // The ID of the unit, or of the first unit of a run, that the quote
+    // names.
+    string unit = 4;
+    // The ID of the last unit of a run, a sibling after unit, or empty for
+    // one unit.
+    string last_unit = 5;
+    // The parser that indexed the document, markdown. Pumi writes it.
+    string parser = 6;
+    // The SHA-256 of the parser's module, in hex. Pumi writes it.
+    string parser_sha256 = 7;
   }
 
   // Finding is one reason to send the epic back, with its evidence.

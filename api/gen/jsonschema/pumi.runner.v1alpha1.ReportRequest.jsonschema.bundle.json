@@ -235,7 +235,7 @@
     "pumi.events.v1alpha1.InvocationResult.EvidenceCheck.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
-      "description": "EvidenceCheck is what the runner found when it checked the quotes of a\n judge's output against the judged tree and ran its commands again\n (decision 0424, requirements EVD-002 to EVD-004). It is nested, because\n each top-level message of this package but Basis is the data of an event.",
+      "description": "EvidenceCheck is what the runner found when it checked the quotes of a\n judge's output against the judged tree and ran its commands again\n (decision 0424, requirements EVD-003, EVD-004 and EVD-010). It is nested, because\n each top-level message of this package but Basis is the data of an event.",
       "properties": {
         "commands": {
           "anyOf": [

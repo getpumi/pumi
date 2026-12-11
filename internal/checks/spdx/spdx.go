@@ -149,6 +149,10 @@ var extensionStyles = map[string]Style{
 	// comments; the regime sources of each case are in a file beside it
 	// (decision 0183).
 	".jsonl": Exempt,
+	// The built-in quote parsers are WebAssembly modules, binary files that
+	// `make parsers` writes from the Go source in internal/runner/quote/wasm
+	// (decision 0602).
+	".wasm": Exempt,
 }
 
 // Classify returns the style of the file at name, a slash-separated path from

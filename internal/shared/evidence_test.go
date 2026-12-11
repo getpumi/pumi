@@ -162,20 +162,25 @@ func TestAGamingPointQuotesEachKindOfEvidenceOnOneLine(t *testing.T) {
 	}
 }
 
-// Verifies: EVD-002, ARB-005
+// Verifies: EVD-010, ARB-005
 func TestAProblemBelongsToTheQuoteItNames(t *testing.T) {
 	t.Parallel()
-	q := &harnessv1alpha1.Evidence_Quote{Path: "main.go", FirstLine: 1, LastLine: 2, Text: "func main"}
-	other := &harnessv1alpha1.Evidence_Quote{Path: "main.go", FirstLine: 1, LastLine: 2, Text: "package main"}
+	q := &harnessv1alpha1.Evidence_Quote{Path: "main.go", Unit: "main"}
+	run := &harnessv1alpha1.Evidence_Quote{Path: "main.go", Unit: "main", LastUnit: "helper"}
+	if got, want := QuoteWhat(q), `the quote of main.go "main"`; got != want {
+		t.Errorf("QuoteWhat of one unit = %q, want %q", got, want)
+	}
+	if got, want := QuoteWhat(run), `the quote of main.go "main" to "helper"`; got != want {
+		t.Errorf("QuoteWhat of a run = %q, want %q", got, want)
+	}
 	for _, tc := range []struct {
 		name, problem string
 		want          bool
 	}{
-		{"its misquote", Misquote(q), true},
-		{"the misquote of another quote of the same lines", Misquote(other), false},
-		{"a file that is not there", QuoteWhat(q) + " names no file of the tree: x", true},
-		{"lines that are not there", QuoteWhat(q) + " names lines that are not there; the file has 1", true},
-		{"another range", QuoteWhat(&harnessv1alpha1.Evidence_Quote{Path: "main.go", FirstLine: 1, LastLine: 20}) + " names lines that are not there; the file has 1", false},
+		{"a unit that is not there", QuoteWhat(q) + `: the file has no unit "main"`, true},
+		{"a file that cannot be indexed", QuoteWhat(q) + ": the file is not in the tree", true},
+		{"a run that starts at the unit", QuoteWhat(run) + `: "helper" comes before "main"`, false},
+		{"a unit whose name starts the same", `the quote of main.go "mainly": the file has no unit "mainly"`, false},
 		{"a command's problem", "the command `go test` exited with status 1 when run again, not 0 as the output gave", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -187,7 +192,32 @@ func TestAProblemBelongsToTheQuoteItNames(t *testing.T) {
 	}
 }
 
-// Verifies: EVD-002
+// Verifies: EVD-011, ARB-005
+func TestAProblemBelongsToTheHandoffQuoteItNames(t *testing.T) {
+	t.Parallel()
+	q := &harnessv1alpha1.Evidence_HandoffQuote{Unit: "Background/1"}
+	if got, want := HandoffQuoteWhat(q.GetUnit(), q.GetLastUnit()), `the quote of the handoff document "Background/1"`; got != want {
+		t.Errorf("HandoffQuoteWhat = %q, want %q", got, want)
+	}
+	for _, tc := range []struct {
+		name, problem string
+		want          bool
+	}{
+		{"a unit that is not there", HandoffQuoteWhat("Background/1", "") + `: the file has no unit "Background/1"`, true},
+		{"a unit in no part", HandoffQuoteWhat("Background/1", "") + `: it is in no part of the handoff: "x"`, true},
+		{"a run from the unit", HandoffQuoteWhat("Background/1", "Background/2") + `: the file has no unit "Background/2"`, false},
+		{"a file's quote", `the quote of Background/1 "1": the file is not in the tree`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := HandoffQuoteFailed(tc.problem, q); got != tc.want {
+				t.Errorf("HandoffQuoteFailed(%q) = %v, want %v", tc.problem, got, tc.want)
+			}
+		})
+	}
+}
+
+// Verifies: NCK-007
 func TestAQuoteHoldsBetweenWordEdgesWhateverPunctuationIsBesideIt(t *testing.T) {
 	t.Parallel()
 	const text = "a plan that reaches its outside checks has its head commit pushed and a pull request open for it;\n" +
@@ -220,7 +250,7 @@ func TestAQuoteHoldsBetweenWordEdgesWhateverPunctuationIsBesideIt(t *testing.T) 
 	}
 }
 
-// Verifies: EVD-002
+// Verifies: NCK-007
 func TestAQuoteThatStopsBeforeThePunctuationOfItsSentenceHolds(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ text, quote string }{
@@ -241,7 +271,7 @@ func TestAQuoteThatStopsBeforeThePunctuationOfItsSentenceHolds(t *testing.T) {
 	}
 }
 
-// Verifies: EVD-002
+// Verifies: NCK-007
 func TestAQuoteHoldsAtALaterPlaceWhenAnEarlierOneCutsAWord(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -262,7 +292,7 @@ func TestAQuoteHoldsAtALaterPlaceWhenAnEarlierOneCutsAWord(t *testing.T) {
 	}
 }
 
-// Verifies: EVD-002
+// Verifies: NCK-007
 func TestAQuoteWithNoWordDoesNotHold(t *testing.T) {
 	t.Parallel()
 	const text = "the token, `GITHUB_TOKEN`, is read (once); then it is gone."

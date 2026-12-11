@@ -51,7 +51,7 @@ AGAINST ?= $(if $(shell git rev-parse --quiet --verify 'origin/main^{commit}' 2>
 # BUF runs the pinned buf (decision 0086).
 BUF := go tool -modfile=tools/buf.mod buf
 
-.PHONY: build test $(TEST_RUNS) lint dco spdx imports license notices pins image generate buf cedar
+.PHONY: build test $(TEST_RUNS) lint dco spdx imports license notices pins image generate parsers buf cedar
 
 # build compiles every package in the three modules and writes the six
 # binaries to bin/.
@@ -138,6 +138,13 @@ pins:
 # internal/checks/bufconfig fails when they are not what generate writes.
 generate:
 	$(BUF) generate
+
+# parsers writes the built-in quote parsers, WebAssembly modules, to
+# internal/runner/quote/wasm from the Go source there (decision 0602). The
+# modules are committed, and TestTheCommittedParsersAreCurrent, which make test
+# runs, fails when they are not what parsers writes.
+parsers:
+	go test ./internal/runner/quote -run '^TestTheCommittedParsersAreCurrent$$' -count=1 -update
 
 # buf runs buf lint on the protobuf schema and buf breaking against the schema
 # at AGAINST (decisions 0041 and 0090). buf fails on a side with no .proto

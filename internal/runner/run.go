@@ -24,6 +24,7 @@ import (
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
 	"getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1/runnerv1alpha1connect"
+	"getpumi.dev/pumi/internal/runner/quote"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
@@ -125,6 +126,21 @@ type Config struct {
 	// calls go. The runner refuses an agent run when it is nil (decisions
 	// 0226 and 0231).
 	Gateway Gateway
+	// QuoteParsers are the project's parsers, in order (quote-index
+	// QIX-003). The runner reads each module from the plan's base commit.
+	QuoteParsers []QuoteParser
+	// QuoteProgram is the program that the runner links as pumi-quote into
+	// the PATH of each judge's run (quote-index QIX-005): pumi itself, which
+	// runs as pumi-quote when started by that name. When it is empty, the
+	// runner links nothing.
+	QuoteProgram string
+}
+
+// QuoteParser maps a path glob to a project's parser module, a path of the
+// repository.
+type QuoteParser struct {
+	Glob   string
+	Module string
 }
 
 // Adapter is a harness adapter's executable and how its harness reaches
@@ -440,7 +456,7 @@ func openHidden(ctx context.Context, cfg Config) (repository, error) {
 // adapter is, so that a cancel, the wall-time limit or a stop ends the
 // invocation as for the adapter. The result's evidence check holds what did
 // not hold; the outcome stays succeeded (decision 0424, judging-evidence
-// EVD-002 to EVD-004).
+// EVD-003, EVD-004 and EVD-010).
 //
 // Before it starts the forge adapter for a read of the check results, the
 // runner waits the CheckInterval of the configuration, renewing the lease and
@@ -538,6 +554,12 @@ type run struct {
 	// onFallback is set while the invocation runs on its model role's
 	// fallback on another adapter (decision 0246).
 	onFallback bool
+	// rules are the project's parsers with their modules from the plan's
+	// base commit, once read (quote-index QIX-003).
+	rules []quote.Rule
+	// quoteDir is the directory of pumi-quote of a judge's run, first on
+	// its PATH, or empty (quote-index QIX-005).
+	quoteDir string
 }
 
 // do runs the invocation and reports its result. When the provider's
@@ -800,11 +822,16 @@ func (r *run) start(ctx context.Context, work, index string) (*execution, protor
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := r.repo.checkout(ctx, workspaceTrees{Input: r.doc.GetInput().GetTree(), Base: r.doc.GetInput().GetBaseTree(), Archived: r.doc.GetArchivedTree()}, work, index); err != nil {
+	trees := workspaceTrees{Input: r.doc.GetInput().GetTree(), Base: r.doc.GetInput().GetBaseTree(), Archived: r.doc.GetArchivedTree()}
+	if err := r.repo.checkout(ctx, trees, work, index); err != nil {
 		return nil, nil, fmt.Errorf("the input tree could not be checked out: %w", err)
 	}
 	var mt protoreflect.MessageType
-	resolved := Resolved{Workspace: work, Gateway: gateway, ReadPaths: adapter.ReadPaths, Forge: r.cfg.Forge}
+	quoteReads, err := r.prepareQuote(ctx, work, trees)
+	if err != nil {
+		return nil, nil, err
+	}
+	resolved := Resolved{Workspace: work, Gateway: gateway, ReadPaths: append(slices.Clone(adapter.ReadPaths), quoteReads...), Forge: r.cfg.Forge}
 	if r.meter != nil {
 		models := r.cfg.Models[r.doc.GetModelRole()]
 		if r.onFallback {

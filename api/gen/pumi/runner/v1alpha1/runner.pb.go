@@ -350,7 +350,7 @@ type Invocation struct {
 	ArchivedTree string `protobuf:"bytes,17,opt,name=archived_tree,json=archivedTree,proto3" json:"archived_tree,omitempty"`
 	// The handoff document of the plan, in the document of a run whose state
 	// gives its task the document, so that the runner can check the quotes of
-	// it that the run's output cites (requirement EVD-002). It stays in the
+	// it that the run's output cites (requirement EVD-010). It stays in the
 	// runner's document, as base_commit does: the adapter reads the document's
 	// parts in its task.
 	Handoff *v1alpha11.PlanAdded_Handoff `protobuf:"bytes,18,opt,name=handoff,proto3" json:"handoff,omitempty"`

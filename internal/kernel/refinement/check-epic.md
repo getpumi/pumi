@@ -17,7 +17,7 @@ A difference between a sub-narrative and the epic narrative that the sub-narrati
 Report a verdict:
 
 - `VERDICT_PASS`, with no findings, when you find no reason to send the epic back.
-- `VERDICT_SEND_BACK`, with at least one finding, when you find a reason. Report each reason as one finding. A finding names its kind and quotes every part of the input that it rests on. Each quote names the part it is from (`PART_EPIC_NARRATIVE`, `PART_BACKGROUND`, `PART_SUB_NARRATIVE`, `PART_DONE_WHEN` or `PART_INTENDED_DIFFERENCE`), gives the sub-narrative's title exactly as the input has it for a part of a sub-narrative, and gives text that is found in that part word for word. Only white space may differ, so copy the text and do not paraphrase or shorten it with an ellipsis. A finding also says what a plan could not do because of the quoted parts.
+- `VERDICT_SEND_BACK`, with at least one finding, when you find a reason. Report each reason as one finding. A finding names its kind and quotes every part of the handoff document that it rests on. Each quote names a unit of the handoff document, or a first and a last unit with the same parent, as `pumi-quote index --handoff` lists them; check each with `pumi-quote show --handoff <unit>` before you answer. Do not type the quoted text or the part: Pumi writes them. A finding also says what a plan could not do because of the quoted parts.
 
 A send-back that does not follow these rules does not end the refinement plan. It waits for a person.
 

@@ -56,6 +56,22 @@ func (r *testRepo) write(name, content string) {
 	writeFile(r.t, r.dir, name, content)
 }
 
+// commit commits every file of the working tree and makes its tree the
+// repository's tree.
+func (r *testRepo) commit(t *testing.T) {
+	t.Helper()
+	r.run(exec.CommandContext(t.Context(), "git", "add", "--all"))
+	r.run(exec.CommandContext(t.Context(), "git", "-c", "user.name=Test", "-c", "user.email=test@example.com",
+		"commit", "--quiet", "--message=next"))
+	r.tree = strings.TrimSpace(r.run(exec.CommandContext(t.Context(), "git", "rev-parse", "HEAD^{tree}")))
+}
+
+// head returns the name of the repository's last commit.
+func (r *testRepo) head(t *testing.T) string {
+	t.Helper()
+	return strings.TrimSpace(r.run(exec.CommandContext(t.Context(), "git", "rev-parse", "HEAD")))
+}
+
 // run runs cmd in the repository and returns its output.
 func (r *testRepo) run(cmd *exec.Cmd) string {
 	r.t.Helper()

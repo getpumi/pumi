@@ -19,9 +19,9 @@ import (
 func (r *run) environ(forgeAdapter bool) []string {
 	env := r.cfg.environ()
 	if forgeAdapter || r.cfg.Forge == nil {
-		return env
+		return r.withQuotePath(env)
 	}
-	return without(env, r.cfg.Forge.TokenEnv)
+	return r.withQuotePath(without(env, r.cfg.Forge.TokenEnv))
 }
 
 // environ returns the runner's environment: Environ, or the process's own

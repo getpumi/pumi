@@ -167,7 +167,7 @@ message Invocation {
   string archived_tree = 17;
   // The handoff document of the plan, in the document of a run whose state
   // gives its task the document, so that the runner can check the quotes of
-  // it that the run's output cites (requirement EVD-002). It stays in the
+  // it that the run's output cites (requirement EVD-010). It stays in the
   // runner's document, as base_commit does: the adapter reads the document's
   // parts in its task.
   pumi.events.v1alpha1.PlanAdded.Handoff handoff = 18;

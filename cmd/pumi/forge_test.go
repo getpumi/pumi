@@ -288,7 +288,7 @@ func pushOutput(inv *harnessv1alpha1.Invocation) string {
 func firstWorkflowOutput(inv *harnessv1alpha1.Invocation) string {
 	tree, base := inv.GetInput().GetTree(), inv.GetInput().GetBaseTree()
 	plan, _, _ := strings.Cut(inv.GetInvocation(), "/")
-	proof := `"points":[{"point":"The work holds.","outcome":"OUTCOME_PASS","evidence":[{"quote":{"path":"go.mod","firstLine":1,"lastLine":1,"text":"module"}}]}]`
+	proof := `"points":[{"point":"The work holds.","outcome":"OUTCOME_PASS","evidence":[{"quote":{"path":"go.mod","unit":"1"}}]}]`
 	switch inv.GetOutputSchema().GetMessage() {
 	case "pumi.workflow.v1alpha1.NarrativesCheckOutput":
 		return fmt.Sprintf(`{"narrativesValid":{"tree":%q,"specAdapterVersion":"1","value":true},"changeNarrative":"A narrative."}`, tree)

@@ -644,7 +644,7 @@ func (x *InvocationResult_Usage) GetSeconds() int64 {
 
 // EvidenceCheck is what the runner found when it checked the quotes of a
 // judge's output against the judged tree and ran its commands again
-// (decision 0424, requirements EVD-002 to EVD-004). It is nested, because
+// (decision 0424, requirements EVD-003, EVD-004 and EVD-010). It is nested, because
 // each top-level message of this package but Basis is the data of an event.
 type InvocationResult_EvidenceCheck struct {
 	state protoimpl.MessageState `protogen:"open.v1"`

@@ -151,28 +151,39 @@ func coreSection(t *testing.T, task string) string {
 	return section
 }
 
-// Verifies: JRL-007
-func TestVersionTwoAsksForPointsWithEvidenceAndSaysPumiChecksThem(t *testing.T) {
+// Verifies: JRL-008
+func TestVersionThreeAsksForUnitsFromPumiQuote(t *testing.T) {
 	t.Parallel()
-	if JudgingRulesVersion != 2 {
-		t.Errorf("JudgingRulesVersion = %d, want 2", JudgingRulesVersion)
+	if JudgingRulesVersion != 3 {
+		t.Errorf("JudgingRulesVersion = %d, want 3", JudgingRulesVersion)
 	}
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	section := coreSection(t, taskOfState(t, k, r, "plan-review"))
 	for what, phrase := range map[string]string{
-		"points":      rulePoints,
-		"kinds":       ruleKinds,
-		"no evidence": ruleNoEvidence,
-		"claims":      ruleClaims,
-		"gaming":      ruleGaming,
-		"core holds":  ruleCoreHolds,
-		"rechecked":   ruleRechecked,
-		"not counted": ruleNotCounted,
-		"granted":     ruleGranted,
-		"the field":   "`points`",
+		"points":         rulePoints,
+		"no evidence":    ruleNoEvidence,
+		"claims":         ruleClaims,
+		"gaming":         ruleGaming,
+		"core holds":     ruleCoreHolds,
+		"not counted":    ruleNotCounted,
+		"granted":        ruleGranted,
+		"the field":      "`points`",
+		"the index":      "`pumi-quote index <path>`",
+		"show each unit": "`pumi-quote show <path> <unit>`",
+		"the handoff":    "`pumi-quote index --handoff`",
+		"a run":          "first and a last unit",
+		"no typing":      "Never type",
+		"Pumi writes":    "Pumi writes the text and the lines",
+		"rechecked":      "Pumi resolves every quote and runs every command again",
+		"unresolved":     "A unit that does not resolve",
 	} {
 		if !strings.Contains(section, phrase) {
 			t.Errorf("the core section does not hold the rule on %s (%q):\n%s", what, phrase, section)
+		}
+	}
+	for _, old := range []string{"word for word", "its first and last line"} {
+		if strings.Contains(section, old) {
+			t.Errorf("the core section still asks for %q:\n%s", old, section)
 		}
 	}
 }

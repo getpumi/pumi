@@ -4,6 +4,7 @@
 package main
 
 import (
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 
 	"getpumi.dev/pumi/api/events"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	"getpumi.dev/pumi/internal/runner"
 )
 
 // projectText is a project section, in text format, with a convention file
@@ -271,5 +273,43 @@ func TestReadConfigRefusesABadProjectSection(t *testing.T) {
 	if strings.Join(p.Commands, ",") != "make test" || strings.Join(p.Conventions, ",") != "AGENTS.md,docs/missing.md" ||
 		strings.Join(p.ProtectedPaths, ",") != "docs/constitution.md" {
 		t.Errorf("the kernel's project is %+v, want the file's project section", p)
+	}
+}
+
+// A project's parser module must be a path that the protected paths cover,
+// and its glob a valid pattern; the runner gets the file's rules in order.
+//
+// Verifies: QIX-003
+func TestReadConfigChecksTheQuoteParsers(t *testing.T) {
+	t.Parallel()
+	const protect = `protected_paths: ".pumi/**" `
+	for name, tc := range map[string]struct{ project, want string }{
+		"a module outside the protected paths": {`project { name: "case" ` + protect + `quote_parsers { glob: "*.sql" module: "tools/sql.wasm" } }`, "tools/sql.wasm"},
+		"a module that is not a clean path":    {`project { name: "case" ` + protect + `quote_parsers { glob: "*.sql" module: ".pumi/../sql.wasm" } }`, "quote_parsers"},
+		"an empty glob":                        {`project { name: "case" ` + protect + `quote_parsers { glob: "" module: ".pumi/sql.wasm" } }`, "quote_parsers"},
+		"a glob that is not a pattern":         {`project { name: "case" ` + protect + `quote_parsers { glob: "[" module: ".pumi/sql.wasm" } }`, "quote_parsers"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			writeFile(t, dir, "pumi.txtpb", "workflow: \"workflow.txtpb\"\ntrunk: \"main\"\n"+tc.project+"\n"+models(signedIn, implementer, keyed)+"\n")
+			_, err := readConfig(dir + "/pumi.txtpb")
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("readConfig = %v, want an error that names %s", err, tc.want)
+			}
+		})
+	}
+	dir := t.TempDir()
+	writeFile(t, dir, "pumi.txtpb", "workflow: \"workflow.txtpb\"\ntrunk: \"main\"\n"+`project { name: "case" `+protect+
+		`quote_parsers { glob: "*.sql" module: ".pumi/parsers/sql.wasm" } quote_parsers { glob: "docs/*.md" module: ".pumi/parsers/lines.wasm" } }`+
+		"\n"+models(signedIn, implementer, keyed)+"\n")
+	cfg, err := readConfig(dir + "/pumi.txtpb")
+	if err != nil {
+		t.Fatalf("readConfig of good quote parsers = %v", err)
+	}
+	got := runnerConfig(cfg, nil, nil, dir, dir, io.Discard).QuoteParsers
+	want := []runner.QuoteParser{{Glob: "*.sql", Module: ".pumi/parsers/sql.wasm"}, {Glob: "docs/*.md", Module: ".pumi/parsers/lines.wasm"}}
+	if !slices.Equal(got, want) {
+		t.Errorf("the runner's quote parsers are %v, want %v", got, want)
 	}
 }

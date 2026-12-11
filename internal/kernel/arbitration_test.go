@@ -238,7 +238,7 @@ func raisedQuestion(t *testing.T, evs []*cloudeventsv1.CloudEvent) string {
 func (d *disputed) checkChosen(state, want, grant string) {
 	d.t.Helper()
 	role, commands, _, tree := d.documentIn(state)
-	if role != want || !slices.Equal(commands, []string{grant}) || tree != inputTree {
+	if role != want || !slices.Equal(commands, append([]string{grant}, quoteCommands...)) || tree != inputTree {
 		d.t.Errorf("the run of %s has the model role %q, the commands %q and the tree %q, want %q, %q and %q",
 			state, role, commands, tree, want, grant, inputTree)
 	}
@@ -689,28 +689,27 @@ func TestTheArbitratorSeesWhichQuotesDidNotHold(t *testing.T) {
 	d.disputeReview()
 	d.c.policies = nil
 	d.fire(d.finish(proved(caseText, opus)))
+	// The runner wrote the text and lines of the quote that resolved, and
+	// nothing into the one that did not (quote-index EVD-011).
 	quotes := `{"summary":"the case has a hole","points":[{"point":"The test is missing.","outcome":"OUTCOME_FAIL","evidence":[` +
-		`{"quote":{"path":"main.go","firstLine":1,"lastLine":2,"text":"not there"}},` +
-		`{"quote":{"path":"go.mod","firstLine":1,"lastLine":1,"text":"module"}}]}]}`
+		`{"quote":{"path":"main.go","unit":"main"}},` +
+		`{"quote":{"path":"go.mod","unit":"1","firstLine":1,"lastLine":1,"text":"module x"}}]}]}`
 	res := proved(quotes, sol)
 	res.EvidenceCheck.Quotes = 2
-	res.EvidenceCheck.Problems = []string{`the quote of main.go lines 1-2 is not on those lines: "not there"`}
+	res.EvidenceCheck.Problems = []string{`the quote of main.go "main": the file has no unit "main"`}
 	d.fire(d.finish(res))
 	_, _, task, _ := d.documentIn("plan-review-ruling")
 	section, _ := sectionOf(task, challengeHeading)
-	for _, tc := range []struct {
-		quote string
-		held  bool
-	}{{"main.go:1-2", false}, {"go.mod:1-1", true}} {
-		var line string
-		for l := range strings.SplitSeq(section, "\n") {
-			if strings.Contains(l, "quote of "+tc.quote) {
-				line = l
-			}
+	for _, want := range []string{
+		`quote of main.go "main" (this quote did not hold)`,
+		`quote of go.mod "1", lines 1-1: "module x"`,
+	} {
+		if !strings.Contains(section, want) {
+			t.Errorf("the challenge's section does not hold %q:\n%s", want, section)
 		}
-		if line == "" || strings.Contains(line, "did not hold") == tc.held {
-			t.Errorf("the line of the quote of %s is %q, want it marked as not held: %v", tc.quote, line, !tc.held)
-		}
+	}
+	if strings.Contains(section, `go.mod "1", lines 1-1: "module x" (this quote did not hold)`) {
+		t.Errorf("the quote that resolved is marked as not held:\n%s", section)
 	}
 }
 

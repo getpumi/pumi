@@ -526,6 +526,16 @@ func kernelModels(cfg *config) map[string]kernel.Model {
 	return out
 }
 
+// quoteProgram returns the path of pumi's own executable, which the runner
+// links as pumi-quote, or nothing when it cannot be found.
+func quoteProgram() string {
+	path, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	return path
+}
+
 // runnerConfig returns the configuration of the in-process runner for the
 // configuration file cfg, without its service: the adapters, checks, forge
 // adapter and models of cfg, the model gateway gw, which is nil on the sign-in path,
@@ -538,5 +548,6 @@ func runnerConfig(cfg *config, gw *modelGateway, blobs blobstore.Store, dir, wor
 		Checks: cfg.checks(), Forge: cfg.forge(), CheckInterval: cfg.checkInterval(), Repository: dir, WorkDir: work, Output: out,
 		Blobs: blobstore.ForTenant(blobs, embeddedlog.Tenant), Gateway: runnerGateway(gw),
 		Models: roleModels(cfg), Fallbacks: fallbacks(cfg), Price: gateway.FigureCost, Maker: gateway.MakerOf,
+		QuoteParsers: cfg.quoteParsers(), QuoteProgram: quoteProgram(),
 	}
 }

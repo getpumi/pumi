@@ -530,7 +530,11 @@ func TestAStateWithoutPlanGrantsKeepsTheCommandsOfItsRolesGrant(t *testing.T) {
 		inv := k.states[name].GetInvoke()
 		k.cfg.Grants[inv.GetModelRole()] = grantOf("make test")
 		doc := documentOf(t, mustRequest(t, r, name, inv))
-		if !slices.Equal(doc.GetCapabilities().GetCommands(), []string{"make test"}) {
+		want := []string{"make test"}
+		if isJudge(k.states[name]) {
+			want = append(want, quoteCommands...)
+		}
+		if !slices.Equal(doc.GetCapabilities().GetCommands(), want) {
 			t.Errorf("the commands of the %s run are %q, want those of its role's grant", name, doc.GetCapabilities().GetCommands())
 		}
 	}

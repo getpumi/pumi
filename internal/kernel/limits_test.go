@@ -53,6 +53,15 @@ const (
 		"\nThe tools you may use:\n\n- none\n" +
 		"\nYour network access:\n\n- you may reach no network\n" +
 		closingWords
+	// quoteLimits is the section of a judge's run whose grant is empty: it may
+	// run only pumi-quote (quote-index QIX-005).
+	quoteLimits = limitsHeading +
+		"\nThe commands you may run:\n\n- `pumi-quote index`\n- `pumi-quote show`\n" +
+		"\nA command is allowed when it begins with one of these entries. An entry that begins with NAME=value assignments allows a command only with exactly those assignments.\n" +
+		"\nThe paths you may write:\n\n- none\n" +
+		"\nThe tools you may use:\n\n- running the commands above\n- not using the web\n" +
+		"\nYour network access:\n\n- you may reach no network\n" +
+		closingWords
 )
 
 const (

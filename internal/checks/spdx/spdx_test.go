@@ -60,6 +60,7 @@ func TestClassify(t *testing.T) {
 		{".pumi/agent-identities.json", Exempt},
 		{"api/schemas/event.json", Exempt},
 		{"cmd/pumi/testdata/golden/spike/advance-to-final/log.jsonl", Exempt},
+		{"internal/runner/quote/wasm/go.wasm", Exempt},
 		{"internal/CLAUDE.md", HTML},
 		{"docs/LICENSE", Unknown},
 		{"logo.png", Unknown},

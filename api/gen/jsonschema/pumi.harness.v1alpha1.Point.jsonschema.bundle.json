@@ -54,15 +54,40 @@
     "pumi.harness.v1alpha1.Evidence.HandoffQuote.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
-      "description": "HandoffQuote is a quote of a named part of the handoff document that the\n run's task gives.",
+      "description": "HandoffQuote is a quote of the handoff document that the run's task\n gives. The judge gives the unit, or a first and a last unit, from\n `pumi-quote index --handoff`; the runner resolves them and writes the\n part, the sub-narrative, the text and the parser (decision 0608).",
       "patternProperties": {
+        "^(last_unit)$": {
+          "default": "",
+          "description": "The ID of the last unit of a run, a sibling after unit, or empty for\n one unit.",
+          "type": "string"
+        },
+        "^(parser_sha256)$": {
+          "default": "",
+          "description": "The SHA-256 of the parser's module, in hex. Pumi writes it.",
+          "type": "string"
+        },
         "^(sub_narrative)$": {
           "default": "",
-          "description": "The title of the sub-narrative, for a part of a sub-narrative; empty\n for the epic narrative and the background.",
+          "description": "The title of the sub-narrative, for a part of a sub-narrative; empty\n for the epic narrative and the background. Pumi writes it.",
           "type": "string"
         }
       },
       "properties": {
+        "lastUnit": {
+          "default": "",
+          "description": "The ID of the last unit of a run, a sibling after unit, or empty for\n one unit.",
+          "type": "string"
+        },
+        "parser": {
+          "default": "",
+          "description": "The parser that indexed the document, markdown. Pumi writes it.",
+          "type": "string"
+        },
+        "parserSha256": {
+          "default": "",
+          "description": "The SHA-256 of the parser's module, in hex. Pumi writes it.",
+          "type": "string"
+        },
         "part": {
           "anyOf": [
             {
@@ -86,17 +111,22 @@
             }
           ],
           "default": 0,
-          "description": "The part that the quote is from.",
+          "description": "The part that the quote is from. Pumi writes it.",
           "title": "Part"
         },
         "subNarrative": {
           "default": "",
-          "description": "The title of the sub-narrative, for a part of a sub-narrative; empty\n for the epic narrative and the background.",
+          "description": "The title of the sub-narrative, for a part of a sub-narrative; empty\n for the epic narrative and the background. Pumi writes it.",
           "type": "string"
         },
         "text": {
           "default": "",
-          "description": "The quoted text, word for word apart from white space.",
+          "description": "The quoted text. Pumi writes it.",
+          "type": "string"
+        },
+        "unit": {
+          "default": "",
+          "description": "The ID of the unit, or of the first unit of a run, that the quote\n names.",
           "type": "string"
         }
       },
@@ -106,7 +136,7 @@
     "pumi.harness.v1alpha1.Evidence.Quote.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
-      "description": "Quote is a quote of a file of the judged tree.",
+      "description": "Quote is a quote of a file of the judged tree. The judge gives the path\n and the unit, or a first and a last unit, from `pumi-quote index`; the\n runner resolves them and writes the other fields, replacing whatever the\n judge gave in them (decisions 0604 to 0606).",
       "patternProperties": {
         "^(first_line)$": {
           "anyOf": [
@@ -121,7 +151,7 @@
             }
           ],
           "default": 0,
-          "description": "The first line of the quote, counted from 1."
+          "description": "The first line of the quote, counted from 1. Pumi writes it."
         },
         "^(last_line)$": {
           "anyOf": [
@@ -136,10 +166,25 @@
             }
           ],
           "default": 0,
-          "description": "The last line of the quote, not before the first."
+          "description": "The last line of the quote, not before the first. Pumi writes it."
+        },
+        "^(last_unit)$": {
+          "default": "",
+          "description": "The ID of the last unit of a run, a sibling after unit, or empty for\n one unit.",
+          "type": "string"
+        },
+        "^(parser_sha256)$": {
+          "default": "",
+          "description": "The SHA-256 of the parser's module, in hex. Pumi writes it.",
+          "type": "string"
         }
       },
       "properties": {
+        "blob": {
+          "default": "",
+          "description": "The git blob of the file in the judged tree. Pumi writes it.",
+          "type": "string"
+        },
         "firstLine": {
           "anyOf": [
             {
@@ -153,7 +198,7 @@
             }
           ],
           "default": 0,
-          "description": "The first line of the quote, counted from 1."
+          "description": "The first line of the quote, counted from 1. Pumi writes it."
         },
         "lastLine": {
           "anyOf": [
@@ -168,7 +213,22 @@
             }
           ],
           "default": 0,
-          "description": "The last line of the quote, not before the first."
+          "description": "The last line of the quote, not before the first. Pumi writes it."
+        },
+        "lastUnit": {
+          "default": "",
+          "description": "The ID of the last unit of a run, a sibling after unit, or empty for\n one unit.",
+          "type": "string"
+        },
+        "parser": {
+          "default": "",
+          "description": "The parser that indexed the file, the path of a project's module or\n the name of one of Pumi's own. Pumi writes it.",
+          "type": "string"
+        },
+        "parserSha256": {
+          "default": "",
+          "description": "The SHA-256 of the parser's module, in hex. Pumi writes it.",
+          "type": "string"
         },
         "path": {
           "default": "",
@@ -177,7 +237,12 @@
         },
         "text": {
           "default": "",
-          "description": "The quoted text, word for word apart from white space.",
+          "description": "The quoted text. Pumi writes it.",
+          "type": "string"
+        },
+        "unit": {
+          "default": "",
+          "description": "The ID of the unit, or of the first unit of a run, that the quote\n names.",
           "type": "string"
         }
       },

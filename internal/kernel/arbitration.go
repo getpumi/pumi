@@ -575,12 +575,22 @@ func evidenceLine(e *harnessv1alpha1.Evidence) string {
 	switch {
 	case e.GetQuote() != nil:
 		q := e.GetQuote()
-		return fmt.Sprintf("quote of %s:%d-%d %q", q.GetPath(), q.GetFirstLine(), q.GetLastLine(), oneLine(q.GetText()))
+		what := "quote of " + q.GetPath() + " " + shared.QuoteUnits(q.GetUnit(), q.GetLastUnit())
+		if q.GetFirstLine() == 0 {
+			// Pumi resolved nothing for the quote (quote-index EVD-011).
+			return what
+		}
+		return fmt.Sprintf("%s, lines %d-%d: %q", what, q.GetFirstLine(), q.GetLastLine(), oneLine(q.GetText()))
 	case e.GetCommand() != nil:
 		c := e.GetCommand()
 		return fmt.Sprintf("command %s, exit status %d, output %q", code(c.GetCommand()), c.GetExitStatus(), oneLine(c.GetOutput()))
 	case e.GetHandoffQuote() != nil:
-		return fmt.Sprintf("quote of the handoff document %q", oneLine(e.GetHandoffQuote().GetText()))
+		q := e.GetHandoffQuote()
+		what := "quote of the handoff document " + shared.QuoteUnits(q.GetUnit(), q.GetLastUnit())
+		if q.GetText() == "" {
+			return what
+		}
+		return fmt.Sprintf("%s: %q", what, oneLine(q.GetText()))
 	}
 	return "an evidence with nothing in it"
 }

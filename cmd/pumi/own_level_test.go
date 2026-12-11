@@ -55,6 +55,31 @@ func TestPumisOwnConfigurationNamesItsLevel(t *testing.T) {
 	}
 }
 
+// TestTheOwnLockNamesThePublicDefaultAsItsShadowProfile: the level of
+// .pumi/pumi.txtpb chooses the profile self-development of the set pumi, names
+// the profile default of the set public as its shadow profile, and has shadow
+// settings, so that Pumi's own runs record what the public default would have
+// decided (shadow-profile SHD-008).
+//
+// Verifies: SHD-008
+func TestTheOwnLockNamesThePublicDefaultAsItsShadowProfile(t *testing.T) {
+	t.Parallel()
+	level := ownLevel(t)
+	lock := &policyv1alpha1.Lock{}
+	if err := prototext.Unmarshal([]byte(level.Lock.Text), lock); err != nil {
+		t.Fatalf("the level's lock does not parse: %v", err)
+	}
+	if lock.GetProfile() != "self-development" || lock.GetProfileSet() != "pumi" {
+		t.Errorf("the lock chooses the profile %q of the set %q, want self-development of pumi", lock.GetProfile(), lock.GetProfileSet())
+	}
+	if lock.GetShadowProfile() != "default" || lock.GetShadowProfileSet() != "public" {
+		t.Errorf("the lock names the shadow profile %q of the set %q, want default of public", lock.GetShadowProfile(), lock.GetShadowProfileSet())
+	}
+	if level.Shadow == nil {
+		t.Error("the level has no shadow settings")
+	}
+}
+
 // TestTheOwnLevelAnswersBlind: the level of .pumi/pumi.txtpb, loaded from a
 // clone of the repository's trunk, leaves show_answers of the ambiguity gate
 // unset, so the second opinion is blind (blind-second-opinion BSO-006).

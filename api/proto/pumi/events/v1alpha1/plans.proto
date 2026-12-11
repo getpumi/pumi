@@ -104,6 +104,13 @@ message DecisionMade {
     OUTCOME_UNSPECIFIED = 0;
     OUTCOME_ALLOW = 1;
     OUTCOME_DENY = 2;
+    // A shadow decision that would deny, but for a fact that its action
+    // declares and that the real run did not produce, or for work that the
+    // shadow profile asks for and that the profile in use did not, such as more
+    // reviewers or an outside check that only the shadow profile requires;
+    // missing_facts names it (shadow-profile SHD-004 and SHD-006). Only a
+    // decision with MODE_SHADOW has it.
+    OUTCOME_NOT_EVALUATED = 3;
   }
 
   // Mode says whether the decision was enforced or only recorded.
@@ -129,4 +136,11 @@ message DecisionMade {
   string action = 7;
   // The plan decided about, when the action is about a plan.
   string plan = 8;
+  // For a shadow decision with the outcome OUTCOME_NOT_EVALUATED, the names of
+  // the facts that the real run did not produce and that the decision needed:
+  // a fact that the action declares and that is missing (SHD-004), or the fact
+  // of work that only the shadow profile asks for, such as plan.review or
+  // conformance.audit for more reviewers, or outside.checks for an outside
+  // check that only the shadow profile requires (SHD-006).
+  repeated string missing_facts = 9;
 }

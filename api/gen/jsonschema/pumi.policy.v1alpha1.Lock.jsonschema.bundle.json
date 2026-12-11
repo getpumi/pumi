@@ -9,6 +9,16 @@
           "default": "",
           "description": "The name of the set that holds the chosen profile.",
           "type": "string"
+        },
+        "^(shadow_profile)$": {
+          "default": "",
+          "description": "The name of a profile that Pumi decides beside the chosen one and only\n records, as decisions with MODE_SHADOW (shadow-profile SHD-001). It needs\n shadow_profile_set; a lock sets both or neither.",
+          "type": "string"
+        },
+        "^(shadow_profile_set)$": {
+          "default": "",
+          "description": "The name of the pinned set that holds the shadow profile.",
+          "type": "string"
         }
       },
       "properties": {
@@ -28,6 +38,16 @@
             "$ref": "#/$defs/pumi.policy.v1alpha1.SetRef.jsonschema.json"
           },
           "type": "array"
+        },
+        "shadowProfile": {
+          "default": "",
+          "description": "The name of a profile that Pumi decides beside the chosen one and only\n records, as decisions with MODE_SHADOW (shadow-profile SHD-001). It needs\n shadow_profile_set; a lock sets both or neither.",
+          "type": "string"
+        },
+        "shadowProfileSet": {
+          "default": "",
+          "description": "The name of the pinned set that holds the shadow profile.",
+          "type": "string"
         }
       },
       "title": "Lock",

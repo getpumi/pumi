@@ -43,6 +43,13 @@
           "description": "The hash of the log head the decision was made at.",
           "type": "string"
         },
+        "^(missing_facts)$": {
+          "description": "For a shadow decision with the outcome OUTCOME_NOT_EVALUATED, the names of\n the facts that the real run did not produce and that the decision needed:\n a fact that the action declares and that is missing (SHD-004), or the fact\n of work that only the shadow profile asks for, such as plan.review or\n conformance.audit for more reviewers, or outside.checks for an outside\n check that only the shadow profile requires (SHD-006).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "^(policy_set_digest)$": {
           "default": "",
           "description": "The digest of the policy set that decided.",
@@ -70,6 +77,13 @@
           "default": "",
           "description": "The hash of the log head the decision was made at.",
           "type": "string"
+        },
+        "missingFacts": {
+          "description": "For a shadow decision with the outcome OUTCOME_NOT_EVALUATED, the names of\n the facts that the real run did not produce and that the decision needed:\n a fact that the action declares and that is missing (SHD-004), or the fact\n of work that only the shadow profile asks for, such as plan.review or\n conformance.audit for more reviewers, or outside.checks for an outside\n check that only the shadow profile requires (SHD-006).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         },
         "mode": {
           "anyOf": [
@@ -103,7 +117,8 @@
             {
               "enum": [
                 "OUTCOME_ALLOW",
-                "OUTCOME_DENY"
+                "OUTCOME_DENY",
+                "OUTCOME_NOT_EVALUATED"
               ],
               "type": "string"
             },

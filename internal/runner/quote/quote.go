@@ -34,7 +34,7 @@ import (
 // The limits of one run of a parser (quote-index QIX-001).
 const (
 	memoryPages = 4096 // 256 MiB of 64 KiB pages
-	parserTime  = 10 * time.Second
+	parserTime  = time.Minute
 	outputLimit = 64 << 20
 )
 
@@ -102,7 +102,7 @@ func (ps Parsers) For(p string) Parser {
 // Host runs parser modules in one WebAssembly runtime and keeps each module
 // compiled.
 type Host struct {
-	// Time is the most a parser may run, 10 seconds unless a test sets it.
+	// Time is the most a parser may run, a minute unless a test sets it.
 	Time time.Duration
 	// OutputLimit is the most a parser may write to its standard output,
 	// 64 MiB unless a test sets it.

@@ -311,3 +311,32 @@ func (c *evidenceCheck) resolveQuotes(ctx context.Context, msg proto.Message, ev
 	result.Output = string(resolved)
 	return nil
 }
+
+// quoteStop cancels the resolution of the quotes when the supervisor asks
+// it to stop, as closing an adapter's standard input does.
+type quoteStop struct{ cancel context.CancelFunc }
+
+// Close cancels the resolution.
+func (q quoteStop) Close() error {
+	q.cancel()
+	return nil
+}
+
+// superviseQuotes resolves the quotes of the output msg under the lease, as a
+// rerun of a command runs: heartbeats renew the lease while the parsers run,
+// and a cancel or an end stops them (judging-evidence EVD-010). It returns how
+// the resolution ended when it was stopped, or nil.
+func (c *evidenceCheck) superviseQuotes(ctx context.Context, msg proto.Message, evidence []*harnessv1alpha1.Evidence, result *eventsv1alpha1.InvocationResult) (*execution, error) {
+	resolving, cancel := context.WithCancel(ctx)
+	defer cancel()
+	written := make(chan struct{})
+	close(written)
+	done := make(chan error, 1)
+	go func() { done <- c.resolveQuotes(resolving, msg, evidence, result) }()
+	s := &supervisor{run: c.run, stdin: quoteStop{cancel: cancel}, written: written, done: done, beatFirst: true}
+	ex := s.supervise(ctx)
+	if ex.ended != nil || ex.cancelled {
+		return ex, nil
+	}
+	return nil, ex.waitErr
+}

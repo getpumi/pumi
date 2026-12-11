@@ -76,8 +76,11 @@ func (r *run) checkEvidence(ctx context.Context, ex *execution, mt protoreflect.
 	defer quotes.close(ctx)
 	c := &evidenceCheck{run: r, work: work, check: &eventsv1alpha1.InvocationResult_EvidenceCheck{}, spent: ex.elapsed, record: side, quotes: quotes}
 	evidence := collect[*harnessv1alpha1.Evidence](msg.ProtoReflect())
-	if err := c.resolveQuotes(ctx, msg, evidence, result); err != nil {
+	if stopped, err := c.superviseQuotes(ctx, msg, evidence, result); err != nil {
 		return eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, nil, err
+	} else if stopped != nil {
+		final, ended := stoppedOutcome(outcome, stopped, result)
+		return final, ended, nil
 	}
 	// A side's experiments run on its own result tree, when it has one.
 	experiments := ""
@@ -99,9 +102,18 @@ func (r *run) checkEvidence(ctx context.Context, ex *execution, mt protoreflect.
 		return final, ended, nil
 	}
 	result.EvidenceCheck = c.check
-	r.log.note("the runner checked the evidence of the output: %d quotes and %d commands, %d problems (decision 0424)",
-		c.check.GetQuotes(), c.check.GetCommands(), len(c.check.GetProblems()))
+	r.noteCheck(c.check)
 	return outcome, nil, nil
+}
+
+// noteCheck writes the evidence check to the log, with each of its problems,
+// so that a person reading the log sees why a verdict does not count.
+func (r *run) noteCheck(check *eventsv1alpha1.InvocationResult_EvidenceCheck) {
+	r.log.note("the runner checked the evidence of the output: %d quotes and %d commands, %d problems (decision 0424)",
+		check.GetQuotes(), check.GetCommands(), len(check.GetProblems()))
+	for _, p := range check.GetProblems() {
+		r.log.note("the evidence of the output does not hold: %s", p)
+	}
 }
 
 // stoppedOutcome returns the outcome of an invocation whose evidence check

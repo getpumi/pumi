@@ -118,13 +118,19 @@ type Host struct {
 // race detector reports when two hosts are made at once.
 var newRuntime sync.Mutex
 
+// compilations is the process's cache of compiled modules, which every host
+// shares, so that a process compiles each module once however many hosts it
+// makes, as the runner does for each judge's run.
+var compilations = wazero.NewCompilationCache()
+
 // NewHost returns a host. It runs modules with wazero's interpreter, which
 // compiles Pumi's Go parser in about a tenth of a second where its compiler
 // takes about a second, and pumi-quote is a new process for each call.
 func NewHost(ctx context.Context) (*Host, error) {
 	newRuntime.Lock()
 	defer newRuntime.Unlock()
-	config := wazero.NewRuntimeConfigInterpreter().WithMemoryLimitPages(memoryPages).WithCloseOnContextDone(true)
+	config := wazero.NewRuntimeConfigInterpreter().WithMemoryLimitPages(memoryPages).WithCloseOnContextDone(true).
+		WithCompilationCache(compilations)
 	r := wazero.NewRuntimeWithConfig(ctx, config)
 	if _, err := wasi_snapshot_preview1.Instantiate(ctx, r); err != nil {
 		_ = r.Close(ctx)

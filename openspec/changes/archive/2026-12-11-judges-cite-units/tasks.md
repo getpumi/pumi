@@ -56,3 +56,10 @@ Michael chose, on 2026-12-11, that these be made in the pull request too.
 
 - [x] 4.5 In `.pumi/workflows/full/challenge-case.md`, ask for quotes of units with `pumi-quote`, as the first workflow's text does.
 - [x] 4.6 In `.pumi/workflows/full/answer-questions.md`, change "a quote of the lines" to "a quote of the units of a file".
+
+## 5. Fixes from the first CI run
+
+- [x] 5.1 `internal/runner`: the runner resolves the quotes under the lease, with heartbeats, and writes each problem of the evidence to the log; the parsers' modules are compiled once a process (`Verifies: EVD-010`).
+      Seen failing: `go test ./internal/runner`: TestTheRunnerKeepsTheLeaseWhileItResolvesTheQuotes, TestAQuoteThatDoesNotResolveKeepsNothingTheJudgeTyped (the log names no problem)
+- [x] 5.2 `internal/runner/quote`: the test module builds without VCS stamping, which CI's container cannot read.
+      Seen failing: `make test` in CI: TestAModuleThatMisbehavesCannotIndex ("error obtaining VCS status: exit status 128")

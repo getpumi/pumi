@@ -45,7 +45,7 @@ func buildModule(t *testing.T, pkg string, flags ...string) []byte {
 	dir := t.TempDir()
 	cmd := exec.CommandContext(t.Context(), "go", "build", ".")
 	cmd.Dir = pkg
-	goflags := append([]string{"-o=" + filepath.Join(dir, "module.wasm")}, flags...)
+	goflags := append([]string{"-o=" + filepath.Join(dir, "module.wasm"), "-buildvcs=false"}, flags...)
 	cmd.Env = append(os.Environ(), "GOOS=wasip1", "GOARCH=wasm", "CGO_ENABLED=0", "GOFLAGS="+strings.Join(goflags, " "))
 	if b, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("building %s failed: %v\n%s", pkg, err, b)

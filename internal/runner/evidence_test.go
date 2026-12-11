@@ -657,6 +657,26 @@ func TestACancelReachesACommandThatEndsBeforeTheNextHeartbeat(t *testing.T) {
 	}
 }
 
+// Verifies: EVD-010
+func TestTheRunnerKeepsTheLeaseWhileItResolvesTheQuotes(t *testing.T) {
+	t.Parallel()
+	// The quotes are resolved under the lease, as a rerun runs: a heartbeat
+	// at the start carries the cancel that arrived since the last one, and
+	// the check stops.
+	f := judgeFixture(t, reviewWith(fileQuote("go.mod", "1")))
+	f.service.claim.LeaseTimeout = durationpb.New(30 * time.Second)
+	f.service.leaseTimeout = 30 * time.Second
+	f.service.cancelWhen = func() bool {
+		checkouts, err := filepath.Glob(filepath.Join(f.cfg.WorkDir, "*", "evidence"))
+		return err == nil && len(checkouts) > 0
+	}
+	report := f.runOne(t)
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED || report.GetResult().GetEvidenceCheck() != nil {
+		t.Errorf("the outcome is %v with the check %v, want cancelled with none; the log is\n%s",
+			report.GetOutcome(), report.GetResult().GetEvidenceCheck(), f.service.log())
+	}
+}
+
 // TestARerunKeepsTheLeaseThatEarlierHeartbeatsRenewed takes about two seconds,
 // because the rule is a lease that ends in real time while a rerun sleeps; the
 // times are the shortest that leave the fake adapter room to start under the
@@ -700,6 +720,10 @@ func TestAQuoteThatDoesNotResolveKeepsNothingTheJudgeTyped(t *testing.T) {
 	f.doc.Handoff = &eventsv1alpha1.PlanAdded_Handoff{Document: "## Epic narrative\n\nUnits.\n", EpicNarrative: "Units."}
 	var got workflowv1alpha1.PlanReviewOutput
 	checkProblems(t, reportedOutput(t, f, &got), []string{"main.go", "nothing"}, []string{"the handoff document", "nothing"})
+	// The log names each problem, so that a person reading it sees why.
+	if want := `the evidence of the output does not hold: the quote of main.go "nothing"`; !strings.Contains(f.service.log(), want) {
+		t.Errorf("the log does not hold %q; it is\n%s", want, f.service.log())
+	}
 	ev := got.GetPoints()[0].GetEvidence()
 	if q := ev[0].GetQuote(); q.GetText() != "" || q.GetFirstLine() != 0 || q.GetLastLine() != 0 || q.GetParser() != "" || q.GetBlob() != "" || q.GetUnit() != "nothing" {
 		t.Errorf("the reported quote is %v, want only its path and unit", q)

@@ -53,3 +53,26 @@ func TestDisagreedQuestionsAreThoseTheCompareRunDidNotFindToAgree(t *testing.T) 
 		}
 	}
 }
+
+// TestNewQuestionsLeavesOutTheQuestionsAlreadyAsked: a question whose text, with
+// its white space made single spaces, is one that was already asked is left
+// out, whatever its id, and a question with new text is kept, also when it
+// reuses an id (decision 0601).
+func TestNewQuestionsLeavesOutTheQuestionsAlreadyAsked(t *testing.T) {
+	t.Parallel()
+	asked := map[string]bool{}
+	AddAsked(asked, []*workflowv1alpha1.PlanningOutput_Question{{Id: "q1", Text: "Which file?"}, {Id: "q2", Text: "Which  name?"}})
+	questions := []*workflowv1alpha1.PlanningOutput_Question{
+		{Id: "q1", Text: " Which\tfile? \n"}, {Id: "q3", Text: "Which name?"}, {Id: "q2", Text: "Which port?"}, {Id: "q4", Text: "which file?"},
+	}
+	var got []string
+	for _, q := range NewQuestions(questions, asked) {
+		got = append(got, q.GetId()+" "+q.GetText())
+	}
+	if want := []string{"q2 Which port?", "q4 which file?"}; !slices.Equal(got, want) {
+		t.Errorf("NewQuestions = %q, want %q", got, want)
+	}
+	if got := NewQuestions(questions, nil); len(got) != len(questions) {
+		t.Errorf("NewQuestions with nothing asked = %d questions, want all %d", len(got), len(questions))
+	}
+}

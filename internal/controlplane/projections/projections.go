@@ -554,7 +554,11 @@ func questionsOpen() Projection {
 			if err != nil || !ok {
 				return nil, err
 			}
-			n, err := questionsIn(req, res)
+			_, asked, err := questionsBefore(keys, evs)
+			if err != nil {
+				return nil, err
+			}
+			n, err := questionsIn(req, res, asked)
 			if err != nil {
 				return nil, fmt.Errorf("the invocation %s: %w", keys.Invocation, err)
 			}
@@ -645,9 +649,10 @@ func pendingCommands(keys Keys, answered map[string]bool, evs []*cloudeventsv1.C
 }
 
 // questionsIn returns the number of questions in res, the result of the
-// invocation requested by req, when its document names the planning
-// output as its output message, and 0 when it does not or res is nil.
-func questionsIn(req *eventsv1alpha1.InvocationRequested, res *eventsv1alpha1.InvocationResult) (int64, error) {
+// invocation requested by req, that asked does not hold (shared.NewQuestions,
+// decision 0601), when its document names the planning output as its output
+// message, and 0 when it does not or res is nil.
+func questionsIn(req *eventsv1alpha1.InvocationRequested, res *eventsv1alpha1.InvocationResult, asked map[string]bool) (int64, error) {
 	doc, err := events.Document(req)
 	if err != nil {
 		return 0, err
@@ -659,7 +664,7 @@ func questionsIn(req *eventsv1alpha1.InvocationRequested, res *eventsv1alpha1.In
 	if err := protojson.Unmarshal([]byte(res.GetOutput()), &out); err != nil {
 		return 0, fmt.Errorf("the planning output does not parse: %w", err)
 	}
-	return int64(len(out.GetQuestions())), nil
+	return int64(len(shared.NewQuestions(out.GetQuestions(), asked))), nil
 }
 
 // outputOf parses into out the output of the named invocation of the plan,
@@ -1210,7 +1215,7 @@ func ambiguityOpinions() Projection {
 			if err != nil || !ok {
 				return nil, err
 			}
-			planning, err := lastPlanningBefore(keys, evs)
+			questions, _, err := questionsBefore(keys, evs)
 			if err != nil {
 				return nil, err
 			}
@@ -1227,7 +1232,7 @@ func ambiguityOpinions() Projection {
 				return nil, err
 			}
 			value := &factsv1alpha1.AmbiguityOpinions_Opinions{
-				Questions: int64(len(planning.GetQuestions())), Disagreed: shared.DisagreedQuestions(planning.GetQuestions(), second.out, &out), Models: models,
+				Questions: int64(len(questions)), Disagreed: shared.DisagreedQuestions(questions, second.out, &out), Models: models,
 				FromOtherMaker: planned.fromOther(second.maker), Makers: recorded([]string{second.maker}), WorkMakers: planned.makers,
 			}
 			return &factsv1alpha1.AmbiguityOpinions{Plan: keys.Plan, Invocation: keys.Invocation, Value: value}, nil
@@ -1507,6 +1512,63 @@ func lastPlanningBefore(keys Keys, evs []*cloudeventsv1.CloudEvent) (*workflowv1
 		}
 	}
 	return last, nil
+}
+
+// questionsBefore returns the new questions of the plan's last planning output
+// before the invocation of keys (shared.NewQuestions), and the questions already
+// asked by then: those of each planning output after which a second opinion of
+// the plan gave a result that is a verdict (decision 0601). The kernel keeps the
+// same questions for the tasks of the second opinion and the compare run.
+func questionsBefore(keys Keys, evs []*cloudeventsv1.CloudEvent) ([]*workflowv1alpha1.PlanningOutput_Question, map[string]bool, error) {
+	w := questionWalk{keys: keys, isPlanning: map[string]*runnerv1alpha1.Invocation{}, isSecond: map[string]*runnerv1alpha1.Invocation{}, asked: map[string]bool{}}
+	for _, e := range evs {
+		reached, err := w.step(e)
+		if err != nil {
+			return nil, nil, err
+		}
+		if reached {
+			break
+		}
+	}
+	return w.last, w.asked, nil
+}
+
+// questionWalk is the state of questionsBefore: the plan's planning runs and
+// second opinions requested so far, the new questions of its last planning
+// output and the questions already asked.
+type questionWalk struct {
+	keys                 Keys
+	isPlanning, isSecond map[string]*runnerv1alpha1.Invocation
+	last                 []*workflowv1alpha1.PlanningOutput_Question
+	asked                map[string]bool
+}
+
+// step follows the event e, and returns true when e is the request of the
+// invocation of the walk's keys.
+func (w *questionWalk) step(e *cloudeventsv1.CloudEvent) (bool, error) {
+	switch e.GetType() {
+	case events.TypeInvocationRequested:
+		reached, err := noteRequest(w.keys, e, planningOutput, w.isPlanning)
+		if err != nil || reached {
+			return reached, err
+		}
+		_, err = noteRequest(w.keys, e, secondOpinionOutput, w.isSecond)
+		return false, err
+	case events.TypeInvocationResult:
+		out, err := planningResult(e, w.isPlanning)
+		if err != nil {
+			return false, err
+		}
+		if out != nil {
+			w.last = shared.NewQuestions(out.GetQuestions(), w.asked)
+		}
+		_, answered, err := secondOpinionResult(w.keys, e, w.isSecond)
+		if answered {
+			shared.AddAsked(w.asked, w.last)
+		}
+		return false, err
+	}
+	return false, nil
 }
 
 // planningResult returns the planning output of the invocation.result e,

@@ -511,6 +511,10 @@ type planRun struct {
 	opinion         *workflowv1alpha1.SecondOpinion
 	comparison      *workflowv1alpha1.AnswerComparison
 	comparisonFresh bool
+	// asked holds the questions that a second opinion already answered, so that a
+	// planning output that restates one does not ask it again; questions holds
+	// only the new ones (shared.NewQuestions, decision 0601).
+	asked map[string]bool
 	// reviews are the outputs of the plan reviews since the plan's last
 	// planning output, whose reasons the next planning task lists (decision
 	// 0388).

@@ -5,6 +5,7 @@ package shared
 
 import (
 	"slices"
+	"strings"
 
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 )
@@ -40,4 +41,35 @@ func DisagreedQuestions(questions []*workflowv1alpha1.PlanningOutput_Question, s
 	}
 	slices.Sort(disagreed)
 	return slices.Compact(disagreed)
+}
+
+// questionKey returns the text by which a question is matched with the
+// questions already asked: its text with each run of white space made one
+// space and the ends trimmed (decision 0601).
+func questionKey(q *workflowv1alpha1.PlanningOutput_Question) string {
+	return strings.Join(strings.Fields(q.GetText()), " ")
+}
+
+// AddAsked adds to asked the questions of a planning output that a second
+// opinion answered (decision 0601).
+func AddAsked(asked map[string]bool, questions []*workflowv1alpha1.PlanningOutput_Question) {
+	for _, q := range questions {
+		asked[questionKey(q)] = true
+	}
+}
+
+// NewQuestions returns the questions, in order, whose text is not one that asked
+// holds, whatever their id: a planning output that restates a question a second
+// opinion already answered does not ask it again (decision 0601). The control
+// plane's questions.open and ambiguity.opinions, which the gates read, and the
+// kernel's second opinion and compare tasks all call it, so that all say the
+// same.
+func NewQuestions(questions []*workflowv1alpha1.PlanningOutput_Question, asked map[string]bool) []*workflowv1alpha1.PlanningOutput_Question {
+	out := make([]*workflowv1alpha1.PlanningOutput_Question, 0, len(questions))
+	for _, q := range questions {
+		if !asked[questionKey(q)] {
+			out = append(out, q)
+		}
+	}
+	return out
 }

@@ -192,6 +192,31 @@ func TestAProblemBelongsToTheQuoteItNames(t *testing.T) {
 	}
 }
 
+// Verifies: EVD-011, ARB-005
+func TestAProblemBelongsToTheHandoffQuoteItNames(t *testing.T) {
+	t.Parallel()
+	q := &harnessv1alpha1.Evidence_HandoffQuote{Unit: "Background/1"}
+	if got, want := HandoffQuoteWhat(q.GetUnit(), q.GetLastUnit()), `the quote of the handoff document "Background/1"`; got != want {
+		t.Errorf("HandoffQuoteWhat = %q, want %q", got, want)
+	}
+	for _, tc := range []struct {
+		name, problem string
+		want          bool
+	}{
+		{"a unit that is not there", HandoffQuoteWhat("Background/1", "") + `: the file has no unit "Background/1"`, true},
+		{"a unit in no part", HandoffQuoteWhat("Background/1", "") + `: it is in no part of the handoff: "x"`, true},
+		{"a run from the unit", HandoffQuoteWhat("Background/1", "Background/2") + `: the file has no unit "Background/2"`, false},
+		{"a file's quote", `the quote of Background/1 "1": the file is not in the tree`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := HandoffQuoteFailed(tc.problem, q); got != tc.want {
+				t.Errorf("HandoffQuoteFailed(%q) = %v, want %v", tc.problem, got, tc.want)
+			}
+		})
+	}
+}
+
 // Verifies: NCK-007
 func TestAQuoteHoldsBetweenWordEdgesWhateverPunctuationIsBesideIt(t *testing.T) {
 	t.Parallel()

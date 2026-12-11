@@ -693,23 +693,30 @@ func TestTheArbitratorSeesWhichQuotesDidNotHold(t *testing.T) {
 	// nothing into the one that did not (quote-index EVD-011).
 	quotes := `{"summary":"the case has a hole","points":[{"point":"The test is missing.","outcome":"OUTCOME_FAIL","evidence":[` +
 		`{"quote":{"path":"main.go","unit":"main"}},` +
-		`{"quote":{"path":"go.mod","unit":"1","firstLine":1,"lastLine":1,"text":"module x"}}]}]}`
+		`{"quote":{"path":"go.mod","unit":"1","firstLine":1,"lastLine":1,"text":"module x","parser":"lines"}},` +
+		`{"handoffQuote":{"unit":"Background/9"}},` +
+		`{"handoffQuote":{"unit":"Background/1","text":"Units.","part":"PART_BACKGROUND","parser":"markdown"}}]}]}`
 	res := proved(quotes, sol)
-	res.EvidenceCheck.Quotes = 2
-	res.EvidenceCheck.Problems = []string{`the quote of main.go "main": the file has no unit "main"`}
+	res.EvidenceCheck.Quotes = 4
+	res.EvidenceCheck.Problems = []string{`the quote of main.go "main": the file has no unit "main"`,
+		`the quote of the handoff document "Background/9": the file has no unit "Background/9"`}
 	d.fire(d.finish(res))
 	_, _, task, _ := d.documentIn("plan-review-ruling")
 	section, _ := sectionOf(task, challengeHeading)
 	for _, want := range []string{
 		`quote of main.go "main" (this quote did not hold)`,
 		`quote of go.mod "1", lines 1-1: "module x"`,
+		`quote of the handoff document "Background/9" (this quote did not hold)`,
+		`quote of the handoff document "Background/1": "Units."`,
 	} {
 		if !strings.Contains(section, want) {
 			t.Errorf("the challenge's section does not hold %q:\n%s", want, section)
 		}
 	}
-	if strings.Contains(section, `go.mod "1", lines 1-1: "module x" (this quote did not hold)`) {
-		t.Errorf("the quote that resolved is marked as not held:\n%s", section)
+	for _, held := range []string{`go.mod "1", lines 1-1: "module x" (this quote did not hold)`, `"Background/1": "Units." (this quote did not hold)`} {
+		if strings.Contains(section, held) {
+			t.Errorf("the quote that resolved is marked as not held:\n%s", section)
+		}
 	}
 }
 

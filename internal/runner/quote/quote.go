@@ -104,6 +104,9 @@ func (ps Parsers) For(p string) Parser {
 type Host struct {
 	// Time is the most a parser may run, 10 seconds unless a test sets it.
 	Time time.Duration
+	// OutputLimit is the most a parser may write to its standard output,
+	// 64 MiB unless a test sets it.
+	OutputLimit int
 
 	runtime  wazero.Runtime
 	mu       sync.Mutex
@@ -127,7 +130,7 @@ func NewHost(ctx context.Context) (*Host, error) {
 		_ = r.Close(ctx)
 		return nil, fmt.Errorf("the WASI functions: %w", err)
 	}
-	return &Host{Time: parserTime, runtime: r, compiled: map[string]wazero.CompiledModule{}}, nil
+	return &Host{Time: parserTime, OutputLimit: outputLimit, runtime: r, compiled: map[string]wazero.CompiledModule{}}, nil
 }
 
 // Close closes the runtime.
@@ -149,14 +152,17 @@ func (h *Host) compile(ctx context.Context, p Parser) (wazero.CompiledModule, er
 	return m, nil
 }
 
-// limited is a writer that refuses more than its limit.
+// limited is a writer that refuses more than its limit and remembers that it
+// did, since the parser, not Index, sees the error of the write.
 type limited struct {
-	buf   bytes.Buffer
-	limit int
+	buf      bytes.Buffer
+	limit    int
+	exceeded bool
 }
 
 func (l *limited) Write(p []byte) (int, error) {
 	if l.buf.Len()+len(p) > l.limit {
+		l.exceeded = true
 		return 0, errors.New("the parser wrote too much")
 	}
 	return l.buf.Write(p)
@@ -175,7 +181,7 @@ func (h *Host) Index(ctx context.Context, p Parser, data []byte) (*Index, error)
 	}
 	ctx, cancel := context.WithTimeout(ctx, h.Time)
 	defer cancel()
-	stdout := &limited{limit: outputLimit}
+	stdout := &limited{limit: h.OutputLimit}
 	stderr := &limited{limit: 4096}
 	config := wazero.NewModuleConfig().WithName("").WithStdin(bytes.NewReader(data)).WithStdout(stdout).WithStderr(stderr)
 	mod, err := h.runtime.InstantiateModule(ctx, m, config)
@@ -184,6 +190,8 @@ func (h *Host) Index(ctx context.Context, p Parser, data []byte) (*Index, error)
 	}
 	var exit *sys.ExitError
 	switch {
+	case stdout.exceeded:
+		return nil, fmt.Errorf("the parser %s wrote more than %d bytes", p.Name, h.OutputLimit)
 	case ctx.Err() != nil:
 		return nil, fmt.Errorf("the parser %s ran past its time of %v", p.Name, h.Time)
 	case errors.As(err, &exit) && exit.ExitCode() != 0:
@@ -264,7 +272,7 @@ func build(starts []int, units []unit.Unit, prefix string, lo, hi int) ([]*Unit,
 		}
 		prev = u.End
 		id := strconv.Itoa(i + 1)
-		if u.Name != "" && !strings.Contains(u.Name, "/") && names[u.Name] == 1 {
+		if namesUnit(u.Name) && names[u.Name] == 1 {
 			id = u.Name
 		}
 		id = prefix + id
@@ -275,6 +283,16 @@ func build(starts []int, units []unit.Unit, prefix string, lo, hi int) ([]*Unit,
 		out = append(out, &Unit{ID: id, Name: u.Name, Start: u.Start, End: u.End, FirstLine: lineOf(starts, u.Start), LastLine: lineOf(starts, u.End-1), Units: children})
 	}
 	return out, nil
+}
+
+// namesUnit reports whether a unit's name can be its ID: it is not empty,
+// holds no /, which joins IDs, and is not only digits, which a position's ID
+// is, so that a heading named 1 never takes the ID of the first unit.
+func namesUnit(name string) bool {
+	if name == "" || strings.Contains(name, "/") {
+		return false
+	}
+	return strings.ContainsFunc(name, func(r rune) bool { return r < '0' || r > '9' })
 }
 
 // Text returns the text of a unit.

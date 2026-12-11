@@ -5,6 +5,7 @@ package kernel
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
@@ -14,7 +15,7 @@ import (
 // pumi-quote and the tool to run commands.
 func checkQuoteGrant(t *testing.T, what string, caps *harnessv1alpha1.Capabilities) {
 	t.Helper()
-	for _, c := range quoteCommands {
+	for _, c := range []string{"pumi-quote index", "pumi-quote show"} {
 		if !slices.Contains(caps.GetCommands(), c) {
 			t.Errorf("the commands of %s are %q, want %q among them", what, caps.GetCommands(), c)
 		}
@@ -38,10 +39,9 @@ func TestAPlanReviewWithNoCommandsMayRunPumiQuote(t *testing.T) {
 func TestEveryJudgeOfTheFirstWorkflowMayRunPumiQuote(t *testing.T) {
 	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
-	for name, inv := range agentStates(t, k.cfg.Workflow) {
-		if isJudge(k.states[name]) && !isArbitration(inv.GetOutputMessage()) {
-			checkQuoteGrant(t, name, documentOf(t, mustRequest(t, r, name, inv)).GetCapabilities())
-		}
+	for _, name := range []string{"plan-review", "second-opinion", "comparing", "conformance-audit"} {
+		inv := k.states[name].GetInvoke()
+		checkQuoteGrant(t, name, documentOf(t, mustRequest(t, r, name, inv)).GetCapabilities())
 	}
 }
 
@@ -54,8 +54,8 @@ func TestTheSidesOfAnArbitrationMayRunPumiQuote(t *testing.T) {
 	makers := map[string]string{"plan-review-advocating": opus, "plan-review-challenging": sol}
 	for _, state := range []string{"plan-review-advocating", "plan-review-challenging", "plan-review-ruling"} {
 		_, commands, _, _ := d.documentIn(state)
-		if !slices.Contains(commands, quoteCommands[0]) || !slices.Contains(commands, quoteCommands[1]) {
-			t.Errorf("the commands of %s are %q, want %q among them", state, commands, quoteCommands)
+		if !slices.Contains(commands, "pumi-quote index") || !slices.Contains(commands, "pumi-quote show") {
+			t.Errorf("the commands of %s are %q, want the commands of pumi-quote among them", state, commands)
 		}
 		if out, ok := outputs[state]; ok {
 			d.c.policies = nil
@@ -70,7 +70,7 @@ func TestARunThatIsNotAJudgeIsNotGrantedPumiQuote(t *testing.T) {
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	withGrants(k)
 	commands := documentOf(t, mustRequest(t, r, "planning", k.states["planning"].GetInvoke())).GetCapabilities().GetCommands()
-	if slices.ContainsFunc(commands, func(c string) bool { return slices.Contains(quoteCommands, c) }) {
+	if slices.ContainsFunc(commands, func(c string) bool { return strings.HasPrefix(c, "pumi-quote") }) {
 		t.Errorf("the planning run's commands %q hold pumi-quote", commands)
 	}
 }

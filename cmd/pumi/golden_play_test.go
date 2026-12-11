@@ -778,8 +778,8 @@ func reportJudgeOf(invocation, output string, problems ...string) step {
 	}
 }
 
-// misquoted is the problem of a quote that is not on its lines.
-const misquoted = "the quote of go.mod lines 3-3 is not on those lines"
+// misquoted is the problem of a quote of a unit that the file does not have.
+const misquoted = `the quote of go.mod "3": the file has no unit "3"`
 
 // throughReview are the steps of the first workflow's plan up to its first
 // plan review, which is claimed as plan-a/4.

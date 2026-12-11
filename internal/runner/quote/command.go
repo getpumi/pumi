@@ -204,7 +204,7 @@ func parseArgs(args []string) (request, error) {
 }
 
 // programPath returns the path of the program started as program: itself
-// when it names a directory, or else the first on the PATH.
+// when it holds a path separator, or else the first of that name on the PATH.
 func programPath(program string) (string, error) {
 	if strings.Contains(program, string(filepath.Separator)) {
 		return program, nil
@@ -246,7 +246,9 @@ func run(ctx context.Context, program string, args []string, stdout io.Writer) e
 		_, err = fmt.Fprintln(stdout, span.Text)
 		return err
 	}
-	_, _ = fmt.Fprintf(stdout, "%s (parser %s, sha256 %s)\n", req.path, parser.Name, parser.SHA256())
+	if _, err := fmt.Fprintf(stdout, "%s (parser %s, sha256 %s)\n", req.path, parser.Name, parser.SHA256()); err != nil {
+		return err
+	}
 	return printUnits(stdout, ix, ix.Units, 0)
 }
 

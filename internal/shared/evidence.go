@@ -245,6 +245,19 @@ func QuoteUnits(unit, last string) string {
 	return strconv.Quote(unit) + " to " + strconv.Quote(last)
 }
 
+// HandoffQuoteWhat names the quote of the handoff document of the unit, or
+// of the run from unit to last, as a problem of it starts.
+func HandoffQuoteWhat(unit, last string) string {
+	return "the quote of the handoff document " + QuoteUnits(unit, last)
+}
+
+// HandoffQuoteFailed reports whether problem is a problem of the handoff
+// quote q, which names the same units (requirement EVD-011, arbitration
+// ARB-005).
+func HandoffQuoteFailed(problem string, q *harnessv1alpha1.Evidence_HandoffQuote) bool {
+	return strings.HasPrefix(problem, HandoffQuoteWhat(q.GetUnit(), q.GetLastUnit())+": ")
+}
+
 // QuoteFailed reports whether problem is a problem of the quote q, which
 // names the same path and units (requirement EVD-010, arbitration ARB-005).
 func QuoteFailed(problem string, q *harnessv1alpha1.Evidence_Quote) bool {

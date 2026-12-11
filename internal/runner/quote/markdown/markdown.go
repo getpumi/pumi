@@ -119,7 +119,7 @@ func (d *doc) block(i int) (unit.Unit, int) {
 	case fenceLine:
 		marker := fence.FindStringSubmatch(d.line(i))[1]
 		j := i + 1
-		for j < len(d.lines) && !strings.HasPrefix(strings.TrimLeft(d.line(j), " "), marker) {
+		for j < len(d.lines) && !closesFence(d.line(j), marker) {
 			j++
 		}
 		if j < len(d.lines) {
@@ -188,6 +188,19 @@ func (d *doc) afterBlanks(j int) int {
 		j++
 	}
 	return j
+}
+
+// closesFence reports whether the line closes the fence opened by marker: up
+// to three spaces, the marker's character at least as many times as the
+// marker, and nothing but blanks after it, so that a line such as ```go
+// inside a ``` fence does not close it.
+func closesFence(line, marker string) bool {
+	rest := strings.TrimLeft(line, " ")
+	if len(line)-len(rest) > 3 {
+		return false
+	}
+	n := len(rest) - len(strings.TrimLeft(rest, marker[:1]))
+	return n >= len(marker) && strings.TrimSpace(rest[n:]) == ""
 }
 
 // isItemAt reports whether line j is a list item at the indent.

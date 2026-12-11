@@ -783,3 +783,49 @@ func TestTheOwnTaskTextsDifferFromTheFirstWorkflows(t *testing.T) {
 		}
 	}
 }
+
+// TestEveryTaskThatQuotesAsksForUnits: the task texts of the sides of an
+// arbitration, which get no judging rules, and of the second opinion and its
+// comparison ask for quotes of units, in the first workflow and in Pumi's own
+// full workflow (quote-index QIX-005, judging-evidence EVD-010).
+func TestEveryTaskThatQuotesAsksForUnits(t *testing.T) {
+	t.Parallel()
+	first, err := firstworkflow.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	own := ownFullWorkflowLoaded(t)
+	for id, want := range map[string][]string{
+		"argue-case":       {"a quote of units of a file", "`pumi-quote index <path>`", "`pumi-quote show <path> <unit>`"},
+		"challenge-case":   {"a quote of units of a file", "`pumi-quote index <path>`", "`pumi-quote show <path> <unit>`"},
+		"answer-questions": {"a quote of the units of a file"},
+		"compare-answers":  {"a quote of units of a file"},
+	} {
+		for name, w := range map[string]interface {
+			Task(id string) (string, bool)
+		}{"the first workflow": first, "Pumi's own full workflow": own} {
+			text, ok := w.Task(id)
+			if !ok {
+				t.Errorf("%s has no task %s", name, id)
+				continue
+			}
+			checkAsksForUnits(t, id+" of "+name, text, want)
+		}
+	}
+}
+
+// checkAsksForUnits fails the test unless the task text holds each phrase of
+// want and none of the wording of typed quotes.
+func checkAsksForUnits(t *testing.T, what, text string, want []string) {
+	t.Helper()
+	for _, phrase := range want {
+		if !strings.Contains(text, phrase) {
+			t.Errorf("the task %s does not hold %q", what, phrase)
+		}
+	}
+	for _, old := range []string{"quote of the lines", "quote only files as they were", "a quote of a file of"} {
+		if strings.Contains(text, old) {
+			t.Errorf("the task %s still holds %q", what, old)
+		}
+	}
+}

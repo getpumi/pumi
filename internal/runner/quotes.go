@@ -8,10 +8,8 @@ import (
 	"fmt"
 	"math"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
@@ -23,14 +21,6 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
-
-// quotedOutput reports whether the run's output is a judge's or a side's,
-// whose quotes name units (quote-index QIX-005).
-func (r *run) quotedOutput() bool {
-	name := r.doc.GetOutputMessage()
-	return r.doc.GetComponent().GetKind() == harnessv1alpha1.Component_KIND_AGENT_RUN &&
-		(slices.Contains(shared.JudgeOutputs, name) || slices.Contains(shared.ArbitrationSides, name))
-}
 
 // quoteRules returns the project's parsers, each module read from the plan's
 // base commit, or with no module when the run has no base commit or the
@@ -55,57 +45,37 @@ func (r *run) quoteRules(ctx context.Context) ([]quote.Rule, error) {
 	return rules, nil
 }
 
-// file returns the content of the file at path in the commit, or nil when
-// the commit does not hold a file there. It gives git the name on standard
-// input, so that its arguments stay constant.
-func (r repository) file(ctx context.Context, commit, path string) ([]byte, error) {
-	if !r.isObjectName(commit) {
-		return nil, fmt.Errorf("%q is not the name of a commit", commit)
-	}
-	out, err := r.run(exec.CommandContext(ctx, "git", "cat-file", "--batch"), "", "", []byte(commit+":"+path+"\n"))
-	if err != nil {
-		return nil, err
-	}
-	header, rest, _ := strings.Cut(out, "\n")
-	fields := strings.Fields(header)
-	if len(fields) != 3 || fields[1] != "blob" {
-		return nil, nil
-	}
-	size, err := strconv.Atoi(fields[2])
-	if err != nil || size > len(rest) {
-		return nil, fmt.Errorf("git cat-file printed %q for %s:%s", header, commit, path)
-	}
-	return []byte(rest[:size]), nil
-}
-
-// blob returns the git blob of the file at path in the tree, or nothing.
-func (r repository) blob(ctx context.Context, tree, path string) string {
-	out, err := r.run(exec.CommandContext(ctx, "git", "cat-file", "--batch-check"), "", "", []byte(tree+":"+path+"\n"))
-	if err != nil {
-		return ""
-	}
-	fields := strings.Fields(out)
-	if len(fields) != 3 || fields[1] != "blob" {
-		return ""
-	}
-	return fields[0]
-}
+// quoteIndexCommand is the command of pumi-quote that the kernel grants every
+// judge and every side (quote-index QIX-005); a run whose grant holds it gets
+// pumi-quote on its PATH.
+const quoteIndexCommand = "pumi-quote index"
 
 // prepareQuote makes the directory of pumi-quote beside the workspace work of
-// a judge's run, with the project's parsers and the handoff document, and
-// returns its directory, which the run's PATH starts with, and the read paths
-// that the harness's commands need to run it (quote-index QIX-005, QIX-006).
-// It returns nothing for a run that is not a judge's, or with no program.
-func (r *run) prepareQuote(ctx context.Context, work string) ([]string, error) {
-	if !r.quotedOutput() || r.cfg.QuoteProgram == "" {
+// a run whose grant holds pumi-quote, with the project's parsers, the handoff
+// document and a checkout of the judged trees, which the run cannot change, so
+// that pumi-quote shows what the runner resolves the quotes in. It returns
+// the read paths that the harness's commands need to run it; the run's PATH
+// starts with the directory (quote-index QIX-005, QIX-006). It returns nothing
+// for a run not granted pumi-quote, and fails when the runner has no program
+// for one that is.
+func (r *run) prepareQuote(ctx context.Context, work string, trees workspaceTrees) ([]string, error) {
+	if !slices.Contains(r.doc.GetCapabilities().GetCommands(), quoteIndexCommand) {
 		return nil, nil
+	}
+	if r.cfg.QuoteProgram == "" {
+		return nil, fmt.Errorf("the run is granted pumi-quote, and the runner has no pumi-quote program")
 	}
 	rules, err := r.quoteRules(ctx)
 	if err != nil {
 		return nil, err
 	}
-	dir := filepath.Join(filepath.Dir(work), "quote")
-	setup := quote.Setup{Program: r.cfg.QuoteProgram, Workspace: work, Handoff: r.doc.GetHandoff().GetDocument(), Rules: rules}
+	parent := filepath.Dir(work)
+	judged := filepath.Join(parent, "quote-tree")
+	if err := r.repo.checkout(ctx, trees, judged, filepath.Join(parent, "quote-tree-index")); err != nil {
+		return nil, fmt.Errorf("the judged tree of pumi-quote could not be checked out: %w", err)
+	}
+	dir := filepath.Join(parent, "quote")
+	setup := quote.Setup{Program: r.cfg.QuoteProgram, Workspace: judged, Handoff: r.doc.GetHandoff().GetDocument(), Rules: rules}
 	if err := quote.WriteDir(dir, setup); err != nil {
 		return nil, fmt.Errorf("the directory of pumi-quote: %w", err)
 	}
@@ -114,7 +84,7 @@ func (r *run) prepareQuote(ctx context.Context, work string) ([]string, error) {
 	if resolved, err := filepath.EvalSymlinks(program); err == nil {
 		program = resolved
 	}
-	return []string{dir, filepath.Dir(program)}, nil
+	return []string{dir, judged, filepath.Dir(program)}, nil
 }
 
 // withQuotePath returns env with the directory of pumi-quote first on its
@@ -225,23 +195,31 @@ func (rs *resolver) resolve(ctx context.Context, path, unit, last string) (quote
 	if err != nil {
 		return quote.Span{}, parser, err
 	}
-	if unit == "" {
-		return quote.Span{}, parser, fmt.Errorf("the quote names no unit")
-	}
 	span, err := ix.Resolve(unit, last)
 	return span, parser, err
 }
 
-// fileQuote resolves a quote of a file and writes what it holds into it.
+// fileQuote resolves a quote of a file and writes what it holds into it. A
+// quote that does not resolve keeps only its path and units, so that nothing
+// the judge typed reads as resolved (judging-evidence EVD-011).
 func (c *evidenceCheck) fileQuote(ctx context.Context, q *harnessv1alpha1.Evidence_Quote) {
+	q.Text, q.FirstLine, q.LastLine, q.Parser, q.ParserSha256, q.Blob = "", 0, 0, "", "", ""
+	if q.GetPath() == quote.HandoffFlag {
+		c.problem("%s: %s is not a path in the tree; a handoff quote names the handoff document", shared.QuoteWhat(q), quote.HandoffFlag)
+		return
+	}
 	span, parser, err := c.quotes.resolve(ctx, q.GetPath(), q.GetUnit(), q.GetLastUnit())
 	if err != nil {
 		c.problem("%s: %v", shared.QuoteWhat(q), err)
 		return
 	}
+	blob, err := c.run.repo.blob(ctx, c.quotes.tree, q.GetPath())
+	if err != nil {
+		c.problem("%s: %v", shared.QuoteWhat(q), err)
+		return
+	}
 	q.Text, q.FirstLine, q.LastLine = span.Text, lineNumber(span.FirstLine), lineNumber(span.LastLine)
-	q.Parser, q.ParserSha256 = parser.Name, parser.SHA256()
-	q.Blob = c.run.repo.blob(ctx, c.quotes.tree, q.GetPath())
+	q.Parser, q.ParserSha256, q.Blob = parser.Name, parser.SHA256(), blob
 }
 
 // handoffQuote resolves a quote of the handoff document and writes what it
@@ -249,7 +227,7 @@ func (c *evidenceCheck) fileQuote(ctx context.Context, q *harnessv1alpha1.Eviden
 func (c *evidenceCheck) handoffQuote(ctx context.Context, unit, last string) (string, harnessv1alpha1.Evidence_HandoffQuote_Part, string, quote.Parser, bool) {
 	span, parser, err := c.quotes.resolve(ctx, quote.HandoffFlag, unit, last)
 	if err != nil {
-		c.problem("the quote of the handoff document %s: %v", shared.QuoteUnits(unit, last), err)
+		c.problem("%s: %v", shared.HandoffQuoteWhat(unit, last), err)
 		return "", 0, "", parser, false
 	}
 	for _, text := range []string{span.Text, withoutLabel(span.Text)} {
@@ -257,7 +235,7 @@ func (c *evidenceCheck) handoffQuote(ctx context.Context, unit, last string) (st
 			return text, part, title, parser, true
 		}
 	}
-	c.problem("the quote of the handoff document %s is in no part of it: %q", shared.QuoteUnits(unit, last), span.Text)
+	c.problem("%s: it is in no part of the handoff: %q", shared.HandoffQuoteWhat(unit, last), span.Text)
 	return "", 0, "", parser, false
 }
 
@@ -300,6 +278,7 @@ func partOf(handoff *eventsv1alpha1.PlanAdded_Handoff, text string) (harnessv1al
 func (c *evidenceCheck) findingQuotes(ctx context.Context, quotes []*workflowv1alpha1.RefinementCheckOutput_Quote) {
 	for _, q := range quotes {
 		c.check.Quotes++
+		q.Text, q.Part, q.SubNarrative, q.Parser, q.ParserSha256 = "", 0, "", "", ""
 		text, part, title, parser, ok := c.handoffQuote(ctx, q.GetUnit(), q.GetLastUnit())
 		if !ok {
 			continue

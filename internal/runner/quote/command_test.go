@@ -36,36 +36,52 @@ func quoteDir(t *testing.T) (program, workspace string) {
 // Verifies: QIX-005, QIX-006, QIX-007
 func TestPumiQuotePrintsTheIndexAndAUnit(t *testing.T) {
 	t.Parallel()
-	program, workspace := quoteDir(t)
+	program, _ := quoteDir(t)
 	if info, err := os.Lstat(program); err != nil || info.Mode()&os.ModeSymlink == 0 {
 		t.Fatalf("pumi-quote is not a link to the program: %v %v", info, err)
 	}
-	// Paths are read from the workspace's root, wherever the judge is.
-	run := func(_ string, args ...string) (string, int) {
+	run := func(args ...string) (string, int) {
 		var out, errOut bytes.Buffer
 		code := quote.Main(t.Context(), program, args, &out, &errOut)
 		return out.String() + errOut.String(), code
 	}
-	out, code := run(filepath.Join(workspace, "cmd"), "index", "cmd/a.go")
+	out, code := run("index", "cmd/a.go")
 	if code != 0 || !strings.Contains(out, "f/2/1") || !strings.Contains(out, "6-6") || !strings.Contains(out, "parser go") {
 		t.Fatalf("pumi-quote index gave %d:\n%s", code, out)
 	}
-	if out, code = run(workspace, "show", "cmd/a.go", "f/2/1"); code != 0 || strings.TrimSpace(out) != "return err" {
+	if out, code = run("show", "cmd/a.go", "f/2/1"); code != 0 || strings.TrimSpace(out) != "return err" {
 		t.Fatalf("pumi-quote show gave %d: %q", code, out)
 	}
-	if out, code = run(workspace, "show", "cmd/a.go", "nothing"); code != 1 || !strings.Contains(out, `no unit "nothing"`) {
+	if out, code = run("show", "cmd/a.go", "nothing"); code != 1 || !strings.Contains(out, `no unit "nothing"`) {
 		t.Fatalf("pumi-quote show of a missing unit gave %d: %q", code, out)
 	}
-	if out, code = run(workspace, "index", "../x"); code != 1 {
-		t.Fatalf("pumi-quote index of a path outside the workspace gave %d: %q", code, out)
-	}
-	if out, code = run(workspace, "index", "--handoff"); code != 0 || !strings.Contains(out, "Handoff/Epic narrative/1") {
+	if out, code = run("index", "--handoff"); code != 0 || !strings.Contains(out, "Handoff/Epic narrative/1") {
 		t.Fatalf("pumi-quote index --handoff gave %d:\n%s", code, out)
 	}
-	if out, code = run(workspace, "show", "--handoff", "Handoff/Epic narrative/1"); code != 0 || strings.TrimSpace(out) != "Judges quote units." {
+	if out, code = run("show", "--handoff", "Handoff/Epic narrative/1"); code != 0 || strings.TrimSpace(out) != "Judges quote units." {
 		t.Fatalf("pumi-quote show --handoff gave %d: %q", code, out)
 	}
 	if info, err := os.Stat(filepath.Join(filepath.Dir(program), "handoff.md")); err != nil || info.Mode().Perm()&0o222 != 0 {
 		t.Fatalf("the handoff document is %v, %v, want read-only", info, err)
+	}
+}
+
+// Verifies: QIX-007
+func TestPumiQuoteReadsOnlyFilesOfTheTree(t *testing.T) {
+	t.Parallel()
+	_, workspace := quoteDir(t)
+	if err := os.MkdirAll(filepath.Join(workspace, ".git"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(workspace, ".git", "config"), []byte("[core]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"../x", filepath.Join(workspace, "cmd", "a.go"), ".git/config", ".GIT/config", "cmd/../.git/config"} {
+		if _, err := quote.ReadTreeFile(workspace, path); err == nil || !strings.Contains(err.Error(), "is not a path in the tree") {
+			t.Errorf("ReadTreeFile(%q) gave %v, want a refusal", path, err)
+		}
+	}
+	if data, err := quote.ReadTreeFile(workspace, "cmd/a.go"); err != nil || string(data) != goSource {
+		t.Errorf("ReadTreeFile(cmd/a.go) gave %q, %v", data, err)
 	}
 }

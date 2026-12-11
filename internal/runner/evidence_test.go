@@ -50,7 +50,9 @@ func judged(usage *harnessv1alpha1.Usage) int {
 	}
 	if os.Getenv(fakeAdapterQuote) != "" {
 		// pumi-quote, found on the PATH, shows a unit of go.mod and one of
-		// the handoff document.
+		// the handoff document, as the judged tree has them, after the run
+		// changed go.mod in its workspace.
+		write("go.mod", "module changed\n")
 		for name, cmd := range map[string]*exec.Cmd{
 			"show":    exec.CommandContext(context.Background(), "pumi-quote", "show", "go.mod", "1"),
 			"handoff": exec.CommandContext(context.Background(), "pumi-quote", "show", "--handoff", "Epic narrative/1"),
@@ -70,7 +72,7 @@ func judged(usage *harnessv1alpha1.Usage) int {
 
 // judgeFixture returns a fixture of a judge's run whose adapter writes out,
 // whose input tree holds go.mod and main.go, and whose grant has the commands
-// test, touch, printf and sleep.
+// test, touch, printf, sleep and pumi-quote.
 func judgeFixture(t *testing.T, out proto.Message) *fixture {
 	t.Helper()
 	data, err := protojson.Marshal(out)
@@ -80,11 +82,12 @@ func judgeFixture(t *testing.T, out proto.Message) *fixture {
 	f := newFixture(t, "judge")
 	setFake(t, fakeAdapterOutput, string(data))
 	f.repo.write("go.mod", "module example.com/x\n")
-	f.repo.write("main.go", "package main\n\nfunc main() {}\n")
+	f.repo.write("main.go", "package main\n\nfunc main() {}\n\nfunc helper() {}\n")
 	f.repo.commit(t)
 	f.doc.Input.Tree = f.repo.tree
 	f.doc.OutputMessage = string(out.ProtoReflect().Descriptor().FullName())
-	f.doc.Capabilities.Commands = []string{"test", "touch", "printf", "sleep"}
+	// The kernel grants every judge pumi-quote (quote-index QIX-005).
+	f.doc.Capabilities.Commands = []string{"test", "touch", "printf", "sleep", "pumi-quote index", "pumi-quote show"}
 	f.cfg.QuoteProgram = testExecutable(t)
 	return f
 }
@@ -268,7 +271,7 @@ func TestARulingIsAJudgesOutput(t *testing.T) {
 		t.Errorf("a judge's check records reruns: %v", result.GetEvidenceCheck().GetReruns())
 	}
 	if got := shared.NoVerdict(f.doc.GetOutputMessage(), result); len(got) != 1 {
-		t.Errorf("NoVerdict = %q, want the problem of the misquote", got)
+		t.Errorf("NoVerdict = %q, want the problem of the quote that did not resolve", got)
 	}
 }
 
@@ -284,7 +287,7 @@ func TestTheCompareRunsEvidenceIsChecked(t *testing.T) {
 	result := f.runOne(t).GetResult()
 	checkProblems(t, result.GetEvidenceCheck(), []string{"main.go"})
 	if got := shared.NoVerdict(f.doc.GetOutputMessage(), result); len(got) != 1 {
-		t.Errorf("NoVerdict = %q, want the problem of the misquote", got)
+		t.Errorf("NoVerdict = %q, want the problem of the quote that did not resolve", got)
 	}
 	f = judgeFixture(t, comparison(fileQuote("go.mod", "1")))
 	result = f.runOne(t).GetResult()
@@ -309,13 +312,15 @@ func TestTheRunnerResolvesEachQuote(t *testing.T) {
 		evidence *harnessv1alpha1.Evidence
 		want     []string
 	}{
-		"a unit that is not there":   {fileQuote("main.go", "nothing"), []string{"main.go", "nothing"}},
-		"a last unit that is not":    {fileRun("main.go", "main", "other"), []string{"main.go", "other"}},
-		"a last unit that is before": {fileRun("go.mod", "1/1", "1"), []string{"go.mod", "1"}},
-		"a missing path":             {fileQuote("nope.go", "1"), []string{"nope.go"}},
-		"a path outside the tree":    {fileQuote("../x", "1"), []string{"../x"}},
-		"the workspace's .git":       {fileQuote(".git/HEAD", "1"), []string{".git/HEAD"}},
-		"no unit":                    {fileQuote("go.mod", ""), []string{"go.mod"}},
+		"a unit that is not there":      {fileQuote("main.go", "nothing"), []string{"main.go", "nothing"}},
+		"a last unit that is not":       {fileRun("main.go", "main", "other"), []string{"main.go", "other"}},
+		"a last unit that is before":    {fileRun("main.go", "helper", "main"), []string{`"main" comes before "helper"`}},
+		"a last unit of another parent": {fileRun("main.go", "main", "main/1"), []string{`is not a sibling of "main"`}},
+		"the handoff as a file":         {fileQuote("--handoff", "1"), []string{"--handoff", "is not a path in the tree"}},
+		"a missing path":                {fileQuote("nope.go", "1"), []string{"nope.go"}},
+		"a path outside the tree":       {fileQuote("../x", "1"), []string{"../x"}},
+		"the workspace's .git":          {fileQuote(".git/HEAD", "1"), []string{".git/HEAD"}},
+		"no unit":                       {fileQuote("go.mod", ""), []string{`the file has no unit ""`}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -434,6 +439,9 @@ func TestAJudgeRunsPumiQuoteFromItsPath(t *testing.T) {
 	t.Parallel()
 	f := judgeFixture(t, reviewWith(fileQuote("go.mod", "1")))
 	setFake(t, fakeAdapterQuote, "yes")
+	// The side of an arbitration may write; pumi-quote still shows the
+	// judged tree.
+	f.doc.Capabilities.WritePaths = append(f.doc.Capabilities.WritePaths, "go.mod")
 	f.doc.Handoff = &eventsv1alpha1.PlanAdded_Handoff{Document: "## Epic narrative\n\nUnits.\n", EpicNarrative: "Units."}
 	checkProblems(t, checkOf(t, f))
 	for _, want := range []string{"pumi-quote show: module example.com/x", "pumi-quote handoff: Units."} {
@@ -678,4 +686,49 @@ func TestARerunsRecordedOutputHasItsCredentialsMasked(t *testing.T) {
 	if got := reruns[0].GetOutput(); strings.Contains(got, testToken) || !strings.Contains(got, maskedCredential) {
 		t.Errorf("the recorded output is %q, want the gateway token masked", got)
 	}
+}
+
+// Verifies: EVD-011
+func TestAQuoteThatDoesNotResolveKeepsNothingTheJudgeTyped(t *testing.T) {
+	t.Parallel()
+	typed := fileQuote("main.go", "nothing")
+	typed.Quote.Text, typed.Quote.FirstLine, typed.Quote.LastLine, typed.Quote.Parser, typed.Quote.Blob = "func main", 3, 3, "go", "b"
+	handoff := &harnessv1alpha1.Evidence{HandoffQuote: &harnessv1alpha1.Evidence_HandoffQuote{
+		Unit: "nothing", Text: "typed", Part: harnessv1alpha1.Evidence_HandoffQuote_PART_BACKGROUND, SubNarrative: "s",
+	}}
+	f := judgeFixture(t, reviewWith(typed, handoff))
+	f.doc.Handoff = &eventsv1alpha1.PlanAdded_Handoff{Document: "## Epic narrative\n\nUnits.\n", EpicNarrative: "Units."}
+	var got workflowv1alpha1.PlanReviewOutput
+	checkProblems(t, reportedOutput(t, f, &got), []string{"main.go", "nothing"}, []string{"the handoff document", "nothing"})
+	ev := got.GetPoints()[0].GetEvidence()
+	if q := ev[0].GetQuote(); q.GetText() != "" || q.GetFirstLine() != 0 || q.GetLastLine() != 0 || q.GetParser() != "" || q.GetBlob() != "" || q.GetUnit() != "nothing" {
+		t.Errorf("the reported quote is %v, want only its path and unit", q)
+	}
+	if q := ev[1].GetHandoffQuote(); q.GetText() != "" || q.GetPart() != harnessv1alpha1.Evidence_HandoffQuote_PART_UNSPECIFIED || q.GetSubNarrative() != "" || q.GetUnit() != "nothing" {
+		t.Errorf("the reported handoff quote is %v, want only its unit", q)
+	}
+}
+
+// Verifies: QIX-005
+func TestOnlyARunGrantedPumiQuoteHasIt(t *testing.T) {
+	t.Parallel()
+	t.Run("a run not granted it", func(t *testing.T) {
+		t.Parallel()
+		f := judgeFixture(t, reviewWith(ran("test -f go.mod", 0, "")))
+		f.doc.Capabilities.Commands = []string{"test"}
+		setFake(t, fakeAdapterQuote, "yes")
+		report := f.runOne(t)
+		if report.GetOutcome() == eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED || !strings.Contains(f.service.log(), "pumi-quote show failed") {
+			t.Errorf("the run's outcome is %v and its log\n%s\nwant pumi-quote not found", report.GetOutcome(), f.service.log())
+		}
+	})
+	t.Run("a run granted it with no program", func(t *testing.T) {
+		t.Parallel()
+		f := judgeFixture(t, reviewWith(fileQuote("go.mod", "1")))
+		f.cfg.QuoteProgram = ""
+		report := f.runOne(t)
+		if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED || !strings.Contains(f.service.log(), "pumi-quote") {
+			t.Errorf("the run's outcome is %v and its log\n%s\nwant a failure that names pumi-quote", report.GetOutcome(), f.service.log())
+		}
+	})
 }

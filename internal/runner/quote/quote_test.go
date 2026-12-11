@@ -14,6 +14,8 @@ import (
 
 	"getpumi.dev/pumi/internal/runner/quote"
 	"getpumi.dev/pumi/internal/runner/quote/golang"
+	"getpumi.dev/pumi/internal/runner/quote/lines"
+	"getpumi.dev/pumi/internal/runner/quote/markdown"
 	"getpumi.dev/pumi/internal/runner/quote/unit"
 )
 
@@ -70,11 +72,12 @@ func TestTheBuiltModuleIndexesAsThePackageDoes(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := plain(ix.Units); !reflect.DeepEqual(got, norm(want)) {
-		t.Fatalf("the module's units are %+v, want %+v", got, want)
+		t.Fatalf("the module's units are %+v, want %+v", got, norm(want))
 	}
+	// The host compiles a module once; a second index gives the same units.
 	again, err := h.Index(t.Context(), quote.Builtin("go"), []byte(goSource))
-	if err != nil || !reflect.DeepEqual(again, ix) {
-		t.Fatalf("a second index differs: %+v, %v", again, err)
+	if err != nil || !reflect.DeepEqual(plain(again.Units), plain(ix.Units)) {
+		t.Fatalf("a second index differs: %+v, %v", plain(again.Units), err)
 	}
 }
 
@@ -140,9 +143,15 @@ func TestAQuoteResolvesOneUnitOrARunOfSiblings(t *testing.T) {
 	if !strings.HasPrefix(span.Text, "if err != nil {") || !strings.HasSuffix(span.Text, "return nil") || span.FirstLine != 5 || span.LastLine != 9 {
 		t.Fatalf("the run is %+v", span)
 	}
-	for _, c := range [][2]string{{"f/9", ""}, {"f/3", "f/2"}, {"f/2", "f/2/1"}, {"f", "f/2"}} {
-		if _, err := ix.Resolve(c[0], c[1]); err == nil {
-			t.Errorf("Resolve(%q, %q) resolved", c[0], c[1])
+	for _, c := range [][3]string{
+		{"f/9", "", `the file has no unit "f/9"`},
+		{"f/3", "f/2", `"f/2" comes before "f/3"`},
+		{"f/2", "f/2/1", `"f/2/1" is not a sibling of "f/2"`},
+		{"f", "f/2", `"f/2" is not a sibling of "f"`},
+		{"", "", `the file has no unit ""`},
+	} {
+		if _, err := ix.Resolve(c[0], c[1]); err == nil || !strings.Contains(err.Error(), c[2]) {
+			t.Errorf("Resolve(%q, %q) gave %v, want an error with %q", c[0], c[1], err, c[2])
 		}
 	}
 }
@@ -179,21 +188,70 @@ func misbehaving(t *testing.T) quote.Parser {
 }
 
 // Verifies: QIX-001
-// Slow: it builds a WebAssembly module with the go command, about two seconds.
+// Slow: the first test to call misbehaving builds a WebAssembly module with
+// the go command, about two seconds; the memory case fills the 256 MiB limit
+// in the interpreter, about two seconds; the loop case waits out the host's
+// time, set to 200 ms for it alone, as the other cases end on their own and
+// under load can take longer than that. The cases run in parallel.
 func TestAModuleThatMisbehavesCannotIndex(t *testing.T) {
 	t.Parallel()
-	h := ownHost(t)
-	h.Time = time.Second
 	p := misbehaving(t)
-	if _, err := h.Index(t.Context(), p, []byte("fine")); err != nil {
+	if _, err := host(t).Index(t.Context(), p, []byte("fine")); err != nil {
 		t.Fatalf("a good index failed: %v", err)
 	}
 	for input, want := range map[string]string{
-		"exit": "exit", "text": "JSON", "outside": "outside", "overlap": "overlap", "loop": "time", "memory": "",
+		"exit":    "ended with exit status 1",
+		"text":    "did not write its units as JSON",
+		"extra":   `unknown field "kind"`,
+		"outside": "lies outside its parent",
+		"empty":   "is empty",
+		"overlap": "overlaps the unit before it",
+		"chatty":  "wrote more than 1024 bytes",
+		"loop":    "ran past its time",
+		"memory":  "failed",
 	} {
-		_, err := h.Index(t.Context(), p, []byte(input))
-		if err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("the input %q gave %v, want an error with %q", input, err, want)
+		t.Run(input, func(t *testing.T) {
+			t.Parallel()
+			h := ownHost(t)
+			h.Time = time.Minute
+			if input == "loop" {
+				h.Time = 200 * time.Millisecond
+			}
+			h.OutputLimit = 1024
+			_, err := h.Index(t.Context(), p, []byte(input))
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("the input %q gave %v, want an error with %q", input, err, want)
+			}
+		})
+	}
+}
+
+// Verifies: QIX-004
+func TestANameOfDigitsDoesNotTakeAPositionsID(t *testing.T) {
+	t.Parallel()
+	ix, err := host(t).Index(t.Context(), misbehaving(t), []byte("digits"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := []string{ix.Units[0].ID, ix.Units[1].ID}; got[0] != "1" || got[1] != "2" {
+		t.Errorf("the IDs are %q, want the positions 1 and 2", got)
+	}
+}
+
+// Verifies: QIX-002
+func TestEachBuiltInModuleIndexesAsItsPackageDoes(t *testing.T) {
+	t.Parallel()
+	const md = "# T\n\nA paragraph.\n\n- one\n- two\n"
+	for name, want := range map[string][]unit.Unit{
+		"lines":    lines.Units([]byte(md)),
+		"markdown": markdown.Units([]byte(md)),
+	} {
+		ix, err := host(t).Index(t.Context(), quote.Builtin(name), []byte(md))
+		if err != nil {
+			t.Fatalf("the %s module: %v", name, err)
+		}
+		if got := plain(ix.Units); !reflect.DeepEqual(got, norm(want)) {
+			t.Errorf("the %s module's units are %+v, want %+v", name, got, want)
 		}
 	}
 }

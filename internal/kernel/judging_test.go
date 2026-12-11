@@ -161,6 +161,7 @@ func TestVersionThreeAsksForUnitsFromPumiQuote(t *testing.T) {
 	section := coreSection(t, taskOfState(t, k, r, "plan-review"))
 	for what, phrase := range map[string]string{
 		"points":         rulePoints,
+		"kinds":          ruleKinds,
 		"no evidence":    ruleNoEvidence,
 		"claims":         ruleClaims,
 		"gaming":         ruleGaming,

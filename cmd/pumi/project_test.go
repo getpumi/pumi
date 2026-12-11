@@ -284,10 +284,10 @@ func TestReadConfigChecksTheQuoteParsers(t *testing.T) {
 	t.Parallel()
 	const protect = `protected_paths: ".pumi/**" `
 	for name, tc := range map[string]struct{ project, want string }{
-		"a module outside the protected paths": {`project { name: "case" ` + protect + `quote_parsers { glob: "*.sql" module: "tools/sql.wasm" } }`, "tools/sql.wasm"},
-		"a module that is not a clean path":    {`project { name: "case" ` + protect + `quote_parsers { glob: "*.sql" module: ".pumi/../sql.wasm" } }`, "quote_parsers"},
-		"an empty glob":                        {`project { name: "case" ` + protect + `quote_parsers { glob: "" module: ".pumi/sql.wasm" } }`, "quote_parsers"},
-		"a glob that is not a pattern":         {`project { name: "case" ` + protect + `quote_parsers { glob: "[" module: ".pumi/sql.wasm" } }`, "quote_parsers"},
+		"a module outside the protected paths": {`project { name: "case" ` + protect + `quote_parsers { glob: "*.sql" module: "tools/sql.wasm" } }`, "module tools/sql.wasm is not covered by the project's protected paths"},
+		"a module that is not a clean path":    {`project { name: "case" ` + protect + `quote_parsers { glob: "*.sql" module: ".pumi/../sql.wasm" } }`, "module \".pumi/../sql.wasm\" is not a clean path"},
+		"an empty glob":                        {`project { name: "case" ` + protect + `quote_parsers { glob: "" module: ".pumi/sql.wasm" } }`, "glob \"\" is not a pattern"},
+		"a glob that is not a pattern":         {`project { name: "case" ` + protect + `quote_parsers { glob: "[" module: ".pumi/sql.wasm" } }`, "glob \"[\" is not a pattern"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

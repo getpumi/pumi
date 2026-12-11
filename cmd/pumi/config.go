@@ -608,8 +608,9 @@ func (c *config) project() kernel.Project {
 // checkProject returns the errors of the project section p of the file at
 // path (decision 0250): an empty command, a convention file that is not a
 // clean path inside the repository, with forward slashes, an archive
-// step that is unknown (decision 0278), and a judging rule that
-// kernel.CheckJudgingRule refuses (decision 0447).
+// step that is unknown (decision 0278), a judging rule that
+// kernel.CheckJudgingRule refuses (decision 0447), and a quote parser that
+// checkQuoteParsers refuses (decision 0602).
 func checkProject(path string, p *configv1alpha1.Project) []error {
 	var errs []error
 	for i, c := range p.GetCheckCommands() {
@@ -652,7 +653,12 @@ func checkQuoteParsers(path string, p *configv1alpha1.Project) []error {
 			errs = append(errs, fmt.Errorf("the configuration file %s: project.quote_parsers[%d] module %q is not a clean path inside the repository", path, i, q.GetModule()))
 			continue
 		}
-		if ok, err := shared.MatchesAny(q.GetModule(), p.GetProtectedPaths()); err != nil || !ok {
+		ok, err := shared.MatchesAny(q.GetModule(), p.GetProtectedPaths())
+		if err != nil {
+			errs = append(errs, fmt.Errorf("the configuration file %s: project.quote_parsers[%d] module %s: the protected paths: %w", path, i, q.GetModule(), err))
+			continue
+		}
+		if !ok {
 			errs = append(errs, fmt.Errorf("the configuration file %s: project.quote_parsers[%d] module %s is not covered by the project's protected paths (decision 0602)", path, i, q.GetModule()))
 		}
 	}

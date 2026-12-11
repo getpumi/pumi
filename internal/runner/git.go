@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"getpumi.dev/pumi/internal/shared"
@@ -513,4 +514,40 @@ func (r repository) changed(ctx context.Context, from, to string) ([]string, err
 		return []string{}, nil
 	}
 	return strings.Split(strings.TrimSuffix(rest, "\x00"), "\x00"), nil
+}
+
+// file returns the content of the file at path in the commit, or nil when
+// the commit does not hold a file there. It gives git the name on standard
+// input, so that its arguments stay constant.
+func (r repository) file(ctx context.Context, commit, path string) ([]byte, error) {
+	if !r.isObjectName(commit) {
+		return nil, fmt.Errorf("%q is not the name of a commit", commit)
+	}
+	out, err := r.run(exec.CommandContext(ctx, "git", "cat-file", "--batch"), "", "", []byte(commit+":"+path+"\n"))
+	if err != nil {
+		return nil, err
+	}
+	header, rest, _ := strings.Cut(out, "\n")
+	fields := strings.Fields(header)
+	if len(fields) != 3 || fields[1] != "blob" {
+		return nil, nil
+	}
+	size, err := strconv.Atoi(fields[2])
+	if err != nil || size > len(rest) {
+		return nil, fmt.Errorf("git cat-file printed %q for %s:%s", header, commit, path)
+	}
+	return []byte(rest[:size]), nil
+}
+
+// blob returns the git blob of the file at path in the tree.
+func (r repository) blob(ctx context.Context, tree, path string) (string, error) {
+	out, err := r.run(exec.CommandContext(ctx, "git", "cat-file", "--batch-check"), "", "", []byte(tree+":"+path+"\n"))
+	if err != nil {
+		return "", err
+	}
+	fields := strings.Fields(out)
+	if len(fields) != 3 || fields[1] != "blob" {
+		return "", fmt.Errorf("the tree %s holds no file at %s", tree, path)
+	}
+	return fields[0], nil
 }

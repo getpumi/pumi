@@ -234,6 +234,7 @@ func (c *evidenceCheck) kindsAndQuotes(ctx context.Context, evidence []*harnessv
 		case e.GetHandoffQuote() != nil:
 			c.check.Quotes++
 			q := e.GetHandoffQuote()
+			q.Text, q.Part, q.SubNarrative, q.Parser, q.ParserSha256 = "", 0, "", "", ""
 			text, part, title, parser, ok := c.handoffQuote(ctx, q.GetUnit(), q.GetLastUnit())
 			if ok {
 				q.Text, q.Part, q.SubNarrative, q.Parser, q.ParserSha256 = text, part, title, parser.Name, parser.SHA256()

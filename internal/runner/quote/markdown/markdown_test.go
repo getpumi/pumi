@@ -45,3 +45,13 @@ func TestTheMarkdownParserNestsHeadingsBlocksAndItems(t *testing.T) {
 		t.Fatalf("heading B holds %+v, want one list of two items", b.Units)
 	}
 }
+
+// Verifies: QIX-002
+func TestAFenceClosesOnlyOnItsMarkerAlone(t *testing.T) {
+	t.Parallel()
+	const fenced = "```text\na\n```go\nb\n````\n\nafter\n"
+	units := markdown.Units([]byte(fenced))
+	if len(units) != 2 || fenced[units[0].Start:units[0].End] != "```text\na\n```go\nb\n````" {
+		t.Fatalf("the units are %+v, want one code block up to the bare closing fence and the paragraph after it", units)
+	}
+}

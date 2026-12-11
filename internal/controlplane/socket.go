@@ -100,7 +100,10 @@ func SocketTransport(path string) connect.Transport {
 		},
 	}}
 	// The host of the URL is not used: every connection goes to the socket.
-	return connecthttp.NewTransport(client, "http://pumi")
+	// The socket is only for the user who runs pumi, and a plan's log, which
+	// the pumi commands read in one Query, grows past Connect's default limit
+	// of four MiB on a message a client reads, so the client reads any size.
+	return connecthttp.NewTransport(client, "http://pumi", connecthttp.WithReadMaxBytes(0))
 }
 
 // SocketClient returns a client of the control plane on the Unix socket at

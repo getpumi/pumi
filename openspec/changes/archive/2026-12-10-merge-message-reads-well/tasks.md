@@ -114,4 +114,4 @@ This is not a task of the implementer or of the person's tasks before the checks
 - [x] 8.2 In `.pumi/workflows/full/plan.md`, add the item of task 4.1 after the item `- the plan, as Markdown: what you will change and in what order;`.
 - [x] 8.3 In `.pumi/workflows/full/review-plan.md`, add the paragraph of task 4.2 after the first paragraph.
 - [x] 8.4 In `.pumi/workflows/full/implement.md`, add the sentences of task 4.3 after `Report a summary of the change for the people who review it.`
-- [ ] 8.5 In `.pumi/workflows/full/implement.md`, in the paragraph that starts `Write the tests first.`, take out the sentence that asks for the command and its failing output in the summary, and say that the `Seen failing:` lines of `tasks.md` are the only record of the failing run.
+- [x] 8.5 In `.pumi/workflows/full/implement.md`, in the paragraph that starts `Write the tests first.`, take out the sentence that asks for the command and its failing output in the summary, and say that the `Seen failing:` lines of `tasks.md` are the only record of the failing run.

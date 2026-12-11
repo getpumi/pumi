@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
@@ -69,6 +70,19 @@ type Log struct {
 	// trace, when set, is called before each step of an append. Tests use
 	// it to see the order of the steps.
 	trace func(step string)
+	// now, when set, gives the time that an append writes in the time
+	// attribute of each event, in place of any it has (requirement WAI-004).
+	now func() time.Time
+}
+
+// SetClock makes the Log write now() in the time attribute of each event it
+// appends from then on, in place of any time the appender gave, before the
+// event is chained (requirement WAI-004). The control plane gives it its
+// clock.
+func (l *Log) SetClock(now func() time.Time) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.now = now
 }
 
 // record is what the Log keeps in memory for one committed event: its type
@@ -417,11 +431,7 @@ func (l *Log) encode(evs []*cloudeventsv1.CloudEvent) ([]byte, []record, string,
 		if e.Attributes == nil {
 			e.Attributes = map[string]*cloudeventsv1.CloudEvent_CloudEventAttributeValue{}
 		}
-		e.Attributes[events.ExtensionTenant] = stringValue(Tenant)
-		delete(e.Attributes, events.ExtensionPrevHash)
-		if hash != "" {
-			e.Attributes[events.ExtensionPrevHash] = stringValue(hash)
-		}
+		l.stamp(e, hash)
 		if err := events.Validate(e); err != nil {
 			return nil, nil, "", fmt.Errorf("event %d of the append: %w", i+1, err)
 		}
@@ -442,6 +452,20 @@ func (l *Log) encode(evs []*cloudeventsv1.CloudEvent) ([]byte, []record, string,
 		hash = hashOf(line)
 	}
 	return buf.Bytes(), records, hash, nil
+}
+
+// stamp writes the attributes that the Log owns on e: the tenant, the time of
+// its clock when it has one, and the prevhash, which chains e to the line
+// whose hash is hash and is left out when there is none.
+func (l *Log) stamp(e *cloudeventsv1.CloudEvent, hash string) {
+	e.Attributes[events.ExtensionTenant] = stringValue(Tenant)
+	if l.now != nil {
+		events.SetTime(e, l.now())
+	}
+	delete(e.Attributes, events.ExtensionPrevHash)
+	if hash != "" {
+		e.Attributes[events.ExtensionPrevHash] = stringValue(hash)
+	}
 }
 
 // undo cuts log.jsonl back to its committed end after a failed append and

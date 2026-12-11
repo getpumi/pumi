@@ -111,9 +111,12 @@ func normalize(evs []*cloudeventsv1.CloudEvent) ([]*cloudeventsv1.CloudEvent, er
 }
 
 // normalizeAttributes normalizes the cause and the prevhash of e, the event
-// at line at.
+// at line at, and leaves out its time, which the control plane's clock writes
+// and which differs between a run and a run that restarts (requirement
+// WAI-004).
 func normalizeAttributes(e *cloudeventsv1.CloudEvent, at int, ref func(int, string) (string, error)) error {
 	attrs := e.GetAttributes()
+	delete(attrs, events.ExtensionTime)
 	if c, ok := attrs[events.ExtensionCause]; ok {
 		id, err := ref(at, c.GetCeString())
 		if err != nil {

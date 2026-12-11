@@ -26,6 +26,7 @@ var runnerTests = []struct {
 	name string
 	test func(t *testing.T, p Plane)
 }{
+	{"AppendWritesTheTimeFromTheClock", appendWritesTheTimeFromTheClock},
 	{"ClaimGrantsALeaseAndStartsTheInvocation", claimGrantsALeaseAndStartsTheInvocation},
 	{"TwoRunnersClaimingOneInvocation", twoRunnersClaimingOneInvocation},
 	{"ClaimTakesOnlyTheRunnersRoles", claimTakesOnlyTheRunnersRoles},

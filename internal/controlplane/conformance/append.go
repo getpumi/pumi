@@ -6,9 +6,11 @@ package conformance
 import (
 	"sync"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect/v2"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
@@ -77,6 +79,51 @@ func appendWritesTenantAndPrevhash(t *testing.T, c Clients) {
 		case i > 0 && (!ok || prev.GetCeString() == forgedPrevHash):
 			t.Fatalf("event %d has the prevhash %q, want the hash of the event before it", e.GetPosition(), prev.GetCeString())
 		}
+	}
+}
+
+// appendWritesTheTimeFromTheClock: the control plane writes the time attribute
+// of every event it appends from its clock, in place of any time the appender
+// gave, and the next event's prevhash chains the stored event with that time
+// (requirement WAI-004).
+// Verifies: WAI-004
+func appendWritesTheTimeFromTheClock(t *testing.T, p Plane) {
+	forged := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
+	first := escalationRaised(t, "plan-a")
+	first.Attributes[events.ExtensionTime] = &cloudeventsv1.CloudEvent_CloudEventAttributeValue{
+		Attr: &cloudeventsv1.CloudEvent_CloudEventAttributeValue_CeTimestamp{CeTimestamp: timestamppb.New(forged)},
+	}
+	mustAppend(t, p.Clients, Kernel, []*cloudeventsv1.CloudEvent{first})
+	p.Advance(time.Hour)
+	mustAppend(t, p.Clients, Person, []*cloudeventsv1.CloudEvent{addedTo(t, "plan-b", "main")})
+
+	res, err := p.Clients(Person).Query(t.Context(), &controlplanev1alpha1.QueryRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.GetEvents()) != 2 {
+		t.Fatalf("the log holds %d events, want 2", len(res.GetEvents()))
+	}
+	var times []time.Time
+	for _, e := range res.GetEvents() {
+		attr, ok := e.GetEvent().GetAttributes()[events.ExtensionTime]
+		if !ok {
+			t.Fatalf("event %d has no time attribute", e.GetPosition())
+		}
+		stamp, ok := attr.GetAttr().(*cloudeventsv1.CloudEvent_CloudEventAttributeValue_CeTimestamp)
+		if !ok {
+			t.Fatalf("the time of event %d is not a timestamp", e.GetPosition())
+		}
+		times = append(times, stamp.CeTimestamp.AsTime())
+	}
+	if times[0].Equal(forged) {
+		t.Errorf("the first event has the time %v that its appender gave, want the control plane's", times[0])
+	}
+	if got := times[1].Sub(times[0]); got != time.Hour {
+		t.Errorf("the second event is %v after the first, want the hour that the clock advanced", got)
+	}
+	if prev := prevhash(res.GetEvents()[1].GetEvent()); prev == "" || prev == forgedPrevHash {
+		t.Errorf("the second event has the prevhash %q, want the hash of the first as stored", prev)
 	}
 }
 

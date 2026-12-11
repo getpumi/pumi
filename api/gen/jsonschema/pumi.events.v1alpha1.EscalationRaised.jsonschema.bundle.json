@@ -5,6 +5,33 @@
       "additionalProperties": false,
       "description": "EscalationRaised is the data of dev.getpumi.escalation.raised: work\n escalated to a person.",
       "properties": {
+        "cause": {
+          "anyOf": [
+            {
+              "pattern": "^WAIT_CAUSE_UNSPECIFIED$",
+              "type": "string"
+            },
+            {
+              "enum": [
+                "WAIT_CAUSE_QUESTION",
+                "WAIT_CAUSE_APPROVAL",
+                "WAIT_CAUSE_ATTEMPTS",
+                "WAIT_CAUSE_CAP",
+                "WAIT_CAUSE_FAILED",
+                "WAIT_CAUSE_IN_DOUBT"
+              ],
+              "type": "string"
+            },
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            }
+          ],
+          "default": 0,
+          "description": "The cause of the wait that the transition.fired before it starts, the\n same as that event's wait_cause (requirement WAI-003).",
+          "title": "Wait Cause"
+        },
         "plan": {
           "default": "",
           "description": "The plan.",

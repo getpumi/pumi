@@ -263,6 +263,10 @@ type TransitionFired struct {
 	// result is pending or none is reported (ci-results CIR-004). Such a read
 	// uses no attempt of the gate of the state it enters again (decision 0525).
 	ChecksPending bool `protobuf:"varint,8,opt,name=checks_pending,json=checksPending,proto3" json:"checks_pending,omitempty"`
+	// Why the plan waits for a person in the state it entered, or unspecified
+	// when the transition is not into a wait for a person (requirement
+	// WAI-001).
+	WaitCause     WaitCause `protobuf:"varint,9,opt,name=wait_cause,json=waitCause,proto3,enum=pumi.events.v1alpha1.WaitCause" json:"wait_cause,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -351,6 +355,13 @@ func (x *TransitionFired) GetChecksPending() bool {
 		return x.ChecksPending
 	}
 	return false
+}
+
+func (x *TransitionFired) GetWaitCause() WaitCause {
+	if x != nil {
+		return x.WaitCause
+	}
+	return WaitCause_WAIT_CAUSE_UNSPECIFIED
 }
 
 // DecisionMade is the data of dev.getpumi.decision.made: a decision of the
@@ -627,7 +638,7 @@ var File_pumi_events_v1alpha1_plans_proto protoreflect.FileDescriptor
 
 const file_pumi_events_v1alpha1_plans_proto_rawDesc = "" +
 	"\n" +
-	" pumi/events/v1alpha1/plans.proto\x12\x14pumi.events.v1alpha1\x1a pumi/events/v1alpha1/basis.proto\"\xf8\x04\n" +
+	" pumi/events/v1alpha1/plans.proto\x12\x14pumi.events.v1alpha1\x1a pumi/events/v1alpha1/basis.proto\x1a!pumi/events/v1alpha1/people.proto\"\xf8\x04\n" +
 	"\tPlanAdded\x12\x12\n" +
 	"\x04plan\x18\x01 \x01(\tR\x04plan\x12\x14\n" +
 	"\x05track\x18\x02 \x01(\tR\x05track\x12\x1d\n" +
@@ -651,7 +662,7 @@ const file_pumi_events_v1alpha1_plans_proto_rawDesc = "" +
 	"\x05title\x18\x01 \x01(\tR\x05title\x12\x1c\n" +
 	"\tnarrative\x18\x02 \x01(\tR\tnarrative\x12\x1b\n" +
 	"\tdone_when\x18\x03 \x01(\tR\bdoneWhen\x12/\n" +
-	"\x13intended_difference\x18\x04 \x01(\tR\x12intendedDifference\"\xe8\x01\n" +
+	"\x13intended_difference\x18\x04 \x01(\tR\x12intendedDifference\"\xa8\x02\n" +
 	"\x0fTransitionFired\x12\x12\n" +
 	"\x04plan\x18\x01 \x01(\tR\x04plan\x12\x1d\n" +
 	"\n" +
@@ -661,7 +672,9 @@ const file_pumi_events_v1alpha1_plans_proto_rawDesc = "" +
 	"\bdecision\x18\x05 \x01(\tR\bdecision\x12\x12\n" +
 	"\x04gate\x18\x06 \x01(\tR\x04gate\x12\x16\n" +
 	"\x06action\x18\a \x01(\tR\x06action\x12%\n" +
-	"\x0echecks_pending\x18\b \x01(\bR\rchecksPending\"\xf5\x03\n" +
+	"\x0echecks_pending\x18\b \x01(\bR\rchecksPending\x12>\n" +
+	"\n" +
+	"wait_cause\x18\t \x01(\x0e2\x1f.pumi.events.v1alpha1.WaitCauseR\twaitCause\"\xf5\x03\n" +
 	"\fDecisionMade\x12*\n" +
 	"\x11policy_set_digest\x18\x01 \x01(\tR\x0fpolicySetDigest\x12D\n" +
 	"\aoutcome\x18\x02 \x01(\x0e2*.pumi.events.v1alpha1.DecisionMade.OutcomeR\aoutcome\x121\n" +
@@ -704,19 +717,21 @@ var file_pumi_events_v1alpha1_plans_proto_goTypes = []any{
 	(*DecisionMade)(nil),           // 4: pumi.events.v1alpha1.DecisionMade
 	(*PlanAdded_Handoff)(nil),      // 5: pumi.events.v1alpha1.PlanAdded.Handoff
 	(*PlanAdded_SubNarrative)(nil), // 6: pumi.events.v1alpha1.PlanAdded.SubNarrative
-	(*Basis)(nil),                  // 7: pumi.events.v1alpha1.Basis
+	(WaitCause)(0),                 // 7: pumi.events.v1alpha1.WaitCause
+	(*Basis)(nil),                  // 8: pumi.events.v1alpha1.Basis
 }
 var file_pumi_events_v1alpha1_plans_proto_depIdxs = []int32{
 	5, // 0: pumi.events.v1alpha1.PlanAdded.handoff:type_name -> pumi.events.v1alpha1.PlanAdded.Handoff
-	0, // 1: pumi.events.v1alpha1.DecisionMade.outcome:type_name -> pumi.events.v1alpha1.DecisionMade.Outcome
-	7, // 2: pumi.events.v1alpha1.DecisionMade.basis:type_name -> pumi.events.v1alpha1.Basis
-	1, // 3: pumi.events.v1alpha1.DecisionMade.mode:type_name -> pumi.events.v1alpha1.DecisionMade.Mode
-	6, // 4: pumi.events.v1alpha1.PlanAdded.Handoff.sub_narratives:type_name -> pumi.events.v1alpha1.PlanAdded.SubNarrative
-	5, // [5:5] is the sub-list for method output_type
-	5, // [5:5] is the sub-list for method input_type
-	5, // [5:5] is the sub-list for extension type_name
-	5, // [5:5] is the sub-list for extension extendee
-	0, // [0:5] is the sub-list for field type_name
+	7, // 1: pumi.events.v1alpha1.TransitionFired.wait_cause:type_name -> pumi.events.v1alpha1.WaitCause
+	0, // 2: pumi.events.v1alpha1.DecisionMade.outcome:type_name -> pumi.events.v1alpha1.DecisionMade.Outcome
+	8, // 3: pumi.events.v1alpha1.DecisionMade.basis:type_name -> pumi.events.v1alpha1.Basis
+	1, // 4: pumi.events.v1alpha1.DecisionMade.mode:type_name -> pumi.events.v1alpha1.DecisionMade.Mode
+	6, // 5: pumi.events.v1alpha1.PlanAdded.Handoff.sub_narratives:type_name -> pumi.events.v1alpha1.PlanAdded.SubNarrative
+	6, // [6:6] is the sub-list for method output_type
+	6, // [6:6] is the sub-list for method input_type
+	6, // [6:6] is the sub-list for extension type_name
+	6, // [6:6] is the sub-list for extension extendee
+	0, // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_pumi_events_v1alpha1_plans_proto_init() }
@@ -725,6 +740,7 @@ func file_pumi_events_v1alpha1_plans_proto_init() {
 		return
 	}
 	file_pumi_events_v1alpha1_basis_proto_init()
+	file_pumi_events_v1alpha1_people_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

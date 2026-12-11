@@ -101,8 +101,15 @@ func TestAFailedAgentRunWhoseRetryIsDeniedEscalates(t *testing.T) {
 	if len(raised) != 1 {
 		t.Fatalf("the kernel raised %d escalations, want 1", len(raised))
 	}
-	if q := dataOf(t, raised[0], &eventsv1alpha1.EscalationRaised{}).GetQuestion(); !strings.Contains(q, "plan-a/2") || !strings.Contains(q, "failed") || !strings.Contains(q, "retry denied") {
+	escalation := dataOf(t, raised[0], &eventsv1alpha1.EscalationRaised{})
+	if q := escalation.GetQuestion(); !strings.Contains(q, "plan-a/2") || !strings.Contains(q, "failed") || !strings.Contains(q, "retry denied") {
 		t.Errorf("the question %q does not say that plan-a/2 failed and that retry was denied", q)
+	}
+	// core.attempts-left denied the retry, so the wait is for attempts used up
+	// and not for a failed run (requirement WAI-002).
+	// Verifies: WAI-002, WAI-003
+	if last.GetWaitCause() != eventsv1alpha1.WaitCause_WAIT_CAUSE_ATTEMPTS || escalation.GetCause() != eventsv1alpha1.WaitCause_WAIT_CAUSE_ATTEMPTS {
+		t.Errorf("the transition has the wait cause %v and the escalation the cause %v, want attempts used up for both", last.GetWaitCause(), escalation.GetCause())
 	}
 }
 

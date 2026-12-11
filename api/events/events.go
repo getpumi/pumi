@@ -21,6 +21,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/known/anypb"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // SchemaVersion is the version of the event schema that this package writes
@@ -95,6 +96,11 @@ const (
 // subject is the CloudEvents attribute that names what the event is about.
 const subject = "subject"
 
+// ExtensionTime names the CloudEvents time attribute, a timestamp that the
+// control plane writes from its clock when it appends an event (requirement
+// WAI-004).
+const ExtensionTime = "time"
+
 // dataOf gives the data message of each type.
 var dataOf = map[string]proto.Message{
 	TypePlanAdded:           &eventsv1alpha1.PlanAdded{},
@@ -139,6 +145,26 @@ var typeOf = func() map[protoreflect.FullName]string {
 
 // prevHash is the form of the prevhash extension.
 var prevHash = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+
+// SetTime writes t as the time attribute of e (requirement WAI-004).
+func SetTime(e *cloudeventsv1.CloudEvent, t time.Time) {
+	if e.Attributes == nil {
+		e.Attributes = map[string]*cloudeventsv1.CloudEvent_CloudEventAttributeValue{}
+	}
+	e.Attributes[ExtensionTime] = &cloudeventsv1.CloudEvent_CloudEventAttributeValue{
+		Attr: &cloudeventsv1.CloudEvent_CloudEventAttributeValue_CeTimestamp{CeTimestamp: timestamppb.New(t)},
+	}
+}
+
+// TimeOf returns the time attribute of e, and whether e has one that is a
+// timestamp (requirement WAI-004).
+func TimeOf(e *cloudeventsv1.CloudEvent) (time.Time, bool) {
+	stamp, ok := e.GetAttributes()[ExtensionTime].GetAttr().(*cloudeventsv1.CloudEvent_CloudEventAttributeValue_CeTimestamp)
+	if !ok || stamp.CeTimestamp == nil {
+		return time.Time{}, false
+	}
+	return stamp.CeTimestamp.AsTime(), true
+}
 
 // Types returns every event type, sorted.
 func Types() []string {
@@ -327,7 +353,7 @@ var stringAttributes = []string{subject, ExtensionTenant, ExtensionSchemaVersion
 
 // otherAttributes are the optional attributes of the CloudEvents
 // specification that Pumi does not write and accepts.
-var otherAttributes = []string{"time", "datacontenttype", "dataschema"}
+var otherAttributes = []string{ExtensionTime, "datacontenttype", "dataschema"}
 
 // schemaVersion is the form of the schemaversion extension: a semantic
 // version, with its major and its minor version first.
@@ -361,6 +387,19 @@ func validateAttributes(attrs map[string]*cloudeventsv1.CloudEvent_CloudEventAtt
 		if err := validateString(name, s.CeString); err != nil {
 			return err
 		}
+	}
+	return validateTime(attrs)
+}
+
+// validateTime checks that the time attribute, when present, is a timestamp
+// (requirement WAI-004).
+func validateTime(attrs map[string]*cloudeventsv1.CloudEvent_CloudEventAttributeValue) error {
+	v, ok := attrs[ExtensionTime]
+	if !ok {
+		return nil
+	}
+	if _, ok := v.GetAttr().(*cloudeventsv1.CloudEvent_CloudEventAttributeValue_CeTimestamp); !ok {
+		return errors.New("the time attribute is not a timestamp")
 	}
 	return nil
 }

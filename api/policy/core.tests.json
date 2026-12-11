@@ -573,6 +573,36 @@
     "num_errors": 0
   },
   {
+    "name": "override is allowed for a person",
+    "request": {
+      "principal": "Pumi::Person::\"michael\"",
+      "action": "Pumi::Action::\"override\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {}
+    },
+    "entities": "core.entities.json",
+    "decision": "allow",
+    "reason": [
+      "core.person-override"
+    ],
+    "num_errors": 0
+  },
+  {
+    "name": "override is denied for the kernel",
+    "request": {
+      "principal": "Pumi::Kernel::\"kernel\"",
+      "action": "Pumi::Action::\"override\"",
+      "resource": "Pumi::Plan::\"p1\"",
+      "context": {}
+    },
+    "entities": "core.entities.json",
+    "decision": "deny",
+    "reason": [
+      "invariant.people-decide"
+    ],
+    "num_errors": 0
+  },
+  {
     "name": "arbitrate is allowed for a plan with no ruling on the gate",
     "request": {
       "principal": "Pumi::Kernel::\"kernel\"",

@@ -48,6 +48,16 @@ permit (
   resource
 );
 
+// A person overrides a gate for a tree of a plan, as pumi override does.
+// invariant.people-decide forbids an override by anyone else, and each gate
+// decides what an override passes (decision 0600).
+@id("core.person-override")
+permit (
+  principal is Pumi::Person,
+  action == Pumi::Action::"override",
+  resource
+);
+
 // A person rejects a tree of a plan, as pumi reject does, and a runner rejects
 // it when it reports a review that requests changes (review-comments RVW-005).
 // invariant.people-reject forbids a rejection by anyone else.

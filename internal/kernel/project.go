@@ -315,7 +315,7 @@ func (r *planRun) followPlanning(res *eventsv1alpha1.InvocationResult, output pr
 	r.commands, r.commandsBy = out.GetCommands(), res.GetInvocation()
 	// A new planning output starts the second opinion and the comparison again
 	// (requirements BSO-004 and JDG-007).
-	r.questions, r.opinion, r.comparison, r.comparisonFresh = out.GetQuestions(), nil, nil, false
+	r.questions, r.opinion, r.comparison, r.comparisonFresh = shared.NewQuestions(out.GetQuestions(), r.asked), nil, nil, false
 	r.reviews = nil
 	return nil
 }
@@ -326,7 +326,9 @@ func (r *planRun) followPlanning(res *eventsv1alpha1.InvocationResult, output pr
 // comparisons, which the next planning task lists with the answers, or the
 // audit's verdict with its reason, which the next implementing task lists after
 // the conformance gate denied the tree (requirements BSO-004, JDG-003 and
-// JDG-007).
+// JDG-007). A second opinion also marks the plan's open questions as already
+// asked, so that a later planning output that restates one does not ask it
+// again (decision 0601).
 func (r *planRun) followJudgment(res *eventsv1alpha1.InvocationResult, output protoreflect.FullName) error {
 	switch output {
 	case secondOpinionOutput:
@@ -335,6 +337,10 @@ func (r *planRun) followJudgment(res *eventsv1alpha1.InvocationResult, output pr
 			return err
 		}
 		r.opinion = &out
+		if r.asked == nil {
+			r.asked = map[string]bool{}
+		}
+		shared.AddAsked(r.asked, r.questions)
 		return nil
 	case answerComparisonOutput:
 		var out workflowv1alpha1.AnswerComparison

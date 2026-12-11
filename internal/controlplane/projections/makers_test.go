@@ -386,7 +386,10 @@ func TestAmbiguityOpinionsNameTheMakerOfTheSecondOpinion(t *testing.T) {
 	}
 	t.Run("a planning run requested after the second opinion is not work", func(t *testing.T) {
 		t.Parallel()
-		log := slices.Insert(run("Anthropic", "OpenAI"), 5, requested(t, 8, "plan-a", "inv-4", planning), madeBy(t, 9, "inv-4", "OpenAI", plan))
+		// The later planning run asks a question with new text, so that it is not
+		// one that the second opinion already answered (decision 0601).
+		again := &workflowv1alpha1.PlanningOutput{Plan: "p", Questions: []*workflowv1alpha1.PlanningOutput_Question{{Id: "q1", Text: "b?", AgentAnswer: "b"}}}
+		log := slices.Insert(run("Anthropic", "OpenAI"), 5, requested(t, 8, "plan-a", "inv-4", planning), madeBy(t, 9, "inv-4", "OpenAI", again))
 		expected := want(true, []string{"OpenAI"}, []string{"Anthropic"})
 		if got := project(t, p, keys, log); !proto.Equal(got, expected) {
 			t.Errorf("ambiguity.opinions = %v, want %v", got, expected)

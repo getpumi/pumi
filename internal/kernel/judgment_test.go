@@ -140,6 +140,38 @@ func TestTheSecondOpinionTaskListsTheOpenQuestions(t *testing.T) {
 	}
 }
 
+// TestTheSecondOpinionTaskLeavesOutQuestionsAlreadyAsked: after a second
+// opinion answered the questions of a planning output, the next planning
+// output's questions with the same text are not asked again, and the second
+// opinion's task lists only the new one (decision 0601).
+func TestTheSecondOpinionTaskLeavesOutQuestionsAlreadyAsked(t *testing.T) {
+	t.Parallel()
+	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
+	planned(t, k, r, twoQuestions)
+	result(t, k, r, "second-opinion", `{"answers":[{"questionId":"q1","answer":"yes",`+proofJSON+`},{"questionId":"q2","answer":"no",`+proofJSON+`}]}`)
+	planned(t, k, r, `{"plan":"p","questions":[`+
+		`{"id":"q1","text":"Is  a?","agentAnswer":"yes, a"},`+
+		`{"id":"q2","text":"Is c?","agentAnswer":"no, c"}]}`)
+	got, ok := sectionOf(taskOfState(t, k, r, "second-opinion"), questionsHeading)
+	if !ok || strings.Contains(got, "Is a?") || !strings.Contains(got, "- `q2`: Is c?") {
+		t.Errorf("the second opinion task after a restated question has the open questions\n%s\nwant only q2, Is c?", got)
+	}
+}
+
+// TestTheSecondOpinionTaskKeepsQuestionsNoSecondOpinionAnswered: with no second
+// opinion between two planning outputs, as after a person refused a command, the
+// questions were never answered and the second opinion is asked them (decision
+// 0601).
+func TestTheSecondOpinionTaskKeepsQuestionsNoSecondOpinionAnswered(t *testing.T) {
+	t.Parallel()
+	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
+	planned(t, k, r, twoQuestions)
+	planned(t, k, r, twoQuestions)
+	if got, _ := sectionOf(taskOfState(t, k, r, "second-opinion"), questionsHeading); !strings.Contains(got, "- `q1`: Is a?") || !strings.Contains(got, "- `q2`: Is b?") {
+		t.Errorf("the second opinion task after two planning outputs with no second opinion has the open questions\n%s\nwant q1 and q2", got)
+	}
+}
+
 // Verifies: BSO-001
 func TestTheSecondOpinionIsBlind(t *testing.T) {
 	t.Parallel()

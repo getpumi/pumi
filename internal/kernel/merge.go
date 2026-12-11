@@ -73,6 +73,20 @@ func (r *planRun) approvers(tree string) []string {
 	return people
 }
 
+// published returns, for each of people and in their order, the identity that
+// Pumi publishes for the person, or the person as given when there is none
+// (merge-message MSG-006).
+func (r *planRun) published(people []string) []string {
+	out := make([]string, len(people))
+	for i, person := range people {
+		out[i] = person
+		if identity, ok := r.k.cfg.Identities[person]; ok {
+			out[i] = identity
+		}
+	}
+	return out
+}
+
 // attestation is what the trailers of a merge message say beside what the plan
 // gives: who approved the tree and the decision that allowed the merge.
 type attestation struct {
@@ -80,13 +94,49 @@ type attestation struct {
 	decision, tree, logHead, mode string
 }
 
+// livingSpecs is the folder of the living specs, which only the archive step
+// changes, and livingSpecsLead starts the line that names those it changed.
+const (
+	livingSpecs     = "openspec/specs/"
+	livingSpecsLead = "Living specs changed by the archive step: "
+)
+
+// livingSpecsLine returns the line that names each living spec that tree changes
+// against the plan's base tree, sorted, or "" when it changes none, when the
+// wiring gives no ChangedPaths and when tree or the base tree is empty
+// (merge-message MSG-004).
+func (r *planRun) livingSpecsLine(ctx context.Context, tree string) (string, error) {
+	if r.k.cfg.ChangedPaths == nil || r.tree == "" || tree == "" {
+		return "", nil
+	}
+	paths, err := r.k.cfg.ChangedPaths(ctx, r.tree, tree)
+	if err != nil {
+		return "", fmt.Errorf("cannot read the paths that the tree %s of the plan %s changes: %w", tree, r.plan, err)
+	}
+	var specs []string
+	for _, path := range paths {
+		if strings.HasPrefix(path, livingSpecs) {
+			specs = append(specs, path)
+		}
+	}
+	if len(specs) == 0 {
+		return "", nil
+	}
+	slices.Sort(specs)
+	return livingSpecsLead + strings.Join(specs, ", "), nil
+}
+
 // mergeMessage returns the merge message of the plan: the title of the head
-// commit, the summary of the plan's last implementation output and one block of
-// trailers, each after a blank line (approved-merge AMG-003).
-func (r *planRun) mergeMessage(title string, a attestation) string {
+// commit, the summary of the plan's last implementation output, specsLine, the
+// line on the living specs, and one block of trailers, each after a blank line
+// (approved-merge AMG-003).
+func (r *planRun) mergeMessage(title, specsLine string, a attestation) string {
 	message := title + "\n\n"
 	if summary := strings.TrimSpace(r.summary); summary != "" {
 		message += summary + "\n\n"
+	}
+	if specsLine != "" {
+		message += specsLine + "\n\n"
 	}
 	var trailers []string
 	add := func(key, value string) { trailers = append(trailers, key+": "+oneLine(value)) }
@@ -114,8 +164,8 @@ func (r *planRun) mergeMessage(title string, a attestation) string {
 // mergeSection returns the section of the body of a push of tree that shows the
 // merge message as it stands, in a block whose fence has more backticks than
 // any run of them in the message (approved-merge AMG-005).
-func (r *planRun) mergeSection(title, tree string) string {
-	message := r.mergeMessage(title, attestation{
+func (r *planRun) mergeSection(title, specsLine, tree string) string {
+	message := r.mergeMessage(title, specsLine, attestation{
 		reviewers: []string{setAtMerge}, decision: setAtMerge, tree: tree, logHead: setAtMerge, mode: enforced,
 	})
 	fence := "```"
@@ -134,6 +184,10 @@ func (r *planRun) setMerge(ctx context.Context, action *harnessv1alpha1.ForgeAct
 	if r.mergeDecision == "" {
 		return nil
 	}
+	specsLine, err := r.livingSpecsLine(ctx, tree)
+	if err != nil {
+		return err
+	}
 	e, err := r.k.eventOf(ctx, r.mergeDecision)
 	if err != nil {
 		return fmt.Errorf("cannot read the decision that allowed the merge of the plan %s: %w", r.plan, err)
@@ -146,8 +200,8 @@ func (r *planRun) setMerge(ctx context.Context, action *harnessv1alpha1.ForgeAct
 	if made.GetMode() == eventsv1alpha1.DecisionMade_MODE_SHADOW {
 		mode = "shadow"
 	}
-	action.MergeMessage = r.mergeMessage(title, attestation{
-		reviewers: r.approvers(tree), decision: e.GetId(), tree: tree, logHead: made.GetLogHead(), mode: mode,
+	action.MergeMessage = r.mergeMessage(title, specsLine, attestation{
+		reviewers: r.published(r.approvers(tree)), decision: e.GetId(), tree: tree, logHead: made.GetLogHead(), mode: mode,
 	})
 	text, err := protojson.Marshal(e)
 	if err != nil {

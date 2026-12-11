@@ -5,6 +5,7 @@ package shared
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 )
 
@@ -18,17 +19,37 @@ const (
 	PumiIdentity = PumiName + " <" + PumiEmail + ">"
 )
 
+// trailerStart matches the start of a line that reads as a git trailer: a word
+// of ASCII letters, digits and hyphens, then ":" after any spaces.
+var trailerStart = regexp.MustCompile(`^[A-Za-z0-9-]+ *:`)
+
+// PlanTitle returns the title of the plan whose planning output gave title:
+// title with each run of white space, line breaks included, as one space and
+// none at either end, and `Plan <plan>` when that is empty or starts like a git
+// trailer (merge-message MSG-002). The DCO checks count a `Signed-off-by:` line
+// anywhere in a message (SignOffs), so a title that starts like a trailer would
+// forge one.
+func PlanTitle(title, plan string) string {
+	title = strings.Join(strings.Fields(title), " ")
+	if title == "" || trailerStart.MatchString(title) {
+		return "Plan " + plan
+	}
+	return title
+}
+
 // HeadCommitText returns the text of the plan's head commit, as `git cat-file
 // commit` prints a commit: the tree, the one parent, the author and committer
 // PumiIdentity at date, which is the parent's committer date as
-// "<seconds> <zone>", and the message `Plan <plan>`, a blank line and `Track:
-// <track>`, followed, when signoff is not empty, by a blank line and
-// `Signed-off-by: <signoff>` (merge gates MRG-001). The same inputs give the
-// same text.
-func HeadCommitText(tree, parent, date, plan, track, signoff string) string {
+// "<seconds> <zone>", and the message that is title as PlanTitle gives it, a
+// blank line and the lines `Plan: <plan>` and `Track: <track>`, followed, when
+// signoff is not empty, by a blank line and `Signed-off-by: <signoff>` (merge
+// gates MRG-001). So no title writes a trailer. The same inputs give the same
+// text.
+func HeadCommitText(tree, parent, date, title, plan, track, signoff string) string {
+	title = PlanTitle(title, plan)
 	var b strings.Builder
-	fmt.Fprintf(&b, "tree %s\nparent %s\nauthor %s %s\ncommitter %s %s\n\nPlan %s\n\nTrack: %s\n",
-		tree, parent, PumiIdentity, date, PumiIdentity, date, plan, track)
+	fmt.Fprintf(&b, "tree %s\nparent %s\nauthor %s %s\ncommitter %s %s\n\n%s\n\nPlan: %s\nTrack: %s\n",
+		tree, parent, PumiIdentity, date, PumiIdentity, date, title, plan, track)
 	if signoff != "" {
 		fmt.Fprintf(&b, "\nSigned-off-by: %s\n", signoff)
 	}

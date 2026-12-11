@@ -30,9 +30,11 @@ const (
 // commit, and the trunk check of the clone reports the merge commit attested.
 // A person makes the run, which needs the real models and GitHub, and fetches
 // refs/pumi/start and refs/notes/pumi, so it is skipped unless the variables
-// name the clone and the plan.
+// name the clone and the plan. A person runs it on the clone and plan of the
+// merge of the change merge-message-reads-well, as its tasks.md says under "The
+// shown merge", as on those of any of Pumi's own changes.
 //
-// Verifies: OMG-003
+// Verifies: OMG-003, OMG-005
 func TestShownOwnRunMerges(t *testing.T) {
 	t.Parallel()
 	clone, plan := os.Getenv(envMergeClone), os.Getenv(envMergePlan)
@@ -99,17 +101,20 @@ func shownMerge(t *testing.T, evs []*cloudeventsv1.CloudEvent, plan string) (com
 }
 
 // checkShownTrailers fails the test unless the trailers hold the maintainer's
-// Reviewed-by and end with the five Pumi- trailers.
+// Reviewed-by and end with the five Pumi- trailers. The Reviewed-by is the
+// maintainer's email, as a merge made with a configuration that has no
+// forge.identities writes it, or the identity that forge.identities publishes
+// (own-merge OMG-004).
 func checkShownTrailers(t *testing.T, trailers []*eventsv1alpha1.MergePerformed_Trailer) {
 	t.Helper()
 	var keys []string
 	reviewed := false
 	for _, tr := range trailers {
 		keys = append(keys, tr.GetKey())
-		reviewed = reviewed || (tr.GetKey() == "Reviewed-by" && tr.GetValue() == maintainerEmail)
+		reviewed = reviewed || (tr.GetKey() == "Reviewed-by" && (tr.GetValue() == maintainerEmail || tr.GetValue() == maintainerIdentity))
 	}
 	if !reviewed {
-		t.Errorf("the merge has no trailer Reviewed-by: %s", maintainerEmail)
+		t.Errorf("the merge has no trailer Reviewed-by: %s or Reviewed-by: %s", maintainerEmail, maintainerIdentity)
 	}
 	want := []string{"Pumi-Decision", "Pumi-Tree", "Pumi-Log-Head", "Pumi-Mode", "Pumi-Kernel"}
 	if len(keys) < len(want) || !slices.Equal(keys[len(keys)-len(want):], want) {

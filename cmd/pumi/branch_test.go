@@ -78,8 +78,8 @@ func TestBranchWritesThePlansLastTreeOnABranch(t *testing.T) {
 	if got := gitOutput(t, c.dir, exec.CommandContext(t.Context(), "git", "show", "pumi/a1:"+writtenFilePath)); got+"\n" != writtenFileContent {
 		t.Errorf("the branch's %s holds %q, want the adapter's %q", writtenFilePath, got, writtenFileContent)
 	}
-	if got := gitOutput(t, c.dir, exec.CommandContext(t.Context(), "git", "log", "-1", "--format=%B", "pumi/a1")); strings.TrimSpace(got) != "Plan a1\n\nTrack: a" {
-		t.Errorf("the commit's message is %q, want the plan and its track, with no sign-off for a plan added without one", got)
+	if got := gitOutput(t, c.dir, exec.CommandContext(t.Context(), "git", "log", "-1", "--format=%B", "pumi/a1")); strings.TrimSpace(got) != "Plan a1\n\nPlan: a1\nTrack: a" {
+		t.Errorf("the commit's message is %q, want the plan's title, the plan and its track, with no sign-off for a plan added without one", got)
 	}
 	if got := gitOutput(t, c.dir, exec.CommandContext(t.Context(), "git", "log", "-1", "--format=%an <%ae> %cn <%ce>", "pumi/a1")); got != "Pumi <pumi@pumi.invalid> Pumi <pumi@pumi.invalid>" {
 		t.Errorf("the commit's author and committer are %q, want Pumi <pumi@pumi.invalid>", got)
@@ -87,7 +87,8 @@ func TestBranchWritesThePlansLastTreeOnABranch(t *testing.T) {
 	// The commit is the one that the kernel's wiring writes for the same plan
 	// and tree.
 	tree := gitOutput(t, c.dir, exec.CommandContext(t.Context(), "git", "rev-parse", "pumi/a1^{tree}"))
-	name, _, err := headCommit(t.Context(), c.dir, kernel.PlanCommit{Plan: "a1", Track: "a", Parent: base, Tree: tree})
+	// The plan's log holds no planning output, so its title is Plan a1.
+	name, _, err := headCommit(t.Context(), c.dir, kernel.PlanCommit{Plan: "a1", Track: "a", Parent: base, Tree: tree, Title: "Plan a1"})
 	if got := gitOutput(t, c.dir, exec.CommandContext(t.Context(), "git", "rev-parse", "pumi/a1")); err != nil || got != name {
 		t.Errorf("the branch points at %s, want %s, the head commit that the kernel's wiring writes (%v)", got, name, err)
 	}

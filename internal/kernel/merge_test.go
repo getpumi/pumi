@@ -5,6 +5,8 @@ package kernel
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"slices"
 	"strings"
 	"testing"
@@ -207,7 +209,7 @@ func writtenAndApproved(t *testing.T, signoff string) *mergePlan {
 // trailersOf returns the message of the merge of the plan a1, with the
 // trailers before the Pumi- trailers, of the tree t2b and the decision.
 func trailersOf(decision string, before ...string) string {
-	return "Plan a1\n\nAdds X.\n\n" + strings.Join(append(before,
+	return "Adds X\n\nAdds X.\n\n" + strings.Join(append(before,
 		"Pumi-Decision: "+decision, "Pumi-Tree: t2b", "Pumi-Log-Head: l1", "Pumi-Mode: enforced", "Pumi-Kernel: v1"), "\n")
 }
 
@@ -348,13 +350,127 @@ func TestThePushShowsTheMergeMessage(t *testing.T) {
 	t.Parallel()
 	p := newMergePlan(t, signOff)
 	p.ran(t, "implementing", "claude-code", "m1", `{"summary":"Adds X."}`, "t1", passedOK)
-	want := "Adds X.\n\n## Merge commit message\n\n```\nPlan a1\n\nAdds X.\n\n" +
+	want := "Adds X.\n\n## Merge commit message\n\n```\nAdds X\n\nAdds X.\n\n" +
 		"Signed-off-by: " + signOff + "\nAssisted-by: claude-code (m1)\nReviewed-by: <set at merge>\n" +
 		"Pumi-Decision: <set at merge>\nPumi-Tree: t1\nPumi-Log-Head: <set at merge>\nPumi-Mode: enforced\nPumi-Kernel: v1\n```"
 	for _, state := range []string{"pushing", "archived-pushing"} {
 		if got := pushOf(t, p.k, p.r, state).GetBody(); got != want {
 			t.Errorf("the body of %s is\n%s\nwant\n%s", state, got, want)
 		}
+	}
+}
+
+// changedFromBase is a wiring of ChangedPaths that reports paths for the trees
+// from the plan's base tree to the tree to, and nothing for any others.
+func changedFromBase(to string, paths ...string) func(context.Context, string, string) ([]string, error) {
+	return func(_ context.Context, from, got string) ([]string, error) {
+		if from != inputTree || got != to {
+			return nil, nil
+		}
+		return paths, nil
+	}
+}
+
+// archivedPaths are what the archive step of a plan changes beside its code.
+var archivedPaths = []string{
+	"internal/x.go",
+	"openspec/changes/archive/2026-12-10-a1/proposal.md",
+	"openspec/specs/review-comments/spec.md",
+	"openspec/specs/merge-message/spec.md",
+}
+
+const livingSpecsLine = "Living specs changed by the archive step: openspec/specs/merge-message/spec.md, openspec/specs/review-comments/spec.md"
+
+// Verifies: MSG-004, PUL-003, AMG-003, AMG-005
+func TestThePushAndTheMergeNameTheLivingSpecsTheArchiveStepChanged(t *testing.T) {
+	t.Parallel()
+	p := newMergePlan(t, "")
+	p.k.cfg.ChangedPaths = changedFromBase("t1", archivedPaths...)
+	p.ran(t, "implementing", "", "", `{"summary":"Adds X.","followUps":[{"work":"Rename Y","reason":"another topic"}]}`, "t1", passedOK)
+	message := "Adds X\n\nAdds X.\n\n" + livingSpecsLine + "\n\nReviewed-by: <set at merge>\nPumi-Decision: <set at merge>\n" +
+		"Pumi-Tree: t1\nPumi-Log-Head: <set at merge>\nPumi-Mode: enforced\nPumi-Kernel: v1"
+	want := "Adds X.\n\n" + livingSpecsLine + "\n\n## Proposed follow-up\n\n- Rename Y: another topic\n\n" +
+		"## Merge commit message\n\n```\n" + message + "\n```"
+	if got := pushOf(t, p.k, p.r, "archived-pushing").GetBody(); got != want {
+		t.Errorf("the body of the push is\n%s\nwant\n%s", got, want)
+	}
+	p.approve(t, "jane@example.com", "t1", approved)
+	p.readHead(t)
+	merge := "Adds X\n\nAdds X.\n\n" + livingSpecsLine + "\n\nReviewed-by: jane@example.com\nPumi-Decision: " + p.mergeDecision(t) +
+		"\nPumi-Tree: t1\nPumi-Log-Head: l1\nPumi-Mode: enforced\nPumi-Kernel: v1"
+	if got := p.mergeAction(t).GetMergeMessage(); got != merge {
+		t.Errorf("the merge message is\n%s\nwant\n%s", got, merge)
+	}
+}
+
+// Verifies: MSG-004, PUL-003
+func TestATreeThatChangesNoLivingSpecGetsNoLine(t *testing.T) {
+	t.Parallel()
+	for name, wiring := range map[string]func(context.Context, string, string) ([]string, error){
+		"no living spec changed": changedFromBase("t1", "internal/x.go", "openspec/changes/a1/tasks.md"),
+		"no wiring":              nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			k, r := pushKernel(t, &scriptClient{})
+			k.cfg.ChangedPaths = wiring
+			succeeded(t, k, r, "implementing", `{"summary":"Adds X."}`, "t1")
+			checkPush(t, pushOf(t, k, r, "pushing"), "t1", "Adds X.", "Adds X.")
+		})
+	}
+}
+
+// Verifies: MSG-004
+func TestAnErrorReadingTheChangedPathsFailsThePush(t *testing.T) {
+	t.Parallel()
+	k, r := pushKernel(t, &scriptClient{})
+	k.cfg.ChangedPaths = func(context.Context, string, string) ([]string, error) { return nil, fs.ErrPermission }
+	succeeded(t, k, r, "implementing", `{"summary":"Adds X."}`, "t1")
+	if _, err := r.request(t.Context(), "pushing", k.states["pushing"].GetInvoke(), "cause"); !errors.Is(err, fs.ErrPermission) {
+		t.Errorf("the push when ChangedPaths fails = %v, want its error", err)
+	}
+}
+
+// Verifies: MSG-004, AMG-003
+func TestAnErrorReadingTheChangedPathsFailsTheMerge(t *testing.T) {
+	t.Parallel()
+	p := writtenAndApproved(t, "")
+	p.readHead(t)
+	p.k.cfg.ChangedPaths = func(context.Context, string, string) ([]string, error) { return nil, fs.ErrPermission }
+	if _, err := p.r.request(t.Context(), "merging", p.k.states["merging"].GetInvoke(), "cause"); !errors.Is(err, fs.ErrPermission) {
+		t.Errorf("the merge when ChangedPaths fails = %v, want its error", err)
+	}
+}
+
+// TestAMergeWithNoDecisionReadsNoChangedPaths: a merge that no decision of merge
+// allowed gets no merge message, so an error of ChangedPaths does not fail it.
+//
+// Verifies: AMG-003
+func TestAMergeWithNoDecisionReadsNoChangedPaths(t *testing.T) {
+	t.Parallel()
+	k, r := pushKernel(t, &scriptClient{})
+	succeeded(t, k, r, "implementing", `{"summary":"Adds X."}`, "t1")
+	k.cfg.ChangedPaths = func(context.Context, string, string) ([]string, error) { return nil, fs.ErrPermission }
+	if _, err := r.request(t.Context(), "merging", k.states["merging"].GetInvoke(), "cause"); err != nil {
+		t.Errorf("the merge with no decision = %v, want no error", err)
+	}
+}
+
+// Verifies: MSG-006, AMG-005
+func TestReviewedByNamesThePublishedIdentity(t *testing.T) {
+	t.Parallel()
+	p := newMergePlan(t, "")
+	p.k.cfg.Identities = map[string]string{"jane@example.com": "Jane Doe <jane@users.noreply.example.com>"}
+	p.ran(t, "implementing", "", "", `{"summary":"Adds X."}`, "t2b", passedOK)
+	if got := pushOf(t, p.k, p.r, "pushing").GetBody(); !strings.Contains(got, "\nReviewed-by: <set at merge>\n") {
+		t.Errorf("the body of the push is\n%s\nwant Reviewed-by: <set at merge>", got)
+	}
+	p.approve(t, "jane@example.com", "t2b", approved)
+	p.approve(t, "ann@example.com", "t2b", approved)
+	p.readHead(t)
+	want := trailersOf(p.mergeDecision(t), "Reviewed-by: ann@example.com", "Reviewed-by: Jane Doe <jane@users.noreply.example.com>")
+	if got := p.mergeAction(t).GetMergeMessage(); got != want {
+		t.Errorf("the merge message is\n%s\nwant\n%s", got, want)
 	}
 }
 

@@ -287,7 +287,7 @@ func TestTextFormatRefusesTwoEntriesOrTwoTriggerKinds(t *testing.T) {
 func TestThePlanningOutputHasDeclaredPathsAndOpenQuestionsWithAnswers(t *testing.T) {
 	t.Parallel()
 	out := (&workflowv1alpha1.PlanningOutput{}).ProtoReflect().Descriptor()
-	if got, want := fieldNames(out), []string{"changes", "command_requests", "commands", "declared_paths", "exception_request", "no_test", "plan", "questions", "tasks_for_a_person"}; !slices.Equal(got, want) {
+	if got, want := fieldNames(out), []string{"changes", "command_requests", "commands", "declared_paths", "exception_request", "no_test", "plan", "questions", "tasks_for_a_person", "title"}; !slices.Equal(got, want) {
 		t.Fatalf("PlanningOutput has %q, want %q (decisions 0171, 0295, 0326, 0356 and 0470)", got, want)
 	}
 	c := fieldOf(t, out, "changes")
@@ -316,6 +316,15 @@ func TestThePlanningOutputHasDeclaredPathsAndOpenQuestionsWithAnswers(t *testing
 	}
 	if got, want := fieldNames(q.Message()), []string{"agent_answer", "id", "text"}; !slices.Equal(got, want) {
 		t.Errorf("a question has %q, want %q: each with the agent's own answer (decision 0171)", got, want)
+	}
+}
+
+// Verifies: MSG-001
+func TestThePlanningOutputHasATitle(t *testing.T) {
+	t.Parallel()
+	out := (&workflowv1alpha1.PlanningOutput{}).ProtoReflect().Descriptor()
+	if f := fieldOf(t, out, "title"); f.Kind() != protoreflect.StringKind || f.IsList() || f.Number() != 10 {
+		t.Errorf("PlanningOutput.title is not a string with the number 10")
 	}
 }
 
@@ -447,12 +456,16 @@ func TestTheForgeSectionHasACheckInterval(t *testing.T) {
 	}
 }
 
-// Verifies: RVW-008, RVW-009, RVW-010
+// Verifies: RVW-008, RVW-009, RVW-010, MSG-005
 func TestTheReviewSchema(t *testing.T) {
 	t.Parallel()
 	forge := (&configv1alpha1.Forge{}).ProtoReflect().Descriptor()
 	if f := fieldOf(t, forge, "reviewers"); !f.IsMap() || f.Number() != 7 {
 		t.Error("Forge.reviewers is not a map with the number 7")
+	}
+	if f := fieldOf(t, forge, "identities"); !f.IsMap() || f.Number() != 8 ||
+		f.MapKey().Kind() != protoreflect.StringKind || f.MapValue().Kind() != protoreflect.StringKind {
+		t.Error("Forge.identities is not a map from string to string with the number 8")
 	}
 	approval := (&eventsv1alpha1.ApprovalRecorded{}).ProtoReflect().Descriptor()
 	if got, want := fieldNames(approval), []string{"answer", "comment", "invocation", "line_comments", "person", "review", "tree"}; !slices.Equal(got, want) {

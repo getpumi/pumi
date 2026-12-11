@@ -19,12 +19,35 @@ import (
 // directory.
 const ownCI = "../../.github/workflows/ci.yml"
 
-// The maintainer of Pumi: the login on GitHub, and the git user.email that
-// pumi approve records as the person.
+// The maintainer of Pumi: the login on GitHub, the git user.email that pumi
+// approve records as the person, and the identity that forge.identities
+// publishes for the maintainer.
 const (
-	maintainerLogin = "WalkingDisaster"
-	maintainerEmail = "215039+WalkingDisaster@users.noreply.github.com"
+	maintainerLogin    = "WalkingDisaster"
+	maintainerEmail    = "215039+WalkingDisaster@users.noreply.github.com"
+	maintainerIdentity = "WalkingDisaster <215039+WalkingDisaster@users.noreply.github.com>"
 )
+
+// TestTheMaintainerIsPublishedByName: Pumi's own configuration publishes the
+// maintainer's identity, which the kernel that it configures names in the
+// Reviewed-by of a merge that the maintainer approves.
+//
+// Verifies: OMG-004
+func TestTheMaintainerIsPublishedByName(t *testing.T) {
+	t.Parallel()
+	cfg, err := readConfig(ownConfig)
+	if err != nil {
+		t.Fatalf("readConfig = %v, want the file read", err)
+	}
+	f := cfg.file.GetForge()
+	if f.GetReviewers()[maintainerLogin] != maintainerEmail || f.GetIdentities()[maintainerLogin] != maintainerIdentity {
+		t.Errorf("the forge section maps %s to the reviewer %q and the identity %q, want %q and %q", maintainerLogin,
+			f.GetReviewers()[maintainerLogin], f.GetIdentities()[maintainerLogin], maintainerEmail, maintainerIdentity)
+	}
+	if got := kernelConfig(cfg, controlplane.Config{}).Identities[maintainerEmail]; got != maintainerIdentity {
+		t.Errorf("the kernel publishes %q for %s, want %q", got, maintainerEmail, maintainerIdentity)
+	}
+}
 
 // ciJobNames returns the name of each job of the project's CI, sorted: the
 // value of the job's name line, or its id when it has none, as GitHub names

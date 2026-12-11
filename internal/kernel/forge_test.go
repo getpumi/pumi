@@ -61,7 +61,7 @@ func pushKernel(t *testing.T, c *scriptClient) (*kernel, *planRun) {
 			Input:     &harnessv1alpha1.Input{Repo: "case", Tree: inputTree},
 		},
 		HeadCommit: func(_ context.Context, c PlanCommit) (string, string, error) {
-			return "head-" + c.Tree, shared.HeadCommitText(c.Tree, c.Parent, "1700000000 +0000", c.Plan, c.Track, c.SignedOffBy), nil
+			return "head-" + c.Tree, shared.HeadCommitText(c.Tree, c.Parent, "1700000000 +0000", c.Title, c.Plan, c.Track, c.SignedOffBy), nil
 		},
 	})
 	if err != nil {
@@ -71,6 +71,8 @@ func pushKernel(t *testing.T, c *scriptClient) (*kernel, *planRun) {
 	r := k.plans["a1"]
 	r.started = true
 	r.tree, r.commit = inputTree, "c0"
+	// The title of the plan's last planning output.
+	r.title = "Adds X"
 	return k, r
 }
 
@@ -88,7 +90,7 @@ func pushOf(t *testing.T, k *kernel, r *planRun, state string) *harnessv1alpha1.
 // by the section that shows the merge message with the summary (approved-merge
 // AMG-005).
 func pushBody(before, summary, tree string) string {
-	message := "Plan a1\n\n"
+	message := "Adds X\n\n"
 	if summary != "" {
 		message += summary + "\n\n"
 	}
@@ -101,7 +103,7 @@ func pushBody(before, summary, tree string) string {
 }
 
 // checkPush fails the test unless action pushes the head commit of tree of the
-// plan a1 to pumi/a1 with the title Plan a1 and the body that starts with
+// plan a1 to pumi/a1 with the title Adds X and the body that starts with
 // before and shows the merge message with the summary.
 func checkPush(t *testing.T, action *harnessv1alpha1.ForgeAction, tree, before, summary string) {
 	t.Helper()
@@ -115,8 +117,8 @@ func checkPush(t *testing.T, action *harnessv1alpha1.ForgeAction, tree, before, 
 	if got := action.GetBranch(); got != "pumi/a1" {
 		t.Errorf("the push has the branch %q, want pumi/a1", got)
 	}
-	if got := action.GetTitle(); got != "Plan a1" {
-		t.Errorf("the push has the title %q, want Plan a1", got)
+	if got := action.GetTitle(); got != "Adds X" {
+		t.Errorf("the push has the title %q, want Adds X", got)
 	}
 	if got := action.GetBody(); got != body {
 		t.Errorf("the push has the body %q, want %q", got, body)

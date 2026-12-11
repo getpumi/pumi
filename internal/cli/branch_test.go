@@ -96,6 +96,31 @@ func requested(t *testing.T, plan, inv, baseTree, baseCommit string) *eventsv1al
 	return req
 }
 
+// noTitle is an output that fakeTitle reads no title from, as the wiring
+// reads none from a request.
+const noTitle = "asks"
+
+// fakeTitle stands in for the wiring's reader of titles: a planning output is
+// its title.
+func fakeTitle(doc *runnerv1alpha1.Invocation, res *eventsv1alpha1.InvocationResult) (string, bool, error) {
+	if doc.GetOutputMessage() != planningOutputName || res.GetOutput() == noTitle {
+		return "", false, nil
+	}
+	return res.GetOutput(), true, nil
+}
+
+// updateName is the output message of a trunk update.
+const updateName = "pumi.forge.v1alpha1.Update"
+
+// fakeBase stands in for the wiring's reader of an update's base: an update's
+// output is its trunk commit.
+func fakeBase(doc *runnerv1alpha1.Invocation, res *eventsv1alpha1.InvocationResult) (string, bool, error) {
+	if doc.GetOutputMessage() != updateName || res.GetOutput() == "" {
+		return "", false, nil
+	}
+	return res.GetOutput(), true, nil
+}
+
 // branchRun runs pumi branch with args on log, and returns the branch that
 // the wiring was asked to write, its output and its error.
 func branchRun(t *testing.T, log *fakeLog, args ...string) (*Branch, string, error) {
@@ -111,6 +136,8 @@ func branchRun(t *testing.T, log *fakeLog, args ...string) (*Branch, string, err
 			wrote = &b
 			return "commit-1", nil
 		},
+		PlanningTitle: fakeTitle,
+		UpdatedBase:   fakeBase,
 	})
 	return wrote, out.String() + stderr.String(), err
 }
@@ -148,15 +175,16 @@ func oneRun(t *testing.T, tree, baseCommit string) *fakeLog {
 
 // TestBranchWritesThePlansLastTree: pumi branch asks the wiring for a
 // commit of the newest tree that a succeeded result of the plan carries,
-// with the plan's base commit as its parent and a message that names the
-// plan, its track and the invocation (decisions 0313 to 0315).
+// with the plan's base commit as its parent and a message of the plan's title
+// that names the plan and its track, and prints the invocation (decisions 0313
+// to 0315 and 0590).
 func TestBranchWritesThePlansLastTree(t *testing.T) {
 	t.Parallel()
 	b, out, err := branchRun(t, planLog(t, "commit-0"), "p", "pumi/p")
 	if err != nil {
 		t.Fatalf("pumi branch p pumi/p: %v\n%s", err, out)
 	}
-	want := Branch{Name: "pumi/p", Plan: "p", Track: "t", Tree: "tree-1", Parent: "commit-0"}
+	want := Branch{Name: "pumi/p", Plan: "p", Track: "t", Tree: "tree-1", Parent: "commit-0", Title: "Plan p"}
 	if b == nil || *b != want {
 		t.Fatalf("pumi branch asked for %+v, want %+v", b, want)
 	}
@@ -263,7 +291,7 @@ func TestBranchWritesTheStoppedTreeThatARetryKept(t *testing.T) {
 			if err != nil {
 				t.Fatalf("pumi branch r pumi/r: %v\n%s", err, out)
 			}
-			want := Branch{Name: "pumi/r", Plan: "r", Track: "t", Tree: tc.wantTree, Parent: "commit-0"}
+			want := Branch{Name: "pumi/r", Plan: "r", Track: "t", Tree: tc.wantTree, Parent: "commit-0", Title: "Plan r"}
 			if b == nil || *b != want {
 				t.Errorf("pumi branch asked for %+v, want %+v", b, want)
 			}
@@ -332,7 +360,7 @@ func TestBranchFollowsTheStoppedRecord(t *testing.T) {
 			if err != nil {
 				t.Fatalf("pumi branch r pumi/r: %v\n%s", err, out)
 			}
-			want := Branch{Name: "pumi/r", Plan: "r", Track: "t", Tree: tc.wantTree, Parent: "commit-0"}
+			want := Branch{Name: "pumi/r", Plan: "r", Track: "t", Tree: tc.wantTree, Parent: "commit-0", Title: "Plan r"}
 			if b == nil || *b != want {
 				t.Errorf("pumi branch asked for %+v, want %+v", b, want)
 			}

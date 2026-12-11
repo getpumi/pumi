@@ -25,6 +25,7 @@ import (
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	"getpumi.dev/pumi/internal/cli"
 	"getpumi.dev/pumi/internal/gateway"
+	"getpumi.dev/pumi/internal/kernel"
 )
 
 func main() {
@@ -80,6 +81,8 @@ func execute(ctx context.Context, env environment, dir string, args []string, st
 		Branch: func(ctx context.Context, b cli.Branch) (string, error) {
 			return writeBranch(ctx, dir, b)
 		},
+		PlanningTitle: kernel.PlanningTitle,
+		UpdatedBase:   kernel.UpdatedBase,
 		GitUser: func(ctx context.Context) (string, string, error) {
 			return gitUser(ctx, dir)
 		},

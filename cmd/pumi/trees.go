@@ -228,6 +228,39 @@ func indexInfo(raw string) (string, error) {
 	return shared.IndexInfo(raw)
 }
 
+// changedPaths returns the paths, relative to the trees' root, of the files
+// that differ between the trees from and to of the clone at dir (merge-message
+// MSG-004). Each must be the full name of a tree that the clone has.
+func changedPaths(ctx context.Context, dir, from, to string) ([]string, error) {
+	// git diff-tree --stdin passes over a line with a name that is not an
+	// object's full name, such as a ref or a short id, or that names an object
+	// it does not have, with no error, so the trees are checked first.
+	for _, tree := range []string{from, to} {
+		cmd := exec.CommandContext(ctx, "git", "cat-file", "--batch-check=%(objectname) %(objecttype)")
+		out, err := gitRun(dir, tree+"\n", cmd)
+		if err != nil {
+			return nil, err
+		}
+		object, typ, _ := strings.Cut(out, " ")
+		if object != tree || typ != "tree" {
+			return nil, fmt.Errorf("%s is not the full name of a tree of the clone: git cat-file gave the object %s of the type %s", tree, object, typ)
+		}
+	}
+	out, err := gitRun(dir, from+" "+to+"\n", exec.CommandContext(ctx, "git", "diff-tree", "--stdin", "-r", "--name-only", "-z"))
+	if err != nil {
+		return nil, err
+	}
+	// git diff-tree prints the input line back first.
+	_, names, _ := strings.Cut(out, "\n")
+	var paths []string
+	for name := range strings.SplitSeq(names, "\x00") {
+		if name != "" {
+			paths = append(paths, name)
+		}
+	}
+	return paths, nil
+}
+
 // treeChanges returns the tree of the commit to in the clone at dir, and
 // each path whose object differs between the tree from and that tree, with
 // its object there, all zeros where that tree has none. pumi answer --tree

@@ -718,7 +718,7 @@ func TestOnlyARunGrantedPumiQuoteHasIt(t *testing.T) {
 		f.doc.Capabilities.Commands = []string{"test"}
 		setFake(t, fakeAdapterQuote, "yes")
 		report := f.runOne(t)
-		if report.GetOutcome() == eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED || !strings.Contains(f.service.log(), "pumi-quote show failed") {
+		if report.GetOutcome() == eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED || !strings.Contains(f.service.log(), `"pumi-quote": executable file not found`) {
 			t.Errorf("the run's outcome is %v and its log\n%s\nwant pumi-quote not found", report.GetOutcome(), f.service.log())
 		}
 	})

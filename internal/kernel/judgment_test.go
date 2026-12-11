@@ -156,9 +156,15 @@ func TestTheSecondOpinionTaskLeavesOutQuestionsAlreadyAsked(t *testing.T) {
 	if !ok || strings.Contains(got, "Is a?") || !strings.Contains(got, "- `q2`: Is c?") {
 		t.Errorf("the second opinion task after a restated question has the open questions\n%s\nwant only q2, Is c?", got)
 	}
-	// With no second opinion between two planning outputs, as after a person
-	// refused a command, the question was never answered and is asked again.
-	k, r = firstWorkflowKernel(t, Project{}, treeFiles{})
+}
+
+// TestTheSecondOpinionTaskKeepsQuestionsNoSecondOpinionAnswered: with no second
+// opinion between two planning outputs, as after a person refused a command, the
+// questions were never answered and the second opinion is asked them (decision
+// 0601).
+func TestTheSecondOpinionTaskKeepsQuestionsNoSecondOpinionAnswered(t *testing.T) {
+	t.Parallel()
+	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	planned(t, k, r, twoQuestions)
 	planned(t, k, r, twoQuestions)
 	if got, _ := sectionOf(taskOfState(t, k, r, "second-opinion"), questionsHeading); !strings.Contains(got, "- `q1`: Is a?") || !strings.Contains(got, "- `q2`: Is b?") {

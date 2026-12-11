@@ -660,13 +660,29 @@ func TestQuestionsOpenLeavesOutQuestionsAlreadyAsked(t *testing.T) {
 			t.Errorf("questions.open of %s = %v, want %v", tt.invocation, got, want)
 		}
 	}
-	// No second opinion ran between the two planning runs, as when a person
-	// refused a command of the first: its questions were never answered, so the
-	// second run's are all open.
-	unanswered := append(slices.Clone(log[:3]), log[7:9]...)
-	want := &factsv1alpha1.QuestionsOpen{Plan: "plan-a", Invocation: "inv-4", Value: 3}
-	if got := project(t, p, projections.Keys{Plan: "plan-a", Invocation: "inv-4"}, unanswered); !proto.Equal(got, want) {
-		t.Errorf("questions.open with no second opinion before = %v, want %v", got, want)
+}
+
+// TestQuestionsOpenKeepsQuestionsNoSecondOpinionAnswered: a planning output's
+// questions stay open when no second opinion gave a verdict on them before: when
+// none ran between the two planning runs, as after a person refused a command,
+// and when the one that ran asked for an exception, whose output the kernel
+// does not keep either (decision 0601, requirement EXC-004).
+func TestQuestionsOpenKeepsQuestionsNoSecondOpinionAnswered(t *testing.T) {
+	t.Parallel()
+	p := byFact(t, "questions.open")
+	log := restatedLog(t)
+	excepted := &workflowv1alpha1.SecondOpinion{
+		Answers:          []*workflowv1alpha1.SecondOpinion_Answer{{QuestionId: "q1", Answer: "b", Evidence: proof()}},
+		ExceptionRequest: &harnessv1alpha1.ExceptionRequest{Reason: "r"},
+	}
+	for name, l := range map[string][]*cloudeventsv1.CloudEvent{
+		"no second opinion between":                    append(slices.Clone(log[:3]), log[7:9]...),
+		"a second opinion that asked for an exception": slices.Concat(log[:4], []*cloudeventsv1.CloudEvent{result(t, 5, "inv-2", nil, excepted)}, log[7:9]),
+	} {
+		want := &factsv1alpha1.QuestionsOpen{Plan: "plan-a", Invocation: "inv-4", Value: 3}
+		if got := project(t, p, projections.Keys{Plan: "plan-a", Invocation: "inv-4"}, l); !proto.Equal(got, want) {
+			t.Errorf("questions.open with %s = %v, want %v", name, got, want)
+		}
 	}
 }
 
@@ -679,11 +695,7 @@ func TestAmbiguityOpinionsCountOnlyTheNewQuestions(t *testing.T) {
 	want := &factsv1alpha1.AmbiguityOpinions{Plan: "plan-a", Invocation: "inv-6", Value: &factsv1alpha1.AmbiguityOpinions_Opinions{
 		Questions: 1, Disagreed: []string{}, Models: []string{"second-opinion", "comparer"},
 	}}
-	got := project(t, p, projections.Keys{Plan: "plan-a", Invocation: "inv-6"}, restatedLog(t))
-	if v, ok := got.(*factsv1alpha1.AmbiguityOpinions); ok && v.GetValue() != nil {
-		v.Value.FromOtherMaker, v.Value.Makers, v.Value.WorkMakers = false, nil, nil
-	}
-	if !proto.Equal(got, want) {
+	if got := project(t, p, projections.Keys{Plan: "plan-a", Invocation: "inv-6"}, restatedLog(t)); !proto.Equal(got, want) {
 		t.Errorf("ambiguity.opinions = %v, want %v", got, want)
 	}
 }

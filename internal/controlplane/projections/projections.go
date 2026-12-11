@@ -1559,11 +1559,13 @@ func (w *questionWalk) step(e *cloudeventsv1.CloudEvent) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		if out != nil {
+		// An output that asks for an exception is a request, which the kernel
+		// does not keep either (requirement EXC-004).
+		if out != nil && out.GetExceptionRequest() == nil {
 			w.last = shared.NewQuestions(out.GetQuestions(), w.asked)
 		}
-		_, answered, err := secondOpinionResult(w.keys, e, w.isSecond)
-		if answered {
+		second, answered, err := secondOpinionResult(w.keys, e, w.isSecond)
+		if answered && second.out.GetExceptionRequest() == nil {
 			shared.AddAsked(w.asked, w.last)
 		}
 		return false, err

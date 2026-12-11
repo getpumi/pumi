@@ -893,6 +893,12 @@ func secondOpinionSeeds() map[string][]step {
 	return map[string][]step{
 		"first/second-opinion-agrees": append(slices.Clone(through),
 			claimStep, reportJudgeOf(casePlan+"/3", opinionSameAnswer), claimStep, reportJudgeOf(casePlan+"/4", compareAgrees)),
+		// The second opinion agrees, and the next planning run asks the same
+		// question again: it was already answered, so the plan goes on to the spec
+		// gate and no second opinion runs (decision 0601).
+		"first/second-opinion-question-restated": append(slices.Clone(through),
+			claimStep, reportJudgeOf(casePlan+"/3", opinionSameAnswer), claimStep, reportJudgeOf(casePlan+"/4", compareAgrees),
+			claimStep, reportOutputOf(casePlan+"/5", planningOutputAQuestion, "tree-1"), claimStep),
 		"first/second-opinion-disagrees": append(slices.Clone(through),
 			claimStep, reportJudgeOf(casePlan+"/3", opinionOtherAnswer), claimStep, reportJudgeOf(casePlan+"/4", compareDiffers)),
 		"first/answers-differ-argued": slices.Concat(through,
@@ -928,6 +934,10 @@ func arbitrationSeeds() map[string][]step {
 		"arbitration/recorded-decision": append(throughPlanning(planningOutput0277),
 			reportOutputOf(casePlan+"/3", plannedSpecValid, ""), claimStep, reportJudgeOf(casePlan+"/4", reviewAgrees)),
 		"arbitration/no-other-model": disagreedReview(),
+		// The plan escalates as in no-other-model, and the person overrides the plan
+		// review gate with pumi override: the override is allowed, the gate passes
+		// the tree on it, and implementing runs (decision 0600).
+		"arbitration/no-other-model-overridden": append(disagreedReview(), overrideStep("planReview", "The plan covers FOO-002."), claimStep),
 	}
 }
 
@@ -1182,6 +1192,25 @@ func approveStep(plan string) step {
 		})
 		if err != nil {
 			p.t.Fatalf("pumi approve %s: %v; %s", plan, err, stderr.String())
+		}
+	}
+}
+
+// overrideStep runs pumi override for the case's plan as the person, of the
+// gate with the reason, against the control plane of the case, so that the case
+// shows the override that the command appends and the decision on it
+// (warn-instead-of-stop WRN-010, decision 0600).
+func overrideStep(gate, reason string) step {
+	return func(p *pumi) {
+		var out, stderr bytes.Buffer
+		err := cli.Main(p.t.Context(), []string{"override", casePlan, gate, reason}, cli.Env{
+			Stdout: &out, Stderr: &stderr,
+			Connect: func(context.Context, string) (*cli.Session, error) {
+				return &cli.Session{Client: personAppends{p.person, p}, Person: personName, Close: func() error { return nil }}, nil
+			},
+		})
+		if err != nil {
+			p.t.Fatalf("pumi override %s %s: %v; %s", casePlan, gate, err, stderr.String())
 		}
 	}
 }

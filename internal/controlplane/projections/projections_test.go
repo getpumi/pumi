@@ -614,6 +614,92 @@ func TestQuestionsOpenCountsTheQuestionsOfThePlanningOutput(t *testing.T) {
 	}
 }
 
+// restatedLog is the log of a plan whose planning run inv-1 asked two
+// questions, which the second opinion inv-2 answered and the compare run inv-3
+// found to agree, and whose next planning run inv-4 asked them again, one with
+// other white space and one under another id, beside a new question that reuses
+// the id q2. The second opinion inv-5 answers the new question, and the compare
+// run inv-6 finds it to agree.
+func restatedLog(t *testing.T) []*cloudeventsv1.CloudEvent {
+	t.Helper()
+	q := func(id, text string) *workflowv1alpha1.PlanningOutput_Question {
+		return &workflowv1alpha1.PlanningOutput_Question{Id: id, Text: text, AgentAnswer: "a"}
+	}
+	answer := func(id string) *workflowv1alpha1.SecondOpinion_Answer {
+		return &workflowv1alpha1.SecondOpinion_Answer{QuestionId: id, Answer: "b", Evidence: proof()}
+	}
+	first := &workflowv1alpha1.PlanningOutput{Plan: "p", Questions: []*workflowv1alpha1.PlanningOutput_Question{q("q1", "Which file?"), q("q2", "Which name?")}}
+	again := &workflowv1alpha1.PlanningOutput{Plan: "p", Questions: []*workflowv1alpha1.PlanningOutput_Question{
+		q("q1", "Which  file?\n"), q("q3", "Which name?"), q("q2", "Which port?"),
+	}}
+	return []*cloudeventsv1.CloudEvent{
+		added(t, 1, "plan-a"),
+		requested(t, 2, "plan-a", "inv-1", planning), result(t, 3, "inv-1", nil, first),
+		secondOpinionRequested(t, 4, "inv-2"), result(t, 5, "inv-2", nil, &workflowv1alpha1.SecondOpinion{Answers: []*workflowv1alpha1.SecondOpinion_Answer{answer("q1"), answer("q2")}}),
+		compareRequested(t, 6, "plan-a", "inv-3"), result(t, 7, "inv-3", nil, compared(map[string]bool{"q1": true, "q2": true})),
+		requested(t, 8, "plan-a", "inv-4", planning), result(t, 9, "inv-4", nil, again),
+		secondOpinionRequested(t, 10, "inv-5"), result(t, 11, "inv-5", nil, &workflowv1alpha1.SecondOpinion{Answers: []*workflowv1alpha1.SecondOpinion_Answer{answer("q2")}}),
+		compareRequested(t, 12, "plan-a", "inv-6"), result(t, 13, "inv-6", nil, compared(map[string]bool{"q2": true})),
+	}
+}
+
+// TestQuestionsOpenLeavesOutQuestionsAlreadyAsked: a planning output's question
+// whose text a second opinion already answered for an earlier planning output of
+// the plan is not open, so that a restated question does not start another
+// round; a question with new text is (decision 0601).
+func TestQuestionsOpenLeavesOutQuestionsAlreadyAsked(t *testing.T) {
+	t.Parallel()
+	p := byFact(t, "questions.open")
+	log := restatedLog(t)
+	for _, tt := range []struct {
+		invocation string
+		want       int64
+	}{{"inv-1", 2}, {"inv-4", 1}} {
+		want := &factsv1alpha1.QuestionsOpen{Plan: "plan-a", Invocation: tt.invocation, Value: tt.want}
+		if got := project(t, p, projections.Keys{Plan: "plan-a", Invocation: tt.invocation}, log); !proto.Equal(got, want) {
+			t.Errorf("questions.open of %s = %v, want %v", tt.invocation, got, want)
+		}
+	}
+}
+
+// TestQuestionsOpenKeepsQuestionsNoSecondOpinionAnswered: a planning output's
+// questions stay open when no second opinion gave a verdict on them before: when
+// none ran between the two planning runs, as after a person refused a command,
+// and when the one that ran asked for an exception, whose output the kernel
+// does not keep either (decision 0601, requirement EXC-004).
+func TestQuestionsOpenKeepsQuestionsNoSecondOpinionAnswered(t *testing.T) {
+	t.Parallel()
+	p := byFact(t, "questions.open")
+	log := restatedLog(t)
+	excepted := &workflowv1alpha1.SecondOpinion{
+		Answers:          []*workflowv1alpha1.SecondOpinion_Answer{{QuestionId: "q1", Answer: "b", Evidence: proof()}},
+		ExceptionRequest: &harnessv1alpha1.ExceptionRequest{Reason: "r"},
+	}
+	for name, l := range map[string][]*cloudeventsv1.CloudEvent{
+		"no second opinion between":                    append(slices.Clone(log[:3]), log[7:9]...),
+		"a second opinion that asked for an exception": slices.Concat(log[:4], []*cloudeventsv1.CloudEvent{result(t, 5, "inv-2", nil, excepted)}, log[7:9]),
+	} {
+		want := &factsv1alpha1.QuestionsOpen{Plan: "plan-a", Invocation: "inv-4", Value: 3}
+		if got := project(t, p, projections.Keys{Plan: "plan-a", Invocation: "inv-4"}, l); !proto.Equal(got, want) {
+			t.Errorf("questions.open with %s = %v, want %v", name, got, want)
+		}
+	}
+}
+
+// TestAmbiguityOpinionsCountOnlyTheNewQuestions: after a planning output that
+// restates answered questions, the ambiguity gate counts only its new question,
+// so that a second opinion that answers only that one agrees (decision 0601).
+func TestAmbiguityOpinionsCountOnlyTheNewQuestions(t *testing.T) {
+	t.Parallel()
+	p := byFact(t, "ambiguity.opinions")
+	want := &factsv1alpha1.AmbiguityOpinions{Plan: "plan-a", Invocation: "inv-6", Value: &factsv1alpha1.AmbiguityOpinions_Opinions{
+		Questions: 1, Disagreed: []string{}, Models: []string{"second-opinion", "comparer"},
+	}}
+	if got := project(t, p, projections.Keys{Plan: "plan-a", Invocation: "inv-6"}, restatedLog(t)); !proto.Equal(got, want) {
+		t.Errorf("ambiguity.opinions = %v, want %v", got, want)
+	}
+}
+
 func TestQuestionsOpenOfAnOutputThatDoesNotParseIsAnError(t *testing.T) {
 	t.Parallel()
 	p := byFact(t, "questions.open")

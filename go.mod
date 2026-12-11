@@ -13,7 +13,7 @@ require (
 	github.com/cedar-policy/cedar-go v1.9.4
 	github.com/qmuntal/stateless v1.8.0
 	github.com/tetratelabs/wazero v1.12.0
-	golang.org/x/sys v0.50.0
+	golang.org/x/sys v0.51.0
 	google.golang.org/protobuf v1.36.12
 )
 

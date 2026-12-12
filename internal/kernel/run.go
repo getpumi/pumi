@@ -236,6 +236,9 @@ type kernel struct {
 	excs              map[string]*excAsk
 	exceptionRequests map[string]*eventsv1alpha1.ExceptionRequested
 	exceptionAsked    map[string]bool
+	// stops holds the stop of each agent run whose output has one, by
+	// invocation (decision 0631).
+	stops map[string]*workflowv1alpha1.Stop
 	// appliedRulings holds the arbitrators' invocations whose ruling of a request
 	// the kernel has applied, so that it applies each once (requirement EXC-008).
 	appliedRulings map[string]bool
@@ -527,6 +530,12 @@ type planRun struct {
 	// tasks of the plan's agent runs give until one of them reports an output,
 	// so that the retry of a run that stopped also gets it (decision 0170).
 	answer string
+	// stopQuestion is the question of the plan's last implementing run that
+	// stopped with one, which the tasks give with the answer until an agent run
+	// reports an output (decisions 0631 and 0632), and replan whether the
+	// plan's last answer sends it back to planning (decision 0632).
+	stopQuestion string
+	replan       bool
 	// runs are the plan's invocations, in the order they were requested.
 	runs []string
 	// dispute is the plan's last arbitration, or nil before any (arbitration
@@ -583,6 +592,9 @@ type stoppedRun struct {
 	// asked is whether the run succeeded and stopped to ask for commands
 	// (decision 0357).
 	asked bool
+	// stop is the stop of a run that succeeded and stopped with a question or
+	// with what is left, or nil (decision 0631).
+	stop *workflowv1alpha1.Stop
 }
 
 // TrunkHead is the head of the trunk branch: its commit and the commit's
@@ -773,7 +785,7 @@ func newKernel(cfg Config) (*kernel, error) {
 		grantRequests: map[string]*eventsv1alpha1.GrantRequested{}, grantAsked: map[string]bool{}, asks: map[string]*ask{},
 		results: map[string]*eventsv1alpha1.InvocationResult{}, documents: map[string]*runnerv1alpha1.Invocation{}, resolved: map[string]bool{}, ended: map[string]bool{}, firedBy: map[string]fired{},
 		requestedBy: map[string]bool{}, decisions: map[string][]decision{}, positionOf: map[string]uint64{}, ruled: map[string]bool{},
-		excs: map[string]*excAsk{}, exceptionRequests: map[string]*eventsv1alpha1.ExceptionRequested{}, exceptionAsked: map[string]bool{},
+		excs: map[string]*excAsk{}, stops: map[string]*workflowv1alpha1.Stop{}, exceptionRequests: map[string]*eventsv1alpha1.ExceptionRequested{}, exceptionAsked: map[string]bool{},
 		appliedRulings: map[string]bool{}, requestOfRun: map[string]*openRequest{}, ruledBy: map[string]*eventsv1alpha1.ArbitrationRuled{},
 		rulingEvents: map[string]*eventsv1alpha1.ArbitrationRuled{}, appliedReversals: map[string]bool{},
 		ruledIn: map[string]string{},
@@ -1176,6 +1188,11 @@ func (k *kernel) thresholdsOf(inv *workflowv1alpha1.Invoke) map[string]int64 {
 // (requirement JDG-008). An arbitrator's ruling that is a verdict is recorded
 // first (arbitration ARB-008).
 func (r *planRun) checkResult(ctx context.Context, e *cloudeventsv1.CloudEvent) (workflow.Trigger, error) {
+	// A run that stopped with a question or with what is left asks for nothing
+	// else (decision 0631).
+	if s := r.k.stops[r.invocation]; s != nil {
+		return r.checkStop(s), nil
+	}
 	trigger, err := r.checkAsk(ctx, e)
 	if err != nil || trigger != workflow.Result {
 		return trigger, err
@@ -1398,6 +1415,7 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 		// run (decision 0170).
 		if r, ok := k.plans[subjectOf(e)]; ok {
 			r.answer = a.GetAnswer()
+			r.followReplan(&a)
 			r.followPersonAnswer(&a)
 			r.followApprovalAnswer(&a)
 		}
@@ -1456,6 +1474,12 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 				// (decision 0444). The kernel relies on the archive
 				// step's program for that comparison.
 				r.archived = doc.GetInput().GetTree()
+			}
+			// A run that stopped with a question or with what is left is a
+			// stopped run whose tree the next run of its state continues from;
+			// its tree is not the plan's tree (decisions 0631 and 0633).
+			if r.markStopped(f.GetInvocation(), state, tree, ok) {
+				return nil
 			}
 			if r.markAsked(f.GetInvocation(), state, tree, ok) {
 				// A run that asks for commands or for an exception stopped: its
@@ -1979,7 +2003,11 @@ func (r *planRun) fire(ctx context.Context, e *cloudeventsv1.CloudEvent, trigger
 		// reported it, and one for a conflict only after an update that listed
 		// conflicts, which also leave only escalate of the state's other result
 		// transitions (trunk-update UPD-001 and UPD-006).
-		case r.skipsRequestMove(t), r.skipsChecksPending(t), r.skipsBehind(t), r.skipsForUpdate(t), r.skipsTriage(t):
+		// A transition for an answer that sends the plan back to planning is
+		// taken only for such an answer, which skips the others but escalate
+		// (decision 0632).
+		case r.skipsRequestMove(t), r.skipsChecksPending(t), r.skipsBehind(t), r.skipsForUpdate(t), r.skipsTriage(t),
+			r.skipsReplan(t, trigger):
 			continue
 		case i < len(made) && (t.Action != arbitrateAction || made[i].action == arbitrateAction):
 			d = made[i]
@@ -2233,7 +2261,11 @@ func (r *planRun) escalationQuestion(trigger, target string, denials []string) s
 	if r.waitsForApproval(target) {
 		return r.approvalQuestion()
 	}
-	return r.question(trigger, denials)
+	// A run's question is the escalation's question (decision 0631).
+	if trigger == string(workflow.Questioned) {
+		return r.stopReason(trigger, target)
+	}
+	return r.question(trigger, denials) + r.stopReason(trigger, target)
 }
 
 // runningInvocation reports whether the plan's last invocation was

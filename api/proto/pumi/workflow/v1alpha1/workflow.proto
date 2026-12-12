@@ -234,6 +234,12 @@ message Transition {
   // state but escalate. Only a transition on result of a state whose external
   // action has the forge action reviews may set it (RVW-012).
   bool triage = 10;
+  // Whether the transition holds only for an answer that sends the plan back
+  // to planning (decision 0632): the kernel skips it unless the
+  // escalation.resolved that fires it has replan set, and a transition with
+  // replan unset is skipped for such an answer, but escalate. Only a
+  // transition on dev.getpumi.escalation.resolved may set it.
+  bool replan = 11;
 }
 
 // Trigger is what fires a transition (decision 0170): exactly one of these.
@@ -274,6 +280,13 @@ message Trigger {
   // that starts a harness may declare it, and such a state need not.
   message InvocationAsked {}
 
+  // InvocationQuestioned fires on the invocation.finished event of the agent
+  // run that the state started, instead of InvocationResult, when the run
+  // succeeded and its output stops with a question for a person (decision
+  // 0631). Only a state that starts a harness may declare it, and such a state
+  // need not: without it, the question fails the run.
+  message InvocationQuestioned {}
+
   // The kind of trigger.
   oneof kind {
     // The result of the state's invocation.
@@ -292,5 +305,7 @@ message Trigger {
     InvocationFailed failed = 6;
     // The state's agent run succeeded and asks for commands.
     InvocationAsked asked = 7;
+    // The state's agent run succeeded and stops with a question.
+    InvocationQuestioned questioned = 8;
   }
 }

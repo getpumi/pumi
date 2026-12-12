@@ -331,7 +331,11 @@ type EscalationResolved struct {
 	// The paths that tree changes from the plan's head, each with its object
 	// in tree, which the checks leave out of the protected paths and of the
 	// paths outside the declared paths (decision 0470).
-	TreeChanges   []*v1alpha1.PersonChange `protobuf:"bytes,5,rep,name=tree_changes,json=treeChanges,proto3" json:"tree_changes,omitempty"`
+	TreeChanges []*v1alpha1.PersonChange `protobuf:"bytes,5,rep,name=tree_changes,json=treeChanges,proto3" json:"tree_changes,omitempty"`
+	// Whether the answer sends the plan back to planning, which pumi answer
+	// --replan gives to an implementer's question (decision 0632). The planning
+	// run's input holds the question and the answer.
+	Replan        bool `protobuf:"varint,6,opt,name=replan,proto3" json:"replan,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -399,6 +403,13 @@ func (x *EscalationResolved) GetTreeChanges() []*v1alpha1.PersonChange {
 		return x.TreeChanges
 	}
 	return nil
+}
+
+func (x *EscalationResolved) GetReplan() bool {
+	if x != nil {
+		return x.Replan
+	}
+	return false
 }
 
 // RulingReversed is the data of dev.getpumi.ruling.reversed: a person's
@@ -735,7 +746,7 @@ const file_pumi_events_v1alpha1_people_proto_rawDesc = "" +
 	"\x04plan\x18\x01 \x01(\tR\x04plan\x12\x1a\n" +
 	"\bquestion\x18\x02 \x01(\tR\bquestion\x12>\n" +
 	"\n" +
-	"wait_cause\x18\x03 \x01(\x0e2\x1f.pumi.events.v1alpha1.WaitCauseR\twaitCause\"\xc0\x01\n" +
+	"wait_cause\x18\x03 \x01(\x0e2\x1f.pumi.events.v1alpha1.WaitCauseR\twaitCause\"\xd8\x01\n" +
 	"\x12EscalationResolved\x12\x1e\n" +
 	"\n" +
 	"escalation\x18\x01 \x01(\tR\n" +
@@ -743,7 +754,8 @@ const file_pumi_events_v1alpha1_people_proto_rawDesc = "" +
 	"\x06person\x18\x02 \x01(\tR\x06person\x12\x16\n" +
 	"\x06answer\x18\x03 \x01(\tR\x06answer\x12\x12\n" +
 	"\x04tree\x18\x04 \x01(\tR\x04tree\x12F\n" +
-	"\ftree_changes\x18\x05 \x03(\v2#.pumi.harness.v1alpha1.PersonChangeR\vtreeChanges\"\xeb\x01\n" +
+	"\ftree_changes\x18\x05 \x03(\v2#.pumi.harness.v1alpha1.PersonChangeR\vtreeChanges\x12\x16\n" +
+	"\x06replan\x18\x06 \x01(\bR\x06replan\"\xeb\x01\n" +
 	"\x0eRulingReversed\x12\x12\n" +
 	"\x04plan\x18\x01 \x01(\tR\x04plan\x12\x16\n" +
 	"\x06ruling\x18\x02 \x01(\tR\x06ruling\x12\x16\n" +

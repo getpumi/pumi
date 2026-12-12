@@ -156,10 +156,12 @@ Commands:
                                        <plan>= removes them all; --signoff signs each plan
                                        off as the clone's git user
   cancel [--config <file>] <plan>      cancel a plan
-  answer [--config <file>] [--tree <commit>] <plan> <answer>...
+  answer [--config <file>] [--tree <commit>] [--replan] <plan> <answer>...
                                        answer a plan's open escalation; --tree gives a
                                        plan that waits for its tasks for a person the
-                                       tree of the commit that holds them
+                                       tree of the commit that holds them; --replan
+                                       sends a plan whose implementer asked a question
+                                       back to planning with the question and answer
   warnings [--config <file>]           list the open warnings of gates that warned
                                        instead of stopping
   review [--config <file>] <warning>   record your review of a warning, which closes it

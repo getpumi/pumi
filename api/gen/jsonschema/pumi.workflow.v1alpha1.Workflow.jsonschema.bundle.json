@@ -366,6 +366,11 @@
           "description": "Whether the transition holds only when the update conflicts (trunk-update\n UPD-006): the kernel skips it unless the result of the state's update, a\n pumi.forge.v1alpha1.Update, lists conflicting paths, and after a result\n that lists any it skips every other result transition of the state but\n escalate. Only a transition on result of a state whose external action has\n the forge action update may set it (UPD-008).",
           "type": "boolean"
         },
+        "replan": {
+          "default": false,
+          "description": "Whether the transition holds only for an answer that sends the plan back\n to planning (decision 0632): the kernel skips it unless the\n escalation.resolved that fires it has replan set, and a transition with\n replan unset is skipped for such an answer, but escalate. Only a\n transition on dev.getpumi.escalation.resolved may set it.",
+          "type": "boolean"
+        },
         "requester": {
           "default": false,
           "description": "Whether the transition holds for the requester only (requirement\n EXC-007, decision 0435): the kernel skips it unless its target is the\n state whose run made the plan's open request.",
@@ -426,6 +431,14 @@
       "title": "Invocation In Doubt",
       "type": "object"
     },
+    "pumi.workflow.v1alpha1.Trigger.InvocationQuestioned.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "InvocationQuestioned fires on the invocation.finished event of the agent\n run that the state started, instead of InvocationResult, when the run\n succeeded and its output stops with a question for a person (decision\n 0631). Only a state that starts a harness may declare it, and such a state\n need not: without it, the question fails the run.",
+      "properties": {},
+      "title": "Invocation Questioned",
+      "type": "object"
+    },
     "pumi.workflow.v1alpha1.Trigger.InvocationResult.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
@@ -480,6 +493,10 @@
         "inDoubt": {
           "$ref": "#/$defs/pumi.workflow.v1alpha1.Trigger.InvocationInDoubt.jsonschema.json",
           "description": "The state's invocation is in doubt."
+        },
+        "questioned": {
+          "$ref": "#/$defs/pumi.workflow.v1alpha1.Trigger.InvocationQuestioned.jsonschema.json",
+          "description": "The state's agent run succeeded and stops with a question."
         },
         "result": {
           "$ref": "#/$defs/pumi.workflow.v1alpha1.Trigger.InvocationResult.jsonschema.json",

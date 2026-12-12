@@ -29,6 +29,11 @@
           "description": "The person who answered.",
           "type": "string"
         },
+        "replan": {
+          "default": false,
+          "description": "Whether the answer sends the plan back to planning, which pumi answer\n --replan gives to an implementer's question (decision 0632). The planning\n run's input holds the question and the answer.",
+          "type": "boolean"
+        },
         "tree": {
           "default": "",
           "description": "The tree that the person gives the plan with the answer, when the plan\n waits for its tasks for a person: the plan's head with those tasks done\n (decision 0470). Empty otherwise.",

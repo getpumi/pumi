@@ -119,7 +119,7 @@ func TestImplementingAfterTheScopeGateDeniedGetsThePathsOutside(t *testing.T) {
 		"",
 		"## The scope gate's findings",
 		"",
-		"The scope gate failed the tree as the last implementing run left it: it changed paths outside the plan's declared paths. Undo each change to a path outside them, then report the change again; if the plan needs one of these changes, fail the run with the question instead:",
+		"The scope gate failed the tree as the last implementing run left it: it changed paths outside the plan's declared paths. Undo each change to a path outside them, then report the change again; if the plan needs one of these changes, stop with the question in the output's `stop.question` instead (decision 0631):",
 		"",
 		"- `Makefile`",
 		"- `cmd/x.go`",

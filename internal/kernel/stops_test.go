@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: The Pumi Authors
+
+package kernel
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"getpumi.dev/pumi/api/events"
+	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+)
+
+// The stops of an implementing run (decisions 0631 to 0633).
+
+const (
+	stopQuestion = "May internal/shared be added to the declared paths?"
+	stopLeft     = "TestAttempts still fails: the shared rule is not written."
+	// questionOutput and leftOutput are implementation outputs that stop with
+	// the question and with what is left, beside a summary that is not used.
+	questionOutput = `{"summary":"NOT FINISHED","followUps":[{"work":"w","reason":"r"}],"stop":{"question":"` + stopQuestion + `"}}`
+	leftOutput     = `{"summary":"NOT FINISHED","stop":{"left":"` + stopLeft + `"}}`
+)
+
+// stoppedIn lets the plan plan and then implement, whose run reports out with
+// the tree tree-stop, and fires the transitions on that result, denying the
+// actions of deny. It returns what the kernel appended for the result.
+func stoppedIn(d *disputed, out string, deny ...string) []*cloudeventsv1.CloudEvent {
+	d.t.Helper()
+	d.request("planning")
+	d.finish(proved(`{"plan":"Build it.","declaredPaths":["internal/cli/**"]}`, opus))
+	return d.askFor("implementing", out, "tree-stop", deny...)
+}
+
+// answerStop follows a person's answer to the plan's escalation, with replan
+// as pumi answer --replan gives it, and fires its transition.
+func answerStop(d *disputed, answer string, replan bool) []*cloudeventsv1.CloudEvent {
+	d.t.Helper()
+	e, err := events.New(&eventsv1alpha1.EscalationResolved{Escalation: "raised", Person: "michael", Answer: answer, Replan: replan},
+		events.Attributes{ID: "answer-stop", Source: "/person/michael", Subject: d.r.plan, Tenant: "kernel"})
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	d.follow(e)
+	return d.fire(e)
+}
+
+// triggersOf returns the trigger of each transition.fired of evs.
+func triggersOf(t *testing.T, evs []*cloudeventsv1.CloudEvent) []string {
+	t.Helper()
+	var out []string
+	for _, e := range evs {
+		if e.GetType() == events.TypeTransitionFired {
+			var f eventsv1alpha1.TransitionFired
+			if err := unpack(e, &f); err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, f.GetTrigger())
+		}
+	}
+	return out
+}
+
+func TestAnImplementersQuestionEscalatesToAPersonAtOnce(t *testing.T) {
+	t.Parallel()
+	d := newDispute(t, nil)
+	evs := stoppedIn(d, questionOutput)
+	to, question := firedTo(t, evs)
+	if to != "implementing-escalated" {
+		t.Fatalf("after the question the plan went to %q, want implementing-escalated", to)
+	}
+	if got := triggersOf(t, evs); !slices.Equal(got, []string{"questioned"}) {
+		t.Errorf("the transitions fired on %v, want questioned", got)
+	}
+	if !strings.Contains(question, stopQuestion) {
+		t.Errorf("the escalation's question does not hold the run's question:\n%s", question)
+	}
+	if slices.Contains(d.c.calls, "decide:retry") {
+		t.Errorf("the kernel decided retry for a question: %v", d.c.calls)
+	}
+	if d.r.summary != "" || len(d.r.followUps) != 0 {
+		t.Errorf("the plan kept the summary %q and the follow-ups %v of a stopped run, want neither", d.r.summary, d.r.followUps)
+	}
+}
+
+func TestAQuestionInAStateWithNoTransitionOnItFailsTheRun(t *testing.T) {
+	t.Parallel()
+	c := &scriptClient{}
+	k, r := recoveryKernel(t, c)
+	if err := k.fireFor(t.Context(), askRun(t, k, r, "implementing", questionOutput, "tree-stop")); err != nil {
+		t.Fatal(err)
+	}
+	fired := firedOf(t, c)
+	if len(fired) == 0 || fired[0].GetTrigger() != "failed" {
+		t.Fatalf("the kernel fired %v, want a transition on failed", fired)
+	}
+}
+
+func TestWhatIsLeftFailsTheRunAndTheRetryContinuesItsTree(t *testing.T) {
+	t.Parallel()
+	d := newDispute(t, nil)
+	evs := stoppedIn(d, leftOutput)
+	if to, _ := firedTo(t, evs); to != "implementing" {
+		t.Fatalf("after what is left the plan went to %q, want implementing by retry", to)
+	}
+	if got := triggersOf(t, evs); !slices.Equal(got, []string{"failed"}) {
+		t.Errorf("the transitions fired on %v, want failed", got)
+	}
+	if got := documentOfState(t, d.k, d.r, "implementing").GetInput().GetTree(); got != "tree-stop" {
+		t.Errorf("the retry starts from %q, want the stopped run's tree tree-stop", got)
+	}
+	checkTask(t, d.nextTask("implementing"), stopLeft)
+}
+
+func TestWhatIsLeftIsInTheQuestionWhenTheRetryIsDenied(t *testing.T) {
+	t.Parallel()
+	d := newDispute(t, nil)
+	to, question := firedTo(t, stoppedIn(d, leftOutput, "retry"))
+	if to != "implementing-escalated" {
+		t.Fatalf("after a denied retry the plan went to %q, want implementing-escalated", to)
+	}
+	if !strings.Contains(question, stopLeft) {
+		t.Errorf("the escalation's question does not say what is left:\n%s", question)
+	}
+}
+
+func TestAnAnswerResumesImplementingFromTheStoppedTree(t *testing.T) {
+	t.Parallel()
+	d := newDispute(t, nil)
+	stoppedIn(d, questionOutput)
+	if to, _ := firedTo(t, answerStop(d, "No; keep the rule in internal/cli.", false)); to != "implementing" {
+		t.Fatalf("after the answer the plan went to %q, want implementing", to)
+	}
+	if got := documentOfState(t, d.k, d.r, "implementing").GetInput().GetTree(); got != "tree-stop" {
+		t.Errorf("the next run starts from %q, want the stopped run's tree tree-stop", got)
+	}
+	checkTask(t, d.nextTask("implementing"), stopQuestion, "No; keep the rule in internal/cli.")
+}
+
+func TestAReplanAnswerSendsThePlanBackToPlanning(t *testing.T) {
+	t.Parallel()
+	d := newDispute(t, nil)
+	stoppedIn(d, questionOutput)
+	if to, _ := firedTo(t, answerStop(d, "Yes; add internal/shared.", true)); to != "planning" {
+		t.Fatalf("after the answer with replan the plan went to %q, want planning", to)
+	}
+	if got := documentOfState(t, d.k, d.r, "planning").GetInput().GetTree(); got != "tree-stop" {
+		t.Errorf("planning starts from %q, want the stopped run's tree tree-stop", got)
+	}
+	checkTask(t, d.nextTask("planning"), stopQuestion, "Yes; add internal/shared.")
+}
+
+func TestADeniedReplanDoesNotResumeImplementing(t *testing.T) {
+	t.Parallel()
+	d := newDispute(t, nil)
+	stoppedIn(d, questionOutput)
+	e, err := events.New(&eventsv1alpha1.EscalationResolved{Escalation: "raised", Person: "michael", Answer: "Yes.", Replan: true},
+		events.Attributes{ID: "answer-stop", Source: "/person/michael", Subject: d.r.plan, Tenant: "kernel"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.follow(e)
+	if to, _ := firedTo(t, d.fire(e, "resume")); to != "implementing-escalated" {
+		t.Errorf("after a denied replan the plan went to %q, want implementing-escalated", to)
+	}
+}

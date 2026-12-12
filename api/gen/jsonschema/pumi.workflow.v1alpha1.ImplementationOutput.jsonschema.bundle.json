@@ -495,6 +495,10 @@
           },
           "type": "array"
         },
+        "stop": {
+          "$ref": "#/$defs/pumi.workflow.v1alpha1.Stop.jsonschema.json",
+          "description": "The stop of a run that cannot report the change (decision 0631): a\n question for a person, or what is left of a change that the run knows is\n not finished. An output that has one is a request, and the rest of it is\n only as far as the work got, so its summary and follow-ups are not used."
+        },
         "summary": {
           "default": "",
           "description": "What the change does and why, as Markdown, for the people who review\n it.",
@@ -502,6 +506,25 @@
         }
       },
       "title": "Implementation Output",
+      "type": "object"
+    },
+    "pumi.workflow.v1alpha1.Stop.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Stop is why an implementing run stopped without reporting the change\n (decision 0631). It holds one of its fields.",
+      "properties": {
+        "left": {
+          "default": "",
+          "description": "What is left of the change, which the run knows is not finished, such as\n a test that still fails or a task that is not done. The run failed, and\n its retry continues from its tree (decision 0348).",
+          "type": "string"
+        },
+        "question": {
+          "default": "",
+          "description": "The question for a person, which the plan does not answer and which\n changes what the run would build, such as whether the plan may change a\n path outside its declared paths. The plan escalates to a person at once.",
+          "type": "string"
+        }
+      },
+      "title": "Stop",
       "type": "object"
     }
   },

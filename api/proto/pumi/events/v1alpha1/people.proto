@@ -102,6 +102,10 @@ message EscalationResolved {
   // in tree, which the checks leave out of the protected paths and of the
   // paths outside the declared paths (decision 0470).
   repeated pumi.harness.v1alpha1.PersonChange tree_changes = 5;
+  // Whether the answer sends the plan back to planning, which pumi answer
+  // --replan gives to an implementer's question (decision 0632). The planning
+  // run's input holds the question and the answer.
+  bool replan = 6;
 }
 
 // RulingReversed is the data of dev.getpumi.ruling.reversed: a person's

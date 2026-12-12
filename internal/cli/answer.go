@@ -21,6 +21,9 @@ type answerFlags struct {
 	// tree is the commit that holds the person's tasks for a person, or
 	// empty.
 	tree string
+	// replan is whether the answer sends the plan back to planning (decision
+	// 0632).
+	replan bool
 	// treeChanges is the wiring's Env.TreeChanges.
 	treeChanges func(ctx context.Context, from, to string) (string, []*harnessv1alpha1.PersonChange, error)
 }
@@ -28,13 +31,16 @@ type answerFlags struct {
 // define defines the flags of pumi answer.
 func (f *answerFlags) define(fs *flag.FlagSet) {
 	fs.StringVar(&f.tree, "tree", "", "a commit that holds the plan's tasks for a person, done on the plan's head")
+	fs.BoolVar(&f.replan, "replan", false, "send the plan back to planning with an implementer's question and the answer")
 }
 
 // answer appends the person's escalation.resolved of the plan's open
 // escalation, with the arguments after the plan as the answer. With
 // --tree, it is the answer of a plan that waits for its tasks for a
 // person, and carries the commit's tree and each path that the person
-// changed from the plan's last tree (decision 0470).
+// changed from the plan's last tree (decision 0470). With --replan, it is the
+// answer to an implementer's question, which sends the plan back to planning
+// (decision 0632).
 func (f *answerFlags) answer(ctx context.Context, s *Session, args []string, w io.Writer) error {
 	name, text := args[0], strings.Join(args[1:], " ")
 	_, byName, err := readPlans(ctx, s)
@@ -53,7 +59,14 @@ func (f *answerFlags) answer(ctx context.Context, s *Session, args []string, w i
 	if err := refuseApprovalWait(ctx, s, p); err != nil {
 		return err
 	}
-	data := &eventsv1alpha1.EscalationResolved{Escalation: p.escalation, Person: s.Person, Answer: text}
+	// Only an implementer's question, whose transition fired on questioned, can
+	// send the plan back to planning (decision 0632).
+	if f.replan {
+		if err := refuseReplan(ctx, s, p); err != nil {
+			return err
+		}
+	}
+	data := &eventsv1alpha1.EscalationResolved{Escalation: p.escalation, Person: s.Person, Answer: text, Replan: f.replan}
 	if f.tree != "" {
 		if err := f.readTree(ctx, s, name, p.state, data); err != nil {
 			return err
@@ -68,9 +81,18 @@ func (f *answerFlags) answer(ctx context.Context, s *Session, args []string, w i
 			p.escalation, name, data.GetTree(), len(data.GetTreeChanges()))
 		return err
 	}
+	if f.replan {
+		_, err = fmt.Fprintf(w, "Answered the escalation %s of the plan %s; the plan goes back to planning.\n", p.escalation, name)
+		return err
+	}
 	_, err = fmt.Fprintf(w, "Answered the escalation %s of the plan %s.\n", p.escalation, name)
 	return err
 }
+
+// questionedTrigger is the trigger of the transition that an implementing
+// run's question fires, as the kernel writes it in transition.fired (decision
+// 0631).
+const questionedTrigger = "questioned"
 
 // readTree puts in data the tree of the commit --tree names and the paths
 // it changes from the plan's tree, and refuses a plan whose state is
@@ -108,4 +130,29 @@ func (f *answerFlags) readTree(ctx context.Context, s *Session, name, state stri
 	}
 	data.Tree, data.TreeChanges = tree, changes
 	return nil
+}
+
+// refuseReplan returns the error of pumi answer --replan for the plan p, which
+// does not wait on an implementer's question, whose transition fired on
+// questioned, or waits in a state that has no transition marked replan back to
+// planning (decision 0632), and nil otherwise.
+func refuseReplan(ctx context.Context, s *Session, p *plan) error {
+	if p.trigger != questionedTrigger {
+		return fmt.Errorf("the plan %s does not wait on an implementer's question, so --replan has no use", p.name)
+	}
+	wf, err := s.View.GetWorkflow(ctx, &controlplanev1alpha1.GetWorkflowRequest{})
+	if err != nil {
+		return fmt.Errorf("cannot read the workflow: %w", err)
+	}
+	for _, st := range wf.GetWorkflow().GetStates() {
+		if st.GetName() != p.state {
+			continue
+		}
+		for _, t := range st.GetTransitions() {
+			if t.GetReplan() {
+				return nil
+			}
+		}
+	}
+	return fmt.Errorf("the plan %s waits in the state %s, which cannot send it back to planning, so --replan has no use; answer without it", p.name, p.state)
 }

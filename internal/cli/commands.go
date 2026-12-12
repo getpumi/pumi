@@ -42,6 +42,10 @@ type plan struct {
 	// WAI-005).
 	waitCause eventsv1alpha1.WaitCause
 	waitSince time.Time
+	// trigger is the trigger of the plan's last transition.fired, such as
+	// questioned when an implementing run stopped with a question (decision
+	// 0631).
+	trigger string
 	// requested is whether the log requests an invocation of the plan.
 	requested bool
 	// escalation is the id of the plan's open escalation.raised, and
@@ -180,6 +184,7 @@ func readEvent(e *cloudeventsv1.CloudEvent, order *[]*plan, byName map[string]*p
 			p.state = d.GetToState()
 			p.waitCause = d.GetWaitCause()
 			p.waitSince = timeOf(e)
+			p.trigger = d.GetTrigger()
 			p.readArbitration(d)
 		}
 	case *eventsv1alpha1.InvocationRequested:

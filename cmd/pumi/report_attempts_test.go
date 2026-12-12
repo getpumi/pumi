@@ -38,54 +38,75 @@ func TestReportAttemptsAreTheAttemptsFact(t *testing.T) {
 	if err != nil || len(logs) == 0 {
 		t.Fatalf("no golden logs: %v", err)
 	}
-	var attempts projections.Projection
-	for _, p := range projections.All() {
-		if p.Fact == "attempts" {
-			attempts = p
-		}
-	}
-	logs = append(logs, "asked-into-a-gate")
-	compared := 0
+	cases := map[string][]*cloudeventsv1.CloudEvent{"asked-into-a-gate": askedIntoAGate(t)}
 	for _, log := range logs {
-		var evs []*cloudeventsv1.CloudEvent
-		if log == "asked-into-a-gate" {
-			evs = askedIntoAGate(t)
-		} else {
-			evs = readGoldenLog(t, log)
-		}
-		var out bytes.Buffer
-		if err := cli.Main(t.Context(), []string{"report", "--json", "--log", log}, cli.Env{Stdout: &out, Stderr: io.Discard, ReadLog: func(string) ([]*cloudeventsv1.CloudEvent, error) { return evs, nil }}); err != nil {
-			t.Fatalf("%s: pumi report: %v", log, err)
-		}
-		var rep struct {
-			Tracks []struct {
-				Plans []struct {
-					Plan     string         `json:"plan"`
-					Attempts map[string]int `json:"attempts"`
-				} `json:"plans"`
-			} `json:"tracks"`
-		}
-		if err := json.Unmarshal(out.Bytes(), &rep); err != nil {
-			t.Fatalf("%s: the report does not parse: %v", log, err)
-		}
-		for _, tr := range rep.Tracks {
-			for _, p := range tr.Plans {
-				for gate, n := range p.Attempts {
-					msg, err := attempts.Project(projections.Keys{Plan: p.Plan, Gate: gate}, evs)
-					if err != nil {
-						t.Fatalf("%s: the attempts fact of %s %s: %v", log, p.Plan, gate, err)
-					}
-					if fact := msg.(*factsv1alpha1.Attempts).GetValue(); int64(n) != fact {
-						t.Errorf("%s: the report gives %s %d attempts of %s, the attempts fact %d", log, p.Plan, n, gate, fact)
-					}
-					compared++
+		cases[log] = readGoldenLog(t, log)
+	}
+	compared := 0
+	for name, evs := range cases {
+		for plan, gates := range reportAttempts(t, name, evs) {
+			for gate, n := range gates {
+				if fact := attemptsFact(t, plan, gate, evs); int64(n) != fact {
+					t.Errorf("%s: the report gives %s %d attempts of %s, the attempts fact %d", name, plan, n, gate, fact)
 				}
+				compared++
 			}
 		}
 	}
 	if compared == 0 {
-		t.Fatal("no golden case has an attempt to compare")
+		t.Fatal("no log has an attempt to compare")
 	}
+}
+
+// reportAttempts returns the attempts by plan and gate that pumi report --json
+// gives for the events evs.
+func reportAttempts(t *testing.T, name string, evs []*cloudeventsv1.CloudEvent) map[string]map[string]int {
+	t.Helper()
+	var out bytes.Buffer
+	env := cli.Env{Stdout: &out, Stderr: io.Discard, ReadLog: func(string) ([]*cloudeventsv1.CloudEvent, error) { return evs, nil }}
+	if err := cli.Main(t.Context(), []string{"report", "--json", "--log", name}, env); err != nil {
+		t.Fatalf("%s: pumi report: %v", name, err)
+	}
+	var rep struct {
+		Tracks []struct {
+			Plans []struct {
+				Plan     string         `json:"plan"`
+				Attempts map[string]int `json:"attempts"`
+			} `json:"plans"`
+		} `json:"tracks"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &rep); err != nil {
+		t.Fatalf("%s: the report does not parse: %v", name, err)
+	}
+	got := map[string]map[string]int{}
+	for _, tr := range rep.Tracks {
+		for _, p := range tr.Plans {
+			got[p.Plan] = p.Attempts
+		}
+	}
+	return got
+}
+
+// attemptsFact returns the value of the control plane's attempts fact for the
+// plan and gate on the events evs.
+func attemptsFact(t *testing.T, plan, gate string, evs []*cloudeventsv1.CloudEvent) int64 {
+	t.Helper()
+	for _, p := range projections.All() {
+		if p.Fact != "attempts" {
+			continue
+		}
+		msg, err := p.Project(projections.Keys{Plan: plan, Gate: gate}, evs)
+		if err != nil {
+			t.Fatalf("the attempts fact of %s %s: %v", plan, gate, err)
+		}
+		a, ok := msg.(*factsv1alpha1.Attempts)
+		if !ok {
+			t.Fatalf("the attempts fact of %s %s is a %T", plan, gate, msg)
+		}
+		return a.GetValue()
+	}
+	t.Fatal("the control plane has no attempts fact")
+	return 0
 }
 
 // readGoldenLog reads the events of a golden case's log.jsonl, without
@@ -98,7 +119,11 @@ func readGoldenLog(t *testing.T, path string) []*cloudeventsv1.CloudEvent {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer root.Close()
+	t.Cleanup(func() {
+		if err := root.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	rel, err := filepath.Rel(goldenDir, path)
 	if err != nil {
 		t.Fatal(err)
@@ -107,7 +132,11 @@ func readGoldenLog(t *testing.T, path string) []*cloudeventsv1.CloudEvent {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	t.Cleanup(func() {
+		if err := f.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	var evs []*cloudeventsv1.CloudEvent
 	s := bufio.NewScanner(f)
 	s.Buffer(nil, 16<<20)

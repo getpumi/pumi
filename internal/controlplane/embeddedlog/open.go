@@ -86,6 +86,11 @@ func (l *Log) readHead() (head, error) {
 	case err != nil:
 		return head{}, fmt.Errorf("%s: %w", headPath, err)
 	}
+	return parseHead(headPath, b)
+}
+
+// parseHead parses the content b of the head file at headPath.
+func parseHead(headPath string, b []byte) (head, error) {
 	var h head
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.DisallowUnknownFields()
@@ -132,6 +137,13 @@ func (l *Log) readLines(h head) error {
 // Tenant whose prevhash is the hash of the line before it, and returns its
 // record without its offset.
 func (l *Log) check(line []byte) (record, error) {
+	return chainLine(line, l.hash)
+}
+
+// chainLine checks that line is the protojson of a Pumi event of the tenant
+// Tenant whose prevhash is prev, the hash of the line before it or "" for the
+// first line, and returns its record without its offset.
+func chainLine(line []byte, prev string) (record, error) {
 	var e cloudeventsv1.CloudEvent
 	if err := protojson.Unmarshal(line, &e); err != nil {
 		return record{}, fmt.Errorf("not the protojson of a CloudEvent: %w", err)
@@ -145,10 +157,10 @@ func (l *Log) check(line []byte) (record, error) {
 	}
 	got := attrs[events.ExtensionPrevHash].GetCeString()
 	switch {
-	case l.hash == "" && got != "":
+	case prev == "" && got != "":
 		return record{}, fmt.Errorf("the first event has the prevhash %s, want none", got)
-	case got != l.hash:
-		return record{}, fmt.Errorf("the prevhash is %q, want %s, the hash of the line before it", got, l.hash)
+	case got != prev:
+		return record{}, fmt.Errorf("the prevhash is %q, want %s, the hash of the line before it", got, prev)
 	}
 	return record{typ: e.GetType(), subject: attrs["subject"].GetCeString(), event: &e}, nil
 }

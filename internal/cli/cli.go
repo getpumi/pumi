@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
 	attestationv1alpha1 "getpumi.dev/pumi/api/gen/pumi/attestation/v1alpha1"
 	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
@@ -83,6 +84,11 @@ type Env struct {
 	// Verify runs the trunk check on the clone's trunk with the configuration
 	// file config, from the repository alone (trunk-check TRK-005).
 	Verify func(ctx context.Context, config string) (*attestationv1alpha1.TrunkReport, error)
+	// ReadLog returns the events of the copy of a clone's log.jsonl at path, in
+	// order, checked as the log is checked when it is opened, with no clone, no
+	// lock and no write. pumi report --log reads a log with it, and opens no
+	// session (requirement RPT-005).
+	ReadLog func(path string) ([]*cloudeventsv1.CloudEvent, error)
 }
 
 // Branch is the commit that pumi branch writes on a new branch: the plan's
@@ -193,12 +199,22 @@ Commands:
                                        write the plan's head commit of its last tree on a
                                        new branch: its tree, the trunk commit it started
                                        from as the parent, and the plan's sign-off
+  report [--config <file>] [--log <file>] [--json] [--plan <plan>]... [--track <track>]...
+                                       print what each plan and track cost: tokens, money,
+                                       wall time, attempts, gate outcomes, warnings, overrides,
+                                       reversals, every stop with its cause and length, and
+                                       where the shadow profile's decisions agreed or not with
+                                       the real ones; --json prints it as one JSON object;
+                                       --plan and --track limit it; --log reads a copy of a
+                                       log.jsonl, with its head file beside it, instead of the
+                                       clone's log
   role reset [--config <file>] <role>  switch a model role back from its fallback
   version                              show pumi's version
 
 Every command but run, verify and version reaches the control plane of the pumi run
 that holds the clone's log. When none runs, it opens the log itself, which
-needs --config.
+needs --config. report --log reaches no control plane and needs no clone and no
+--config.
 `
 
 // errUsage is the error of a command line that the commands do not take.
@@ -275,6 +291,10 @@ var commands = map[string]func(ctx context.Context, name string, args []string, 
 	"reverse": func(ctx context.Context, name string, args []string, env Env) error {
 		f := reverseWiring{entriesTree: env.EntriesTree}
 		return personCommand(-2, nil, f.reverse)(ctx, name, args, env)
+	},
+	"report": func(ctx context.Context, name string, args []string, env Env) error {
+		f := reportFlags{readLog: env.ReadLog}
+		return f.report(ctx, name, args, env)
 	},
 	"role": func(ctx context.Context, name string, args []string, env Env) error {
 		if len(args) == 0 || args[0] != "reset" {

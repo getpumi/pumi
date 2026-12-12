@@ -148,7 +148,7 @@ const Failed = "failed"
 // for commands (decision 0357). A plan that a transition on it moved into a
 // state does not spend an attempt of a gate by the transition that leaves that
 // state on a person's answer (requirement ASK-006, decision 0369).
-const Asked = "asked"
+const Asked = shared.Asked
 
 // attempts projects attempts: the number of transition.fired events into
 // the gate of the plan (decision 0136), 0 for a plan that exists and never
@@ -174,70 +174,24 @@ func attempts() Projection {
 }
 
 // attemptCount counts the attempts of one gate of one plan over its
-// transitions, in order.
+// transitions, in order, with the rule that pumi report also counts with
+// (shared.Attempts).
 type attemptCount struct {
 	plan, gate string
 	n          int64
-	// asking is the state that the plan's last transition entered on asked, or
-	// entered again by a transition from it to itself, until a transition leaves
-	// it: one that leaves it on a person's answer is the rerun after the stop to
-	// ask, which uses no attempt, while one on anything else, such as the
-	// resolved escalation of a request that could not wait, counts as usual
-	// (decisions 0357 and 0369).
-	asking string
-	// asker is the state whose run asked, when the plan went on asked into the
-	// arbitration of the request, until a transition brings it back (requirement
-	// EXC-013, decision 0437).
-	asker string
+	rule       shared.Attempts
 }
-
-// The actions by which a request of an agent run is followed through its
-// arbitration, whatever the workflow names its states (requirement EXC-006): a
-// transition on asked by arbitrate starts it, and the first transition back to
-// the state that asked by resume ends it (requirement EXC-013).
-const (
-	arbitrateAction = "arbitrate"
-	resumeAction    = "resume"
-)
 
 // add counts the transition fired.
 func (c *attemptCount) add(fired *eventsv1alpha1.TransitionFired) {
-	switch {
-	case fired.GetPlan() != c.plan:
-	case fired.GetTrigger() == Asked && fired.GetAction() == arbitrateAction:
-		// The request goes to arbitration: the run's own retries count as any
-		// run's retry does, and the return to the state that asked is no
-		// attempt (requirement EXC-013).
-		c.asking, c.asker = "", fired.GetFromState()
-	case c.asker != "" && fired.GetToState() == c.asker && fired.GetAction() == resumeAction:
-		c.asker = ""
-	case fired.GetTrigger() == Asked:
-		c.asking = fired.GetToState()
-	case c.asking != "" && fired.GetFromState() == c.asking && fired.GetToState() == c.asking:
-	case c.asking != "" && fired.GetFromState() == c.asking && answers(fired):
-		c.asking = ""
-	default:
-		c.asking = ""
-		if c.counts(fired) {
-			c.n++
-		}
+	if fired.GetPlan() == c.plan && c.rule.Counts(fired) && c.counts(fired) {
+		c.n++
 	}
-}
-
-// answers reports whether the transition fired on a person's answer to a
-// grant request, grant.allowed or grant.refused.
-func answers(fired *eventsv1alpha1.TransitionFired) bool {
-	return fired.GetTrigger() == events.TypeGrantAllowed || fired.GetTrigger() == events.TypeGrantRefused
 }
 
 // counts reports whether the transition is an attempt of the gate: an entry
-// into it or, for the gate InDoubt, a run again from a state with no gate. A
-// read again of the check results while a result is pending is none (decision
-// 0525).
+// into it or, for the gate InDoubt, a run again from a state with no gate.
 func (c *attemptCount) counts(fired *eventsv1alpha1.TransitionFired) bool {
-	if fired.GetChecksPending() {
-		return false
-	}
 	if c.gate == InDoubt {
 		return (fired.GetTrigger() == InDoubt || fired.GetTrigger() == Failed) && fired.GetToState() == fired.GetFromState()
 	}

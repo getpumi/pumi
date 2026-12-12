@@ -86,6 +86,11 @@ func (l *Log) readHead() (head, error) {
 	case err != nil:
 		return head{}, fmt.Errorf("%s: %w", headPath, err)
 	}
+	return parseHead(headPath, b)
+}
+
+// parseHead parses the content b of the head file at headPath.
+func parseHead(headPath string, b []byte) (head, error) {
 	var h head
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.DisallowUnknownFields()
@@ -102,36 +107,56 @@ func (l *Log) readHead() (head, error) {
 // and the head.
 func (l *Log) readLines(h head) error {
 	logPath := filepath.Join(l.dir, logName)
-	r := bufio.NewReader(l.file)
-	for p := uint64(1); p <= h.Position; p++ {
-		line, err := r.ReadBytes('\n')
-		switch {
-		case errors.Is(err, io.EOF) && len(line) == 0:
-			return fmt.Errorf("%s line %d: missing, while head commits position %d", logPath, p, h.Position)
-		case errors.Is(err, io.EOF):
-			return fmt.Errorf("%s line %d: no newline at its end, while head commits it", logPath, p)
-		case err != nil:
-			return fmt.Errorf("%s line %d: %w", logPath, p, err)
-		}
-		line = line[:len(line)-1]
-		rec, err := l.check(line)
-		if err != nil {
-			return fmt.Errorf("%s line %d: %w", logPath, p, err)
-		}
+	return readCommitted(logPath, bufio.NewReader(l.file), &h, func(rec record, line []byte) {
 		l.add(rec)
 		l.hash = hashOf(line)
 		l.end += int64(len(line)) + 1
+	})
+}
+
+// readCommitted reads the lines of r, which holds the log at path, in order,
+// and checks each one as chainLine checks it: it is the one place that holds
+// the rules of a log's lines. With h it reads the lines up to the position of h
+// and checks that the last one has the hash that h holds, and each of them has
+// its newline. With no h it reads every line, and a last line may lack its
+// newline. It calls each with the record of each line that it has checked and
+// the line without its newline, and fails naming the first line that does not
+// parse, does not chain or is missing.
+func readCommitted(path string, r *bufio.Reader, h *head, each func(rec record, line []byte)) error {
+	hash := ""
+	for p := uint64(1); h == nil || p <= h.Position; p++ {
+		line, err := r.ReadBytes('\n')
+		switch {
+		case errors.Is(err, io.EOF) && len(line) == 0 && h == nil:
+			return nil
+		case errors.Is(err, io.EOF) && len(line) == 0:
+			return fmt.Errorf("%s line %d: missing, while head commits position %d", path, p, h.Position)
+		case errors.Is(err, io.EOF) && h != nil:
+			return fmt.Errorf("%s line %d: no newline at its end, while head commits it", path, p)
+		case errors.Is(err, io.EOF):
+			// With no head, a last line with no newline is still a line.
+		case err != nil:
+			return fmt.Errorf("%s line %d: %w", path, p, err)
+		default:
+			line = line[:len(line)-1]
+		}
+		rec, err := chainLine(line, hash)
+		if err != nil {
+			return fmt.Errorf("%s line %d: %w", path, p, err)
+		}
+		each(rec, line)
+		hash = hashOf(line)
 	}
-	if l.hash != h.Hash {
-		return fmt.Errorf("%s line %d: its hash is %s, while head commits %s", logPath, h.Position, l.hash, h.Hash)
+	if hash != h.Hash {
+		return fmt.Errorf("%s line %d: its hash is %s, while head commits %s", path, h.Position, hash, h.Hash)
 	}
 	return nil
 }
 
-// check checks that line is the protojson of a Pumi event of the tenant
-// Tenant whose prevhash is the hash of the line before it, and returns its
-// record without its offset.
-func (l *Log) check(line []byte) (record, error) {
+// chainLine checks that line is the protojson of a Pumi event of the tenant
+// Tenant whose prevhash is prev, the hash of the line before it or "" for the
+// first line, and returns its record without its offset.
+func chainLine(line []byte, prev string) (record, error) {
 	var e cloudeventsv1.CloudEvent
 	if err := protojson.Unmarshal(line, &e); err != nil {
 		return record{}, fmt.Errorf("not the protojson of a CloudEvent: %w", err)
@@ -145,10 +170,10 @@ func (l *Log) check(line []byte) (record, error) {
 	}
 	got := attrs[events.ExtensionPrevHash].GetCeString()
 	switch {
-	case l.hash == "" && got != "":
+	case prev == "" && got != "":
 		return record{}, fmt.Errorf("the first event has the prevhash %s, want none", got)
-	case got != l.hash:
-		return record{}, fmt.Errorf("the prevhash is %q, want %s, the hash of the line before it", got, l.hash)
+	case got != prev:
+		return record{}, fmt.Errorf("the prevhash is %q, want %s, the hash of the line before it", got, prev)
 	}
 	return record{typ: e.GetType(), subject: attrs["subject"].GetCeString(), event: &e}, nil
 }

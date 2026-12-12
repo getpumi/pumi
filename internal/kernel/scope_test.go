@@ -197,4 +197,9 @@ func TestAPlanningOutputAfterTheScopeGateDeniedDropsItsFindings(t *testing.T) {
 	if got := taskOfState(t, k, r, "implementing"); strings.Contains(got, scopeHeading) {
 		t.Errorf("the implementing task after planning again holds the scope gate's findings:\n%s", got)
 	}
+	// The next check finds a path outside the new declared paths, and the
+	// scope gate denies again: its findings are back.
+	result(t, k, r, "checking", outsideOutput(`"cmd/x.go"`))
+	scopeDecided(t, k, false)
+	checkTask(t, taskOfState(t, k, r, "implementing"), scopeHeading, "- `cmd/x.go`")
 }

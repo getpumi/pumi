@@ -90,6 +90,9 @@ func TestAQuestionInAStateWithNoTransitionOnItFailsTheRun(t *testing.T) {
 	t.Parallel()
 	c := &scriptClient{}
 	k, r := recoveryKernel(t, c)
+	// A person answered an earlier escalation, so the next task gives that
+	// answer, which must not read as the answer to this question.
+	r.answer = "An earlier answer."
 	if err := k.fireFor(t.Context(), askRun(t, k, r, "implementing", questionOutput, "tree-stop")); err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +103,7 @@ func TestAQuestionInAStateWithNoTransitionOnItFailsTheRun(t *testing.T) {
 	// No person saw the question, so the retry's task does not give it as
 	// answered, and says it could not be asked.
 	task := taskOfState(t, k, r, "implementing")
-	if strings.Contains(task, "a person answered") || strings.Contains(task, "## The answer") {
+	if strings.Contains(task, "a person answered") || strings.Contains(task, "stopped with this question for a person") {
 		t.Errorf("the retry's task gives the question as answered:\n%s", task)
 	}
 	checkTask(t, task, "stopped with a question that its state cannot ask: "+stopQuestion)
@@ -189,7 +192,7 @@ func TestAnAnswerResumesImplementingFromTheStoppedTree(t *testing.T) {
 	if got := documentOfState(t, d.k, d.r, "implementing").GetInput().GetTree(); got != "tree-stop" {
 		t.Errorf("the next run starts from %q, want the stopped run's tree tree-stop", got)
 	}
-	checkTask(t, d.nextTask("implementing"), stopQuestion, "No; keep the rule in internal/cli.")
+	checkTask(t, d.nextTask("implementing"), stopQuestion, "No; keep the rule in internal/cli.", "stopped with a question, which a person answered,")
 }
 
 func TestAReplanAnswerSendsThePlanBackToPlanning(t *testing.T) {

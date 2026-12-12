@@ -216,7 +216,7 @@ func runEmbedded(ctx context.Context, env environment, dir, configPath string, o
 	if err != nil {
 		return err
 	}
-	if err := checkWorkflows(cfg, env, wf, refinementWf, level.Settings.MetricThresholds); err != nil {
+	if err := checkWorkflows(cfg, env, wf, refinementWf, thresholdsChecked(level)); err != nil {
 		return err
 	}
 	id, err := person(ctx, dir)
@@ -398,6 +398,14 @@ func kernelConfig(cfg *config, plane controlplane.Config) kernel.Config {
 		// (code-metrics MTR-006).
 		MetricThresholds: plane.Settings.MetricThresholds,
 	}
+}
+
+// thresholdsChecked returns the metric thresholds that MTR-005 checks against
+// the metrics program: those of the profile in use alone. The shadow profile's
+// thresholds only feed the shadow decisions and need no program to load
+// (shadow-profile SHD-001).
+func thresholdsChecked(level controlplane.Config) map[string]int64 {
+	return level.Settings.MetricThresholds
 }
 
 // checkWorkflows refuses, before pumi run opens the log, a workflow or the

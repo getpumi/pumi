@@ -253,8 +253,9 @@ func writesThePlan(inv *harnessv1alpha1.Invocation) {
 
 // firstWorkflowRun is the test adapter in the mode adapterFirstWorkflow: it
 // logs whether its environment holds the forge's token, with the SHA-256 of
-// its value and the value itself, and completes with the output that takes the
-// plan on.
+// its value and the value itself, makes one model call when the run is an agent
+// run, so that the plan's log has tokens, and completes with the output that
+// takes the plan on.
 func firstWorkflowRun(inv *harnessv1alpha1.Invocation) int {
 	value, held := os.LookupEnv(testForgeVariable)
 	sum := sha256.Sum256([]byte(value))
@@ -262,6 +263,11 @@ func firstWorkflowRun(inv *harnessv1alpha1.Invocation) int {
 		testAdapterPrefix, inv.GetComponent().GetKind(), inv.GetOutputSchema().GetMessage(), held, hex.EncodeToString(sum[:]), value)
 	logPush(inv)
 	writesThePlan(inv)
+	// An agent run calls the model once, so that the log of a plan has tokens for
+	// pumi report to sum.
+	if isAgentRun(inv) && !callOnce(inv, testOutputTokens) {
+		return 9
+	}
 	return completes(firstWorkflowOutput(inv))
 }
 

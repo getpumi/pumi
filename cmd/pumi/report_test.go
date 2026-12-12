@@ -24,6 +24,54 @@ type usage struct {
 	CutOffRuns       int   `json:"cut_off_runs"`
 }
 
+// reportJSON is the part of pumi report --json that the tests of this package
+// read, whose keys are the contract of the JSON.
+type reportJSON struct {
+	Total  usage `json:"total"`
+	Tracks []struct {
+		Plans []reportPlan `json:"plans"`
+	} `json:"tracks"`
+}
+
+// reportPlan is a plan of the report.
+type reportPlan struct {
+	Plan string `json:"plan"`
+	usage
+	Attempts   map[string]int              `json:"attempts"`
+	Gates      map[string]reportOutcomes   `json:"gates"`
+	Comparison map[string]reportComparison `json:"comparison"`
+	StopList   []reportStop                `json:"stop_list"`
+}
+
+// reportOutcomes is the enforced decisions of a gate.
+type reportOutcomes struct {
+	Allow int `json:"allow"`
+	Deny  int `json:"deny"`
+}
+
+// reportComparison is the shadow decisions of a gate against the enforced
+// ones.
+type reportComparison struct {
+	Agree        int `json:"agree"`
+	Disagree     int `json:"disagree"`
+	NotEvaluated int `json:"not_evaluated"`
+}
+
+// reportStop is a stop of a plan.
+type reportStop struct {
+	Cause string `json:"cause"`
+}
+
+// parseReport decodes the JSON report out.
+func parseReport(t *testing.T, out []byte) reportJSON {
+	t.Helper()
+	var rep reportJSON
+	if err := json.Unmarshal(out, &rep); err != nil {
+		t.Fatalf("the report does not parse: %v\n%s", err, out)
+	}
+	return rep
+}
+
 // recordedUsage returns the sums of the usage of the invocation.result events
 // of the clone's log, which must not be zero.
 func recordedUsage(t *testing.T, c *commandClone) usage {
@@ -97,18 +145,7 @@ func bytesOfFiles(t *testing.T, dir string) map[string]string {
 // alone, with the usage want, and the same total.
 func checkJSONUsage(t *testing.T, out string, want usage) {
 	t.Helper()
-	var rep struct {
-		Total  usage `json:"total"`
-		Tracks []struct {
-			Plans []struct {
-				Plan string `json:"plan"`
-				usage
-			} `json:"plans"`
-		} `json:"tracks"`
-	}
-	if err := json.Unmarshal([]byte(out), &rep); err != nil {
-		t.Fatal(err)
-	}
+	rep := parseReport(t, []byte(out))
 	if rep.Total != want {
 		t.Errorf("the JSON total is %+v, want the log's %+v", rep.Total, want)
 	}

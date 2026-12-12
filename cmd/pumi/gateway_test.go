@@ -60,6 +60,12 @@ func callCost(outputTokens int64) int64 {
 // URL, which the test adapter calls directly on the sign-in path.
 const testProviderEnv = "PUMI_TEST_PROVIDER_URL"
 
+// isAgentRun reports whether inv is an agent run, the only run that can call a
+// model: it has a gateway, or the model of its role for the sign-in path.
+func isAgentRun(inv *harnessv1alpha1.Invocation) bool {
+	return inv.GetGateway() != nil || inv.GetModel() != ""
+}
+
 // callModel makes one call of the Messages API for outputTokens output
 // tokens and returns its status: through the gateway of inv, with the
 // token as its API key, when inv has one (decision 0225), and otherwise
@@ -67,6 +73,9 @@ const testProviderEnv = "PUMI_TEST_PROVIDER_URL"
 // sign-in and the model that inv names, passing the call's usage to the
 // runner as a figure (decisions 0240, 0241 and 0254).
 func callModel(inv *harnessv1alpha1.Invocation, outputTokens int) (int, error) {
+	if !isAgentRun(inv) {
+		return 0, fmt.Errorf("the invocation %s has neither a gateway nor the model of its role", inv.GetInvocation())
+	}
 	g := inv.GetGateway()
 	// Through the gateway, the harness asks for the invocation's model
 	// role, which the gateway maps to testModel (decision 0233).

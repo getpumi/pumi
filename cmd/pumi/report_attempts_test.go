@@ -6,7 +6,6 @@ package main
 import (
 	"bufio"
 	"bytes"
-	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -67,17 +66,7 @@ func reportAttempts(t *testing.T, name string, evs []*cloudeventsv1.CloudEvent) 
 	if err := cli.Main(t.Context(), []string{"report", "--json", "--log", name}, env); err != nil {
 		t.Fatalf("%s: pumi report: %v", name, err)
 	}
-	var rep struct {
-		Tracks []struct {
-			Plans []struct {
-				Plan     string         `json:"plan"`
-				Attempts map[string]int `json:"attempts"`
-			} `json:"plans"`
-		} `json:"tracks"`
-	}
-	if err := json.Unmarshal(out.Bytes(), &rep); err != nil {
-		t.Fatalf("%s: the report does not parse: %v", name, err)
-	}
+	rep := parseReport(t, out.Bytes())
 	got := map[string]map[string]int{}
 	for _, tr := range rep.Tracks {
 		for _, p := range tr.Plans {

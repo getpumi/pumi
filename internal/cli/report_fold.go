@@ -14,6 +14,7 @@ import (
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	"getpumi.dev/pumi/api/policy"
+	"getpumi.dev/pumi/internal/shared"
 )
 
 // The fold over the events of a log into the report of each plan.
@@ -32,9 +33,9 @@ type planAcc struct {
 	// the end of an open stop is zero.
 	stopStart []time.Time
 	stopEnd   []time.Time
-	// asking and asker are the state of the last stop to ask and the state whose
-	// run asked, for an arbitration, as attemptCount keeps them.
-	asking, asker string
+	// attempts is the rule by which the plan's transitions use attempts, the
+	// one the attempts fact counts with.
+	attempts shared.Attempts
 }
 
 // decisionRef is an enforced decision, kept to pair its shadow decision.
@@ -205,28 +206,10 @@ func (p *planAcc) readTransition(e *cloudeventsv1.CloudEvent, d *eventsv1alpha1.
 }
 
 // countAttempt counts the transition d as an attempt of its gate as the
-// attempts fact counts it (requirement RPT-001): the rerun after a stop to ask,
-// the wait state entered again before it is left and the return by resume to
-// the state that asked after an arbitration use no attempt. It copies the
-// rules of attemptCount.add in internal/controlplane/projections, whose type
-// is not exported.
+// attempts fact counts it (requirement RPT-001), with the same rule.
 func (p *planAcc) countAttempt(d *eventsv1alpha1.TransitionFired) {
-	switch {
-	case d.GetTrigger() == "asked" && d.GetAction() == "arbitrate":
-		p.asking, p.asker = "", d.GetFromState()
-	case p.asker != "" && d.GetToState() == p.asker && d.GetAction() == "resume":
-		p.asker = ""
-	case d.GetTrigger() == "asked":
-		p.asking = d.GetToState()
-	case p.asking != "" && d.GetFromState() == p.asking && d.GetToState() == p.asking:
-	case p.asking != "" && d.GetFromState() == p.asking &&
-		(d.GetTrigger() == events.TypeGrantAllowed || d.GetTrigger() == events.TypeGrantRefused):
-		p.asking = ""
-	default:
-		p.asking = ""
-		if d.GetGate() != "" && !d.GetChecksPending() {
-			p.Attempts[d.GetGate()]++
-		}
+	if p.attempts.Counts(d) && d.GetGate() != "" {
+		p.Attempts[d.GetGate()]++
 	}
 }
 

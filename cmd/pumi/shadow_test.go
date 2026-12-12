@@ -13,6 +13,7 @@ import (
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	forgev1alpha1 "getpumi.dev/pumi/api/gen/pumi/forge/v1alpha1"
 	"getpumi.dev/pumi/api/policy"
 	"getpumi.dev/pumi/internal/controlplane"
 )
@@ -54,7 +55,11 @@ func playToMerge(t *testing.T, adjust func(*controlplane.Config)) []*cloudevents
 }
 
 // requestedOf returns, for each invocation.requested of evs, the fields of its
-// document that its run is chosen by.
+// document that its run is chosen by. It leaves out the reads of the reviews,
+// which the kernel requests again each time one ends while the plan waits for
+// its approval (review-comments RVW-001), so that their number depends on how
+// long the wait lasts and not on the profile, and it leaves out the invocation's
+// number, which those reads take from the invocations after them.
 func requestedOf(t *testing.T, evs []*cloudeventsv1.CloudEvent) []string {
 	t.Helper()
 	var out []string
@@ -63,8 +68,11 @@ func requestedOf(t *testing.T, evs []*cloudeventsv1.CloudEvent) []string {
 		if err != nil {
 			t.Fatal(err)
 		}
-		out = append(out, fmt.Sprintf("%s %s %v %s %s task=%q tree=%s base=%s budget=%v thresholds=%v",
-			doc.GetInvocation(), doc.GetRole(), doc.GetComponent(), doc.GetOutputMessage(), doc.GetModelRole(),
+		if doc.GetOutputMessage() == string((&forgev1alpha1.Reviews{}).ProtoReflect().Descriptor().FullName()) {
+			continue
+		}
+		out = append(out, fmt.Sprintf("%s %v %s %s task=%q tree=%s base=%s budget=%v thresholds=%v",
+			doc.GetRole(), doc.GetComponent(), doc.GetOutputMessage(), doc.GetModelRole(),
 			doc.GetInput().GetTask(), doc.GetInput().GetTree(), doc.GetInput().GetBaseTree(), doc.GetBudget(), doc.GetMetricThresholds()))
 	}
 	return out

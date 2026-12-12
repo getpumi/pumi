@@ -116,7 +116,7 @@ func normalize(evs []*cloudeventsv1.CloudEvent) ([]*cloudeventsv1.CloudEvent, er
 // WAI-004).
 func normalizeAttributes(e *cloudeventsv1.CloudEvent, at int, ref func(int, string) (string, error)) error {
 	attrs := e.GetAttributes()
-	delete(attrs, events.ExtensionTime)
+	delete(attrs, events.AttributeTime)
 	if c, ok := attrs[events.ExtensionCause]; ok {
 		id, err := ref(at, c.GetCeString())
 		if err != nil {

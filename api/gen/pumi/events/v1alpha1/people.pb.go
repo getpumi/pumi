@@ -258,7 +258,7 @@ type EscalationRaised struct {
 	Question string `protobuf:"bytes,2,opt,name=question,proto3" json:"question,omitempty"`
 	// The cause of the wait that the transition.fired before it starts, the
 	// same as that event's wait_cause (requirement WAI-003).
-	Cause         WaitCause `protobuf:"varint,3,opt,name=cause,proto3,enum=pumi.events.v1alpha1.WaitCause" json:"cause,omitempty"`
+	WaitCause     WaitCause `protobuf:"varint,3,opt,name=wait_cause,json=waitCause,proto3,enum=pumi.events.v1alpha1.WaitCause" json:"wait_cause,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -307,9 +307,9 @@ func (x *EscalationRaised) GetQuestion() string {
 	return ""
 }
 
-func (x *EscalationRaised) GetCause() WaitCause {
+func (x *EscalationRaised) GetWaitCause() WaitCause {
 	if x != nil {
-		return x.Cause
+		return x.WaitCause
 	}
 	return WaitCause_WAIT_CAUSE_UNSPECIFIED
 }
@@ -730,11 +730,12 @@ const file_pumi_events_v1alpha1_people_proto_rawDesc = "" +
 	"\x06Answer\x12\x16\n" +
 	"\x12ANSWER_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fANSWER_APPROVED\x10\x01\x12\x13\n" +
-	"\x0fANSWER_REJECTED\x10\x02\"y\n" +
+	"\x0fANSWER_REJECTED\x10\x02\"\x82\x01\n" +
 	"\x10EscalationRaised\x12\x12\n" +
 	"\x04plan\x18\x01 \x01(\tR\x04plan\x12\x1a\n" +
-	"\bquestion\x18\x02 \x01(\tR\bquestion\x125\n" +
-	"\x05cause\x18\x03 \x01(\x0e2\x1f.pumi.events.v1alpha1.WaitCauseR\x05cause\"\xc0\x01\n" +
+	"\bquestion\x18\x02 \x01(\tR\bquestion\x12>\n" +
+	"\n" +
+	"wait_cause\x18\x03 \x01(\x0e2\x1f.pumi.events.v1alpha1.WaitCauseR\twaitCause\"\xc0\x01\n" +
 	"\x12EscalationResolved\x12\x1e\n" +
 	"\n" +
 	"escalation\x18\x01 \x01(\tR\n" +
@@ -796,7 +797,7 @@ var file_pumi_events_v1alpha1_people_proto_goTypes = []any{
 var file_pumi_events_v1alpha1_people_proto_depIdxs = []int32{
 	1, // 0: pumi.events.v1alpha1.ApprovalRecorded.answer:type_name -> pumi.events.v1alpha1.ApprovalRecorded.Answer
 	7, // 1: pumi.events.v1alpha1.ApprovalRecorded.line_comments:type_name -> pumi.events.v1alpha1.ApprovalRecorded.LineComment
-	0, // 2: pumi.events.v1alpha1.EscalationRaised.cause:type_name -> pumi.events.v1alpha1.WaitCause
+	0, // 2: pumi.events.v1alpha1.EscalationRaised.wait_cause:type_name -> pumi.events.v1alpha1.WaitCause
 	8, // 3: pumi.events.v1alpha1.EscalationResolved.tree_changes:type_name -> pumi.harness.v1alpha1.PersonChange
 	8, // 4: pumi.events.v1alpha1.RulingReversed.tree_changes:type_name -> pumi.harness.v1alpha1.PersonChange
 	5, // [5:5] is the sub-list for method output_type

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
@@ -98,6 +99,84 @@ func TestEachEventIsOneLineChainedByPrevhash(t *testing.T) {
 	if h.Position != 4 || h.Hash != hashOf(lines[3]) {
 		t.Errorf("head is %+v, want position 4 and the hash of line 4", h)
 	}
+}
+
+// TestAppendWritesTheTimeOfTheClockOnceForEachAppend: an append writes the time
+// of the clock the Log was opened with in each event's time attribute, in place
+// of any the appender gave, the same for the events of one append, before the
+// events are chained; a Log opened with no clock writes the system's time
+// (requirement WAI-004).
+//
+// Verifies: WAI-004
+func TestAppendWritesTheTimeOfTheClockOnceForEachAppend(t *testing.T) {
+	t.Parallel()
+	forged := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
+	now := time.Date(2026, 12, 11, 10, 0, 0, 0, time.UTC)
+	calls := 0
+	clock := func() time.Time {
+		calls++
+		return now.Add(time.Duration(calls) * time.Hour)
+	}
+	l, err := Open(t.Context(), newClone(t), WithClock(clock))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = l.Close() })
+	given := planAdded(t, "e1", "plan-1")
+	events.SetTime(given, forged)
+	mustAppend(t, l, given, planAdded(t, "e2", "plan-2"))
+	mustAppend(t, l, planAdded(t, "e3", "plan-1"))
+
+	lines := readLines(t, l.Dir())
+	if len(lines) != 3 {
+		t.Fatalf("log.jsonl has %d lines, want 3", len(lines))
+	}
+	want := []time.Time{now.Add(time.Hour), now.Add(time.Hour), now.Add(2 * time.Hour)}
+	for i, line := range lines {
+		e := decodeLine(t, line)
+		got, ok := events.TimeOf(e)
+		if !ok || !got.Equal(want[i]) {
+			t.Errorf("line %d has the time %v (%v), want %v", i+1, got, ok, want[i])
+		}
+		if i > 0 && attr(e, events.ExtensionPrevHash) != hashOf(lines[i-1]) {
+			t.Errorf("line %d does not chain the line before it as stored", i+1)
+		}
+	}
+	if calls != 2 {
+		t.Errorf("the clock was read %d times for two appends, want 2", calls)
+	}
+	// The appender's own event is not changed.
+	if got, ok := events.TimeOf(given); !ok || !got.Equal(forged) {
+		t.Errorf("the appender's event has the time %v (%v), want it unchanged", got, ok)
+	}
+}
+
+// TestALogWithNoClockWritesTheSystemsTime: a Log opened with no clock writes the
+// system's time in the events it appends (requirement WAI-004).
+//
+// Verifies: WAI-004
+func TestALogWithNoClockWritesTheSystemsTime(t *testing.T) {
+	t.Parallel()
+	before := time.Now()
+	l := open(t, newClone(t))
+	mustAppend(t, l, planAdded(t, "e1", "plan-1"))
+	got, ok := events.TimeOf(decodeLine(t, readLines(t, l.Dir())[0]))
+	if !ok {
+		t.Fatal("a Log with no clock wrote no time")
+	}
+	if got.Before(before.Add(-time.Second)) || got.After(time.Now().Add(time.Second)) {
+		t.Errorf("a Log with no clock wrote the time %v, want the system's time", got)
+	}
+}
+
+// decodeLine returns the event that line is the protojson of.
+func decodeLine(t *testing.T, line []byte) *cloudeventsv1.CloudEvent {
+	t.Helper()
+	var e cloudeventsv1.CloudEvent
+	if err := protojson.Unmarshal(line, &e); err != nil {
+		t.Fatal(err)
+	}
+	return &e
 }
 
 // checkLine checks that line n is the protojson of a valid Pumi event of

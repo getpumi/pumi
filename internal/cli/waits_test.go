@@ -9,21 +9,8 @@ import (
 	"time"
 
 	"getpumi.dev/pumi/api/events"
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 )
-
-// addAt returns a function that adds the event that events.New returns to the
-// log, with the time attribute at, as the control plane writes it.
-func (f *fakeLog) addAt(at time.Time) func(*cloudeventsv1.CloudEvent, error) {
-	return func(e *cloudeventsv1.CloudEvent, err error) {
-		f.t.Helper()
-		if err == nil {
-			events.SetTime(e, at)
-		}
-		f.add(e, err)
-	}
-}
 
 // rowOf returns the line of the plans' table of out that starts with plan.
 func rowOf(t *testing.T, out, plan string) []string {
@@ -76,6 +63,31 @@ func TestStatusShowsTheCauseOfAnOpenWait(t *testing.T) {
 			if strings.Contains(row, notWant) {
 				t.Errorf("the line of the plan %s is %q, want no cause or time (%q)", plan, row, notWant)
 			}
+		}
+	}
+}
+
+// TestStatusShowsTheCauseAloneForAnEventWithNoTime: for a plan whose last
+// transition.fired has a wait cause and no time, pumi status shows the cause in
+// words alone, with no time.
+//
+// Verifies: WAI-005
+func TestStatusShowsTheCauseAloneForAnEventWithNoTime(t *testing.T) {
+	t.Parallel()
+	f := &fakeLog{t: t}
+	f.add(events.New(&eventsv1alpha1.PlanAdded{Plan: "p", Track: "t"}, f.next()))
+	f.add(events.New(&eventsv1alpha1.TransitionFired{
+		Plan: "p", FromState: "planning", ToState: "waiting-for-you", Trigger: "failed", Action: "escalate",
+		WaitCause: eventsv1alpha1.WaitCause_WAIT_CAUSE_CAP,
+	}, f.next()))
+	row := rowOf(t, statusRun(t, f, approvalWorkflow), "p")
+	joined := strings.Join(row, " ")
+	if !strings.Contains(joined, "cap reached") {
+		t.Errorf("the line of the plan is %q, want it to hold the cause", joined)
+	}
+	for _, notWant := range []string{"since", "0001-01-01"} {
+		if strings.Contains(joined, notWant) {
+			t.Errorf("the line of the plan is %q, want no time (%q)", joined, notWant)
 		}
 	}
 }

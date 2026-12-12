@@ -82,7 +82,7 @@ message EscalationRaised {
   string question = 2;
   // The cause of the wait that the transition.fired before it starts, the
   // same as that event's wait_cause (requirement WAI-003).
-  WaitCause cause = 3;
+  WaitCause wait_cause = 3;
 }
 
 // EscalationResolved is the data of dev.getpumi.escalation.resolved: the

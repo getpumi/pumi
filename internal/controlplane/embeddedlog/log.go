@@ -70,19 +70,19 @@ type Log struct {
 	// trace, when set, is called before each step of an append. Tests use
 	// it to see the order of the steps.
 	trace func(step string)
-	// now, when set, gives the time that an append writes in the time
-	// attribute of each event, in place of any it has (requirement WAI-004).
+	// now gives the time that an append writes in the time attribute of each
+	// event, in place of any it has (requirement WAI-004).
 	now func() time.Time
 }
 
-// SetClock makes the Log write now() in the time attribute of each event it
-// appends from then on, in place of any time the appender gave, before the
-// event is chained (requirement WAI-004). The control plane gives it its
-// clock.
-func (l *Log) SetClock(now func() time.Time) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.now = now
+// Option is a setting of Open.
+type Option func(*Log)
+
+// WithClock makes the Log take its time from now, which a wiring that gives the
+// control plane a clock gives the Log too. Without it, the Log uses the system's
+// clock (requirement WAI-004).
+func WithClock(now func() time.Time) Option {
+	return func(l *Log) { l.now = now }
 }
 
 // record is what the Log keeps in memory for one committed event: its type
@@ -99,14 +99,15 @@ type record struct {
 // pumi/ under the clone's common git directory, which every worktree of
 // the clone shares. It creates them when they do not exist. It fails at
 // once when another Log of the clone is open, in this process or in
-// another.
+// another. The time that an append writes in each event is the system's, unless
+// WithClock gives another clock.
 //
 // Open reads the whole log: it drops the lines after the committed head,
 // which an append that never returned wrote, and stops with an error that
 // names the line when a committed line does not parse as a Pumi event, does
 // not chain to the line before it, or does not match the head. It never
 // repairs the log.
-func Open(ctx context.Context, dir string) (*Log, error) {
+func Open(ctx context.Context, dir string, opts ...Option) (*Log, error) {
 	common, err := commonDir(ctx, dir)
 	if err != nil {
 		return nil, err
@@ -135,6 +136,10 @@ func Open(ctx context.Context, dir string) (*Log, error) {
 	l := &Log{
 		dir: pumi, root: root, lock: lock,
 		bySubject: map[string][]uint64{}, byType: map[string][]uint64{}, changed: make(chan struct{}),
+		now: time.Now,
+	}
+	for _, opt := range opts {
+		opt(l)
 	}
 	if err := l.load(); err != nil {
 		_ = l.release()
@@ -423,6 +428,8 @@ func (l *Log) encode(evs []*cloudeventsv1.CloudEvent) ([]byte, []record, string,
 	var buf bytes.Buffer
 	records := make([]record, 0, len(evs))
 	hash := l.hash
+	// The events of one append share one time.
+	now := l.now()
 	for i, original := range evs {
 		e, ok := proto.Clone(original).(*cloudeventsv1.CloudEvent)
 		if !ok || e == nil {
@@ -431,7 +438,7 @@ func (l *Log) encode(evs []*cloudeventsv1.CloudEvent) ([]byte, []record, string,
 		if e.Attributes == nil {
 			e.Attributes = map[string]*cloudeventsv1.CloudEvent_CloudEventAttributeValue{}
 		}
-		l.stamp(e, hash)
+		l.stamp(e, hash, now)
 		if err := events.Validate(e); err != nil {
 			return nil, nil, "", fmt.Errorf("event %d of the append: %w", i+1, err)
 		}
@@ -454,14 +461,12 @@ func (l *Log) encode(evs []*cloudeventsv1.CloudEvent) ([]byte, []record, string,
 	return buf.Bytes(), records, hash, nil
 }
 
-// stamp writes the attributes that the Log owns on e: the tenant, the time of
-// its clock when it has one, and the prevhash, which chains e to the line
-// whose hash is hash and is left out when there is none.
-func (l *Log) stamp(e *cloudeventsv1.CloudEvent, hash string) {
+// stamp writes the attributes that the Log owns on e: the tenant, the time now,
+// and the prevhash, which chains e to the line whose hash is hash and is left
+// out when there is none.
+func (l *Log) stamp(e *cloudeventsv1.CloudEvent, hash string, now time.Time) {
 	e.Attributes[events.ExtensionTenant] = stringValue(Tenant)
-	if l.now != nil {
-		events.SetTime(e, l.now())
-	}
+	events.SetTime(e, now)
 	delete(e.Attributes, events.ExtensionPrevHash)
 	if hash != "" {
 		e.Attributes[events.ExtensionPrevHash] = stringValue(hash)

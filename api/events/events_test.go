@@ -497,6 +497,38 @@ func TestValidateRefusesATimeThatIsNotATimestamp(t *testing.T) {
 	}
 }
 
+// TestValidateRefusesATimestampThatIsNotATime checks that a time attribute whose
+// timestamp is nil or out of range is refused, as TimeOf would not read it.
+// Verifies: WAI-004
+func TestValidateRefusesATimestampThatIsNotATime(t *testing.T) {
+	t.Parallel()
+	for name, ts := range map[string]*timestamppb.Timestamp{
+		"a nil timestamp":                nil,
+		"a timestamp before year 1":      {Seconds: -62135596801},
+		"a timestamp after year 9999":    {Seconds: 253402300800},
+		"a timestamp with bad nanos":     {Seconds: 1, Nanos: 1_000_000_000},
+		"a timestamp with negative nano": {Seconds: 1, Nanos: -1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e := valid(t)
+			e.Attributes[AttributeTime] = &cloudeventsv1.CloudEvent_CloudEventAttributeValue{
+				Attr: &cloudeventsv1.CloudEvent_CloudEventAttributeValue_CeTimestamp{CeTimestamp: ts},
+			}
+			err := Validate(e)
+			if err == nil {
+				t.Fatal("Validate() = nil, want an error")
+			}
+			if !strings.Contains(err.Error(), "time") {
+				t.Errorf("Validate() error = %q, want it to name the time attribute", err)
+			}
+			if _, ok := TimeOf(e); ok {
+				t.Error("TimeOf reads a time from the timestamp that Validate refuses")
+			}
+		})
+	}
+}
+
 // TestSetTimeAndTimeOfRoundTrip: the time that SetTime writes is the one that
 // TimeOf reads, and TimeOf reports none for an event with no time or a time that
 // is a string.
@@ -516,7 +548,7 @@ func TestSetTimeAndTimeOfRoundTrip(t *testing.T) {
 	if err := Validate(e); err != nil {
 		t.Errorf("Validate() = %v for an event with a time", err)
 	}
-	e.Attributes[ExtensionTime] = str("2026-12-11T10:00:00Z")
+	e.Attributes[AttributeTime] = str("2026-12-11T10:00:00Z")
 	if _, ok := TimeOf(e); ok {
 		t.Error("TimeOf reports a time for a time that is a string")
 	}

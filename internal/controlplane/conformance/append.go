@@ -4,11 +4,14 @@
 package conformance
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"sync"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect/v2"
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -90,9 +93,10 @@ func appendWritesTenantAndPrevhash(t *testing.T, c Clients) {
 func appendWritesTheTimeFromTheClock(t *testing.T, p Plane) {
 	forged := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
 	first := escalationRaised(t, "plan-a")
-	first.Attributes[events.ExtensionTime] = &cloudeventsv1.CloudEvent_CloudEventAttributeValue{
+	first.Attributes[events.AttributeTime] = &cloudeventsv1.CloudEvent_CloudEventAttributeValue{
 		Attr: &cloudeventsv1.CloudEvent_CloudEventAttributeValue_CeTimestamp{CeTimestamp: timestamppb.New(forged)},
 	}
+	start := p.Now()
 	mustAppend(t, p.Clients, Kernel, []*cloudeventsv1.CloudEvent{first})
 	p.Advance(time.Hour)
 	mustAppend(t, p.Clients, Person, []*cloudeventsv1.CloudEvent{addedTo(t, "plan-b", "main")})
@@ -106,7 +110,7 @@ func appendWritesTheTimeFromTheClock(t *testing.T, p Plane) {
 	}
 	var times []time.Time
 	for _, e := range res.GetEvents() {
-		attr, ok := e.GetEvent().GetAttributes()[events.ExtensionTime]
+		attr, ok := e.GetEvent().GetAttributes()[events.AttributeTime]
 		if !ok {
 			t.Fatalf("event %d has no time attribute", e.GetPosition())
 		}
@@ -116,14 +120,19 @@ func appendWritesTheTimeFromTheClock(t *testing.T, p Plane) {
 		}
 		times = append(times, stamp.CeTimestamp.AsTime())
 	}
-	if times[0].Equal(forged) {
-		t.Errorf("the first event has the time %v that its appender gave, want the control plane's", times[0])
+	if !times[0].Equal(start) {
+		t.Errorf("the first event has the time %v, want the control plane's %v and not the %v that its appender gave", times[0], start, forged)
 	}
-	if got := times[1].Sub(times[0]); got != time.Hour {
-		t.Errorf("the second event is %v after the first, want the hour that the clock advanced", got)
+	if want := start.Add(time.Hour); !times[1].Equal(want) {
+		t.Errorf("the second event has the time %v, want the control plane's %v", times[1], want)
 	}
-	if prev := prevhash(res.GetEvents()[1].GetEvent()); prev == "" || prev == forgedPrevHash {
-		t.Errorf("the second event has the prevhash %q, want the hash of the first as stored", prev)
+	stored, err := protojson.Marshal(res.GetEvents()[0].GetEvent())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(stored)
+	if prev, want := prevhash(res.GetEvents()[1].GetEvent()), "sha256:"+hex.EncodeToString(sum[:]); prev != want {
+		t.Errorf("the second event has the prevhash %q, want %q, the hash of the first as stored with its time", prev, want)
 	}
 }
 

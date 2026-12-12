@@ -36,7 +36,9 @@ type Config struct {
 	// Project is the project that the plans are in.
 	Project Project
 	// Clock is the source of time of the lease timers and of Claim's wait;
-	// the operating system's clock when it is nil.
+	// the operating system's clock when it is nil. It is not the clock of the
+	// event log's time attribute: the wiring that sets it gives the same clock
+	// to embeddedlog.Open with embeddedlog.WithClock (requirement WAI-004).
 	Clock Clock
 	// LeaseTimeout is how long a lease lasts unless a heartbeat renews it;
 	// DefaultLeaseTimeout when it is 0.

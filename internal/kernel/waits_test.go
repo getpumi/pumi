@@ -9,6 +9,8 @@ import (
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
+	"getpumi.dev/pumi/internal/kernel/workflow"
 )
 
 // finishedAs lets the plan of r enter state, follows the invocation.requested
@@ -50,7 +52,7 @@ func causesOf(t *testing.T, evs []*cloudeventsv1.CloudEvent) (fired map[string]e
 			if err := unpack(e, &er); err != nil {
 				t.Fatal(err)
 			}
-			raised = append(raised, er.GetCause())
+			raised = append(raised, er.GetWaitCause())
 		}
 	}
 	return fired, order, raised
@@ -184,6 +186,76 @@ func TestAWaitForAPersonHasItsCause(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			checkWait(t, c, c.run(t))
+		})
+	}
+}
+
+// causeCase is a transition and the cause that waitCause gives it: the trigger,
+// the transition's action and target, and the policies that denied the
+// transitions tried before it.
+type causeCase struct {
+	name     string
+	trigger  string
+	action   string
+	target   string
+	policies []string
+	want     eventsv1alpha1.WaitCause
+}
+
+// causeStates are the states that the causeCases go to: one with no gate, one
+// for each gate that waits for an approval, the wait for the approval of an
+// exception and a plain wait.
+var causeStates = map[string]*workflowv1alpha1.State{
+	"plain":   {Name: "plain"},
+	"merge":   {Name: "merge", Gate: mergeApprovalGate},
+	"confirm": {Name: "confirm", Gate: confirmationGate},
+	"exc":     {Name: "exc", Entry: &workflowv1alpha1.State_Wait{Wait: &workflowv1alpha1.Wait{ExceptionApproval: true}}},
+	"wait":    {Name: "wait", Entry: &workflowv1alpha1.State_Wait{Wait: &workflowv1alpha1.Wait{}}},
+}
+
+// causeCases hold a case for each approval alternative of waitCause and for each
+// pair of causes that the order of requirement WAI-002 decides between.
+var causeCases = []causeCase{
+	{"a transition that is not into a wait", "result", "retry", "plain", nil, eventsv1alpha1.WaitCause_WAIT_CAUSE_UNSPECIFIED},
+	{"a denial by the caps of a transition that is not into a wait", "result", "retry", "plain", []string{capsPolicy}, eventsv1alpha1.WaitCause_WAIT_CAUSE_UNSPECIFIED},
+	{"a cap reached", string(workflow.CapReached), escalate, "wait", nil, eventsv1alpha1.WaitCause_WAIT_CAUSE_CAP},
+	{"a cap reached before an approval", string(workflow.CapReached), escalate, "merge", nil, eventsv1alpha1.WaitCause_WAIT_CAUSE_CAP},
+	{"the caps denied before an approval gate", "result", "mergeApproval", "merge", []string{capsPolicy}, eventsv1alpha1.WaitCause_WAIT_CAUSE_CAP},
+	{"the caps denied before a request for commands", "result", requestGrantAction, "wait", []string{capsPolicy}, eventsv1alpha1.WaitCause_WAIT_CAUSE_CAP},
+	{"the caps denied in doubt", InDoubt, escalate, "wait", []string{capsPolicy}, eventsv1alpha1.WaitCause_WAIT_CAUSE_CAP},
+	{"in doubt", InDoubt, escalate, "wait", nil, eventsv1alpha1.WaitCause_WAIT_CAUSE_IN_DOUBT},
+	{"in doubt before an approval", InDoubt, requestGrantAction, "wait", nil, eventsv1alpha1.WaitCause_WAIT_CAUSE_IN_DOUBT},
+	{"in doubt before attempts used up", InDoubt, escalate, "wait", []string{attemptsLeftPolicy}, eventsv1alpha1.WaitCause_WAIT_CAUSE_IN_DOUBT},
+	{"a request for commands", "asked", requestGrantAction, "wait", nil, eventsv1alpha1.WaitCause_WAIT_CAUSE_APPROVAL},
+	{"the merge approval gate", "result", escalate, "merge", nil, eventsv1alpha1.WaitCause_WAIT_CAUSE_APPROVAL},
+	{"the confirmation gate", "result", "confirm", "confirm", nil, eventsv1alpha1.WaitCause_WAIT_CAUSE_APPROVAL},
+	{"the wait for the approval of an exception", "result", escalate, "exc", nil, eventsv1alpha1.WaitCause_WAIT_CAUSE_APPROVAL},
+	{"a denial by the approval policy", "result", escalate, "wait", []string{gateApprovalPolicy}, eventsv1alpha1.WaitCause_WAIT_CAUSE_APPROVAL},
+	{"a denial by the approval policy of the retry", "failed", escalate, "wait", []string{gateApprovalRetryID}, eventsv1alpha1.WaitCause_WAIT_CAUSE_APPROVAL},
+	{"an approval before attempts used up", "failed", escalate, "merge", []string{attemptsLeftPolicy}, eventsv1alpha1.WaitCause_WAIT_CAUSE_APPROVAL},
+	{"an approval before a failed run", "failed", requestGrantAction, "wait", nil, eventsv1alpha1.WaitCause_WAIT_CAUSE_APPROVAL},
+	{"attempts used up", "result", escalate, "wait", []string{attemptsLeftPolicy}, eventsv1alpha1.WaitCause_WAIT_CAUSE_ATTEMPTS},
+	{"attempts used up before a failed run", string(workflow.Failed), escalate, "wait", []string{attemptsLeftPolicy}, eventsv1alpha1.WaitCause_WAIT_CAUSE_ATTEMPTS},
+	{"a failed run", string(workflow.Failed), escalate, "wait", []string{"gate.other"}, eventsv1alpha1.WaitCause_WAIT_CAUSE_FAILED},
+	{"a question", "result", escalate, "wait", nil, eventsv1alpha1.WaitCause_WAIT_CAUSE_QUESTION},
+}
+
+// TestTheCauseIsTheFirstRuleThatHolds: waitCause gives the cause of the first
+// rule of WAI-002 that holds, and none for a transition that is not into a wait
+// for a person, for each approval alternative and each pair of causes in the
+// order of the rules.
+//
+// Verifies: WAI-001, WAI-002
+func TestTheCauseIsTheFirstRuleThatHolds(t *testing.T) {
+	t.Parallel()
+	r := &planRun{states: causeStates}
+	for _, c := range causeCases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			got := r.waitCause(c.trigger, workflow.Transition{Action: c.action, Target: c.target}, c.policies)
+			if got != c.want {
+				t.Errorf("waitCause(%q, %s into %s, %v) = %v, want %v", c.trigger, c.action, c.target, c.policies, got, c.want)
+			}
 		})
 	}
 }

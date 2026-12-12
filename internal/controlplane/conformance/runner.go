@@ -20,9 +20,10 @@ import (
 	"getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1/runnerv1alpha1connect"
 )
 
-// runnerTests are the cases of RunnerService (decisions 0024, 0035, 0152,
-// 0153, 0156 and 0163).
-var runnerTests = []struct {
+// planeTests are the cases that need more of the control plane than its
+// ControlPlaneService clients: the cases of RunnerService (decisions 0024, 0035,
+// 0152, 0153, 0156 and 0163) and the case of its clock, which also appends.
+var planeTests = []struct {
 	name string
 	test func(t *testing.T, p Plane)
 }{

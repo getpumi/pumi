@@ -24,7 +24,13 @@ const (
 )
 
 // The policies whose denial of a transition names the cause of the wait that
-// follows (requirement WAI-002).
+// follows (requirement WAI-002). invariant.caps is defined in
+// api/policy/invariants.cedar and core.attempts-left in api/policy/core.cedar,
+// which every set holds; gate.approval and gate.approval.retry are defined in
+// the public set's gates.cedar (api/policy/public/gates.cedar). A lower set that
+// renames gate.approval or gate.approval.retry changes the cause of the waits
+// that its gates denied: they become a question, a failed run or attempts used
+// up, by the rest of the rule.
 const (
 	capsPolicy          = "invariant.caps"
 	attemptsLeftPolicy  = "core.attempts-left"
@@ -36,8 +42,17 @@ const (
 // into a wait for a person: its action is escalate or requestGrant, or its
 // target's gate is mergeApproval or confirmation (requirement WAI-001).
 func (r *planRun) startsWait(t workflow.Transition) bool {
+	return t.Action == escalate || r.asksForApproval(t)
+}
+
+// asksForApproval reports whether the transition t is into a wait for a
+// person's approval by what it is and not by what denied the transitions before
+// it: its action is requestGrant, its target's gate is mergeApproval or
+// confirmation, or its target waits for the approval of an exception
+// (requirements WAI-001 and WAI-002).
+func (r *planRun) asksForApproval(t workflow.Transition) bool {
 	gate := r.states[t.Target].GetGate()
-	return t.Action == escalate || t.Action == requestGrantAction || gate == mergeApprovalGate || gate == confirmationGate
+	return t.Action == requestGrantAction || gate == mergeApprovalGate || gate == confirmationGate || r.waitsForApproval(t.Target)
 }
 
 // waitCause returns the cause of the wait that the transition t, fired on
@@ -49,14 +64,12 @@ func (r *planRun) waitCause(trigger string, t workflow.Transition, policies []st
 	if !r.startsWait(t) {
 		return eventsv1alpha1.WaitCause_WAIT_CAUSE_UNSPECIFIED
 	}
-	gate := r.states[t.Target].GetGate()
 	switch {
 	case trigger == string(workflow.CapReached) || slices.Contains(policies, capsPolicy):
 		return eventsv1alpha1.WaitCause_WAIT_CAUSE_CAP
 	case trigger == InDoubt:
 		return eventsv1alpha1.WaitCause_WAIT_CAUSE_IN_DOUBT
-	case t.Action == requestGrantAction || gate == mergeApprovalGate || gate == confirmationGate || r.waitsForApproval(t.Target) ||
-		slices.Contains(policies, gateApprovalPolicy) || slices.Contains(policies, gateApprovalRetryID):
+	case r.asksForApproval(t) || slices.Contains(policies, gateApprovalPolicy) || slices.Contains(policies, gateApprovalRetryID):
 		return eventsv1alpha1.WaitCause_WAIT_CAUSE_APPROVAL
 	case slices.Contains(policies, attemptsLeftPolicy):
 		return eventsv1alpha1.WaitCause_WAIT_CAUSE_ATTEMPTS

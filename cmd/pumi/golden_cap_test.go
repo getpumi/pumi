@@ -69,8 +69,8 @@ func checkCapEscalation(t *testing.T, report step, want string) {
 		t.Errorf("the question %q does not hold %q", q, want)
 	}
 	// Verifies: WAI-002, WAI-003
-	if last.GetWaitCause() != eventsv1alpha1.WaitCause_WAIT_CAUSE_CAP || escalation.GetCause() != eventsv1alpha1.WaitCause_WAIT_CAUSE_CAP {
-		t.Errorf("the transition has the wait cause %v and the escalation the cause %v, want cap reached for both", last.GetWaitCause(), escalation.GetCause())
+	if last.GetWaitCause() != eventsv1alpha1.WaitCause_WAIT_CAUSE_CAP || escalation.GetWaitCause() != eventsv1alpha1.WaitCause_WAIT_CAUSE_CAP {
+		t.Errorf("the transition has the wait cause %v and the escalation the cause %v, want cap reached for both", last.GetWaitCause(), escalation.GetWaitCause())
 	}
 }
 

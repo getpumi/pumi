@@ -1943,7 +1943,7 @@ func (r *planRun) readTrunk(ctx context.Context) error {
 // challenge and rule the dispute, and names why in place of a denial, so that
 // the next transition fires (arbitration ARB-001 and ARB-006).
 func (r *planRun) fire(ctx context.Context, e *cloudeventsv1.CloudEvent, trigger string, ts []workflow.Transition) error {
-	var denials, denying []string
+	var denials, denyingPolicies []string
 	made := r.k.madeFor(e.GetId())
 	i := 0
 	for _, t := range ts {
@@ -1996,10 +1996,10 @@ func (r *planRun) fire(ctx context.Context, e *cloudeventsv1.CloudEvent, trigger
 			}
 		}
 		if d.allow {
-			return r.transition(ctx, e, trigger, t, d, denials, denying)
+			return r.transition(ctx, e, trigger, t, d, denials, denyingPolicies)
 		}
 		denials = append(denials, denial(t.Action, d.policies))
-		denying = append(denying, d.policies...)
+		denyingPolicies = append(denyingPolicies, d.policies...)
 	}
 	return nil
 }
@@ -2148,13 +2148,13 @@ func writeEnd(entries []*controlplanev1alpha1.Entry) uint64 {
 // learns of in a heartbeat and reports it cancelled, and a result that
 // comes after the plan is final fires nothing (decisions 0035 and 0192).
 func (r *planRun) transition(ctx context.Context, e *cloudeventsv1.CloudEvent, trigger string, t workflow.Transition,
-	d decision, denials, denying []string,
+	d decision, denials, denyingPolicies []string,
 ) error {
 	target := r.states[t.Target]
-	cause := r.waitCause(trigger, t, denying)
+	waitCause := r.waitCause(trigger, t, denyingPolicies)
 	tf, err := r.event(&eventsv1alpha1.TransitionFired{
 		Plan: r.plan, FromState: r.state, ToState: t.Target, Trigger: trigger, Decision: d.id, Gate: target.GetGate(), Action: t.Action,
-		ChecksPending: t.ChecksPending, WaitCause: cause,
+		ChecksPending: t.ChecksPending, WaitCause: waitCause,
 	}, e.GetId())
 	if err != nil {
 		return err
@@ -2193,7 +2193,7 @@ func (r *planRun) transition(ctx context.Context, e *cloudeventsv1.CloudEvent, t
 	}
 	if t.Action == escalate {
 		raised, err := r.event(&eventsv1alpha1.EscalationRaised{
-			Plan: r.plan, Question: r.escalationQuestion(trigger, t.Target, denials), Cause: cause,
+			Plan: r.plan, Question: r.escalationQuestion(trigger, t.Target, denials), WaitCause: waitCause,
 		}, tf.GetId())
 		if err != nil {
 			return err

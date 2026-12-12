@@ -108,7 +108,6 @@ func New(log *embeddedlog.Log, cfg Config) (*Service, error) {
 		log: log, cfg: cfg, decider: decider, digest: Digest(cfg), catalog: catalog,
 		projections: map[string]projections.Projection{}, runs: newRuns(cfg),
 	}
-	log.SetClock(s.runs.clock.Now)
 	for _, p := range projections.All() {
 		s.projections[p.Fact] = p
 	}

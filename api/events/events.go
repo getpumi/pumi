@@ -96,10 +96,10 @@ const (
 // subject is the CloudEvents attribute that names what the event is about.
 const subject = "subject"
 
-// ExtensionTime names the CloudEvents time attribute, a timestamp that the
-// control plane writes from its clock when it appends an event (requirement
-// WAI-004).
-const ExtensionTime = "time"
+// AttributeTime names the time attribute, a CloudEvents core attribute and not a
+// Pumi extension: a timestamp that the control plane writes from its clock when
+// it appends an event (requirement WAI-004).
+const AttributeTime = "time"
 
 // dataOf gives the data message of each type.
 var dataOf = map[string]proto.Message{
@@ -151,7 +151,7 @@ func SetTime(e *cloudeventsv1.CloudEvent, t time.Time) {
 	if e.Attributes == nil {
 		e.Attributes = map[string]*cloudeventsv1.CloudEvent_CloudEventAttributeValue{}
 	}
-	e.Attributes[ExtensionTime] = &cloudeventsv1.CloudEvent_CloudEventAttributeValue{
+	e.Attributes[AttributeTime] = &cloudeventsv1.CloudEvent_CloudEventAttributeValue{
 		Attr: &cloudeventsv1.CloudEvent_CloudEventAttributeValue_CeTimestamp{CeTimestamp: timestamppb.New(t)},
 	}
 }
@@ -159,8 +159,8 @@ func SetTime(e *cloudeventsv1.CloudEvent, t time.Time) {
 // TimeOf returns the time attribute of e, and whether e has one that is a
 // timestamp (requirement WAI-004).
 func TimeOf(e *cloudeventsv1.CloudEvent) (time.Time, bool) {
-	stamp, ok := e.GetAttributes()[ExtensionTime].GetAttr().(*cloudeventsv1.CloudEvent_CloudEventAttributeValue_CeTimestamp)
-	if !ok || stamp.CeTimestamp == nil {
+	stamp, ok := e.GetAttributes()[AttributeTime].GetAttr().(*cloudeventsv1.CloudEvent_CloudEventAttributeValue_CeTimestamp)
+	if !ok || stamp.CeTimestamp.CheckValid() != nil {
 		return time.Time{}, false
 	}
 	return stamp.CeTimestamp.AsTime(), true
@@ -352,8 +352,9 @@ var dataRules = map[string]func(proto.Message) error{
 var stringAttributes = []string{subject, ExtensionTenant, ExtensionSchemaVersion, ExtensionCause, ExtensionPrevHash}
 
 // otherAttributes are the optional attributes of the CloudEvents
-// specification that Pumi does not write and accepts.
-var otherAttributes = []string{ExtensionTime, "datacontenttype", "dataschema"}
+// specification that Pumi accepts: the time, which the control plane writes
+// and validateTime checks, and two that Pumi does not write.
+var otherAttributes = []string{AttributeTime, "datacontenttype", "dataschema"}
 
 // schemaVersion is the form of the schemaversion extension: a semantic
 // version, with its major and its minor version first.
@@ -362,8 +363,8 @@ var schemaVersion = regexp.MustCompile(`^(([0-9]+)\.[0-9]+)\.[0-9]+$`)
 // validateAttributes checks the attributes: no attribute other than those of
 // stringAttributes and otherAttributes, tenant and schemaversion present,
 // each attribute of stringAttributes that is present a non-empty string,
-// schemaversion compatible with SchemaVersion, and prevhash
-// sha256:<hex>.
+// schemaversion compatible with SchemaVersion, prevhash sha256:<hex>, and
+// the time, when present, a valid timestamp.
 func validateAttributes(attrs map[string]*cloudeventsv1.CloudEvent_CloudEventAttributeValue) error {
 	for name := range attrs {
 		if !slices.Contains(stringAttributes, name) && !slices.Contains(otherAttributes, name) {
@@ -391,15 +392,20 @@ func validateAttributes(attrs map[string]*cloudeventsv1.CloudEvent_CloudEventAtt
 	return validateTime(attrs)
 }
 
-// validateTime checks that the time attribute, when present, is a timestamp
-// (requirement WAI-004).
+// validateTime checks that the time attribute, when present, is a valid
+// timestamp: not nil and within the range of years 1 to 9999 (requirement
+// WAI-004).
 func validateTime(attrs map[string]*cloudeventsv1.CloudEvent_CloudEventAttributeValue) error {
-	v, ok := attrs[ExtensionTime]
+	v, ok := attrs[AttributeTime]
 	if !ok {
 		return nil
 	}
-	if _, ok := v.GetAttr().(*cloudeventsv1.CloudEvent_CloudEventAttributeValue_CeTimestamp); !ok {
+	stamp, ok := v.GetAttr().(*cloudeventsv1.CloudEvent_CloudEventAttributeValue_CeTimestamp)
+	if !ok {
 		return errors.New("the time attribute is not a timestamp")
+	}
+	if err := stamp.CeTimestamp.CheckValid(); err != nil {
+		return fmt.Errorf("the time attribute is not a valid timestamp: %w", err)
 	}
 	return nil
 }

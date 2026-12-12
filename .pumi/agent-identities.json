@@ -19,6 +19,11 @@
       "name": "dependabot[bot]",
       "email": "support@github.com",
       "reason": "Dependabot signs off with this email when a repository requires sign-off on web-based commits. Listing it means that such a line does not count as a person's sign-off (decision 0131)."
+    },
+    {
+      "name": "pumi-bot",
+      "email": "368070772+pumi-bot@users.noreply.github.com",
+      "reason": "Pumi's own runs push, open pull requests and merge on getpumi/pumi as this machine account until Pumi's GitHub App in E13 (decision 0626). A squash merge is authored by its pull request's author, so this account authors the merge commits of Pumi's own changes. Listing it means that a commit it authors passes only with a person's Signed-off-by line (decision 0081)."
     }
   ]
 }

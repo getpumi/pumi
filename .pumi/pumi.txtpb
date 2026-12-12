@@ -215,7 +215,8 @@ project {
   # check does not count as a person's (decision 0405).
   agent_emails: [
     "noreply@anthropic.com", "pumi@pumi.invalid",
-    "49699333+dependabot[bot]@users.noreply.github.com", "support@github.com"
+    "49699333+dependabot[bot]@users.noreply.github.com", "support@github.com",
+    "368070772+pumi-bot@users.noreply.github.com"
   ]
 }
 

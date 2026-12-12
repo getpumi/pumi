@@ -14,6 +14,7 @@ import (
 	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 )
 
 // answerFlags are the flags of pumi answer.
@@ -56,13 +57,17 @@ func (f *answerFlags) answer(ctx context.Context, s *Session, args []string, w i
 	}
 	// A plan that waits for a person's approval of an exception is answered with
 	// pumi grant, which writes the tree of the entries (requirement EXC-011).
-	if err := refuseApprovalWait(ctx, s, p); err != nil {
+	wf, err := s.View.GetWorkflow(ctx, &controlplanev1alpha1.GetWorkflowRequest{})
+	if err != nil {
+		return fmt.Errorf("cannot read the workflow: %w", err)
+	}
+	if err := refuseApprovalWait(wf.GetWorkflow(), p); err != nil {
 		return err
 	}
 	// Only an implementer's question, whose transition fired on questioned, can
 	// send the plan back to planning (decision 0632).
 	if f.replan {
-		if err := refuseReplan(ctx, s, p); err != nil {
+		if err := refuseReplan(wf.GetWorkflow(), p); err != nil {
 			return err
 		}
 	}
@@ -128,17 +133,14 @@ func (f *answerFlags) readTree(ctx context.Context, s *Session, name, state stri
 }
 
 // refuseReplan returns the error of pumi answer --replan for the plan p, which
-// does not wait on an implementer's question, or waits in a state that has no transition marked replan back to
-// planning (decision 0632), and nil otherwise.
-func refuseReplan(ctx context.Context, s *Session, p *plan) error {
+// does not wait on an implementer's question, or waits in a state of the
+// workflow wf that has no transition marked replan back to planning (decision
+// 0632), and nil otherwise.
+func refuseReplan(wf *workflowv1alpha1.Workflow, p *plan) error {
 	if !p.questioned {
 		return fmt.Errorf("the plan %s does not wait on an implementer's question, so --replan has no use", p.name)
 	}
-	wf, err := s.View.GetWorkflow(ctx, &controlplanev1alpha1.GetWorkflowRequest{})
-	if err != nil {
-		return fmt.Errorf("cannot read the workflow: %w", err)
-	}
-	for _, st := range wf.GetWorkflow().GetStates() {
+	for _, st := range wf.GetStates() {
 		if st.GetName() != p.state {
 			continue
 		}

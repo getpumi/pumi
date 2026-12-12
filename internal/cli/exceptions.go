@@ -10,7 +10,6 @@ import (
 	"slices"
 
 	"getpumi.dev/pumi/api/events"
-	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
@@ -121,12 +120,8 @@ func waitsForApproval(wf *workflowv1alpha1.Workflow, p *plan) bool {
 // refuseApprovalWait returns the error of pumi answer for a plan that waits for
 // a person's approval of an exception, which is answered with pumi grant, or nil
 // for any other plan (requirement EXC-011).
-func refuseApprovalWait(ctx context.Context, s *Session, p *plan) error {
-	wf, err := s.View.GetWorkflow(ctx, &controlplanev1alpha1.GetWorkflowRequest{})
-	if err != nil {
-		return fmt.Errorf("cannot read the workflow: %w", err)
-	}
-	if waitsForApproval(wf.GetWorkflow(), p) {
+func refuseApprovalWait(wf *workflowv1alpha1.Workflow, p *plan) error {
+	if waitsForApproval(wf, p) {
 		return fmt.Errorf("the plan %s waits for your approval of an exception: answer with `pumi grant %s yes` or `pumi grant %s no <reason>`, not with pumi answer",
 			p.name, p.name, p.name)
 	}

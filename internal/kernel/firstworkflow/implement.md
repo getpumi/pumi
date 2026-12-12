@@ -6,6 +6,8 @@ Make the change that the approved plan describes, in the workspace. Change only 
 
 Plan review has passed the requirements of the change, so do not write under `openspec/changes/<plan>/specs/`: the run fails when you do. If a requirement is wrong, stop and fail the run with the question.
 
+When the change is already archived, under `openspec/changes/archive/`, an archive step has fixed its files: in its `tasks.md`, only tick tasks and add lines, such as the tasks of a rework and `Seen failing` lines, and change no other line of the archive. The next archive step refuses any other change to it, and only a person can then undo it (decision 0599).
+
 Give each test that verifies a requirement that the change adds or modifies a comment line `Verifies: <ID>` that names the requirement's ID, such as `// Verifies: ABC-001` in Go. The coverage report lists a requirement's tests by these lines, and the conformance audit fails a requirement that has no such test unless the plan gives a reason for none.
 
 Before you report the change, run the tests of what you changed. When you know that the change is not finished, because a test you wrote or ran still fails or a task you were to do is not done, do not report it: stop and fail the run, saying what is left. A person may act on a reported change before the checks run, and the retry continues from your tree (decision 0348).

@@ -10,4 +10,4 @@ Give your reason in `reason`. After a ruling against the work, the reason and th
 
 List the points that your ruling rests on in `points`, with evidence, as every judge does. A ruling for the work counts only when every point of it passes with evidence.
 
-Read and search the workspace with your harness's tools for reading and searching files.
+You have no tool for running commands, so the harness refuses every shell command, such as `cd api && grep -rn Decide .`: read and search the workspace with your harness's tools for reading and searching files.

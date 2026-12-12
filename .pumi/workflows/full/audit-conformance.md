@@ -10,4 +10,4 @@ When the spec can be read more than one way, the narrative is the final authorit
 
 The coverage report in the input lists each requirement that the change adds or modifies, with the test files whose `Verifies:` line names its ID and the plan's reason for having no test. Fail the tree for a requirement that has neither, unless the tree verifies it in another way you can show, and judge whether each reason the plan gives is sound.
 
-Read and search the workspace with your harness's tools for reading and searching files.
+You have no tool for running commands, so the harness refuses every shell command, such as `cd api && grep -rn Decide .`: read and search the workspace with your harness's tools for reading and searching files.

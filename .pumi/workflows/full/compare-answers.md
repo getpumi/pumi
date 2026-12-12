@@ -8,4 +8,4 @@ Report one comparison for each question, by its id. Set `agree` to true only whe
 
 Compare the answers; do not answer the question yourself, and do not take either answer on its word. Check what each rests on in the workspace.
 
-Read and search the workspace with your harness's tools for reading and searching files.
+You have no tool for running commands, so the harness refuses every shell command, such as `cd api && grep -rn Decide .`: read and search the workspace with your harness's tools for reading and searching files.

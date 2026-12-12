@@ -622,6 +622,45 @@ func TestTheOwnTasksTellOnlyRunnersHowToRunCommands(t *testing.T) {
 	}
 }
 
+// TestEveryOwnTaskThatMayRunCommandsIsToldHowTo: each agent state of Pumi's
+// full workflow whose model role's grant has the tool for running commands
+// gets a task text that tells it not to join commands, and each other agent
+// state gets one that tells it it has no such tool, so that no agent spends a
+// turn on a command the harness refuses (E12 closeout: the harness refused 39
+// commands in E12's runs, 29 of them joined commands).
+func TestEveryOwnTaskThatMayRunCommandsIsToldHowTo(t *testing.T) {
+	t.Parallel()
+	cfg, err := readConfig(ownConfig)
+	if err != nil {
+		t.Fatalf("readConfig = %v, want the file read", err)
+	}
+	wf := ownFullWorkflowLoaded(t)
+	const (
+		advice     = "Do not join commands with"
+		noCommands = "You have no tool for running commands"
+	)
+	for _, s := range wf.Definition().GetStates() {
+		inv := s.GetInvoke()
+		if inv.GetKind() != workflowv1alpha1.Invoke_KIND_HARNESS {
+			continue
+		}
+		task, ok := wf.Task(inv.GetTask())
+		if !ok {
+			t.Fatalf("the state %s names the task %q, which the workflow does not have", s.GetName(), inv.GetTask())
+		}
+		g := cfg.file.GetGrants()[inv.GetModelRole()]
+		if !slices.Contains(g.GetTools(), harnessv1alpha1.Capabilities_TOOL_KIND_RUN_COMMANDS) {
+			if !strings.Contains(task, noCommands) {
+				t.Errorf("the state %s may not run commands as %s, and its task %s does not hold %q", s.GetName(), inv.GetModelRole(), inv.GetTask(), noCommands)
+			}
+			continue
+		}
+		if !strings.Contains(task, advice) {
+			t.Errorf("the state %s may run commands as %s, and its task %s does not hold %q", s.GetName(), inv.GetModelRole(), inv.GetTask(), advice)
+		}
+	}
+}
+
 // TestTheOwnConfigurationNamesTheGitHubAdapter: Pumi's own configuration names
 // the forge adapter adapter-github with the repository getpumi/pumi, so that
 // its full workflow, which pushes, passes the check that a workflow that starts

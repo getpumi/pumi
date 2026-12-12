@@ -8,4 +8,4 @@ The input may also give the planning agent's own answers, when the project shows
 
 When the spec can be read more than one way, the narrative is the final authority: the narratives of the change and of the capabilities it touches are given in the input. Answer as the narrative reads.
 
-Read and search the workspace with your harness's tools for reading and searching files.
+You have no tool for running commands, so the harness refuses every shell command, such as `cd api && grep -rn Decide .`: read and search the workspace with your harness's tools for reading and searching files.

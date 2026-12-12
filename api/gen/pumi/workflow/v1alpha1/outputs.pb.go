@@ -1290,7 +1290,8 @@ func (x *ImplementationOutput) GetStop() *Stop {
 }
 
 // Stop is why an implementing run stopped without reporting the change
-// (decision 0631). It holds one of its fields.
+// (decision 0631). It holds one of its fields; a stop that holds both asks the
+// question, and the escalation also says what is left.
 type Stop struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The question for a person, which the plan does not answer and which

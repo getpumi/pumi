@@ -536,6 +536,10 @@ type planRun struct {
 	// plan's last answer sends it back to planning (decision 0632).
 	stopQuestion string
 	replan       bool
+	// declaredSinceCheck is true from a planning output until the next check
+	// reports the paths outside the plan: the scope gate's findings were about
+	// the declared paths that the output replaced (decision 0632).
+	declaredSinceCheck bool
 	// runs are the plan's invocations, in the order they were requested.
 	runs []string
 	// dispute is the plan's last arbitration, or nil before any (arbitration
@@ -595,6 +599,9 @@ type stoppedRun struct {
 	// stop is the stop of a run that succeeded and stopped with a question or
 	// with what is left, or nil (decision 0631).
 	stop *workflowv1alpha1.Stop
+	// questioned is whether the stop's question went to a person, which it
+	// does only in a state with a transition on questioned (decision 0631).
+	questioned bool
 }
 
 // TrunkHead is the head of the trunk branch: its commit and the commit's
@@ -2851,7 +2858,7 @@ func (r *planRun) gateFindingsSections(inv *workflowv1alpha1.Invoke) string {
 	if r.checksFailed {
 		sections += "\n" + r.checksFindingsSection()
 	}
-	if r.k.denied[planGate{r.plan, scopeAction}] {
+	if r.k.denied[planGate{r.plan, scopeAction}] && !r.declaredSinceCheck {
 		sections += "\n" + r.scopeFindingsSection()
 	}
 	if r.k.denied[planGate{r.plan, budgetsAction}] {

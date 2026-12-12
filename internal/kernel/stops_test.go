@@ -11,6 +11,7 @@ import (
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	"getpumi.dev/pumi/internal/kernel/workflow"
 )
 
 // The stops of an implementing run (decisions 0631 to 0633).
@@ -95,6 +96,58 @@ func TestAQuestionInAStateWithNoTransitionOnItFailsTheRun(t *testing.T) {
 	fired := firedOf(t, c)
 	if len(fired) == 0 || fired[0].GetTrigger() != "failed" {
 		t.Fatalf("the kernel fired %v, want a transition on failed", fired)
+	}
+	// No person saw the question, so the retry's task does not give it as
+	// answered, and says it could not be asked.
+	task := taskOfState(t, k, r, "implementing")
+	if strings.Contains(task, "a person answered") || strings.Contains(task, "## The answer") {
+		t.Errorf("the retry's task gives the question as answered:\n%s", task)
+	}
+	checkTask(t, task, "stopped with a question that its state cannot ask: "+stopQuestion)
+}
+
+func TestAStopWithBothAQuestionAndWhatIsLeftAsksTheQuestionAndSaysWhatIsLeft(t *testing.T) {
+	t.Parallel()
+	d := newDispute(t, nil)
+	both := `{"stop":{"question":"` + stopQuestion + `","left":"` + stopLeft + `"}}`
+	evs := stoppedIn(d, both)
+	to, question := firedTo(t, evs)
+	if to != "implementing-escalated" {
+		t.Fatalf("after a stop with both the plan went to %q, want implementing-escalated", to)
+	}
+	for _, want := range []string{stopQuestion, stopLeft} {
+		if !strings.Contains(question, want) {
+			t.Errorf("the escalation's question does not hold %q:\n%s", want, question)
+		}
+	}
+}
+
+func TestOnlyAReplanAnswerTakesTheReplanTransitionAndSkipsTheOthersButEscalate(t *testing.T) {
+	t.Parallel()
+	resolved := string(workflow.Event(events.TypeEscalationResolved))
+	replan := workflow.Transition{Replan: true, Action: "resume"}
+	plain := workflow.Transition{Action: "resume"}
+	other := workflow.Transition{Action: "retry"}
+	esc := workflow.Transition{Action: escalate}
+	for _, c := range []struct {
+		name    string
+		replan  bool
+		t       workflow.Transition
+		trigger string
+		skips   bool
+	}{
+		{"a plain answer skips the replan transition", false, replan, resolved, true},
+		{"a plain answer takes the plain transition", false, plain, resolved, false},
+		{"a replan answer takes the replan transition", true, replan, resolved, false},
+		{"a replan answer skips the plain transition", true, plain, resolved, true},
+		{"a replan answer skips a transition of another action", true, other, resolved, true},
+		{"a replan answer keeps escalate", true, esc, resolved, false},
+		{"a later trigger after a replan answer is not skipped", true, plain, string(workflow.Failed), false},
+	} {
+		r := &planRun{replan: c.replan}
+		if got := r.skipsReplan(c.t, c.trigger); got != c.skips {
+			t.Errorf("%s: skipsReplan = %v, want %v", c.name, got, c.skips)
+		}
 	}
 }
 

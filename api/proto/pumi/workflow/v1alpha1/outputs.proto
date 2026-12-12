@@ -440,7 +440,8 @@ message ImplementationOutput {
 }
 
 // Stop is why an implementing run stopped without reporting the change
-// (decision 0631). It holds one of its fields.
+// (decision 0631). It holds one of its fields; a stop that holds both asks the
+// question, and the escalation also says what is left.
 message Stop {
   // The question for a person, which the plan does not answer and which
   // changes what the run would build, such as whether the plan may change a

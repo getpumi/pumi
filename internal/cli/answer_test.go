@@ -6,6 +6,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -15,7 +16,9 @@ import (
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 )
 
-// personWorkflow is a workflow with a wait for the tasks for a person.
+// personWorkflow is a workflow with a wait for the tasks for a person, a wait
+// on an implementer's question that can send the plan back to planning, and
+// one after the archive step that cannot (decision 0632).
 var personWorkflow = &workflowv1alpha1.Workflow{
 	Initial: "implementing",
 	States: []*workflowv1alpha1.State{
@@ -146,15 +149,8 @@ func TestAnAnswerToAPlanWithNoResultTreeComparesItsBaseTree(t *testing.T) {
 	}
 }
 
-// stoppedWith is the log of planLog's plan p after its implementing run's
-// result fired trigger into implementing-escalated and raised an escalation
-// there.
-func stoppedWith(t *testing.T, trigger string) *fakeLog {
-	t.Helper()
-	return stoppedInto(t, "implementing-escalated", trigger)
-}
-
-// stoppedInto is stoppedWith into the state.
+// stoppedInto is the log of planLog's plan p after its implementing run's
+// result fired trigger into state and raised an escalation there.
 func stoppedInto(t *testing.T, state, trigger string) *fakeLog {
 	t.Helper()
 	f := planLog(t, "commit-0")
@@ -163,9 +159,51 @@ func stoppedInto(t *testing.T, state, trigger string) *fakeLog {
 	return f
 }
 
+// resolvedOnly returns the one escalation.resolved that pumi answer appended
+// to log.
+func resolvedOnly(t *testing.T, log *fakeLog) *eventsv1alpha1.EscalationResolved {
+	t.Helper()
+	data, _ := appendedEvents(t, log)
+	if len(data) != 1 {
+		t.Fatalf("appended %d events, want one escalation.resolved", len(data))
+	}
+	got, ok := data[0].(*eventsv1alpha1.EscalationResolved)
+	if !ok {
+		t.Fatalf("appended %v, want an escalation.resolved", data[0])
+	}
+	return got
+}
+
+func TestAPlainAnswerToAnImplementersQuestionDoesNotSendThePlanBackToPlanning(t *testing.T) {
+	t.Parallel()
+	log := stoppedInto(t, "implementing-escalated", "questioned")
+	if _, out, err := answerRun(t, log, nil, "p", "No."); err != nil {
+		t.Fatalf("pumi answer: %v; %s", err, out)
+	}
+	if got := resolvedOnly(t, log); got.GetReplan() {
+		t.Errorf("appended %v, want the answer without replan", got)
+	}
+}
+
+func TestAReplanIsAllowedWhileThePlanStillWaitsOnTheQuestionAfterADeniedAnswer(t *testing.T) {
+	t.Parallel()
+	// The first answer's resume was denied, so the plan escalated again in
+	// the same state on that answer: it still waits on the question.
+	log := stoppedInto(t, "implementing-escalated", "questioned")
+	log.add(events.New(&eventsv1alpha1.EscalationResolved{Escalation: fmt.Sprintf("event-%d", len(log.entries)), Person: "x", Answer: "No."}, log.next()))
+	log.add(events.New(&eventsv1alpha1.TransitionFired{Plan: "p", FromState: "implementing-escalated", ToState: "implementing-escalated", Trigger: "dev.getpumi.escalation.resolved"}, log.next()))
+	log.add(events.New(&eventsv1alpha1.EscalationRaised{Plan: "p", Question: "The answer was denied."}, log.next()))
+	if _, out, err := answerRun(t, log, nil, "--replan", "p", "Replan it."); err != nil {
+		t.Fatalf("pumi answer --replan: %v; %s", err, out)
+	}
+	if got := resolvedOnly(t, log); !got.GetReplan() {
+		t.Errorf("appended %v, want the answer with replan", got)
+	}
+}
+
 func TestAReplanAnswerToAnImplementersQuestionSendsThePlanBackToPlanning(t *testing.T) {
 	t.Parallel()
-	log := stoppedWith(t, "questioned")
+	log := stoppedInto(t, "implementing-escalated", "questioned")
 	_, out, err := answerRun(t, log, nil, "--replan", "p", "Yes;", "add", "internal/shared.")
 	if err != nil {
 		t.Fatalf("pumi answer --replan: %v; %s", err, out)
@@ -185,7 +223,7 @@ func TestAReplanAnswerToAnImplementersQuestionSendsThePlanBackToPlanning(t *test
 
 func TestAReplanIsRefusedForAnEscalationThatIsNotAnImplementersQuestion(t *testing.T) {
 	t.Parallel()
-	log := stoppedWith(t, "failed")
+	log := stoppedInto(t, "implementing-escalated", "failed")
 	_, out, err := answerRun(t, log, nil, "--replan", "p", "Yes.")
 	if err == nil || !strings.Contains(err.Error(), "question") {
 		t.Errorf("pumi answer --replan after a failed run: %v, %s; want a refusal", err, out)

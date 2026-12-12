@@ -89,11 +89,6 @@ func (f *answerFlags) answer(ctx context.Context, s *Session, args []string, w i
 	return err
 }
 
-// questionedTrigger is the trigger of the transition that an implementing
-// run's question fires, as the kernel writes it in transition.fired (decision
-// 0631).
-const questionedTrigger = "questioned"
-
 // readTree puts in data the tree of the commit --tree names and the paths
 // it changes from the plan's tree, and refuses a plan whose state is
 // not a wait for its tasks for a person.
@@ -133,11 +128,10 @@ func (f *answerFlags) readTree(ctx context.Context, s *Session, name, state stri
 }
 
 // refuseReplan returns the error of pumi answer --replan for the plan p, which
-// does not wait on an implementer's question, whose transition fired on
-// questioned, or waits in a state that has no transition marked replan back to
+// does not wait on an implementer's question, or waits in a state that has no transition marked replan back to
 // planning (decision 0632), and nil otherwise.
 func refuseReplan(ctx context.Context, s *Session, p *plan) error {
-	if p.trigger != questionedTrigger {
+	if !p.questioned {
 		return fmt.Errorf("the plan %s does not wait on an implementer's question, so --replan has no use", p.name)
 	}
 	wf, err := s.View.GetWorkflow(ctx, &controlplanev1alpha1.GetWorkflowRequest{})
@@ -156,3 +150,8 @@ func refuseReplan(ctx context.Context, s *Session, p *plan) error {
 	}
 	return fmt.Errorf("the plan %s waits in the state %s, which cannot send it back to planning, so --replan has no use; answer without it", p.name, p.state)
 }
+
+// questionedTrigger is the trigger of the transition that an implementing
+// run's question fires, as the kernel writes it in transition.fired (decision
+// 0631). The golden case first/implementer-question-replanned pins it.
+const questionedTrigger = "questioned"

@@ -3,7 +3,7 @@
     "pumi.workflow.v1alpha1.Stop.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
-      "description": "Stop is why an implementing run stopped without reporting the change\n (decision 0631). It holds one of its fields.",
+      "description": "Stop is why an implementing run stopped without reporting the change\n (decision 0631). It holds one of its fields; a stop that holds both asks the\n question, and the escalation also says what is left.",
       "properties": {
         "left": {
           "default": "",

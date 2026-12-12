@@ -75,11 +75,20 @@ func (r *planRun) markStopped(invocation, state, tree string, haveTree bool) boo
 	if !haveTree {
 		tree = r.k.documents[invocation].GetInput().GetTree()
 	}
-	r.stopped = &stoppedRun{invocation: invocation, tree: tree, outcome: eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED, state: state, stop: s}
-	if s.GetQuestion() != "" {
+	questioned := r.asksQuestion(state, s)
+	r.stopped = &stoppedRun{invocation: invocation, tree: tree, outcome: eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED, state: state, stop: s, questioned: questioned}
+	if questioned {
 		r.stopQuestion = s.GetQuestion()
 	}
 	return true
+}
+
+// asksQuestion reports whether the stop s of a run of state goes to a person
+// as a question: it has one and the state has a transition on questioned
+// (decision 0631). A stop that has both a question and what is left asks the
+// question.
+func (r *planRun) asksQuestion(state string, s *workflowv1alpha1.Stop) bool {
+	return s.GetQuestion() != "" && r.canTry(state, workflow.Questioned, "")
 }
 
 // checkStop returns the trigger that the stop s of the plan's last invocation
@@ -87,7 +96,7 @@ func (r *planRun) markStopped(invocation, state, tree string, haveTree bool) boo
 // it, and otherwise failed, so that what is left is retried and a question that
 // the state cannot ask fails the run (decision 0631).
 func (r *planRun) checkStop(s *workflowv1alpha1.Stop) workflow.Trigger {
-	if s.GetQuestion() != "" && r.canTry(r.state, workflow.Questioned, "") {
+	if r.asksQuestion(r.state, s) {
 		return workflow.Questioned
 	}
 	return workflow.Failed
@@ -142,11 +151,20 @@ func (r *planRun) stopReason(trigger, target string) string {
 		if r.canReplan(target) {
 			q += fmt.Sprintf(", or with `pumi answer --replan %s <answer>`, which sends the plan back to planning with the question and the answer (decision 0632)", r.plan)
 		}
-		return q + "."
-	case trigger == string(workflow.Failed) && s.GetLeft() != "":
-		return " The run said what is left: " + s.GetLeft() + " (decision 0631)."
+		return q + "." + leftReason(s)
+	case trigger == string(workflow.Failed) && s.GetQuestion() != "":
+		return " The run stopped with a question, but its state cannot ask one: " + s.GetQuestion() + " (decision 0631)." + leftReason(s)
 	case trigger == string(workflow.Failed):
-		return " The run stopped with a question, but its state cannot ask one: " + s.GetQuestion() + " (decision 0631)."
+		return leftReason(s)
 	}
 	return ""
+}
+
+// leftReason returns the sentence of an escalation's question that says what
+// the stop s said is left, or "" when it said nothing (decision 0631).
+func leftReason(s *workflowv1alpha1.Stop) string {
+	if s.GetLeft() == "" {
+		return ""
+	}
+	return " The run said what is left: " + s.GetLeft() + " (decision 0631)."
 }

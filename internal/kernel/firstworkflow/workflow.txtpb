@@ -1896,7 +1896,8 @@ states {
 # it (decision 0378): on advance it goes through the archive step again,
 # whose later round checks that the archive is unchanged, and then to
 # archived checking. Under the archive step off, which only a change of the
-# setting while a plan is here meets, to checking. Otherwise escalate.
+# setting while a plan is here meets, to checking. A question of the run
+# escalates at once, as in implementing (decision 0631). Otherwise escalate.
 states {
   name: "archived-implementing"
   parent: "active"
@@ -1974,7 +1975,9 @@ states {
 
 # Archived implementing, escalated: wait for a person, as
 # implementing-escalated. An answer goes back to archived implementing,
-# decided by resume; a denied resume keeps the plan here.
+# decided by resume; a denied resume keeps the plan here. No answer sends the
+# plan back to planning here, because the change is already archived
+# (decision 0632).
 states {
   name: "archived-implementing-escalated"
   parent: "active"

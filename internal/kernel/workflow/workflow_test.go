@@ -95,7 +95,7 @@ func TestAHarnessStateMayHaveATransitionOnAsked(t *testing.T) {
 	}
 }
 
-func TestAHarnessStateMayHaveATransitionOnQuestioned(t *testing.T) {
+func TestAHarnessStateMayHaveATransitionOnQuestionedAndItsWaitAReplanTransition(t *testing.T) {
 	t.Parallel()
 	w, err := load(t, "valid-questioned")
 	if err != nil {

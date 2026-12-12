@@ -180,3 +180,21 @@ func TestAnotherPlansScopeDenialGivesThePlanNoScopeFindings(t *testing.T) {
 		t.Errorf("the implementing task of p1 after a scope denial of p2 holds the scope gate's findings:\n%s", got)
 	}
 }
+
+// Verifies: SCP-006
+func TestAPlanningOutputAfterTheScopeGateDeniedDropsItsFindings(t *testing.T) {
+	t.Parallel()
+	// After a replan answer (decision 0632) the planner may declare the paths
+	// that the scope gate found outside, so the next implementing run is not
+	// told to undo them: the next check decides the scope again.
+	k, r := firstWorkflowKernel(t, basicsProject(0), treeFiles{})
+	result(t, k, r, "checking", outsideOutput(`"Makefile"`))
+	scopeDecided(t, k, false)
+	if got := taskOfState(t, k, r, "implementing"); !strings.Contains(got, scopeHeading) {
+		t.Fatalf("the implementing task after the scope gate denied holds no findings:\n%s", got)
+	}
+	succeeded(t, k, r, "planning", `{"plan":"p","declaredPaths":["internal/**","Makefile"]}`, "")
+	if got := taskOfState(t, k, r, "implementing"); strings.Contains(got, scopeHeading) {
+		t.Errorf("the implementing task after planning again holds the scope gate's findings:\n%s", got)
+	}
+}

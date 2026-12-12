@@ -1553,8 +1553,6 @@ var seeds = map[string][]step{
 		grantStep(true, ""),
 		claimStep,
 	},
-	// A person's no starts the planning run again without the command, and
-	// its task holds the person's reason (decision 0357, requirement ASK-009).
 	// The implementing run stops with a question: the plan escalates on
 	// questioned at once, with the question in the escalation, and the
 	// person's pumi answer starts the next implementing run from the stopped
@@ -1567,6 +1565,8 @@ var seeds = map[string][]step{
 	// the answer in its task (decisions 0632 and 0633).
 	"first/implementer-question-replanned": append(slices.Clone(throughPlanReview),
 		reportOutputOf(casePlan+"/5", implementerQuestion, "tree-5"), answerCLIStep("--replan", casePlan, "Yes; add internal/shared."), claimStep),
+	// A person's no starts the planning run again without the command, and
+	// its task holds the person's reason (decision 0357, requirement ASK-009).
 	"first/agent-asks-refused": {
 		addPlanA, claimStep, reportOutputOf(casePlan+"/1", doorValidOutput, ""),
 		claimStep, reportOutputOf(casePlan+"/2", planningOutputAsks, "tree-1"),

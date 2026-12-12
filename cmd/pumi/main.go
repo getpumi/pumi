@@ -25,6 +25,7 @@ import (
 	attestationv1alpha1 "getpumi.dev/pumi/api/gen/pumi/attestation/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	"getpumi.dev/pumi/internal/cli"
+	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
 	"getpumi.dev/pumi/internal/gateway"
 	"getpumi.dev/pumi/internal/kernel"
 	"getpumi.dev/pumi/internal/runner/quote"
@@ -107,7 +108,8 @@ func execute(ctx context.Context, env environment, dir string, args []string, st
 		EntriesTree: func(ctx context.Context, tree string, entries []*harnessv1alpha1.ExceptionRequest_Entry) (string, []*harnessv1alpha1.PersonChange, error) {
 			return entriesTree(ctx, dir, tree, entries)
 		},
-		Now: time.Now,
+		Now:     time.Now,
+		ReadLog: embeddedlog.ReadCopy,
 		Verify: func(ctx context.Context, config string) (*attestationv1alpha1.TrunkReport, error) {
 			return verifyTrunk(ctx, dir, config)
 		},

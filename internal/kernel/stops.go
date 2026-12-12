@@ -96,14 +96,13 @@ func (r *planRun) checkStop(s *workflowv1alpha1.Stop) workflow.Trigger {
 // followReplan takes the person's answer a: with replan, the plan goes back to
 // planning, which starts from the tree that the stopped run left, so that the
 // plan's next implementing run starts from that tree too (decisions 0632 and
-// 0633).
+// 0633). A planning run that succeeds from that tree credits the stopped run
+// with its work, as a retry that continues it does (decision 0532).
 func (r *planRun) followReplan(a *eventsv1alpha1.EscalationResolved) {
 	r.replan = a.GetReplan()
-	if !r.replan || r.stopped == nil || r.stopped.stop.GetQuestion() == "" {
-		return
+	if r.replan && r.stopped != nil {
+		r.head = r.stopped.tree
 	}
-	r.head = r.stopped.tree
-	r.credit(r.stopped.invocation)
 }
 
 // skipsReplan reports whether the kernel skips the transition t on trigger:

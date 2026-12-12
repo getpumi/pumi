@@ -166,3 +166,57 @@ func TestADeniedReplanDoesNotResumeImplementing(t *testing.T) {
 		t.Errorf("after a denied replan the plan went to %q, want implementing-escalated", to)
 	}
 }
+
+func TestAStopWithNeitherAQuestionNorWhatIsLeftIsNoStop(t *testing.T) {
+	t.Parallel()
+	d := newDispute(t, nil)
+	evs := stoppedIn(d, `{"summary":"Adds the rule.","stop":{}}`)
+	if got := triggersOf(t, evs); !slices.Equal(got, []string{"result"}) {
+		t.Errorf("the transitions fired on %v, want result", got)
+	}
+	if d.r.summary != "Adds the rule." {
+		t.Errorf("the plan kept the summary %q, want the run's", d.r.summary)
+	}
+}
+
+func TestAQuestionWithNoTreeContinuesFromTheRunsInputTree(t *testing.T) {
+	t.Parallel()
+	d := newDispute(t, nil)
+	d.request("planning")
+	d.finish(proved(`{"plan":"Build it.","declaredPaths":["internal/cli/**"]}`, opus))
+	d.askFor("implementing", questionOutput, "")
+	input := d.k.documents[d.r.invocation].GetInput().GetTree()
+	answerStop(d, "No.", false)
+	if got := documentOfState(t, d.k, d.r, "implementing").GetInput().GetTree(); got != input || got == "" {
+		t.Errorf("the next run starts from %q, want the stopped run's input tree %q", got, input)
+	}
+}
+
+func TestAnArchivedImplementersQuestionDoesNotOfferAReplan(t *testing.T) {
+	t.Parallel()
+	d := newDispute(t, nil)
+	d.request("planning")
+	d.finish(proved(`{"plan":"Build it.","declaredPaths":["internal/cli/**"]}`, opus))
+	to, question := firedTo(t, d.askFor("archived-implementing", questionOutput, "tree-stop"))
+	if to != "archived-implementing-escalated" {
+		t.Fatalf("after the question the plan went to %q, want archived-implementing-escalated", to)
+	}
+	if strings.Contains(question, "--replan") {
+		t.Errorf("the question offers --replan in a state that cannot go back to planning:\n%s", question)
+	}
+}
+
+func TestTheQuestionLeavesTheTasksOnceARunUsedTheAnswer(t *testing.T) {
+	t.Parallel()
+	d := newDispute(t, nil)
+	stoppedIn(d, questionOutput)
+	answerStop(d, "No.", false)
+	d.request("implementing")
+	d.finish(proved(`{"summary":"Adds the rule."}`, opus))
+	d.follow(answerOf(t, "answer-later", "Go on.", ""))
+	task := d.nextTask("implementing")
+	checkTask(t, task, "Go on.")
+	if strings.Contains(task, stopQuestion) {
+		t.Errorf("the task still holds the question that an earlier run used:\n%s", task)
+	}
+}

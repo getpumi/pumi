@@ -537,9 +537,15 @@ type Lock struct {
 	// The name of the set that holds the chosen profile.
 	ProfileSet string `protobuf:"bytes,2,opt,name=profile_set,json=profileSet,proto3" json:"profile_set,omitempty"`
 	// The pinned sets. The public set is one of them.
-	Sets          []*SetRef `protobuf:"bytes,3,rep,name=sets,proto3" json:"sets,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Sets []*SetRef `protobuf:"bytes,3,rep,name=sets,proto3" json:"sets,omitempty"`
+	// The name of a profile that Pumi decides beside the chosen one and only
+	// records, as decisions with MODE_SHADOW (shadow-profile SHD-001). It needs
+	// shadow_profile_set; a lock sets both or neither.
+	ShadowProfile string `protobuf:"bytes,4,opt,name=shadow_profile,json=shadowProfile,proto3" json:"shadow_profile,omitempty"`
+	// The name of the pinned set that holds the shadow profile.
+	ShadowProfileSet string `protobuf:"bytes,5,opt,name=shadow_profile_set,json=shadowProfileSet,proto3" json:"shadow_profile_set,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *Lock) Reset() {
@@ -593,6 +599,20 @@ func (x *Lock) GetSets() []*SetRef {
 	return nil
 }
 
+func (x *Lock) GetShadowProfile() string {
+	if x != nil {
+		return x.ShadowProfile
+	}
+	return ""
+}
+
+func (x *Lock) GetShadowProfileSet() string {
+	if x != nil {
+		return x.ShadowProfileSet
+	}
+	return ""
+}
+
 var File_pumi_policy_v1alpha1_policy_proto protoreflect.FileDescriptor
 
 const file_pumi_policy_v1alpha1_policy_proto_rawDesc = "" +
@@ -636,12 +656,14 @@ const file_pumi_policy_v1alpha1_policy_proto_rawDesc = "" +
 	"\vother_maker\x18\x06 \x01(\x0e2 .pumi.policy.v1alpha1.OtherMakerR\n" +
 	"otherMaker\x12'\n" +
 	"\x0fdistinct_makers\x18\a \x01(\bR\x0edistinctMakers\x12!\n" +
-	"\fshow_answers\x18\b \x01(\bR\vshowAnswers\"s\n" +
+	"\fshow_answers\x18\b \x01(\bR\vshowAnswers\"\xc8\x01\n" +
 	"\x04Lock\x12\x18\n" +
 	"\aprofile\x18\x01 \x01(\tR\aprofile\x12\x1f\n" +
 	"\vprofile_set\x18\x02 \x01(\tR\n" +
 	"profileSet\x120\n" +
-	"\x04sets\x18\x03 \x03(\v2\x1c.pumi.policy.v1alpha1.SetRefR\x04sets*X\n" +
+	"\x04sets\x18\x03 \x03(\v2\x1c.pumi.policy.v1alpha1.SetRefR\x04sets\x12%\n" +
+	"\x0eshadow_profile\x18\x04 \x01(\tR\rshadowProfile\x12,\n" +
+	"\x12shadow_profile_set\x18\x05 \x01(\tR\x10shadowProfileSet*X\n" +
 	"\n" +
 	"OtherMaker\x12\x1b\n" +
 	"\x17OTHER_MAKER_UNSPECIFIED\x10\x00\x12\x17\n" +

@@ -949,7 +949,9 @@ func (k *kernel) index(entry *controlplanev1alpha1.Entry) {
 		k.indexOfKernel(e)
 	case events.TypeDecisionMade:
 		var d eventsv1alpha1.DecisionMade
-		if unpack(e, &d) == nil {
+		// A shadow decision is only a record: it is no denial and no decision
+		// for anything that the kernel does (shadow-profile SHD-003).
+		if unpack(e, &d) == nil && d.GetMode() != eventsv1alpha1.DecisionMade_MODE_SHADOW {
 			k.decisions[cause] = append(k.decisions[cause], decision{
 				id: e.GetId(), action: d.GetAction(), allow: d.GetOutcome() == eventsv1alpha1.DecisionMade_OUTCOME_ALLOW,
 				policies: d.GetDeterminingPolicies(),
@@ -2107,7 +2109,9 @@ func (r *planRun) decide(ctx context.Context, action, cause string) (decision, e
 	if err != nil {
 		return decision{}, fmt.Errorf("cannot decide %s for the plan %s: %w", action, r.plan, err)
 	}
-	q, err := r.k.cfg.Client.Query(ctx, &controlplanev1alpha1.QueryRequest{After: res.GetPosition() - 1, Limit: 2})
+	// The write of a decision is at most three events: the decision, its warning
+	// and its shadow decision (see writeEnd).
+	q, err := r.k.cfg.Client.Query(ctx, &controlplanev1alpha1.QueryRequest{After: res.GetPosition() - 1, Limit: 3})
 	if err != nil {
 		return decision{}, fmt.Errorf("cannot read the decision of %s at %d: %w", action, res.GetPosition(), err)
 	}
@@ -2123,20 +2127,32 @@ func (r *planRun) decide(ctx context.Context, action, cause string) (decision, e
 }
 
 // writeEnd returns the position where the write of the decision.made that
-// starts entries ended: at the warning.raised that the control plane
-// appends in the same write as a warned gate's decision, right after it and
-// caused by it (decision 0352), and otherwise at the decision.
+// starts entries ended: at the shadow decision that the control plane
+// appends last in the same write when the lock names a shadow profile
+// (shadow-profile SHD-002), or else at the warning.raised that it appends in
+// the same write as a warned gate's decision, right after it and caused by it
+// (decision 0352), and otherwise at the decision. The shadow decision comes
+// after the warning, if there is one, and is caused by the decision.
 func writeEnd(entries []*controlplanev1alpha1.Entry) uint64 {
 	made := entries[0]
-	if len(entries) < 2 {
-		return made.GetPosition()
+	end := made.GetPosition()
+	caused := func(e *cloudeventsv1.CloudEvent) bool {
+		return e.GetAttributes()[events.ExtensionCause].GetCeString() == made.GetEvent().GetId()
 	}
-	next := entries[1].GetEvent()
-	if next.GetType() == events.TypeWarningRaised &&
-		next.GetAttributes()[events.ExtensionCause].GetCeString() == made.GetEvent().GetId() {
-		return entries[1].GetPosition()
+	rest := entries[1:]
+	if len(rest) > 0 && rest[0].GetEvent().GetType() == events.TypeWarningRaised && caused(rest[0].GetEvent()) {
+		end, rest = rest[0].GetPosition(), rest[1:]
 	}
-	return made.GetPosition()
+	if len(rest) > 0 && isShadow(rest[0].GetEvent()) && caused(rest[0].GetEvent()) {
+		end = rest[0].GetPosition()
+	}
+	return end
+}
+
+// isShadow reports whether e is a decision.made with MODE_SHADOW.
+func isShadow(e *cloudeventsv1.CloudEvent) bool {
+	var d eventsv1alpha1.DecisionMade
+	return e.GetType() == events.TypeDecisionMade && unpack(e, &d) == nil && d.GetMode() == eventsv1alpha1.DecisionMade_MODE_SHADOW
 }
 
 // transition fires t for the trigger e, allowed by d: it appends

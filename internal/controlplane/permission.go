@@ -209,7 +209,9 @@ func (s *Service) appendAtHead(p principal, evs []*cloudeventsv1.CloudEvent, per
 
 // decidePermissions decides perms for p with the log as of at, whose line
 // has the hash hash, and returns the decision.made events and the indexes
-// in perms of those that were denied.
+// in perms of those that were denied. A permission is never a gate, so decide
+// gives it no warning and no shadow decision (shadow-profile SHD-002), and only
+// its decision.made is written here.
 func (s *Service) decidePermissions(at uint64, hash string, p principal, perms []permission) ([]*cloudeventsv1.CloudEvent, []int, error) {
 	decisions := make([]*cloudeventsv1.CloudEvent, 0, len(perms))
 	var denied []int

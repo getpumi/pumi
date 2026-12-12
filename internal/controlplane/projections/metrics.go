@@ -18,6 +18,15 @@ import (
 	"getpumi.dev/pumi/internal/shared"
 )
 
+// The names of the facts that the control plane's own code names too, such as a
+// shadow decision's missing facts (shadow-profile SHD-004 and SHD-006).
+const (
+	FactBudgetsBreached  = "budgets.breached"
+	FactPlanReview       = "plan.review"
+	FactConformanceAudit = "conformance.audit"
+	FactOutsideChecks    = "outside.checks"
+)
+
 // budgetsBreached projects budgets.breached: the names of the thresholds in
 // the document of the plan's last measurement of the head tree for which a
 // unit of its report has a value over the threshold, or no unit gives a
@@ -31,16 +40,32 @@ import (
 // (decision 0143 and MTR-008), when no head tree is named, when the plan has
 // no such measurement, and when the last one's report names no adapter
 // version; a report that does not parse is an error.
-func budgetsBreached() Projection {
+//
+// For a shadow decision (shadow-profile SHD-005), shadow is true and the
+// thresholds are the shadow profile's, not the document's: the measurement is
+// the one that the profile in use asked for, which the document's thresholds
+// are the profile in use's of. The fact is then missing also when the shadow
+// checks a metric that the document's thresholds do not and that no unit of the
+// report gives, because the run did not measure what the shadow needs.
+func budgetsBreached(shadow bool, thresholds map[string]int64) Projection {
 	return Projection{
-		Fact:  "budgets.breached",
+		Fact:  FactBudgetsBreached,
 		Types: invocationTypes,
 		Project: func(keys Keys, evs []*cloudeventsv1.CloudEvent) (proto.Message, error) {
 			doc, report, err := lastMeasurement(keys, evs)
 			if err != nil || report == nil || report.GetAdapterVersion() == "" {
 				return nil, err
 			}
-			breaches := shared.MetricBreaches(report, doc.GetMetricThresholds())
+			use := doc.GetMetricThresholds()
+			if shadow {
+				use = thresholds
+			}
+			breaches := shared.MetricBreaches(report, use)
+			for _, b := range breaches {
+				if _, measured := doc.GetMetricThresholds()[b.Metric]; shadow && b.NoValue && !measured {
+					return nil, nil
+				}
+			}
 			return &factsv1alpha1.BudgetsBreached{
 				Tree:                  report.GetTree(),
 				MetricsAdapterVersion: report.GetAdapterVersion(),
@@ -48,6 +73,12 @@ func budgetsBreached() Projection {
 			}, nil
 		},
 	}
+}
+
+// ShadowBudgetsBreached projects budgets.breached for a shadow decision with
+// the shadow profile's thresholds (see budgetsBreached).
+func ShadowBudgetsBreached(thresholds map[string]int64) Projection {
+	return budgetsBreached(true, thresholds)
 }
 
 // lastMeasurement returns the document and the report of the plan's last

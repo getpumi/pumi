@@ -5,8 +5,12 @@
 # self-development of Pumi's own set, and the pins of that set and of the
 # public set that the release bundles. pumi reads it, and the set's files,
 # from the trunk commit. The schema is pumi.policy.v1alpha1.Lock.
+# Pumi's own runs also record what the default profile of the public set
+# would have decided, as a shadow profile beside each gate decision (SHD-008).
 profile: "self-development"
 profile_set: "pumi"
+shadow_profile: "default"
+shadow_profile_set: "public"
 sets {
   name: "public"
   version: "0.10.0"

@@ -31,6 +31,13 @@ const (
 	DecisionMade_OUTCOME_UNSPECIFIED DecisionMade_Outcome = 0
 	DecisionMade_OUTCOME_ALLOW       DecisionMade_Outcome = 1
 	DecisionMade_OUTCOME_DENY        DecisionMade_Outcome = 2
+	// A shadow decision that would deny, but for a fact that its action
+	// declares and that the real run did not produce, or for work that the
+	// shadow profile asks for and that the profile in use did not, such as more
+	// reviewers or an outside check that only the shadow profile requires;
+	// missing_facts names it (shadow-profile SHD-004 and SHD-006). Only a
+	// decision with MODE_SHADOW has it.
+	DecisionMade_OUTCOME_NOT_EVALUATED DecisionMade_Outcome = 3
 )
 
 // Enum value maps for DecisionMade_Outcome.
@@ -39,11 +46,13 @@ var (
 		0: "OUTCOME_UNSPECIFIED",
 		1: "OUTCOME_ALLOW",
 		2: "OUTCOME_DENY",
+		3: "OUTCOME_NOT_EVALUATED",
 	}
 	DecisionMade_Outcome_value = map[string]int32{
-		"OUTCOME_UNSPECIFIED": 0,
-		"OUTCOME_ALLOW":       1,
-		"OUTCOME_DENY":        2,
+		"OUTCOME_UNSPECIFIED":   0,
+		"OUTCOME_ALLOW":         1,
+		"OUTCOME_DENY":          2,
+		"OUTCOME_NOT_EVALUATED": 3,
 	}
 )
 
@@ -372,7 +381,14 @@ type DecisionMade struct {
 	// The Cedar action decided, such as spec or retry.
 	Action string `protobuf:"bytes,7,opt,name=action,proto3" json:"action,omitempty"`
 	// The plan decided about, when the action is about a plan.
-	Plan          string `protobuf:"bytes,8,opt,name=plan,proto3" json:"plan,omitempty"`
+	Plan string `protobuf:"bytes,8,opt,name=plan,proto3" json:"plan,omitempty"`
+	// For a shadow decision with the outcome OUTCOME_NOT_EVALUATED, the names of
+	// the facts that the real run did not produce and that the decision needed:
+	// a fact that the action declares and that is missing (SHD-004), or the fact
+	// of work that only the shadow profile asks for, such as plan.review or
+	// conformance.audit for more reviewers, or outside.checks for an outside
+	// check that only the shadow profile requires (SHD-006).
+	MissingFacts  []string `protobuf:"bytes,9,rep,name=missing_facts,json=missingFacts,proto3" json:"missing_facts,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -461,6 +477,13 @@ func (x *DecisionMade) GetPlan() string {
 		return x.Plan
 	}
 	return ""
+}
+
+func (x *DecisionMade) GetMissingFacts() []string {
+	if x != nil {
+		return x.MissingFacts
+	}
+	return nil
 }
 
 // Handoff is a groomed epic's handoff document, with the parts that pumi
@@ -661,7 +684,7 @@ const file_pumi_events_v1alpha1_plans_proto_rawDesc = "" +
 	"\bdecision\x18\x05 \x01(\tR\bdecision\x12\x12\n" +
 	"\x04gate\x18\x06 \x01(\tR\x04gate\x12\x16\n" +
 	"\x06action\x18\a \x01(\tR\x06action\x12%\n" +
-	"\x0echecks_pending\x18\b \x01(\bR\rchecksPending\"\xf5\x03\n" +
+	"\x0echecks_pending\x18\b \x01(\bR\rchecksPending\"\xb5\x04\n" +
 	"\fDecisionMade\x12*\n" +
 	"\x11policy_set_digest\x18\x01 \x01(\tR\x0fpolicySetDigest\x12D\n" +
 	"\aoutcome\x18\x02 \x01(\x0e2*.pumi.events.v1alpha1.DecisionMade.OutcomeR\aoutcome\x121\n" +
@@ -670,11 +693,13 @@ const file_pumi_events_v1alpha1_plans_proto_rawDesc = "" +
 	"\blog_head\x18\x05 \x01(\tR\alogHead\x12;\n" +
 	"\x04mode\x18\x06 \x01(\x0e2'.pumi.events.v1alpha1.DecisionMade.ModeR\x04mode\x12\x16\n" +
 	"\x06action\x18\a \x01(\tR\x06action\x12\x12\n" +
-	"\x04plan\x18\b \x01(\tR\x04plan\"G\n" +
+	"\x04plan\x18\b \x01(\tR\x04plan\x12#\n" +
+	"\rmissing_facts\x18\t \x03(\tR\fmissingFacts\"b\n" +
 	"\aOutcome\x12\x17\n" +
 	"\x13OUTCOME_UNSPECIFIED\x10\x00\x12\x11\n" +
 	"\rOUTCOME_ALLOW\x10\x01\x12\x10\n" +
-	"\fOUTCOME_DENY\x10\x02\"@\n" +
+	"\fOUTCOME_DENY\x10\x02\x12\x19\n" +
+	"\x15OUTCOME_NOT_EVALUATED\x10\x03\"@\n" +
 	"\x04Mode\x12\x14\n" +
 	"\x10MODE_UNSPECIFIED\x10\x00\x12\x11\n" +
 	"\rMODE_ENFORCED\x10\x01\x12\x0f\n" +

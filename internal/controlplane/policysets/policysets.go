@@ -50,6 +50,9 @@ type Level struct {
 	Policies []controlplane.PolicyFile
 	// Lock is the lock file.
 	Lock controlplane.PolicyFile
+	// Shadow are the settings of the shadow profile that the lock names, or nil
+	// when it names none (shadow-profile SHD-001).
+	Shadow *controlplane.Settings
 }
 
 // set is a set that is loaded and checked against its pin.
@@ -169,7 +172,10 @@ func readFile(dir, name string, read Reader) ([]byte, error) {
 // sets do not have, a gate that the schema does not have, a file that does
 // not parse or validate, a set that the lock pins twice, another set named
 // public, and a project set with a permit policy or that names another
-// public set (choose-how-strict LVL-003 and LVL-009).
+// public set (choose-how-strict LVL-003 and LVL-009). It refuses also a
+// shadow profile that the lock names badly: only one of its two fields, a set
+// that it does not pin, a profile that the set does not have, or a refused
+// setting (shadow-profile SHD-001).
 func Load(lockPath string, read Reader) (Level, error) {
 	lockText, err := readFile(".", lockPath, read)
 	if err != nil {
@@ -191,7 +197,7 @@ func Load(lockPath string, read Reader) (Level, error) {
 	if level.Policies, err = validPolicies(sets); err != nil {
 		return Level{}, err
 	}
-	profile, err := chosen(lock, sets)
+	profile, err := chosen(lock.GetProfile(), lock.GetProfileSet(), sets)
 	if err != nil {
 		return Level{}, err
 	}
@@ -199,7 +205,34 @@ func Load(lockPath string, read Reader) (Level, error) {
 	if err != nil {
 		return Level{}, fmt.Errorf("the profile %q of the set %q: %w", lock.GetProfile(), lock.GetProfileSet(), err)
 	}
+	if level.Shadow, err = shadowSettings(lockPath, lock, sets); err != nil {
+		return Level{}, err
+	}
 	return level, nil
+}
+
+// shadowSettings returns the settings of the shadow profile that the lock
+// names, or none when it names none (shadow-profile SHD-001). It refuses a lock
+// that names only one of shadow_profile and shadow_profile_set, a set that the
+// lock does not pin, a profile that the set does not have, and a profile with
+// a setting that a profile in use may not have.
+func shadowSettings(lockPath string, lock *policyv1alpha1.Lock, sets []*set) (*controlplane.Settings, error) {
+	name, setName := lock.GetShadowProfile(), lock.GetShadowProfileSet()
+	if name == "" && setName == "" {
+		return nil, nil
+	}
+	if name == "" || setName == "" {
+		return nil, fmt.Errorf("the lock %s sets one of shadow_profile and shadow_profile_set; both are needed", lockPath)
+	}
+	profile, err := chosen(name, setName, sets)
+	if err != nil {
+		return nil, fmt.Errorf("the shadow profile: %w", err)
+	}
+	s, err := settings(profile)
+	if err != nil {
+		return nil, fmt.Errorf("the shadow profile %q of the set %q: %w", name, setName, err)
+	}
+	return &s, nil
 }
 
 // pinnedSets returns the public set pub and the project's own sets that the
@@ -297,19 +330,21 @@ func projectSet(ref, pub *policyv1alpha1.SetRef, read Reader) (*set, error) {
 	return s, nil
 }
 
-// chosen returns the profile that the lock chooses from its sets.
-func chosen(lock *policyv1alpha1.Lock, sets []*set) (*policyv1alpha1.Profile, error) {
+// chosen returns the profile named name of the set named setName, from the
+// sets that the lock pins: the profile in use or the shadow profile, whichever
+// the lock names.
+func chosen(name, setName string, sets []*set) (*policyv1alpha1.Profile, error) {
 	for _, s := range sets {
-		if s.found.GetName() != lock.GetProfileSet() {
+		if s.found.GetName() != setName {
 			continue
 		}
-		p, ok := s.file.GetProfiles()[lock.GetProfile()]
+		p, ok := s.file.GetProfiles()[name]
 		if !ok {
-			return nil, fmt.Errorf("the set %q has no profile %q", lock.GetProfileSet(), lock.GetProfile())
+			return nil, fmt.Errorf("the set %q has no profile %q", setName, name)
 		}
 		return p, nil
 	}
-	return nil, fmt.Errorf("the lock chooses the profile %q of the set %q, which it does not pin", lock.GetProfile(), lock.GetProfileSet())
+	return nil, fmt.Errorf("the lock names the profile %q of the set %q, which it does not pin", name, setName)
 }
 
 // settings returns the control plane's settings of profile.

@@ -83,6 +83,10 @@ type decided struct {
 	decision Decision
 	event    *cloudeventsv1.CloudEvent
 	warning  *cloudeventsv1.CloudEvent
+	// shadow is the decision.made with MODE_SHADOW that follows the decision
+	// of a gate when the wiring has shadow settings, appended last in the same
+	// append (shadow-profile SHD-002), or nil.
+	shadow *cloudeventsv1.CloudEvent
 }
 
 // policySetDigest returns sha256:<hex> of the names and texts of files, in
@@ -300,9 +304,12 @@ func actionUID(action string) cedar.EntityUID {
 
 // decide decides q for p with the log as of the position at, whose line
 // has the hash hash, and returns the decision, the decision.made event that
-// records it, and for a warned gate that let the work go on its
-// warning.raised, which the caller appends with it (decision 0352); a
-// permission is never a gate, so its decision has no warning. It projects each fact that
+// records it, for a warned gate that let the work go on its warning.raised
+// (decision 0352), and, when the wiring has shadow settings, for a gate its
+// shadow decision (shadow-profile SHD-002), which the caller appends with it,
+// in that order. A permission is never a gate, so its decision has neither
+// a warning nor a shadow decision, and a gate that is not decided because its
+// plan was never added has only the shadow decision of a deny. It projects each fact that
 // the action's context declares; a fact with no projection, or that its
 // projection does not give, is missing, and the decision is a deny
 // (decisions 0143 and 0155). The profile settings and the hard caps come
@@ -323,7 +330,7 @@ func (s *Service) decide(at uint64, hash string, p principal, q question) (decid
 			return decided{}, err
 		}
 		if !added {
-			return s.record(Decision{Reasons: []string{fmt.Sprintf("the plan %q was never added (decision 0176)", q.plan)}}, &eventsv1alpha1.Basis{}, hash, q)
+			return s.denyUnadded(hash, q)
 		}
 	}
 	if q.action == retry {
@@ -346,10 +353,41 @@ func (s *Service) decide(at uint64, hash string, p principal, q question) (decid
 		return decided{}, err
 	}
 	d, err := s.record(s.decider.Decide(s.request(p, q, keys, cedar.NewRecord(context))), basis, hash, q)
-	if err != nil || !d.decision.Warned {
+	if err != nil {
 		return d, err
 	}
-	d.warning, err = s.warningOf(d, q, keys.HeadTree, attrs, basis)
+	return s.withFollowing(d, at, hash, p, q, keys, attrs, basis)
+}
+
+// denyUnadded returns the deny of q for a plan that was never added (decision
+// 0176). Every decision of a gate has a shadow decision (shadow-profile
+// SHD-002), so a gate's deny has one too: it reads no fact, so the shadow
+// decision denies as well, and no fact is missing for it.
+func (s *Service) denyUnadded(hash string, q question) (decided, error) {
+	d, err := s.record(Decision{Reasons: []string{fmt.Sprintf("the plan %q was never added (decision 0176)", q.plan)}}, &eventsv1alpha1.Basis{}, hash, q)
+	if err != nil || !s.shadowed(q) {
+		return d, err
+	}
+	d.shadow, err = s.shadowDenied(hash, q, d)
+	return d, err
+}
+
+// withFollowing returns d, the enforced decision of q, with the events that the
+// control plane appends after it in the same append: the warning.raised of a
+// warned gate that let the work go on (decision 0352), and, when the wiring has
+// shadow settings, the shadow decision of a gate (shadow-profile SHD-002).
+func (s *Service) withFollowing(d decided, at uint64, hash string, p principal, q question, keys projections.Keys,
+	attrs []string, basis *eventsv1alpha1.Basis,
+) (decided, error) {
+	var err error
+	if d.decision.Warned {
+		if d.warning, err = s.warningOf(d, q, keys.HeadTree, attrs, basis); err != nil {
+			return d, err
+		}
+	}
+	if s.shadowed(q) {
+		d.shadow, err = s.shadowOf(at, hash, p, q, keys, attrs, d)
+	}
 	return d, err
 }
 
@@ -459,7 +497,8 @@ func factText(packed *anypb.Any) (string, error) {
 
 // decideAndAppend decides q for p with the log as of its head and appends
 // the decision.made, with the warning.raised of a warned gate that let the
-// work go on, in one append only while the head is still where it decided,
+// work go on and the shadow decision of a gate when the wiring has shadow
+// settings, in one append only while the head is still where it decided,
 // and decides again when it has moved, so that two decisions never take the
 // open warnings over the warnings cap (warn-instead-of-stop WRN-002 and
 // WRN-003). It returns the decision and the position of its decision.made.
@@ -475,6 +514,9 @@ func (s *Service) decideAndAppend(ctx context.Context, p principal, q question) 
 		evs := []*cloudeventsv1.CloudEvent{d.event}
 		if d.warning != nil {
 			evs = append(evs, d.warning)
+		}
+		if d.shadow != nil {
+			evs = append(evs, d.shadow)
 		}
 		if s.trace != nil {
 			s.trace("decided")
@@ -652,6 +694,12 @@ func (s *Service) project(at uint64, f facts.Fact, keys projections.Keys) (proto
 	if !ok {
 		return nil, nil
 	}
+	return s.projectWith(at, p, f, keys)
+}
+
+// projectWith returns the fact f that the projection p gives for keys from the
+// log as of the position at, as project does for the registered projection.
+func (s *Service) projectWith(at uint64, p projections.Projection, f facts.Fact, keys projections.Keys) (proto.Message, error) {
 	found, _, err := s.log.Read(embeddedlog.Filter{Types: p.Types})
 	if err != nil {
 		return nil, err

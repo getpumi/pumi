@@ -132,4 +132,10 @@ message Lock {
   string profile_set = 2;
   // The pinned sets. The public set is one of them.
   repeated SetRef sets = 3;
+  // The name of a profile that Pumi decides beside the chosen one and only
+  // records, as decisions with MODE_SHADOW (shadow-profile SHD-001). It needs
+  // shadow_profile_set; a lock sets both or neither.
+  string shadow_profile = 4;
+  // The name of the pinned set that holds the shadow profile.
+  string shadow_profile_set = 5;
 }

@@ -30,7 +30,8 @@
             {
               "enum": [
                 "OUTCOME_ALLOW",
-                "OUTCOME_DENY"
+                "OUTCOME_DENY",
+                "OUTCOME_NOT_EVALUATED"
               ],
               "type": "string"
             },

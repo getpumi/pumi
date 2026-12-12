@@ -21,7 +21,7 @@ import (
 // commit or the plan does not exist.
 func outsideChecks() Projection {
 	return Projection{
-		Fact:  "outside.checks",
+		Fact:  FactOutsideChecks,
 		Types: []string{events.TypePlanAdded, events.TypeCheckIngested},
 		Project: func(keys Keys, evs []*cloudeventsv1.CloudEvent) (proto.Message, error) {
 			if ok, err := planned(keys.Plan, evs); err != nil || !ok || keys.HeadCommit == "" {

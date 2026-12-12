@@ -79,9 +79,9 @@ func overrideGate(ctx context.Context, s *Session, args []string, w io.Writer) e
 	return err
 }
 
-// lastDenial returns the id of the gate's last decision.made that denied
-// the plan, which names its action and plan (warn-instead-of-stop
-// WRN-011).
+// lastDenial returns the id of the gate's last enforced decision.made that
+// denied the plan, which names its action and plan (warn-instead-of-stop
+// WRN-011). A shadow decision is never one (shadow-profile SHD-003).
 func lastDenial(ctx context.Context, s *Session, plan, gate string) (string, error) {
 	res, err := s.Client.Query(ctx, &controlplanev1alpha1.QueryRequest{Filter: &controlplanev1alpha1.Filter{Types: []string{
 		events.TypeDecisionMade,
@@ -95,7 +95,10 @@ func lastDenial(ctx context.Context, s *Session, plan, gate string) (string, err
 		if err := entry.GetEvent().GetProtoData().UnmarshalTo(&d); err != nil {
 			return "", fmt.Errorf("the data of the event %s: %w", entry.GetEvent().GetId(), err)
 		}
-		if d.GetPlan() == plan && d.GetAction() == gate && d.GetOutcome() == eventsv1alpha1.DecisionMade_OUTCOME_DENY {
+		// A shadow decision is only a record, so it is no denial of the gate
+		// (shadow-profile SHD-003).
+		if d.GetMode() != eventsv1alpha1.DecisionMade_MODE_SHADOW && d.GetPlan() == plan && d.GetAction() == gate &&
+			d.GetOutcome() == eventsv1alpha1.DecisionMade_OUTCOME_DENY {
 			last = entry.GetEvent().GetId()
 		}
 	}

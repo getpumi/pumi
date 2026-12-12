@@ -31,6 +31,11 @@ type Config struct {
 	Lock PolicyFile
 	// Settings are the profile settings that the actions read.
 	Settings Settings
+	// Shadow are the settings of the shadow profile that the lock names, or nil
+	// when it names none. With them each decision of a gate is followed by a
+	// decision that the control plane only records (shadow-profile SHD-002).
+	// Only the control plane reads them.
+	Shadow *Settings
 	// HardCaps are the project's hard caps (decision 0147).
 	HardCaps policy.Caps
 	// Project is the project that the plans are in.

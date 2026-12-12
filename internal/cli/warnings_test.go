@@ -195,6 +195,41 @@ func TestOverrideRefuses(t *testing.T) {
 	}
 }
 
+// TestOverrideTakesNoShadowDecisionForADenial: a gate whose only denial of the
+// plan is a shadow decision has not denied it, so pumi override refuses it and
+// appends nothing, and a shadow deny after a gate's enforced denial is not the
+// decision that the override names.
+//
+// Verifies: SHD-003
+func TestOverrideTakesNoShadowDecisionForADenial(t *testing.T) {
+	t.Parallel()
+	shadow := func(id, action string) events.Attributes {
+		return events.Attributes{ID: id, Source: "/control-plane", Subject: "p1", Tenant: "local", Cause: "d-" + action}
+	}
+	f := denied(t)
+	f.add(events.New(&eventsv1alpha1.DecisionMade{
+		Outcome: eventsv1alpha1.DecisionMade_OUTCOME_DENY, Action: "budgets", Plan: "p1", Mode: eventsv1alpha1.DecisionMade_MODE_SHADOW,
+	}, shadow("d-budgets-shadow", "budgets")))
+	_, err := personRun(t, f, "override", "p1", "budgets", "Why.")
+	if err == nil || !strings.Contains(err.Error(), "budgets") {
+		t.Errorf("pumi override of a gate that only a shadow decision denied = %v, want a refusal that names the gate", err)
+	}
+	if len(f.appends) != 0 {
+		t.Errorf("pumi override appended %v after refusing", f.appends)
+	}
+	g := denied(t)
+	g.add(events.New(&eventsv1alpha1.DecisionMade{
+		Outcome: eventsv1alpha1.DecisionMade_OUTCOME_DENY, Action: "scope", Plan: "p1", Mode: eventsv1alpha1.DecisionMade_MODE_SHADOW,
+	}, shadow("d-scope-shadow", "scope")))
+	if _, err := personRun(t, g, "override", "p1", "scope", "Why."); err != nil {
+		t.Fatal(err)
+	}
+	var o eventsv1alpha1.OverrideRecorded
+	if e := appendedOne(t, g); e.GetProtoData().UnmarshalTo(&o) != nil || o.GetDecision() != "d-scope" {
+		t.Errorf("pumi override named the decision %q, want the enforced denial d-scope", o.GetDecision())
+	}
+}
+
 // TestAPersonApprovesAPlansTree: pumi approve appends the person's
 // approval of the plan's current tree, and refuses a plan that the log
 // does not have, a plan that has no tree, and a refinement plan, which a

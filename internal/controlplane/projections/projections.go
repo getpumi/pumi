@@ -79,7 +79,7 @@ func All() []Projection {
 	all := []Projection{
 		attempts(), overrides(), warningsOpen(), approvedBy(), usage(), questionsOpen(), specValid(), narrativesValid(),
 		planReview(), planChanges(), refinementCheck(), grantPending(), verifyPassed(), pathsProtected(), pathsOutside(),
-		conformanceAudit(), ambiguityOpinions(), budgetsBreached(), dcoSigned(), outsideChecks(), arbitration(),
+		conformanceAudit(), ambiguityOpinions(), budgetsBreached(false, nil), dcoSigned(), outsideChecks(), arbitration(),
 		headState(),
 	}
 	slices.SortFunc(all, func(a, b Projection) int { return strings.Compare(a.Fact, b.Fact) })
@@ -1123,7 +1123,7 @@ func judgedSign[V comparable](v, pass, fail V, points []*harnessv1alpha1.Point) 
 // a result.
 func planReview() Projection {
 	return Projection{
-		Fact:  "plan.review",
+		Fact:  FactPlanReview,
 		Types: roundTypes,
 		Project: func(keys Keys, evs []*cloudeventsv1.CloudEvent) (proto.Message, error) {
 			t, ok, err := tallyRound(keys, evs, planReviewOutput, planningOutput, func(text string) (int, error) {
@@ -1171,7 +1171,7 @@ const conformanceGate = "conformance"
 // another state is not given it.
 func conformanceAudit() Projection {
 	return Projection{
-		Fact:  "conformance.audit",
+		Fact:  FactConformanceAudit,
 		Types: roundTypes,
 		Project: func(keys Keys, evs []*cloudeventsv1.CloudEvent) (proto.Message, error) {
 			if keys.Gate != conformanceGate {

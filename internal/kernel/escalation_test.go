@@ -30,13 +30,19 @@ func (a *appendRecorder) Append(_ context.Context, req *controlplanev1alpha1.App
 	return res, nil
 }
 
-// madeBy returns a decision.made of action for p1 with the outcome and the
-// determining policies, caused by cause.
-func madeBy(t *testing.T, id, cause, action string, outcome eventsv1alpha1.DecisionMade_Outcome, policies ...string) *cloudeventsv1.CloudEvent {
+// The modes that a test's decision.made is made in.
+const (
+	modeEnforced = eventsv1alpha1.DecisionMade_MODE_ENFORCED
+	modeShadow   = eventsv1alpha1.DecisionMade_MODE_SHADOW
+)
+
+// madeBy returns a decision.made in the mode of action for p1 with the outcome
+// and the determining policies, caused by cause.
+func madeBy(t *testing.T, mode eventsv1alpha1.DecisionMade_Mode, id, cause, action string, outcome eventsv1alpha1.DecisionMade_Outcome, policies ...string) *cloudeventsv1.CloudEvent {
 	t.Helper()
 	e, err := events.New(&eventsv1alpha1.DecisionMade{
-		Outcome: outcome, DeterminingPolicies: policies, Action: action, Plan: "p1",
-	}, events.Attributes{ID: id, Source: "/control-plane", Subject: "p1", Tenant: "kernel", Cause: cause})
+		Outcome: outcome, DeterminingPolicies: policies, Action: action, Plan: "p1", Mode: mode,
+	}, events.Attributes{ID: id, Source: "/controlplane", Subject: "p1", Tenant: "kernel", Cause: cause})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,9 +68,9 @@ func TestAnEscalationNamesThePoliciesThatDenied(t *testing.T) {
 	}
 	k.index(&controlplanev1alpha1.Entry{Event: trigger, Position: 10})
 	for i, e := range []*cloudeventsv1.CloudEvent{
-		madeBy(t, "d1", trigger.GetId(), "planReview", eventsv1alpha1.DecisionMade_OUTCOME_DENY, "gate.approval"),
-		madeBy(t, "d2", trigger.GetId(), "retry", eventsv1alpha1.DecisionMade_OUTCOME_DENY, "gate.approval.retry"),
-		madeBy(t, "d3", trigger.GetId(), "escalate", eventsv1alpha1.DecisionMade_OUTCOME_ALLOW, "core.workflow-actions"),
+		madeBy(t, modeEnforced, "d1", trigger.GetId(), "planReview", eventsv1alpha1.DecisionMade_OUTCOME_DENY, "gate.approval"),
+		madeBy(t, modeEnforced, "d2", trigger.GetId(), "retry", eventsv1alpha1.DecisionMade_OUTCOME_DENY, "gate.approval.retry"),
+		madeBy(t, modeEnforced, "d3", trigger.GetId(), "escalate", eventsv1alpha1.DecisionMade_OUTCOME_ALLOW, "core.workflow-actions"),
 	} {
 		k.index(&controlplanev1alpha1.Entry{Event: e, Position: uint64(11 + i)})
 	}
@@ -99,14 +105,19 @@ func TestADenialNamesTheActionAndThePoliciesThatDeniedIt(t *testing.T) {
 }
 
 // TestADecisionsWriteEndsAtItsWarning: the write of a decision ends at the
-// warning.raised that the control plane appended with it, and otherwise at
-// the decision itself: a later event, such as another decision's warning
-// or an event of another type, is not part of it (decision 0352).
+// shadow decision that the control plane appended last with it (shadow-profile
+// SHD-002), or else at the warning.raised that it appended with it, and
+// otherwise at the decision itself: a later event, such as another decision's
+// warning or shadow decision, or an event of another type, is not part of it
+// (decision 0352).
 //
-// Verifies: WRN-002
+// Verifies: WRN-002, SHD-003
 func TestADecisionsWriteEndsAtItsWarning(t *testing.T) {
 	t.Parallel()
-	decision := madeBy(t, "d1", "cause", "spec", eventsv1alpha1.DecisionMade_OUTCOME_ALLOW, "gate.warn")
+	decision := madeBy(t, modeEnforced, "d1", "cause", "spec", eventsv1alpha1.DecisionMade_OUTCOME_ALLOW, "gate.warn")
+	shadow := func(cause string) *cloudeventsv1.CloudEvent {
+		return madeBy(t, modeShadow, cause+"-shadow", cause, "spec", eventsv1alpha1.DecisionMade_OUTCOME_DENY)
+	}
 	warning := func(cause string) *cloudeventsv1.CloudEvent {
 		e, err := events.New(&eventsv1alpha1.WarningRaised{Gate: "spec", Tree: "t", Plan: "p1", Decision: cause},
 			events.Attributes{ID: "w-" + cause, Source: "/controlplane", Subject: "p1", Tenant: "kernel", Cause: cause})
@@ -115,7 +126,7 @@ func TestADecisionsWriteEndsAtItsWarning(t *testing.T) {
 		}
 		return e
 	}
-	other := madeBy(t, "d2", "d1", "retry", eventsv1alpha1.DecisionMade_OUTCOME_DENY)
+	other := madeBy(t, modeEnforced, "d2", "d1", "retry", eventsv1alpha1.DecisionMade_OUTCOME_DENY)
 	at := func(e *cloudeventsv1.CloudEvent, n uint64) *controlplanev1alpha1.Entry {
 		return &controlplanev1alpha1.Entry{Event: e, Position: n}
 	}
@@ -128,6 +139,10 @@ func TestADecisionsWriteEndsAtItsWarning(t *testing.T) {
 		{"alone", []*controlplanev1alpha1.Entry{at(decision, 7)}, 7},
 		{"before another decision's warning", []*controlplanev1alpha1.Entry{at(decision, 7), at(warning("d0"), 8)}, 7},
 		{"before an event caused by it that is no warning", []*controlplanev1alpha1.Entry{at(decision, 7), at(other, 8)}, 7},
+		{"with its warning and its shadow decision", []*controlplanev1alpha1.Entry{at(decision, 7), at(warning("d1"), 8), at(shadow("d1"), 9)}, 9},
+		{"with its shadow decision and no warning", []*controlplanev1alpha1.Entry{at(decision, 7), at(shadow("d1"), 8)}, 8},
+		{"before the shadow decision of another decision", []*controlplanev1alpha1.Entry{at(decision, 7), at(shadow("d0"), 8)}, 7},
+		{"with its warning before the shadow decision of another decision", []*controlplanev1alpha1.Entry{at(decision, 7), at(warning("d1"), 8), at(shadow("d0"), 9)}, 8},
 	} {
 		if got := writeEnd(c.entries); got != c.want {
 			t.Errorf("%s: the write ends at %d, want %d", c.name, got, c.want)

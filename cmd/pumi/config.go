@@ -569,6 +569,9 @@ func (c *config) planeFrom(read policysets.Reader) (controlplane.Config, error) 
 		return controlplane.Config{}, &levelError{err}
 	}
 	plane.Policies, plane.Settings, plane.Lock = level.Policies, level.Settings, level.Lock
+	// Only the control plane reads the shadow settings: the kernel, the runner and
+	// the check programs read those of the profile in use (shadow-profile SHD-007).
+	plane.Shadow = level.Shadow
 	return plane, nil
 }
 

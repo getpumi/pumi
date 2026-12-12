@@ -340,8 +340,8 @@ func TestADeniedDcoGateEscalatesAndRequestsNoImplementingRun(t *testing.T) {
 	}
 	k.index(&controlplanev1alpha1.Entry{Event: trigger, Position: 10})
 	for i, e := range []*cloudeventsv1.CloudEvent{
-		madeBy(t, "d1", trigger.GetId(), "dco", eventsv1alpha1.DecisionMade_OUTCOME_DENY),
-		madeBy(t, "d2", trigger.GetId(), "escalate", eventsv1alpha1.DecisionMade_OUTCOME_ALLOW, "core.workflow-actions"),
+		madeBy(t, modeEnforced, "d1", trigger.GetId(), "dco", eventsv1alpha1.DecisionMade_OUTCOME_DENY),
+		madeBy(t, modeEnforced, "d2", trigger.GetId(), "escalate", eventsv1alpha1.DecisionMade_OUTCOME_ALLOW, "core.workflow-actions"),
 	} {
 		k.index(&controlplanev1alpha1.Entry{Event: e, Position: uint64(11 + i)})
 	}
@@ -520,7 +520,7 @@ func TestACheckIngestedThatPassesTheLastRequiredCheckMovesTheEscalatedPlanOn(t *
 		t.Fatal(err)
 	}
 	k.index(&controlplanev1alpha1.Entry{Event: ingested, Position: 10})
-	k.index(&controlplanev1alpha1.Entry{Event: madeBy(t, "d1", ingested.GetId(), "outsideChecks", eventsv1alpha1.DecisionMade_OUTCOME_ALLOW, "gate.outsideChecks"), Position: 11})
+	k.index(&controlplanev1alpha1.Entry{Event: madeBy(t, modeEnforced, "d1", ingested.GetId(), "outsideChecks", eventsv1alpha1.DecisionMade_OUTCOME_ALLOW, "gate.outsideChecks"), Position: 11})
 	if err := k.fireFor(t.Context(), ingested); err != nil {
 		t.Fatal(err)
 	}

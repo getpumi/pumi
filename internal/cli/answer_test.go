@@ -6,6 +6,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -242,5 +243,23 @@ func TestAReplanIsRefusedInAStateThatCannotGoBackToPlanning(t *testing.T) {
 	}
 	if len(log.appends) != 0 {
 		t.Errorf("appended %d requests, want none", len(log.appends))
+	}
+}
+
+func TestAReplanIsRefusedWhenTheWorkflowCannotBeRead(t *testing.T) {
+	t.Parallel()
+	log := stoppedInto(t, "implementing-escalated", "questioned")
+	var out, stderr bytes.Buffer
+	err := Main(t.Context(), []string{"answer", "--replan", "p", "Yes."}, Env{
+		Stdout: &out, Stderr: &stderr,
+		Connect: func(context.Context, string) (*Session, error) {
+			return &Session{Client: log, View: fakeView{err: errors.New("the control plane is down")}, Person: "person@example.com", Close: func() error { return nil }}, nil
+		},
+	})
+	if err == nil || !strings.Contains(err.Error(), "cannot read the workflow: the control plane is down") {
+		t.Errorf("pumi answer --replan with no workflow = %v, want a refusal that says the workflow cannot be read", err)
+	}
+	if data, _ := appendedEvents(t, log); len(data) != 0 {
+		t.Errorf("appended %d events, want none", len(data))
 	}
 }

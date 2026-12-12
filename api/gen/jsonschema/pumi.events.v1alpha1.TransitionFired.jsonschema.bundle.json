@@ -19,6 +19,33 @@
           "default": "",
           "description": "The state the workflow entered.",
           "type": "string"
+        },
+        "^(wait_cause)$": {
+          "anyOf": [
+            {
+              "pattern": "^WAIT_CAUSE_UNSPECIFIED$",
+              "type": "string"
+            },
+            {
+              "enum": [
+                "WAIT_CAUSE_QUESTION",
+                "WAIT_CAUSE_APPROVAL",
+                "WAIT_CAUSE_ATTEMPTS",
+                "WAIT_CAUSE_CAP",
+                "WAIT_CAUSE_FAILED",
+                "WAIT_CAUSE_IN_DOUBT"
+              ],
+              "type": "string"
+            },
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            }
+          ],
+          "default": 0,
+          "description": "Why the plan waits for a person in the state it entered, or unspecified\n when the transition is not into a wait for a person (requirement\n WAI-001).",
+          "title": "Wait Cause"
         }
       },
       "properties": {
@@ -61,6 +88,33 @@
           "default": "",
           "description": "The trigger that fired the transition.",
           "type": "string"
+        },
+        "waitCause": {
+          "anyOf": [
+            {
+              "pattern": "^WAIT_CAUSE_UNSPECIFIED$",
+              "type": "string"
+            },
+            {
+              "enum": [
+                "WAIT_CAUSE_QUESTION",
+                "WAIT_CAUSE_APPROVAL",
+                "WAIT_CAUSE_ATTEMPTS",
+                "WAIT_CAUSE_CAP",
+                "WAIT_CAUSE_FAILED",
+                "WAIT_CAUSE_IN_DOUBT"
+              ],
+              "type": "string"
+            },
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            }
+          ],
+          "default": 0,
+          "description": "Why the plan waits for a person in the state it entered, or unspecified\n when the transition is not into a wait for a person (requirement\n WAI-001).",
+          "title": "Wait Cause"
         }
       },
       "title": "Transition Fired",

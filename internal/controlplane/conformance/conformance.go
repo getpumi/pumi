@@ -73,6 +73,9 @@ type Plane struct {
 	// been done. The control plane's time is injected, so the suite does
 	// not sleep.
 	Advance func(d time.Duration)
+	// Now returns the control plane's time, the one that the control plane
+	// writes in the time attribute of the events it appends.
+	Now func() time.Time
 }
 
 // Start starts a new control plane with an empty log for one test and
@@ -124,7 +127,7 @@ func Run(t *testing.T, start Start) {
 			tt.test(t, start(t).Clients)
 		})
 	}
-	for _, tt := range runnerTests {
+	for _, tt := range planeTests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			tt.test(t, start(t))

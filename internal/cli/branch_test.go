@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
@@ -74,6 +75,18 @@ func (f *fakeLog) add(e *cloudeventsv1.CloudEvent, err error) {
 		f.t.Fatal(err)
 	}
 	f.entries = append(f.entries, &controlplanev1alpha1.Entry{Position: uint64(len(f.entries) + 1), Event: e})
+}
+
+// addAt returns a function that adds the event that events.New returns to the
+// log, with the time attribute at, as the control plane writes it.
+func (f *fakeLog) addAt(at time.Time) func(*cloudeventsv1.CloudEvent, error) {
+	return func(e *cloudeventsv1.CloudEvent, err error) {
+		f.t.Helper()
+		if err == nil {
+			events.SetTime(e, at)
+		}
+		f.add(e, err)
+	}
 }
 
 // next returns the attributes of the log's next event.

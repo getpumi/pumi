@@ -460,7 +460,20 @@ func (r *running) stop(t *testing.T) {
 
 // statusRow is one plan's line of pumi status.
 type statusRow struct {
-	track, state, escalation string
+	track, state, wait, escalation string
+}
+
+// cellOf returns the text of line from the column that starts at from up to the
+// column that starts at to, which is -1 for the last, without the padding of
+// the table.
+func cellOf(line string, from, to int) string {
+	if from >= len(line) {
+		return ""
+	}
+	if to < 0 || to > len(line) {
+		to = len(line)
+	}
+	return strings.Join(strings.Fields(line[from:to]), " ")
 }
 
 // status runs pumi status with args and returns its rows by plan.
@@ -474,13 +487,21 @@ func (c *commandClone) status(args ...string) map[string]statusRow {
 	if len(lines) == 0 || !strings.HasPrefix(lines[0], "PLAN") {
 		c.t.Fatalf("pumi status wrote no header:\n%s", out)
 	}
+	// The wait and the escalation are cells of more than one word, so they are
+	// cut at the columns that the header starts.
+	waitAt, escalationAt := strings.Index(lines[0], "WAIT"), strings.Index(lines[0], "ESCALATION")
+	if waitAt < 0 || escalationAt < waitAt {
+		c.t.Fatalf("pumi status wrote the header %q, want the columns WAIT and ESCALATION", lines[0])
+	}
 	rows := map[string]statusRow{}
 	for _, line := range lines[1:] {
 		f := strings.Fields(line)
 		if len(f) < 3 {
 			c.t.Fatalf("pumi status wrote the line %q, want a plan, a track and a state", line)
 		}
-		rows[f[0]] = statusRow{track: f[1], state: f[2], escalation: strings.Join(f[3:], " ")}
+		rows[f[0]] = statusRow{
+			track: f[1], state: f[2], wait: cellOf(line, waitAt, escalationAt), escalation: cellOf(line, escalationAt, -1),
+		}
 	}
 	return rows
 }
@@ -718,6 +739,12 @@ func TestAnswerAnEscalation(t *testing.T) {
 	question := dataOf(t, raised, &eventsv1alpha1.EscalationRaised{}).GetQuestion()
 	if row.escalation != strings.Join(strings.Fields(question), " ") {
 		t.Errorf("pumi status shows the escalation %q, want its question %q", row.escalation, question)
+	}
+	// The advance was denied by invariant.caps, so pumi status shows the cause
+	// cap reached and the time it started (requirement WAI-005).
+	// Verifies: WAI-005
+	if !strings.HasPrefix(row.wait, "cap reached since 20") {
+		t.Errorf("pumi status shows the wait %q, want the cause cap reached and its time", row.wait)
 	}
 	c.must("answer", "plan-a", "Go", "on.")
 	resolved := dataOf(t, c.waitEvent(r, events.TypeEscalationResolved), &eventsv1alpha1.EscalationResolved{})

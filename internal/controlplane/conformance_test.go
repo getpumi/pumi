@@ -68,7 +68,7 @@ func start(transport func(*testing.T, *connect.Server) connect.Transport) confor
 		clock := clocktest.New()
 		cfg := config()
 		cfg.Clock = clock
-		svc, err := controlplane.New(openLog(t), cfg)
+		svc, err := controlplane.New(openLog(t, embeddedlog.WithClock(clock.Now)), cfg)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -100,6 +100,7 @@ func start(transport func(*testing.T, *connect.Server) connect.Transport) confor
 				return runnerv1alpha1connect.NewRunnerServiceClient(client(c))
 			},
 			Advance: clock.Advance,
+			Now:     clock.Now,
 		}
 	}
 }
@@ -169,11 +170,11 @@ func identity(caller controlplane.Caller) controlplane.Identity {
 	return controlplane.Identity{Caller: caller, Principal: string(caller) + "-1", Roles: roles, Tenant: embeddedlog.Tenant}
 }
 
-// openLog opens the embedded log of a new git clone and closes it when the
-// test ends.
-func openLog(t *testing.T) *embeddedlog.Log {
+// openLog opens the embedded log of a new git clone, with opts, and closes it
+// when the test ends.
+func openLog(t *testing.T, opts ...embeddedlog.Option) *embeddedlog.Log {
 	t.Helper()
-	log, err := embeddedlog.Open(t.Context(), newClone(t))
+	log, err := embeddedlog.Open(t.Context(), newClone(t), opts...)
 	if err != nil {
 		t.Fatal(err)
 	}

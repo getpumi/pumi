@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
@@ -471,6 +472,90 @@ func TestValidatePassesOptionalCloudEventsAttributes(t *testing.T) {
 	e.Attributes[ExtensionSchemaVersion] = str("0.1.4")
 	if err := Validate(e); err != nil {
 		t.Errorf("Validate() = %v", err)
+	}
+}
+
+// TestValidateRefusesATimeThatIsNotATimestamp checks that a time attribute that
+// is a string is refused, and one that is a timestamp is accepted.
+// Verifies: WAI-004
+func TestValidateRefusesATimeThatIsNotATimestamp(t *testing.T) {
+	t.Parallel()
+	e := valid(t)
+	e.Attributes["time"] = str("2026-12-11T10:00:00Z")
+	err := Validate(e)
+	if err == nil {
+		t.Fatal("Validate() = nil, want an error for a time that is a string")
+	}
+	if !strings.Contains(err.Error(), "time") {
+		t.Errorf("Validate() error = %q, want it to name the time attribute", err)
+	}
+	e.Attributes["time"] = &cloudeventsv1.CloudEvent_CloudEventAttributeValue{
+		Attr: &cloudeventsv1.CloudEvent_CloudEventAttributeValue_CeTimestamp{CeTimestamp: timestamppb.Now()},
+	}
+	if err := Validate(e); err != nil {
+		t.Errorf("Validate() = %v for a time that is a timestamp", err)
+	}
+}
+
+// TestValidateRefusesATimestampThatIsNotATime checks that a time attribute whose
+// timestamp is nil or out of range is refused, as TimeOf would not read it.
+// Verifies: WAI-004
+func TestValidateRefusesATimestampThatIsNotATime(t *testing.T) {
+	t.Parallel()
+	for name, ts := range map[string]*timestamppb.Timestamp{
+		"a nil timestamp":                nil,
+		"a timestamp before year 1":      {Seconds: -62135596801},
+		"a timestamp after year 9999":    {Seconds: 253402300800},
+		"a timestamp with bad nanos":     {Seconds: 1, Nanos: 1_000_000_000},
+		"a timestamp with negative nano": {Seconds: 1, Nanos: -1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e := valid(t)
+			e.Attributes[AttributeTime] = &cloudeventsv1.CloudEvent_CloudEventAttributeValue{
+				Attr: &cloudeventsv1.CloudEvent_CloudEventAttributeValue_CeTimestamp{CeTimestamp: ts},
+			}
+			err := Validate(e)
+			if err == nil {
+				t.Fatal("Validate() = nil, want an error")
+			}
+			if !strings.Contains(err.Error(), "time") {
+				t.Errorf("Validate() error = %q, want it to name the time attribute", err)
+			}
+			if _, ok := TimeOf(e); ok {
+				t.Error("TimeOf reads a time from the timestamp that Validate refuses")
+			}
+		})
+	}
+}
+
+// TestSetTimeAndTimeOfRoundTrip: the time that SetTime writes is the one that
+// TimeOf reads, and TimeOf reports none for an event with no time or a time that
+// is a string.
+//
+// Verifies: WAI-004
+func TestSetTimeAndTimeOfRoundTrip(t *testing.T) {
+	t.Parallel()
+	e := valid(t)
+	if _, ok := TimeOf(e); ok {
+		t.Error("TimeOf reports a time for an event that has none")
+	}
+	at := time.Date(2026, 12, 11, 10, 0, 0, 0, time.UTC)
+	SetTime(e, at)
+	if got, ok := TimeOf(e); !ok || !got.Equal(at) {
+		t.Errorf("TimeOf = %v, %v, want %v", got, ok, at)
+	}
+	if err := Validate(e); err != nil {
+		t.Errorf("Validate() = %v for an event with a time", err)
+	}
+	e.Attributes[AttributeTime] = str("2026-12-11T10:00:00Z")
+	if _, ok := TimeOf(e); ok {
+		t.Error("TimeOf reports a time for a time that is a string")
+	}
+	bare := &cloudeventsv1.CloudEvent{}
+	SetTime(bare, at)
+	if _, ok := TimeOf(bare); !ok {
+		t.Error("SetTime wrote no time on an event with no attributes")
 	}
 }
 

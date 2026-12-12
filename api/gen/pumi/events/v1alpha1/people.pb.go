@@ -25,6 +25,75 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// WaitCause is why a plan waits for a person (requirements WAI-001 and
+// WAI-002 of the change record-why-each-wait-happened).
+type WaitCause int32
+
+const (
+	WaitCause_WAIT_CAUSE_UNSPECIFIED WaitCause = 0
+	// A question that only a person can answer.
+	WaitCause_WAIT_CAUSE_QUESTION WaitCause = 1
+	// An approval.
+	WaitCause_WAIT_CAUSE_APPROVAL WaitCause = 2
+	// Attempts used up.
+	WaitCause_WAIT_CAUSE_ATTEMPTS WaitCause = 3
+	// A cap reached.
+	WaitCause_WAIT_CAUSE_CAP WaitCause = 4
+	// A run that failed.
+	WaitCause_WAIT_CAUSE_FAILED WaitCause = 5
+	// An outcome that Pumi could not confirm.
+	WaitCause_WAIT_CAUSE_IN_DOUBT WaitCause = 6
+)
+
+// Enum value maps for WaitCause.
+var (
+	WaitCause_name = map[int32]string{
+		0: "WAIT_CAUSE_UNSPECIFIED",
+		1: "WAIT_CAUSE_QUESTION",
+		2: "WAIT_CAUSE_APPROVAL",
+		3: "WAIT_CAUSE_ATTEMPTS",
+		4: "WAIT_CAUSE_CAP",
+		5: "WAIT_CAUSE_FAILED",
+		6: "WAIT_CAUSE_IN_DOUBT",
+	}
+	WaitCause_value = map[string]int32{
+		"WAIT_CAUSE_UNSPECIFIED": 0,
+		"WAIT_CAUSE_QUESTION":    1,
+		"WAIT_CAUSE_APPROVAL":    2,
+		"WAIT_CAUSE_ATTEMPTS":    3,
+		"WAIT_CAUSE_CAP":         4,
+		"WAIT_CAUSE_FAILED":      5,
+		"WAIT_CAUSE_IN_DOUBT":    6,
+	}
+)
+
+func (x WaitCause) Enum() *WaitCause {
+	p := new(WaitCause)
+	*p = x
+	return p
+}
+
+func (x WaitCause) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (WaitCause) Descriptor() protoreflect.EnumDescriptor {
+	return file_pumi_events_v1alpha1_people_proto_enumTypes[0].Descriptor()
+}
+
+func (WaitCause) Type() protoreflect.EnumType {
+	return &file_pumi_events_v1alpha1_people_proto_enumTypes[0]
+}
+
+func (x WaitCause) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use WaitCause.Descriptor instead.
+func (WaitCause) EnumDescriptor() ([]byte, []int) {
+	return file_pumi_events_v1alpha1_people_proto_rawDescGZIP(), []int{0}
+}
+
 // Answer is the person's answer.
 type ApprovalRecorded_Answer int32
 
@@ -59,11 +128,11 @@ func (x ApprovalRecorded_Answer) String() string {
 }
 
 func (ApprovalRecorded_Answer) Descriptor() protoreflect.EnumDescriptor {
-	return file_pumi_events_v1alpha1_people_proto_enumTypes[0].Descriptor()
+	return file_pumi_events_v1alpha1_people_proto_enumTypes[1].Descriptor()
 }
 
 func (ApprovalRecorded_Answer) Type() protoreflect.EnumType {
-	return &file_pumi_events_v1alpha1_people_proto_enumTypes[0]
+	return &file_pumi_events_v1alpha1_people_proto_enumTypes[1]
 }
 
 func (x ApprovalRecorded_Answer) Number() protoreflect.EnumNumber {
@@ -186,7 +255,10 @@ type EscalationRaised struct {
 	// The plan.
 	Plan string `protobuf:"bytes,1,opt,name=plan,proto3" json:"plan,omitempty"`
 	// The question for the person.
-	Question      string `protobuf:"bytes,2,opt,name=question,proto3" json:"question,omitempty"`
+	Question string `protobuf:"bytes,2,opt,name=question,proto3" json:"question,omitempty"`
+	// The cause of the wait that the transition.fired before it starts, the
+	// same as that event's wait_cause (requirement WAI-003).
+	WaitCause     WaitCause `protobuf:"varint,3,opt,name=wait_cause,json=waitCause,proto3,enum=pumi.events.v1alpha1.WaitCause" json:"wait_cause,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -233,6 +305,13 @@ func (x *EscalationRaised) GetQuestion() string {
 		return x.Question
 	}
 	return ""
+}
+
+func (x *EscalationRaised) GetWaitCause() WaitCause {
+	if x != nil {
+		return x.WaitCause
+	}
+	return WaitCause_WAIT_CAUSE_UNSPECIFIED
 }
 
 // EscalationResolved is the data of dev.getpumi.escalation.resolved: the
@@ -651,10 +730,12 @@ const file_pumi_events_v1alpha1_people_proto_rawDesc = "" +
 	"\x06Answer\x12\x16\n" +
 	"\x12ANSWER_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fANSWER_APPROVED\x10\x01\x12\x13\n" +
-	"\x0fANSWER_REJECTED\x10\x02\"B\n" +
+	"\x0fANSWER_REJECTED\x10\x02\"\x82\x01\n" +
 	"\x10EscalationRaised\x12\x12\n" +
 	"\x04plan\x18\x01 \x01(\tR\x04plan\x12\x1a\n" +
-	"\bquestion\x18\x02 \x01(\tR\bquestion\"\xc0\x01\n" +
+	"\bquestion\x18\x02 \x01(\tR\bquestion\x12>\n" +
+	"\n" +
+	"wait_cause\x18\x03 \x01(\x0e2\x1f.pumi.events.v1alpha1.WaitCauseR\twaitCause\"\xc0\x01\n" +
 	"\x12EscalationResolved\x12\x1e\n" +
 	"\n" +
 	"escalation\x18\x01 \x01(\tR\n" +
@@ -677,7 +758,15 @@ const file_pumi_events_v1alpha1_people_proto_rawDesc = "" +
 	"\x04gate\x18\x03 \x01(\tR\x04gate\x12\x12\n" +
 	"\x04tree\x18\x04 \x01(\tR\x04tree\x12\x16\n" +
 	"\x06reason\x18\x05 \x01(\tR\x06reason\x12\x12\n" +
-	"\x04plan\x18\x06 \x01(\tR\x04planB\xd7\x01\n" +
+	"\x04plan\x18\x06 \x01(\tR\x04plan*\xb6\x01\n" +
+	"\tWaitCause\x12\x1a\n" +
+	"\x16WAIT_CAUSE_UNSPECIFIED\x10\x00\x12\x17\n" +
+	"\x13WAIT_CAUSE_QUESTION\x10\x01\x12\x17\n" +
+	"\x13WAIT_CAUSE_APPROVAL\x10\x02\x12\x17\n" +
+	"\x13WAIT_CAUSE_ATTEMPTS\x10\x03\x12\x12\n" +
+	"\x0eWAIT_CAUSE_CAP\x10\x04\x12\x15\n" +
+	"\x11WAIT_CAUSE_FAILED\x10\x05\x12\x17\n" +
+	"\x13WAIT_CAUSE_IN_DOUBT\x10\x06B\xd7\x01\n" +
 	"\x18com.pumi.events.v1alpha1B\vPeopleProtoP\x01Z<getpumi.dev/pumi/api/gen/pumi/events/v1alpha1;eventsv1alpha1\xa2\x02\x03PEX\xaa\x02\x14Pumi.Events.V1alpha1\xca\x02\x14Pumi\\Events\\V1alpha1\xe2\x02 Pumi\\Events\\V1alpha1\\GPBMetadata\xea\x02\x16Pumi::Events::V1alpha1b\x06proto3"
 
 var (
@@ -692,28 +781,30 @@ func file_pumi_events_v1alpha1_people_proto_rawDescGZIP() []byte {
 	return file_pumi_events_v1alpha1_people_proto_rawDescData
 }
 
-var file_pumi_events_v1alpha1_people_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_pumi_events_v1alpha1_people_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
 var file_pumi_events_v1alpha1_people_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_pumi_events_v1alpha1_people_proto_goTypes = []any{
-	(ApprovalRecorded_Answer)(0),         // 0: pumi.events.v1alpha1.ApprovalRecorded.Answer
-	(*ApprovalRecorded)(nil),             // 1: pumi.events.v1alpha1.ApprovalRecorded
-	(*EscalationRaised)(nil),             // 2: pumi.events.v1alpha1.EscalationRaised
-	(*EscalationResolved)(nil),           // 3: pumi.events.v1alpha1.EscalationResolved
-	(*RulingReversed)(nil),               // 4: pumi.events.v1alpha1.RulingReversed
-	(*OverrideRecorded)(nil),             // 5: pumi.events.v1alpha1.OverrideRecorded
-	(*ApprovalRecorded_LineComment)(nil), // 6: pumi.events.v1alpha1.ApprovalRecorded.LineComment
-	(*v1alpha1.PersonChange)(nil),        // 7: pumi.harness.v1alpha1.PersonChange
+	(WaitCause)(0),                       // 0: pumi.events.v1alpha1.WaitCause
+	(ApprovalRecorded_Answer)(0),         // 1: pumi.events.v1alpha1.ApprovalRecorded.Answer
+	(*ApprovalRecorded)(nil),             // 2: pumi.events.v1alpha1.ApprovalRecorded
+	(*EscalationRaised)(nil),             // 3: pumi.events.v1alpha1.EscalationRaised
+	(*EscalationResolved)(nil),           // 4: pumi.events.v1alpha1.EscalationResolved
+	(*RulingReversed)(nil),               // 5: pumi.events.v1alpha1.RulingReversed
+	(*OverrideRecorded)(nil),             // 6: pumi.events.v1alpha1.OverrideRecorded
+	(*ApprovalRecorded_LineComment)(nil), // 7: pumi.events.v1alpha1.ApprovalRecorded.LineComment
+	(*v1alpha1.PersonChange)(nil),        // 8: pumi.harness.v1alpha1.PersonChange
 }
 var file_pumi_events_v1alpha1_people_proto_depIdxs = []int32{
-	0, // 0: pumi.events.v1alpha1.ApprovalRecorded.answer:type_name -> pumi.events.v1alpha1.ApprovalRecorded.Answer
-	6, // 1: pumi.events.v1alpha1.ApprovalRecorded.line_comments:type_name -> pumi.events.v1alpha1.ApprovalRecorded.LineComment
-	7, // 2: pumi.events.v1alpha1.EscalationResolved.tree_changes:type_name -> pumi.harness.v1alpha1.PersonChange
-	7, // 3: pumi.events.v1alpha1.RulingReversed.tree_changes:type_name -> pumi.harness.v1alpha1.PersonChange
-	4, // [4:4] is the sub-list for method output_type
-	4, // [4:4] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	1, // 0: pumi.events.v1alpha1.ApprovalRecorded.answer:type_name -> pumi.events.v1alpha1.ApprovalRecorded.Answer
+	7, // 1: pumi.events.v1alpha1.ApprovalRecorded.line_comments:type_name -> pumi.events.v1alpha1.ApprovalRecorded.LineComment
+	0, // 2: pumi.events.v1alpha1.EscalationRaised.wait_cause:type_name -> pumi.events.v1alpha1.WaitCause
+	8, // 3: pumi.events.v1alpha1.EscalationResolved.tree_changes:type_name -> pumi.harness.v1alpha1.PersonChange
+	8, // 4: pumi.events.v1alpha1.RulingReversed.tree_changes:type_name -> pumi.harness.v1alpha1.PersonChange
+	5, // [5:5] is the sub-list for method output_type
+	5, // [5:5] is the sub-list for method input_type
+	5, // [5:5] is the sub-list for extension type_name
+	5, // [5:5] is the sub-list for extension extendee
+	0, // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_pumi_events_v1alpha1_people_proto_init() }
@@ -726,7 +817,7 @@ func file_pumi_events_v1alpha1_people_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pumi_events_v1alpha1_people_proto_rawDesc), len(file_pumi_events_v1alpha1_people_proto_rawDesc)),
-			NumEnums:      1,
+			NumEnums:      2,
 			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   0,

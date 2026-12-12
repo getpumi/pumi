@@ -6,6 +6,7 @@ syntax = "proto3";
 package pumi.events.v1alpha1;
 
 import "pumi/events/v1alpha1/basis.proto";
+import "pumi/events/v1alpha1/people.proto";
 
 // PlanAdded is the data of dev.getpumi.plan.added: a plan joins a track,
 // including a plan split from another.
@@ -94,6 +95,10 @@ message TransitionFired {
   // result is pending or none is reported (ci-results CIR-004). Such a read
   // uses no attempt of the gate of the state it enters again (decision 0525).
   bool checks_pending = 8;
+  // Why the plan waits for a person in the state it entered, or unspecified
+  // when the transition is not into a wait for a person (requirement
+  // WAI-001).
+  WaitCause wait_cause = 9;
 }
 
 // DecisionMade is the data of dev.getpumi.decision.made: a decision of the

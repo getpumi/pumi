@@ -13,6 +13,7 @@ import (
 	"io"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
@@ -36,6 +37,11 @@ type plan struct {
 	// state is the state the plan's last transition.fired entered, or
 	// empty.
 	state string
+	// waitCause is the wait cause of the plan's last transition.fired, and
+	// waitSince the time of that event, when the log gives one (requirement
+	// WAI-005).
+	waitCause eventsv1alpha1.WaitCause
+	waitSince time.Time
 	// requested is whether the log requests an invocation of the plan.
 	requested bool
 	// escalation is the id of the plan's open escalation.raised, and
@@ -153,6 +159,8 @@ func readEvent(e *cloudeventsv1.CloudEvent, order *[]*plan, byName map[string]*p
 	case *eventsv1alpha1.TransitionFired:
 		if p, ok := byName[d.GetPlan()]; ok {
 			p.state = d.GetToState()
+			p.waitCause = d.GetWaitCause()
+			p.waitSince = timeOf(e)
 			p.readArbitration(d)
 		}
 	case *eventsv1alpha1.InvocationRequested:
@@ -184,6 +192,36 @@ func readEvent(e *cloudeventsv1.CloudEvent, order *[]*plan, byName map[string]*p
 		resolved[d.GetRequest()] = true
 	}
 	return nil
+}
+
+// waitCauseWords names each wait cause in words (requirement WAI-005).
+var waitCauseWords = map[eventsv1alpha1.WaitCause]string{
+	eventsv1alpha1.WaitCause_WAIT_CAUSE_QUESTION: "question",
+	eventsv1alpha1.WaitCause_WAIT_CAUSE_APPROVAL: "approval",
+	eventsv1alpha1.WaitCause_WAIT_CAUSE_ATTEMPTS: "attempts used up",
+	eventsv1alpha1.WaitCause_WAIT_CAUSE_CAP:      "cap reached",
+	eventsv1alpha1.WaitCause_WAIT_CAUSE_FAILED:   "failed run",
+	eventsv1alpha1.WaitCause_WAIT_CAUSE_IN_DOUBT: "in doubt",
+}
+
+// waitWords returns the cause of the wait that p's last transition.fired
+// started, in words, and the time it started when the log gives one; it is
+// empty for a plan that does not wait (requirement WAI-005).
+func (p *plan) waitWords() string {
+	words, ok := waitCauseWords[p.waitCause]
+	if !ok {
+		return ""
+	}
+	if p.waitSince.IsZero() {
+		return words
+	}
+	return words + " since " + p.waitSince.UTC().Format(time.RFC3339)
+}
+
+// timeOf returns the time attribute of e, or the zero time when it has none.
+func timeOf(e *cloudeventsv1.CloudEvent) time.Time {
+	at, _ := events.TimeOf(e)
+	return at
 }
 
 // readRequest notes that the plan has an invocation, the input tree of its
@@ -265,9 +303,9 @@ func status(ctx context.Context, s *Session, _ []string, w io.Writer) error {
 		return initial
 	}
 	tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
-	_, _ = fmt.Fprintln(tw, "PLAN\tTRACK\tSTATE\tESCALATION")
+	_, _ = fmt.Fprintln(tw, "PLAN\tTRACK\tSTATE\tWAIT\tESCALATION")
 	for _, p := range plans {
-		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", p.name, p.track, stateOf(p, initialOf(p)), oneLine(p.question))
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", p.name, p.track, stateOf(p, initialOf(p)), p.waitWords(), oneLine(p.question))
 	}
 	if err := tw.Flush(); err != nil {
 		return err

@@ -55,6 +55,24 @@ message ApprovalRecorded {
   string invocation = 7;
 }
 
+// WaitCause is why a plan waits for a person (requirements WAI-001 and
+// WAI-002 of the change record-why-each-wait-happened).
+enum WaitCause {
+  WAIT_CAUSE_UNSPECIFIED = 0;
+  // A question that only a person can answer.
+  WAIT_CAUSE_QUESTION = 1;
+  // An approval.
+  WAIT_CAUSE_APPROVAL = 2;
+  // Attempts used up.
+  WAIT_CAUSE_ATTEMPTS = 3;
+  // A cap reached.
+  WAIT_CAUSE_CAP = 4;
+  // A run that failed.
+  WAIT_CAUSE_FAILED = 5;
+  // An outcome that Pumi could not confirm.
+  WAIT_CAUSE_IN_DOUBT = 6;
+}
+
 // EscalationRaised is the data of dev.getpumi.escalation.raised: work
 // escalated to a person.
 message EscalationRaised {
@@ -62,6 +80,9 @@ message EscalationRaised {
   string plan = 1;
   // The question for the person.
   string question = 2;
+  // The cause of the wait that the transition.fired before it starts, the
+  // same as that event's wait_cause (requirement WAI-003).
+  WaitCause wait_cause = 3;
 }
 
 // EscalationResolved is the data of dev.getpumi.escalation.resolved: the

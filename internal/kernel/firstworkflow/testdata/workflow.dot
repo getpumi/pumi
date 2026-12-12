@@ -126,7 +126,7 @@ digraph {
 	"archived-dco-escalated" -> "archived-dco-escalated" [label="🔄 approval.recorded / escalate\l🔄 escalation.resolved / escalate\l🔄 override.recorded / escalate\l"];
 	"archived-dco-escalated" -> "archived-implementing" [label="escalation.resolved / resume"];
 	"archived-implementing" -> "request-advocating" [label="asked / arbitrate"];
-	"archived-implementing" -> "archived-implementing-escalated" [label="asked / escalate\lcap-reached / escalate\lfailed / escalate\lin-doubt / escalate\lresult / escalate\l"];
+	"archived-implementing" -> "archived-implementing-escalated" [label="asked / escalate\lcap-reached / escalate\lfailed / escalate\lin-doubt / escalate\lquestioned / escalate\lresult / escalate\l"];
 	"archived-implementing" -> "archived-implementing-asking" [label="asked / requestGrant"];
 	"archived-implementing" -> "archived-implementing" [label="🔄 failed / retry\l🔄 in-doubt / retry\l"];
 	"archived-implementing" -> archiving [label="result / advance [after_implementing, after_conformance]"];
@@ -253,7 +253,7 @@ digraph {
 	granting -> granting [label="🔄 grant.allowed / escalate\l🔄 grant.refused / escalate\l"];
 	granting -> planning [label="grant.refused / resume"];
 	implementing -> "request-advocating" [label="asked / arbitrate"];
-	implementing -> "implementing-escalated" [label="asked / escalate\lcap-reached / escalate\lfailed / escalate\lin-doubt / escalate\lresult / escalate\l"];
+	implementing -> "implementing-escalated" [label="asked / escalate\lcap-reached / escalate\lfailed / escalate\lin-doubt / escalate\lquestioned / escalate\lresult / escalate\l"];
 	implementing -> "implementing-asking" [label="asked / requestGrant"];
 	implementing -> implementing [label="🔄 failed / retry\l🔄 in-doubt / retry\l"];
 	implementing -> checking [label="result / advance [after_conformance, off]"];
@@ -263,6 +263,7 @@ digraph {
 	"implementing-asking" -> implementing [label="grant.allowed / resume\lgrant.refused / resume\l"];
 	"implementing-escalated" -> "implementing-escalated" [label="🔄 escalation.resolved / escalate"];
 	"implementing-escalated" -> implementing [label="escalation.resolved / resume"];
+	"implementing-escalated" -> planning [label="escalation.resolved / resume [replan]"];
 	merging -> "merging-escalated" [label="cap-reached / escalate\lfailed / escalate\lin-doubt / escalate\lresult / escalate\l"];
 	merging -> merging [label="🔄 failed / retry\l🔄 in-doubt / retry\l"];
 	merging -> "reading-comments" [label="result / advance"];

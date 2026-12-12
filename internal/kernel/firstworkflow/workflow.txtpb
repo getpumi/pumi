@@ -1384,8 +1384,10 @@ states {
 
 # 5. Implementing: an agent makes the change in the workspace. On advance,
 # to archiving when the project archives after implementing, and to
-# checking otherwise; otherwise escalate. An agent that finds a question here fails its
-# run, and the retry is a new attempt (decision 0171).
+# checking otherwise; otherwise escalate. An agent that finds a question here
+# stops with it, and the plan escalates to a person on questioned; an agent
+# that knows its change is not finished stops with what is left, which fails
+# the run (decision 0631).
 states {
   name: "implementing"
   parent: "active"
@@ -1434,6 +1436,11 @@ states {
   }
   transitions {
     trigger { asked {} }
+    target: "implementing-escalated"
+    action: "escalate"
+  }
+  transitions {
+    trigger { questioned {} }
     target: "implementing-escalated"
     action: "escalate"
   }
@@ -1498,11 +1505,20 @@ states {
 # Implementing, escalated: wait for a person. Implementing escalates when
 # advance is denied, as by the hard caps. An answer goes back to implementing,
 # decided by resume, which reads the usage and the hard caps; the answer goes
-# into the next invocation's input. A denied resume keeps the plan here.
+# into the next invocation's input. A denied resume keeps the plan here. The
+# answer to an implementer's question given with pumi answer --replan goes back
+# to planning instead, on the transition marked replan, with the question and
+# the answer in the planning run's input (decision 0632).
 states {
   name: "implementing-escalated"
   parent: "active"
   wait {}
+  transitions {
+    trigger { event: "dev.getpumi.escalation.resolved" }
+    target: "planning"
+    action: "resume"
+    replan: true
+  }
   transitions {
     trigger { event: "dev.getpumi.escalation.resolved" }
     target: "implementing"
@@ -1880,7 +1896,8 @@ states {
 # it (decision 0378): on advance it goes through the archive step again,
 # whose later round checks that the archive is unchanged, and then to
 # archived checking. Under the archive step off, which only a change of the
-# setting while a plan is here meets, to checking. Otherwise escalate.
+# setting while a plan is here meets, to checking. A question of the run
+# escalates at once, as in implementing (decision 0631). Otherwise escalate.
 states {
   name: "archived-implementing"
   parent: "active"
@@ -1925,6 +1942,11 @@ states {
     action: "escalate"
   }
   transitions {
+    trigger { questioned {} }
+    target: "archived-implementing-escalated"
+    action: "escalate"
+  }
+  transitions {
     trigger { in_doubt {} }
     target: "archived-implementing"
     action: "retry"
@@ -1953,7 +1975,9 @@ states {
 
 # Archived implementing, escalated: wait for a person, as
 # implementing-escalated. An answer goes back to archived implementing,
-# decided by resume; a denied resume keeps the plan here.
+# decided by resume; a denied resume keeps the plan here. No answer sends the
+# plan back to planning here, because the change is already archived
+# (decision 0632).
 states {
   name: "archived-implementing-escalated"
   parent: "active"

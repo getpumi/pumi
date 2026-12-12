@@ -42,6 +42,11 @@ type plan struct {
 	// WAI-005).
 	waitCause eventsv1alpha1.WaitCause
 	waitSince time.Time
+	// questioned is whether the plan waits on an implementer's question: a
+	// transition fired on questioned, and every later one, such as the
+	// escalation again after a denied answer, stayed in its state (decision
+	// 0631).
+	questioned bool
 	// requested is whether the log requests an invocation of the plan.
 	requested bool
 	// escalation is the id of the plan's open escalation.raised, and
@@ -177,6 +182,7 @@ func readEvent(e *cloudeventsv1.CloudEvent, order *[]*plan, byName map[string]*p
 		})
 	case *eventsv1alpha1.TransitionFired:
 		if p, ok := byName[d.GetPlan()]; ok {
+			p.questioned = d.GetTrigger() == questionedTrigger || p.questioned && d.GetToState() == d.GetFromState()
 			p.state = d.GetToState()
 			p.waitCause = d.GetWaitCause()
 			p.waitSince = timeOf(e)

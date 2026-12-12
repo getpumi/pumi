@@ -151,8 +151,8 @@ func TestFinalCarriesMerged(t *testing.T) {
 func TestATransitionHasATriggerATargetAnActionAndTheArchiveStepsItHoldsUnder(t *testing.T) {
 	t.Parallel()
 	tr := (&workflowv1alpha1.Transition{}).ProtoReflect().Descriptor()
-	if got, want := fieldNames(tr), []string{"action", "archive_steps", "behind", "checks_pending", "conflict", "requester", "reversal", "target", "triage", "trigger"}; !slices.Equal(got, want) {
-		t.Fatalf("Transition has %q, want %q (decisions 0168 and 0296)", got, want)
+	if got, want := fieldNames(tr), []string{"action", "archive_steps", "behind", "checks_pending", "conflict", "replan", "requester", "reversal", "target", "triage", "trigger"}; !slices.Equal(got, want) {
+		t.Fatalf("Transition has %q, want %q (decisions 0168, 0296 and 0632)", got, want)
 	}
 	if f := fieldOf(t, tr, "archive_steps"); !f.IsList() || f.Enum() == nil || f.Enum().FullName() != "pumi.config.v1alpha1.Project.ArchiveStep" {
 		t.Errorf("Transition.archive_steps is not a list of the project's archive steps (decision 0296)")
@@ -167,12 +167,12 @@ func TestATransitionHasATriggerATargetAnActionAndTheArchiveStepsItHoldsUnder(t *
 	}
 }
 
-func TestATriggerIsExactlyOneOfResultEnteredInDoubtCapReachedFailedAskedOrAnEventType(t *testing.T) {
+func TestATriggerIsExactlyOneOfResultEnteredInDoubtCapReachedFailedAskedQuestionedOrAnEventType(t *testing.T) {
 	t.Parallel()
 	trig := (&workflowv1alpha1.Trigger{}).ProtoReflect().Descriptor()
 	kind := oneofOf(t, trig, "kind")
-	if got, want := oneofFieldNames(kind), []string{"asked", "cap_reached", "entered", "event", "failed", "in_doubt", "result"}; !slices.Equal(got, want) || kind.IsSynthetic() {
-		t.Fatalf("Trigger is one of %q, want exactly one of %q (decisions 0170, 0200, 0203, 0235 and 0357)", got, want)
+	if got, want := oneofFieldNames(kind), []string{"asked", "cap_reached", "entered", "event", "failed", "in_doubt", "questioned", "result"}; !slices.Equal(got, want) || kind.IsSynthetic() {
+		t.Fatalf("Trigger is one of %q, want exactly one of %q (decisions 0170, 0200, 0203, 0235, 0357 and 0631)", got, want)
 	}
 	if got, want := fieldNames(trig), oneofFieldNames(kind); !slices.Equal(got, want) {
 		t.Errorf("Trigger has %q outside its oneof", got)

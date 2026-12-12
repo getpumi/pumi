@@ -18,14 +18,18 @@ import (
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 )
 
-// fakeView is a view whose GetWorkflow returns its workflow. It has no
-// other method.
+// fakeView is a view whose GetWorkflow returns its workflow, or err when it
+// is set. It has no other method.
 type fakeView struct {
 	controlplanev1alpha1connect.ViewServiceClient
 	workflow, refinement *workflowv1alpha1.Workflow
+	err                  error
 }
 
 func (f fakeView) GetWorkflow(context.Context, *controlplanev1alpha1.GetWorkflowRequest) (*controlplanev1alpha1.GetWorkflowResponse, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
 	return &controlplanev1alpha1.GetWorkflowResponse{Workflow: f.workflow, RefinementWorkflow: f.refinement}, nil
 }
 

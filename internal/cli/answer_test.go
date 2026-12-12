@@ -6,6 +6,8 @@ package cli
 import (
 	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -15,12 +17,17 @@ import (
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 )
 
-// personWorkflow is a workflow with a wait for the tasks for a person.
+// personWorkflow is a workflow with a wait for the tasks for a person, a wait
+// on an implementer's question that can send the plan back to planning, and
+// one after the archive step that cannot (decision 0632).
 var personWorkflow = &workflowv1alpha1.Workflow{
 	Initial: "implementing",
 	States: []*workflowv1alpha1.State{
 		{Name: "implementing"},
-		{Name: "implementing-escalated", Entry: &workflowv1alpha1.State_Wait{Wait: &workflowv1alpha1.Wait{}}},
+		{Name: "implementing-escalated", Entry: &workflowv1alpha1.State_Wait{Wait: &workflowv1alpha1.Wait{}}, Transitions: []*workflowv1alpha1.Transition{
+			{Trigger: &workflowv1alpha1.Trigger{Kind: &workflowv1alpha1.Trigger_Event{Event: events.TypeEscalationResolved}}, Target: "implementing", Action: "resume", Replan: true},
+		}},
+		{Name: "archived-implementing-escalated", Entry: &workflowv1alpha1.State_Wait{Wait: &workflowv1alpha1.Wait{}}},
 		{Name: "tasks-for-a-person", Entry: &workflowv1alpha1.State_Wait{Wait: &workflowv1alpha1.Wait{TasksForAPerson: true}}},
 	},
 }
@@ -140,5 +147,119 @@ func TestAnAnswerToAPlanWithNoResultTreeComparesItsBaseTree(t *testing.T) {
 	}
 	if asked != [2]string{"tree-0", "abc123"} {
 		t.Errorf("the wiring compared %q, want the plan's base tree tree-0 with abc123", asked)
+	}
+}
+
+// stoppedInto is the log of planLog's plan p after its implementing run's
+// result fired trigger into state and raised an escalation there.
+func stoppedInto(t *testing.T, state, trigger string) *fakeLog {
+	t.Helper()
+	f := planLog(t, "commit-0")
+	f.add(events.New(&eventsv1alpha1.TransitionFired{Plan: "p", FromState: "implementing", ToState: state, Trigger: trigger}, f.next()))
+	f.add(events.New(&eventsv1alpha1.EscalationRaised{Plan: "p", Question: "May the plan change internal/shared?"}, f.next()))
+	return f
+}
+
+// resolvedOnly returns the one escalation.resolved that pumi answer appended
+// to log.
+func resolvedOnly(t *testing.T, log *fakeLog) *eventsv1alpha1.EscalationResolved {
+	t.Helper()
+	data, _ := appendedEvents(t, log)
+	if len(data) != 1 {
+		t.Fatalf("appended %d events, want one escalation.resolved", len(data))
+	}
+	got, ok := data[0].(*eventsv1alpha1.EscalationResolved)
+	if !ok {
+		t.Fatalf("appended %v, want an escalation.resolved", data[0])
+	}
+	return got
+}
+
+func TestAPlainAnswerToAnImplementersQuestionDoesNotSendThePlanBackToPlanning(t *testing.T) {
+	t.Parallel()
+	log := stoppedInto(t, "implementing-escalated", "questioned")
+	if _, out, err := answerRun(t, log, nil, "p", "No."); err != nil {
+		t.Fatalf("pumi answer: %v; %s", err, out)
+	}
+	if got := resolvedOnly(t, log); got.GetReplan() {
+		t.Errorf("appended %v, want the answer without replan", got)
+	}
+}
+
+func TestAReplanIsAllowedWhileThePlanStillWaitsOnTheQuestionAfterADeniedAnswer(t *testing.T) {
+	t.Parallel()
+	// The first answer's resume was denied, so the plan escalated again in
+	// the same state on that answer: it still waits on the question.
+	log := stoppedInto(t, "implementing-escalated", "questioned")
+	log.add(events.New(&eventsv1alpha1.EscalationResolved{Escalation: fmt.Sprintf("event-%d", len(log.entries)), Person: "x", Answer: "No."}, log.next()))
+	log.add(events.New(&eventsv1alpha1.TransitionFired{Plan: "p", FromState: "implementing-escalated", ToState: "implementing-escalated", Trigger: "dev.getpumi.escalation.resolved"}, log.next()))
+	log.add(events.New(&eventsv1alpha1.EscalationRaised{Plan: "p", Question: "The answer was denied."}, log.next()))
+	if _, out, err := answerRun(t, log, nil, "--replan", "p", "Replan it."); err != nil {
+		t.Fatalf("pumi answer --replan: %v; %s", err, out)
+	}
+	if got := resolvedOnly(t, log); !got.GetReplan() {
+		t.Errorf("appended %v, want the answer with replan", got)
+	}
+}
+
+func TestAReplanAnswerToAnImplementersQuestionSendsThePlanBackToPlanning(t *testing.T) {
+	t.Parallel()
+	log := stoppedInto(t, "implementing-escalated", "questioned")
+	_, out, err := answerRun(t, log, nil, "--replan", "p", "Yes;", "add", "internal/shared.")
+	if err != nil {
+		t.Fatalf("pumi answer --replan: %v; %s", err, out)
+	}
+	data, _ := appendedEvents(t, log)
+	if len(data) != 1 {
+		t.Fatalf("appended %d events, want one escalation.resolved", len(data))
+	}
+	got, ok := data[0].(*eventsv1alpha1.EscalationResolved)
+	if !ok || !got.GetReplan() || got.GetAnswer() != "Yes; add internal/shared." {
+		t.Errorf("appended %v, want the answer with replan", data[0])
+	}
+	if !strings.Contains(out, "planning") {
+		t.Errorf("the output %q does not say that the plan goes back to planning", out)
+	}
+}
+
+func TestAReplanIsRefusedForAnEscalationThatIsNotAnImplementersQuestion(t *testing.T) {
+	t.Parallel()
+	log := stoppedInto(t, "implementing-escalated", "failed")
+	_, out, err := answerRun(t, log, nil, "--replan", "p", "Yes.")
+	if err == nil || !strings.Contains(err.Error(), "question") {
+		t.Errorf("pumi answer --replan after a failed run: %v, %s; want a refusal", err, out)
+	}
+	if len(log.appends) != 0 {
+		t.Errorf("appended %d requests, want none", len(log.appends))
+	}
+}
+
+func TestAReplanIsRefusedInAStateThatCannotGoBackToPlanning(t *testing.T) {
+	t.Parallel()
+	log := stoppedInto(t, "archived-implementing-escalated", "questioned")
+	_, out, err := answerRun(t, log, nil, "--replan", "p", "Yes.")
+	if err == nil || !strings.Contains(err.Error(), "archived-implementing-escalated") {
+		t.Errorf("pumi answer --replan in archived-implementing-escalated: %v, %s; want a refusal that names the state", err, out)
+	}
+	if len(log.appends) != 0 {
+		t.Errorf("appended %d requests, want none", len(log.appends))
+	}
+}
+
+func TestAnAnswerIsRefusedWhenTheWorkflowCannotBeRead(t *testing.T) {
+	t.Parallel()
+	log := stoppedInto(t, "implementing-escalated", "questioned")
+	var out, stderr bytes.Buffer
+	err := Main(t.Context(), []string{"answer", "--replan", "p", "Yes."}, Env{
+		Stdout: &out, Stderr: &stderr,
+		Connect: func(context.Context, string) (*Session, error) {
+			return &Session{Client: log, View: fakeView{err: errors.New("the control plane is down")}, Person: "person@example.com", Close: func() error { return nil }}, nil
+		},
+	})
+	if err == nil || !strings.Contains(err.Error(), "cannot read the workflow: the control plane is down") {
+		t.Errorf("pumi answer with no workflow = %v, want a refusal that says the workflow cannot be read", err)
+	}
+	if data, _ := appendedEvents(t, log); len(data) != 0 {
+		t.Errorf("appended %d events, want none", len(data))
 	}
 }

@@ -301,6 +301,12 @@ const (
 // no other transition on the result but escalate (review-comments RVW-009).
 const triaging = "comments to triage"
 
+// replanning is what a step allows when the person's answer sends the plan back
+// to planning, as pumi answer --replan does, so the kernel takes the transition
+// marked replan and no other transition on the answer but escalate (decision
+// 0632).
+const replanning = "replan"
+
 // Triggers of the steps.
 var (
 	result    = workflow.Result
@@ -324,7 +330,7 @@ var (
 // as state:action, the requesters that a request may come back to, and the
 // reasons that the fake decider takes a transition into a wait.
 func knownSteps(w *workflow.Workflow) map[string]bool {
-	known := map[string]bool{personTasks: true, approvedException: true, checksPending: true, behind: true, conflicting: true, triaging: true}
+	known := map[string]bool{personTasks: true, approvedException: true, checksPending: true, behind: true, conflicting: true, triaging: true, replanning: true}
 	for _, tr := range w.Transitions() {
 		known[tr.State+":"+tr.Action] = true
 		if tr.Requester {
@@ -396,22 +402,33 @@ func allowedBy(w *workflow.Workflow, allow []string) func(workflow.Transition) b
 
 // skippedBy reports whether the kernel skips tr when a step allows allow: a
 // transition for the requester, for a reversal, for pending checks, for a head
-// that is behind or for a conflict that allow does not name, and, after an
-// update with conflicts, every transition on the result but escalate and the
-// one marked conflict.
+// that is behind, for a conflict or for a replan that allow does not name, and,
+// after an update with conflicts, every transition on the result but escalate
+// and the one marked conflict, and after an answer with replan every
+// transition on it but escalate and the one marked replan.
 func skippedBy(tr workflow.Transition, allow []string) bool {
-	if slices.Contains(allow, conflicting) && tr.Trigger == workflow.Result && !tr.Conflict && tr.Action != "escalate" {
-		return true
-	}
-	if slices.Contains(allow, triaging) && tr.Trigger == workflow.Result && !tr.Triage && tr.Action != "escalate" {
+	if skippedForOnly(tr, allow) {
 		return true
 	}
 	return tr.Triage && !slices.Contains(allow, triaging) ||
+		tr.Replan && !slices.Contains(allow, replanning) ||
 		tr.Requester && !slices.Contains(allow, requesterOf(tr.Target)) ||
 		tr.Reversal && !slices.Contains(allow, reversalTo(tr.Target)) ||
 		tr.ChecksPending && !slices.Contains(allow, checksPending) ||
 		tr.Behind && !slices.Contains(allow, behind) ||
 		tr.Conflict && !slices.Contains(allow, conflicting)
+}
+
+// skippedForOnly reports whether the kernel skips tr because a step allows a
+// conflict, a comment to triage or a replan, which leaves only the transition
+// marked for it and escalate on its trigger.
+func skippedForOnly(tr workflow.Transition, allow []string) bool {
+	if tr.Action == "escalate" {
+		return false
+	}
+	return slices.Contains(allow, conflicting) && tr.Trigger == workflow.Result && !tr.Conflict ||
+		slices.Contains(allow, triaging) && tr.Trigger == workflow.Result && !tr.Triage ||
+		slices.Contains(allow, replanning) && tr.Trigger == resolved && !tr.Replan
 }
 
 // fire fires the first allowed transition on trigger, and reports whether
@@ -1102,6 +1119,41 @@ func TestWalks(t *testing.T) {
 				{resolved, []string{"implementing-escalated:resume"}},
 			},
 			want: []string{"implementing", "implementing-escalated", "implementing"},
+		},
+		{
+			name: "an implementer's question escalates at once, and its answer resumes implementing",
+			from: "implementing",
+			steps: []step{
+				{workflow.Questioned, nil},
+				{resolved, []string{"implementing-escalated:resume"}},
+			},
+			want: []string{"implementing", "implementing-escalated", "implementing"},
+		},
+		{
+			name: "an answer with replan sends the plan back to planning",
+			from: "implementing",
+			steps: []step{
+				{workflow.Questioned, nil},
+				{resolved, []string{"implementing-escalated:resume", replanning}},
+			},
+			want: []string{"implementing", "implementing-escalated", "planning"},
+		},
+		{
+			name: "a denied replan keeps the plan waiting",
+			from: "implementing",
+			steps: []step{
+				{workflow.Questioned, nil},
+				{resolved, []string{replanning}},
+			},
+			want: []string{"implementing", "implementing-escalated", "implementing-escalated"},
+		},
+		{
+			name: "an archived implementer's question escalates at once",
+			from: "archived-implementing",
+			steps: []step{
+				{workflow.Questioned, nil},
+			},
+			want: []string{"archived-implementing", "archived-implementing-escalated"},
 		},
 		{
 			name: "a cancel in the middle of a run",

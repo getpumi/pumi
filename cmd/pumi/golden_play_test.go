@@ -748,10 +748,7 @@ var throughCoverage = slices.Concat(throughPush, []step{
 // no archive step, from the door to the checks: planning, the spec check and
 // plan review pass, the implementing run reports its tree tree-1, and the
 // checks are claimed as plan-a/6.
-var throughImplementing = slices.Concat(throughPlanning(planningOutputNoChange), []step{
-	reportOutputOf(casePlan+"/3", plannedSpecValid, ""), claimStep, reportJudgeOf(casePlan+"/4", reviewNoAgreement),
-	claimStep, reportOf(casePlan+"/5", underCaps), claimStep,
-})
+var throughImplementing = slices.Concat(throughPlanReview, []step{reportOf(casePlan+"/5", underCaps), claimStep})
 
 // reportOutputOf reports the claimed invocation as succeeded with output and
 // the result tree tree, none when it is empty.
@@ -1218,6 +1215,36 @@ func overrideStep(gate, reason string) step {
 	}
 }
 
+// answerCLIStep runs pumi answer with args for the plan as the person, against
+// the control plane of the case, as a person answers an implementer's question
+// (decision 0632).
+func answerCLIStep(args ...string) step {
+	return func(p *pumi) {
+		var out, stderr bytes.Buffer
+		err := cli.Main(p.t.Context(), append([]string{"answer"}, args...), cli.Env{
+			Stdout: &out, Stderr: &stderr,
+			Connect: func(context.Context, string) (*cli.Session, error) {
+				return &cli.Session{
+					Client: personAppends{p.person, p}, View: goldenView{wf: p.wf}, Person: personName, Close: func() error { return nil },
+				}, nil
+			},
+		})
+		if err != nil {
+			p.t.Fatalf("pumi answer %v: %v; %s", args, err, stderr.String())
+		}
+	}
+}
+
+// throughPlanReview has the plan pass planning, the spec check and plan
+// review, and claims its implementing run, the invocation /5.
+var throughPlanReview = slices.Concat(throughPlanning(planningOutputNoChange), []step{
+	reportOutputOf(casePlan+"/3", plannedSpecValid, ""), claimStep, reportJudgeOf(casePlan+"/4", reviewNoAgreement), claimStep,
+})
+
+// implementerQuestion is an implementing output that stops with a question
+// (decision 0631).
+const implementerQuestion = `{"summary":"NOT FINISHED","stop":{"question":"May internal/shared be added to the declared paths?"}}`
+
 // grantStep runs pumi grant for the plan as the person, against the control
 // plane of the case: a yes with no reason, or a no with the reason, for the
 // plan's open grant request (decisions 0356 and 0361, requirement PGR-005).
@@ -1526,6 +1553,18 @@ var seeds = map[string][]step{
 		grantStep(true, ""),
 		claimStep,
 	},
+	// The implementing run stops with a question: the plan escalates on
+	// questioned at once, with the question in the escalation, and the
+	// person's pumi answer starts the next implementing run from the stopped
+	// run's tree with the question and the answer in its task (decisions 0631
+	// and 0633).
+	"first/implementer-question-answered": append(slices.Clone(throughPlanReview),
+		reportOutputOf(casePlan+"/5", implementerQuestion, "tree-5"), answerCLIStep(casePlan, "No; keep the rule in internal/cli."), claimStep),
+	// The person answers with pumi answer --replan: the plan goes back to
+	// planning, which starts from the stopped run's tree with the question and
+	// the answer in its task (decisions 0632 and 0633).
+	"first/implementer-question-replanned": append(slices.Clone(throughPlanReview),
+		reportOutputOf(casePlan+"/5", implementerQuestion, "tree-5"), answerCLIStep("--replan", casePlan, "Yes; add internal/shared."), claimStep),
 	// A person's no starts the planning run again without the command, and
 	// its task holds the person's reason (decision 0357, requirement ASK-009).
 	"first/agent-asks-refused": {

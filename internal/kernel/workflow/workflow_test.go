@@ -95,6 +95,38 @@ func TestAHarnessStateMayHaveATransitionOnAsked(t *testing.T) {
 	}
 }
 
+func TestAHarnessStateMayHaveATransitionOnQuestionedAndItsWaitAReplanTransition(t *testing.T) {
+	t.Parallel()
+	w, err := load(t, "valid-questioned")
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	m := &storage{state: "planning"}
+	machine := w.NewMachine(configv1alpha1.Project_ARCHIVE_STEP_AFTER_IMPLEMENTING, m.load, m.store)
+	ts, err := machine.Transitions(t.Context(), Questioned)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := summary(ts), []string{"planning:escalate>planning-escalated"}; !slices.Equal(got, want) {
+		t.Errorf("Transitions(questioned) = %q, want %q", got, want)
+	}
+	if got := string(Questioned); got != "questioned" {
+		t.Errorf("Questioned = %q, want questioned", got)
+	}
+	m.state = "planning-escalated"
+	ts, err = machine.Transitions(t.Context(), Event("dev.getpumi.escalation.resolved"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var replans []bool
+	for _, tr := range ts {
+		replans = append(replans, tr.Replan)
+	}
+	if want := []bool{true, false, false}; !slices.Equal(replans, want) {
+		t.Errorf("the replan of the transitions on escalation.resolved are %v, want %v", replans, want)
+	}
+}
+
 func TestModelRolesListsTheRolesOfTheAgentRuns(t *testing.T) {
 	t.Parallel()
 	w, err := load(t, "valid")
@@ -258,6 +290,8 @@ func TestTheLoaderRefuses(t *testing.T) {
 		{"check-task-of-an-agent-run", []string{`state "review"`, `task "plan"`, "not a check", "0297"}},
 		{"asked-on-check", []string{`state "review", transition 1`, `"asked"`, "check", "harness", "0357"}},
 		{"asked-on-wait", []string{`state "planning-escalated", transition 1`, `"asked"`, "starts no harness", "0357"}},
+		{"questioned-on-wait", []string{`state "planning-escalated", transition 1`, `"questioned"`, "starts no harness", "0631"}},
+		{"replan-on-result", []string{`state "planning", transition 1`, "replan", "dev.getpumi.escalation.resolved", "0632"}},
 		// Verifies: FRG-003
 		{"external-action-without-forge-action", []string{`state "merging"`, "external action", "no forge_action", "FRG-003"}},
 		{"external-action-with-another-output", []string{`state "merging"`, "KIND_MERGE", "pumi.events.v1alpha1.MergePerformed", "pumi.forge.v1alpha1.MergeStatus"}},
@@ -303,8 +337,8 @@ func TestEveryFixtureIsTested(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(names) != 68 {
-		t.Errorf("testdata has %d workflow fixtures, want the three valid ones and 65 refusals: %q", len(names), names)
+	if len(names) != 71 {
+		t.Errorf("testdata has %d workflow fixtures, want the four valid ones and 67 refusals: %q", len(names), names)
 	}
 }
 

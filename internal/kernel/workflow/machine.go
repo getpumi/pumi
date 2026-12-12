@@ -80,6 +80,11 @@ func firingOf(tr Transition) firing {
 	if tr.Triage {
 		label += " [triage]"
 	}
+	// A transition for an answer that sends the plan back to planning says so
+	// (decision 0632).
+	if tr.Replan {
+		label += " [replan]"
+	}
 	return firing{index: tr.Index, label: label}
 }
 

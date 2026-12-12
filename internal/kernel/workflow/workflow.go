@@ -72,6 +72,10 @@ const (
 	// agent run that the state started when the run succeeded and its output
 	// asks for commands (decision 0357).
 	Asked Trigger = "asked"
+	// Questioned fires instead of Result on the invocation.finished event of
+	// the agent run that the state started when the run succeeded and its
+	// output stops with a question for a person (decision 0631).
+	Questioned Trigger = "questioned"
 )
 
 // Event returns the trigger of the event type typ, such as
@@ -120,6 +124,10 @@ type Transition struct {
 	// triage: the kernel skips it unless the result of the state's read of the
 	// reviews has one (review-comments RVW-009).
 	Triage bool
+	// Replan is whether the transition holds only for an answer that sends the
+	// plan back to planning: the kernel skips it unless the escalation.resolved
+	// that fires it has replan set (decision 0632).
+	Replan bool
 }
 
 // ArchiveSteps are the archive steps of a project (decision 0278). A
@@ -666,7 +674,8 @@ func (l *loader) readTask(state, task string, check bool) {
 }
 
 // triggerOf returns the trigger of tr, or an error for one that is not
-// result, entered, in doubt, cap reached, failed, asked or an event type.
+// result, entered, in doubt, cap reached, failed, asked, questioned or an event
+// type.
 func triggerOf(tr *workflowv1alpha1.Trigger) (Trigger, error) {
 	switch k := tr.GetKind().(type) {
 	case *workflowv1alpha1.Trigger_Result:
@@ -681,9 +690,11 @@ func triggerOf(tr *workflowv1alpha1.Trigger) (Trigger, error) {
 		return Failed, nil
 	case *workflowv1alpha1.Trigger_Asked:
 		return Asked, nil
+	case *workflowv1alpha1.Trigger_Questioned:
+		return Questioned, nil
 	case *workflowv1alpha1.Trigger_Event:
 		if !slices.Contains(events.Types(), k.Event) {
-			return "", fmt.Errorf("has the unknown trigger %q, which is not result, entered, in-doubt, cap-reached, failed, asked or an event type", k.Event)
+			return "", fmt.Errorf("has the unknown trigger %q, which is not result, entered, in-doubt, cap-reached, failed, asked, questioned or an event type", k.Event)
 		}
 		return Event(k.Event), nil
 	default:
@@ -724,7 +735,7 @@ func (l *loader) checkTransitions(s *workflowv1alpha1.State) {
 		tr := Transition{
 			Index: len(l.w.transitions), State: name, Trigger: trig, Target: t.GetTarget(), Action: t.GetAction(), ArchiveSteps: steps,
 			Requester: t.GetRequester(), Reversal: t.GetReversal(), ChecksPending: t.GetChecksPending(),
-			Behind: t.GetBehind(), Conflict: t.GetConflict(), Triage: t.GetTriage(),
+			Behind: t.GetBehind(), Conflict: t.GetConflict(), Triage: t.GetTriage(), Replan: t.GetReplan(),
 		}
 		l.checkChecksPending(at, tr, invoke)
 		l.checkBehindAndConflict(at, tr, invoke)
@@ -878,8 +889,10 @@ func (l *loader) checkRequired(p *stepProblems, step configv1alpha1.Project_Arch
 
 // checkTransition checks the transition t, which at names, of a state
 // that starts the invocation inv, or none when inv is nil, and returns its
-// trigger, or "" when it has none that is known. The trigger asked is only for
-// a state that starts a harness (decision 0357).
+// trigger, or "" when it has none that is known. The triggers asked and
+// questioned are only for a state that starts a harness (decisions 0357 and
+// 0631), and replan only for a transition on escalation.resolved (decision
+// 0632).
 func (l *loader) checkTransition(at string, t *workflowv1alpha1.Transition, inv *workflowv1alpha1.Invoke) Trigger {
 	trig, err := triggerOf(t.GetTrigger())
 	if err != nil {
@@ -889,12 +902,9 @@ func (l *loader) checkTransition(at string, t *workflowv1alpha1.Transition, inv 
 	if (trig == Result || trig == InDoubt || trig == CapReached || trig == Failed) && !invokes {
 		l.problem("%s is triggered by %q, but the state starts no invocation", at, trig)
 	}
-	if trig == Asked && inv.GetKind() != workflowv1alpha1.Invoke_KIND_HARNESS {
-		what := "starts no harness"
-		if invokes {
-			what = "starts a " + kindName(inv.GetKind()) + ", not a harness"
-		}
-		l.problem("%s is triggered by %q, but the state %s, and only a state that starts a harness may have it (decision 0357)", at, trig, what)
+	l.checkHarnessTrigger(at, trig, inv)
+	if t.GetReplan() && trig != Event(events.TypeEscalationResolved) {
+		l.problem("%s sets replan, but only a transition on %s may set it (decision 0632)", at, events.TypeEscalationResolved)
 	}
 	if _, ok := l.w.states[t.GetTarget()]; !ok {
 		l.problem("%s goes to the unknown state %q", at, t.GetTarget())
@@ -905,6 +915,25 @@ func (l *loader) checkTransition(at string, t *workflowv1alpha1.Transition, inv 
 		l.problem("%s is guarded by the Cedar action %q, which pumi.cedarschema does not declare", at, t.GetAction())
 	}
 	return trig
+}
+
+// checkHarnessTrigger refuses the trigger trig of the transition that at names,
+// of a state that starts the invocation inv, or none when inv is nil, when it is
+// asked or questioned and the state starts no harness (decisions 0357 and
+// 0631).
+func (l *loader) checkHarnessTrigger(at string, trig Trigger, inv *workflowv1alpha1.Invoke) {
+	if (trig != Asked && trig != Questioned) || inv.GetKind() == workflowv1alpha1.Invoke_KIND_HARNESS {
+		return
+	}
+	what := "starts no harness"
+	if inv != nil {
+		what = "starts a " + kindName(inv.GetKind()) + ", not a harness"
+	}
+	decision := "0357"
+	if trig == Questioned {
+		decision = "0631"
+	}
+	l.problem("%s is triggered by %q, but the state %s, and only a state that starts a harness may have it (decision %s)", at, trig, what, decision)
 }
 
 // checkReachable refuses a state that cannot be reached from the initial

@@ -173,7 +173,7 @@ func (k *kernel) followOutput(res *eventsv1alpha1.InvocationResult) error {
 		return nil
 	}
 	k.results[res.GetInvocation()] = res
-	if res.GetOutput() == "" || k.followAsk(res, doc) || k.followNoVerdict(r, res.GetInvocation()) {
+	if res.GetOutput() == "" || k.followStop(res, doc) || k.followAsk(res, doc) || k.followNoVerdict(r, res.GetInvocation()) {
 		return nil
 	}
 	r.useAnswer(doc)
@@ -255,7 +255,7 @@ func (r *planRun) followImplementation(res *eventsv1alpha1.InvocationResult) err
 // arbitration ARB-011).
 func (r *planRun) useAnswer(doc *runnerv1alpha1.Invocation) {
 	if doc.GetComponent().GetKind() == harnessv1alpha1.Component_KIND_AGENT_RUN {
-		r.answer, r.rework, r.reversed = "", nil, nil
+		r.answer, r.rework, r.reversed, r.stopQuestion = "", nil, nil, ""
 	}
 }
 
@@ -305,6 +305,10 @@ func (r *planRun) followPlanning(res *eventsv1alpha1.InvocationResult, output pr
 	}
 	r.title = out.GetTitle()
 	r.declared, r.noTest, r.planned = out.GetDeclaredPaths(), out.GetNoTest(), true
+	// The scope gate's findings name paths outside the declared paths that
+	// the output replaces, such as after a replan answer (decision 0632), so
+	// they go until the next check decides the scope again.
+	r.declaredSinceCheck = true
 	r.tasksForAPerson = out.GetTasksForAPerson()
 	// The output replaces the plan whole; an earlier change it leaves out is
 	// listed as withdrawn (decision 0457).
@@ -424,6 +428,7 @@ func (r *planRun) followChecks(out *workflowv1alpha1.CheckingOutput, tree string
 	r.checksFailed = !v.GetValue() || v.GetTree() != tree || p == nil || p.GetHeadTree() != tree || len(p.GetValue()) > 0
 	r.checkFindings = out.GetFindings()
 	r.outside = out.GetPathsOutside().GetValue()
+	r.declaredSinceCheck = false
 }
 
 // projectSection returns the project section of the task of an agent run
@@ -638,6 +643,9 @@ func (r *planRun) reviewReasonsSection() (string, bool) {
 func (r *planRun) answerSection() string {
 	var b strings.Builder
 	b.WriteString("## A person's answer\n")
+	if r.stopQuestion != "" {
+		quote(&b, "An implementing run of the plan stopped with this question for a person (decision 0631):", r.stopQuestion)
+	}
 	quote(&b, "The plan stopped and waited for a person, who answered as follows. Follow the answer in this run:", r.answer)
 	return b.String()
 }
@@ -657,7 +665,7 @@ func (r *planRun) checksFindingsSection() string {
 // result's paths.outside, or none given (requirement SCP-006).
 func (r *planRun) scopeFindingsSection() string {
 	return findingsList("## The scope gate's findings",
-		"The scope gate failed the tree as the last implementing run left it: it changed paths outside the plan's declared paths. Undo each change to a path outside them, then report the change again; if the plan needs one of these changes, fail the run with the question instead:",
+		"The scope gate failed the tree as the last implementing run left it: it changed paths outside the plan's declared paths. Undo each change to a path outside them, then report the change again; if the plan needs one of these changes, stop with the question in the output's `stop.question` instead (decision 0631):",
 		quoted(r.outside))
 }
 
@@ -899,6 +907,12 @@ func earlierWorkSection(s *stoppedRun) string {
 	switch {
 	case s.asked:
 		how = "stopped to ask for commands"
+	case s.questioned:
+		how = "stopped with a question, which a person answered," + leftToDo(s.stop)
+	case s.stop.GetQuestion() != "":
+		how = "stopped with a question that its state cannot ask: " + s.stop.GetQuestion() + "," + leftToDo(s.stop)
+	case s.stop.GetLeft() != "":
+		how = "stopped with this left to do: " + s.stop.GetLeft() + ","
 	case s.outcome == eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED:
 		how = "reached a cap of its budget"
 	}
@@ -906,6 +920,15 @@ func earlierWorkSection(s *stoppedRun) string {
 	b.WriteString("## Earlier work\n")
 	b.WriteString("\nThe invocation " + s.invocation + " of this state " + how + " and left its work in your workspace. Continue that work rather than start over.\n")
 	return b.String()
+}
+
+// leftToDo returns the words of the earlier work section that say what the
+// stop s said is left beside its question, or "" when it said nothing.
+func leftToDo(s *workflowv1alpha1.Stop) string {
+	if s.GetLeft() == "" {
+		return ""
+	}
+	return " with this left to do: " + s.GetLeft() + ","
 }
 
 // planningOutputSection returns the section of the task of an agent run that

@@ -432,6 +432,25 @@ message ImplementationOutput {
   // the plan's last implementation output that asks for nothing in the pull
   // request, under `## Proposed follow-up` (pull-request PUL-003).
   repeated FollowUp follow_ups = 4;
+  // The stop of a run that cannot report the change (decision 0631): a
+  // question for a person, or what is left of a change that the run knows is
+  // not finished. An output that has one is a request, and the rest of it is
+  // only as far as the work got, so its summary and follow-ups are not used.
+  Stop stop = 5;
+}
+
+// Stop is why an implementing run stopped without reporting the change
+// (decision 0631). It holds one of its fields; a stop that holds both asks the
+// question, and the escalation also says what is left.
+message Stop {
+  // The question for a person, which the plan does not answer and which
+  // changes what the run would build, such as whether the plan may change a
+  // path outside its declared paths. The plan escalates to a person at once.
+  string question = 1;
+  // What is left of the change, which the run knows is not finished, such as
+  // a test that still fails or a task that is not done. The run failed, and
+  // its retry continues from its tree (decision 0348).
+  string left = 2;
 }
 
 // FollowUp is one piece of work outside a change's scope, such as another

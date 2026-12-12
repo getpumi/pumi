@@ -119,7 +119,7 @@ func TestImplementingAfterTheScopeGateDeniedGetsThePathsOutside(t *testing.T) {
 		"",
 		"## The scope gate's findings",
 		"",
-		"The scope gate failed the tree as the last implementing run left it: it changed paths outside the plan's declared paths. Undo each change to a path outside them, then report the change again; if the plan needs one of these changes, fail the run with the question instead:",
+		"The scope gate failed the tree as the last implementing run left it: it changed paths outside the plan's declared paths. Undo each change to a path outside them, then report the change again; if the plan needs one of these changes, stop with the question in the output's `stop.question` instead (decision 0631):",
 		"",
 		"- `Makefile`",
 		"- `cmd/x.go`",
@@ -179,4 +179,27 @@ func TestAnotherPlansScopeDenialGivesThePlanNoScopeFindings(t *testing.T) {
 	if got := taskOfState(t, k, r, "implementing"); strings.Contains(got, scopeHeading) {
 		t.Errorf("the implementing task of p1 after a scope denial of p2 holds the scope gate's findings:\n%s", got)
 	}
+}
+
+// Verifies: SCP-006
+func TestAPlanningOutputAfterTheScopeGateDeniedDropsItsFindings(t *testing.T) {
+	t.Parallel()
+	// After a replan answer (decision 0632) the planner may declare the paths
+	// that the scope gate found outside, so the next implementing run is not
+	// told to undo them: the next check decides the scope again.
+	k, r := firstWorkflowKernel(t, basicsProject(0), treeFiles{})
+	result(t, k, r, "checking", outsideOutput(`"Makefile"`))
+	scopeDecided(t, k, false)
+	if got := taskOfState(t, k, r, "implementing"); !strings.Contains(got, scopeHeading) {
+		t.Fatalf("the implementing task after the scope gate denied holds no findings:\n%s", got)
+	}
+	succeeded(t, k, r, "planning", `{"plan":"p","declaredPaths":["internal/**","Makefile"]}`, "")
+	if got := taskOfState(t, k, r, "implementing"); strings.Contains(got, scopeHeading) {
+		t.Errorf("the implementing task after planning again holds the scope gate's findings:\n%s", got)
+	}
+	// The next check finds a path outside the new declared paths, and the
+	// scope gate denies again: its findings are back.
+	result(t, k, r, "checking", outsideOutput(`"cmd/x.go"`))
+	scopeDecided(t, k, false)
+	checkTask(t, taskOfState(t, k, r, "implementing"), scopeHeading, "- `cmd/x.go`")
 }

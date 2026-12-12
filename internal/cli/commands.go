@@ -136,26 +136,45 @@ func readPlans(ctx context.Context, s *Session) ([]*plan, map[string]*plan, erro
 	return order, byName, nil
 }
 
+// eventData returns the data of the event e as the message of its type.
+func eventData(e *cloudeventsv1.CloudEvent) (any, error) {
+	data, err := events.Data(e.GetType())
+	if err != nil {
+		return nil, err
+	}
+	if err := e.GetProtoData().UnmarshalTo(data); err != nil {
+		return nil, fmt.Errorf("the data of the event %s: %w", e.GetId(), err)
+	}
+	return data, nil
+}
+
+// indexPlan adds the plan that build returns for d, a plan.added, to order and
+// byName, unless the log added a plan of that name before: the first plan.added
+// of a name wins.
+func indexPlan[P any](order *[]*P, byName map[string]*P, d *eventsv1alpha1.PlanAdded, build func() *P) {
+	if _, ok := byName[d.GetPlan()]; ok {
+		return
+	}
+	p := build()
+	byName[d.GetPlan()] = p
+	*order = append(*order, p)
+}
+
 // readEvent adds what e says of a plan. resolved holds the ids of the
 // escalations and of the grant requests that an answer names, and
 // byInvocation the plan of each invocation that the log requested.
 func readEvent(e *cloudeventsv1.CloudEvent, order *[]*plan, byName map[string]*plan, resolved map[string]bool, byInvocation map[string]*plan) error {
-	data, err := events.Data(e.GetType())
+	data, err := eventData(e)
 	if err != nil {
 		return err
-	}
-	if err := e.GetProtoData().UnmarshalTo(data); err != nil {
-		return fmt.Errorf("the data of the event %s: %w", e.GetId(), err)
 	}
 	readException(e.GetId(), data, byName)
 	readRuling(e.GetId(), data, byName)
 	switch d := data.(type) {
 	case *eventsv1alpha1.PlanAdded:
-		if _, ok := byName[d.GetPlan()]; !ok {
-			p := &plan{name: d.GetPlan(), track: d.GetTrack(), refinement: d.GetHandoff() != nil}
-			byName[p.name] = p
-			*order = append(*order, p)
-		}
+		indexPlan(order, byName, d, func() *plan {
+			return &plan{name: d.GetPlan(), track: d.GetTrack(), refinement: d.GetHandoff() != nil}
+		})
 	case *eventsv1alpha1.TransitionFired:
 		if p, ok := byName[d.GetPlan()]; ok {
 			p.state = d.GetToState()

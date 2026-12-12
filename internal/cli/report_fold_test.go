@@ -1,0 +1,332 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: The Pumi Authors
+
+package cli
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"getpumi.dev/pumi/api/events"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+)
+
+// The tests of what the report counts from the events of a log.
+
+// TestReportPrintsTheRunMetricsPerPlanAndTrack: pumi report prints for each plan
+// under its track and for each track its tokens, cost, wall time, attempts per
+// gate, gate outcomes, warnings, overrides and reversals.
+//
+// Verifies: RPT-001
+func TestReportPrintsTheRunMetricsPerPlanAndTrack(t *testing.T) {
+	t.Parallel()
+	out := mustReport(t, richLog(t))
+
+	track := section(t, out, "Track t")
+	a := section(t, out, "Plan a")
+	for key, want := range map[string]string{
+		"tokens": "1,500", "cost": "$0.15", "wall time": "2h30m", "attempts": "checks 2",
+		// The permission that plan a was allowed is not a gate.
+		"gate outcomes": "scope allow 1 deny 1", "warnings": "1", "overrides": "1", "reversals": "0",
+	} {
+		if got := field(a, 4, key); got != want {
+			t.Errorf("the plan a has %s: %q, want %q\n%s", key, got, want, out)
+		}
+	}
+	if got := field(track, 2, "tokens"); got != "4,000" {
+		t.Errorf("the track t has tokens: %q, want 4,000\n%s", got, out)
+	}
+	if got := field(track, 2, "reversals"); got != "1" {
+		t.Errorf("the track t has reversals: %q, want 1", got)
+	}
+	if got := field(track, 2, "attempts"); got != "checks 2" {
+		t.Errorf("the track t has attempts: %q, want checks 2", got)
+	}
+	if got := field(track, 2, "gate outcomes"); got != "scope allow 1 deny 1" {
+		t.Errorf("the track t has gate outcomes: %q, want scope allow 1 deny 1", got)
+	}
+	// The plans are under their tracks.
+	if plans := section(t, out, "Track u"); !strings.Contains(strings.Join(plans, "\n"), "Plan c") || strings.Contains(strings.Join(plans, "\n"), "Plan a") {
+		t.Errorf("the track u does not hold exactly its plan c:\n%s", out)
+	}
+	// A plan whose events have no time has its wall time not known, though it
+	// has a transition.
+	b := section(t, out, "Plan b")
+	if got := field(b, 4, "wall time"); got != "not known" {
+		t.Errorf("the plan b has wall time: %q, want not known", got)
+	}
+	if got := field(b, 4, "tokens"); got != "2,500" {
+		t.Errorf("the plan b has tokens: %q, want 2,500, its other metrics", got)
+	}
+	// Its wait has no time either, and an open one has no length.
+	if got := fieldsOf(b, "stop"); len(got) != 1 || got[0] != "approval, time not known, open, length not known" {
+		t.Errorf("the plan b lists the stops %q, want its approval with no time and no length", got)
+	}
+	if got := field(b, 4, "stops by cause"); got != "approval 1 totalling 0s" {
+		t.Errorf("the plan b has stops by cause: %q", got)
+	}
+}
+
+// TestReportCountsOnlyTheGatesAsGateOutcomes: an enforced decision of an action
+// that is no gate, such as a permission or a retry, is not a gate outcome.
+//
+// Verifies: RPT-001
+func TestReportCountsOnlyTheGatesAsGateOutcomes(t *testing.T) {
+	t.Parallel()
+	f := &fakeLog{t: t}
+	addPlan(f, "p", "t", clock(10, 0))
+	enforced(f, "p", "approve", allow)
+	enforced(f, "p", "permissions", deny)
+	enforced(f, "p", "retry", allow)
+	enforced(f, "p", "mergeApproval", allow)
+	enforced(f, "p", "planReview", deny)
+	out := mustReport(t, f)
+	for _, header := range []string{"Plan p", "Track t", "Report"} {
+		sec := section(t, out, header)
+		indent := map[string]int{"Plan p": 4, "Track t": 2, "Report": 2}[header]
+		if got := field(sec, indent, "gate outcomes"); got != "mergeApproval allow 1 deny 0; planReview allow 0 deny 1" {
+			t.Errorf("%s has gate outcomes: %q, want only those of the gates", header, got)
+		}
+	}
+}
+
+// TestReportCountsAttemptsAsTheAttemptsFactDoes: a stop to ask answered by a
+// person, the wait state entered again, and the return by resume after an
+// arbitration use no attempt of the gate, as the attempts fact counts them.
+//
+// Verifies: RPT-001
+func TestReportCountsAttemptsAsTheAttemptsFactDoes(t *testing.T) {
+	t.Parallel()
+	f := &fakeLog{t: t}
+	addPlan(f, "d", "t", clock(10, 0))
+	at := clock(10, 5)
+	move := func(from, to, trigger, action, gate string) {
+		transition(f, at, &eventsv1alpha1.TransitionFired{Plan: "d", FromState: from, ToState: to, Trigger: trigger, Action: action, Gate: gate})
+	}
+	// The first entry counts.
+	move("planning", "plan-review", "result", "", "planReview")
+	// A stop to ask, the wait state entered again and the rerun after the
+	// person's answer count none.
+	move("plan-review", "plan-review-asking", "asked", "", "")
+	move("plan-review-asking", "plan-review-asking", events.TypeGrantAllowed, "", "")
+	move("plan-review-asking", "plan-review", events.TypeGrantAllowed, "", "planReview")
+	// An arbitration and the return by resume count none.
+	move("plan-review", "arbitrating", "asked", "arbitrate", "")
+	move("arbitrating", "plan-review", "decided", "resume", "planReview")
+	// The second entry counts.
+	move("planning", "plan-review", "result", "", "planReview")
+	rep := jsonOf(t, f)
+	if got := rep.Tracks[0].Plans[0].Attempts["planReview"]; got != 2 {
+		t.Errorf("the report counts %d attempts of planReview, want 2 as the attempts fact does", got)
+	}
+}
+
+// TestReportWallTimeOfTracksAndTheReport: the wall time of a track and of the
+// report runs from the first plan added to the last transition of the plans
+// whose times are known, whatever the order of the plans.
+//
+// Verifies: RPT-001
+func TestReportWallTimeOfTracksAndTheReport(t *testing.T) {
+	t.Parallel()
+	f := &fakeLog{t: t}
+	timed := func(plan, track string, added, last time.Time) {
+		addPlan(f, plan, track, added)
+		transition(f, last, &eventsv1alpha1.TransitionFired{Plan: plan, ToState: "s"})
+	}
+	timed("x", "t", clock(10, 0), clock(11, 0))
+	// Added before x, and finished before it.
+	timed("y", "t", clock(9, 0), clock(9, 30))
+	// Added after x and finished after it.
+	timed("w", "t", clock(9, 45), clock(12, 0))
+	addPlan(f, "n", "t", time.Time{})
+	addPlan(f, "m", "u", time.Time{})
+	timed("v", "v", clock(14, 0), clock(15, 0))
+	out := mustReport(t, f)
+
+	for _, c := range []struct {
+		header string
+		indent int
+		want   string
+	}{
+		{"Track t", 2, "3h"},
+		{"Track u", 2, "not known"},
+		{"Track v", 2, "1h"},
+		{"Report", 2, "6h"},
+	} {
+		if got := field(section(t, out, c.header), c.indent, "wall time"); got != c.want {
+			t.Errorf("%s has wall time %q, want %q\n%s", c.header, got, c.want, out)
+		}
+	}
+	if got := field(section(t, out, "Plan x"), 4, "wall time"); got != "1h" {
+		t.Errorf("the plan x has wall time %q, want 1h", got)
+	}
+}
+
+// TestReportListsEachStopWithItsCauseAndLength: the report lists each wait with
+// its cause, start, end and length, an open wait with its length up to the log's
+// last event, and per plan and track the number and total length of the waits
+// of each cause.
+//
+// Verifies: RPT-002
+func TestReportListsEachStopWithItsCauseAndLength(t *testing.T) {
+	t.Parallel()
+	f := &fakeLog{t: t}
+	addPlan(f, "p", "t", clock(9, 0))
+	addPlan(f, "q", "t", clock(9, 0))
+	addPlan(f, "r", "v", time.Time{})
+	transition(f, clock(10, 0), &eventsv1alpha1.TransitionFired{Plan: "p", ToState: "escalated", WaitCause: eventsv1alpha1.WaitCause_WAIT_CAUSE_ATTEMPTS})
+	transition(f, clock(10, 30), &eventsv1alpha1.TransitionFired{Plan: "p", FromState: "escalated", ToState: "planning"})
+	transition(f, clock(11, 0), &eventsv1alpha1.TransitionFired{Plan: "p", ToState: "awaiting-approval", WaitCause: eventsv1alpha1.WaitCause_WAIT_CAUSE_APPROVAL})
+	for _, at := range []time.Time{clock(9, 30), clock(9, 50)} {
+		transition(f, at, &eventsv1alpha1.TransitionFired{Plan: "q", ToState: "capped", WaitCause: eventsv1alpha1.WaitCause_WAIT_CAUSE_CAP})
+		transition(f, at.Add(5*time.Minute), &eventsv1alpha1.TransitionFired{Plan: "q", FromState: "capped", ToState: "planning"})
+	}
+	// A wait that the log gives no time for, that another transition ends.
+	f.add(events.New(&eventsv1alpha1.TransitionFired{Plan: "r", ToState: "failed", WaitCause: eventsv1alpha1.WaitCause_WAIT_CAUSE_FAILED}, f.next()))
+	f.add(events.New(&eventsv1alpha1.TransitionFired{Plan: "r", FromState: "failed", ToState: "planning"}, f.next()))
+	// The last event of the log is at 11:20, and no report type.
+	f.addAt(clock(11, 20))(events.New(&eventsv1alpha1.EscalationRaised{Plan: "q", Question: "why"}, f.next()))
+	out := mustReport(t, f)
+
+	p := section(t, out, "Plan p")
+	stops := fieldsOf(p, "stop")
+	want := []string{
+		"attempts used up, 2026-12-11T10:00:00Z to 2026-12-11T10:30:00Z, 30m",
+		"approval, from 2026-12-11T11:00:00Z, open, 20m so far",
+	}
+	if strings.Join(stops, "\n") != strings.Join(want, "\n") {
+		t.Errorf("the plan p lists the stops %q, want %q", stops, want)
+	}
+	if got := field(p, 4, "stops by cause"); got != "approval 1 totalling 20m; attempts used up 1 totalling 30m" {
+		t.Errorf("the plan p has stops by cause: %q", got)
+	}
+	if got := field(section(t, out, "Plan q"), 4, "stops by cause"); got != "cap reached 2 totalling 10m" {
+		t.Errorf("the plan q has stops by cause: %q, want cap reached 2 totalling 10m", got)
+	}
+	if got := field(section(t, out, "Track t"), 2, "stops by cause"); got != "approval 1 totalling 20m; attempts used up 1 totalling 30m; cap reached 2 totalling 10m" {
+		t.Errorf("the track t has stops by cause: %q", got)
+	}
+	if got := fieldsOf(section(t, out, "Plan r"), "stop"); len(got) != 1 || got[0] != "failed run, time not known, length not known" {
+		t.Errorf("the plan r lists the stops %q, want its failed run with no time and no length", got)
+	}
+}
+
+// TestReportEndsAnOpenStopAtTheLastEventOfTheLog: an open wait is as long as the
+// time from its start to the last event of the log, whatever the type of that
+// event, so that a report of the session and a report of a copy of the log say
+// the same.
+//
+// Verifies: RPT-002
+func TestReportEndsAnOpenStopAtTheLastEventOfTheLog(t *testing.T) {
+	t.Parallel()
+	f := &fakeLog{t: t}
+	addPlan(f, "p", "t", clock(9, 0))
+	transition(f, clock(10, 0), &eventsv1alpha1.TransitionFired{Plan: "p", ToState: "awaiting-approval", WaitCause: eventsv1alpha1.WaitCause_WAIT_CAUSE_APPROVAL})
+	// The last event is no report type: an escalation of another plan, 40
+	// minutes later.
+	f.addAt(clock(10, 40))(events.New(&eventsv1alpha1.EscalationRaised{Plan: "other", Question: "why"}, f.next()))
+	out := mustReport(t, f)
+	if got := fieldsOf(section(t, out, "Plan p"), "stop"); len(got) != 1 || !strings.HasSuffix(got[0], "open, 40m so far") {
+		t.Errorf("the plan p lists the stops %q, want an open one of 40m so far", got)
+	}
+}
+
+// TestReportComparesTheEnforcedAndTheShadowDecisions: the report pairs each
+// shadow decision with the enforced decision it was caused by, counts the
+// agreements, disagreements and not evaluated per gate, and lists the
+// disagreements and the not evaluated.
+//
+// Verifies: RPT-003
+func TestReportComparesTheEnforcedAndTheShadowDecisions(t *testing.T) {
+	t.Parallel()
+	out := mustReport(t, richLog(t))
+	c := section(t, out, "Plan c")
+	got := field(c, 4, "comparison")
+	for _, want := range []string{"scope agree 0 disagree 1 not evaluated 0", "spec agree 1 disagree 0 not evaluated 0", "budgets agree 0 disagree 0 not evaluated 1"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the plan c has comparison %q, want it to hold %q", got, want)
+		}
+	}
+	if d := fieldsOf(c, "disagreement"); len(d) != 1 || !strings.Contains(d[0], "of plan c") ||
+		!strings.Contains(d[0], "scope") || !strings.Contains(d[0], "allow under the profile in use") || !strings.Contains(d[0], "deny under the shadow profile") {
+		t.Errorf("the plan c lists the disagreements %q, want the one of scope", d)
+	}
+	if n := fieldsOf(c, "not evaluated"); len(n) != 1 || !strings.Contains(n[0], "of plan c") || !strings.Contains(n[0], "budgets") || !strings.Contains(n[0], "budgets.breached") {
+		t.Errorf("the plan c lists the not evaluated %q, want the one of budgets with its missing fact", n)
+	}
+	if strings.Contains(out, "no shadow decisions") {
+		t.Errorf("the report of a log with shadow decisions says it has none:\n%s", out)
+	}
+	if got := field(section(t, out, "Track u"), 2, "comparison"); !strings.Contains(got, "spec agree 1 disagree 0 not evaluated 0") {
+		t.Errorf("the track u has comparison %q, want the counts of its plans", got)
+	}
+
+	// A log with no shadow decision says so and shows no comparison.
+	f := &fakeLog{t: t}
+	addPlan(f, "p", "t", clock(10, 0))
+	enforced(f, "p", "scope", allow)
+	out = mustReport(t, f)
+	if !strings.Contains(out, "the log has no shadow decisions") || strings.Contains(out, "comparison") {
+		t.Errorf("the report of a log with no shadow decisions is wrong:\n%s", out)
+	}
+}
+
+// TestReportTotalsAreTheSumsOfTheRecordedUsage: the tokens and cost of each plan,
+// track and the whole report are the sums of the usage of the invocation.result
+// events; an invocation that started and has no result is listed as cut off
+// with its spend not known, and the totals that cover it say that they leave it
+// out.
+//
+// Verifies: RPT-006
+func TestReportTotalsAreTheSumsOfTheRecordedUsage(t *testing.T) {
+	t.Parallel()
+	f := &fakeLog{t: t}
+	addPlan(f, "p", "t", clock(10, 0))
+	addPlan(f, "q", "u", clock(10, 0))
+	// A run that started and has its result is not cut off.
+	addRunOf(t, f, "p", "p/1", true, 12000, 600000)
+	addInvocation(t, f, "p", "p/2", 345, 78900)
+	addRunOf(t, f, "p", "p/3", true, -1, 0)
+	// An invocation that was requested and never started is not cut off.
+	addInvocation(t, f, "p", "p/4", -1, 0)
+	addInvocation(t, f, "q", "q/1", 7, 70)
+	out := mustReport(t, f)
+
+	for _, c := range []struct {
+		header string
+		indent int
+		tokens string
+		cost   string
+	}{
+		{"Plan p", 4, "12,345", "$0.68"},
+		{"Track t", 2, "12,345", "$0.68"},
+		{"Report", 2, "12,352", "$0.68"},
+	} {
+		sec := section(t, out, c.header)
+		if got := field(sec, c.indent, "tokens"); got != c.tokens {
+			t.Errorf("%s has tokens: %q, want %s", c.header, got, c.tokens)
+		}
+		if got := field(sec, c.indent, "cost"); got != c.cost {
+			t.Errorf("%s has cost: %q, want %s", c.header, got, c.cost)
+		}
+		if got := field(sec, c.indent, "leaves out"); got != "the spend of 1 run cut off" {
+			t.Errorf("%s has leaves out: %q, want the spend of 1 run cut off", c.header, got)
+		}
+	}
+	if got := fieldsOf(section(t, out, "Plan p"), "cut off"); len(got) != 1 || !strings.Contains(got[0], "p/3") || !strings.Contains(got[0], "spend not known") {
+		t.Errorf("the plan p lists the cut off runs %q, want p/3 with its spend not known", got)
+	}
+	if got := field(section(t, out, "Plan q"), 4, "leaves out"); got != "" {
+		t.Errorf("the plan q, which has no run cut off, has leaves out: %q", got)
+	}
+
+	rep := jsonOf(t, f)
+	p := rep.Tracks[0].Plans[0]
+	if p.Tokens != 12345 || p.CostMicrodollars != 678900 || p.CutOffRuns != 1 || len(p.CutOff) != 1 || p.CutOff[0] != "p/3" {
+		t.Errorf("the JSON of the plan p is %+v", p)
+	}
+	if rep.Total.Tokens != 12352 || rep.Total.CostMicrodollars != 678970 || rep.Total.CutOffRuns != 1 {
+		t.Errorf("the JSON total is %+v", rep.Total)
+	}
+}

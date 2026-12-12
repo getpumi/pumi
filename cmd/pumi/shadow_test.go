@@ -8,6 +8,7 @@ import (
 	"maps"
 	"os/exec"
 	"slices"
+	"strings"
 	"testing"
 
 	"getpumi.dev/pumi/api/events"
@@ -16,6 +17,7 @@ import (
 	forgev1alpha1 "getpumi.dev/pumi/api/gen/pumi/forge/v1alpha1"
 	"getpumi.dev/pumi/api/policy"
 	"getpumi.dev/pumi/internal/controlplane"
+	"getpumi.dev/pumi/internal/kernel/firstworkflow"
 )
 
 // differentShadow gives the control plane the settings of a shadow profile
@@ -37,6 +39,13 @@ func differentShadow(cfg *controlplane.Config) {
 // log.
 func playToMerge(t *testing.T, adjust func(*controlplane.Config)) []*cloudeventsv1.CloudEvent {
 	t.Helper()
+	return playToMergeIn(t, adjust).log()
+}
+
+// playToMergeIn plays a plan as playToMerge does and returns the clone, whose
+// log holds the plan's events.
+func playToMergeIn(t *testing.T, adjust func(*controlplane.Config)) *commandClone {
+	t.Helper()
 	setenv(t, testForgeVariable, "token-of-the-shadow-test")
 	c := newMergingClone(t, forgeSection(t))
 	git(t, c.dir, exec.CommandContext(t.Context(), "git", "config", "user.name", "Test Person"))
@@ -51,7 +60,7 @@ func playToMerge(t *testing.T, adjust func(*controlplane.Config)) []*cloudevents
 	c.must("approve", "a1")
 	c.waitState(r, "a1", "merged")
 	r.stop(t)
-	return c.log()
+	return c
 }
 
 // requestedOf returns, for each invocation.requested of evs, the fields of its
@@ -167,6 +176,43 @@ func TestTheWiringGivesTheShadowSettingsToTheControlPlaneOnly(t *testing.T) {
 	kernel := kernelConfig(&config{}, level)
 	if kernel.Parallelism != 2 {
 		t.Errorf("the kernel's parallelism is %d, want the profile in use's 2", kernel.Parallelism)
+	}
+}
+
+// TestOnlyTheProfileInUsesThresholdsNeedAMetricsProgram: a level whose profile
+// in use sets no metric threshold and whose shadow profile does loads, with the
+// configuration naming no program for metrics, because pumi run checks the
+// thresholds that thresholdsChecked returns, which are the profile in use's;
+// the same thresholds in the profile in use are refused (shadow-profile
+// SHD-001, code-metrics MTR-005).
+//
+// Verifies: SHD-001
+func TestOnlyTheProfileInUsesThresholdsNeedAMetricsProgram(t *testing.T) {
+	t.Parallel()
+	c := newLevelClone(t)
+	c.write("pumi.txtpb", levelConfig(`policy_lock: "pumi.lock.txtpb"`+"\n"+builtInPrograms+"\n"))
+	c.writeLevel(2, 1)
+	c.write("pumi.lock.txtpb", levelLock(t, levelSet(t, 2, 1))+"shadow_profile: \"default\"\nshadow_profile_set: \"public\"\n")
+	c.commit()
+	cfg, level := readLevel(t, c)
+	if len(level.Settings.MetricThresholds) != 0 {
+		t.Fatalf("the profile in use sets the thresholds %v, want none", level.Settings.MetricThresholds)
+	}
+	if level.Shadow == nil || len(level.Shadow.MetricThresholds) == 0 {
+		t.Fatalf("the shadow settings are %+v, want metric thresholds", level.Shadow)
+	}
+	wf, err := firstworkflow.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := checkPrograms(cfg, wf, thresholdsChecked(level)); err != nil {
+		t.Errorf("checkPrograms with the shadow's thresholds only = %v, want no error", err)
+	}
+	// The control: the same thresholds in the profile in use are refused.
+	used := level
+	used.Settings.MetricThresholds = level.Shadow.MetricThresholds
+	if err := checkPrograms(cfg, wf, thresholdsChecked(used)); err == nil || !strings.Contains(err.Error(), "MTR-005") {
+		t.Errorf("checkPrograms with the thresholds in the profile in use = %v, want a refusal of MTR-005", err)
 	}
 }
 

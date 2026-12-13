@@ -520,14 +520,14 @@ func RunOne(ctx context.Context, cfg Config) (bool, error) {
 		log.out = &lineWriter{out: cfg.Output, prefix: claim.GetInvocation().GetInvocation() + ": "}
 		defer log.flush()
 	}
-	r := &run{cfg: cfg, repo: repo, claim: claim, claimed: claimed, doc: claim.GetInvocation(), log: log, keepsLease: true}
+	r := &run{cfg: cfg, repo: repo, claim: claim, claimed: claimed, doc: claim.GetInvocation(), log: log, lease: lease{keepsLease: true}}
 	// The log of every invocation masks the forge's token (forge-adapter
 	// FRG-005).
 	log.mask(r.forgeToken())
 	// The lease is renewed on its schedule from the claim until the report,
 	// also while no process of the invocation runs (getpumi/pumi#329).
-	r.keep(ctx)
-	defer r.pause()
+	r.startKeeper(ctx)
+	defer r.stopKeeper()
 	return true, r.do(ctx)
 }
 
@@ -538,24 +538,9 @@ type run struct {
 	claim *runnerv1alpha1.ClaimResponse
 	// claimed is when the runner asked for the claim.
 	claimed time.Time
-	// renewed is when the runner sent the call that last renewed the lease,
-	// the claim or a heartbeat, and timeout the lease's timeout that the
-	// call gave; renewed is zero until the lease is first counted.
-	renewed time.Time
-	timeout time.Duration
-	// keepsLease is set for a run of an invocation of the log, whose lease
-	// the runner renews from the claim until the report; keeper renews it
-	// while no supervision does, and is nil while one does.
-	keepsLease bool
-	keeper     *keeper
-	// cancelSeen is the cancel request that a heartbeat of the keeper
-	// carried, which the next supervision applies at once, and reviewsSeen
-	// is set when one said that the reviews are available, for the next
-	// supervision that waits for them.
-	cancelSeen  *runnerv1alpha1.HeartbeatResponse_Cancel
-	reviewsSeen bool
-	doc         *runnerv1alpha1.Invocation
-	log         *logBuffer
+	lease
+	doc *runnerv1alpha1.Invocation
+	log *logBuffer
 	// token is the invocation's gateway token while it is open.
 	token string
 	// adapter is the name of the adapter that runs the invocation, once
@@ -873,6 +858,12 @@ func (r *run) start(ctx context.Context, work, index string) (*execution, protor
 	if err != nil {
 		return nil, nil, err
 	}
+	// A lease that the keeper found lost ends the invocation before a wait
+	// or the adapter starts (decision 0666). A wait supervises the lease
+	// itself, so the adapter after it needs no second check.
+	if ended := r.leaseLost(ctx); ended != nil {
+		return ended, mt, nil
+	}
 	if unstarted := r.await(ctx); unstarted != nil {
 		return unstarted, mt, nil
 	}
@@ -986,7 +977,7 @@ func (r *run) report(ctx context.Context, result *eventsv1alpha1.InvocationResul
 		return err
 	}
 	// The report ends the lease, so no heartbeat follows it.
-	r.pause()
+	r.stopKeeper()
 	_, err = r.cfg.Service.Report(ctx, &runnerv1alpha1.ReportRequest{
 		Invocation: r.doc.GetInvocation(), LeaseNumber: r.claim.GetLeaseNumber(), Result: result, Outcome: outcome, Events: evs,
 	})

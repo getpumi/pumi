@@ -529,6 +529,11 @@ type fakeService struct {
 	reports []*runnerv1alpha1.ReportRequest
 	// onClaim, when set, runs when the runner claims the invocation.
 	onClaim func()
+	// onHeartbeat, when set, runs at the start of each heartbeat with its
+	// context, and an error it returns is the heartbeat's.
+	onHeartbeat func(context.Context) error
+	// onReport, when set, runs at the start of each report.
+	onReport func()
 }
 
 func (f *fakeService) Claim(_ context.Context, req *runnerv1alpha1.ClaimRequest) (*runnerv1alpha1.ClaimResponse, error) {
@@ -548,7 +553,12 @@ func (f *fakeService) Claim(_ context.Context, req *runnerv1alpha1.ClaimRequest)
 	return res, nil
 }
 
-func (f *fakeService) Heartbeat(_ context.Context, req *runnerv1alpha1.HeartbeatRequest) (*runnerv1alpha1.HeartbeatResponse, error) {
+func (f *fakeService) Heartbeat(ctx context.Context, req *runnerv1alpha1.HeartbeatRequest) (*runnerv1alpha1.HeartbeatResponse, error) {
+	if f.onHeartbeat != nil {
+		if err := f.onHeartbeat(ctx); err != nil {
+			return nil, err
+		}
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if req.GetInvocation() != "plan-1/1" || req.GetLeaseNumber() != 4 {
@@ -571,6 +581,9 @@ func (f *fakeService) Heartbeat(_ context.Context, req *runnerv1alpha1.Heartbeat
 }
 
 func (f *fakeService) Report(_ context.Context, req *runnerv1alpha1.ReportRequest) (*runnerv1alpha1.ReportResponse, error) {
+	if f.onReport != nil {
+		f.onReport()
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.reports = append(f.reports, req)
@@ -1205,7 +1218,14 @@ func TestStoppingTheRunnerStopsTheAdapterWithoutAReport(t *testing.T) {
 func TestLosingTheLeaseStopsTheAdapterWithoutAReport(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, "stop")
-	f.service.heartbeatErr = connect.NewError(connect.CodeAborted, "the lease is not current")
+	// The lease is lost once the adapter runs; a lease lost before it starts
+	// starts no adapter (TestALeaseLostWhileTheRunnerPreparesStartsNoAdapter).
+	f.service.onHeartbeat = func(context.Context) error {
+		if exists(filepath.Join(f.pidDir, "pid")) {
+			return connect.NewError(connect.CodeAborted, "the lease is not current")
+		}
+		return nil
+	}
 	ran, err := RunOne(t.Context(), f.cfg)
 	if !ran || err == nil || !strings.Contains(err.Error(), "the lease is not current") {
 		t.Errorf("RunOne = %v, %v; want true and the heartbeat's error", ran, err)

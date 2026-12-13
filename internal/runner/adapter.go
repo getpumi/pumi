@@ -15,7 +15,6 @@ import (
 	"strings"
 	"time"
 
-	"connectrpc.com/connect/v2"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
@@ -142,14 +141,21 @@ type supervisor struct {
 	available func()
 }
 
-// supervise runs until the adapter exits and returns how it ended.
+// supervise runs until the adapter exits and returns how it ended. It
+// stops the run's keeper and renews the lease itself while it runs, and
+// starts the keeper again after, unless the invocation ended (decision
+// 0666).
 func (s *supervisor) supervise(ctx context.Context) *execution {
-	beatNow := s.takeLease()
-	defer s.handLeaseBack(ctx)
+	s.run.stopKeeper()
+	defer s.restartKeeper(ctx)
+	var beatNow bool
+	s.beat, beatNow = s.run.heartbeats(s.beatFirst)
+	defer s.beat.Stop()
+	s.beats = s.beat.C
 	s.logs = time.NewTicker(s.run.cfg.LogInterval)
 	defer s.logs.Stop()
 	s.batches = s.logs.C
-	s.applySeen()
+	s.applyKept()
 	if s.wall > 0 {
 		limit := time.NewTimer(s.wall)
 		defer limit.Stop()
@@ -191,37 +197,38 @@ func (s *supervisor) supervise(ctx context.Context) *execution {
 	}
 }
 
-// takeLease takes the renewal of the lease over from the keeper and starts
-// the heartbeats of the supervision. The first one is due one interval after
-// the claim or the last heartbeat that renewed the lease, so that the time
-// before the supervision counts; takeLease reports whether it is due at
-// once, as it is for a supervision that beats first.
-func (s *supervisor) takeLease() bool {
-	s.run.pause()
-	s.run.countLease()
-	first := time.Until(s.run.nextBeat())
-	now := s.beatFirst || first <= 0
-	if now {
-		first = heartbeatInterval(s.run.timeout)
-	}
-	s.beat = time.NewTicker(first)
-	s.beats = s.beat.C
-	return now
-}
-
-// handLeaseBack stops the heartbeats of the supervision and hands the
-// renewal of the lease back to the keeper, unless the invocation ended.
-func (s *supervisor) handLeaseBack(ctx context.Context) {
-	s.beat.Stop()
+// restartKeeper starts the run's keeper again after the supervision, unless
+// the invocation ended.
+func (s *supervisor) restartKeeper(ctx context.Context) {
 	if s.ex.ended == nil {
-		s.run.keep(ctx)
+		s.run.startKeeper(ctx)
 	}
 }
 
-// applySeen applies what a heartbeat of the keeper brought before the
-// supervision started: a cancel request, and for a supervision that waits
-// for the reviews, the word that they are available.
-func (s *supervisor) applySeen() {
+// heartbeats returns the ticker of a supervision's heartbeats, after the
+// keeper stopped. The first heartbeat is due one interval after the claim
+// or the last heartbeat that renewed the lease, so that the time before the
+// supervision counts; heartbeats reports whether it is due at once, as it
+// is for a supervision that beats first.
+func (r *run) heartbeats(beatFirst bool) (*time.Ticker, bool) {
+	r.countLease()
+	first := time.Until(r.nextBeat())
+	now := beatFirst || first <= 0
+	if now {
+		first = heartbeatInterval(r.leaseTimeout)
+	}
+	return time.NewTicker(first), now
+}
+
+// applyKept applies what the keeper's heartbeats brought before the
+// supervision started, which the run holds since the keeper stopped: the
+// end of the lease, a cancel request, and for a supervision that waits for
+// the reviews, the word that they are available.
+func (s *supervisor) applyKept() {
+	if s.run.lost != nil {
+		s.end(s.run.lost)
+		return
+	}
 	if c := s.run.cancelSeen; c != nil {
 		s.run.cancelSeen = nil
 		s.cancel(c)
@@ -246,17 +253,13 @@ func (s *supervisor) finish(ctx context.Context, err error) *execution {
 // heartbeat renews the lease, stops the adapter when the response carries
 // a cancel request, and ends the invocation when the call fails.
 func (s *supervisor) heartbeat(ctx context.Context) {
-	// The next heartbeat is due one interval after this one, also when
-	// this one fails.
-	s.beat.Reset(heartbeatInterval(s.run.timeout))
-	sent := time.Now()
-	res, err := s.run.cfg.Service.Heartbeat(ctx, s.run.heartbeatRequest())
+	res, err := s.run.heartbeat(ctx)
+	// The next heartbeat is due one interval after this one, with the
+	// timeout that it gave, also when it failed.
+	s.beat.Reset(heartbeatInterval(s.run.leaseTimeout))
 	if err != nil {
-		s.failed(fmt.Errorf("runner: a heartbeat of %s: %w", s.run.doc.GetInvocation(), err))
+		s.failed(err)
 		return
-	}
-	if s.run.renew(sent, res) {
-		s.beat.Reset(heartbeatInterval(s.run.timeout))
 	}
 	if res.GetReviewsAvailable() && s.available != nil {
 		s.available()
@@ -283,18 +286,12 @@ func (s *supervisor) cancel(c *runnerv1alpha1.HeartbeatResponse_Cancel) {
 // then, or at once for any other error, such as a lease that is not
 // current, the invocation ends without a report (decision 0205).
 func (s *supervisor) failed(err error) {
-	if connect.CodeOf(err) != connect.CodeUnavailable {
-		s.end(err)
-		return
-	}
-	leaseEnd := s.run.leaseEnd()
-	if !time.Now().Before(leaseEnd) {
-		s.end(fmt.Errorf("runner: the lease of %s ended at %s while the control plane could not be reached: %w",
-			s.run.doc.GetInvocation(), leaseEnd.Format(time.RFC3339Nano), err))
+	if lost := s.run.lostBy(err); lost != nil {
+		s.end(lost)
 		return
 	}
 	s.run.log.note("the control plane could not be reached; the lease of %s ends at %s: %v",
-		s.run.doc.GetInvocation(), leaseEnd.Format(time.RFC3339Nano), err)
+		s.run.doc.GetInvocation(), s.run.leaseEnd().Format(time.RFC3339Nano), err)
 }
 
 // capReached stops the adapter when the wall time reaches the budget's
@@ -352,15 +349,6 @@ func (s *supervisor) stop() {
 		_ = s.stdin.Close()
 	}()
 	s.kill = time.After(s.run.cfg.Grace)
-}
-
-// heartbeatInterval is the time between heartbeats for the lease timeout:
-// a third of it, so that two heartbeats can fail before the lease ends.
-func heartbeatInterval(timeout time.Duration) time.Duration {
-	if d := timeout / 3; d > 0 {
-		return d
-	}
-	return time.Second
 }
 
 // judge checks how the adapter's run ended and fills result: the usage,

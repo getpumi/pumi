@@ -373,7 +373,9 @@ func resultOK(r *harnessv1alpha1.Result) (int, bool) {
 
 // writePID writes the process id to the file pid in the directory that
 // fakeAdapterPIDDir names, or to the file child for a process that the
-// fake adapter started.
+// fake adapter started. It writes the id to another name first and renames
+// the file, because the tests wait until the file exists and then read it:
+// on a busy machine they read a file that held no id yet.
 func writePID() error {
 	root, err := os.OpenRoot(os.Getenv(fakeAdapterPIDDir))
 	if err != nil {
@@ -384,7 +386,10 @@ func writePID() error {
 	if os.Getenv(fakeAdapterMode) == "sleep" {
 		name = "child"
 	}
-	return root.WriteFile(name, []byte(strconv.Itoa(os.Getpid())), 0o600)
+	if err := root.WriteFile(name+".new", []byte(strconv.Itoa(os.Getpid())), 0o600); err != nil {
+		return err
+	}
+	return root.Rename(name+".new", name)
 }
 
 // startChild starts the test binary again in the mode sleep, a process

@@ -171,20 +171,32 @@ func TestTheKeeperTriesAgainWhileTheControlPlaneCannotBeReached(t *testing.T) {
 	t.Parallel()
 	service := &fakeService{leaseTimeout: time.Hour}
 	var calls atomic.Int32
+	// failedAt is when the first heartbeat failed and retriedAt when the
+	// next one came; only the fake's hook writes them, before the keeper
+	// stops.
+	var failedAt, retriedAt time.Time
 	service.onHeartbeat = func(ctx context.Context) error {
 		if calls.Add(1) == 1 {
+			failedAt = time.Now()
 			return unreachable
 		}
+		retriedAt = time.Now()
 		return ctx.Err()
 	}
 	r := leasedRun(service)
-	const lease = 3 * time.Second
-	r.renewed, r.leaseTimeout = time.Now().Add(-heartbeatInterval(lease)), lease
+	const timeout = 3 * time.Second
+	interval := heartbeatInterval(timeout)
+	r.renewed, r.leaseTimeout = time.Now().Add(-interval), timeout
 	r.startKeeper(t.Context())
 	renewed := service.awaitHeartbeats(1)
 	r.stopKeeper()
 	if !renewed {
-		t.Errorf("the keeper did not renew the lease after %d calls, the first of which could not reach the control plane; it ended with %v", calls.Load(), r.lost)
+		t.Fatalf("the keeper did not renew the lease after %d calls, the first of which could not reach the control plane; it ended with %v", calls.Load(), r.lost)
+	}
+	// A late wake only makes the gap longer, so the lower bound holds on a
+	// busy machine.
+	if gap := retriedAt.Sub(failedAt); gap < interval/2 {
+		t.Errorf("the keeper sent the heartbeat again %v after the one that failed, want about an interval, %v", gap, interval)
 	}
 }
 

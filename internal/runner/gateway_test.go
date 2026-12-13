@@ -55,6 +55,9 @@ type fakeGateway struct {
 	// a retry there during the run.
 	line string
 	log  io.Writer
+	// onOpen, when set, runs at the start of each Open, as a gateway that
+	// is slow to open the invocation.
+	onOpen func()
 }
 
 func (g *fakeGateway) URL() string { return fakeGatewayURL }
@@ -62,6 +65,9 @@ func (g *fakeGateway) URL() string { return fakeGatewayURL }
 func (g *fakeGateway) KeepsSignIn(adapter string) bool { return g.keepsSignIn || g.signIn[adapter] }
 
 func (g *fakeGateway) Open(invocation, adapter string, budget *harnessv1alpha1.Usage, log io.Writer) (string, error) {
+	if g.onOpen != nil {
+		g.onOpen()
+	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.openErr != nil {

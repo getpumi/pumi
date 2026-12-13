@@ -598,9 +598,15 @@ type fakeBlobs struct {
 	mu    sync.Mutex
 	blobs map[string]string
 	err   error
+	// onPut, when set, runs at the start of each Put, as a blob store that
+	// is slow to store a blob.
+	onPut func()
 }
 
 func (b *fakeBlobs) Put(_ context.Context, content io.Reader) (string, error) {
+	if b.onPut != nil {
+		b.onPut()
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.err != nil {

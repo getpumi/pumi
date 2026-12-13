@@ -1,0 +1,320 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: The Pumi Authors
+
+package runner
+
+import (
+	"context"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect/v2"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
+	"getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1/runnerv1alpha1connect"
+	"google.golang.org/protobuf/types/known/durationpb"
+)
+
+// The tests of the lease's renewal (decision 0666) run the runner with
+// RunOne where a rule shows through it, and drive the keeper and a
+// supervision directly only for the rules that RunOne cannot reach in a test:
+// the word that the reviews are available, which only a read of the reviews
+// waits for, and the time at which a supervision sends its first heartbeat.
+
+// TestTheLeaseIsRenewedWhileTheRunnerPrepares: the runner renews the lease on
+// its schedule from the claim also while it prepares the run, before the
+// adapter starts, so that a slow preparation does not let the lease end. In
+// getpumi/pumi#329 a checkout under CI's load took longer than the lease,
+// with no heartbeat, and the control plane aborted the lease.
+func TestTheLeaseIsRenewedWhileTheRunnerPrepares(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, "success")
+	var renewed atomic.Bool
+	f.gateway.onOpen = func() { renewed.Store(f.service.awaitHeartbeats(2)) }
+	f.runOne(t)
+	if !renewed.Load() {
+		t.Errorf("the runner sent no heartbeats while the gateway opened the invocation; the log is\n%s", f.service.log())
+	}
+}
+
+// TestTheLeaseIsRenewedWhileTheRunnerStoresTheLog: the runner renews the
+// lease on its schedule after the adapter exits, while it stores the log of
+// the report, its last step before the report.
+func TestTheLeaseIsRenewedWhileTheRunnerStoresTheLog(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, "success")
+	var puts, renewed atomic.Int32
+	f.blobs.onPut = func() {
+		puts.Add(1)
+		if f.service.awaitHeartbeats(2) {
+			renewed.Add(1)
+		}
+	}
+	f.runOne(t)
+	if puts.Load() == 0 || renewed.Load() != puts.Load() {
+		t.Errorf("the runner renewed the lease during %d of the %d stores of a blob, want all; the log is\n%s", renewed.Load(), puts.Load(), f.service.log())
+	}
+}
+
+// TestNoHeartbeatFollowsTheReport: the runner stops renewing the lease before
+// it reports, because the report ends the lease. The report takes five
+// heartbeat intervals.
+func TestNoHeartbeatFollowsTheReport(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, "success")
+	var reporting atomic.Bool
+	var during atomic.Int32
+	f.service.onHeartbeat = func(context.Context) error {
+		if reporting.Load() {
+			during.Add(1)
+		}
+		return nil
+	}
+	f.service.onReport = func() {
+		reporting.Store(true)
+		time.Sleep(5 * testLeaseTimeout)
+		reporting.Store(false)
+	}
+	f.runOne(t)
+	if got := during.Load(); got != 0 {
+		t.Errorf("the runner sent %d heartbeats while it reported, want none", got)
+	}
+}
+
+// TestACancelSeenWhileTheRunnerPreparesStopsTheAdapter: a cancel request that
+// a heartbeat carries while the runner prepares the run stops the adapter as
+// soon as it starts, and the invocation is reported cancelled.
+func TestACancelSeenWhileTheRunnerPreparesStopsTheAdapter(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, "waits")
+	f.service.cancelAt = 1
+	f.gateway.onOpen = func() { f.service.awaitHeartbeats(1) }
+	report := f.runOne(t)
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED {
+		t.Errorf("the outcome is %v, want cancelled; the log is\n%s", report.GetOutcome(), f.service.log())
+	}
+}
+
+// TestALeaseLostWhileTheRunnerPreparesStartsNoAdapter: when a heartbeat while
+// the runner prepares the run says that the lease is not current, when the
+// control plane cannot be reached until the lease would end, or when a
+// heartbeat does not answer before the lease would end, the runner starts no
+// adapter and reports nothing, because the invocation may be granted again
+// (decision 0205).
+func TestALeaseLostWhileTheRunnerPreparesStartsNoAdapter(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name      string
+		heartbeat func(context.Context) error
+	}{
+		{"not current", func(context.Context) error {
+			return connect.NewError(connect.CodeAborted, "the lease is not current")
+		}},
+		{"unreachable", func(context.Context) error { return unreachable }},
+		{"no answer", func(ctx context.Context) error {
+			<-ctx.Done()
+			return ctx.Err()
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t, "success")
+			f.service.onHeartbeat = c.heartbeat
+			// The gateway opens the invocation after the lease would have
+			// ended.
+			f.gateway.onOpen = func() { time.Sleep(2 * testLeaseTimeout) }
+			if ran, err := RunOne(t.Context(), f.cfg); !ran || err == nil {
+				t.Errorf("RunOne = %v, %v; want true and the error of the lost lease", ran, err)
+			}
+			f.checkNotStarted(t)
+			if len(f.service.reports) != 0 {
+				t.Errorf("the runner reported %v, want nothing", f.service.reports)
+			}
+		})
+	}
+}
+
+// TestTheKeeperKeepsTheWordThatTheReviewsAreAvailable: the control plane says
+// once that the reviews are available; when a heartbeat outside a
+// supervision carries it, the next supervision that waits for them ends its
+// wait at once.
+func TestTheKeeperKeepsTheWordThatTheReviewsAreAvailable(t *testing.T) {
+	t.Parallel()
+	var said atomic.Bool
+	service := &fakeService{availableWhen: func() bool { return !said.Swap(true) }}
+	r := keptRun(t, service)
+	if !service.awaitHeartbeats(1) {
+		t.Fatal("the keeper sent no heartbeat")
+	}
+	r.stopKeeper()
+	var told atomic.Bool
+	idleSupervision(r, func() { told.Store(true) }).supervise(t.Context())
+	if !told.Load() {
+		t.Error("the supervision that waits for the reviews was not told that they are available")
+	}
+}
+
+// TestTheKeeperTriesAgainWhileTheControlPlaneCannotBeReached: a heartbeat
+// outside a supervision that cannot reach the control plane is sent again
+// an interval later, while the lease holds.
+func TestTheKeeperTriesAgainWhileTheControlPlaneCannotBeReached(t *testing.T) {
+	t.Parallel()
+	service := &fakeService{leaseTimeout: time.Hour}
+	var calls atomic.Int32
+	service.onHeartbeat = func(context.Context) error {
+		if calls.Add(1) <= 2 {
+			return unreachable
+		}
+		return nil
+	}
+	r := leasedRun(service)
+	r.claim.LeaseTimeout = durationpb.New(time.Second)
+	r.startKeeper(t.Context())
+	defer r.stopKeeper()
+	if !service.awaitHeartbeats(1) {
+		t.Errorf("the keeper renewed the lease after %d calls that could not reach the control plane, want once after two", calls.Load())
+	}
+}
+
+// TestASupervisionBeatsAtOnceWhenAHeartbeatIsDue: the time before a
+// supervision counts, so a supervision that starts more than an interval after
+// the last renewal sends a heartbeat at once, also when its process ends
+// before the first tick.
+func TestASupervisionBeatsAtOnceWhenAHeartbeatIsDue(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name    string
+		renewed time.Duration
+		want    int
+	}{{"due", -time.Hour, 1}, {"not due", 0, 0}} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			service := &fakeService{leaseTimeout: time.Hour}
+			r := leasedRun(service)
+			r.renewed, r.leaseTimeout = time.Now().Add(c.renewed), time.Hour
+			s := idleSupervision(r, nil)
+			_ = s.stdin.Close()
+			s.supervise(t.Context())
+			r.stopKeeper()
+			if got := service.heartbeatCount(); got != c.want {
+				t.Errorf("the supervision sent %d heartbeats, want %d", got, c.want)
+			}
+		})
+	}
+}
+
+// TestASupervisionThatEndsTheInvocationDoesNotRestartTheKeeper: after a
+// heartbeat says that the lease is not current, the keeper does not start
+// again.
+func TestASupervisionThatEndsTheInvocationDoesNotRestartTheKeeper(t *testing.T) {
+	t.Parallel()
+	service := &fakeService{onHeartbeat: func(context.Context) error {
+		return connect.NewError(connect.CodeAborted, "the lease is not current")
+	}}
+	r := leasedRun(service)
+	r.renewed, r.leaseTimeout = time.Now().Add(-time.Hour), time.Hour
+	ex := idleSupervision(r, nil).supervise(t.Context())
+	if ex.ended == nil {
+		t.Fatalf("the supervision did not end the invocation: %+v", ex)
+	}
+	if r.keeper != nil {
+		r.stopKeeper()
+		t.Error("the keeper renews the lease of an invocation that ended")
+	}
+}
+
+// TestASupervisionAfterTheLeaseWasLostEndsTheInvocation: a supervision that
+// starts after the keeper found the lease lost, such as a rerun of a judge's
+// command after the adapter exited, ends the invocation at once with the
+// keeper's error.
+func TestASupervisionAfterTheLeaseWasLostEndsTheInvocation(t *testing.T) {
+	t.Parallel()
+	// Only the keeper's first heartbeat fails, so that the supervision's
+	// own heartbeats would not end the invocation.
+	var failed atomic.Bool
+	service := &fakeService{onHeartbeat: func(context.Context) error {
+		if !failed.Swap(true) {
+			return connect.NewError(connect.CodeAborted, "the lease is not current")
+		}
+		return nil
+	}}
+	r := leasedRun(service)
+	r.startKeeper(t.Context())
+	waitFor(t, func() bool {
+		r.stopKeeper()
+		lost := r.lost != nil
+		r.startKeeper(t.Context())
+		return lost
+	})
+	ex := idleSupervision(r, nil).supervise(t.Context())
+	if ex.ended == nil || !strings.Contains(ex.ended.Error(), "the lease is not current") {
+		t.Errorf("the supervision ended with %v, want the keeper's error", ex.ended)
+	}
+}
+
+// leasedRun returns a run of the fake service's invocation, claimed now with
+// the test's lease, whose lease the runner renews.
+func leasedRun(service runnerv1alpha1connect.RunnerServiceClient) *run {
+	return &run{
+		cfg:   Config{Service: service, LogInterval: 20 * time.Millisecond},
+		claim: &runnerv1alpha1.ClaimResponse{LeaseNumber: 4, LeaseTimeout: durationpb.New(testLeaseTimeout)},
+		doc:   &runnerv1alpha1.Invocation{Invocation: "plan-1/1"}, claimed: time.Now(), lease: lease{keepsLease: true}, log: &logBuffer{},
+	}
+}
+
+// keptRun returns a leased run whose keeper runs until the test ends.
+func keptRun(t *testing.T, service runnerv1alpha1connect.RunnerServiceClient) *run {
+	t.Helper()
+	r := leasedRun(service)
+	r.startKeeper(t.Context())
+	t.Cleanup(r.stopKeeper)
+	return r
+}
+
+// idleSupervision returns a supervision of r with no process, as a wait
+// before a read is: it ends when the runner asks it to stop, or after a time
+// far longer than a test needs. available, when set, is called when the
+// reviews are available, and ends it.
+func idleSupervision(r *run, available func()) *supervisor {
+	input := &waiter{stopped: make(chan struct{})}
+	written := make(chan struct{})
+	close(written)
+	done := make(chan error, 1)
+	go func() {
+		select {
+		case <-input.stopped:
+		case <-time.After(5 * time.Second):
+		}
+		done <- nil
+	}()
+	s := &supervisor{run: r, stdin: input, written: written, done: done}
+	if available != nil {
+		s.available = func() { available(); _ = input.Close() }
+	}
+	return s
+}
+
+// heartbeatCount returns the number of heartbeats so far.
+func (f *fakeService) heartbeatCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.heartbeats
+}
+
+// awaitHeartbeats waits until the service has had n more heartbeats than when
+// it was called, and reports whether they came. It gives up after a time far
+// longer than n heartbeats take on the fixture's lease, even under load. The
+// hooks of the fakes call it, which have no test to report to, so it does
+// not use waitFor.
+func (f *fakeService) awaitHeartbeats(n int) bool {
+	want := f.heartbeatCount() + n
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); {
+		if f.heartbeatCount() >= want {
+			return true
+		}
+		time.Sleep(testLeaseTimeout / 10)
+	}
+	return false
+}

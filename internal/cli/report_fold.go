@@ -36,12 +36,70 @@ type planAcc struct {
 	// attempts is the rule by which the plan's transitions use attempts, the
 	// one the attempts fact counts with.
 	attempts shared.Attempts
+	// open holds the attempt of each gate that is in progress, by the number of
+	// attempts of the gate counted when its decisions were read, and groups holds
+	// every attempt in the order of its first decision (requirement RPT-007).
+	open   map[attemptKey]*attemptAcc
+	groups []*attemptAcc
 }
 
-// decisionRef is an enforced decision, kept to pair its shadow decision.
+// attemptKey names an attempt of a gate of a plan: the gate and the number of
+// attempts of it counted so far.
+type attemptKey struct {
+	gate string
+	n    int
+}
+
+// positioned is a pair of decisions that settled an attempt, with the position
+// in the log of its shadow decision.
+type positioned struct {
+	pos  int
+	diff jsonDifference
+}
+
+// attemptAcc is what the report reads of one attempt of a gate, or of one
+// decision of an action that is no gate (requirement RPT-007).
+type attemptAcc struct {
+	gate string
+	// gated is whether the gate is a gate, whose outcome the report counts.
+	gated bool
+	// decided is whether an enforced decision allowed or denied, and allowed the
+	// outcome of the last one that did.
+	decided, allowed bool
+	// shadowed is whether the attempt has a shadow decision; differs and
+	// notEvaluated are the first pair that differed and the first that was not
+	// evaluated.
+	shadowed              bool
+	differs, notEvaluated *positioned
+}
+
+// attemptOf returns the attempt in progress of the gate, with the number of
+// attempts of it that countAttempt has counted. An action that is no gate has
+// an attempt of its own for each decision.
+func (p *planAcc) attemptOf(gate string, gated bool) *attemptAcc {
+	key := attemptKey{gate: gate, n: p.Attempts[gate]}
+	if gated {
+		if a, ok := p.open[key]; ok {
+			return a
+		}
+	}
+	a := &attemptAcc{gate: gate, gated: gated}
+	if gated {
+		if p.open == nil {
+			p.open = map[attemptKey]*attemptAcc{}
+		}
+		p.open[key] = a
+	}
+	p.groups = append(p.groups, a)
+	return a
+}
+
+// decisionRef is an enforced decision, kept to pair its shadow decision with
+// its attempt.
 type decisionRef struct {
 	plan, gate string
 	outcome    eventsv1alpha1.DecisionMade_Outcome
+	attempt    *attemptAcc
 }
 
 // outcomeWords names an outcome in words.
@@ -97,6 +155,8 @@ type reportReader struct {
 	// lastTime is the time of the last event that has one.
 	lastTime  time.Time
 	hasShadow bool
+	// shadows counts the shadow decisions read, to order the pairs.
+	shadows int
 }
 
 // read adds what the event e, whose data is data, says to the report.
@@ -158,30 +218,39 @@ func (r *reportReader) readCount(data any) {
 // as a permission, a retry or a merge, is no gate outcome.
 func (r *reportReader) readDecision(e *cloudeventsv1.CloudEvent, d *eventsv1alpha1.DecisionMade) {
 	if d.GetMode() == eventsv1alpha1.DecisionMade_MODE_SHADOW {
-		r.hasShadow = true
-		if ref, ok := r.enforcedByID[e.GetAttributes()[events.ExtensionCause].GetCeString()]; ok {
-			if p, ok := r.byName[cmp.Or(d.GetPlan(), ref.plan)]; ok {
-				p.compare(ref, d)
-			}
+		r.readShadow(e, d)
+		return
+	}
+	ref := decisionRef{plan: d.GetPlan(), gate: d.GetAction(), outcome: d.GetOutcome()}
+	if p, ok := r.byName[d.GetPlan()]; ok {
+		a := p.attemptOf(d.GetAction(), slices.Contains(policy.Gates(), d.GetAction()))
+		if d.GetOutcome() == eventsv1alpha1.DecisionMade_OUTCOME_ALLOW || d.GetOutcome() == eventsv1alpha1.DecisionMade_OUTCOME_DENY {
+			a.decided, a.allowed = true, d.GetOutcome() == eventsv1alpha1.DecisionMade_OUTCOME_ALLOW
 		}
+		ref.attempt = a
+	}
+	r.enforcedByID[e.GetId()] = ref
+}
+
+// readShadow notes the shadow decision d in the attempt of the enforced
+// decision that caused it.
+func (r *reportReader) readShadow(e *cloudeventsv1.CloudEvent, d *eventsv1alpha1.DecisionMade) {
+	r.hasShadow = true
+	r.shadows++
+	ref, ok := r.enforcedByID[e.GetAttributes()[events.ExtensionCause].GetCeString()]
+	if !ok {
 		return
 	}
-	r.enforcedByID[e.GetId()] = decisionRef{plan: d.GetPlan(), gate: d.GetAction(), outcome: d.GetOutcome()}
-	p, ok := r.byName[d.GetPlan()]
-	if !ok || !slices.Contains(policy.Gates(), d.GetAction()) {
-		return
+	if ref.attempt == nil {
+		// An enforced decision of no known plan: the shadow decision's plan
+		// keeps it, alone.
+		if p, ok := r.byName[cmp.Or(d.GetPlan(), ref.plan)]; ok {
+			ref.attempt = p.attemptOf(ref.gate, false)
+		}
 	}
-	g := p.Gates[d.GetAction()]
-	allowed := d.GetOutcome() == eventsv1alpha1.DecisionMade_OUTCOME_ALLOW
-	if !allowed && d.GetOutcome() != eventsv1alpha1.DecisionMade_OUTCOME_DENY {
-		return
+	if ref.attempt != nil {
+		ref.attempt.compare(cmp.Or(d.GetPlan(), ref.plan), ref, d, r.shadows)
 	}
-	if allowed {
-		g.Allow++
-	} else {
-		g.Deny++
-	}
-	p.Gates[d.GetAction()] = g
 }
 
 // readTransition notes a transition.fired of the plan: its attempt, the end of
@@ -213,25 +282,68 @@ func (p *planAcc) countAttempt(d *eventsv1alpha1.TransitionFired) {
 	}
 }
 
-// compare counts the shadow decision d against the enforced decision ref.
-func (p *planAcc) compare(ref decisionRef, d *eventsv1alpha1.DecisionMade) {
-	gate := cmp.Or(d.GetAction(), ref.gate)
-	c := p.Comparison[gate]
-	diff := jsonDifference{
-		Plan: p.name, Gate: gate, Enforced: outcomeWords(ref.outcome), Shadow: outcomeWords(d.GetOutcome()),
+// compare notes the shadow decision d, at position pos of the log, against the
+// enforced decision ref of the attempt a, of the plan named plan: the first pair
+// that differs and the first that is not evaluated settle the attempt
+// (requirement RPT-007).
+func (a *attemptAcc) compare(plan string, ref decisionRef, d *eventsv1alpha1.DecisionMade, pos int) {
+	a.shadowed = true
+	diff := positioned{pos: pos, diff: jsonDifference{
+		Plan: plan, Gate: cmp.Or(d.GetAction(), ref.gate), Enforced: outcomeWords(ref.outcome), Shadow: outcomeWords(d.GetOutcome()),
 		MissingFacts: slices.Clone(d.GetMissingFacts()),
-	}
+	}}
 	switch {
 	case d.GetOutcome() == eventsv1alpha1.DecisionMade_OUTCOME_NOT_EVALUATED:
-		c.NotEvaluated++
-		p.NotEvaluated = append(p.NotEvaluated, diff)
-	case d.GetOutcome() == ref.outcome:
-		c.Agree++
-	default:
-		c.Disagree++
-		p.Disagreements = append(p.Disagreements, diff)
+		if a.notEvaluated == nil {
+			a.notEvaluated = &diff
+		}
+	case d.GetOutcome() != ref.outcome:
+		if a.differs == nil {
+			a.differs = &diff
+		}
 	}
-	p.Comparison[gate] = c
+}
+
+// settle counts each attempt of the plan once into its gate outcomes and its
+// comparison, and lists each disagreement and not evaluated once, in the order
+// of the pairs in the log (requirement RPT-007).
+func (p *planAcc) settle() {
+	var disagreements, notEvaluated []positioned
+	for _, a := range p.groups {
+		if a.gated && a.decided {
+			g := p.Gates[a.gate]
+			if a.allowed {
+				g.Allow++
+			} else {
+				g.Deny++
+			}
+			p.Gates[a.gate] = g
+		}
+		if !a.shadowed {
+			continue
+		}
+		c := p.Comparison[a.gate]
+		switch {
+		case a.differs != nil:
+			c.Disagree++
+			disagreements = append(disagreements, *a.differs)
+		case a.notEvaluated != nil:
+			c.NotEvaluated++
+			notEvaluated = append(notEvaluated, *a.notEvaluated)
+		default:
+			c.Agree++
+		}
+		p.Comparison[a.gate] = c
+	}
+	byPosition := func(x, y positioned) int { return cmp.Compare(x.pos, y.pos) }
+	slices.SortStableFunc(disagreements, byPosition)
+	slices.SortStableFunc(notEvaluated, byPosition)
+	for _, x := range disagreements {
+		p.Disagreements = append(p.Disagreements, x.diff)
+	}
+	for _, x := range notEvaluated {
+		p.NotEvaluated = append(p.NotEvaluated, x.diff)
+	}
 }
 
 // seconds returns the whole seconds between from and to, and whether both
@@ -247,6 +359,7 @@ func seconds(from, to time.Time) (int64, bool) {
 // of each stop, with an open one running up to lastTime, the time of the last
 // event of the log, and the runs cut off.
 func (p *planAcc) finish(lastTime time.Time) {
+	p.settle()
 	if p.hasLast {
 		if s, ok := seconds(p.added, p.last); ok {
 			p.WallSeconds = &s

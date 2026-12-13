@@ -181,7 +181,10 @@ func richLog(t *testing.T) *fakeLog {
 	transition(f, clock(10, 30), &eventsv1alpha1.TransitionFired{Plan: "a", FromState: "x", ToState: "checks", Trigger: "result", Gate: "checks"})
 	transition(f, clock(11, 30), &eventsv1alpha1.TransitionFired{Plan: "a", FromState: "checks", ToState: "checks", Trigger: "pending", Gate: "checks", ChecksPending: true})
 	transition(f, clock(12, 30), &eventsv1alpha1.TransitionFired{Plan: "a", FromState: "checks", ToState: "checks", Trigger: "failed", Gate: "checks"})
+	// The scope gate denies in one attempt and allows in the next: the plan
+	// enters a state of the gate between them.
 	enforced(f, "a", "scope", deny)
+	transition(f, clock(12, 30), &eventsv1alpha1.TransitionFired{Plan: "a", FromState: "checks", ToState: "scope", Trigger: "failed", Gate: "scope"})
 	enforced(f, "a", "scope", allow)
 	enforced(f, "a", "permissions", allow)
 	f.add(events.New(&eventsv1alpha1.WarningRaised{Gate: "scope", Plan: "a"}, f.next()))

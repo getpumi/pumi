@@ -14,7 +14,9 @@ import (
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	"getpumi.dev/pumi/api/policy"
 	"getpumi.dev/pumi/internal/controlplane"
+	"getpumi.dev/pumi/internal/shared"
 )
 
 // Verifies: SHD-008
@@ -63,33 +65,114 @@ func recordedAttempts(t *testing.T, c *commandClone, plan string) map[string]int
 	return got
 }
 
+// recordedAttemptOf is the shadow decisions of one attempt of a gate, or of one
+// decision of an action that is no gate: its gate, and whether a shadow decision
+// differed from its enforced decision or was not evaluated.
+type recordedAttemptOf struct {
+	gate                   string
+	differed, notEvaluated bool
+	shadowed               bool
+}
+
+// recordedKey names an attempt of a gate of a plan: the number n of attempts of
+// the gate counted so far.
+type recordedKey struct {
+	plan, gate string
+	n          int
+}
+
+// attemptRecorder groups the decisions of a log by attempt.
+type attemptRecorder struct {
+	counters  map[string]*shared.Attempts
+	counted   map[recordedKey]int
+	open      map[recordedKey]*recordedAttemptOf
+	all       []*recordedAttemptOf
+	enforced  map[string]*eventsv1alpha1.DecisionMade
+	attemptOf map[string]*recordedAttemptOf
+}
+
+// transition counts the attempt that a transition.fired uses, as the attempts
+// fact does.
+func (r *attemptRecorder) transition(fired *eventsv1alpha1.TransitionFired) {
+	if r.counters[fired.GetPlan()] == nil {
+		r.counters[fired.GetPlan()] = &shared.Attempts{}
+	}
+	if r.counters[fired.GetPlan()].Counts(fired) && fired.GetGate() != "" {
+		r.counted[recordedKey{plan: fired.GetPlan(), gate: fired.GetGate()}]++
+	}
+}
+
+// enforce puts the enforced decision d, whose event has the id, in its attempt.
+func (r *attemptRecorder) enforce(id string, d *eventsv1alpha1.DecisionMade) {
+	r.enforced[id] = d
+	key := recordedKey{plan: d.GetPlan(), gate: d.GetAction()}
+	key.n = r.counted[key]
+	a, ok := r.open[key]
+	if !ok || !slices.Contains(policy.Gates(), d.GetAction()) {
+		a = &recordedAttemptOf{gate: d.GetAction()}
+		r.all = append(r.all, a)
+		r.open[key] = a
+	}
+	r.attemptOf[id] = a
+}
+
+// shadow notes the shadow decision d of the enforced decision with the id cause.
+func (r *attemptRecorder) shadow(cause string, d *eventsv1alpha1.DecisionMade) {
+	a := r.attemptOf[cause]
+	a.shadowed = true
+	switch {
+	case d.GetOutcome() == eventsv1alpha1.DecisionMade_OUTCOME_NOT_EVALUATED:
+		a.notEvaluated = true
+	case d.GetOutcome() != r.enforced[cause].GetOutcome():
+		a.differed = true
+	}
+}
+
 // recordedComparison returns, for each gate, how the shadow decision.made
 // events of the log compare with the enforced decisions that they name as their
-// cause: the same outcome, another, or none for lack of facts.
+// cause, once per attempt of the gate (change-report RPT-007): a disagreement
+// when any of the attempt's shadow decisions had another outcome, else not
+// evaluated when any lacked facts, else an agreement. The attempts are those that
+// shared.Attempts counts on the plan's transition.fired events before the
+// decision, and each decision of an action that is no gate counts alone.
 func recordedComparison(t *testing.T, evs []*cloudeventsv1.CloudEvent) map[string]reportComparison {
 	t.Helper()
-	enforced := map[string]*eventsv1alpha1.DecisionMade{}
+	r := &attemptRecorder{
+		counters: map[string]*shared.Attempts{}, counted: map[recordedKey]int{}, open: map[recordedKey]*recordedAttemptOf{},
+		enforced: map[string]*eventsv1alpha1.DecisionMade{}, attemptOf: map[string]*recordedAttemptOf{},
+	}
+	for _, e := range evs {
+		switch e.GetType() {
+		case events.TypeTransitionFired:
+			r.transition(dataOf(t, e, &eventsv1alpha1.TransitionFired{}))
+		case events.TypeDecisionMade:
+			d := dataOf(t, e, &eventsv1alpha1.DecisionMade{})
+			if d.GetMode() != eventsv1alpha1.DecisionMade_MODE_SHADOW {
+				r.enforce(e.GetId(), d)
+				continue
+			}
+			cause := e.GetAttributes()[events.ExtensionCause].GetCeString()
+			if _, ok := r.enforced[cause]; !ok {
+				t.Fatalf("the shadow decision %s names no enforced decision as its cause", e.GetId())
+			}
+			r.shadow(cause, d)
+		}
+	}
 	got := map[string]reportComparison{}
-	for _, e := range ofType(evs, events.TypeDecisionMade) {
-		d := dataOf(t, e, &eventsv1alpha1.DecisionMade{})
-		if d.GetMode() != eventsv1alpha1.DecisionMade_MODE_SHADOW {
-			enforced[e.GetId()] = d
+	for _, a := range r.all {
+		if !a.shadowed {
 			continue
 		}
-		ref, ok := enforced[e.GetAttributes()[events.ExtensionCause].GetCeString()]
-		if !ok {
-			t.Fatalf("the shadow decision %s names no enforced decision as its cause", e.GetId())
-		}
-		c := got[ref.GetAction()]
+		c := got[a.gate]
 		switch {
-		case d.GetOutcome() == eventsv1alpha1.DecisionMade_OUTCOME_NOT_EVALUATED:
-			c.NotEvaluated++
-		case d.GetOutcome() == ref.GetOutcome():
-			c.Agree++
-		default:
+		case a.differed:
 			c.Disagree++
+		case a.notEvaluated:
+			c.NotEvaluated++
+		default:
+			c.Agree++
 		}
-		got[ref.GetAction()] = c
+		got[a.gate] = c
 	}
 	if len(got) == 0 {
 		t.Fatal("the log has no shadow decision, so the comparison with the report would prove nothing")
@@ -135,17 +218,17 @@ func TestTheReportOfAPlanPlayedWithTheOwnShadowSettings(t *testing.T) {
 }
 
 // checkComparisonAddsUp fails the test unless the plan has a gate with enforced
-// decisions and, for each, its agreements, disagreements and not evaluated add
-// up to their number.
+// outcomes, one per attempt, and, for each, its agreements, disagreements and
+// not evaluated add up to their number.
 func checkComparisonAddsUp(t *testing.T, p reportPlan) {
 	t.Helper()
 	if len(p.Gates) == 0 {
-		t.Fatal("the report has no gate with an enforced decision")
+		t.Fatal("the report has no gate with an enforced outcome")
 	}
 	for gate, g := range p.Gates {
 		n, c := g.Allow+g.Deny, p.Comparison[gate]
 		if sum := c.Agree + c.Disagree + c.NotEvaluated; sum != n {
-			t.Errorf("gate %s: %d agreements, %d disagreements and %d not evaluated add up to %d, want its %d enforced decisions",
+			t.Errorf("gate %s: %d agreements, %d disagreements and %d not evaluated add up to %d, want its %d enforced outcomes",
 				gate, c.Agree, c.Disagree, c.NotEvaluated, sum, n)
 		}
 	}

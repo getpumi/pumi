@@ -43,14 +43,14 @@ type reportPlan struct {
 	StopList   []reportStop                `json:"stop_list"`
 }
 
-// reportOutcomes is the enforced decisions of a gate.
+// reportOutcomes is the enforced outcomes of a gate, one per attempt.
 type reportOutcomes struct {
 	Allow int `json:"allow"`
 	Deny  int `json:"deny"`
 }
 
 // reportComparison is the shadow decisions of a gate against the enforced
-// ones.
+// outcomes, one per attempt.
 type reportComparison struct {
 	Agree        int `json:"agree"`
 	Disagree     int `json:"disagree"`

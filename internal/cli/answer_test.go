@@ -248,20 +248,26 @@ func TestAReplanIsRefusedInAStateThatCannotGoBackToPlanning(t *testing.T) {
 }
 
 // archivedLog is the log of planLog's plan p after its archive step, the
-// invocation p/4, finished with outcome.
-func archivedLog(t *testing.T, outcome eventsv1alpha1.InvocationFinished_Outcome) *fakeLog {
+// invocation p/4, finished with outcome and the result tree tree; archived,
+// when not empty, is the tree of an earlier archive step that p/4, a later
+// round, compares with (decision 0443). The plan then waits on an
+// implementer's question.
+func archivedLog(t *testing.T, outcome eventsv1alpha1.InvocationFinished_Outcome, tree, archived string) *fakeLog {
 	t.Helper()
 	f := planLog(t, "commit-0")
+	// requested cannot set ReturnsTree or ArchivedTree, which make p/4 an
+	// archive step.
 	req, err := events.InvocationRequested("p", &runnerv1alpha1.Invocation{
 		Invocation: "p/4", IdempotencyKey: "p/4", Role: harnessv1alpha1.Role_ROLE_GATE,
 		Component: &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_CHECK, Name: "openspec"},
-		Input:     &harnessv1alpha1.Input{Tree: "tree-1", BaseTree: "tree-0"}, BaseCommit: "commit-0", ReturnsTree: true,
+		Input:     &harnessv1alpha1.Input{Tree: "tree-1", BaseTree: "tree-0"}, BaseCommit: "commit-0",
+		ReturnsTree: true, ArchivedTree: archived,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	f.add(events.New(req, f.next()))
-	f.add(events.New(&eventsv1alpha1.InvocationResult{Invocation: "p/4", Tree: "tree-archived"}, f.next()))
+	f.add(events.New(&eventsv1alpha1.InvocationResult{Invocation: "p/4", Tree: tree}, f.next()))
 	f.add(events.New(&eventsv1alpha1.InvocationFinished{Invocation: "p/4", Outcome: outcome}, f.next()))
 	f.add(events.New(&eventsv1alpha1.TransitionFired{Plan: "p", FromState: "implementing", ToState: "implementing-escalated", Trigger: "questioned"}, f.next()))
 	f.add(events.New(&eventsv1alpha1.EscalationRaised{Plan: "p", Question: "May the plan change its delta?"}, f.next()))
@@ -270,24 +276,47 @@ func archivedLog(t *testing.T, outcome eventsv1alpha1.InvocationFinished_Outcome
 
 func TestAReplanIsRefusedOnceAnArchiveStepOfThePlanSucceeded(t *testing.T) {
 	t.Parallel()
-	log := archivedLog(t, eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED)
-	_, out, err := answerRun(t, log, nil, "--replan", "p", "Yes.")
-	if err == nil || !strings.Contains(err.Error(), "archived") || !strings.Contains(err.Error(), "0672") {
-		t.Errorf("pumi answer --replan after the archive step: %v, %s; want a refusal that says the change is archived (decision 0672)", err, out)
-	}
-	if len(log.appends) != 0 {
-		t.Errorf("appended %d requests, want none", len(log.appends))
+	succeeded := eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED
+	for _, c := range []struct {
+		name, tree, archived string
+	}{
+		{"a round that left a tree", "tree-archived", ""},
+		{"a later round that left no tree", "", "tree-archived"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			log := archivedLog(t, succeeded, c.tree, c.archived)
+			_, out, err := answerRun(t, log, nil, "--replan", "p", "Yes.")
+			if err == nil || !strings.Contains(err.Error(), "archived") || !strings.Contains(err.Error(), "0672") {
+				t.Errorf("pumi answer --replan after the archive step: %v, %s; want a refusal that says the change is archived (decision 0672)", err, out)
+			}
+			if len(log.appends) != 0 {
+				t.Errorf("appended %d requests, want none", len(log.appends))
+			}
+		})
 	}
 }
 
-func TestAReplanIsAllowedAfterAnArchiveStepThatFailed(t *testing.T) {
+func TestAReplanIsAllowedAfterAnArchiveStepThatArchivedNothing(t *testing.T) {
 	t.Parallel()
-	log := archivedLog(t, eventsv1alpha1.InvocationFinished_OUTCOME_FAILED)
-	if _, out, err := answerRun(t, log, nil, "--replan", "p", "Replan it."); err != nil {
-		t.Fatalf("pumi answer --replan after a failed archive step: %v; %s", err, out)
-	}
-	if got := resolvedOnly(t, log); !got.GetReplan() {
-		t.Errorf("appended %v, want the answer with replan", got)
+	for _, c := range []struct {
+		name    string
+		outcome eventsv1alpha1.InvocationFinished_Outcome
+		tree    string
+	}{
+		{"a failed round", eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, "tree-archived"},
+		{"a first round that left no tree", eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			log := archivedLog(t, c.outcome, c.tree, "")
+			if _, out, err := answerRun(t, log, nil, "--replan", "p", "Replan it."); err != nil {
+				t.Fatalf("pumi answer --replan: %v; %s", err, out)
+			}
+			if got := resolvedOnly(t, log); !got.GetReplan() {
+				t.Errorf("appended %v, want the answer with replan", got)
+			}
+		})
 	}
 }
 

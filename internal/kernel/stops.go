@@ -111,7 +111,7 @@ func (r *planRun) checkStop(s *workflowv1alpha1.Stop) workflow.Trigger {
 // Once an archive step of the plan succeeded, its change is archived, and
 // an answer with replan resumes the state as one without it (decision 0672).
 func (r *planRun) followReplan(a *eventsv1alpha1.EscalationResolved) {
-	r.replan = a.GetReplan() && r.archived == ""
+	r.replan = a.GetReplan() && r.replanOpen()
 	if r.replan && r.stopped != nil {
 		r.head = r.stopped.tree
 	}
@@ -132,7 +132,7 @@ func (r *planRun) skipsReplan(t workflow.Transition, trigger string) bool {
 // sends the plan back to planning (decision 0632), while no archive step of
 // the plan has succeeded (decision 0672).
 func (r *planRun) canReplan(state string) bool {
-	if r.archived != "" {
+	if !r.replanOpen() {
 		return false
 	}
 	for _, t := range r.wf.Transitions() {
@@ -141,6 +141,13 @@ func (r *planRun) canReplan(state string) bool {
 		}
 	}
 	return false
+}
+
+// replanOpen reports whether an answer may still send the plan back to
+// planning: not once an archive step of the plan succeeded, because its
+// change is archived (decision 0672).
+func (r *planRun) replanOpen() bool {
+	return r.archived == ""
 }
 
 // stopReason returns the question of an escalation into target on trigger

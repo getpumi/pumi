@@ -276,3 +276,37 @@ func TestTheQuestionLeavesTheTasksOnceARunUsedTheAnswer(t *testing.T) {
 		t.Errorf("the task still holds the question that an earlier run used:\n%s", task)
 	}
 }
+
+// archivedThenStopped lets the plan plan, notes that an archive step of the
+// plan succeeded with the tree tree-archived, as under the archive step
+// after implementing a rejected plan goes back to implementing with its
+// change archived, and lets implementing stop with a question. It returns
+// the question.
+func archivedThenStopped(d *disputed) string {
+	d.t.Helper()
+	d.request("planning")
+	d.finish(proved(`{"plan":"Build it.","declaredPaths":["internal/cli/**"]}`, opus))
+	d.r.archived = "tree-archived"
+	to, question := firedTo(d.t, d.askFor("implementing", questionOutput, "tree-stop"))
+	if to != "implementing-escalated" {
+		d.t.Fatalf("after the question the plan went to %q, want implementing-escalated", to)
+	}
+	return question
+}
+
+func TestAQuestionAfterTheArchiveStepDoesNotOfferAReplan(t *testing.T) {
+	t.Parallel()
+	d := newDispute(t, nil)
+	if question := archivedThenStopped(d); strings.Contains(question, "--replan") {
+		t.Errorf("the question offers --replan for a plan whose change is archived (decision 0672):\n%s", question)
+	}
+}
+
+func TestAReplanAnswerAfterTheArchiveStepDoesNotSendThePlanBackToPlanning(t *testing.T) {
+	t.Parallel()
+	d := newDispute(t, nil)
+	archivedThenStopped(d)
+	if to, _ := firedTo(t, answerStop(d, "Yes; change the delta.", true)); to != "implementing" {
+		t.Errorf("after a replan answer to a plan whose change is archived the plan went to %q, want implementing (decision 0672)", to)
+	}
+}

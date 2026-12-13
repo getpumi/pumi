@@ -107,8 +107,11 @@ func (r *planRun) checkStop(s *workflowv1alpha1.Stop) workflow.Trigger {
 // plan's next implementing run starts from that tree too (decisions 0632 and
 // 0633). A planning run that succeeds from that tree credits the stopped run
 // with its work, as a retry that continues it does (decision 0532).
+//
+// Once an archive step of the plan succeeded, its change is archived, and
+// an answer with replan resumes the state as one without it (decision 0672).
 func (r *planRun) followReplan(a *eventsv1alpha1.EscalationResolved) {
-	r.replan = a.GetReplan()
+	r.replan = a.GetReplan() && r.archived == ""
 	if r.replan && r.stopped != nil {
 		r.head = r.stopped.tree
 	}
@@ -126,8 +129,12 @@ func (r *planRun) skipsReplan(t workflow.Transition, trigger string) bool {
 }
 
 // canReplan reports whether the state has a transition for an answer that
-// sends the plan back to planning (decision 0632).
+// sends the plan back to planning (decision 0632), while no archive step of
+// the plan has succeeded (decision 0672).
 func (r *planRun) canReplan(state string) bool {
+	if r.archived != "" {
+		return false
+	}
 	for _, t := range r.wf.Transitions() {
 		if t.Replan && t.State == state && t.Holds(r.k.cfg.Project.ArchiveStep) {
 			return true

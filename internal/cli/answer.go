@@ -135,10 +135,14 @@ func (f *answerFlags) readTree(ctx context.Context, s *Session, name, state stri
 // refuseReplan returns the error of pumi answer --replan for the plan p, which
 // does not wait on an implementer's question, or waits in a state of the
 // workflow wf that has no transition marked replan back to planning (decision
-// 0632), and nil otherwise.
+// 0632), or whose change an archive step already archived (decision 0672),
+// and nil otherwise.
 func refuseReplan(wf *workflowv1alpha1.Workflow, p *plan) error {
 	if !p.questioned {
 		return fmt.Errorf("the plan %s does not wait on an implementer's question, so --replan has no use", p.name)
+	}
+	if p.archived {
+		return fmt.Errorf("the change of the plan %s is already archived, and planning cannot start again from an archived change, so --replan is refused (decision 0672); answer without it", p.name)
 	}
 	for _, st := range wf.GetStates() {
 		if st.GetName() != p.state {

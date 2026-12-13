@@ -10,6 +10,7 @@ import (
 
 	"getpumi.dev/pumi/api/events"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	"getpumi.dev/pumi/internal/shared"
 )
 
 // The tests of what the report counts from the events of a log.
@@ -26,7 +27,7 @@ func TestReportPrintsTheRunMetricsPerPlanAndTrack(t *testing.T) {
 	track := section(t, out, "Track t")
 	a := section(t, out, "Plan a")
 	for key, want := range map[string]string{
-		"tokens": "1,500", "cost": "$0.15", "wall time": "2h30m", "attempts": "checks 2",
+		"tokens": "1,500", "cost": "$0.15", "wall time": "2h30m", "attempts": "checks 2; scope 1",
 		// The permission that plan a was allowed is not a gate.
 		"gate outcomes": "scope allow 1 deny 1", "warnings": "1", "overrides": "1", "reversals": "0",
 	} {
@@ -40,8 +41,8 @@ func TestReportPrintsTheRunMetricsPerPlanAndTrack(t *testing.T) {
 	if got := field(track, 2, "reversals"); got != "1" {
 		t.Errorf("the track t has reversals: %q, want 1", got)
 	}
-	if got := field(track, 2, "attempts"); got != "checks 2" {
-		t.Errorf("the track t has attempts: %q, want checks 2", got)
+	if got := field(track, 2, "attempts"); got != "checks 2; scope 1" {
+		t.Errorf("the track t has attempts: %q, want checks 2; scope 1", got)
 	}
 	if got := field(track, 2, "gate outcomes"); got != "scope allow 1 deny 1" {
 		t.Errorf("the track t has gate outcomes: %q, want scope allow 1 deny 1", got)
@@ -328,5 +329,251 @@ func TestReportTotalsAreTheSumsOfTheRecordedUsage(t *testing.T) {
 	}
 	if rep.Total.Tokens != 12352 || rep.Total.CostMicrodollars != 678970 || rep.Total.CutOffRuns != 1 {
 		t.Errorf("the JSON total is %+v", rep.Total)
+	}
+}
+
+// enterGate adds a transition.fired of the plan p into the state of gate, that a
+// wait on the checks makes again with checks_pending.
+func enterGate(f *fakeLog, gate string, pending bool) {
+	f.add(events.New(&eventsv1alpha1.TransitionFired{
+		Plan: "p", FromState: gate, ToState: gate, Trigger: "advance", Gate: gate, ChecksPending: pending,
+	}, f.next()))
+}
+
+// TestReportCountsAWaitOnCIOnce: an attempt of a gate whose decisions repeat
+// while a check is pending counts once in the gate outcomes and in the
+// comparison, in the text and in the JSON.
+//
+// Verifies: RPT-007, RPT-001, RPT-003
+func TestReportCountsAWaitOnCIOnce(t *testing.T) {
+	t.Parallel()
+	f := &fakeLog{t: t}
+	addPlan(f, "p", "t", clock(10, 0))
+	enterGate(f, "outsideChecks", false)
+	for range 30 {
+		shadow(f, enforced(f, "p", "outsideChecks", deny), "p", "outsideChecks", allow)
+		enterGate(f, "outsideChecks", true)
+	}
+	shadow(f, enforced(f, "p", "outsideChecks", allow), "p", "outsideChecks", allow)
+
+	rep := jsonOf(t, f)
+	p := rep.Tracks[0].Plans[0]
+	if g := p.Gates["outsideChecks"]; g.Allow != 1 || g.Deny != 0 {
+		t.Errorf("the JSON counts outsideChecks %+v, want 1 allow and 0 deny", g)
+	}
+	if c := p.Comparison["outsideChecks"]; c.Agree != 0 || c.Disagree != 1 || c.NotEvaluated != 0 {
+		t.Errorf("the JSON compares outsideChecks %+v, want 0 agreements, 1 disagreement and 0 not evaluated", c)
+	}
+	if len(p.Disagreements) != 1 || p.Disagreements[0].Enforced != "deny" || p.Disagreements[0].Shadow != "allow" || len(p.NotEvaluated) != 0 {
+		t.Errorf("the JSON lists the disagreements %+v and not evaluated %+v, want one, deny and allow", p.Disagreements, p.NotEvaluated)
+	}
+	out := mustReport(t, f)
+	sec := section(t, out, "Plan p")
+	if got := field(sec, 4, "gate outcomes"); got != "outsideChecks allow 1 deny 0" {
+		t.Errorf("the text has gate outcomes %q, want outsideChecks allow 1 deny 0", got)
+	}
+	if got := field(sec, 4, "comparison"); !strings.Contains(got, "outsideChecks agree 0 disagree 1 not evaluated 0") {
+		t.Errorf("the text has comparison %q, want 0 agreements, 1 disagreement and 0 not evaluated", got)
+	}
+	if d := fieldsOf(sec, "disagreement"); len(d) != 1 || !strings.Contains(d[0], "deny under the profile in use") || !strings.Contains(d[0], "allow under the shadow profile") {
+		t.Errorf("the text lists the disagreements %q, want one", d)
+	}
+}
+
+// TestReportSettlesAnAttemptAsDisagreeingThenNotEvaluatedThenAgreeing: an
+// attempt is a disagreement when any shadow decision differed, else not
+// evaluated when any was, else an agreement, listed with the pair that settled
+// it.
+//
+// Verifies: RPT-007, RPT-003
+func TestReportSettlesAnAttemptAsDisagreeingThenNotEvaluatedThenAgreeing(t *testing.T) {
+	t.Parallel()
+	f := &fakeLog{t: t}
+	addPlan(f, "p", "t", clock(10, 0))
+	enterGate(f, "budgets", false)
+	shadow(f, enforced(f, "p", "budgets", allow), "p", "budgets", allow)
+	shadow(f, enforced(f, "p", "budgets", allow), "p", "budgets", notEv, "budgets.breached")
+	enterGate(f, "scope", false)
+	shadow(f, enforced(f, "p", "scope", allow), "p", "scope", notEv, "scope.paths")
+	shadow(f, enforced(f, "p", "scope", allow), "p", "scope", deny)
+	shadow(f, enforced(f, "p", "scope", allow), "p", "scope", allow)
+	enterGate(f, "spec", false)
+	shadow(f, enforced(f, "p", "spec", allow), "p", "spec", allow)
+	shadow(f, enforced(f, "p", "spec", allow), "p", "spec", allow)
+
+	p := jsonOf(t, f).Tracks[0].Plans[0]
+	want := map[string]docComparison{
+		"budgets": {NotEvaluated: 1}, "scope": {Disagree: 1}, "spec": {Agree: 1},
+	}
+	for gate, c := range want {
+		if got := p.Comparison[gate]; got != c {
+			t.Errorf("the JSON compares %s %+v, want %+v", gate, got, c)
+		}
+	}
+	if len(p.NotEvaluated) != 1 || p.NotEvaluated[0].Gate != "budgets" || len(p.NotEvaluated[0].MissingFacts) != 1 || p.NotEvaluated[0].MissingFacts[0] != "budgets.breached" {
+		t.Errorf("the JSON lists the not evaluated %+v, want budgets once with budgets.breached", p.NotEvaluated)
+	}
+	if len(p.Disagreements) != 1 || p.Disagreements[0].Gate != "scope" || p.Disagreements[0].Enforced != "allow" || p.Disagreements[0].Shadow != "deny" {
+		t.Errorf("the JSON lists the disagreements %+v, want scope once, allow and deny", p.Disagreements)
+	}
+}
+
+// TestReportCountsOneOutcomePerAttemptAndOneComparisonPerNonGateDecision: a gate
+// with one decision in each of two attempts counts each, an attempt still open
+// after three denies counts one deny, and each decision of an action that is no
+// gate is compared alone.
+//
+// Verifies: RPT-007, RPT-001
+func TestReportCountsOneOutcomePerAttemptAndOneComparisonPerNonGateDecision(t *testing.T) {
+	t.Parallel()
+	f := &fakeLog{t: t}
+	addPlan(f, "p", "t", clock(10, 0))
+	enterGate(f, "scope", false)
+	shadow(f, enforced(f, "p", "scope", deny), "p", "scope", allow)
+	enterGate(f, "scope", false)
+	shadow(f, enforced(f, "p", "scope", allow), "p", "scope", allow)
+	// A log that ends in an attempt of outsideChecks after three denies.
+	enterGate(f, "outsideChecks", false)
+	for range 3 {
+		enforced(f, "p", "outsideChecks", deny)
+		enterGate(f, "outsideChecks", true)
+	}
+	// Two decisions of an action that is no gate, with no transition between.
+	shadow(f, enforced(f, "p", "retry", allow), "p", "retry", deny)
+	shadow(f, enforced(f, "p", "retry", allow), "p", "retry", deny)
+
+	p := jsonOf(t, f).Tracks[0].Plans[0]
+	if g := p.Gates["scope"]; g.Allow != 1 || g.Deny != 1 {
+		t.Errorf("the JSON counts scope %+v, want 1 allow and 1 deny", g)
+	}
+	if c := p.Comparison["scope"]; c.Agree != 1 || c.Disagree != 1 || c.NotEvaluated != 0 {
+		t.Errorf("the JSON compares scope %+v, want 1 agreement and 1 disagreement", c)
+	}
+	if g := p.Gates["outsideChecks"]; g.Allow != 0 || g.Deny != 1 {
+		t.Errorf("the JSON counts outsideChecks %+v, want 0 allow and 1 deny", g)
+	}
+	if c := p.Comparison["retry"]; c.Disagree != 2 {
+		t.Errorf("the JSON compares retry %+v, want 2 disagreements", c)
+	}
+	if _, ok := p.Gates["retry"]; ok {
+		t.Errorf("the JSON counts retry, which is no gate, as a gate outcome: %+v", p.Gates)
+	}
+}
+
+// TestReportListsTheFirstPairThatSettledAnAttempt: of several pairs that differ,
+// and of several that are not evaluated, the report lists the first of the
+// attempt.
+//
+// Verifies: RPT-007, RPT-003
+func TestReportListsTheFirstPairThatSettledAnAttempt(t *testing.T) {
+	t.Parallel()
+	f := &fakeLog{t: t}
+	addPlan(f, "p", "t", clock(10, 0))
+	enterGate(f, "scope", false)
+	shadow(f, enforced(f, "p", "scope", allow), "p", "scope", deny)
+	shadow(f, enforced(f, "p", "scope", deny), "p", "scope", allow)
+	enterGate(f, "budgets", false)
+	shadow(f, enforced(f, "p", "budgets", allow), "p", "budgets", notEv, "first.fact")
+	shadow(f, enforced(f, "p", "budgets", allow), "p", "budgets", notEv, "second.fact")
+
+	p := jsonOf(t, f).Tracks[0].Plans[0]
+	if len(p.Disagreements) != 1 || p.Disagreements[0].Enforced != "allow" || p.Disagreements[0].Shadow != "deny" {
+		t.Errorf("the JSON lists the disagreements %+v, want the first pair, allow and deny", p.Disagreements)
+	}
+	if len(p.NotEvaluated) != 1 || len(p.NotEvaluated[0].MissingFacts) != 1 || p.NotEvaluated[0].MissingFacts[0] != "first.fact" {
+		t.Errorf("the JSON lists the not evaluated %+v, want the first pair, with first.fact", p.NotEvaluated)
+	}
+}
+
+// TestReportListsThePairsOfTheAttemptsInTheOrderOfTheLog: two attempts that are
+// in progress together are listed by the position of the pair that settled each,
+// not by the position of the attempt's first decision.
+//
+// Verifies: RPT-007, RPT-003
+func TestReportListsThePairsOfTheAttemptsInTheOrderOfTheLog(t *testing.T) {
+	t.Parallel()
+	f := &fakeLog{t: t}
+	addPlan(f, "p", "t", clock(10, 0))
+	enterGate(f, "budgets", false)
+	enterGate(f, "scope", false)
+	enterGate(f, "spec", false)
+	// budgets has the first decision, scope the second and spec the third, and
+	// their pairs that settle come in the order spec, scope, budgets.
+	shadow(f, enforced(f, "p", "budgets", allow), "p", "budgets", allow)
+	shadow(f, enforced(f, "p", "scope", allow), "p", "scope", allow)
+	shadow(f, enforced(f, "p", "spec", allow), "p", "spec", deny)
+	shadow(f, enforced(f, "p", "scope", allow), "p", "scope", deny)
+	shadow(f, enforced(f, "p", "budgets", allow), "p", "budgets", deny)
+
+	p := jsonOf(t, f).Tracks[0].Plans[0]
+	var got []string
+	for _, d := range p.Disagreements {
+		got = append(got, d.Gate)
+	}
+	if want := "spec scope budgets"; strings.Join(got, " ") != want {
+		t.Errorf("the JSON lists the disagreements of %v, want %s, the order of the log", got, want)
+	}
+
+	g := &fakeLog{t: t}
+	addPlan(g, "p", "t", clock(10, 0))
+	enterGate(g, "budgets", false)
+	enterGate(g, "scope", false)
+	shadow(g, enforced(g, "p", "budgets", allow), "p", "budgets", allow)
+	shadow(g, enforced(g, "p", "scope", allow), "p", "scope", notEv, "scope.paths")
+	shadow(g, enforced(g, "p", "budgets", allow), "p", "budgets", notEv, "budgets.breached")
+	got = nil
+	for _, d := range jsonOf(t, g).Tracks[0].Plans[0].NotEvaluated {
+		got = append(got, d.Gate)
+	}
+	if want := "scope budgets"; strings.Join(got, " ") != want {
+		t.Errorf("the JSON lists the not evaluated of %v, want %s, the order of the log", got, want)
+	}
+}
+
+// TestReportKeepsTheShadowDecisionsOfAnUnknownPlansDecisionInOneAttempt: the
+// shadow decisions of an enforced decision of a plan that the log does not know
+// join one attempt of the plan of the shadow decisions.
+//
+// Verifies: RPT-007, RPT-003
+func TestReportKeepsTheShadowDecisionsOfAnUnknownPlansDecisionInOneAttempt(t *testing.T) {
+	t.Parallel()
+	f := &fakeLog{t: t}
+	addPlan(f, "p", "t", clock(10, 0))
+	cause := enforced(f, "ghost", "scope", allow)
+	shadow(f, cause, "p", "scope", deny)
+	shadow(f, cause, "p", "scope", allow)
+
+	p := jsonOf(t, f).Tracks[0].Plans[0]
+	if c := p.Comparison["scope"]; c.Agree != 0 || c.Disagree != 1 || c.NotEvaluated != 0 {
+		t.Errorf("the JSON compares scope %+v, want 1 disagreement alone", c)
+	}
+	if len(p.Disagreements) != 1 {
+		t.Errorf("the JSON lists the disagreements %+v, want one", p.Disagreements)
+	}
+}
+
+// TestReportCountsADenyThenAnAllowWithNoCountedTransitionAsOneAllow: a gate that
+// is denied and then allowed from its escalated state, with no counted
+// transition between, is one attempt counted with its last decision.
+//
+// Verifies: RPT-007, RPT-001
+func TestReportCountsADenyThenAnAllowWithNoCountedTransitionAsOneAllow(t *testing.T) {
+	t.Parallel()
+	f := &fakeLog{t: t}
+	addPlan(f, "p", "t", clock(10, 0))
+	enterGate(f, "scope", false)
+	shadow(f, enforced(f, "p", "scope", deny), "p", "scope", allow)
+	// The plan stops to ask, which uses no attempt.
+	f.add(events.New(&eventsv1alpha1.TransitionFired{
+		Plan: "p", FromState: "scope", ToState: "escalated", Trigger: shared.Asked,
+	}, f.next()))
+	shadow(f, enforced(f, "p", "scope", allow), "p", "scope", allow)
+
+	p := jsonOf(t, f).Tracks[0].Plans[0]
+	if g := p.Gates["scope"]; g.Allow != 1 || g.Deny != 0 {
+		t.Errorf("the JSON counts scope %+v, want 1 allow and 0 deny", g)
+	}
+	if c := p.Comparison["scope"]; c.Agree != 0 || c.Disagree != 1 || c.NotEvaluated != 0 {
+		t.Errorf("the JSON compares scope %+v, want 1 disagreement", c)
 	}
 }

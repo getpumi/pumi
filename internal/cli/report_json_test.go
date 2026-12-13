@@ -110,7 +110,7 @@ func TestReportJSONHasTheNumbersOfTheText(t *testing.T) {
 		t.Fatalf("the JSON has the tracks %+v, want t with two plans and u", rep.Tracks)
 	}
 	a := rep.Tracks[0].Plans[0]
-	if a.Plan != "a" || a.Tokens != 1500 || a.CostMicrodollars != 150000 || a.Attempts["checks"] != 2 ||
+	if a.Plan != "a" || a.Tokens != 1500 || a.CostMicrodollars != 150000 || a.Attempts["checks"] != 2 || a.Attempts["scope"] != 1 ||
 		a.Gates["scope"].Allow != 1 || a.Gates["scope"].Deny != 1 || a.Warnings != 1 || a.Overrides != 1 || a.Reversals != 0 {
 		t.Errorf("the JSON of the plan a is %+v", a)
 	}
@@ -133,7 +133,7 @@ func TestReportJSONHasTheNumbersOfTheText(t *testing.T) {
 	// The text of the same log says the same.
 	out := mustReport(t, f)
 	text := section(t, out, "Plan a")
-	if field(text, 4, "tokens") != "1,500" || field(text, 4, "attempts") != "checks 2" {
+	if field(text, 4, "tokens") != "1,500" || field(text, 4, "attempts") != "checks 2; scope 1" {
 		t.Errorf("the text of the plan a differs from the JSON:\n%s", out)
 	}
 }

@@ -159,22 +159,32 @@ func TestTheKeeperKeepsTheWordThatTheReviewsAreAvailable(t *testing.T) {
 // TestTheKeeperTriesAgainWhileTheControlPlaneCannotBeReached: a heartbeat
 // outside a supervision that cannot reach the control plane is sent again
 // an interval later, while the lease holds.
+//
+// The lease is 3 seconds, so the interval is 1 second, and the first
+// heartbeat is due at once. The heartbeat sent again is due a second later
+// and the lease ends a second after that, which leaves a second for a busy
+// machine. Only one heartbeat fails: the heartbeat after a second failure is
+// due when the lease ends (decision 0205), and the fake would renew it only
+// because it does not read the call's deadline (getpumi/pumi#340). The test
+// takes about a second for that reason.
 func TestTheKeeperTriesAgainWhileTheControlPlaneCannotBeReached(t *testing.T) {
 	t.Parallel()
 	service := &fakeService{leaseTimeout: time.Hour}
 	var calls atomic.Int32
-	service.onHeartbeat = func(context.Context) error {
-		if calls.Add(1) <= 2 {
+	service.onHeartbeat = func(ctx context.Context) error {
+		if calls.Add(1) == 1 {
 			return unreachable
 		}
-		return nil
+		return ctx.Err()
 	}
 	r := leasedRun(service)
-	r.claim.LeaseTimeout = durationpb.New(time.Second)
+	const lease = 3 * time.Second
+	r.renewed, r.leaseTimeout = time.Now().Add(-heartbeatInterval(lease)), lease
 	r.startKeeper(t.Context())
-	defer r.stopKeeper()
-	if !service.awaitHeartbeats(1) {
-		t.Errorf("the keeper renewed the lease after %d calls that could not reach the control plane, want once after two", calls.Load())
+	renewed := service.awaitHeartbeats(1)
+	r.stopKeeper()
+	if !renewed {
+		t.Errorf("the keeper did not renew the lease after %d calls, the first of which could not reach the control plane; it ended with %v", calls.Load(), r.lost)
 	}
 }
 

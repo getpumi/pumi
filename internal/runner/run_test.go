@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -517,10 +518,8 @@ type fakeService struct {
 	// availableWhen, when set, makes the response of every heartbeat for
 	// which it reports true say that the reviews are available.
 	availableWhen func() bool
-	// heartbeatErr is the error of every Heartbeat when set, after the
-	// first heartbeatErrAfter ones, which succeed.
-	heartbeatErr      error
-	heartbeatErrAfter int
+	// heartbeatErr is the error of every Heartbeat when set.
+	heartbeatErr error
 	// logFailures is how many of the first SendLog calls fail because the
 	// control plane cannot be reached.
 	logFailures int
@@ -570,7 +569,7 @@ func (f *fakeService) Heartbeat(ctx context.Context, req *runnerv1alpha1.Heartbe
 		return nil, fmt.Errorf("a heartbeat of %s with the lease %d", req.GetInvocation(), req.GetLeaseNumber())
 	}
 	f.heartbeats++
-	if f.heartbeatErr != nil && f.heartbeats > f.heartbeatErrAfter {
+	if f.heartbeatErr != nil {
 		return nil, f.heartbeatErr
 	}
 	timeout := f.leaseTimeout
@@ -1336,20 +1335,20 @@ func TestAnAdapterDoneBeforeTheLimitSucceeds(t *testing.T) {
 }
 
 // TestTheLimitHoldsWhileHeartbeatsFail takes about four seconds, because the
-// rule is the wall-time limit of a process while its heartbeats fail. The first
-// heartbeat, 1.5 s after the adapter starts, succeeds and renews the lease
-// for 4.5 s, so the time the runner takes to prepare the workspace under the
-// load of the other tests, which counts against the claim's lease, cannot end
-// the lease before the limit; the second, at 3 s, fails before the limit of
-// 4 s (decisions 0205, 0583 and 0586).
+// rule is the wall-time limit of a process while its heartbeats fail. The
+// heartbeats succeed until the first one after the adapter starts, 1.5 s
+// later, which renews the lease for 4.5 s, so the time the runner takes to
+// prepare the workspace under the load of the other tests, during which the
+// keeper renews the lease (decision 0666), cannot end the lease before the
+// limit; the next, at 3 s, fails before the limit of 4 s (decisions 0205,
+// 0583 and 0586).
 func TestTheLimitHoldsWhileHeartbeatsFail(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, "stop")
 	const lease = 4500 * time.Millisecond
 	f.service.claim.LeaseTimeout = durationpb.New(lease)
 	f.service.leaseTimeout = lease
-	f.service.heartbeatErr = unreachable
-	f.service.heartbeatErrAfter = 1
+	failed := f.failHeartbeatsAfterTheAdapterStarts(t)
 	f.withLimit(4)
 	report, elapsed := f.timedRunOne(t)
 	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED {
@@ -1358,26 +1357,26 @@ func TestTheLimitHoldsWhileHeartbeatsFail(t *testing.T) {
 	if elapsed < 4*time.Second {
 		t.Errorf("the runner stopped the adapter after %v, before the limit of 4s", elapsed)
 	}
-	if f.service.heartbeats <= f.service.heartbeatErrAfter {
+	if failed.Load() == 0 {
 		t.Error("no heartbeat failed while the adapter ran")
 	}
 }
 
 // TestAnUnreachableControlPlaneStopsTheAdapterWhenTheLeaseEnds takes over two
 // seconds, because the rule is a lease that ends in real time while its
-// heartbeats fail. The first heartbeat succeeds and renews the lease for 2 s
-// from when it was sent, so the time the runner takes to prepare the
-// workspace under the load of the other tests, which counts against the
-// claim's lease, cannot end the lease before a heartbeat fails; 2 s leaves
-// room for two failed heartbeats, every third of it (decisions 0583 and 0586).
+// heartbeats fail. The heartbeats succeed until the first one after the
+// adapter starts, which renews the lease for 2 s from when it was sent, so the
+// time the runner takes to prepare the workspace under the load of the other
+// tests, during which the keeper renews the lease (decision 0666), cannot end
+// the lease before the adapter starts; 2 s leaves room for two failed
+// heartbeats, every third of it (decisions 0583 and 0586).
 func TestAnUnreachableControlPlaneStopsTheAdapterWhenTheLeaseEnds(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, "stop")
 	const lease = 2 * time.Second
 	f.service.claim.LeaseTimeout = durationpb.New(lease)
 	f.service.leaseTimeout = lease
-	f.service.heartbeatErr = unreachable
-	f.service.heartbeatErrAfter = 1
+	failed := f.failHeartbeatsAfterTheAdapterStarts(t)
 	start := time.Now()
 	ran, err := RunOne(t.Context(), f.cfg)
 	if !ran || err == nil || !strings.Contains(err.Error(), "lease") {
@@ -1386,13 +1385,39 @@ func TestAnUnreachableControlPlaneStopsTheAdapterWhenTheLeaseEnds(t *testing.T) 
 	if elapsed := time.Since(start); elapsed < lease {
 		t.Errorf("the runner stopped the adapter after %v, before the lease of %v ended (decision 0205)", elapsed, lease)
 	}
-	if failed := f.service.heartbeats - f.service.heartbeatErrAfter; failed < 2 {
-		t.Errorf("%d heartbeats failed before the runner stopped, want it to go on after the first failed", failed)
+	if n := failed.Load(); n < 2 {
+		t.Errorf("%d heartbeats failed before the runner stopped, want it to go on after the first failed", n)
 	}
 	if len(f.service.reports) != 0 {
 		t.Errorf("the runner reported %v after the lease ended", f.service.reports)
 	}
 	f.checkGone(t)
+}
+
+// failHeartbeatsAfterTheAdapterStarts makes the fake service's heartbeats
+// succeed until the fake adapter has written its process id and the first
+// heartbeat after that has succeeded, and makes every later one fail as a
+// control plane that cannot be reached. The heartbeats while the runner
+// prepares the run, which the keeper sends (decision 0666), so renew the
+// lease however long the preparation takes on a busy machine. It returns the
+// count of heartbeats that failed.
+func (f *fixture) failHeartbeatsAfterTheAdapterStarts(t *testing.T) *atomic.Int32 {
+	t.Helper()
+	pids := openRoot(t, f.pidDir)
+	var renewedOnce atomic.Bool
+	failed := &atomic.Int32{}
+	started := func() bool {
+		_, err := pids.Stat("pid")
+		return err == nil
+	}
+	f.service.onHeartbeat = func(context.Context) error {
+		if !started() || renewedOnce.CompareAndSwap(false, true) {
+			return nil
+		}
+		failed.Add(1)
+		return unreachable
+	}
+	return failed
 }
 
 func TestALogBatchThatCannotBeSentGoesAgain(t *testing.T) {

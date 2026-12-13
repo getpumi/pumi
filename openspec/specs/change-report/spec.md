@@ -103,7 +103,7 @@ The tokens and cost of each plan, each track and the whole report SHALL be the s
 - **THEN** the report lists it as cut off with its spend not known, and the totals of the plan and its track say that they leave out the spend of 1 run cut off
 
 ### Requirement: [RPT-007] The report counts each attempt of a gate once
-The report SHALL count each attempt of a gate once, its decisions being those from one attempt that the attempts fact counts to the next: in the enforced outcomes with the outcome of its last decision; in the comparison as a disagreement when any of its shadow decisions differed, else as not evaluated when any was not evaluated, else as an agreement. An attempt still open counts with its decisions so far. Each decision of an action that is no gate counts alone.
+The report SHALL count each attempt of a gate once, with the decisions from one attempt that the attempts fact counts to the next: in the enforced outcomes with the outcome of its last decision that allowed or denied, any other outcome being skipped; in the comparison as a disagreement when any shadow decision differed, else not evaluated when any was not evaluated, else an agreement. An open attempt counts with its decisions. A decision of an action that is no gate counts alone.
 
 #### Scenario: A wait on CI
 - **WHEN** a plan enters `outside-checks` once, its `outsideChecks` gate is denied on 30 reads with a check pending, each read entering `outside-checks` again with `checks_pending`, and is then allowed, and the shadow decision of each read allows
@@ -124,6 +124,10 @@ The report SHALL count each attempt of a gate once, its decisions being those fr
 #### Scenario: One decision per attempt counts as before
 - **WHEN** the scope gate of a plan is denied in its first attempt and allowed in its second, one decision each, and each shadow decision allows
 - **THEN** the report shows 1 allow and 1 deny of `scope`, and 1 agreement and 1 disagreement for `scope`
+
+#### Scenario: A deny then an allow with no counted transition between
+- **WHEN** the scope gate of a plan is denied and then allowed from its escalated state, with no transition that the attempts fact counts between the two decisions, and each shadow decision allows
+- **THEN** the report shows 1 allow and 0 deny of `scope` and 1 disagreement for `scope`
 
 #### Scenario: An attempt still open
 - **WHEN** the log ends while a plan waits in `outside-checks`, after three reads with a check pending whose `outsideChecks` decisions denied

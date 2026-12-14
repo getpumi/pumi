@@ -255,21 +255,15 @@ func (r repository) findMarkers(ctx context.Context, tree string, conflicts []*f
 // readMarkers reads the entry of git cat-file --batch at the start of out, the
 // file of the conflict c in the merged tree, sets c's markers to whether it is a
 // blob that holds a line that begins with <<<<<<<, and returns the rest of out.
-// A missing path has a header of two fields and no content; any other object,
-// such as a tree, has its content after the header, which is skipped so that
-// the next header is read where it starts.
+// A missing file has no content and no markers, whatever its path holds, even
+// spaces; any other object, such as a tree, has its content after the header,
+// which is skipped so that the next header is read where it starts.
 func readMarkers(c *forgev1alpha1.Update_Conflict, out []byte) ([]byte, error) {
-	header, after, ok := bytes.Cut(out, []byte("\n"))
-	fields := strings.Fields(string(header))
-	if !ok || len(fields) != 3 {
-		c.Markers = false
-		return after, nil
+	entry, rest, err := readBatchEntry(out)
+	if err != nil {
+		return nil, fmt.Errorf("%w for the file %s", err, c.GetPath())
 	}
-	size, err := strconv.Atoi(fields[2])
-	if err != nil || size < 0 || size+1 > len(after) {
-		return nil, fmt.Errorf("git cat-file printed the header %q of %s", header, c.GetPath())
-	}
-	content := after[:size]
-	c.Markers = fields[1] == "blob" && (bytes.HasPrefix(content, []byte("<<<<<<<")) || bytes.Contains(content, []byte("\n<<<<<<<")))
-	return after[size+1:], nil
+	c.Markers = entry.kind == "blob" &&
+		(bytes.HasPrefix(entry.content, []byte("<<<<<<<")) || bytes.Contains(entry.content, []byte("\n<<<<<<<")))
+	return rest, nil
 }

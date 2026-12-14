@@ -4,15 +4,279 @@
 package runner
 
 import (
+	"crypto/sha256"
+	"encoding/binary"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"getpumi.dev/pumi/internal/shared"
 )
+
+// bigFile returns 4 MiB of seeded random bytes, more than a pipe holds, which
+// git cannot pack into less than a pipe holds.
+func bigFile() string {
+	data := make([]byte, 0, 4<<20)
+	for i := uint64(0); len(data) < 4<<20; i++ {
+		sum := sha256.Sum256(binary.BigEndian.AppendUint64(nil, i))
+		data = append(data, sum[:]...)
+	}
+	return string(data)
+}
+
+// A name that is a commit name of a SHA-1 repository and that no test
+// repository holds.
+const absentCommit = "0123456789abcdef0123456789abcdef01234567"
+
+// copyBound is how long a test waits for a copy, which takes under a second
+// when it works. A copy that does not return within it hangs.
+const copyBound = 10 * time.Second
+
+// packFrom returns git pack-objects of the objects that revs names, in the
+// repository in dir.
+func packFrom(t *testing.T, dir, revs string) *exec.Cmd {
+	t.Helper()
+	g, err := openRepository(t.Context(), dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pack := g.command(exec.CommandContext(t.Context(), "git", "pack-objects", "--revs", "--stdout", "--quiet"))
+	pack.Stdin = strings.NewReader(revs)
+	return pack
+}
+
+// indexInto returns git index-pack of a pack on standard input into the git
+// directory gitDir.
+func indexInto(t *testing.T, gitDir string) *exec.Cmd {
+	t.Helper()
+	index := exec.CommandContext(t.Context(), "git", "index-pack", "--stdin")
+	index.Dir = filepath.Dir(gitDir)
+	index.Env = append(os.Environ(), "GIT_DIR="+gitDir)
+	return index
+}
+
+// runCopy runs copyObjects of pack into index and returns its error, failing
+// the test when the copy has not returned within copyBound.
+func runCopy(t *testing.T, pack, index *exec.Cmd) error {
+	t.Helper()
+	done := make(chan error, 1)
+	go func() { done <- copyObjects(pack, index) }()
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(copyBound):
+		t.Fatalf("the copy did not return within %v", copyBound)
+		return nil
+	}
+}
+
+// copyBetween copies the objects that revs names from the repository in
+// the directory from into the new repository in the directory to.
+func copyBetween(t *testing.T, from, revs, to string) error {
+	t.Helper()
+	return runCopy(t, packFrom(t, from, revs), indexInto(t, filepath.Join(to, ".git")))
+}
+
+// Verifies: RGT-001
+func TestACopyWhoseReceiverEndsEarlyFails(t *testing.T) {
+	t.Parallel()
+	r := newTestRepo(t)
+	r.write("big.bin", bigFile())
+	r.commit(t)
+	err := runCopy(t, packFrom(t, r.dir, r.head(t)+"\n"), indexInto(t, filepath.Join(t.TempDir(), "absent")))
+	if err == nil || !strings.Contains(err.Error(), "git index-pack") || !strings.Contains(err.Error(), "requires a git repository") {
+		t.Errorf("the copy returned %v, want an error that names git index-pack and holds its standard error", err)
+	}
+}
+
+// Verifies: RGT-001
+func TestACopyWhoseSenderFailsNamesItBeforeTheReceiver(t *testing.T) {
+	t.Parallel()
+	r := newTestRepo(t)
+	dest := t.TempDir()
+	git(t, dest, "init")
+	err := copyBetween(t, r.dir, absentCommit+"\n", dest)
+	if err == nil {
+		t.Fatal("the copy returned no error")
+	}
+	msg := err.Error()
+	pack, index := strings.Index(msg, "git pack-objects"), strings.Index(msg, "git index-pack")
+	if pack < 0 || !strings.Contains(msg, absentCommit) {
+		t.Errorf("the copy returned %v, want an error that names git pack-objects and holds its standard error", err)
+	}
+	// index-pack ends with an early EOF because of pack-objects: the cause is first.
+	if index >= 0 && index < pack {
+		t.Errorf("the copy returned %v, want git pack-objects, the cause, before git index-pack", err)
+	}
+}
+
+// Verifies: RGT-001
+func TestACopyWhoseProgramCannotStartReturnsAtOnceAndNamesIt(t *testing.T) {
+	t.Parallel()
+	absentDir := filepath.Join(t.TempDir(), "absent")
+	t.Run("a sender that cannot start leaves the receiver unstarted", func(t *testing.T) {
+		t.Parallel()
+		r := newTestRepo(t)
+		dest := t.TempDir()
+		git(t, dest, "init")
+		pack := packFrom(t, r.dir, r.head(t)+"\n")
+		pack.Dir = absentDir
+		index := indexInto(t, filepath.Join(dest, ".git"))
+		err := runCopy(t, pack, index)
+		if err == nil || !strings.Contains(err.Error(), "git pack-objects") {
+			t.Errorf("the copy returned %v, want an error that names git pack-objects", err)
+		}
+		if index.Process != nil {
+			t.Error("git index-pack was started although git pack-objects could not start")
+		}
+	})
+	t.Run("a receiver that cannot start ends the sender that started", func(t *testing.T) {
+		t.Parallel()
+		dest := t.TempDir()
+		git(t, dest, "init")
+		// sleep runs for a minute unless it is killed, and holds the pipe.
+		pack := exec.CommandContext(t.Context(), "sleep", "60")
+		index := indexInto(t, filepath.Join(dest, ".git"))
+		index.Dir = absentDir
+		err := runCopy(t, pack, index)
+		if err == nil || !strings.Contains(err.Error(), "git index-pack") {
+			t.Errorf("the copy returned %v, want an error that names git index-pack", err)
+		}
+		if pack.ProcessState == nil {
+			t.Error("the sender that started was not waited for")
+		}
+	})
+}
+
+// Verifies: RGT-001
+func TestACheckoutOfAFileLargerThanAPipeHoldsTheTree(t *testing.T) {
+	t.Parallel()
+	r := newTestRepo(t)
+	r.write("big.bin", bigFile())
+	r.commit(t)
+	_, work, _ := checkedOut(t, r)
+	check := exec.CommandContext(t.Context(), "git", "cat-file", "--batch-check=%(objecttype)")
+	check.Stdin = strings.NewReader(r.tree + "\n")
+	got := strings.TrimSpace(inWorkspace(t, work, check))
+	if got != "tree" {
+		t.Errorf("the workspace's .git holds the tree %s as %q, want a tree", r.tree, got)
+	}
+}
+
+// Verifies: RGT-002
+func TestReadingAFileOfACommit(t *testing.T) {
+	t.Parallel()
+	r := newTestRepo(t)
+	r.write(".pumi/my parser.wasm", "module\n")
+	r.commit(t)
+	g, err := openRepository(t.Context(), r.dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	commit := r.head(t)
+	t.Run("a commit the repository lacks is an error", func(t *testing.T) {
+		t.Parallel()
+		got, err := g.file(t.Context(), absentCommit, ".pumi/mod.wasm")
+		if err == nil || !strings.Contains(err.Error(), absentCommit) {
+			t.Errorf("file gives %q, %v; want an error that names %s", got, err, absentCommit)
+		}
+	})
+	t.Run("a commit without the path gives no file and no error", func(t *testing.T) {
+		t.Parallel()
+		if got, err := g.file(t.Context(), commit, ".pumi/mod.wasm"); got != nil || err != nil {
+			t.Errorf("file gives %q, %v; want no file and no error", got, err)
+		}
+	})
+	t.Run("the name of a tree is an error that says it is not a commit", func(t *testing.T) {
+		t.Parallel()
+		got, err := g.file(t.Context(), r.tree, "README.md")
+		if err == nil || !strings.Contains(err.Error(), r.tree) || !strings.Contains(err.Error(), "is not a commit") {
+			t.Errorf("file gives %q, %v; want an error that names %s and says it is not a commit", got, err, r.tree)
+		}
+	})
+	t.Run("a path with a space gives the file's content", func(t *testing.T) {
+		t.Parallel()
+		got, err := g.file(t.Context(), commit, ".pumi/my parser.wasm")
+		if err != nil || string(got) != "module\n" {
+			t.Errorf("file gives %q, %v; want the content", got, err)
+		}
+	})
+	t.Run("a path with a newline is an error", func(t *testing.T) {
+		t.Parallel()
+		// git cat-file --batch would read it as two requests.
+		got, err := g.file(t.Context(), commit, "README.md\n.pumi/mod.wasm")
+		if err == nil {
+			t.Errorf("file gives %q and no error, want an error", got)
+		}
+	})
+}
+
+// Verifies: RGT-002
+func TestTheTypeOfAnObject(t *testing.T) {
+	t.Parallel()
+	r := newTestRepo(t)
+	g, err := openRepository(t.Context(), r.dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ name, object, want string }{
+		{"a commit is a commit", r.head(t), "commit"},
+		{"a tree is a tree", r.tree, "tree"},
+		{"an object the repository lacks has no type", absentCommit, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got, err := g.objectType(t.Context(), tc.object); err != nil || got != tc.want {
+				t.Errorf("the type of %s is %q, %v; want %q", tc.object, got, err, tc.want)
+			}
+		})
+	}
+}
+
+// Verifies: RGT-003
+func TestAnEntryOfGitCatFileBatch(t *testing.T) {
+	t.Parallel()
+	maxInt := strconv.Itoa(math.MaxInt)
+	for _, tc := range []struct {
+		name, out string
+		want      batchEntry
+		rest      string
+		wantErr   bool
+	}{
+		{"a blob is read with its content and the rest", "abc blob 2\nab\nnext", batchEntry{kind: "blob", content: []byte("ab")}, "next", false},
+		{"an empty blob ends with its newline", "abc blob 0\n\n", batchEntry{kind: "blob"}, "", false},
+		{"a missing object with spaces in its name", "abc:a b.txt missing\nnext", batchEntry{missing: true}, "next", false},
+		{"a header with no newline is an error", "abc blob 2", batchEntry{}, "", true},
+		{"a header with two fields is an error", "abc blob\n", batchEntry{}, "", true},
+		{"a header with four fields is an error", "abc blob 2 x\nab\n", batchEntry{}, "", true},
+		{"a size that is no number is an error", "abc blob x\nab\n", batchEntry{}, "", true},
+		{"a negative size is an error", "abc blob -1\nab\n", batchEntry{}, "", true},
+		{"a size larger than the rest is an error", "abc blob 5\nab\n", batchEntry{}, "", true},
+		{"the largest size is an error and no overflow", "abc blob " + maxInt + "\nab\n", batchEntry{}, "", true},
+		{"a content with no newline after it is an error", "abc blob 2\nab", batchEntry{}, "", true},
+		{"a content followed by another byte is an error", "abc blob 2\nabX", batchEntry{}, "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, rest, err := readBatchEntry([]byte(tc.out))
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("readBatchEntry(%q) gives the error %v, want an error: %v", tc.out, err, tc.wantErr)
+			}
+			if tc.wantErr {
+				return
+			}
+			if got.missing != tc.want.missing || got.kind != tc.want.kind || string(got.content) != string(tc.want.content) || string(rest) != tc.rest {
+				t.Errorf("readBatchEntry(%q) = %+v, %q; want %+v, %q", tc.out, got, rest, tc.want, tc.rest)
+			}
+		})
+	}
+}
 
 // testRepo is a repository made for a test, with one commit.
 type testRepo struct {
@@ -202,7 +466,7 @@ func TestACheckoutOfAMissingTreeFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	for _, tree := range []string{"0123456789abcdef0123456789abcdef01234567", "not a tree", "HEAD", ""} {
+	for _, tree := range []string{absentCommit, "not a tree", "HEAD", ""} {
 		if err := g.checkout(t.Context(), workspaceTrees{Input: tree}, filepath.Join(dir, "w"), filepath.Join(dir, "i")); err == nil {
 			t.Errorf("the checkout of %q gives no error", tree)
 		}
@@ -300,7 +564,7 @@ func TestACheckoutWithAMissingArchivedTreeFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	for _, archived := range []string{"0123456789abcdef0123456789abcdef01234567", "HEAD"} {
+	for _, archived := range []string{absentCommit, "HEAD"} {
 		trees := workspaceTrees{Input: r.tree, Base: r.tree, Archived: archived}
 		if err := g.checkout(t.Context(), trees, filepath.Join(dir, archived[:4]), filepath.Join(dir, archived[:4]+"-index")); err == nil {
 			t.Errorf("the checkout with the archived tree %q gives no error", archived)
@@ -329,7 +593,7 @@ func TestACheckoutWithAMissingBaseTreeFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	for _, base := range []string{"0123456789abcdef0123456789abcdef01234567", "HEAD"} {
+	for _, base := range []string{absentCommit, "HEAD"} {
 		if err := g.checkout(t.Context(), workspaceTrees{Input: r.tree, Base: base}, filepath.Join(dir, base[:4]), filepath.Join(dir, base[:4]+"-index")); err == nil {
 			t.Errorf("the checkout with the base %q gives no error", base)
 		}

@@ -336,6 +336,29 @@ func TestTheRunnerResolvesEachQuote(t *testing.T) {
 	})
 }
 
+// Verifies: RGT-002
+func TestAJudgeWhoseBaseCommitIsMissingFails(t *testing.T) {
+	t.Parallel()
+	f := judgeFixture(t, reviewWith(fileQuote("go.mod", "1")))
+	f.cfg.QuoteParsers = []QuoteParser{{Glob: "*.mod", Module: ".pumi/mod.wasm"}}
+	f.doc.BaseCommit = absentCommit
+	report := f.runOne(t)
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED {
+		t.Errorf("the outcome is %v, want failed", report.GetOutcome())
+	}
+	if log := f.service.log(); !strings.Contains(log, absentCommit) {
+		t.Errorf("the log does not name the base commit %s:\n%s", absentCommit, log)
+	}
+	// No quote is resolved without its parser module (RGT-002): the failed
+	// invocation reports no evidence check and no output.
+	if check := report.GetResult().GetEvidenceCheck(); check != nil {
+		t.Errorf("the failed invocation reports the evidence check %v, want none", check)
+	}
+	if out := report.GetResult().GetOutput(); out != "" {
+		t.Errorf("the failed invocation reports the output %q, want none", out)
+	}
+}
+
 // reportedOutput runs the fixture's invocation and returns the output it
 // reported, read into out, and its evidence check.
 func reportedOutput(t *testing.T, f *fixture, out proto.Message) *eventsv1alpha1.InvocationResult_EvidenceCheck {

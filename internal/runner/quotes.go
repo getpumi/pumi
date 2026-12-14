@@ -24,7 +24,9 @@ import (
 
 // quoteRules returns the project's parsers, each module read from the plan's
 // base commit, or with no module when the run has no base commit or the
-// commit does not hold it (quote-index QIX-003). It reads them once a run.
+// commit does not hold it (quote-index QIX-003). A base commit that the
+// repository lacks is an error that names it, not a commit without the module.
+// It reads them once a run.
 func (r *run) quoteRules(ctx context.Context) ([]quote.Rule, error) {
 	if r.rules != nil || len(r.cfg.QuoteParsers) == 0 {
 		return r.rules, nil

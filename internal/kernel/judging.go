@@ -81,6 +81,13 @@ func isJudge(state *workflowv1alpha1.State) bool {
 		slices.Contains(judgingMessages, protoreflect.FullName(inv.GetOutputMessage()))
 }
 
+// GetsQuoteCommands reports whether the kernel gives the run that the state
+// starts the commands of pumi-quote, whatever the configuration grants: every
+// judge and every side of an arbitration (quote-index QIX-005, decision 0603).
+func GetsQuoteCommands(state *workflowv1alpha1.State) bool {
+	return isJudge(state) || isArbitration(state.GetInvoke().GetOutputMessage())
+}
+
 // judgingSections returns the sections of a judge's task on how to judge: the
 // core section with Pumi's rules (requirements JRL-001 and JRL-008) and, when
 // the project has rules, the project's section, which lists them in order

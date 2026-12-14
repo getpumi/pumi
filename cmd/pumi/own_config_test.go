@@ -25,6 +25,7 @@ import (
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 	"getpumi.dev/pumi/api/policy"
 	"getpumi.dev/pumi/internal/controlplane"
+	"getpumi.dev/pumi/internal/kernel"
 	"getpumi.dev/pumi/internal/kernel/firstworkflow"
 	"getpumi.dev/pumi/internal/kernel/refinement"
 	"getpumi.dev/pumi/internal/kernel/workflow"
@@ -586,8 +587,9 @@ func TestTheOwnFullWorkflowIsTheWholeFirstWorkflow(t *testing.T) {
 // TestTheOwnTasksTellOnlyRunnersHowToRunCommands: a task text of Pumi's
 // full workflow that tells its agent how to run commands belongs to an
 // agent state whose model role's grant has the tool for running commands,
-// so that no agent is asked for what its grant does not give it (decision
-// 0373).
+// or to a judge or side of an arbitration, which the kernel gives the
+// commands of pumi-quote, so that no agent is asked for what it is not given
+// (decisions 0373 and 0603).
 func TestTheOwnTasksTellOnlyRunnersHowToRunCommands(t *testing.T) {
 	t.Parallel()
 	cfg, err := readConfig(ownConfig)
@@ -613,8 +615,8 @@ func TestTheOwnTasksTellOnlyRunnersHowToRunCommands(t *testing.T) {
 			continue
 		}
 		told++
-		if g := cfg.file.GetGrants()[inv.GetModelRole()]; !slices.Contains(g.GetTools(), harnessv1alpha1.Capabilities_TOOL_KIND_RUN_COMMANDS) {
-			t.Errorf("the task %s tells the model role %s how to run commands, which its grant does not give it", inv.GetTask(), inv.GetModelRole())
+		if g := cfg.file.GetGrants()[inv.GetModelRole()]; !slices.Contains(g.GetTools(), harnessv1alpha1.Capabilities_TOOL_KIND_RUN_COMMANDS) && !kernel.GetsQuoteCommands(s) {
+			t.Errorf("the task %s tells the model role %s how to run commands, which neither its grant nor pumi-quote gives it", inv.GetTask(), inv.GetModelRole())
 		}
 	}
 	if told == 0 {
@@ -623,11 +625,13 @@ func TestTheOwnTasksTellOnlyRunnersHowToRunCommands(t *testing.T) {
 }
 
 // TestEveryOwnTaskThatMayRunCommandsIsToldHowTo: each agent state of Pumi's
-// full workflow whose model role's grant has the tool for running commands
-// gets a task text that tells it not to join commands, and each other agent
-// state gets one that tells it it has no such tool, so that no agent spends a
-// turn on a command the harness refuses (E12 closeout: the harness refused 39
-// commands in E12's runs, 29 of them joined commands).
+// full workflow that may run commands, because its model role's grant has the
+// tool for running commands or because the kernel gives it pumi-quote, gets a
+// task text that tells it not to join commands, and each other agent state
+// gets one that tells it it has no such tool, so that no agent spends a turn
+// on a command the harness refuses (E12 closeout: the harness refused 39
+// commands in E12's runs, 29 of them joined commands; the #348 build: the plan
+// reviewer, told it had no tool, joined 18 pumi-quote commands into one line).
 func TestEveryOwnTaskThatMayRunCommandsIsToldHowTo(t *testing.T) {
 	t.Parallel()
 	cfg, err := readConfig(ownConfig)
@@ -649,7 +653,7 @@ func TestEveryOwnTaskThatMayRunCommandsIsToldHowTo(t *testing.T) {
 			t.Fatalf("the state %s names the task %q, which the workflow does not have", s.GetName(), inv.GetTask())
 		}
 		g := cfg.file.GetGrants()[inv.GetModelRole()]
-		if !slices.Contains(g.GetTools(), harnessv1alpha1.Capabilities_TOOL_KIND_RUN_COMMANDS) {
+		if !slices.Contains(g.GetTools(), harnessv1alpha1.Capabilities_TOOL_KIND_RUN_COMMANDS) && !kernel.GetsQuoteCommands(s) {
 			if !strings.Contains(task, noCommands) {
 				t.Errorf("the state %s may not run commands as %s, and its task %s does not hold %q", s.GetName(), inv.GetModelRole(), inv.GetTask(), noCommands)
 			}

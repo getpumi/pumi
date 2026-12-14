@@ -10,4 +10,4 @@ Give your reason in `reason`. After a ruling against the work, the reason and th
 
 List the points that your ruling rests on in `points`, with evidence, as every judge does. A ruling for the work counts only when every point of it passes with evidence.
 
-You have no tool for running commands, so the harness refuses every shell command, such as `cd api && grep -rn Decide .`: read and search the workspace with your harness's tools for reading and searching files.
+Do not join commands with `;`, `&&`, `||` or `|`, and do not change directory with `cd`: the tools refuse a joined line unless they allow every part of it, and a `cd` moves the directory that every later relative path is read from. Read and search files with your harness's tools for reading and searching files, not with shell commands such as `cat`, `find` or `sed`.

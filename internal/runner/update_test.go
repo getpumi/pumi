@@ -4,7 +4,6 @@
 package runner
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"os"
@@ -153,12 +152,22 @@ type updateCase struct {
 // reports the last of them with its tree.
 func newUpdate(t *testing.T, plan edit, trunk ...edit) *updateCase {
 	t.Helper()
+	return newUpdateOf(t, nil, plan, trunk...)
+}
+
+// newUpdateOf is newUpdate with the edits base also made to c1, which has
+// a.txt and b.txt without them.
+func newUpdateOf(t *testing.T, base []edit, plan edit, trunk ...edit) *updateCase {
+	t.Helper()
 	f := newFixture(t, forgeUpdateMode)
 	f.withForge(t)
 	f.externalAction()
 	dir := f.repo.dir
 	put("a.txt", baseA)(t, dir)
 	put("b.txt", "b\n")(t, dir)
+	for _, change := range base {
+		change(t, dir)
+	}
 	git(t, dir, "add", "--all")
 	git(t, dir, "commit")
 	c := &updateCase{t: t, f: f, src: t.TempDir(), c1: git(t, dir, "head")}
@@ -185,16 +194,9 @@ func (c *updateCase) makeTrunk(edits []edit) {
 	c.t.Helper()
 	git(c.t, c.src, "init")
 	// The objects of c1 go from the project's repository to src, as a pack.
-	pack := exec.CommandContext(c.t.Context(), "git", "pack-objects", "--revs", "--stdout", "--quiet")
-	pack.Stdin = strings.NewReader(c.c1 + "\n")
-	var packed bytes.Buffer
-	pack.Dir, pack.Stdout = c.f.repo.dir, &packed
-	if err := pack.Run(); err != nil {
+	if err := copyBetween(c.t, c.f.repo.dir, c.c1+"\n", c.src); err != nil {
 		c.t.Fatal(err)
 	}
-	index := exec.CommandContext(c.t.Context(), "git", "index-pack", "--stdin")
-	index.Stdin = &packed
-	gitIn(c.t, c.src, index)
 	update := exec.CommandContext(c.t.Context(), "git", "update-ref", "--stdin")
 	update.Stdin = strings.NewReader("update refs/heads/trunk " + c.c1 + "\n")
 	gitIn(c.t, c.src, update)
@@ -306,15 +308,63 @@ func TestAnUpdateOfATrunkSeveralCommitsAheadMergesFromTheBaseCommit(t *testing.T
 // Verifies: UPD-003
 func TestAnUpdateWithTheSameLinesChangedListsTheConflictWithItsMarkers(t *testing.T) {
 	t.Parallel()
-	c := newUpdate(t, put("a.txt", "1\n2\n3\n4\n5\n6\n7\n8\nplan\n"), put("a.txt", "1\n2\n3\n4\n5\n6\n7\n8\ntrunk\n"))
+	sameLinesConflict(t, "a.txt")
+}
+
+// sameLinesConflict updates a plan and a trunk that change the last line of
+// the file name, and checks that the update lists its conflict with its markers.
+// The base commit has the file when base is given.
+func sameLinesConflict(t *testing.T, name string, base ...edit) {
+	t.Helper()
+	c := newUpdateOf(t, base, put(name, "1\n2\n3\n4\n5\n6\n7\n8\nplan\n"), put(name, "1\n2\n3\n4\n5\n6\n7\n8\ntrunk\n"))
 	out := c.succeeds(c.run())
 	tree := c.f.service.report(t).GetResult().GetTree()
-	want := &forgev1alpha1.Update_Conflict{Path: "a.txt", Markers: true, InBase: true, InPlan: true, InTrunk: true}
+	want := &forgev1alpha1.Update_Conflict{Path: name, Markers: true, InBase: true, InPlan: true, InTrunk: true}
 	if len(out.GetConflicts()) != 1 || out.GetConflicts()[0].String() != want.String() {
 		t.Errorf("the conflicts are %v, want %v", out.GetConflicts(), want)
 	}
-	if got := blobOf(t, c.f.repo.dir, tree, "a.txt"); !strings.Contains(got, "<<<<<<<") || !strings.Contains(got, "plan") || !strings.Contains(got, "trunk") {
-		t.Errorf("a.txt is %q, want conflict markers around both sides", got)
+	if got := blobOf(t, c.f.repo.dir, tree, name); !strings.Contains(got, "<<<<<<<") || !strings.Contains(got, "plan") || !strings.Contains(got, "trunk") {
+		t.Errorf("%s is %q, want conflict markers around both sides", name, got)
+	}
+}
+
+// The output of git cat-file --batch that this test hands to readMarkers
+// mirrors what git prints for a path that a tree lacks, "<tree>:<path>
+// missing", whose name holds a space, followed by the entry of a blob. Real git
+// does not print it for a conflict of findMarkers: it asks only for the paths
+// where the plan and the trunk both hold a regular file, and git keeps that file
+// in the merged tree, with markers or, for a binary file, the plan's side.
+//
+// Verifies: RGT-003
+func TestAMissingConflictFileWithASpaceHasNoMarkers(t *testing.T) {
+	t.Parallel()
+	missing := &forgev1alpha1.Update_Conflict{Path: "a b.txt", Markers: true}
+	next := &forgev1alpha1.Update_Conflict{Path: "c.txt", Markers: false}
+	content := "x\n<<<<<<< ours\ny\n"
+	out := []byte("0123456789abcdef:a b.txt missing\n" +
+		"0123456789abcdef blob " + fmt.Sprint(len(content)) + "\n" + content + "\n")
+	rest, err := readMarkers(missing, out)
+	if err != nil || missing.GetMarkers() {
+		t.Fatalf("the missing file gives markers %v, error %v; want none", missing.GetMarkers(), err)
+	}
+	if _, err := readMarkers(next, rest); err != nil || !next.GetMarkers() {
+		t.Errorf("the next file gives markers %v, error %v; want markers", next.GetMarkers(), err)
+	}
+}
+
+// Verifies: RGT-003
+func TestAnUpdateWithTheSameLinesChangedInAPathWithASpaceListsTheConflictWithItsMarkers(t *testing.T) {
+	t.Parallel()
+	sameLinesConflict(t, "a b.txt", put("a b.txt", baseA))
+}
+
+// Verifies: RGT-003
+func TestAMalformedConflictFileEntryNamesTheFile(t *testing.T) {
+	t.Parallel()
+	c := &forgev1alpha1.Update_Conflict{Path: "a/b.txt", Markers: true}
+	_, err := readMarkers(c, []byte("no newline"))
+	if err == nil || !strings.Contains(err.Error(), "for the file a/b.txt") {
+		t.Errorf("readMarkers gives %v, want an error that says it is for the file a/b.txt", err)
 	}
 }
 

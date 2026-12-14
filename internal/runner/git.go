@@ -104,28 +104,58 @@ func (r repository) command(cmd *exec.Cmd) *exec.Cmd {
 
 // copyObjects runs pack, a git pack-objects --stdout, into index, a git
 // index-pack --stdin, which copies the objects that pack names from pack's
-// repository to index's. Its error holds the standard error of the command
-// that failed.
+// repository to index's. The two programs share a pipe that only they hold
+// once both have started, so that when either ends the other ends too: a
+// pack-objects whose reader is gone gets a broken pipe. It starts index-pack
+// only after pack-objects started, so that a pack-objects that cannot start
+// leaves nothing of index-pack's, such as a tmp_pack_* file, in its repository.
+// Its error joins, for pack-objects and then index-pack, the error of each
+// program that failed or could not start, with its name and, once it ran, its
+// standard error, so that the cause, which is the program that ended first,
+// comes first.
+//
+// Both commands must be made with exec.CommandContext, so that their context
+// kills them; copyObjects sets their standard streams, and sets their WaitDelay
+// to DefaultGrace, so that it does not wait for a process that inherited a
+// standard error pipe, as a grandchild of pack-objects in the workspace's .git
+// can, after the program itself ended.
 func copyObjects(pack, index *exec.Cmd) error {
-	var packErr bytes.Buffer
-	pack.Stderr = &packErr
-	out, err := pack.StdoutPipe()
+	reader, writer, err := os.Pipe()
 	if err != nil {
 		return err
 	}
+	var packErr, indexOut, indexErr bytes.Buffer
+	pack.Stdout, pack.Stderr, pack.WaitDelay = writer, &packErr, DefaultGrace
+	index.Stdin, index.Stdout, index.Stderr, index.WaitDelay = reader, &indexOut, &indexErr, DefaultGrace
+	var startErr error
 	if err := pack.Start(); err != nil {
-		return err
+		startErr = fmt.Errorf("git pack-objects: %w", err)
+	} else if err := index.Start(); err != nil {
+		startErr = fmt.Errorf("git index-pack: %w", err)
 	}
-	var indexOut, indexErr bytes.Buffer
-	index.Stdin, index.Stdout, index.Stderr = out, &indexOut, &indexErr
-	indexRunErr := index.Run()
-	if err := pack.Wait(); err != nil {
-		return fmt.Errorf("git pack-objects: %w: %s", err, strings.TrimSpace(packErr.String()))
+	// The runner's ends of the pipe are closed whether or not both started, so
+	// that no program waits on a pipe that the runner keeps open.
+	_ = writer.Close()
+	_ = reader.Close()
+	if startErr != nil {
+		// A pack-objects that started would block on the pipe's other end,
+		// which nothing serves, or run to its end; kill it so that Wait returns.
+		if pack.Process != nil {
+			_ = pack.Process.Kill()
+			_ = pack.Wait()
+		}
+		return startErr
+	}
+	indexRunErr := index.Wait()
+	packRunErr := pack.Wait()
+	var errs []error
+	if packRunErr != nil {
+		errs = append(errs, fmt.Errorf("git pack-objects: %w: %s", packRunErr, strings.TrimSpace(packErr.String())))
 	}
 	if indexRunErr != nil {
-		return fmt.Errorf("git index-pack: %w: %s", indexRunErr, strings.TrimSpace(indexErr.String()))
+		errs = append(errs, fmt.Errorf("git index-pack: %w: %s", indexRunErr, strings.TrimSpace(indexErr.String())))
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 // output runs cmd with stdin on its standard input and returns its
@@ -151,14 +181,65 @@ func (r repository) checkTree(ctx context.Context, tree string) error {
 	if !r.isObjectName(tree) {
 		return fmt.Errorf("%q is not the name of a tree", tree)
 	}
-	out, err := r.run(exec.CommandContext(ctx, "git", "cat-file", "--batch-check=%(objecttype)"), "", "", []byte(tree+"\n"))
+	kind, err := r.objectType(ctx, tree)
 	if err != nil {
 		return err
 	}
-	if strings.TrimSpace(out) != "tree" {
+	if kind != "tree" {
 		return fmt.Errorf("the repository has no tree %s", tree)
 	}
 	return nil
+}
+
+// objectType returns the type of the object that name is in the repository,
+// such as commit or tree, or "" when the repository holds no such object. It
+// gives git the name on standard input, so that its arguments stay constant.
+func (r repository) objectType(ctx context.Context, name string) (string, error) {
+	out, err := r.run(exec.CommandContext(ctx, "git", "cat-file", "--batch-check=%(objecttype)"), "", "", []byte(name+"\n"))
+	if err != nil {
+		return "", err
+	}
+	kind := strings.TrimSpace(out)
+	if strings.HasSuffix(kind, " missing") {
+		return "", nil
+	}
+	return kind, nil
+}
+
+// batchEntry is an entry of the output of git cat-file --batch.
+type batchEntry struct {
+	// missing is true when the repository holds no object of the name asked.
+	missing bool
+	// kind is the object's type, and content its content, when it is not
+	// missing.
+	kind    string
+	content []byte
+}
+
+// readBatchEntry reads the entry of git cat-file --batch at the start of out
+// and returns it with the rest of out. A header that ends with " missing" is a
+// missing object, whatever name it holds, even one with spaces; any other
+// header is "<object> <type> <size>", followed by the content and a newline,
+// or else an error that quotes it.
+func readBatchEntry(out []byte) (batchEntry, []byte, error) {
+	header, after, ok := bytes.Cut(out, []byte("\n"))
+	if !ok {
+		return batchEntry{}, nil, fmt.Errorf("git cat-file printed the header %q with no newline", header)
+	}
+	if bytes.HasSuffix(header, []byte(" missing")) {
+		return batchEntry{missing: true}, after, nil
+	}
+	fields := strings.Fields(string(header))
+	if len(fields) != 3 {
+		return batchEntry{}, nil, fmt.Errorf("git cat-file printed the header %q", header)
+	}
+	size, err := strconv.Atoi(fields[2])
+	// size > len(after)-1 and not size+1 > len(after), which wraps for the
+	// largest int; the content is followed by a newline.
+	if err != nil || size < 0 || size > len(after)-1 || after[size] != '\n' {
+		return batchEntry{}, nil, fmt.Errorf("git cat-file printed the header %q with no content of that size", header)
+	}
+	return batchEntry{kind: fields[1], content: after[:size]}, after[size+1:], nil
 }
 
 // workspaceTrees are the trees of a workspace: the input tree, which is
@@ -517,26 +598,38 @@ func (r repository) changed(ctx context.Context, from, to string) ([]string, err
 }
 
 // file returns the content of the file at path in the commit, or nil when
-// the commit does not hold a file there. It gives git the name on standard
-// input, so that its arguments stay constant.
+// the commit does not hold a file there. It fails, with an error that names
+// the commit, when the name is not that of a commit that the repository holds,
+// so that a missing commit is never read as a commit without the file, and when
+// the path holds a newline, which git cat-file --batch would read as two
+// requests. It gives git the name on standard input, so that its arguments stay
+// constant.
 func (r repository) file(ctx context.Context, commit, path string) ([]byte, error) {
 	if !r.isObjectName(commit) {
 		return nil, fmt.Errorf("%q is not the name of a commit", commit)
+	}
+	if strings.Contains(path, "\n") {
+		return nil, fmt.Errorf("the path %q of the commit %s holds a newline", path, commit)
+	}
+	kind, err := r.objectType(ctx, commit)
+	if err != nil {
+		return nil, err
+	}
+	if kind != "commit" {
+		return nil, fmt.Errorf("%s is not a commit of the repository", commit)
 	}
 	out, err := r.run(exec.CommandContext(ctx, "git", "cat-file", "--batch"), "", "", []byte(commit+":"+path+"\n"))
 	if err != nil {
 		return nil, err
 	}
-	header, rest, _ := strings.Cut(out, "\n")
-	fields := strings.Fields(header)
-	if len(fields) != 3 || fields[1] != "blob" {
+	entry, _, err := readBatchEntry([]byte(out))
+	if err != nil {
+		return nil, fmt.Errorf("%w for %s:%s", err, commit, path)
+	}
+	if entry.kind != "blob" {
 		return nil, nil
 	}
-	size, err := strconv.Atoi(fields[2])
-	if err != nil || size > len(rest) {
-		return nil, fmt.Errorf("git cat-file printed %q for %s:%s", header, commit, path)
-	}
-	return []byte(rest[:size]), nil
+	return entry.content, nil
 }
 
 // blob returns the git blob of the file at path in the tree.

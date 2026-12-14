@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -26,20 +27,24 @@ func providerVariable() string {
 	return fmt.Sprintf("PUMI_TEST_PROVIDER_VARIABLE_%d", providerVariables.Add(1))
 }
 
-// withProviderKey puts a provider's API key, under the variable name, into
-// the runner's given environment and names the variable in Credentials, as
-// pumi run does for an adapter in the API key mode. The fake adapter in a
-// forge token mode logs whether it has the variable.
+// withProviderKey gives the runner the environment of the test process as it
+// is now, with two providers' API keys added: one under the variable name,
+// which the fake adapter in a forge token mode logs whether it has, and one
+// under a second name, which the fake must not have either. It names both
+// variables in CredentialVariables, as pumi run does for two adapters on the
+// API key path. A test that also has a forge calls withForge first, which sets
+// the token's variable in the test process.
 func (f *fixture) withProviderKey(t *testing.T, name string) {
 	t.Helper()
-	f.cfg.Environ = append(os.Environ(), name+"="+providerValue)
-	f.cfg.Credentials = []string{name}
+	second := providerVariable()
+	f.cfg.Environ = append(os.Environ(), second+"="+providerValue, name+"="+providerValue)
+	f.cfg.CredentialVariables = []string{second, name}
 	setFake(t, fakeForgeVariable, name)
 }
 
 // TestNoProcessTheRunnerStartsGetsAProviderAPIKey: the harness adapter, the
 // rerun of a judge's evidence, a check program, the forge adapter and the
-// runner's git commands all run without the variables of Credentials, which
+// runner's git commands all run without the variables of CredentialVariables, which
 // hold the provider API keys that only the gateway uses.
 //
 // Verifies: decision 0232 (the provider API key never reaches the adapter)
@@ -103,8 +108,11 @@ func forgeAdapterWithAProviderKey(t *testing.T) {
 // gitWithAProviderKey: the runner's git commands.
 func gitWithAProviderKey(t *testing.T) {
 	t.Parallel()
-	const variable = "PUMI_TEST_PROVIDER_GIT_VARIABLE"
-	cfg := Config{Environ: append(os.Environ(), variable+"="+providerValue), Credentials: []string{variable}}
+	const variable, second = "PUMI_TEST_PROVIDER_GIT_VARIABLE", "PUMI_TEST_PROVIDER_GIT_SECOND"
+	cfg := Config{
+		Environ:             append(os.Environ(), variable+"="+providerValue, second+"="+providerValue),
+		CredentialVariables: []string{variable, second},
+	}
 	g, err := openRepository(t.Context(), newTestRepo(t).dir, cfg.gitEnviron())
 	if err != nil {
 		t.Fatal(err)
@@ -124,8 +132,11 @@ func gitWithAProviderKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, out := range map[string]string{"the project's repository": got, "a workspace's repository": inWorkspace} {
-		if strings.Contains(out, variable+"=") {
-			t.Errorf("a git command on %s has the provider's variable", name)
+		if !strings.Contains(out, "PATH=") {
+			t.Fatalf("the git alias on %s printed no environment: %q", name, out)
+		}
+		if strings.Contains(out, variable+"=") || strings.Contains(out, second+"=") {
+			t.Errorf("a git command on %s has a provider's variable", name)
 		}
 	}
 }
@@ -153,5 +164,41 @@ func TestTheLogMasksAProviderAPIKey(t *testing.T) {
 		if strings.Contains(log, providerValue) || !strings.Contains(log, "value "+maskedCredential) {
 			t.Errorf("%s: want the mask in place of the key; they are\n%s", name, log)
 		}
+	}
+}
+
+// TestMergeStatusMasksAProviderAPIKey: the log of the forge adapter's run
+// that reads a merge status masks a provider's API key, as the log of an
+// invocation does.
+//
+// Verifies: decision 0232 (the runner masks every credential value it holds)
+func TestMergeStatusMasksAProviderAPIKey(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, forgeTokenMode)
+	f.withForge(t)
+	f.externalAction()
+	f.withProviderKey(t, providerVariable())
+	setFake(t, "PUMI_TEST_ECHOED_VALUE", providerValue)
+	setFake(t, fakeForgeVariable, "PUMI_TEST_ECHOED_VALUE")
+	out := &syncBuffer{}
+	f.cfg.Output = out
+	if _, _, err := MergeStatus(t.Context(), f.cfg, f.doc); err != nil {
+		t.Fatalf("MergeStatus: %v; the log is\n%s", err, out.buf.String())
+	}
+	if log := out.buf.String(); strings.Contains(log, providerValue) || !strings.Contains(log, "value "+maskedCredential) {
+		t.Errorf("the log of the merge status does not mask the key; it is\n%s", log)
+	}
+}
+
+// TestEveryValueOfACredentialIsHeld: an environment that sets a credential's
+// variable twice holds both values, and the log masks each, whichever one a
+// reader of the environment takes.
+//
+// Verifies: decision 0232 (the runner masks every credential value it holds)
+func TestEveryValueOfACredentialIsHeld(t *testing.T) {
+	t.Parallel()
+	cfg := Config{Environ: []string{"KEY=first", "OTHER=x", "KEY=second", "EMPTY="}, CredentialVariables: []string{"KEY", "EMPTY", "UNSET"}}
+	if got, want := cfg.heldCredentials(), []string{"first", "second"}; !slices.Equal(got, want) {
+		t.Errorf("heldCredentials = %q, want %q", got, want)
 	}
 }

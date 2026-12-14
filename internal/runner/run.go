@@ -57,12 +57,12 @@ type Config struct {
 	// pumi run gives it the environment it was given, so that tests can run
 	// several in parallel without changing each other's (decision 0587).
 	Environ []string
-	// Credentials names the variables of Environ that hold credentials that
+	// CredentialVariables names the variables of Environ that hold credentials that
 	// only the runner's own process uses, such as the provider API key that
 	// an adapter's api_key_env names, which the gateway sends. No process
 	// that the runner starts gets them, the log masks their values, and the
 	// runner hides its environment when it holds one (decision 0232).
-	Credentials []string
+	CredentialVariables []string
 	// Service is the client of RunnerService, through which the runner
 	// claims invocations and reports their results (decision 0152).
 	Service runnerv1alpha1connect.RunnerServiceClient
@@ -377,13 +377,13 @@ func Run(ctx context.Context, cfg Config) error {
 }
 
 // openHidden opens the repository of cfg for a run of an adapter. With a forge
-// adapter or a variable in Credentials, it first makes the process not
+// adapter or a variable in CredentialVariables, it first makes the process not
 // dumpable, so that no other process of the user reads the forge's token or a
 // provider API key from the runner's own environment, and keeps those
 // variables from every git command of the repository (forge-adapter FRG-004,
 // decision 0232). RunOne and MergeStatus both start from it.
 func openHidden(ctx context.Context, cfg Config) (repository, error) {
-	if cfg.Forge != nil || len(cfg.Credentials) > 0 {
+	if cfg.Forge != nil || len(cfg.CredentialVariables) > 0 {
 		if err := hideEnvironment(); err != nil {
 			return repository{}, fmt.Errorf("runner: the runner's environment, which holds credentials, could not be hidden: %w", err)
 		}

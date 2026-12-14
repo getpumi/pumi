@@ -4,6 +4,7 @@
 package runner
 
 import (
+	"os"
 	"syscall"
 	"testing"
 )
@@ -32,9 +33,9 @@ func TestARunnerWithAForgeHidesItsEnvironment(t *testing.T) {
 }
 
 // TestARunnerWithAProviderAPIKeyHidesItsEnvironment: a runner whose
-// environment holds a provider's API key makes its process not dumpable, so
-// that no process of the same user reads the key from /proc/<pid>/environ,
-// also without a forge adapter.
+// environment holds a provider's API key makes its process not dumpable when
+// it opens the repository, also without a forge adapter, so that no process
+// of the same user reads the key from /proc/<pid>/environ.
 //
 // It runs alone, not in parallel: the dumpable flag belongs to the whole test
 // process, and every runner with a forge adapter clears it, which would let
@@ -45,9 +46,14 @@ func TestARunnerWithAProviderAPIKeyHidesItsEnvironment(t *testing.T) {
 	if _, _, errno := syscall.RawSyscall(syscall.SYS_PRCTL, syscall.PR_SET_DUMPABLE, 1, 0); errno != 0 {
 		t.Fatal(errno)
 	}
-	f := newFixture(t, "success")
-	f.withProviderKey(t, providerVariable())
-	f.runOne(t)
+	variable := providerVariable()
+	cfg := Config{
+		Repository: newTestRepo(t).dir, Environ: append(os.Environ(), variable+"="+providerValue),
+		CredentialVariables: []string{variable},
+	}
+	if _, err := openHidden(t.Context(), cfg); err != nil {
+		t.Fatal(err)
+	}
 	dumpable, _, errno := syscall.RawSyscall(syscall.SYS_PRCTL, syscall.PR_GET_DUMPABLE, 0, 0)
 	if errno != 0 {
 		t.Fatal(errno)

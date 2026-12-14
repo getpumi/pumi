@@ -49,6 +49,15 @@ type plan struct {
 	questioned bool
 	// requested is whether the log requests an invocation of the plan.
 	requested bool
+	// archiveSteps are the invocations of the plan's archive step, whose
+	// result carries the workspace's tree, each with whether it archives the
+	// change when it succeeds: a round that leaves a tree, or a later round
+	// that compares with an archived tree. archived is whether one of them
+	// succeeded, after which the plan's change is archived (decision 0672).
+	// The kernel sets its archived tree on the same rule when it reads the
+	// invocation.finished (internal/kernel/run.go), and the two must agree.
+	archiveSteps map[string]bool
+	archived     bool
 	// escalation is the id of the plan's open escalation.raised, and
 	// question its question.
 	escalation, question string
@@ -116,7 +125,7 @@ const (
 func readPlans(ctx context.Context, s *Session) ([]*plan, map[string]*plan, error) {
 	res, err := s.Client.Query(ctx, &controlplanev1alpha1.QueryRequest{Filter: &controlplanev1alpha1.Filter{Types: []string{
 		events.TypePlanAdded, events.TypeTransitionFired, events.TypeInvocationRequested,
-		events.TypeEscalationRaised, events.TypeEscalationResolved, events.TypeInvocationResult,
+		events.TypeEscalationRaised, events.TypeEscalationResolved, events.TypeInvocationResult, events.TypeInvocationFinished,
 		events.TypeGrantRequested, events.TypeGrantAllowed, events.TypeGrantRefused,
 		events.TypeExceptionRequested, events.TypeArbitrationRuled, events.TypeRulingReversed,
 	}}})
@@ -194,11 +203,9 @@ func readEvent(e *cloudeventsv1.CloudEvent, order *[]*plan, byName map[string]*p
 			return p.readRequest(d)
 		}
 	case *eventsv1alpha1.InvocationResult:
-		if p, ok := byInvocation[d.GetInvocation()]; ok {
-			p.readCheckResult(d)
-			p.readRefiningResult(d)
-			return p.readResult(d)
-		}
+		return readInvocationResult(d, byInvocation)
+	case *eventsv1alpha1.InvocationFinished:
+		readInvocationFinished(d, byInvocation)
 	case *eventsv1alpha1.EscalationRaised:
 		if p, ok := byName[d.GetPlan()]; ok {
 			p.escalation, p.question = e.GetId(), d.GetQuestion()
@@ -258,6 +265,12 @@ func (p *plan) readRequest(d *eventsv1alpha1.InvocationRequested) error {
 		return err
 	}
 	p.inputTree = doc.GetInput().GetTree()
+	if doc.GetReturnsTree() {
+		if p.archiveSteps == nil {
+			p.archiveSteps = map[string]bool{}
+		}
+		p.archiveSteps[d.GetInvocation()] = doc.GetArchivedTree() != ""
+	}
 	if p.planning == nil {
 		p.planning = map[string]bool{}
 	}
@@ -265,6 +278,31 @@ func (p *plan) readRequest(d *eventsv1alpha1.InvocationRequested) error {
 	p.readCheckRequest(d, doc.GetOutputMessage())
 	p.readRefiningRequest(d, doc.GetOutputMessage(), p.inputTree)
 	return nil
+}
+
+// readInvocationResult adds what the result d says of the plan of its
+// invocation, which byInvocation gives.
+func readInvocationResult(d *eventsv1alpha1.InvocationResult, byInvocation map[string]*plan) error {
+	p, ok := byInvocation[d.GetInvocation()]
+	if !ok {
+		return nil
+	}
+	if _, archiving := p.archiveSteps[d.GetInvocation()]; archiving && d.GetTree() != "" {
+		p.archiveSteps[d.GetInvocation()] = true
+	}
+	p.readCheckResult(d)
+	p.readRefiningResult(d)
+	return p.readResult(d)
+}
+
+// readInvocationFinished notes that the plan of d's invocation, which
+// byInvocation gives, has its change archived when d says that an archive
+// step that archives it succeeded (decision 0672).
+func readInvocationFinished(d *eventsv1alpha1.InvocationFinished, byInvocation map[string]*plan) {
+	if p, ok := byInvocation[d.GetInvocation()]; ok && p.archiveSteps[d.GetInvocation()] &&
+		d.GetOutcome() == eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
+		p.archived = true
+	}
 }
 
 // readResult keeps the changes of the result d of one of the plan's

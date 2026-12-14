@@ -14,14 +14,41 @@ import (
 )
 
 // environ returns the environment of a process that the runner starts: the
-// runner's own, from which the variable of the forge's token is removed for
-// every process but the forge adapter (forge-adapter FRG-004).
+// runner's own without the variables of CredentialVariables (decision 0232), from
+// which the variable of the forge's token is also removed for every process
+// but the forge adapter (forge-adapter FRG-004).
 func (r *run) environ(forgeAdapter bool) []string {
-	env := r.cfg.environ()
+	env := r.cfg.withoutCredentials(r.cfg.environ())
 	if forgeAdapter || r.cfg.Forge == nil {
 		return r.withQuotePath(env)
 	}
 	return r.withQuotePath(without(env, r.cfg.Forge.TokenEnv))
+}
+
+// withoutCredentials returns env without each variable of Credentials.
+func (c Config) withoutCredentials(env []string) []string {
+	for _, variable := range c.CredentialVariables {
+		env = without(env, variable)
+	}
+	return env
+}
+
+// heldCredentials returns every value that the variables of CredentialVariables hold
+// in the runner's environment, which the log masks (decision 0232). A
+// variable that the environment sets more than once gives each of its values,
+// so that the mask does not depend on which one a reader takes.
+func (c Config) heldCredentials() []string {
+	env := c.environ()
+	var values []string
+	for _, variable := range c.CredentialVariables {
+		prefix := variable + "="
+		for _, entry := range env {
+			if value, found := strings.CutPrefix(entry, prefix); found && value != "" {
+				values = append(values, value)
+			}
+		}
+	}
+	return values
 }
 
 // environ returns the runner's environment: Environ, or the process's own
@@ -34,13 +61,15 @@ func (c Config) environ() []string {
 }
 
 // gitEnviron returns the environment of the runner's git commands: the
-// runner's, without the variable of the forge's token, since a workspace's
-// configuration is the agent's to write (forge-adapter FRG-004).
+// runner's, without the variables of CredentialVariables and of the forge's token,
+// since a workspace's configuration is the agent's to write (forge-adapter
+// FRG-004, decision 0232).
 func (c Config) gitEnviron() []string {
+	env := c.withoutCredentials(c.environ())
 	if c.Forge == nil {
-		return c.environ()
+		return env
 	}
-	return without(c.environ(), c.Forge.TokenEnv)
+	return without(env, c.Forge.TokenEnv)
 }
 
 // environOr returns a copy of env, or the process's environment when env is

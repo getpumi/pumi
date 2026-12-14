@@ -101,6 +101,7 @@ func MergeStatus(ctx context.Context, cfg Config, doc *runnerv1alpha1.Invocation
 		doc: status, log: log, budget: status.GetBudget(),
 	}
 	log.mask(r.forgeToken())
+	log.mask(cfg.heldCredentials()...)
 	out, err := r.mergeStatus(ctx)
 	if err != nil {
 		log.note("the merge status of %s could not be read: %v", status.GetInvocation(), err)

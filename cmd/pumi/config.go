@@ -88,7 +88,7 @@ func readConfig(path string) (*config, error) {
 	missing = append(missing, checkModels(path, file.GetModels())...)
 	missing = append(missing, checkProject(path, file.GetProject())...)
 	missing = append(missing, checkCheckPrograms(path, file.GetChecks())...)
-	missing = append(missing, checkForgeSection(path, file.GetForge())...)
+	missing = append(missing, checkForgeSection(path, file.GetForge(), file.GetModels())...)
 	missing = append(missing, checkLock(path, file)...)
 	missing = append(missing, checkGrantsWithin(path, file)...)
 	if err := errors.Join(missing...); err != nil {
@@ -187,8 +187,10 @@ var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 // hexadecimal, the name of the token's variable and the repository, and its
 // URL, when set, is an absolute http or https URL with no user name or
 // password (forge-adapter FRG-002), and its check interval is not negative
-// (ci-results CIR-005).
-func checkForgeSection(path string, f *configv1alpha1.Forge) []error {
+// (ci-results CIR-005). The token's variable is not the api_key_env of an
+// adapter: the runner gives that variable to no process, the forge adapter
+// included (decision 0232).
+func checkForgeSection(path string, f *configv1alpha1.Forge, models *configv1alpha1.Models) []error {
 	if f == nil {
 		return nil
 	}
@@ -204,6 +206,11 @@ func checkForgeSection(path string, f *configv1alpha1.Forge) []error {
 	}
 	if !envName.MatchString(f.GetTokenEnv()) {
 		problem("forge.token_env %q is not the name of an environment variable", f.GetTokenEnv())
+	}
+	for _, name := range slices.Sorted(maps.Keys(models.GetAdapters())) {
+		if a := models.GetAdapters()[name]; a.GetApiKeyEnv() != "" && a.GetApiKeyEnv() == f.GetTokenEnv() {
+			problem("forge.token_env %s is also the api_key_env of the adapter %q; the forge's token needs a variable of its own, because no process the runner starts gets a provider's key (decision 0232)", f.GetTokenEnv(), name)
+		}
 	}
 	if f.GetRepository() == "" {
 		problem("forge.repository is not set")
@@ -448,6 +455,31 @@ func (c *config) adapters() map[string]runner.Adapter {
 			Path: c.path(a.GetExecutable()), SHA256: a.GetSha256(),
 			SignIn:    a.GetCredentialMode() == configv1alpha1.Adapter_CREDENTIAL_MODE_SIGN_IN,
 			ReadPaths: slices.Clone(a.GetReadPaths()),
+		}
+	}
+	return out
+}
+
+// credentialVariables returns the variables that the api_key_env of each adapter on
+// the API key path names, in order. They hold the provider API keys, which
+// only the gateway in pumi's own process sends, so the runner gives them to
+// no process it starts (decision 0232).
+func (c *config) credentialVariables() []string {
+	var out []string
+	for _, name := range c.apiKeyAdapters() {
+		out = append(out, c.file.GetModels().GetAdapters()[name].GetApiKeyEnv())
+	}
+	return out
+}
+
+// apiKeyAdapters returns the names of the adapters on the API key path, in
+// order, whose keys the gateway sends (decision 0240).
+func (c *config) apiKeyAdapters() []string {
+	var out []string
+	adapters := c.file.GetModels().GetAdapters()
+	for _, name := range slices.Sorted(maps.Keys(adapters)) {
+		if adapters[name].GetCredentialMode() == configv1alpha1.Adapter_CREDENTIAL_MODE_API_KEY {
+			out = append(out, name)
 		}
 	}
 	return out

@@ -81,11 +81,8 @@ func serveGateway(ctx context.Context, cfg *config, env environment, log io.Writ
 		return nil, err
 	}
 	keys := map[string]string{}
-	for _, name := range slices.Sorted(maps.Keys(cfg.file.GetModels().GetAdapters())) {
+	for _, name := range cfg.apiKeyAdapters() {
 		a := cfg.file.GetModels().GetAdapters()[name]
-		if a.GetCredentialMode() != configv1alpha1.Adapter_CREDENTIAL_MODE_API_KEY {
-			continue
-		}
 		if keys[name] = env.getenv(a.GetApiKeyEnv()); keys[name] == "" {
 			return nil, fmt.Errorf("the environment variable %s, which the api_key_env of the adapter %q names, is not set or is empty", a.GetApiKeyEnv(), name)
 		}

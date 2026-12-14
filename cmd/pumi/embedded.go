@@ -556,6 +556,6 @@ func runnerConfig(cfg *config, gw *modelGateway, blobs blobstore.Store, dir, wor
 		Checks: cfg.checks(), Forge: cfg.forge(), CheckInterval: cfg.checkInterval(), Repository: dir, WorkDir: work, Output: out,
 		Blobs: blobstore.ForTenant(blobs, embeddedlog.Tenant), Gateway: runnerGateway(gw),
 		Models: roleModels(cfg), Fallbacks: fallbacks(cfg), Price: gateway.FigureCost, Maker: gateway.MakerOf,
-		QuoteParsers: cfg.quoteParsers(), QuoteProgram: quoteProgram(),
+		QuoteParsers: cfg.quoteParsers(), QuoteProgram: quoteProgram(), CredentialVariables: cfg.credentialVariables(),
 	}
 }

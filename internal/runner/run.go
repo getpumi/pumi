@@ -57,6 +57,12 @@ type Config struct {
 	// pumi run gives it the environment it was given, so that tests can run
 	// several in parallel without changing each other's (decision 0587).
 	Environ []string
+	// CredentialVariables names the variables of Environ that hold credentials that
+	// only the runner's own process uses, such as the provider API key that
+	// an adapter's api_key_env names, which the gateway sends. No process
+	// that the runner starts gets them, the log masks their values, and the
+	// runner hides its environment when it holds one (decision 0232).
+	CredentialVariables []string
 	// Service is the client of RunnerService, through which the runner
 	// claims invocations and reports their results (decision 0152).
 	Service runnerv1alpha1connect.RunnerServiceClient
@@ -371,14 +377,15 @@ func Run(ctx context.Context, cfg Config) error {
 }
 
 // openHidden opens the repository of cfg for a run of an adapter. With a forge
-// adapter, it first makes the process not dumpable, so that no other process
-// of the user reads the forge's token from the runner's own environment, and
-// keeps the token's variable from every git command of the repository
-// (forge-adapter FRG-004). RunOne and MergeStatus both start from it.
+// adapter or a variable in CredentialVariables, it first makes the process not
+// dumpable, so that no other process of the user reads the forge's token or a
+// provider API key from the runner's own environment, and keeps those
+// variables from every git command of the repository (forge-adapter FRG-004,
+// decision 0232). RunOne and MergeStatus both start from it.
 func openHidden(ctx context.Context, cfg Config) (repository, error) {
-	if cfg.Forge != nil {
+	if cfg.Forge != nil || len(cfg.CredentialVariables) > 0 {
 		if err := hideEnvironment(); err != nil {
-			return repository{}, fmt.Errorf("runner: the runner's environment, which holds the forge's token, could not be hidden: %w", err)
+			return repository{}, fmt.Errorf("runner: the runner's environment, which holds credentials, could not be hidden: %w", err)
 		}
 	}
 	return openRepository(ctx, cfg.Repository, cfg.gitEnviron())
@@ -522,8 +529,9 @@ func RunOne(ctx context.Context, cfg Config) (bool, error) {
 	}
 	r := &run{cfg: cfg, repo: repo, claim: claim, claimed: claimed, doc: claim.GetInvocation(), log: log, lease: lease{keepsLease: true}}
 	// The log of every invocation masks the forge's token (forge-adapter
-	// FRG-005).
+	// FRG-005) and each provider API key the runner holds (decision 0232).
 	log.mask(r.forgeToken())
+	log.mask(cfg.heldCredentials()...)
 	// The lease is renewed on its schedule from the claim until the report,
 	// also while no process of the invocation runs (getpumi/pumi#329).
 	r.startKeeper(ctx)

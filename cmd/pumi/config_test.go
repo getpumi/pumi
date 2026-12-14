@@ -253,6 +253,7 @@ func TestAForgeSection(t *testing.T) {
 		"a name with an equals":   {"token_env", "A=B"},
 		"a name that is a number": {"token_env", "1TOKEN"},
 		"no repository":           {"repository", ""},
+		"an adapter's key":        {"token_env", "OPENAI_API_KEY"},
 		"a relative URL":          {"url", "forge.example.com/x"},
 		"another scheme":          {"url", "ssh://forge.example.com"},
 		"a URL with no host":      {"url", "https:///x"},
@@ -261,7 +262,7 @@ func TestAForgeSection(t *testing.T) {
 			t.Parallel()
 			fields := maps.Clone(good)
 			fields[tc.field] = tc.value
-			_, err := readConfig(writeTestConfig(t, models(signedIn)+"\n"+section(fields)))
+			_, err := readConfig(writeTestConfig(t, models(signedIn, keyed)+"\n"+section(fields)))
 			if err == nil || !strings.Contains(err.Error(), "forge."+tc.field) {
 				t.Errorf("readConfig = %v, want an error that names forge.%s", err, tc.field)
 			}
@@ -516,5 +517,30 @@ func checkIsTheFirstWorkflow(t *testing.T, path string) {
 		if wantText, wantOK := want.Task(id); gotText != wantText || gotOK != wantOK {
 			t.Errorf("the task %q is %q, want %q", id, gotText, wantText)
 		}
+	}
+}
+
+// TestTheRunnerHoldsTheProviderAPIKeysAsCredentials: the variable that the
+// api_key_env of each adapter on the API key path names is a credential of
+// the runner, which no process it starts gets, and an adapter on the sign-in
+// path names none (decision 0232).
+//
+// Verifies: decision 0232 (the provider API key never reaches the adapter)
+func TestTheRunnerHoldsTheProviderAPIKeysAsCredentials(t *testing.T) {
+	t.Parallel()
+	claude := adapterText("claude-code", `executable: "bin/adapter-claude-code" sha256: "`+validSHA+`" credential_mode: CREDENTIAL_MODE_API_KEY api_key_env: "PUMI_TEST_ANTHROPIC_KEY"`)
+	cfg, err := readConfig(writeTestConfig(t, models(claude, keyed, defaultOnClaude)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := runnerConfig(cfg, nil, nil, "dir", "work", nil).CredentialVariables, []string{"PUMI_TEST_ANTHROPIC_KEY", "OPENAI_API_KEY"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("the runner's credential variables are %v, want %v, in the order of the adapters' names", got, want)
+	}
+	cfg, err = readConfig(writeTestConfig(t, models(signedIn)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := runnerConfig(cfg, nil, nil, "dir", "work", nil).CredentialVariables; len(got) != 0 {
+		t.Errorf("the runner's credential variables with only the sign-in path are %v, want none", got)
 	}
 }

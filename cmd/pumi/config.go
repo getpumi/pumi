@@ -453,6 +453,21 @@ func (c *config) adapters() map[string]runner.Adapter {
 	return out
 }
 
+// credentials returns the variables that the api_key_env of each adapter on
+// the API key path names, in order. They hold the provider API keys, which
+// only the gateway in pumi's own process sends, so the runner gives them to
+// no process it starts (decision 0232).
+func (c *config) credentials() []string {
+	var out []string
+	adapters := c.file.GetModels().GetAdapters()
+	for _, name := range slices.Sorted(maps.Keys(adapters)) {
+		if a := adapters[name]; a.GetCredentialMode() == configv1alpha1.Adapter_CREDENTIAL_MODE_API_KEY {
+			out = append(out, a.GetApiKeyEnv())
+		}
+	}
+	return out
+}
+
 // checks returns the check programs for the runner by the component name
 // of the check, each executable an absolute path (decision 0272).
 func (c *config) checks() map[string]runner.Check {

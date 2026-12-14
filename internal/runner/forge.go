@@ -14,14 +14,50 @@ import (
 )
 
 // environ returns the environment of a process that the runner starts: the
-// runner's own, from which the variable of the forge's token is removed for
-// every process but the forge adapter (forge-adapter FRG-004).
+// runner's own without the variables of Credentials (decision 0232), from
+// which the variable of the forge's token is also removed for every process
+// but the forge adapter (forge-adapter FRG-004).
 func (r *run) environ(forgeAdapter bool) []string {
-	env := r.cfg.environ()
+	env := r.cfg.withoutCredentials(r.cfg.environ())
 	if forgeAdapter || r.cfg.Forge == nil {
 		return r.withQuotePath(env)
 	}
 	return r.withQuotePath(without(env, r.cfg.Forge.TokenEnv))
+}
+
+// withoutCredentials returns env without each variable of Credentials.
+func (c Config) withoutCredentials(env []string) []string {
+	for _, variable := range c.Credentials {
+		env = without(env, variable)
+	}
+	return env
+}
+
+// heldCredentials returns the values that the variables of Credentials hold
+// in the runner's environment, which the log masks (decision 0232).
+func (c Config) heldCredentials() []string {
+	var values []string
+	for _, variable := range c.Credentials {
+		if value := valueOf(c.environ(), variable); value != "" {
+			values = append(values, value)
+		}
+	}
+	return values
+}
+
+// valueOf returns the value of the variable in env, the last one when env
+// sets it more than once, or "" when env does not set it.
+func valueOf(env []string, variable string) string {
+	if variable == "" {
+		return ""
+	}
+	prefix := variable + "="
+	for i := len(env) - 1; i >= 0; i-- {
+		if value, found := strings.CutPrefix(env[i], prefix); found {
+			return value
+		}
+	}
+	return ""
 }
 
 // environ returns the runner's environment: Environ, or the process's own
@@ -34,13 +70,15 @@ func (c Config) environ() []string {
 }
 
 // gitEnviron returns the environment of the runner's git commands: the
-// runner's, without the variable of the forge's token, since a workspace's
-// configuration is the agent's to write (forge-adapter FRG-004).
+// runner's, without the variables of Credentials and of the forge's token,
+// since a workspace's configuration is the agent's to write (forge-adapter
+// FRG-004, decision 0232).
 func (c Config) gitEnviron() []string {
+	env := c.withoutCredentials(c.environ())
 	if c.Forge == nil {
-		return c.environ()
+		return env
 	}
-	return without(c.environ(), c.Forge.TokenEnv)
+	return without(env, c.Forge.TokenEnv)
 }
 
 // environOr returns a copy of env, or the process's environment when env is
@@ -65,17 +103,10 @@ func without(env []string, variable string) []string {
 // or "" when there is no forge adapter or the variable is not set. The runner
 // reads it only to keep it out of what leaves the runner (FRG-005).
 func (r *run) forgeToken() string {
-	if r.cfg.Forge == nil || r.cfg.Forge.TokenEnv == "" {
+	if r.cfg.Forge == nil {
 		return ""
 	}
-	prefix := r.cfg.Forge.TokenEnv + "="
-	env := r.cfg.environ()
-	for i := len(env) - 1; i >= 0; i-- {
-		if value, found := strings.CutPrefix(env[i], prefix); found {
-			return value
-		}
-	}
-	return ""
+	return valueOf(r.cfg.environ(), r.cfg.Forge.TokenEnv)
 }
 
 // holdsForgeToken reports whether any of texts holds the forge's token.

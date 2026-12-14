@@ -30,3 +30,29 @@ func TestARunnerWithAForgeHidesItsEnvironment(t *testing.T) {
 		t.Errorf("the runner's process is dumpable (%d), want not, so that its environment is hidden", dumpable)
 	}
 }
+
+// TestARunnerWithAProviderAPIKeyHidesItsEnvironment: a runner whose
+// environment holds a provider's API key makes its process not dumpable, so
+// that no process of the same user reads the key from /proc/<pid>/environ,
+// also without a forge adapter.
+//
+// It runs alone, not in parallel: the dumpable flag belongs to the whole test
+// process, and every runner with a forge adapter clears it, which would let
+// this test pass with the behavior broken (decision 0587).
+//
+// Verifies: decision 0232 (the provider API key never reaches the adapter)
+func TestARunnerWithAProviderAPIKeyHidesItsEnvironment(t *testing.T) {
+	if _, _, errno := syscall.RawSyscall(syscall.SYS_PRCTL, syscall.PR_SET_DUMPABLE, 1, 0); errno != 0 {
+		t.Fatal(errno)
+	}
+	f := newFixture(t, "success")
+	f.withProviderKey(t, providerVariable())
+	f.runOne(t)
+	dumpable, _, errno := syscall.RawSyscall(syscall.SYS_PRCTL, syscall.PR_GET_DUMPABLE, 0, 0)
+	if errno != 0 {
+		t.Fatal(errno)
+	}
+	if dumpable != 0 {
+		t.Errorf("the runner's process is dumpable (%d), want not, so that its environment is hidden", dumpable)
+	}
+}

@@ -518,3 +518,27 @@ func checkIsTheFirstWorkflow(t *testing.T, path string) {
 		}
 	}
 }
+
+// TestTheRunnerHoldsTheProviderAPIKeysAsCredentials: the variable that the
+// api_key_env of each adapter on the API key path names is a credential of
+// the runner, which no process it starts gets, and an adapter on the sign-in
+// path names none (decision 0232).
+//
+// Verifies: decision 0232 (the provider API key never reaches the adapter)
+func TestTheRunnerHoldsTheProviderAPIKeysAsCredentials(t *testing.T) {
+	t.Parallel()
+	cfg, err := readConfig(writeTestConfig(t, models(signedIn, keyed, defaultOnClaude)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := runnerConfig(cfg, nil, nil, "dir", "work", nil).Credentials; !reflect.DeepEqual(got, []string{"OPENAI_API_KEY"}) {
+		t.Errorf("the runner's credentials are %v, want [OPENAI_API_KEY]", got)
+	}
+	cfg, err = readConfig(writeTestConfig(t, models(signedIn)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := runnerConfig(cfg, nil, nil, "dir", "work", nil).Credentials; len(got) != 0 {
+		t.Errorf("the runner's credentials with only the sign-in path are %v, want none", got)
+	}
+}

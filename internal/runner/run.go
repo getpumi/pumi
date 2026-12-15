@@ -401,18 +401,28 @@ func openHidden(ctx context.Context, cfg Config) (repository, error) {
 // as the log, and reads its standard output as lines: the usage figures
 // that the adapter passes while it runs, which the runner writes to the log
 // as they arrive, and the result as the last line (decisions 0158, 0241
-// and 0252). The refusals of the result go into invocation.result, and a
-// result with the status limited fails the invocation with the limit as
-// its reason in the log (decision 0249). It parses the structured output strictly into the message that
-// the document names, computes the resulting tree from the workspace and
+// and 0252). The refusals of every result that the runner read go into
+// invocation.result, whatever the outcome, and a result with the status
+// limited fails the invocation with the limit as its reason in the log
+// (decision 0249). It parses the structured output strictly into the message
+// that the document names, computes the resulting tree from the workspace and
 // fails the invocation when a file was written outside the allowed paths,
-// before the result is appended (decisions 0159, 0160 and 0162). It then
-// uploads each output file that the adapter reports to the blob store and
-// records its path and hash in the result; a path outside the workspace
-// fails the invocation (decision 0160). Only an invocation that succeeded
-// has output files. An agent run that ends failed or cap reached keeps the
+// before the result is appended (decisions 0159, 0160 and 0162).
+//
+// One function, decide, gives the outcome from the facts of how the run ended,
+// whatever way the adapter exited: usage that cannot be counted fails the
+// invocation, else a cancel gives cancelled, else the wall-time limit or a cap
+// gives cap reached, else a failed exit, result or later step gives failed,
+// else the result's status decides (requirement END-003). Only an invocation
+// that succeeded then checks its evidence, records the forge's result and
+// uploads each output file that the adapter reports to the blob store, with its
+// path and hash in the result, and a step that fails fails the invocation; a
+// path outside the workspace fails it (decision 0160). An invocation that does
+// not succeed has no output files, an agent run that does not succeed has no
+// structured output, and an agent run that ends failed or cap reached keeps the
 // workspace's tree when it changed only allowed paths, whatever the adapter
-// wrote, so that the retry continues from its work (decision 0348).
+// wrote, so that the retry continues from its work (decision 0348, requirements
+// END-005 and END-006).
 //
 // The runner masks the values of the credentials it holds for the
 // invocation, the gateway token included, in the log batches, in Output
@@ -451,7 +461,10 @@ func openHidden(ctx context.Context, cfg Config) (repository, error) {
 // what the first run left of the budget, and reports that run's result
 // with the usage of both and the switch of the role; when the claim says
 // that the role is on its fallback, it starts only the fallback's adapter
-// (decision 0246).
+// (decision 0246). The report carries the switch only when the fallback's
+// adapter started: with none of the budget left, or an adapter that cannot
+// start, the invocation fails with the first run's work and no switch
+// (requirement END-007).
 //
 // After an agent run succeeds, when its output message holds Evidence and its
 // output asks for no commands, the runner checks the output's evidence in a
@@ -462,8 +475,10 @@ func openHidden(ctx context.Context, cfg Config) (repository, error) {
 // simple command within the run's granted commands, and supervised as the
 // adapter is, so that a cancel, the wall-time limit or a stop ends the
 // invocation as for the adapter. The result's evidence check holds what did
-// not hold; the outcome stays succeeded (decision 0424, judging-evidence
-// EVD-003, EVD-004 and EVD-010).
+// not hold; the outcome stays succeeded, unless the check cannot be made, as
+// when the base commit is missing, which fails the invocation as any failed run
+// (decision 0424, judging-evidence EVD-003, EVD-004 and EVD-010, requirement
+// END-006). No checkout, quote or command starts once the lease is lost.
 //
 // Before it starts the forge adapter for a read of the check results, the
 // runner waits the CheckInterval of the configuration, renewing the lease and
@@ -503,7 +518,13 @@ func openHidden(ctx context.Context, cfg Config) (repository, error) {
 // returns the error: an invocation with no result is in doubt (decisions
 // 0182 and 0199). A call that cannot reach the control plane ends the
 // invocation only once the lease would have ended, so the wall-time limit
-// holds meanwhile (decision 0205).
+// holds meanwhile (decision 0205). A lease that is found lost after the
+// adapter exited, while the runner checks the evidence, stores the log or
+// sends its last batch, or before the fallback would start, starts no more work
+// and sends no report, and RunOne returns the lost lease's error, as when it is
+// lost while the adapter runs; a last batch that cannot reach the control plane
+// while the lease holds is noted, and the report goes out with the full log
+// (requirements END-001 and END-002).
 func RunOne(ctx context.Context, cfg Config) (bool, error) {
 	if err := cfg.check(); err != nil {
 		return false, err
@@ -580,7 +601,9 @@ type run struct {
 // result with both runs' usage and the switch of the role; both runs are
 // in the one log. When the claim says that the role is already on its
 // fallback, the runner starts only the fallback's adapter, and a limit
-// fails the invocation (decision 0246).
+// fails the invocation (decision 0246). With none of the budget left for the
+// fallback, a lease that is lost, or a fallback whose adapter cannot start, it
+// reports no switch (requirements END-001 and END-007).
 func (r *run) do(ctx context.Context) error {
 	r.budget = r.doc.GetBudget()
 	role := r.doc.GetModelRole()
@@ -602,22 +625,41 @@ func (r *run) do(ctx context.Context) error {
 	if !first.limited || r.onFallback || !hasFallback {
 		return r.report(ctx, first.result, first.outcome, first.problem, first.events...)
 	}
+	left, ok := remaining(r.budget, first.result.GetUsage())
+	if !ok {
+		r.log.note("the model role %s does not switch to its fallback, the model %s on the adapter %s: the first run left none of the budget for it (decision 0246)",
+			role, fallback.Model, fallback.Adapter)
+		return r.report(ctx, first.result, first.outcome, first.problem)
+	}
 	switched, err := r.switchEvent(fallback)
 	if err != nil {
 		return r.report(ctx, first.result, eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, err)
 	}
-	left, ok := remaining(r.budget, first.result.GetUsage())
-	if !ok {
-		r.log.note("the model role %s switches to its fallback, the model %s on the adapter %s, but the first run left none of the budget for it (decision 0246)",
-			role, fallback.Model, fallback.Adapter)
-		return r.report(ctx, first.result, first.outcome, first.problem, switched)
+	// The lease may have been lost since the first run ended, and then the
+	// fallback runs no more than the first run's report is sent (requirement
+	// END-001).
+	if lost := r.leaseLost(ctx); lost != nil {
+		return lost.ended
 	}
-	r.log.note("the model role %s switches to its fallback, the model %s on the adapter %s, after the provider's limit stopped its run on the adapter %s; the fallback runs once in a fresh checkout of the input tree with %d tokens, %d microdollars and %d s of the budget left, and the role stays on it until pumi role reset %s (decision 0246)",
+	// The note is written before the fallback's adapter starts, which may not
+	// (requirement END-007), so it says what the runner tries, and when the role
+	// switches.
+	r.log.note("the model role %s tries its fallback, the model %s on the adapter %s, after the provider's limit stopped its run on the adapter %s: the fallback runs once in a fresh checkout of the input tree with %d tokens, %d microdollars and %d s of the budget left, and the role switches to its fallback, and stays on it until pumi role reset %s, only when the fallback's adapter starts (decision 0246)",
 		role, fallback.Model, fallback.Adapter, r.adapter, left.GetTokens(), left.GetCostMicrodollars(), left.GetSeconds(), role)
 	r.onFallback, r.budget = true, left
 	second := r.attempt(ctx)
 	if second.ended != nil {
 		return second.ended
+	}
+	if !second.started {
+		// The fallback's adapter did not run: it could not start, as when its
+		// SHA-256 differs from the pinned one, which fails the invocation with
+		// the reason, or a cancel came while the runner waited, which cancels
+		// it. The attempt has the outcome and the reason of its own, which the
+		// invocation ends with, with the first run's work and usage and with no
+		// switch, so that the role stays on its own adapter (requirement
+		// END-007).
+		return r.report(ctx, first.result, second.outcome, second.problem)
 	}
 	second.result.Usage = addUsage(first.result.GetUsage(), second.result.GetUsage())
 	return r.report(ctx, second.result, second.outcome, second.problem, switched)
@@ -632,15 +674,27 @@ type attempt struct {
 	// ended is the error that ends the invocation without a report.
 	ended error
 	// limited is set when the provider's usage or rate limit stopped the
-	// run, which the runner did not stop and whose caps were not reached
-	// (decision 0249).
+	// run, which nothing else stopped (decision 0249).
 	limited bool
+	// started is set when the adapter of the run started.
+	started bool
 	// events are the events that the report carries with the result.
 	events []*cloudeventsv1.CloudEvent
 }
 
+// failedBefore returns the attempt of a run whose adapter did not start, or
+// did not run, for the reason err: failed.
+func (r *run) failedBefore(result *eventsv1alpha1.InvocationResult, err error) attempt {
+	d := decide(ending{later: err})
+	return attempt{result: result, outcome: d.outcome, problem: d.reason}
+}
+
 // attempt runs the adapter once in a new directory, which it removes
-// after, and judges how it ended.
+// after, and decides how it ended: it collects the facts of the run, decides
+// the outcome from them, and only for a run that succeeded checks the
+// evidence of its output, records the forge's result and uploads the output
+// files, deciding again with what each found (requirements END-003 to
+// END-006).
 func (r *run) attempt(ctx context.Context) attempt {
 	result := &eventsv1alpha1.InvocationResult{Invocation: r.doc.GetInvocation(), Maker: r.maker(), Model: r.model()}
 	r.adapter, r.meter = "", nil
@@ -666,29 +720,59 @@ func (r *run) attempt(ctx context.Context) attempt {
 		// that ends the invocation without a report (decision 0182).
 		return attempt{ended: ctx.Err()}
 	case err != nil:
-		return attempt{result: result, outcome: eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, problem: err}
+		return r.failedBefore(result, err)
 	case ex.ended != nil:
 		return attempt{ended: ex.ended}
 	case ex.unstarted:
 		// A cancel while the runner waited: the adapter never started.
 		result.Usage = &eventsv1alpha1.InvocationResult_Usage{}
-		return attempt{result: result, outcome: eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED}
-	case gerr != nil:
-		// The adapter ran: its work is kept as for any other failed run
-		// (decision 0348).
-		r.keepTreeOfFailedRun(ctx, ex, eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, work, index, result)
-		return attempt{result: result, outcome: eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, problem: gerr}
+		d := decide(ending{cancelled: true})
+		return attempt{result: result, outcome: d.outcome}
 	}
-	outcome, err := r.judge(ctx, ex, mt, work, index, totals, result)
-	limited := ex.result.GetStatus() == harnessv1alpha1.Result_STATUS_LIMITED && ex.waitErr == nil && ex.readErr == nil &&
-		!ex.cancelled && !ex.capped && outcome == eventsv1alpha1.InvocationFinished_OUTCOME_FAILED
-	if err == nil {
-		var ended error
-		if outcome, ended, err = r.checkEvidence(ctx, ex, mt, dir, outcome, result); ended != nil {
-			return attempt{ended: ended}
-		}
+	s := r.settle(ctx, ex, mt, work, index, totals, gerr, result)
+	d, evs, ended := r.finish(ctx, ex, mt, dir, work, &s, result)
+	if ended != nil {
+		return attempt{ended: ended}
 	}
-	return r.recordForge(ctx, work, attempt{result: result, outcome: outcome, problem: err, limited: limited})
+	r.keepFor(result, d.outcome, s, d.reason)
+	return attempt{result: result, outcome: d.outcome, problem: d.reason, limited: d.limited, started: true, events: evs}
+}
+
+// finish decides the outcome of the settled run, and only for a run that
+// succeeded checks the evidence of its output, records the forge's result and
+// uploads its output files, deciding again with what each found: each adds a
+// stop or an error to the facts of s. The output files are uploaded last, so
+// that the blob store gets none of an invocation that failed, reached a cap or
+// was cancelled (decision 0351). It returns the events of the forge's record,
+// and ended, the error that ends the invocation without a report.
+func (r *run) finish(ctx context.Context, ex *execution, mt protoreflect.MessageType, dir, work string, s *settled, result *eventsv1alpha1.InvocationResult) (d decision, evs []*cloudeventsv1.CloudEvent, ended error) {
+	const succeeded = eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED
+	if d = decide(s.ending); d.outcome != succeeded {
+		return d, nil, nil
+	}
+	stop, err := r.checkEvidence(ctx, ex, mt, dir, result)
+	if stop != nil && stop.ended != nil {
+		return d, nil, stop.ended
+	}
+	if stop != nil {
+		s.cancelled, s.capped = stop.cancelled, stop.capped
+	}
+	if err != nil {
+		s.later = err
+	}
+	if d = decide(s.ending); d.outcome != succeeded {
+		return d, nil, nil
+	}
+	var files []*eventsv1alpha1.InvocationResult_OutputFile
+	if evs, err = r.recordForge(ctx, work, result); err == nil {
+		files, err = r.upload(ctx, work, s.files)
+	}
+	if err != nil {
+		s.later, evs = err, nil
+		d = decide(s.ending)
+	}
+	result.OutputFiles = files
+	return d, evs, nil
 }
 
 // maker returns the maker of the model that the run of an agent run is
@@ -966,32 +1050,76 @@ func hashFile(path string) (string, error) {
 }
 
 // report adds the reason the invocation failed to the log when problem is
-// not nil, stores the full log in the blob store and records its hash in
-// result, sends the remaining log and reports the result with the outcome
-// and the events evs (decisions 0034 and 0232). When the log cannot be stored, the result has
-// no log hash, the log sent says why, and the outcome stands.
+// not nil, sends the remaining log, stores the full log in the blob store and
+// records its hash in result, and reports the result with the outcome and the
+// events evs (decisions 0034 and 0232). When the log cannot be stored, the
+// result has no log hash, the log sent says why, and the outcome stands.
+//
+// A run whose lease was lost reports nothing and returns the lost lease's error
+// (requirement END-001). It starts nothing once the keeper found the lease lost:
+// it neither sends the batch nor stores the log. It stops when a batch says that
+// the lease is not current, or the keeper finds it lost while the log is stored.
+// A last batch that cannot reach the control plane while the lease holds does
+// not drop the result. The note of that failure is written before the full log is
+// stored, so that the log that the report carries the hash of holds it, with the
+// lines of the batch; no batch carries it (requirement END-002).
 func (r *run) report(ctx context.Context, result *eventsv1alpha1.InvocationResult, outcome eventsv1alpha1.InvocationFinished_Outcome, problem error, evs ...*cloudeventsv1.CloudEvent) error {
 	if problem != nil {
 		r.log.note("the invocation %s failed: %v", r.doc.GetInvocation(), problem)
 	}
 	r.log.end()
+	if lost := r.leaseLost(ctx); lost != nil {
+		return lost.ended
+	}
+	if err := r.sendLastBatch(ctx); err != nil {
+		return err
+	}
 	hash, err := r.cfg.Blobs.Put(ctx, bytes.NewReader(r.log.full()))
 	if err != nil {
 		r.log.note("the log of %s could not be stored: %v", r.doc.GetInvocation(), err)
 		r.log.end()
+		// The note goes in a batch, which is all that holds it.
+		if err := r.sendLastBatch(ctx); err != nil {
+			return err
+		}
 	}
 	result.LogBlobHash = hash
-	if err := r.sendLog(ctx); err != nil {
-		return err
-	}
 	// The report ends the lease, so no heartbeat follows it.
 	r.stopKeeper()
+	if r.lost != nil {
+		return r.lost
+	}
 	_, err = r.cfg.Service.Report(ctx, &runnerv1alpha1.ReportRequest{
 		Invocation: r.doc.GetInvocation(), LeaseNumber: r.claim.GetLeaseNumber(), Result: result, Outcome: outcome, Events: evs,
 	})
 	if err != nil {
 		return fmt.Errorf("runner: the report of %s: %w", r.doc.GetInvocation(), err)
 	}
+	return nil
+}
+
+// sendLastBatch sends the log output that has not been sent, for the report. It
+// returns the error that ends the invocation without a report when the batch
+// says that the lease is lost, or the keeper found it lost; any other failure,
+// which is the control plane that cannot be reached while the lease holds, it
+// notes in the log, where the full log that the report carries the hash of gets
+// it, and returns nil, with the keeper running again.
+func (r *run) sendLastBatch(ctx context.Context) error {
+	err := r.sendLog(ctx)
+	if err == nil {
+		return nil
+	}
+	// The lease's fields are the run's only once the keeper stopped.
+	r.stopKeeper()
+	if r.lost != nil {
+		return r.lost
+	}
+	if lost := r.lostBy(err); lost != nil {
+		return lost
+	}
+	r.log.note("the control plane could not be reached for the last log batch of %s, whose lines the full log holds: %v", r.doc.GetInvocation(), err)
+	r.log.end()
+	r.startKeeper(ctx)
 	return nil
 }
 

@@ -15,6 +15,7 @@ import (
 
 	"google.golang.org/protobuf/encoding/protojson"
 
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	forgev1alpha1 "getpumi.dev/pumi/api/gen/pumi/forge/v1alpha1"
 )
 
@@ -25,9 +26,9 @@ import (
 // tree to the merged tree and its output to the adapter's with the conflicting
 // paths. It returns an error, with the result left as it was, when the output,
 // the commit, its history or its tree is missing or wrong.
-func (r *run) mergeTrunk(ctx context.Context, work string, a *attempt) error {
+func (r *run) mergeTrunk(ctx context.Context, work string, result *eventsv1alpha1.InvocationResult) error {
 	var out forgev1alpha1.Update
-	if err := protojson.Unmarshal([]byte(a.result.GetOutput()), &out); err != nil {
+	if err := protojson.Unmarshal([]byte(result.GetOutput()), &out); err != nil {
 		return fmt.Errorf("the update's output does not parse: %w", err)
 	}
 	g := r.repo
@@ -61,7 +62,7 @@ func (r *run) mergeTrunk(ctx context.Context, work string, a *attempt) error {
 	if err != nil {
 		return fmt.Errorf("the update's output could not be written: %w", err)
 	}
-	a.result.Output, a.result.Tree = string(data), tree
+	result.Output, result.Tree = string(data), tree
 	return nil
 }
 

@@ -118,6 +118,8 @@ func checkOneSwitch(t *testing.T, report *runnerv1alpha1.ReportRequest) {
 // the budget that the first run left, and reports that run's result with
 // both runs' usage, both runs in the log and the switch of the role
 // (decision 0246).
+//
+// Verifies: END-007
 func TestALimitSwitchesTheRoleToItsFallback(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, "limited but the fallback")
@@ -134,8 +136,11 @@ func TestALimitSwitchesTheRoleToItsFallback(t *testing.T) {
 	if got := f.gateway.adapters(); !slices.Equal(got, []string{fakeAdapterName, fallbackAdapterName}) {
 		t.Errorf("the runner opened the gateway for %q, want %s and then %s", got, fakeAdapterName, fallbackAdapterName)
 	}
-	if !strings.Contains(log, runnerPrefix+"the model role frontier switches to its fallback, the model "+fallbackModel+" on the adapter "+fallbackAdapterName) {
-		t.Errorf("the log does not say that the role switched; it is\n%s", log)
+	// The note is written before the fallback's adapter starts, so it says that
+	// the runner tries the fallback and that the role switches when it starts.
+	if !strings.Contains(log, runnerPrefix+"the model role frontier tries its fallback, the model "+fallbackModel+" on the adapter "+fallbackAdapterName) ||
+		!strings.Contains(log, "the role switches to its fallback, and stays on it until pumi role reset frontier, only when the fallback's adapter starts") {
+		t.Errorf("the log does not say that the runner tries the fallback and the role switches only when it starts; it is\n%s", log)
 	}
 	if got := f.changed(t, report.GetResult().GetTree()); !slices.Equal(got, []string{"internal/runner/b.go"}) {
 		t.Errorf("the resulting tree changes %q, want only the fallback run's internal/runner/b.go", got)
@@ -153,6 +158,77 @@ func TestALimitSwitchesTheRoleToItsFallback(t *testing.T) {
 	if invs := sentInvocations(t, log); len(invs) != 2 || !proto.Equal(invs[1].GetBudget(), left) {
 		t.Errorf("the harness invocations are %v, want the fallback run's budget to be %v", invs, left)
 	}
+}
+
+// TestALeaseLostBeforeTheFallbackStartsNoFallback: the provider's limit stops
+// the run, and a heartbeat after its adapter exited says that the lease is not
+// current; the fallback's adapter does not start, and nothing is reported.
+//
+// Verifies: END-001
+func TestALeaseLostBeforeTheFallbackStartsNoFallback(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, "limited but the fallback")
+	f.withFallback(t, false)
+	f.loseTheLeaseAfterTheAdapterExits(t, leaseNotCurrent)
+	ran, err := RunOne(t.Context(), f.cfg)
+	if !ran || err == nil || !strings.Contains(err.Error(), "the lease is not current") {
+		t.Errorf("RunOne = %v, %v; want true and the heartbeat's error", ran, err)
+	}
+	if got := f.gateway.adapters(); !slices.Equal(got, []string{fakeAdapterName}) {
+		t.Errorf("the runner opened the gateway for %q, want only %s: the fallback's adapter must not start", got, fakeAdapterName)
+	}
+	if len(f.service.reports) != 0 {
+		t.Errorf("the runner reported %v after it lost the lease", f.service.reports)
+	}
+}
+
+// TestAFallbackThatDoesNotRunIsNoSwitch: the report carries model_role.switched
+// only when the fallback's adapter started; with none of the budget left for
+// it, or an adapter that cannot start, the invocation fails with no switch.
+//
+// Verifies: END-007
+func TestAFallbackThatDoesNotRunIsNoSwitch(t *testing.T) {
+	t.Parallel()
+	t.Run("no budget left", func(t *testing.T) {
+		t.Parallel()
+		f := newFixture(t, "limited but the fallback")
+		f.withFallback(t, false)
+		// The first run used all of the budget's tokens.
+		f.gateway.totals.Tokens = f.doc.GetBudget().GetTokens()
+		report := f.runOne(t)
+		log := f.service.log()
+		if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED {
+			t.Errorf("the outcome is %v, want failed; the log is\n%s", report.GetOutcome(), log)
+		}
+		if len(report.GetEvents()) != 0 {
+			t.Errorf("the report carries %v, want no switch", report.GetEvents())
+		}
+		if !strings.Contains(log, "left none of the budget") {
+			t.Errorf("the log does not say that the first run left none of the budget; it is\n%s", log)
+		}
+		if got := startedPaths(log); len(got) != 1 {
+			t.Errorf("the runner started %q, want only the role's adapter", got)
+		}
+	})
+	t.Run("the fallback's adapter has another SHA-256", func(t *testing.T) {
+		t.Parallel()
+		f := newFixture(t, "limited but the fallback")
+		f.withFallback(t, false)
+		a := f.cfg.Adapters[fallbackAdapterName]
+		a.SHA256 = strings.Repeat("0", 64)
+		f.cfg.Adapters[fallbackAdapterName] = a
+		report := f.runOne(t)
+		log := f.service.log()
+		if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED {
+			t.Errorf("the outcome is %v, want failed; the log is\n%s", report.GetOutcome(), log)
+		}
+		if len(report.GetEvents()) != 0 {
+			t.Errorf("the report carries %v, want no switch", report.GetEvents())
+		}
+		if !strings.Contains(log, "has the SHA-256 "+fakeAdapterHash(t)) {
+			t.Errorf("the log does not name the SHA-256 that differs; it is\n%s", log)
+		}
+	})
 }
 
 // TestASignInFallbackGetsTheFallbacksModel: on the sign-in path the

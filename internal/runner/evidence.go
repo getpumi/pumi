@@ -36,11 +36,15 @@ const rerunOutputLimit = 4000
 // ARB-004). For a side, the quotes are checked in the checkout of the input
 // trees, and the commands run in a checkout of the result's tree when it has
 // one, so that an experiment on a patched copy runs again, and each rerun is
-// recorded. It returns the outcome of the invocation,
-// which stays outcome unless a command's rerun ends the invocation as the
-// adapter's run would: cancelled or cap reached, with no structured output;
-// ended is the error that ends the invocation without a report, and problem
-// why it failed.
+// recorded. It decides no outcome: it returns the supervision that stopped the
+// check, when one did, which is a cancel, the wall-time limit, or the end of the
+// invocation without a report (ended), and the error that failed the check, as
+// when the evidence checkout cannot be made or a parser module cannot be read
+// from the base commit (requirement END-006).
+//
+// The check starts no work once the lease is lost: it returns the lost lease
+// before it checks any tree out, resolves a quote or runs a command again
+// (requirement END-001).
 //
 // It checks the input trees out again, as for the adapter's run, into a new
 // directory beside the workspace, so that nothing that the judge wrote in its
@@ -49,38 +53,38 @@ const rerunOutputLimit = 4000
 // in the runner's environment without the forge's token, as the adapter of an
 // agent run does, with the command in PUMI_EVIDENCE_COMMAND (forge-adapter
 // FRG-004).
-func (r *run) checkEvidence(ctx context.Context, ex *execution, mt protoreflect.MessageType, dir string, outcome eventsv1alpha1.InvocationFinished_Outcome, result *eventsv1alpha1.InvocationResult) (final eventsv1alpha1.InvocationFinished_Outcome, ended, problem error) {
-	checked, side := r.checkedOutput(mt, outcome, result)
+func (r *run) checkEvidence(ctx context.Context, ex *execution, mt protoreflect.MessageType, dir string, result *eventsv1alpha1.InvocationResult) (stop *execution, err error) {
+	checked, side := r.checkedOutput(mt, result)
 	if !checked {
-		return outcome, nil, nil
+		return nil, nil
 	}
 	msg := mt.New().Interface()
 	if err := protojson.Unmarshal([]byte(result.GetOutput()), msg); err != nil {
-		return eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, nil, fmt.Errorf("the output could not be read for its evidence: %w", err)
+		return nil, fmt.Errorf("the output could not be read for its evidence: %w", err)
 	}
 	if asksForCommands(msg.ProtoReflect()) {
-		return outcome, nil, nil
+		return nil, nil
 	}
-	work := filepath.Join(dir, "evidence")
+	if lost := r.leaseLost(ctx); lost != nil {
+		return lost, nil
+	}
 	trees := workspaceTrees{Input: r.doc.GetInput().GetTree(), Base: r.doc.GetInput().GetBaseTree(), Archived: r.doc.GetArchivedTree()}
-	if err := r.repo.checkout(ctx, trees, work, filepath.Join(dir, "evidence-index")); err != nil {
-		if ctx.Err() != nil {
-			return outcome, ctx.Err(), nil
-		}
-		return eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, nil, fmt.Errorf("the input tree could not be checked out to check the evidence: %w", err)
+	work, err := r.evidenceCheckout(ctx, dir, trees)
+	if ctx.Err() != nil {
+		return &execution{ended: ctx.Err()}, nil
+	}
+	if err != nil {
+		return nil, err
 	}
 	quotes, err := r.newResolver(ctx, work, trees.Input)
 	if err != nil {
-		return eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, nil, err
+		return nil, err
 	}
 	defer quotes.close(ctx)
 	c := &evidenceCheck{run: r, work: work, check: &eventsv1alpha1.InvocationResult_EvidenceCheck{}, spent: ex.elapsed, record: side, quotes: quotes}
 	evidence := collect[*harnessv1alpha1.Evidence](msg.ProtoReflect())
-	if stopped, err := c.superviseQuotes(ctx, msg, evidence, result); err != nil {
-		return eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, nil, err
-	} else if stopped != nil {
-		final, ended := stoppedOutcome(outcome, stopped, result)
-		return final, ended, nil
+	if stopped, err := c.superviseQuotes(ctx, msg, evidence, result); err != nil || stopped != nil {
+		return stopped, err
 	}
 	// A side's experiments run on its own result tree, when it has one.
 	experiments := ""
@@ -89,21 +93,27 @@ func (r *run) checkEvidence(ctx context.Context, ex *execution, mt protoreflect.
 	}
 	if err := c.moveTo(ctx, trees, experiments, dir); err != nil {
 		if ctx.Err() != nil {
-			return outcome, ctx.Err(), nil
+			return &execution{ended: ctx.Err()}, nil
 		}
-		return eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, nil, err
+		return nil, err
 	}
-	stopped, err := c.commands(ctx, evidence)
-	if err != nil {
-		return eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, nil, err
-	}
-	if stopped != nil {
-		final, ended := stoppedOutcome(outcome, stopped, result)
-		return final, ended, nil
+	if stopped, err := c.commands(ctx, evidence); err != nil || stopped != nil {
+		return stopped, err
 	}
 	result.EvidenceCheck = c.check
 	r.noteCheck(c.check)
-	return outcome, nil, nil
+	return nil, nil
+}
+
+// evidenceCheckout checks the trees out into a new directory below dir, for the
+// evidence check, and returns it, or the error that fails the check when the
+// trees cannot be checked out.
+func (r *run) evidenceCheckout(ctx context.Context, dir string, trees workspaceTrees) (string, error) {
+	work := filepath.Join(dir, "evidence")
+	if err := r.repo.checkout(ctx, trees, work, filepath.Join(dir, "evidence-index")); err != nil {
+		return "", fmt.Errorf("the input tree could not be checked out to check the evidence: %w", err)
+	}
+	return work, nil
 }
 
 // noteCheck writes the evidence check to the log, with each of its problems,
@@ -116,29 +126,12 @@ func (r *run) noteCheck(check *eventsv1alpha1.InvocationResult_EvidenceCheck) {
 	}
 }
 
-// stoppedOutcome returns the outcome of an invocation whose evidence check
-// stopped, and the error that ended the run, if one did.
-func stoppedOutcome(outcome eventsv1alpha1.InvocationFinished_Outcome, stopped *execution, result *eventsv1alpha1.InvocationResult) (eventsv1alpha1.InvocationFinished_Outcome, error) {
-	if stopped.ended != nil {
-		return outcome, stopped.ended
-	}
-	// As for the adapter, an invocation that does not succeed has no output
-	// files, and one that reached a cap no structured output.
-	result.OutputFiles = nil
-	if stopped.cancelled {
-		return eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED, nil
-	}
-	result.Output = ""
-	return eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED, nil
-}
-
 // checkedOutput reports whether the runner checks the evidence of the output of
 // result, whose message is mt, and whether it is the output of a side of an
-// arbitration: of an agent run that succeeded with a judge's output or a
-// side's.
-func (r *run) checkedOutput(mt protoreflect.MessageType, outcome eventsv1alpha1.InvocationFinished_Outcome, result *eventsv1alpha1.InvocationResult) (checked, side bool) {
-	if outcome != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED ||
-		r.doc.GetComponent().GetKind() != harnessv1alpha1.Component_KIND_AGENT_RUN ||
+// arbitration: of an agent run, which the caller found succeeded, with a
+// judge's output or a side's.
+func (r *run) checkedOutput(mt protoreflect.MessageType, result *eventsv1alpha1.InvocationResult) (checked, side bool) {
+	if r.doc.GetComponent().GetKind() != harnessv1alpha1.Component_KIND_AGENT_RUN ||
 		mt == nil || result.GetOutput() == "" {
 		return false, false
 	}
@@ -316,6 +309,10 @@ func (ex *execution) stoppedInvocation() bool {
 // 0424).
 func (c *evidenceCheck) rerun(ctx context.Context, command string, out io.Writer) (*execution, int, error) {
 	r := c.run
+	// No command runs again once the lease is lost (requirement END-001).
+	if lost := r.leaseLost(ctx); lost != nil {
+		return lost, 0, nil
+	}
 	var left time.Duration
 	if seconds := r.budget.GetSeconds(); seconds > 0 {
 		if left = time.Duration(seconds)*time.Second - c.spent; left <= 0 {

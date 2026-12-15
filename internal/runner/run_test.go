@@ -50,6 +50,10 @@ const fakeAdapterPIDDir = "PUMI_FAKE_ADAPTER_PID_DIR"
 // standard error.
 const fakeAdapterPrefix = "fake adapter: "
 
+// adapterLastLine is the last line that the fake adapter writes to its standard
+// error in the mode "success with a last line".
+const adapterLastLine = "the last line of the adapter"
+
 func TestMain(m *testing.M) {
 	// Started through the link that the runner puts on a judge's PATH, the
 	// test binary is pumi-quote, as pumi is.
@@ -240,6 +244,9 @@ func groupedModes(mode string, inv *harnessv1alpha1.Invocation, in *bufio.Reader
 	if status, ok := figureModes(mode, in, done, usage); ok {
 		return status, true
 	}
+	if status, ok := endingModes(mode, in, done, usage); ok {
+		return status, true
+	}
 	if status, ok := forgeModes(mode, inv, done); ok {
 		return status, true
 	}
@@ -255,6 +262,10 @@ func outputFileModes(mode, done string, usage *harnessv1alpha1.Usage) (int, bool
 		write("internal/runner/notes/b.txt", "notes\n")
 		return resultOK(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done,
 			OutputFiles: []string{"internal/runner/report.txt", "internal/runner/./notes/b.txt"}, Usage: usage})
+	case "output file good then missing":
+		write("internal/runner/report.txt", "report\n")
+		return resultOK(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done,
+			OutputFiles: []string{"internal/runner/report.txt", "internal/runner/never.txt"}, Usage: usage})
 	case "output files outside the paths":
 		write("internal/runner/report.txt", "report\n")
 		write("README.md", "changed outside the paths\n")
@@ -365,6 +376,50 @@ func limitedButTheFallback(done string, usage *harnessv1alpha1.Usage) int {
 	}
 	write("internal/runner/b.go", "package runner\n")
 	return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
+}
+
+// endingModes acts in the modes of the tests of how an invocation ends, which
+// wait for standard input to close and then end in a way that the outcome must
+// not depend on, and reports whether mode is one of them (requirements
+// END-003 and END-004).
+func endingModes(mode string, in *bufio.Reader, done string, usage *harnessv1alpha1.Usage) (int, bool) {
+	closed := func() {
+		_, _ = in.ReadString(0)
+		fmt.Fprintln(os.Stderr, fakeAdapterPrefix+"standard input closed")
+	}
+	unlisted := func() {
+		figure := testFigure()
+		figure.Model = unlistedModel
+		writeLine(&harnessv1alpha1.Line{Kind: &harnessv1alpha1.Line_Usage{Usage: figure}})
+	}
+	switch mode {
+	case "success with a last line":
+		fmt.Fprintln(os.Stderr, fakeAdapterPrefix+adapterLastLine)
+		return resultOK(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
+	case "unlisted figure then exit 1":
+		unlisted()
+		closed()
+		return 1, true
+	case "unlisted figure then ignore stop":
+		unlisted()
+		closed()
+		time.Sleep(time.Hour)
+		return 0, true
+	case "unlisted figure then refusals":
+		unlisted()
+		closed()
+		return resultOK(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_STOPPED, Refusals: testRefusals(), Usage: usage})
+	case "stop then exit 1":
+		closed()
+		return 1, true
+	case "stop then refusals":
+		closed()
+		return resultOK(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_STOPPED, Refusals: testRefusals(), Usage: usage})
+	case "failed with refusals then exit 1":
+		result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_FAILED, Refusals: testRefusals(), Usage: usage})
+		return 1, true
+	}
+	return 0, false
 }
 
 // resultOK writes r as result does and returns its status and true.
@@ -538,6 +593,12 @@ type fakeService struct {
 	onHeartbeat func(context.Context) error
 	// onReport, when set, runs at the start of each report.
 	onReport func()
+	// onSendLog, when set, runs at the start of each SendLog, and an error it
+	// returns is the call's.
+	onSendLog func() error
+	// onClaimAgain, when set, runs when the runner claims after the one
+	// invocation was handed out.
+	onClaimAgain func()
 }
 
 func (f *fakeService) Claim(_ context.Context, req *runnerv1alpha1.ClaimRequest) (*runnerv1alpha1.ClaimResponse, error) {
@@ -545,6 +606,9 @@ func (f *fakeService) Claim(_ context.Context, req *runnerv1alpha1.ClaimRequest)
 	defer f.mu.Unlock()
 	if f.onClaim != nil && f.claim != nil {
 		f.onClaim()
+	}
+	if f.onClaimAgain != nil && f.claim == nil {
+		f.onClaimAgain()
 	}
 	if len(req.GetProtocolVersions()) == 0 {
 		return nil, errors.New("the claim names no protocol version")
@@ -595,6 +659,11 @@ func (f *fakeService) Report(_ context.Context, req *runnerv1alpha1.ReportReques
 }
 
 func (f *fakeService) SendLog(_ context.Context, req *runnerv1alpha1.SendLogRequest) (*runnerv1alpha1.SendLogResponse, error) {
+	if f.onSendLog != nil {
+		if err := f.onSendLog(); err != nil {
+			return nil, err
+		}
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if req.GetInvocation() != "plan-1/1" || req.GetLeaseNumber() != 4 {
@@ -766,6 +835,15 @@ func (f *fixture) cancelOnceWritten(name string) {
 	f.service.cancelWhen = func() bool {
 		_, err := os.Stat(filepath.Join(f.pidDir, name))
 		return err == nil
+	}
+}
+
+// cancelOnceLogged makes the heartbeats carry a cancel request once the log
+// that the service holds says text. The service holds its lock when it calls
+// the hook, so the hook reads the log directly.
+func (f *fixture) cancelOnceLogged(text string) {
+	f.service.cancelWhen = func() bool {
+		return strings.Contains(string(f.service.logs), text)
 	}
 }
 
@@ -993,6 +1071,17 @@ func TestOutputFilesAreUploaded(t *testing.T) {
 	}
 }
 
+// changesAFile reports whether the fake adapter in the mode of an output file
+// that is bad changes a file in its workspace.
+func changesAFile(mode string) bool {
+	return mode == "output file link" || mode == "output file good then missing"
+}
+
+// TestABadOutputFileFailsTheInvocation: an output file that cannot be stored
+// fails the invocation, whatever the files before it, which the blob store does
+// not get either.
+//
+// Verifies: END-005
 func TestABadOutputFileFailsTheInvocation(t *testing.T) {
 	t.Parallel()
 	for mode, named := range map[string]string{
@@ -1002,6 +1091,8 @@ func TestABadOutputFileFailsTheInvocation(t *testing.T) {
 		"output file missing":   `"internal/runner/never.txt": openat internal/runner/never.txt: no such file or directory`,
 		"output file directory": `"internal/runner": it is not a regular file`,
 		"output file empty":     `"" is not a path in the workspace`,
+		// A good file before the bad one is stored by none.
+		"output file good then missing": `"internal/runner/never.txt": openat internal/runner/never.txt: no such file or directory`,
 	} {
 		t.Run(mode, func(t *testing.T) {
 			t.Parallel()
@@ -1011,10 +1102,10 @@ func TestABadOutputFileFailsTheInvocation(t *testing.T) {
 				t.Errorf("the outcome is %v, want failed", report.GetOutcome())
 			}
 			// A failed agent run that changed a file keeps the workspace's
-			// tree (decision 0348), whose link is the only change of a mode
-			// that makes one.
-			if r := report.GetResult(); (r.GetTree() != "") != (mode == "output file link") || r.GetOutput() != "" || len(r.GetOutputFiles()) != 0 {
-				t.Errorf("the result holds the tree %q, the output %q and the output files %v, want the tree only for the link", r.GetTree(), r.GetOutput(), r.GetOutputFiles())
+			// tree (decision 0348), whose link and good file are the only
+			// changes of the modes that make one.
+			if r := report.GetResult(); (r.GetTree() != "") != changesAFile(mode) || r.GetOutput() != "" || len(r.GetOutputFiles()) != 0 {
+				t.Errorf("the result holds the tree %q, the output %q and the output files %v, want the tree only for a mode that changed a file", r.GetTree(), r.GetOutput(), r.GetOutputFiles())
 			}
 			if stored := f.outputBlobs(report); len(stored) != 0 {
 				t.Errorf("the runner stored %q besides the log, want nothing", stored)
@@ -1111,6 +1202,7 @@ func TestATreeTheRepositoryDoesNotHaveFailsTheInvocation(t *testing.T) {
 	}
 }
 
+// Verifies: END-005
 func TestACancelStopsTheAdapter(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, "stop")
@@ -1122,9 +1214,9 @@ func TestACancelStopsTheAdapter(t *testing.T) {
 	if !strings.Contains(f.service.log(), fakeAdapterPrefix+"standard input closed") {
 		t.Errorf("the adapter did not see standard input close; the log is\n%s", f.service.log())
 	}
-	out := &workflowv1alpha1.ImplementationOutput{}
-	if err := protojson.Unmarshal([]byte(report.GetResult().GetOutput()), out); err != nil || out.GetSummary() != "partial" {
-		t.Errorf("the output is %q, want the partial result; the log is\n%s", report.GetResult().GetOutput(), f.service.log())
+	// A cancelled agent run carries no structured output (requirement END-005).
+	if out := report.GetResult().GetOutput(); out != "" {
+		t.Errorf("the output is %q, want none; the log is\n%s", out, f.service.log())
 	}
 	if got := f.changed(t, report.GetResult().GetTree()); len(got) != 1 {
 		t.Errorf("the resulting tree changes %q, want the partial change", got)
@@ -1432,6 +1524,176 @@ func TestALogBatchThatCannotBeSentGoesAgain(t *testing.T) {
 	}
 	if log := f.service.log(); !strings.Contains(log, fakeAdapterPrefix+"pid ") || !strings.Contains(log, fakeAdapterPrefix+"invocation ") {
 		t.Errorf("the log lost the batch that could not be sent; it is\n%s", log)
+	}
+}
+
+// lastBatchFails returns a fixture whose lease holds for a minute and whose log
+// is one batch, the last, which the control plane refuses with err once the
+// adapter exited.
+func lastBatchFails(t *testing.T, err error) *fixture {
+	t.Helper()
+	f := newFixture(t, "success with a last line")
+	f.service.claim.LeaseTimeout = durationpb.New(time.Minute)
+	f.service.leaseTimeout = time.Minute
+	f.cfg.LogInterval = time.Hour
+	var exited atomic.Bool
+	f.gateway.onTotals = func() { exited.Store(true) }
+	f.service.onSendLog = func() error {
+		if exited.Load() {
+			return err
+		}
+		return nil
+	}
+	return f
+}
+
+// TestALogBatchAtTheReportThatCannotBeSent: a batch that cannot reach the
+// control plane while the lease holds does not drop the result, which is
+// reported with the hash of the full log, which holds the batch's lines and the
+// note that the batch could not be sent; a batch that says that the lease is
+// not current ends the invocation with no report.
+//
+// Verifies: END-002
+func TestALogBatchAtTheReportThatCannotBeSent(t *testing.T) {
+	t.Parallel()
+	t.Run("unreachable while the lease holds", func(t *testing.T) {
+		t.Parallel()
+		f := lastBatchFails(t, unreachable)
+		ran, err := RunOne(t.Context(), f.cfg)
+		if !ran || err != nil {
+			t.Fatalf("RunOne = %v, %v; want true, nil", ran, err)
+		}
+		report := f.service.report(t)
+		if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
+			t.Errorf("the outcome is %v, want succeeded", report.GetOutcome())
+		}
+		hash := report.GetResult().GetLogBlobHash()
+		log := f.blobs.stored()[hash]
+		if hash == "" || !strings.Contains(log, fakeAdapterPrefix+adapterLastLine+"\n") {
+			t.Errorf("the blob %q does not hold the adapter's last line %q", hash, adapterLastLine)
+		}
+		// The note says where the batch's lines are, so it is in the stored
+		// log, where a reader gets it, and not in a batch that went nowhere.
+		if note := runnerPrefix + "the control plane could not be reached for the last log batch"; !strings.Contains(log, note) {
+			t.Errorf("the stored log does not hold %q", note)
+		}
+	})
+	t.Run("the lease is not current", func(t *testing.T) {
+		t.Parallel()
+		f := lastBatchFails(t, connect.NewError(connect.CodeAborted, "the lease is not current"))
+		ran, err := RunOne(t.Context(), f.cfg)
+		if !ran || err == nil || !strings.Contains(err.Error(), "the lease is not current") {
+			t.Errorf("RunOne = %v, %v; want true and the batch's error", ran, err)
+		}
+		if len(f.service.reports) != 0 {
+			t.Errorf("the runner reported %v, want nothing", f.service.reports)
+		}
+	})
+}
+
+// TestRunGoesOnAfterALogBatchAtTheReportCannotBeSent: Run reports the
+// invocation and claims again, and ends with the context's error.
+//
+// Verifies: END-002
+func TestRunGoesOnAfterALogBatchAtTheReportCannotBeSent(t *testing.T) {
+	t.Parallel()
+	f := lastBatchFails(t, unreachable)
+	ctx, cancel := context.WithCancel(t.Context())
+	f.service.onClaimAgain = cancel
+	if err := Run(ctx, f.cfg); !errors.Is(err, context.Canceled) {
+		t.Errorf("Run = %v, want the context's error", err)
+	}
+	f.service.report(t)
+}
+
+// TestEachExitPathOfTheAdapterGivesItsOutcome takes about four seconds, because
+// two of its rows set the wall-time limit of 1 s, the shortest a budget gives,
+// and the third waits out a grace period of 3 s after it (decisions 0583 and
+// 0586).
+//
+// Each row shows a fact that reaches decide through the supervisor, with its
+// reason in the log; decide's own precedence is in outcome_test.go, and the
+// other exits of an adapter are in the tests of the results they give
+// (TestAnInvalidResultFailsTheInvocation), of the gateway's cap and of the
+// provider's limit. The tests of the sign-in path, which END-003 also names, are
+// in signin_test.go.
+//
+// Verifies: END-003
+func TestEachExitPathOfTheAdapterGivesItsOutcome(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name, mode string
+		setup      func(f *fixture)
+		want       eventsv1alpha1.InvocationFinished_Outcome
+		// logs are what the log holds: the reason, and for a cancel that
+		// arrives after the runner stopped the adapter, that the runner saw it.
+		logs []string
+	}{
+		{"a cancel with the adapter killed", "ignore stop", func(f *fixture) {
+			f.cancelOnceWritten("pid")
+			f.cfg.Grace = 500 * time.Millisecond
+		}, cancelled, []string{"asked to cancel the invocation"}},
+		{"the wall-time limit with an exit with status 1", "stop then exit 1", func(f *fixture) { f.withLimit(1) }, capped, []string{"wall-time limit"}},
+		{"a cancel after the wall-time limit", "ignore stop", func(f *fixture) {
+			f.withLimit(1)
+			f.cfg.Grace = 3 * time.Second
+			f.cancelOnceLogged("wall-time limit")
+		}, capped, []string{"wall-time limit", "asked to cancel the invocation"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t, c.mode)
+			c.setup(f)
+			report := f.runOne(t)
+			if report.GetOutcome() != c.want {
+				t.Errorf("the outcome is %v, want %v; the log is\n%s", report.GetOutcome(), c.want, f.service.log())
+			}
+			for _, want := range c.logs {
+				if log := f.service.log(); !strings.Contains(log, want) {
+					t.Errorf("the log does not hold %q; it is\n%s", want, log)
+				}
+			}
+		})
+	}
+}
+
+// TestTheRefusalsStayWhateverTheOutcome takes about a second, because its last
+// row sets the wall-time limit of 1 s, the shortest a budget gives (decisions
+// 0583 and 0586).
+//
+// The refusals of a result that the runner read are in the invocation's result,
+// whichever way the invocation ended.
+//
+// Verifies: END-004
+func TestTheRefusalsStayWhateverTheOutcome(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name, mode string
+		setup      func(f *fixture)
+		want       eventsv1alpha1.InvocationFinished_Outcome
+	}{
+		{"an unpriced figure on the sign-in path", "unlisted figure then refusals", (*fixture).signIn, eventsv1alpha1.InvocationFinished_OUTCOME_FAILED},
+		{"a failed result and an exit with status 1", "failed with refusals then exit 1", func(*fixture) {}, eventsv1alpha1.InvocationFinished_OUTCOME_FAILED},
+		{"a stopped result at the wall-time limit", "stop then refusals", func(f *fixture) { f.withLimit(1) }, eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t, c.mode)
+			c.setup(f)
+			report := f.runOne(t)
+			if report.GetOutcome() != c.want {
+				t.Errorf("the outcome is %v, want %v; the log is\n%s", report.GetOutcome(), c.want, f.service.log())
+			}
+			got, want := report.GetResult().GetRefusals(), testRefusals()
+			if len(got) != len(want) {
+				t.Fatalf("the result holds the refusals %v, want %v", got, want)
+			}
+			for i := range want {
+				if !proto.Equal(got[i], want[i]) {
+					t.Errorf("refusal %d is %v, want %v", i, got[i], want[i])
+				}
+			}
+		})
 	}
 }
 

@@ -139,6 +139,9 @@ type supervisor struct {
 	// available, when set, is called when a heartbeat's response says that
 	// the reviews are available, which ends the wait for a read of them.
 	available func()
+	// lateCancelNoted is set once the log notes a cancel request that came
+	// after a stop for a limit.
+	lateCancelNoted bool
 }
 
 // supervise runs until the adapter exits and returns how it ended. It
@@ -270,8 +273,15 @@ func (s *supervisor) heartbeat(ctx context.Context) {
 }
 
 // cancel stops the adapter for the cancel request c, unless a cancel or the
-// wall-time limit already stopped it.
+// wall-time limit already stopped it. A request that comes after a stop for a
+// limit changes nothing, as the outcome of that stop outranks it (requirement
+// END-003), and is noted once, which the control plane repeats with each
+// heartbeat, so that the log shows that the runner saw it.
 func (s *supervisor) cancel(c *runnerv1alpha1.HeartbeatResponse_Cancel) {
+	if s.ex.capped && !s.ex.cancelled && !s.lateCancelNoted {
+		s.lateCancelNoted = true
+		s.run.log.note("%s asked to cancel the invocation %s after the runner stopped it for a limit; the outcome stays cap reached (requirement END-003)", c.GetRequestedBy(), s.run.doc.GetInvocation())
+	}
 	if s.ex.cancelled || s.ex.capped {
 		return
 	}
@@ -351,109 +361,92 @@ func (s *supervisor) stop() {
 	s.kill = time.After(s.run.cfg.Grace)
 }
 
-// judge checks how the adapter's run ended and fills result: the usage,
-// the resulting tree, which a check has only when it returns one
+// settled is what settle collects of an adapter's run besides its ending: the
+// output files that the adapter reported, which only an invocation that
+// succeeded uploads, and why the workspace's tree could not be computed.
+type settled struct {
+	ending
+	files   []string
+	treeErr error
+}
+
+// settle collects the facts of how the adapter's run ended, none of which it
+// turns into an outcome (decide does), and fills result with them: the usage,
+// the refusals of the result the adapter wrote, whatever its exit (decision
+// 0249), the resulting tree, which a check has only when it returns one
 // (decision 0282), and the structured output. The usage is the gateway's
-// totals with the measured wall time (decision 0230), or on the sign-in
-// path the runner's count of the adapter's usage figures, or of its
-// result's usage when it passed none (decision 0241). It returns the
-// outcome, with the reason when the invocation failed. A failed
-// invocation's result holds at most the usage and the refusals that the
-// harness reported (decision 0249). An agent run that ends failed or cap
-// reached, and was not cancelled, also keeps the workspace's tree, so that
-// a retry continues from the work that it left, unless the tree cannot be
-// computed or changed a path outside the allowed paths; it has no
-// structured output (decisions 0348 and 0351). Only an invocation that
-// succeeded has output files.
-func (r *run) judge(ctx context.Context, ex *execution, mt protoreflect.MessageType, work, index string, totals GatewayTotals, result *eventsv1alpha1.InvocationResult) (eventsv1alpha1.InvocationFinished_Outcome, error) {
-	outcome, err := r.settle(ctx, ex, mt, work, index, totals, result)
-	if err != nil {
-		// A tree that failed the confinement check is not computed again.
-		var te *treeError
-		if !errors.As(err, &te) {
-			r.keepTreeOfFailedRun(ctx, ex, outcome, work, index, result)
-		}
+// totals with the measured wall time (decision 0230), or on the sign-in path
+// the runner's count of the adapter's usage figures, or of its result's usage
+// when it passed none (decision 0241); it is none when the totals could not be
+// read. What the invocation keeps of the tree and the output is for keepFor to
+// say once the outcome is final.
+func (r *run) settle(ctx context.Context, ex *execution, mt protoreflect.MessageType, work, index string, totals GatewayTotals, totalsErr error, result *eventsv1alpha1.InvocationResult) settled {
+	s := settled{ending: ending{
+		cancelled: ex.cancelled, capped: ex.capped, totalsErr: totalsErr, readErr: ex.readErr, status: ex.result.GetStatus(),
+	}}
+	if ex.waitErr != nil {
+		s.waitErr = fmt.Errorf("the adapter ended with %w", ex.waitErr)
 	}
-	return outcome, err
-}
-
-// treeError is the error of a resulting tree that could not be computed or
-// that changed a path outside the allowed paths.
-type treeError struct{ err error }
-
-func (e *treeError) Error() string { return e.err.Error() }
-func (e *treeError) Unwrap() error { return e.err }
-
-// keepTreeOfFailedRun puts the workspace's tree in result when the
-// invocation is an agent run that ended failed or cap reached and was not
-// cancelled: the work that it left, which the retry continues (decision
-// 0348). When the tree cannot be computed, or changed a path outside the
-// allowed paths, the outcome stays and the log says why there is no tree.
-func (r *run) keepTreeOfFailedRun(ctx context.Context, ex *execution, outcome eventsv1alpha1.InvocationFinished_Outcome, work, index string, result *eventsv1alpha1.InvocationResult) {
-	if ex.cancelled || !r.failedAgentRun(outcome) {
-		return
-	}
-	tree, err := r.resultingTree(ctx, work, index)
-	if err != nil {
-		r.log.note("the invocation %s keeps no tree of its work: %v", r.doc.GetInvocation(), err)
-		return
-	}
-	result.Tree = tree
-}
-
-// failedAgentRun reports whether the invocation is an agent run and outcome
-// is failed or cap reached.
-func (r *run) failedAgentRun(outcome eventsv1alpha1.InvocationFinished_Outcome) bool {
-	return r.doc.GetComponent().GetKind() == harnessv1alpha1.Component_KIND_AGENT_RUN &&
-		(outcome == eventsv1alpha1.InvocationFinished_OUTCOME_FAILED || outcome == eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED)
-}
-
-// settle is judge except for the tree that an agent run keeps when a step
-// after its tree fails.
-func (r *run) settle(ctx context.Context, ex *execution, mt protoreflect.MessageType, work, index string, totals GatewayTotals, result *eventsv1alpha1.InvocationResult) (eventsv1alpha1.InvocationFinished_Outcome, error) {
-	res, resErr := resultOf(ex)
-	capReached, failed := r.usage(ex, res, totals, result)
-	if resErr != nil {
-		return failed, resErr
+	if totalsErr == nil {
+		s.gatewayCap = r.usage(ex, ex.result, totals, result)
 	}
 	if r.meter != nil {
-		if err := r.meter.failure(); err != nil {
-			return eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, err
-		}
+		s.unpriced = r.meter.failure()
 	}
-	r.noteResult(res, result)
-	var tree string
+	res := ex.result
+	if res != nil {
+		r.noteResult(res, result)
+		s.files = res.GetOutputFiles()
+	}
 	if r.returnsTree() {
-		var err error
-		if tree, err = r.resultingTree(ctx, work, index); err != nil {
-			return failed, &treeError{err}
+		tree, err := r.resultingTree(ctx, work, index)
+		if err != nil {
+			s.treeErr, s.later = err, err
 		}
+		result.Tree = tree
 	}
-	output, err := r.outputOf(mt, res)
-	if err != nil {
-		return failed, err
+	if res != nil {
+		output, err := r.outputOf(mt, res)
+		if err != nil && s.later == nil {
+			s.later = err
+		}
+		result.Output = output
 	}
-	outcome, err := outcomeOf(res.GetStatus(), ex.cancelled || ex.capped)
-	if err != nil {
-		return failed, err
+	return s
+}
+
+// keepFor leaves in result what an invocation with the final outcome keeps
+// (requirements END-005 and END-006, decisions 0348 and 0351), the one place
+// that says it. An invocation that succeeded keeps what it has. Any other
+// invocation has no output files. An agent run has no structured output either,
+// and any other invocation keeps its output only when its result was read: when
+// the adapter exited with status 0 and wrote a result, its usage could be
+// counted and no step after it failed (ending.read). The tree follows that
+// rule, with one more: when the result was not read, an agent run that ended
+// failed or cap reached, and was not cancelled, keeps the workspace's tree
+// all the same, so that a retry continues from the work that it left (decision
+// 0348). A tree that could not be computed, or changed a path outside the
+// allowed paths, is none, which the log says. reason is why the invocation
+// failed, when it did.
+func (r *run) keepFor(result *eventsv1alpha1.InvocationResult, outcome eventsv1alpha1.InvocationFinished_Outcome, s settled, reason error) {
+	if s.treeErr != nil && !errors.Is(reason, s.treeErr) {
+		r.log.note("the invocation %s keeps no tree of its work: %v", r.doc.GetInvocation(), s.treeErr)
 	}
-	if capReached {
-		outcome = eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED
-	}
-	// The output files are uploaded last, and only for an invocation that
-	// succeeded, so that the blob store gets none of an invocation that
-	// failed, reached a cap or was cancelled (decision 0351).
-	var files []*eventsv1alpha1.InvocationResult_OutputFile
 	if outcome == eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
-		if files, err = r.upload(ctx, work, res.GetOutputFiles()); err != nil {
-			return failed, err
-		}
+		return
 	}
-	if r.failedAgentRun(outcome) {
-		output = ""
+	result.OutputFiles = nil
+	agentRun := r.doc.GetComponent().GetKind() == harnessv1alpha1.Component_KIND_AGENT_RUN
+	failedOrCapped := outcome == eventsv1alpha1.InvocationFinished_OUTCOME_FAILED || outcome == eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED
+	read := s.read()
+	if agentRun || !read {
+		result.Output = ""
 	}
-	result.Tree, result.Output, result.OutputFiles = tree, output, files
-	return outcome, nil
+	// The tree of the work of an agent run that was stopped, not cancelled, is
+	// kept even when the run's result was not read (decision 0348).
+	if !read && (!agentRun || !failedOrCapped || s.cancelled) {
+		result.Tree = ""
+	}
 }
 
 // noteResult puts the refusals of the adapter's result res in result and
@@ -476,7 +469,9 @@ func (r *run) noteResult(res *harnessv1alpha1.Result, result *eventsv1alpha1.Inv
 // work and separated by slashes, in the blob store, and returns them with
 // their hashes, each path cleaned (decision 0160). A path that is not
 // local to the workspace, a link that leads out of it and a path that is
-// not a regular file are refused.
+// not a regular file are refused, and every path is checked before the first is
+// stored, so that the blob store gets none of the files of an invocation that
+// fails because of one (requirement END-005).
 func (r *run) upload(ctx context.Context, work string, paths []string) ([]*eventsv1alpha1.InvocationResult_OutputFile, error) {
 	if len(paths) == 0 {
 		return nil, nil
@@ -488,13 +483,20 @@ func (r *run) upload(ctx context.Context, work string, paths []string) ([]*event
 		return nil, fmt.Errorf("the workspace could not be opened for the output files: %w", err)
 	}
 	defer func() { _ = root.Close() }()
-	files := make([]*eventsv1alpha1.InvocationResult_OutputFile, 0, len(paths))
 	for _, p := range paths {
 		name := filepath.FromSlash(p)
 		if !filepath.IsLocal(name) {
 			return nil, fmt.Errorf("the output file %q is not a path in the workspace", p)
 		}
-		hash, err := r.put(ctx, root, name)
+		f, err := openRegular(root, name)
+		if err != nil {
+			return nil, fmt.Errorf("the output file %q: %w", p, err)
+		}
+		_ = f.Close()
+	}
+	files := make([]*eventsv1alpha1.InvocationResult_OutputFile, 0, len(paths))
+	for _, p := range paths {
+		hash, err := r.put(ctx, root, filepath.FromSlash(p))
 		if err != nil {
 			return nil, fmt.Errorf("the output file %q: %w", p, err)
 		}
@@ -503,21 +505,32 @@ func (r *run) upload(ctx context.Context, work string, paths []string) ([]*event
 	return files, nil
 }
 
+// openRegular opens the regular file name of root, and refuses any other.
+func openRegular(root *os.Root, name string) (*os.File, error) {
+	f, err := root.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	info, err := f.Stat()
+	if err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		_ = f.Close()
+		return nil, fmt.Errorf("it is not a regular file but %v", info.Mode().Type())
+	}
+	return f, nil
+}
+
 // put stores the regular file name of root in the blob store and returns
 // its hash.
 func (r *run) put(ctx context.Context, root *os.Root, name string) (string, error) {
-	f, err := root.Open(name)
+	f, err := openRegular(root, name)
 	if err != nil {
 		return "", err
 	}
 	defer func() { _ = f.Close() }()
-	info, err := f.Stat()
-	if err != nil {
-		return "", err
-	}
-	if !info.Mode().IsRegular() {
-		return "", fmt.Errorf("it is not a regular file but %v", info.Mode().Type())
-	}
 	hash, err := r.cfg.Blobs.Put(ctx, f)
 	if err != nil {
 		return "", fmt.Errorf("the blob store: %w", err)
@@ -525,10 +538,11 @@ func (r *run) put(ctx context.Context, root *os.Root, name string) (string, erro
 	return hash, nil
 }
 
-// resultOf returns the adapter's result, which the runner read from its
-// standard output with unknown fields refused. A non-zero exit status, a
-// missing result, a line that does not parse and a line after the result
-// are errors (decisions 0158 and 0252).
+// resultOf returns the adapter's result of a run that decides no outcome, such
+// as a merge status, which the runner read from its standard output with
+// unknown fields refused. A non-zero exit status, a missing result, a line that
+// does not parse and a line after the result are errors (decisions 0158 and
+// 0252).
 func resultOf(ex *execution) (*harnessv1alpha1.Result, error) {
 	if ex.waitErr != nil {
 		return nil, fmt.Errorf("the adapter ended with %w", ex.waitErr)
@@ -550,10 +564,10 @@ func cloneRefusals(refusals []*harnessv1alpha1.Refusal) []*harnessv1alpha1.Refus
 }
 
 // usage sets the usage of result: the gateway's totals, or on the sign-in
-// path the runner's count, with the measured wall time. It returns whether
-// the outcome is cap reached, and the outcome of the invocation if it
-// fails: cancelled, cap reached or failed.
-func (r *run) usage(ex *execution, res *harnessv1alpha1.Result, totals GatewayTotals, result *eventsv1alpha1.InvocationResult) (bool, eventsv1alpha1.InvocationFinished_Outcome) {
+// path the runner's count, with the measured wall time. It reports whether
+// that usage reaches a token or cost cap, which the gateway counted or the
+// runner did.
+func (r *run) usage(ex *execution, res *harnessv1alpha1.Result, totals GatewayTotals, result *eventsv1alpha1.InvocationResult) bool {
 	if r.meter != nil {
 		totals = r.signInTotals(res)
 	} else if totals.CapReached {
@@ -563,15 +577,7 @@ func (r *run) usage(ex *execution, res *harnessv1alpha1.Result, totals GatewayTo
 		Tokens: totals.Tokens, CostMicrodollars: totals.CostMicrodollars,
 		Seconds: int64((ex.elapsed + time.Second - 1) / time.Second),
 	}
-	// A cancel outranks a cap: the person asked to stop the run.
-	capReached := !ex.cancelled && (ex.capped || totals.CapReached)
-	switch {
-	case ex.cancelled:
-		return capReached, eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED
-	case capReached:
-		return capReached, eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED
-	}
-	return capReached, eventsv1alpha1.InvocationFinished_OUTCOME_FAILED
+	return totals.CapReached
 }
 
 // signInTotals returns the usage of an agent run on the sign-in path: the
@@ -652,29 +658,6 @@ func parseOutput(mt protoreflect.MessageType, res *harnessv1alpha1.Result) (stri
 		return "", err
 	}
 	return string(parsed), nil
-}
-
-// outcomeOf returns the outcome of a run that ended with status, when the
-// runner asked the adapter to stop or not. A run that the runner asked to
-// stop on a cancel is cancelled whatever its status (decision 0035); the
-// caller makes one stopped at its wall-time limit cap reached.
-func outcomeOf(status harnessv1alpha1.Result_Status, stopped bool) (eventsv1alpha1.InvocationFinished_Outcome, error) {
-	switch {
-	case status == harnessv1alpha1.Result_STATUS_UNSPECIFIED:
-		return 0, errors.New("the adapter's result has no status")
-	case stopped:
-		return eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED, nil
-	case status == harnessv1alpha1.Result_STATUS_COMPLETED:
-		return eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED, nil
-	case status == harnessv1alpha1.Result_STATUS_FAILED:
-		return eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, nil
-	case status == harnessv1alpha1.Result_STATUS_LIMITED:
-		// The run fails with the limit as its reason (decision 0249).
-		return eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, nil
-	case status == harnessv1alpha1.Result_STATUS_STOPPED:
-		return 0, errors.New("the adapter stopped, but the runner did not ask it to")
-	}
-	return 0, fmt.Errorf("the adapter's result has the status %v", status)
 }
 
 // returnsTree reports whether the invocation's result carries the

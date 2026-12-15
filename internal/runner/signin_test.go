@@ -230,6 +230,49 @@ func TestAFigureOfAnUnlistedModelFailsASignInRun(t *testing.T) {
 	}
 }
 
+// TestAnUnpricedFigureFailsTheInvocationWhateverElseHappens: usage that cannot
+// be counted fails the invocation whatever the adapter does after the runner
+// stopped it, and the log names the model. The exit with status 1 and no result,
+// with nothing else, is TestAFigureOfAnUnlistedModelFailsASignInRun.
+//
+// Verifies: END-003
+func TestAnUnpricedFigureFailsTheInvocationWhateverElseHappens(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name, mode string
+		setup      func(f *fixture)
+		// cancelSeen is set for a row whose cancel request arrives after the
+		// runner stopped the adapter, which the log must show the runner saw, or
+		// the row proves nothing about a cancel.
+		cancelSeen bool
+	}{
+		{"the tokens at the token cap and an exit with status 1", "unlisted figure then exit 1", func(f *fixture) {
+			f.doc.Budget = &harnessv1alpha1.Usage{Tokens: oneFigureTokens - 1}
+		}, false},
+		{"a cancel during the grace period and a kill", "unlisted figure then ignore stop", func(f *fixture) {
+			f.cfg.Grace = 500 * time.Millisecond
+			f.cancelOnceLogged(fakeAdapterPrefix + "standard input closed")
+		}, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t, c.mode)
+			f.signIn()
+			c.setup(f)
+			report := f.runOne(t)
+			if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED {
+				t.Errorf("the outcome is %v, want failed; the log is\n%s", report.GetOutcome(), f.service.log())
+			}
+			if want := "the list-price table does not list the model \"" + unlistedModel + "\""; !strings.Contains(f.service.log(), want) {
+				t.Errorf("the log does not say %q; it is\n%s", want, f.service.log())
+			}
+			if seen := strings.Contains(f.service.log(), "asked to cancel the invocation"); c.cancelSeen && !seen {
+				t.Errorf("the log does not show that the runner saw the cancel request; it is\n%s", f.service.log())
+			}
+		})
+	}
+}
+
 // TestTheConfinementCheckHoldsOnTheSignInPath: a write outside the
 // allowed paths fails a run on the sign-in path as it does through the
 // gateway (decisions 0159 and 0241).

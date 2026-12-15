@@ -2695,7 +2695,7 @@ func (r *planRun) prepareAgent(ctx context.Context, doc *runnerv1alpha1.Invocati
 	r.grantRole(doc, inv.GetModelRole())
 	// Every judge and every side of an arbitration may run pumi-quote,
 	// whatever the configuration grants (quote-index QIX-005, decision 0603).
-	if isJudge(r.states[state]) || isArbitration(inv.GetOutputMessage()) {
+	if GetsQuoteCommands(r.states[state]) {
 		grantQuote(doc)
 	}
 	canAsk := r.canAsk(state) && canAskIn(inv.GetOutputMessage())

@@ -8,4 +8,4 @@ Report one comparison for each question, by its id. Set `agree` to true only whe
 
 Compare the answers; do not answer the question yourself, and do not take either answer on its word. Check what each rests on in the workspace.
 
-You have no tool for running commands, so the harness refuses every shell command, such as `cd api && grep -rn Decide .`: read and search the workspace with your harness's tools for reading and searching files.
+Do not join commands with `;`, `&&`, `||` or `|`, and do not change directory with `cd`: the tools refuse a joined line unless they allow every part of it, and a `cd` moves the directory that every later relative path is read from. Read and search files with your harness's tools for reading and searching files, not with shell commands such as `cat`, `find` or `sed`.

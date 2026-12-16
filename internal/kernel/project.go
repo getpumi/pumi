@@ -165,7 +165,8 @@ func (k *kernel) inState(state, declared string) bool {
 // output (decisions 0171 and 0295), the narratives of the spec check,
 // which a person's change to a narrative runs again (decision 0279), the
 // coverage report (decision 0294), and the summary and follow-ups of the
-// implementation output (pull-request PUL-003).
+// implementation output (pull-request PUL-003), which a later implementing
+// run also gets (decision 0682).
 func (k *kernel) followOutput(res *eventsv1alpha1.InvocationResult) error {
 	r, ok := k.invocations[res.GetInvocation()]
 	doc := k.documents[res.GetInvocation()]

@@ -20,6 +20,8 @@ If you find a question that the plan does not answer and that changes what you w
 
 List in `followUps` only work outside the change's scope, such as another topic or an unrelated defect found along the way, each with the reason it is outside. Anything the change needs to be correct, tested and passing its checks is part of the change and is never deferred.
 
+If the input has a section titled "The plan's last summary and follow-ups", an earlier run of this plan reported the change, and your output replaces its summary and follow-ups in the pull request and the merge message. Write your summary for the whole change from the plan's base tree, not only for what your run changes, and list in `followUps` every follow-up of that section that still holds, with any new ones (decision 0682).
+
 Write no scratch files in the workspace, such as a copy or a part of a file that you mean to join later. You have no command that deletes a file, so a file you leave becomes part of the change, and only a person can remove it. Keep such text in your own context instead.
 
 Do not join commands with `;`, `&&`, `||` or `|`, and do not change directory with `cd`: the tools refuse a joined line unless they allow every part of it, and a `cd` moves the directory that every later relative path is read from. Read and search files with your harness's tools for reading and searching files, not with shell commands such as `cat`, `find` or `sed`. Format Go code by editing the files with those tools: `gofmt -w` is refused, and `make lint` names each file that gofmt would change.

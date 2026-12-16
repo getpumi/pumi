@@ -75,7 +75,7 @@ func readLevel(t *testing.T, c *levelClone) (*config, controlplane.Config) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	level, err := cfg.plane(t.Context(), c.dir)
+	level, err := cfg.plane(t.Context(), plainClone(c.dir))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +165,7 @@ func TestAThresholdOfTheSettingsSectionThatCannotHoldIsRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cfg.plane(t.Context(), c.dir); err == nil || !strings.Contains(err.Error(), "function.parameters") || !strings.Contains(err.Error(), "below 0") {
+	if _, err := cfg.plane(t.Context(), plainClone(c.dir)); err == nil || !strings.Contains(err.Error(), "function.parameters") || !strings.Contains(err.Error(), "below 0") {
 		t.Errorf("the level of a settings section with a threshold of -1 = %v, want a refusal that names the metric and says below 0", err)
 	}
 }

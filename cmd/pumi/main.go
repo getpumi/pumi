@@ -64,6 +64,13 @@ func processEnvironment() environment {
 	return environment{vars: os.Environ(), providers: providerURLs}
 }
 
+// cloneWithAllVariables returns the clone at dir for the git commands of a pumi
+// command that has no configuration file, which knows no credential: they run
+// in the environment unchanged, every variable kept (requirement CST-003).
+func (e environment) cloneWithAllVariables(dir string) clone {
+	return clone{dir: dir, env: e.vars}
+}
+
 // getenv returns the value of the variable name, or "" when it is not set.
 // Of two entries of the same name, the last counts, as for a process that
 // exec starts.
@@ -79,39 +86,56 @@ func (e environment) getenv(name string) string {
 
 // execute runs the pumi command that args name in the clone that dir is
 // in, in the environment env.
+//
+// A command has one clone for its git commands. It starts as the clone of a
+// command that has no configuration, which knows no credential and keeps every
+// variable, and the command's connection replaces it with the clone of the
+// configuration that the command was given with --config, without any
+// credential's variable (requirement CST-003). Every command that has a
+// configuration connects before it calls any callback of the clone, and runs one
+// command in one call, so the callbacks read the clone that the connection set.
 func execute(ctx context.Context, env environment, dir string, args []string, stdout, stderr io.Writer) error {
+	git := env.cloneWithAllVariables(dir)
 	return cli.Main(ctx, args, cli.Env{
 		Stdout: stdout, Stderr: stderr,
-		Connect: func(ctx context.Context, config string) (*cli.Session, error) {
-			return connectPerson(ctx, dir, config)
+		Connect: func(ctx context.Context, configPath string) (*cli.Session, error) {
+			var cfg *config
+			var cfgErr error
+			if configPath != "" {
+				cfg, cfgErr = readConfig(configPath)
+			}
+			if cfg != nil {
+				git = cfg.cloneWithoutCredentials(env, dir)
+			}
+			return connectPerson(ctx, git, cfg, cfgErr)
 		},
 		Run: func(ctx context.Context, config string, out io.Writer) error {
 			return runEmbedded(ctx, env, dir, config, out)
 		},
 		Branch: func(ctx context.Context, b cli.Branch) (string, error) {
-			return writeBranch(ctx, dir, b)
+			return writeBranch(ctx, git, b)
 		},
 		PlanningTitle: kernel.PlanningTitle,
 		UpdatedBase:   kernel.UpdatedBase,
 		GitUser: func(ctx context.Context) (string, string, error) {
-			return gitUser(ctx, dir)
+			return gitUser(ctx, git)
 		},
 		ReadFile: func(ctx context.Context, tree, path string) ([]byte, bool, error) {
-			return readTreeFile(ctx, dir, tree, path)
+			return readTreeFile(ctx, git, tree, path)
 		},
 		ChangeTree: func(ctx context.Context, tree, folder string) (string, bool, error) {
-			return changeTree(ctx, dir, tree, folder)
+			return changeTree(ctx, git, tree, folder)
 		},
 		TreeChanges: func(ctx context.Context, from, to string) (string, []*harnessv1alpha1.PersonChange, error) {
-			return treeChanges(ctx, dir, from, to)
+			return treeChanges(ctx, git, from, to)
 		},
 		EntriesTree: func(ctx context.Context, tree string, entries []*harnessv1alpha1.ExceptionRequest_Entry) (string, []*harnessv1alpha1.PersonChange, error) {
-			return entriesTree(ctx, dir, tree, entries)
+			return entriesTree(ctx, git, tree, entries)
 		},
 		Now:     time.Now,
 		ReadLog: embeddedlog.ReadCopy,
 		Verify: func(ctx context.Context, config string) (*attestationv1alpha1.TrunkReport, error) {
-			return verifyTrunk(ctx, dir, config)
+			return verifyTrunk(ctx, env, dir, config)
 		},
 	})
 }

@@ -41,16 +41,16 @@ func TestReadTreeFileReadsAFileOfATree(t *testing.T) {
 	t.Parallel()
 	dir := newClone(t)
 	tree := committedTree(t, dir, map[string]string{"openspec/changes/a/proposal.md": "## Narrative\n\nA.\n"})
-	got, ok, err := readTreeFile(t.Context(), dir, tree, "openspec/changes/a/proposal.md")
+	got, ok, err := readTreeFile(t.Context(), plainClone(dir), tree, "openspec/changes/a/proposal.md")
 	if err != nil || !ok || string(got) != "## Narrative\n\nA.\n" {
 		t.Errorf("readTreeFile = %q, %v, %v, want the file", got, ok, err)
 	}
 	for _, path := range []string{"openspec/changes/a/design.md", "openspec/changes/a"} {
-		if _, ok, err := readTreeFile(t.Context(), dir, tree, path); ok || err != nil {
+		if _, ok, err := readTreeFile(t.Context(), plainClone(dir), tree, path); ok || err != nil {
 			t.Errorf("readTreeFile of %s = %v, %v, want no file", path, ok, err)
 		}
 	}
-	if _, _, err := readTreeFile(t.Context(), dir, "0123456789012345678901234567890123456789", "x"); err == nil {
+	if _, _, err := readTreeFile(t.Context(), plainClone(dir), "0123456789012345678901234567890123456789", "x"); err == nil {
 		t.Error("readTreeFile of a tree the clone does not have = nil, want an error")
 	}
 }
@@ -66,17 +66,17 @@ func TestChangeTreeHoldsOnlyTheChangeFolder(t *testing.T) {
 		"openspec/changes/archive/old/file.md": "O.\n",
 		"src/main.go":                          "package main\n",
 	})
-	change, ok, err := changeTree(t.Context(), dir, tree, "openspec/changes/a")
+	change, ok, err := changeTree(t.Context(), plainClone(dir), tree, "openspec/changes/a")
 	if err != nil || !ok {
 		t.Fatalf("changeTree = %v, %v", ok, err)
 	}
 	if got, want := filesOf(t, dir, change), "openspec/changes/a/proposal.md\nopenspec/changes/a/specs/x/spec.md"; got != want {
 		t.Errorf("the change tree holds\n%s\nwant\n%s", got, want)
 	}
-	if _, ok, err := changeTree(t.Context(), dir, tree, "openspec/changes/c"); ok || err != nil {
+	if _, ok, err := changeTree(t.Context(), plainClone(dir), tree, "openspec/changes/c"); ok || err != nil {
 		t.Errorf("changeTree of a missing folder = %v, %v, want no folder", ok, err)
 	}
-	if _, ok, err := changeTree(t.Context(), dir, tree, "src/main.go"); ok || err != nil {
+	if _, ok, err := changeTree(t.Context(), plainClone(dir), tree, "src/main.go"); ok || err != nil {
 		t.Errorf("changeTree of a file = %v, %v, want no folder", ok, err)
 	}
 }
@@ -91,7 +91,7 @@ func TestChangeTreeTakesACommitThatNoBranchNames(t *testing.T) {
 	})
 	commit := gitOutput(t, dir, exec.CommandContext(t.Context(), "git", "rev-parse", "HEAD"))
 	git(t, dir, exec.CommandContext(t.Context(), "git", "reset", "--quiet", "--hard", "HEAD~1"))
-	change, ok, err := changeTree(t.Context(), dir, commit, "openspec/changes/a")
+	change, ok, err := changeTree(t.Context(), plainClone(dir), commit, "openspec/changes/a")
 	if err != nil || !ok {
 		t.Fatalf("changeTree of the commit %s = %v, %v, want its change folder", commit, ok, err)
 	}
@@ -99,7 +99,7 @@ func TestChangeTreeTakesACommitThatNoBranchNames(t *testing.T) {
 		t.Errorf("the change tree holds\n%s\nwant\n%s", got, want)
 	}
 	missing := strings.Repeat("0", len(commit)-1) + "1"
-	if _, ok, err := changeTree(t.Context(), dir, missing, "openspec/changes/a"); ok || err != nil {
+	if _, ok, err := changeTree(t.Context(), plainClone(dir), missing, "openspec/changes/a"); ok || err != nil {
 		t.Errorf("changeTree of a commit the clone does not have = %v, %v, want no folder", ok, err)
 	}
 }
@@ -112,7 +112,7 @@ func TestAddChangeAddsTheChangeFolderToTheTrunksTree(t *testing.T) {
 		"openspec/changes/a/proposal.md": "P.\n",
 		"openspec/changes/a/design.md":   "D.\n",
 	})
-	change, _, err := changeTree(t.Context(), dir, written, "openspec/changes/a")
+	change, _, err := changeTree(t.Context(), plainClone(dir), written, "openspec/changes/a")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +121,7 @@ func TestAddChangeAddsTheChangeFolderToTheTrunksTree(t *testing.T) {
 		"openspec/changes/b/proposal.md": "Q.\n",
 		"README.md":                      "R.\n",
 	})
-	got, err := addChange(t.Context(), dir, trunk, change)
+	got, err := addChange(t.Context(), plainClone(dir), trunk, change)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +129,7 @@ func TestAddChangeAddsTheChangeFolderToTheTrunksTree(t *testing.T) {
 	if files := filesOf(t, dir, got); files != want {
 		t.Errorf("the trunk's tree with the change holds\n%s\nwant\n%s", files, want)
 	}
-	if text, _, _ := readTreeFile(t.Context(), dir, got, "openspec/changes/a/proposal.md"); string(text) != "P.\n" {
+	if text, _, _ := readTreeFile(t.Context(), plainClone(dir), got, "openspec/changes/a/proposal.md"); string(text) != "P.\n" {
 		t.Errorf("the change's proposal is %q in the new tree", text)
 	}
 }
@@ -142,7 +142,7 @@ func TestTreeChangesListsEachPathThePersonChangedWithItsObject(t *testing.T) {
 	git(t, dir, exec.CommandContext(t.Context(), "git", "rm", "--quiet", "gone.txt"))
 	to := committedTree(t, dir, map[string]string{".pumi/pumi.txtpb": "b\n", "new/file.txt": "n\n"})
 	commit := gitOutput(t, dir, exec.CommandContext(t.Context(), "git", "rev-parse", "HEAD"))
-	tree, changes, err := treeChanges(t.Context(), dir, from, commit)
+	tree, changes, err := treeChanges(t.Context(), plainClone(dir), from, commit)
 	if err != nil {
 		t.Fatalf("treeChanges: %v", err)
 	}
@@ -166,10 +166,10 @@ func TestTreeChangesListsEachPathThePersonChangedWithItsObject(t *testing.T) {
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("treeChanges listed\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
-	if _, changes, err := treeChanges(t.Context(), dir, to, commit); err != nil || len(changes) != 0 {
+	if _, changes, err := treeChanges(t.Context(), plainClone(dir), to, commit); err != nil || len(changes) != 0 {
 		t.Errorf("treeChanges of the same tree = %v, %v, want no changes", changes, err)
 	}
-	if _, _, err := treeChanges(t.Context(), dir, from, "no-such-commit"); err == nil {
+	if _, _, err := treeChanges(t.Context(), plainClone(dir), from, "no-such-commit"); err == nil {
 		t.Error("treeChanges of a commit the clone does not have = nil, want an error")
 	}
 }
@@ -185,7 +185,7 @@ func TestTheEntriesTree(t *testing.T) {
 		{Path: ".pumi/license-exceptions.json", Content: "{\"mpl\":true}\n"},
 		{Path: ".pumi/new/allowlist.json", Content: "[]\n"},
 	}
-	got, changes, err := entriesTree(t.Context(), dir, tree, entries)
+	got, changes, err := entriesTree(t.Context(), plainClone(dir), tree, entries)
 	if err != nil {
 		t.Fatalf("entriesTree: %v", err)
 	}
@@ -198,11 +198,11 @@ func TestTheEntriesTree(t *testing.T) {
 		t.Errorf("the tree differs from the request's tree at\n%s\nwant\n%s", differing, want)
 	}
 	for _, e := range entries {
-		if text, ok, err := readTreeFile(t.Context(), dir, got, e.GetPath()); err != nil || !ok || string(text) != e.GetContent() {
+		if text, ok, err := readTreeFile(t.Context(), plainClone(dir), got, e.GetPath()); err != nil || !ok || string(text) != e.GetContent() {
 			t.Errorf("%s in the new tree is %q, %v, %v, want %q", e.GetPath(), text, ok, err, e.GetContent())
 		}
 	}
-	if text, _, _ := readTreeFile(t.Context(), dir, got, "keep.txt"); string(text) != "k\n" {
+	if text, _, _ := readTreeFile(t.Context(), plainClone(dir), got, "keep.txt"); string(text) != "k\n" {
 		t.Errorf("keep.txt in the new tree is %q, want it unchanged", text)
 	}
 	// The changes name each path with its object.
@@ -228,19 +228,19 @@ func TestTheEntriesTreeOfOddEntries(t *testing.T) {
 	entries := []*harnessv1alpha1.ExceptionRequest_Entry{{Path: ".pumi/license-exceptions.json", Content: "{\"mpl\":true}\n"}}
 	// An entry that is not one file of the workspace is an error.
 	for _, bad := range []string{".pumi/../go.mod", ".pumi/.git/config", "/etc/passwd", ""} {
-		if _, _, err := entriesTree(t.Context(), dir, tree, []*harnessv1alpha1.ExceptionRequest_Entry{{Path: bad, Content: "x"}}); err == nil {
+		if _, _, err := entriesTree(t.Context(), plainClone(dir), tree, []*harnessv1alpha1.ExceptionRequest_Entry{{Path: bad, Content: "x"}}); err == nil {
 			t.Errorf("entriesTree of the entry %q = nil, want an error", bad)
 		}
 	}
 	// A later entry for the same path replaces an earlier one, and the path is
 	// listed once.
 	twice := []*harnessv1alpha1.ExceptionRequest_Entry{{Path: "a.json", Content: "1\n"}, {Path: "a.json", Content: "2\n"}}
-	got, changes, err := entriesTree(t.Context(), dir, tree, twice)
-	if text, _, _ := readTreeFile(t.Context(), dir, got, "a.json"); err != nil || string(text) != "2\n" || len(changes) != 1 {
+	got, changes, err := entriesTree(t.Context(), plainClone(dir), tree, twice)
+	if text, _, _ := readTreeFile(t.Context(), plainClone(dir), got, "a.json"); err != nil || string(text) != "2\n" || len(changes) != 1 {
 		t.Errorf("entriesTree of two entries for a.json gives %q with %d changes, %v, want the later content and one change", text, len(changes), err)
 	}
 	// A tree that the clone does not have is an error.
-	if _, _, err := entriesTree(t.Context(), dir, "0123456789012345678901234567890123456789", entries); err == nil {
+	if _, _, err := entriesTree(t.Context(), plainClone(dir), "0123456789012345678901234567890123456789", entries); err == nil {
 		t.Error("entriesTree of a tree the clone does not have = nil, want an error")
 	}
 }
@@ -253,7 +253,7 @@ func TestTreeChangesListsAMovedFileAtBothPaths(t *testing.T) {
 	git(t, dir, exec.CommandContext(t.Context(), "git", "mv", ".pumi/old.md", ".pumi/new.md"))
 	committedTree(t, dir, nil)
 	commit := gitOutput(t, dir, exec.CommandContext(t.Context(), "git", "rev-parse", "HEAD"))
-	_, changes, err := treeChanges(t.Context(), dir, from, commit)
+	_, changes, err := treeChanges(t.Context(), plainClone(dir), from, commit)
 	if err != nil {
 		t.Fatalf("treeChanges: %v", err)
 	}

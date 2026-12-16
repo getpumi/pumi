@@ -46,12 +46,11 @@ const (
 	personRole      = "maintainer"
 )
 
-// person returns the person's identity: the git user.email of the clone
-// that dir is in (decision 0208). The arguments of git are constant,
+// person returns the person's identity: the git user.email of the clone c
+// (decision 0208). The arguments of git are constant,
 // because gosec reports a command built from variables (G204).
-func person(ctx context.Context, dir string) (controlplane.Identity, error) {
-	cmd := exec.CommandContext(ctx, "git", "config", "--get", "user.email")
-	cmd.Dir = dir
+func person(ctx context.Context, git clone) (controlplane.Identity, error) {
+	cmd := git.command(exec.CommandContext(ctx, "git", "config", "--get", "user.email"))
 	out, err := cmd.Output()
 	email := strings.TrimSpace(string(out))
 	var exit *exec.ExitError
@@ -70,19 +69,20 @@ func person(ctx context.Context, dir string) (controlplane.Identity, error) {
 // that dir is in: through the socket of the pumi run that holds the log,
 // or, when no run serves it, on the log and the local blob store opened
 // here with the configuration file, which is then required (decision
-// 0206).
-func connectPerson(ctx context.Context, dir, configPath string) (*cli.Session, error) {
-	id, err := person(ctx, dir)
+// 0206). Its git commands run in the clone git, which execute builds from the
+// configuration file when it is given, without the variable of any provider API
+// key and of the forge's token (requirement CST-003). cfg is nil when no
+// configuration file is given or it could not be read, which cfgErr says once
+// the person's identity is known.
+func connectPerson(ctx context.Context, git clone, cfg *config, cfgErr error) (*cli.Session, error) {
+	id, err := person(ctx, git)
 	if err != nil {
 		return nil, err
 	}
-	var cfg *config
-	if configPath != "" {
-		if cfg, err = readConfig(configPath); err != nil {
-			return nil, err
-		}
+	if cfgErr != nil {
+		return nil, cfgErr
 	}
-	logDir, err := embeddedlog.DirOf(ctx, dir)
+	logDir, err := embeddedlog.DirOf(ctx, git.dir, embeddedlog.Environ(git.env))
 	if err != nil {
 		return nil, err
 	}
@@ -100,14 +100,14 @@ func connectPerson(ctx context.Context, dir, configPath string) (*cli.Session, e
 	case cfg == nil:
 		return nil, errors.New("no pumi run serves the clone's log, and opening it needs the configuration file: give --config")
 	}
-	return openPerson(ctx, dir, cfg, id)
+	return openPerson(ctx, git, cfg, id)
 }
 
 // openPerson returns the person's session with the embedded control plane
-// on the log of the clone that dir is in and the local blob store beside
+// on the log of the clone c and the local blob store beside
 // it, opened in this process.
-func openPerson(ctx context.Context, dir string, cfg *config, id controlplane.Identity) (*cli.Session, error) {
-	log, err := embeddedlog.Open(ctx, dir)
+func openPerson(ctx context.Context, git clone, cfg *config, id controlplane.Identity) (*cli.Session, error) {
+	log, err := embeddedlog.Open(ctx, git.dir, embeddedlog.Environ(git.env))
 	if err != nil {
 		return nil, err
 	}
@@ -117,7 +117,7 @@ func openPerson(ctx context.Context, dir string, cfg *config, id controlplane.Id
 		return nil, err
 	}
 	closeAll := func() error { return errors.Join(blobs.Close(), log.Close()) }
-	level, err := cfg.plane(ctx, dir)
+	level, err := cfg.plane(ctx, git)
 	if err != nil {
 		_ = closeAll()
 		return nil, err
@@ -191,7 +191,10 @@ func newPlane(plane controlplane.Config, log *embeddedlog.Log, blobs blobstore.S
 // and AMG-009).
 //
 // It reads the variables that the configuration names, and the providers'
-// URLs, from env, and gives the runner env's variables.
+// URLs, from env, and gives the runner env's variables. Every git command that
+// it runs itself runs in env's variables without the variable of any provider
+// API key and of the forge's token, by the runner's list of credentials
+// (requirement CST-003).
 //
 // Each of adjust changes the control plane's configuration before it is used.
 // pumi run gives none; tests change the level with them.
@@ -212,18 +215,19 @@ func runEmbedded(ctx context.Context, env environment, dir, configPath string, o
 	// (choose-how-strict LVL-005), before the log opens, so that a level that
 	// sets a metric threshold with no metrics program is refused first
 	// (code-metrics MTR-005).
-	level, err := adjustedPlane(ctx, cfg, dir, adjust)
+	git := cfg.cloneWithoutCredentials(env, dir)
+	level, err := adjustedPlane(ctx, cfg, git, adjust)
 	if err != nil {
 		return err
 	}
 	if err := checkWorkflows(cfg, env, wf, refinementWf, thresholdsChecked(level)); err != nil {
 		return err
 	}
-	id, err := person(ctx, dir)
+	id, err := person(ctx, git)
 	if err != nil {
 		return err
 	}
-	log, err := embeddedlog.Open(ctx, dir)
+	log, err := embeddedlog.Open(ctx, dir, embeddedlog.Environ(git.env))
 	if err != nil {
 		return err
 	}
@@ -287,40 +291,40 @@ func runEmbedded(ctx context.Context, env environment, dir, configPath string, o
 			kc := kernelConfig(cfg, plane)
 			kc.Client, kc.Workflow, kc.Refinement = kernelClient, wf, refinementWf
 			kc.Resolve, kc.KernelVersion = resolveMerge(rcfg), kernelVersion()
-			return runKernel(ctx, kc, dir, configPath, cfg.file.GetTrunk(), out)
+			return runKernel(ctx, kc, git, configPath, cfg.file.GetTrunk(), out)
 		},
 	}
 	return runAll(cancel, parts)
 }
 
-// runKernel runs the kernel of kc with the functions that reach the clone that
-// dir is in, with the configuration file at configPath whose trunk is trunk,
+// runKernel runs the kernel of kc with the functions that reach the clone git,
+// with the configuration file at configPath whose trunk is trunk,
 // printing a trunk check that fails to out.
-func runKernel(ctx context.Context, kc kernel.Config, dir, configPath, trunk string, out io.Writer) error {
-	kc.Trunk = func(ctx context.Context) (kernel.TrunkHead, error) { return trunkHead(ctx, dir, trunk) }
+func runKernel(ctx context.Context, kc kernel.Config, git clone, configPath, trunk string, out io.Writer) error {
+	kc.Trunk = func(ctx context.Context) (kernel.TrunkHead, error) { return trunkHead(ctx, git, trunk) }
 	kc.HeadCommit = func(ctx context.Context, c kernel.PlanCommit) (string, string, error) {
-		return headCommit(ctx, dir, c)
+		return headCommit(ctx, git, c)
 	}
-	kc.HasFile = func(ctx context.Context, tree, path string) (bool, error) { return hasFile(ctx, dir, tree, path) }
+	kc.HasFile = func(ctx context.Context, tree, path string) (bool, error) { return hasFile(ctx, git, tree, path) }
 	kc.ChangedPaths = func(ctx context.Context, from, to string) ([]string, error) {
-		return changedPaths(ctx, dir, from, to)
+		return changedPaths(ctx, git, from, to)
 	}
 	kc.AddChange = func(ctx context.Context, tree, change string) (string, error) {
-		return addChange(ctx, dir, tree, change)
+		return addChange(ctx, git, tree, change)
 	}
-	if err := wireTrunkCheck(ctx, &kc, dir, configPath, trunk, out); err != nil {
+	if err := wireTrunkCheck(ctx, &kc, git, configPath, trunk, out); err != nil {
 		return err
 	}
 	return kernel.Run(ctx, kc)
 }
 
 // wireTrunkCheck gives the kernel's configuration kc the trunk check of the
-// clone that dir is in, with the configuration file at configPath whose trunk
+// clone git, with the configuration file at configPath whose trunk
 // is trunk, which reads the clone and fetches nothing, the start of the check,
 // which it writes in the clone when it has none, and the printing of a check
 // that fails to out (trunk-check TRK-006 and TRK-008).
-func wireTrunkCheck(ctx context.Context, kc *kernel.Config, dir, configPath, trunk string, out io.Writer) error {
-	repo, err := newTrunkRepository(ctx, dir, configPath, trunk)
+func wireTrunkCheck(ctx context.Context, kc *kernel.Config, git clone, configPath, trunk string, out io.Writer) error {
+	repo, err := newTrunkRepository(ctx, git, configPath, trunk)
 	if err != nil {
 		return err
 	}
@@ -362,8 +366,8 @@ func kernelVersion() string {
 
 // adjustedPlane returns the control plane's configuration that cfg.plane
 // reads, changed by each of adjust.
-func adjustedPlane(ctx context.Context, cfg *config, dir string, adjust []func(*controlplane.Config)) (controlplane.Config, error) {
-	level, err := cfg.plane(ctx, dir)
+func adjustedPlane(ctx context.Context, cfg *config, git clone, adjust []func(*controlplane.Config)) (controlplane.Config, error) {
+	level, err := cfg.plane(ctx, git)
 	if err != nil {
 		return controlplane.Config{}, err
 	}
@@ -464,30 +468,29 @@ func newClients(svc *controlplane.Service) (controlplanev1alpha1connect.ControlP
 	return controlplanev1alpha1connect.NewControlPlaneServiceClient(k), runnerv1alpha1connect.NewRunnerServiceClient(r), nil
 }
 
-// trunkHead returns the commit and tree of the branch trunk of the clone
-// that dir is in (decisions 0209 and 0313). The tree is read from the commit, so that both are of the same commit
+// trunkHead returns the commit and tree of the branch trunk of the clone git
+// (decisions 0209 and 0313). The tree is read from the commit, so that both are of the same commit
 // also when the branch moves between the two reads. git cat-file reads the
 // names on its standard input, so its arguments are constant (gosec G204).
-func trunkHead(ctx context.Context, dir, trunk string) (kernel.TrunkHead, error) {
-	commit, err := objectOf(ctx, dir, "refs/heads/"+trunk, "commit")
+func trunkHead(ctx context.Context, git clone, trunk string) (kernel.TrunkHead, error) {
+	commit, err := objectOf(ctx, git, "refs/heads/"+trunk, "commit")
 	if err != nil {
 		return kernel.TrunkHead{}, err
 	}
 	if commit == "" {
 		return kernel.TrunkHead{}, fmt.Errorf("the clone has no branch %s, the trunk of the configuration file", trunk)
 	}
-	tree, err := objectOf(ctx, dir, commit+"^{tree}", "tree")
+	tree, err := objectOf(ctx, git, commit+"^{tree}", "tree")
 	if err != nil {
 		return kernel.TrunkHead{}, err
 	}
 	return kernel.TrunkHead{Tree: tree, Commit: commit}, nil
 }
 
-// objectOf returns the object that name names in the clone that dir is
-// in, or "" when it names no object of the type kind.
-func objectOf(ctx context.Context, dir, name, kind string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", "cat-file", "--batch-check=%(objectname) %(objecttype)")
-	cmd.Dir = dir
+// objectOf returns the object that name names in the clone git, or "" when it
+// names no object of the type kind.
+func objectOf(ctx context.Context, git clone, name, kind string) (string, error) {
+	cmd := git.command(exec.CommandContext(ctx, "git", "cat-file", "--batch-check=%(objectname) %(objecttype)"))
 	cmd.Stdin = strings.NewReader(name + "\n")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -502,13 +505,12 @@ func objectOf(ctx context.Context, dir, name, kind string) (string, error) {
 	return object, nil
 }
 
-// hasFile reports whether the tree of the clone at dir holds a file at
+// hasFile reports whether the tree of the clone git holds a file at
 // path, relative to the tree's root (decision 0250): a blob, not a
 // directory or a submodule. A tree that the clone does not have is an
 // error. The git arguments are constant; the names go on standard input.
-func hasFile(ctx context.Context, dir, tree, path string) (bool, error) {
-	cmd := exec.CommandContext(ctx, "git", "cat-file", "--batch-check=%(objecttype)")
-	cmd.Dir = dir
+func hasFile(ctx context.Context, git clone, tree, path string) (bool, error) {
+	cmd := git.command(exec.CommandContext(ctx, "git", "cat-file", "--batch-check=%(objecttype)"))
 	cmd.Stdin = strings.NewReader(tree + "^{tree}\n" + tree + ":" + path + "\n")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

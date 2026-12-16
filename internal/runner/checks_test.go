@@ -42,7 +42,11 @@ func newCheckFixture(t *testing.T, mode string) (*fixture, string) {
 // configuration names for the check's component, not an adapter,
 // with the harness invocation and no gateway, model or model role; its
 // output is the fact, its file changes are dropped, and its standard
-// error is the log, which the blob store keeps (decisions 0272 and 0282).
+// error is the log, which the blob store keeps (decisions 0272 and 0282). The
+// program is started as its configured path, though the runner starts a copy
+// of it.
+//
+// Verifies: CST-001
 func TestACheckProgramReportsAFact(t *testing.T) {
 	t.Parallel()
 	f, program := newCheckFixture(t, "spec check")
@@ -159,6 +163,8 @@ func TestACheckProgramReadsTheArchivedTree(t *testing.T) {
 // TestACheckProgramWhoseHashDiffersIsRefused: the runner checks the
 // program's SHA-256 before it starts it and refuses one that does not
 // match, naming the check and both hashes (decisions 0245 and 0272).
+//
+// Verifies: CST-001
 func TestACheckProgramWhoseHashDiffersIsRefused(t *testing.T) {
 	t.Parallel()
 	f, program := newCheckFixture(t, "spec check")

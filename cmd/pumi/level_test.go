@@ -129,7 +129,7 @@ func (c *levelClone) level() (controlplane.Config, error) {
 	if err != nil {
 		c.t.Fatal(err)
 	}
-	return cfg.plane(c.t.Context(), c.dir)
+	return cfg.plane(c.t.Context(), plainClone(c.dir))
 }
 
 // Verifies: LVL-005, LVL-004

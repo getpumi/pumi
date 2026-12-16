@@ -52,13 +52,65 @@ func TestWorktreeAndMainCloneOpenTheSameLog(t *testing.T) {
 	}
 }
 
-// TestOpenOutsideAGitCloneFails runs alone, not in parallel: Open finds the
-// clone with git, which reads GIT_CEILING_DIRECTORIES only from the process
-// environment, and the test sets it so that a repository above the temporary
-// directory is not found (decision 0587).
+// TestTheLogsGitCommandGetsTheGivenEnvironment: Open and DirOf run their git
+// command with the environment that Environ gives, not the process's own. With
+// GIT_DIR in that environment naming another clone's git directory, the log's
+// directory is in that clone.
+//
+// Verifies: CST-003
+func TestTheLogsGitCommandGetsTheGivenEnvironment(t *testing.T) {
+	t.Parallel()
+	here, other := newClone(t), newClone(t)
+	env := append(os.Environ(), "GIT_DIR="+filepath.Join(other, ".git"))
+	want := filepath.Join(other, ".git", "pumi")
+	got, err := DirOf(t.Context(), here, Environ(env))
+	if err != nil || got != want {
+		t.Errorf("DirOf = %q, %v; want %s", got, err, want)
+	}
+	l, err := Open(t.Context(), here, Environ(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = l.Close() })
+	if l.Dir() != want {
+		t.Errorf("Open's log is in %s, want %s", l.Dir(), want)
+	}
+}
+
+// TestTheLogsGitCommandNeverGetsTheProcessEnvironment: without Environ, Open and
+// DirOf run their git command with an empty environment, not the process's own,
+// so that a caller that gives none keeps nothing of it out by luck. With GIT_DIR
+// in the process environment naming another clone's git directory, the log is in
+// the clone that Open is given. It runs alone, not in parallel, because it sets
+// the process environment (decision 0587).
+//
+// Verifies: CST-003
+func TestTheLogsGitCommandNeverGetsTheProcessEnvironment(t *testing.T) {
+	here, other := newClone(t), newClone(t)
+	t.Setenv("GIT_DIR", filepath.Join(other, ".git"))
+	want := filepath.Join(here, ".git", "pumi")
+	got, err := DirOf(t.Context(), here)
+	if err != nil || got != want {
+		t.Errorf("DirOf = %q, %v; want %s", got, err, want)
+	}
+	l, err := Open(t.Context(), here)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = l.Close() })
+	if l.Dir() != want {
+		t.Errorf("Open's log is in %s, want %s", l.Dir(), want)
+	}
+}
+
+// TestOpenOutsideAGitCloneFails: Open finds the clone with git, which reads
+// GIT_CEILING_DIRECTORIES from the environment that Environ gives, so that the
+// test sets it there, and a repository above the temporary directory is not
+// found.
 func TestOpenOutsideAGitCloneFails(t *testing.T) {
-	t.Setenv("GIT_CEILING_DIRECTORIES", os.TempDir())
-	if l, err := Open(t.Context(), t.TempDir()); err == nil {
+	t.Parallel()
+	env := append(os.Environ(), "GIT_CEILING_DIRECTORIES="+os.TempDir())
+	if l, err := Open(t.Context(), t.TempDir(), Environ(env)); err == nil {
 		_ = l.Close()
 		t.Fatal("Open succeeded outside a git clone")
 	}

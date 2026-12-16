@@ -15,20 +15,20 @@ import (
 	"getpumi.dev/pumi/internal/shared"
 )
 
-// headCommit writes the plan's head commit of c's tree in the clone that dir
-// is in, and returns its name and its text (merge gates MRG-001). The commit
-// is by shared.PumiIdentity at the committer date of c's parent, so that the
+// headCommit writes the plan's head commit of pc's tree in the clone git, and
+// returns its name and its text (merge gates MRG-001). The commit
+// is by shared.PumiIdentity at the committer date of pc's parent, so that the
 // kernel and pumi branch write the same commit for the same plan and tree, in
 // any process. The git arguments are constant, because gosec reports a
 // command built from variables (G204); the parent and the text go on standard
 // input.
-func headCommit(ctx context.Context, dir string, c kernel.PlanCommit) (name, text string, err error) {
-	date, err := committerDate(ctx, dir, c.Parent)
+func headCommit(ctx context.Context, git clone, pc kernel.PlanCommit) (name, text string, err error) {
+	date, err := committerDate(ctx, git, pc.Parent)
 	if err != nil {
 		return "", "", err
 	}
-	text = shared.HeadCommitText(c.Tree, c.Parent, date, c.Title, c.Plan, c.Track, c.SignedOffBy)
-	name, err = gitRun(dir, text, exec.CommandContext(ctx, "git", "hash-object", "-t", "commit", "-w", "--stdin"))
+	text = shared.HeadCommitText(pc.Tree, pc.Parent, date, pc.Title, pc.Plan, pc.Track, pc.SignedOffBy)
+	name, err = gitRun(git, text, exec.CommandContext(ctx, "git", "hash-object", "-t", "commit", "-w", "--stdin"))
 	if err != nil {
 		return "", "", err
 	}
@@ -36,11 +36,10 @@ func headCommit(ctx context.Context, dir string, c kernel.PlanCommit) (name, tex
 }
 
 // committerDate returns the committer date of the commit parent of the clone
-// that dir is in, as "<seconds> <zone>". git cat-file reads the name on
+// git, as "<seconds> <zone>". git cat-file reads the name on
 // standard input, so its arguments are constant (gosec G204).
-func committerDate(ctx context.Context, dir, parent string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", "cat-file", "--batch")
-	cmd.Dir = dir
+func committerDate(ctx context.Context, git clone, parent string) (string, error) {
+	cmd := git.command(exec.CommandContext(ctx, "git", "cat-file", "--batch"))
 	cmd.Stdin = strings.NewReader(parent + "^{commit}\n")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

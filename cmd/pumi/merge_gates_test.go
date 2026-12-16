@@ -36,7 +36,7 @@ func TestTheWiringWritesThePlansHeadCommitInTheClone(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			c := kernel.PlanCommit{Plan: "p", Track: "t", SignedOffBy: tc.signoff, Parent: parent, Tree: tree, Title: "Adds X"}
-			name, text, err := headCommit(t.Context(), dir, c)
+			name, text, err := headCommit(t.Context(), plainClone(dir), c)
 			if err != nil {
 				t.Fatalf("headCommit: %v", err)
 			}
@@ -48,7 +48,7 @@ func TestTheWiringWritesThePlansHeadCommitInTheClone(t *testing.T) {
 			if text != want {
 				t.Errorf("the text is %q, want %q", text, want)
 			}
-			if again, _, err := headCommit(t.Context(), dir, c); err != nil || again != name {
+			if again, _, err := headCommit(t.Context(), plainClone(dir), c); err != nil || again != name {
 				t.Errorf("writing it again gave %s, %v; want the same name %s", again, err, name)
 			}
 		})
@@ -63,7 +63,7 @@ func TestTheWiringRefusesAParentThatTheCloneDoesNotHave(t *testing.T) {
 	t.Parallel()
 	dir, parent, tree, _ := cloneWithAnOldCommit(t)
 	missing := strings.Repeat("0", len(parent))
-	_, _, err := headCommit(t.Context(), dir, kernel.PlanCommit{Plan: "p", Track: "t", Parent: missing, Tree: tree})
+	_, _, err := headCommit(t.Context(), plainClone(dir), kernel.PlanCommit{Plan: "p", Track: "t", Parent: missing, Tree: tree})
 	if err == nil || !strings.Contains(err.Error(), missing) {
 		t.Errorf("headCommit of a parent that the clone does not have = %v, want an error that names it", err)
 	}
@@ -107,20 +107,20 @@ func TestTheWiringReadsTheClonesGitUser(t *testing.T) {
 	// No global configuration may give the clone a user.
 	dir := newClone(t)
 	ctx := t.Context()
-	if name, email, err := gitUser(ctx, dir); err != nil || name != "" || email != "" {
+	if name, email, err := gitUser(ctx, plainClone(dir)); err != nil || name != "" || email != "" {
 		t.Fatalf("gitUser of a clone with no user = %q, %q, %v; want both empty with no error", name, email, err)
 	}
 	git(t, dir, exec.CommandContext(ctx, "git", "config", "user.email", "ann@example.com"))
-	name, email, err := gitUser(ctx, dir)
+	name, email, err := gitUser(ctx, plainClone(dir))
 	if err != nil || email != "ann@example.com" {
 		t.Fatalf("gitUser = %q, %q, %v; want the email ann@example.com", name, email, err)
 	}
 	git(t, dir, exec.CommandContext(ctx, "git", "config", "user.name", "Ann"))
-	if name, email, err = gitUser(ctx, dir); err != nil || name != "Ann" || email != "ann@example.com" {
+	if name, email, err = gitUser(ctx, plainClone(dir)); err != nil || name != "Ann" || email != "ann@example.com" {
 		t.Errorf("gitUser = %q, %q, %v; want Ann and ann@example.com", name, email, err)
 	}
 	git(t, dir, exec.CommandContext(ctx, "git", "config", "--unset", "user.email"))
-	if _, email, err = gitUser(ctx, dir); err != nil || email != "" {
+	if _, email, err = gitUser(ctx, plainClone(dir)); err != nil || email != "" {
 		t.Errorf("gitUser without an email = %q, %v; want it empty with no error", email, err)
 	}
 }

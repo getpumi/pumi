@@ -78,7 +78,7 @@ func (c *verifyClone) level() controlplane.Config {
 	if err != nil {
 		c.t.Fatal(err)
 	}
-	level, err := cfg.plane(c.t.Context(), c.dir)
+	level, err := cfg.plane(c.t.Context(), plainClone(c.dir))
 	if err != nil {
 		c.t.Fatal(err)
 	}
@@ -261,7 +261,7 @@ func TestTheHistoryReadsOnlyTheCommitsAfterTheOneReached(t *testing.T) {
 	c := newVerifyClone(t, "", nil)
 	reached := c.merge("a", true)
 	newer := c.merge("b", true)
-	repo, err := newTrunkRepository(t.Context(), c.dir, c.config, "main")
+	repo, err := newTrunkRepository(t.Context(), plainClone(c.dir), c.config, "main")
 	if err != nil {
 		t.Fatal(err)
 	}

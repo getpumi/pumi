@@ -238,7 +238,7 @@ func (c *commandClone) checkStartsWithItsChange(plan string) {
 	if err != nil {
 		c.t.Fatal(err)
 	}
-	trunk, err := trunkHead(c.t.Context(), c.dir, "main")
+	trunk, err := trunkHead(c.t.Context(), plainClone(c.dir), "main")
 	if err != nil {
 		c.t.Fatal(err)
 	}
@@ -253,7 +253,7 @@ func (c *commandClone) checkStartsWithItsChange(plan string) {
 	if got, want := filesOf(c.t, c.dir, in.GetBaseTree()), strings.Join(files, "\n"); got != want {
 		c.t.Errorf("the base tree of %s holds\n%s\nwant the trunk's files and its change folder\n%s", plan, got, want)
 	}
-	text, ok, err := readTreeFile(c.t.Context(), c.dir, in.GetBaseTree(), "openspec/changes/"+plan+"/proposal.md")
+	text, ok, err := readTreeFile(c.t.Context(), plainClone(c.dir), in.GetBaseTree(), "openspec/changes/"+plan+"/proposal.md")
 	if err != nil || !ok || !strings.Contains(string(text), "A person gives the epic to Pumi.") {
 		c.t.Errorf("the proposal of %s in its base tree is %q, %v, %v", plan, text, ok, err)
 	}

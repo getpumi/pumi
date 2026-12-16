@@ -53,7 +53,7 @@ func TestShownOwnRunMerges(t *testing.T) {
 	path := filepath.Join(clone, ".pumi", "pumi.txtpb")
 	checkShownChecks(t, evs, head, shownLevel(t, clone, path))
 
-	report, err := verifyTrunk(t.Context(), clone, path)
+	report, err := verifyTrunk(t.Context(), environmentOf(t), clone, path)
 	if err != nil {
 		t.Fatalf("the trunk check: %v", err)
 	}
@@ -149,7 +149,7 @@ func shownLevel(t *testing.T, clone, path string) controlplane.Config {
 	if err != nil {
 		t.Fatal(err)
 	}
-	level, err := cfg.plane(t.Context(), clone)
+	level, err := cfg.plane(t.Context(), plainClone(clone))
 	if err != nil {
 		t.Fatalf("the level of %s in %s: %v", path, clone, err)
 	}

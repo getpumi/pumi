@@ -536,23 +536,32 @@ func (c *config) workflowFrom(base fs.FS) (*workflow.Workflow, error) {
 	return wf, nil
 }
 
+// cloneWithoutCredentials returns the clone at dir for the git commands of a pumi
+// command that has the configuration c, in the environment env: pumi's own,
+// without the variable of any provider API key and of the forge's token, by the
+// list of the runner (requirements CST-002 and CST-003).
+func (c *config) cloneWithoutCredentials(env environment, dir string) clone {
+	rcfg := runner.Config{Environ: env.vars, CredentialVariables: c.credentialVariables(), Forge: c.forge()}
+	return clone{dir: dir, env: rcfg.GitEnviron()}
+}
+
 // plane returns the configuration of the embedded control plane with the
-// level of strictness of the clone that dir is in. When the file names a
+// level of strictness of the clone c. When the file names a
 // lock, pumi reads the lock and the project's own sets that it pins from
 // the commit of the trunk branch, never from the working tree or a plan's
 // tree, and takes the settings and the policies from them
 // (choose-how-strict LVL-004 to LVL-006). A file with no lock keeps its
 // settings section and decides with the public set's policies (LVL-010).
 // The hard caps are the release's defaults when the file sets none.
-func (c *config) plane(ctx context.Context, dir string) (controlplane.Config, error) {
+func (c *config) plane(ctx context.Context, git clone) (controlplane.Config, error) {
 	if c.file.GetPolicyLock() == "" {
 		return c.planeFrom(nil)
 	}
-	trunk, err := trunkHead(ctx, dir, c.file.GetTrunk())
+	trunk, err := trunkHead(ctx, git, c.file.GetTrunk())
 	if err != nil {
 		return controlplane.Config{}, err
 	}
-	plane, err := c.planeFrom(func(path string) ([]byte, bool, error) { return readTreeFile(ctx, dir, trunk.Tree, path) })
+	plane, err := c.planeFrom(func(path string) ([]byte, bool, error) { return readTreeFile(ctx, git, trunk.Tree, path) })
 	var level *levelError
 	if errors.As(err, &level) {
 		return controlplane.Config{}, fmt.Errorf("the level of strictness on the trunk %s at %s: %w", c.file.GetTrunk(), trunk.Commit, level.err)

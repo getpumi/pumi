@@ -97,6 +97,13 @@ func environmentOf(t *testing.T) environment {
 	return environment{vars: vars, providers: providers}
 }
 
+// plainClone returns the clone at dir whose git commands run in the process's
+// own environment, for a test of a function that takes a clone and whose
+// environment does not matter to it.
+func plainClone(dir string) clone {
+	return clone{dir: dir, env: os.Environ()}
+}
+
 // environ returns the environment of the clone's commands.
 func (c *commandClone) environ() environment {
 	c.t.Helper()

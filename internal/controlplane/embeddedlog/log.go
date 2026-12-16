@@ -73,10 +73,22 @@ type Log struct {
 	// now gives the time that an append writes in the time attribute of each
 	// event, in place of any it has (requirement WAI-004).
 	now func() time.Time
+	// env is the environment of the git command that finds the clone's common
+	// git directory. It is never nil: without Environ it is empty, and never
+	// the process's own.
+	env []string
 }
 
-// Option is a setting of Open.
+// Option is a setting of Open and DirOf.
 type Option func(*Log)
+
+// Environ makes the git command of Open and DirOf that finds the clone's git
+// directory run with env, so that a caller that keeps a credential out of its
+// git commands keeps it out of this one too (requirement CST-003). Without it
+// the command runs with an empty environment, never with the process's own.
+func Environ(env []string) Option {
+	return func(l *Log) { l.env = append([]string{}, env...) }
+}
 
 // WithClock makes the Log take its time from now, which a wiring that gives the
 // control plane a clock gives the Log too. Without it, the Log uses the system's
@@ -108,7 +120,8 @@ type record struct {
 // not chain to the line before it, or does not match the head. It never
 // repairs the log.
 func Open(ctx context.Context, dir string, opts ...Option) (*Log, error) {
-	common, err := commonDir(ctx, dir)
+	l := settingsOf(opts)
+	common, err := commonDir(ctx, dir, l.env)
 	if err != nil {
 		return nil, err
 	}
@@ -133,14 +146,7 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Log, error) {
 		}
 		return nil, fmt.Errorf("locking %s: %w", filepath.Join(pumi, lockName), err)
 	}
-	l := &Log{
-		dir: pumi, root: root, lock: lock,
-		bySubject: map[string][]uint64{}, byType: map[string][]uint64{}, changed: make(chan struct{}),
-		now: time.Now,
-	}
-	for _, opt := range opts {
-		opt(l)
-	}
+	l.dir, l.root, l.lock = pumi, root, lock
 	if err := l.load(); err != nil {
 		_ = l.release()
 		return nil, err
@@ -150,21 +156,37 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Log, error) {
 
 // DirOf returns the pumi directory of the clone that dir is in, which
 // holds its log, without opening the log: the directory pumi in the
-// clone's common git directory (decision 0157).
-func DirOf(ctx context.Context, dir string) (string, error) {
-	common, err := commonDir(ctx, dir)
+// clone's common git directory (decision 0157). Of the options only Environ
+// matters to it.
+func DirOf(ctx context.Context, dir string, opts ...Option) (string, error) {
+	common, err := commonDir(ctx, dir, settingsOf(opts).env)
 	if err != nil {
 		return "", err
 	}
 	return filepath.Join(common, "pumi"), nil
 }
 
+// settingsOf returns a Log that holds the settings of opts and nothing else.
+func settingsOf(opts []Option) *Log {
+	l := &Log{
+		bySubject: map[string][]uint64{}, byType: map[string][]uint64{}, changed: make(chan struct{}),
+		now: time.Now, env: []string{},
+	}
+	for _, opt := range opts {
+		opt(l)
+	}
+	return l
+}
+
 // commonDir returns the absolute path of the common git directory of the
-// clone that dir is in. The arguments of git are constant, because gosec
-// reports a command built from variables (G204).
-func commonDir(ctx context.Context, dir string) (string, error) {
+// clone that dir is in, from a git command that runs with env and with nothing
+// else, an empty environment for a nil env too. The arguments of git are
+// constant, because gosec reports a command built from variables (G204).
+func commonDir(ctx context.Context, dir string, env []string) (string, error) {
 	cmd := exec.CommandContext(ctx, "git", "rev-parse", "--path-format=absolute", "--git-common-dir")
 	cmd.Dir = dir
+	// A nil Env would make the command run with the process's own.
+	cmd.Env = append([]string{}, env...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()

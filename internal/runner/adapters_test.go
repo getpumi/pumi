@@ -81,7 +81,10 @@ func startedPath(t *testing.T, log string) string {
 
 // TestTheModelRolePicksTheAdapter: two model roles on two adapters; an
 // agent run starts the adapter of its model role, and the runner opens it
-// with the gateway for that adapter (decision 0245).
+// with the gateway for that adapter (decision 0245). The adapter is started as
+// its configured path, though the runner starts a copy of it.
+//
+// Verifies: CST-001
 func TestTheModelRolePicksTheAdapter(t *testing.T) {
 	t.Parallel()
 	second := copyAdapter(t, "second-adapter")
@@ -175,6 +178,8 @@ func TestAModelRoleWithNoAdapterFailsTheInvocation(t *testing.T) {
 // runner checks the executable's SHA-256 and refuses one that does not
 // match, with an error that names the adapter and both hashes; it opens no
 // gateway and starts nothing (decision 0245).
+//
+// Verifies: CST-001
 func TestAnAdapterWhoseHashDiffersIsRefused(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, "success")

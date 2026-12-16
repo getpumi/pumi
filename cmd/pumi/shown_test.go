@@ -330,7 +330,7 @@ func embedded(ctx context.Context, run shownRun, idle func(head uint64)) error {
 		Client:   controlplanev1alpha1connect.NewControlPlaneServiceClient(kernelConn),
 		Workflow: wf, Base: shownBase(run),
 		ChangedPaths: func(ctx context.Context, from, to string) ([]string, error) {
-			return changedPaths(ctx, run.Repository, from, to)
+			return changedPaths(ctx, plainClone(run.Repository), from, to)
 		},
 		Idle: func(head uint64) {
 			if idle != nil {

@@ -2623,6 +2623,31 @@ func (r *planRun) pullRequestBody(specsLine string) string {
 	return b.String()
 }
 
+// lastSummarySection returns, when inv asks for an implementation output, the
+// section of its task that gives the summary and follow-ups of the plan's last
+// implementation output that asks for nothing, which the run's output replaces
+// in the pull request and the merge message, and asks for both for the whole
+// change (decision 0682). For another invocation, or with no such output yet, it
+// returns nothing.
+func (r *planRun) lastSummarySection(inv *workflowv1alpha1.Invoke) string {
+	if inv.GetOutputMessage() != string(implementationOutput) || r.summary == "" && len(r.followUps) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("\n## The plan's last summary and follow-ups\n")
+	b.WriteString("\nAn earlier implementing run of this plan reported the change with the summary and follow-ups below. " +
+		"Your output replaces both in the pull request and the merge message. " +
+		"Write your summary for the whole change from the plan's base tree as it will merge, not only for what your run changes, " +
+		"and list every follow-up below that still holds, with any new ones (decision 0682).\n")
+	quote(&b, "The summary:", r.summary)
+	items := make([]string, 0, len(r.followUps))
+	for _, f := range r.followUps {
+		items = append(items, oneLine(f.GetWork())+": "+oneLine(f.GetReason()))
+	}
+	list(&b, "The follow-ups:", items)
+	return b.String()
+}
+
 // followRound records the invocation inv, whose document is doc, in the
 // plan's round of runs since its last transition.fired. The first run of a
 // round gives the round's input tree (requirement JDG-008).
@@ -2807,6 +2832,9 @@ func (r *planRun) agentTask(ctx context.Context, task string, state *workflowv1a
 	// gets it (ARB-011).
 	section += r.arbitrationSections(inv)
 	section += r.reworkSection()
+	// A later implementing run is given the plan's last summary and follow-ups,
+	// which its output replaces, to rewrite for the whole change (decision 0682).
+	section += r.lastSummarySection(inv)
 	// An agent run after a person reversed a ruling is told (requirement RVS-006).
 	section += r.reversalSection()
 	// An agent run after an exception was granted for the plan, or refused to

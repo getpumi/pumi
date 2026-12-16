@@ -225,10 +225,10 @@ func TestAFailedCheckThatChangedAFileKeepsNoTree(t *testing.T) {
 
 // TestOnlyASucceededInvocationStoresOutputFiles: an invocation that ends
 // failed, cap reached or cancelled lists no output files, and the blob
-// store gets only its log; one that ends failed or cap reached has no
-// output either (decision 0351).
+// store gets only its log; an agent run that does not succeed has no output
+// either, a cancelled one included (decision 0351, requirement END-005).
 //
-// Verifies: SRW-005
+// Verifies: SRW-005, END-005
 func TestOnlyASucceededInvocationStoresOutputFiles(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -248,7 +248,7 @@ func TestOnlyASucceededInvocationStoresOutputFiles(t *testing.T) {
 			if report.GetOutcome() != tc.want {
 				t.Errorf("the outcome is %v, want %v; the log is\n%s", report.GetOutcome(), tc.want, f.service.log())
 			}
-			if out := report.GetResult().GetOutput(); out != "" && tc.want != eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED {
+			if out := report.GetResult().GetOutput(); out != "" {
 				t.Errorf("the result holds the output %q, want none", out)
 			}
 			if files := report.GetResult().GetOutputFiles(); len(files) != 0 {

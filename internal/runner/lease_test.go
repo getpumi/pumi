@@ -6,6 +6,7 @@ package runner
 import (
 	"context"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -133,6 +134,123 @@ func TestALeaseLostWhileTheRunnerPreparesStartsNoAdapter(t *testing.T) {
 				t.Errorf("the runner reported %v, want nothing", f.service.reports)
 			}
 		})
+	}
+}
+
+// leaseNotCurrent is the error of a heartbeat or a log batch whose lease the
+// control plane no longer holds as current.
+var leaseNotCurrent = connect.NewError(connect.CodeAborted, "the lease is not current")
+
+// leaseLoser makes the heartbeats of the fixture's service fail with err, as a
+// failingHeartbeats does, from the time the function it returns is called, and
+// that function waits until the lease is lost to the runner's keeper: until a
+// heartbeat failed, and for an error that says that the control plane cannot be
+// reached, until one failed after the lease had ended, counted from the last
+// heartbeat that succeeded. It fails t when that does not come, as the hooks of
+// the fakes that call it have no other test to report to.
+func (f *fixture) leaseLoser(t *testing.T, err error) func() {
+	t.Helper()
+	var mu sync.Mutex
+	var failing bool
+	var renewed, failedAt time.Time
+	f.cfg.Service = &failingHeartbeats{fakeService: f.service, err: err, when: func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		if !failing {
+			renewed = time.Now()
+			return false
+		}
+		failedAt = time.Now()
+		return true
+	}}
+	return func() {
+		mu.Lock()
+		failing = true
+		mu.Unlock()
+		waitFor(t, func() bool {
+			mu.Lock()
+			defer mu.Unlock()
+			if connect.CodeOf(err) == connect.CodeUnavailable {
+				return failedAt.After(renewed.Add(testLeaseTimeout))
+			}
+			return !failedAt.IsZero()
+		})
+	}
+}
+
+// loseTheLeaseAfterTheAdapterExits makes the heartbeats fail with err from the
+// time the runner reads the gateway's totals, which it does after the adapter
+// exited, and waits until the keeper lost the lease (leaseLoser).
+func (f *fixture) loseTheLeaseAfterTheAdapterExits(t *testing.T, err error) {
+	t.Helper()
+	f.gateway.onTotals = f.leaseLoser(t, err)
+}
+
+// TestALeaseLostBeforeTheReportSendsNoReport: a run whose lease is lost after
+// the adapter exited, while the runner stores the log, sends no report, and
+// RunOne returns the error of the lost lease (requirement END-001, decision
+// 0666).
+//
+// Verifies: END-001
+func TestALeaseLostBeforeTheReportSendsNoReport(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"not current", leaseNotCurrent, "the lease is not current"},
+		{"unreachable until the lease would end", unreachable, "the lease of plan-1/1 ended"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t, "success")
+			// The log is the last thing the runner stores before the report.
+			f.blobs.onPut = f.leaseLoser(t, c.err)
+			ran, err := RunOne(t.Context(), f.cfg)
+			if !ran || err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Errorf("RunOne = %v, %v; want true and an error that says %q", ran, err, c.want)
+			}
+			if len(f.service.reports) != 0 {
+				t.Errorf("the runner reported %v after it lost the lease", f.service.reports)
+			}
+		})
+	}
+}
+
+// TestAReportStartsNothingOnceTheLeaseIsLost: when the keeper found the lease
+// lost before the runner begins its report, the runner neither stores the log
+// nor sends a last batch, and reports nothing; RunOne returns the lost lease's
+// error (requirement END-001).
+//
+// Verifies: END-001
+func TestAReportStartsNothingOnceTheLeaseIsLost(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, "success")
+	var lost, batchesAfter atomic.Int32
+	lose := f.leaseLoser(t, leaseNotCurrent)
+	f.gateway.onTotals = func() {
+		lose()
+		lost.Store(1)
+	}
+	f.service.onSendLog = func() error {
+		if lost.Load() == 1 {
+			batchesAfter.Add(1)
+		}
+		return nil
+	}
+	ran, err := RunOne(t.Context(), f.cfg)
+	if !ran || err == nil || !strings.Contains(err.Error(), "the lease is not current") {
+		t.Errorf("RunOne = %v, %v; want true and the lease's error", ran, err)
+	}
+	if stored := f.blobs.stored(); len(stored) != 0 {
+		t.Errorf("the runner stored %d blobs after it lost the lease, want none", len(stored))
+	}
+	if n := batchesAfter.Load(); n != 0 {
+		t.Errorf("the runner sent %d log batches after it lost the lease, want none", n)
+	}
+	if len(f.service.reports) != 0 {
+		t.Errorf("the runner reported %v after it lost the lease", f.service.reports)
 	}
 }
 

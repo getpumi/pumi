@@ -9,7 +9,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -38,15 +40,28 @@ const fakeAdapterWrites = "PUMI_FAKE_ADAPTER_WRITES"
 // printed.
 const fakeAdapterQuote = "PUMI_FAKE_ADAPTER_QUOTE"
 
+// fakeAdapterFiles is the environment variable that, when it is set, makes the
+// fake adapter write reportFile into its workspace in the mode judge and name it
+// as an output file.
+const fakeAdapterFiles = "PUMI_FAKE_ADAPTER_FILES"
+
 // experimentFile is the file that a side's run writes as an experiment.
 const experimentFile = "internal/runner/x_test.go"
+
+// reportFile is the output file that a judge's run writes.
+const reportFile = "internal/runner/report.txt"
 
 // judged acts in the mode judge: it writes experimentFile when
 // fakeAdapterWrites is set, and completes with the output that
 // fakeAdapterOutput holds.
 func judged(usage *harnessv1alpha1.Usage) int {
+	var files []string
 	if os.Getenv(fakeAdapterWrites) != "" {
 		write(experimentFile, "package runner\n")
+	}
+	if os.Getenv(fakeAdapterFiles) != "" {
+		write(reportFile, "report\n")
+		files = []string{reportFile}
 	}
 	if os.Getenv(fakeAdapterQuote) != "" {
 		// pumi-quote, found on the PATH, shows a unit of go.mod and one of
@@ -66,7 +81,7 @@ func judged(usage *harnessv1alpha1.Usage) int {
 		}
 	}
 	return result(&harnessv1alpha1.Result{
-		Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: os.Getenv(fakeAdapterOutput), Usage: usage,
+		Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: os.Getenv(fakeAdapterOutput), OutputFiles: files, Usage: usage,
 	})
 }
 
@@ -659,6 +674,177 @@ func TestALeaseThatEndsDuringARerunEndsTheInvocationWithoutAReport(t *testing.T)
 	if len(f.service.reports) != 0 {
 		t.Errorf("the runner reported %v after it lost the lease during a rerun", f.service.reports)
 	}
+}
+
+// TestALeaseLostAfterTheJudgeExitsStartsNoMoreWork: when a heartbeat after the
+// adapter exited says that the lease is not current, the runner runs no
+// command again, checks no tree out for the evidence and resolves no quote, and
+// reports nothing. The runner's output, which holds each line of the log as it
+// is written, shows that no check began: the check writes the line of its
+// outcome, with the number of the quotes and the commands it checked, only after
+// a checkout and its quotes and commands.
+//
+// Verifies: END-001
+func TestALeaseLostAfterTheJudgeExitsStartsNoMoreWork(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name string
+		// fixture returns the judge's fixture. For a quote it is the fixture
+		// whose quote setup fails, naming the missing base commit in the log
+		// when it runs, so that the output shows whether the quote setup began.
+		fixture func(t *testing.T) *fixture
+		// lines are what the output must not hold: the line that only the
+		// check of this kind of evidence writes, and the line that ends the
+		// evidence check.
+		lines []string
+	}{
+		{"a command", func(t *testing.T) *fixture { return judgeFixture(t, reviewWith(ran("test -f go.mod", 0, ""))) },
+			[]string{"runs the command", "1 commands", "checked the evidence"}},
+		{"a quote", failingEvidenceCheck, []string{absentCommit, "checked the evidence"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			f := c.fixture(t)
+			f.loseTheLeaseAfterTheAdapterExits(t, leaseNotCurrent)
+			var out syncBuffer
+			f.cfg.Output = &out
+			claimed, err := RunOne(t.Context(), f.cfg)
+			if !claimed || err == nil || !strings.Contains(err.Error(), "the lease is not current") {
+				t.Errorf("RunOne = %v, %v; want true and the heartbeat's error", claimed, err)
+			}
+			if len(f.service.reports) != 0 {
+				t.Errorf("the runner reported %v after it lost the lease", f.service.reports)
+			}
+			for _, line := range c.lines {
+				if strings.Contains(out.String(), line) {
+					t.Errorf("the output holds %q, a line of the evidence check, want none; it is\n%s", line, out.String())
+				}
+			}
+		})
+	}
+}
+
+// afterLine is the output of a run that calls hold, once, when a line that holds
+// text is written to it. The runner writes its log to it with the log's lock
+// held, so the run stands still until hold returns.
+type afterLine struct {
+	syncBuffer
+	text string
+	hold func()
+	once sync.Once
+}
+
+func (w *afterLine) Write(p []byte) (int, error) {
+	n, err := w.syncBuffer.Write(p)
+	if strings.Contains(string(p), w.text) {
+		w.once.Do(w.hold)
+	}
+	return n, err
+}
+
+// TestALeaseLostBetweenTwoEvidenceCommandsRunsNoMoreOfThem: when the keeper finds
+// the lease lost after the first of two commands ended, the second does not run
+// and nothing is reported. The output stands still after the first command's
+// last line until a heartbeat has failed, so that the keeper, which the runner
+// starts when the command's supervision ends, has found the lease lost before the
+// second command is due.
+//
+// Verifies: END-001
+func TestALeaseLostBetweenTwoEvidenceCommandsRunsNoMoreOfThem(t *testing.T) {
+	t.Parallel()
+	second := filepath.Join(t.TempDir(), "second")
+	f := judgeFixture(t, reviewWith(ran("test -f go.mod", 0, ""), ran("touch "+second, 0, "")))
+	f.cfg.Output = &afterLine{text: "exited with status", hold: f.leaseLoser(t, leaseNotCurrent)}
+	claimed, err := RunOne(t.Context(), f.cfg)
+	if !claimed || err == nil || !strings.Contains(err.Error(), "the lease is not current") {
+		t.Errorf("RunOne = %v, %v; want true and the heartbeat's error", claimed, err)
+	}
+	if exists(second) {
+		t.Error("the runner ran the second command after it lost the lease")
+	}
+	if len(f.service.reports) != 0 {
+		t.Errorf("the runner reported %v after it lost the lease", f.service.reports)
+	}
+}
+
+// TestACancelDuringARerunKeepsNoOutput takes about five seconds, because the
+// command that the cancel stops, sleep 60, ignores the request to stop and the
+// runner kills it only after rerunGrace (decisions 0583 and 0586).
+//
+// A cancel while the runner runs an evidence command again ends the invocation
+// cancelled with no structured output and no output files, and the blob store
+// gets only the log. The cancel is sent once the log says that the command is
+// running, so it arrives during the command and not between two.
+//
+// Verifies: END-005
+func TestACancelDuringARerunKeepsNoOutput(t *testing.T) {
+	t.Parallel()
+	setFake(t, fakeAdapterFiles, "yes")
+	f := judgeFixture(t, reviewWith(ran("sleep 60", 0, "")))
+	f.cfg.Grace = rerunGrace
+	f.cancelOnceLogged("runs the command `sleep 60` again")
+	report := f.runOne(t)
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED {
+		t.Errorf("the outcome is %v, want cancelled; the log is\n%s", report.GetOutcome(), f.service.log())
+	}
+	if r := report.GetResult(); r.GetOutput() != "" || len(r.GetOutputFiles()) != 0 {
+		t.Errorf("the result holds the output %q and the output files %v, want neither", r.GetOutput(), r.GetOutputFiles())
+	}
+	if stored := f.outputBlobs(report); len(stored) != 0 {
+		t.Errorf("the runner stored %q besides the log, want nothing", stored)
+	}
+}
+
+// failingEvidenceCheck returns the fixture of a judge whose run completes, and
+// whose evidence check then fails: it is granted no pumi-quote, which would read
+// the parser modules before the run, and its base commit is missing.
+func failingEvidenceCheck(t *testing.T) *fixture {
+	t.Helper()
+	f := judgeFixture(t, reviewWith(fileQuote("go.mod", "1")))
+	f.doc.Capabilities.Commands = []string{"test"}
+	f.cfg.QuoteParsers = []QuoteParser{{Glob: "*.mod", Module: ".pumi/mod.wasm"}}
+	f.doc.BaseCommit = absentCommit
+	return f
+}
+
+// TestAFailedEvidenceCheckEndsAsAFailedRun: a judge whose evidence check fails
+// the invocation ends failed as any failed agent run does: with no structured
+// output, no output files, and the workspace's tree.
+//
+// Verifies: END-006
+func TestAFailedEvidenceCheckEndsAsAFailedRun(t *testing.T) {
+	t.Parallel()
+	t.Run("the base commit is missing and the judge wrote an output file", func(t *testing.T) {
+		t.Parallel()
+		setFake(t, fakeAdapterFiles, "yes")
+		f := failingEvidenceCheck(t)
+		report := f.runOne(t)
+		if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED {
+			t.Errorf("the outcome is %v, want failed; the log is\n%s", report.GetOutcome(), f.service.log())
+		}
+		if r := report.GetResult(); r.GetOutput() != "" || len(r.GetOutputFiles()) != 0 {
+			t.Errorf("the result holds the output %q and the output files %v, want neither", r.GetOutput(), r.GetOutputFiles())
+		}
+		if stored := f.outputBlobs(report); len(stored) != 0 {
+			t.Errorf("the runner stored %q besides the log, want nothing", stored)
+		}
+	})
+	t.Run("the judge changed a file within its write paths", func(t *testing.T) {
+		t.Parallel()
+		setFake(t, fakeAdapterWrites, "yes")
+		f := failingEvidenceCheck(t)
+		report := f.runOne(t)
+		if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED {
+			t.Errorf("the outcome is %v, want failed; the log is\n%s", report.GetOutcome(), f.service.log())
+		}
+		r := report.GetResult()
+		if r.GetOutput() != "" {
+			t.Errorf("the result holds the output %q, want none", r.GetOutput())
+		}
+		if got := f.changed(t, r.GetTree()); !slices.Equal(got, []string{experimentFile}) {
+			t.Errorf("the result's tree changes %q, want %s", got, experimentFile)
+		}
+	})
 }
 
 // Verifies: EVD-003

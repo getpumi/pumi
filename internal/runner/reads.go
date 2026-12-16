@@ -136,40 +136,38 @@ func checkReadResult(result *eventsv1alpha1.CheckIngested, head string) error {
 	return fmt.Errorf("the result of %q is %v, not passed, failed or pending", result.GetCheck(), result.GetResult())
 }
 
-// recordForge returns a, the attempt of an external action that succeeded, with
-// the events of its output: a read of the check results with its results, and a
-// merge with its merge.performed, and an update with the trunk merged into the
-// head commit, from the workspace work. It returns it failed, with none of its
-// result, when checkIngested, checkHeadState, mergePerformed or mergeTrunk
-// refuses its output. It returns any other attempt as it is.
-func (r *run) recordForge(ctx context.Context, work string, a attempt) attempt {
-	if r.doc.GetComponent().GetKind() != harnessv1alpha1.Component_KIND_EXTERNAL_ACTION ||
-		a.problem != nil || a.outcome != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
-		return a
+// recordForge returns the events of the output of result, the result of an
+// external action that succeeded: a read of the check results with its results,
+// and a merge with its merge.performed, and an update with the trunk merged
+// into the head commit, from the workspace work. It returns an error when
+// checkIngested, checkHeadState, mergePerformed or mergeTrunk refuses its
+// output; the caller decides the outcome again with it, and keepFor then decides
+// what the failed invocation keeps of the result, which this leaves as it is.
+// It returns nothing for any other invocation.
+func (r *run) recordForge(ctx context.Context, work string, result *eventsv1alpha1.InvocationResult) ([]*cloudeventsv1.CloudEvent, error) {
+	if r.doc.GetComponent().GetKind() != harnessv1alpha1.Component_KIND_EXTERNAL_ACTION {
+		return nil, nil
 	}
 	var evs []*cloudeventsv1.CloudEvent
 	var err error
 	switch r.doc.GetForgeAction().GetKind() {
 	case harnessv1alpha1.ForgeAction_KIND_CHECK_RESULTS:
-		evs, err = r.checkIngested(a.result.GetOutput())
+		evs, err = r.checkIngested(result.GetOutput())
 	case harnessv1alpha1.ForgeAction_KIND_HEAD_STATE:
-		err = r.checkHeadState(a.result.GetOutput())
+		err = r.checkHeadState(result.GetOutput())
 	case harnessv1alpha1.ForgeAction_KIND_MERGE:
-		evs, err = r.mergePerformed(a.result.GetOutput())
+		evs, err = r.mergePerformed(result.GetOutput())
 	case harnessv1alpha1.ForgeAction_KIND_UPDATE:
-		err = r.mergeTrunk(ctx, work, &a)
+		err = r.mergeTrunk(ctx, work, result)
 	case harnessv1alpha1.ForgeAction_KIND_REVIEWS:
-		evs, err = r.recordReviews(a.result.GetOutput())
+		evs, err = r.recordReviews(result.GetOutput())
 	case harnessv1alpha1.ForgeAction_KIND_COMMENT:
-		err = checkComment(a.result.GetOutput())
+		err = checkComment(result.GetOutput())
 	case harnessv1alpha1.ForgeAction_KIND_PUSH, harnessv1alpha1.ForgeAction_KIND_MERGE_STATUS,
 		harnessv1alpha1.ForgeAction_KIND_UNSPECIFIED:
 	}
 	if err != nil {
-		a.result.Output, a.result.Tree, a.result.OutputFiles = "", "", nil
-		a.outcome, a.problem = eventsv1alpha1.InvocationFinished_OUTCOME_FAILED, err
-		return a
+		return nil, err
 	}
-	a.events = evs
-	return a
+	return evs, nil
 }

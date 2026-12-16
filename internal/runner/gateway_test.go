@@ -58,6 +58,9 @@ type fakeGateway struct {
 	// onOpen, when set, runs at the start of each Open, as a gateway that
 	// is slow to open the invocation.
 	onOpen func()
+	// onTotals, when set, runs at the start of each Totals, which the runner
+	// calls after the adapter exited.
+	onTotals func()
 }
 
 func (g *fakeGateway) URL() string { return fakeGatewayURL }
@@ -85,6 +88,9 @@ func (g *fakeGateway) Open(invocation, adapter string, budget *harnessv1alpha1.U
 }
 
 func (g *fakeGateway) Totals(token string) (GatewayTotals, error) {
+	if g.onTotals != nil {
+		g.onTotals()
+	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if !g.open[token] {

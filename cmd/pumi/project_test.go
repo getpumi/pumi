@@ -173,12 +173,12 @@ func TestHasFileReadsTheTree(t *testing.T) {
 	git(t, dir, exec.CommandContext(t.Context(), "git", "commit", "--quiet", "--message=style"))
 	tree := gitOutput(t, dir, exec.CommandContext(t.Context(), "git", "rev-parse", "HEAD^{tree}"))
 	for path, want := range map[string]bool{"docs/style.md": true, "docs": false, "AGENTS.md": false, "docs/other.md": false} {
-		got, err := hasFile(t.Context(), dir, tree, path)
+		got, err := hasFile(t.Context(), plainClone(dir), tree, path)
 		if err != nil || got != want {
 			t.Errorf("hasFile(%s) = %v, %v; want %v", path, got, err, want)
 		}
 	}
-	if _, err := hasFile(t.Context(), dir, strings.Repeat("0", len(tree)), "docs/style.md"); err == nil {
+	if _, err := hasFile(t.Context(), plainClone(dir), strings.Repeat("0", len(tree)), "docs/style.md"); err == nil {
 		t.Error("hasFile of a tree that the clone does not have succeeded, want an error")
 	}
 }
@@ -193,11 +193,11 @@ func TestChangedPathsReportsThePathsThatDiffer(t *testing.T) {
 	dir := newClone(t)
 	from := committedTree(t, dir, map[string]string{"openspec/specs/a/spec.md": "A.\n", "README.md": "Read.\n"})
 	to := committedTree(t, dir, map[string]string{"openspec/specs/a/spec.md": "A, changed.\n", "openspec/specs/b/spec.md": "B.\n"})
-	got, err := changedPaths(t.Context(), dir, from, to)
+	got, err := changedPaths(t.Context(), plainClone(dir), from, to)
 	if want := []string{"openspec/specs/a/spec.md", "openspec/specs/b/spec.md"}; err != nil || !slices.Equal(got, want) {
 		t.Errorf("changedPaths = %q, %v; want %q", got, err, want)
 	}
-	if got, err := changedPaths(t.Context(), dir, to, to); err != nil || len(got) != 0 {
+	if got, err := changedPaths(t.Context(), plainClone(dir), to, to); err != nil || len(got) != 0 {
 		t.Errorf("changedPaths of the same tree twice = %q, %v; want none", got, err)
 	}
 	// git diff-tree --stdin passes over a name that is not an object's full
@@ -210,7 +210,7 @@ func TestChangedPathsReportsThePathsThatDiffer(t *testing.T) {
 		"a short id":                          {to[:12], "tree"},
 	} {
 		for _, trees := range [][2]string{{tc.input, to}, {from, tc.input}} {
-			_, err := changedPaths(t.Context(), dir, trees[0], trees[1])
+			_, err := changedPaths(t.Context(), plainClone(dir), trees[0], trees[1])
 			if err == nil || !strings.Contains(err.Error(), tc.input) || !strings.Contains(err.Error(), tc.typ) {
 				t.Errorf("changedPaths of %s = %v, want an error that names %s and the type %s", name, err, tc.input, tc.typ)
 			}

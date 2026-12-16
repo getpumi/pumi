@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io/fs"
 	"os"
@@ -467,14 +468,20 @@ func TestPumiRunRefusesAWorkflowThatMergesWithNoForge(t *testing.T) {
 // the five Pumi- trailers. The merge was given the decision that allowed it.
 // Only the forge adapter had the token: no agent run or check had the
 // variable, and neither the files of the log nor the output of pumi run hold
-// the value.
+// the value. Git's trace of every git process of the run records neither
+// credential's variable, and that of each git command that pumi run runs itself
+// records the variable that holds no credential; the traces of other git
+// processes, such as a wrapper on the PATH or an adapter's, are checked only for
+// the credentials. This is the one proof, on the whole flow, that pumi run's git
+// commands get the environment of the runner's list; the rule is proved alone
+// for each helper and for the configuration's clone in clone_test.go.
 //
 // It takes several seconds, because pumi run takes the plan through every
 // state of the first workflow; it is the one test of that flow to merged, and
-// its rules are proved alone in the kernel, the runner and the control plane
-// (decisions 0582 and 0586).
+// the rules of the first workflow are proved alone in the kernel, the runner
+// and the control plane (decisions 0582 and 0586).
 //
-// Verifies: AMG-010, AMG-003, AMG-006, AMG-008, FRG-003, FRG-004, FRG-005
+// Verifies: AMG-010, AMG-003, AMG-006, AMG-008, FRG-003, FRG-004, FRG-005, CST-003
 func TestARunMergesWithNoPersonButTheOneWhoApproves(t *testing.T) {
 	t.Parallel()
 	random := make([]byte, 16)
@@ -483,9 +490,20 @@ func TestARunMergesWithNoPersonButTheOneWhoApproves(t *testing.T) {
 	}
 	token := "token-" + hex.EncodeToString(random)
 	setenv(t, testForgeVariable, token)
+	// A variable that holds no credential must reach every git command of pumi
+	// run, and git's trace of each command records it, and records neither
+	// credential's variable (requirement CST-003).
+	traces := t.TempDir()
+	setenv(t, testOtherVariable, testOtherValue)
 	c := newMergingClone(t, forgeSection(t))
 	git(t, c.dir, exec.CommandContext(t.Context(), "git", "config", "user.name", "Test Person"))
-	r := c.start()
+	// Only pumi run traces: the other commands of the test have no
+	// configuration file, so they know no credential and run git in the
+	// environment as they were given it.
+	traced := c.environ()
+	traced.vars = append(traced.vars, "GIT_TRACE2_EVENT="+traces,
+		"GIT_TRACE2_ENV_VARS="+strings.Join([]string{testForgeVariable, testKeyEnv, testOtherVariable}, ","))
+	r := c.startIn(traced)
 	c.must("add", "--track", "a", "--signoff", "a1")
 	c.waitState(r, "a1", "awaiting-approval")
 	c.must("approve", "a1")
@@ -516,6 +534,107 @@ func TestARunMergesWithNoPersonButTheOneWhoApproves(t *testing.T) {
 	checkTheDecisionOfTheMerge(t, c.log(), values)
 	checkWhoHeldTheToken(t, r.out.String(), token)
 	checkNoFileHolds(t, filepath.Join(c.dir, ".git", "pumi"), token)
+	checkPumisGitCommands(t, traces, []string{testForgeVariable, testKeyEnv})
+}
+
+// testOtherVariable is a variable that holds no credential, and testOtherValue
+// its value, in TestARunMergesWithNoPersonButTheOneWhoApproves.
+const (
+	testOtherVariable = "PUMI_TEST_OTHER_VARIABLE"
+	testOtherValue    = "other-value-4e8c1d27"
+)
+
+// pumisGitCommands are the git commands that pumi run runs itself on the way to
+// merged, each as the start of its arguments: it finds the log's directory,
+// reads the person's identity, reads the committer date of the parent of each
+// plan's head commit and writes the commit.
+var pumisGitCommands = []string{
+	"rev-parse --path-format=absolute --git-common-dir", "config --get user.email", "cat-file --batch", "hash-object",
+}
+
+// readTrace returns the git command that the trace data of one git process
+// is of, without the name of git, and the variables that it records with their
+// values.
+func readTrace(data []byte) (command string, recorded map[string]string) {
+	recorded = map[string]string{}
+	for line := range strings.Lines(string(data)) {
+		var event struct {
+			Event, Param, Value string
+			Argv                []string
+		}
+		if json.Unmarshal([]byte(line), &event) != nil {
+			continue
+		}
+		switch {
+		case event.Event == "start" && len(event.Argv) > 0:
+			command = strings.Join(event.Argv[1:], " ")
+		case event.Event == "def_param":
+			recorded[event.Param] = event.Value
+		}
+	}
+	return command, recorded
+}
+
+// checkRecorded fails the test when the trace of the git command records any of
+// the variables credentials, and, for a command that the list commands names,
+// unless it records testOtherVariable with its value.
+func checkRecorded(t *testing.T, command string, recorded map[string]string, credentials, commands []string) {
+	t.Helper()
+	for _, name := range credentials {
+		if _, held := recorded[name]; held {
+			t.Errorf("the trace of git %q records the credential's variable %s", command, name)
+		}
+	}
+	if !slices.ContainsFunc(commands, func(c string) bool { return strings.HasPrefix(command, c) }) {
+		return
+	}
+	if got, ok := recorded[testOtherVariable]; !ok || got != testOtherValue {
+		t.Errorf("the trace of git %q records %s as %q (%t), want %q", command, testOtherVariable, got, ok, testOtherValue)
+	}
+}
+
+// checkPumisGitCommands reads the trace of each git process that wrote one in
+// dir, with GIT_TRACE2_EVENT, for a test of pumi run, and checks them with
+// checkGitTraces against pumisGitCommands.
+func checkPumisGitCommands(t *testing.T, dir string, credentials []string) {
+	t.Helper()
+	checkGitTraces(t, dir, credentials, pumisGitCommands)
+}
+
+// checkGitTraces reads the trace of each git process that wrote one in dir, with
+// GIT_TRACE2_EVENT, and fails the test unless the traces hold each of the git
+// commands in commands, each of them records the variable testOtherVariable
+// with its value, and no trace at all records any of the variables credentials.
+// Any other git process, such as a wrapper on the PATH or an adapter's, is
+// checked only for the credentials: it need not have the other variable. Git's
+// trace records each variable that GIT_TRACE2_ENV_VARS names and the process
+// has, as a def_param event, and its command line in the start event.
+func checkGitTraces(t *testing.T, dir string, credentials, commands []string) {
+	t.Helper()
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = root.Close() }()
+	entries, err := fs.ReadDir(root.FS(), ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var seen []string
+	for _, entry := range entries {
+		data, err := root.ReadFile(entry.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		command, recorded := readTrace(data)
+		seen = append(seen, command)
+		checkRecorded(t, command, recorded, credentials, commands)
+	}
+	for _, want := range commands {
+		if !slices.ContainsFunc(seen, func(c string) bool { return strings.HasPrefix(c, want) }) {
+			t.Errorf("no trace holds the git command %q; the traces hold %q", want, seen)
+		}
+	}
 }
 
 // checkTheDecisionOfTheMerge fails the test unless the merge's forge action in

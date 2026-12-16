@@ -133,6 +133,15 @@ func fakeAdapter(mode string) int {
 		// Long enough for heartbeats and log batches.
 		time.Sleep(150 * time.Millisecond)
 		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
+	case executableMode:
+		exe, err := os.Executable()
+		exists := false
+		if err == nil {
+			_, serr := os.Stat(exe)
+			exists = serr == nil
+		}
+		fmt.Fprintf(os.Stderr, "%sits executable %s exists %t\n", fakeAdapterPrefix, exe, exists)
+		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
 	case "unchanged":
 		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
 	case "failed":
@@ -248,6 +257,9 @@ func groupedModes(mode string, inv *harnessv1alpha1.Invocation, in *bufio.Reader
 		return status, true
 	}
 	if status, ok := forgeModes(mode, inv, done); ok {
+		return status, true
+	}
+	if status, ok := providerKeyModes(mode, usage); ok {
 		return status, true
 	}
 	return stoppedModes(mode, in, usage)

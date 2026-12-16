@@ -29,11 +29,11 @@ import (
 // startRef is the ref of the clone that holds the start of the trunk check.
 const startRef = "refs/pumi/start"
 
-// trunkRepository is the clone that dir is in as the trunk check reads it
+// trunkRepository is the clone as the trunk check reads it
 // (trunk-check TRK-002 to TRK-004). It runs git with constant arguments and
 // gives the names on standard input (gosec G204).
 type trunkRepository struct {
-	dir string
+	git clone
 	// trunk is the trunk branch.
 	trunk string
 	// config is the path of the configuration file relative to the root of the
@@ -42,16 +42,16 @@ type trunkRepository struct {
 	config string
 }
 
-// newTrunkRepository returns the clone that dir is in, for the configuration
+// newTrunkRepository returns the clone git, for the configuration
 // file at path whose trunk is trunk.
-func newTrunkRepository(ctx context.Context, dir, path, trunk string) (*trunkRepository, error) {
-	r := &trunkRepository{dir: dir, trunk: trunk}
+func newTrunkRepository(ctx context.Context, git clone, path, trunk string) (*trunkRepository, error) {
+	r := &trunkRepository{git: git, trunk: trunk}
 	// A clone with no working tree holds no configuration file in it.
-	inside, err := gitBytes(exec.CommandContext(ctx, "git", "rev-parse", "--is-inside-work-tree"), dir, "")
+	inside, err := gitBytes(exec.CommandContext(ctx, "git", "rev-parse", "--is-inside-work-tree"), git, "")
 	if err != nil || strings.TrimSpace(string(inside)) != "true" {
 		return r, err
 	}
-	root, err := gitBytes(exec.CommandContext(ctx, "git", "rev-parse", "--show-toplevel"), dir, "")
+	root, err := gitBytes(exec.CommandContext(ctx, "git", "rev-parse", "--show-toplevel"), git, "")
 	if err != nil {
 		return nil, err
 	}
@@ -86,14 +86,13 @@ func relativeTo(root, path string) (string, error) {
 	return filepath.ToSlash(rel), nil
 }
 
-// gitBytes runs cmd, whose arguments are constant, in dir with input on its
-// standard input and returns what it printed, byte for byte.
-func gitBytes(cmd *exec.Cmd, dir, input string) ([]byte, error) {
-	cmd.Dir = dir
+// gitBytes runs cmd, whose arguments are constant, in the clone git with input
+// on its standard input and returns what it printed, byte for byte.
+func gitBytes(cmd *exec.Cmd, git clone, input string) ([]byte, error) {
 	cmd.Stdin = strings.NewReader(input)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
-	out, err := cmd.Output()
+	out, err := git.command(cmd).Output()
 	if err != nil {
 		return nil, fmt.Errorf("git %s: %w: %s", cmd.Args[1], err, strings.TrimSpace(stderr.String()))
 	}
@@ -102,7 +101,7 @@ func gitBytes(cmd *exec.Cmd, dir, input string) ([]byte, error) {
 
 // Trunk returns the trunk branch and its head commit.
 func (r *trunkRepository) Trunk(ctx context.Context) (string, string, error) {
-	head, err := trunkHead(ctx, r.dir, r.trunk)
+	head, err := trunkHead(ctx, r.git, r.trunk)
 	if err != nil {
 		return "", "", err
 	}
@@ -111,7 +110,7 @@ func (r *trunkRepository) Trunk(ctx context.Context) (string, string, error) {
 
 // Start returns the commit that refs/pumi/start names, or "".
 func (r *trunkRepository) Start(ctx context.Context) (string, error) {
-	return objectOf(ctx, r.dir, startRef, "commit")
+	return objectOf(ctx, r.git, startRef, "commit")
 }
 
 // writeStart returns the start of the trunk check, which it writes first, at
@@ -125,7 +124,7 @@ func (r *trunkRepository) writeStart(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	_, err = gitBytes(exec.CommandContext(ctx, "git", "update-ref", "--stdin"), r.dir, "create "+startRef+" "+head+"\n")
+	_, err = gitBytes(exec.CommandContext(ctx, "git", "update-ref", "--stdin"), r.git, "create "+startRef+" "+head+"\n")
 	if err != nil {
 		// Another call may have written it in between.
 		if start, serr := r.Start(ctx); serr == nil && start != "" {
@@ -140,7 +139,7 @@ func (r *trunkRepository) writeStart(ctx context.Context) (string, error) {
 // with each commit's note. The commits from reached back, when reached is on
 // it, carry only their names, and their objects and notes are not read.
 func (r *trunkRepository) History(ctx context.Context, head, reached string) ([]attestation.Commit, error) {
-	listed, err := gitBytes(exec.CommandContext(ctx, "git", "rev-list", "--stdin", "--first-parent"), r.dir, head+"\n")
+	listed, err := gitBytes(exec.CommandContext(ctx, "git", "rev-list", "--stdin", "--first-parent"), r.git, head+"\n")
 	if err != nil {
 		return nil, err
 	}
@@ -178,7 +177,7 @@ func (r *trunkRepository) objects(ctx context.Context, names []string, kind stri
 	if len(names) == 0 {
 		return nil, nil
 	}
-	out, err := gitBytes(exec.CommandContext(ctx, "git", "cat-file", "--batch"), r.dir, strings.Join(names, "\n")+"\n")
+	out, err := gitBytes(exec.CommandContext(ctx, "git", "cat-file", "--batch"), r.git, strings.Join(names, "\n")+"\n")
 	if err != nil {
 		return nil, err
 	}
@@ -199,7 +198,7 @@ func (r *trunkRepository) objects(ctx context.Context, names []string, kind stri
 
 // notes returns the note in refs/notes/pumi of each of commits that has one.
 func (r *trunkRepository) notes(ctx context.Context, commits []string) (map[string][]byte, error) {
-	listed, err := gitBytes(exec.CommandContext(ctx, "git", "notes", "--ref=refs/notes/pumi", "list"), r.dir, "")
+	listed, err := gitBytes(exec.CommandContext(ctx, "git", "notes", "--ref=refs/notes/pumi", "list"), r.git, "")
 	if err != nil {
 		return nil, err
 	}
@@ -258,7 +257,7 @@ func (r *trunkRepository) configAt(ctx context.Context, commit string) (*configv
 	if r.config == "" {
 		return nil, false, errors.New("the configuration file is not in the repository, so the level of a commit cannot be read")
 	}
-	text, ok, err := readTreeFile(ctx, r.dir, commit, r.config)
+	text, ok, err := readTreeFile(ctx, r.git, commit, r.config)
 	if err != nil || !ok {
 		return nil, false, err
 	}
@@ -280,7 +279,7 @@ func (r *trunkRepository) Level(ctx context.Context, commit string) (controlplan
 	// is none.
 	var readErr error
 	level, err := (&config{file: file}).planeFrom(func(path string) ([]byte, bool, error) {
-		data, ok, err := readTreeFile(ctx, r.dir, commit, path)
+		data, ok, err := readTreeFile(ctx, r.git, commit, path)
 		if err != nil {
 			readErr = err
 		}
@@ -302,7 +301,7 @@ func (r *trunkRepository) Profile(ctx context.Context, head string) (string, err
 	if err != nil || !ok || file.GetPolicyLock() == "" {
 		return "", err
 	}
-	text, ok, err := readTreeFile(ctx, r.dir, head, file.GetPolicyLock())
+	text, ok, err := readTreeFile(ctx, r.git, head, file.GetPolicyLock())
 	if err != nil || !ok {
 		return "", err
 	}
@@ -320,13 +319,14 @@ func (r *trunkRepository) Profile(ctx context.Context, head string) (string, err
 
 // verifyTrunk is the trunk check of pumi verify on the clone that dir is in,
 // with the configuration file at path: it reads neither the log nor the forge
-// (trunk-check TRK-005).
-func verifyTrunk(ctx context.Context, dir, path string) (*attestationv1alpha1.TrunkReport, error) {
+// (trunk-check TRK-005). Its git commands run in env without the variable of
+// any credential that the file names (requirement CST-003).
+func verifyTrunk(ctx context.Context, env environment, dir, path string) (*attestationv1alpha1.TrunkReport, error) {
 	cfg, err := readConfig(path)
 	if err != nil {
 		return nil, err
 	}
-	repo, err := newTrunkRepository(ctx, dir, path, cfg.file.GetTrunk())
+	repo, err := newTrunkRepository(ctx, cfg.cloneWithoutCredentials(env, dir), path, cfg.file.GetTrunk())
 	if err != nil {
 		return nil, err
 	}

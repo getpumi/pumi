@@ -248,7 +248,7 @@ func TestACheckMayHaveNoGateway(t *testing.T) {
 func TestAHarnessInvocationOfAnExternalActionCarriesTheForge(t *testing.T) {
 	t.Parallel()
 	const value = "value-of-the-token-8d2f"
-	variable := tokenVariable(t, value)
+	variable := tokenVariable(t)
 	forge := &Forge{Repository: "o/r", URL: "http://forge.test", TokenEnv: variable}
 	action := &harnessv1alpha1.ForgeAction{
 		Kind: harnessv1alpha1.ForgeAction_KIND_MERGE, HeadCommit: &harnessv1alpha1.Commit{Name: "c"}, Trunk: "main",

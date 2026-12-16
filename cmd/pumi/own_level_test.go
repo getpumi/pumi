@@ -299,7 +299,7 @@ func ownLevel(t *testing.T) controlplane.Config {
 		}
 	}
 	c.commit()
-	level, err := cfg.plane(t.Context(), c.dir)
+	level, err := cfg.plane(t.Context(), plainClone(c.dir))
 	if err != nil {
 		t.Fatal(err)
 	}

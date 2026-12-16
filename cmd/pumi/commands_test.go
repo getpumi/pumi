@@ -413,10 +413,17 @@ type running struct {
 // configuration file, works.
 func (c *commandClone) start() *running {
 	c.t.Helper()
+	return c.startIn(c.environ())
+}
+
+// startIn starts pumi run as start does, in the environment env, which the
+// other commands of the test do not get.
+func (c *commandClone) startIn(env environment) *running {
+	c.t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &running{out: &syncBuffer{}, cancel: cancel, done: make(chan error, 1)}
 	go func() {
-		r.done <- execute(ctx, c.environ(), c.dir, []string{"run", "--config", c.config}, r.out, r.out)
+		r.done <- execute(ctx, env, c.dir, []string{"run", "--config", c.config}, r.out, r.out)
 	}()
 	c.t.Cleanup(func() { r.stop(c.t) })
 	c.waitServed(r)

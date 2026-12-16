@@ -38,7 +38,7 @@ func (c *commandClone) withWritePaths() *commandClone {
 func TestTrunkHeadReadsTheCommitAndItsTree(t *testing.T) {
 	t.Parallel()
 	dir := newClone(t)
-	head, err := trunkHead(t.Context(), dir, "main")
+	head, err := trunkHead(t.Context(), plainClone(dir), "main")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func TestTrunkHeadReadsTheCommitAndItsTree(t *testing.T) {
 	if head.Commit != commit || head.Tree != tree {
 		t.Errorf("trunkHead = %+v, want the commit %s and the tree %s", head, commit, tree)
 	}
-	if _, err := trunkHead(t.Context(), dir, "trunk"); err == nil || !strings.Contains(err.Error(), "no branch trunk") {
+	if _, err := trunkHead(t.Context(), plainClone(dir), "trunk"); err == nil || !strings.Contains(err.Error(), "no branch trunk") {
 		t.Errorf("trunkHead of a branch the clone does not have = %v, want an error that names it", err)
 	}
 }
@@ -88,7 +88,7 @@ func TestBranchWritesThePlansLastTreeOnABranch(t *testing.T) {
 	// and tree.
 	tree := gitOutput(t, c.dir, exec.CommandContext(t.Context(), "git", "rev-parse", "pumi/a1^{tree}"))
 	// The plan's log holds no planning output, so its title is Plan a1.
-	name, _, err := headCommit(t.Context(), c.dir, kernel.PlanCommit{Plan: "a1", Track: "a", Parent: base, Tree: tree, Title: "Plan a1"})
+	name, _, err := headCommit(t.Context(), plainClone(c.dir), kernel.PlanCommit{Plan: "a1", Track: "a", Parent: base, Tree: tree, Title: "Plan a1"})
 	if got := gitOutput(t, c.dir, exec.CommandContext(t.Context(), "git", "rev-parse", "pumi/a1")); err != nil || got != name {
 		t.Errorf("the branch points at %s, want %s, the head commit that the kernel's wiring writes (%v)", got, name, err)
 	}

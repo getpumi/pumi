@@ -5,14 +5,18 @@ package runner
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
@@ -51,17 +55,137 @@ type execution struct {
 	unstarted bool
 }
 
-// execute starts the adapter at path in the workspace with the harness invocation
-// inv as one line on its standard input and supervises it until it exits.
-// Its standard error is the log.
-func (r *run) execute(ctx context.Context, path string, inv *harnessv1alpha1.Invocation) (*execution, error) {
+// copyName is the name of the copy of a checked program in the invocation's
+// directory.
+const copyName = "program"
+
+// checkedProgram is the program that the runner checked and starts: a copy of
+// the bytes that it hashed, which only the runner can read (requirement
+// CST-001).
+type checkedProgram struct {
+	// name is the configured path of the program, which the adapter is started
+	// as and the log names.
+	name string
+	// copyPath is the path of the copy in the invocation's directory, which
+	// starts it, or "" once close removed it.
+	copyPath string
+	// file is the copy, open read-only, as it was when it was hashed.
+	file *os.File
+}
+
+// copyChecked reads the executable at path once, after following its links,
+// into memory, hashes what it read, and writes it to a new file copyName with
+// the mode 0500 in the directory dir, which is outside the workspace and which
+// only the runner's user can read. It returns the copy, open read-only, with the
+// SHA-256 of what was read in lowercase hexadecimal. The runner has not yet
+// compared the SHA-256 with the pin: close removes the copy of one that does not
+// match, and the copy of one that does is the program that is started, by its
+// name, so that a program that looks up its own path, or a script that its
+// interpreter opens by path, finds it.
+func copyChecked(dir, path string) (*checkedProgram, string, error) {
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return nil, "", err
+	}
+	// The files are opened through roots, because gosec reports a path built
+	// from a variable (G304).
+	from, err := os.OpenRoot(filepath.Dir(resolved))
+	if err != nil {
+		return nil, "", err
+	}
+	defer func() { _ = from.Close() }()
+	src, err := from.Open(filepath.Base(resolved))
+	if err != nil {
+		return nil, "", err
+	}
+	defer func() { _ = src.Close() }()
+	// The program is read and hashed outside the fork lock, which writeCopy
+	// holds only while its writer is open.
+	// It is read into a buffer of its size, because io.ReadAll grows its
+	// buffer by doubling, which is slow for a large program. The hash covers
+	// the bytes that are written, so a file that changes size in between is
+	// still caught by the pin.
+	info, err := src.Stat()
+	if err != nil {
+		return nil, "", err
+	}
+	content := make([]byte, info.Size())
+	if _, err := io.ReadFull(src, content); err != nil {
+		return nil, "", err
+	}
+	sum := sha256.Sum256(content)
+	to, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, "", err
+	}
+	defer func() { _ = to.Close() }()
+	file, err := writeCopy(to, content)
+	if err != nil {
+		return nil, "", err
+	}
+	return &checkedProgram{name: path, copyPath: filepath.Join(dir, copyName), file: file}, hex.EncodeToString(sum[:]), nil
+}
+
+// writeCopy writes content to the new executable file copyName of root, with
+// the mode 0500, and returns the file open read-only. The read-only descriptor
+// is opened before the writer is closed, so that it is the file that was
+// written. The descriptor that writes the file is open only while
+// syscall.ForkLock is held for writing, so that no process that another
+// goroutine forks inherits it before it executes another program, which would
+// make the start of the copy fail with ETXTBSY.
+func writeCopy(root *os.Root, content []byte) (*os.File, error) {
+	syscall.ForkLock.Lock()
+	defer syscall.ForkLock.Unlock()
+	w, err := root.OpenFile(copyName, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o500)
+	if err != nil {
+		return nil, err
+	}
+	var file *os.File
+	_, err = w.Write(content)
+	if err == nil {
+		file, err = root.Open(copyName)
+	}
+	if cerr := w.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		if file != nil {
+			_ = file.Close()
+		}
+		_ = root.Remove(copyName)
+		return nil, err
+	}
+	return file, nil
+}
+
+// close closes the copy and removes its name, if it still has one. It does
+// nothing for a program that is nil, and may be called again.
+func (p *checkedProgram) close() {
+	if p == nil {
+		return
+	}
+	_ = p.file.Close()
+	if p.copyPath != "" {
+		_ = os.Remove(p.copyPath)
+		p.copyPath = ""
+	}
+}
+
+// execute starts the checked program as the adapter in the workspace with the
+// harness invocation inv as one line on its standard input and supervises it
+// until it exits. The runner starts the copy by its name in the invocation's
+// directory, with the configured path as the adapter's name, and removes the
+// copy when the adapter exited. Its standard error is the log (requirement
+// CST-001).
+func (r *run) execute(ctx context.Context, program *checkedProgram, inv *harnessv1alpha1.Invocation) (*execution, error) {
+	defer program.close()
 	line, err := protojson.Marshal(inv)
 	if err != nil {
 		return nil, fmt.Errorf("the harness invocation could not be written: %w", err)
 	}
 	stdout := &stdoutReader{usage: r.passUsage}
 	cmd := &exec.Cmd{
-		Path: path, Args: []string{path}, Dir: inv.GetWorkspace(),
+		Path: program.copyPath, Args: []string{program.name}, Dir: inv.GetWorkspace(),
 		Env:    r.environ(inv.GetComponent().GetKind() == harnessv1alpha1.Component_KIND_EXTERNAL_ACTION),
 		Stdout: stdout, Stderr: r.log,
 		// After the adapter exits, Wait waits this long for the copies of
@@ -74,7 +198,11 @@ func (r *run) execute(ctx context.Context, path string, inv *harnessv1alpha1.Inv
 		return nil, err
 	}
 	if err := cmd.Start(); err != nil {
-		return nil, fmt.Errorf("the adapter could not start: %w", err)
+		if errors.Is(err, fs.ErrPermission) {
+			return nil, fmt.Errorf("the adapter %s could not start from its copy %s: the copy is run from the work directory %s, which must allow running programs (a mount that does not gives \"permission denied\"): %w",
+				program.name, program.copyPath, r.cfg.WorkDir, err)
+		}
+		return nil, fmt.Errorf("the adapter %s could not start from its copy %s: %w", program.name, program.copyPath, err)
 	}
 	started := time.Now()
 	// Standard input stays open after the line, until the runner asks the

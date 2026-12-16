@@ -7,7 +7,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -52,15 +51,18 @@ var protocolVersions = []*runnerv1alpha1.ProtocolVersion{{Major: 0, Minor: 1}}
 // harness adapter (decision 0180).
 type Config struct {
 	// Environ is the environment of the runner, as os.Environ gives it, from
-	// which it makes the environment of each process it starts and reads the
-	// forge's token (forge-adapter FRG-004). Nil means the process's own.
-	// pumi run gives it the environment it was given, so that tests can run
-	// several in parallel without changing each other's (decision 0587).
+	// which it makes the environment of each process it starts, its own git
+	// commands' included, and reads the values of the credentials that the
+	// log masks and a result may not hold (requirement CST-002, forge-adapter
+	// FRG-004). Nil means the process's own. pumi run gives it the environment
+	// it was given, so that tests can run several in parallel without changing
+	// each other's (decision 0587).
 	Environ []string
 	// CredentialVariables names the variables of Environ that hold credentials that
 	// only the runner's own process uses, such as the provider API key that
 	// an adapter's api_key_env names, which the gateway sends. No process
-	// that the runner starts gets them, the log masks their values, and the
+	// that the runner starts gets them, the log masks their values, a
+	// result that holds one fails (requirements CST-002 and CST-004), and the
 	// runner hides its environment when it holds one (decision 0232).
 	CredentialVariables []string
 	// Service is the client of RunnerService, through which the runner
@@ -184,7 +186,9 @@ type Forge struct {
 	// runner refuses to start an executable whose SHA-256 differs.
 	SHA256 string
 	// TokenEnv is the name of the variable of the runner's environment that
-	// holds the forge's token, which only the forge adapter gets (FRG-004).
+	// holds the forge's token, which only the forge adapter gets; it is an
+	// entry of the one list of credentials that CredentialVariables is the
+	// other part of (FRG-004, requirement CST-002).
 	TokenEnv string
 	// Repository is the repository on the forge, such as owner/name.
 	Repository string
@@ -379,21 +383,34 @@ func Run(ctx context.Context, cfg Config) error {
 // openHidden opens the repository of cfg for a run of an adapter. With a forge
 // adapter or a variable in CredentialVariables, it first makes the process not
 // dumpable, so that no other process of the user reads the forge's token or a
-// provider API key from the runner's own environment, and keeps those
-// variables from every git command of the repository (forge-adapter FRG-004,
-// decision 0232). RunOne and MergeStatus both start from it.
+// provider API key from the runner's own environment, and keeps every
+// credential of the list of credentials from every git command of the
+// repository, which run in cfg.GitEnviron (forge-adapter FRG-004, decision
+// 0232, requirement CST-002). RunOne and MergeStatus both start from it.
 func openHidden(ctx context.Context, cfg Config) (repository, error) {
-	if cfg.Forge != nil || len(cfg.CredentialVariables) > 0 {
+	if len(cfg.credentials()) > 0 {
 		if err := hideEnvironment(); err != nil {
 			return repository{}, fmt.Errorf("runner: the runner's environment, which holds credentials, could not be hidden: %w", err)
 		}
 	}
-	return openRepository(ctx, cfg.Repository, cfg.gitEnviron())
+	return openRepository(ctx, cfg.Repository, cfg.GitEnviron())
 }
 
 // RunOne claims an invocation through RunnerService, runs it and reports
 // its result. It reports whether it claimed one: Claim is a long poll,
 // which ends with none when no invocation was ready.
+//
+// The program that it starts is the one whose SHA-256 it checked: it copies the
+// executable once, hashing what it copies, into the invocation's directory, and
+// starts that copy by its name in the directory, which only the runner's user can
+// read, with the configured path as the program's own name, and removes it when
+// the invocation ends, so that replacing or rewriting the file at the path after
+// the check changes nothing that runs (requirement CST-001). One list of credentials, the provider API keys' variables of
+// CredentialVariables and the forge's token, says which process gets which
+// credential, which values the log masks and which a result may not hold; a
+// structured output or an output file's path that holds the value of any of
+// them fails the invocation with no output, naming the variable (requirements
+// CST-002 and CST-004).
 //
 // The runner checks the input tree out into a new workspace, starts the
 // adapter there with the harness invocation as one line on its standard
@@ -549,10 +566,10 @@ func RunOne(ctx context.Context, cfg Config) (bool, error) {
 		defer log.flush()
 	}
 	r := &run{cfg: cfg, repo: repo, claim: claim, claimed: claimed, doc: claim.GetInvocation(), log: log, lease: lease{keepsLease: true}}
-	// The log of every invocation masks the forge's token (forge-adapter
-	// FRG-005) and each provider API key the runner holds (decision 0232).
-	log.mask(r.forgeToken())
-	log.mask(cfg.heldCredentials()...)
+	// The log of every invocation masks the value of each credential the
+	// runner holds: the forge's token (forge-adapter FRG-005) and each
+	// provider API key (decision 0232, requirement CST-002).
+	log.mask(cfg.heldValues()...)
 	// The lease is renewed on its schedule from the claim until the report,
 	// also while no process of the invocation runs (getpumi/pumi#329).
 	r.startKeeper(ctx)
@@ -908,22 +925,40 @@ func (r *run) closeGateway() (GatewayTotals, error) {
 // its JSON Schema, and runs the adapter. An error fails the invocation
 // before the adapter starts.
 func (r *run) start(ctx context.Context, work, index string) (*execution, protoreflect.MessageType, error) {
-	adapter, err := r.pickAdapter()
+	adapter, program, err := r.pickAdapter(filepath.Dir(work))
 	if err != nil {
 		return nil, nil, err
 	}
+	inv, mt, ended, err := r.prepare(ctx, work, index, adapter)
+	if err != nil || ended != nil {
+		// The checked program is closed on every return before the adapter
+		// starts; execute closes it once the adapter exited (requirement
+		// CST-001).
+		program.close()
+		return ended, mt, err
+	}
+	ex, err := r.execute(ctx, program, inv)
+	return ex, mt, err
+}
+
+// prepare opens the gateway for the adapter, checks the input tree out into
+// work, finds the output message and its JSON Schema, and returns the harness
+// invocation that starts the adapter. It returns the execution of an invocation
+// that ended before the adapter started, when the lease is lost or a cancel
+// came while the runner waited, and no invocation then.
+func (r *run) prepare(ctx context.Context, work, index string, adapter Adapter) (*harnessv1alpha1.Invocation, protoreflect.MessageType, *execution, error) {
 	gateway, err := r.openGateway(adapter)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	trees := workspaceTrees{Input: r.doc.GetInput().GetTree(), Base: r.doc.GetInput().GetBaseTree(), Archived: r.doc.GetArchivedTree()}
 	if err := r.repo.checkout(ctx, trees, work, index); err != nil {
-		return nil, nil, fmt.Errorf("the input tree could not be checked out: %w", err)
+		return nil, nil, nil, fmt.Errorf("the input tree could not be checked out: %w", err)
 	}
 	var mt protoreflect.MessageType
 	quoteReads, err := r.prepareQuote(ctx, work, trees)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	resolved := Resolved{Workspace: work, Gateway: gateway, ReadPaths: append(slices.Clone(adapter.ReadPaths), quoteReads...), Forge: r.cfg.Forge}
 	if r.meter != nil {
@@ -938,7 +973,7 @@ func (r *run) start(ctx context.Context, work, index string) (*execution, protor
 	if name := r.doc.GetOutputMessage(); name != "" {
 		var err error
 		if mt, resolved.JSONSchema, err = api.Output(name); err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 	}
 	doc := r.doc
@@ -948,36 +983,39 @@ func (r *run) start(ctx context.Context, work, index string) (*execution, protor
 	}
 	inv, err := HarnessInvocation(doc, resolved)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	// A lease that the keeper found lost ends the invocation before a wait
 	// or the adapter starts (decision 0666). A wait supervises the lease
 	// itself, so the adapter after it needs no second check.
 	if ended := r.leaseLost(ctx); ended != nil {
-		return ended, mt, nil
+		return nil, mt, ended, nil
 	}
 	if unstarted := r.await(ctx); unstarted != nil {
-		return unstarted, mt, nil
+		return nil, mt, unstarted, nil
 	}
-	ex, err := r.execute(ctx, adapter.Path, inv)
-	return ex, mt, err
+	return inv, mt, nil, nil
 }
 
 // pickAdapter picks the executable of the invocation: the adapter of the
 // model role of an agent run, or of its fallback when the role is on it,
 // the check program of a check's component, or the forge adapter for an
 // external action (decisions 0245, 0246 and 0272, forge-adapter FRG-003).
-// It checks the executable's SHA-256 and refuses one that does not match,
-// and writes the adapter's or the check program's name, path and SHA-256 to
-// the log (decision 0245).
-func (r *run) pickAdapter() (Adapter, error) {
+// It copies the executable once into the directory dir of the invocation,
+// hashing what it copies, refuses one whose SHA-256 does not match the pin, and
+// returns the copy that it checked, which is the program that the invocation
+// starts, so that replacing or rewriting the file at the configured path after
+// the check changes nothing that runs (requirement CST-001). It writes the
+// adapter's or the check program's name, path and SHA-256 to the log (decision
+// 0245). The caller closes the program.
+func (r *run) pickAdapter(dir string) (Adapter, *checkedProgram, error) {
 	name, what := "", "adapter"
 	var a Adapter
 	switch r.doc.GetComponent().GetKind() {
 	case harnessv1alpha1.Component_KIND_AGENT_RUN:
 		var ok bool
 		if name, ok = r.cfg.Roles[r.doc.GetModelRole()]; !ok {
-			return Adapter{}, fmt.Errorf("the model role %q of the agent run has no adapter (decision 0245)", r.doc.GetModelRole())
+			return Adapter{}, nil, fmt.Errorf("the model role %q of the agent run has no adapter (decision 0245)", r.doc.GetModelRole())
 		}
 		if r.onFallback {
 			name = r.cfg.Fallbacks[r.doc.GetModelRole()].Adapter
@@ -987,7 +1025,7 @@ func (r *run) pickAdapter() (Adapter, error) {
 		name, what = r.doc.GetComponent().GetName(), "check program"
 		c, ok := r.cfg.Checks[name]
 		if !ok {
-			return Adapter{}, fmt.Errorf("the check %q has no check program in the configuration, and a check runs on no adapter (decision 0272)", name)
+			return Adapter{}, nil, fmt.Errorf("the check %q has no check program in the configuration, and a check runs on no adapter (decision 0272)", name)
 		}
 		// A check program gets no gateway, no model and no read paths
 		// (decision 0272).
@@ -995,58 +1033,33 @@ func (r *run) pickAdapter() (Adapter, error) {
 	case harnessv1alpha1.Component_KIND_EXTERNAL_ACTION:
 		what = "forge adapter"
 		if r.cfg.Forge == nil {
-			return Adapter{}, errors.New("the runner has no forge adapter to run the external action; name one in the forge section of the configuration (forge-adapter FRG-003)")
+			return Adapter{}, nil, errors.New("the runner has no forge adapter to run the external action; name one in the forge section of the configuration (forge-adapter FRG-003)")
 		}
 		// Every action is keyed on the plan's head commit; with none, the
 		// forge would act on whatever the branch holds (decision 0009).
 		if r.doc.GetForgeAction().GetHeadCommit().GetName() == "" {
-			return Adapter{}, errors.New("the external action's forge action has no head commit, which every forge action is keyed on, so the forge adapter is not started (decision 0009, forge-adapter FRG-003)")
+			return Adapter{}, nil, errors.New("the external action's forge action has no head commit, which every forge action is keyed on, so the forge adapter is not started (decision 0009, forge-adapter FRG-003)")
 		}
 		a = Adapter{Path: r.cfg.Forge.Path, SHA256: r.cfg.Forge.SHA256}
 	case harnessv1alpha1.Component_KIND_UNSPECIFIED:
-		return Adapter{}, errors.New("the invocation's component has no kind")
+		return Adapter{}, nil, errors.New("the invocation's component has no kind")
 	}
 	// The forge adapter has no name.
 	label := what
 	if name != "" {
 		label += " " + name
 	}
-	got, err := hashFile(a.Path)
+	program, got, err := copyChecked(dir, a.Path)
 	if err != nil {
-		return Adapter{}, fmt.Errorf("the SHA-256 of the %s (%s) could not be computed: %w", label, a.Path, err)
+		return Adapter{}, nil, fmt.Errorf("the %s (%s) could not be copied into %s and hashed: %w", label, a.Path, dir, err)
 	}
 	if got != a.SHA256 {
-		return Adapter{}, fmt.Errorf("the %s (%s) has the SHA-256 %s, but the configuration pins %s; the runner does not start it (decision 0245)", label, a.Path, got, a.SHA256)
+		program.close()
+		return Adapter{}, nil, fmt.Errorf("the %s (%s) has the SHA-256 %s, but the configuration pins %s; the runner does not start it (decision 0245)", label, a.Path, got, a.SHA256)
 	}
 	r.adapter = name
 	r.log.note("the %s (%s, SHA-256 %s) runs the invocation %s", label, a.Path, got, r.doc.GetInvocation())
-	return a, nil
-}
-
-// hashFile returns the SHA-256 of the file at path, in lowercase
-// hexadecimal, after following its links, as starting it does. The file is
-// read through a root of its directory, because gosec reports a path built
-// from a variable (G304).
-func hashFile(path string) (string, error) {
-	path, err := filepath.EvalSymlinks(path)
-	if err != nil {
-		return "", err
-	}
-	root, err := os.OpenRoot(filepath.Dir(path))
-	if err != nil {
-		return "", err
-	}
-	defer func() { _ = root.Close() }()
-	f, err := root.Open(filepath.Base(path))
-	if err != nil {
-		return "", err
-	}
-	defer func() { _ = f.Close() }()
-	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(h.Sum(nil)), nil
+	return a, program, nil
 }
 
 // report adds the reason the invocation failed to the log when problem is

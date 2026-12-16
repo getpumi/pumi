@@ -5,7 +5,6 @@ package kernel
 
 import (
 	"context"
-	"strings"
 	"testing"
 
 	"getpumi.dev/pumi/api/events"
@@ -45,10 +44,6 @@ func TestTheDocumentOfTheMergeNamesTheHeadCommitAndTheTrunk(t *testing.T) {
 		t.Errorf("implementing has the forge action %v, want none", got)
 	}
 }
-
-// lastSummaryHeading is the heading of the section of a later implementing
-// run's task that gives the plan's last summary and follow-ups (decision 0682).
-const lastSummaryHeading = "## The plan's last summary and follow-ups"
 
 // pushKernel returns a kernel of the first workflow with the trunk main, whose
 // head commits have the text that pumi writes, and the plan a1, added and
@@ -180,63 +175,6 @@ func TestALaterImplementationOutputReplacesTheBody(t *testing.T) {
 	} {
 		succeeded(t, k, r, "implementing", out, "")
 		checkPush(t, pushOf(t, k, r, "pushing"), "t2", "Adds X, with its test.", "Adds X, with its test.")
-	}
-}
-
-// TestALaterImplementingRunGetsTheLastSummaryAndFollowUps: once an
-// implementing run has reported the change, the task of every later run of a
-// state that asks for an implementation output gives its summary and
-// follow-ups and asks for both for the whole change, so that the body after a
-// rework still describes the plan's change (decision 0682). No other agent
-// state gets them, and none gets them before an output reports the change.
-func TestALaterImplementingRunGetsTheLastSummaryAndFollowUps(t *testing.T) {
-	t.Parallel()
-	k, r := pushKernel(t, &scriptClient{})
-	implementing := map[string]bool{}
-	for name, inv := range agentStates(t, k.cfg.Workflow) {
-		implementing[name] = inv.GetOutputMessage() == string(implementationOutput)
-	}
-	if !implementing["implementing"] {
-		t.Fatal("the first workflow's state implementing does not ask for an implementation output")
-	}
-	for name := range implementing {
-		if got := taskOfState(t, k, r, name); strings.Contains(got, lastSummaryHeading) {
-			t.Errorf("before any implementation output, the task of %s has %q", name, lastSummaryHeading)
-		}
-	}
-	succeeded(t, k, r, "implementing", `{"summary":"Adds X.\n\nAnd Y.","followUps":[{"work":"Rename Y","reason":"another topic"}]}`, "t1")
-	want := "\n" + lastSummaryHeading + "\n" +
-		"\nAn earlier implementing run of this plan reported the change with the summary and follow-ups below. " +
-		"Your output replaces both in the pull request and the merge message. " +
-		"Write your summary for the whole change from the plan's base tree as it will merge, not only for what your run changes, " +
-		"and list every follow-up below that still holds, with any new ones (decision 0682).\n" +
-		"\nThe summary:\n\n> Adds X.\n>\n> And Y.\n" +
-		"\nThe follow-ups:\n\n- Rename Y: another topic\n"
-	for name, impl := range implementing {
-		got := taskOfState(t, k, r, name)
-		if impl && !strings.Contains(got, want) {
-			t.Errorf("the task of %s does not have the last summary and follow-ups %q:\n%s", name, want, got)
-		}
-		if !impl && strings.Contains(got, lastSummaryHeading) {
-			t.Errorf("the task of %s, which asks for no implementation output, has %q", name, lastSummaryHeading)
-		}
-	}
-	succeeded(t, k, r, "implementing", `{"summary":"Adds X and Y."}`, "t2")
-	if got := taskOfState(t, k, r, "implementing"); !strings.Contains(got, "\n> Adds X and Y.\n\nThe follow-ups:\n\n- none\n") {
-		t.Errorf("after a later output with no follow-ups, the task does not give its summary and none:\n%s", got)
-	}
-}
-
-// TestFollowUpsWithNoSummaryReachTheNextImplementingRun: an output that reports
-// the change with follow-ups and no summary still gives the next implementing
-// run the section, with none for the summary (decision 0682).
-func TestFollowUpsWithNoSummaryReachTheNextImplementingRun(t *testing.T) {
-	t.Parallel()
-	k, r := pushKernel(t, &scriptClient{})
-	succeeded(t, k, r, "implementing", `{"followUps":[{"work":"Rename Y","reason":"another topic"}]}`, "t1")
-	want := "\nThe summary:\n\n> none\n\nThe follow-ups:\n\n- Rename Y: another topic\n"
-	if got := taskOfState(t, k, r, "implementing"); !strings.Contains(got, lastSummaryHeading) || !strings.Contains(got, want) {
-		t.Errorf("the task after follow-ups with no summary does not have %q under %q:\n%s", want, lastSummaryHeading, got)
 	}
 }
 

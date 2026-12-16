@@ -450,7 +450,8 @@ type planRun struct {
 	breachesHead string
 	// summary and followUps are those of the plan's last implementation output
 	// that asks for nothing, which the push gives the pull request (pull-request
-	// PUL-003).
+	// PUL-003) and the task of a later implementing run gives that run to
+	// rewrite (decision 0682).
 	summary   string
 	followUps []*workflowv1alpha1.FollowUp
 	// writers are the harnesses and models of the agent runs whose result's
@@ -2618,33 +2619,8 @@ func (r *planRun) pullRequestBody(specsLine string) string {
 	}
 	b.WriteString("## Proposed follow-up\n")
 	for _, f := range r.followUps {
-		b.WriteString("\n- " + oneLine(f.GetWork()) + ": " + oneLine(f.GetReason()))
+		b.WriteString("\n- " + followUpItem(f))
 	}
-	return b.String()
-}
-
-// lastSummarySection returns, when inv asks for an implementation output, the
-// section of its task that gives the summary and follow-ups of the plan's last
-// implementation output that asks for nothing, which the run's output replaces
-// in the pull request and the merge message, and asks for both for the whole
-// change (decision 0682). For another invocation, or with no such output yet, it
-// returns nothing.
-func (r *planRun) lastSummarySection(inv *workflowv1alpha1.Invoke) string {
-	if inv.GetOutputMessage() != string(implementationOutput) || r.summary == "" && len(r.followUps) == 0 {
-		return ""
-	}
-	var b strings.Builder
-	b.WriteString("\n## The plan's last summary and follow-ups\n")
-	b.WriteString("\nAn earlier implementing run of this plan reported the change with the summary and follow-ups below. " +
-		"Your output replaces both in the pull request and the merge message. " +
-		"Write your summary for the whole change from the plan's base tree as it will merge, not only for what your run changes, " +
-		"and list every follow-up below that still holds, with any new ones (decision 0682).\n")
-	quote(&b, "The summary:", r.summary)
-	items := make([]string, 0, len(r.followUps))
-	for _, f := range r.followUps {
-		items = append(items, oneLine(f.GetWork())+": "+oneLine(f.GetReason()))
-	}
-	list(&b, "The follow-ups:", items)
 	return b.String()
 }
 
@@ -2867,6 +2843,38 @@ func (r *planRun) agentTask(ctx context.Context, task string, state *workflowv1a
 		task += "\n"
 	}
 	return task + "\n" + section, nil
+}
+
+// lastSummarySection returns, when inv asks for an implementation output, the
+// section of its task that gives the summary and follow-ups of the plan's last
+// implementation output that asks for nothing, which the run's output replaces
+// in the pull request and the merge message, and asks for both for the whole
+// change (decision 0682). For another invocation, or with no such output yet, it
+// returns nothing.
+func (r *planRun) lastSummarySection(inv *workflowv1alpha1.Invoke) string {
+	if inv.GetOutputMessage() != string(implementationOutput) || (r.summary == "" && len(r.followUps) == 0) {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("\n## The plan's last summary and follow-ups\n")
+	b.WriteString("\nAn earlier implementing run of this plan reported the change with the summary and follow-ups below. " +
+		"Your output replaces both in the pull request and the merge message. " +
+		"Write your summary for the whole change from the plan's base tree as it will merge, not only for what your run changes, " +
+		"and list every follow-up below that still holds, with any new ones (decision 0682).\n")
+	quote(&b, "The summary:", r.summary)
+	items := make([]string, 0, len(r.followUps))
+	for _, f := range r.followUps {
+		items = append(items, followUpItem(f))
+	}
+	list(&b, "The follow-ups:", items)
+	return b.String()
+}
+
+// followUpItem returns the list item of the follow-up f, as the pull request
+// and the task of a later implementing run show it: its work and reason, each
+// on one line (pull-request PUL-003, decision 0682).
+func followUpItem(f *workflowv1alpha1.FollowUp) string {
+	return oneLine(f.GetWork()) + ": " + oneLine(f.GetReason())
 }
 
 // gateFindingsSections returns the sections of an implementing task after a

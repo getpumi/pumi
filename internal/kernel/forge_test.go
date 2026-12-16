@@ -227,6 +227,19 @@ func TestALaterImplementingRunGetsTheLastSummaryAndFollowUps(t *testing.T) {
 	}
 }
 
+// TestFollowUpsWithNoSummaryReachTheNextImplementingRun: an output that reports
+// the change with follow-ups and no summary still gives the next implementing
+// run the section, with none for the summary (decision 0682).
+func TestFollowUpsWithNoSummaryReachTheNextImplementingRun(t *testing.T) {
+	t.Parallel()
+	k, r := pushKernel(t, &scriptClient{})
+	succeeded(t, k, r, "implementing", `{"followUps":[{"work":"Rename Y","reason":"another topic"}]}`, "t1")
+	want := "\nThe summary:\n\n> none\n\nThe follow-ups:\n\n- Rename Y: another topic\n"
+	if got := taskOfState(t, k, r, "implementing"); !strings.Contains(got, lastSummaryHeading) || !strings.Contains(got, want) {
+		t.Errorf("the task after follow-ups with no summary does not have %q under %q:\n%s", want, lastSummaryHeading, got)
+	}
+}
+
 // TestAPushInDoubtRunsAgainWithoutAsking: a kernel that starts again while the
 // push of a plan was requested and never finished does not ask whether it
 // happened, and retries the push as a new invocation.

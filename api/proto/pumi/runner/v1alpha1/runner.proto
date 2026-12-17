@@ -30,10 +30,15 @@ service RunnerService {
   // failed_precondition.
   rpc Claim(ClaimRequest) returns (ClaimResponse);
 
-  // Heartbeat renews the lease of a claimed invocation. Its response
+  // Heartbeat renews the lease of a claimed invocation, and then, when the
+  // request carries a usage whose tokens or cost differ from the last one
+  // recorded, appends dev.getpumi.usage.recorded (requirement SPD-002,
+  // decision 0685). A record that the log fails to append does not fail the
+  // heartbeat: the lease is already renewed, the error is logged, and the next
+  // heartbeat whose usage differs tries again (decision 0686). Its response
   // carries a cancel request when one was appended (decision 0035). A
   // lease number that is not the current one has the error code aborted,
-  // and the runner stops the invocation.
+  // nothing is recorded, and the runner stops the invocation.
   rpc Heartbeat(HeartbeatRequest) returns (HeartbeatResponse);
 
   // Report appends the result of an invocation as invocation.result, the
@@ -199,6 +204,14 @@ message HeartbeatRequest {
   string invocation = 1;
   // The lease number from Claim.
   int64 lease_number = 2;
+  // The runner's count of the invocation's usage so far: the tokens, the cost
+  // in microdollars and the whole seconds since the first adapter started.
+  // Unset when the runner has no count, as on the sign-in path before any
+  // usage figure (requirement SPD-001, decision 0685). The control plane
+  // records it as dev.getpumi.usage.recorded when its tokens or cost changed
+  // (requirement SPD-002). The seconds are those of the count when it last
+  // changed its tokens or cost, which is what the control plane records.
+  pumi.events.v1alpha1.InvocationResult.Usage usage = 3;
 }
 
 // HeartbeatResponse is the response of Heartbeat.

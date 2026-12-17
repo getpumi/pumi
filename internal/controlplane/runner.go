@@ -193,18 +193,27 @@ func idempotent(doc *runnerv1alpha1.Invocation) bool {
 	return doc.GetComponent().GetKind() == harnessv1alpha1.Component_KIND_CHECK
 }
 
-// Heartbeat renews the runner's lease of the invocation and returns the
-// lease timeout and the invocation's cancel request, if one was appended
-// (decision 0035). A lease that is not current is aborted.
+// Heartbeat renews the runner's lease of the invocation, and then records the
+// usage so far that the heartbeat carries when its tokens or cost changed
+// (requirement SPD-002, decision 0685). It returns the lease timeout and the
+// invocation's cancel request, if one was appended (decision 0035). A lease
+// that is not current is aborted, and then nothing is recorded. A record that
+// the log fails to append is logged and does not fail the heartbeat: the lease
+// is already renewed, and the next heartbeat whose usage differs from the last
+// one recorded tries again (decision 0686).
 func (h *runnerHandler) Heartbeat(_ context.Context, req *runnerv1alpha1.HeartbeatRequest) (*runnerv1alpha1.HeartbeatResponse, error) {
 	if err := h.refuseOthers(); err != nil {
 		return nil, err
 	}
-	if _, err := h.svc.current(req.GetInvocation(), req.GetLeaseNumber(), h.id.Principal); err != nil {
+	st, err := h.svc.current(req.GetInvocation(), req.GetLeaseNumber(), h.id.Principal)
+	if err != nil {
 		return nil, err
 	}
 	timeout, err := h.svc.renew(req.GetInvocation(), req.GetLeaseNumber())
 	if err != nil {
+		return nil, err
+	}
+	if err := h.svc.recordUsage(req.GetInvocation(), req.GetLeaseNumber(), h.id.Principal, st, req.GetUsage()); err != nil {
 		return nil, err
 	}
 	cancel, err := h.svc.cancelOf(req.GetInvocation())

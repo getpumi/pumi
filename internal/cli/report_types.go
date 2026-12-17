@@ -32,9 +32,13 @@ type comparisonCounts struct {
 type reportMetrics struct {
 	Tokens           int64 `json:"tokens"`
 	CostMicrodollars int64 `json:"cost_microdollars"`
-	// CutOffRuns is how many runs started and have no result, whose spend the
-	// tokens and the cost leave out (requirement RPT-006).
+	// CutOffRuns is how many runs started and have no result and no lease that
+	// holds. Only the runs among them with a usage.recorded add their last
+	// recorded spend to the tokens and the cost (requirement RPT-006).
 	CutOffRuns int `json:"cut_off_runs"`
+	// UnreportedRuns is how many runs started and have no result and no
+	// usage.recorded, whose spend the tokens and the cost leave out.
+	UnreportedRuns int `json:"unreported_runs"`
 	// WallSeconds is the wall time, or null when it is not known.
 	WallSeconds *int64                      `json:"wall_seconds"`
 	Attempts    map[string]int              `json:"attempts"`
@@ -83,8 +87,31 @@ type jsonPlan struct {
 	StopList      []jsonStop       `json:"stop_list"`
 	Disagreements []jsonDifference `json:"disagreements"`
 	NotEvaluated  []jsonDifference `json:"not_evaluated"`
-	// CutOff holds the invocations that started and have no result.
-	CutOff []string `json:"cut_off"`
+	// CutOff holds the invocations that started and have no result and whose
+	// last lease ended, and Running those whose log has no end of their last
+	// lease yet: a run whose pumi run was killed is among them until the next
+	// pumi run expires its lease, because renewals are not events.
+	CutOff  []string `json:"cut_off"`
+	Running []string `json:"running"`
+	// SpendSoFar has one entry for each invocation of CutOff and Running, in
+	// the order the invocations started.
+	SpendSoFar []jsonSpend `json:"spend_so_far"`
+}
+
+// jsonSpend is the spend so far of an invocation that started and has no
+// result: its last usage.recorded, which Reported says it has (requirement
+// RPT-006, decision 0685).
+type jsonSpend struct {
+	Invocation string `json:"invocation"`
+	// Running is whether the log has no end of the invocation's last lease yet.
+	Running          bool  `json:"running"`
+	Reported         bool  `json:"reported"`
+	Tokens           int64 `json:"tokens"`
+	CostMicrodollars int64 `json:"cost_microdollars"`
+	// Seconds are the usage seconds of the last usage.recorded, which the
+	// runner counted when the tokens or the cost last changed. They are not the
+	// run's length so far.
+	Seconds int64 `json:"seconds"`
 }
 
 // jsonTrack is the report of one track.

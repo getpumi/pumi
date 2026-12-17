@@ -77,6 +77,10 @@ const (
 	// TypeRulingReversed is the 28th event type, which carries a person's
 	// reversal of an arbitration's ruling (requirement RVS-003, decision 0429).
 	TypeRulingReversed = TypePrefix + "ruling.reversed"
+	// TypeUsageRecorded is the 29th event type, which carries the usage so far
+	// of a running invocation (requirement SPD-002, decision 0685,
+	// getpumi/pumi#322).
+	TypeUsageRecorded = TypePrefix + "usage.recorded"
 )
 
 // The names of Pumi's extension attributes (decision 0133).
@@ -132,6 +136,7 @@ var dataOf = map[string]proto.Message{
 
 	TypeExceptionRequested: &eventsv1alpha1.ExceptionRequested{},
 	TypeRulingReversed:     &eventsv1alpha1.RulingReversed{},
+	TypeUsageRecorded:      &eventsv1alpha1.UsageRecorded{},
 }
 
 // typeOf gives the type of each data message, by its full name.

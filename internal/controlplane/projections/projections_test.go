@@ -532,6 +532,49 @@ func TestUsageOfAnInvocationInDoubtIsItsWholeBudget(t *testing.T) {
 	}
 }
 
+// A usage.recorded event changes no usage fact: a result counts for an
+// invocation that reported, and an invocation in doubt counts its whole budget
+// whatever was recorded for it.
+//
+// Verifies: SPD-003
+func TestUsageRecordedChangesNoUsageFact(t *testing.T) {
+	t.Parallel()
+	p := byFact(t, "usage")
+	recorded := func(n int, invocation string, tokens int64) *cloudeventsv1.CloudEvent {
+		return event(t, n, &eventsv1alpha1.UsageRecorded{
+			Invocation: invocation, LeaseNumber: 1, Usage: &eventsv1alpha1.InvocationResult_Usage{Tokens: tokens},
+		})
+	}
+	budget := &harnessv1alpha1.Usage{Tokens: 100000, CostMicrodollars: 600, Seconds: 700}
+	log := []*cloudeventsv1.CloudEvent{
+		added(t, 1, "plan-a"),
+		requestedWithBudget(t, 2, "reported", budget),
+		requestedWithBudget(t, 3, "doubt", budget),
+		event(t, 4, &eventsv1alpha1.LeaseGranted{Lease: "reported", Number: 1}),
+		event(t, 5, &eventsv1alpha1.LeaseGranted{Lease: "doubt", Number: 1}),
+		recorded(6, "reported", 1000),
+		recorded(7, "doubt", 1000),
+		recorded(8, "reported", 1500),
+		result(t, 9, "reported", &eventsv1alpha1.InvocationResult_Usage{Tokens: 1800}, nil),
+		event(t, 10, &eventsv1alpha1.LeaseReleased{Lease: "reported", Number: 1}),
+		event(t, 11, &eventsv1alpha1.LeaseExpired{Lease: "doubt", Number: 1}),
+	}
+	tokens := func(invocation string) int64 {
+		t.Helper()
+		fact, ok := project(t, p, projections.Keys{Plan: "plan-a", Invocation: invocation}, log).(*factsv1alpha1.Usage)
+		if !ok {
+			t.Fatalf("the usage of %s is no usage fact", invocation)
+		}
+		return fact.GetValue().GetTokens()
+	}
+	if got := tokens("reported"); got != 1800 {
+		t.Errorf("usage of an invocation with records of 1,000 and 1,500 tokens and a result of 1,800 = %d tokens, want 1,800", got)
+	}
+	if got := tokens("doubt"); got != 100000 {
+		t.Errorf("usage of an invocation in doubt with a record of 1,000 tokens = %d tokens, want its budget of 100,000", got)
+	}
+}
+
 // Decision 0456: a judge's run whose verdict did not count reported what it
 // used, so it is charged that, not its whole budget.
 func TestUsageOfAVerdictThatDidNotCountIsWhatItReported(t *testing.T) {

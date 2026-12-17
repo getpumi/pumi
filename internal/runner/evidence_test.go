@@ -599,11 +599,18 @@ func TestAJudgeOutputWithoutEvidenceIsNoVerdict(t *testing.T) {
 type failingHeartbeats struct {
 	*fakeService
 	when func() bool
-	err  error
+	// whenCtx, when set, is used instead of when and gets the context of the
+	// call, whose deadline is the end of the lease by the runner's own count.
+	whenCtx func(context.Context) bool
+	err     error
 }
 
 func (s *failingHeartbeats) Heartbeat(ctx context.Context, req *runnerv1alpha1.HeartbeatRequest) (*runnerv1alpha1.HeartbeatResponse, error) {
-	if s.when() {
+	if s.whenCtx != nil {
+		if s.whenCtx(ctx) {
+			return nil, s.err
+		}
+	} else if s.when() {
 		return nil, s.err
 	}
 	return s.fakeService.Heartbeat(ctx, req)

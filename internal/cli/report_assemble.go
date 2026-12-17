@@ -37,6 +37,8 @@ func assemble(order []*planAcc, onlyPlans, onlyTracks []string, hasShadow bool) 
 		jp.Disagreements = nilToEmpty(jp.Disagreements)
 		jp.NotEvaluated = nilToEmpty(jp.NotEvaluated)
 		jp.CutOff = nilToEmpty(jp.CutOff)
+		jp.Running = nilToEmpty(jp.Running)
+		jp.SpendSoFar = nilToEmpty(jp.SpendSoFar)
 		rep.Tracks[i].Plans = append(rep.Tracks[i].Plans, jp)
 		trackAggs[i].add(p)
 		whole.add(p)
@@ -101,6 +103,7 @@ func (a *aggregate) add(p *planAcc) {
 	m.Tokens += p.Tokens
 	m.CostMicrodollars += p.CostMicrodollars
 	m.CutOffRuns += p.CutOffRuns
+	m.UnreportedRuns += p.UnreportedRuns
 	m.Warnings += p.Warnings
 	m.Overrides += p.Overrides
 	m.Reversals += p.Reversals

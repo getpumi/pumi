@@ -84,10 +84,15 @@ type RunnerServiceClient interface {
 	// of the protocol versions in the request, the error has the code
 	// failed_precondition.
 	Claim(context.Context, *v1alpha1.ClaimRequest) (*v1alpha1.ClaimResponse, error)
-	// Heartbeat renews the lease of a claimed invocation. Its response
+	// Heartbeat renews the lease of a claimed invocation, and then, when the
+	// request carries a usage whose tokens or cost differ from the last one
+	// recorded, appends dev.getpumi.usage.recorded (requirement SPD-002,
+	// decision 0685). A record that the log fails to append does not fail the
+	// heartbeat: the lease is already renewed, the error is logged, and the next
+	// heartbeat whose usage differs tries again (decision 0686). Its response
 	// carries a cancel request when one was appended (decision 0035). A
 	// lease number that is not the current one has the error code aborted,
-	// and the runner stops the invocation.
+	// nothing is recorded, and the runner stops the invocation.
 	Heartbeat(context.Context, *v1alpha1.HeartbeatRequest) (*v1alpha1.HeartbeatResponse, error)
 	// Report appends the result of an invocation as invocation.result, the
 	// other events that the invocation allows, and invocation.finished
@@ -119,10 +124,15 @@ type RunnerServiceHandler interface {
 	// of the protocol versions in the request, the error has the code
 	// failed_precondition.
 	Claim(context.Context, *v1alpha1.ClaimRequest) (*v1alpha1.ClaimResponse, error)
-	// Heartbeat renews the lease of a claimed invocation. Its response
+	// Heartbeat renews the lease of a claimed invocation, and then, when the
+	// request carries a usage whose tokens or cost differ from the last one
+	// recorded, appends dev.getpumi.usage.recorded (requirement SPD-002,
+	// decision 0685). A record that the log fails to append does not fail the
+	// heartbeat: the lease is already renewed, the error is logged, and the next
+	// heartbeat whose usage differs tries again (decision 0686). Its response
 	// carries a cancel request when one was appended (decision 0035). A
 	// lease number that is not the current one has the error code aborted,
-	// and the runner stops the invocation.
+	// nothing is recorded, and the runner stops the invocation.
 	Heartbeat(context.Context, *v1alpha1.HeartbeatRequest) (*v1alpha1.HeartbeatResponse, error)
 	// Report appends the result of an invocation as invocation.result, the
 	// other events that the invocation allows, and invocation.finished

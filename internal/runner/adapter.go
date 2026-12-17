@@ -207,6 +207,7 @@ func (r *run) execute(ctx context.Context, program *checkedProgram, inv *harness
 		return nil, fmt.Errorf("the adapter %s could not start from its copy %s: %w", program.name, program.copyPath, err)
 	}
 	started := time.Now()
+	r.spend.adapterStarted(started)
 	// Standard input stays open after the line, until the runner asks the
 	// adapter to stop. The write ends when the adapter reads the line or
 	// standard input closes.
@@ -462,7 +463,7 @@ func (s *supervisor) meterStop() {
 		return
 	}
 	s.ex.capped = true
-	tokens, microdollars := s.run.meter.current()
+	_, tokens, microdollars := s.run.meter.seen()
 	s.run.log.note("the invocation %s reached its token or cost cap with %d tokens and %d microdollars that the runner counted from the adapter's usage figures (decision 0241)",
 		s.run.doc.GetInvocation(), tokens, microdollars)
 	s.stop()
@@ -699,10 +700,14 @@ func cloneRefusals(refusals []*harnessv1alpha1.Refusal) []*harnessv1alpha1.Refus
 // usage sets the usage of result: the gateway's totals, or on the sign-in
 // path the runner's count. It leaves the seconds to finish, which writes them
 // once for every outcome (requirement ELM-002). It reports whether that usage
-// reaches a token or cost cap, which the gateway counted or the runner did.
+// reaches a token or cost cap, which the gateway counted or the runner did. On
+// the sign-in path it hands the settled count to spend, so that the heartbeats
+// of an evidence check carry it, also when the adapter passed no figures and
+// the count is that of its result (requirement SPD-001).
 func (r *run) usage(res *harnessv1alpha1.Result, totals GatewayTotals, result *eventsv1alpha1.InvocationResult) bool {
 	if r.meter != nil {
 		totals = r.signInTotals(res)
+		r.spend.closed(totals)
 	} else if totals.CapReached {
 		r.log.note("the model gateway refused a call of %s at its token or cost cap (decision 0228)", r.doc.GetInvocation())
 	}

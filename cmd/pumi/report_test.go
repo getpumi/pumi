@@ -9,11 +9,13 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"getpumi.dev/pumi/api/events"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	"getpumi.dev/pumi/internal/controlplane"
 )
 
 // usage is the tokens, the cost and the runs cut off that pumi report --json
@@ -41,6 +43,19 @@ type reportPlan struct {
 	Gates      map[string]reportOutcomes   `json:"gates"`
 	Comparison map[string]reportComparison `json:"comparison"`
 	StopList   []reportStop                `json:"stop_list"`
+	CutOff     []string                    `json:"cut_off"`
+	Running    []string                    `json:"running"`
+	SpendSoFar []reportSpend               `json:"spend_so_far"`
+}
+
+// reportSpend is the spend so far of an invocation of the report that has no
+// result.
+type reportSpend struct {
+	Invocation       string `json:"invocation"`
+	Running          bool   `json:"running"`
+	Reported         bool   `json:"reported"`
+	Tokens           int64  `json:"tokens"`
+	CostMicrodollars int64  `json:"cost_microdollars"`
 }
 
 // reportOutcomes is the enforced outcomes of a gate, one per attempt.
@@ -151,6 +166,116 @@ func checkJSONUsage(t *testing.T, out string, want usage) {
 	}
 	if len(rep.Tracks) != 1 || len(rep.Tracks[0].Plans) != 1 || rep.Tracks[0].Plans[0].Plan != "a1" || rep.Tracks[0].Plans[0].usage != want {
 		t.Errorf("the JSON tracks are %+v, want the plan a1 with the log's usage", rep.Tracks)
+	}
+}
+
+// planOf returns the one plan of the JSON report that pumi report --json, with
+// args, prints in the clone, whichever pumi run holds it. With no pumi run, it
+// needs --config.
+func planOf(t *testing.T, c *commandClone, args ...string) reportPlan {
+	t.Helper()
+	rep := parseReport(t, []byte(c.must(append([]string{"report", "--json"}, args...)...)))
+	if len(rep.Tracks) != 1 || len(rep.Tracks[0].Plans) != 1 {
+		t.Fatalf("the JSON report has the tracks %+v, want one track with the plan a1", rep.Tracks)
+	}
+	return rep.Tracks[0].Plans[0]
+}
+
+// TestTheReportShowsTheSpendOfARunCutOff: while an agent run waits after one
+// model call through the gateway, the log holds a usage.recorded with the
+// gateway's tokens of the call, and pumi report --json lists the invocation as
+// running with that spend, which the plan's tokens include; when pumi run stops
+// while its runner holds the lease and the next pumi run expires it at start
+// (decision 0588), the report lists the invocation as cut off with the last
+// recorded tokens, which the plan's total still includes.
+//
+// It takes a few seconds, because it starts pumi run and the test adapter as a
+// process, and the spend reaches the log with the next heartbeat of the lease,
+// which shortLease brings to every two seconds (decisions 0583 and 0586). No
+// smaller scope proves what it proves: that the spend of a real adapter's call
+// goes through the gateway, the runner's heartbeat and the control plane into
+// the log, and that after a real pumi run was stopped with its lease held, the
+// report reads that log as a run cut off. The folding of such a log, what a
+// heartbeat carries and when the control plane records are proved by the unit
+// tests of the cli, runner and controlplane packages.
+//
+// Between the stop and the next start the log has no end of the lease, because
+// the renewals of a lease are not events, so the report still lists the run as
+// running; "running" means only that the log has no end of its lease yet, and
+// the report says so (decision 0685).
+//
+// Verifies: SPD-001, SPD-002, RPT-006
+func TestTheReportShowsTheSpendOfARunCutOff(t *testing.T) {
+	t.Parallel()
+	c := newCommandClone(t, "tracks", adapterCallsThenWaits)
+	r := c.startWith(func(plane *controlplane.Config) { plane.LeaseTimeout = shortLease })
+	c.must("add", "--track", "a", "a1")
+	recorded := dataOf(t, c.waitEvent(r, events.TypeUsageRecorded), &eventsv1alpha1.UsageRecorded{})
+	if got, want := recorded.GetUsage().GetTokens(), int64(testInputTokens+testOutputTokens); got != want {
+		t.Fatalf("the usage.recorded has %d tokens, want the gateway's %d of the one call", got, want)
+	}
+	inv := recorded.GetInvocation()
+
+	running := planOf(t, c)
+	last := lastRecordedTokens(t, c, inv)
+	if len(running.Running) == 0 || running.Running[0] != inv || len(running.CutOff) != 0 {
+		t.Errorf("the report lists running %q and cut off %q while the run waits, want only %s running", running.Running, running.CutOff, inv)
+	}
+	if got := running.SpendSoFar; len(got) == 0 || !got[0].Running || !got[0].Reported || got[0].Tokens != last {
+		t.Errorf("the report has the spend so far %+v, want %s running with the last recorded tokens, %d", got, inv, last)
+	}
+	if running.Tokens != last {
+		t.Errorf("the plan has %d tokens while its run is running, want the last recorded %d", running.Tokens, last)
+	}
+
+	// pumi run stops while its runner holds the lease. Until the next pumi run
+	// expires it, the log has no end of the lease, and the report lists the run
+	// as running.
+	r.stop(t)
+	stopped := planOf(t, c, "--config", c.config)
+	if !slices.Contains(stopped.Running, inv) || slices.Contains(stopped.CutOff, inv) {
+		t.Errorf("between the stop and the next start the report lists running %q and cut off %q, want %s running: the log has no end of its lease yet",
+			stopped.Running, stopped.CutOff, inv)
+	}
+	if text := c.must("report", "--config", c.config); !strings.Contains(text, "the log has no end of its lease yet") {
+		t.Errorf("between the stop and the next start the text report does not say that the log has no end of the lease; it is\n%s", text)
+	}
+
+	// The next pumi run expires the lease at start.
+	again := c.start()
+	c.waitEvent(again, events.TypeLeaseExpired)
+	checkCutOffWith(t, planOf(t, c), inv, last)
+}
+
+// lastRecordedTokens returns the tokens of the last usage.recorded of the
+// invocation inv in the log of c. The adapter makes one call and waits, so they
+// do not change after the first.
+func lastRecordedTokens(t *testing.T, c *commandClone, inv string) int64 {
+	t.Helper()
+	var tokens int64
+	for _, e := range ofType(c.log(), events.TypeUsageRecorded) {
+		if u := dataOf(t, e, &eventsv1alpha1.UsageRecorded{}); u.GetInvocation() == inv {
+			tokens = u.GetUsage().GetTokens()
+		}
+	}
+	return tokens
+}
+
+// checkCutOffWith fails the test unless the plan lists the invocation inv as cut
+// off with the spend of tokens tokens, which the plan's tokens equal.
+func checkCutOffWith(t *testing.T, plan reportPlan, inv string, tokens int64) {
+	t.Helper()
+	var found *reportSpend
+	for i, s := range plan.SpendSoFar {
+		if s.Invocation == inv {
+			found = &plan.SpendSoFar[i]
+		}
+	}
+	if found == nil || found.Running || !found.Reported || found.Tokens != tokens || !slices.Contains(plan.CutOff, inv) {
+		t.Errorf("the report has the spend so far %+v and cut off %q, want %s cut off with its last recorded tokens, %d", plan.SpendSoFar, plan.CutOff, inv, tokens)
+	}
+	if plan.Tokens != tokens {
+		t.Errorf("the plan has %d tokens, want the last recorded %d", plan.Tokens, tokens)
 	}
 }
 

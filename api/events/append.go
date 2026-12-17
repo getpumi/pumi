@@ -106,6 +106,9 @@ var appendTable = map[string][]Appender{
 	TypeLeaseGranted:  {AppenderControlPlane},
 	TypeLeaseReleased: {AppenderControlPlane},
 	TypeLeaseExpired:  {AppenderControlPlane},
+	// Only the control plane records a running invocation's usage, from a
+	// heartbeat (requirement SPD-002, decision 0685).
+	TypeUsageRecorded: {AppenderControlPlane},
 }
 
 // Appenders returns the appenders that may append events of typ, sorted.

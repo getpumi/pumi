@@ -116,6 +116,17 @@ func TestHeartbeatCanCarryACancelRequest(t *testing.T) {
 	}
 }
 
+// Verifies: SPD-001
+func TestHeartbeatCarriesTheUsageSoFar(t *testing.T) {
+	t.Parallel()
+	in := runnerService(t).Methods().ByName("Heartbeat").Input()
+	f := fieldOf(t, in, "usage")
+	if f.Number() != 3 || f.IsList() || !f.HasPresence() || f.Message() == nil ||
+		f.Message().FullName() != "pumi.events.v1alpha1.InvocationResult.Usage" {
+		t.Error("HeartbeatRequest.usage is not a pumi.events.v1alpha1.InvocationResult.Usage with the number 3 and presence")
+	}
+}
+
 func TestReportCarriesTheLeaseNumberAndTheResult(t *testing.T) {
 	t.Parallel()
 	in := runnerService(t).Methods().ByName("Report").Input()

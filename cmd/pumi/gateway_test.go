@@ -167,7 +167,7 @@ func callOnce(inv *harnessv1alpha1.Invocation, outputTokens int) bool {
 // the runner closes standard input.
 func adapterCalls(mode string, inv *harnessv1alpha1.Invocation, closed <-chan struct{}) bool {
 	switch mode {
-	case adapterSucceeds, adapterReportsAFile:
+	case adapterSucceeds, adapterReportsAFile, adapterCallsThenWaits:
 		return callOnce(inv, testOutputTokens)
 	case adapterOverCaps:
 		// The output tokens alone cost the hard cost cap.

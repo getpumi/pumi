@@ -4,6 +4,7 @@
 package controlplane
 
 import (
+	"log/slog"
 	"maps"
 	"slices"
 	"time"
@@ -55,6 +56,10 @@ type Config struct {
 	// mode, and the process holds the log's exclusive lock, so that a lease
 	// in the log belonged to a runner that has ended (decision 0588).
 	ExpireLeasesAtStart bool
+	// Logger takes the errors that a call goes on after, such as a
+	// usage.recorded that the log failed to append (decision 0686); the
+	// default logger when it is nil.
+	Logger *slog.Logger
 	// ClaimWait is how long Claim waits for an invocation before it returns
 	// none; DefaultClaimWait when it is 0.
 	ClaimWait time.Duration

@@ -568,7 +568,10 @@ func RunOne(ctx context.Context, cfg Config) (bool, error) {
 		log.out = &lineWriter{out: cfg.Output, prefix: claim.GetInvocation().GetInvocation() + ": "}
 		defer log.flush()
 	}
-	r := &run{cfg: cfg, repo: repo, claim: claim, claimed: claimed, doc: claim.GetInvocation(), log: log, lease: lease{keepsLease: true}}
+	r := &run{
+		cfg: cfg, repo: repo, claim: claim, claimed: claimed, doc: claim.GetInvocation(), log: log, lease: lease{keepsLease: true},
+		spend: newSpend(cfg.Gateway, log.note),
+	}
 	// The log of every invocation masks the value of each credential the
 	// runner holds: the forge's token (forge-adapter FRG-005) and each
 	// provider API key (decision 0232, requirement CST-002).
@@ -598,6 +601,10 @@ type run struct {
 	// meter counts the usage figures of an agent run on the sign-in path;
 	// nil on any other (decision 0241).
 	meter *meter
+	// spend counts the usage so far that each heartbeat carries, from the
+	// gateway or the meter (requirement SPD-001); nil for a run that is no
+	// invocation of the log.
+	spend *spend
 	// budget is what the current run of an adapter may use: the
 	// document's budget, or what the first run left for the run of the
 	// fallback (decision 0246).
@@ -667,6 +674,8 @@ func (r *run) do(ctx context.Context) error {
 	r.log.note("the model role %s tries its fallback, the model %s on the adapter %s, after the provider's limit stopped its run on the adapter %s: the fallback runs once in a fresh checkout of the input tree with %d tokens, %d microdollars and %d s of the budget left, and the role switches to its fallback, and stays on it until pumi role reset %s, only when the fallback's adapter starts (decision 0246)",
 		role, fallback.Model, fallback.Adapter, r.adapter, left.GetTokens(), left.GetCostMicrodollars(), left.GetSeconds(), role)
 	r.onFallback, r.budget = true, left
+	// The heartbeats of the fallback's run carry the first run's usage too.
+	r.spend.endAttempt(first.result.GetUsage())
 	second := r.attempt(ctx)
 	if second.ended != nil {
 		return second.ended
@@ -900,6 +909,8 @@ func addUsage(a, b *eventsv1alpha1.InvocationResult_Usage) *eventsv1alpha1.Invoc
 // the provider directly and whose usage figures the runner counts instead
 // (decisions 0240 and 0241), and for any other kind of invocation, which
 // makes no model calls. It refuses an agent run that checkAgentRun refuses.
+// Its spend step makes the open token, or the sign-in meter, the source of the
+// usage so far that the heartbeats carry (requirement SPD-001).
 func (r *run) openGateway(adapter Adapter) (*harnessv1alpha1.Gateway, error) {
 	if err := checkAgentRun(r.doc, adapter.SignIn, r.cfg.Gateway != nil && !adapter.SignIn); err != nil {
 		return nil, err
@@ -909,6 +920,7 @@ func (r *run) openGateway(adapter Adapter) (*harnessv1alpha1.Gateway, error) {
 	}
 	if adapter.SignIn {
 		r.meter = newMeter(r.budget, r.cfg.Price)
+		r.spend.metered(r.meter)
 		return nil, nil
 	}
 	token, err := r.cfg.Gateway.Open(r.doc.GetInvocation(), r.adapter, r.budget, r.log)
@@ -916,12 +928,15 @@ func (r *run) openGateway(adapter Adapter) (*harnessv1alpha1.Gateway, error) {
 		return nil, fmt.Errorf("the model gateway could not open the invocation: %w", err)
 	}
 	r.token = token
+	r.spend.opened(token)
 	r.log.mask(token)
 	return &harnessv1alpha1.Gateway{BaseUrl: r.cfg.Gateway.URL(), Token: token, KeepsSignIn: r.cfg.Gateway.KeepsSignIn(r.adapter)}, nil
 }
 
 // closeGateway reads the totals of the open token and closes it. It
-// returns no totals when no token is open.
+// returns no totals when no token is open. Its spend step hands the final
+// totals to spend before the token closes, or ends the attempt's source when
+// the totals cannot be read (requirement SPD-001).
 func (r *run) closeGateway() (GatewayTotals, error) {
 	if r.token == "" {
 		return GatewayTotals{}, nil
@@ -929,6 +944,14 @@ func (r *run) closeGateway() (GatewayTotals, error) {
 	token := r.token
 	r.token = ""
 	totals, err := r.cfg.Gateway.Totals(token)
+	// The adapter's final count is handed to spend before the token closes, so
+	// that no heartbeat reads the totals of a closed token, and the heartbeats
+	// of an evidence check carry it (requirement SPD-001).
+	if err != nil {
+		r.spend.closedUnread()
+	} else {
+		r.spend.closed(totals)
+	}
 	if cerr := r.cfg.Gateway.Close(token); cerr != nil {
 		r.log.note("the model gateway could not close the token of %s: %v", r.doc.GetInvocation(), cerr)
 	}

@@ -83,6 +83,10 @@ type Service struct {
 	// permissions are decided and before it is written. Tests use it to
 	// append in between.
 	trace func(step string)
+	// appendHook, when set, is called with each event that a lease's append
+	// is about to write, and an error it returns fails the append. Tests use it
+	// to fail the append of one type.
+	appendHook func(*cloudeventsv1.CloudEvent) error
 }
 
 // New returns the embedded control plane on log, wired with cfg. It decides

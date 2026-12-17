@@ -152,15 +152,23 @@ func (f *fixture) leaseLoser(t *testing.T, err error) func() {
 	t.Helper()
 	var mu sync.Mutex
 	var failing bool
-	var renewed, failedAt time.Time
-	f.cfg.Service = &failingHeartbeats{fakeService: f.service, err: err, when: func() bool {
+	var failed, ended bool
+	f.cfg.Service = &failingHeartbeats{fakeService: f.service, err: err, whenCtx: func(ctx context.Context) bool {
 		mu.Lock()
 		defer mu.Unlock()
 		if !failing {
-			renewed = time.Now()
 			return false
 		}
-		failedAt = time.Now()
+		failed = true
+		// The keeper counts the lease from the time it sent its last good
+		// heartbeat, which is earlier than any time that the fake sees, and
+		// gives each heartbeat that count as its deadline. The lease has
+		// ended for the keeper when a heartbeat fails at or after it, so the
+		// test uses the keeper's own count and not one of its own, which
+		// can differ by as much as the delay of a call.
+		if d, ok := ctx.Deadline(); ok && !time.Now().Before(d) {
+			ended = true
+		}
 		return true
 	}}
 	return func() {
@@ -171,19 +179,19 @@ func (f *fixture) leaseLoser(t *testing.T, err error) func() {
 			mu.Lock()
 			defer mu.Unlock()
 			if connect.CodeOf(err) == connect.CodeUnavailable {
-				return failedAt.After(renewed.Add(testLeaseTimeout))
+				return ended
 			}
-			return !failedAt.IsZero()
+			return failed
 		})
 	}
 }
 
 // loseTheLeaseAfterTheAdapterExits makes the heartbeats fail with err from the
-// time the runner reads the gateway's totals, which it does after the adapter
+// time the runner closes the gateway's token, which it does after the adapter
 // exited, and waits until the keeper lost the lease (leaseLoser).
 func (f *fixture) loseTheLeaseAfterTheAdapterExits(t *testing.T, err error) {
 	t.Helper()
-	f.gateway.onTotals = f.leaseLoser(t, err)
+	f.gateway.onClose = f.leaseLoser(t, err)
 }
 
 // TestALeaseLostBeforeTheReportSendsNoReport: a run whose lease is lost after
@@ -229,7 +237,7 @@ func TestAReportStartsNothingOnceTheLeaseIsLost(t *testing.T) {
 	f := newFixture(t, "success")
 	var lost, batchesAfter atomic.Int32
 	lose := f.leaseLoser(t, leaseNotCurrent)
-	f.gateway.onTotals = func() {
+	f.gateway.onClose = func() {
 		lose()
 		lost.Store(1)
 	}

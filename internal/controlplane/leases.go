@@ -6,6 +6,7 @@ package controlplane
 import (
 	"crypto/rand"
 	"errors"
+	"log/slog"
 	"slices"
 	"sync"
 	"time"
@@ -48,6 +49,8 @@ type runs struct {
 	clock        Clock
 	leaseTimeout time.Duration
 	claimWait    time.Duration
+	// logger takes the errors that a call goes on after, never nil.
+	logger *slog.Logger
 
 	// docsMu guards docs, open and docsAfter.
 	docsMu sync.Mutex
@@ -69,8 +72,11 @@ type runs struct {
 // newRuns returns the state of RunnerService for the wiring cfg.
 func newRuns(cfg Config) *runs {
 	r := &runs{
-		clock: cfg.Clock, leaseTimeout: cfg.LeaseTimeout, claimWait: cfg.ClaimWait,
+		clock: cfg.Clock, logger: cfg.Logger, leaseTimeout: cfg.LeaseTimeout, claimWait: cfg.ClaimWait,
 		docs: map[string]*runnerv1alpha1.Invocation{}, leases: map[string]*lease{}, output: map[string][]byte{},
+	}
+	if r.logger == nil {
+		r.logger = slog.Default()
 	}
 	if r.clock == nil {
 		r.clock = systemClock{}
@@ -95,6 +101,9 @@ type invocationState struct {
 	finished bool
 	// started is the id of the latest invocation.started event.
 	started string
+	// lastUsage is the last usage.recorded of the invocation, or nil when it
+	// has none (requirement SPD-002).
+	lastUsage *eventsv1alpha1.UsageRecorded
 }
 
 // holds reports whether the latest lease of the state is number, held by
@@ -138,6 +147,11 @@ func (st *invocationState) apply(e *cloudeventsv1.CloudEvent) {
 		st.started = e.GetId()
 	case events.TypeInvocationFinished:
 		st.finished = true
+	case events.TypeUsageRecorded:
+		u := &eventsv1alpha1.UsageRecorded{}
+		if e.GetProtoData().UnmarshalTo(u) == nil {
+			st.lastUsage = u
+		}
 	}
 }
 
@@ -336,6 +350,97 @@ func (s *Service) renew(invocation string, number int64) (time.Duration, error) 
 	return l.timeout, nil
 }
 
+// recordUsage appends usage.recorded for invocation under lease number, held
+// by holder, when usage is set and its tokens or cost differ from the last
+// usage.recorded of the invocation, none counting as zero, and nothing
+// otherwise; seconds alone make no new event (requirement SPD-002, decision
+// 0685). st is the invocation's state that the caller has just read. The append
+// is conditional on the invocation's version, so it reads the state again and
+// retries when another event came first. A lease that the log no longer holds
+// as current is aborted. A record that the log fails to append is not an error
+// of the caller's: it is logged and recordUsage returns nil, and the next
+// heartbeat whose usage differs from the last one recorded tries again
+// (decision 0686). It is the one place that decides when a usage is recorded.
+func (s *Service) recordUsage(invocation string, number int64, holder string, st invocationState, usage *eventsv1alpha1.InvocationResult_Usage) error {
+	if usage == nil {
+		return nil
+	}
+	held, err := s.appendHeld(invocation, number, holder, &st, func(st invocationState) (*cloudeventsv1.CloudEvent, error) {
+		last := st.lastUsage.GetUsage()
+		if usage.GetTokens() == last.GetTokens() && usage.GetCostMicrodollars() == last.GetCostMicrodollars() {
+			return nil, nil
+		}
+		return event(&eventsv1alpha1.UsageRecorded{Invocation: invocation, LeaseNumber: number, Usage: usage}, source, invocation, "")
+	})
+	if err != nil {
+		cause := err
+		if inner := errors.Unwrap(err); inner != nil {
+			cause = inner
+		}
+		s.runs.logger.Error("the usage of an invocation was not recorded; the heartbeat goes on without it",
+			"invocation", invocation, "lease", number, "error", cause)
+		return nil
+	}
+	if !held {
+		return staleLease(invocation, number)
+	}
+	return nil
+}
+
+// appendHeld appends the event that next builds for invocation while the log
+// holds lease number as current for holder. It starts from st, or from the
+// invocation's state when st is nil, and reads the state again and asks next
+// again when another event came first, because the append is conditional on the
+// invocation's version. It returns false, with no error, when the lease is not
+// current, and returns the log's error wrapped by logError. next returns no
+// event when nothing is to be appended. It is the one loop of the appends that
+// depend on a lease.
+func (s *Service) appendHeld(invocation string, number int64, holder string, st *invocationState,
+	next func(invocationState) (*cloudeventsv1.CloudEvent, error)) (bool, error) {
+	for {
+		if st == nil {
+			read, err := s.state(invocation)
+			if err != nil {
+				return false, wrapLog(err)
+			}
+			st = &read
+		}
+		if !st.holds(number, holder) {
+			return false, nil
+		}
+		e, err := next(*st)
+		if err != nil || e == nil {
+			return true, wrapLog(err)
+		}
+		if err := s.appendAt(e, invocation, st.version); !isConflict(err) {
+			return true, wrapLog(err)
+		}
+		st = nil
+	}
+}
+
+// appendAt appends e when invocation is at version, and returns the error of
+// the log, which is a conflict when another event came first.
+func (s *Service) appendAt(e *cloudeventsv1.CloudEvent, invocation string, version uint64) error {
+	if s.appendHook != nil {
+		if err := s.appendHook(e); err != nil {
+			return err
+		}
+	}
+	condition := []*controlplanev1alpha1.Condition{atVersion(invocation, version)}
+	_, err := s.log.Append([]*cloudeventsv1.CloudEvent{e},
+		func(versionOf func(string) uint64) error { return conflicts(condition, versionOf) })
+	return err
+}
+
+// wrapLog returns logError(err), or nil when err is nil.
+func wrapLog(err error) error {
+	if err == nil {
+		return nil
+	}
+	return logError(err)
+}
+
 // endLease drops lease number of invocation, after the report that ended
 // it, with its timer and its recent output.
 func (s *Service) endLease(invocation string, number int64) {
@@ -369,22 +474,10 @@ func (s *Service) expire(invocation string, number int64) {
 // appendExpiry appends lease.expired for lease number of invocation, held by
 // holder, while the log holds it as current, and returns the log's error.
 func (s *Service) appendExpiry(invocation string, number int64, holder string) error {
-	for {
-		st, err := s.state(invocation)
-		if err != nil || !st.holds(number, holder) {
-			return err
-		}
-		e, err := event(&eventsv1alpha1.LeaseExpired{Lease: invocation, Number: number}, source, invocation, "")
-		if err != nil {
-			return err
-		}
-		condition := []*controlplanev1alpha1.Condition{atVersion(invocation, st.version)}
-		_, err = s.log.Append([]*cloudeventsv1.CloudEvent{e},
-			func(version func(string) uint64) error { return conflicts(condition, version) })
-		if !isConflict(err) {
-			return err
-		}
-	}
+	_, err := s.appendHeld(invocation, number, holder, nil, func(invocationState) (*cloudeventsv1.CloudEvent, error) {
+		return event(&eventsv1alpha1.LeaseExpired{Lease: invocation, Number: number}, source, invocation, "")
+	})
+	return err
 }
 
 // restoreLeases sets the timers of the leases that the log holds as

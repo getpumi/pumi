@@ -1,5 +1,68 @@
 {
   "$defs": {
+    "pumi.events.v1alpha1.InvocationResult.Usage.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Usage is the usage summary of the invocation.",
+      "patternProperties": {
+        "^(cost_microdollars)$": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The cost in microdollars (decision 0136)."
+        }
+      },
+      "properties": {
+        "costMicrodollars": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The cost in microdollars (decision 0136)."
+        },
+        "seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The seconds the invocation ran."
+        },
+        "tokens": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The tokens used."
+        }
+      },
+      "title": "Usage",
+      "type": "object"
+    },
     "pumi.runner.v1alpha1.HeartbeatRequest.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
@@ -37,6 +100,10 @@
           ],
           "default": 0,
           "description": "The lease number from Claim."
+        },
+        "usage": {
+          "$ref": "#/$defs/pumi.events.v1alpha1.InvocationResult.Usage.jsonschema.json",
+          "description": "The runner's count of the invocation's usage so far: the tokens, the cost\n in microdollars and the whole seconds since the first adapter started.\n Unset when the runner has no count, as on the sign-in path before any\n usage figure (requirement SPD-001, decision 0685). The control plane\n records it as dev.getpumi.usage.recorded when its tokens or cost changed\n (requirement SPD-002). The seconds are those of the count when it last\n changed its tokens or cost, which is what the control plane records."
         }
       },
       "title": "Heartbeat Request",

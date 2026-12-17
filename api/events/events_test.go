@@ -26,8 +26,9 @@ import (
 )
 
 // v1Types are the 21 event types of decision 0135 and the 22nd of
-// decision 0246, the three grant types of decision 0361 and arbitration.ruled
-// (requirement ARB-016).
+// decision 0246, the three grant types of decision 0361, arbitration.ruled
+// (requirement ARB-016) and usage.recorded, the 29th, which raises the budget
+// of decision 0017 (#322, requirement ARB-016).
 var v1Types = []string{
 	"plan.added", "transition.fired", "decision.made",
 	"lease.granted", "lease.released", "lease.expired",
@@ -38,8 +39,10 @@ var v1Types = []string{
 	"model_role.switched",
 	"grant.requested", "grant.allowed", "grant.refused",
 	"arbitration.ruled", "exception.requested", "ruling.reversed",
+	"usage.recorded",
 }
 
+// Verifies: ARB-016
 func TestTypesAreTheV1Types(t *testing.T) {
 	t.Parallel()
 	want := []string{}
@@ -51,9 +54,35 @@ func TestTypesAreTheV1Types(t *testing.T) {
 		t.Errorf("Types() = %q, want %q", got, want)
 	}
 	// The budget of decision 0017, raised for arbitration (requirement
-	// ARB-016).
-	if n := len(Types()); n > 28 {
-		t.Errorf("%d event types, more than the budget of 28 (decision 0017)", n)
+	// ARB-016) and for usage.recorded, the 29th type (#322).
+	if n := len(Types()); n > 29 {
+		t.Errorf("%d event types, more than the budget of 29 (decision 0017)", n)
+	}
+}
+
+// Verifies: SPD-002, ARB-016
+func TestOnlyTheControlPlaneRecordsUsage(t *testing.T) {
+	t.Parallel()
+	const typ = "dev.getpumi.usage.recorded"
+	if got, want := Appenders(typ), []Appender{AppenderControlPlane}; !slices.Equal(got, want) {
+		t.Errorf("Appenders(usage.recorded) = %q, want %q", got, want)
+	}
+	data, err := Data(typ)
+	if err != nil {
+		t.Fatal(err)
+	}
+	md := data.ProtoReflect().Descriptor()
+	if md.FullName() != "pumi.events.v1alpha1.UsageRecorded" {
+		t.Errorf("the data of usage.recorded is %s, want pumi.events.v1alpha1.UsageRecorded", md.FullName())
+	}
+	got := []string{}
+	for i := range md.Fields().Len() {
+		got = append(got, string(md.Fields().Get(i).Name()))
+	}
+	slices.Sort(got)
+	want := []string{"invocation", "lease_number", "usage"}
+	if !slices.Equal(got, want) {
+		t.Errorf("UsageRecorded has %q, want %q", got, want)
 	}
 }
 

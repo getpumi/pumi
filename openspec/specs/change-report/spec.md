@@ -9,7 +9,7 @@ Agreed by 215039+WalkingDisaster@users.noreply.github.com on 2026-12-11.
 ## Requirements
 
 ### Requirement: [RPT-001] pumi report prints the run metrics per plan and per track
-`pumi report` SHALL print, for each plan of the log under its track and for each track, the run metrics of decision 0061: tokens and cost from its invocations' results, wall time from its `plan.added` to its last `transition.fired`, attempts per gate counted as the attempts fact counts them, enforced gate outcomes per gate, one per attempt (RPT-007), and the counts of its warnings, overrides and ruling reversals. `--plan` and `--track` SHALL limit it to the plans named.
+`pumi report` SHALL print, for each plan of the log under its track and for each track, the run metrics of decision 0061: tokens and cost as RPT-006 sums them, wall time from its `plan.added` to its last `transition.fired`, attempts per gate counted as the attempts fact counts them, enforced gate outcomes per gate, one per attempt (RPT-007), and the counts of its warnings, overrides and ruling reversals. `--plan` and `--track` SHALL limit it to the plans named.
 
 #### Scenario: One plan
 - **WHEN** a plan of the track `t` has two invocation results with 1,000 and 500 tokens and 0.10 and 0.05 dollars, was added at 10:00 and had its last transition at 12:30, entered the state of the gate `checks` twice, and has one `warning.raised` and one `override.recorded`
@@ -92,15 +92,27 @@ For each gate, per plan and per track, the report SHALL count the attempts of th
 - **THEN** the report leaves that line out
 
 ### Requirement: [RPT-006] The totals match the recorded usage
-The tokens and cost of each plan, each track and the whole report SHALL be the sums of the usage of the log's `invocation.result` events of the plans they cover. An invocation that started and has no result SHALL be listed as cut off, with its plan, and its spend as not known, and a total that covers one SHALL say that it leaves their spend out.
+The tokens and cost of each plan, track and the whole report SHALL sum, for each invocation of the plans they cover, the usage of its `invocation.result`, or with none the last `usage.recorded` of it. An invocation that started and has no result SHALL be listed with its plan as running while its last lease holds, else as cut off, with that spend so far or as having no reported spend; a total that covers one with no reported spend SHALL say that it leaves it out.
 
 #### Scenario: The sums
 - **WHEN** a log holds invocation results of a plan whose usage sums to 12,345 tokens and 678,900 microdollars
 - **THEN** the report shows for that plan, its track and the whole report 12,345 tokens and 0.68 dollars, and the JSON 678900 microdollars
 
+#### Scenario: A running invocation
+- **WHEN** an invocation of a plan has an `invocation.started`, a `usage.recorded` with 1,000 tokens and 3,000 microdollars, no `invocation.result`, and a lease that has not ended
+- **THEN** the report lists it as running with a spend so far of 1,000 tokens, and 3000 microdollars in the JSON, and the totals of the plan and its track include them
+
+#### Scenario: A run cut off with a recorded spend
+- **WHEN** an invocation of a plan has an `invocation.started`, `usage.recorded` events with 1,000 and then 1,500 tokens, no `invocation.result`, and a lease that expired
+- **THEN** the report lists it as cut off with a last recorded spend of 1,500 tokens, the totals of the plan and its track include those 1,500 tokens, and they leave out no spend
+
 #### Scenario: A run cut off before its result
-- **WHEN** an invocation of a plan has an `invocation.started` and no `invocation.result`
-- **THEN** the report lists it as cut off with its spend not known, and the totals of the plan and its track say that they leave out the spend of 1 run cut off
+- **WHEN** an invocation of a plan has an `invocation.started`, no `usage.recorded`, no `invocation.result`, and a lease that expired
+- **THEN** the report lists it as cut off with no reported spend, and the totals of the plan and its track say that they leave out the spend of 1 run with no reported spend
+
+#### Scenario: Text and JSON
+- **WHEN** a person runs `pumi report` and `pumi report --json` on a log with a running invocation and a run cut off
+- **THEN** both show the same totals, the same runs running and cut off, and the same spend of each
 
 ### Requirement: [RPT-007] The report counts each attempt of a gate once
 The report SHALL count each attempt of a gate once, with the decisions from one attempt that the attempts fact counts to the next: in the enforced outcomes with the outcome of its last decision that allowed or denied, any other outcome being skipped; in the comparison as a disagreement when any shadow decision differed, else not evaluated when any was not evaluated, else an agreement. An open attempt counts with its decisions. A decision of an action that is no gate counts alone.

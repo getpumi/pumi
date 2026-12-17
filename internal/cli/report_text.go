@@ -59,12 +59,13 @@ func lengthWords(s int64) string {
 	return b.String()
 }
 
-// runsCutOff writes how many runs cut off, such as "1 run cut off".
-func runsCutOff(n int) string {
+// runsUnreported writes how many runs have no reported spend, such as "1 run
+// with no reported spend".
+func runsUnreported(n int) string {
 	if n == 1 {
-		return "1 run cut off"
+		return "1 run with no reported spend"
 	}
-	return fmt.Sprintf("%d runs cut off", n)
+	return fmt.Sprintf("%d runs with no reported spend", n)
 }
 
 // writeReport writes the report as text.
@@ -93,8 +94,8 @@ func writeMetrics(b *strings.Builder, indent string, m *reportMetrics, shadow bo
 	line := func(key, value string) { fmt.Fprintf(b, "%s%s: %s\n", indent, key, value) }
 	line("tokens", groupDigits(m.Tokens))
 	line("cost", dollars(m.CostMicrodollars))
-	if m.CutOffRuns > 0 {
-		line("leaves out", "the spend of "+runsCutOff(m.CutOffRuns))
+	if m.UnreportedRuns > 0 {
+		line("leaves out", "the spend of "+runsUnreported(m.UnreportedRuns))
 	}
 	wall := "not known"
 	if m.WallSeconds != nil {
@@ -152,30 +153,60 @@ func joinCauses(m map[string]stopTotal) string {
 	return strings.Join(parts, "; ")
 }
 
-// writePlanLists writes a plan's stops, its runs cut off, and its decisions
+// spendLine writes the line of an invocation that started and has no result:
+// "running" or "cut off", its spend so far or its last recorded spend, or that
+// it has no reported spend (requirement RPT-006, decision 0685). "Running"
+// means only that the log has no end of the run's lease yet: a lease is
+// renewed by heartbeats, which are not events, so a run whose pumi run was
+// killed shows as running until the next pumi run expires its lease. The line
+// says so. It does not print the seconds of the spend as the run's length: they
+// are those of the last change of its tokens or cost, not its length so far.
+func spendLine(s jsonSpend) string {
+	switch {
+	case s.Running && s.Reported:
+		return fmt.Sprintf("running: %s (the log has no end of its lease yet), spend so far %s tokens, %s", s.Invocation, groupDigits(s.Tokens), dollars(s.CostMicrodollars))
+	case s.Running:
+		return fmt.Sprintf("running: %s (the log has no end of its lease yet), no reported spend yet", s.Invocation)
+	case s.Reported:
+		return fmt.Sprintf("cut off: %s, last recorded spend %s tokens, %s", s.Invocation, groupDigits(s.Tokens), dollars(s.CostMicrodollars))
+	}
+	return fmt.Sprintf("cut off: %s, no reported spend", s.Invocation)
+}
+
+// writeStop writes the line of the stop s of a plan.
+func writeStop(b *strings.Builder, indent string, s jsonStop) {
+	length := "length not known"
+	if s.Seconds != nil {
+		length = lengthWords(*s.Seconds)
+		if s.Open {
+			length += " so far"
+		}
+	}
+	switch {
+	case s.Open && s.Start != "":
+		fmt.Fprintf(b, "%sstop: %s, from %s, open, %s\n", indent, s.Cause, s.Start, length)
+	case s.Open:
+		fmt.Fprintf(b, "%sstop: %s, time not known, open, %s\n", indent, s.Cause, length)
+	case s.Start != "" && s.End != "":
+		fmt.Fprintf(b, "%sstop: %s, %s to %s, %s\n", indent, s.Cause, s.Start, s.End, length)
+	default:
+		fmt.Fprintf(b, "%sstop: %s, time not known, %s\n", indent, s.Cause, length)
+	}
+}
+
+// writePlanLists writes a plan's stops, its runs with no result, and its decisions
 // whose shadow decision disagreed or was not evaluated.
 func writePlanLists(b *strings.Builder, indent string, p *jsonPlan) {
 	for _, s := range p.StopList {
-		length := "length not known"
-		if s.Seconds != nil {
-			length = lengthWords(*s.Seconds)
-			if s.Open {
-				length += " so far"
+		writeStop(b, indent, s)
+	}
+	// The runs with no result, running first, each in the order it started.
+	for _, running := range []bool{true, false} {
+		for _, s := range p.SpendSoFar {
+			if s.Running == running {
+				fmt.Fprintf(b, "%s%s\n", indent, spendLine(s))
 			}
 		}
-		switch {
-		case s.Open && s.Start != "":
-			fmt.Fprintf(b, "%sstop: %s, from %s, open, %s\n", indent, s.Cause, s.Start, length)
-		case s.Open:
-			fmt.Fprintf(b, "%sstop: %s, time not known, open, %s\n", indent, s.Cause, length)
-		case s.Start != "" && s.End != "":
-			fmt.Fprintf(b, "%sstop: %s, %s to %s, %s\n", indent, s.Cause, s.Start, s.End, length)
-		default:
-			fmt.Fprintf(b, "%sstop: %s, time not known, %s\n", indent, s.Cause, length)
-		}
-	}
-	for _, inv := range p.CutOff {
-		fmt.Fprintf(b, "%scut off: %s, spend not known\n", indent, inv)
 	}
 	for _, d := range p.Disagreements {
 		fmt.Fprintf(b, "%sdisagreement: %s of plan %s, %s under the profile in use, %s under the shadow profile\n",

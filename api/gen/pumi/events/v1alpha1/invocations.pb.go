@@ -447,6 +447,78 @@ func (x *InvocationFinished) GetOutcome() InvocationFinished_Outcome {
 	return InvocationFinished_OUTCOME_UNSPECIFIED
 }
 
+// UsageRecorded is the data of dev.getpumi.usage.recorded: the usage so far
+// of a running invocation, which the control plane records when a heartbeat
+// carries a count whose tokens or cost differ from the last one recorded
+// (requirement SPD-002, decision 0685, getpumi/pumi#322). The usage of
+// invocation.result stays the one that counts for a run that reports
+// (requirement SPD-003).
+type UsageRecorded struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The invocation.
+	Invocation string `protobuf:"bytes,1,opt,name=invocation,proto3" json:"invocation,omitempty"`
+	// The number of the lease the heartbeat was sent under.
+	LeaseNumber int64 `protobuf:"varint,2,opt,name=lease_number,json=leaseNumber,proto3" json:"lease_number,omitempty"`
+	// The runner's count of the invocation's usage so far. Its seconds are those
+	// of the heartbeat that last changed the tokens or the cost, because a
+	// change of the seconds alone is not recorded; they are not the length of the
+	// run so far.
+	Usage         *InvocationResult_Usage `protobuf:"bytes,3,opt,name=usage,proto3" json:"usage,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UsageRecorded) Reset() {
+	*x = UsageRecorded{}
+	mi := &file_pumi_events_v1alpha1_invocations_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UsageRecorded) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UsageRecorded) ProtoMessage() {}
+
+func (x *UsageRecorded) ProtoReflect() protoreflect.Message {
+	mi := &file_pumi_events_v1alpha1_invocations_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UsageRecorded.ProtoReflect.Descriptor instead.
+func (*UsageRecorded) Descriptor() ([]byte, []int) {
+	return file_pumi_events_v1alpha1_invocations_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *UsageRecorded) GetInvocation() string {
+	if x != nil {
+		return x.Invocation
+	}
+	return ""
+}
+
+func (x *UsageRecorded) GetLeaseNumber() int64 {
+	if x != nil {
+		return x.LeaseNumber
+	}
+	return 0
+}
+
+func (x *UsageRecorded) GetUsage() *InvocationResult_Usage {
+	if x != nil {
+		return x.Usage
+	}
+	return nil
+}
+
 // CancelRequested is the data of dev.getpumi.cancel.requested (decisions
 // 0035 and 0170). With a plan and no invocation it cancels the plan; with an
 // invocation it cancels that invocation.
@@ -467,7 +539,7 @@ type CancelRequested struct {
 
 func (x *CancelRequested) Reset() {
 	*x = CancelRequested{}
-	mi := &file_pumi_events_v1alpha1_invocations_proto_msgTypes[4]
+	mi := &file_pumi_events_v1alpha1_invocations_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -479,7 +551,7 @@ func (x *CancelRequested) String() string {
 func (*CancelRequested) ProtoMessage() {}
 
 func (x *CancelRequested) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_events_v1alpha1_invocations_proto_msgTypes[4]
+	mi := &file_pumi_events_v1alpha1_invocations_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -492,7 +564,7 @@ func (x *CancelRequested) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelRequested.ProtoReflect.Descriptor instead.
 func (*CancelRequested) Descriptor() ([]byte, []int) {
-	return file_pumi_events_v1alpha1_invocations_proto_rawDescGZIP(), []int{4}
+	return file_pumi_events_v1alpha1_invocations_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *CancelRequested) GetInvocation() string {
@@ -536,7 +608,7 @@ type InvocationResult_OutputFile struct {
 
 func (x *InvocationResult_OutputFile) Reset() {
 	*x = InvocationResult_OutputFile{}
-	mi := &file_pumi_events_v1alpha1_invocations_proto_msgTypes[5]
+	mi := &file_pumi_events_v1alpha1_invocations_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -548,7 +620,7 @@ func (x *InvocationResult_OutputFile) String() string {
 func (*InvocationResult_OutputFile) ProtoMessage() {}
 
 func (x *InvocationResult_OutputFile) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_events_v1alpha1_invocations_proto_msgTypes[5]
+	mi := &file_pumi_events_v1alpha1_invocations_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -593,7 +665,7 @@ type InvocationResult_Usage struct {
 
 func (x *InvocationResult_Usage) Reset() {
 	*x = InvocationResult_Usage{}
-	mi := &file_pumi_events_v1alpha1_invocations_proto_msgTypes[6]
+	mi := &file_pumi_events_v1alpha1_invocations_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -605,7 +677,7 @@ func (x *InvocationResult_Usage) String() string {
 func (*InvocationResult_Usage) ProtoMessage() {}
 
 func (x *InvocationResult_Usage) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_events_v1alpha1_invocations_proto_msgTypes[6]
+	mi := &file_pumi_events_v1alpha1_invocations_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -664,7 +736,7 @@ type InvocationResult_EvidenceCheck struct {
 
 func (x *InvocationResult_EvidenceCheck) Reset() {
 	*x = InvocationResult_EvidenceCheck{}
-	mi := &file_pumi_events_v1alpha1_invocations_proto_msgTypes[7]
+	mi := &file_pumi_events_v1alpha1_invocations_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -676,7 +748,7 @@ func (x *InvocationResult_EvidenceCheck) String() string {
 func (*InvocationResult_EvidenceCheck) ProtoMessage() {}
 
 func (x *InvocationResult_EvidenceCheck) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_events_v1alpha1_invocations_proto_msgTypes[7]
+	mi := &file_pumi_events_v1alpha1_invocations_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -738,7 +810,7 @@ type InvocationResult_EvidenceCheck_Rerun struct {
 
 func (x *InvocationResult_EvidenceCheck_Rerun) Reset() {
 	*x = InvocationResult_EvidenceCheck_Rerun{}
-	mi := &file_pumi_events_v1alpha1_invocations_proto_msgTypes[8]
+	mi := &file_pumi_events_v1alpha1_invocations_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -750,7 +822,7 @@ func (x *InvocationResult_EvidenceCheck_Rerun) String() string {
 func (*InvocationResult_EvidenceCheck_Rerun) ProtoMessage() {}
 
 func (x *InvocationResult_EvidenceCheck_Rerun) ProtoReflect() protoreflect.Message {
-	mi := &file_pumi_events_v1alpha1_invocations_proto_msgTypes[8]
+	mi := &file_pumi_events_v1alpha1_invocations_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -858,7 +930,13 @@ const file_pumi_events_v1alpha1_invocations_proto_rawDesc = "" +
 	"\x0eOUTCOME_FAILED\x10\x02\x12\x15\n" +
 	"\x11OUTCOME_CANCELLED\x10\x03\x12\x17\n" +
 	"\x13OUTCOME_CAP_REACHED\x10\x04\x12 \n" +
-	"\x1cOUTCOME_RESOLVED_ON_RECOVERY\x10\x05\"\x9b\x01\n" +
+	"\x1cOUTCOME_RESOLVED_ON_RECOVERY\x10\x05\"\x96\x01\n" +
+	"\rUsageRecorded\x12\x1e\n" +
+	"\n" +
+	"invocation\x18\x01 \x01(\tR\n" +
+	"invocation\x12!\n" +
+	"\flease_number\x18\x02 \x01(\x03R\vleaseNumber\x12B\n" +
+	"\x05usage\x18\x03 \x01(\v2,.pumi.events.v1alpha1.InvocationResult.UsageR\x05usage\"\x9b\x01\n" +
 	"\x0fCancelRequested\x12\x1e\n" +
 	"\n" +
 	"invocation\x18\x01 \x01(\tR\n" +
@@ -881,34 +959,36 @@ func file_pumi_events_v1alpha1_invocations_proto_rawDescGZIP() []byte {
 }
 
 var file_pumi_events_v1alpha1_invocations_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_pumi_events_v1alpha1_invocations_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_pumi_events_v1alpha1_invocations_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_pumi_events_v1alpha1_invocations_proto_goTypes = []any{
 	(InvocationFinished_Outcome)(0),              // 0: pumi.events.v1alpha1.InvocationFinished.Outcome
 	(*InvocationRequested)(nil),                  // 1: pumi.events.v1alpha1.InvocationRequested
 	(*InvocationStarted)(nil),                    // 2: pumi.events.v1alpha1.InvocationStarted
 	(*InvocationResult)(nil),                     // 3: pumi.events.v1alpha1.InvocationResult
 	(*InvocationFinished)(nil),                   // 4: pumi.events.v1alpha1.InvocationFinished
-	(*CancelRequested)(nil),                      // 5: pumi.events.v1alpha1.CancelRequested
-	(*InvocationResult_OutputFile)(nil),          // 6: pumi.events.v1alpha1.InvocationResult.OutputFile
-	(*InvocationResult_Usage)(nil),               // 7: pumi.events.v1alpha1.InvocationResult.Usage
-	(*InvocationResult_EvidenceCheck)(nil),       // 8: pumi.events.v1alpha1.InvocationResult.EvidenceCheck
-	(*InvocationResult_EvidenceCheck_Rerun)(nil), // 9: pumi.events.v1alpha1.InvocationResult.EvidenceCheck.Rerun
-	(*v1alpha1.Refusal)(nil),                     // 10: pumi.harness.v1alpha1.Refusal
-	(*Basis)(nil),                                // 11: pumi.events.v1alpha1.Basis
+	(*UsageRecorded)(nil),                        // 5: pumi.events.v1alpha1.UsageRecorded
+	(*CancelRequested)(nil),                      // 6: pumi.events.v1alpha1.CancelRequested
+	(*InvocationResult_OutputFile)(nil),          // 7: pumi.events.v1alpha1.InvocationResult.OutputFile
+	(*InvocationResult_Usage)(nil),               // 8: pumi.events.v1alpha1.InvocationResult.Usage
+	(*InvocationResult_EvidenceCheck)(nil),       // 9: pumi.events.v1alpha1.InvocationResult.EvidenceCheck
+	(*InvocationResult_EvidenceCheck_Rerun)(nil), // 10: pumi.events.v1alpha1.InvocationResult.EvidenceCheck.Rerun
+	(*v1alpha1.Refusal)(nil),                     // 11: pumi.harness.v1alpha1.Refusal
+	(*Basis)(nil),                                // 12: pumi.events.v1alpha1.Basis
 }
 var file_pumi_events_v1alpha1_invocations_proto_depIdxs = []int32{
-	6,  // 0: pumi.events.v1alpha1.InvocationResult.output_files:type_name -> pumi.events.v1alpha1.InvocationResult.OutputFile
-	7,  // 1: pumi.events.v1alpha1.InvocationResult.usage:type_name -> pumi.events.v1alpha1.InvocationResult.Usage
-	10, // 2: pumi.events.v1alpha1.InvocationResult.refusals:type_name -> pumi.harness.v1alpha1.Refusal
-	8,  // 3: pumi.events.v1alpha1.InvocationResult.evidence_check:type_name -> pumi.events.v1alpha1.InvocationResult.EvidenceCheck
+	7,  // 0: pumi.events.v1alpha1.InvocationResult.output_files:type_name -> pumi.events.v1alpha1.InvocationResult.OutputFile
+	8,  // 1: pumi.events.v1alpha1.InvocationResult.usage:type_name -> pumi.events.v1alpha1.InvocationResult.Usage
+	11, // 2: pumi.events.v1alpha1.InvocationResult.refusals:type_name -> pumi.harness.v1alpha1.Refusal
+	9,  // 3: pumi.events.v1alpha1.InvocationResult.evidence_check:type_name -> pumi.events.v1alpha1.InvocationResult.EvidenceCheck
 	0,  // 4: pumi.events.v1alpha1.InvocationFinished.outcome:type_name -> pumi.events.v1alpha1.InvocationFinished.Outcome
-	11, // 5: pumi.events.v1alpha1.CancelRequested.basis:type_name -> pumi.events.v1alpha1.Basis
-	9,  // 6: pumi.events.v1alpha1.InvocationResult.EvidenceCheck.reruns:type_name -> pumi.events.v1alpha1.InvocationResult.EvidenceCheck.Rerun
-	7,  // [7:7] is the sub-list for method output_type
-	7,  // [7:7] is the sub-list for method input_type
-	7,  // [7:7] is the sub-list for extension type_name
-	7,  // [7:7] is the sub-list for extension extendee
-	0,  // [0:7] is the sub-list for field type_name
+	8,  // 5: pumi.events.v1alpha1.UsageRecorded.usage:type_name -> pumi.events.v1alpha1.InvocationResult.Usage
+	12, // 6: pumi.events.v1alpha1.CancelRequested.basis:type_name -> pumi.events.v1alpha1.Basis
+	10, // 7: pumi.events.v1alpha1.InvocationResult.EvidenceCheck.reruns:type_name -> pumi.events.v1alpha1.InvocationResult.EvidenceCheck.Rerun
+	8,  // [8:8] is the sub-list for method output_type
+	8,  // [8:8] is the sub-list for method input_type
+	8,  // [8:8] is the sub-list for extension type_name
+	8,  // [8:8] is the sub-list for extension extendee
+	0,  // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_pumi_events_v1alpha1_invocations_proto_init() }
@@ -923,7 +1003,7 @@ func file_pumi_events_v1alpha1_invocations_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pumi_events_v1alpha1_invocations_proto_rawDesc), len(file_pumi_events_v1alpha1_invocations_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   9,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

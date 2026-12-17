@@ -125,9 +125,12 @@ func copyChecked(dir, path string) (*checkedProgram, string, error) {
 // The descriptor that writes the file is open only while syscall.ForkLock is
 // held for writing, so that no process that another goroutine forks inherits
 // it before it executes another program, which would make the start of the
-// copy fail with ETXTBSY. The copy is made by io.Copy from file to file, which
-// lets the kernel copy the data, so that the lock is held for a short time and
-// the program never passes through the runner's memory.
+// copy fail with ETXTBSY. The lock is held for the whole copy, the read of src
+// included, so every start of a process of the runner waits for it. The copy is
+// made by io.Copy from file to file, which on Linux lets the kernel copy the
+// data with copy_file_range where the file system allows it, and otherwise
+// copies through a buffer of 32 KiB, so the runner never holds the whole
+// program in memory (getpumi/pumi#360).
 func writeCopy(root *os.Root, src *os.File) (*os.File, error) {
 	syscall.ForkLock.Lock()
 	defer syscall.ForkLock.Unlock()

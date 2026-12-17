@@ -73,15 +73,14 @@ type checkedProgram struct {
 	file *os.File
 }
 
-// copyChecked reads the executable at path once, after following its links,
-// into memory, hashes what it read, and writes it to a new file copyName with
-// the mode 0500 in the directory dir, which is outside the workspace and which
-// only the runner's user can read. It returns the copy, open read-only, with the
-// SHA-256 of what was read in lowercase hexadecimal. The runner has not yet
-// compared the SHA-256 with the pin: close removes the copy of one that does not
-// match, and the copy of one that does is the program that is started, by its
-// name, so that a program that looks up its own path, or a script that its
-// interpreter opens by path, finds it.
+// copyChecked copies the executable at path once, after following its links,
+// to a new file copyName with the mode 0500 in the directory dir, which is
+// outside the workspace and which only the runner's user can read, and hashes
+// the copy. It returns the copy, open read-only, with its SHA-256 in lowercase
+// hexadecimal. The runner has not yet compared the SHA-256 with the pin: close
+// removes the copy of one that does not match, and the copy of one that does is
+// the program that is started, by its name, so that a program that looks up its
+// own path, or a script that its interpreter opens by path, finds it.
 func copyChecked(dir, path string) (*checkedProgram, string, error) {
 	resolved, err := filepath.EvalSymlinks(path)
 	if err != nil {
@@ -99,41 +98,40 @@ func copyChecked(dir, path string) (*checkedProgram, string, error) {
 		return nil, "", err
 	}
 	defer func() { _ = src.Close() }()
-	// The program is read and hashed outside the fork lock, which writeCopy
-	// holds only while its writer is open.
-	// It is read into a buffer of its size, because io.ReadAll grows its
-	// buffer by doubling, which is slow for a large program. The hash covers
-	// the bytes that are written, so a file that changes size in between is
-	// still caught by the pin.
-	info, err := src.Stat()
-	if err != nil {
-		return nil, "", err
-	}
-	content := make([]byte, info.Size())
-	if _, err := io.ReadFull(src, content); err != nil {
-		return nil, "", err
-	}
-	sum := sha256.Sum256(content)
 	to, err := os.OpenRoot(dir)
 	if err != nil {
 		return nil, "", err
 	}
 	defer func() { _ = to.Close() }()
-	file, err := writeCopy(to, content)
+	file, err := writeCopy(to, src)
 	if err != nil {
 		return nil, "", err
 	}
-	return &checkedProgram{name: path, copyPath: filepath.Join(dir, copyName), file: file}, hex.EncodeToString(sum[:]), nil
+	// The copy is hashed through the descriptor that holds it, which is the
+	// file that is started (decision 0679). Nothing else reads the
+	// descriptor, so its offset does not matter.
+	h := sha256.New()
+	if _, err := io.Copy(h, file); err != nil {
+		_ = file.Close()
+		_ = to.Remove(copyName)
+		return nil, "", err
+	}
+	return &checkedProgram{name: path, copyPath: filepath.Join(dir, copyName), file: file}, hex.EncodeToString(h.Sum(nil)), nil
 }
 
-// writeCopy writes content to the new executable file copyName of root, with
-// the mode 0500, and returns the file open read-only. The read-only descriptor
-// is opened before the writer is closed, so that it is the file that was
-// written. The descriptor that writes the file is open only while
-// syscall.ForkLock is held for writing, so that no process that another
-// goroutine forks inherits it before it executes another program, which would
-// make the start of the copy fail with ETXTBSY.
-func writeCopy(root *os.Root, content []byte) (*os.File, error) {
+// writeCopy copies src to the new executable file copyName of root, with the
+// mode 0500, and returns the file open read-only. The read-only descriptor is
+// opened before the writer is closed, so that it is the file that was written.
+// The descriptor that writes the file is open only while syscall.ForkLock is
+// held for writing, so that no process that another goroutine forks inherits
+// it before it executes another program, which would make the start of the
+// copy fail with ETXTBSY. The lock is held for the whole copy, the read of src
+// included, so every start of a process of the runner waits for it. The copy is
+// made by io.Copy from file to file, which on Linux lets the kernel copy the
+// data with copy_file_range where the file system allows it, and otherwise
+// copies through a buffer of 32 KiB, so the runner never holds the whole
+// program in memory (getpumi/pumi#360).
+func writeCopy(root *os.Root, src *os.File) (*os.File, error) {
 	syscall.ForkLock.Lock()
 	defer syscall.ForkLock.Unlock()
 	w, err := root.OpenFile(copyName, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o500)
@@ -141,7 +139,7 @@ func writeCopy(root *os.Root, content []byte) (*os.File, error) {
 		return nil, err
 	}
 	var file *os.File
-	_, err = w.Write(content)
+	_, err = io.Copy(w, src)
 	if err == nil {
 		file, err = root.Open(copyName)
 	}

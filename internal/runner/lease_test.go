@@ -458,3 +458,27 @@ func (f *fakeService) awaitHeartbeats(n int) bool {
 	}
 	return false
 }
+
+// TestAHeartbeatRenewsTheLeaseFromWhenItWasSent: the lease that a heartbeat
+// renews is counted from when the runner sent it, not from when the control
+// plane answered, so a slow answer cannot make the runner believe that the
+// lease lasts longer than the control plane holds it (decision 0205). The
+// tests of failHeartbeatsAfterTheAdapterStarts rely on this rule
+// (getpumi/pumi#362).
+func TestAHeartbeatRenewsTheLeaseFromWhenItWasSent(t *testing.T) {
+	t.Parallel()
+	const answer = 200 * time.Millisecond
+	service := &fakeService{onHeartbeat: func(context.Context) error {
+		time.Sleep(answer)
+		return nil
+	}}
+	r := leasedRun(service)
+	sent := time.Now()
+	if _, err := r.heartbeat(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if r.renewed.Before(sent) || !r.renewed.Before(sent.Add(answer)) {
+		t.Errorf("the lease was renewed from %v, %v after the heartbeat was sent; want from when it was sent, before the answer %v later",
+			r.renewed, r.renewed.Sub(sent), answer)
+	}
+}

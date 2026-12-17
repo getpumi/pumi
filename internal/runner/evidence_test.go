@@ -6,6 +6,7 @@ package runner
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -640,7 +641,7 @@ func TestTheCommandOfAnEvidenceWithMoreThanOneKindIsNotRunAgain(t *testing.T) {
 // fit, also when the fake adapter starts late under the load of the other tests
 // (decisions 0583 and 0586).
 //
-// Verifies: EVD-003
+// Verifies: EVD-003, ELM-002
 func TestTheWallTimeOfEachRerunCountsAgainstTheLimit(t *testing.T) {
 	t.Parallel()
 	// Each rerun alone fits in the 5 s that the adapter's run leaves, so
@@ -652,6 +653,343 @@ func TestTheWallTimeOfEachRerunCountsAgainstTheLimit(t *testing.T) {
 	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED || report.GetResult().GetOutput() != "" {
 		t.Errorf("the outcome is %v with the output %q, want cap reached with none; the log is\n%s",
 			report.GetOutcome(), report.GetResult().GetOutput(), f.service.log())
+	}
+	if got := report.GetResult().GetUsage().GetSeconds(); got < 5 {
+		t.Errorf("the usage has %d seconds, want at least 5", got)
+	}
+}
+
+var (
+	misbehaveOnce  sync.Once
+	misbehaveBuilt []byte
+	misbehaveErr   error
+)
+
+// misbehaveModule builds the parser module of quote/testdata/misbehave once for
+// wasip1 and returns it. Given the input loop, it never ends. The quote
+// package's tests have a builder of the same module (misbehaving and
+// buildModule), but it is in that package's test files, which this package
+// cannot import, so this one builds it for the one module these tests need. A
+// failed build fails each test with the build's output.
+func misbehaveModule(t *testing.T) []byte {
+	t.Helper()
+	misbehaveOnce.Do(func() { misbehaveBuilt, misbehaveErr = buildMisbehave() })
+	if misbehaveErr != nil {
+		t.Fatalf("the module of quote/testdata/misbehave did not build: %v", misbehaveErr)
+	}
+	return misbehaveBuilt
+}
+
+// buildMisbehave builds the module of quote/testdata/misbehave for wasip1. The
+// go command gets constant arguments: the output file reaches it in GOFLAGS,
+// and the package is the working directory. Its error holds the build's output.
+func buildMisbehave() ([]byte, error) {
+	dir, err := os.MkdirTemp("", "misbehave")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	cmd := exec.CommandContext(context.Background(), "go", "build", ".")
+	cmd.Dir = filepath.Join("quote", "testdata", "misbehave")
+	cmd.Env = append(os.Environ(), "GOOS=wasip1", "GOARCH=wasm", "CGO_ENABLED=0",
+		"GOFLAGS=-o="+filepath.Join(dir, "module.wasm")+" -buildvcs=false")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return nil, fmt.Errorf("%w\n%s", err, out)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = root.Close() }()
+	return root.ReadFile("module.wasm")
+}
+
+// slowQuoteFixture returns the fixture of a judge whose output cites evidence
+// and a quote of slow.txt, a file whose project parser, the module of misbehave,
+// never ends: the parser module is in the base commit, and slow.txt holds loop.
+// The fixture's parserTime is left zero.
+func slowQuoteFixture(t *testing.T) *fixture {
+	t.Helper()
+	module := misbehaveModule(t)
+	f := judgeFixture(t, reviewWith(fileQuote("slow.txt", "whole")))
+	f.repo.write(".pumi/misbehave.wasm", string(module))
+	f.repo.write("slow.txt", "loop")
+	f.repo.commit(t)
+	f.doc.Input.Tree = f.repo.tree
+	f.doc.BaseCommit = f.repo.head(t)
+	f.cfg.QuoteParsers = []QuoteParser{{Glob: "slow.txt", Module: ".pumi/misbehave.wasm"}}
+	return f
+}
+
+// TestQuoteCheckingStopsAtTheWallTimeLimit takes about five seconds, because the
+// rule is the wall-time limit of a budget (decisions 0583 and 0586).
+//
+// Verifies: ELM-001, ELM-002
+func TestQuoteCheckingStopsAtTheWallTimeLimit(t *testing.T) {
+	t.Parallel()
+	f := slowQuoteFixture(t)
+	f.doc.Budget.Seconds = 5
+	started := time.Now()
+	report := f.runOne(t)
+	if took := time.Since(started); took > 30*time.Second {
+		t.Errorf("the invocation took %v, want it to stop at its limit, long before the parser's minute", took)
+	}
+	r := report.GetResult()
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED || r.GetOutput() != "" || r.GetEvidenceCheck() != nil {
+		t.Errorf("the outcome is %v with the output %q and the check %v, want cap reached with neither; the log is\n%s",
+			report.GetOutcome(), r.GetOutput(), r.GetEvidenceCheck(), f.service.log())
+	}
+	if log := f.service.log(); !strings.Contains(log, "reached its wall-time limit") {
+		t.Errorf("the log does not say that the invocation reached its wall-time limit:\n%s", log)
+	}
+	if got := r.GetUsage().GetSeconds(); got < 5 {
+		t.Errorf("the usage has %d seconds, want at least 5", got)
+	}
+}
+
+// TestTheAdaptersTimeCountsAgainstTheEvidenceCheck gives the check an adapter
+// run that started 10 s ago, with a budget of 5 s, so that no time is left for
+// the quotes however fast the machine is: the check ends cap reached before it
+// resolves any quote, and the time it returns, which is the usage's, covers the
+// adapter's 10 s. Counted from the start of the check instead, the quotes would
+// start and the time would be near zero.
+//
+// Verifies: ELM-001, ELM-002
+func TestTheAdaptersTimeCountsAgainstTheEvidenceCheck(t *testing.T) {
+	t.Parallel()
+	f := judgeFixture(t, reviewWith(fileQuote("main.go", "whole")))
+	repo, err := openRepository(t.Context(), f.repo.dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := f.cfg
+	cfg.Service = f.service
+	r := leasedRun(f.service)
+	r.cfg, r.repo, r.doc, r.budget = cfg, repo, f.doc, &harnessv1alpha1.Usage{Seconds: 5}
+	t.Cleanup(r.stopKeeper)
+	data, err := protojson.Marshal(reviewWith(fileQuote("main.go", "whole")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := &eventsv1alpha1.InvocationResult{Output: string(data)}
+	mt := (&workflowv1alpha1.PlanReviewOutput{}).ProtoReflect().Type()
+	ex := &execution{started: time.Now().Add(-10 * time.Second), elapsed: time.Second}
+	elapsed, stop, err := r.checkEvidence(t.Context(), ex, mt, t.TempDir(), result)
+	if err != nil || stop == nil || !stop.capped {
+		t.Fatalf("checkEvidence = %v, %v; want a capped stop; the log is\n%s", stop, err, logText(r.log))
+	}
+	if elapsed < 10*time.Second {
+		t.Errorf("the time is %v, want at least the adapter's 10 s", elapsed)
+	}
+	if log := logText(r.log); !strings.Contains(log, "reached its wall-time limit of 5 s before the quotes could be resolved") ||
+		strings.Contains(log, "resolves the quotes") {
+		t.Errorf("the log does not say that no time was left for the quotes:\n%s", log)
+	}
+}
+
+// Verifies: ELM-002
+func TestACheckWithoutAStartIsAnError(t *testing.T) {
+	t.Parallel()
+	data, err := protojson.Marshal(reviewWith())
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := leasedRun(&fakeService{leaseTimeout: time.Hour})
+	r.doc.Component = &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_AGENT_RUN}
+	mt := (&workflowv1alpha1.PlanReviewOutput{}).ProtoReflect().Type()
+	result := &eventsv1alpha1.InvocationResult{Output: string(data)}
+	_, stop, err := r.checkEvidence(t.Context(), &execution{elapsed: time.Second}, mt, t.TempDir(), result)
+	if err == nil || stop != nil || !strings.Contains(err.Error(), "no start time") {
+		t.Errorf("checkEvidence = %v, %v; want the error that the execution has no start time", stop, err)
+	}
+}
+
+// Verifies: ELM-001
+func TestAnOutputWithNoQuoteGetsNoNoteThatTheRunnerResolvesQuotes(t *testing.T) {
+	t.Parallel()
+	f := judgeFixture(t, reviewWith(ran("test 1 = 1", 0, "")))
+	report := f.runOne(t)
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
+		t.Fatalf("the outcome is %v, want succeeded; the log is\n%s", report.GetOutcome(), f.service.log())
+	}
+	if log := f.service.log(); strings.Contains(log, "the runner resolves the quotes") {
+		t.Errorf("the log has the note that the runner resolves the quotes, for an output with no quote:\n%s", log)
+	}
+}
+
+// TestTheTimeOfTheQuotesCountsAgainstTheReruns takes about two seconds. It does
+// not run the adapter, whose start under load would count against the same
+// budget: the evidence check's start is set to 3 s ago, as if the adapter and
+// the quotes had taken 3 s, so the time left is known, and the rerun is the
+// smallest scope that shows the rule (decisions 0582, 0583 and 0586). The
+// command, sleep 4, fits in the budget of 5 s alone, so only the time already
+// counted can stop it. However slow the machine is, the 2 s that are left are
+// fewer than the 4 s that it needs, so the outcome never depends on timing.
+//
+// Verifies: ELM-001
+func TestTheTimeOfTheQuotesCountsAgainstTheReruns(t *testing.T) {
+	t.Parallel()
+	r := leasedRun(&fakeService{leaseTimeout: time.Hour})
+	r.cfg.Grace = time.Second
+	r.budget = &harnessv1alpha1.Usage{Seconds: 5}
+	t.Cleanup(r.stopKeeper)
+	c := &evidenceCheck{run: r, work: t.TempDir(), begun: time.Now().Add(-3 * time.Second)}
+	ex, _, err := c.rerun(t.Context(), "sleep 4", io.Discard)
+	if err != nil || ex == nil || !ex.capped {
+		t.Fatalf("rerun = %v, %v; want a capped execution; the log is\n%s", ex, err, logText(r.log))
+	}
+	log := logText(r.log)
+	if !strings.Contains(log, "runs the command `sleep 4` again") || !strings.Contains(log, "reached its wall-time limit of 5 s") ||
+		strings.Contains(log, "before the command") {
+		t.Errorf("the log does not say that the command started and was stopped at the limit:\n%s", log)
+	}
+}
+
+// spentCheck returns an evidence check of a budget of 5 s whose adapter started
+// 10 s ago, so that no wall time is left, and its log. A negative time left is no
+// limit to the supervisor, so it must not reach it.
+func spentCheck() (*evidenceCheck, *logBuffer) {
+	log := &logBuffer{}
+	r := &run{budget: &harnessv1alpha1.Usage{Seconds: 5}, log: log, doc: &runnerv1alpha1.Invocation{Invocation: "plan-1/1"}}
+	return &evidenceCheck{run: r, begun: time.Now().Add(-10 * time.Second)}, log
+}
+
+// logText returns the whole log.
+func logText(l *logBuffer) string {
+	l.end()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.all.String()
+}
+
+// Verifies: ELM-001
+func TestNoWallTimeIsLeftWhenTheAdapterStartedLongAgo(t *testing.T) {
+	t.Parallel()
+	c, _ := spentCheck()
+	if left, ok := c.timeLeft(); ok || left != 0 {
+		t.Errorf("timeLeft = %v, %v; want 0, false", left, ok)
+	}
+	c.run.budget.Seconds = 0
+	if left, ok := c.timeLeft(); !ok || left != 0 {
+		t.Errorf("timeLeft with no limit = %v, %v; want 0, true", left, ok)
+	}
+}
+
+// Verifies: ELM-001
+func TestTheQuotesDoNotStartWhenNoWallTimeIsLeft(t *testing.T) {
+	t.Parallel()
+	c, log := spentCheck()
+	ex, err := c.superviseQuotes(t.Context(), &workflowv1alpha1.PlanReviewOutput{}, nil, &eventsv1alpha1.InvocationResult{})
+	if err != nil || ex == nil || !ex.capped {
+		t.Errorf("superviseQuotes = %v, %v; want a capped execution", ex, err)
+	}
+	if got := logText(log); !strings.Contains(got, "reached its wall-time limit of 5 s before the quotes could be resolved") ||
+		strings.Contains(got, "resolves the quotes") {
+		t.Errorf("the log is\n%s", got)
+	}
+}
+
+// Verifies: ELM-001
+func TestARerunDoesNotStartWhenNoWallTimeIsLeft(t *testing.T) {
+	t.Parallel()
+	c, log := spentCheck()
+	marker := filepath.Join(t.TempDir(), "ran")
+	ex, _, err := c.rerun(t.Context(), "touch "+marker, io.Discard)
+	if err != nil || ex == nil || !ex.capped {
+		t.Errorf("rerun = %v, %v; want a capped execution", ex, err)
+	}
+	if exists(marker) {
+		t.Error("the runner ran the command although no time was left")
+	}
+	if got := logText(log); !strings.Contains(got, "reached its wall-time limit of 5 s before the command `touch "+marker+"` could run again") ||
+		strings.Contains(got, "runs the command") {
+		t.Errorf("the log is\n%s", got)
+	}
+}
+
+// TestTheUsageSecondsCountTheEvidenceCheck takes about three seconds in each of
+// its cases, because the seconds are of real time (decisions 0583 and 0586).
+//
+// Verifies: ELM-002
+func TestTheUsageSecondsCountTheEvidenceCheck(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		fixture func(t *testing.T) *fixture
+		seconds int64
+	}{
+		"slow quotes": {func(t *testing.T) *fixture {
+			f := slowQuoteFixture(t)
+			f.cfg.parserTime = 3 * time.Second
+			return f
+		}, 3},
+		"a rerun": {func(t *testing.T) *fixture { return judgeFixture(t, reviewWith(ran("sleep 2", 0, ""))) }, 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := tc.fixture(t)
+			report := f.runOne(t)
+			if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
+				t.Fatalf("the outcome is %v, want succeeded; the log is\n%s", report.GetOutcome(), f.service.log())
+			}
+			u := report.GetResult().GetUsage()
+			if u.GetSeconds() < tc.seconds {
+				t.Errorf("the usage has %d seconds, want at least %d", u.GetSeconds(), tc.seconds)
+			}
+			if u.GetTokens() != gatewayTokens || u.GetCostMicrodollars() != gatewayCost {
+				t.Errorf("the usage has %d tokens and %d microdollars, want the gateway's %d and %d",
+					u.GetTokens(), u.GetCostMicrodollars(), gatewayTokens, gatewayCost)
+			}
+		})
+	}
+}
+
+// TestACancelDuringQuoteCheckingKeepsNoOutput: a cancel while the runner
+// resolves the quotes ends the invocation cancelled with no structured output,
+// no output files and no evidence check, and the blob store gets only the log.
+// The cancel is sent four seconds after the log says that the runner resolves
+// the quotes, so that the usage's seconds show that the check counts until the
+// cancel (requirement ELM-002): they exceed those four seconds. It
+// takes as long as the cancel takes to reach the parser, which runs for its
+// minute if the cancel does not stop it (decisions 0583 and 0586).
+//
+// Verifies: ELM-002, ELM-003
+func TestACancelDuringQuoteCheckingKeepsNoOutput(t *testing.T) {
+	t.Parallel()
+	setFake(t, fakeAdapterFiles, "yes")
+	f := slowQuoteFixture(t)
+	// The grace period is also how long the runner waits for the adapter's output
+	// after it exits (WaitDelay), which is longer than a short grace period under
+	// the load of the other tests (see rerunGrace).
+	f.cfg.Grace = rerunGrace
+	const delay = 4 * time.Second
+	// The service holds its lock when it calls the hook, so the hook reads the
+	// log directly and needs none of its own.
+	var seen time.Time
+	f.service.cancelWhen = func() bool {
+		if !strings.Contains(string(f.service.logs), "the runner resolves the quotes") {
+			return false
+		}
+		if seen.IsZero() {
+			seen = time.Now()
+		}
+		return time.Since(seen) >= delay
+	}
+	report := f.runOne(t)
+	r := report.GetResult()
+	// The adapter's run ended before the quote note, and the cancel came delay
+	// after it, so the seconds from the adapter's start to the end exceed delay by
+	// the adapter's time, and round up past it: delay's 4 s alone, which the
+	// adapter's own run would hardly reach, gives at most 4.
+	if got := r.GetUsage().GetSeconds(); got <= int64(delay/time.Second) {
+		t.Errorf("the usage has %d seconds, want more than %v: the check counts until the cancel", got, delay)
+	}
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED || r.GetOutput() != "" ||
+		len(r.GetOutputFiles()) != 0 || r.GetEvidenceCheck() != nil {
+		t.Errorf("the outcome is %v with the output %q, the output files %v and the check %v, want cancelled with none; the log is\n%s",
+			report.GetOutcome(), r.GetOutput(), r.GetOutputFiles(), r.GetEvidenceCheck(), f.service.log())
+	}
+	if stored := f.outputBlobs(report); len(stored) != 0 {
+		t.Errorf("the runner stored %q besides the log, want nothing", stored)
 	}
 }
 

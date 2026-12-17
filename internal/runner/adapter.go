@@ -43,6 +43,10 @@ type execution struct {
 	// capped reports whether the runner stopped the adapter at the
 	// invocation's wall-time limit (decision 0193).
 	capped bool
+	// started is when the adapter started, from which the wall-time limit and
+	// the usage's seconds run, the evidence check included (requirements ELM-001
+	// and ELM-002).
+	started time.Time
 	// elapsed is the wall time from the start of the adapter until it
 	// exited.
 	elapsed time.Duration
@@ -219,7 +223,7 @@ func (r *run) execute(ctx context.Context, program *checkedProgram, inv *harness
 		s.metered = r.meter.stop
 	}
 	ex := s.supervise(ctx)
-	ex.elapsed = time.Since(started)
+	ex.started, ex.elapsed = started, time.Since(started)
 	ex.result, ex.readErr = stdout.end()
 	// The processes that the adapter started and left behind end with it.
 	if err := killGroup(cmd.Process); err != nil {
@@ -315,7 +319,10 @@ func (s *supervisor) supervise(ctx context.Context) *execution {
 			s.meterStop()
 		case <-s.kill:
 			s.kill = nil
-			// A wait before an adapter starts has no process to kill.
+			// A wait before an adapter starts and the resolution of the quotes
+			// have no process to kill. What stops a resolution that does not end
+			// after the grace period is the parser host's own time limit on a
+			// parser (a minute by default).
 			if s.process == nil {
 				continue
 			}
@@ -514,7 +521,7 @@ func (r *run) settle(ctx context.Context, ex *execution, mt protoreflect.Message
 		s.waitErr = fmt.Errorf("the adapter ended with %w", ex.waitErr)
 	}
 	if totalsErr == nil {
-		s.gatewayCap = r.usage(ex, ex.result, totals, result)
+		s.gatewayCap = r.usage(ex.result, totals, result)
 	}
 	if r.meter != nil {
 		s.unpriced = r.meter.failure()
@@ -690,10 +697,10 @@ func cloneRefusals(refusals []*harnessv1alpha1.Refusal) []*harnessv1alpha1.Refus
 }
 
 // usage sets the usage of result: the gateway's totals, or on the sign-in
-// path the runner's count, with the measured wall time. It reports whether
-// that usage reaches a token or cost cap, which the gateway counted or the
-// runner did.
-func (r *run) usage(ex *execution, res *harnessv1alpha1.Result, totals GatewayTotals, result *eventsv1alpha1.InvocationResult) bool {
+// path the runner's count. It leaves the seconds to finish, which writes them
+// once for every outcome (requirement ELM-002). It reports whether that usage
+// reaches a token or cost cap, which the gateway counted or the runner did.
+func (r *run) usage(res *harnessv1alpha1.Result, totals GatewayTotals, result *eventsv1alpha1.InvocationResult) bool {
 	if r.meter != nil {
 		totals = r.signInTotals(res)
 	} else if totals.CapReached {
@@ -701,9 +708,13 @@ func (r *run) usage(ex *execution, res *harnessv1alpha1.Result, totals GatewayTo
 	}
 	result.Usage = &eventsv1alpha1.InvocationResult_Usage{
 		Tokens: totals.Tokens, CostMicrodollars: totals.CostMicrodollars,
-		Seconds: int64((ex.elapsed + time.Second - 1) / time.Second),
 	}
 	return totals.CapReached
+}
+
+// wholeSeconds returns d rounded up to whole seconds.
+func wholeSeconds(d time.Duration) int64 {
+	return int64((d + time.Second - 1) / time.Second)
 }
 
 // signInTotals returns the usage of an agent run on the sign-in path: the

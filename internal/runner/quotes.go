@@ -154,6 +154,9 @@ func (r *run) newResolver(ctx context.Context, work, tree string) (*resolver, er
 	if err != nil {
 		return nil, err
 	}
+	if r.cfg.parserTime != 0 {
+		h.Time = r.cfg.parserTime
+	}
 	return &resolver{run: r, host: h, parsers: quote.NewParsers(rules), work: work, tree: tree,
 		indexes: map[string]*quote.Index{}, errs: map[string]error{}}, nil
 }
@@ -314,6 +317,18 @@ func (c *evidenceCheck) resolveQuotes(ctx context.Context, msg proto.Message, ev
 	return nil
 }
 
+// citesQuotes reports whether the output msg has a quote to resolve: a quote of
+// a file or of the handoff document among its evidence, or a refinement check's
+// finding.
+func citesQuotes(msg proto.Message, evidence []*harnessv1alpha1.Evidence) bool {
+	for _, e := range evidence {
+		if e.GetQuote() != nil || e.GetHandoffQuote() != nil {
+			return true
+		}
+	}
+	return len(collect[*workflowv1alpha1.RefinementCheckOutput_Quote](msg.ProtoReflect())) > 0
+}
+
 // quoteStop cancels the resolution of the quotes when the supervisor asks
 // it to stop, as closing an adapter's standard input does.
 type quoteStop struct{ cancel context.CancelFunc }
@@ -326,18 +341,27 @@ func (q quoteStop) Close() error {
 
 // superviseQuotes resolves the quotes of the output msg under the lease, as a
 // rerun of a command runs: heartbeats renew the lease while the parsers run,
-// and a cancel or an end stops them (judging-evidence EVD-010). It returns how
-// the resolution ended when it was stopped, or nil.
+// and a cancel, an end or the wall-time limit stops them (judging-evidence
+// EVD-010, requirement ELM-001). The limit is the wall time that the budget's
+// seconds leave after what has passed since the adapter started; when none is
+// left the resolution does not start. It returns how the resolution ended when
+// it was stopped, or nil.
 func (c *evidenceCheck) superviseQuotes(ctx context.Context, msg proto.Message, evidence []*harnessv1alpha1.Evidence, result *eventsv1alpha1.InvocationResult) (*execution, error) {
+	left, ok := c.admit("the quotes could be resolved")
+	if !ok {
+		return &execution{capped: true}, nil
+	}
+	if citesQuotes(msg, evidence) {
+		c.run.log.note("the runner resolves the quotes of the output (decision 0424)")
+	}
 	resolving, cancel := context.WithCancel(ctx)
 	defer cancel()
 	written := make(chan struct{})
 	close(written)
 	done := make(chan error, 1)
 	go func() { done <- c.resolveQuotes(resolving, msg, evidence, result) }()
-	s := &supervisor{run: c.run, stdin: quoteStop{cancel: cancel}, written: written, done: done, beatFirst: true}
-	ex := s.supervise(ctx)
-	if ex.ended != nil || ex.cancelled {
+	ex := c.watch(ctx, &supervisor{stdin: quoteStop{cancel: cancel}, written: written, done: done}, left)
+	if ex.stoppedInvocation() {
 		return ex, nil
 	}
 	return nil, ex.waitErr

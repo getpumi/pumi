@@ -5,6 +5,7 @@ package runner
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -18,6 +19,7 @@ import (
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	"getpumi.dev/pumi/internal/shared"
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
@@ -40,7 +42,15 @@ const rerunOutputLimit = 4000
 // check, when one did, which is a cancel, the wall-time limit, or the end of the
 // invocation without a report (ended), and the error that failed the check, as
 // when the evidence checkout cannot be made or a parser module cannot be read
-// from the base commit (requirement END-006).
+// from the base commit (requirement END-006). It also returns the wall time
+// from the start of the adapter to the end of the check, the quotes resolved
+// and the commands run again included, which the usage's seconds are (requirement
+// ELM-002); for a run whose evidence it does not check, that is the adapter's
+// time.
+//
+// The quotes and the commands share the wall time that the budget's seconds
+// leave after the adapter's run, and the limit stops either (requirement
+// ELM-001).
 //
 // The check starts no work once the lease is lost: it returns the lost lease
 // before it checks any tree out, resolves a quote or runs a command again
@@ -53,18 +63,42 @@ const rerunOutputLimit = 4000
 // in the runner's environment without the forge's token, as the adapter of an
 // agent run does, with the command in PUMI_EVIDENCE_COMMAND (forge-adapter
 // FRG-004).
-func (r *run) checkEvidence(ctx context.Context, ex *execution, mt protoreflect.MessageType, dir string, result *eventsv1alpha1.InvocationResult) (stop *execution, err error) {
+func (r *run) checkEvidence(ctx context.Context, ex *execution, mt protoreflect.MessageType, dir string, result *eventsv1alpha1.InvocationResult) (elapsed time.Duration, stop *execution, err error) {
+	elapsed = ex.elapsed
 	checked, side := r.checkedOutput(mt, result)
 	if !checked {
-		return nil, nil
+		return
 	}
 	msg := mt.New().Interface()
-	if err := protojson.Unmarshal([]byte(result.GetOutput()), msg); err != nil {
-		return nil, fmt.Errorf("the output could not be read for its evidence: %w", err)
+	if err = protojson.Unmarshal([]byte(result.GetOutput()), msg); err != nil {
+		err = fmt.Errorf("the output could not be read for its evidence: %w", err)
+		return
 	}
 	if asksForCommands(msg.ProtoReflect()) {
-		return nil, nil
+		return
 	}
+	// From here the check runs, and ends where each return below does: its wall
+	// time is the time since the adapter started, measured once, so that every
+	// step counts (requirement ELM-002).
+	//
+	// Every execution that reaches the check is the adapter's run, which sets its
+	// start together with its elapsed time, so a zero start is a defect of the
+	// runner and fails loudly rather than guessing a start.
+	begun := ex.started
+	if begun.IsZero() {
+		err = errors.New("the evidence check was given an execution that has no start time, which every adapter run has")
+		return
+	}
+	defer func() { elapsed = time.Since(begun) }()
+	stop, err = r.runCheck(ctx, begun, msg, side, dir, result)
+	return
+}
+
+// runCheck is the check of checkEvidence from the lease check to the end, for
+// the output msg, of a side of an arbitration when side is set. The adapter
+// started at begun, from which the wall-time limit runs. It returns the stop and
+// the error of checkEvidence.
+func (r *run) runCheck(ctx context.Context, begun time.Time, msg proto.Message, side bool, dir string, result *eventsv1alpha1.InvocationResult) (*execution, error) {
 	if lost := r.leaseLost(ctx); lost != nil {
 		return lost, nil
 	}
@@ -81,10 +115,10 @@ func (r *run) checkEvidence(ctx context.Context, ex *execution, mt protoreflect.
 		return nil, err
 	}
 	defer quotes.close(ctx)
-	c := &evidenceCheck{run: r, work: work, check: &eventsv1alpha1.InvocationResult_EvidenceCheck{}, spent: ex.elapsed, record: side, quotes: quotes}
+	c := &evidenceCheck{run: r, work: work, check: &eventsv1alpha1.InvocationResult_EvidenceCheck{}, begun: begun, record: side, quotes: quotes}
 	evidence := collect[*harnessv1alpha1.Evidence](msg.ProtoReflect())
-	if stopped, err := c.superviseQuotes(ctx, msg, evidence, result); err != nil || stopped != nil {
-		return stopped, err
+	if stop, err := c.superviseQuotes(ctx, msg, evidence, result); err != nil || stop != nil {
+		return stop, err
 	}
 	// A side's experiments run on its own result tree, when it has one.
 	experiments := ""
@@ -97,12 +131,49 @@ func (r *run) checkEvidence(ctx context.Context, ex *execution, mt protoreflect.
 		}
 		return nil, err
 	}
-	if stopped, err := c.commands(ctx, evidence); err != nil || stopped != nil {
-		return stopped, err
+	if stop, err := c.commands(ctx, evidence); err != nil || stop != nil {
+		return stop, err
 	}
 	result.EvidenceCheck = c.check
 	r.noteCheck(c.check)
 	return nil, nil
+}
+
+// timeLeft returns the wall time that the budget's seconds leave after what has
+// passed since the adapter started, which is zero when the budget sets no limit,
+// and whether any is left (requirement ELM-001). Every step of the check counts,
+// the checkouts and the reading of the parser modules included.
+func (c *evidenceCheck) timeLeft() (time.Duration, bool) {
+	seconds := c.run.budget.GetSeconds()
+	if seconds <= 0 {
+		return 0, true
+	}
+	left := time.Duration(seconds)*time.Second - time.Since(c.begun)
+	return max(left, 0), left > 0
+}
+
+// admit returns the wall time that is left for work that the check is about to
+// start, and whether any is. When none is, it writes to the log that the
+// invocation reached its wall-time limit before what, the work that could not
+// start, and the caller starts nothing: the check ends cap reached (requirement
+// ELM-001). The resolution of the quotes and each rerun are both started
+// through it.
+func (c *evidenceCheck) admit(what string) (time.Duration, bool) {
+	left, ok := c.timeLeft()
+	if !ok {
+		r := c.run
+		r.log.note("the invocation %s reached its wall-time limit of %d s before %s", r.doc.GetInvocation(), r.budget.GetSeconds(), what)
+	}
+	return left, ok
+}
+
+// watch supervises the work that s watches, as the adapter's run is, with the
+// wall time left that admit returned as its limit, and returns how it ended. The
+// time that the work takes counts, as every step of the check does, from the
+// start of the adapter (requirement ELM-001).
+func (c *evidenceCheck) watch(ctx context.Context, s *supervisor, left time.Duration) *execution {
+	s.run, s.wall, s.beatFirst = c.run, left, true
+	return s.supervise(ctx)
 }
 
 // evidenceCheckout checks the trees out into a new directory below dir, for the
@@ -168,9 +239,10 @@ type evidenceCheck struct {
 	run   *run
 	work  string
 	check *eventsv1alpha1.InvocationResult_EvidenceCheck
-	// spent is the wall time of the adapter's run and of the commands run
-	// again, which counts against the wall-time limit.
-	spent time.Duration
+	// begun is when the adapter started, from which the wall-time limit runs:
+	// the adapter's run, the checkouts, the quotes resolved and the commands run
+	// again all count against it (requirement ELM-001).
+	begun time.Time
 	// record is set for a side of an arbitration, whose reruns the check
 	// records (arbitration ARB-004).
 	record bool
@@ -306,19 +378,18 @@ func (ex *execution) stoppedInvocation() bool {
 // rerun runs command from the root of the checkout, in its own process group,
 // with its output to the log and to out, supervised as the adapter is, and
 // returns how it ended and its exit status (requirement EVD-003, decision
-// 0424).
+// 0424). It runs only within the wall time that the budget leaves after what
+// has passed since the adapter started, the quotes included (requirement
+// ELM-001).
 func (c *evidenceCheck) rerun(ctx context.Context, command string, out io.Writer) (*execution, int, error) {
 	r := c.run
 	// No command runs again once the lease is lost (requirement END-001).
 	if lost := r.leaseLost(ctx); lost != nil {
 		return lost, 0, nil
 	}
-	var left time.Duration
-	if seconds := r.budget.GetSeconds(); seconds > 0 {
-		if left = time.Duration(seconds)*time.Second - c.spent; left <= 0 {
-			r.log.note("the invocation %s reached its wall-time limit of %d s before the command `%s` could run again", r.doc.GetInvocation(), seconds, command)
-			return &execution{capped: true}, 0, nil
-		}
+	left, ok := c.admit(fmt.Sprintf("the command `%s` could run again", command))
+	if !ok {
+		return &execution{capped: true}, 0, nil
 	}
 	r.log.note("the runner runs the command `%s` again (decision 0424)", command)
 	// The supervisor stops the command, not the context, as for the adapter.
@@ -332,16 +403,13 @@ func (c *evidenceCheck) rerun(ctx context.Context, command string, out io.Writer
 	if err := cmd.Start(); err != nil {
 		return nil, 0, fmt.Errorf("the command `%s` could not be run again: %w", command, err)
 	}
-	started := time.Now()
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
 	written := make(chan struct{})
 	close(written)
 	// The command has no standard input to close, so a stop ends with the kill
 	// after the grace period.
-	s := &supervisor{run: r, process: cmd.Process, stdin: io.NopCloser(strings.NewReader("")), written: written, done: done, wall: left, beatFirst: true}
-	ex := s.supervise(ctx)
-	c.spent += time.Since(started)
+	ex := c.watch(ctx, &supervisor{process: cmd.Process, stdin: io.NopCloser(strings.NewReader("")), written: written, done: done}, left)
 	if err := killGroup(cmd.Process); err != nil {
 		r.log.note("the processes that the command `%s` started could not be killed: %v", command, err)
 	}

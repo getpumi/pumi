@@ -142,6 +142,9 @@ type Config struct {
 	// runs as pumi-quote when started by that name. When it is empty, the
 	// runner links nothing.
 	QuoteProgram string
+	// parserTime is the most a project parser may run on one file, the host's
+	// minute when it is zero. Only the package's tests set it.
+	parserTime time.Duration
 }
 
 // QuoteParser maps a path glob to a project's parser module, a path of the
@@ -758,16 +761,30 @@ func (r *run) attempt(ctx context.Context) attempt {
 // finish decides the outcome of the settled run, and only for a run that
 // succeeded checks the evidence of its output, records the forge's result and
 // uploads its output files, deciding again with what each found: each adds a
-// stop or an error to the facts of s. The output files are uploaded last, so
-// that the blob store gets none of an invocation that failed, reached a cap or
-// was cancelled (decision 0351). It returns the events of the forge's record,
-// and ended, the error that ends the invocation without a report.
+// stop or an error to the facts of s. It writes the usage's seconds, here and
+// nowhere else, from the wall time that runs from the start of the adapter to
+// the end of what the runner did: the adapter's time, or for a run whose
+// evidence is checked the end of the check, quotes and reruns included, whether
+// it ended normally, at the wall-time limit or by a cancel (requirement
+// ELM-002). The tokens and cost stay those of the adapter's run. The output
+// files are uploaded last, so that the blob store gets none of an invocation
+// that failed, reached a cap or was cancelled (decision 0351). It returns the
+// events of the forge's record, and ended, the error that ends the invocation
+// without a report.
 func (r *run) finish(ctx context.Context, ex *execution, mt protoreflect.MessageType, dir, work string, s *settled, result *eventsv1alpha1.InvocationResult) (d decision, evs []*cloudeventsv1.CloudEvent, ended error) {
 	const succeeded = eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED
+	elapsed := ex.elapsed
+	defer func() {
+		// The usage is nil for a run whose gateway totals could not be read,
+		// which never succeeds.
+		if result.Usage != nil {
+			result.Usage.Seconds = wholeSeconds(elapsed)
+		}
+	}()
 	if d = decide(s.ending); d.outcome != succeeded {
 		return d, nil, nil
 	}
-	stop, err := r.checkEvidence(ctx, ex, mt, dir, result)
+	elapsed, stop, err := r.checkEvidence(ctx, ex, mt, dir, result)
 	if stop != nil && stop.ended != nil {
 		return d, nil, stop.ended
 	}

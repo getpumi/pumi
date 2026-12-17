@@ -33,6 +33,7 @@ type reportFlags struct {
 var reportTypes = []string{
 	events.TypePlanAdded, events.TypeTransitionFired, events.TypeDecisionMade,
 	events.TypeInvocationRequested, events.TypeInvocationStarted, events.TypeInvocationResult,
+	events.TypeUsageRecorded, events.TypeLeaseGranted, events.TypeLeaseReleased, events.TypeLeaseExpired,
 	events.TypeWarningRaised, events.TypeOverrideRecorded, events.TypeRulingReversed,
 }
 

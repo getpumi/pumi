@@ -109,9 +109,11 @@ func (m *meter) count(res *harnessv1alpha1.Result) counted {
 	}
 }
 
-// current returns the tokens and microdollars counted so far.
-func (m *meter) current() (int64, int64) {
+// seen returns the number of figures counted so far with the tokens and
+// microdollars they make, so that the usage so far of a heartbeat carries none
+// until the adapter passed a figure (requirement SPD-001).
+func (m *meter) seen() (figures int, tokens, microdollars int64) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return m.tokens, (m.picodollars + picodollarsPerMicrodollar - 1) / picodollarsPerMicrodollar
+	return m.figures, m.tokens, (m.picodollars + picodollarsPerMicrodollar - 1) / picodollarsPerMicrodollar
 }

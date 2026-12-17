@@ -48,6 +48,10 @@ const (
 	adapterOverCaps = "over caps"
 	// adapterWaits runs until the runner closes its standard input.
 	adapterWaits = "waits"
+	// adapterCallsThenWaits makes one model call through the gateway and then
+	// runs until the runner closes its standard input, so that a heartbeat can
+	// carry the gateway's totals of the one call (requirement SPD-001).
+	adapterCallsThenWaits = "calls then waits"
 	// adapterCallsUntilRefused makes model calls through the gateway until
 	// the gateway refuses one, and then completes.
 	adapterCallsUntilRefused = "calls until refused"
@@ -182,7 +186,7 @@ func testAdapter(mode string) int {
 			panic(err)
 		}
 	case adapterOverCaps:
-	case adapterWaits:
+	case adapterWaits, adapterCallsThenWaits:
 		_, _ = in.ReadString('\n')
 		fmt.Fprintln(os.Stderr, testAdapterPrefix+"standard input closed")
 		return 0

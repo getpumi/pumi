@@ -35,6 +35,7 @@ var planeTests = []struct {
 	{"OnlyARunnerCallsRunnerService", onlyARunnerCallsRunnerService},
 	{"HeartbeatRenewsTheLease", heartbeatRenewsTheLease},
 	{"HeartbeatReturnsACancel", heartbeatReturnsACancel},
+	{"TheControlPlaneRecordsAChangedUsageSoFar", theControlPlaneRecordsAChangedUsageSoFar},
 	{"APlanCancelReachesThePlansInvocations", aPlanCancelReachesThePlansInvocations},
 	{"AnExpiredLeaseIsReclaimed", anExpiredLeaseIsReclaimed},
 	{"ALateReportWithAnOldLeaseNumberIsRefused", aLateReportWithAnOldLeaseNumberIsRefused},
@@ -251,11 +252,12 @@ func onlyARunnerCallsRunnerService(t *testing.T, p Plane) {
 	}
 }
 
-// heartbeat sends a heartbeat for res's invocation and lease with r.
-func heartbeat(t *testing.T, r runnerv1alpha1connect.RunnerServiceClient, res *runnerv1alpha1.ClaimResponse) (*runnerv1alpha1.HeartbeatResponse, error) {
+// heartbeat sends a heartbeat for res's invocation and lease with r, carrying
+// the usage so far usage, which is nil for a heartbeat with none.
+func heartbeat(t *testing.T, r runnerv1alpha1connect.RunnerServiceClient, res *runnerv1alpha1.ClaimResponse, usage *eventsv1alpha1.InvocationResult_Usage) (*runnerv1alpha1.HeartbeatResponse, error) {
 	t.Helper()
 	return r.Heartbeat(t.Context(), &runnerv1alpha1.HeartbeatRequest{
-		Invocation: res.GetInvocation().GetInvocation(), LeaseNumber: res.GetLeaseNumber(),
+		Invocation: res.GetInvocation().GetInvocation(), LeaseNumber: res.GetLeaseNumber(), Usage: usage,
 	})
 }
 
@@ -268,7 +270,7 @@ func heartbeatRenewsTheLease(t *testing.T, p Plane) {
 	timeout := res.GetLeaseTimeout().AsDuration()
 	for range 3 {
 		p.Advance(timeout * 3 / 4)
-		hb, err := heartbeat(t, r, res)
+		hb, err := heartbeat(t, r, res, nil)
 		if err != nil {
 			t.Fatalf("Heartbeat: %v", err)
 		}
@@ -281,7 +283,7 @@ func heartbeatRenewsTheLease(t *testing.T, p Plane) {
 	}
 	p.Advance(timeout)
 	wantInvocationEvents(t, p, events.TypeLeaseGranted, events.TypeInvocationStarted, events.TypeLeaseExpired)
-	_, err := heartbeat(t, r, res)
+	_, err := heartbeat(t, r, res, nil)
 	wantCode(t, err, connect.CodeAborted)
 }
 
@@ -292,7 +294,7 @@ func heartbeatReturnsACancel(t *testing.T, p Plane) {
 	request(t, p, document("invocation-1", Gate))
 	r := p.Runner("runner-a", Gate)
 	res := claim(t, r)
-	hb, err := heartbeat(t, r, res)
+	hb, err := heartbeat(t, r, res, nil)
 	if err != nil {
 		t.Fatalf("Heartbeat: %v", err)
 	}
@@ -302,12 +304,108 @@ func heartbeatReturnsACancel(t *testing.T, p Plane) {
 	mustAppend(t, p.Clients, Person, []*cloudeventsv1.CloudEvent{
 		build(t, &eventsv1alpha1.CancelRequested{Invocation: "invocation-1", RequestedBy: "someone"}, plan),
 	})
-	hb, err = heartbeat(t, r, res)
+	hb, err = heartbeat(t, r, res, nil)
 	if err != nil {
 		t.Fatalf("Heartbeat: %v", err)
 	}
 	if hb.GetCancel().GetRequestedBy() != "someone" {
 		t.Fatalf("the heartbeat carries the cancel %v, want one requested by someone", hb.GetCancel())
+	}
+}
+
+// usageRecords returns the data of the usage.recorded events about
+// invocation, in log order.
+func usageRecords(t *testing.T, p Plane, invocation string) []*eventsv1alpha1.UsageRecorded {
+	t.Helper()
+	out := []*eventsv1alpha1.UsageRecorded{}
+	for _, e := range subjectEvents(t, p, invocation) {
+		if e.GetType() == events.TypeUsageRecorded {
+			out = append(out, dataOf(t, e, &eventsv1alpha1.UsageRecorded{}))
+		}
+	}
+	return out
+}
+
+// theControlPlaneRecordsAChangedUsageSoFar: a heartbeat under the current
+// lease whose usage differs in tokens or cost from the last usage.recorded of
+// the invocation appends a usage.recorded before it answers, and one with no
+// usage, with nothing spent or with only other seconds appends nothing; a
+// heartbeat under a lease that expired fails with aborted and appends
+// nothing (requirement SPD-002).
+//
+// Verifies: SPD-002
+func theControlPlaneRecordsAChangedUsageSoFar(t *testing.T, p Plane) {
+	mustAppend(t, p.Clients, Person, []*cloudeventsv1.CloudEvent{planAdded(t, plan)})
+	request(t, p, document("invocation-1", Gate))
+	r := p.Runner("runner-a", Gate)
+	res := claim(t, r)
+	usage := func(tokens, cost, seconds int64) *eventsv1alpha1.InvocationResult_Usage {
+		return &eventsv1alpha1.InvocationResult_Usage{Tokens: tokens, CostMicrodollars: cost, Seconds: seconds}
+	}
+	beat := func(u *eventsv1alpha1.InvocationResult_Usage) {
+		t.Helper()
+		if _, err := heartbeat(t, r, res, u); err != nil {
+			t.Fatalf("Heartbeat with the usage %v: %v", u, err)
+		}
+	}
+	beat(usage(1000, 3000, 4))
+	records := usageRecords(t, p, "invocation-1")
+	if len(records) != 1 || records[0].GetInvocation() != "invocation-1" || records[0].GetLeaseNumber() != res.GetLeaseNumber() ||
+		!proto.Equal(records[0].GetUsage(), usage(1000, 3000, 4)) {
+		t.Fatalf("after the first usage the log holds %v, want one usage.recorded of invocation-1 with 1,000 tokens, 3,000 microdollars and 4 s", records)
+	}
+	beat(usage(1000, 3000, 8))
+	if n := len(usageRecords(t, p, "invocation-1")); n != 1 {
+		t.Fatalf("a heartbeat with the same tokens and cost left %d usage.recorded events, want 1", n)
+	}
+	beat(usage(1500, 3000, 12))
+	records = usageRecords(t, p, "invocation-1")
+	if len(records) != 2 || records[1].GetUsage().GetTokens() != 1500 {
+		t.Fatalf("after a changed count the log holds %v, want a second usage.recorded of 1,500 tokens", records)
+	}
+	beat(usage(1500, 4500, 16))
+	records = usageRecords(t, p, "invocation-1")
+	if len(records) != 3 || records[2].GetUsage().GetCostMicrodollars() != 4500 {
+		t.Fatalf("after a changed cost alone the log holds %v, want a third usage.recorded of 4,500 microdollars", records)
+	}
+	out, err := r.Report(t.Context(), report(res))
+	if err != nil {
+		t.Fatalf("Report: %v", err)
+	}
+	want := []string{events.TypeInvocationResult, events.TypeInvocationFinished, events.TypeLeaseReleased}
+	if len(out.GetPositions()) != len(want) {
+		t.Fatalf("Report wrote the positions %v, want %d: %q", out.GetPositions(), len(want), want)
+	}
+	for i, pos := range out.GetPositions() {
+		if i >= len(want) || at(t, p.Clients, pos).GetType() != want[i] {
+			t.Errorf("the event at %d is %s, want the report's %q", pos, at(t, p.Clients, pos).GetType(), want)
+		}
+	}
+
+	noRecordWithoutAChangeOrAfterExpiry(t, p, r)
+}
+
+// noRecordWithoutAChangeOrAfterExpiry is the second half of the case: on a
+// second invocation, heartbeats with no usage and with nothing spent append
+// nothing, and after its lease expired a heartbeat with a usage fails with
+// aborted and appends nothing.
+func noRecordWithoutAChangeOrAfterExpiry(t *testing.T, p Plane, r runnerv1alpha1connect.RunnerServiceClient) {
+	t.Helper()
+	request(t, p, document("invocation-2", Gate))
+	res := claim(t, r)
+	for _, u := range []*eventsv1alpha1.InvocationResult_Usage{nil, {Seconds: 3}} {
+		if _, err := heartbeat(t, r, res, u); err != nil {
+			t.Fatalf("Heartbeat with the usage %v: %v", u, err)
+		}
+	}
+	if n := len(usageRecords(t, p, "invocation-2")); n != 0 {
+		t.Fatalf("heartbeats with no usage and with nothing spent left %d usage.recorded events, want none", n)
+	}
+	p.Advance(res.GetLeaseTimeout().AsDuration())
+	_, err := heartbeat(t, r, res, &eventsv1alpha1.InvocationResult_Usage{Tokens: 1000, CostMicrodollars: 3000, Seconds: 4})
+	wantCode(t, err, connect.CodeAborted)
+	if n := len(usageRecords(t, p, "invocation-2")); n != 0 {
+		t.Fatalf("a heartbeat under a lease that expired left %d usage.recorded events, want none", n)
 	}
 }
 
@@ -328,7 +426,7 @@ func aPlanCancelReachesThePlansInvocations(t *testing.T, p Plane) {
 		build(t, &eventsv1alpha1.CancelRequested{Plan: plan, RequestedBy: "someone"}, plan),
 	})
 	for _, res := range []*runnerv1alpha1.ClaimResponse{first, second} {
-		hb, err := heartbeat(t, r, res)
+		hb, err := heartbeat(t, r, res, nil)
 		if err != nil {
 			t.Fatalf("Heartbeat: %v", err)
 		}
@@ -396,7 +494,7 @@ func aLateReportWithAnOldLeaseNumberIsRefused(t *testing.T, p Plane) {
 	late := p.Runner("runner-a", Gate)
 	_, err := late.Report(t.Context(), report(old))
 	wantCode(t, err, connect.CodeAborted)
-	_, err = heartbeat(t, late, old)
+	_, err = heartbeat(t, late, old, nil)
 	wantCode(t, err, connect.CodeAborted)
 	_, err = late.Report(t.Context(), report(current))
 	wantCode(t, err, connect.CodeAborted)
@@ -457,7 +555,7 @@ func reportWritesTheResultTheEventsAndTheEnd(t *testing.T, p Plane) {
 	if finished.GetInvocation() != "invocation-1" || finished.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
 		t.Errorf("invocation.finished is %v, want invocation-1 succeeded", finished)
 	}
-	_, err = heartbeat(t, r, res)
+	_, err = heartbeat(t, r, res, nil)
 	wantCode(t, err, connect.CodeAborted)
 	_, err = r.Report(t.Context(), report(res))
 	wantCode(t, err, connect.CodeAborted)

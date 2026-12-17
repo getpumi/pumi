@@ -76,14 +76,16 @@ func heartbeatInterval(timeout time.Duration) time.Duration {
 	return time.Second
 }
 
-// heartbeat sends a heartbeat of the run's lease and, when the call
-// succeeds, renews the lease from before it was sent, with the timeout that
-// the response gives, or the last one when it gives none. It returns the
-// response, or the error of the call.
+// heartbeat sends a heartbeat of the run's lease with the usage so far, which
+// the run's spend counts, and, when the call succeeds, renews the lease from
+// before it was sent, with the timeout that the response gives, or the last
+// one when it gives none. It returns the response, or the error of the call.
+// It is the one place that builds a HeartbeatRequest, for the supervisor and
+// the keeper alike (requirement SPD-001).
 func (r *run) heartbeat(ctx context.Context) (*runnerv1alpha1.HeartbeatResponse, error) {
 	sent := time.Now()
 	res, err := r.cfg.Service.Heartbeat(ctx, &runnerv1alpha1.HeartbeatRequest{
-		Invocation: r.doc.GetInvocation(), LeaseNumber: r.claim.GetLeaseNumber(),
+		Invocation: r.doc.GetInvocation(), LeaseNumber: r.claim.GetLeaseNumber(), Usage: r.spend.soFar(),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("runner: a heartbeat of %s: %w", r.doc.GetInvocation(), err)

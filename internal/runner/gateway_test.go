@@ -58,9 +58,11 @@ type fakeGateway struct {
 	// onOpen, when set, runs at the start of each Open, as a gateway that
 	// is slow to open the invocation.
 	onOpen func()
-	// onTotals, when set, runs at the start of each Totals, which the runner
-	// calls after the adapter exited.
-	onTotals func()
+	// onClose, when set, runs at the start of each Close, which the runner calls
+	// once, right after it read the totals after the adapter exited. It is not a
+	// hook of Totals, which heartbeats also read while the adapter runs
+	// (requirement SPD-001).
+	onClose func()
 }
 
 func (g *fakeGateway) URL() string { return fakeGatewayURL }
@@ -88,9 +90,6 @@ func (g *fakeGateway) Open(invocation, adapter string, budget *harnessv1alpha1.U
 }
 
 func (g *fakeGateway) Totals(token string) (GatewayTotals, error) {
-	if g.onTotals != nil {
-		g.onTotals()
-	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if !g.open[token] {
@@ -106,7 +105,19 @@ func (g *fakeGateway) Totals(token string) (GatewayTotals, error) {
 	return g.totals, nil
 }
 
+// grow adds tokens and cost to the totals while a token is open, as the
+// gateway counts the calls of a running adapter.
+func (g *fakeGateway) grow(tokens, cost int64) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.totals.Tokens += tokens
+	g.totals.CostMicrodollars += cost
+}
+
 func (g *fakeGateway) Close(token string) error {
+	if g.onClose != nil {
+		g.onClose()
+	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if !g.open[token] {
@@ -173,8 +184,10 @@ func checkGatewayOpened(t *testing.T, keeps bool) {
 	if len(f.gateway.budgets) != 1 || !proto.Equal(f.gateway.budgets[0], f.doc.GetBudget()) {
 		t.Errorf("the runner opened it with the budgets %v, want the document's", f.gateway.budgets)
 	}
-	if !f.gateway.read || stillOpen {
-		t.Errorf("the runner read the totals %v and left the token open %v; want read and closed", f.gateway.read, stillOpen)
+	// That closeGateway reads the totals is proved on its own, where no
+	// heartbeat reads them: TestCloseGatewayReadsTheTotalsAndHandsThemToSpend.
+	if stillOpen {
+		t.Error("the runner left the token open; want it closed")
 	}
 }
 

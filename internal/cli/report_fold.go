@@ -27,6 +27,11 @@ type planAcc struct {
 	jsonPlan
 	started []string
 	results map[string]bool
+	// recorded is the last usage.recorded of each invocation, and leased
+	// whether the last lease event of each is a grant, so that its lease has not
+	// ended (requirement RPT-006).
+	recorded map[string]*eventsv1alpha1.InvocationResult_Usage
+	leased   map[string]bool
 	// stopOpen is whether the last of StopList has no end yet.
 	stopOpen bool
 	// stopStart and stopEnd are the times of the stops, parallel to StopList;
@@ -165,7 +170,10 @@ func (r *reportReader) read(e *cloudeventsv1.CloudEvent, data any) {
 	switch d := data.(type) {
 	case *eventsv1alpha1.PlanAdded:
 		indexPlan(&r.order, r.byName, d, func() *planAcc {
-			p := &planAcc{name: d.GetPlan(), track: d.GetTrack(), added: timeOf(e), results: map[string]bool{}}
+			p := &planAcc{
+				name: d.GetPlan(), track: d.GetTrack(), added: timeOf(e), results: map[string]bool{},
+				recorded: map[string]*eventsv1alpha1.InvocationResult_Usage{}, leased: map[string]bool{},
+			}
 			p.Plan, p.reportMetrics = d.GetPlan(), newMetrics()
 			return p
 		})
@@ -189,8 +197,26 @@ func (r *reportReader) read(e *cloudeventsv1.CloudEvent, data any) {
 			p.Tokens += d.GetUsage().GetTokens()
 			p.CostMicrodollars += d.GetUsage().GetCostMicrodollars()
 		}
+	case *eventsv1alpha1.UsageRecorded:
+		if p, ok := r.byInvocation[d.GetInvocation()]; ok {
+			p.recorded[d.GetInvocation()] = d.GetUsage()
+		}
+	case *eventsv1alpha1.LeaseGranted:
+		r.readLease(d.GetLease(), true)
+	case *eventsv1alpha1.LeaseReleased:
+		r.readLease(d.GetLease(), false)
+	case *eventsv1alpha1.LeaseExpired:
+		r.readLease(d.GetLease(), false)
 	default:
 		r.readCount(data)
+	}
+}
+
+// readLease notes that the last lease event of the invocation is a grant, when
+// granted, or the end of the lease.
+func (r *reportReader) readLease(invocation string, granted bool) {
+	if p, ok := r.byInvocation[invocation]; ok {
+		p.leased[invocation] = granted
 	}
 }
 
@@ -365,7 +391,7 @@ func seconds(from, to time.Time) (int64, bool) {
 // finish settles the plan once every event is read: its attempts, counted into
 // its gate outcomes and comparison, its wall time, the length of each stop, with
 // an open one running up to lastTime, the time of the last event of the log, and
-// the runs cut off.
+// the runs with no result.
 func (p *planAcc) finish(lastTime time.Time) {
 	p.settle()
 	if p.hasLast {
@@ -391,10 +417,35 @@ func (p *planAcc) finish(lastTime time.Time) {
 		}
 		p.Stops[s.Cause] = t
 	}
+	p.settleRunsWithNoResult()
+}
+
+// settleRunsWithNoResult is the one rule for an invocation that started and has
+// no result (requirement RPT-006): its last usage.recorded counts in the plan's
+// tokens and cost, and it is listed as running while its last lease has not
+// ended, else as cut off. One with no usage.recorded counts as a run with no
+// reported spend, which the totals leave out.
+func (p *planAcc) settleRunsWithNoResult() {
 	for _, inv := range p.started {
-		if !p.results[inv] {
+		if p.results[inv] {
+			continue
+		}
+		used := p.recorded[inv]
+		spend := jsonSpend{
+			Invocation: inv, Running: p.leased[inv], Reported: used != nil,
+			Tokens: used.GetTokens(), CostMicrodollars: used.GetCostMicrodollars(), Seconds: used.GetSeconds(),
+		}
+		p.Tokens += spend.Tokens
+		p.CostMicrodollars += spend.CostMicrodollars
+		if used == nil {
+			p.UnreportedRuns++
+		}
+		if spend.Running {
+			p.Running = append(p.Running, inv)
+		} else {
 			p.CutOff = append(p.CutOff, inv)
 		}
+		p.SpendSoFar = append(p.SpendSoFar, spend)
 	}
 	p.CutOffRuns = len(p.CutOff)
 }

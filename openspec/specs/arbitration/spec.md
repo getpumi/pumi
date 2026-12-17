@@ -210,7 +210,7 @@ The model roles `advocate`, `challenger` and `arbitrator` of the first workflow 
 - **THEN** pumi refuses it with an error that names `arbitrator`
 
 ### Requirement: [ARB-016] The budgets of facts and events
-The fact catalog SHALL hold 22 facts, `arbitration` among them, and its budget SHALL be 22 (decision 0430). There SHALL be 28 event types within a budget of 28: among them `arbitration.ruled` and `exception.requested`, which only the kernel appends, and `ruling.reversed`, which only a person appends.
+The fact catalog SHALL hold 22 facts, `arbitration` among them, and its budget SHALL be 22 (decision 0430). There SHALL be 29 event types within a budget of 29, decision 0017's budget as raised for `usage.recorded` by the decision on it of #322: among them `arbitration.ruled` and `exception.requested`, which only the kernel appends, `ruling.reversed`, which only a person appends, and `usage.recorded`, which only the control plane appends.
 
 #### Scenario: The catalog
 - **WHEN** the fact catalog is read
@@ -218,7 +218,7 @@ The fact catalog SHALL hold 22 facts, `arbitration` among them, and its budget S
 
 #### Scenario: The event types
 - **WHEN** the event types are listed
-- **THEN** there are 28, `dev.getpumi.arbitration.ruled` and `dev.getpumi.exception.requested` among them, whose only appender is the kernel, and `dev.getpumi.ruling.reversed`, whose only appender is a person
+- **THEN** there are 29 within a budget of 29, `dev.getpumi.arbitration.ruled` and `dev.getpumi.exception.requested` among them, whose only appender is the kernel, `dev.getpumi.ruling.reversed`, whose only appender is a person, and `dev.getpumi.usage.recorded`, whose only appender is the control plane
 
 ### Requirement: [ARB-017] A ruling for the work counts only when its points pass
 The `arbitration.ruled` of ARB-008 SHALL record a ruling for the work only when every point of the arbitrator's output passes. A ruling for the work with a failing or gaming point SHALL be recorded as a ruling against the work, as any verdict with such a point fails (decision 0425).

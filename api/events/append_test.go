@@ -80,6 +80,9 @@ var decision0156 = map[string][]Appender{
 	TypeExceptionRequested: {AppenderKernel},
 	// Only a person reverses a ruling (requirement RVS-003).
 	TypeRulingReversed: {AppenderPerson},
+	// Only the control plane records a running invocation's usage, from a
+	// heartbeat (requirement SPD-002).
+	TypeUsageRecorded: {AppenderControlPlane},
 }
 
 func TestAppendTableListsEveryTypeAndNoOther(t *testing.T) {

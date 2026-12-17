@@ -33,6 +33,7 @@ type docMetrics struct {
 	Tokens           int64                    `json:"tokens"`
 	CostMicrodollars int64                    `json:"cost_microdollars"`
 	CutOffRuns       int                      `json:"cut_off_runs"`
+	UnreportedRuns   int                      `json:"unreported_runs"`
 	WallSeconds      *int64                   `json:"wall_seconds"`
 	Attempts         map[string]int           `json:"attempts"`
 	Gates            map[string]docGate       `json:"gates"`
@@ -59,6 +60,17 @@ type docDifference struct {
 	MissingFacts []string `json:"missing_facts"`
 }
 
+// docSpend is the spend so far of an invocation that started and has no result
+// (requirement RPT-006).
+type docSpend struct {
+	Invocation       string `json:"invocation"`
+	Running          bool   `json:"running"`
+	Reported         bool   `json:"reported"`
+	Tokens           int64  `json:"tokens"`
+	CostMicrodollars int64  `json:"cost_microdollars"`
+	Seconds          int64  `json:"seconds"`
+}
+
 type docPlan struct {
 	Plan string `json:"plan"`
 	docMetrics
@@ -66,6 +78,8 @@ type docPlan struct {
 	Disagreements []docDifference `json:"disagreements"`
 	NotEvaluated  []docDifference `json:"not_evaluated"`
 	CutOff        []string        `json:"cut_off"`
+	Running       []string        `json:"running"`
+	SpendSoFar    []docSpend      `json:"spend_so_far"`
 }
 
 type docTrack struct {

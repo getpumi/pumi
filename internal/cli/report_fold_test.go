@@ -4,6 +4,7 @@
 package cli
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -275,9 +276,9 @@ func TestReportComparesTheEnforcedAndTheShadowDecisions(t *testing.T) {
 
 // TestReportTotalsAreTheSumsOfTheRecordedUsage: the tokens and cost of each plan,
 // track and the whole report are the sums of the usage of the invocation.result
-// events; an invocation that started and has no result is listed as cut off
-// with its spend not known, and the totals that cover it say that they leave it
-// out.
+// events; an invocation that started and has no result and no usage.recorded is
+// listed as cut off with no reported spend, and the totals that cover it say
+// that they leave it out.
 //
 // Verifies: RPT-006
 func TestReportTotalsAreTheSumsOfTheRecordedUsage(t *testing.T) {
@@ -311,12 +312,12 @@ func TestReportTotalsAreTheSumsOfTheRecordedUsage(t *testing.T) {
 		if got := field(sec, c.indent, "cost"); got != c.cost {
 			t.Errorf("%s has cost: %q, want %s", c.header, got, c.cost)
 		}
-		if got := field(sec, c.indent, "leaves out"); got != "the spend of 1 run cut off" {
-			t.Errorf("%s has leaves out: %q, want the spend of 1 run cut off", c.header, got)
+		if got := field(sec, c.indent, "leaves out"); got != "the spend of 1 run with no reported spend" {
+			t.Errorf("%s has leaves out: %q, want the spend of 1 run with no reported spend", c.header, got)
 		}
 	}
-	if got := fieldsOf(section(t, out, "Plan p"), "cut off"); len(got) != 1 || !strings.Contains(got[0], "p/3") || !strings.Contains(got[0], "spend not known") {
-		t.Errorf("the plan p lists the cut off runs %q, want p/3 with its spend not known", got)
+	if got := fieldsOf(section(t, out, "Plan p"), "cut off"); len(got) != 1 || got[0] != "p/3, no reported spend" {
+		t.Errorf("the plan p lists the cut off runs %q, want p/3 with no reported spend", got)
 	}
 	if got := field(section(t, out, "Plan q"), 4, "leaves out"); got != "" {
 		t.Errorf("the plan q, which has no run cut off, has leaves out: %q", got)
@@ -324,11 +325,222 @@ func TestReportTotalsAreTheSumsOfTheRecordedUsage(t *testing.T) {
 
 	rep := jsonOf(t, f)
 	p := rep.Tracks[0].Plans[0]
-	if p.Tokens != 12345 || p.CostMicrodollars != 678900 || p.CutOffRuns != 1 || len(p.CutOff) != 1 || p.CutOff[0] != "p/3" {
+	if p.Tokens != 12345 || p.CostMicrodollars != 678900 || p.CutOffRuns != 1 || p.UnreportedRuns != 1 || len(p.CutOff) != 1 || p.CutOff[0] != "p/3" {
 		t.Errorf("the JSON of the plan p is %+v", p)
 	}
-	if rep.Total.Tokens != 12352 || rep.Total.CostMicrodollars != 678970 || rep.Total.CutOffRuns != 1 {
+	if rep.Total.Tokens != 12352 || rep.Total.CostMicrodollars != 678970 || rep.Total.CutOffRuns != 1 || rep.Total.UnreportedRuns != 1 {
 		t.Errorf("the JSON total is %+v", rep.Total)
+	}
+}
+
+// addLease adds the lease.granted of the first lease of the invocation inv.
+func addLease(t *testing.T, f *fakeLog, inv string) {
+	t.Helper()
+	f.add(events.New(&eventsv1alpha1.LeaseGranted{Lease: inv, Holder: "r", Number: 1}, f.next()))
+}
+
+// endLease adds the end of the first lease of the invocation inv:
+// lease.expired, or lease.released when released.
+func endLease(t *testing.T, f *fakeLog, inv string, released bool) {
+	t.Helper()
+	if released {
+		f.add(events.New(&eventsv1alpha1.LeaseReleased{Lease: inv, Number: 1}, f.next()))
+		return
+	}
+	f.add(events.New(&eventsv1alpha1.LeaseExpired{Lease: inv, Number: 1}, f.next()))
+}
+
+// addRecorded adds a usage.recorded of the invocation inv.
+func addRecorded(t *testing.T, f *fakeLog, inv string, tokens, microdollars, secs int64) {
+	t.Helper()
+	f.add(events.New(&eventsv1alpha1.UsageRecorded{
+		Invocation: inv, LeaseNumber: 1,
+		Usage: &eventsv1alpha1.InvocationResult_Usage{Tokens: tokens, CostMicrodollars: microdollars, Seconds: secs},
+	}, f.next()))
+}
+
+// TestTheReportShowsTheSpendSoFarOfARunningInvocation: an invocation that
+// started, has a usage.recorded, no result and a lease that has not ended is
+// listed as running with that spend, which the totals of its plan, track and the
+// report include, in the text and in the JSON.
+//
+// Verifies: RPT-006, RPT-001
+func TestTheReportShowsTheSpendSoFarOfARunningInvocation(t *testing.T) {
+	t.Parallel()
+	f := &fakeLog{t: t}
+	addPlan(f, "p", "t", clock(10, 0))
+	addRunOf(t, f, "p", "p/1", true, 500, 2000)
+	addRunOf(t, f, "p", "p/2", true, -1, 0)
+	addLease(t, f, "p/2")
+	addRecorded(t, f, "p/2", 1000, 3000, 4)
+	out := mustReport(t, f)
+	// The tokens are the result's and the running run's.
+	checkTotals(t, out, "1,500", "")
+	// The text does not print the seconds of the spend, which are those of the
+	// last change of the tokens or cost, not the run's length so far, and says
+	// what "running" means.
+	if got := fieldsOf(section(t, out, "Plan p"), "running"); len(got) != 1 || got[0] != "p/2 (the log has no end of its lease yet), spend so far 1,000 tokens, $0.00" {
+		t.Errorf("the plan p lists the running runs %q, want p/2 with its spend so far", got)
+	}
+	if got := fieldsOf(section(t, out, "Plan p"), "cut off"); len(got) != 0 {
+		t.Errorf("the plan p lists the cut off runs %q, want none", got)
+	}
+
+	p := jsonOf(t, f).Tracks[0].Plans[0]
+	want := []docSpend{{Invocation: "p/2", Running: true, Reported: true, Tokens: 1000, CostMicrodollars: 3000, Seconds: 4}}
+	if p.Tokens != 1500 || p.CostMicrodollars != 5000 || len(p.Running) != 1 || p.Running[0] != "p/2" ||
+		len(p.CutOff) != 0 || p.CutOffRuns != 0 || p.UnreportedRuns != 0 || !slices.Equal(p.SpendSoFar, want) {
+		t.Errorf("the JSON of the plan p is %+v, want 1,500 tokens, p/2 running with %+v", p, want)
+	}
+}
+
+// TestAGrantAfterAnEarlierLeaseThatEndedIsRunning: an invocation whose first
+// lease expired and that was granted a second lease, which has not ended, is
+// listed as running, not cut off, with its last recorded spend.
+//
+// Verifies: RPT-006
+func TestAGrantAfterAnEarlierLeaseThatEndedIsRunning(t *testing.T) {
+	t.Parallel()
+	f := &fakeLog{t: t}
+	addPlan(f, "p", "t", clock(10, 0))
+	addRunOf(t, f, "p", "p/1", true, -1, 0)
+	addLease(t, f, "p/1")
+	addRecorded(t, f, "p/1", 1000, 3000, 4)
+	endLease(t, f, "p/1", false)
+	addLease(t, f, "p/1")
+	p := jsonOf(t, f).Tracks[0].Plans[0]
+	want := []docSpend{{Invocation: "p/1", Running: true, Reported: true, Tokens: 1000, CostMicrodollars: 3000, Seconds: 4}}
+	if len(p.Running) != 1 || len(p.CutOff) != 0 || p.CutOffRuns != 0 || !slices.Equal(p.SpendSoFar, want) {
+		t.Errorf("the JSON of the plan p is %+v, want p/1 running with %+v", p, want)
+	}
+}
+
+// TestTheReportCountsTheLastRecordedSpendOfARunCutOff: an invocation with
+// usage.recorded events of 1,000 and then 1,500 tokens, no result and a lease
+// that expired is cut off with 1,500 tokens, which the totals include, and no
+// spend is left out.
+//
+// Verifies: RPT-006
+func TestTheReportCountsTheLastRecordedSpendOfARunCutOff(t *testing.T) {
+	t.Parallel()
+	f := &fakeLog{t: t}
+	addPlan(f, "p", "t", clock(10, 0))
+	addRunOf(t, f, "p", "p/1", true, -1, 0)
+	addLease(t, f, "p/1")
+	addRecorded(t, f, "p/1", 1000, 3000, 4)
+	addRecorded(t, f, "p/1", 1500, 4500, 8)
+	endLease(t, f, "p/1", false)
+	out := mustReport(t, f)
+	// The tokens are the last recorded 1,500.
+	checkTotals(t, out, "1,500", "")
+	if got := fieldsOf(section(t, out, "Plan p"), "cut off"); len(got) != 1 || got[0] != "p/1, last recorded spend 1,500 tokens, $0.00" {
+		t.Errorf("the plan p lists the cut off runs %q, want p/1 with its last recorded spend", got)
+	}
+	p := jsonOf(t, f).Tracks[0].Plans[0]
+	want := []docSpend{{Invocation: "p/1", Reported: true, Tokens: 1500, CostMicrodollars: 4500, Seconds: 8}}
+	if p.Tokens != 1500 || p.CostMicrodollars != 4500 || p.CutOffRuns != 1 || p.UnreportedRuns != 0 || len(p.Running) != 0 ||
+		!slices.Equal(p.SpendSoFar, want) {
+		t.Errorf("the JSON of the plan p is %+v, want 1,500 tokens and the spend so far %+v", p, want)
+	}
+}
+
+// TestTheResultCountsAfterRecords: once an invocation reports, the usage of its
+// result counts and the records before it do not.
+//
+// Verifies: SPD-003
+func TestTheResultCountsAfterRecords(t *testing.T) {
+	t.Parallel()
+	f := &fakeLog{t: t}
+	addPlan(f, "p", "t", clock(10, 0))
+	addRunOf(t, f, "p", "p/1", true, -1, 0)
+	addLease(t, f, "p/1")
+	addRecorded(t, f, "p/1", 1000, 3000, 4)
+	addRecorded(t, f, "p/1", 1500, 4500, 8)
+	f.add(events.New(&eventsv1alpha1.InvocationResult{
+		Invocation: "p/1", Usage: &eventsv1alpha1.InvocationResult_Usage{Tokens: 1800, CostMicrodollars: 5400},
+	}, f.next()))
+	endLease(t, f, "p/1", true)
+	out := mustReport(t, f)
+	if got := field(section(t, out, "Plan p"), 4, "tokens"); got != "1,800" {
+		t.Errorf("the plan p has tokens: %q, want the result's 1,800\n%s", got, out)
+	}
+	p := jsonOf(t, f).Tracks[0].Plans[0]
+	if p.Tokens != 1800 || p.CostMicrodollars != 5400 || len(p.Running) != 0 || len(p.CutOff) != 0 || len(p.SpendSoFar) != 0 {
+		t.Errorf("the JSON of the plan p is %+v, want 1,800 tokens and no run with no result", p)
+	}
+}
+
+// checkTotals fails the test unless the plan p, its track t and the whole
+// report of out show the tokens tokens and the line leavesOut, which is empty
+// for none.
+func checkTotals(t *testing.T, out, tokens, leavesOut string) {
+	t.Helper()
+	for _, c := range []struct {
+		header string
+		indent int
+	}{{"Plan p", 4}, {"Track t", 2}, {"Report", 2}} {
+		sec := section(t, out, c.header)
+		if got := field(sec, c.indent, "tokens"); got != tokens {
+			t.Errorf("%s has tokens: %q, want %s", c.header, got, tokens)
+		}
+		if got := field(sec, c.indent, "leaves out"); got != leavesOut {
+			t.Errorf("%s has leaves out: %q, want %q", c.header, got, leavesOut)
+		}
+	}
+}
+
+// TestTheTextAndTheJSONShowTheSameRunsAndSpend: a log with a running invocation,
+// a run cut off with a recorded spend and one with none shows the same totals,
+// the same runs running and cut off, and the same spend of each, in the text
+// and in the JSON.
+//
+// Verifies: RPT-006, RPT-004
+func TestTheTextAndTheJSONShowTheSameRunsAndSpend(t *testing.T) {
+	t.Parallel()
+	f := &fakeLog{t: t}
+	addPlan(f, "p", "t", clock(10, 0))
+	addRunOf(t, f, "p", "p/1", true, -1, 0)
+	addLease(t, f, "p/1")
+	addRecorded(t, f, "p/1", 1000, 3000, 4)
+	addRunOf(t, f, "p", "p/2", true, -1, 0)
+	addLease(t, f, "p/2")
+	addRecorded(t, f, "p/2", 2500, 7500, 9)
+	endLease(t, f, "p/2", false)
+	addRunOf(t, f, "p", "p/3", true, -1, 0)
+	addLease(t, f, "p/3")
+	endLease(t, f, "p/3", false)
+	addRunOf(t, f, "p", "p/4", true, -1, 0)
+	addLease(t, f, "p/4")
+	out := mustReport(t, f)
+	rep := jsonOf(t, f)
+	p := rep.Tracks[0].Plans[0]
+
+	if p.Tokens != 3500 || p.CostMicrodollars != 10500 || p.CutOffRuns != 2 || p.UnreportedRuns != 2 {
+		t.Errorf("the JSON of the plan p is %+v, want 3,500 tokens, 2 runs cut off and 2 with no reported spend", p)
+	}
+	if rep.Total.Tokens != p.Tokens || rep.Tracks[0].Total.UnreportedRuns != 2 {
+		t.Errorf("the JSON totals are %+v and %+v, want the plan's", rep.Total, rep.Tracks[0].Total)
+	}
+	checkTotals(t, out, "3,500", "the spend of 2 runs with no reported spend")
+	plan := section(t, out, "Plan p")
+	if got := fieldsOf(plan, "running"); len(got) != 2 || got[0] != "p/1 (the log has no end of its lease yet), spend so far 1,000 tokens, $0.00" ||
+		got[1] != "p/4 (the log has no end of its lease yet), no reported spend yet" {
+		t.Errorf("the text lists the running runs %q", got)
+	}
+	if got := fieldsOf(plan, "cut off"); len(got) != 2 || got[0] != "p/2, last recorded spend 2,500 tokens, $0.01" || got[1] != "p/3, no reported spend" {
+		t.Errorf("the text lists the cut off runs %q", got)
+	}
+	if len(p.Running) != 2 || p.Running[0] != "p/1" || p.Running[1] != "p/4" || len(p.CutOff) != 2 || p.CutOff[0] != "p/2" || p.CutOff[1] != "p/3" {
+		t.Errorf("the JSON lists running %q and cut off %q, want p/1, p/4 and p/2, p/3", p.Running, p.CutOff)
+	}
+	wantSpend := []docSpend{
+		{Invocation: "p/1", Running: true, Reported: true, Tokens: 1000, CostMicrodollars: 3000, Seconds: 4},
+		{Invocation: "p/2", Reported: true, Tokens: 2500, CostMicrodollars: 7500, Seconds: 9},
+		{Invocation: "p/3"},
+		{Invocation: "p/4", Running: true},
+	}
+	if !slices.Equal(p.SpendSoFar, wantSpend) {
+		t.Errorf("the JSON has the spend so far %+v, want %+v", p.SpendSoFar, wantSpend)
 	}
 }
 

@@ -100,8 +100,14 @@ func (r *run) heartbeat(ctx context.Context) (*runnerv1alpha1.HeartbeatResponse,
 // heartbeatByLeaseEnd sends a heartbeat that is given up when the lease would
 // end, so that a call that hangs, rather than failing, cannot hold the keeper
 // or a supervision past the lease end (decision 0205). The keeper and the
-// supervision send their heartbeats through it.
+// supervision send their heartbeats through it. A call given up there fails
+// with CodeDeadlineExceeded, which lostBy takes as a lost lease at once; the
+// lease has ended by then. A run that keeps no lease, such as a merge status,
+// has no lease end, and its heartbeats get no deadline.
 func (r *run) heartbeatByLeaseEnd(ctx context.Context) (*runnerv1alpha1.HeartbeatResponse, error) {
+	if !r.keepsLease {
+		return r.heartbeat(ctx)
+	}
 	call, cancel := context.WithDeadline(ctx, r.leaseEnd())
 	defer cancel()
 	return r.heartbeat(call)

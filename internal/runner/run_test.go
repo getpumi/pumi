@@ -850,8 +850,10 @@ func (f *fakeService) log() string {
 // heartbeat answers before its deadline, the lease end, under the load of the
 // other tests: the fake refuses a heartbeat after its deadline
 // (getpumi/pumi#343). With 30 ms, about a hundred tests lost their lease so
-// when six runs of the package ran at once on one CPU, and with 300 ms a few.
-const testLeaseTimeout = time.Second
+// when six runs of the package ran at once on one CPU, with 300 ms a few, and
+// with 1 s three did in CI, where the runner sent heartbeats late under the
+// load of the other packages' tests.
+const testLeaseTimeout = 3 * time.Second
 
 // fixture is a repository, a fake service that hands out one invocation
 // of its tree and the configuration of a runner for them.
@@ -1000,9 +1002,13 @@ func checkEmpty(t *testing.T, dir string) {
 	}
 }
 
+// TestASuccessfulInvocation takes over two seconds, because the fake adapter
+// runs longer than a heartbeat interval of the fixture's lease, 1 s, so that a
+// heartbeat comes while it runs also when the runner is slow under load.
 func TestASuccessfulInvocation(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, "success")
+	setFake(t, fakeAdapterPIDDelay, "2s")
 	report := f.runOne(t)
 	if report.GetInvocation() != "plan-1/1" || report.GetLeaseNumber() != 4 {
 		t.Errorf("the report is of %s with the lease %d, want plan-1/1 with 4", report.GetInvocation(), report.GetLeaseNumber())
@@ -1617,9 +1623,8 @@ const limitLease = 7500 * time.Millisecond
 // takes a second, as one can under the load of CI, and gives the lease
 // slowLease, as the claim does, so the keeper sends them one after another,
 // each answered before its deadline, the lease end, which the fake honors
-// (getpumi/pumi#343), and the one it sends
-// as the runner starts the adapter finds the process id when it reaches the
-// fake. The runner counts the lease that a heartbeat renews from when it was
+// (getpumi/pumi#343), and the one it sends as the runner starts the adapter
+// finds the process id when it reaches the fake. The runner counts the lease that a heartbeat renews from when it was
 // sent, so the heartbeat that renews the lease once the adapter started must be
 // one that was sent after it started, or the lease ends before the limit
 // (getpumi/pumi#362).
@@ -1645,6 +1650,8 @@ func checkTheLimitHoldsWhenAHeartbeatIsSlowAtTheStart(t *testing.T, pidDelay str
 	// The keeper sends heartbeats one after another from the first.
 	f.gateway.onOpen = func() { f.service.awaitHeartbeats(1) }
 	failed := f.failHeartbeatsAfterTheGatewayOpens(t, limitLease)
+	// The helper gave the claim startLease; the slow heartbeats need
+	// slowLease from the claim on.
 	f.service.claim.LeaseTimeout = durationpb.New(slowLease)
 	started := f.adapterStarted(t)
 	fail := f.service.onHeartbeat

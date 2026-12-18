@@ -145,8 +145,10 @@ func TestTheRunnerWaitsTheCheckIntervalBeforeARead(t *testing.T) {
 	if waited := adapterStart(t, f.service.log()).Sub(claimed); waited < interval {
 		t.Errorf("the forge adapter started %v after the claim, want no sooner than %v", waited, interval)
 	}
-	if n := renewed.Load(); n < 10 {
-		t.Errorf("the runner sent %d heartbeats while it waited, want the lease renewed", n)
+	// Half the heartbeats due in the wait, as the runner sends them late
+	// under load.
+	if n, want := renewed.Load(), int64(interval/heartbeatInterval(testLeaseTimeout))/2; n < want {
+		t.Errorf("the runner sent %d heartbeats while it waited, want at least %d, the lease renewed", n, want)
 	}
 	if seconds := report.GetResult().GetUsage().GetSeconds(); seconds >= int64(interval/time.Second) {
 		t.Errorf("the read's usage is %d s, want it not to hold the wait of %v", seconds, interval)

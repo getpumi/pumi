@@ -402,6 +402,65 @@ func TestASupervisionAfterTheLeaseWasLostEndsTheInvocation(t *testing.T) {
 	}
 }
 
+// TestTheTimeoutOfAHeartbeatResponseReplacesTheClaims: the claim gives a long
+// lease timeout and the first heartbeat's response a short one, after which
+// the heartbeats follow the short one's schedule.
+//
+// Verifies: GRD-004
+func TestTheTimeoutOfAHeartbeatResponseReplacesTheClaims(t *testing.T) {
+	t.Parallel()
+	// The fake's response gives testLeaseTimeout, 30 ms, so that its
+	// interval is 10 ms; the claim's gives an interval of a second.
+	service := &fakeService{}
+	r := leasedRun(service)
+	r.claim.LeaseTimeout = durationpb.New(3 * time.Second)
+	r.claimed = time.Now().Add(-time.Second)
+	r.startKeeper(t.Context())
+	renewed := false
+	for deadline := time.Now().Add(700 * time.Millisecond); time.Now().Before(deadline) && !renewed; {
+		renewed = service.heartbeatCount() >= 3
+		time.Sleep(5 * time.Millisecond)
+	}
+	r.stopKeeper()
+	if !renewed {
+		t.Errorf("the keeper sent %d heartbeats in 700 ms, want three on the schedule of the response's timeout", service.heartbeatCount())
+	}
+	if r.leaseTimeout != testLeaseTimeout {
+		t.Errorf("the lease timeout is %v, want the response's %v", r.leaseTimeout, testLeaseTimeout)
+	}
+}
+
+// TestNoKeeperStartsAfterTheLeaseIsLost: the keeper found the lease lost while
+// no process ran, after which no keeper starts and no heartbeat is sent.
+//
+// Verifies: GRD-004
+func TestNoKeeperStartsAfterTheLeaseIsLost(t *testing.T) {
+	t.Parallel()
+	var calls atomic.Int32
+	service := &fakeService{onHeartbeat: func(context.Context) error {
+		calls.Add(1)
+		return connect.NewError(connect.CodeAborted, "the lease is not current")
+	}}
+	r := leasedRun(service)
+	r.renewed, r.leaseTimeout = time.Now().Add(-time.Hour), time.Hour
+	r.startKeeper(t.Context())
+	// The keeper's one heartbeat fails and ends it, so stopKeeper only waits.
+	waitFor(t, func() bool { return calls.Load() > 0 })
+	r.stopKeeper()
+	if r.lost == nil {
+		t.Fatal("the keeper did not find the lease lost")
+	}
+	r.startKeeper(t.Context())
+	if r.keeper != nil {
+		r.stopKeeper()
+		t.Fatal("a keeper started after the lease was lost")
+	}
+	time.Sleep(2 * testLeaseTimeout)
+	if got := calls.Load(); got != 1 {
+		t.Errorf("the service had %d heartbeats, want only the one that found the lease lost", got)
+	}
+}
+
 // leasedRun returns a run of the fake service's invocation, claimed now with
 // the test's lease, whose lease the runner renews.
 func leasedRun(service runnerv1alpha1connect.RunnerServiceClient) *run {

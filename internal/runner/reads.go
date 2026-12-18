@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"sync"
-	"time"
 
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
@@ -64,10 +63,10 @@ func (r *run) await(ctx context.Context) *execution {
 	close(written)
 	done := make(chan error, 1)
 	go func() {
-		timer := time.NewTimer(r.cfg.CheckInterval)
-		defer timer.Stop()
+		interval, stopInterval := r.cfg.timers.checkInterval(r.cfg.CheckInterval)
+		defer stopInterval()
 		select {
-		case <-timer.C:
+		case <-interval:
 		case <-input.stopped:
 		}
 		done <- nil

@@ -84,7 +84,10 @@ func (r repository) parentOf(ctx context.Context, commit string) (string, error)
 // trunk back to base, with every object of their trees, into the project's
 // repository: git pack-objects on the workspace's .git, into git index-pack on
 // the project's, as workspaceGit copies the other way. It fails when the
-// workspace lacks the trunk commit, a commit of its history or the base commit.
+// workspace lacks the trunk commit or the base commit. It does not fail when a
+// commit between them is missing from a shallow workspace that holds the base:
+// git pack-objects and git index-pack both end well then, so checkTrunk checks
+// the history in the project's repository.
 func (r repository) fetchFromWorkspace(ctx context.Context, work, trunk, base string) error {
 	ws := workspaceRepository{work: work, gitDir: filepath.Join(work, ".git"), objectFormat: r.objectFormat, env: r.env}
 	pack := ws.command(exec.CommandContext(ctx, "git", "pack-objects", "--revs", "--stdout", "--quiet"), false)
@@ -94,8 +97,11 @@ func (r repository) fetchFromWorkspace(ctx context.Context, work, trunk, base st
 
 // checkTrunk checks in the project's repository that the commit holds the tree,
 // that every commit from it back to base is there with every object of their
-// trees, and that base is its ancestor, so that a shallow fetch, whose oldest
-// commit's parent is missing, fails.
+// trees, and that base is its ancestor. The history is checked here and not
+// left to fetchFromWorkspace: from a shallow workspace that holds the base, git
+// pack-objects and git index-pack end well with a parent of the trunk commit
+// missing, which only a walk of the project's repository, which is not
+// shallow, finds.
 func (r repository) checkTrunk(ctx context.Context, commit, tree, base string) error {
 	out, err := r.run(exec.CommandContext(ctx, "git", "rev-list", "--no-walk", "--format=%T", "--stdin"), "", "", []byte(commit+"\n"))
 	if err != nil {
@@ -105,7 +111,7 @@ func (r repository) checkTrunk(ctx context.Context, commit, tree, base string) e
 		return fmt.Errorf("the update's tree %s is not the tree of the trunk commit %s", tree, commit)
 	}
 	if _, err := r.run(exec.CommandContext(ctx, "git", "rev-list", "--objects", "--stdin"), "", "", []byte(commit+"\n^"+base+"\n")); err != nil {
-		return fmt.Errorf("the history of the trunk commit %s back to the base commit %s is not all there: %w", commit, base, err)
+		return fmt.Errorf("the history of the trunk commit %s back to the base commit %s is not all in the project's repository: %w", commit, base, err)
 	}
 	out, err = r.run(exec.CommandContext(ctx, "git", "rev-list", "--stdin"), "", "", []byte("^"+commit+"\n"+base+"\n"))
 	if err != nil {
@@ -120,7 +126,8 @@ func (r repository) checkTrunk(ctx context.Context, commit, tree, base string) e
 // mergeTrees merges the commit trunk into the commit head with git merge-tree,
 // whose merge base is the commits' newest common ancestor, in the project's
 // repository. It returns the merged tree, which holds the conflict markers that
-// git wrote, and the paths that conflict.
+// git wrote, and the paths that conflict. The tree is the one that git
+// merge-tree wrote, so it is not checked to be a tree.
 func (r repository) mergeTrees(ctx context.Context, head, trunk string) (string, []*forgev1alpha1.Update_Conflict, error) {
 	out, err := r.run(exec.CommandContext(ctx, "git", "merge-tree", "--write-tree", "--stdin"), "", "", []byte(head+" "+trunk+"\n"))
 	if err != nil {
@@ -129,9 +136,6 @@ func (r repository) mergeTrees(ctx context.Context, head, trunk string) (string,
 	tree, conflicts, err := parseMergeTree(out)
 	if err != nil {
 		return "", nil, err
-	}
-	if err := r.checkTree(ctx, tree); err != nil {
-		return "", nil, fmt.Errorf("the merged tree: %w", err)
 	}
 	if err := r.findMarkers(ctx, tree, conflicts); err != nil {
 		return "", nil, err

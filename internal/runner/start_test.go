@@ -86,6 +86,8 @@ func TestTheStartedProgramIsTheCheckedOne(t *testing.T) {
 		// The wait is as long as the test lets it be: the fixture's availability
 		// hook ends it, after the swap.
 		f := reviewsFixture(t, `{"headCommit":"h2"}`, true)
+		// The test replaces the file, so the forge adapter's copy is its own.
+		f.cfg.Forge.Path = ownAdapterCopy(t, "forge-adapter")
 		f.cfg.CheckInterval = time.Hour
 		marker := filepath.Join(t.TempDir(), "ran")
 		swapped := false
@@ -111,7 +113,8 @@ func TestTheStartedProgramIsTheCheckedOne(t *testing.T) {
 	t.Run("the harness adapter of an agent run, rewritten in place", func(t *testing.T) {
 		t.Parallel()
 		f := newFixture(t, "success")
-		adapter := copyAdapter(t, "adapter")
+		// The test rewrites the file, so the copy is its own.
+		adapter := ownAdapterCopy(t, "adapter")
 		f.cfg.Adapters[fakeAdapterName] = Adapter{Path: adapter, SHA256: fakeAdapterHash(t)}
 		marker := filepath.Join(t.TempDir(), "ran")
 		rewritten := false

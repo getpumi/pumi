@@ -45,25 +45,102 @@ func fakeAdapterHash(t *testing.T) string {
 	return h
 }
 
-// copyAdapter copies the test binary to an executable file named name in a
-// new directory and returns its path, so that a test has a second adapter
-// that the log can tell apart by its path.
+// sharedAdapters are the copies of the test binary that copyAdapter made, by
+// name, in one directory that TestMain removes when the tests end.
+var sharedAdapters = struct {
+	sync.Mutex
+	dir   string
+	paths map[string]sharedCopy
+}{paths: map[string]sharedCopy{}}
+
+// sharedCopy is the result of the one copy of a name: the path, or the error
+// that the copy failed with, which every later caller of the name gets.
+type sharedCopy struct {
+	path string
+	err  error
+}
+
+// copyAdapter returns the path of an executable file named name that is a copy
+// of the test binary, so that a test has a second adapter that the log can tell
+// apart by its path. The binary is copied once for each name in a run of the
+// test binary, and every test that only starts the copy gets the same path
+// (requirement GRD-012). A test that rewrites or replaces its adapter uses
+// ownAdapterCopy.
 func copyAdapter(t *testing.T, name string) string {
 	t.Helper()
-	src, err := os.ReadFile("/proc/self/exe")
+	sharedAdapters.Lock()
+	defer sharedAdapters.Unlock()
+	c, ok := sharedAdapters.paths[name]
+	if !ok {
+		c.path, c.err = makeSharedCopy(name)
+		sharedAdapters.paths[name] = c
+	}
+	if c.err != nil {
+		t.Fatal(c.err)
+	}
+	return c.path
+}
+
+// makeSharedCopy copies the test binary to a file named name in a directory of
+// its own in the shared directory. The caller holds the lock of sharedAdapters.
+func makeSharedCopy(name string) (string, error) {
+	if sharedAdapters.dir == "" {
+		dir, err := os.MkdirTemp("", "runner-adapters-")
+		if err != nil {
+			return "", err
+		}
+		sharedAdapters.dir = dir
+	}
+	dir := filepath.Join(sharedAdapters.dir, name)
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		return "", err
+	}
+	return writeTestBinary(dir, name)
+}
+
+// removeSharedAdapters removes the copies that copyAdapter made.
+func removeSharedAdapters() {
+	sharedAdapters.Lock()
+	defer sharedAdapters.Unlock()
+	if sharedAdapters.dir != "" {
+		_ = os.RemoveAll(sharedAdapters.dir)
+	}
+}
+
+// ownAdapterCopy copies the test binary to an executable file named name in a
+// directory of the test's own and returns its path, for a test that rewrites or
+// replaces the file, which no other test may see.
+func ownAdapterCopy(t *testing.T, name string) string {
+	t.Helper()
+	return copyTestBinary(t, t.TempDir(), name)
+}
+
+// copyTestBinary copies the test binary to an executable file named name in the
+// directory dir and returns its path.
+func copyTestBinary(t *testing.T, dir, name string) string {
+	t.Helper()
+	path, err := writeTestBinary(dir, name)
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := t.TempDir()
+	return path
+}
+
+// writeTestBinary is copyTestBinary that returns its error.
+func writeTestBinary(dir, name string) (string, error) {
+	src, err := os.ReadFile("/proc/self/exe")
+	if err != nil {
+		return "", err
+	}
 	root, err := os.OpenRoot(dir)
 	if err != nil {
-		t.Fatal(err)
+		return "", err
 	}
 	defer func() { _ = root.Close() }()
 	if err := root.WriteFile(name, src, 0o700); err != nil {
-		t.Fatal(err)
+		return "", err
 	}
-	return filepath.Join(dir, name)
+	return filepath.Join(dir, name), nil
 }
 
 // startedPath returns the path that the fake adapter says it was started

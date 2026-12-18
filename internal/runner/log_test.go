@@ -123,14 +123,20 @@ func (f *fixture) checkStoredLog(t *testing.T, report *runnerv1alpha1.ReportRequ
 
 // TestAnInvocationThatFailsBeforeTheAdapterStartsStoresItsLog: the log of
 // an invocation whose input tree the repository does not have holds the
-// runner's reason, and is stored.
+// runner's reason, which names the missing tree, and is stored.
+//
+// Verifies: GRD-010
 func TestAnInvocationThatFailsBeforeTheAdapterStartsStoresItsLog(t *testing.T) {
 	t.Parallel()
+	const missing = "0123456789abcdef0123456789abcdef01234567"
 	f := newFixture(t, "success")
-	f.service.claim.Invocation.Input.Tree = "0123456789abcdef0123456789abcdef01234567"
+	f.service.claim.Invocation.Input.Tree = missing
 	report := f.runOne(t)
-	if !strings.Contains(f.service.log(), runnerPrefix) {
-		t.Errorf("the log does not give the runner's reason; it is\n%s", f.service.log())
+	if line := runnerFailureLine(f.service.log()); !strings.Contains(line, missing) {
+		t.Errorf("the runner's line that says why the invocation failed is %q, want one that names the missing tree %s", line, missing)
+	}
+	if line := runnerFailureLine(f.blobs.stored()[report.GetResult().GetLogBlobHash()]); !strings.Contains(line, missing) {
+		t.Errorf("the stored log's line that says why the invocation failed is %q, want one that names the missing tree %s", line, missing)
 	}
 	f.checkStoredLog(t, report)
 }

@@ -208,6 +208,45 @@ func TestMergeStatusGivesTheForgeAdapterTheTokenAndMasksIt(t *testing.T) {
 	}
 }
 
+// TestMergeStatusRefusesWhatItMayNotReadFrom: MergeStatus returns an error, and
+// starts no adapter, for the document of a check; and returns one that says it
+// reached the wall-time limit for a forge adapter that does not end before the
+// limit, which the test fires through the seam, and one that names the status
+// for a forge adapter that ends with the status failed.
+//
+// Verifies: GRD-006
+func TestMergeStatusRefusesWhatItMayNotReadFrom(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		mode, why string
+		change    func(*fixture)
+	}{
+		"a check's document": {forgeReadMode, "no external action", func(f *fixture) {
+			f.doc.Component = &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_CHECK, Name: "spec"}
+		}},
+		"an external action with no forge action": {forgeReadMode, "no external action", func(f *fixture) { f.doc.ForgeAction = nil }},
+		"the wall-time limit": {"sleep", "wall-time limit", func(f *fixture) {
+			f.doc.Budget = &harnessv1alpha1.Usage{Tokens: 50_000, CostMicrodollars: 70_000, Seconds: 3_600}
+			f.cfg.timers = timers{wall: firedAtOnce, grace: firedAtOnce}
+		}},
+		"a result that is not completed": {"failed", "STATUS_FAILED", func(*fixture) {}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := mergeFixture(t, `{}`)
+			setFake(t, fakeAdapterMode, tc.mode)
+			tc.change(f)
+			merged, commit, err := MergeStatus(t.Context(), f.cfg, f.doc)
+			if err == nil || !strings.Contains(err.Error(), tc.why) || merged || commit != "" {
+				t.Errorf("MergeStatus = %v, %q, %v; want an error that says %q", merged, commit, err, tc.why)
+			}
+			if name == "a check's document" {
+				f.checkNotStarted(t)
+			}
+		})
+	}
+}
+
 // TestMergeStatusRefusesAWrongAdapterOrAnswer: MergeStatus returns an error for
 // a forge adapter with another SHA-256, which it does not start, and for an
 // output that does not parse or that is merged with no commit.

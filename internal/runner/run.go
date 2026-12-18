@@ -145,6 +145,11 @@ type Config struct {
 	// parserTime is the most a project parser may run on one file, the host's
 	// minute when it is zero. Only the package's tests set it.
 	parserTime time.Duration
+	// timers, when set, make the timers that the tests of the package would
+	// otherwise wait out: the wall-time limit and the grace period of a
+	// supervision, and the check interval of a read. Only the package's tests
+	// set it; nothing else changes with it (timers.go).
+	timers timers
 }
 
 // QuoteParser maps a path glob to a project's parser module, a path of the

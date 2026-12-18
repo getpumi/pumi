@@ -187,6 +187,7 @@ func TestALeaseLostBeforeTheFallbackStartsNoFallback(t *testing.T) {
 // it, or an adapter that cannot start, the invocation fails with no switch.
 //
 // Verifies: END-007
+// Verifies: GRD-002
 func TestAFallbackThatDoesNotRunIsNoSwitch(t *testing.T) {
 	t.Parallel()
 	t.Run("no budget left", func(t *testing.T) {
@@ -345,6 +346,8 @@ func TestALimitOnARoleWithNoFallbackFailsTheInvocation(t *testing.T) {
 // fallback on another adapter. The runner does not switch it back by
 // itself: the invocation fails before any adapter starts, and the log
 // says how a person switches the role back (decision 0246).
+//
+// Verifies: GRD-002
 func TestASwitchedRoleWithNoFallbackFailsTheInvocation(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, "success")
@@ -354,23 +357,60 @@ func TestASwitchedRoleWithNoFallbackFailsTheInvocation(t *testing.T) {
 		t.Fatalf("the outcome is %v, want failed", report.GetOutcome())
 	}
 	f.checkNotStarted(t)
-	if log := f.service.log(); !strings.Contains(log, "pumi role reset frontier") {
-		t.Errorf("the log does not name pumi role reset; it is\n%s", log)
+	log := f.service.log()
+	if !strings.Contains(log, "pumi role reset frontier") || !strings.Contains(log, `the model role "frontier" is on its fallback`) {
+		t.Errorf("the log does not name the role and pumi role reset; it is\n%s", log)
 	}
 }
 
-// TestACheckDoesNotFallBack: a check names no model role, so a limit that
-// stops it fails it and switches nothing.
+// TestRemainingLeavesNothingOfACapThatWasSpent: what is left of a cap of 100
+// tokens is nothing after 100 spent and 1 after 99; a cap of zero sets none.
+//
+// Verifies: GRD-002
+func TestRemainingLeavesNothingOfACapThatWasSpent(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name     string
+		cap      int64
+		spent    int64
+		wantLeft int64
+		wantOK   bool
+	}{
+		{"all spent", 100, 100, 0, false},
+		{"one left", 100, 99, 1, true},
+		{"none spent", 100, 0, 100, true},
+		{"no cap", 0, 100, 0, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			left, ok := remaining(&harnessv1alpha1.Usage{Tokens: tc.cap}, &eventsv1alpha1.InvocationResult_Usage{Tokens: tc.spent})
+			if ok != tc.wantOK || left.GetTokens() != tc.wantLeft {
+				t.Errorf("remaining(cap %d, spent %d) = %d, %v; want %d, %v", tc.cap, tc.spent, left.GetTokens(), ok, tc.wantLeft, tc.wantOK)
+			}
+		})
+	}
+}
+
+// TestACheckDoesNotFallBack: a check runs no model, so a limit that stops its
+// program fails it and switches nothing, though its model role has a
+// fallback on another adapter.
+//
+// Verifies: GRD-001
 func TestACheckDoesNotFallBack(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t, "limited")
-	f.withFallback(t, false)
-	f.service.claim.Invocation.Component.Kind = harnessv1alpha1.Component_KIND_CHECK
-	f.service.claim.Invocation.ModelRole = ""
-	f.service.claim.Invocation.Capabilities.Network.Access = harnessv1alpha1.Capabilities_Network_ACCESS_NONE
+	// The check keeps the fixture's model role, which has a model and a
+	// fallback on a second adapter, and runs a real check program that ends
+	// limited, so that only the kind keeps the fallback away.
+	f, program := newCheckFixture(t, "limited")
+	fallbackProgram := f.withFallback(t, false)
 	report := f.runOne(t)
 	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED || len(report.GetEvents()) != 0 {
-		t.Errorf("the check's report is %v with %v, want failed with no switch", report.GetOutcome(), report.GetEvents())
+		t.Errorf("the check's report is %v with %v, want failed with no switch; the log is\n%s",
+			report.GetOutcome(), report.GetEvents(), f.service.log())
+	}
+	started := startedPaths(f.service.log())
+	if len(started) != 1 || started[0] != program {
+		t.Errorf("the runner started %v, want only the check program %s and not the fallback %s", started, program, fallbackProgram)
 	}
 }
 

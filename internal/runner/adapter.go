@@ -388,9 +388,10 @@ func (s *supervisor) finish(ctx context.Context, err error) *execution {
 }
 
 // heartbeat renews the lease, stops the adapter when the response carries
-// a cancel request, and ends the invocation when the call fails.
+// a cancel request, and ends the invocation when the call fails. The call is
+// given up when the lease would end, as the keeper's is.
 func (s *supervisor) heartbeat(ctx context.Context) {
-	res, err := s.run.heartbeat(ctx)
+	res, err := s.run.heartbeatByLeaseEnd(ctx)
 	// The next heartbeat is due one interval after this one, with the
 	// timeout that it gave, also when it failed.
 	s.beat.Reset(heartbeatInterval(s.run.leaseTimeout))

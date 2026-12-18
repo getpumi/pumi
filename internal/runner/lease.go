@@ -97,6 +97,16 @@ func (r *run) heartbeat(ctx context.Context) (*runnerv1alpha1.HeartbeatResponse,
 	return res, nil
 }
 
+// heartbeatByLeaseEnd sends a heartbeat that is given up when the lease would
+// end, so that a call that hangs, rather than failing, cannot hold the keeper
+// or a supervision past the lease end (decision 0205). The keeper and the
+// supervision send their heartbeats through it.
+func (r *run) heartbeatByLeaseEnd(ctx context.Context) (*runnerv1alpha1.HeartbeatResponse, error) {
+	call, cancel := context.WithDeadline(ctx, r.leaseEnd())
+	defer cancel()
+	return r.heartbeat(call)
+}
+
 // lostBy returns the error that ends the lease when a heartbeat or a log
 // batch failed with err, or nil while the lease holds: while the control
 // plane cannot be reached, the lease holds until it would end, counted from
@@ -139,9 +149,7 @@ func (r *run) startKeeper(ctx context.Context) {
 // It returns when the next heartbeat is due, and false when the lease is lost,
 // whose error it keeps.
 func (r *run) keepOnce(ctx context.Context) (time.Time, bool) {
-	call, cancel := context.WithDeadline(ctx, r.leaseEnd())
-	res, err := r.heartbeat(call)
-	cancel()
+	res, err := r.heartbeatByLeaseEnd(ctx)
 	if err != nil {
 		if r.lost = r.lostBy(err); r.lost != nil {
 			return time.Time{}, false

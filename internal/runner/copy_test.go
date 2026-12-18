@@ -26,6 +26,11 @@ type copyResult struct {
 // the program is a named pipe, so the copy reads from it until the test
 // closes its writer. While it waits, the copy's file exists in dir and its
 // writer is open, so the test can act inside the running copy.
+//
+// While a copy is paused, writeCopy holds syscall.ForkLock for writing, so no
+// other test of the package can start a process until finish or the cleanup
+// closes the writer. The tests that pause do nothing that starts a process or
+// waits on one before they finish.
 type pausedCopy struct {
 	// dir is the directory of the copy, and source the directory of the
 	// program, whose name is "adapter".
@@ -36,54 +41,87 @@ type pausedCopy struct {
 	done   chan copyResult
 }
 
+// copyWait bounds each wait of a test on a paused copy, so that a copy that
+// fails or stops before the step the test waits for fails the test with
+// copyChecked's error instead of holding it until the timeout of go test.
+const copyWait = time.Minute
+
 // startPausedCopy starts copyChecked on a named pipe and returns once the
 // copy's file exists, which writeCopy creates after it has taken
-// syscall.ForkLock and before it reads the program.
+// syscall.ForkLock and before it reads the program. It fails the test when
+// copyChecked returns before then.
 func startPausedCopy(t *testing.T) *pausedCopy {
 	t.Helper()
 	sourceDir, dir := t.TempDir(), t.TempDir()
-	path := filepath.Join(sourceDir, "adapter")
-	if err := syscall.Mkfifo(path, 0o600); err != nil {
+	if err := syscall.Mkfifo(filepath.Join(sourceDir, "adapter"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	p := &pausedCopy{done: make(chan copyResult, 1)}
-	var err error
-	if p.source, err = os.OpenRoot(sourceDir); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = p.source.Close() })
-	if p.dir, err = os.OpenRoot(dir); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = p.dir.Close() })
+	p := &pausedCopy{source: openRoot(t, sourceDir), dir: openRoot(t, dir), done: make(chan copyResult, 1)}
 	go func() {
-		program, sum, err := copyChecked(dir, path)
+		program, sum, err := copyChecked(dir, filepath.Join(sourceDir, "adapter"))
 		p.done <- copyResult{program: program, sha256: sum, err: err}
 	}()
-	// The open of a named pipe for writing returns once copyChecked has
-	// opened it for reading.
-	if p.writer, err = p.source.OpenFile("adapter", os.O_WRONLY, 0); err != nil {
-		t.Fatal(err)
-	}
 	t.Cleanup(func() {
-		_ = p.writer.Close()
-		if r := <-p.done; r.program != nil {
+		if p.writer != nil {
+			_ = p.writer.Close()
+		}
+		if r := p.result(t); r.program != nil {
 			r.program.close()
 		}
 	})
-	for {
-		if _, err := p.dir.Lstat(copyName); err == nil {
-			return p
-		} else if !errors.Is(err, fs.ErrNotExist) {
+	// A non-blocking open of a named pipe for writing fails with ENXIO
+	// until copyChecked has opened it for reading.
+	p.wait(t, func() bool {
+		w, err := p.source.OpenFile("adapter", os.O_WRONLY|syscall.O_NONBLOCK, 0)
+		if err != nil && !errors.Is(err, syscall.ENXIO) {
 			t.Fatal(err)
 		}
-		time.Sleep(time.Millisecond)
+		p.writer = w
+		return w != nil
+	})
+	p.wait(t, func() bool {
+		_, err := p.dir.Lstat(copyName)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			t.Fatal(err)
+		}
+		return err == nil
+	})
+	return p
+}
+
+// wait waits until step reports true, and fails the test when copyChecked
+// returns first, or when copyWait passes.
+func (p *pausedCopy) wait(t *testing.T, step func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(copyWait); !step(); time.Sleep(time.Millisecond) {
+		select {
+		case r := <-p.done:
+			p.done <- r
+			t.Fatalf("copyChecked returned before the copy paused: %v", r.err)
+		default:
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the copy did not pause within %v", copyWait)
+		}
+	}
+}
+
+// result returns what copyChecked returned, and keeps it for a later call.
+func (p *pausedCopy) result(t *testing.T) copyResult {
+	t.Helper()
+	select {
+	case r := <-p.done:
+		p.done <- r
+		return r
+	case <-time.After(copyWait):
+		t.Fatalf("copyChecked did not return within %v after the writer of the named pipe was closed", copyWait)
+		return copyResult{}
 	}
 }
 
 // finish writes program to the named pipe, closes its writer, so that the copy
-// reads to the end, and returns what copyChecked returned. The program that
-// finish returns is closed when the test ends.
+// reads to the end, and returns what copyChecked returned. The cleanup of
+// startPausedCopy closes the program that finish returns.
 func (p *pausedCopy) finish(t *testing.T, program []byte) copyResult {
 	t.Helper()
 	if _, err := p.writer.Write(program); err != nil {
@@ -92,12 +130,8 @@ func (p *pausedCopy) finish(t *testing.T, program []byte) copyResult {
 	if err := p.writer.Close(); err != nil {
 		t.Fatal(err)
 	}
-	r := <-p.done
-	p.done <- copyResult{}
-	if r.program != nil {
-		t.Cleanup(r.program.close)
-	}
-	return r
+	p.writer = nil
+	return p.result(t)
 }
 
 // TestTheForkLockIsHeldWhileTheCopyIsWritten: while the writer of the copy is
@@ -161,8 +195,9 @@ func TestTheHashIsOfTheCopyWhenTheSourceChanges(t *testing.T) {
 // TestTheCopyIsRemovedWhenItsHashFails: when the read that hashes the copy
 // fails, copyChecked returns the error and removes the copy's name from its
 // directory (decision 0679, getpumi/pumi#365). The test makes the read fail by
-// putting a directory at the copy's name during the copy, so that the copy
-// that is opened and hashed is that directory.
+// putting a directory at the copy's name during the copy: writeCopy opens the
+// read-only descriptor of the copy by its name, so the copy that is opened and
+// hashed is that directory, and its read fails with EISDIR.
 //
 // Verifies: CST-001
 func TestTheCopyIsRemovedWhenItsHashFails(t *testing.T) {
@@ -177,6 +212,9 @@ func TestTheCopyIsRemovedWhenItsHashFails(t *testing.T) {
 	r := p.finish(t, []byte("program"))
 	if r.err == nil {
 		t.Fatal("copyChecked hashed a directory without an error")
+	}
+	if !errors.Is(r.err, syscall.EISDIR) {
+		t.Errorf("the error is %v, want EISDIR from the read that hashes the copy", r.err)
 	}
 	if r.program != nil {
 		t.Error("copyChecked returned a program with its error")

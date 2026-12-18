@@ -2187,3 +2187,80 @@ func TestTheArbitrationFactHoldsTheReversal(t *testing.T) {
 		})
 	}
 }
+
+// answered returns an approval.recorded of the plan p1 by person about tree,
+// rejected or approved, recorded by the read when read is not empty.
+func answered(t *testing.T, n int, person, tree string, rejected bool, read string) *cloudeventsv1.CloudEvent {
+	t.Helper()
+	answer := eventsv1alpha1.ApprovalRecorded_ANSWER_APPROVED
+	if rejected {
+		answer = eventsv1alpha1.ApprovalRecorded_ANSWER_REJECTED
+	}
+	e, err := events.New(&eventsv1alpha1.ApprovalRecorded{Person: person, Tree: tree, Answer: answer, Invocation: read},
+		events.Attributes{ID: fmt.Sprintf("e%d", n), Source: "/test", Tenant: "local", Subject: "p1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
+// TestARejectionGivesTheGatesFreshAttempts: the attempts of a gate count only
+// the plan's entries into it after its last rejection that counts, a person's
+// or one that a read of the reviews reports; a rejection that a read reports
+// after its cancel or while an approval of its tree stands, an approval, and a
+// rejection of another plan start nothing over, and the in-doubt attempts are
+// counted over the plan's whole life (decisions 0572 and 0684).
+func TestARejectionGivesTheGatesFreshAttempts(t *testing.T) {
+	t.Parallel()
+	p := byFact(t, "attempts")
+	checks := projections.Keys{Plan: "p1", Gate: "checks"}
+	want := func(gate string, n int64) *factsv1alpha1.Attempts {
+		return &factsv1alpha1.Attempts{Plan: "p1", Gate: gate, Value: n}
+	}
+	twice := []*cloudeventsv1.CloudEvent{
+		added(t, 1, "p1"),
+		move(t, 2, "implementing", "checking", "result", "checks"),
+		move(t, 3, "implementing", "implementing", projections.Failed, ""),
+		move(t, 4, "implementing", "checking", "result", "checks"),
+	}
+	rejected := append(slices.Clone(twice), answered(t, 5, "ann", "t1", true, ""))
+	if got := project(t, p, checks, rejected); !proto.Equal(got, want("checks", 0)) {
+		t.Errorf("the attempts of checks just after a person's rejection = %v, want 0", got)
+	}
+	again := append(slices.Clone(rejected), move(t, 6, "implementing", "checking", "result", "checks"))
+	if got := project(t, p, checks, again); !proto.Equal(got, want("checks", 1)) {
+		t.Errorf("the attempts of checks after the rejection and one entry = %v, want 1", got)
+	}
+	if got := project(t, p, projections.Keys{Plan: "p1", Gate: projections.InDoubt}, again); !proto.Equal(got, want(projections.InDoubt, 1)) {
+		t.Errorf("the in-doubt attempts after the rejection = %v, want 1, counted over the plan's whole life", got)
+	}
+	// A rejection that a read of the reviews reports counts too.
+	byRead := append(slices.Clone(twice), answered(t, 5, "rev", "t1", true, "read-1"), move(t, 6, "implementing", "checking", "result", "checks"))
+	if got := project(t, p, checks, byRead); !proto.Equal(got, want("checks", 1)) {
+		t.Errorf("the attempts of checks after a read's rejection and one entry = %v, want 1", got)
+	}
+	cancel := func(n int, read string) *cloudeventsv1.CloudEvent {
+		return event(t, n, &eventsv1alpha1.CancelRequested{Invocation: read, Plan: "p1", RequestedBy: "kernel"})
+	}
+	for name, log := range map[string][]*cloudeventsv1.CloudEvent{
+		"an approval": append(slices.Clone(twice), answered(t, 5, "ann", "t1", false, "")),
+		"a read's rejection after its cancel": append(slices.Clone(twice),
+			cancel(5, "read-1"), answered(t, 6, "rev", "t1", true, "read-1")),
+		"a read's rejection while an approval of its tree stands": append(slices.Clone(twice),
+			answered(t, 5, "ann", "t1", false, ""), answered(t, 6, "rev", "t1", true, "read-1")),
+		"a rejection of another plan": append(slices.Clone(twice), ofPlan(t, "p2", answered(t, 5, "ann", "t9", true, ""))),
+	} {
+		if got := project(t, p, checks, log); !proto.Equal(got, want("checks", 2)) {
+			t.Errorf("the attempts of checks after %s = %v, want 2", name, got)
+		}
+	}
+}
+
+// ofPlan returns e with the plan as its subject.
+func ofPlan(t *testing.T, plan string, e *cloudeventsv1.CloudEvent) *cloudeventsv1.CloudEvent {
+	t.Helper()
+	e.GetAttributes()["subject"] = &cloudeventsv1.CloudEvent_CloudEventAttributeValue{
+		Attr: &cloudeventsv1.CloudEvent_CloudEventAttributeValue_CeString{CeString: plan},
+	}
+	return e
+}

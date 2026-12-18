@@ -35,6 +35,7 @@ var reportTypes = []string{
 	events.TypeInvocationRequested, events.TypeInvocationStarted, events.TypeInvocationResult,
 	events.TypeUsageRecorded, events.TypeLeaseGranted, events.TypeLeaseReleased, events.TypeLeaseExpired,
 	events.TypeWarningRaised, events.TypeOverrideRecorded, events.TypeRulingReversed,
+	events.TypeApprovalRecorded, events.TypeCancelRequested,
 }
 
 // report runs pumi report.

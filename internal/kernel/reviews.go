@@ -210,7 +210,9 @@ func (r *planRun) followRejection(event string, a *eventsv1alpha1.ApprovalRecord
 // reported after the read's cancel was requested, or while a person's approval
 // of its tree stands. It does not count: it neither takes an approval back nor
 // sends the plan back (decision 0572). The projection of approved.by in
-// internal/controlplane/projections applies the same rule to approvals.
+// internal/controlplane/projections applies the same rule to approvals, and
+// shared.Rejections to the fresh attempts that a rejection gives the plan's
+// gates (decision 0684).
 func (r *planRun) lateRejection(a *eventsv1alpha1.ApprovalRecorded) bool {
 	return a.GetInvocation() != "" && a.GetAnswer() == eventsv1alpha1.ApprovalRecorded_ANSWER_REJECTED &&
 		(r.k.cancelledReads[a.GetInvocation()] || len(r.approvers(a.GetTree())) > 0)

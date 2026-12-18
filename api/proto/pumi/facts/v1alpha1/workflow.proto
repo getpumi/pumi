@@ -22,12 +22,13 @@ message ApprovedBy {
   repeated string value = 2 [(role) = ROLE_VALUE];
 }
 
-// Attempts is attempts: how many times the plan has entered the gate.
+// Attempts is attempts: how many times the plan has entered the gate since
+// its last rejection that counts (decision 0684).
 message Attempts {
   option (fact) = {
     name: "attempts"
     cedar_type: "Long"
-    producer: "counted from transition.fired"
+    producer: "counted from transition.fired since the last approval.recorded that rejects"
     source: SOURCE_MACHINE
   };
 

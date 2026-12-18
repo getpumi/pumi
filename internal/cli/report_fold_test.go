@@ -789,3 +789,53 @@ func TestReportCountsADenyThenAnAllowWithNoCountedTransitionAsOneAllow(t *testin
 		t.Errorf("the JSON compares scope %+v, want 1 disagreement", c)
 	}
 }
+
+// answer adds an approval.recorded of the plan p about the tree t1, rejected
+// or approved, recorded by the read when read is not empty.
+func answer(f *fakeLog, rejected bool, read string) {
+	a := eventsv1alpha1.ApprovalRecorded_ANSWER_APPROVED
+	if rejected {
+		a = eventsv1alpha1.ApprovalRecorded_ANSWER_REJECTED
+	}
+	attrs := f.next()
+	attrs.Subject = "p"
+	f.add(events.New(&eventsv1alpha1.ApprovalRecorded{Person: "ann", Tree: "t1", Answer: a, Invocation: read}, attrs))
+}
+
+// TestReportCountsTheAttemptsAfterTheLastRejectionAsTheAttemptsFactDoes: a
+// rejection that counts gives the plan's gates fresh attempts in the report,
+// as in the attempts fact, while each attempt before it keeps its own gate
+// outcome; a rejection that a read reports after its cancel starts nothing
+// over (decisions 0572 and 0684).
+//
+// Verifies: RPT-001, RPT-007
+func TestReportCountsTheAttemptsAfterTheLastRejectionAsTheAttemptsFactDoes(t *testing.T) {
+	t.Parallel()
+	f := &fakeLog{t: t}
+	addPlan(f, "p", "t", clock(10, 0))
+	enterGate(f, "checks", false)
+	enforced(f, "p", "checks", deny)
+	enterGate(f, "checks", false)
+	enforced(f, "p", "checks", deny)
+	answer(f, true, "")
+	enterGate(f, "checks", false)
+	enforced(f, "p", "checks", allow)
+	out := mustReport(t, f)
+	plan := section(t, out, "Plan p")
+	if got := field(plan, 4, "attempts"); got != "checks 1" {
+		t.Errorf("the plan p has attempts %q after a rejection and one entry, want checks 1\n%s", got, out)
+	}
+	if got := field(plan, 4, "gate outcomes"); got != "checks allow 1 deny 2" {
+		t.Errorf("the plan p has gate outcomes %q, want checks allow 1 deny 2, one for each attempt\n%s", got, out)
+	}
+
+	late := &fakeLog{t: t}
+	addPlan(late, "p", "t", clock(10, 0))
+	enterGate(late, "checks", false)
+	late.add(events.New(&eventsv1alpha1.CancelRequested{Invocation: "read-1", Plan: "p", RequestedBy: "kernel"}, late.next()))
+	answer(late, true, "read-1")
+	enterGate(late, "checks", false)
+	if got := field(section(t, mustReport(t, late), "Plan p"), 4, "attempts"); got != "checks 2" {
+		t.Errorf("the plan p has attempts %q after a read's rejection that came after its cancel, want checks 2", got)
+	}
+}

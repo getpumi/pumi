@@ -151,22 +151,25 @@ const Failed = "failed"
 const Asked = shared.Asked
 
 // attempts projects attempts: the number of transition.fired events into
-// the gate of the plan (decision 0136), 0 for a plan that exists and never
-// entered the gate (decision 0174). For the gate key InDoubt, it is the
-// number of the plan's transitions on in-doubt or failed back into the
-// state they left: the times it ran an invocation in doubt or a failed
+// the gate of the plan (decision 0136) after the plan's last rejection that
+// counts (decision 0684), 0 for a plan that exists and never entered the gate
+// since (decision 0174). For the gate key InDoubt, it is the number of the
+// plan's transitions on in-doubt or failed back into the state they left, over
+// the plan's whole life: the times it ran an invocation in doubt or a failed
 // invocation again from a state with no gate (decisions 0201 and 0237).
 func attempts() Projection {
 	return Projection{
 		Fact:  "attempts",
-		Types: []string{events.TypePlanAdded, events.TypeTransitionFired},
+		Types: []string{events.TypePlanAdded, events.TypeTransitionFired, events.TypeApprovalRecorded, events.TypeCancelRequested},
 		Project: func(keys Keys, evs []*cloudeventsv1.CloudEvent) (proto.Message, error) {
 			if ok, err := planned(keys.Plan, evs); err != nil || !ok || keys.Gate == "" {
 				return nil, err
 			}
 			c := attemptCount{plan: keys.Plan, gate: keys.Gate}
-			if err := each(evs, events.TypeTransitionFired, c.add); err != nil {
-				return nil, err
+			for _, e := range evs {
+				if err := c.read(e); err != nil {
+					return nil, err
+				}
 			}
 			return &factsv1alpha1.Attempts{Plan: keys.Plan, Gate: keys.Gate, Value: c.n}, nil
 		},
@@ -174,12 +177,45 @@ func attempts() Projection {
 }
 
 // attemptCount counts the attempts of one gate of one plan over its
-// transitions, in order, with the rule that pumi report also counts with
-// (shared.Attempts).
+// transitions, its answers and its cancels, in order, with the rules that pumi
+// report also counts with (shared.Attempts and shared.Rejections).
 type attemptCount struct {
 	plan, gate string
 	n          int64
 	rule       shared.Attempts
+	rejections shared.Rejections
+}
+
+// read counts the event e: a transition, an answer about a tree of the plan,
+// whose rejection that counts starts the count of a gate over (decision 0684),
+// or the cancel of an invocation of the plan.
+func (c *attemptCount) read(e *cloudeventsv1.CloudEvent) error {
+	switch e.GetType() {
+	case events.TypeTransitionFired:
+		var fired eventsv1alpha1.TransitionFired
+		if err := data(e, &fired); err != nil {
+			return err
+		}
+		c.add(&fired)
+	case events.TypeApprovalRecorded:
+		if e.GetAttributes()["subject"].GetCeString() != c.plan {
+			return nil
+		}
+		var a eventsv1alpha1.ApprovalRecorded
+		if err := data(e, &a); err != nil {
+			return err
+		}
+		if c.rejections.Counts(&a) && c.gate != InDoubt {
+			c.n = 0
+		}
+	case events.TypeCancelRequested:
+		var cancel eventsv1alpha1.CancelRequested
+		if err := data(e, &cancel); err != nil {
+			return err
+		}
+		c.rejections.Cancel(cancel.GetInvocation())
+	}
+	return nil
 }
 
 // add counts the transition fired.

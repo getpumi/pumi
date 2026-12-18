@@ -95,7 +95,7 @@ MergeStatus SHALL refuse a document that is not an external action with a forge 
 - **THEN** MergeStatus returns an error that names the status
 
 ### Requirement: [GRD-007] An update refuses what is not a well-formed merge
-The update of the trunk SHALL fail when the update's trunk commit or tree is not an object name, when the head commit has other than one parent, when the trunk's history back to the base is not all there, when the merged tree is not a tree, and when git merge-tree's conflicted file info is malformed. A conflict on a path with a newline, or whose merged file is not a blob, SHALL have no markers.
+The update of the trunk SHALL fail when the update's trunk commit or tree is not an object name, when the head commit has other than one parent, when the trunk's history back to the base is not all there, and when git merge-tree's conflicted file info is malformed. A conflict on a path with a newline, or whose merged file is not a blob, SHALL have no markers.
 
 #### Scenario: Names that are not object names
 - **WHEN** the update's output gives a trunk commit, or a trunk tree, that is not an object name

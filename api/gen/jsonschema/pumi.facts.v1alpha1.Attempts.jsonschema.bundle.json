@@ -3,7 +3,7 @@
     "pumi.facts.v1alpha1.Attempts.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
-      "description": "Attempts is attempts: how many times the plan has entered the gate.",
+      "description": "Attempts is attempts: how many times the plan has entered the gate since\n its last rejection that counts (decision 0684).",
       "properties": {
         "gate": {
           "default": "",

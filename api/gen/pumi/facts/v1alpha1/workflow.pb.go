@@ -79,7 +79,8 @@ func (x *ApprovedBy) GetValue() []string {
 	return nil
 }
 
-// Attempts is attempts: how many times the plan has entered the gate.
+// Attempts is attempts: how many times the plan has entered the gate since
+// its last rejection that counts (decision 0684).
 type Attempts struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The plan.
@@ -533,12 +534,12 @@ const file_pumi_facts_v1alpha1_workflow_proto_rawDesc = "" +
 	"ApprovedBy\x12\x18\n" +
 	"\x04tree\x18\x01 \x01(\tB\x04\x88\xb5\x18\x01R\x04tree\x12\x1a\n" +
 	"\x05value\x18\x02 \x03(\tB\x04\x88\xb5\x18\x02R\x05value:3\x82\xb5\x18/\n" +
-	"\vapproved.by\x12\vSet<String>\x1a\x11approval.recorded \x03\"\x91\x01\n" +
+	"\vapproved.by\x12\vSet<String>\x1a\x11approval.recorded \x03\"\xbf\x01\n" +
 	"\bAttempts\x12\x18\n" +
 	"\x04plan\x18\x01 \x01(\tB\x04\x88\xb5\x18\x01R\x04plan\x12\x18\n" +
 	"\x04gate\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\x04gate\x12\x1a\n" +
-	"\x05value\x18\x03 \x01(\x03B\x04\x88\xb5\x18\x02R\x05value:5\x82\xb5\x181\n" +
-	"\battempts\x12\x04Long\x1a\x1dcounted from transition.fired \x01\"\x8e\x01\n" +
+	"\x05value\x18\x03 \x01(\x03B\x04\x88\xb5\x18\x02R\x05value:c\x82\xb5\x18_\n" +
+	"\battempts\x12\x04Long\x1aKcounted from transition.fired since the last approval.recorded that rejects \x01\"\x8e\x01\n" +
 	"\fWarningsOpen\x12\x1e\n" +
 	"\aproject\x18\x01 \x01(\tB\x04\x88\xb5\x18\x01R\aproject\x12\x1a\n" +
 	"\x05value\x18\x02 \x01(\x03B\x04\x88\xb5\x18\x02R\x05value:B\x82\xb5\x18>\n" +

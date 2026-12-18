@@ -8,7 +8,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 
@@ -47,30 +46,10 @@ func (r *planRun) credit(invocation string) {
 	}
 }
 
-// followApproval records a person's answer about a tree of the plan: a later
-// rejection takes the person's approval of the tree back, unless it is a late
-// rejection of a read (lateRejection, decision 0572). The projection of
-// approved.by in internal/controlplane/projections applies the same rule; the
-// kernel cannot import it, so a change to the rule changes both.
-func (r *planRun) followApproval(a *eventsv1alpha1.ApprovalRecorded) {
-	if r.approvals == nil {
-		r.approvals = map[string]map[string]bool{}
-	}
-	if r.approvals[a.GetTree()] == nil {
-		r.approvals[a.GetTree()] = map[string]bool{}
-	}
-	r.approvals[a.GetTree()][a.GetPerson()] = a.GetAnswer() == eventsv1alpha1.ApprovalRecorded_ANSWER_APPROVED
-}
-
-// approvers returns the people whose approval of the tree stands, sorted.
+// approvers returns the people whose approval of the tree stands, sorted
+// (shared.Rejections).
 func (r *planRun) approvers(tree string) []string {
-	var people []string
-	for _, person := range slices.Sorted(maps.Keys(r.approvals[tree])) {
-		if r.approvals[tree][person] {
-			people = append(people, person)
-		}
-	}
-	return people
+	return r.answers.Approvers(tree)
 }
 
 // published returns, for each of people and in their order, the identity that

@@ -38,12 +38,19 @@ type planAcc struct {
 	// the end of an open stop is zero.
 	stopStart []time.Time
 	stopEnd   []time.Time
-	// attempts is the rule by which the plan's transitions use attempts, the
-	// one the attempts fact counts with.
-	attempts shared.Attempts
+	// attempts is the rule by which the plan's transitions use attempts, and
+	// rejections the rule by which its rejections give its gates fresh attempts
+	// (decision 0684), the ones the attempts fact counts with.
+	attempts   shared.Attempts
+	rejections shared.Rejections
+	// entries counts the attempts of each gate over the plan's whole life, which
+	// a rejection does not start over, so that the attempts before and after it
+	// stay apart.
+	entries map[string]int
 	// open holds the attempt of each gate that is in progress, by the number of
-	// attempts of the gate counted when its decisions were read, and groups holds
-	// every attempt in the order of its first decision (requirement RPT-007).
+	// attempts of the gate that entries counted when its decisions were read, and
+	// groups holds every attempt in the order of its first decision (requirement
+	// RPT-007).
 	open   map[attemptKey]*attemptAcc
 	groups []*attemptAcc
 }
@@ -83,7 +90,7 @@ type attemptAcc struct {
 // attempts of it that countAttempt has counted, and starts and registers it when
 // there is none. An action that is no gate gets a new attempt for each call.
 func (p *planAcc) attemptFor(action string, gated bool) *attemptAcc {
-	key := attemptKey{action: action, n: p.Attempts[action]}
+	key := attemptKey{action: action, n: p.entries[action]}
 	if gated {
 		if a, ok := p.open[key]; ok {
 			return a
@@ -201,6 +208,12 @@ func (r *reportReader) read(e *cloudeventsv1.CloudEvent, data any) {
 		if p, ok := r.byInvocation[d.GetInvocation()]; ok {
 			p.recorded[d.GetInvocation()] = d.GetUsage()
 		}
+	case *eventsv1alpha1.ApprovalRecorded:
+		if p, ok := r.byName[e.GetAttributes()["subject"].GetCeString()]; ok {
+			p.readAnswer(d)
+		}
+	case *eventsv1alpha1.CancelRequested:
+		r.readCancel(d)
 	case *eventsv1alpha1.LeaseGranted:
 		r.readLease(d.GetLease(), true)
 	case *eventsv1alpha1.LeaseReleased:
@@ -209,6 +222,19 @@ func (r *reportReader) read(e *cloudeventsv1.CloudEvent, data any) {
 		r.readLease(d.GetLease(), false)
 	default:
 		r.readCount(data)
+	}
+}
+
+// readCancel notes the cancel of an invocation for the plan it names, or else
+// the plan of the invocation, so that a rejection its read reports later does
+// not count (decision 0572).
+func (r *reportReader) readCancel(d *eventsv1alpha1.CancelRequested) {
+	p, ok := r.byName[d.GetPlan()]
+	if !ok {
+		p, ok = r.byInvocation[d.GetInvocation()]
+	}
+	if ok {
+		p.rejections.Cancel(d.GetInvocation())
 	}
 }
 
@@ -309,6 +335,19 @@ func (p *planAcc) readTransition(e *cloudeventsv1.CloudEvent, d *eventsv1alpha1.
 func (p *planAcc) countAttempt(d *eventsv1alpha1.TransitionFired) {
 	if p.attempts.Counts(d) && d.GetGate() != "" {
 		p.Attempts[d.GetGate()]++
+		if p.entries == nil {
+			p.entries = map[string]int{}
+		}
+		p.entries[d.GetGate()]++
+	}
+}
+
+// readAnswer notes an answer about a tree of the plan: a rejection that counts
+// gives the plan's gates fresh attempts, as in the attempts fact (decision
+// 0684).
+func (p *planAcc) readAnswer(a *eventsv1alpha1.ApprovalRecorded) {
+	if p.rejections.Follow(a) {
+		clear(p.Attempts)
 	}
 }
 

@@ -789,3 +789,80 @@ func TestReportCountsADenyThenAnAllowWithNoCountedTransitionAsOneAllow(t *testin
 		t.Errorf("the JSON compares scope %+v, want 1 disagreement", c)
 	}
 }
+
+// answer adds an approval.recorded of the plan about the tree t1 by ann,
+// rejected or approved, recorded by the read when read is not empty.
+func answer(f *fakeLog, plan string, rejected bool, read string) {
+	a := eventsv1alpha1.ApprovalRecorded_ANSWER_APPROVED
+	if rejected {
+		a = eventsv1alpha1.ApprovalRecorded_ANSWER_REJECTED
+	}
+	attrs := f.next()
+	attrs.Subject = plan
+	f.add(events.New(&eventsv1alpha1.ApprovalRecorded{Person: "ann", Tree: "t1", Answer: a, Invocation: read}, attrs))
+}
+
+// TestReportStartsTheAttemptsOverAfterARejection: a rejection gives the plan's
+// gates fresh attempts in the report, by the rule of the attempts fact, while
+// each attempt before it keeps its own gate outcome, and another plan's
+// attempts are left alone (decision 0684).
+//
+// Verifies: RPT-001, RPT-007
+func TestReportStartsTheAttemptsOverAfterARejection(t *testing.T) {
+	t.Parallel()
+	f := &fakeLog{t: t}
+	addPlan(f, "p", "t", clock(10, 0))
+	addPlan(f, "q", "t", clock(10, 0))
+	transition(f, clock(10, 1), &eventsv1alpha1.TransitionFired{Plan: "q", FromState: "a", ToState: "b", Trigger: "result", Gate: "checks"})
+	enterGate(f, "checks", false)
+	enforced(f, "p", "checks", deny)
+	enterGate(f, "checks", false)
+	enforced(f, "p", "checks", deny)
+	answer(f, "p", true, "")
+	enterGate(f, "checks", false)
+	enforced(f, "p", "checks", allow)
+	out := mustReport(t, f)
+	plan := section(t, out, "Plan p")
+	if got := field(plan, 4, "attempts"); got != "checks 1" {
+		t.Errorf("the plan p has attempts %q after a rejection and one entry, want checks 1\n%s", got, out)
+	}
+	if got := field(plan, 4, "gate outcomes"); got != "checks allow 1 deny 2" {
+		t.Errorf("the plan p has gate outcomes %q, want checks allow 1 deny 2, one for each attempt\n%s", got, out)
+	}
+	if got := field(section(t, out, "Plan q"), 4, "attempts"); got != "checks 1" {
+		t.Errorf("the plan q has attempts %q, want checks 1: the rejection of p leaves it alone\n%s", got, out)
+	}
+}
+
+// TestReportKeepsTheAttemptsAfterARejectionThatDoesNotCount: a rejection that a
+// read reports after its cancel, whether the cancel names the plan or only the
+// read, or while an approval of its tree stands, starts nothing over (decision
+// 0572).
+//
+// Verifies: RPT-001
+func TestReportKeepsTheAttemptsAfterARejectionThatDoesNotCount(t *testing.T) {
+	t.Parallel()
+	for name, before := range map[string]func(t *testing.T, f *fakeLog){
+		"a cancel that names the plan": func(_ *testing.T, f *fakeLog) {
+			f.add(events.New(&eventsv1alpha1.CancelRequested{Invocation: "read-1", Plan: "p", RequestedBy: "kernel"}, f.next()))
+		},
+		"a cancel that names only the read": func(t *testing.T, f *fakeLog) {
+			addInvocation(t, f, "p", "read-1", -1, 0)
+			f.add(events.New(&eventsv1alpha1.CancelRequested{Invocation: "read-1", RequestedBy: "kernel"}, f.next()))
+		},
+		"an approval of its tree": func(_ *testing.T, f *fakeLog) { answer(f, "p", false, "") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := &fakeLog{t: t}
+			addPlan(f, "p", "t", clock(10, 0))
+			enterGate(f, "checks", false)
+			before(t, f)
+			answer(f, "p", true, "read-1")
+			enterGate(f, "checks", false)
+			if got := field(section(t, mustReport(t, f), "Plan p"), 4, "attempts"); got != "checks 2" {
+				t.Errorf("the plan p has attempts %q after the read's rejection, want checks 2", got)
+			}
+		})
+	}
+}

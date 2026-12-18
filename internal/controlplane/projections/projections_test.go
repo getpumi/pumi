@@ -2187,3 +2187,73 @@ func TestTheArbitrationFactHoldsTheReversal(t *testing.T) {
 		})
 	}
 }
+
+// recorded returns the approval.recorded a with the plan as its subject, as
+// the control plane appends it.
+func recorded(t *testing.T, n int, plan string, a *eventsv1alpha1.ApprovalRecorded) *cloudeventsv1.CloudEvent {
+	t.Helper()
+	e, err := events.New(a, events.Attributes{ID: fmt.Sprintf("e%d", n), Source: "/test", Tenant: "local", Subject: plan})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
+// TestARejectionGivesTheGatesFreshAttempts: the attempts of a gate count only
+// the plan's entries into it after its last rejection that counts, a person's
+// or one that a read of the reviews reports; a rejection that a read reports
+// after its cancel or while an approval of its tree stands, an approval, and a
+// rejection of another plan start nothing over, and the in-doubt attempts are
+// counted over the plan's whole life (decisions 0572 and 0684).
+func TestARejectionGivesTheGatesFreshAttempts(t *testing.T) {
+	t.Parallel()
+	p := byFact(t, "attempts")
+	checks := projections.Keys{Plan: "p1", Gate: "checks"}
+	want := func(gate string, n int64) *factsv1alpha1.Attempts {
+		return &factsv1alpha1.Attempts{Plan: "p1", Gate: gate, Value: n}
+	}
+	yes, no := eventsv1alpha1.ApprovalRecorded_ANSWER_APPROVED, eventsv1alpha1.ApprovalRecorded_ANSWER_REJECTED
+	twice := []*cloudeventsv1.CloudEvent{
+		added(t, 1, "p1"),
+		move(t, 2, "implementing", "checking", "result", "checks"),
+		move(t, 3, "implementing", "implementing", projections.Failed, ""),
+		move(t, 4, "implementing", "checking", "result", "checks"),
+	}
+	rejected := append(slices.Clone(twice), recorded(t, 5, "p1", &eventsv1alpha1.ApprovalRecorded{Person: "ann", Tree: "t1", Answer: no}))
+	if got := project(t, p, checks, rejected); !proto.Equal(got, want("checks", 0)) {
+		t.Errorf("the attempts of checks just after a person's rejection = %v, want 0", got)
+	}
+	again := append(slices.Clone(rejected), move(t, 6, "implementing", "checking", "result", "checks"))
+	if got := project(t, p, checks, again); !proto.Equal(got, want("checks", 1)) {
+		t.Errorf("the attempts of checks after the rejection and one entry = %v, want 1", got)
+	}
+	if got := project(t, p, projections.Keys{Plan: "p1", Gate: projections.InDoubt}, again); !proto.Equal(got, want(projections.InDoubt, 1)) {
+		t.Errorf("the in-doubt attempts after the rejection = %v, want 1, counted over the plan's whole life", got)
+	}
+	// A rejection that a read of the reviews reports counts too.
+	byRead := append(slices.Clone(twice),
+		recorded(t, 5, "p1", &eventsv1alpha1.ApprovalRecorded{Person: "rev", Tree: "t1", Answer: no, Invocation: "read-1"}),
+		move(t, 6, "implementing", "checking", "result", "checks"))
+	if got := project(t, p, checks, byRead); !proto.Equal(got, want("checks", 1)) {
+		t.Errorf("the attempts of checks after a read's rejection and one entry = %v, want 1", got)
+	}
+	cancel := event(t, 5, &eventsv1alpha1.CancelRequested{Invocation: "read-1", Plan: "p1", RequestedBy: "kernel"})
+	for name, more := range map[string][]*cloudeventsv1.CloudEvent{
+		"an approval": {recorded(t, 5, "p1", &eventsv1alpha1.ApprovalRecorded{Person: "ann", Tree: "t1", Answer: yes})},
+		"a read's rejection after its cancel": {
+			cancel, recorded(t, 6, "p1", &eventsv1alpha1.ApprovalRecorded{Person: "rev", Tree: "t1", Answer: no, Invocation: "read-1"}),
+		},
+		"a read's rejection while an approval of its tree stands": {
+			recorded(t, 5, "p1", &eventsv1alpha1.ApprovalRecorded{Person: "ann", Tree: "t1", Answer: yes}),
+			recorded(t, 6, "p1", &eventsv1alpha1.ApprovalRecorded{Person: "rev", Tree: "t1", Answer: no, Invocation: "read-1"}),
+		},
+		"a rejection of another plan": {recorded(t, 5, "p2", &eventsv1alpha1.ApprovalRecorded{Person: "ann", Tree: "t9", Answer: no})},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if got := project(t, p, checks, append(slices.Clone(twice), more...)); !proto.Equal(got, want("checks", 2)) {
+				t.Errorf("the attempts of checks = %v, want 2", got)
+			}
+		})
+	}
+}

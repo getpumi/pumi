@@ -15,7 +15,6 @@ package projections
 
 import (
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 
@@ -151,22 +150,25 @@ const Failed = "failed"
 const Asked = shared.Asked
 
 // attempts projects attempts: the number of transition.fired events into
-// the gate of the plan (decision 0136), 0 for a plan that exists and never
-// entered the gate (decision 0174). For the gate key InDoubt, it is the
-// number of the plan's transitions on in-doubt or failed back into the
-// state they left: the times it ran an invocation in doubt or a failed
+// the gate of the plan (decision 0136) after the plan's last rejection that
+// counts (decision 0684), 0 for a plan that exists and never entered the gate
+// since (decision 0174). For the gate key InDoubt, it is the number of the
+// plan's transitions on in-doubt or failed back into the state they left, over
+// the plan's whole life: the times it ran an invocation in doubt or a failed
 // invocation again from a state with no gate (decisions 0201 and 0237).
 func attempts() Projection {
 	return Projection{
 		Fact:  "attempts",
-		Types: []string{events.TypePlanAdded, events.TypeTransitionFired},
+		Types: []string{events.TypePlanAdded, events.TypeTransitionFired, events.TypeApprovalRecorded, events.TypeCancelRequested},
 		Project: func(keys Keys, evs []*cloudeventsv1.CloudEvent) (proto.Message, error) {
 			if ok, err := planned(keys.Plan, evs); err != nil || !ok || keys.Gate == "" {
 				return nil, err
 			}
 			c := attemptCount{plan: keys.Plan, gate: keys.Gate}
-			if err := each(evs, events.TypeTransitionFired, c.add); err != nil {
-				return nil, err
+			for _, e := range evs {
+				if err := c.read(e); err != nil {
+					return nil, err
+				}
 			}
 			return &factsv1alpha1.Attempts{Plan: keys.Plan, Gate: keys.Gate, Value: c.n}, nil
 		},
@@ -174,12 +176,45 @@ func attempts() Projection {
 }
 
 // attemptCount counts the attempts of one gate of one plan over its
-// transitions, in order, with the rule that pumi report also counts with
-// (shared.Attempts).
+// transitions, its answers and its cancels, in order, with the rules that pumi
+// report also counts with (shared.Attempts and shared.Rejections).
 type attemptCount struct {
 	plan, gate string
 	n          int64
 	rule       shared.Attempts
+	rejections shared.Rejections
+}
+
+// read counts the event e: a transition, an answer about a tree of the plan,
+// whose rejection that counts starts the count of a gate over (decision 0684),
+// or the cancel of an invocation of the plan.
+func (c *attemptCount) read(e *cloudeventsv1.CloudEvent) error {
+	switch e.GetType() {
+	case events.TypeTransitionFired:
+		var fired eventsv1alpha1.TransitionFired
+		if err := data(e, &fired); err != nil {
+			return err
+		}
+		c.add(&fired)
+	case events.TypeApprovalRecorded:
+		if e.GetAttributes()["subject"].GetCeString() != c.plan {
+			return nil
+		}
+		var a eventsv1alpha1.ApprovalRecorded
+		if err := data(e, &a); err != nil {
+			return err
+		}
+		if c.rejections.Follow(&a) && c.gate != InDoubt {
+			c.n = 0
+		}
+	case events.TypeCancelRequested:
+		var cancel eventsv1alpha1.CancelRequested
+		if err := data(e, &cancel); err != nil {
+			return err
+		}
+		c.rejections.Cancel(cancel.GetInvocation())
+	}
+	return nil
 }
 
 // add counts the transition fired.
@@ -269,14 +304,14 @@ func openWarnings(project string, evs []*cloudeventsv1.CloudEvent) (int64, error
 	return n, nil
 }
 
-// approvedBy projects approved.by: the people whose last approval.recorded
-// for the head tree approved it, sorted, so that a later rejection takes a
-// person's approval back, unless a read of the reviews reported the
-// rejection while an approval of the tree stands (decision 0572). It is empty
-// for a tree nobody approved, once the plan of the decision exists (decision
-// 0174). The kernel's followApproval in
-// internal/kernel applies the same rule to the Approved-by trailers of a merge
-// message; it cannot import this package, so a change to the rule changes both.
+// approvedBy projects approved.by: the people whose last answer about the head
+// tree approved it, sorted, so that a later rejection takes a person's approval
+// back, unless it is a rejection that does not count (decision 0572), by the
+// rule that the kernel also follows (shared.Rejections). It is empty for a tree
+// nobody approved, once the plan of the decision exists (decision 0174). It
+// reads no cancels: when a read reports a rejection after its cancel and no
+// approval of its tree stands, there is no approval to take back, so the
+// approvers are the same whether the rejection counts or not.
 func approvedBy() Projection {
 	return Projection{
 		Fact:  "approved.by",
@@ -285,36 +320,13 @@ func approvedBy() Projection {
 			if ok, err := planned(keys.Plan, evs); err != nil || !ok || keys.HeadTree == "" {
 				return nil, err
 			}
-			approved := map[string]bool{}
-			err := each(evs, events.TypeApprovalRecorded, func(a *eventsv1alpha1.ApprovalRecorded) {
-				if a.GetTree() != keys.HeadTree {
-					return
-				}
-				followAnswer(approved, a)
-			})
-			if err != nil {
+			var answers shared.Rejections
+			if err := each(evs, events.TypeApprovalRecorded, func(a *eventsv1alpha1.ApprovalRecorded) { answers.Follow(a) }); err != nil {
 				return nil, err
 			}
-			people := []string{}
-			for person, yes := range approved {
-				if yes {
-					people = append(people, person)
-				}
-			}
-			slices.Sort(people)
-			return &factsv1alpha1.ApprovedBy{Tree: keys.HeadTree, Value: people}, nil
+			return &factsv1alpha1.ApprovedBy{Tree: keys.HeadTree, Value: append([]string{}, answers.Approvers(keys.HeadTree)...)}, nil
 		},
 	}
-}
-
-// followAnswer records a's answer in approved, the answers about its tree by
-// person. A rejection that a read of the reviews reports does not take a
-// standing approval back (decision 0572).
-func followAnswer(approved map[string]bool, a *eventsv1alpha1.ApprovalRecorded) {
-	if a.GetInvocation() != "" && slices.Contains(slices.Collect(maps.Values(approved)), true) {
-		return
-	}
-	approved[a.GetPerson()] = a.GetAnswer() == eventsv1alpha1.ApprovalRecorded_ANSWER_APPROVED
 }
 
 // invocationTypes are the event types that the facts of an invocation of a

@@ -455,13 +455,13 @@ type planRun struct {
 	summary   string
 	followUps []*workflowv1alpha1.FollowUp
 	// writers are the harnesses and models of the agent runs whose result's
-	// tree became the plan's tree, in order, each once, and approvals holds, by
-	// tree, whether each person's last answer about it approved it: what the
-	// trailers of the merge message name. mergeDecision is the decision.made of
+	// tree became the plan's tree, in order, each once, and answers follows, by
+	// tree, whether each person's last answer about it that counts approved it:
+	// what the trailers of the merge message name (decision 0572). mergeDecision is the decision.made of
 	// merge that allowed the plan's last move to merge, or empty (approved-merge
 	// AMG-004 and AMG-006).
 	writers       []codeWriter
-	approvals     map[string]map[string]bool
+	answers       shared.Rejections
 	mergeDecision string
 	// planText is the plan of the plan's last planning output, and changes
 	// its list of changes to the rough definition of done and the
@@ -1596,11 +1596,8 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 		if err := unpack(e, &a); err != nil {
 			return err
 		}
-		if r, ok := k.plans[subjectOf(e)]; ok && !r.lateRejection(&a) {
-			r.followApproval(&a)
-			if a.GetAnswer() == eventsv1alpha1.ApprovalRecorded_ANSWER_REJECTED {
-				r.followRejection(e.GetId(), &a)
-			}
+		if r, ok := k.plans[subjectOf(e)]; ok && r.answers.Follow(&a) {
+			r.followRejection(e.GetId(), &a)
 		}
 		return nil
 	},

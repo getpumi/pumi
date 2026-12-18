@@ -346,7 +346,7 @@ func (p *planAcc) countAttempt(d *eventsv1alpha1.TransitionFired) {
 // gives the plan's gates fresh attempts, as in the attempts fact (decision
 // 0684).
 func (p *planAcc) readAnswer(a *eventsv1alpha1.ApprovalRecorded) {
-	if p.rejections.Counts(a) {
+	if p.rejections.Follow(a) {
 		clear(p.Attempts)
 	}
 }

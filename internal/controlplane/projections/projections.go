@@ -15,7 +15,6 @@ package projections
 
 import (
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 
@@ -205,7 +204,7 @@ func (c *attemptCount) read(e *cloudeventsv1.CloudEvent) error {
 		if err := data(e, &a); err != nil {
 			return err
 		}
-		if c.rejections.Counts(&a) && c.gate != InDoubt {
+		if c.rejections.Follow(&a) && c.gate != InDoubt {
 			c.n = 0
 		}
 	case events.TypeCancelRequested:
@@ -305,14 +304,14 @@ func openWarnings(project string, evs []*cloudeventsv1.CloudEvent) (int64, error
 	return n, nil
 }
 
-// approvedBy projects approved.by: the people whose last approval.recorded
-// for the head tree approved it, sorted, so that a later rejection takes a
-// person's approval back, unless a read of the reviews reported the
-// rejection while an approval of the tree stands (decision 0572). It is empty
-// for a tree nobody approved, once the plan of the decision exists (decision
-// 0174). The kernel's followApproval in
-// internal/kernel applies the same rule to the Approved-by trailers of a merge
-// message; it cannot import this package, so a change to the rule changes both.
+// approvedBy projects approved.by: the people whose last answer about the head
+// tree approved it, sorted, so that a later rejection takes a person's approval
+// back, unless it is a rejection that does not count (decision 0572), by the
+// rule that the kernel also follows (shared.Rejections). It is empty for a tree
+// nobody approved, once the plan of the decision exists (decision 0174). It
+// reads no cancels: when a read reports a rejection after its cancel and no
+// approval of its tree stands, there is no approval to take back, so the
+// approvers are the same whether the rejection counts or not.
 func approvedBy() Projection {
 	return Projection{
 		Fact:  "approved.by",
@@ -321,36 +320,13 @@ func approvedBy() Projection {
 			if ok, err := planned(keys.Plan, evs); err != nil || !ok || keys.HeadTree == "" {
 				return nil, err
 			}
-			approved := map[string]bool{}
-			err := each(evs, events.TypeApprovalRecorded, func(a *eventsv1alpha1.ApprovalRecorded) {
-				if a.GetTree() != keys.HeadTree {
-					return
-				}
-				followAnswer(approved, a)
-			})
-			if err != nil {
+			var answers shared.Rejections
+			if err := each(evs, events.TypeApprovalRecorded, func(a *eventsv1alpha1.ApprovalRecorded) { answers.Follow(a) }); err != nil {
 				return nil, err
 			}
-			people := []string{}
-			for person, yes := range approved {
-				if yes {
-					people = append(people, person)
-				}
-			}
-			slices.Sort(people)
-			return &factsv1alpha1.ApprovedBy{Tree: keys.HeadTree, Value: people}, nil
+			return &factsv1alpha1.ApprovedBy{Tree: keys.HeadTree, Value: append([]string{}, answers.Approvers(keys.HeadTree)...)}, nil
 		},
 	}
-}
-
-// followAnswer records a's answer in approved, the answers about its tree by
-// person. A rejection that a read of the reviews reports does not take a
-// standing approval back (decision 0572).
-func followAnswer(approved map[string]bool, a *eventsv1alpha1.ApprovalRecorded) {
-	if a.GetInvocation() != "" && slices.Contains(slices.Collect(maps.Values(approved)), true) {
-		return
-	}
-	approved[a.GetPerson()] = a.GetAnswer() == eventsv1alpha1.ApprovalRecorded_ANSWER_APPROVED
 }
 
 // invocationTypes are the event types that the facts of an invocation of a

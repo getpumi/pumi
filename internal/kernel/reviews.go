@@ -123,6 +123,7 @@ func (r *planRun) cancelRead(ctx context.Context) error {
 // forgetRead takes the cancelled read out of the plan's running reads.
 func (r *planRun) forgetRead(read string) {
 	r.k.cancelledReads[read] = true
+	r.answers.Cancel(read)
 	if r.review.read == read {
 		r.review.read, r.review.reported = "", false
 	}
@@ -209,13 +210,9 @@ func (r *planRun) followRejection(event string, a *eventsv1alpha1.ApprovalRecord
 // lateRejection reports whether a is a rejection that a read of the reviews
 // reported after the read's cancel was requested, or while a person's approval
 // of its tree stands. It does not count: it neither takes an approval back nor
-// sends the plan back (decision 0572). The projection of approved.by in
-// internal/controlplane/projections applies the same rule to approvals, and
-// shared.Rejections to the fresh attempts that a rejection gives the plan's
-// gates (decision 0684).
+// sends the plan back (decision 0572, shared.Rejections).
 func (r *planRun) lateRejection(a *eventsv1alpha1.ApprovalRecorded) bool {
-	return a.GetInvocation() != "" && a.GetAnswer() == eventsv1alpha1.ApprovalRecorded_ANSWER_REJECTED &&
-		(r.k.cancelledReads[a.GetInvocation()] || len(r.approvers(a.GetTree())) > 0)
+	return r.answers.Late(a)
 }
 
 // reportedRejection returns the rejection that e records, when it is one that a

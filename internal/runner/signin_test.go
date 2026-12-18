@@ -10,6 +10,7 @@ import (
 
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
 )
 
 // The tests of the sign-in path, where the harness talks to the provider
@@ -228,6 +229,10 @@ func TestAFigureOfAnUnlistedModelFailsASignInRun(t *testing.T) {
 	if !strings.Contains(f.service.log(), fakeAdapterPrefix+"standard input closed") {
 		t.Errorf("the runner did not stop the adapter; the log is\n%s", f.service.log())
 	}
+	// The run stopped because of the figure, not because a cap was reached.
+	if log := f.service.log(); !strings.Contains(log, runnerPrefix+"the runner stops the adapter of plan-1/1: ") || strings.Contains(log, "reached its token or cost cap with") {
+		t.Errorf("the log does not say that the runner stopped the adapter for the figure, or says that a cap did; the runner's lines are\n%s", runnerLines(log))
+	}
 }
 
 // TestAnUnpricedFigureFailsTheInvocationWhateverElseHappens: usage that cannot
@@ -250,7 +255,6 @@ func TestAnUnpricedFigureFailsTheInvocationWhateverElseHappens(t *testing.T) {
 			f.doc.Budget = &harnessv1alpha1.Usage{Tokens: oneFigureTokens - 1}
 		}, false},
 		{"a cancel during the grace period and a kill", "unlisted figure then ignore stop", func(f *fixture) {
-			f.cfg.Grace = 500 * time.Millisecond
 			f.cancelOnceLogged(fakeAdapterPrefix + "standard input closed")
 		}, true},
 	} {
@@ -259,7 +263,15 @@ func TestAnUnpricedFigureFailsTheInvocationWhateverElseHappens(t *testing.T) {
 			f := newFixture(t, c.mode)
 			f.signIn()
 			c.setup(f)
-			report := f.runOne(t)
+			run := f.runOne
+			if c.cancelSeen {
+				// The adapter ignores the stop and is killed when the end of the
+				// grace period fires, after the runner saw the cancel.
+				run = func(t *testing.T) *runnerv1alpha1.ReportRequest {
+					return f.runOneKilledAfter(t, "asked to cancel the invocation")
+				}
+			}
+			report := run(t)
 			if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED {
 				t.Errorf("the outcome is %v, want failed; the log is\n%s", report.GetOutcome(), f.service.log())
 			}
@@ -268,6 +280,54 @@ func TestAnUnpricedFigureFailsTheInvocationWhateverElseHappens(t *testing.T) {
 			}
 			if seen := strings.Contains(f.service.log(), "asked to cancel the invocation"); c.cancelSeen && !seen {
 				t.Errorf("the log does not show that the runner saw the cancel request; it is\n%s", f.service.log())
+			}
+		})
+	}
+}
+
+// TestAFigureAfterACancelOnTheSignInPath: a figure that cannot be priced and
+// that the adapter passes after a cancel stopped it fails the invocation, and
+// figures that reach the token cap after a cancel leave it cancelled, with no
+// note that the cap stopped it. The test fires the end of the grace period
+// through the seam, after the adapter passed its figures.
+//
+// Verifies: GRD-005
+func TestAFigureAfterACancelOnTheSignInPath(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name, mode string
+		budget     *harnessv1alpha1.Usage
+		want       eventsv1alpha1.InvocationFinished_Outcome
+	}{
+		{"an unpriced figure", "stop then an unlisted figure", nil, eventsv1alpha1.InvocationFinished_OUTCOME_FAILED},
+		{"the token cap", "stop then figures", &harnessv1alpha1.Usage{Tokens: 5 * oneFigureTokens}, eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t, c.mode)
+			f.signIn()
+			if c.budget != nil {
+				f.doc.Budget = c.budget
+			}
+			grace := newFiredByTest()
+			f.cfg.timers = timers{grace: grace.make}
+			f.cancelOnceWritten("pid")
+			report := f.runOneDriven(t, func() {
+				defer grace.fire(t)
+				waitFor(t, f.logHolds(fakeAdapterPrefix+afterTheStop))
+				// Two more heartbeats leave the supervisor time to take the
+				// figures that the adapter passed before its line.
+				beats := f.service.heartbeatCount()
+				waitFor(t, func() bool { return f.service.heartbeatCount() >= beats+2 })
+			})
+			if report.GetOutcome() != c.want {
+				t.Errorf("the outcome is %v, want %v; the runner's lines are\n%s", report.GetOutcome(), c.want, runnerLines(f.service.log()))
+			}
+			if !strings.Contains(f.service.log(), "asked to cancel the invocation") {
+				t.Error("the log does not show that the runner saw the cancel request")
+			}
+			if strings.Contains(f.service.log(), "reached its token or cost cap with") {
+				t.Errorf("the log says that the cap stopped the adapter, which the cancel stopped first; the runner's lines are\n%s", runnerLines(f.service.log()))
 			}
 		})
 	}

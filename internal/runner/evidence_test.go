@@ -539,7 +539,9 @@ func TestTheRunnerRunsEachCommandAgain(t *testing.T) {
 			_, err := os.Stat(marker)
 			return err == nil
 		}
+		joinGrace := f.fireTheGraceWhenItStarts(t)
 		report := f.runOne(t)
+		joinGrace()
 		if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED || report.GetResult().GetEvidenceCheck() != nil {
 			t.Errorf("the outcome is %v with the check %v, want cancelled with none; the log is\n%s",
 				report.GetOutcome(), report.GetResult().GetEvidenceCheck(), f.service.log())
@@ -550,7 +552,11 @@ func TestTheRunnerRunsEachCommandAgain(t *testing.T) {
 		f := judgeFixture(t, reviewWith(ran("sleep 60", 0, "")))
 		f.cfg.Grace = rerunGrace
 		f.doc.Budget.Seconds = 5
+		// The limit is the wall time itself, which passes in real time; the
+		// end of the grace period after it is fired through the seam.
+		joinGrace := f.fireTheGraceWhenItStarts(t)
 		report := f.runOne(t)
+		joinGrace()
 		if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED || report.GetResult().GetOutput() != "" {
 			t.Errorf("the outcome is %v with the output %q, want cap reached with none; the log is\n%s",
 				report.GetOutcome(), report.GetResult().GetOutput(), f.service.log())
@@ -1000,9 +1006,9 @@ func TestACancelDuringQuoteCheckingKeepsNoOutput(t *testing.T) {
 	}
 }
 
-// TestALeaseThatEndsDuringARerunEndsTheInvocationWithoutAReport takes about
-// five seconds, because the rerun it stops runs out rerunGrace (decisions 0583
-// and 0586).
+// TestALeaseThatEndsDuringARerunEndsTheInvocationWithoutAReport fires the end of
+// the grace period of the rerun that it stops through the seam of timers.go, so
+// that the rerun is not left to run out rerunGrace (decisions 0583 and 0586).
 //
 // Verifies: EVD-003
 func TestALeaseThatEndsDuringARerunEndsTheInvocationWithoutAReport(t *testing.T) {
@@ -1012,7 +1018,9 @@ func TestALeaseThatEndsDuringARerunEndsTheInvocationWithoutAReport(t *testing.T)
 	f.cfg.Grace = rerunGrace
 	f.cfg.Service = &failingHeartbeats{fakeService: f.service, when: func() bool { return exists(marker) },
 		err: connect.NewError(connect.CodeAborted, "the lease is not current")}
+	joinGrace := f.fireTheGraceWhenItStarts(t)
 	claimed, err := RunOne(t.Context(), f.cfg)
+	joinGrace()
 	if !claimed || err == nil || !strings.Contains(err.Error(), "the lease is not current") {
 		t.Errorf("RunOne = %v, %v; want true and the heartbeat's error; the log is\n%s", claimed, err, f.service.log())
 	}
@@ -1112,9 +1120,10 @@ func TestALeaseLostBetweenTwoEvidenceCommandsRunsNoMoreOfThem(t *testing.T) {
 	}
 }
 
-// TestACancelDuringARerunKeepsNoOutput takes about five seconds, because the
-// command that the cancel stops, sleep 60, ignores the request to stop and the
-// runner kills it only after rerunGrace (decisions 0583 and 0586).
+// TestACancelDuringARerunKeepsNoOutput: the command that the cancel stops,
+// sleep 60, ignores the request to stop, and the runner kills it when the grace
+// period ends, which the test fires through the seam of timers.go instead of
+// waiting out rerunGrace (decisions 0583 and 0586).
 //
 // A cancel while the runner runs an evidence command again ends the invocation
 // cancelled with no structured output and no output files, and the blob store
@@ -1128,7 +1137,9 @@ func TestACancelDuringARerunKeepsNoOutput(t *testing.T) {
 	f := judgeFixture(t, reviewWith(ran("sleep 60", 0, "")))
 	f.cfg.Grace = rerunGrace
 	f.cancelOnceLogged("runs the command `sleep 60` again")
+	joinGrace := f.fireTheGraceWhenItStarts(t)
 	report := f.runOne(t)
+	joinGrace()
 	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED {
 		t.Errorf("the outcome is %v, want cancelled; the log is\n%s", report.GetOutcome(), f.service.log())
 	}
@@ -1287,7 +1298,68 @@ func TestAQuoteThatDoesNotResolveKeepsNothingTheJudgeTyped(t *testing.T) {
 	}
 }
 
-// Verifies: QIX-005
+// TestACheckWithAJudgesOutputHasNoEvidenceCheck: only an agent run's output has
+// its evidence checked, so a check whose program reports a judge's message has
+// none, though its quote would not hold.
+//
+// Verifies: GRD-008
+func TestACheckWithAJudgesOutputHasNoEvidenceCheck(t *testing.T) {
+	t.Parallel()
+	out := reviewWith(fileQuote("main.go", "nothing"))
+	data, err := protojson.Marshal(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, _ := newCheckFixture(t, "judge")
+	setFake(t, fakeAdapterOutput, string(data))
+	f.doc.OutputMessage = string(out.ProtoReflect().Descriptor().FullName())
+	report := f.runOne(t)
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED || report.GetResult().GetOutput() == "" {
+		t.Fatalf("the outcome is %v with the output %q, want succeeded with an output; the runner's lines are\n%s",
+			report.GetOutcome(), report.GetResult().GetOutput(), runnerLines(f.service.log()))
+	}
+	if check := report.GetResult().GetEvidenceCheck(); check != nil {
+		t.Errorf("the check's result has the evidence check %v, want none", check)
+	}
+}
+
+// TestAJudgeThatIsNoSideCountsACommandAndRecordsNoRerun: the evidence check of a
+// judge that is not a side of an arbitration runs the command again and counts
+// it, and records no rerun (arbitration ARB-004).
+//
+// Verifies: GRD-008
+func TestAJudgeThatIsNoSideCountsACommandAndRecordsNoRerun(t *testing.T) {
+	t.Parallel()
+	f := judgeFixture(t, reviewWith(ran("test -f go.mod", 0, "")))
+	check := checkOf(t, f)
+	checkProblems(t, check)
+	if check.GetCommands() != 1 || len(check.GetReruns()) != 0 {
+		t.Errorf("the check counts %d commands and records the reruns %v, want 1 and none", check.GetCommands(), check.GetReruns())
+	}
+}
+
+// TestAQuoteOfALabelledDoneWhenLineHoldsTheTextWithoutTheLabel: a handoff quote
+// of the paragraph `Done when: the tests pass` holds `the tests pass`, which is
+// what the sub-narrative's done-when part holds.
+//
+// Verifies: GRD-008
+func TestAQuoteOfALabelledDoneWhenLineHoldsTheTextWithoutTheLabel(t *testing.T) {
+	t.Parallel()
+	f := judgeFixture(t, reviewWith(&harnessv1alpha1.Evidence{HandoffQuote: &harnessv1alpha1.Evidence_HandoffQuote{Unit: "E/Sub-narratives/One/2"}}))
+	f.doc.Handoff = &eventsv1alpha1.PlanAdded_Handoff{
+		Document:      "# E\n\n## Epic narrative\n\nE.\n\n## Background\n\nB.\n\n## Sub-narratives\n\n### One\n\nN.\n\nDone when: the tests pass\n",
+		EpicNarrative: "E.", Background: "B.",
+		SubNarratives: []*eventsv1alpha1.PlanAdded_SubNarrative{{Title: "One", Narrative: "N.", DoneWhen: "the tests pass"}},
+	}
+	var got workflowv1alpha1.PlanReviewOutput
+	checkProblems(t, reportedOutput(t, f, &got))
+	q := got.GetPoints()[0].GetEvidence()[0].GetHandoffQuote()
+	if q.GetText() != "the tests pass" || q.GetPart() != harnessv1alpha1.Evidence_HandoffQuote_PART_DONE_WHEN || q.GetSubNarrative() != "One" {
+		t.Errorf("the reported handoff quote is %v, want the text without its label, in the done-when part of One", q)
+	}
+}
+
+// Verifies: GRD-008, QIX-005
 func TestOnlyARunGrantedPumiQuoteHasIt(t *testing.T) {
 	t.Parallel()
 	t.Run("a run not granted it", func(t *testing.T) {
@@ -1305,8 +1377,8 @@ func TestOnlyARunGrantedPumiQuoteHasIt(t *testing.T) {
 		f := judgeFixture(t, reviewWith(fileQuote("go.mod", "1")))
 		f.cfg.QuoteProgram = ""
 		report := f.runOne(t)
-		if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED || !strings.Contains(f.service.log(), "pumi-quote") {
-			t.Errorf("the run's outcome is %v and its log\n%s\nwant a failure that names pumi-quote", report.GetOutcome(), f.service.log())
+		if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED || !strings.Contains(f.service.log(), "the runner has no pumi-quote program") {
+			t.Errorf("the run's outcome is %v and its runner's lines\n%s\nwant a failure that says the runner has no pumi-quote program", report.GetOutcome(), runnerLines(f.service.log()))
 		}
 	})
 }

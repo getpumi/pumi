@@ -26,8 +26,8 @@ import (
 const forgeUpdateMode = "forge update"
 
 // The environment of the fake adapter's update: the repository that holds the
-// trunk, and how it fetches it: with its history (the default), with depth 1, or
-// not at all.
+// trunk, and how it fetches it: with its history (the default), with depth 1,
+// with depth 1 together with the base, or not at all.
 const (
 	forgeUpdateSource = "PUMI_FAKE_UPDATE_SOURCE"
 	forgeUpdateFetch  = "PUMI_FAKE_UPDATE_FETCH"
@@ -47,6 +47,8 @@ func fetchTrunk() {
 		cmd = exec.CommandContext(context.Background(), "git", "fetch", "--quiet", "--no-tags", "trunk", "refs/heads/trunk", "refs/heads/base:refs/heads/base")
 	case "depth 1":
 		cmd = exec.CommandContext(context.Background(), "git", "fetch", "--quiet", "--no-tags", "--depth=1", "trunk", "refs/heads/trunk")
+	case "depth 1 with the base":
+		cmd = exec.CommandContext(context.Background(), "git", "fetch", "--quiet", "--no-tags", "--depth=1", "trunk", "refs/heads/trunk", "refs/heads/base:refs/heads/base")
 	}
 	cmd.Env = append(os.Environ(), "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=remote.trunk.url", "GIT_CONFIG_VALUE_0="+os.Getenv(forgeUpdateSource))
 	out, err := cmd.CombinedOutput()
@@ -223,6 +225,15 @@ func (c *updateCase) rewriteTrunk() {
 	update.Stdin = strings.NewReader("update refs/heads/trunk " + rewritten + "\nupdate refs/heads/base " + c.c1 + "\n")
 	gitIn(c.t, c.src, update)
 	c.reports(rewritten, tree)
+}
+
+// markBase points the branch base of src at c1, so that the workspace can
+// fetch the base together with the trunk.
+func (c *updateCase) markBase() {
+	c.t.Helper()
+	update := exec.CommandContext(c.t.Context(), "git", "update-ref", "--stdin")
+	update.Stdin = strings.NewReader("update refs/heads/base " + c.c1 + "\n")
+	gitIn(c.t, c.src, update)
 }
 
 // reports sets what the fake adapter reports: the trunk commit and its tree.
@@ -429,6 +440,10 @@ func TestAnUpdateWhoseTrunkTheWorkspaceDoesNotHoldFailsWithNoTreeAndNoOutput(t *
 		{name: "a tree that is not the commit's", trunk: one, why: "tree", set: func(c *updateCase) { c.reports(c.trunk[0], c.f.doc.Input.Tree) }},
 		{name: "no commit", trunk: one, why: "no commit", set: func(c *updateCase) { c.reports("", "") }},
 		{name: "a shallow fetch", fetch: "depth 1", trunk: []edit{put("a.txt", "one\n2\n3\n4\n5\n6\n7\n8\n9\n"), put("b.txt", "t\n")}, why: "history"},
+		// The workspace holds the trunk commit and the base but not the commit
+		// between them, which pack-objects and index-pack do not notice; only the
+		// history check of checkTrunk names it.
+		{name: "a shallow fetch that holds the base", fetch: "depth 1 with the base", trunk: []edit{put("a.txt", "one\n2\n3\n4\n5\n6\n7\n8\n9\n"), put("b.txt", "t\n")}, why: "history of the trunk commit", set: (*updateCase).markBase},
 		{name: "a trunk that does not descend from the base", fetch: "with the base", trunk: one, why: "ancestor", set: (*updateCase).rewriteTrunk},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -448,6 +463,111 @@ func TestAnUpdateWhoseTrunkTheWorkspaceDoesNotHoldFailsWithNoTreeAndNoOutput(t *
 				t.Errorf("the log does not say %q; it is\n%s", tc.why, log)
 			}
 		})
+	}
+}
+
+// TestAnUpdateOutputThatNamesNoObjectFails: an update's trunk commit, and its
+// trunk tree, that are not object names fail the update with an error that
+// names it.
+//
+// Verifies: GRD-007
+func TestAnUpdateOutputThatNamesNoObjectFails(t *testing.T) {
+	t.Parallel()
+	one := []edit{put("b.txt", "t\n")}
+	for _, tc := range []struct {
+		name string
+		set  func(c *updateCase)
+		why  string
+	}{
+		{"a trunk commit that is not an object name", func(c *updateCase) { c.reports("trunk", c.f.doc.Input.Tree) }, "not the name of a commit"},
+		{"a trunk tree that is not an object name", func(c *updateCase) { c.reports(c.trunk[0], "trunk") }, "not the name of a tree"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			c := newUpdate(t, put("a.txt", "1\n2\n3\n4\n5\n6\n7\n8\nnine\n"), one...)
+			tc.set(c)
+			report := c.run()
+			if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED || report.GetResult().GetTree() != "" || report.GetResult().GetOutput() != "" {
+				t.Errorf("the update is %v with the tree %q and the output %q, want failed with neither", report.GetOutcome(), report.GetResult().GetTree(), report.GetResult().GetOutput())
+			}
+			if log := c.f.service.log(); !strings.Contains(log, tc.why) {
+				t.Errorf("the log does not say %q; the runner's lines are\n%s", tc.why, runnerLines(log))
+			}
+		})
+	}
+}
+
+// TestAnUpdateWhoseHeadCommitHasTwoParentsFails: a head commit with two parents
+// has no single parent that is the plan's base commit, so the update fails with
+// an error that says so.
+//
+// Verifies: GRD-007
+func TestAnUpdateWhoseHeadCommitHasTwoParentsFails(t *testing.T) {
+	t.Parallel()
+	c := newUpdate(t, put("a.txt", "1\n2\n3\n4\n5\n6\n7\n8\nnine\n"), put("b.txt", "t\n"))
+	write := exec.CommandContext(t.Context(), "git", "hash-object", "-t", "commit", "-w", "--stdin")
+	write.Stdin = strings.NewReader("tree " + c.f.doc.Input.Tree + "\nparent " + c.head + "\nparent " + c.c1 +
+		"\nauthor Test <test@example.com> 1700000000 +0000\ncommitter Test <test@example.com> 1700000000 +0000\n\nMerge.\n")
+	c.f.doc.ForgeAction.HeadCommit.Name = gitIn(t, c.f.repo.dir, write)
+	report := c.run()
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED || report.GetResult().GetTree() != "" || report.GetResult().GetOutput() != "" {
+		t.Errorf("the update is %v with the tree %q and the output %q, want failed with neither", report.GetOutcome(), report.GetResult().GetTree(), report.GetResult().GetOutput())
+	}
+	if log := c.f.service.log(); !strings.Contains(log, "no single parent") {
+		t.Errorf("the log does not say \"no single parent\"; the runner's lines are\n%s", runnerLines(log))
+	}
+}
+
+// TestAMalformedStageEntryIsRefused: an entry of the conflicted file info with no
+// tab, and one with a tab and two fields before it, fail the parse with an error
+// that holds the entry.
+//
+// Verifies: GRD-007
+func TestAMalformedStageEntryIsRefused(t *testing.T) {
+	t.Parallel()
+	// The second has three fields and no tab, the third a tab and two fields.
+	for _, entry := range []string{"100644 aaaa 1 a.txt", "100644 aaaa 1", "100644 aaaa\ta.txt", "100644 aaaa 1 2\ta.txt"} {
+		t.Run(fmt.Sprintf("%q", entry), func(t *testing.T) {
+			t.Parallel()
+			_, _, _, err := parseStageEntry(entry)
+			if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("%q", entry)) {
+				t.Errorf("parseStageEntry(%q) = %v, want an error that holds the entry", entry, err)
+			}
+		})
+	}
+}
+
+// TestAConflictWithAPathWithANewlineOrATreeHasNoMarkers: findMarkers asks git
+// cat-file for neither a path that holds a newline nor, for its markers, a
+// merged file that is a tree, and reads the next conflict's file where it
+// starts.
+//
+// Verifies: GRD-007
+func TestAConflictWithAPathWithANewlineOrATreeHasNoMarkers(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	git(t, dir, "init")
+	put("m.txt", "x\n<<<<<<< ours\ny\n")(t, dir)
+	// The tree of sub holds a file whose name has a line that begins with
+	// <<<<<<<, which its content, the names, then has too.
+	put("sub/a\n<<<<<<<", "z\n")(t, dir)
+	git(t, dir, "add", "--all")
+	git(t, dir, "commit")
+	tree := objectOf(t, dir, "HEAD^{tree}")
+	g, err := openRepository(t.Context(), dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conflicts := []*forgev1alpha1.Update_Conflict{
+		{Path: "a\nb", Markers: true}, {Path: "sub", Markers: true}, {Path: "m.txt", Markers: true},
+	}
+	if err := g.findMarkers(t.Context(), tree, conflicts); err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []bool{false, false, true} {
+		if conflicts[i].GetMarkers() != want {
+			t.Errorf("the conflict at %q has markers %v, want %v", conflicts[i].GetPath(), conflicts[i].GetMarkers(), want)
+		}
 	}
 }
 

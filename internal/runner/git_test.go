@@ -169,6 +169,53 @@ func TestACheckoutOfAFileLargerThanAPipeHoldsTheTree(t *testing.T) {
 	}
 }
 
+// TestCheckTreeRefusesWhatIsNoTree: checkTree refuses a name that is not an
+// object name, such as HEAD, and the object name of a commit, each with an
+// error that names it, and takes the name of a tree.
+//
+// Verifies: GRD-009
+func TestCheckTreeRefusesWhatIsNoTree(t *testing.T) {
+	t.Parallel()
+	r := newTestRepo(t)
+	g, err := openRepository(t.Context(), r.dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	commit := r.head(t)
+	for _, tc := range []struct{ name, tree, why string }{
+		{"HEAD", "HEAD", "is not the name of a tree"},
+		{"a commit", commit, "has no tree " + commit},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if err := g.checkTree(t.Context(), tc.tree); err == nil || !strings.Contains(err.Error(), tc.tree) || !strings.Contains(err.Error(), tc.why) {
+				t.Errorf("checkTree(%q) = %v, want an error that names it and says %q", tc.tree, err, tc.why)
+			}
+		})
+	}
+	if err := g.checkTree(t.Context(), r.tree); err != nil {
+		t.Errorf("checkTree of the tree %s = %v, want none", r.tree, err)
+	}
+}
+
+// TestReadingAFileOfACommitNamedByABranchIsRefused: the name of a branch is not
+// an object name, so reading a file of the commit `main` is an error that names
+// it.
+//
+// Verifies: GRD-009
+func TestReadingAFileOfACommitNamedByABranchIsRefused(t *testing.T) {
+	t.Parallel()
+	r := newTestRepo(t)
+	g, err := openRepository(t.Context(), r.dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := g.file(t.Context(), "main", "README.md")
+	if err == nil || !strings.Contains(err.Error(), `"main"`) {
+		t.Errorf("file gives %q, %v; want an error that names \"main\"", got, err)
+	}
+}
+
 // Verifies: RGT-002
 func TestReadingAFileOfACommit(t *testing.T) {
 	t.Parallel()

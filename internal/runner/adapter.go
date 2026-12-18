@@ -291,9 +291,9 @@ func (s *supervisor) supervise(ctx context.Context) *execution {
 	s.batches = s.logs.C
 	s.applyKept()
 	if s.wall > 0 {
-		limit := time.NewTimer(s.wall)
-		defer limit.Stop()
-		s.limit = limit.C
+		limit, stopLimit := s.run.cfg.timers.wallLimit(s.wall)
+		defer stopLimit()
+		s.limit = limit
 	}
 	stopped := ctx.Done()
 	if beatNow {
@@ -492,7 +492,10 @@ func (s *supervisor) stop() {
 		<-s.written
 		_ = s.stdin.Close()
 	}()
-	s.kill = time.After(s.run.cfg.Grace)
+	// The timer is not stopped: it outlives a supervision that ends before it,
+	// as the stop request does, and a later supervision of the same supervisor
+	// receives its end.
+	s.kill, _ = s.run.cfg.timers.graceEnd(s.run.cfg.Grace)
 }
 
 // settled is what settle collects of an adapter's run besides its ending: the

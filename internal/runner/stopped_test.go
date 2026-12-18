@@ -35,6 +35,15 @@ func stoppedModes(mode string, in *bufio.Reader, usage *harnessv1alpha1.Usage) (
 		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_FAILED, Output: `{"summary":"partial"}`, Usage: usage}), true
 	case "changed then ignore stop":
 		write("internal/runner/b.go", "package runner\n")
+		// The test fires the wall-time limit once the file is written.
+		root, err := os.OpenRoot(os.Getenv(fakeAdapterPIDDir))
+		if err != nil {
+			panic(err)
+		}
+		if err := root.WriteFile("written", nil, 0o600); err != nil {
+			panic(err)
+		}
+		_ = root.Close()
 		_, _ = in.ReadString(0)
 		time.Sleep(time.Hour)
 		return 0, true
@@ -99,26 +108,42 @@ func TestAStoppedAgentRunKeepsItsTree(t *testing.T) {
 	for _, tc := range []struct {
 		name, mode string
 		setup      func(f *fixture)
-		want       eventsv1alpha1.InvocationFinished_Outcome
+		// run runs the invocation: the row that ignores the stop passes the
+		// wall-time limit once the adapter wrote its file, and kills the adapter
+		// when the end of the grace period fires, both through the seam.
+		run  func(f *fixture, t *testing.T) *runnerv1alpha1.ReportRequest
+		want eventsv1alpha1.InvocationFinished_Outcome
 	}{
-		{"exit 1 at the token cap", "changed then exit 1", func(f *fixture) { f.gateway.totals.CapReached = true }, eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED},
-		{"exit 1", "changed then exit 1", func(*fixture) {}, eventsv1alpha1.InvocationFinished_OUTCOME_FAILED},
-		{"failed", "changed then failed", func(*fixture) {}, eventsv1alpha1.InvocationFinished_OUTCOME_FAILED},
+		{"exit 1 at the token cap", "changed then exit 1", func(f *fixture) { f.gateway.totals.CapReached = true }, (*fixture).runOne, eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED},
+		{"exit 1", "changed then exit 1", func(*fixture) {}, (*fixture).runOne, eventsv1alpha1.InvocationFinished_OUTCOME_FAILED},
+		{"failed", "changed then failed", func(*fixture) {}, (*fixture).runOne, eventsv1alpha1.InvocationFinished_OUTCOME_FAILED},
 		{"killed at the wall-time limit", "changed then ignore stop", func(f *fixture) {
-			f.withLimit(1)
-			f.cfg.Grace = 500 * time.Millisecond
-		}, eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED},
+			f.withLimit(3_600)
+		}, (*fixture).runOneKilledAtTheLimit, eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED},
 		{"the gateway's totals cannot be read", "changed then failed", func(f *fixture) {
 			f.gateway.totalsErr = errors.New("the gateway lost the totals")
-		}, eventsv1alpha1.InvocationFinished_OUTCOME_FAILED},
+		}, (*fixture).runOne, eventsv1alpha1.InvocationFinished_OUTCOME_FAILED},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			f := newFixture(t, tc.mode)
 			tc.setup(f)
-			f.wantStoppedTree(t, f.runOne(t), tc.want)
+			f.wantStoppedTree(t, tc.run(f, t), tc.want)
 		})
 	}
+}
+
+// runOneKilledAtTheLimit runs one invocation whose adapter writes a file and
+// ignores the request to stop. The test passes the wall-time limit once the
+// adapter wrote its file, which it signals by the file written, and fires the end
+// of the grace period after the supervisor took the limit, both through the seam.
+func (f *fixture) runOneKilledAtTheLimit(t *testing.T) *runnerv1alpha1.ReportRequest {
+	t.Helper()
+	wall, grace := newFiredByTest(), newFiredByTest()
+	f.cfg.timers = timers{wall: wall.make, grace: grace.make}
+	return f.runOneDriven(t, func() {
+		fireTheLimitThenTheGrace(t, wall, grace, func() bool { return exists(filepath.Join(f.pidDir, "written")) })
+	})
 }
 
 // TestAFailedFallbackKeepsItsOwnTree: when the fallback adapter of a role
@@ -176,8 +201,7 @@ func TestACancelledRunThatIsKilledKeepsNoTree(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, "changed then ignore stop")
 	f.cancelOnceWritten("pid")
-	f.cfg.Grace = 500 * time.Millisecond
-	report := f.runOne(t)
+	report := f.runOneKilledAfter(t, "asked to cancel the invocation")
 	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED {
 		t.Errorf("the outcome is %v, want cancelled; the log is\n%s", report.GetOutcome(), f.service.log())
 	}
@@ -195,9 +219,8 @@ func TestACancelledRunWhoseTotalsAreLostKeepsNoTree(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, "changed then ignore stop")
 	f.cancelOnceWritten("pid")
-	f.cfg.Grace = 500 * time.Millisecond
 	f.gateway.totalsErr = errors.New("the gateway lost the totals")
-	report := f.runOne(t)
+	report := f.runOneKilledAfter(t, "asked to cancel the invocation")
 	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED {
 		t.Errorf("the outcome is %v, want failed; the log is\n%s", report.GetOutcome(), f.service.log())
 	}
@@ -237,7 +260,7 @@ func TestOnlyASucceededInvocationStoresOutputFiles(t *testing.T) {
 		want       eventsv1alpha1.InvocationFinished_Outcome
 	}{
 		{"failed", "output files then failed", func(*fixture) {}, eventsv1alpha1.InvocationFinished_OUTCOME_FAILED},
-		{"the wall-time limit", "output files then stop", func(f *fixture) { f.withLimit(1) }, eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED},
+		{"the wall-time limit", "output files then stop", (*fixture).withLimitPassedAtOnce, eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED},
 		{"a cancel", "output files then stop", func(f *fixture) { f.cancelOnceWritten("pid") }, eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

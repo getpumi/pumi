@@ -112,10 +112,12 @@ func (f *fixture) checkFailsWithNothing(t *testing.T, why string) {
 // sooner than the check interval after the claim, the lease is renewed while
 // the runner waits, and the read's seconds do not hold the wait.
 //
-// It takes about four seconds, because the rule is a wait in real time before
-// the forge adapter starts, and the interval has to be longer than the fake
-// adapter can start late or run under the load of the other tests (decisions
-// 0583 and 0586).
+// It takes about four seconds, and does not use the seam of timers.go, because
+// its subject is the real duration: that the runner's own timer of the check
+// interval, with the time package's, holds the forge adapter back for the
+// interval, while the lease is renewed and the read's seconds leave the wait
+// out. The interval has to be longer than the fake adapter can start late or run
+// under the load of the other tests (decisions 0583 and 0586).
 //
 // Verifies: CIR-005
 func TestTheRunnerWaitsTheCheckIntervalBeforeARead(t *testing.T) {
@@ -165,6 +167,37 @@ func adapterStart(t *testing.T, log string) time.Time {
 	}
 	t.Fatalf("the forge adapter did not log when it started; the log is\n%s", log)
 	return time.Time{}
+}
+
+// TestAReadWithACheckIntervalOfZeroMakesNoTimerOfIt: the runner makes no timer of
+// the check interval for a read when the interval is zero, so the forge adapter
+// starts with no wait; with an interval it makes one.
+//
+// Verifies: GRD-009
+func TestAReadWithACheckIntervalOfZeroMakesNoTimerOfIt(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name     string
+		interval time.Duration
+		waits    int32
+	}{{"zero", 0, 0}, {"an hour, fired at once", time.Hour, 1}} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := readFixture(t, passedAndPending)
+			f.cfg.CheckInterval = tc.interval
+			var waits atomic.Int32
+			f.cfg.timers.interval = func(d time.Duration) (<-chan time.Time, func()) {
+				waits.Add(1)
+				return firedAtOnce(d)
+			}
+			if report := f.runOne(t); report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
+				t.Errorf("the outcome is %v, want succeeded; the runner's lines are\n%s", report.GetOutcome(), runnerLines(f.service.log()))
+			}
+			if got := waits.Load(); got != tc.waits {
+				t.Errorf("the runner made %d timers of the check interval, want %d", got, tc.waits)
+			}
+		})
+	}
 }
 
 // TestACancelWhileTheRunnerWaitsReportsTheReadCancelled: a cancel while the

@@ -76,7 +76,9 @@ func TestMain(m *testing.M) {
 		}
 		os.Exit(fakeAdapter(os.Getenv(fakeAdapterMode)))
 	}
-	os.Exit(m.Run())
+	code := m.Run()
+	removeSharedAdapters()
+	os.Exit(code)
 }
 
 // testExecutable returns the path of the test binary, which the runner links
@@ -420,6 +422,10 @@ func limitedButTheFallback(mode string, in *bufio.Reader, done string, usage *ha
 	return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: done, Usage: usage})
 }
 
+// afterTheStop is the line that the fake adapter logs when it did what its mode
+// says after the runner asked it to stop.
+const afterTheStop = "done after the stop"
+
 // endingModes acts in the modes of the tests of how an invocation ends, which
 // wait for standard input to close and then end in a way that the outcome must
 // not depend on, and reports whether mode is one of them (requirements
@@ -454,6 +460,22 @@ func endingModes(mode string, in *bufio.Reader, done string, usage *harnessv1alp
 	case "stop then exit 1":
 		closed()
 		return 1, true
+	case "stop then figures":
+		// After the stop: figures that reach the token cap of the budget, then
+		// wait for the kill.
+		closed()
+		for range 6 {
+			writeLine(&harnessv1alpha1.Line{Kind: &harnessv1alpha1.Line_Usage{Usage: testFigure()}})
+		}
+		fmt.Fprintln(os.Stderr, fakeAdapterPrefix+afterTheStop)
+		time.Sleep(time.Hour)
+		return 0, true
+	case "stop then an unlisted figure":
+		closed()
+		unlisted()
+		fmt.Fprintln(os.Stderr, fakeAdapterPrefix+afterTheStop)
+		time.Sleep(time.Hour)
+		return 0, true
 	case "stop then refusals":
 		closed()
 		return resultOK(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_STOPPED, Refusals: testRefusals(), Usage: usage})
@@ -1085,11 +1107,23 @@ func TestAFailedRun(t *testing.T) {
 	}
 }
 
+// Verifies: GRD-010
 func TestAnInvalidResultFailsTheInvocation(t *testing.T) {
 	t.Parallel()
-	for _, mode := range []string{
-		"not json", "no result", "exit 3", "unknown field", "no output", "stopped unasked",
-		"usage after the result", "two results", "bare result", "empty line",
+	// The runner's line that gives each mode's own reason.
+	const noLine = "does not parse as a pumi.harness.v1alpha1.Line"
+	const afterResult = "after its result, which must be the last line"
+	for mode, reason := range map[string]string{
+		"not json":               noLine,
+		"no result":              "the adapter wrote no result",
+		"exit 3":                 "exit status 3",
+		"unknown field":          "the structured output does not parse as pumi.workflow.v1alpha1.ImplementationOutput",
+		"no output":              "the adapter completed without the structured output",
+		"stopped unasked":        "the adapter stopped, but the runner did not ask it to",
+		"usage after the result": afterResult,
+		"two results":            afterResult,
+		"bare result":            noLine,
+		"empty line":             "holds neither a usage figure nor the result",
 	} {
 		t.Run(mode, func(t *testing.T) {
 			t.Parallel()
@@ -1101,11 +1135,22 @@ func TestAnInvalidResultFailsTheInvocation(t *testing.T) {
 			if r := report.GetResult(); r.GetTree() != "" || r.GetOutput() != "" {
 				t.Errorf("the result holds the tree %q and the output %q, want neither", r.GetTree(), r.GetOutput())
 			}
-			if !strings.Contains(f.service.log(), runnerPrefix) {
-				t.Errorf("the log does not say why the invocation failed; it is\n%s", f.service.log())
+			if line := runnerFailureLine(f.service.log()); !strings.Contains(line, reason) {
+				t.Errorf("the runner's line that says why the invocation failed is %q, want one that says %q", line, reason)
 			}
 		})
 	}
+}
+
+// runnerFailureLine returns the line of log in which the runner says that the
+// invocation failed, or "" when it has none.
+func runnerFailureLine(log string) string {
+	for line := range strings.Lines(log) {
+		if strings.HasPrefix(line, runnerPrefix) && strings.Contains(line, " failed: ") {
+			return strings.TrimSpace(line)
+		}
+	}
+	return ""
 }
 
 func TestOutputFilesAreUploaded(t *testing.T) {
@@ -1290,12 +1335,9 @@ func TestAnAdapterThatDoesNotStopIsKilledAfterTheGracePeriod(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, "ignore stop")
 	f.cancelOnceWritten("pid")
-	f.cfg.Grace = 500 * time.Millisecond
-	start := time.Now()
-	report := f.runOne(t)
-	if elapsed := time.Since(start); elapsed < f.cfg.Grace {
-		t.Errorf("the runner killed the adapter after %v, before the grace period of %v", elapsed, f.cfg.Grace)
-	}
+	// The adapter runs after it saw standard input close, until the end of the
+	// grace period, which the test fires through the seam.
+	report := f.runOneKilledAfter(t, fakeAdapterPrefix+"standard input closed")
 	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED {
 		t.Errorf("the outcome is %v, want cancelled", report.GetOutcome())
 	}
@@ -1314,11 +1356,14 @@ func TestProcessesTheAdapterStartedAreKilled(t *testing.T) {
 		t.Run(c.mode, func(t *testing.T) {
 			t.Parallel()
 			f := newFixture(t, c.mode)
+			run := f.runOne
 			if c.outcome == eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED {
 				f.cancelOnceWritten("child")
+				run = func(t *testing.T) *runnerv1alpha1.ReportRequest {
+					return f.runOneKilledAfter(t, "asked to cancel the invocation")
+				}
 			}
-			f.cfg.Grace = 500 * time.Millisecond
-			if report := f.runOne(t); report.GetOutcome() != c.outcome {
+			if report := run(t); report.GetOutcome() != c.outcome {
 				t.Errorf("the outcome is %v, want %v; the log is\n%s", report.GetOutcome(), c.outcome, f.service.log())
 			}
 			f.checkGone(t)
@@ -1355,13 +1400,20 @@ func TestStoppingTheRunnerStopsTheAdapterWithoutAReport(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			t.Parallel()
 			f := newFixture(t, mode)
-			f.cfg.Grace = 500 * time.Millisecond
+			grace := newFiredByTest()
+			f.cfg.timers.grace = grace.make
 			ctx, cancel := context.WithCancel(t.Context())
+			done := make(chan struct{})
 			go func() {
+				defer close(done)
 				waitFor(t, func() bool { return strings.Contains(f.service.log(), fakeAdapterPrefix+"invocation") })
 				cancel()
+				// The adapter that does not stop is killed when the grace
+				// period ends, which the test fires.
+				grace.fire(t)
 			}()
 			ran, err := RunOne(ctx, f.cfg)
+			<-done
 			if !ran || !errors.Is(err, context.Canceled) {
 				t.Errorf("RunOne = %v, %v; want true and the context's error", ran, err)
 			}
@@ -1416,7 +1468,8 @@ func (f *fixture) timedRunOne(t *testing.T) (*runnerv1alpha1.ReportRequest, time
 
 // TestTheWallTimeLimitStopsTheAdapter takes over a second, because the rule is
 // the wall-time limit of a process, and 1 s is the shortest limit a budget
-// gives (decisions 0583 and 0586).
+// gives (decisions 0583 and 0586). It is the test that shows that the runner's
+// own timer is the time package's: it sets no seam and checks the real time.
 func TestTheWallTimeLimitStopsTheAdapter(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, "stop")
@@ -1448,21 +1501,24 @@ func TestTheWallTimeLimitStopsTheAdapter(t *testing.T) {
 	}
 }
 
-// TestAnAdapterKilledAtTheLimitCountsTheGatewaysTotals takes about one and a
-// half seconds, because the rule is a kill after the wall-time limit of 1 s,
-// the shortest a budget gives, and a grace period of half a second (decisions
-// 0583 and 0586).
+// TestAnAdapterKilledAtTheLimitCountsTheGatewaysTotals: an adapter that ignores
+// the stop at the wall-time limit and is killed when the grace period ends has
+// the gateway's totals in its usage. Its subject is the totals, not the time, so
+// the test fires the limit once the adapter wrote its process id and the end of
+// the grace period after the supervisor took the limit, through the seam of
+// timers.go; the real wall time of the limit is that of
+// TestTheWallTimeLimitStopsTheAdapter.
 func TestAnAdapterKilledAtTheLimitCountsTheGatewaysTotals(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, "ignore stop")
-	f.withLimit(1)
-	f.cfg.Grace = 500 * time.Millisecond
-	report, elapsed := f.timedRunOne(t)
+	f.withLimit(3_600)
+	wall, grace := newFiredByTest(), newFiredByTest()
+	f.cfg.timers = timers{wall: wall.make, grace: grace.make}
+	report := f.runOneDriven(t, func() {
+		fireTheLimitThenTheGrace(t, wall, grace, func() bool { return exists(filepath.Join(f.pidDir, "pid")) })
+	})
 	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED {
 		t.Errorf("the outcome is %v, want cap reached; the log is\n%s", report.GetOutcome(), f.service.log())
-	}
-	if elapsed < time.Second+f.cfg.Grace {
-		t.Errorf("the runner killed the adapter after %v, before the limit and the grace period", elapsed)
 	}
 	// The adapter wrote no result, but the gateway counted its calls
 	// (decision 0204).
@@ -1471,7 +1527,7 @@ func TestAnAdapterKilledAtTheLimitCountsTheGatewaysTotals(t *testing.T) {
 		t.Errorf("the usage is %v, want the gateway's totals", u)
 	}
 	if u.GetSeconds() < 1 {
-		t.Errorf("the usage has %d seconds, want the measured wall time, %v", u.GetSeconds(), elapsed)
+		t.Errorf("the usage has %d seconds, want the measured wall time", u.GetSeconds())
 	}
 	f.checkGone(t)
 }
@@ -1889,10 +1945,9 @@ func TestRunGoesOnAfterALogBatchAtTheReportCannotBeSent(t *testing.T) {
 	f.service.report(t)
 }
 
-// TestEachExitPathOfTheAdapterGivesItsOutcome takes about four seconds, because
-// two of its rows set the wall-time limit of 1 s, the shortest a budget gives,
-// and the third waits out a grace period of 3 s after it (decisions 0583 and
-// 0586).
+// TestEachExitPathOfTheAdapterGivesItsOutcome fires the wall-time limit and the
+// end of the grace period of each row through the seam of timers.go, so that it
+// waits for neither (requirement GRD-012).
 //
 // Each row shows a fact that reaches decide through the supervisor, with its
 // reason in the log; decide's own precedence is in outcome_test.go, and the
@@ -1901,33 +1956,46 @@ func TestRunGoesOnAfterALogBatchAtTheReportCannotBeSent(t *testing.T) {
 // provider's limit. The tests of the sign-in path, which END-003 also names, are
 // in signin_test.go.
 //
-// Verifies: END-003
+// The row "a cancel after the wall-time limit" is also the evidence of GRD-005:
+// the limit passes first, and the cancel that follows leaves cap reached.
+//
+// Verifies: END-003, GRD-005
 func TestEachExitPathOfTheAdapterGivesItsOutcome(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
 		name, mode string
-		setup      func(f *fixture)
-		want       eventsv1alpha1.InvocationFinished_Outcome
+		// setup returns the line of the log after which the end of the grace
+		// period fires, or none.
+		setup func(f *fixture) (killAfter string)
+		want  eventsv1alpha1.InvocationFinished_Outcome
 		// logs are what the log holds: the reason, and for a cancel that
 		// arrives after the runner stopped the adapter, that the runner saw it.
 		logs []string
 	}{
-		{"a cancel with the adapter killed", "ignore stop", func(f *fixture) {
+		{"a cancel with the adapter killed", "ignore stop", func(f *fixture) string {
 			f.cancelOnceWritten("pid")
-			f.cfg.Grace = 500 * time.Millisecond
+			return fakeAdapterPrefix + "standard input closed"
 		}, cancelled, []string{"asked to cancel the invocation"}},
-		{"the wall-time limit with an exit with status 1", "stop then exit 1", func(f *fixture) { f.withLimit(1) }, capped, []string{"wall-time limit"}},
-		{"a cancel after the wall-time limit", "ignore stop", func(f *fixture) {
-			f.withLimit(1)
-			f.cfg.Grace = 3 * time.Second
+		{"the wall-time limit with an exit with status 1", "stop then exit 1", func(f *fixture) string {
+			f.withLimitPassedAtOnce()
+			return ""
+		}, capped, []string{"wall-time limit"}},
+		{"a cancel after the wall-time limit", "ignore stop", func(f *fixture) string {
+			f.withLimitPassedAtOnce()
 			f.cancelOnceLogged("wall-time limit")
+			return "asked to cancel the invocation"
 		}, capped, []string{"wall-time limit", "asked to cancel the invocation"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			f := newFixture(t, c.mode)
-			c.setup(f)
-			report := f.runOne(t)
+			killAfter := c.setup(f)
+			var report *runnerv1alpha1.ReportRequest
+			if killAfter == "" {
+				report = f.runOne(t)
+			} else {
+				report = f.runOneKilledAfter(t, killAfter)
+			}
 			if report.GetOutcome() != c.want {
 				t.Errorf("the outcome is %v, want %v; the log is\n%s", report.GetOutcome(), c.want, f.service.log())
 			}
@@ -1940,9 +2008,66 @@ func TestEachExitPathOfTheAdapterGivesItsOutcome(t *testing.T) {
 	}
 }
 
-// TestTheRefusalsStayWhateverTheOutcome takes about a second, because its last
-// row sets the wall-time limit of 1 s, the shortest a budget gives (decisions
-// 0583 and 0586).
+// runnerLines returns the lines of log that the runner wrote, which are short.
+func runnerLines(log string) string {
+	var lines []string
+	for line := range strings.Lines(log) {
+		if strings.HasPrefix(line, runnerPrefix) {
+			lines = append(lines, line)
+		}
+	}
+	return strings.Join(lines, "")
+}
+
+// logHolds returns a function that reports whether the log that the service
+// holds says text.
+func (f *fixture) logHolds(text string) func() bool {
+	return func() bool { return strings.Contains(f.service.log(), text) }
+}
+
+// runOneDriven runs one invocation while drive runs in its own goroutine, which
+// fires the timers of the run through the seam of timers.go, and waits for it.
+func (f *fixture) runOneDriven(t *testing.T, drive func()) *runnerv1alpha1.ReportRequest {
+	t.Helper()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		drive()
+	}()
+	report := f.runOne(t)
+	<-done
+	return report
+}
+
+// TestALimitAfterACancelLeavesTheRunCancelled: a cancel that stopped the adapter
+// before the wall-time limit passed leaves the outcome cancelled, and the runner
+// ignores the limit, which the log shows by not holding a note of it. The
+// other order, the limit and then a cancel, is a row of
+// TestEachExitPathOfTheAdapterGivesItsOutcome. The test fires the timers
+// through the seam, the limit after the adapter saw the stop, and the end of
+// the grace period after the supervisor took the limit.
+//
+// Verifies: GRD-005
+func TestALimitAfterACancelLeavesTheRunCancelled(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, "ignore stop")
+	f.withLimit(3_600)
+	wall, grace := newFiredByTest(), newFiredByTest()
+	f.cfg.timers = timers{wall: wall.make, grace: grace.make}
+	f.cancelOnceWritten("pid")
+	report := f.runOneDriven(t, func() {
+		fireTheLimitThenTheGrace(t, wall, grace, f.logHolds(fakeAdapterPrefix+"standard input closed"))
+	})
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED {
+		t.Errorf("the outcome is %v, want cancelled; the runner's lines are\n%s", report.GetOutcome(), runnerLines(f.service.log()))
+	}
+	if log := f.service.log(); strings.Contains(log, "reached its wall-time limit") {
+		t.Errorf("the log says that the invocation reached its wall-time limit, which came after the cancel; the runner's lines are\n%s", runnerLines(log))
+	}
+}
+
+// TestTheRefusalsStayWhateverTheOutcome passes the wall-time limit of its last
+// row through the seam of timers.go, so that it waits for nothing.
 //
 // The refusals of a result that the runner read are in the invocation's result,
 // whichever way the invocation ended.
@@ -1957,7 +2082,7 @@ func TestTheRefusalsStayWhateverTheOutcome(t *testing.T) {
 	}{
 		{"an unpriced figure on the sign-in path", "unlisted figure then refusals", (*fixture).signIn, eventsv1alpha1.InvocationFinished_OUTCOME_FAILED},
 		{"a failed result and an exit with status 1", "failed with refusals then exit 1", func(*fixture) {}, eventsv1alpha1.InvocationFinished_OUTCOME_FAILED},
-		{"a stopped result at the wall-time limit", "stop then refusals", func(f *fixture) { f.withLimit(1) }, eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED},
+		{"a stopped result at the wall-time limit", "stop then refusals", (*fixture).withLimitPassedAtOnce, eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -2027,6 +2152,39 @@ func TestABadConfigIsRefused(t *testing.T) {
 			change(&f.cfg)
 			if ran, err := RunOne(t.Context(), f.cfg); err == nil {
 				t.Errorf("RunOne = %v, nil; want an error", ran)
+			}
+		})
+	}
+}
+
+// Verifies: GRD-003
+func TestAPinThatIsNotLowercaseHexadecimalIsRefused(t *testing.T) {
+	t.Parallel()
+	good := strings.Repeat("a", 64)
+	for name, tc := range map[string]struct {
+		change func(*Config)
+		want   string
+	}{
+		"an uppercase digit in an adapter's": {func(c *Config) {
+			c.Adapters[fakeAdapterName] = Adapter{Path: "/proc/self/exe", SHA256: strings.Repeat("a", 63) + "A"}
+		}, fakeAdapterName},
+		"a g in a check program's": {func(c *Config) {
+			c.Checks["probe"] = Check{Path: "/proc/self/exe", SHA256: strings.Repeat("a", 63) + "g"}
+		}, "probe"},
+		"an uppercase digit in the forge adapter's": {func(c *Config) {
+			c.Forge = &Forge{Path: "/proc/self/exe", SHA256: "F" + good[1:]}
+		}, "forge adapter"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t, "success")
+			if f.cfg.Checks == nil {
+				f.cfg.Checks = map[string]Check{}
+			}
+			tc.change(&f.cfg)
+			_, err := RunOne(t.Context(), f.cfg)
+			if err == nil || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), "lowercase hexadecimal") {
+				t.Errorf("RunOne error = %v, want one that names %q and the lowercase hexadecimal rule", err, tc.want)
 			}
 		})
 	}

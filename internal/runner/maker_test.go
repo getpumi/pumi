@@ -6,7 +6,7 @@ package runner
 import (
 	"testing"
 
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 )
 
 // The makers of the models of the fixture's role and its fallback, as the
@@ -49,16 +49,40 @@ func TestTheResultAfterAFallbackRecordsTheFallbacksMaker(t *testing.T) {
 }
 
 // TestACheckRecordsNoMaker: a check runs no model, so its result names no
-// maker.
+// maker, no model and no harness adapter, though its model role has a
+// model and the configuration a maker; TestAnAgentRunsResultNamesItsModelAndHarness
+// has the agent run's, which does.
+//
+// Verifies: GRD-001
 func TestACheckRecordsNoMaker(t *testing.T) {
+	t.Parallel()
+	f, _ := newCheckFixture(t, "spec check")
+	f.withFallback(t, false)
+	// A maker for any model, even none, so that only the kind keeps it out.
+	f.cfg.Maker = func(string) string { return roleMaker }
+	report := f.runOne(t)
+	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
+		t.Fatalf("the outcome is %v, want succeeded; the log is\n%s", report.GetOutcome(), f.service.log())
+	}
+	res := report.GetResult()
+	if res.GetMaker() != "" || res.GetModel() != "" || res.GetHarness() != "" {
+		t.Errorf("the check's result names the maker %q, the model %q and the harness %q, want none", res.GetMaker(), res.GetModel(), res.GetHarness())
+	}
+}
+
+// TestAnAgentRunsResultNamesItsModelAndHarness: the result of an agent run
+// names its model and the harness adapter that ran it, which a check's does
+// not.
+//
+// Verifies: GRD-001
+func TestAnAgentRunsResultNamesItsModelAndHarness(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, "success")
 	f.withFallback(t, false)
 	f.cfg.Maker = testMaker
-	f.service.claim.Invocation.Component.Kind = harnessv1alpha1.Component_KIND_CHECK
-	f.service.claim.Invocation.ModelRole = ""
-	f.service.claim.Invocation.Capabilities.Network.Access = harnessv1alpha1.Capabilities_Network_ACCESS_NONE
-	if got := f.runOne(t).GetResult().GetMaker(); got != "" {
-		t.Errorf("the check's result names the maker %q, want none", got)
+	got := f.runOne(t).GetResult()
+	if got.GetModel() != roleModel || got.GetHarness() != fakeAdapterName {
+		t.Errorf("the agent run's result names the model %q and the harness %q, want %q and %q",
+			got.GetModel(), got.GetHarness(), roleModel, fakeAdapterName)
 	}
 }

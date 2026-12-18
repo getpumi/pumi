@@ -851,9 +851,9 @@ func (f *fakeService) log() string {
 // other tests: the fake refuses a heartbeat after its deadline
 // (getpumi/pumi#343). With 30 ms, about a hundred tests lost their lease so
 // when six runs of the package ran at once on one CPU, with 300 ms a few, and
-// with 1 s three did in CI, where the runner sent heartbeats late under the
-// load of the other packages' tests.
-const testLeaseTimeout = 3 * time.Second
+// with 1 s three did in CI, and with 3 s one did, where the runner sent
+// heartbeats more than 2 s late under the load of the other packages' tests.
+const testLeaseTimeout = 10 * time.Second
 
 // fixture is a repository, a fake service that hands out one invocation
 // of its tree and the configuration of a runner for them.
@@ -1002,13 +1002,14 @@ func checkEmpty(t *testing.T, dir string) {
 	}
 }
 
-// TestASuccessfulInvocation takes over two seconds, because the fake adapter
-// runs longer than a heartbeat interval of the fixture's lease, 1 s, so that a
-// heartbeat comes while it runs also when the runner is slow under load.
+// TestASuccessfulInvocation takes over five seconds, because the fake adapter
+// runs longer than a heartbeat interval of the fixture's lease, a third of
+// 10 s, so that a heartbeat comes while it runs also when the runner is slow
+// under load.
 func TestASuccessfulInvocation(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, "success")
-	setFake(t, fakeAdapterPIDDelay, "2s")
+	setFake(t, fakeAdapterPIDDelay, "5s")
 	report := f.runOne(t)
 	if report.GetInvocation() != "plan-1/1" || report.GetLeaseNumber() != 4 {
 		t.Errorf("the report is of %s with the lease %d, want plan-1/1 with 4", report.GetInvocation(), report.GetLeaseNumber())

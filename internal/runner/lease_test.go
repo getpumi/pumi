@@ -60,8 +60,9 @@ func TestTheLeaseIsRenewedWhileTheRunnerStoresTheLog(t *testing.T) {
 }
 
 // TestNoHeartbeatFollowsTheReport: the runner stops renewing the lease before
-// it reports, because the report ends the lease. The report takes five
-// heartbeat intervals.
+// it reports, because the report ends the lease. The report takes two
+// heartbeat intervals, over six seconds on the fixture's lease, and a keeper
+// left running would send a heartbeat within one.
 func TestNoHeartbeatFollowsTheReport(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, "success")
@@ -75,7 +76,7 @@ func TestNoHeartbeatFollowsTheReport(t *testing.T) {
 	}
 	f.service.onReport = func() {
 		reporting.Store(true)
-		time.Sleep(5 * heartbeatInterval(testLeaseTimeout))
+		time.Sleep(2 * heartbeatInterval(testLeaseTimeout))
 		reporting.Store(false)
 	}
 	f.runOne(t)
@@ -414,22 +415,22 @@ func TestASupervisionAfterTheLeaseWasLostEndsTheInvocation(t *testing.T) {
 // Verifies: GRD-004
 func TestTheTimeoutOfAHeartbeatResponseReplacesTheClaims(t *testing.T) {
 	t.Parallel()
-	// The fake's response gives testLeaseTimeout, 3 s, so that its interval
-	// is 1 s; the claim's gives an interval of a minute, and the first
-	// heartbeat is due at once.
+	// The fake's response gives testLeaseTimeout, 10 s, so that its interval
+	// is a third of that; the claim's gives an interval of a minute, and the
+	// first heartbeat is due at once.
 	service := &fakeService{}
 	r := leasedRun(service)
 	r.claim.LeaseTimeout = durationpb.New(3 * time.Minute)
 	r.claimed = time.Now().Add(-time.Minute)
 	r.startKeeper(t.Context())
 	renewed := false
-	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline) && !renewed; {
+	for deadline := time.Now().Add(40 * time.Second); time.Now().Before(deadline) && !renewed; {
 		renewed = service.heartbeatCount() >= 3
 		time.Sleep(5 * time.Millisecond)
 	}
 	r.stopKeeper()
 	if !renewed {
-		t.Errorf("the keeper sent %d heartbeats in 20 s, want three on the schedule of the response's timeout, every second", service.heartbeatCount())
+		t.Errorf("the keeper sent %d heartbeats in 40 s, want three on the schedule of the response's timeout, every third of 10 s", service.heartbeatCount())
 	}
 	if r.leaseTimeout != testLeaseTimeout {
 		t.Errorf("the lease timeout is %v, want the response's %v", r.leaseTimeout, testLeaseTimeout)

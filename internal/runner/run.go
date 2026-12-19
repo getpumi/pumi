@@ -1159,7 +1159,8 @@ func (r *run) report(ctx context.Context, result *eventsv1alpha1.InvocationResul
 // sendLastBatch sends the log output that has not been sent, for the report. It
 // returns the error that ends the invocation without a report when the batch
 // says that the lease is lost, or the keeper found it lost; any other failure,
-// which is the control plane that cannot be reached while the lease holds, it
+// which is the control plane that cannot be reached, or that did not answer by
+// the lease end as it was when the batch was sent, while the lease holds, it
 // notes in the log, where the full log that the report carries the hash of gets
 // it, and returns nil, with the keeper running again.
 func (r *run) sendLastBatch(ctx context.Context) error {

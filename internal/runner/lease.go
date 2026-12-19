@@ -18,19 +18,21 @@ import (
 // keeper that renews it while no supervision does, from the claim to the
 // report (decision 0666).
 //
-// While the keeper runs, only its goroutine reads and writes these fields;
-// the run reads and writes them only after stopKeeper, which waits for the
-// goroutine to end.
+// While the keeper runs, only its goroutine reads and writes these fields,
+// except end, which the run reads for the last log batch; the run reads and
+// writes the others only after stopKeeper, which waits for the goroutine to
+// end.
 type lease struct {
 	// renewed is when the runner sent the call that last renewed the lease,
 	// the claim or a heartbeat, and leaseTimeout the timeout that the call
 	// gave; renewed is zero until the lease is first counted.
 	renewed      time.Time
 	leaseTimeout time.Duration
-	// end is leaseEnd in Unix nanoseconds, or 0 until the lease is first
-	// counted. byLeaseEnd reads it, also while the keeper runs, because the
-	// last log batch is sent then.
-	end atomic.Int64
+	// end is when the lease ends unless a heartbeat renews it, renewed plus
+	// leaseTimeout, or nil until the lease is first counted; only renewAt
+	// writes it. It is the one field that the run reads while the keeper
+	// runs, for the deadline of the last log batch.
+	end atomic.Pointer[time.Time]
 	// keepsLease is set for a run of an invocation of the log, which RunOne
 	// claims; it is not set for a run that is no invocation of the log, such
 	// as a merge status (merge.go).
@@ -66,12 +68,17 @@ func (r *run) countLease() {
 // sent, for timeout.
 func (r *run) renewAt(sent time.Time, timeout time.Duration) {
 	r.renewed, r.leaseTimeout = sent, timeout
-	r.end.Store(sent.Add(timeout).UnixNano())
+	end := sent.Add(timeout)
+	r.end.Store(&end)
 }
 
 // leaseEnd is when the lease ends unless a heartbeat renews it.
+// It is the zero time until the lease is first counted.
 func (r *run) leaseEnd() time.Time {
-	return r.renewed.Add(r.leaseTimeout)
+	if end := r.end.Load(); end != nil {
+		return *end
+	}
+	return time.Time{}
 }
 
 // nextBeat is when the next heartbeat is due: one interval after the call
@@ -133,21 +140,29 @@ func (r *run) heartbeatByLeaseEnd(ctx context.Context) (*runnerv1alpha1.Heartbea
 // getpumi/pumi#344, getpumi/pumi#380). A call given up there fails with
 // errLeaseEnded, which lostBy takes as a control plane that could not be
 // reached: the lease is lost when it has ended, which it has unless the keeper
-// renewed it during the call, as it can during the last log batch. A run that
-// keeps no lease, such as a merge status, has no lease end, and its calls get
-// no deadline; nor does a call before the lease is first counted.
+// renewed it during the call, as it can during the last log batch. A call that
+// failed with an error of its own, such as a lease that is not current, keeps
+// it, also when the deadline passed before it returned. A run that keeps no
+// lease, such as a merge status, has no lease end, and its calls get no
+// deadline. Every run counts its lease before its first call, so a call before
+// that would be given up at once.
 func (r *run) byLeaseEnd(ctx context.Context, call func(context.Context) error) error {
-	end := r.end.Load()
-	if !r.keepsLease || end == 0 {
+	if !r.keepsLease {
 		return call(ctx)
 	}
-	callCtx, cancel := context.WithDeadlineCause(ctx, time.Unix(0, end), errLeaseEnded)
+	callCtx, cancel := context.WithDeadlineCause(ctx, r.leaseEnd(), errLeaseEnded)
 	defer cancel()
 	err := call(callCtx)
-	if err != nil && errors.Is(context.Cause(callCtx), errLeaseEnded) {
+	if givenUp(err) && errors.Is(context.Cause(callCtx), errLeaseEnded) {
 		return fmt.Errorf("%w: %w", errLeaseEnded, err)
 	}
 	return err
+}
+
+// givenUp reports whether a call failed because its deadline passed, rather
+// than with an error of its own.
+func givenUp(err error) bool {
+	return errors.Is(err, context.DeadlineExceeded) || connect.CodeOf(err) == connect.CodeDeadlineExceeded
 }
 
 // lostBy returns the error that ends the lease when a heartbeat or a log
@@ -155,13 +170,14 @@ func (r *run) byLeaseEnd(ctx context.Context, call func(context.Context) error) 
 // plane cannot be reached, or did not answer before byLeaseEnd gave the call
 // up, the lease holds until it would end, counted from the claim or the last
 // heartbeat that renewed it; any other error, such as a lease that is not
-// current, ends it at once (decision 0205).
+// current, ends it at once (decision 0205). It reads the lease's fields, so it
+// runs on the keeper's goroutine or after stopKeeper.
 func (r *run) lostBy(err error) error {
 	if connect.CodeOf(err) != connect.CodeUnavailable && !errors.Is(err, errLeaseEnded) {
 		return err
 	}
 	if end := r.leaseEnd(); !time.Now().Before(end) {
-		return fmt.Errorf("runner: the lease of %s ended at %s while the control plane could not be reached: %w",
+		return fmt.Errorf("runner: the lease of %s ended at %s while the control plane could not be reached or did not answer: %w",
 			r.doc.GetInvocation(), end.Format(time.RFC3339Nano), err)
 	}
 	return nil

@@ -1181,14 +1181,17 @@ func (r *run) sendLastBatch(ctx context.Context) error {
 	return nil
 }
 
-// sendLog sends the log output that has not been sent.
+// sendLog sends the log output that has not been sent, through byLeaseEnd.
 func (r *run) sendLog(ctx context.Context) error {
 	out := r.log.take()
 	if len(out) == 0 {
 		return nil
 	}
-	_, err := r.cfg.Service.SendLog(ctx, &runnerv1alpha1.SendLogRequest{
-		Invocation: r.doc.GetInvocation(), LeaseNumber: r.claim.GetLeaseNumber(), Output: out,
+	err := r.byLeaseEnd(ctx, func(ctx context.Context) error {
+		_, err := r.cfg.Service.SendLog(ctx, &runnerv1alpha1.SendLogRequest{
+			Invocation: r.doc.GetInvocation(), LeaseNumber: r.claim.GetLeaseNumber(), Output: out,
+		})
+		return err
 	})
 	if err != nil {
 		// The batch goes again with the next one.

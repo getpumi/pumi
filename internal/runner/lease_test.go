@@ -5,6 +5,8 @@ package runner
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -244,7 +246,7 @@ func TestAReportStartsNothingOnceTheLeaseIsLost(t *testing.T) {
 		lose()
 		lost.Store(1)
 	}
-	f.service.onSendLog = func() error {
+	f.service.onSendLog = func(context.Context) error {
 		if lost.Load() == 1 {
 			batchesAfter.Add(1)
 		}
@@ -315,7 +317,7 @@ func TestTheKeeperTriesAgainWhileTheControlPlaneCannotBeReached(t *testing.T) {
 	r := leasedRun(service)
 	const timeout = 3 * time.Second
 	interval := heartbeatInterval(timeout)
-	r.renewed, r.leaseTimeout = time.Now().Add(-interval), timeout
+	r.renewAt(time.Now().Add(-interval), timeout)
 	r.startKeeper(t.Context())
 	renewed := service.awaitHeartbeats(1)
 	r.stopKeeper()
@@ -347,7 +349,7 @@ func TestASupervisionBeatsAtOnceWhenAHeartbeatIsDue(t *testing.T) {
 			t.Parallel()
 			service := &fakeService{leaseTimeout: time.Hour}
 			r := leasedRun(service)
-			r.renewed, r.leaseTimeout = time.Now().Add(c.renewed), time.Hour
+			r.renewAt(time.Now().Add(c.renewed), time.Hour)
 			s := idleSupervision(r, nil)
 			_ = s.stdin.Close()
 			s.supervise(t.Context())
@@ -368,7 +370,7 @@ func TestASupervisionThatEndsTheInvocationDoesNotRestartTheKeeper(t *testing.T) 
 		return connect.NewError(connect.CodeAborted, "the lease is not current")
 	}}
 	r := leasedRun(service)
-	r.renewed, r.leaseTimeout = time.Now().Add(-time.Hour), time.Hour
+	r.renewAt(time.Now().Add(-time.Hour), time.Hour)
 	ex := idleSupervision(r, nil).supervise(t.Context())
 	if ex.ended == nil {
 		t.Fatalf("the supervision did not end the invocation: %+v", ex)
@@ -449,7 +451,7 @@ func TestNoKeeperStartsAfterTheLeaseIsLost(t *testing.T) {
 		return connect.NewError(connect.CodeAborted, "the lease is not current")
 	}}
 	r := leasedRun(service)
-	r.renewed, r.leaseTimeout = time.Now().Add(-time.Hour), time.Hour
+	r.renewAt(time.Now().Add(-time.Hour), time.Hour)
 	r.startKeeper(t.Context())
 	// The keeper's one heartbeat fails and ends it, so stopKeeper only waits.
 	waitFor(t, func() bool { return calls.Load() > 0 })
@@ -561,26 +563,46 @@ func TestAHeartbeatRenewsTheLeaseFromWhenItWasSent(t *testing.T) {
 	}
 }
 
-// TestTheFakeRefusesAHeartbeatAfterItsDeadline: a real control plane cannot
+// TestTheFakeRefusesACallAfterItsDeadline: a real control plane cannot
 // answer a call after the call's deadline, so the fake service refuses a
-// heartbeat whose deadline has passed when it would answer, also when its hook
-// made it wait past the deadline, and renews no lease then
-// (getpumi/pumi#343). Otherwise a runner test could pass only because the
-// fake renewed a lease after the call's deadline, as the test of the keeper
-// did in getpumi/pumi#340.
-func TestTheFakeRefusesAHeartbeatAfterItsDeadline(t *testing.T) {
+// heartbeat or a log batch whose deadline has passed when it would answer,
+// also when its hook made it wait past the deadline, and renews no lease and
+// keeps no lines then (getpumi/pumi#343, getpumi/pumi#380). Otherwise a
+// runner test could pass only because the fake renewed a lease after the
+// call's deadline, as the test of the keeper did in getpumi/pumi#340.
+func TestTheFakeRefusesACallAfterItsDeadline(t *testing.T) {
 	t.Parallel()
 	waits := func(ctx context.Context) error {
 		<-ctx.Done()
 		return nil
 	}
+	calls := []struct {
+		name string
+		// call makes the call with hook as the fake's hook and returns
+		// what the fake kept of it, or "" for nothing, and its error.
+		call func(ctx context.Context, hook func(context.Context) error) (string, error)
+	}{
+		{"heartbeat", func(ctx context.Context, hook func(context.Context) error) (string, error) {
+			service := &fakeService{onHeartbeat: hook}
+			_, err := service.Heartbeat(ctx, &runnerv1alpha1.HeartbeatRequest{Invocation: "plan-1/1", LeaseNumber: 4})
+			if n := service.heartbeatCount(); n != 0 {
+				return fmt.Sprintf("%d renewals of the lease", n), err
+			}
+			return "", err
+		}},
+		{"log batch", func(ctx context.Context, hook func(context.Context) error) (string, error) {
+			service := &fakeService{onSendLog: hook}
+			_, err := service.SendLog(ctx, &runnerv1alpha1.SendLogRequest{Invocation: "plan-1/1", LeaseNumber: 4, Output: []byte("a line\n")})
+			return service.log(), err
+		}},
+	}
 	for _, c := range []struct {
 		name string
-		// call returns the context of the call, which has ended or ends
+		// ended returns the context of the call, which has ended or ends
 		// soon.
-		call func(context.Context) (context.Context, context.CancelFunc)
-		hook func(context.Context) error
-		want connect.Code
+		ended func(context.Context) (context.Context, context.CancelFunc)
+		hook  func(context.Context) error
+		want  connect.Code
 	}{
 		{"passed before the call", func(ctx context.Context) (context.Context, context.CancelFunc) {
 			return context.WithDeadline(ctx, time.Now())
@@ -594,19 +616,20 @@ func TestTheFakeRefusesAHeartbeatAfterItsDeadline(t *testing.T) {
 			return ctx, cancel
 		}, nil, connect.CodeCanceled},
 	} {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-			service := &fakeService{onHeartbeat: c.hook}
-			ctx, cancel := c.call(t.Context())
-			defer cancel()
-			_, err := service.Heartbeat(ctx, &runnerv1alpha1.HeartbeatRequest{Invocation: "plan-1/1", LeaseNumber: 4})
-			if got := connect.CodeOf(err); got != c.want {
-				t.Errorf("the heartbeat after its context ended returned %v with the code %v, want %v", err, got, c.want)
-			}
-			if got := service.heartbeatCount(); got != 0 {
-				t.Errorf("the fake renewed the lease %d times after the call's context ended", got)
-			}
-		})
+		for _, call := range calls {
+			t.Run(call.name+"/"+c.name, func(t *testing.T) {
+				t.Parallel()
+				ctx, cancel := c.ended(t.Context())
+				defer cancel()
+				kept, err := call.call(ctx, c.hook)
+				if got := connect.CodeOf(err); got != c.want {
+					t.Errorf("the %s after its context ended returned %v with the code %v, want %v", call.name, err, got, c.want)
+				}
+				if kept != "" {
+					t.Errorf("the fake kept %q of a %s after the call's context ended, want nothing", kept, call.name)
+				}
+			})
+		}
 	}
 }
 
@@ -650,8 +673,8 @@ func TestAHeartbeatThatHangsEndsAtTheLeaseEnd(t *testing.T) {
 	if after := time.Since(hungAt); after >= hang/2 {
 		t.Errorf("the runner stopped the adapter %v after the heartbeat began to hang for %v; want at the lease end, within the lease of %v", after, hang, lease)
 	}
-	if !ran || connect.CodeOf(err) != connect.CodeDeadlineExceeded {
-		t.Errorf("RunOne = %v, %v; want true and the heartbeat given up at its deadline", ran, err)
+	if want := "the lease of plan-1/1 ended at"; !ran || err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("RunOne = %v, %v; want true and an error that says %q", ran, err, want)
 	}
 	if len(f.service.reports) != 0 {
 		t.Errorf("the runner reported %v after the lease ended", f.service.reports)
@@ -680,5 +703,242 @@ func TestASupervisionOfARunWithNoLeaseGivesItsHeartbeatsNoDeadline(t *testing.T)
 	}
 	if got := service.heartbeatCount(); got != 1 {
 		t.Errorf("the supervision's heartbeat was answered %d times, want 1", got)
+	}
+}
+
+// hangOnce returns a hook of the fake service's SendLog that makes the first
+// batch for which when returns true hang, until the call's context ends or for
+// hang, and then answer, so that the fake refuses it if its context ended, as
+// a real control plane would; every other batch goes through. hungAt returns
+// when the batch began to hang, and false while none has.
+func hangOnce(when func() bool, hang time.Duration) (hook func(context.Context) error, hungAt func() (time.Time, bool)) {
+	var mu sync.Mutex
+	var at time.Time
+	hook = func(ctx context.Context) error {
+		mu.Lock()
+		if !at.IsZero() || !when() {
+			mu.Unlock()
+			return nil
+		}
+		at = time.Now()
+		mu.Unlock()
+		select {
+		case <-ctx.Done():
+		case <-time.After(hang):
+		}
+		return nil
+	}
+	hungAt = func() (time.Time, bool) {
+		mu.Lock()
+		defer mu.Unlock()
+		return at, !at.IsZero()
+	}
+	return hook, hungAt
+}
+
+// TestALogBatchThatHangsEndsAtTheLeaseEnd: a log batch that the supervision
+// sends while the adapter runs is given up when the lease would end, as its
+// heartbeat is, so a batch that hangs, rather than failing at once, cannot
+// keep the adapter running after the lease ended (decision 0205,
+// getpumi/pumi#380); the run ends with the error that names the lease end.
+// The heartbeats are those of failHeartbeatsAfterTheAdapterStarts, which renew
+// the lease for 2 s once the adapter started; the first batch after the
+// adapter started hangs for hang, far longer than the lease. The test takes
+// 2 to 3.5 s, as the lease ends 2 s after the heartbeat after the adapter's
+// start, because the rule is a lease that ends in real time, and runs the
+// whole RunOne because the rule is that the adapter stops. The batch that
+// hangs is the one that carries the adapter's lines after its process id.
+func TestALogBatchThatHangsEndsAtTheLeaseEnd(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, "stop")
+	const lease = 2 * time.Second
+	const hang = 30 * time.Second
+	f.failHeartbeatsAfterTheAdapterStarts(t, lease)
+	hook, hungAt := hangOnce(f.adapterStarted(t), hang)
+	f.service.onSendLog = hook
+	ran, err := RunOne(t.Context(), f.cfg)
+	at, hung := hungAt()
+	if !hung {
+		t.Fatalf("no log batch hung; RunOne = %v, %v", ran, err)
+	}
+	if after := time.Since(at); after >= hang/2 {
+		t.Errorf("the runner stopped the adapter %v after the log batch began to hang for %v; want at the lease end, within the lease of %v", after, hang, lease)
+	}
+	if want := "the lease of plan-1/1 ended at"; !ran || err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("RunOne = %v, %v; want true and an error that says %q", ran, err, want)
+	}
+	if len(f.service.reports) != 0 {
+		t.Errorf("the runner reported %v after the lease ended", f.service.reports)
+	}
+	f.checkGone(t)
+}
+
+// TestALastLogBatchThatHangsEndsAtTheLeaseEnd: the last log batch, which the
+// runner sends for the report while the keeper renews the lease, is given up
+// when the lease ends, so a batch that hangs cannot hold the runner past the
+// lease end either (getpumi/pumi#380); the runner reports nothing and returns
+// the error that names the lease end. The heartbeats renew the lease for 4 s
+// until the adapter exited and then cannot reach the control plane, and the
+// last batch hangs for hang, far longer than the lease. The heartbeats are the
+// test's own, not those of failHeartbeatsAfter, which renews the lease once
+// more after its start, which here would come during the batch. The lease is
+// 4 s so that heartbeats that come late on a busy machine, as CI's have by
+// more than 2 s, do not end it before the adapter runs. The test takes up to
+// 4 s, because the rule is a lease that ends in real time.
+func TestALastLogBatchThatHangsEndsAtTheLeaseEnd(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, "success with a last line")
+	const lease = 4 * time.Second
+	const hang = 30 * time.Second
+	f.service.claim.LeaseTimeout = durationpb.New(lease)
+	f.service.setLeaseTimeout(lease)
+	f.cfg.LogInterval = time.Hour
+	var exited atomic.Bool
+	f.gateway.onClose = func() { exited.Store(true) }
+	f.service.onHeartbeat = func(context.Context) error {
+		if exited.Load() {
+			return unreachable
+		}
+		return nil
+	}
+	hook, hungAt := hangOnce(exited.Load, hang)
+	f.service.onSendLog = hook
+	ran, err := RunOne(t.Context(), f.cfg)
+	at, hung := hungAt()
+	if !hung {
+		t.Fatalf("the last log batch did not hang; RunOne = %v, %v", ran, err)
+	}
+	if after := time.Since(at); after >= hang/2 {
+		t.Errorf("RunOne returned %v after the last log batch began to hang for %v; want at the lease end, within the lease of %v", after, hang, lease)
+	}
+	if want := "the lease of plan-1/1 ended at"; !ran || err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("RunOne = %v, %v; want true and an error that says %q", ran, err, want)
+	}
+	if len(f.service.reports) != 0 {
+		t.Errorf("the runner reported %v after the lease ended", f.service.reports)
+	}
+}
+
+// TestALogBatchGivenUpAfterARenewalMovedTheLeaseEndKeepsTheLease: the last log
+// batch is sent while the keeper may renew the lease, and is given up at the
+// lease end as it was when the batch was sent; when a renewal moved the end
+// during the batch, the lease holds, so the batch's failure is a control
+// plane that did not answer, which does not end the lease (decision 0205,
+// getpumi/pumi#380). The batch here renews the lease itself, in place of the
+// keeper, before it waits, so the renewal comes before the first end whatever
+// the load; the end is 50 ms away, which the batch waits out.
+func TestALogBatchGivenUpAfterARenewalMovedTheLeaseEndKeepsTheLease(t *testing.T) {
+	t.Parallel()
+	const first = 50 * time.Millisecond
+	const hang = 30 * time.Second
+	service := &fakeService{}
+	r := leasedRun(service)
+	r.renewAt(time.Now(), first)
+	r.log.note("a line")
+	service.onSendLog = func(ctx context.Context) error {
+		r.renewAt(time.Now(), time.Hour)
+		select {
+		case <-ctx.Done():
+		case <-time.After(hang):
+		}
+		return nil
+	}
+	sent := time.Now()
+	err := r.sendLog(t.Context())
+	if took := time.Since(sent); took >= hang/2 {
+		t.Fatalf("the log batch was given up after %v, want at the lease end of %v", took, first)
+	}
+	if err == nil {
+		t.Fatal("the log batch that hung until the lease end succeeded")
+	}
+	if lost := r.lostBy(err); lost != nil {
+		t.Errorf("lostBy(%v) = %v; want nil, as the renewal moved the lease end", err, lost)
+	}
+}
+
+// TestACallThatFailsForItsOwnReasonAtTheLeaseEndKeepsItsError: a call that
+// fails with an error of its own, such as a lease that is not current, is not
+// taken as one given up at the lease end, also when the lease end passed
+// before it returned, so that the error still ends the lease at once when a
+// renewal moved the end during the call (decision 0205, found by the code
+// review of getpumi/pumi#381). The end is 50 ms away, which the call waits
+// out.
+func TestACallThatFailsForItsOwnReasonAtTheLeaseEndKeepsItsError(t *testing.T) {
+	t.Parallel()
+	service := &fakeService{}
+	r := leasedRun(service)
+	r.renewAt(time.Now(), 50*time.Millisecond)
+	r.log.note("a line")
+	service.onSendLog = func(ctx context.Context) error {
+		r.renewAt(time.Now(), time.Hour)
+		<-ctx.Done()
+		return leaseNotCurrent
+	}
+	err := r.sendLog(t.Context())
+	if lost := r.lostBy(err); lost == nil || connect.CodeOf(lost) != connect.CodeAborted {
+		t.Errorf("lostBy(%v) = %v; want the call's own error, that the lease is not current", err, lost)
+	}
+}
+
+// TestTheLastLogBatchReadsTheLeaseEndWhileTheKeeperRenewsIt: the last log
+// batch is sent while the keeper runs, and it reads the lease end that the
+// keeper's heartbeats write, which the race detector checks
+// (getpumi/pumi#380). The claim was made a third of its lease ago, so the
+// keeper's first heartbeat is due at once, and the batch waits until that
+// heartbeat began before it answers. The batch learns of the heartbeat only
+// from the heartbeat's hook, which runs before the keeper writes the lease
+// end, and not through the fake's lock, which the keeper takes before it
+// writes, so that the race detector sees the batch's read and the keeper's
+// write as concurrent unless the lease end is written safely. For the same
+// reason the keeper's context is not the test's: a context made from the
+// test's, as each call's deadline is, takes the test context's lock.
+func TestTheLastLogBatchReadsTheLeaseEndWhileTheKeeperRenewsIt(t *testing.T) {
+	t.Parallel()
+	const lease = time.Minute
+	beat := make(chan struct{})
+	var once sync.Once
+	service := &fakeService{leaseTimeout: lease, onHeartbeat: func(context.Context) error {
+		once.Do(func() { close(beat) })
+		return nil
+	}}
+	r := leasedRun(service)
+	r.claim.LeaseTimeout = durationpb.New(lease)
+	r.claimed = time.Now().Add(-heartbeatInterval(lease))
+	r.startKeeper(context.WithoutCancel(t.Context()))
+	t.Cleanup(r.stopKeeper)
+	r.log.note("a line")
+	service.onSendLog = func(ctx context.Context) error {
+		select {
+		case <-beat:
+			return nil
+		case <-ctx.Done():
+			return errors.New("the keeper sent no heartbeat during the batch")
+		}
+	}
+	if err := r.sendLog(t.Context()); err != nil {
+		t.Errorf("the last log batch failed: %v", err)
+	}
+}
+
+// TestALogBatchOfARunWithNoLeaseHasNoDeadline: a run that keeps no lease, such
+// as a merge status, has no lease end, so its log batches are not given up at
+// one; otherwise each would be sent with a deadline that had passed, the claim
+// time, with a service that honors deadlines (getpumi/pumi#380).
+func TestALogBatchOfARunWithNoLeaseHasNoDeadline(t *testing.T) {
+	t.Parallel()
+	service := &fakeService{}
+	r := leasedRun(service)
+	r.keepsLease = false
+	r.claim.LeaseTimeout = nil
+	r.claimed = time.Now().Add(-time.Hour)
+	// A supervision counts the lease of every run, which for this one ends
+	// at the claim.
+	r.countLease()
+	r.log.note("a line")
+	if err := r.sendLog(t.Context()); err != nil {
+		t.Errorf("the log batch of a run with no lease failed: %v", err)
+	}
+	if got := service.log(); !strings.Contains(got, "a line") {
+		t.Errorf("the fake got %q, want the batch's line", got)
 	}
 }

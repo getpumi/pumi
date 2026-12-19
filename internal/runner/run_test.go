@@ -677,9 +677,9 @@ type fakeService struct {
 	onHeartbeat func(context.Context) error
 	// onReport, when set, runs at the start of each report.
 	onReport func()
-	// onSendLog, when set, runs at the start of each SendLog, and an error it
-	// returns is the call's.
-	onSendLog func() error
+	// onSendLog, when set, runs at the start of each SendLog with its
+	// context, and an error it returns is the call's.
+	onSendLog func(context.Context) error
 	// onClaimAgain, when set, runs when the runner claims after the one
 	// invocation was handed out.
 	onClaimAgain func()
@@ -714,12 +714,8 @@ func (f *fakeService) Heartbeat(ctx context.Context, req *runnerv1alpha1.Heartbe
 	// A real control plane cannot answer a call after its deadline, so the
 	// fake renews no lease then, also when its hook made it wait
 	// (getpumi/pumi#343).
-	if err := ctx.Err(); err != nil {
-		code := connect.CodeCanceled
-		if errors.Is(err, context.DeadlineExceeded) {
-			code = connect.CodeDeadlineExceeded
-		}
-		return nil, connect.NewError(code, err.Error())
+	if err := endedCall(ctx); err != nil {
+		return nil, err
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -743,6 +739,20 @@ func (f *fakeService) Heartbeat(ctx context.Context, req *runnerv1alpha1.Heartbe
 	return res, nil
 }
 
+// endedCall returns the error with which a call over HTTP fails when its
+// context ended before the answer, or nil while it has not.
+func endedCall(ctx context.Context) error {
+	err := ctx.Err()
+	if err == nil {
+		return nil
+	}
+	code := connect.CodeCanceled
+	if errors.Is(err, context.DeadlineExceeded) {
+		code = connect.CodeDeadlineExceeded
+	}
+	return connect.NewError(code, err.Error())
+}
+
 func (f *fakeService) Report(_ context.Context, req *runnerv1alpha1.ReportRequest) (*runnerv1alpha1.ReportResponse, error) {
 	if f.onReport != nil {
 		f.onReport()
@@ -753,11 +763,16 @@ func (f *fakeService) Report(_ context.Context, req *runnerv1alpha1.ReportReques
 	return &runnerv1alpha1.ReportResponse{}, nil
 }
 
-func (f *fakeService) SendLog(_ context.Context, req *runnerv1alpha1.SendLogRequest) (*runnerv1alpha1.SendLogResponse, error) {
+func (f *fakeService) SendLog(ctx context.Context, req *runnerv1alpha1.SendLogRequest) (*runnerv1alpha1.SendLogResponse, error) {
 	if f.onSendLog != nil {
-		if err := f.onSendLog(); err != nil {
+		if err := f.onSendLog(ctx); err != nil {
 			return nil, err
 		}
+	}
+	// Nor can it keep a batch's lines after the call's deadline
+	// (getpumi/pumi#380).
+	if err := endedCall(ctx); err != nil {
+		return nil, err
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -1909,7 +1924,7 @@ func lastBatchFails(t *testing.T, err error) *fixture {
 	f.cfg.LogInterval = time.Hour
 	var exited atomic.Bool
 	f.gateway.onClose = func() { exited.Store(true) }
-	f.service.onSendLog = func() error {
+	f.service.onSendLog = func(context.Context) error {
 		if exited.Load() {
 			return err
 		}

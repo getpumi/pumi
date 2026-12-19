@@ -426,7 +426,8 @@ func (s *supervisor) cancel(c *runnerv1alpha1.HeartbeatResponse_Cancel) {
 }
 
 // failed handles the error of a heartbeat or a log batch. While the
-// control plane cannot be reached, the adapter runs on until the lease
+// control plane cannot be reached, or does not answer a call by the lease
+// end, at which the call is given up, the adapter runs on until the lease
 // would end, counted from the claim or the last heartbeat that renewed it;
 // then, or at once for any other error, such as a lease that is not
 // current, the invocation ends without a report (decision 0205).

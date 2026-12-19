@@ -1159,7 +1159,8 @@ func (r *run) report(ctx context.Context, result *eventsv1alpha1.InvocationResul
 // sendLastBatch sends the log output that has not been sent, for the report. It
 // returns the error that ends the invocation without a report when the batch
 // says that the lease is lost, or the keeper found it lost; any other failure,
-// which is the control plane that cannot be reached while the lease holds, it
+// which is the control plane that cannot be reached, or that did not answer by
+// the lease end as it was when the batch was sent, while the lease holds, it
 // notes in the log, where the full log that the report carries the hash of gets
 // it, and returns nil, with the keeper running again.
 func (r *run) sendLastBatch(ctx context.Context) error {
@@ -1181,14 +1182,17 @@ func (r *run) sendLastBatch(ctx context.Context) error {
 	return nil
 }
 
-// sendLog sends the log output that has not been sent.
+// sendLog sends the log output that has not been sent, through byLeaseEnd.
 func (r *run) sendLog(ctx context.Context) error {
 	out := r.log.take()
 	if len(out) == 0 {
 		return nil
 	}
-	_, err := r.cfg.Service.SendLog(ctx, &runnerv1alpha1.SendLogRequest{
-		Invocation: r.doc.GetInvocation(), LeaseNumber: r.claim.GetLeaseNumber(), Output: out,
+	err := r.byLeaseEnd(ctx, func(ctx context.Context) error {
+		_, err := r.cfg.Service.SendLog(ctx, &runnerv1alpha1.SendLogRequest{
+			Invocation: r.doc.GetInvocation(), LeaseNumber: r.claim.GetLeaseNumber(), Output: out,
+		})
+		return err
 	})
 	if err != nil {
 		// The batch goes again with the next one.

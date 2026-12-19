@@ -677,9 +677,9 @@ type fakeService struct {
 	onHeartbeat func(context.Context) error
 	// onReport, when set, runs at the start of each report.
 	onReport func()
-	// onSendLog, when set, runs at the start of each SendLog, and an error it
-	// returns is the call's.
-	onSendLog func() error
+	// onSendLog, when set, runs at the start of each SendLog with its
+	// context, and an error it returns is the call's.
+	onSendLog func(context.Context) error
 	// onClaimAgain, when set, runs when the runner claims after the one
 	// invocation was handed out.
 	onClaimAgain func()
@@ -711,6 +711,12 @@ func (f *fakeService) Heartbeat(ctx context.Context, req *runnerv1alpha1.Heartbe
 			return nil, err
 		}
 	}
+	// A real control plane cannot answer a call after its deadline, so the
+	// fake renews no lease then, also when its hook made it wait
+	// (getpumi/pumi#343).
+	if err := endedCall(ctx); err != nil {
+		return nil, err
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if req.GetInvocation() != "plan-1/1" || req.GetLeaseNumber() != 4 {
@@ -733,6 +739,20 @@ func (f *fakeService) Heartbeat(ctx context.Context, req *runnerv1alpha1.Heartbe
 	return res, nil
 }
 
+// endedCall returns the error with which a call over HTTP fails when its
+// context ended before the answer, or nil while it has not.
+func endedCall(ctx context.Context) error {
+	err := ctx.Err()
+	if err == nil {
+		return nil
+	}
+	code := connect.CodeCanceled
+	if errors.Is(err, context.DeadlineExceeded) {
+		code = connect.CodeDeadlineExceeded
+	}
+	return connect.NewError(code, err.Error())
+}
+
 func (f *fakeService) Report(_ context.Context, req *runnerv1alpha1.ReportRequest) (*runnerv1alpha1.ReportResponse, error) {
 	if f.onReport != nil {
 		f.onReport()
@@ -743,11 +763,16 @@ func (f *fakeService) Report(_ context.Context, req *runnerv1alpha1.ReportReques
 	return &runnerv1alpha1.ReportResponse{}, nil
 }
 
-func (f *fakeService) SendLog(_ context.Context, req *runnerv1alpha1.SendLogRequest) (*runnerv1alpha1.SendLogResponse, error) {
+func (f *fakeService) SendLog(ctx context.Context, req *runnerv1alpha1.SendLogRequest) (*runnerv1alpha1.SendLogResponse, error) {
 	if f.onSendLog != nil {
-		if err := f.onSendLog(); err != nil {
+		if err := f.onSendLog(ctx); err != nil {
 			return nil, err
 		}
+	}
+	// Nor can it keep a batch's lines after the call's deadline
+	// (getpumi/pumi#380).
+	if err := endedCall(ctx); err != nil {
+		return nil, err
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -836,8 +861,14 @@ func (f *fakeService) log() string {
 }
 
 // testLeaseTimeout is the lease timeout of the fake service, short so
-// that the runner sends heartbeats during a test.
-const testLeaseTimeout = 30 * time.Millisecond
+// that the runner sends heartbeats during a test, and long enough that a
+// heartbeat answers before its deadline, the lease end, under the load of the
+// other tests: the fake refuses a heartbeat after its deadline
+// (getpumi/pumi#343). With 30 ms, about a hundred tests lost their lease so
+// when six runs of the package ran at once on one CPU, with 300 ms a few, and
+// with 1 s three did in CI, and with 3 s one did, where the runner sent
+// heartbeats more than 2 s late under the load of the other packages' tests.
+const testLeaseTimeout = 10 * time.Second
 
 // fixture is a repository, a fake service that hands out one invocation
 // of its tree and the configuration of a runner for them.
@@ -986,9 +1017,14 @@ func checkEmpty(t *testing.T, dir string) {
 	}
 }
 
+// TestASuccessfulInvocation takes over five seconds, because the fake adapter
+// runs longer than a heartbeat interval of the fixture's lease, a third of
+// 10 s, so that a heartbeat comes while it runs also when the runner is slow
+// under load.
 func TestASuccessfulInvocation(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, "success")
+	setFake(t, fakeAdapterPIDDelay, "5s")
 	report := f.runOne(t)
 	if report.GetInvocation() != "plan-1/1" || report.GetLeaseNumber() != 4 {
 		t.Errorf("the report is of %s with the lease %d, want plan-1/1 with 4", report.GetInvocation(), report.GetLeaseNumber())
@@ -1601,9 +1637,10 @@ const limitLease = 7500 * time.Millisecond
 // waits for a heartbeat that takes a second before it opens the gateway. Each
 // heartbeat that enters the fake before the fake adapter wrote its process id
 // takes a second, as one can under the load of CI, and gives the lease
-// startLease, so the keeper sends them one after another, and the one it sends
-// as the runner starts the adapter finds the process id when it reaches the
-// fake. The runner counts the lease that a heartbeat renews from when it was
+// slowLease, as the claim does, so the keeper sends them one after another,
+// each answered before its deadline, the lease end, which the fake honors
+// (getpumi/pumi#343), and the one it sends as the runner starts the adapter
+// finds the process id when it reaches the fake. The runner counts the lease that a heartbeat renews from when it was
 // sent, so the heartbeat that renews the lease once the adapter started must be
 // one that was sent after it started, or the lease ends before the limit
 // (getpumi/pumi#362).
@@ -1629,13 +1666,16 @@ func checkTheLimitHoldsWhenAHeartbeatIsSlowAtTheStart(t *testing.T, pidDelay str
 	// The keeper sends heartbeats one after another from the first.
 	f.gateway.onOpen = func() { f.service.awaitHeartbeats(1) }
 	failed := f.failHeartbeatsAfterTheGatewayOpens(t, limitLease)
+	// The helper gave the claim startLease; the slow heartbeats need
+	// slowLease from the claim on.
+	f.service.claim.LeaseTimeout = durationpb.New(slowLease)
 	started := f.adapterStarted(t)
 	fail := f.service.onHeartbeat
 	f.service.onHeartbeat = func(ctx context.Context) error {
 		// Until the renewal gave the long lease: a heartbeat that fails
 		// after it fails at once, as the test of the limit needs.
 		if !started() && f.service.timeout() < limitLease {
-			f.service.setLeaseTimeout(startLease)
+			f.service.setLeaseTimeout(slowLease)
 			time.Sleep(time.Second)
 		}
 		return fail(ctx)
@@ -1682,6 +1722,13 @@ func TestAnUnreachableControlPlaneStopsTheAdapterWhenTheLeaseEnds(t *testing.T) 
 	}
 	f.checkGone(t)
 }
+
+// slowLease is the lease that the claim and the slow heartbeats give in the
+// tests of a heartbeat that is slow at the start. A heartbeat that takes a
+// second is sent when the one before it returns, a second after that one was
+// sent, so its deadline, the lease end that the one before renewed, must be
+// more than two seconds after the one before was sent.
+const slowLease = 3 * time.Second
 
 // startLease is the lease that the claim and the heartbeats give in the tests
 // of failHeartbeatsAfterTheAdapterStarts until the heartbeat that renews the
@@ -1877,7 +1924,7 @@ func lastBatchFails(t *testing.T, err error) *fixture {
 	f.cfg.LogInterval = time.Hour
 	var exited atomic.Bool
 	f.gateway.onClose = func() { exited.Store(true) }
-	f.service.onSendLog = func() error {
+	f.service.onSendLog = func(context.Context) error {
 		if exited.Load() {
 			return err
 		}

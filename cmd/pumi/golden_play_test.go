@@ -1782,9 +1782,15 @@ func TestAWrittenCaseHoldsOutputsInOneForm(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			// An event of another type, which writeCase keeps as it is.
+			started, err := events.New(&eventsv1alpha1.InvocationStarted{Invocation: casePlan + "/1"},
+				events.Attributes{ID: "started-1", Source: "/runner", Subject: casePlan + "/1", Tenant: "runner"})
+			if err != nil {
+				t.Fatal(err)
+			}
 			dir := t.TempDir()
-			writeCase(t, dir, []*cloudeventsv1.CloudEvent{e})
-			got := dataOf(t, readCase(t, dir)[0], &eventsv1alpha1.InvocationResult{}).GetOutput()
+			writeCase(t, dir, []*cloudeventsv1.CloudEvent{started, e})
+			got := dataOf(t, readCase(t, dir)[1], &eventsv1alpha1.InvocationResult{}).GetOutput()
 			if got != c.want {
 				t.Errorf("the case holds the output %q, want %q", got, c.want)
 			}

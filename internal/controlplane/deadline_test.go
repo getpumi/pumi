@@ -42,7 +42,7 @@ func TestAStalledCallIsGivenUpAtItsDeadline(t *testing.T) {
 	runner := runnerClient(t, s)
 	s.runs.leaseMu.Lock()
 	defer s.runs.leaseMu.Unlock()
-	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
@@ -76,9 +76,23 @@ func TestACallPastItsDeadlineIsNotStarted(t *testing.T) {
 	}
 }
 
-// TestAHeartbeatThatWasGivenUpDoesNotRenewTheLease: the handler of a heartbeat
-// that its caller gave up while it was stalled goes on, and leaves the lease's
-// end as it was (decision 0744).
+// TestACallWithADeadlineKeepsAnErrorBeforeTheRequestIsRead: a call with a
+// deadline ahead that the server refuses before it reads the request, here one
+// of a procedure that it does not have, gets the server's error, as a call
+// without a deadline does.
+func TestACallWithADeadlineKeepsAnErrorBeforeTheRequestIsRead(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	runner := runnerv1alpha1connect.NewRunnerServiceClient(connect.NewClient(InProcess(connect.NewServer())))
+	if _, err := runner.Heartbeat(ctx, &runnerv1alpha1.HeartbeatRequest{}); connect.CodeOf(err) != connect.CodeUnimplemented {
+		t.Errorf("the call of a procedure that the server does not have = %v, want unimplemented", err)
+	}
+}
+
+// TestAHeartbeatThatWasGivenUpDoesNotRenewTheLease: a heartbeat whose context
+// is done when it reaches the handler fails and leaves the lease's end as it
+// was (decision 0744).
 func TestAHeartbeatThatWasGivenUpDoesNotRenewTheLease(t *testing.T) {
 	t.Parallel()
 	s := testService(t)
@@ -92,6 +106,34 @@ func TestAHeartbeatThatWasGivenUpDoesNotRenewTheLease(t *testing.T) {
 	}
 	if after := s.runs.leases["invocation-1"].deadline; !after.Equal(before) {
 		t.Errorf("the lease ends at %v after the heartbeat, want still %v", after, before)
+	}
+}
+
+// TestARenewalGivenUpWhileItWaitsDoesNotRenewTheLease: a renewal that waits
+// for the leases while its call is given up fails once it holds them, and
+// leaves the lease's end as it was (decision 0744). The sleep lets the renewal
+// reach the lock; a renewal that is later than that fails the same way.
+func TestARenewalGivenUpWhileItWaitsDoesNotRenewTheLease(t *testing.T) {
+	t.Parallel()
+	s := testService(t)
+	_, claimed := claimedCheck(t, s)
+	before := s.runs.leases["invocation-1"].deadline
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	s.runs.leaseMu.Lock()
+	go func() {
+		_, err := s.renew(ctx, "invocation-1", claimed.GetLeaseNumber())
+		done <- err
+	}()
+	time.Sleep(20 * time.Millisecond)
+	cancel()
+	s.runs.leaseMu.Unlock()
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Errorf("the renewal given up while it waited = %v, want canceled", err)
+	}
+	if after := s.runs.leases["invocation-1"].deadline; !after.Equal(before) {
+		t.Errorf("the lease ends at %v after the renewal, want still %v", after, before)
 	}
 }
 

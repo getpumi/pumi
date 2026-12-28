@@ -161,7 +161,13 @@ type LeaseExpired struct {
 	// The lease.
 	Lease string `protobuf:"bytes,1,opt,name=lease,proto3" json:"lease,omitempty"`
 	// The lease number.
-	Number        int64 `protobuf:"varint,2,opt,name=number,proto3" json:"number,omitempty"`
+	Number int64 `protobuf:"varint,2,opt,name=number,proto3" json:"number,omitempty"`
+	// Whether the control plane expired the lease when it started, because the
+	// process that held it ended (decision 0588), and not because the timeout
+	// passed while the control plane ran. An agent run in doubt for that reason
+	// runs again with no attempt and counts its last recorded usage (decision
+	// 0761, requirement SVC-008).
+	ProcessEnded  bool `protobuf:"varint,3,opt,name=process_ended,json=processEnded,proto3" json:"process_ended,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -210,6 +216,13 @@ func (x *LeaseExpired) GetNumber() int64 {
 	return 0
 }
 
+func (x *LeaseExpired) GetProcessEnded() bool {
+	if x != nil {
+		return x.ProcessEnded
+	}
+	return false
+}
+
 var File_pumi_events_v1alpha1_leases_proto protoreflect.FileDescriptor
 
 const file_pumi_events_v1alpha1_leases_proto_rawDesc = "" +
@@ -222,10 +235,11 @@ const file_pumi_events_v1alpha1_leases_proto_rawDesc = "" +
 	"\atimeout\x18\x04 \x01(\v2\x19.google.protobuf.DurationR\atimeout\"=\n" +
 	"\rLeaseReleased\x12\x14\n" +
 	"\x05lease\x18\x01 \x01(\tR\x05lease\x12\x16\n" +
-	"\x06number\x18\x02 \x01(\x03R\x06number\"<\n" +
+	"\x06number\x18\x02 \x01(\x03R\x06number\"a\n" +
 	"\fLeaseExpired\x12\x14\n" +
 	"\x05lease\x18\x01 \x01(\tR\x05lease\x12\x16\n" +
-	"\x06number\x18\x02 \x01(\x03R\x06numberB\xd7\x01\n" +
+	"\x06number\x18\x02 \x01(\x03R\x06number\x12#\n" +
+	"\rprocess_ended\x18\x03 \x01(\bR\fprocessEndedB\xd7\x01\n" +
 	"\x18com.pumi.events.v1alpha1B\vLeasesProtoP\x01Z<getpumi.dev/pumi/api/gen/pumi/events/v1alpha1;eventsv1alpha1\xa2\x02\x03PEX\xaa\x02\x14Pumi.Events.V1alpha1\xca\x02\x14Pumi\\Events\\V1alpha1\xe2\x02 Pumi\\Events\\V1alpha1\\GPBMetadata\xea\x02\x16Pumi::Events::V1alpha1b\x06proto3"
 
 var (

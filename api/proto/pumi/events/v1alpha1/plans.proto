@@ -99,6 +99,10 @@ message TransitionFired {
   // when the transition is not into a wait for a person (requirement
   // WAI-001).
   WaitCause wait_cause = 9;
+  // Whether the transition runs an agent run again that a stop of Pumi cut
+  // off, on in-doubt, into the state it left. It uses no attempt, of the
+  // in-doubt attempts or of a gate (decision 0761, requirement SVC-008).
+  bool lost_run = 10;
 }
 
 // DecisionMade is the data of dev.getpumi.decision.made: a decision of the

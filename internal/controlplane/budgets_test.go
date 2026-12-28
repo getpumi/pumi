@@ -4,6 +4,7 @@
 package controlplane
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 
@@ -16,6 +17,7 @@ import (
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	metricsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/metrics/v1alpha1"
 	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
+	"getpumi.dev/pumi/api/policy"
 	"getpumi.dev/pumi/internal/controlplane/projections"
 )
 
@@ -197,6 +199,60 @@ func TestTheBudgetsGatePassesALevelThatChecksNoMetricWithNoMeasurement(t *testin
 	got, data := decideBudgets(t, s)
 	if !got.Allow || !slices.Equal(data.GetDeterminingPolicies(), []string{"gate.budgets"}) {
 		t.Errorf("allow %v by %q (reasons %q), want an allow by gate.budgets", got.Allow, data.GetDeterminingPolicies(), got.Reasons)
+	}
+}
+
+// lostRunEvents returns the events of the n-th agent run of plan-a that a stop
+// of Pumi cut off after 1,000 recorded tokens, and, for each after the first,
+// the transition that ran the one before it again with no attempt.
+func lostRunEvents(t *testing.T, n int) []proto.Message {
+	t.Helper()
+	invocation := fmt.Sprintf("plan-a/%d", n)
+	requested, err := events.InvocationRequested("plan-a", &runnerv1alpha1.Invocation{
+		Invocation: invocation, IdempotencyKey: invocation, Role: harnessv1alpha1.Role_ROLE_AGENT,
+		Component: &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_AGENT_RUN, Name: "agent", Version: "1"},
+		Budget:    &harnessv1alpha1.Usage{Tokens: 100000, CostMicrodollars: 1000, Seconds: 100},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := []proto.Message{requested,
+		&eventsv1alpha1.LeaseGranted{Lease: invocation, Number: 1},
+		&eventsv1alpha1.UsageRecorded{Invocation: invocation, LeaseNumber: 1, Usage: &eventsv1alpha1.InvocationResult_Usage{Tokens: 1000}},
+		&eventsv1alpha1.LeaseExpired{Lease: invocation, Number: 1, ProcessEnded: true},
+	}
+	return out
+}
+
+// A plan whose agent run a stop of Pumi cut off again and again is allowed the
+// first runs again with no in-doubt attempt used, and is denied one by the hard
+// cap once the usage counted is over it (decision 0761, requirement SVC-008).
+//
+// Verifies: SVC-008
+func TestARepeatedLostRunStopsAtTheHardCap(t *testing.T) {
+	t.Parallel()
+	s := testService(t)
+	s.cfg.Settings.MaxAttempts["in-doubt"] = 2
+	s.cfg.HardCaps = policy.Caps{Tokens: 3000, CostMicrodollars: 1_000_000, Seconds: 3600}
+	write(t, s, "plan-a", &eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"})
+	for n := 1; n <= 3; n++ {
+		write(t, s, "plan-a", lostRunEvents(t, n)...)
+		keys := projections.Keys{Invocation: fmt.Sprintf("plan-a/%d", n)}
+		got, data := decideAsKernel(t, s, question{action: "retry", plan: "plan-a", keys: keys})
+		want := n < 3
+		if got.Allow != want {
+			t.Fatalf("the retry after the lost run %d: allow %v by %q (reasons %q), want %v", n, got.Allow, data.GetDeterminingPolicies(), got.Reasons, want)
+		}
+		if !want && !slices.Contains(data.GetDeterminingPolicies(), "invariant.caps") {
+			t.Errorf("the retry after the third lost run is denied by %q, want invariant.caps", data.GetDeterminingPolicies())
+		}
+		// The run again uses no attempt, so the in-doubt attempts stay at 0.
+		write(t, s, "plan-a", &eventsv1alpha1.TransitionFired{
+			Plan: "plan-a", FromState: "implementing", ToState: "implementing", Trigger: projections.InDoubt, LostRun: true,
+		})
+		if fact := attemptsIn(t, data); fact != nil && fact.GetValue() != 0 {
+			t.Errorf("the in-doubt attempts are %d after %d lost runs, want 0", fact.GetValue(), n)
+		}
 	}
 }
 

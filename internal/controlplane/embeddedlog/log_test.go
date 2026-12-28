@@ -4,11 +4,17 @@
 package embeddedlog
 
 import (
+	"bufio"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,6 +24,90 @@ import (
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
 )
+
+// holderDir names the environment variable that makes TestHoldInAnotherProcess
+// open the log of the clone it names with the holder "the Pumi service".
+const holderDir = "PUMI_EMBEDDEDLOG_HOLDER_DIR"
+
+// TestHoldInAnotherProcess is the second process of TestARefusedOpenNamesTheHolder.
+// It does nothing unless holderDir is set. It opens the log as the Pumi service,
+// prints its process id and holds the log until its standard input closes.
+func TestHoldInAnotherProcess(t *testing.T) {
+	t.Parallel()
+	dir := os.Getenv(holderDir)
+	if dir == "" {
+		t.Skip("run only by TestARefusedOpenNamesTheHolder")
+	}
+	l, err := Open(t.Context(), dir, Holder("the Pumi service"))
+	if err != nil {
+		fmt.Println(err)
+		os.Exit(3)
+	}
+	fmt.Println("holding", os.Getpid())
+	_, _ = io.Copy(io.Discard, os.Stdin)
+	_ = l.Close()
+}
+
+// TestARefusedOpenNamesTheHolder: an Open that the lock refuses names what holds
+// the log and its process id, and the record is replaced when the next process
+// takes the lock (requirement SVC-006, decision 0190).
+//
+// Verifies: SVC-006
+func TestARefusedOpenNamesTheHolder(t *testing.T) {
+	t.Parallel()
+	dir := newClone(t)
+	cmd := exec.CommandContext(t.Context(), testBinary, "-test.run=^TestHoldInAnotherProcess$", "-test.count=1")
+	cmd.Env = append(os.Environ(), holderDir+"="+dir)
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	// The line that the holder prints once it holds the log: its process id.
+	line, err := bufio.NewReader(stdout).ReadString('\n')
+	if err != nil || !strings.HasPrefix(line, "holding ") {
+		t.Fatalf("the holder said %q, %v, want that it holds the log", line, err)
+	}
+	pid := strings.TrimSpace(strings.TrimPrefix(line, "holding "))
+	l, err := Open(t.Context(), dir)
+	if err == nil {
+		_ = l.Close()
+		t.Fatal("an Open of a log that another process holds succeeded")
+	}
+	for _, want := range []string{"the Pumi service", pid} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the refused Open returned %q, want it to name %q", err, want)
+		}
+	}
+	if err := stdin.Close(); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = io.Copy(io.Discard, stdout)
+	if err := cmd.Wait(); err != nil {
+		t.Fatal(err)
+	}
+
+	// The next process that takes the lock replaces the record.
+	next, err := Open(t.Context(), dir, Holder("pumi run"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = next.Close() })
+	_, err = Open(t.Context(), dir)
+	if err == nil {
+		t.Fatal("a second Open succeeded")
+	}
+	if want := strconv.Itoa(os.Getpid()); !strings.Contains(err.Error(), "pumi run") || !strings.Contains(err.Error(), want) ||
+		strings.Contains(err.Error(), "the Pumi service") {
+		t.Errorf("the second Open returned %q, want it to name pumi run and process %s, and not the service", err, want)
+	}
+}
 
 // attr returns the string attribute name of e, or "" when it has none.
 func attr(e *cloudeventsv1.CloudEvent, name string) string {

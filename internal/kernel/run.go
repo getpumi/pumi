@@ -290,6 +290,10 @@ type kernel struct {
 	// ended holds the invocations whose last lease ended, released or
 	// expired, by the event that ended it.
 	ended map[string]bool
+	// processEnded holds the invocations whose last lease expired because the
+	// process that held it ended, as its lease.expired says (requirement
+	// SVC-008).
+	processEnded map[string]bool
 	// firedBy holds the transitions of the plans by the id of their cause,
 	// and requestedBy the ids of the causes of the kernel's
 	// invocation.requested events.
@@ -322,6 +326,9 @@ type planGate struct{ plan, action string }
 type planRun struct {
 	k *kernel
 	m *workflow.Machine
+	// lostRun is whether recoverInDoubt runs an agent run again that a stop of
+	// Pumi cut off, which its transition on in-doubt says (requirement SVC-008).
+	lostRun bool
 	// wf is the workflow the plan runs and states its states by name: the
 	// kernel's, or the refinement workflow's when refinement is true, for
 	// a plan that a handoff document added (decision 0337).
@@ -791,7 +798,7 @@ func newKernel(cfg Config) (*kernel, error) {
 		invocations: map[string]*planRun{}, finished: map[string]bool{}, refusals: map[string][]*harnessv1alpha1.Refusal{},
 		trees: map[string]string{}, requestedIn: map[string]string{}, bases: map[string]TrunkHead{}, denied: map[planGate]bool{}, updates: map[string]*forgev1alpha1.Update{},
 		grantRequests: map[string]*eventsv1alpha1.GrantRequested{}, grantAsked: map[string]bool{}, asks: map[string]*ask{},
-		results: map[string]*eventsv1alpha1.InvocationResult{}, documents: map[string]*runnerv1alpha1.Invocation{}, resolved: map[string]bool{}, ended: map[string]bool{}, firedBy: map[string]fired{},
+		results: map[string]*eventsv1alpha1.InvocationResult{}, documents: map[string]*runnerv1alpha1.Invocation{}, resolved: map[string]bool{}, ended: map[string]bool{}, processEnded: map[string]bool{}, firedBy: map[string]fired{},
 		requestedBy: map[string]bool{}, decisions: map[string][]decision{}, positionOf: map[string]uint64{}, ruled: map[string]bool{},
 		excs: map[string]*excAsk{}, stops: map[string]*workflowv1alpha1.Stop{}, exceptionRequests: map[string]*eventsv1alpha1.ExceptionRequested{}, exceptionAsked: map[string]bool{},
 		appliedRulings: map[string]bool{}, requestOfRun: map[string]*openRequest{}, ruledBy: map[string]*eventsv1alpha1.ArbitrationRuled{},
@@ -1704,6 +1711,7 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 			return err
 		}
 		k.ended[g.GetLease()] = false
+		k.processEnded[g.GetLease()] = false
 		return nil
 	},
 	events.TypeLeaseReleased: func(k *kernel, e *cloudeventsv1.CloudEvent) error {
@@ -1712,6 +1720,7 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 			return err
 		}
 		k.ended[l.GetLease()] = true
+		k.processEnded[l.GetLease()] = false
 		return nil
 	},
 	events.TypeLeaseExpired: func(k *kernel, e *cloudeventsv1.CloudEvent) error {
@@ -1720,6 +1729,7 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 			return err
 		}
 		k.ended[l.GetLease()] = true
+		k.processEnded[l.GetLease()] = l.GetProcessEnded()
 		return nil
 	},
 }
@@ -2204,6 +2214,7 @@ func (r *planRun) transition(ctx context.Context, e *cloudeventsv1.CloudEvent, t
 	tf, err := r.event(&eventsv1alpha1.TransitionFired{
 		Plan: r.plan, FromState: r.state, ToState: t.Target, Trigger: trigger, Decision: d.id, Gate: target.GetGate(), Action: t.Action,
 		ChecksPending: t.ChecksPending, WaitCause: waitCause,
+		LostRun: r.runsLostAgain(trigger, t),
 	}, e.GetId())
 	if err != nil {
 		return err
@@ -2254,6 +2265,12 @@ func (r *planRun) transition(ctx context.Context, e *cloudeventsv1.CloudEvent, t
 	}
 	r.k.firedBy[e.GetId()] = fired{id: tf.GetId(), plan: r.plan, to: t.Target}
 	return r.m.Fire(ctx, t.Index)
+}
+
+// runsLostAgain reports whether the transition t on trigger runs again an agent
+// run that a stop of Pumi cut off, which uses no attempt (requirement SVC-008).
+func (r *planRun) runsLostAgain(trigger string, t workflow.Transition) bool {
+	return r.lostRun && trigger == InDoubt && t.Action == "retry"
 }
 
 // escalationQuestion returns the question of an escalation into the state
@@ -3041,7 +3058,11 @@ func (r *planRun) recoverInDoubt(ctx context.Context) error {
 		}
 	case workflowv1alpha1.Invoke_KIND_HARNESS, workflowv1alpha1.Invoke_KIND_UNSPECIFIED:
 		// An agent run in doubt runs again through the transitions on
-		// in-doubt; the loader refuses a kind that is not given.
+		// in-doubt; the loader refuses a kind that is not given. When the process
+		// that ran it ended, the transition says so, and uses no attempt
+		// (requirement SVC-008, decision 0761).
+		r.lostRun = k.processEnded[inv]
+		defer func() { r.lostRun = false }()
 	}
 	ts, err := r.m.Transitions(ctx, workflow.InDoubt)
 	if err != nil {

@@ -90,6 +90,20 @@ type Env struct {
 	// no lock and no write. pumi report --log reads a log with it, and opens no
 	// session (requirement RPT-005).
 	ReadLog func(path string) ([]*cloudeventsv1.CloudEvent, error)
+	// Start runs the Pumi service, which runs every project it keeps, listening
+	// on the loopback address listen, or on the default one when it is empty,
+	// until ctx is done (requirement SVC-001).
+	Start func(ctx context.Context, listen string, out io.Writer) error
+	// Install installs the service as the systemd user service pumi.service
+	// (requirement SVC-010).
+	Install func(ctx context.Context, out io.Writer) error
+	// AddProject gives the running service a clone and its configuration file,
+	// with the environment that the configuration names, and prints the project
+	// (requirement SVC-003).
+	AddProject func(ctx context.Context, req ProjectRequest, out io.Writer) error
+	// ListProjects prints the service's projects, each with whether it runs
+	// (requirement SVC-003).
+	ListProjects func(ctx context.Context, out io.Writer) error
 }
 
 // Branch is the commit that pumi branch writes on a new branch: the plan's
@@ -128,6 +142,18 @@ const usage = `Usage: pumi <command> [flags] [arguments]
 
 Commands:
   run --config <file>                  run the clone's plans until stopped
+  start [--listen <address>]           run the Pumi service, which runs every project it
+                                       keeps until stopped; it listens only on the computer
+                                       itself, 127.0.0.1:7346 by default
+  install                              install the service as the systemd user service
+                                       pumi.service, which restarts after a crash and,
+                                       with lingering on, starts with the computer; on WSL
+                                       it prints the Windows task that keeps WSL running
+  project add --config <file> [--name <name>] [<clone>]
+                                       give the service a clone, by default the current
+                                       directory, and its configuration file, with PATH
+                                       and the variables that the configuration names
+  project list                         list the service's projects and why one does not run
   verify --config <file>               check from the repository alone that each commit of
                                        the trunk after refs/pumi/start has a valid
                                        attestation, and print the trunk report; exit with

@@ -275,7 +275,11 @@ type TransitionFired struct {
 	// Why the plan waits for a person in the state it entered, or unspecified
 	// when the transition is not into a wait for a person (requirement
 	// WAI-001).
-	WaitCause     WaitCause `protobuf:"varint,9,opt,name=wait_cause,json=waitCause,proto3,enum=pumi.events.v1alpha1.WaitCause" json:"wait_cause,omitempty"`
+	WaitCause WaitCause `protobuf:"varint,9,opt,name=wait_cause,json=waitCause,proto3,enum=pumi.events.v1alpha1.WaitCause" json:"wait_cause,omitempty"`
+	// Whether the transition runs an agent run again that a stop of Pumi cut
+	// off, on in-doubt, into the state it left. It uses no attempt, of the
+	// in-doubt attempts or of a gate (decision 0761, requirement SVC-008).
+	LostRun       bool `protobuf:"varint,10,opt,name=lost_run,json=lostRun,proto3" json:"lost_run,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -371,6 +375,13 @@ func (x *TransitionFired) GetWaitCause() WaitCause {
 		return x.WaitCause
 	}
 	return WaitCause_WAIT_CAUSE_UNSPECIFIED
+}
+
+func (x *TransitionFired) GetLostRun() bool {
+	if x != nil {
+		return x.LostRun
+	}
+	return false
 }
 
 // DecisionMade is the data of dev.getpumi.decision.made: a decision of the
@@ -685,7 +696,7 @@ const file_pumi_events_v1alpha1_plans_proto_rawDesc = "" +
 	"\x05title\x18\x01 \x01(\tR\x05title\x12\x1c\n" +
 	"\tnarrative\x18\x02 \x01(\tR\tnarrative\x12\x1b\n" +
 	"\tdone_when\x18\x03 \x01(\tR\bdoneWhen\x12/\n" +
-	"\x13intended_difference\x18\x04 \x01(\tR\x12intendedDifference\"\xa8\x02\n" +
+	"\x13intended_difference\x18\x04 \x01(\tR\x12intendedDifference\"\xc3\x02\n" +
 	"\x0fTransitionFired\x12\x12\n" +
 	"\x04plan\x18\x01 \x01(\tR\x04plan\x12\x1d\n" +
 	"\n" +
@@ -697,7 +708,9 @@ const file_pumi_events_v1alpha1_plans_proto_rawDesc = "" +
 	"\x06action\x18\a \x01(\tR\x06action\x12%\n" +
 	"\x0echecks_pending\x18\b \x01(\bR\rchecksPending\x12>\n" +
 	"\n" +
-	"wait_cause\x18\t \x01(\x0e2\x1f.pumi.events.v1alpha1.WaitCauseR\twaitCause\"\xb5\x04\n" +
+	"wait_cause\x18\t \x01(\x0e2\x1f.pumi.events.v1alpha1.WaitCauseR\twaitCause\x12\x19\n" +
+	"\blost_run\x18\n" +
+	" \x01(\bR\alostRun\"\xb5\x04\n" +
 	"\fDecisionMade\x12*\n" +
 	"\x11policy_set_digest\x18\x01 \x01(\tR\x0fpolicySetDigest\x12D\n" +
 	"\aoutcome\x18\x02 \x01(\x0e2*.pumi.events.v1alpha1.DecisionMade.OutcomeR\aoutcome\x121\n" +

@@ -15,6 +15,11 @@
           "description": "The state the workflow left.",
           "type": "string"
         },
+        "^(lost_run)$": {
+          "default": false,
+          "description": "Whether the transition runs an agent run again that a stop of Pumi cut\n off, on in-doubt, into the state it left. It uses no attempt, of the\n in-doubt attempts or of a gate (decision 0761, requirement SVC-008).",
+          "type": "boolean"
+        },
         "^(to_state)$": {
           "default": "",
           "description": "The state the workflow entered.",
@@ -73,6 +78,11 @@
           "default": "",
           "description": "The gate of the state the workflow entered, or empty. The attempts fact\n is counted per plan and gate (decision 0136).",
           "type": "string"
+        },
+        "lostRun": {
+          "default": false,
+          "description": "Whether the transition runs an agent run again that a stop of Pumi cut\n off, on in-doubt, into the state it left. It uses no attempt, of the\n in-doubt attempts or of a gate (decision 0761, requirement SVC-008).",
+          "type": "boolean"
         },
         "plan": {
           "default": "",

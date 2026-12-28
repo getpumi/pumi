@@ -99,6 +99,16 @@ const testPerson = "person@example.com"
 const commandWait = 2 * time.Minute
 
 func TestMain(m *testing.M) {
+	// The fake of systemctl and the other programs of the install tests is the
+	// test binary started through a link of the program's name, as pumi-quote is
+	// chosen by its name.
+	if code, ok := fakeTool(); ok {
+		os.Exit(code)
+	}
+	// A test starts the service as a process of its own through this mode.
+	if len(os.Args) > 1 && os.Args[1] == serviceMode {
+		os.Exit(runServiceProcess(os.Args[2:]))
+	}
 	if mode, ok := os.LookupEnv(testAdapterMode); ok {
 		os.Exit(testAdapter(mode))
 	}

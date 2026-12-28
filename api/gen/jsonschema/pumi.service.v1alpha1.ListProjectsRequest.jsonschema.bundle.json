@@ -1,0 +1,15 @@
+{
+  "$defs": {
+    "pumi.service.v1alpha1.ListProjectsRequest.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "ListProjectsRequest is the request of ListProjects.",
+      "properties": {},
+      "title": "List Projects Request",
+      "type": "object"
+    }
+  },
+  "$id": "pumi.service.v1alpha1.ListProjectsRequest.jsonschema.bundle.json",
+  "$ref": "#/$defs/pumi.service.v1alpha1.ListProjectsRequest.jsonschema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

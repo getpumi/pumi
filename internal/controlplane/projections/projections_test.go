@@ -575,6 +575,94 @@ func TestUsageRecordedChangesNoUsageFact(t *testing.T) {
 	}
 }
 
+// An agent run that a stop of Pumi cut off counts its last recorded usage in
+// the usage fact, or its whole budget when it recorded none, and any other
+// invocation in doubt keeps counting its whole budget (decision 0761).
+//
+// Verifies: SPD-003
+func TestALostAgentRunCountsItsLastRecordedUsage(t *testing.T) {
+	t.Parallel()
+	p := byFact(t, "usage")
+	budget := &harnessv1alpha1.Usage{Tokens: 100000, CostMicrodollars: 600, Seconds: 700}
+	recorded := func(n int, tokens int64) *cloudeventsv1.CloudEvent {
+		return event(t, n, &eventsv1alpha1.UsageRecorded{
+			Invocation: "inv", LeaseNumber: 1, Usage: &eventsv1alpha1.InvocationResult_Usage{Tokens: tokens, CostMicrodollars: tokens * 2, Seconds: 5},
+		})
+	}
+	start := []*cloudeventsv1.CloudEvent{
+		added(t, 1, "plan-a"),
+		requestedWithBudget(t, 2, "inv", budget),
+		event(t, 3, &eventsv1alpha1.LeaseGranted{Lease: "inv", Number: 1}),
+	}
+	expired := func(processEnded bool) *cloudeventsv1.CloudEvent {
+		return event(t, 20, &eventsv1alpha1.LeaseExpired{Lease: "inv", Number: 1, ProcessEnded: processEnded})
+	}
+	records := []*cloudeventsv1.CloudEvent{recorded(4, 400), recorded(5, 1000)}
+	for name, tc := range map[string]struct {
+		log  []*cloudeventsv1.CloudEvent
+		want *factsv1alpha1.Usage_Totals
+	}{
+		"its last recorded usage": {
+			slices.Concat(start, records, []*cloudeventsv1.CloudEvent{expired(true)}),
+			&factsv1alpha1.Usage_Totals{Tokens: 1000, CostMicrodollars: 2000, Seconds: 5},
+		},
+		"no recorded usage": {
+			slices.Concat(start, []*cloudeventsv1.CloudEvent{expired(true)}),
+			&factsv1alpha1.Usage_Totals{Tokens: 100000, CostMicrodollars: 600, Seconds: 700},
+		},
+		"a lease that ended while pumi ran": {
+			slices.Concat(start, records, []*cloudeventsv1.CloudEvent{expired(false)}),
+			&factsv1alpha1.Usage_Totals{Tokens: 100000, CostMicrodollars: 600, Seconds: 700},
+		},
+		"a result after the records": {
+			slices.Concat(start, records, []*cloudeventsv1.CloudEvent{
+				result(t, 10, "inv", &eventsv1alpha1.InvocationResult_Usage{Tokens: 1800}, nil), expired(true),
+			}),
+			&factsv1alpha1.Usage_Totals{Tokens: 1800},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			want := &factsv1alpha1.Usage{Invocation: "inv", Plan: "plan-a", Value: tc.want}
+			if got := project(t, p, projections.Keys{Plan: "plan-a", Invocation: "inv"}, tc.log); !proto.Equal(got, want) {
+				t.Errorf("usage = %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+// A transition that runs a lost agent run again uses no attempt of the gate
+// in-doubt or of the gate of the state it enters, and the same transition
+// without the mark uses one (decision 0761).
+//
+// Verifies: SVC-008
+func TestALostRunAgainUsesNoAttempt(t *testing.T) {
+	t.Parallel()
+	p := byFact(t, "attempts")
+	for name, lost := range map[string]bool{"lost": true, "not lost": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			log := []*cloudeventsv1.CloudEvent{
+				added(t, 1, "p1"),
+				move(t, 2, "planning", "implementing", "result", "implement"),
+				event(t, 3, &eventsv1alpha1.TransitionFired{
+					Plan: "p1", FromState: "implementing", ToState: "implementing", Trigger: projections.InDoubt, Gate: "implement", LostRun: lost,
+				}),
+			}
+			want := map[string]int64{"in-doubt": 1, "implement": 2}
+			if lost {
+				want = map[string]int64{"in-doubt": 0, "implement": 1}
+			}
+			for gate, n := range want {
+				got := project(t, p, projections.Keys{Plan: "p1", Gate: gate}, log)
+				if wantFact := (&factsv1alpha1.Attempts{Plan: "p1", Gate: gate, Value: n}); !proto.Equal(got, wantFact) {
+					t.Errorf("attempts of %s = %v, want %v", gate, got, wantFact)
+				}
+			}
+		})
+	}
+}
+
 // Decision 0456: a judge's run whose verdict did not count reported what it
 // used, so it is charged that, not its whole budget.
 func TestUsageOfAVerdictThatDidNotCountIsWhatItReported(t *testing.T) {

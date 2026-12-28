@@ -45,6 +45,11 @@ type Attempts struct {
 // The caller decides which gate the attempt is of.
 func (a *Attempts) Counts(fired *eventsv1alpha1.TransitionFired) bool {
 	switch {
+	case fired.GetLostRun():
+		// The run was cut off by a stop of Pumi, so running it again is no
+		// attempt of the in-doubt attempts or of a gate (requirement SVC-008,
+		// decision 0761).
+		a.asking = ""
 	case fired.GetTrigger() == Asked && fired.GetAction() == arbitrateAction:
 		// The request goes to arbitration: the run's own retries count as any
 		// run's retry does, and the return to the state that asked is no

@@ -137,5 +137,17 @@ func execute(ctx context.Context, env environment, dir string, args []string, st
 		Verify: func(ctx context.Context, config string) (*attestationv1alpha1.TrunkReport, error) {
 			return verifyTrunk(ctx, env, dir, config)
 		},
+		Start: func(ctx context.Context, listen string, out io.Writer) error {
+			return startService(ctx, env, listen, out)
+		},
+		Install: func(ctx context.Context, out io.Writer) error {
+			return install(ctx, env, kernelRelease(), out)
+		},
+		AddProject: func(ctx context.Context, req cli.ProjectRequest, out io.Writer) error {
+			return addProject(ctx, env, dir, req, out)
+		},
+		ListProjects: func(ctx context.Context, out io.Writer) error {
+			return listProjects(ctx, env, out)
+		},
 	})
 }

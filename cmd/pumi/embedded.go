@@ -199,6 +199,31 @@ func newPlane(plane controlplane.Config, log *embeddedlog.Log, blobs blobstore.S
 // Each of adjust changes the control plane's configuration before it is used.
 // pumi run gives none; tests change the level with them.
 func runEmbedded(ctx context.Context, env environment, dir, configPath string, out io.Writer, adjust ...func(*controlplane.Config)) error {
+	return runEmbeddedWith(ctx, env, dir, configPath, out, runOptions{holder: "pumi run"}, adjust...)
+}
+
+// runOptions are what the Pumi service changes in the run of a clone that pumi
+// run does not: who holds the log, which the process that the lock refuses
+// names (requirement SVC-006), and a function that the run calls once it serves
+// its clone, which tells the coordinator that the project runs (requirement
+// SVC-005).
+type runOptions struct {
+	// holder is what the log's record says holds it, such as "pumi run".
+	holder string
+	// ready is called once the run serves the clone, or nil.
+	ready func()
+}
+
+// serving tells the coordinator that the run serves its clone, when it has
+// asked.
+func (o runOptions) serving() {
+	if o.ready != nil {
+		o.ready()
+	}
+}
+
+// runEmbeddedWith is runEmbedded with opts.
+func runEmbeddedWith(ctx context.Context, env environment, dir, configPath string, out io.Writer, opts runOptions, adjust ...func(*controlplane.Config)) error {
 	cfg, err := readConfig(configPath)
 	if err != nil {
 		return err
@@ -227,7 +252,7 @@ func runEmbedded(ctx context.Context, env environment, dir, configPath string, o
 	if err != nil {
 		return err
 	}
-	log, err := embeddedlog.Open(ctx, dir, embeddedlog.Environ(git.env))
+	log, err := embeddedlog.Open(ctx, dir, embeddedlog.Environ(git.env), embeddedlog.Holder(opts.holder))
 	if err != nil {
 		return err
 	}
@@ -277,6 +302,7 @@ func runEmbedded(ctx context.Context, env environment, dir, configPath string, o
 		defer gw.shutdown(ctx)
 	}
 	_, _ = fmt.Fprintf(out, "pumi runs the plans of %s; stop it with Ctrl-C.\n%s\n", log.Dir(), gw.describe(cfg))
+	opts.serving()
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()

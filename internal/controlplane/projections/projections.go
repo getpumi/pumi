@@ -396,7 +396,7 @@ func verdictResult(doc *runnerv1alpha1.Invocation, res *eventsv1alpha1.Invocatio
 func usage() Projection {
 	return Projection{
 		Fact:  "usage",
-		Types: slices.Concat(invocationTypes, leaseTypes),
+		Types: slices.Concat(invocationTypes, leaseTypes, []string{events.TypeUsageRecorded}),
 		Project: func(keys Keys, evs []*cloudeventsv1.CloudEvent) (proto.Message, error) {
 			if keys.Invocation == "" {
 				if ok, err := planned(keys.Plan, evs); err != nil || !ok {
@@ -435,8 +435,61 @@ func invocationUsage(keys Keys, evs []*cloudeventsv1.CloudEvent) (proto.Message,
 	if err != nil {
 		return nil, err
 	}
+	// An agent run that a stop of Pumi cut off counts its last recorded usage,
+	// or its whole budget when it recorded none (requirement SPD-003, decision
+	// 0761).
+	if doc.GetComponent().GetKind() == harnessv1alpha1.Component_KIND_AGENT_RUN {
+		lost, err := processEnded(keys.Invocation, evs)
+		if err != nil {
+			return nil, err
+		}
+		if recorded := lastRecorded(keys.Invocation, evs); lost && recorded != nil {
+			return totals(keys, recorded.GetTokens(), recorded.GetCostMicrodollars(), recorded.GetSeconds()), nil
+		}
+	}
 	b := doc.GetBudget()
 	return totals(keys, b.GetTokens(), b.GetCostMicrodollars(), b.GetSeconds()), nil
+}
+
+// processEnded reports whether the last lease event of invocation in evs is a
+// lease.expired that says that the process that held the lease ended
+// (requirement SVC-008).
+func processEnded(invocation string, evs []*cloudeventsv1.CloudEvent) (bool, error) {
+	lost := false
+	for _, e := range evs {
+		lease, granted, err := leaseOf(e)
+		if err != nil {
+			return false, err
+		}
+		if lease != invocation {
+			continue
+		}
+		lost = false
+		if e.GetType() == events.TypeLeaseExpired && !granted {
+			var expired eventsv1alpha1.LeaseExpired
+			if err := data(e, &expired); err != nil {
+				return false, err
+			}
+			lost = expired.GetProcessEnded()
+		}
+	}
+	return lost, nil
+}
+
+// lastRecorded returns the usage of the last usage.recorded of invocation in
+// evs, or nil when it has none.
+func lastRecorded(invocation string, evs []*cloudeventsv1.CloudEvent) *eventsv1alpha1.InvocationResult_Usage {
+	var last *eventsv1alpha1.InvocationResult_Usage
+	for _, e := range evs {
+		if e.GetType() != events.TypeUsageRecorded {
+			continue
+		}
+		var recorded eventsv1alpha1.UsageRecorded
+		if data(e, &recorded) == nil && recorded.GetInvocation() == invocation {
+			last = recorded.GetUsage()
+		}
+	}
+	return last
 }
 
 // leaseTypes are the event types of the leases of invocations.

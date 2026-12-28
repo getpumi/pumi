@@ -474,16 +474,16 @@ func (s *Service) expire(invocation string, number int64) {
 	if l == nil || l.number != number || r.clock.Now().Before(l.deadline) {
 		return
 	}
-	_ = s.appendExpiry(invocation, number, l.holder)
+	_ = s.appendExpiry(invocation, number, l.holder, false)
 	delete(r.leases, invocation)
 	delete(r.output, invocation)
 }
 
 // appendExpiry appends lease.expired for lease number of invocation, held by
 // holder, while the log holds it as current, and returns the log's error.
-func (s *Service) appendExpiry(invocation string, number int64, holder string) error {
+func (s *Service) appendExpiry(invocation string, number int64, holder string, processEnded bool) error {
 	_, err := s.appendHeld(invocation, number, holder, nil, func(invocationState) (*cloudeventsv1.CloudEvent, error) {
-		return event(&eventsv1alpha1.LeaseExpired{Lease: invocation, Number: number}, source, invocation, "")
+		return event(&eventsv1alpha1.LeaseExpired{Lease: invocation, Number: number, ProcessEnded: processEnded}, source, invocation, "")
 	})
 	return err
 }
@@ -503,7 +503,9 @@ func (s *Service) restoreLeases(atOnce bool) error {
 			return err
 		}
 		if st.grant != nil && !st.ended && !st.finished && atOnce {
-			if err := s.appendExpiry(doc.GetInvocation(), st.grant.GetNumber(), st.grant.GetHolder()); err != nil {
+			// The process that held the lease ended with an earlier run, so the
+			// lease.expired says so (requirement SVC-008, decision 0761).
+			if err := s.appendExpiry(doc.GetInvocation(), st.grant.GetNumber(), st.grant.GetHolder(), true); err != nil {
 				return err
 			}
 			continue

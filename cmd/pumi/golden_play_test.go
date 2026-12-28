@@ -298,6 +298,9 @@ func writeCase(t *testing.T, dir string, evs []*cloudeventsv1.CloudEvent) {
 	}
 	var buf bytes.Buffer
 	for _, e := range norm {
+		if err := compactOutput(e); err != nil {
+			t.Fatal(err)
+		}
 		b, err := protojson.Marshal(e)
 		if err != nil {
 			t.Fatal(err)
@@ -311,6 +314,34 @@ func writeCase(t *testing.T, dir string, evs []*cloudeventsv1.CloudEvent) {
 	if err := os.WriteFile(filepath.Join(dir, "log.jsonl"), buf.Bytes(), 0o600); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// compactOutput leaves out the spaces of the output of e, when e is an
+// invocation.result whose output is JSON. A seed that writes its output with
+// protojson gives it spaces or not depending on the build, so without this,
+// -update would change lines whose content did not change.
+func compactOutput(e *cloudeventsv1.CloudEvent) error {
+	if e.GetType() != events.TypeInvocationResult {
+		return nil
+	}
+	result := &eventsv1alpha1.InvocationResult{}
+	if err := e.GetProtoData().UnmarshalTo(result); err != nil {
+		return fmt.Errorf("the data of %s: %w", e.GetId(), err)
+	}
+	if !json.Valid([]byte(result.GetOutput())) {
+		return nil
+	}
+	var buf bytes.Buffer
+	if err := json.Compact(&buf, []byte(result.GetOutput())); err != nil {
+		return fmt.Errorf("the output of %s: %w", e.GetId(), err)
+	}
+	result.Output = buf.String()
+	packed, err := anypb.New(result)
+	if err != nil {
+		return err
+	}
+	e.Data = &cloudeventsv1.CloudEvent_ProtoData{ProtoData: packed}
+	return nil
 }
 
 // compare fails the test unless got, normalized, is want.
@@ -1731,6 +1762,34 @@ func seed(t *testing.T, wf *workflow.Workflow, s caseSettings, dir string, steps
 	p.waitIdle()
 	writeCase(t, dir, p.events())
 	p.stop()
+}
+
+// TestAWrittenCaseHoldsOutputsInOneForm checks that writeCase leaves out the
+// spaces of an output that is JSON, which protojson adds or not depending on
+// the build, and keeps any other output as it is.
+func TestAWrittenCaseHoldsOutputsInOneForm(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct{ output, want string }{
+		"JSON with spaces":    {`{"headCommit":"commit-1", "note":"a, b"}`, `{"headCommit":"commit-1","note":"a, b"}`},
+		"JSON without spaces": {`{"headCommit":"commit-1","note":"a, b"}`, `{"headCommit":"commit-1","note":"a, b"}`},
+		"text":                {"done,  with two spaces", "done,  with two spaces"},
+		"no output":           {"", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e, err := events.New(&eventsv1alpha1.InvocationResult{Invocation: casePlan + "/1", Output: c.output},
+				events.Attributes{ID: "result-1", Source: "/runner", Subject: casePlan + "/1", Tenant: "runner"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			dir := t.TempDir()
+			writeCase(t, dir, []*cloudeventsv1.CloudEvent{e})
+			got := dataOf(t, readCase(t, dir)[0], &eventsv1alpha1.InvocationResult{}).GetOutput()
+			if got != c.want {
+				t.Errorf("the case holds the output %q, want %q", got, c.want)
+			}
+		})
+	}
 }
 
 // TestGoldenCases plays each golden case, and again with a restart at

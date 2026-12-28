@@ -15,7 +15,6 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
-	"connectrpc.com/connect/v2/connectinprocess"
 
 	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
 	"getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1/runnerv1alpha1connect"
@@ -27,12 +26,12 @@ import (
 )
 
 // TestConformanceInProcess runs the conformance suite against the embedded
-// control plane through connectinprocess, the transport of embedded mode
+// control plane through InProcess, the transport of embedded mode
 // (decision 0161).
 func TestConformanceInProcess(t *testing.T) {
 	t.Parallel()
 	conformance.Run(t, start(func(_ *testing.T, server *connect.Server) connect.Transport {
-		return connectinprocess.New(server)
+		return controlplane.InProcess(server)
 	}))
 }
 

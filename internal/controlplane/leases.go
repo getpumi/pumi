@@ -4,6 +4,7 @@
 package controlplane
 
 import (
+	"context"
 	"crypto/rand"
 	"errors"
 	"log/slog"
@@ -335,11 +336,18 @@ func (s *Service) current(invocation string, number int64, holder string) (invoc
 }
 
 // renew gives lease number of invocation its full timeout again, and
-// returns the timeout. A lease that is no longer current is aborted.
-func (s *Service) renew(invocation string, number int64) (time.Duration, error) {
+// returns the timeout. A lease that is no longer current is aborted. It does
+// not renew the lease when ctx, the context of the runner's call, is done,
+// because the runner then gave the call up and counts the lease from an earlier
+// one; it checks that once it holds the leases, which it may have waited for
+// (decision 0744).
+func (s *Service) renew(ctx context.Context, invocation string, number int64) (time.Duration, error) {
 	r := s.runs
 	r.leaseMu.Lock()
 	defer r.leaseMu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
 	l := r.leases[invocation]
 	if l == nil || l.number != number || !r.clock.Now().Before(l.deadline) {
 		return 0, staleLease(invocation, number)

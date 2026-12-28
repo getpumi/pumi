@@ -5,8 +5,10 @@ package conformance
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect/v2"
 	"google.golang.org/protobuf/proto"
@@ -34,6 +36,7 @@ var planeTests = []struct {
 	{"ClaimRefusesProtocolVersionsItDoesNotSupport", claimRefusesProtocolVersionsItDoesNotSupport},
 	{"OnlyARunnerCallsRunnerService", onlyARunnerCallsRunnerService},
 	{"HeartbeatRenewsTheLease", heartbeatRenewsTheLease},
+	{"AHeartbeatPastItsDeadlineDoesNotRenewTheLease", aHeartbeatPastItsDeadlineDoesNotRenewTheLease},
 	{"HeartbeatReturnsACancel", heartbeatReturnsACancel},
 	{"TheControlPlaneRecordsAChangedUsageSoFar", theControlPlaneRecordsAChangedUsageSoFar},
 	{"APlanCancelReachesThePlansInvocations", aPlanCancelReachesThePlansInvocations},
@@ -285,6 +288,27 @@ func heartbeatRenewsTheLease(t *testing.T, p Plane) {
 	wantInvocationEvents(t, p, events.TypeLeaseGranted, events.TypeInvocationStarted, events.TypeLeaseExpired)
 	_, err := heartbeat(t, r, res, nil)
 	wantCode(t, err, connect.CodeAborted)
+}
+
+// aHeartbeatPastItsDeadlineDoesNotRenewTheLease: a heartbeat whose deadline
+// has passed fails with deadline exceeded, and the lease ends when it would
+// have ended without it, whatever the transport (decision 0744).
+func aHeartbeatPastItsDeadlineDoesNotRenewTheLease(t *testing.T, p Plane) {
+	request(t, p, document("invocation-1", Gate))
+	r := p.Runner("runner-a", Gate)
+	res := claim(t, r)
+	timeout := res.GetLeaseTimeout().AsDuration()
+	p.Advance(timeout * 3 / 4)
+
+	past, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+	defer cancel()
+	_, err := r.Heartbeat(past, &runnerv1alpha1.HeartbeatRequest{Invocation: "invocation-1", LeaseNumber: res.GetLeaseNumber()})
+	if !errors.Is(err, context.DeadlineExceeded) && connect.CodeOf(err) != connect.CodeDeadlineExceeded {
+		t.Errorf("the heartbeat past its deadline = %v, want deadline exceeded", err)
+	}
+
+	p.Advance(timeout / 2)
+	wantInvocationEvents(t, p, events.TypeLeaseGranted, events.TypeInvocationStarted, events.TypeLeaseExpired)
 }
 
 // heartbeatReturnsACancel: once cancel.requested names the invocation, the

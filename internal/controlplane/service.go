@@ -9,7 +9,6 @@ import (
 	"fmt"
 
 	"connectrpc.com/connect/v2"
-	"connectrpc.com/connect/v2/connectinprocess"
 	"connectrpc.com/connect/v2/connectproto"
 	"google.golang.org/protobuf/proto"
 
@@ -174,14 +173,15 @@ func (s *Service) Server(id Identity) (*connect.Server, error) {
 
 // Client returns a client of ControlPlaneService, RunnerService and
 // ViewService that calls the server of the identity id in-process, the
-// transport of embedded mode (decisions 0152 and 0161). The wiring wraps it
-// in the generated clients. It refuses an identity that Server refuses.
+// transport of embedded mode (decisions 0152 and 0161), which gives a call up
+// at its deadline (decision 0744). The wiring wraps it in the generated
+// clients. It refuses an identity that Server refuses.
 func (s *Service) Client(id Identity) (*connect.Client, error) {
 	server, err := s.Server(id)
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewClient(connectinprocess.New(server)), nil
+	return connect.NewClient(InProcess(server)), nil
 }
 
 // handler serves ControlPlaneService to the callers with one identity.

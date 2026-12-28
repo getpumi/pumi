@@ -198,7 +198,7 @@ func idempotent(doc *runnerv1alpha1.Invocation) bool {
 // (requirement SPD-002, decision 0685). It returns the lease timeout and the
 // invocation's cancel request, if one was appended (decision 0035). A lease
 // that is not current is aborted, and a call that the runner gave up before the
-// renewal fails (decision 0744); neither renews the lease or records anything.
+// renewal fails (decision 0744); neither renews the lease nor records anything.
 // A record that the log fails to append is logged and does not fail the
 // heartbeat: the lease is already renewed, and the next heartbeat whose usage
 // differs from the last one recorded tries again (decision 0686).

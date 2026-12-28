@@ -25,21 +25,26 @@ type inProcess struct {
 	calls connect.Transport
 }
 
-// NewClientStream opens the stream of a call of spec. A unary call with a
-// deadline fails here when ctx is already done.
+// NewClientStream opens the stream of a call of spec. A call with a deadline
+// fails here when ctx is already done, because the streaming way starts the
+// handler before it looks at ctx, and a call past its deadline is not started.
 //
 // connectinprocess runs the handler of a unary call on the caller's goroutine
 // and never looks at ctx, and runs the handler of a streaming call on its own
 // goroutine, where the caller stops waiting once ctx is done. So a unary call
 // with a deadline is made as a streaming one. A unary call without a deadline
 // keeps the direct way, on which a cancel of ctx does not stop it either, and a
-// streaming call needs no change.
+// streaming call needs no change. Response headers and trailers may be missing
+// after a unary call that is made as a streaming one; Pumi uses none.
 func (t inProcess) NewClientStream(ctx context.Context, spec connect.Spec) (connect.ClientStream, error) {
-	if _, ok := ctx.Deadline(); !ok || spec.StreamType != connect.StreamTypeUnary {
+	if _, ok := ctx.Deadline(); !ok {
 		return t.calls.NewClientStream(ctx, spec)
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	if spec.StreamType != connect.StreamTypeUnary {
+		return t.calls.NewClientStream(ctx, spec)
 	}
 	spec.StreamType = connect.StreamTypeBidi
 	stream, err := t.calls.NewClientStream(ctx, spec)

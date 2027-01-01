@@ -8,8 +8,10 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -34,6 +36,9 @@ const (
 	headName = "head"
 	tempName = "head.tmp"
 	lockName = "lock"
+	// holderName is the file beside the lock that names what holds the log
+	// and its process id (requirement SVC-006).
+	holderName = "holder"
 )
 
 // Log is the open event log of one clone. Its methods are safe for
@@ -77,10 +82,73 @@ type Log struct {
 	// git directory. It is never nil: without Environ it is empty, and never
 	// the process's own.
 	env []string
+	// holder is what holds the log, which Open writes beside the lock, or ""
+	// for a process that records none.
+	holder string
 }
 
 // Option is a setting of Open and DirOf.
 type Option func(*Log)
+
+// Holder makes Open record what holds the log, such as "pumi run" or "the Pumi
+// service", and the process id, in pumi/holder once it has the lock, so that a
+// process that the lock refuses can say who holds the log (requirement SVC-006,
+// decision 0190). An Open with no Holder removes the record of an earlier
+// holder instead.
+func Holder(what string) Option {
+	return func(l *Log) { l.holder = what }
+}
+
+// holderRecord is the content of the holder file.
+type holderRecord struct {
+	What string `json:"what"`
+	PID  int    `json:"pid"`
+}
+
+// recordHolder writes the holder file, or removes it when the Log has no
+// holder, once the lock is held, which replaces the record of the process that
+// held the log before.
+func (l *Log) recordHolder() error {
+	if l.holder == "" {
+		if err := l.root.Remove(holderName); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("removing the holder of the event log: %w", err)
+		}
+		return nil
+	}
+	b, err := json.Marshal(holderRecord{What: l.holder, PID: os.Getpid()})
+	if err != nil {
+		return fmt.Errorf("encoding the holder of the event log: %w", err)
+	}
+	if err := l.root.WriteFile(holderName, append(b, '\n'), 0o600); err != nil {
+		return fmt.Errorf("writing the holder of the event log: %w", err)
+	}
+	return nil
+}
+
+// ErrHeld is in the error of an Open that the lock refused, because another
+// process, or another open in this one, holds the log.
+var ErrHeld = errors.New("the log is held")
+
+// heldError is the error of such an Open. It says who holds the log.
+type heldError string
+
+func (e heldError) Error() string { return string(e) }
+
+// Is reports whether target is ErrHeld.
+func (e heldError) Is(target error) bool { return target == ErrHeld }
+
+// refused returns the error of an Open that the lock refused, which names what
+// holds the log and its process id when the holder file says so. A process that
+// took the lock a moment ago may not have replaced the record of the last holder
+// yet.
+func refused(root *os.Root, pumi string) error {
+	b, err := root.ReadFile(holderName)
+	var rec holderRecord
+	if err == nil && json.Unmarshal(b, &rec) == nil && rec.What != "" {
+		return heldError(fmt.Sprintf("the event log in %s is in use by %s, process %d", pumi, rec.What, rec.PID))
+	}
+	return heldError(fmt.Sprintf("the event log in %s is in use by another pumi process, or by another open of it in this one", pumi))
+}
 
 // Environ makes the git command of Open and DirOf that finds the clone's git
 // directory run with env, so that a caller that keeps a credential out of its
@@ -140,13 +208,17 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Log, error) {
 	}
 	if err := lockFile(lock); err != nil {
 		_ = lock.Close()
-		_ = root.Close()
+		defer func() { _ = root.Close() }()
 		if errors.Is(err, errLocked) {
-			return nil, fmt.Errorf("the event log in %s is in use by another pumi process, or by another open of it in this one", pumi)
+			return nil, refused(root, pumi)
 		}
 		return nil, fmt.Errorf("locking %s: %w", filepath.Join(pumi, lockName), err)
 	}
 	l.dir, l.root, l.lock = pumi, root, lock
+	if err := l.recordHolder(); err != nil {
+		_ = l.release()
+		return nil, err
+	}
 	if err := l.load(); err != nil {
 		_ = l.release()
 		return nil, err

@@ -5,6 +5,7 @@ package embeddedlog
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -63,6 +64,37 @@ func TestASecondProcessCannotOpenTheLog(t *testing.T) {
 	cmd.Stdout, cmd.Stderr = &out, &out
 	if err := cmd.Run(); err != nil || !strings.Contains(out.String(), "opened") {
 		t.Errorf("after Close the second process got %v:\n%s", err, out.String())
+	}
+}
+
+// TestARefusedOpenNamesTheHolder: an Open that the lock refuses names what holds
+// the log and its process id, also in another process, and the record is replaced
+// when the next process takes the lock (decision 0190).
+//
+// Verifies: SVC-006
+func TestARefusedOpenNamesTheHolder(t *testing.T) {
+	t.Parallel()
+	dir := newClone(t)
+	l, err := Open(t.Context(), dir, Holder("the Pumi service"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	holder := fmt.Sprintf("the Pumi service, process %d", os.Getpid())
+	cmd := exec.CommandContext(t.Context(), testBinary, "-test.run=^TestOpenInAnotherProcess$", "-test.count=1")
+	cmd.Env = append(os.Environ(), helperDir+"="+dir)
+	if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), holder) {
+		t.Errorf("the second process got %v, %q; want a refusal that names %q", err, out, holder)
+	}
+	closeLog(t, l)
+
+	next, err := Open(t.Context(), dir, Holder("pumi run"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = next.Close() })
+	_, err = Open(t.Context(), dir)
+	if holder = fmt.Sprintf("pumi run, process %d", os.Getpid()); err == nil || !strings.Contains(err.Error(), holder) || !errors.Is(err, ErrHeld) {
+		t.Errorf("the next refused Open returned %v, want ErrHeld that names %q", err, holder)
 	}
 }
 

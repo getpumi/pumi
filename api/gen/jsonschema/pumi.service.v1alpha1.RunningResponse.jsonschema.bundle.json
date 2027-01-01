@@ -1,0 +1,21 @@
+{
+  "$defs": {
+    "pumi.service.v1alpha1.RunningResponse.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "RunningResponse is the response of Running.",
+      "properties": {
+        "running": {
+          "default": false,
+          "description": "Whether the service runs, which it does when it answers.",
+          "type": "boolean"
+        }
+      },
+      "title": "Running Response",
+      "type": "object"
+    }
+  },
+  "$id": "pumi.service.v1alpha1.RunningResponse.jsonschema.bundle.json",
+  "$ref": "#/$defs/pumi.service.v1alpha1.RunningResponse.jsonschema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

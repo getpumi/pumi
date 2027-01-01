@@ -4,6 +4,7 @@
 package controlplane
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 
@@ -16,6 +17,7 @@ import (
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	metricsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/metrics/v1alpha1"
 	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
+	"getpumi.dev/pumi/api/policy"
 	"getpumi.dev/pumi/internal/controlplane/projections"
 )
 
@@ -197,6 +199,117 @@ func TestTheBudgetsGatePassesALevelThatChecksNoMetricWithNoMeasurement(t *testin
 	got, data := decideBudgets(t, s)
 	if !got.Allow || !slices.Equal(data.GetDeterminingPolicies(), []string{"gate.budgets"}) {
 		t.Errorf("allow %v by %q (reasons %q), want an allow by gate.budgets", got.Allow, data.GetDeterminingPolicies(), got.Reasons)
+	}
+}
+
+// lostRunEvents returns the events of the n-th agent run of plan-a that a stop
+// of Pumi cut off after 1,000 recorded tokens.
+func lostRunEvents(t *testing.T, n int) []proto.Message {
+	t.Helper()
+	invocation := fmt.Sprintf("plan-a/%d", n)
+	requested, err := events.InvocationRequested("plan-a", &runnerv1alpha1.Invocation{
+		Invocation: invocation, IdempotencyKey: invocation, Role: harnessv1alpha1.Role_ROLE_AGENT,
+		Component: &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_AGENT_RUN, Name: "agent", Version: "1"},
+		Budget:    &harnessv1alpha1.Usage{Tokens: 100000, CostMicrodollars: 1000, Seconds: 100},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return []proto.Message{requested,
+		&eventsv1alpha1.LeaseGranted{Lease: invocation, Number: 1},
+		&eventsv1alpha1.UsageRecorded{Invocation: invocation, LeaseNumber: 1, Usage: &eventsv1alpha1.InvocationResult_Usage{Tokens: 1000}},
+		&eventsv1alpha1.LeaseExpired{Lease: invocation, Number: 1, ProcessEnded: true},
+	}
+}
+
+// A plan whose agent run a stop of Pumi cut off again and again is allowed the
+// first runs again with no in-doubt attempt used, and is denied one by the hard
+// cap once the lost runs in a row together are over it. A run of the step that
+// ends with a result between them ends the row (decision 0761).
+//
+// Verifies: SVC-008
+// Verifies: SPD-003
+func TestARepeatedLostRunStopsAtTheHardCap(t *testing.T) {
+	t.Parallel()
+	for name, result := range map[string]bool{"three in a row": false, "a result before the third": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := testService(t)
+			s.cfg.Settings.MaxAttempts["in-doubt"] = 2
+			s.cfg.HardCaps = policy.Caps{Tokens: 2500, CostMicrodollars: 1_000_000, Seconds: 3600}
+			write(t, s, "plan-a", &eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"})
+			for n := 1; n <= 3; n++ {
+				if n == 3 && result {
+					write(t, s, "plan-a", reportedRunEvents(t, 20)...)
+				}
+				checkRetryOfLostRun(t, s, n, n < 3 || result)
+			}
+		})
+	}
+}
+
+// checkRetryOfLostRun writes the n-th lost run of plan-a and the transition that
+// runs it again, and fails the test unless the retry is allowed as want says,
+// denied only by the hard cap, with no in-doubt attempt used.
+func checkRetryOfLostRun(t *testing.T, s *Service, n int, want bool) {
+	t.Helper()
+	write(t, s, "plan-a", lostRunEvents(t, n)...)
+	keys := projections.Keys{Invocation: fmt.Sprintf("plan-a/%d", n)}
+	got, data := decideAsKernel(t, s, question{action: "retry", plan: "plan-a", keys: keys})
+	if got.Allow != want {
+		t.Fatalf("the retry after the lost run %d: allow %v by %q (reasons %q), want %v", n, got.Allow, data.GetDeterminingPolicies(), got.Reasons, want)
+	}
+	if !want && !slices.Contains(data.GetDeterminingPolicies(), "invariant.caps") {
+		t.Errorf("the retry after the lost run %d is denied by %q, want invariant.caps", n, data.GetDeterminingPolicies())
+	}
+	if fact := attemptsIn(t, data); fact == nil || fact.GetValue() != 0 {
+		t.Errorf("the in-doubt attempts are %v after %d lost runs, want 0", fact, n)
+	}
+	write(t, s, "plan-a", &eventsv1alpha1.TransitionFired{
+		Plan: "plan-a", FromState: "implementing", ToState: "implementing", Trigger: projections.InDoubt, LostRun: true,
+	})
+}
+
+// A run that a stop of Pumi cut off runs again also when the plan used every
+// attempt before it, of its state's gate or of the runs again with no gate. The
+// same run in doubt for another reason does not.
+//
+// Verifies: SVC-008
+// Verifies: SVC-009
+func TestALostRunRunsAgainAfterTheLastAttempt(t *testing.T) {
+	t.Parallel()
+	for name, gate := range map[string]string{"no gate": "", "a gate": "planReview"} {
+		for _, ended := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s, the process ended %v", name, ended), func(t *testing.T) {
+				t.Parallel()
+				s := testService(t)
+				s.cfg.Settings.MaxAttempts["in-doubt"], s.cfg.Settings.MaxAttempts["planReview"] = 2, 2
+				s.cfg.HardCaps = policy.Caps{Tokens: 1_000_000, CostMicrodollars: 1_000_000, Seconds: 3600}
+				again := &eventsv1alpha1.TransitionFired{Plan: "plan-a", FromState: "s", ToState: "s", Trigger: projections.Failed, Gate: gate}
+				write(t, s, "plan-a", &eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"}, again, again)
+				lost := lostRunEvents(t, 1)
+				lost[3] = &eventsv1alpha1.LeaseExpired{Lease: "plan-a/1", Number: 1, ProcessEnded: ended}
+				write(t, s, "plan-a", lost...)
+				got, data := decideAsKernel(t, s, question{action: "retry", plan: "plan-a", keys: projections.Keys{Invocation: "plan-a/1"}})
+				if got.Allow != ended {
+					t.Errorf("the retry: allow %v by %q (reasons %q), want %v", got.Allow, data.GetDeterminingPolicies(), got.Reasons, ended)
+				}
+			})
+		}
+	}
+}
+
+// reportedRunEvents returns the events of the n-th agent run of plan-a, which
+// reports 500 tokens, and of the plan's return to the step that ran it.
+func reportedRunEvents(t *testing.T, n int) []proto.Message {
+	t.Helper()
+	lost := lostRunEvents(t, n)
+	invocation := fmt.Sprintf("plan-a/%d", n)
+	return []proto.Message{lost[0], lost[1],
+		&eventsv1alpha1.InvocationResult{Invocation: invocation, Usage: &eventsv1alpha1.InvocationResult_Usage{Tokens: 500}},
+		&eventsv1alpha1.LeaseReleased{Lease: invocation, Number: 1},
+		&eventsv1alpha1.TransitionFired{Plan: "plan-a", FromState: "implementing", ToState: "checking", Trigger: "result"},
+		&eventsv1alpha1.TransitionFired{Plan: "plan-a", FromState: "checking", ToState: "implementing", Trigger: "result"},
 	}
 }
 

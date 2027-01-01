@@ -41,6 +41,24 @@ func TestAttemptsCountsEntriesAndLeavesOutStopsToAsk(t *testing.T) {
 	}
 }
 
+// TestALostRunUsesNoAttempt: the transition that runs an agent run again that a
+// stop of Pumi cut off uses no attempt, and one that is not marked does
+// (decision 0761).
+//
+// Verifies: SVC-008
+func TestALostRunUsesNoAttempt(t *testing.T) {
+	t.Parallel()
+	var a shared.Attempts
+	for lost, want := range map[bool]bool{true: false, false: true} {
+		got := a.Counts(&eventsv1alpha1.TransitionFired{
+			FromState: "implementing", ToState: "implementing", Trigger: "in-doubt", LostRun: lost,
+		})
+		if got != want {
+			t.Errorf("a run again with lost_run %v counts %v, want %v", lost, got, want)
+		}
+	}
+}
+
 // TestAttemptsDuringArbitrationCountTheRunsRetries: while a request is in
 // arbitration, a transition that is not the return by resume to the state
 // that asked counts as any run's retry does, and only the first resume back is

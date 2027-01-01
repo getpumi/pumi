@@ -67,7 +67,7 @@ func TestParseConfigReadsTheRepositoryFile(t *testing.T) {
 	for _, c := range cfg.Components {
 		paths = append(paths, c.Path)
 	}
-	want := []string{"internal/kernel", "internal/controlplane", "internal/runner", "internal/gateway", "internal/cli"}
+	want := []string{"internal/kernel", "internal/controlplane", "internal/runner", "internal/gateway", "internal/cli", "internal/router", "internal/coordinator"}
 	if !reflect.DeepEqual(paths, want) {
 		t.Errorf("component paths = %q, want %q", paths, want)
 	}

@@ -444,6 +444,39 @@ func TestTheReportCountsTheLastRecordedSpendOfARunCutOff(t *testing.T) {
 	}
 }
 
+// TestTheReportCountsNoAttemptForALostRun: a plan whose implementing run a stop
+// of Pumi cut off, with 1,000 tokens recorded, and that ran again with a result
+// of 500 tokens, shows the attempts of a plan with one run, the tokens of both
+// and the lost run as cut off with its recorded 1,000 tokens (decision 0761).
+//
+// Verifies: SVC-008
+// Verifies: SPD-003
+func TestTheReportCountsNoAttemptForALostRun(t *testing.T) {
+	t.Parallel()
+	f := &fakeLog{t: t}
+	addPlan(f, "p", "t", clock(10, 0))
+	transition(f, clock(10, 1), &eventsv1alpha1.TransitionFired{Plan: "p", FromState: "planning", ToState: "implementing", Trigger: "result", Gate: "implement"})
+	addRunOf(t, f, "p", "p/1", true, -1, 0)
+	addLease(t, f, "p/1")
+	addRecorded(t, f, "p/1", 1000, 3000, 4)
+	f.add(events.New(&eventsv1alpha1.LeaseExpired{Lease: "p/1", Number: 1, ProcessEnded: true}, f.next()))
+	transition(f, clock(10, 5), &eventsv1alpha1.TransitionFired{
+		Plan: "p", FromState: "implementing", ToState: "implementing", Trigger: "in-doubt", Gate: "implement", LostRun: true,
+	})
+	addRunOf(t, f, "p", "p/2", true, 500, 1500)
+	out := mustReport(t, f)
+	plan := section(t, out, "Plan p")
+	if got := field(plan, 4, "attempts"); got != "implement 1" {
+		t.Errorf("the plan p has attempts %q, want implement 1: the run again uses none\n%s", got, out)
+	}
+	if got := field(plan, 4, "tokens"); got != "1,500" {
+		t.Errorf("the plan p has tokens %q, want the 1,000 recorded and the result's 500\n%s", got, out)
+	}
+	if got := fieldsOf(plan, "cut off"); len(got) != 1 || got[0] != "p/1, last recorded spend 1,000 tokens, $0.00" {
+		t.Errorf("the plan p lists the cut off runs %q, want p/1 with its recorded 1,000 tokens", got)
+	}
+}
+
 // TestTheResultCountsAfterRecords: once an invocation reports, the usage of its
 // result counts and the records before it do not.
 //

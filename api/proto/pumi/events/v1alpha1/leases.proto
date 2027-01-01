@@ -29,10 +29,16 @@ message LeaseReleased {
 }
 
 // LeaseExpired is the data of dev.getpumi.lease.expired: the holder did not
-// renew the lease in time.
+// renew the lease in time, or the control plane expired it when it started.
 message LeaseExpired {
   // The lease.
   string lease = 1;
   // The lease number.
   int64 number = 2;
+  // Whether the control plane expired the lease when it started, because the
+  // process that held it ended (decision 0588), and not because the timeout
+  // passed while the control plane ran. An agent run in doubt for that reason
+  // runs again with no attempt and counts its last recorded usage (decision
+  // 0761, requirement SVC-008).
+  bool process_ended = 3;
 }

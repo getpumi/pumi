@@ -28,6 +28,7 @@ import (
 	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
 	"getpumi.dev/pumi/internal/gateway"
 	"getpumi.dev/pumi/internal/kernel"
+	"getpumi.dev/pumi/internal/router"
 	"getpumi.dev/pumi/internal/runner/quote"
 )
 
@@ -136,6 +137,18 @@ func execute(ctx context.Context, env environment, dir string, args []string, st
 		ReadLog: embeddedlog.ReadCopy,
 		Verify: func(ctx context.Context, config string) (*attestationv1alpha1.TrunkReport, error) {
 			return verifyTrunk(ctx, env, dir, config)
+		},
+		Start: func(ctx context.Context, listen string, out io.Writer) error {
+			return startService(ctx, env, listen, out)
+		},
+		Install: func(ctx context.Context, out io.Writer) error {
+			return install(ctx, env, kernelRelease(), router.DefaultAddress, out)
+		},
+		AddProject: func(ctx context.Context, req cli.ProjectRequest, out io.Writer) error {
+			return addProject(ctx, env, dir, req, out)
+		},
+		ListProjects: func(ctx context.Context, out io.Writer) error {
+			return listProjects(ctx, env, out)
 		},
 	})
 }

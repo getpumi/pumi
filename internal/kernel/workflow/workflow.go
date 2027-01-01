@@ -37,6 +37,7 @@ import (
 	metricsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/metrics/v1alpha1"
 	policyv1alpha1 "getpumi.dev/pumi/api/gen/pumi/policy/v1alpha1"
 	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
+	servicev1alpha1 "getpumi.dev/pumi/api/gen/pumi/service/v1alpha1"
 	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
 	"getpumi.dev/pumi/api/policy"
 	"google.golang.org/protobuf/encoding/prototext"
@@ -195,6 +196,7 @@ var apiFiles = []protoreflect.FileDescriptor{
 	metricsv1alpha1.File_pumi_metrics_v1alpha1_metrics_proto,
 	policyv1alpha1.File_pumi_policy_v1alpha1_policy_proto,
 	runnerv1alpha1.File_pumi_runner_v1alpha1_runner_proto,
+	servicev1alpha1.File_pumi_service_v1alpha1_service_proto,
 	workflowv1alpha1.File_pumi_workflow_v1alpha1_outputs_proto,
 	workflowv1alpha1.File_pumi_workflow_v1alpha1_workflow_proto,
 }

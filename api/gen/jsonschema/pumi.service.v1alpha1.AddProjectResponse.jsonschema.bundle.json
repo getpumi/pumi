@@ -1,0 +1,70 @@
+{
+  "$defs": {
+    "google.protobuf.Timestamp.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "format": "date-time",
+      "title": "Timestamp",
+      "type": "string"
+    },
+    "pumi.service.v1alpha1.AddProjectResponse.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "AddProjectResponse is the response of AddProject.",
+      "properties": {
+        "project": {
+          "$ref": "#/$defs/pumi.service.v1alpha1.Project.jsonschema.json",
+          "description": "The project as kept, with its name."
+        }
+      },
+      "title": "Add Project Response",
+      "type": "object"
+    },
+    "pumi.service.v1alpha1.Project.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Project is a project that the service keeps.",
+      "patternProperties": {
+        "^(retry_at)$": {
+          "$ref": "#/$defs/google.protobuf.Timestamp.jsonschema.json",
+          "description": "When the service tries a project that stopped with an error again, unset\n when it is not tried again by itself (requirement SVC-005, decision 0766)."
+        }
+      },
+      "properties": {
+        "clone": {
+          "default": "",
+          "description": "The clone's directory.",
+          "type": "string"
+        },
+        "config": {
+          "default": "",
+          "description": "The configuration file's path.",
+          "type": "string"
+        },
+        "name": {
+          "default": "",
+          "description": "The project's name.",
+          "type": "string"
+        },
+        "reason": {
+          "default": "",
+          "description": "Why the project does not run, or empty.",
+          "type": "string"
+        },
+        "retryAt": {
+          "$ref": "#/$defs/google.protobuf.Timestamp.jsonschema.json",
+          "description": "When the service tries a project that stopped with an error again, unset\n when it is not tried again by itself (requirement SVC-005, decision 0766)."
+        },
+        "running": {
+          "default": false,
+          "description": "Whether the project runs.",
+          "type": "boolean"
+        }
+      },
+      "title": "Project",
+      "type": "object"
+    }
+  },
+  "$id": "pumi.service.v1alpha1.AddProjectResponse.jsonschema.bundle.json",
+  "$ref": "#/$defs/pumi.service.v1alpha1.AddProjectResponse.jsonschema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

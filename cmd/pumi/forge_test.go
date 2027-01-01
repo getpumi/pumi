@@ -4,6 +4,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -263,11 +264,20 @@ func firstWorkflowRun(inv *harnessv1alpha1.Invocation) int {
 	fmt.Fprintf(os.Stderr, "%sthe %v of %s holds the forge's token %t, sha256 %s, value %s\n",
 		testAdapterPrefix, inv.GetComponent().GetKind(), inv.GetOutputSchema().GetMessage(), held, hex.EncodeToString(sum[:]), value)
 	logPush(inv)
+	_, toolErr := exec.LookPath(testToolName)
+	fmt.Fprintf(os.Stderr, "%sthe tool %s is found %t\n", testAdapterPrefix, testToolName, toolErr == nil)
 	writesThePlan(inv)
 	// An agent run calls the model once, so that the log of a plan has tokens for
 	// pumi report to sum.
 	if isAgentRun(inv) && !callOnce(inv, testOutputTokens) {
 		return 9
+	}
+	// The implementing run of a service that the test holds waits, after its
+	// call, until the runner closes its standard input, as a run that Pumi's stop
+	// cuts off does (requirement SVC-009).
+	if os.Getenv(testHold) != "" && inv.GetOutputSchema().GetMessage() == "pumi.workflow.v1alpha1.ImplementationOutput" {
+		_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
+		return 0
 	}
 	return completes(firstWorkflowOutput(inv))
 }

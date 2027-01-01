@@ -40,11 +40,17 @@ type Attempts struct {
 
 // Counts takes the plan's next transition and reports whether it uses an
 // attempt: it does not when it stops to ask, enters the wait state again,
-// reruns after a person's answer, returns by resume after an arbitration, or
+// reruns after a person's answer, runs again an agent run that a stop of Pumi cut
+// off, returns by resume after an arbitration, or
 // reads the check results again while a result is pending (decision 0525).
 // The caller decides which gate the attempt is of.
 func (a *Attempts) Counts(fired *eventsv1alpha1.TransitionFired) bool {
 	switch {
+	case fired.GetLostRun():
+		// The run was cut off by a stop of Pumi, so running it again is no
+		// attempt of the in-doubt attempts or of a gate (requirement SVC-008,
+		// decision 0761).
+		a.asking = ""
 	case fired.GetTrigger() == Asked && fired.GetAction() == arbitrateAction:
 		// The request goes to arbitration: the run's own retries count as any
 		// run's retry does, and the return to the state that asked is no

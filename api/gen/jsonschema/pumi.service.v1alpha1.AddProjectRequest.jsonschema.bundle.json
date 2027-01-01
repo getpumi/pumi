@@ -1,0 +1,41 @@
+{
+  "$defs": {
+    "pumi.service.v1alpha1.AddProjectRequest.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "AddProjectRequest is the request of AddProject.",
+      "properties": {
+        "clone": {
+          "default": "",
+          "description": "The clone's directory, as an absolute path on the computer.",
+          "type": "string"
+        },
+        "config": {
+          "default": "",
+          "description": "The configuration file's path, as an absolute path on the computer.",
+          "type": "string"
+        },
+        "environment": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "The variables that the project runs with over the service's environment:\n PATH and the variables that the configuration names (decision 0762). Their\n values are never logged or printed.",
+          "propertyNames": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "name": {
+          "default": "",
+          "description": "The project's name, which the clone's directory name stands for when empty.",
+          "type": "string"
+        }
+      },
+      "title": "Add Project Request",
+      "type": "object"
+    }
+  },
+  "$id": "pumi.service.v1alpha1.AddProjectRequest.jsonschema.bundle.json",
+  "$ref": "#/$defs/pumi.service.v1alpha1.AddProjectRequest.jsonschema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

@@ -15,6 +15,7 @@ import (
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
 	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
 	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
+	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
 	"getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1/runnerv1alpha1connect"
@@ -246,6 +247,80 @@ func TestAControlPlaneWithTheOnlyRunnerExpiresTheLeasesOfTheLogAtOnce(t *testing
 	}
 	if got := second.claim(t); got.GetLeaseNumber() != 2 {
 		t.Fatalf("the reclaim has lease %d, want 2", got.GetLeaseNumber())
+	}
+}
+
+// expiredLeases returns the data of the lease.expired events of the log.
+func (p plane) expiredLeases(t *testing.T) []*eventsv1alpha1.LeaseExpired {
+	t.Helper()
+	res, err := p.kernel.Query(t.Context(), &controlplanev1alpha1.QueryRequest{Filter: &controlplanev1alpha1.Filter{Types: []string{events.TypeLeaseExpired}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []*eventsv1alpha1.LeaseExpired
+	for _, e := range res.GetEvents() {
+		var data eventsv1alpha1.LeaseExpired
+		if err := e.GetEvent().GetProtoData().UnmarshalTo(&data); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, &data)
+	}
+	return out
+}
+
+// TestALeaseExpiredAtStartIsMarked: the lease.expired of a lease that the
+// control plane expires when it starts says that the process that held it ended,
+// and one whose timer expires while the control plane runs does not (decision
+// 0761).
+//
+// Verifies: SVC-008
+func TestALeaseExpiredAtStartIsMarked(t *testing.T) {
+	t.Parallel()
+	dir := newClone(t)
+	log, err := embeddedlog.Open(t.Context(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := newPlane(t, log)
+	first.requestCheck(t, "invocation-1")
+	first.claim(t)
+	if err := log.Close(); err != nil {
+		t.Fatal(err)
+	}
+	second := newPlaneWith(t, openLogIn(t, dir), func(cfg *controlplane.Config) { cfg.ExpireLeasesAtStart = true })
+	expired := second.expiredLeases(t)
+	if len(expired) != 1 || !expired[0].GetProcessEnded() {
+		t.Fatalf("the lease.expired events at the start are %v, want one with process_ended", expired)
+	}
+	// The reclaim's lease runs out while the control plane runs.
+	res := second.claim(t)
+	second.clock.Advance(res.GetLeaseTimeout().AsDuration())
+	expired = second.expiredLeases(t)
+	if len(expired) != 2 || expired[1].GetProcessEnded() {
+		t.Fatalf("the lease.expired events are %v, want a second one with no process_ended", expired)
+	}
+}
+
+// TestNoLeaseExpiresWhileTheProcessStops: once the process of the control plane
+// begins to stop, a lease whose timeout ends stays current in the log, so that
+// the next start expires it as one whose process ended (decision 0761).
+//
+// Verifies: SVC-008
+func TestNoLeaseExpiresWhileTheProcessStops(t *testing.T) {
+	t.Parallel()
+	stopping := make(chan struct{})
+	p := newPlaneWith(t, openLogIn(t, newClone(t)), func(cfg *controlplane.Config) { cfg.Stopping = stopping })
+	p.requestCheck(t, "invocation-1")
+	timeout := p.claim(t).GetLeaseTimeout().AsDuration()
+	p.clock.Advance(timeout)
+	if n := p.count(t, events.TypeLeaseExpired); n != 1 {
+		t.Fatalf("the log holds %d lease.expired events before the stop, want 1", n)
+	}
+	p.claim(t)
+	close(stopping)
+	p.clock.Advance(timeout)
+	if n := p.count(t, events.TypeLeaseExpired); n != 1 {
+		t.Fatalf("the log holds %d lease.expired events after the stop, want still 1", n)
 	}
 }
 

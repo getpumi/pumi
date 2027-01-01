@@ -124,7 +124,7 @@ func overlay(base, over []string) []string {
 // project from running only for now (requirement SVC-005).
 func projectStarter(env environment, out io.Writer) coordinator.Start {
 	return func(ctx context.Context, p coordinator.Project, vars []string, ready func()) error {
-		own := environment{vars: overlay(env.vars, namedBy(p.Config, vars)), providers: env.providers}
+		own := projectEnvironment(env, p.Config, vars)
 		w := &prefixWriter{w: out, prefix: prefixOf(p.Name)}
 		err := runEmbeddedWith(ctx, own, p.Clone, p.Config, w, runOptions{holder: "the Pumi service", ready: ready})
 		if errors.Is(err, embeddedlog.ErrHeld) {
@@ -138,6 +138,13 @@ func projectStarter(env environment, out io.Writer) coordinator.Start {
 // project name.
 func prefixOf(name string) string {
 	return "[" + name + "] "
+}
+
+// projectEnvironment returns the environment of a project of the service with the
+// configuration file config: the service's env with the entries of vars, which
+// the service keeps for the project, that the file names now over it.
+func projectEnvironment(env environment, config string, vars []string) environment {
+	return environment{vars: overlay(env.vars, namedBy(config, vars)), providers: env.providers}
 }
 
 // namedBy returns the entries of vars that the configuration file at path names

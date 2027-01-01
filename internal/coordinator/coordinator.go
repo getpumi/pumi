@@ -217,9 +217,9 @@ func (c *Coordinator) launch(base context.Context, r *entry) {
 }
 
 // keepRunning runs the project of r, and runs it again after each run that ended
-// with an error once it ran, and after a start that failed only for now: after firstWait, then twice as long each time up to
-// longestWait, and after firstWait again once a run went on for steadyRun. It
-// returns when ctx is done, when the project cannot start, which the person has
+// with an error once it ran, and after a start that failed only for now: after
+// firstWait, then twice as long each time up to longestWait, and after firstWait
+// again once a run went on for steadyRun. It returns when ctx is done, when the project cannot start, which the person has
 // to put right, and when a run ends with no error (requirement SVC-005, decision
 // 0766).
 func (c *Coordinator) keepRunning(ctx context.Context, r *entry) {

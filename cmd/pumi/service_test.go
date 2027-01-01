@@ -685,10 +685,11 @@ func TestAProjectGetsOnlyTheVariablesThatItsConfigurationNames(t *testing.T) {
 	t.Parallel()
 	c := newMergingClone(t, forgeSection(t))
 	kept := []string{"PATH=/tools", testForgeVariable + "=a-token", "OLD_KEY=an-old-key"}
-	if got, want := namedBy(c.config, kept), kept[:2]; !slices.Equal(got, want) {
+	service := environment{vars: []string{"PATH=/usr/bin", "HOME=/home/p"}}
+	if got, want := projectEnvironment(service, c.config, kept).vars, []string{"HOME=/home/p", kept[0], kept[1]}; !slices.Equal(got, want) {
 		t.Errorf("the project gets %q, want %q", got, want)
 	}
-	if got, want := namedBy(filepath.Join(c.dir, "none"), kept), kept[:1]; !slices.Equal(got, want) {
+	if got, want := projectEnvironment(service, filepath.Join(c.dir, "none"), kept).vars, []string{"HOME=/home/p", kept[0]}; !slices.Equal(got, want) {
 		t.Errorf("a project whose configuration cannot be read gets %q, want %q", got, want)
 	}
 }

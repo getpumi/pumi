@@ -146,7 +146,7 @@ func rootOf(ctx context.Context, env environment, dir string) (string, error) {
 	if root, err := gitBytes(exec.CommandContext(ctx, "git", "rev-parse", "--show-toplevel"), env.cloneWithAllVariables(abs), ""); err == nil {
 		abs = strings.TrimSuffix(string(root), "\n")
 	}
-	return filepath.EvalSymlinks(abs)
+	return abs, nil
 }
 
 // variablesOf returns the names of the variables that the configuration names

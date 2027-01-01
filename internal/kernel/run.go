@@ -1708,7 +1708,6 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 			return err
 		}
 		k.ended[g.GetLease()] = false
-		k.processEnded[g.GetLease()] = false
 		return nil
 	},
 	events.TypeLeaseReleased: func(k *kernel, e *cloudeventsv1.CloudEvent) error {

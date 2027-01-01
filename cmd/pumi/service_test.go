@@ -6,6 +6,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net/http/httptest"
@@ -911,17 +913,20 @@ func implementingRuns(t *testing.T, evs []*cloudeventsv1.CloudEvent) map[string]
 	return out
 }
 
-// waitRecorded waits until the log of c holds a usage.recorded of an
-// implementing run, which waits after its call through the gateway.
+// waitRecorded waits until the log of c has committed a usage.recorded of an
+// implementing run, which waits after its call through the gateway. A line that
+// the log's head does not commit yet does not count, because a start after a
+// kill drops it.
 func (s *service) waitRecorded(c *commandClone) {
 	t := s.t
 	t.Helper()
 	deadline := time.Now().Add(commandWait)
 	for {
 		s.alive()
+		committed := c.committed()
 		evs := c.log()
 		implementing := implementingRuns(t, evs)
-		for _, e := range ofType(evs, events.TypeUsageRecorded) {
+		for _, e := range ofType(evs[:min(committed, len(evs))], events.TypeUsageRecorded) {
 			if implementing[dataOf(t, e, &eventsv1alpha1.UsageRecorded{}).GetInvocation()] {
 				return
 			}
@@ -931,4 +936,33 @@ func (s *service) waitRecorded(c *commandClone) {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
+}
+
+// committed returns the number of events of the log of c that its head commits,
+// or 0 when the log has no head yet.
+func (c *commandClone) committed() int {
+	c.t.Helper()
+	_, headPath := logFiles(c.dir)
+	root, err := os.OpenRoot(filepath.Dir(headPath))
+	if errors.Is(err, os.ErrNotExist) {
+		return 0
+	}
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	defer func() { _ = root.Close() }()
+	b, err := root.ReadFile(filepath.Base(headPath))
+	if errors.Is(err, os.ErrNotExist) {
+		return 0
+	}
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	var head struct {
+		Position int `json:"position"`
+	}
+	if err := json.Unmarshal(b, &head); err != nil {
+		c.t.Fatal(err)
+	}
+	return head.Position
 }

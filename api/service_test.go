@@ -29,7 +29,7 @@ func methodsOf(t *testing.T, name string) []string {
 	return out
 }
 
-// fieldsByName returns the names of the fields of msg, by their number.
+// fieldsByName returns the fields of msg by their names.
 func fieldsByName(msg protoreflect.MessageDescriptor) map[string]protoreflect.FieldDescriptor {
 	out := map[string]protoreflect.FieldDescriptor{}
 	for i := range msg.Fields().Len() {
@@ -41,7 +41,7 @@ func fieldsByName(msg protoreflect.MessageDescriptor) map[string]protoreflect.Fi
 // Verifies: SVC-003
 // Verifies: SVC-005
 // Verifies: SVC-007
-func TestTheServiceAPI(t *testing.T) {
+func TestTheServiceAPIHasOnlyTheCallsAndFieldsOfTheSpec(t *testing.T) {
 	t.Parallel()
 	if got, want := methodsOf(t, "ProjectService"), []string{"AddProject", "ListProjects"}; !slices.Equal(got, want) {
 		t.Errorf("ProjectService has %q, want %q", got, want)

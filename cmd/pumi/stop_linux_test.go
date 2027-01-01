@@ -11,13 +11,15 @@ import (
 	"path/filepath"
 	"syscall"
 	"testing"
+	"time"
 
 	"getpumi.dev/pumi/internal/kernel"
 )
 
 // TestAStopWhileThePartsStartIsNoError: a stop that kills the git that the
 // kernel's part runs while it starts is a stop, not an error. The git waits at
-// a named pipe in the place of the repository's configuration, so the stop always meets it.
+// a named pipe in the place of the repository's configuration, so the stop
+// always meets it.
 func TestAStopWhileThePartsStartIsNoError(t *testing.T) {
 	t.Parallel()
 	dir := newClone(t)
@@ -39,15 +41,37 @@ func TestAStopWhileThePartsStartIsNoError(t *testing.T) {
 	go func() {
 		done <- runKernel(ctx, kernel.Config{}, git, filepath.Join(dir, "pumi.txtpb"), "main", io.Discard)
 	}()
-	// The open returns once git has opened the pipe to read it.
-	w, err := gitDir.OpenFile("config", os.O_WRONLY, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
+	w := openForReader(t, gitDir, "config", done)
 	cancel()
-	err = <-done
+	select {
+	case err = <-done:
+	case <-time.After(commandWait):
+		t.Fatal("runKernel did not return after the stop")
+	}
 	_ = w.Close()
 	if !errors.Is(err, context.Canceled) {
 		t.Errorf("runKernel = %v after a stop, want context.Canceled", err)
+	}
+}
+
+// openForReader opens the named pipe name of root to write once a process has
+// opened it to read, and fails the test when done gives an error before that.
+func openForReader(t *testing.T, root *os.Root, name string, done <-chan error) *os.File {
+	t.Helper()
+	deadline := time.Now().Add(commandWait)
+	for {
+		// The open fails with ENXIO while no process reads the pipe.
+		w, err := root.OpenFile(name, os.O_WRONLY|syscall.O_NONBLOCK, 0)
+		if err == nil {
+			return w
+		}
+		if !errors.Is(err, syscall.ENXIO) || time.Now().After(deadline) {
+			t.Fatal(err)
+		}
+		select {
+		case err := <-done:
+			t.Fatalf("runKernel returned %v before its git read the configuration", err)
+		case <-time.After(5 * time.Millisecond):
+		}
 	}
 }

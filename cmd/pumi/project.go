@@ -136,17 +136,19 @@ func addProject(ctx context.Context, env environment, dir string, req cli.Projec
 
 // rootOf returns the absolute path of the clone that dir is in, the same one for
 // each directory in it and each link to it, so that the clone added again
-// replaces its project. For a directory that git knows no working tree of, it
-// returns the directory itself.
+// replaces its project. For a directory that git knows no working tree of, which
+// the service then refuses, it returns the directory itself.
 func rootOf(ctx context.Context, env environment, dir string) (string, error) {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		return "", err
 	}
-	if root, err := gitBytes(exec.CommandContext(ctx, "git", "rev-parse", "--show-toplevel"), env.cloneWithAllVariables(abs), ""); err == nil {
-		abs = strings.TrimSuffix(string(root), "\n")
+	root, err := gitBytes(exec.CommandContext(ctx, "git", "rev-parse", "--show-toplevel"), env.cloneWithAllVariables(abs), "")
+	var refused *exec.ExitError
+	if errors.As(err, &refused) && refused.Exited() {
+		return abs, nil
 	}
-	return abs, nil
+	return strings.TrimSuffix(string(root), "\n"), err
 }
 
 // variablesOf returns the names of the variables that the configuration names

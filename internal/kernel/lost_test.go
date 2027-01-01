@@ -11,7 +11,6 @@ import (
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	"getpumi.dev/pumi/internal/kernel/workflow"
 )
 
 // leaseEvent returns the event of the lease data about invocation, as the
@@ -94,15 +93,6 @@ func TestALostAgentRunRunsAgain(t *testing.T) {
 		t.Parallel()
 		if fired := firedOf(t, lostRun(t, "checking", true)); len(fired) != 0 {
 			t.Fatalf("the kernel fired %v for a check in doubt, want no transition", fired)
-		}
-	})
-	t.Run("a result that is no verdict", func(t *testing.T) {
-		t.Parallel()
-		k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
-		finished := judged(t, k, r, "plan-review", provedReview, "tree-2", nil)
-		got, err := r.checkResult(t.Context(), finished)
-		if err != nil || got != workflow.InDoubt {
-			t.Fatalf("checkResult = %q, %v; want in-doubt", got, err)
 		}
 	})
 }

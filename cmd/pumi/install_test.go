@@ -6,13 +6,11 @@ package main
 import (
 	"bytes"
 	"fmt"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
-
-	"getpumi.dev/pumi/internal/router"
 )
 
 // The one fake of systemctl, loginctl, powershell.exe and wsl.exe: the test binary
@@ -32,11 +30,7 @@ var fakePrograms = []string{"systemctl", "loginctl", "powershell.exe", "wsl.exe"
 // a link of its name, and returns its exit status.
 func fakeTool() (int, bool) {
 	name := filepath.Base(os.Args[0])
-	known := false
-	for _, p := range fakePrograms {
-		known = known || p == name
-	}
-	if !known {
+	if !slices.Contains(fakePrograms, name) {
 		return 0, false
 	}
 	call := strings.Join(append([]string{name}, os.Args[1:]...), " ")
@@ -152,16 +146,6 @@ func (f *installFixture) unit() (string, bool) {
 	return string(b), true
 }
 
-// hasCall reports whether calls holds the call.
-func hasCall(calls []string, call string) bool {
-	for _, c := range calls {
-		if c == call {
-			return true
-		}
-	}
-	return false
-}
-
 // Verifies: SVC-010
 func TestInstall(t *testing.T) {
 	t.Parallel()
@@ -209,7 +193,7 @@ func checkInstalled(t *testing.T) {
 	}
 	calls := f.recorded()
 	for _, want := range []string{"systemctl --user daemon-reload", "systemctl --user enable --now pumi.service", "loginctl enable-linger"} {
-		if !hasCall(calls, want) {
+		if !slices.Contains(calls, want) {
 			t.Errorf("the calls are %q, want %q", calls, want)
 		}
 	}
@@ -227,7 +211,7 @@ func checkInstalledAgain(t *testing.T) {
 			t.Fatalf("pumi %s: %v\n%s", which, err, out)
 		}
 	}
-	if calls := f.recorded(); !hasCall(calls, "systemctl --user restart pumi.service") {
+	if calls := f.recorded(); !slices.Contains(calls, "systemctl --user restart pumi.service") {
 		t.Errorf("the calls are %q, want a restart", calls)
 	}
 }
@@ -245,7 +229,7 @@ func checkInstalledAfterAFailure(t *testing.T) {
 	if out, err := f.install("6.1.0-generic"); err != nil {
 		t.Fatalf("pumi install after the failure: %v\n%s", err, out)
 	}
-	if calls := f.recorded()[before:]; !hasCall(calls, "systemctl --user enable --now pumi.service") {
+	if calls := f.recorded()[before:]; !slices.Contains(calls, "systemctl --user enable --now pumi.service") {
 		t.Errorf("the calls after the failed install are %q, want the unit enabled", calls)
 	}
 }
@@ -283,10 +267,8 @@ func checkRelativeState(t *testing.T) {
 // installed one from listening, so the install changes nothing.
 func checkAnotherServiceRuns(t *testing.T) {
 	t.Helper()
-	server := httptest.NewServer(router.New(nil, "a-token"))
-	t.Cleanup(server.Close)
 	f := newInstallFixture(t, []string{"systemctl --user is-active"})
-	f.address = strings.TrimPrefix(server.URL, "http://")
+	f.address = httptestService(t)
 	if _, err := f.install("6.1.0-generic"); err == nil || !strings.Contains(err.Error(), "pumi start") {
 		t.Errorf("pumi install beside another service = %v, want a failure that names pumi start", err)
 	}
@@ -297,6 +279,11 @@ func checkAnotherServiceRuns(t *testing.T) {
 	elsewhere := newInstallFixture(t, []string{"systemctl --user is-active"}, "PUMI_SERVICE="+f.address)
 	if _, err := elsewhere.install("6.1.0-generic"); err == nil || !strings.Contains(err.Error(), f.address) {
 		t.Errorf("pumi install beside a service at PUMI_SERVICE = %v, want a failure that names %s", err, f.address)
+	}
+	// Also when systemd runs the service at the default address.
+	elsewhere.env.vars = append(elsewhere.env.vars, fakeFail+"=")
+	if _, err := elsewhere.install("6.1.0-generic"); err == nil || !strings.Contains(err.Error(), f.address) {
+		t.Errorf("pumi install beside a second service at PUMI_SERVICE = %v, want a failure that names %s", err, f.address)
 	}
 	// The service that answers is the installed one.
 	f.env.vars = append(f.env.vars, fakeFail+"=")

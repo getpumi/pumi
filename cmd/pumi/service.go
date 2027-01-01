@@ -120,8 +120,9 @@ func overlay(base, over []string) []string {
 // projectStarter returns the function that starts a project of the service: the
 // run of its clone with its configuration file, in the service's environment
 // with the project's own over it (requirement SVC-004), the log held as "the
-// Pumi service" (requirement SVC-006), and its output prefixed by its name. A log that another process holds keeps the
-// project from running only for now (requirement SVC-005).
+// Pumi service" (requirement SVC-006), and its output prefixed by its name. A log
+// that another process holds keeps the project from running only for now
+// (requirement SVC-005).
 func projectStarter(env environment, out io.Writer) coordinator.Start {
 	return func(ctx context.Context, p coordinator.Project, vars []string, ready func()) error {
 		own := projectEnvironment(env, p.Config, vars)

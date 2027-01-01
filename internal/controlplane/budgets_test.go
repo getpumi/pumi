@@ -262,8 +262,8 @@ func checkRetryOfLostRun(t *testing.T, s *Service, n int, want bool) {
 	if !want && !slices.Contains(data.GetDeterminingPolicies(), "invariant.caps") {
 		t.Errorf("the retry after the lost run %d is denied by %q, want invariant.caps", n, data.GetDeterminingPolicies())
 	}
-	if fact := attemptsIn(t, data); fact != nil && fact.GetValue() != 0 {
-		t.Errorf("the in-doubt attempts are %d after %d lost runs, want 0", fact.GetValue(), n)
+	if fact := attemptsIn(t, data); fact == nil || fact.GetValue() != 0 {
+		t.Errorf("the in-doubt attempts are %v after %d lost runs, want 0", fact, n)
 	}
 	write(t, s, "plan-a", &eventsv1alpha1.TransitionFired{
 		Plan: "plan-a", FromState: "implementing", ToState: "implementing", Trigger: projections.InDoubt, LostRun: true,

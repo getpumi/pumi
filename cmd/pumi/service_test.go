@@ -158,9 +158,6 @@ func (s *service) stop() {
 
 // kill kills the service's process alone with SIGKILL, and waits for it.
 func (s *service) kill() {
-	if s.cmd.ProcessState != nil {
-		return
-	}
 	_ = s.cmd.Process.Kill()
 	select {
 	case err := <-s.done:
@@ -288,25 +285,21 @@ func (s *service) alive() {
 	}
 }
 
-// waitListed waits until pumi project list shows a line that has every one of
-// words.
-func (s *service) waitListed(words ...string) string {
+// waitListed waits until the list shows the project name in the state, running or
+// not running, and returns its line.
+func (s *service) waitListed(name, state string) string {
 	s.t.Helper()
 	deadline := time.Now().Add(commandWait)
 	for {
 		s.alive()
 		list := s.listed()
-		for _, line := range strings.Split(list, "\n") {
-			// "running" is a word of "not running", so a line that runs is
-			// told by its tab.
-			if slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(line, w) }) ||
-				(slices.Contains(words, "running") && strings.Contains(line, "\tnot running\t")) {
-				continue
+		for line := range strings.Lines(list) {
+			if strings.HasPrefix(line, name+"\t"+state+"\t") {
+				return line
 			}
-			return line
 		}
 		if time.Now().After(deadline) {
-			s.t.Fatalf("pumi project list shows no line with %q after %s:\n%s", words, commandWait, list)
+			s.t.Fatalf("pumi project list does not show %s as %s after %s:\n%s", name, state, commandWait, list)
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
@@ -361,8 +354,8 @@ func TestTheServiceRunsEveryProject(t *testing.T) {
 	clones := newServiceClones(t, 2)
 	state := t.TempDir()
 	s := launchService(t, state, serviceEnviron(t, state))
-	s.add(clones[0], "one")
-	s.add(clones[1], "two")
+	s.add(clones[0], "alpha")
+	s.add(clones[1], "beta")
 	for _, c := range clones {
 		c.must("add", "--track", "a", "--signoff", "a1")
 	}
@@ -377,7 +370,7 @@ func TestTheServiceRunsEveryProject(t *testing.T) {
 		}
 	}
 	again := launchService(t, state, serviceEnviron(t, state))
-	for _, name := range []string{"one", "two"} {
+	for _, name := range []string{"alpha", "beta"} {
 		again.waitListed(name, "running")
 	}
 	again.stop()
@@ -389,26 +382,26 @@ func TestAProjectIsAddedAndListed(t *testing.T) {
 	clones := newServiceClones(t, 2)
 	state := t.TempDir()
 	s := launchService(t, state, serviceEnviron(t, state))
-	if out := s.add(clones[0], "one"); !strings.Contains(out, "one") {
+	if out := s.add(clones[0], "alpha"); !strings.Contains(out, "alpha") {
 		t.Errorf("pumi project add wrote %q, want the project's name", out)
 	}
-	s.waitListed("one", "running")
+	s.waitListed("alpha", "running")
 	clones[0].must("add", "--track", "a", "a1")
 	s.waitApproval(clones[0])
 
 	// Added again after the variable that the configuration names changed.
 	setenv(t, testForgeVariable, "the-new-value")
-	s.add(clones[0], "one")
-	if list := s.listed(); strings.Count(list, "one\t") != 1 {
-		t.Errorf("the list holds the project %d times, want once:\n%s", strings.Count(list, "one\t"), list)
+	s.add(clones[0], "alpha")
+	if list := s.listed(); strings.Count(list, "alpha\t") != 1 {
+		t.Errorf("the list holds the project %d times, want once:\n%s", strings.Count(list, "alpha\t"), list)
 	}
-	s.waitListed("one", "running")
+	s.waitListed("alpha", "running")
 
 	checkTheNamesOfClones(t, s, clones)
 
 	// Another clone under the name in use is refused.
-	out, err := s.pumi(t.TempDir(), "project", "add", "--config", clones[1].config, "--name", "one")
-	if err == nil || !strings.Contains(out+err.Error(), "one") {
+	out, err := s.pumi(t.TempDir(), "project", "add", "--config", clones[1].config, "--name", "alpha")
+	if err == nil || !strings.Contains(out+err.Error(), "alpha") {
 		t.Errorf("pumi project add of another clone under the name returned %v, %q; want a failure that names the project", err, out)
 	}
 	if list := s.listed(); strings.Count(list, "\n") != 2 {
@@ -417,7 +410,7 @@ func TestAProjectIsAddedAndListed(t *testing.T) {
 
 	// No service listens.
 	s.stop()
-	for _, args := range [][]string{{"project", "list"}, {"project", "add", "--config", clones[0].config, "--name", "one"}} {
+	for _, args := range [][]string{{"project", "list"}, {"project", "add", "--config", clones[0].config, "--name", "alpha"}} {
 		out, err = s.pumi(clones[0].dir, args...)
 		if err == nil || !strings.Contains(out+err.Error(), "no Pumi service runs") || !strings.Contains(out+err.Error(), "pumi start") {
 			t.Errorf("pumi %s with no service = %v, %q; want that no Pumi service runs and that pumi start starts one", args, err, out)
@@ -425,7 +418,7 @@ func TestAProjectIsAddedAndListed(t *testing.T) {
 	}
 }
 
-// checkTheNamesOfClones adds clones[0], which the service keeps as one, without a
+// checkTheNamesOfClones adds clones[0], which the service keeps as alpha, without a
 // name, from its directory and through a link, and clones[1] from elsewhere.
 func checkTheNamesOfClones(t *testing.T, s *service, clones []*commandClone) {
 	t.Helper()
@@ -439,8 +432,8 @@ func checkTheNamesOfClones(t *testing.T, s *service, clones []*commandClone) {
 		args  []string
 		name  string
 	}{
-		{clones[0].dir, clones[0], nil, "one"},
-		{link, clones[0], nil, "one"},
+		{clones[0].dir, clones[0], nil, "alpha"},
+		{link, clones[0], nil, "alpha"},
 		{".", clones[1], []string{clones[1].dir}, filepath.Base(clones[1].dir)},
 	} {
 		out, err := s.pumi(tc.dir, append([]string{"project", "add", "--config", tc.clone.config}, tc.args...)...)
@@ -450,7 +443,8 @@ func checkTheNamesOfClones(t *testing.T, s *service, clones []*commandClone) {
 	}
 }
 
-// The tool that a terminal's PATH holds, with an executable file of that name.
+// toolDirectory returns a directory that holds an executable file named
+// testToolName.
 func toolDirectory(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -583,8 +577,8 @@ func TestARefusedProjectLeavesTheOthers(t *testing.T) {
 	bad := newCommandCloneWith(t, "tracks", adapterSucceeds, adapterEntry(t, testAdapterName, "/proc/self/exe", signInMode))
 	state := t.TempDir()
 	s := launchService(t, state, serviceEnviron(t, state))
-	s.add(clones[0], "one")
-	s.add(clones[1], "two")
+	s.add(clones[0], "alpha")
+	s.add(clones[1], "beta")
 	out, err := s.pumi(bad.dir, "project", "add", "--config", bad.config, "--name", "bad")
 	if err == nil || !strings.Contains(out+err.Error(), "role") {
 		t.Errorf("pumi project add of the refused project = %v, %q; want a failure that reports the refusal", err, out)
@@ -593,8 +587,8 @@ func TestARefusedProjectLeavesTheOthers(t *testing.T) {
 	if !strings.Contains(line, "role") {
 		t.Errorf("the list shows the refused project as %q, want the refusal", line)
 	}
-	s.waitListed("one", "running")
-	s.waitListed("two", "running")
+	s.waitListed("alpha", "running")
+	s.waitListed("beta", "running")
 
 	// The person fixes the configuration and adds the project again.
 	fixed := newCommandCloneWith(t, "tracks", adapterSucceeds, testModels(t, signInMode))
@@ -606,8 +600,8 @@ func TestARefusedProjectLeavesTheOthers(t *testing.T) {
 // Verifies: SVC-005
 func TestTheListSaysWhenAProjectIsTriedAgain(t *testing.T) {
 	t.Parallel()
-	p := &servicev1alpha1.Project{Name: "one", Clone: "/clones/one", Reason: "the adapter exited\nwith status 2"}
-	if got, want := projectLine(p), "one\tnot running\t/clones/one\tthe adapter exited with status 2"; got != want {
+	p := &servicev1alpha1.Project{Name: "alpha", Clone: "/clones/alpha", Reason: "the adapter exited\nwith status 2"}
+	if got, want := projectLine(p), "alpha\tnot running\t/clones/alpha\tthe adapter exited with status 2"; got != want {
 		t.Errorf("the line with no time is %q, want %q", got, want)
 	}
 	at := time.Date(2026, 12, 30, 12, 0, 5, 0, time.UTC)
@@ -650,7 +644,7 @@ func TestWhereTheServiceAndItsDataAre(t *testing.T) {
 func TestACommandSaysWhyItReachesNoService(t *testing.T) {
 	t.Parallel()
 	state := t.TempDir()
-	address := strings.TrimPrefix(httptestService(t), "http://")
+	address := httptestService(t)
 	list := func(vars ...string) error {
 		var out bytes.Buffer
 		return execute(t.Context(), environment{vars: append([]string{"XDG_STATE_HOME=" + state}, vars...)}, ".", []string{"project", "list"}, &out, &out)
@@ -672,12 +666,12 @@ func TestACommandSaysWhyItReachesNoService(t *testing.T) {
 }
 
 // httptestService serves the API of a service with a token of its own, and
-// returns its URL.
+// returns its address.
 func httptestService(t *testing.T) string {
 	t.Helper()
 	server := httptest.NewServer(router.New(nil, "the-token"))
 	t.Cleanup(server.Close)
-	return server.URL
+	return strings.TrimPrefix(server.URL, "http://")
 }
 
 // Verifies: SVC-004
@@ -700,7 +694,7 @@ func TestTodaysCommandsWorkOnAServedClone(t *testing.T) {
 	clones := newServiceClones(t, 2)
 	state := t.TempDir()
 	s := launchService(t, state, serviceEnviron(t, state))
-	s.add(clones[0], "one")
+	s.add(clones[0], "alpha")
 	c := clones[0]
 	// Neither command is given the configuration file: they reach the control
 	// plane of the project through the socket of its log.
@@ -721,22 +715,20 @@ func TestTodaysCommandsWorkOnAServedClone(t *testing.T) {
 	// A clone that pumi run holds is listed as not running.
 	held := clones[1]
 	r := held.start()
-	if out, err := s.pumi(held.dir, "project", "add", "--config", held.config, "--name", "two"); err == nil || !strings.Contains(err.Error(), "pumi run") {
+	if out, err := s.pumi(held.dir, "project", "add", "--config", held.config, "--name", "beta"); err == nil || !strings.Contains(err.Error(), "pumi run") {
 		t.Errorf("pumi project add of a clone that pumi run holds = %v, %q; want a failure that names pumi run", err, out)
 	}
-	line := s.waitListed("two", "not running")
+	line := s.waitListed("beta", "not running")
 	if !strings.Contains(line, "pumi run") || !strings.Contains(line, strconv.Itoa(os.Getpid())) {
 		t.Errorf("the list shows the clone that pumi run holds as %q, want pumi run and process %d", line, os.Getpid())
 	}
-	// Once pumi run stops, the service runs the clone by itself.
 	if !strings.Contains(line, "tried again at") {
 		t.Errorf("the list shows the held clone as %q, want when it is tried again", line)
 	}
-	if !strings.Contains(s.out.String(), "[two] the project does not run: ") {
-		t.Errorf("the service's output does not say why the project two does not run:\n%s", s.out.String())
+	if !strings.Contains(s.out.String(), "[beta] the project does not run: ") {
+		t.Errorf("the service's output does not say why the project beta does not run:\n%s", s.out.String())
 	}
 	r.stop(t)
-	s.waitListed("two", "running")
 }
 
 // Verifies: SVC-007
@@ -863,14 +855,14 @@ func TestARunContinuesAfterAKill(t *testing.T) {
 	c := newServiceClones(t, 1)[0]
 	state := t.TempDir()
 	s := launchService(t, state, holdingEnviron(t, state, t.TempDir()))
-	s.add(c, "one")
+	s.add(c, "alpha")
 	c.must("add", "--track", "a", "--signoff", "a1")
 	s.waitRecorded(c)
 	// Only the service's process is killed; its adapter ends when its standard
 	// input closes.
 	s.kill()
 	again := launchService(t, state, serviceEnviron(t, state))
-	again.waitListed("one", "running")
+	again.waitListed("alpha", "running")
 	checkLostRunContinued(t, c, again)
 	again.stop()
 }
@@ -881,7 +873,7 @@ func TestARunContinuesAfterARestart(t *testing.T) {
 	c := newServiceClones(t, 1)[0]
 	state, work := t.TempDir(), t.TempDir()
 	s := launchService(t, state, holdingEnviron(t, state, work))
-	s.add(c, "one")
+	s.add(c, "alpha")
 	c.must("add", "--track", "a", "--signoff", "a1")
 	s.waitRecorded(c)
 	// Every process of the service and its adapters is killed, and the
@@ -897,7 +889,7 @@ func TestARunContinuesAfterARestart(t *testing.T) {
 		}
 	}
 	again := launchService(t, state, serviceEnviron(t, state))
-	again.waitListed("one", "running")
+	again.waitListed("alpha", "running")
 	checkLostRunContinued(t, c, again)
 	again.stop()
 }

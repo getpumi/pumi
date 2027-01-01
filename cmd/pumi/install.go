@@ -5,7 +5,6 @@ package main
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -13,7 +12,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"unicode"
 
@@ -92,10 +90,8 @@ func install(ctx context.Context, env environment, release, address string, out 
 	if _, err := dataDir(env); err != nil {
 		return err
 	}
-	for _, at := range slices.Compact([]string{address, cmp.Or(env.getenv("PUMI_SERVICE"), address)}) {
-		if router.Runs(ctx, at) && !i.active(ctx) {
-			return fmt.Errorf("a Pumi service that systemd does not run already answers at %s: stop that `pumi start` and run pumi install again; pumi changed nothing", at)
-		}
+	if at := i.otherService(ctx, address); at != "" {
+		return fmt.Errorf("a Pumi service that systemd does not run already answers at %s: stop that `pumi start` and run pumi install again; pumi changed nothing", at)
 	}
 	exe, err := os.Executable()
 	if err != nil {
@@ -122,6 +118,19 @@ func install(ctx context.Context, env environment, release, address string, out 
 		printWindowsTask(out, env.getenv("WSL_DISTRO_NAME"))
 	}
 	return nil
+}
+
+// otherService returns where a service that systemd does not run answers, or ""
+// when none does: at PUMI_SERVICE, or at address, the only one where the
+// installed service listens.
+func (i installer) otherService(ctx context.Context, address string) string {
+	if at := i.env.getenv("PUMI_SERVICE"); at != "" && at != address && router.Runs(ctx, at) {
+		return at
+	}
+	if router.Runs(ctx, address) && !i.active(ctx) {
+		return address
+	}
+	return ""
 }
 
 // active reports whether systemd runs the service.

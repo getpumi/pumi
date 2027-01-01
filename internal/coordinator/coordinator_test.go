@@ -105,6 +105,18 @@ func (f *fake) next(t *testing.T) start {
 	}
 }
 
+// receive returns the next value of c, and fails the test when none comes.
+func receive[T any](t *testing.T, c <-chan T) T {
+	t.Helper()
+	select {
+	case v := <-c:
+		return v
+	case <-time.After(wait):
+		t.Fatal("nothing came on the channel")
+		panic("unreachable")
+	}
+}
+
 // running runs c until the test ends or stop is called, and returns stop, which
 // waits for Run to return.
 func running(t *testing.T, c *coordinator.Coordinator) (stop func()) {
@@ -229,7 +241,7 @@ func TestAProjectThatCannotBeReadLeavesTheOthers(t *testing.T) {
 	if _, found := listed["half"]; found || len(listed) != 2 {
 		t.Errorf("the list is %+v, want good and broken", listed)
 	}
-	if got := <-reported; !strings.HasPrefix(got, "broken: the record of the project broken") {
+	if got := receive(t, reported); !strings.HasPrefix(got, "broken: the record of the project broken") {
 		t.Errorf("the coordinator reported %q, want why the project broken does not run", got)
 	}
 	if p := add(t, again, "broken", "/clones/broken", nil); !p.Running {
@@ -707,20 +719,20 @@ func TestAnAddDuringTheStopStartsNothing(t *testing.T) {
 	go func() { done <- c.Run(ctx) }()
 	<-c.Started()
 	add(t, c, "alpha", "/clones/alpha", nil)
-	<-starts
+	receive(t, starts)
 	added := make(chan error, 1)
 	go func() {
 		_, err := c.Add(t.Context(), "alpha", "/clones/alpha", "/clones/alpha/pumi.txtpb", nil)
 		added <- err
 	}()
 	// The Add has stopped the old run and waits for it.
-	<-stopping
+	receive(t, stopping)
 	cancel()
 	close(release)
-	if err := <-added; err == nil || !strings.Contains(err.Error(), "stopping") {
+	if err := receive(t, added); err == nil || !strings.Contains(err.Error(), "stopping") {
 		t.Errorf("the Add during the stop returned %v, want that the service is stopping", err)
 	}
-	if err := <-done; err != nil {
+	if err := receive(t, done); err != nil {
 		t.Errorf("Run returned %v, want nil", err)
 	}
 	if len(starts) != 0 {

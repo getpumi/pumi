@@ -34,16 +34,25 @@ const (
 // errNoRecord is the error of reading a project's directory that has no record.
 var errNoRecord = errors.New("the project has no record")
 
-// load reads the projects that the data directory keeps, sorted by name. One that
-// cannot be read is kept with why, and does not run until it is added again
-// (requirement SVC-005).
-func (c *Coordinator) load() ([]*entry, error) {
+// openData opens the data directory, and makes it when there is none.
+func (c *Coordinator) openData() (*os.Root, error) {
 	if err := os.MkdirAll(c.dir, 0o700); err != nil {
 		return nil, fmt.Errorf("creating the data directory: %w", err)
 	}
 	root, err := os.OpenRoot(c.dir)
 	if err != nil {
 		return nil, fmt.Errorf("opening the data directory: %w", err)
+	}
+	return root, nil
+}
+
+// load reads the projects that the data directory keeps, sorted by name. One that
+// cannot be read is kept with why, and does not run until it is added again
+// (requirement SVC-005).
+func (c *Coordinator) load() ([]*entry, error) {
+	root, err := c.openData()
+	if err != nil {
+		return nil, err
 	}
 	defer func() { _ = root.Close() }()
 	entries, err := fs.ReadDir(root.FS(), ".")
@@ -122,12 +131,9 @@ func environ(vars map[string]string) []string {
 // keep writes the record and the environment of r in its directory, which only
 // the person may read: the directories have the mode 0700, the files 0600.
 func (c *Coordinator) keep(r *entry, environment map[string]string) error {
-	if err := os.MkdirAll(c.dir, 0o700); err != nil {
-		return fmt.Errorf("creating the data directory: %w", err)
-	}
-	root, err := os.OpenRoot(c.dir)
+	root, err := c.openData()
 	if err != nil {
-		return fmt.Errorf("opening the data directory: %w", err)
+		return err
 	}
 	defer func() { _ = root.Close() }()
 	dir := filepath.Join(projectsDir, r.rec.Name)

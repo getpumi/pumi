@@ -33,7 +33,7 @@ The service's process SHALL hold the router, which serves the service's API and 
 - **THEN** neither `internal/router` nor `internal/coordinator` imports the other or any other component, and only `cmd/pumi` imports both
 
 ### Requirement: [SVC-003] A person adds and lists projects through the service
-`pumi project add --config <file> [--name <name>] [<clone>]` SHALL give the running service, through its API, the clone, by default the current directory, and its configuration file; the service SHALL keep it under its name, by default the clone's directory name, and start it. The same clone added again SHALL replace its file and environment and start again; another clone under a name in use SHALL be refused. `pumi project list` SHALL print each project and whether it runs.
+`pumi project add --config <file> [--name <name>] [<clone>]` SHALL give the running service, through its API, the clone, by default the current directory, and its configuration file; the service SHALL keep it under its name, by default the name it has or the clone's directory name, and start it. The same clone added again SHALL replace its file and environment and start again; another clone under a name in use SHALL be refused. `pumi project list` SHALL print each project and whether it runs.
 
 #### Scenario: A project is added
 - **WHEN** a person runs `pumi project add --config pumi.txtpb` in a clone while the service runs
@@ -52,14 +52,14 @@ The service's process SHALL hold the router, which serves the service's API and 
 - **THEN** the command fails and says that no Pumi service runs and that `pumi start` or `pumi install` starts one
 
 ### Requirement: [SVC-004] Each project keeps its own environment
-`pumi project add` SHALL send the service `PATH` and the variables that the configuration names, `forge.token_env` and the providers' API keys, from the person's terminal, refusing a missing one by name (decision 0762). The service SHALL write them to the project's file, which only the person may read, and run the project with them over its own environment. No value SHALL be printed, logged, put on a command line or in the systemd unit; CST-002 and CST-003 still hold.
+`pumi project add` SHALL send the service `PATH` and the variables that the configuration names, `forge.token_env` and the providers' API keys, from the terminal, refusing a missing one by name (decision 0762). The service SHALL write them to the project's file, which only they may read, and run the project with those that its configuration still names over its own environment. No value SHALL be printed, logged or put on a command line or in the unit; CST-002 and CST-003 still hold.
 
 #### Scenario: The variables reach the project
 - **WHEN** a project whose configuration has a forge section is added from a terminal whose `PATH` holds a directory with a tool and whose token variable is set, and the service was started with neither
 - **THEN** the project's forge adapter gets the token and the project's check finds the tool, and no other process of the project gets the token
 
 #### Scenario: A missing variable
-- **WHEN** the terminal lacks the forge's token variable that the configuration names
+- **WHEN** the terminal lacks `PATH` or the forge's token variable that the configuration names
 - **THEN** `pumi project add` fails, names the variable, and the service keeps no project and no file for it
 
 #### Scenario: Only the person reads it
@@ -67,7 +67,7 @@ The service's process SHALL hold the router, which serves the service's API and 
 - **THEN** its environment file has the mode 0600, its directories 0700, and no value of it is in the service's output, the command's output, any process's arguments or the systemd unit
 
 ### Requirement: [SVC-005] One project that cannot run does not stop the others
-A project that cannot start, such as for a refused configuration or a held log, or whose run ends with an error, SHALL leave the service and the other projects running, and `pumi project list` SHALL show it as not running, and why. One whose run ends with an error SHALL start again after 5 s, doubling per try up to 5 min, and 5 s again after a run of 10 min; the list SHALL show when. One that cannot start SHALL wait until it is added again or the service starts again.
+A project that cannot start, such as for a refused configuration or a held log, or whose run ends with an error, SHALL leave the service and the other projects running, and `pumi project list` and the service's output SHALL say why it does not run. After an error of its run or a held log it SHALL start again after 5 s, doubling per try up to 5 min, and 5 s again after a run of 10 min; the list SHALL show when. Otherwise it SHALL wait until it is added again or the service starts again.
 
 #### Scenario: A refused configuration
 - **WHEN** a service runs two projects and a third is added whose configuration names a model role that it neither lists nor defaults
@@ -98,10 +98,10 @@ Every person command of `pumi`, such as `pumi status`, `pumi add` and `pumi appr
 
 #### Scenario: The service on a clone pumi run holds
 - **WHEN** a project is added whose clone `pumi run` holds
-- **THEN** `pumi project list` shows the project as not running because `pumi run`, with its process id, holds the log
+- **THEN** `pumi project list` shows the project as not running because `pumi run`, with its process id, holds the log, and when it is tried again, and once `pumi run` stops the project runs
 
 ### Requirement: [SVC-007] Only the person reaches the service
-The service SHALL listen only on a loopback address, `127.0.0.1:7346` unless `--listen` gives another, and refuse to start on any other. With no token file it SHALL write a new random token to `token` in its data directory, readable only by the person, and keep it (decision 0763). Every call SHALL need that token, except a bare question whether the service runs, which answers nothing about projects. Clients SHALL reach `PUMI_SERVICE` when it is set.
+The service SHALL listen only on a loopback address, `127.0.0.1:7346` unless `--listen` gives another, and refuse to start on any other. With no token file it SHALL write a new random token to `token` in its data directory, readable only by the person, and keep it (decision 0763). Every call SHALL need that token, except a bare question whether the service runs, which answers nothing about projects. Clients SHALL reach `PUMI_SERVICE`, a loopback address, when it is set.
 
 #### Scenario: A call with no token
 - **WHEN** a client lists the projects with no token or with another one
@@ -146,7 +146,7 @@ When the service is killed with SIGKILL, or the computer restarts, so that every
 - **THEN** the plan goes on the same way, with no command of a person
 
 ### Requirement: [SVC-010] One command installs the service
-`pumi install` SHALL write the systemd user unit `pumi.service`, which runs the absolute path of the running pumi with `start`, restarts it after it fails and ends its other processes with it; reload, enable and start or restart it with `systemctl --user`; and turn lingering on with `loginctl enable-linger`, so that it starts with the computer. It SHALL print what it did. With no systemd user manager it SHALL change nothing and say so.
+`pumi install` SHALL write the systemd user unit `pumi.service`, which runs the absolute path of the running pumi with `start`, restarts it after it fails and ends its other processes with it; reload, enable and start or restart it with `systemctl --user`; and turn lingering on with `loginctl enable-linger`, so that it starts with the computer. It SHALL print what it did. With no systemd user manager, or beside a running service that systemd does not run, it SHALL change nothing and say so.
 
 #### Scenario: Installed
 - **WHEN** a person runs `pumi install` where `systemctl --user` and `loginctl` work
@@ -154,7 +154,15 @@ When the service is killed with SIGKILL, or the computer restarts, so that every
 
 #### Scenario: Installed again
 - **WHEN** the person runs `pumi install` again
-- **THEN** the unit is written again, and systemctl is asked to restart the service
+- **THEN** the unit is written again, and systemctl is asked to enable it and to restart the service
+
+#### Scenario: The data directory
+- **WHEN** `XDG_STATE_HOME` is set in the terminal that runs `pumi install`
+- **THEN** the unit sets the same value, so that the service keeps its data where the commands look for it
+
+#### Scenario: Another service runs
+- **WHEN** a `pumi start` of the person's own answers at the service's address
+- **THEN** `pumi install` writes no unit, fails, and says to stop that `pumi start`
 
 #### Scenario: Lingering refused
 - **WHEN** `loginctl enable-linger` fails
@@ -165,11 +173,11 @@ When the service is killed with SIGKILL, or the computer restarts, so that every
 - **THEN** `pumi install` writes no unit, fails, and says that it needs systemd, and on WSL how systemd is turned on
 
 ### Requirement: [SVC-011] On WSL the command prints the Windows task
-On WSL, `pumi install` SHALL also print the one Windows task that the person adds, a `schtasks` command that starts the distribution at sign-in and keeps it running, with what to expect: Pumi runs from the Windows sign-in on, not from the start of the computer, and stops when WSL is shut down, until the task runs again (decision 0756). Pumi SHALL change no Windows setting. Elsewhere it SHALL print no Windows task.
+On WSL, `pumi install` SHALL also print the one Windows task that the person adds, a PowerShell command that starts the distribution at sign-in and keeps it running with no time limit and on battery, with what to expect: Pumi runs from the Windows sign-in on, not from the start of the computer, and stops when WSL is shut down, until the task runs again (decision 0756). Pumi SHALL change no Windows setting. Elsewhere it SHALL print no Windows task.
 
 #### Scenario: On WSL
 - **WHEN** a person runs `pumi install` in the WSL distribution `Ubuntu`
-- **THEN** the output holds a `schtasks.exe /Create` command with `/SC ONLOGON` that runs `wsl.exe -d Ubuntu` with a command that keeps running, and says that Pumi runs from the Windows sign-in, not from the start of the computer, and stops when WSL is shut down until the task runs again, and no Windows program was run
+- **THEN** the output holds a `Register-ScheduledTask` command with a trigger at sign-in and no time limit that runs `wsl.exe -d Ubuntu` with a command that keeps running, and says that Pumi runs from the Windows sign-in, not from the start of the computer, and stops when WSL is shut down until the task runs again, and no Windows program was run
 
 #### Scenario: Not on WSL
 - **WHEN** a person runs `pumi install` on a Linux computer that is not WSL

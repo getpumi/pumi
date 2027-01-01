@@ -722,6 +722,13 @@ func TestALostRunCountsTheLostRunsBeforeIt(t *testing.T) {
 			l.moves("implementing", "auditing")
 			l.cutOff(1000, true)
 		}, []int64{1000, 500, 1000}},
+		// Two judges of one round: the second is requested with no transition after
+		// the first one's result.
+		"a result with no transition after it": {func(l *rowLog) {
+			l.cutOff(1000, true)
+			l.reported(500)
+			l.cutOff(1000, true)
+		}, []int64{1000, 500, 1000}},
 		"another plan between": {func(l *rowLog) {
 			l.cutOff(1000, true)
 			l.add(&eventsv1alpha1.TransitionFired{Plan: "plan-b", FromState: "implementing", ToState: "checking", Trigger: "result"})
@@ -787,6 +794,52 @@ func TestALostRunAgainUsesNoAttempt(t *testing.T) {
 				got := project(t, p, projections.Keys{Plan: "p1", Gate: gate}, log)
 				if wantFact := (&factsv1alpha1.Attempts{Plan: "p1", Gate: gate, Value: n}); !proto.Equal(got, wantFact) {
 					t.Errorf("attempts of %s = %v, want %v", gate, got, wantFact)
+				}
+			}
+		})
+	}
+}
+
+// While an agent run that a stop of Pumi cut off has not run again, its own entry
+// into the state counts no attempt, so that the last attempt of a gate, or of the
+// runs again with no gate, runs again too (decision 0761).
+//
+// Verifies: SVC-008
+// Verifies: SVC-009
+func TestTheAttemptOfALostRunIsNotUsed(t *testing.T) {
+	t.Parallel()
+	p := byFact(t, "attempts")
+	for name, tc := range map[string]struct {
+		after []proto.Message
+		want  map[string]int64
+	}{
+		"cut off":                           {[]proto.Message{&eventsv1alpha1.LeaseExpired{Lease: "inv-1", Number: 1, ProcessEnded: true}}, map[string]int64{"in-doubt": 1, "implement": 2}},
+		"running":                           {nil, map[string]int64{"in-doubt": 2, "implement": 3}},
+		"its lease ended with pumi running": {[]proto.Message{&eventsv1alpha1.LeaseExpired{Lease: "inv-1", Number: 1}}, map[string]int64{"in-doubt": 2, "implement": 3}},
+		"run again": {[]proto.Message{
+			&eventsv1alpha1.LeaseExpired{Lease: "inv-1", Number: 1, ProcessEnded: true},
+			&eventsv1alpha1.TransitionFired{Plan: "p1", FromState: "implementing", ToState: "implementing", Trigger: projections.InDoubt, Gate: "implement", LostRun: true},
+		}, map[string]int64{"in-doubt": 2, "implement": 3}},
+		"never entered": {[]proto.Message{&eventsv1alpha1.LeaseExpired{Lease: "inv-1", Number: 1, ProcessEnded: true}}, map[string]int64{"audit": 0}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			again := func(seq int) *cloudeventsv1.CloudEvent {
+				return event(t, seq, &eventsv1alpha1.TransitionFired{
+					Plan: "p1", FromState: "implementing", ToState: "implementing", Trigger: projections.Failed, Gate: "implement",
+				})
+			}
+			log := []*cloudeventsv1.CloudEvent{
+				added(t, 1, "p1"), move(t, 2, "planning", "implementing", "result", "implement"), again(3), again(4),
+				requested(t, 5, "p1", "inv-1", ""), event(t, 6, &eventsv1alpha1.LeaseGranted{Lease: "inv-1", Number: 1}),
+			}
+			for _, m := range tc.after {
+				log = append(log, event(t, len(log)+1, m))
+			}
+			for gate, n := range tc.want {
+				got := project(t, p, projections.Keys{Plan: "p1", Gate: gate}, log)
+				if want := (&factsv1alpha1.Attempts{Plan: "p1", Gate: gate, Value: n}); !proto.Equal(got, want) {
+					t.Errorf("attempts of %s = %v, want %v", gate, got, want)
 				}
 			}
 		})

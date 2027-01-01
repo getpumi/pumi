@@ -6,13 +6,16 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"getpumi.dev/pumi/internal/router"
 )
 
-// The one fake of systemctl, loginctl, schtasks.exe and wsl.exe: the test binary
+// The one fake of systemctl, loginctl, powershell.exe and wsl.exe: the test binary
 // started through a link of that name, which TestMain chooses by the program's
 // name as it chooses pumi-quote. It records each call as a line of the file that
 // fakeCalls names, "<program> <arguments>", and fails a call that starts with a
@@ -23,7 +26,7 @@ const (
 )
 
 // fakePrograms are the programs that the fake stands for.
-var fakePrograms = []string{"systemctl", "loginctl", "schtasks.exe", "wsl.exe"}
+var fakePrograms = []string{"systemctl", "loginctl", "powershell.exe", "wsl.exe"}
 
 // fakeTool acts as one of fakePrograms when the test binary was started through
 // a link of its name, and returns its exit status.
@@ -75,6 +78,9 @@ type installFixture struct {
 	home  string
 	calls string
 	env   environment
+	// address is where the install asks whether a Pumi service answers: by
+	// default one where nothing listens.
+	address string
 }
 
 // newInstallFixture returns a fixture whose PATH holds only the links of the
@@ -96,7 +102,7 @@ func newInstallFixture(t *testing.T, failing []string, vars ...string) *installF
 			t.Fatal(err)
 		}
 	}
-	f := &installFixture{t: t, home: filepath.Join(dir, "home"), calls: filepath.Join(dir, "calls")}
+	f := &installFixture{t: t, home: filepath.Join(dir, "home"), calls: filepath.Join(dir, "calls"), address: "127.0.0.1:1"}
 	if err := os.Mkdir(f.home, 0o750); err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +121,7 @@ func newInstallFixture(t *testing.T, failing []string, vars ...string) *installF
 func (f *installFixture) install(release string) (string, error) {
 	f.t.Helper()
 	var out bytes.Buffer
-	err := install(f.t.Context(), f.env, release, &out)
+	err := install(f.t.Context(), f.env, release, f.address, &out)
 	return out.String(), err
 }
 
@@ -157,11 +163,14 @@ func hasCall(calls []string, call string) bool {
 }
 
 // Verifies: SVC-010
-func TestInstallWritesTheUnitAndStartsIt(t *testing.T) {
+func TestInstall(t *testing.T) {
 	t.Parallel()
 	for name, scenario := range map[string]func(*testing.T){
 		"installed":              checkInstalled,
 		"installed again":        checkInstalledAgain,
+		"after a failed install": checkInstalledAfterAFailure,
+		"under the home":         checkInstalledUnderTheHome,
+		"another service runs":   checkAnotherServiceRuns,
 		"lingering refused":      checkLingeringRefused,
 		"no user manager":        checkNoUserManager,
 		"no user manager on WSL": checkNoUserManagerOnWSL,
@@ -222,6 +231,78 @@ func checkInstalledAgain(t *testing.T) {
 	}
 }
 
+// checkInstalledAfterAFailure: an install after one that wrote the unit and
+// failed to enable it enables it.
+func checkInstalledAfterAFailure(t *testing.T) {
+	t.Helper()
+	f := newInstallFixture(t, []string{"systemctl --user enable"})
+	if out, err := f.install("6.1.0-generic"); err == nil || !strings.Contains(err.Error(), "enable") {
+		t.Fatalf("pumi install with enable refused = %v, want a failure that names it; output:\n%s", err, out)
+	}
+	before := len(f.recorded())
+	f.env.vars = append(f.env.vars, fakeFail+"=")
+	if out, err := f.install("6.1.0-generic"); err != nil {
+		t.Fatalf("pumi install after the failure: %v\n%s", err, out)
+	}
+	if calls := f.recorded()[before:]; !hasCall(calls, "systemctl --user enable --now pumi.service") {
+		t.Errorf("the calls after the failed install are %q, want the unit enabled", calls)
+	}
+}
+
+// checkInstalledUnderTheHome: without XDG_CONFIG_HOME the unit is under
+// ~/.config, and the terminal's XDG_STATE_HOME is in the unit, so that the service
+// and the commands use the same data. pumi install is run as a person runs it.
+func checkInstalledUnderTheHome(t *testing.T) {
+	t.Helper()
+	f := newInstallFixture(t, nil, "XDG_CONFIG_HOME=", "XDG_STATE_HOME=/data/100% mine")
+	var out bytes.Buffer
+	if err := execute(t.Context(), f.env, t.TempDir(), []string{"install"}, &out, &out); err != nil {
+		t.Fatalf("pumi install: %v\n%s", err, out.String())
+	}
+	unit := string(readFile(t, filepath.Join(f.home, ".config", "systemd", "user"), "pumi.service"))
+	if want := `Environment="XDG_STATE_HOME=/data/100%% mine"` + "\n"; !strings.Contains(unit, want) {
+		t.Errorf("the unit lacks %q:\n%s", want, unit)
+	}
+}
+
+// checkAnotherServiceRuns: a service that systemd does not run keeps the
+// installed one from listening, so the install changes nothing.
+func checkAnotherServiceRuns(t *testing.T) {
+	t.Helper()
+	server := httptest.NewServer(router.New(nil, "a-token"))
+	t.Cleanup(server.Close)
+	f := newInstallFixture(t, []string{"systemctl --user is-active"})
+	f.address = strings.TrimPrefix(server.URL, "http://")
+	if _, err := f.install("6.1.0-generic"); err == nil || !strings.Contains(err.Error(), "pumi start") {
+		t.Errorf("pumi install beside another service = %v, want a failure that names pumi start", err)
+	}
+	if _, ok := f.unit(); ok {
+		t.Error("the install wrote a unit")
+	}
+	// The service that answers is the installed one.
+	f.env.vars = append(f.env.vars, fakeFail+"=")
+	if out, err := f.install("6.1.0-generic"); err != nil {
+		t.Errorf("pumi install beside the installed service: %v\n%s", err, out)
+	}
+}
+
+// Verifies: SVC-010
+func TestAUnitHoldsAPathAsSystemdReadsIt(t *testing.T) {
+	t.Parallel()
+	for path, want := range map[string]string{
+		"/opt/pumi": "/opt/pumi", "/opt/my tools/pumi": `"/opt/my tools/pumi"`, "/opt/100%h/pumi": "/opt/100%%h/pumi",
+	} {
+		if got, err := unitWord(path); err != nil || got != want {
+			t.Errorf("unitWord(%q) = %q, %v; want %q", path, got, err, want)
+		}
+	}
+	for _, path := range []string{`/opt/a"b`, "/opt/a'b", `/opt/a\b`, "/opt/$HOME", "/opt/a\nb"} {
+		if got, err := unitWord(path); err == nil {
+			t.Errorf("unitWord(%q) = %q, want a refusal", path, got)
+		}
+	}
+}
+
 // checkLingeringRefused is the scenario Lingering refused of SVC-010.
 func checkLingeringRefused(t *testing.T) {
 	t.Helper()
@@ -275,7 +356,8 @@ func TestInstallPrintsTheWindowsTaskOnWSL(t *testing.T) {
 		t.Fatalf("pumi install: %v\n%s", err, out)
 	}
 	for _, want := range []string{
-		"schtasks.exe /Create", "/SC ONLOGON", "wsl.exe -d Ubuntu", "from the Windows sign-in on", "not from the start of the computer",
+		"Register-ScheduledTask", "New-ScheduledTaskTrigger -AtLogOn", "wsl.exe -d Ubuntu --exec sleep infinity",
+		"-ExecutionTimeLimit ([TimeSpan]::Zero)", "-DontStopIfGoingOnBatteries", "starts with WSL", "from the Windows sign-in on", "not from the start of the computer",
 		"when WSL is shut down", "until the task runs again",
 	} {
 		if !strings.Contains(out, want) {
@@ -283,16 +365,24 @@ func TestInstallPrintsTheWindowsTaskOnWSL(t *testing.T) {
 		}
 	}
 	for _, call := range f.recorded() {
-		if strings.HasPrefix(call, "schtasks.exe") || strings.HasPrefix(call, "wsl.exe") {
+		if strings.HasPrefix(call, "powershell.exe") || strings.HasPrefix(call, "wsl.exe") {
 			t.Errorf("the install ran the Windows program: %s", call)
 		}
+	}
+	if strings.Contains(out, "starts with the computer.") {
+		t.Errorf("on WSL, the output says that the service starts with the computer:\n%s", out)
+	}
+	// The kernel's release alone tells WSL.
+	unnamed := newInstallFixture(t, nil)
+	if out, err := unnamed.install("6.1.0-microsoft-standard-WSL2"); err != nil || !strings.Contains(out, "wsl.exe -d <your distribution>") {
+		t.Errorf("pumi install on WSL with no distribution's name = %v, want the Windows task:\n%s", err, out)
 	}
 	other := newInstallFixture(t, nil)
 	out, err = other.install("6.1.0-generic")
 	if err != nil {
 		t.Fatalf("pumi install off WSL: %v\n%s", err, out)
 	}
-	if strings.Contains(out, "schtasks") || strings.Contains(out, "wsl.exe") {
+	if strings.Contains(out, "ScheduledTask") || strings.Contains(out, "wsl.exe") {
 		t.Errorf("off WSL, the output holds a Windows task:\n%s", out)
 	}
 }

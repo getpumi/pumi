@@ -7,8 +7,7 @@
 
 // The API of the Pumi service, which `pumi start` runs (decisions 0703, 0706
 // and 0763). Every call needs the person's token (decision 0715), except
-// HealthService.Running. This plan adds only the calls it needs, the adding and
-// listing of projects; the actions and read views come later.
+// HealthService.Running. It adds and lists projects.
 package servicev1alpha1connect
 
 import (

@@ -155,7 +155,7 @@ func (x *LeaseReleased) GetNumber() int64 {
 }
 
 // LeaseExpired is the data of dev.getpumi.lease.expired: the holder did not
-// renew the lease in time.
+// renew the lease in time, or the control plane expired it when it started.
 type LeaseExpired struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The lease.

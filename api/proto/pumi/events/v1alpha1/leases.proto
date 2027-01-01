@@ -29,7 +29,7 @@ message LeaseReleased {
 }
 
 // LeaseExpired is the data of dev.getpumi.lease.expired: the holder did not
-// renew the lease in time.
+// renew the lease in time, or the control plane expired it when it started.
 message LeaseExpired {
   // The lease.
   string lease = 1;

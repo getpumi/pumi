@@ -6,6 +6,7 @@ package router_test
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -161,8 +162,25 @@ func TestTheTokenIsKept(t *testing.T) {
 	if err != nil || read != first {
 		t.Errorf("ReadToken = %q, %v; want the token that the service wrote", read, err)
 	}
-	if _, err := router.ReadToken(filepath.Join(t.TempDir(), "none")); err == nil {
-		t.Error("ReadToken of a directory with no token succeeded")
+	if _, err := router.ReadToken(filepath.Join(t.TempDir(), "none")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("ReadToken of a directory with no token = %v, want fs.ErrNotExist", err)
+	}
+}
+
+// An empty file holds no token: a client says so, and the next start writes one.
+//
+// Verifies: SVC-007
+func TestAnEmptyTokenFileHoldsNoToken(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "token"), []byte("\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := router.ReadToken(dir); err == nil || !strings.Contains(err.Error(), "is empty") {
+		t.Errorf("ReadToken of an empty file = %v, want that it is empty", err)
+	}
+	if renewed, err := router.EnsureToken(dir); err != nil || len(renewed) < 32 {
+		t.Errorf("EnsureToken with an empty file = %q, %v; want a new token", renewed, err)
 	}
 }
 

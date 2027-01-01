@@ -72,6 +72,8 @@ Write each test first and run it with `go test` of its package (`go test ./cmd/p
 - [x] 2.17 `cmd/pumi/embedded.go`: a stop that kills the git of the kernel's start is a stop and not an error, which the full run of `cmd/pumi` met once. `TestAStopWhileThePartsStartIsNoError` covers it.
   Seen failing: go test ./cmd/pumi -run TestAStopWhileThePartsStartIsNoError: "runKernel = git rev-parse: signal: killed:  after a stop, want context.Canceled".
 
+- [x] 2.18 What the code review of the pull request found, each with a test that failed first: a lost run is run again also when the plan's or the gate's attempts are used up, and a result of the last run ends the row of lost runs (`internal/controlplane/projections`, SVC-008, SPD-003); a project whose log another process holds is tried again, a project that is added again keeps its name and is not stopped before its files are written, and an add during the stop of the service is refused (`internal/coordinator`, SVC-003, SVC-005); a project gets only the variables that its configuration still names, `PATH` is refused by name too, a token goes only to a loopback address, and the service's output says why a project does not run (`cmd/pumi`, `internal/router`, SVC-004, SVC-005, SVC-007); `pumi install` always enables the unit, escapes the paths in it, writes `XDG_STATE_HOME` into it, changes nothing beside a service that systemd does not run, and prints a Windows task with no time limit in place of the `schtasks.exe` command, whose task Windows ends after three days (SVC-010, SVC-011). `TestInstallWritesTheUnitAndStartsIt` is now `TestInstall`.
+
 ## 3. Checks
 
 - [x] 3.1 Run `go test ./cmd/pumi -run TestGoldenCases` and record that it passes with no `-update` (1.12).

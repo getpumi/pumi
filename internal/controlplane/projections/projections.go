@@ -155,11 +155,17 @@ const Asked = shared.Asked
 // since (decision 0174). For the gate key InDoubt, it is the number of the
 // plan's transitions on in-doubt or failed back into the state they left, over
 // the plan's whole life: the times it ran an invocation in doubt or a failed
-// invocation again from a state with no gate (decisions 0201 and 0237).
+// invocation again from a state with no gate (decisions 0201 and 0237). While
+// the plan's last agent run was cut off by a stop of Pumi and has not run again,
+// the attempt that it was is not counted, so that it can run again when it was
+// the last one (decision 0761).
 func attempts() Projection {
 	return Projection{
-		Fact:  "attempts",
-		Types: []string{events.TypePlanAdded, events.TypeTransitionFired, events.TypeApprovalRecorded, events.TypeCancelRequested},
+		Fact: "attempts",
+		Types: []string{
+			events.TypePlanAdded, events.TypeTransitionFired, events.TypeApprovalRecorded, events.TypeCancelRequested,
+			events.TypeInvocationRequested, events.TypeLeaseExpired,
+		},
 		Project: func(keys Keys, evs []*cloudeventsv1.CloudEvent) (proto.Message, error) {
 			if ok, err := planned(keys.Plan, evs); err != nil || !ok || keys.Gate == "" {
 				return nil, err
@@ -170,7 +176,7 @@ func attempts() Projection {
 					return nil, err
 				}
 			}
-			return &factsv1alpha1.Attempts{Plan: keys.Plan, Gate: keys.Gate, Value: c.n}, nil
+			return &factsv1alpha1.Attempts{Plan: keys.Plan, Gate: keys.Gate, Value: c.value()}, nil
 		},
 	}
 }
@@ -183,6 +189,19 @@ type attemptCount struct {
 	n          int64
 	rule       shared.Attempts
 	rejections shared.Rejections
+	// run is the plan's last agent run, and lost whether a stop of Pumi cut it
+	// off and no transition followed.
+	run  string
+	lost bool
+}
+
+// value returns the count without the attempt of a run that a stop of Pumi cut
+// off and that has not run again.
+func (c *attemptCount) value() int64 {
+	if c.lost && c.n > 0 {
+		return c.n - 1
+	}
+	return c.n
 }
 
 // read counts the event e: a transition, an answer about a tree of the plan,
@@ -197,29 +216,67 @@ func (c *attemptCount) read(e *cloudeventsv1.CloudEvent) error {
 		}
 		c.add(&fired)
 	case events.TypeApprovalRecorded:
-		if e.GetAttributes()["subject"].GetCeString() != c.plan {
-			return nil
-		}
-		var a eventsv1alpha1.ApprovalRecorded
-		if err := data(e, &a); err != nil {
-			return err
-		}
-		if c.rejections.Follow(&a) && c.gate != InDoubt {
-			c.n = 0
-		}
+		return c.answer(e)
 	case events.TypeCancelRequested:
 		var cancel eventsv1alpha1.CancelRequested
 		if err := data(e, &cancel); err != nil {
 			return err
 		}
 		c.rejections.Cancel(cancel.GetInvocation())
+	case events.TypeInvocationRequested:
+		return c.request(e)
+	case events.TypeLeaseExpired:
+		var expired eventsv1alpha1.LeaseExpired
+		if err := data(e, &expired); err != nil {
+			return err
+		}
+		if expired.GetLease() == c.run {
+			c.lost = expired.GetProcessEnded()
+		}
+	}
+	return nil
+}
+
+// answer follows the answer e, when it is about a tree of the plan.
+func (c *attemptCount) answer(e *cloudeventsv1.CloudEvent) error {
+	if e.GetAttributes()["subject"].GetCeString() != c.plan {
+		return nil
+	}
+	var a eventsv1alpha1.ApprovalRecorded
+	if err := data(e, &a); err != nil {
+		return err
+	}
+	if c.rejections.Follow(&a) && c.gate != InDoubt {
+		c.n = 0
+	}
+	return nil
+}
+
+// request follows the request e, which names the plan's last agent run when it
+// is one of the plan.
+func (c *attemptCount) request(e *cloudeventsv1.CloudEvent) error {
+	req, err := requestFor(c.plan, e)
+	if err != nil || req == nil {
+		return err
+	}
+	doc, err := events.Document(req)
+	if err != nil {
+		return err
+	}
+	c.run, c.lost = "", false
+	if doc.GetComponent().GetKind() == harnessv1alpha1.Component_KIND_AGENT_RUN {
+		c.run = req.GetInvocation()
 	}
 	return nil
 }
 
 // add counts the transition fired.
 func (c *attemptCount) add(fired *eventsv1alpha1.TransitionFired) {
-	if fired.GetPlan() == c.plan && c.rule.Counts(fired) && c.counts(fired) {
+	if fired.GetPlan() != c.plan {
+		return
+	}
+	c.lost = false
+	if c.rule.Counts(fired) && c.counts(fired) {
 		c.n++
 	}
 }
@@ -458,13 +515,19 @@ func rowUsage(keys Keys, doc *runnerv1alpha1.Invocation, evs []*cloudeventsv1.Cl
 	if err != nil {
 		return nil, err
 	}
-	tokens, cost, seconds := lostUsage(doc, evs)
+	tokens, cost, seconds, err := lostUsage(doc, evs)
+	if err != nil {
+		return nil, err
+	}
 	for _, before := range row {
 		d, err := events.Document(before)
 		if err != nil {
 			return nil, err
 		}
-		t, c, s := lostUsage(d, evs)
+		t, c, s, err := lostUsage(d, evs)
+		if err != nil {
+			return nil, err
+		}
 		tokens, cost, seconds = tokens+t, cost+c, seconds+s
 	}
 	return totals(keys, tokens, cost, seconds), nil
@@ -472,18 +535,23 @@ func rowUsage(keys Keys, doc *runnerv1alpha1.Invocation, evs []*cloudeventsv1.Cl
 
 // lostUsage returns what the lost agent run whose document is doc used: its last
 // recorded usage, or its whole budget when it recorded none.
-func lostUsage(doc *runnerv1alpha1.Invocation, evs []*cloudeventsv1.CloudEvent) (tokens, cost, seconds int64) {
-	if u := lastRecorded(doc.GetInvocation(), evs); u != nil {
-		return u.GetTokens(), u.GetCostMicrodollars(), u.GetSeconds()
+func lostUsage(doc *runnerv1alpha1.Invocation, evs []*cloudeventsv1.CloudEvent) (tokens, cost, seconds int64, err error) {
+	u, err := lastRecorded(doc.GetInvocation(), evs)
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	if u != nil {
+		return u.GetTokens(), u.GetCostMicrodollars(), u.GetSeconds(), nil
 	}
 	b := doc.GetBudget()
-	return b.GetTokens(), b.GetCostMicrodollars(), b.GetSeconds()
+	return b.GetTokens(), b.GetCostMicrodollars(), b.GetSeconds(), nil
 }
 
 // lostRow returns the requests of the lost runs before the invocation of keys in
 // its unbroken row: each was run again by a transition with lost_run, which
-// returns to the step it left, so every other transition of the plan ends the
-// row.
+// returns to the step it left. Every other transition of the plan ends the row,
+// and so does a result of a run of the plan, which a round of judges follows with
+// the request of the next judge and no transition.
 func lostRow(keys Keys, evs []*cloudeventsv1.CloudEvent) (row []*eventsv1alpha1.InvocationRequested, err error) {
 	var last *eventsv1alpha1.InvocationRequested
 	for _, e := range evs {
@@ -497,32 +565,40 @@ func lostRow(keys Keys, evs []*cloudeventsv1.CloudEvent) (row []*eventsv1alpha1.
 			}
 			last = req
 		}
-		moved, lost, err := movesOn(keys.Plan, e)
+		ends, lost, err := followLost(keys.Plan, last.GetInvocation(), e)
 		if err != nil {
 			return nil, err
 		}
 		switch {
 		case lost && last != nil:
 			row = append(row, last)
-		case moved:
+		case ends:
 			row = nil
 		}
 	}
 	return row, nil
 }
 
-// movesOn reports whether e is a transition of plan, and whether it runs a lost
-// run again.
-func movesOn(plan string, e *cloudeventsv1.CloudEvent) (moved, lost bool, err error) {
-	if e.GetType() != events.TypeTransitionFired {
-		return false, false, nil
+// followLost reports whether e runs the plan's lost run again, and whether it
+// ends a row of lost runs: a result of last, the plan's last invocation, or any
+// other transition of the plan.
+func followLost(plan, last string, e *cloudeventsv1.CloudEvent) (ends, lost bool, err error) {
+	switch e.GetType() {
+	case events.TypeInvocationResult:
+		var res eventsv1alpha1.InvocationResult
+		if err := data(e, &res); err != nil {
+			return false, false, err
+		}
+		return res.GetInvocation() == last, false, nil
+	case events.TypeTransitionFired:
+		var fired eventsv1alpha1.TransitionFired
+		if err := data(e, &fired); err != nil {
+			return false, false, err
+		}
+		ours := fired.GetPlan() == plan
+		return ours && !fired.GetLostRun(), ours && fired.GetLostRun(), nil
 	}
-	var fired eventsv1alpha1.TransitionFired
-	if err := data(e, &fired); err != nil {
-		return false, false, err
-	}
-	moved = fired.GetPlan() == plan
-	return moved, moved && fired.GetLostRun(), nil
+	return false, false, nil
 }
 
 // processEnded reports whether the last lease event of invocation in evs is a
@@ -552,18 +628,13 @@ func processEnded(invocation string, evs []*cloudeventsv1.CloudEvent) (bool, err
 
 // lastRecorded returns the usage of the last usage.recorded of invocation in
 // evs, or nil when it has none.
-func lastRecorded(invocation string, evs []*cloudeventsv1.CloudEvent) *eventsv1alpha1.InvocationResult_Usage {
-	var last *eventsv1alpha1.InvocationResult_Usage
-	for _, e := range evs {
-		if e.GetType() != events.TypeUsageRecorded {
-			continue
-		}
-		var recorded eventsv1alpha1.UsageRecorded
-		if data(e, &recorded) == nil && recorded.GetInvocation() == invocation {
+func lastRecorded(invocation string, evs []*cloudeventsv1.CloudEvent) (last *eventsv1alpha1.InvocationResult_Usage, err error) {
+	err = each(evs, events.TypeUsageRecorded, func(recorded *eventsv1alpha1.UsageRecorded) {
+		if recorded.GetInvocation() == invocation {
 			last = recorded.GetUsage()
 		}
-	}
-	return last
+	})
+	return last, err
 }
 
 // leaseTypes are the event types of the leases of invocations.

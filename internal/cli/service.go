@@ -64,7 +64,7 @@ var commandsOfTheService = map[string]func(ctx context.Context, name string, arg
 		}
 		rest := flags.Args()
 		if len(rest) > 1 {
-			return fmt.Errorf("pumi project add takes at most one clone, not %d", len(rest))
+			return fmt.Errorf("pumi project add takes at most one clone, after the flags, not %q", rest)
 		}
 		if req.Config == "" {
 			return errors.New("pumi project add: --config names no configuration file")

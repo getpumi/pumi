@@ -13,17 +13,19 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"unicode"
+
+	"getpumi.dev/pumi/internal/router"
 )
 
 // unitName is the name of the systemd user unit that pumi install writes
 // (requirement SVC-010, decision 0756).
 const unitName = "pumi.service"
 
-// installer is what pumi install runs with: where it looks for systemctl and
-// loginctl, its environment, and where it writes.
+// installer runs the programs of pumi install, which it looks for on the PATH of
+// env.
 type installer struct {
 	env environment
-	out io.Writer
 }
 
 // run runs cmd, which the caller built with constant arguments (gosec G204), in
@@ -75,13 +77,17 @@ func onWSL(env environment, release string) bool {
 // --user, turns lingering on with loginctl, and prints what it did; on WSL it
 // also prints the one Windows task that the person adds and what to expect
 // (requirements SVC-010 and SVC-011, decision 0756). It changes nothing when no
-// systemd user manager answers. It runs no Windows program: release is the
-// kernel's release, which tells WSL.
-func install(ctx context.Context, env environment, release string, out io.Writer) error {
-	i := installer{env: env, out: out}
+// systemd user manager answers, and when a service that systemd does not run
+// answers at address, where the installed one would fail to listen. It runs no
+// Windows program: release is the kernel's release, which tells WSL.
+func install(ctx context.Context, env environment, release, address string, out io.Writer) error {
+	i := installer{env: env}
 	wsl := onWSL(env, release)
 	if reply, err := i.run(exec.CommandContext(ctx, "systemctl", "--user", "show-environment")); err != nil {
-		return noUserManager(wsl, reply)
+		return noUserManager(wsl, err, reply)
+	}
+	if router.Runs(ctx, address) && !i.active(ctx) {
+		return fmt.Errorf("a Pumi service that systemd does not run already answers at %s: stop that `pumi start` and run pumi install again; pumi changed nothing", address)
 	}
 	exe, err := os.Executable()
 	if err != nil {
@@ -92,30 +98,17 @@ func install(ctx context.Context, env environment, release string, out io.Writer
 		return err
 	}
 	_, statErr := os.Stat(unit)
-	installed := statErr == nil
-	if err := writeUnit(unit, exe); err != nil {
+	text, err := unitText(exe, env.getenv("XDG_STATE_HOME"))
+	if err != nil {
 		return err
 	}
-	if reply, err := i.run(exec.CommandContext(ctx, "systemctl", "--user", "daemon-reload")); err != nil {
-		return fmt.Errorf("systemctl --user daemon-reload failed: %w: %s", err, reply)
+	if err := writeUnit(unit, text); err != nil {
+		return err
 	}
-	if installed {
-		if reply, err := i.run(exec.CommandContext(ctx, "systemctl", "--user", "restart", unitName)); err != nil {
-			return fmt.Errorf("systemctl --user restart %s failed: %w: %s", unitName, err, reply)
-		}
-		_, _ = fmt.Fprintf(out, "pumi wrote %s again and restarted the service %s.\n", unit, unitName)
-	} else {
-		if reply, err := i.run(exec.CommandContext(ctx, "systemctl", "--user", "enable", "--now", unitName)); err != nil {
-			return fmt.Errorf("systemctl --user enable --now %s failed: %w: %s", unitName, err, reply)
-		}
-		_, _ = fmt.Fprintf(out, "pumi wrote %s, enabled the service %s and started it.\n", unit, unitName)
+	if err := i.start(ctx, unit, statErr == nil, out); err != nil {
+		return err
 	}
-	if reply, err := i.run(exec.CommandContext(ctx, "loginctl", "enable-linger")); err != nil {
-		_, _ = fmt.Fprintf(out, "The service starts when you sign in, not with the computer, because lingering is off: %v %s\n"+
-			"Turn it on with `loginctl enable-linger`, which may need administrator rights on this computer.\n", err, reply)
-	} else {
-		_, _ = fmt.Fprintln(out, "Lingering is on, so the service starts with the computer.")
-	}
+	i.linger(ctx, wsl, out)
 	_, _ = fmt.Fprintln(out, "See the service with `systemctl --user status pumi`, and give it a project with `pumi project add`.")
 	if wsl {
 		printWindowsTask(out, env.getenv("WSL_DISTRO_NAME"))
@@ -123,14 +116,54 @@ func install(ctx context.Context, env environment, release string, out io.Writer
 	return nil
 }
 
-// noUserManager returns the error of an install that found no systemd user
-// manager, which says that pumi needs systemd, and on WSL how it is turned on.
-func noUserManager(wsl bool, reply string) error {
-	msg := "pumi install needs systemd and a user manager, and `systemctl --user` cannot reach one"
-	if reply != "" {
-		msg += " (" + reply + ")"
+// active reports whether systemd runs the service.
+func (i installer) active(ctx context.Context) bool {
+	_, err := i.run(exec.CommandContext(ctx, "systemctl", "--user", "is-active", unitName))
+	return err == nil
+}
+
+// start makes systemd read the unit, enable it and start it, or restart it when
+// it was installed before.
+func (i installer) start(ctx context.Context, unit string, installed bool, out io.Writer) error {
+	if reply, err := i.run(exec.CommandContext(ctx, "systemctl", "--user", "daemon-reload")); err != nil {
+		return fmt.Errorf("systemctl --user daemon-reload failed: %w: %s", err, reply)
 	}
-	msg += "; pumi changed nothing"
+	// An earlier install may have failed before it enabled the unit, so each one
+	// enables it.
+	if reply, err := i.run(exec.CommandContext(ctx, "systemctl", "--user", "enable", "--now", unitName)); err != nil {
+		return fmt.Errorf("systemctl --user enable --now %s failed: %w: %s", unitName, err, reply)
+	}
+	if installed {
+		if reply, err := i.run(exec.CommandContext(ctx, "systemctl", "--user", "restart", unitName)); err != nil {
+			return fmt.Errorf("systemctl --user restart %s failed: %w: %s", unitName, err, reply)
+		}
+		_, _ = fmt.Fprintf(out, "pumi wrote %s again, enabled the service %s and restarted it.\n", unit, unitName)
+	} else {
+		_, _ = fmt.Fprintf(out, "pumi wrote %s, enabled the service %s and started it.\n", unit, unitName)
+	}
+	return nil
+}
+
+// linger turns lingering on and prints with what the service starts.
+func (i installer) linger(ctx context.Context, wsl bool, out io.Writer) {
+	reply, err := i.run(exec.CommandContext(ctx, "loginctl", "enable-linger"))
+	switch {
+	case err != nil:
+		_, _ = fmt.Fprintf(out, "The service starts when you sign in, not with the computer, because pumi could not turn lingering on: %v %s\n"+
+			"Turn it on with `loginctl enable-linger`, which may need administrator rights on this computer.\n", err, reply)
+	case wsl:
+		_, _ = fmt.Fprintln(out, "Lingering is on, so the service starts with WSL.")
+	default:
+		_, _ = fmt.Fprintln(out, "Lingering is on, so the service starts with the computer.")
+	}
+}
+
+// noUserManager returns the error of an install that found no systemd user
+// manager, because of cause with the output reply. It says that pumi needs systemd,
+// and on WSL how it is turned on.
+func noUserManager(wsl bool, cause error, reply string) error {
+	msg := fmt.Sprintf("pumi install needs systemd and a user manager, and `systemctl --user` cannot reach one (%s); pumi changed nothing",
+		strings.TrimSpace(cause.Error()+" "+reply))
 	if wsl {
 		msg += ". On WSL, turn systemd on in /etc/wsl.conf with\n\n[boot]\nsystemd=true\n\nthen run `wsl.exe --shutdown` from Windows and start the distribution again"
 	}
@@ -151,10 +184,43 @@ func unitPath(env environment) (string, error) {
 	return filepath.Join(base, "systemd", "user", unitName), nil
 }
 
-// writeUnit writes the unit that runs exe with start. It holds no environment
-// variable (requirement SVC-004). The 5 seconds between restarts keep the service
-// under systemd's limit of 5 starts in 10 seconds, over which systemd gives it up.
-func writeUnit(path, exe string) error {
+// unitText returns the unit that runs exe with start. The 5 seconds between
+// restarts keep the service under systemd's limit of 5 starts in 10 seconds, over
+// which systemd gives it up. The unit holds no variable of a project (requirement
+// SVC-004), only state, the terminal's XDG_STATE_HOME, when it is set, so that the
+// service keeps its data where the person's commands look for it.
+func unitText(exe, state string) (string, error) {
+	program, err := unitWord(exe)
+	if err != nil {
+		return "", err
+	}
+	environment := ""
+	if state != "" {
+		word, err := unitWord("XDG_STATE_HOME=" + state)
+		if err != nil {
+			return "", err
+		}
+		environment = "Environment=" + word + "\n"
+	}
+	return fmt.Sprintf(`# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: The Pumi Authors
+
+[Unit]
+Description=The Pumi service
+
+[Service]
+%sExecStart=%s start
+Restart=on-failure
+RestartSec=5
+KillMode=control-group
+
+[Install]
+WantedBy=default.target
+`, environment, program), nil
+}
+
+// writeUnit writes text as the unit at path.
+func writeUnit(path, text string) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return fmt.Errorf("creating %s: %w", dir, err)
@@ -164,51 +230,48 @@ func writeUnit(path, exe string) error {
 		return fmt.Errorf("opening %s: %w", dir, err)
 	}
 	defer func() { _ = root.Close() }()
-	text := fmt.Sprintf(`# SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: The Pumi Authors
-
-[Unit]
-Description=The Pumi service
-
-[Service]
-ExecStart=%s start
-Restart=on-failure
-RestartSec=5
-KillMode=control-group
-
-[Install]
-WantedBy=default.target
-`, unitExec(exe))
 	if err := root.WriteFile(filepath.Base(path), []byte(text), 0o644); err != nil {
 		return fmt.Errorf("writing %s: %w", path, err)
 	}
 	return nil
 }
 
-// unitExec returns exe as systemd's ExecStart takes it: quoted when it has a
-// space.
-func unitExec(exe string) string {
-	if strings.ContainsAny(exe, " \t") {
-		return `"` + strings.ReplaceAll(exe, `"`, `\"`) + `"`
+// unitWord returns s as one word of a systemd unit: with each %, which starts a
+// specifier, doubled, and quoted when it has a space. It refuses quotes,
+// backslashes, dollar signs and control characters: systemd takes no quote or
+// backslash in the path of a program, however it is written.
+func unitWord(s string) (string, error) {
+	if strings.ContainsAny(s, "\"'\\$") || strings.ContainsFunc(s, unicode.IsControl) {
+		return "", fmt.Errorf("pumi cannot write %q into a systemd unit: use a path without quotes, backslashes, dollar signs and control characters", s)
 	}
-	return exe
+	s = strings.ReplaceAll(s, "%", "%%")
+	if strings.Contains(s, " ") {
+		return `"` + s + `"`, nil
+	}
+	return s, nil
 }
 
 // printWindowsTask prints the one Windows task that the person adds on WSL, so
 // that WSL starts at the Windows sign-in and stays running, and what to expect
-// (requirement SVC-011, decision 0756). Pumi runs no Windows program and changes
-// no Windows setting.
+// (requirement SVC-011, decision 0756). The command is PowerShell's, because
+// schtasks.exe cannot turn off the limit of 3 days after which Windows ends a
+// task, nor keep a task running on battery. Pumi runs no Windows program and
+// changes no Windows setting.
 func printWindowsTask(out io.Writer, distro string) {
 	if distro == "" {
 		distro = "<your distribution>"
 	}
 	_, _ = fmt.Fprintf(out, `
 On WSL, a systemd service does not keep the WSL instance running (Microsoft's
-documentation says so). Add this one task from a Windows terminal, so that WSL
-starts when you sign in to Windows and keeps running; pumi changes no Windows
-setting itself:
+documentation says so). Add this one task, so that WSL starts when you sign in to
+Windows and keeps running; pumi changes no Windows setting itself. In PowerShell
+on Windows, run as administrator, paste this one line:
 
-  schtasks.exe /Create /TN "Pumi" /SC ONLOGON /TR "wsl.exe -d %s -- sleep infinity" /F
+  Register-ScheduledTask -TaskName Pumi -Force -Action (New-ScheduledTaskAction -Execute powershell.exe -Argument '-NoProfile -WindowStyle Hidden -Command wsl.exe -d %s --exec sleep infinity') -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME) -Settings (New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries)
+
+and then, to start it now instead of at the next sign-in:
+
+  Start-ScheduledTask -TaskName Pumi
 
 What to expect:
 - pumi runs from the Windows sign-in on, not from the start of the computer.

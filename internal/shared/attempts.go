@@ -40,7 +40,8 @@ type Attempts struct {
 
 // Counts takes the plan's next transition and reports whether it uses an
 // attempt: it does not when it stops to ask, enters the wait state again,
-// reruns after a person's answer, returns by resume after an arbitration, or
+// reruns after a person's answer, runs again an agent run that a stop of Pumi cut
+// off, returns by resume after an arbitration, or
 // reads the check results again while a result is pending (decision 0525).
 // The caller decides which gate the attempt is of.
 func (a *Attempts) Counts(fired *eventsv1alpha1.TransitionFired) bool {

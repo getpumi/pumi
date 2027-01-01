@@ -270,6 +270,35 @@ func checkRetryOfLostRun(t *testing.T, s *Service, n int, want bool) {
 	})
 }
 
+// A run that a stop of Pumi cut off runs again also when the plan used every
+// attempt before it, of its state's gate or of the runs again with no gate. The
+// same run in doubt for another reason does not.
+//
+// Verifies: SVC-008
+// Verifies: SVC-009
+func TestALostRunRunsAgainAfterTheLastAttempt(t *testing.T) {
+	t.Parallel()
+	for name, gate := range map[string]string{"no gate": "", "a gate": "planReview"} {
+		for _, ended := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s, the process ended %v", name, ended), func(t *testing.T) {
+				t.Parallel()
+				s := testService(t)
+				s.cfg.Settings.MaxAttempts["in-doubt"], s.cfg.Settings.MaxAttempts["planReview"] = 2, 2
+				s.cfg.HardCaps = policy.Caps{Tokens: 1_000_000, CostMicrodollars: 1_000_000, Seconds: 3600}
+				again := &eventsv1alpha1.TransitionFired{Plan: "plan-a", FromState: "s", ToState: "s", Trigger: projections.Failed, Gate: gate}
+				write(t, s, "plan-a", &eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"}, again, again)
+				lost := lostRunEvents(t, 1)
+				lost[3] = &eventsv1alpha1.LeaseExpired{Lease: "plan-a/1", Number: 1, ProcessEnded: ended}
+				write(t, s, "plan-a", lost...)
+				got, data := decideAsKernel(t, s, question{action: "retry", plan: "plan-a", keys: projections.Keys{Invocation: "plan-a/1"}})
+				if got.Allow != ended {
+					t.Errorf("the retry: allow %v by %q (reasons %q), want %v", got.Allow, data.GetDeterminingPolicies(), got.Reasons, ended)
+				}
+			})
+		}
+	}
+}
+
 // reportedRunEvents returns the events of the n-th agent run of plan-a, which
 // reports 500 tokens, and of the plan's return to the step that ran it.
 func reportedRunEvents(t *testing.T, n int) []proto.Message {

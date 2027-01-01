@@ -125,15 +125,29 @@ func (l *Log) recordHolder() error {
 	return nil
 }
 
+// ErrHeld is in the error of an Open that the lock refused, because another
+// process, or another open in this one, holds the log.
+var ErrHeld = errors.New("the log is held")
+
+// heldError is the error of such an Open. It says who holds the log.
+type heldError string
+
+func (e heldError) Error() string { return string(e) }
+
+// Is reports whether target is ErrHeld.
+func (e heldError) Is(target error) bool { return target == ErrHeld }
+
 // refused returns the error of an Open that the lock refused, which names what
-// holds the log and its process id when the holder file says so.
+// holds the log and its process id when the holder file says so. A process that
+// took the lock a moment ago may not have replaced the record of the last holder
+// yet.
 func refused(root *os.Root, pumi string) error {
 	b, err := root.ReadFile(holderName)
 	var rec holderRecord
 	if err == nil && json.Unmarshal(b, &rec) == nil && rec.What != "" {
-		return fmt.Errorf("the event log in %s is in use by %s, process %d", pumi, rec.What, rec.PID)
+		return heldError(fmt.Sprintf("the event log in %s is in use by %s, process %d", pumi, rec.What, rec.PID))
 	}
-	return fmt.Errorf("the event log in %s is in use by another pumi process, or by another open of it in this one", pumi)
+	return heldError(fmt.Sprintf("the event log in %s is in use by another pumi process, or by another open of it in this one", pumi))
 }
 
 // Environ makes the git command of Open and DirOf that finds the clone's git

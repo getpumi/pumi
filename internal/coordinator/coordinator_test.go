@@ -39,11 +39,12 @@ type fake struct {
 
 	mu      sync.Mutex
 	refuse  map[string]string
+	busy    map[string]bool
 	release map[string]chan string
 }
 
 func newFake() *fake {
-	return &fake{starts: make(chan start, 16), refuse: map[string]string{}, release: map[string]chan string{}}
+	return &fake{starts: make(chan start, 16), refuse: map[string]string{}, busy: map[string]bool{}, release: map[string]chan string{}}
 }
 
 // releaseOf returns the channel on which the test lets the run of name end with
@@ -65,10 +66,20 @@ func (f *fake) setRefusal(name, refusal string) {
 	f.refuse[name] = refusal
 }
 
+// setBusy makes each later start of name fail for now, or work again.
+func (f *fake) setBusy(name string, busy bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.busy[name] = busy
+}
+
 func (f *fake) run(ctx context.Context, p coordinator.Project, env []string, ready func()) error {
 	f.mu.Lock()
-	refusal := f.refuse[p.Name]
+	refusal, busy := f.refuse[p.Name], f.busy[p.Name]
 	f.mu.Unlock()
+	if busy {
+		return coordinator.Busy(errors.New("the log is held"))
+	}
 	if refusal != "" {
 		return errors.New(refusal)
 	}
@@ -127,7 +138,9 @@ func running(t *testing.T, c *coordinator.Coordinator) (stop func()) {
 // add adds the project name of the clone to c and returns what Add returned.
 func add(t *testing.T, c *coordinator.Coordinator, name, clone string, env map[string]string) coordinator.Project {
 	t.Helper()
-	p, err := c.Add(t.Context(), name, clone, filepath.Join(clone, "pumi.txtpb"), env)
+	ctx, cancel := context.WithTimeout(t.Context(), wait)
+	defer cancel()
+	p, err := c.Add(ctx, name, clone, filepath.Join(clone, "pumi.txtpb"), env)
 	if err != nil {
 		t.Fatalf("Add(%s): %v", name, err)
 	}
@@ -285,9 +298,6 @@ func TestTheEnvironmentIsOnlyThePersons(t *testing.T) {
 	}
 	if !found {
 		t.Error("the project has no environment file")
-	}
-	if _, err := os.Stat(filepath.Join(dir)); err != nil {
-		t.Fatal(err)
 	}
 }
 
@@ -490,7 +500,6 @@ func TestARefusedProjectIsNotTriedAgain(t *testing.T) {
 	if p := add(t, c, "bad", "/clones/bad", nil); p.Running || !p.RetryAt.IsZero() {
 		t.Errorf("Add of the refused project returned %+v, want it not running with no time", p)
 	}
-	clock.none(t)
 
 	// A project that ran and is refused when it is tried again waits for the
 	// person too.
@@ -498,15 +507,16 @@ func TestARefusedProjectIsNotTriedAgain(t *testing.T) {
 	f.next(t)
 	f.releaseOf("late") <- "the adapter exited with status 2"
 	w := clock.next(t)
-	f.setRefusal("late", "pumi run, process 7, holds the log")
+	f.setRefusal("late", "the configuration does not parse")
 	w.fire <- clock.Now()
-	if p := waitEnded(t, c, "late", "holds the log")["late"]; !p.RetryAt.IsZero() {
+	if p := waitEnded(t, c, "late", "does not parse")["late"]; !p.RetryAt.IsZero() {
 		t.Errorf("the refused project is %+v, want no time when it is tried again", p)
 	}
-	clock.none(t)
 
-	// A new Run tries each again.
+	// A new Run tries each again. Once the first one returned, no project asks for
+	// a wait any more.
 	stop()
+	clock.none(t)
 	f.setRefusal("bad", "")
 	f.setRefusal("late", "")
 	running(t, coordinator.New(dir, f.run, coordinator.WithClock(clock)))
@@ -523,11 +533,12 @@ func TestAProjectThatEndsWithNoErrorIsNotTriedAgain(t *testing.T) {
 		ready()
 		return nil
 	}, coordinator.WithClock(clock))
-	running(t, c)
+	stop := running(t, c)
 	add(t, c, "done", "/clones/done", nil)
 	if p := waitEnded(t, c, "done", "the project's run ended")["done"]; !p.RetryAt.IsZero() {
 		t.Errorf("the project is %+v, want no time when it is tried again", p)
 	}
+	stop()
 	clock.none(t)
 }
 
@@ -562,4 +573,153 @@ func TestAddingAgainEndsTheWait(t *testing.T) {
 	}
 	// Run returns although the project waits: stop fails the test otherwise.
 	stop()
+}
+
+// A start that fails only for now, because another process holds the clone's log,
+// is tried again, also when it is the first one.
+//
+// Verifies: SVC-005
+func TestAProjectWhoseLogIsHeldIsTriedAgain(t *testing.T) {
+	t.Parallel()
+	f, clock := newFake(), newTestClock()
+	c := coordinator.New(t.TempDir(), f.run, coordinator.WithClock(clock))
+	running(t, c)
+	f.setBusy("held", true)
+	if p := add(t, c, "held", "/clones/held", nil); p.Running || !strings.Contains(p.Reason, "the log is held") {
+		t.Errorf("Add of the held project returned %+v, want it not running because its log is held", p)
+	}
+	w := clock.next(t)
+	if p := waitEnded(t, c, "held", "the log is held")["held"]; w.d != 5*time.Second || !p.RetryAt.Equal(clock.Now().Add(w.d)) {
+		t.Errorf("the held project is %+v after a wait of %v, want it tried again after 5s", p, w.d)
+	}
+	f.setBusy("held", false)
+	w.fire <- clock.Now()
+	f.next(t)
+	waitRunning(t, c, "held")
+}
+
+// Verifies: SVC-003
+func TestAProjectIsKeptUnderTheRightName(t *testing.T) {
+	t.Parallel()
+	f := newFake()
+	dir := t.TempDir()
+	c := coordinator.New(dir, f.run)
+	running(t, c)
+	if p := add(t, c, "", "/clones/alpha", nil); p.Name != "alpha" {
+		t.Errorf("a clone added with no name is the project %q, want its directory name", p.Name)
+	}
+	add(t, c, "named", "/clones/beta", nil)
+	if p := add(t, c, "", "/clones/beta", nil); p.Name != "named" {
+		t.Errorf("a clone added again with no name is the project %q, want the name that it is kept under", p.Name)
+	}
+	for _, tc := range []struct{ name, clone, config, want string }{
+		{"other", "/clones/beta", "/c", "is kept as the project named"},
+		{"../outside", "/clones/x", "/c", "is no name for a project"},
+		{"", "/", "/c", "is no name for a project"},
+		{"x", "clones/x", "/c", "absolute paths"},
+		{"x", "/clones/x", "", "absolute paths"},
+	} {
+		if _, err := c.Add(t.Context(), tc.name, tc.clone, tc.config, nil); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("Add(%q, %q, %q) = %v, want an error with %q", tc.name, tc.clone, tc.config, err, tc.want)
+		}
+	}
+	if got := c.List(); len(got) != 2 {
+		t.Errorf("the list is %+v, want the two projects", got)
+	}
+}
+
+// Verifies: SVC-003
+// Verifies: SVC-005
+func TestAProjectWhoseFilesCannotBeWrittenRunsOn(t *testing.T) {
+	t.Parallel()
+	f := newFake()
+	dir := t.TempDir()
+	c := coordinator.New(dir, f.run)
+	running(t, c)
+	add(t, c, "alpha", "/clones/alpha", nil)
+	old := f.next(t)
+	// A directory in the place of the file that is written first.
+	if err := os.Mkdir(filepath.Join(dir, "projects", "alpha", "environment.tmp"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Add(t.Context(), "alpha", "/clones/alpha", "/clones/alpha/new.txtpb", nil); err == nil {
+		t.Fatal("Add succeeded although the project's files cannot be written")
+	}
+	select {
+	case <-old.stopped:
+		t.Error("the project that could not be replaced was stopped")
+	default:
+	}
+	if got := c.List(); len(got) != 1 || !got[0].Running || got[0].Config != "/clones/alpha/pumi.txtpb" {
+		t.Errorf("the list is %+v, want the old project running", got)
+	}
+}
+
+// A project whose environment cannot be read keeps its name and its clone.
+//
+// Verifies: SVC-003
+// Verifies: SVC-005
+func TestAProjectThatCannotBeReadKeepsItsName(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	first := newFake()
+	c := coordinator.New(dir, first.run)
+	stop := running(t, c)
+	add(t, c, "alpha", "/clones/alpha", nil)
+	stop()
+	if err := os.WriteFile(filepath.Join(dir, "projects", "alpha", "environment"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c = coordinator.New(dir, newFake().run)
+	running(t, c)
+	if p := waitEnded(t, c, "alpha", "the environment of the project alpha")["alpha"]; p.Clone != "/clones/alpha" {
+		t.Errorf("the project is %+v, want its clone", p)
+	}
+	if _, err := c.Add(t.Context(), "alpha", "/clones/other", "/c", nil); err == nil || !strings.Contains(err.Error(), "/clones/alpha") {
+		t.Errorf("adding another clone under the name returned %v, want an error naming the project's clone", err)
+	}
+}
+
+// An Add that waits for the old run to end while the service stops starts
+// nothing.
+//
+// Verifies: SVC-001
+func TestAnAddDuringTheStopStartsNothing(t *testing.T) {
+	t.Parallel()
+	release := make(chan struct{})
+	stopping := make(chan struct{}, 2)
+	starts := make(chan struct{}, 2)
+	c := coordinator.New(t.TempDir(), func(ctx context.Context, _ coordinator.Project, _ []string, ready func()) error {
+		starts <- struct{}{}
+		ready()
+		<-ctx.Done()
+		stopping <- struct{}{}
+		<-release
+		return nil
+	})
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- c.Run(ctx) }()
+	<-c.Started()
+	add(t, c, "alpha", "/clones/alpha", nil)
+	<-starts
+	added := make(chan error, 1)
+	go func() {
+		_, err := c.Add(t.Context(), "alpha", "/clones/alpha", "/clones/alpha/pumi.txtpb", nil)
+		added <- err
+	}()
+	// The Add has stopped the old run and waits for it.
+	<-stopping
+	cancel()
+	close(release)
+	if err := <-added; err == nil || !strings.Contains(err.Error(), "stopping") {
+		t.Errorf("the Add during the stop returned %v, want that the service is stopping", err)
+	}
+	if err := <-done; err != nil {
+		t.Errorf("Run returned %v, want nil", err)
+	}
+	if len(starts) != 0 {
+		t.Error("the project was started while the service stopped")
+	}
 }

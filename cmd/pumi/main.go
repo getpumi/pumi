@@ -28,6 +28,7 @@ import (
 	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
 	"getpumi.dev/pumi/internal/gateway"
 	"getpumi.dev/pumi/internal/kernel"
+	"getpumi.dev/pumi/internal/router"
 	"getpumi.dev/pumi/internal/runner/quote"
 )
 
@@ -141,7 +142,7 @@ func execute(ctx context.Context, env environment, dir string, args []string, st
 			return startService(ctx, env, listen, out)
 		},
 		Install: func(ctx context.Context, out io.Writer) error {
-			return install(ctx, env, kernelRelease(), out)
+			return install(ctx, env, kernelRelease(), router.DefaultAddress, out)
 		},
 		AddProject: func(ctx context.Context, req cli.ProjectRequest, out io.Writer) error {
 			return addProject(ctx, env, dir, req, out)

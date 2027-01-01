@@ -107,7 +107,7 @@ func connectPerson(ctx context.Context, git clone, cfg *config, cfgErr error) (*
 // on the log of the clone c and the local blob store beside
 // it, opened in this process.
 func openPerson(ctx context.Context, git clone, cfg *config, id controlplane.Identity) (*cli.Session, error) {
-	log, err := embeddedlog.Open(ctx, git.dir, embeddedlog.Environ(git.env))
+	log, err := embeddedlog.Open(ctx, git.dir, embeddedlog.Environ(git.env), embeddedlog.Holder("a pumi command"))
 	if err != nil {
 		return nil, err
 	}
@@ -338,14 +338,15 @@ func runKernel(ctx context.Context, kc kernel.Config, git clone, configPath, tru
 	kc.AddChange = func(ctx context.Context, tree, change string) (string, error) {
 		return addChange(ctx, git, tree, change)
 	}
-	if err := wireTrunkCheck(ctx, &kc, git, configPath, trunk, out); err != nil {
-		// A stop kills the git that runs, whose error names only the signal.
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		return err
+	err := wireTrunkCheck(ctx, &kc, git, configPath, trunk, out)
+	if err == nil {
+		err = kernel.Run(ctx, kc)
 	}
-	return kernel.Run(ctx, kc)
+	// A stop kills the git that runs, whose error names only the signal.
+	if err != nil && ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return err
 }
 
 // wireTrunkCheck gives the kernel's configuration kc the trunk check of the

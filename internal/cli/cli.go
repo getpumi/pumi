@@ -266,7 +266,7 @@ func Main(ctx context.Context, args []string, env Env) error {
 	return cmd(ctx, args[0], args[1:], env)
 }
 
-// commands are the commands by name.
+// commands are the commands by name. service.go adds those of the Pumi service.
 var commands = map[string]func(ctx context.Context, name string, args []string, env Env) error{
 	"version": func(_ context.Context, name string, args []string, env Env) error {
 		if _, err := parse(name, args, env, 0, nil); err != nil {

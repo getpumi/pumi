@@ -326,9 +326,6 @@ type planGate struct{ plan, action string }
 type planRun struct {
 	k *kernel
 	m *workflow.Machine
-	// lostRun is whether recoverInDoubt runs an agent run again that a stop of
-	// Pumi cut off, which its transition on in-doubt says (requirement SVC-008).
-	lostRun bool
 	// wf is the workflow the plan runs and states its states by name: the
 	// kernel's, or the refinement workflow's when refinement is true, for
 	// a plan that a handoff document added (decision 0337).
@@ -2270,7 +2267,7 @@ func (r *planRun) transition(ctx context.Context, e *cloudeventsv1.CloudEvent, t
 // runsLostAgain reports whether the transition t on trigger runs again an agent
 // run that a stop of Pumi cut off, which uses no attempt (requirement SVC-008).
 func (r *planRun) runsLostAgain(trigger string, t workflow.Transition) bool {
-	return r.lostRun && trigger == InDoubt && t.Action == "retry"
+	return trigger == InDoubt && t.Action == "retry" && t.Target == r.state && r.k.processEnded[r.invocation]
 }
 
 // escalationQuestion returns the question of an escalation into the state
@@ -3059,10 +3056,7 @@ func (r *planRun) recoverInDoubt(ctx context.Context) error {
 	case workflowv1alpha1.Invoke_KIND_HARNESS, workflowv1alpha1.Invoke_KIND_UNSPECIFIED:
 		// An agent run in doubt runs again through the transitions on
 		// in-doubt; the loader refuses a kind that is not given. When the process
-		// that ran it ended, the transition says so, and uses no attempt
-		// (requirement SVC-008, decision 0761).
-		r.lostRun = k.processEnded[inv]
-		defer func() { r.lostRun = false }()
+		// that ran it ended, the transition says so (runsLostAgain).
 	}
 	ts, err := r.m.Transitions(ctx, workflow.InDoubt)
 	if err != nil {

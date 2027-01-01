@@ -21,11 +21,14 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/types/known/timestamppb"
+
 	"getpumi.dev/pumi/api/events"
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	servicev1alpha1 "getpumi.dev/pumi/api/gen/pumi/service/v1alpha1"
 	"getpumi.dev/pumi/api/gen/pumi/service/v1alpha1/servicev1alpha1connect"
+	"getpumi.dev/pumi/internal/coordinator"
 	"getpumi.dev/pumi/internal/gateway"
 	"getpumi.dev/pumi/internal/router"
 )
@@ -585,6 +588,26 @@ func TestARefusedProjectLeavesTheOthers(t *testing.T) {
 	writeFile(t, filepath.Dir(bad.config), filepath.Base(bad.config), readIn(t, fixed.config))
 	s.add(bad, "bad")
 	s.waitListed("bad", "running")
+}
+
+// Verifies: SVC-005
+func TestTheListSaysWhenAProjectIsTriedAgain(t *testing.T) {
+	t.Parallel()
+	p := &servicev1alpha1.Project{Name: "one", Clone: "/clones/one", Reason: "the adapter exited\nwith status 2"}
+	if got, want := projectLine(p), "one\tnot running\t/clones/one\tthe adapter exited with status 2"; got != want {
+		t.Errorf("the line with no time is %q, want %q", got, want)
+	}
+	at := time.Date(2026, 12, 30, 12, 0, 5, 0, time.UTC)
+	p.RetryAt = timestamppb.New(at)
+	line := projectLine(p)
+	_, after, found := strings.Cut(line, "the adapter exited with status 2; tried again at ")
+	got, err := time.Parse(time.RFC3339, after)
+	if !found || err != nil || !got.Equal(at) {
+		t.Errorf("the line is %q, want the reason and then the time %s", line, at.Format(time.RFC3339))
+	}
+	if !routerProject(coordinator.Project{RetryAt: at}).RetryAt.Equal(at) {
+		t.Errorf("the router's project lacks the time of the coordinator's")
+	}
 }
 
 // Verifies: SVC-006

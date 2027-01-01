@@ -18,9 +18,11 @@ import (
 	"crypto/subtle"
 	"net/http"
 	"strings"
+	"time"
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	servicev1alpha1 "getpumi.dev/pumi/api/gen/pumi/service/v1alpha1"
 	"getpumi.dev/pumi/api/gen/pumi/service/v1alpha1/servicev1alpha1connect"
@@ -34,6 +36,9 @@ type Project struct {
 	// Running is whether the project runs, and Reason why it does not.
 	Running bool
 	Reason  string
+	// RetryAt is when the service tries the project again, or zero when it does
+	// not by itself (requirement SVC-005).
+	RetryAt time.Time
 }
 
 // Coordinator is what the router asks of the service's coordinator, which keeps
@@ -101,9 +106,13 @@ func (p *projects) ListProjects(context.Context, *servicev1alpha1.ListProjectsRe
 
 // message returns the API's message of project.
 func message(project Project) *servicev1alpha1.Project {
-	return &servicev1alpha1.Project{
+	m := &servicev1alpha1.Project{
 		Name: project.Name, Clone: project.Clone, Config: project.Config, Running: project.Running, Reason: project.Reason,
 	}
+	if !project.RetryAt.IsZero() {
+		m.RetryAt = timestamppb.New(project.RetryAt)
+	}
+	return m
 }
 
 // health serves HealthService.

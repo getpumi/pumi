@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -153,7 +152,8 @@ func unitPath(env environment) (string, error) {
 }
 
 // writeUnit writes the unit that runs exe with start. It holds no environment
-// variable (requirement SVC-004).
+// variable (requirement SVC-004). The 5 seconds between restarts keep the service
+// under systemd's limit of 5 starts in 10 seconds, over which systemd gives it up.
 func writeUnit(path, exe string) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o750); err != nil {
@@ -173,12 +173,13 @@ Description=The Pumi service
 [Service]
 ExecStart=%s start
 Restart=on-failure
+RestartSec=5
 KillMode=control-group
 
 [Install]
 WantedBy=default.target
 `, unitExec(exe))
-	if err := root.WriteFile(filepath.Base(path), []byte(text), 0o644); err != nil && !errors.Is(err, fs.ErrExist) {
+	if err := root.WriteFile(filepath.Base(path), []byte(text), 0o644); err != nil {
 		return fmt.Errorf("writing %s: %w", path, err)
 	}
 	return nil

@@ -57,6 +57,14 @@ func (f *fake) releaseOf(name string) chan string {
 	return f.release[name]
 }
 
+// setRefusal makes each later start of name fail with refusal, or work when it is
+// empty.
+func (f *fake) setRefusal(name, refusal string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.refuse[name] = refusal
+}
+
 func (f *fake) run(ctx context.Context, p coordinator.Project, env []string, ready func()) error {
 	f.mu.Lock()
 	refusal := f.refuse[p.Name]
@@ -288,10 +296,230 @@ func TestAProjectThatCannotStartLeavesTheOthers(t *testing.T) {
 		t.Errorf("the refused project is %+v, want it not running with the refusal", listed["bad"])
 	}
 	// Adding the refused project again tries it again.
-	f.mu.Lock()
-	delete(f.refuse, "bad")
-	f.mu.Unlock()
+	f.setRefusal("bad", "")
 	if again := add(t, c, "bad", "/clones/bad", nil); !again.Running || again.Reason != "" {
 		t.Errorf("adding the fixed project returned %+v, want it running", again)
 	}
+}
+
+// testClock is the coordinator's clock of a test: it stands still until the test
+// moves it, and each wait asked of it is sent on waits and ends when the test
+// fires it.
+type testClock struct {
+	waits chan testWait
+
+	mu  sync.Mutex
+	now time.Time
+}
+
+// testWait is a wait asked of a testClock.
+type testWait struct {
+	d    time.Duration
+	fire chan time.Time
+}
+
+func newTestClock() *testClock {
+	return &testClock{waits: make(chan testWait, 16), now: time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)}
+}
+
+func (c *testClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+func (c *testClock) After(d time.Duration) <-chan time.Time {
+	w := testWait{d: d, fire: make(chan time.Time, 1)}
+	c.waits <- w
+	return w.fire
+}
+
+// move moves the clock on by d.
+func (c *testClock) move(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = c.now.Add(d)
+}
+
+// next returns the next wait asked of the clock.
+func (c *testClock) next(t *testing.T) testWait {
+	t.Helper()
+	select {
+	case w := <-c.waits:
+		return w
+	case <-time.After(wait):
+		t.Fatal("no wait was asked of the clock")
+		return testWait{}
+	}
+}
+
+// none fails the test when a wait was asked of the clock.
+func (c *testClock) none(t *testing.T) {
+	t.Helper()
+	select {
+	case w := <-c.waits:
+		t.Errorf("a wait of %v was asked of the clock, want none", w.d)
+	default:
+	}
+}
+
+// stopWithError ends the run of the project late of c with an error, and fails
+// the test unless the list then shows the error and the time of the next try and
+// the project good runs on. It returns the wait asked of clock.
+func stopWithError(t *testing.T, c *coordinator.Coordinator, f *fake, clock *testClock) testWait {
+	t.Helper()
+	f.releaseOf("late") <- "the adapter exited with status 2"
+	w := clock.next(t)
+	listed := waitEnded(t, c, "late", "status 2")
+	if at := clock.Now().Add(w.d); !listed["late"].RetryAt.Equal(at) {
+		t.Errorf("the list says that the project is tried again at %v, want %v", listed["late"].RetryAt, at)
+	}
+	if !listed["good"].Running {
+		t.Errorf("the other project does not run: %+v", listed["good"])
+	}
+	return w
+}
+
+// Verifies: SVC-005
+func TestAStoppedProjectIsStartedAgain(t *testing.T) {
+	t.Parallel()
+	f, clock := newFake(), newTestClock()
+	c := coordinator.New(t.TempDir(), f.run, coordinator.WithClock(clock))
+	running(t, c)
+	add(t, c, "good", "/clones/good", nil)
+	f.next(t)
+	add(t, c, "late", "/clones/late", map[string]string{"TOKEN": "a-secret"})
+	f.next(t)
+
+	for _, want := range []time.Duration{5, 10, 20, 40, 80, 160, 300, 300} {
+		w := stopWithError(t, c, f, clock)
+		if w.d != want*time.Second {
+			t.Fatalf("the wait is %v, want %v", w.d, want*time.Second)
+		}
+		w.fire <- clock.Now()
+		if s := f.next(t); s.project.Name != "late" || !slices.Contains(s.env, "TOKEN=a-secret") {
+			t.Fatalf("the wait started %+v, want the stopped project with its environment", s.project)
+		}
+		if p := waitRunning(t, c, "late"); p.Reason != "" || !p.RetryAt.IsZero() {
+			t.Errorf("the project that runs again is listed as %+v, want no reason and no time", p)
+		}
+	}
+
+	// A run just short of 10 minutes keeps the longest wait, and one of 10
+	// minutes starts the waits again.
+	for _, run := range []struct{ lasts, wait time.Duration }{
+		{10*time.Minute - time.Second, 5 * time.Minute}, {10 * time.Minute, 5 * time.Second}, {0, 10 * time.Second},
+	} {
+		clock.move(run.lasts)
+		w := stopWithError(t, c, f, clock)
+		if w.d != run.wait {
+			t.Errorf("the wait after a run of %v is %v, want %v", run.lasts, w.d, run.wait)
+		}
+		w.fire <- clock.Now()
+		f.next(t)
+		waitRunning(t, c, "late")
+	}
+}
+
+// waitRunning waits until the list shows the project name as running, and
+// returns it.
+func waitRunning(t *testing.T, c *coordinator.Coordinator, name string) coordinator.Project {
+	t.Helper()
+	deadline := time.Now().Add(wait)
+	for {
+		for _, p := range c.List() {
+			if p.Name == name && p.Running {
+				return p
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the project %s does not run: %+v", name, c.List())
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+// Verifies: SVC-005
+func TestARefusedProjectIsNotTriedAgain(t *testing.T) {
+	t.Parallel()
+	f, clock := newFake(), newTestClock()
+	f.refuse["bad"] = "the configuration names a model role that it neither lists nor defaults"
+	dir := t.TempDir()
+	c := coordinator.New(dir, f.run, coordinator.WithClock(clock))
+	stop := running(t, c)
+	if p := add(t, c, "bad", "/clones/bad", nil); p.Running || !p.RetryAt.IsZero() {
+		t.Errorf("Add of the refused project returned %+v, want it not running with no time", p)
+	}
+	clock.none(t)
+
+	// A project that ran and is refused when it is tried again waits for the
+	// person too.
+	add(t, c, "late", "/clones/late", nil)
+	f.next(t)
+	f.releaseOf("late") <- "the adapter exited with status 2"
+	w := clock.next(t)
+	f.setRefusal("late", "pumi run, process 7, holds the log")
+	w.fire <- clock.Now()
+	if p := waitEnded(t, c, "late", "holds the log")["late"]; !p.RetryAt.IsZero() {
+		t.Errorf("the refused project is %+v, want no time when it is tried again", p)
+	}
+	clock.none(t)
+
+	// A new Run tries each again.
+	stop()
+	f.setRefusal("bad", "")
+	f.setRefusal("late", "")
+	running(t, coordinator.New(dir, f.run, coordinator.WithClock(clock)))
+	if got := startedNames(f.next(t), f.next(t)); !slices.Equal(got, []string{"bad", "late"}) {
+		t.Errorf("a new Run started %q, want bad and late", got)
+	}
+}
+
+// Verifies: SVC-005
+func TestAProjectThatEndsWithNoErrorIsNotTriedAgain(t *testing.T) {
+	t.Parallel()
+	clock := newTestClock()
+	c := coordinator.New(t.TempDir(), func(_ context.Context, _ coordinator.Project, _ []string, ready func()) error {
+		ready()
+		return nil
+	}, coordinator.WithClock(clock))
+	running(t, c)
+	add(t, c, "done", "/clones/done", nil)
+	if p := waitEnded(t, c, "done", "the project's run ended")["done"]; !p.RetryAt.IsZero() {
+		t.Errorf("the project is %+v, want no time when it is tried again", p)
+	}
+	clock.none(t)
+}
+
+// Verifies: SVC-003
+// Verifies: SVC-005
+func TestAddingAgainEndsTheWait(t *testing.T) {
+	t.Parallel()
+	f, clock := newFake(), newTestClock()
+	c := coordinator.New(t.TempDir(), f.run, coordinator.WithClock(clock))
+	stop := running(t, c)
+	add(t, c, "late", "/clones/late", nil)
+	f.next(t)
+	for _, want := range []time.Duration{5 * time.Second, 10 * time.Second} {
+		f.releaseOf("late") <- "the adapter exited with status 2"
+		w := clock.next(t)
+		if w.d != want {
+			t.Errorf("the wait is %v, want %v", w.d, want)
+		}
+		if want == 5*time.Second {
+			w.fire <- clock.Now()
+			f.next(t)
+		}
+	}
+	// The project waits for 10 seconds: adding it again starts it at once.
+	if p := add(t, c, "late", "/clones/late", nil); !p.Running || !p.RetryAt.IsZero() {
+		t.Errorf("adding the waiting project again returned %+v, want it running", p)
+	}
+	f.next(t)
+	f.releaseOf("late") <- "the adapter exited with status 2"
+	if w := clock.next(t); w.d != 5*time.Second {
+		t.Errorf("the wait after the project was added again is %v, want 5s", w.d)
+	}
+	// Run returns although the project waits: stop fails the test otherwise.
+	stop()
 }

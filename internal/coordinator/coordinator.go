@@ -28,6 +28,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Project is a project that the coordinator keeps, with whether it runs and,
@@ -43,12 +44,16 @@ type Project struct {
 	Running bool
 	// Reason is why the project does not run, or empty.
 	Reason string
+	// RetryAt is when the coordinator tries a project that stopped with an error
+	// again, or zero when it does not try it by itself.
+	RetryAt time.Time
 }
 
 // Start runs the project p until ctx is done, with env as the variables that
 // the person gave it, KEY=VALUE, and returns nil then. It calls ready once the
 // project runs, and returns an error at once, without calling ready, when it
-// cannot start; an error that it returns later says why the run ended.
+// cannot start; an error that it returns later says why the run ended, and the
+// coordinator runs the project again after a wait.
 type Start func(ctx context.Context, p Project, env []string, ready func()) error
 
 // record is the content of a project's record file.
@@ -66,25 +71,62 @@ const (
 	environmentFile = "environment"
 )
 
+// The waits before the coordinator runs a project again that stopped with an
+// error: the first one, the longest one, and how long a run goes on for the
+// waits to start from the first one again (requirement SVC-005).
+const (
+	firstWait   = 5 * time.Second
+	longestWait = 5 * time.Minute
+	steadyRun   = 10 * time.Minute
+)
+
+// Clock is the time that the coordinator waits by.
+type Clock interface {
+	// Now returns the time now.
+	Now() time.Time
+	// After returns a channel that gets the time once d has passed.
+	After(d time.Duration) <-chan time.Time
+}
+
+// realClock is the computer's own clock.
+type realClock struct{}
+
+func (realClock) Now() time.Time                         { return time.Now() }
+func (realClock) After(d time.Duration) <-chan time.Time { return time.After(d) }
+
+// Option changes a new coordinator.
+type Option func(*Coordinator)
+
+// WithClock makes the coordinator wait by clock in place of the computer's own
+// clock.
+func WithClock(clock Clock) Option {
+	return func(c *Coordinator) { c.clock = clock }
+}
+
 // namePattern is what a project's name may be, because the name is also the
 // name of the project's directory.
 var namePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 
-// run is one run of a project: its context, whether it runs and why not.
+// run is a project that the coordinator keeps running: its context, whether it
+// runs, why not and when it is tried again.
 type run struct {
-	rec     record
-	env     []string
-	cancel  context.CancelFunc
-	done    chan struct{}
-	ready   chan struct{}
-	running bool
-	reason  string
+	rec    record
+	env    []string
+	cancel context.CancelFunc
+	// done is closed when the coordinator neither runs the project nor tries it
+	// again, and ready when the project runs for the first time.
+	done, ready chan struct{}
+	readyOnce   sync.Once
+	running     bool
+	reason      string
+	retryAt     time.Time
 }
 
 // Coordinator keeps the projects of one data directory.
 type Coordinator struct {
 	dir   string
 	start Start
+	clock Clock
 
 	// addMu serializes Add, so that a project is stopped and started again
 	// without another Add between.
@@ -105,9 +147,13 @@ type Coordinator struct {
 }
 
 // New returns the coordinator of the projects in the data directory dir, which
-// start runs. It runs nothing until Run.
-func New(dir string, start Start) *Coordinator {
-	return &Coordinator{dir: dir, start: start, projects: map[string]*run{}, started: make(chan struct{})}
+// start runs, changed by opts. It runs nothing until Run.
+func New(dir string, start Start, opts ...Option) *Coordinator {
+	c := &Coordinator{dir: dir, start: start, clock: realClock{}, projects: map[string]*run{}, started: make(chan struct{})}
+	for _, opt := range opts {
+		opt(c)
+	}
+	return c
 }
 
 // Started returns a channel that is closed once Run has started every project
@@ -224,33 +270,74 @@ func (c *Coordinator) launch(base context.Context, r *run) {
 	var ctx context.Context
 	ctx, r.cancel = context.WithCancel(base)
 	r.done, r.ready = make(chan struct{}), make(chan struct{})
-	r.running, r.reason = false, ""
 	c.projects[r.rec.Name] = r
-	p := Project{Name: r.rec.Name, Clone: r.rec.Clone, Config: r.rec.Config}
-	var once sync.Once
-	ready := func() {
-		once.Do(func() {
-			c.mu.Lock()
-			r.running = true
-			c.mu.Unlock()
-			close(r.ready)
-		})
-	}
 	c.wg.Add(1)
 	go func() {
 		defer c.wg.Done()
-		err := c.start(ctx, p, r.env, ready)
-		c.mu.Lock()
-		r.running = false
-		switch {
-		case err != nil:
-			r.reason = err.Error()
-		case ctx.Err() == nil:
-			r.reason = "the project's run ended"
-		}
-		c.mu.Unlock()
-		close(r.done)
+		defer close(r.done)
+		c.keepRunning(ctx, r)
 	}()
+}
+
+// keepRunning runs the project of r, and runs it again after each run that ended
+// with an error once it ran: after firstWait, then twice as long each time up to
+// longestWait, and after firstWait again once a run went on for steadyRun. It
+// returns when ctx is done, when the project cannot start, which the person has
+// to put right, and when a run ends with no error (requirement SVC-005, decision
+// 0766).
+func (c *Coordinator) keepRunning(ctx context.Context, r *run) {
+	for next := firstWait; ; next = min(2*next, longestWait) {
+		lasted, again := c.runOnce(ctx, r)
+		if !again {
+			return
+		}
+		if lasted >= steadyRun {
+			next = firstWait
+		}
+		c.mu.Lock()
+		r.retryAt = c.clock.Now().Add(next)
+		c.mu.Unlock()
+		select {
+		case <-c.clock.After(next):
+		case <-ctx.Done():
+			return
+		}
+	}
+}
+
+// runOnce runs the project of r once, and keeps why it does not run any more. It
+// returns how long the project ran and whether the coordinator tries it again:
+// only when it ran and ended with an error while ctx goes on.
+func (c *Coordinator) runOnce(ctx context.Context, r *run) (lasted time.Duration, again bool) {
+	var since time.Time
+	ready := func() {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		if r.running {
+			return
+		}
+		r.running, r.reason, since = true, "", c.clock.Now()
+		r.readyOnce.Do(func() { close(r.ready) })
+	}
+	c.mu.Lock()
+	r.retryAt = time.Time{}
+	c.mu.Unlock()
+	p := Project{Name: r.rec.Name, Clone: r.rec.Clone, Config: r.rec.Config}
+	err := c.start(ctx, p, r.env, ready)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	ran := r.running
+	r.running = false
+	if ran {
+		lasted = c.clock.Now().Sub(since)
+	}
+	switch {
+	case err != nil:
+		r.reason = err.Error()
+	case ctx.Err() == nil:
+		r.reason = "the project's run ended"
+	}
+	return lasted, err != nil && ran && ctx.Err() == nil
 }
 
 // Add keeps the clone, with its configuration file and environment, under name,
@@ -371,16 +458,21 @@ func replace(root *os.Root, path string, content []byte) error {
 func (c *Coordinator) snapshot(r *run) Project {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return Project{Name: r.rec.Name, Clone: r.rec.Clone, Config: r.rec.Config, Running: r.running, Reason: r.reason}
+	return r.project()
 }
 
-// List returns the projects, sorted by name, each with whether it runs and why
-// not (requirement SVC-005).
+// project returns the project of r. The caller holds mu.
+func (r *run) project() Project {
+	return Project{Name: r.rec.Name, Clone: r.rec.Clone, Config: r.rec.Config, Running: r.running, Reason: r.reason, RetryAt: r.retryAt}
+}
+
+// List returns the projects, sorted by name, each with whether it runs, why
+// not and when it is tried again (requirement SVC-005).
 func (c *Coordinator) List() []Project {
 	c.mu.Lock()
 	out := make([]Project, 0, len(c.projects))
 	for _, r := range c.projects {
-		out = append(out, Project{Name: r.rec.Name, Clone: r.rec.Clone, Config: r.rec.Config, Running: r.running, Reason: r.reason})
+		out = append(out, r.project())
 	}
 	c.mu.Unlock()
 	sort.Slice(out, func(i, j int) bool { return strings.Compare(out[i].Name, out[j].Name) < 0 })

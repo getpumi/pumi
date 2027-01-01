@@ -186,7 +186,7 @@ func checkInstalled(t *testing.T) {
 	if !ok {
 		t.Fatal("the install wrote no unit under XDG_CONFIG_HOME")
 	}
-	for _, want := range []string{"ExecStart=" + exe + " start\n", "Restart=on-failure\n", "KillMode=control-group\n", "WantedBy=default.target\n"} {
+	for _, want := range []string{"ExecStart=" + exe + " start\n", "Restart=on-failure\n", "RestartSec=5\n", "KillMode=control-group\n", "WantedBy=default.target\n"} {
 		if !strings.Contains(unit, want) {
 			t.Errorf("the unit lacks %q:\n%s", want, unit)
 		}

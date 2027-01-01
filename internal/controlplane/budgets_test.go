@@ -203,8 +203,7 @@ func TestTheBudgetsGatePassesALevelThatChecksNoMetricWithNoMeasurement(t *testin
 }
 
 // lostRunEvents returns the events of the n-th agent run of plan-a that a stop
-// of Pumi cut off after 1,000 recorded tokens, and, for each after the first,
-// the transition that ran the one before it again with no attempt.
+// of Pumi cut off after 1,000 recorded tokens.
 func lostRunEvents(t *testing.T, n int) []proto.Message {
 	t.Helper()
 	invocation := fmt.Sprintf("plan-a/%d", n)
@@ -216,43 +215,72 @@ func lostRunEvents(t *testing.T, n int) []proto.Message {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := []proto.Message{requested,
+	return []proto.Message{requested,
 		&eventsv1alpha1.LeaseGranted{Lease: invocation, Number: 1},
 		&eventsv1alpha1.UsageRecorded{Invocation: invocation, LeaseNumber: 1, Usage: &eventsv1alpha1.InvocationResult_Usage{Tokens: 1000}},
 		&eventsv1alpha1.LeaseExpired{Lease: invocation, Number: 1, ProcessEnded: true},
 	}
-	return out
 }
 
 // A plan whose agent run a stop of Pumi cut off again and again is allowed the
 // first runs again with no in-doubt attempt used, and is denied one by the hard
-// cap once the usage counted is over it (decision 0761, requirement SVC-008).
+// cap once the lost runs in a row together are over it. A run of the step that
+// ends with a result between them ends the row (decision 0761).
 //
 // Verifies: SVC-008
+// Verifies: SPD-003
 func TestARepeatedLostRunStopsAtTheHardCap(t *testing.T) {
 	t.Parallel()
-	s := testService(t)
-	s.cfg.Settings.MaxAttempts["in-doubt"] = 2
-	s.cfg.HardCaps = policy.Caps{Tokens: 3000, CostMicrodollars: 1_000_000, Seconds: 3600}
-	write(t, s, "plan-a", &eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"})
-	for n := 1; n <= 3; n++ {
-		write(t, s, "plan-a", lostRunEvents(t, n)...)
-		keys := projections.Keys{Invocation: fmt.Sprintf("plan-a/%d", n)}
-		got, data := decideAsKernel(t, s, question{action: "retry", plan: "plan-a", keys: keys})
-		want := n < 3
-		if got.Allow != want {
-			t.Fatalf("the retry after the lost run %d: allow %v by %q (reasons %q), want %v", n, got.Allow, data.GetDeterminingPolicies(), got.Reasons, want)
-		}
-		if !want && !slices.Contains(data.GetDeterminingPolicies(), "invariant.caps") {
-			t.Errorf("the retry after the third lost run is denied by %q, want invariant.caps", data.GetDeterminingPolicies())
-		}
-		// The run again uses no attempt, so the in-doubt attempts stay at 0.
-		write(t, s, "plan-a", &eventsv1alpha1.TransitionFired{
-			Plan: "plan-a", FromState: "implementing", ToState: "implementing", Trigger: projections.InDoubt, LostRun: true,
+	for name, result := range map[string]bool{"three in a row": false, "a result before the third": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := testService(t)
+			s.cfg.Settings.MaxAttempts["in-doubt"] = 2
+			s.cfg.HardCaps = policy.Caps{Tokens: 2500, CostMicrodollars: 1_000_000, Seconds: 3600}
+			write(t, s, "plan-a", &eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"})
+			for n := 1; n <= 3; n++ {
+				if n == 3 && result {
+					write(t, s, "plan-a", reportedRunEvents(t, 20)...)
+				}
+				checkRetryOfLostRun(t, s, n, n < 3 || result)
+			}
 		})
-		if fact := attemptsIn(t, data); fact != nil && fact.GetValue() != 0 {
-			t.Errorf("the in-doubt attempts are %d after %d lost runs, want 0", fact.GetValue(), n)
-		}
+	}
+}
+
+// checkRetryOfLostRun writes the n-th lost run of plan-a and the transition that
+// runs it again, and fails the test unless the retry is allowed as want says,
+// denied only by the hard cap, with no in-doubt attempt used.
+func checkRetryOfLostRun(t *testing.T, s *Service, n int, want bool) {
+	t.Helper()
+	write(t, s, "plan-a", lostRunEvents(t, n)...)
+	keys := projections.Keys{Invocation: fmt.Sprintf("plan-a/%d", n)}
+	got, data := decideAsKernel(t, s, question{action: "retry", plan: "plan-a", keys: keys})
+	if got.Allow != want {
+		t.Fatalf("the retry after the lost run %d: allow %v by %q (reasons %q), want %v", n, got.Allow, data.GetDeterminingPolicies(), got.Reasons, want)
+	}
+	if !want && !slices.Contains(data.GetDeterminingPolicies(), "invariant.caps") {
+		t.Errorf("the retry after the lost run %d is denied by %q, want invariant.caps", n, data.GetDeterminingPolicies())
+	}
+	if fact := attemptsIn(t, data); fact != nil && fact.GetValue() != 0 {
+		t.Errorf("the in-doubt attempts are %d after %d lost runs, want 0", fact.GetValue(), n)
+	}
+	write(t, s, "plan-a", &eventsv1alpha1.TransitionFired{
+		Plan: "plan-a", FromState: "implementing", ToState: "implementing", Trigger: projections.InDoubt, LostRun: true,
+	})
+}
+
+// reportedRunEvents returns the events of the n-th agent run of plan-a, which
+// reports 500 tokens, and of the plan's return to the step that ran it.
+func reportedRunEvents(t *testing.T, n int) []proto.Message {
+	t.Helper()
+	lost := lostRunEvents(t, n)
+	invocation := fmt.Sprintf("plan-a/%d", n)
+	return []proto.Message{lost[0], lost[1],
+		&eventsv1alpha1.InvocationResult{Invocation: invocation, Usage: &eventsv1alpha1.InvocationResult_Usage{Tokens: 500}},
+		&eventsv1alpha1.LeaseReleased{Lease: invocation, Number: 1},
+		&eventsv1alpha1.TransitionFired{Plan: "plan-a", FromState: "implementing", ToState: "checking", Trigger: "result"},
+		&eventsv1alpha1.TransitionFired{Plan: "plan-a", FromState: "checking", ToState: "implementing", Trigger: "result"},
 	}
 }
 

@@ -17,6 +17,7 @@ package servicev1alpha1
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -245,7 +246,10 @@ type Project struct {
 	// Whether the project runs.
 	Running bool `protobuf:"varint,4,opt,name=running,proto3" json:"running,omitempty"`
 	// Why the project does not run, or empty.
-	Reason        string `protobuf:"bytes,5,opt,name=reason,proto3" json:"reason,omitempty"`
+	Reason string `protobuf:"bytes,5,opt,name=reason,proto3" json:"reason,omitempty"`
+	// When the service tries a project that stopped with an error again, unset
+	// when it is not tried again by itself (requirement SVC-005, decision 0766).
+	RetryAt       *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=retry_at,json=retryAt,proto3" json:"retry_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -313,6 +317,13 @@ func (x *Project) GetReason() string {
 		return x.Reason
 	}
 	return ""
+}
+
+func (x *Project) GetRetryAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.RetryAt
+	}
+	return nil
 }
 
 // RunningRequest is the request of Running.
@@ -402,7 +413,7 @@ var File_pumi_service_v1alpha1_service_proto protoreflect.FileDescriptor
 
 const file_pumi_service_v1alpha1_service_proto_rawDesc = "" +
 	"\n" +
-	"#pumi/service/v1alpha1/service.proto\x12\x15pumi.service.v1alpha1\"\xf2\x01\n" +
+	"#pumi/service/v1alpha1/service.proto\x12\x15pumi.service.v1alpha1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xf2\x01\n" +
 	"\x11AddProjectRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05clone\x18\x02 \x01(\tR\x05clone\x12\x16\n" +
@@ -415,13 +426,14 @@ const file_pumi_service_v1alpha1_service_proto_rawDesc = "" +
 	"\aproject\x18\x01 \x01(\v2\x1e.pumi.service.v1alpha1.ProjectR\aproject\"\x15\n" +
 	"\x13ListProjectsRequest\"R\n" +
 	"\x14ListProjectsResponse\x12:\n" +
-	"\bprojects\x18\x01 \x03(\v2\x1e.pumi.service.v1alpha1.ProjectR\bprojects\"}\n" +
+	"\bprojects\x18\x01 \x03(\v2\x1e.pumi.service.v1alpha1.ProjectR\bprojects\"\xb4\x01\n" +
 	"\aProject\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05clone\x18\x02 \x01(\tR\x05clone\x12\x16\n" +
 	"\x06config\x18\x03 \x01(\tR\x06config\x12\x18\n" +
 	"\arunning\x18\x04 \x01(\bR\arunning\x12\x16\n" +
-	"\x06reason\x18\x05 \x01(\tR\x06reason\"\x10\n" +
+	"\x06reason\x18\x05 \x01(\tR\x06reason\x125\n" +
+	"\bretry_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\aretryAt\"\x10\n" +
 	"\x0eRunningRequest\"+\n" +
 	"\x0fRunningResponse\x12\x18\n" +
 	"\arunning\x18\x01 \x01(\bR\arunning2\xdc\x01\n" +
@@ -447,30 +459,32 @@ func file_pumi_service_v1alpha1_service_proto_rawDescGZIP() []byte {
 
 var file_pumi_service_v1alpha1_service_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_pumi_service_v1alpha1_service_proto_goTypes = []any{
-	(*AddProjectRequest)(nil),    // 0: pumi.service.v1alpha1.AddProjectRequest
-	(*AddProjectResponse)(nil),   // 1: pumi.service.v1alpha1.AddProjectResponse
-	(*ListProjectsRequest)(nil),  // 2: pumi.service.v1alpha1.ListProjectsRequest
-	(*ListProjectsResponse)(nil), // 3: pumi.service.v1alpha1.ListProjectsResponse
-	(*Project)(nil),              // 4: pumi.service.v1alpha1.Project
-	(*RunningRequest)(nil),       // 5: pumi.service.v1alpha1.RunningRequest
-	(*RunningResponse)(nil),      // 6: pumi.service.v1alpha1.RunningResponse
-	nil,                          // 7: pumi.service.v1alpha1.AddProjectRequest.EnvironmentEntry
+	(*AddProjectRequest)(nil),     // 0: pumi.service.v1alpha1.AddProjectRequest
+	(*AddProjectResponse)(nil),    // 1: pumi.service.v1alpha1.AddProjectResponse
+	(*ListProjectsRequest)(nil),   // 2: pumi.service.v1alpha1.ListProjectsRequest
+	(*ListProjectsResponse)(nil),  // 3: pumi.service.v1alpha1.ListProjectsResponse
+	(*Project)(nil),               // 4: pumi.service.v1alpha1.Project
+	(*RunningRequest)(nil),        // 5: pumi.service.v1alpha1.RunningRequest
+	(*RunningResponse)(nil),       // 6: pumi.service.v1alpha1.RunningResponse
+	nil,                           // 7: pumi.service.v1alpha1.AddProjectRequest.EnvironmentEntry
+	(*timestamppb.Timestamp)(nil), // 8: google.protobuf.Timestamp
 }
 var file_pumi_service_v1alpha1_service_proto_depIdxs = []int32{
 	7, // 0: pumi.service.v1alpha1.AddProjectRequest.environment:type_name -> pumi.service.v1alpha1.AddProjectRequest.EnvironmentEntry
 	4, // 1: pumi.service.v1alpha1.AddProjectResponse.project:type_name -> pumi.service.v1alpha1.Project
 	4, // 2: pumi.service.v1alpha1.ListProjectsResponse.projects:type_name -> pumi.service.v1alpha1.Project
-	0, // 3: pumi.service.v1alpha1.ProjectService.AddProject:input_type -> pumi.service.v1alpha1.AddProjectRequest
-	2, // 4: pumi.service.v1alpha1.ProjectService.ListProjects:input_type -> pumi.service.v1alpha1.ListProjectsRequest
-	5, // 5: pumi.service.v1alpha1.HealthService.Running:input_type -> pumi.service.v1alpha1.RunningRequest
-	1, // 6: pumi.service.v1alpha1.ProjectService.AddProject:output_type -> pumi.service.v1alpha1.AddProjectResponse
-	3, // 7: pumi.service.v1alpha1.ProjectService.ListProjects:output_type -> pumi.service.v1alpha1.ListProjectsResponse
-	6, // 8: pumi.service.v1alpha1.HealthService.Running:output_type -> pumi.service.v1alpha1.RunningResponse
-	6, // [6:9] is the sub-list for method output_type
-	3, // [3:6] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	8, // 3: pumi.service.v1alpha1.Project.retry_at:type_name -> google.protobuf.Timestamp
+	0, // 4: pumi.service.v1alpha1.ProjectService.AddProject:input_type -> pumi.service.v1alpha1.AddProjectRequest
+	2, // 5: pumi.service.v1alpha1.ProjectService.ListProjects:input_type -> pumi.service.v1alpha1.ListProjectsRequest
+	5, // 6: pumi.service.v1alpha1.HealthService.Running:input_type -> pumi.service.v1alpha1.RunningRequest
+	1, // 7: pumi.service.v1alpha1.ProjectService.AddProject:output_type -> pumi.service.v1alpha1.AddProjectResponse
+	3, // 8: pumi.service.v1alpha1.ProjectService.ListProjects:output_type -> pumi.service.v1alpha1.ListProjectsResponse
+	6, // 9: pumi.service.v1alpha1.HealthService.Running:output_type -> pumi.service.v1alpha1.RunningResponse
+	7, // [7:10] is the sub-list for method output_type
+	4, // [4:7] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_pumi_service_v1alpha1_service_proto_init() }

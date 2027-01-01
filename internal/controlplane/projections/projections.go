@@ -390,13 +390,15 @@ func verdictResult(doc *runnerv1alpha1.Invocation, res *eventsv1alpha1.Invocatio
 // its invocation.result. With no invocation named, the usage of a plan
 // that exists is zero (decision 0175). An invocation in doubt, whose last
 // lease ended with no result, counts as having spent its whole budget, the
-// budget of its document (decisions 0191 and 0199). Any other invocation
+// budget of its document (decisions 0191 and 0199), except that an agent run
+// that a stop of Pumi cut off counts what it last recorded, and the lost runs
+// before it in its row (decision 0761). Any other invocation
 // that has no result yet, or one that is not the plan's, has no usage. A
 // judge's result that is no verdict counts what it used (decision 0456).
 func usage() Projection {
 	return Projection{
 		Fact:  "usage",
-		Types: slices.Concat(invocationTypes, leaseTypes, []string{events.TypeUsageRecorded}),
+		Types: slices.Concat(invocationTypes, leaseTypes, []string{events.TypeUsageRecorded, events.TypeTransitionFired}),
 		Project: func(keys Keys, evs []*cloudeventsv1.CloudEvent) (proto.Message, error) {
 			if keys.Invocation == "" {
 				if ok, err := planned(keys.Plan, evs); err != nil || !ok {
@@ -435,20 +437,92 @@ func invocationUsage(keys Keys, evs []*cloudeventsv1.CloudEvent) (proto.Message,
 	if err != nil {
 		return nil, err
 	}
-	// An agent run that a stop of Pumi cut off counts its last recorded usage,
-	// or its whole budget when it recorded none (requirement SPD-003, decision
-	// 0761).
 	if doc.GetComponent().GetKind() == harnessv1alpha1.Component_KIND_AGENT_RUN {
 		lost, err := processEnded(keys.Invocation, evs)
 		if err != nil {
 			return nil, err
 		}
-		if recorded := lastRecorded(keys.Invocation, evs); lost && recorded != nil {
-			return totals(keys, recorded.GetTokens(), recorded.GetCostMicrodollars(), recorded.GetSeconds()), nil
+		if lost {
+			return rowUsage(keys, doc, evs)
 		}
 	}
 	b := doc.GetBudget()
 	return totals(keys, b.GetTokens(), b.GetCostMicrodollars(), b.GetSeconds()), nil
+}
+
+// rowUsage returns the usage of the lost agent run of keys, whose document is
+// doc: what it used and what the lost runs before it in its row used (requirement
+// SPD-003, decision 0761).
+func rowUsage(keys Keys, doc *runnerv1alpha1.Invocation, evs []*cloudeventsv1.CloudEvent) (proto.Message, error) {
+	row, err := lostRow(keys, evs)
+	if err != nil {
+		return nil, err
+	}
+	tokens, cost, seconds := lostUsage(doc, evs)
+	for _, before := range row {
+		d, err := events.Document(before)
+		if err != nil {
+			return nil, err
+		}
+		t, c, s := lostUsage(d, evs)
+		tokens, cost, seconds = tokens+t, cost+c, seconds+s
+	}
+	return totals(keys, tokens, cost, seconds), nil
+}
+
+// lostUsage returns what the lost agent run whose document is doc used: its last
+// recorded usage, or its whole budget when it recorded none.
+func lostUsage(doc *runnerv1alpha1.Invocation, evs []*cloudeventsv1.CloudEvent) (tokens, cost, seconds int64) {
+	if u := lastRecorded(doc.GetInvocation(), evs); u != nil {
+		return u.GetTokens(), u.GetCostMicrodollars(), u.GetSeconds()
+	}
+	b := doc.GetBudget()
+	return b.GetTokens(), b.GetCostMicrodollars(), b.GetSeconds()
+}
+
+// lostRow returns the requests of the lost runs before the invocation of keys in
+// its unbroken row: each was run again by a transition with lost_run, which
+// returns to the step it left, so every other transition of the plan ends the
+// row.
+func lostRow(keys Keys, evs []*cloudeventsv1.CloudEvent) (row []*eventsv1alpha1.InvocationRequested, err error) {
+	var last *eventsv1alpha1.InvocationRequested
+	for _, e := range evs {
+		req, err := requestFor(keys.Plan, e)
+		if err != nil {
+			return nil, err
+		}
+		if req != nil {
+			if req.GetInvocation() == keys.Invocation {
+				return row, nil
+			}
+			last = req
+		}
+		moved, lost, err := movesOn(keys.Plan, e)
+		if err != nil {
+			return nil, err
+		}
+		switch {
+		case lost && last != nil:
+			row = append(row, last)
+		case moved:
+			row = nil
+		}
+	}
+	return row, nil
+}
+
+// movesOn reports whether e is a transition of plan, and whether it runs a lost
+// run again.
+func movesOn(plan string, e *cloudeventsv1.CloudEvent) (moved, lost bool, err error) {
+	if e.GetType() != events.TypeTransitionFired {
+		return false, false, nil
+	}
+	var fired eventsv1alpha1.TransitionFired
+	if err := data(e, &fired); err != nil {
+		return false, false, err
+	}
+	moved = fired.GetPlan() == plan
+	return moved, moved && fired.GetLostRun(), nil
 }
 
 // processEnded reports whether the last lease event of invocation in evs is a

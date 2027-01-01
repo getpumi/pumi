@@ -631,6 +631,136 @@ func TestALostAgentRunCountsItsLastRecordedUsage(t *testing.T) {
 	}
 }
 
+// rowLog builds the log of agent runs of plan-a, each with a budget of 100,000
+// tokens.
+type rowLog struct {
+	t    *testing.T
+	evs  []*cloudeventsv1.CloudEvent
+	runs int
+}
+
+func (l *rowLog) add(data proto.Message) {
+	l.t.Helper()
+	l.evs = append(l.evs, event(l.t, len(l.evs)+1, data))
+}
+
+// request requests and leases the plan's next run and returns its name.
+func (l *rowLog) request() string {
+	l.t.Helper()
+	l.runs++
+	inv := fmt.Sprintf("inv-%d", l.runs)
+	l.evs = append(l.evs, requestedWithBudget(l.t, len(l.evs)+1, inv, &harnessv1alpha1.Usage{Tokens: 100000, CostMicrodollars: 600, Seconds: 700}))
+	l.add(&eventsv1alpha1.LeaseGranted{Lease: inv, Number: 1})
+	return inv
+}
+
+// cutOff adds a run with tokens recorded, or none for 0, that ended with no
+// result, by a stop of Pumi when stopped, and the transition that runs it again.
+func (l *rowLog) cutOff(tokens int64, stopped bool) {
+	l.t.Helper()
+	inv := l.request()
+	if tokens > 0 {
+		l.add(&eventsv1alpha1.UsageRecorded{Invocation: inv, LeaseNumber: 1, Usage: &eventsv1alpha1.InvocationResult_Usage{Tokens: tokens, CostMicrodollars: 2, Seconds: 3}})
+	}
+	l.add(&eventsv1alpha1.LeaseExpired{Lease: inv, Number: 1, ProcessEnded: stopped})
+	l.add(&eventsv1alpha1.TransitionFired{Plan: "plan-a", FromState: "implementing", ToState: "implementing", Trigger: projections.InDoubt, Action: "retry", LostRun: stopped})
+}
+
+// reported adds a run that reported tokens.
+func (l *rowLog) reported(tokens int64) {
+	l.t.Helper()
+	inv := l.request()
+	l.add(&eventsv1alpha1.InvocationResult{Invocation: inv, Usage: &eventsv1alpha1.InvocationResult_Usage{Tokens: tokens}})
+	l.add(&eventsv1alpha1.LeaseReleased{Lease: inv, Number: 1})
+}
+
+// moves adds the plan's move to the state to by the result of its last run.
+func (l *rowLog) moves(from, to string) {
+	l.t.Helper()
+	l.add(&eventsv1alpha1.TransitionFired{Plan: "plan-a", FromState: from, ToState: to, Trigger: "result"})
+}
+
+// The lost runs of one step in an unbroken row add up in the usage fact, so that
+// a crash that repeats reaches a hard cap, and anything else between two lost
+// runs ends the row (decision 0761).
+//
+// Verifies: SPD-003
+// Verifies: SVC-008
+func TestALostRunCountsTheLostRunsBeforeIt(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		build func(l *rowLog)
+		want  []int64
+	}{
+		"three in a row": {func(l *rowLog) {
+			l.cutOff(1000, true)
+			l.cutOff(1000, true)
+			l.cutOff(1000, true)
+		}, []int64{1000, 2000, 3000}},
+		"one with no recorded usage": {func(l *rowLog) {
+			l.cutOff(1000, true)
+			l.cutOff(0, true)
+			l.cutOff(1000, true)
+		}, []int64{1000, 101000, 102000}},
+		"a result between": {func(l *rowLog) {
+			l.cutOff(1000, true)
+			l.cutOff(1000, true)
+			l.reported(500)
+			l.moves("implementing", "checking")
+			l.moves("checking", "implementing")
+			l.cutOff(1000, true)
+		}, []int64{1000, 2000, 500, 1000}},
+		"a lease that ended while pumi ran": {func(l *rowLog) {
+			l.cutOff(1000, false)
+			l.cutOff(1000, true)
+			l.cutOff(1000, false)
+			l.cutOff(1000, true)
+		}, []int64{100000, 1000, 100000, 1000}},
+		"a lost run of another step": {func(l *rowLog) {
+			l.cutOff(1000, true)
+			l.reported(500)
+			l.moves("implementing", "auditing")
+			l.cutOff(1000, true)
+		}, []int64{1000, 500, 1000}},
+		"another plan between": {func(l *rowLog) {
+			l.cutOff(1000, true)
+			l.add(&eventsv1alpha1.TransitionFired{Plan: "plan-b", FromState: "implementing", ToState: "checking", Trigger: "result"})
+			l.evs = append(l.evs, requested(l.t, len(l.evs)+1, "plan-b", "other", ""))
+			l.cutOff(1000, true)
+		}, []int64{1000, 2000}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			l := &rowLog{t: t}
+			l.add(&eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"})
+			l.add(&eventsv1alpha1.PlanAdded{Plan: "plan-b", Track: "main"})
+			tc.build(l)
+			for i, want := range tc.want {
+				inv := fmt.Sprintf("inv-%d", i+1)
+				got, ok := project(t, byFact(t, "usage"), projections.Keys{Plan: "plan-a", Invocation: inv}, l.evs).(*factsv1alpha1.Usage)
+				if !ok || got.GetValue().GetTokens() != want {
+					t.Errorf("the usage of %s is %v, want %d tokens", inv, got, want)
+				}
+			}
+		})
+	}
+}
+
+// The cost and the seconds of the lost runs in a row add up like their tokens.
+//
+// Verifies: SPD-003
+func TestTheLostRunsInARowAddUpCostAndSeconds(t *testing.T) {
+	t.Parallel()
+	l := &rowLog{t: t}
+	l.add(&eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"})
+	l.cutOff(1000, true)
+	l.cutOff(0, true)
+	want := &factsv1alpha1.Usage{Plan: "plan-a", Invocation: "inv-2", Value: &factsv1alpha1.Usage_Totals{Tokens: 101000, CostMicrodollars: 602, Seconds: 703}}
+	if got := project(t, byFact(t, "usage"), projections.Keys{Plan: "plan-a", Invocation: "inv-2"}, l.evs); !proto.Equal(got, want) {
+		t.Errorf("usage = %v, want %v", got, want)
+	}
+}
+
 // A transition that runs a lost agent run again uses no attempt of the gate
 // in-doubt or of the gate of the state it enters, and the same transition
 // without the mark uses one (decision 0761).

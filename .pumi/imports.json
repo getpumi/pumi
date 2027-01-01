@@ -23,7 +23,12 @@
       {"module": "github.com/tetratelabs/wazero", "reason": "Runs the quote parsers, WebAssembly modules, with no file system, network, clock or randomness of the host, so that pumi-quote and the runner's evidence check index a file the same way (decision 0602). Pure Go, Apache-2.0; it needs only golang.org/x/sys."}
     ]},
     {"name": "gateway", "path": "internal/gateway", "modules": []},
-    {"name": "CLI", "path": "internal/cli", "modules": []}
+    {"name": "CLI", "path": "internal/cli", "modules": []},
+    {"name": "router", "path": "internal/router", "modules": [
+      {"module": "connectrpc.com/connect/v2", "reason": "Serves the Pumi service's API, ProjectService and HealthService, with the generated Connect handlers over HTTP on the computer's loopback address, refuses a call without the person's token with CodeUnauthenticated, and gives the commands their client of it (decisions 0703, 0706 and 0763)."},
+      {"module": "google.golang.org/protobuf", "reason": "Gives the time when a stopped project is tried again in the list of projects as a google.protobuf.Timestamp (decision 0766)."}
+    ]},
+    {"name": "coordinator", "path": "internal/coordinator", "modules": []}
   ],
   "shared": {"path": "internal/shared"},
   "checks": {"path": "internal/checks", "modules": []},

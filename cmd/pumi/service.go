@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	servicev1alpha1 "getpumi.dev/pumi/api/gen/pumi/service/v1alpha1"
 	"getpumi.dev/pumi/api/gen/pumi/service/v1alpha1/servicev1alpha1connect"
@@ -66,7 +67,7 @@ func (k kept) List() []router.Project {
 
 // routerProject returns the router's project of p.
 func routerProject(p coordinator.Project) router.Project {
-	return router.Project{Name: p.Name, Clone: p.Clone, Config: p.Config, Running: p.Running, Reason: p.Reason}
+	return router.Project{Name: p.Name, Clone: p.Clone, Config: p.Config, Running: p.Running, Reason: p.Reason, RetryAt: p.RetryAt}
 }
 
 // lockedWriter is a writer that its users share, which writes one call at a
@@ -279,7 +280,8 @@ func listProjects(ctx context.Context, env environment, out io.Writer) error {
 }
 
 // projectLine returns the line of the project p: its name, whether it runs, its
-// clone and, when it does not run, why.
+// clone and, when it does not run, why and when the service tries it again
+// (requirement SVC-005).
 func projectLine(p *servicev1alpha1.Project) string {
 	state := "running"
 	if !p.GetRunning() {
@@ -288,6 +290,9 @@ func projectLine(p *servicev1alpha1.Project) string {
 	line := fmt.Sprintf("%s\t%s\t%s", p.GetName(), state, p.GetClone())
 	if p.GetReason() != "" {
 		line += "\t" + strings.TrimSpace(strings.ReplaceAll(p.GetReason(), "\n", " "))
+	}
+	if at := p.GetRetryAt(); at != nil {
+		line += "; tried again at " + at.AsTime().Local().Format(time.RFC3339)
 	}
 	return line
 }

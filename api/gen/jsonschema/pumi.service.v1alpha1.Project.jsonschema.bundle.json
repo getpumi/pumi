@@ -1,9 +1,21 @@
 {
   "$defs": {
+    "google.protobuf.Timestamp.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "format": "date-time",
+      "title": "Timestamp",
+      "type": "string"
+    },
     "pumi.service.v1alpha1.Project.jsonschema.json": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
       "description": "Project is a project that the service keeps.",
+      "patternProperties": {
+        "^(retry_at)$": {
+          "$ref": "#/$defs/google.protobuf.Timestamp.jsonschema.json",
+          "description": "When the service tries a project that stopped with an error again, unset\n when it is not tried again by itself (requirement SVC-005, decision 0766)."
+        }
+      },
       "properties": {
         "clone": {
           "default": "",
@@ -24,6 +36,10 @@
           "default": "",
           "description": "Why the project does not run, or empty.",
           "type": "string"
+        },
+        "retryAt": {
+          "$ref": "#/$defs/google.protobuf.Timestamp.jsonschema.json",
+          "description": "When the service tries a project that stopped with an error again, unset\n when it is not tried again by itself (requirement SVC-005, decision 0766)."
         },
         "running": {
           "default": false,

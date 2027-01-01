@@ -9,6 +9,8 @@ syntax = "proto3";
 // listing of projects; the actions and read views come later.
 package pumi.service.v1alpha1;
 
+import "google/protobuf/timestamp.proto";
+
 // ProjectService keeps the projects that the service runs.
 service ProjectService {
   // AddProject gives the service a clone and its configuration file under a
@@ -68,6 +70,9 @@ message Project {
   bool running = 4;
   // Why the project does not run, or empty.
   string reason = 5;
+  // When the service tries a project that stopped with an error again, unset
+  // when it is not tried again by itself (requirement SVC-005, decision 0766).
+  google.protobuf.Timestamp retry_at = 6;
 }
 
 // RunningRequest is the request of Running.

@@ -67,15 +67,23 @@ The service's process SHALL hold the router, which serves the service's API and 
 - **THEN** its environment file has the mode 0600, its directories 0700, and no value of it is in the service's output, the command's output, any process's arguments or the systemd unit
 
 ### Requirement: [SVC-005] One project that cannot run does not stop the others
-A project that cannot start, such as one with a refused configuration or a clone whose log another process holds, or whose run ends with an error, SHALL leave the service and its other projects running. The service SHALL keep why, and `pumi project list` SHALL show such a project as not running, with the reason. Adding it again or starting the service again SHALL try it again.
+A project that cannot start, such as for a refused configuration or a held log, or whose run ends with an error, SHALL leave the service and the other projects running, and `pumi project list` SHALL show it as not running, and why. One whose run ends with an error SHALL start again after 5 s, doubling per try up to 5 min, and 5 s again after a run of 10 min; the list SHALL show when. One that cannot start SHALL wait until it is added again or the service starts again.
 
 #### Scenario: A refused configuration
 - **WHEN** a service runs two projects and a third is added whose configuration names a model role that it neither lists nor defaults
-- **THEN** the two keep running, `pumi project add` reports the refusal, and the list shows the third as not running with the refusal
+- **THEN** the two keep running, `pumi project add` reports the refusal, and the list shows the third as not running with the refusal, and no time when it is tried again
 
 #### Scenario: Tried again
 - **WHEN** the person fixes the third project's configuration and adds it again
 - **THEN** the list shows it as running
+
+#### Scenario: Stopped with an error
+- **WHEN** a running project's run ends with an error while the service runs two others
+- **THEN** the two keep running, the list shows the project as not running with the error and the time 5 seconds later when it is tried again, and after that time it runs again
+
+#### Scenario: It keeps stopping
+- **WHEN** it ends with an error each time it starts again
+- **THEN** the waits are 5 s, 10 s, 20 s, 40 s, 80 s, 160 s and then 5 minutes each, and after it has run for 10 minutes the next wait is 5 s again
 
 ### Requirement: [SVC-006] Today's commands still work on a clone the service runs
 Every person command of `pumi`, such as `pumi status`, `pumi add` and `pumi approve`, SHALL work in a clone that the service runs as it works with `pumi run`, through the socket of the clone's log. The process that holds a clone's log SHALL record what it is and its process id beside the lock, and a process refused the lock SHALL name that holder: `pumi run` refused on a clone the service runs, and the service refused on a clone that `pumi run` holds (decision 0190).
@@ -123,8 +131,8 @@ A lease that the control plane expires when it starts, because the process that 
 - **THEN** the `lease.expired` is not marked, and the run again uses an in-doubt attempt as today
 
 #### Scenario: A crash that repeats
-- **WHEN** Pumi is killed during the same plan's agent run again and again, each run with recorded usage
-- **THEN** each run again uses no attempt, and once the usage counted reaches the plan's hard cap the run again is denied and the plan waits for a person
+- **WHEN** a plan's hard cap is 2,500 tokens and Pumi is killed three times in a row during the same step's agent run of the plan, each run with 1,000 tokens recorded
+- **THEN** the runs again after the first and the second are allowed and use no attempt, and the run again after the third, whose usage fact counts 3,000 tokens (running-spend SPD-003), is denied by the hard cap and the plan waits for a person
 
 ### Requirement: [SVC-009] A run in progress continues after a kill and after a restart
 When the service is killed with SIGKILL, or the computer restarts, so that every process of the service ends, its temporary files are gone and `pumi start` runs again, every project SHALL run again and each plan whose run was in progress SHALL go on from its log without a person: a check or a lost agent run runs again, and a merge in doubt is asked of the forge adapter, as today.
@@ -142,7 +150,7 @@ When the service is killed with SIGKILL, or the computer restarts, so that every
 
 #### Scenario: Installed
 - **WHEN** a person runs `pumi install` where `systemctl --user` and `loginctl` work
-- **THEN** the unit is in `$XDG_CONFIG_HOME/systemd/user`, or `~/.config/systemd/user` without it, and has `ExecStart=<absolute path> start`, `Restart=on-failure`, `KillMode=control-group` and `WantedBy=default.target`, systemctl was asked to reload, enable and start it, lingering was turned on, and the output says so and names `systemctl --user status pumi`
+- **THEN** the unit is in `$XDG_CONFIG_HOME/systemd/user`, or `~/.config/systemd/user` without it, and has `ExecStart=<absolute path> start`, `Restart=on-failure`, `RestartSec=5`, `KillMode=control-group` and `WantedBy=default.target`, systemctl was asked to reload, enable and start it, lingering was turned on, and the output says so and names `systemctl --user status pumi`
 
 #### Scenario: Installed again
 - **WHEN** the person runs `pumi install` again

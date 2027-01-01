@@ -39,6 +39,7 @@ func fieldsByName(msg protoreflect.MessageDescriptor) map[string]protoreflect.Fi
 }
 
 // Verifies: SVC-003
+// Verifies: SVC-005
 // Verifies: SVC-007
 func TestTheServiceAPI(t *testing.T) {
 	t.Parallel()
@@ -66,17 +67,20 @@ func TestTheServiceAPI(t *testing.T) {
 }
 
 // checkProjectFields fails the test unless a listed Project has the fields that
-// SVC-003 names.
+// SVC-003 and SVC-005 name.
 func checkProjectFields(t *testing.T) {
 	t.Helper()
 	project := fieldsByName((&servicev1alpha1.Project{}).ProtoReflect().Descriptor())
 	for name, kind := range map[string]protoreflect.Kind{
 		"name": protoreflect.StringKind, "clone": protoreflect.StringKind, "config": protoreflect.StringKind,
-		"running": protoreflect.BoolKind, "reason": protoreflect.StringKind,
+		"running": protoreflect.BoolKind, "reason": protoreflect.StringKind, "retry_at": protoreflect.MessageKind,
 	} {
 		if f := project[name]; f == nil || f.Kind() != kind {
 			t.Errorf("Project has the field %s as %v, want %v", name, f, kind)
 		}
+	}
+	if f := project["retry_at"]; f != nil && (f.Number() != 6 || f.Message().FullName() != "google.protobuf.Timestamp") {
+		t.Errorf("Project.retry_at is %v, want a google.protobuf.Timestamp with the number 6", f)
 	}
 }
 

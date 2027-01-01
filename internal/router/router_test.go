@@ -13,6 +13,7 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect/v2"
 
@@ -162,5 +163,23 @@ func TestTheTokenIsKept(t *testing.T) {
 	}
 	if _, err := router.ReadToken(filepath.Join(t.TempDir(), "none")); err == nil {
 		t.Error("ReadToken of a directory with no token succeeded")
+	}
+}
+
+// Verifies: SVC-005
+func TestTheListGivesTheTimeOfTheNextTry(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 12, 30, 12, 0, 5, 0, time.UTC)
+	c := &coordinator{projects: []router.Project{{Name: "late", RetryAt: at}, {Name: "refused"}}}
+	client := servicev1alpha1connect.NewProjectServiceClient(router.Client(serve(t, c, "a-token"), "a-token"))
+	listed, err := client.ListProjects(t.Context(), &servicev1alpha1.ListProjectsRequest{})
+	if err != nil || len(listed.GetProjects()) != 2 {
+		t.Fatalf("ListProjects = %v, %v; want two projects", listed, err)
+	}
+	if got := listed.GetProjects()[0].GetRetryAt(); !got.AsTime().Equal(at) {
+		t.Errorf("the stopped project is tried again at %v, want %v", got, at)
+	}
+	if got := listed.GetProjects()[1].GetRetryAt(); got != nil {
+		t.Errorf("the refused project is tried again at %v, want no time", got)
 	}
 }

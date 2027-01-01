@@ -62,9 +62,9 @@ func TestTheLeaseIsRenewedWhileTheRunnerStoresTheLog(t *testing.T) {
 }
 
 // TestNoHeartbeatFollowsTheReport: the runner stops renewing the lease before
-// it reports, because the report ends the lease. The report takes two
-// heartbeat intervals, over six seconds on the fixture's lease, and a keeper
-// left running would send a heartbeat within one.
+// it reports, because the report ends the lease. The report takes ten
+// heartbeat intervals, and a keeper left running would send a heartbeat within
+// one.
 func TestNoHeartbeatFollowsTheReport(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, "success")
@@ -78,7 +78,7 @@ func TestNoHeartbeatFollowsTheReport(t *testing.T) {
 	}
 	f.service.onReport = func() {
 		reporting.Store(true)
-		time.Sleep(2 * heartbeatInterval(testLeaseTimeout))
+		time.Sleep(10 * testBeat)
 		reporting.Store(false)
 	}
 	f.runOne(t)
@@ -110,27 +110,37 @@ func TestACancelSeenWhileTheRunnerPreparesStopsTheAdapter(t *testing.T) {
 func TestALeaseLostWhileTheRunnerPreparesStartsNoAdapter(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
-		name      string
-		heartbeat func(context.Context) error
+		name string
+		// heartbeat answers a heartbeat, and reports whether the lease is
+		// lost with its error.
+		heartbeat func(context.Context) (lost bool, err error)
 	}{
-		{"not current", func(context.Context) error {
-			return connect.NewError(connect.CodeAborted, "the lease is not current")
+		{"not current", func(context.Context) (bool, error) { return true, leaseNotCurrent }},
+		{"unreachable", func(ctx context.Context) (bool, error) {
+			// The runner gives each heartbeat the lease's end as its deadline.
+			end, ok := ctx.Deadline()
+			return ok && !time.Now().Before(end), unreachable
 		}},
-		{"unreachable", func(context.Context) error { return unreachable }},
-		{"no answer", func(ctx context.Context) error {
+		{"no answer", func(ctx context.Context) (bool, error) {
 			<-ctx.Done()
-			return ctx.Err()
+			return true, ctx.Err()
 		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			f := newFixture(t, "success")
-			f.service.onHeartbeat = c.heartbeat
+			var lost atomic.Bool
+			f.service.onHeartbeat = func(ctx context.Context) error {
+				ended, err := c.heartbeat(ctx)
+				if ended {
+					lost.Store(true)
+				}
+				return err
+			}
 			// The claim's lease is short, as every case loses it, and the
-			// gateway opens the invocation after it would have ended.
-			const lease = 300 * time.Millisecond
-			f.service.claim.LeaseTimeout = durationpb.New(lease)
-			f.gateway.onOpen = func() { time.Sleep(2 * lease) }
+			// gateway opens the invocation once it is lost.
+			f.service.claim.LeaseTimeout = durationpb.New(300 * time.Millisecond)
+			f.gateway.onOpen = func() { waitFor(t, lost.Load) }
 			if ran, err := RunOne(t.Context(), f.cfg); !ran || err == nil {
 				t.Errorf("RunOne = %v, %v; want true and the error of the lost lease", ran, err)
 			}
@@ -151,13 +161,16 @@ var leaseNotCurrent = connect.NewError(connect.CodeAborted, "the lease is not cu
 // that function waits until the lease is lost to the runner's keeper: until a
 // heartbeat failed, and for an error that says that the control plane cannot be
 // reached, until one failed after the lease had ended, counted from the last
-// heartbeat that succeeded. It fails t when that does not come, as the hooks of
+// heartbeat that succeeded. For that error it first lets one heartbeat renew the
+// lease for a short time, as the fixture's lease outlasts the test. It fails t
+// when that does not come, as the hooks of
 // the fakes that call it have no other test to report to.
 func (f *fixture) leaseLoser(t *testing.T, err error) func() {
 	t.Helper()
 	var mu sync.Mutex
 	var failing bool
 	var failed, ended bool
+	untilEnd := connect.CodeOf(err) == connect.CodeUnavailable
 	f.cfg.Service = &failingHeartbeats{fakeService: f.service, err: err, whenCtx: func(ctx context.Context) bool {
 		mu.Lock()
 		defer mu.Unlock()
@@ -177,13 +190,19 @@ func (f *fixture) leaseLoser(t *testing.T, err error) func() {
 		return true
 	}}
 	return func() {
+		if untilEnd {
+			f.service.setLeaseTimeout(300 * time.Millisecond)
+			if !f.service.awaitHeartbeats(1) {
+				t.Error("no heartbeat renewed the lease for the short time")
+			}
+		}
 		mu.Lock()
 		failing = true
 		mu.Unlock()
 		waitFor(t, func() bool {
 			mu.Lock()
 			defer mu.Unlock()
-			if connect.CodeOf(err) == connect.CodeUnavailable {
+			if untilEnd {
 				return ended
 			}
 			return failed
@@ -290,17 +309,9 @@ func TestTheKeeperKeepsTheWordThatTheReviewsAreAvailable(t *testing.T) {
 // TestTheKeeperTriesAgainWhileTheControlPlaneCannotBeReached: a heartbeat
 // outside a supervision that cannot reach the control plane is sent again
 // an interval later, while the lease holds.
-//
-// The lease is 3 seconds, so the interval is 1 second, and the first
-// heartbeat is due at once. The heartbeat sent again is due a second later
-// and the lease ends a second after that, which leaves a second for a busy
-// machine. Only one heartbeat fails: the heartbeat after a second failure is
-// due when the lease ends (decision 0205), and the fake refuses a call after
-// its deadline (getpumi/pumi#340, getpumi/pumi#343). The test takes about a
-// second for that reason.
 func TestTheKeeperTriesAgainWhileTheControlPlaneCannotBeReached(t *testing.T) {
 	t.Parallel()
-	service := &fakeService{leaseTimeout: time.Hour}
+	service := &fakeService{}
 	var calls atomic.Int32
 	// failedAt is when the first heartbeat failed and retriedAt when the
 	// next one came; only the fake's hook writes them, before the keeper
@@ -315,9 +326,6 @@ func TestTheKeeperTriesAgainWhileTheControlPlaneCannotBeReached(t *testing.T) {
 		return nil
 	}
 	r := leasedRun(service)
-	const timeout = 3 * time.Second
-	interval := heartbeatInterval(timeout)
-	r.renewAt(time.Now().Add(-interval), timeout)
 	r.startKeeper(t.Context())
 	renewed := service.awaitHeartbeats(1)
 	r.stopKeeper()
@@ -326,8 +334,8 @@ func TestTheKeeperTriesAgainWhileTheControlPlaneCannotBeReached(t *testing.T) {
 	}
 	// A late wake only makes the gap longer, so the lower bound holds on a
 	// busy machine.
-	if gap := retriedAt.Sub(failedAt); gap < interval/2 {
-		t.Errorf("the keeper sent the heartbeat again %v after the one that failed, want about an interval, %v", gap, interval)
+	if gap := retriedAt.Sub(failedAt); gap < testBeat/2 {
+		t.Errorf("the keeper sent the heartbeat again %v after the one that failed, want about an interval, %v", gap, testBeat)
 	}
 }
 
@@ -335,7 +343,8 @@ func TestTheKeeperTriesAgainWhileTheControlPlaneCannotBeReached(t *testing.T) {
 // supervision counts, so a supervision that starts more than an interval after
 // the last renewal sends a heartbeat at once, also when its process ends
 // before the first tick.
-// The renewal of the case "due" is half the lease ago, so that the heartbeat
+// The run has the heartbeat interval of the product, a third of the lease. The
+// renewal of the case "due" is half the lease ago, so that the heartbeat
 // is due and the lease has not ended, which would give the heartbeat up at once
 // (getpumi/pumi#344).
 func TestASupervisionBeatsAtOnceWhenAHeartbeatIsDue(t *testing.T) {
@@ -349,6 +358,7 @@ func TestASupervisionBeatsAtOnceWhenAHeartbeatIsDue(t *testing.T) {
 			t.Parallel()
 			service := &fakeService{leaseTimeout: time.Hour}
 			r := leasedRun(service)
+			r.cfg.HeartbeatInterval = 0
 			r.renewAt(time.Now().Add(c.renewed), time.Hour)
 			s := idleSupervision(r, nil)
 			_ = s.stdin.Close()
@@ -411,31 +421,30 @@ func TestASupervisionAfterTheLeaseWasLostEndsTheInvocation(t *testing.T) {
 }
 
 // TestTheTimeoutOfAHeartbeatResponseReplacesTheClaims: the claim gives a long
-// lease timeout and the first heartbeat's response a short one, after which
-// the heartbeats follow the short one's schedule.
+// lease timeout and a heartbeat's response a shorter one, after which the next
+// heartbeat is due a third of the shorter one after that heartbeat was sent,
+// and the lease ends the whole of it after. The test reads when they are due,
+// which the keeper and a supervision wait for, instead of waiting for them.
 //
 // Verifies: GRD-004
 func TestTheTimeoutOfAHeartbeatResponseReplacesTheClaims(t *testing.T) {
 	t.Parallel()
-	// The fake's response gives testLeaseTimeout, 10 s, so that its interval
-	// is a third of that; the claim's gives an interval of a minute, and the
-	// first heartbeat is due at once.
-	service := &fakeService{}
-	r := leasedRun(service)
-	r.claim.LeaseTimeout = durationpb.New(3 * time.Minute)
-	r.claimed = time.Now().Add(-time.Minute)
-	r.startKeeper(t.Context())
-	renewed := false
-	for deadline := time.Now().Add(40 * time.Second); time.Now().Before(deadline) && !renewed; {
-		renewed = service.heartbeatCount() >= 3
-		time.Sleep(5 * time.Millisecond)
+	const answered = 30 * time.Minute
+	r := leasedRun(&fakeService{leaseTimeout: answered})
+	r.cfg.HeartbeatInterval = 0
+	r.claim.LeaseTimeout = durationpb.New(3 * time.Hour)
+	r.countLease()
+	if got := r.nextBeat().Sub(r.claimed); got != time.Hour {
+		t.Fatalf("the first heartbeat is due %v after the claim, want a third of its lease, %v", got, time.Hour)
 	}
-	r.stopKeeper()
-	if !renewed {
-		t.Errorf("the keeper sent %d heartbeats in 40 s, want three on the schedule of the response's timeout, every third of 10 s", service.heartbeatCount())
+	if _, ok := r.keepOnce(t.Context()); !ok {
+		t.Fatalf("the keeper lost the lease: %v", r.lost)
 	}
-	if r.leaseTimeout != testLeaseTimeout {
-		t.Errorf("the lease timeout is %v, want the response's %v", r.leaseTimeout, testLeaseTimeout)
+	if got := r.nextBeat().Sub(r.renewed); got != answered/3 {
+		t.Errorf("the next heartbeat is due %v after the last, want a third of the response's timeout, %v", got, answered/3)
+	}
+	if got := r.leaseEnd().Sub(r.renewed); got != answered {
+		t.Errorf("the lease ends %v after the last heartbeat, want the response's timeout, %v", got, answered)
 	}
 }
 
@@ -473,10 +482,10 @@ func TestNoKeeperStartsAfterTheLeaseIsLost(t *testing.T) {
 }
 
 // leasedRun returns a run of the fake service's invocation, claimed now with
-// the test's lease, whose lease the runner renews.
+// the test's lease, whose lease the runner renews each testBeat.
 func leasedRun(service runnerv1alpha1connect.RunnerServiceClient) *run {
 	return &run{
-		cfg:   Config{Service: service, LogInterval: 20 * time.Millisecond},
+		cfg:   Config{Service: service, LogInterval: 20 * time.Millisecond, HeartbeatInterval: testBeat},
 		claim: &runnerv1alpha1.ClaimResponse{LeaseNumber: 4, LeaseTimeout: durationpb.New(testLeaseTimeout)},
 		doc:   &runnerv1alpha1.Invocation{Invocation: "plan-1/1"}, claimed: time.Now(), lease: lease{keepsLease: true}, log: &logBuffer{},
 	}
@@ -522,19 +531,16 @@ func (f *fakeService) heartbeatCount() int {
 }
 
 // awaitHeartbeats waits until the service has had n more heartbeats than when
-// it was called, and reports whether they came. It gives up after a time far
-// longer than n heartbeats take on the fixture's lease, even under load: ten
-// intervals for each, and at least 5 s. The
-// hooks of the fakes call it, which have no test to report to, so it does
-// not use waitFor.
+// it was called, and reports whether they came. It gives up after 30 s, far
+// longer than they take also under load. The hooks of the fakes call it, which
+// have no test to report to, so it does not use waitFor.
 func (f *fakeService) awaitHeartbeats(n int) bool {
 	want := f.heartbeatCount() + n
-	wait := max(5*time.Second, time.Duration(10*n)*heartbeatInterval(testLeaseTimeout))
-	for deadline := time.Now().Add(wait); time.Now().Before(deadline); {
+	for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); {
 		if f.heartbeatCount() >= want {
 			return true
 		}
-		time.Sleep(testLeaseTimeout / 10)
+		time.Sleep(5 * time.Millisecond)
 	}
 	return false
 }
@@ -542,9 +548,8 @@ func (f *fakeService) awaitHeartbeats(n int) bool {
 // TestAHeartbeatRenewsTheLeaseFromWhenItWasSent: the lease that a heartbeat
 // renews is counted from when the runner sent it, not from when the control
 // plane answered, so a slow answer cannot make the runner believe that the
-// lease lasts longer than the control plane holds it (decision 0205). The
-// tests of failHeartbeatsAfterTheAdapterStarts rely on this rule
-// (getpumi/pumi#362).
+// lease lasts longer than the control plane holds it (decision 0205,
+// getpumi/pumi#362).
 func TestAHeartbeatRenewsTheLeaseFromWhenItWasSent(t *testing.T) {
 	t.Parallel()
 	const answer = 200 * time.Millisecond
@@ -637,18 +642,17 @@ func TestTheFakeRefusesACallAfterItsDeadline(t *testing.T) {
 // the keeper's, is given up when the lease would end, so a heartbeat that
 // hangs, rather than failing at once, cannot keep the adapter running after
 // the lease ended (decision 0205, getpumi/pumi#344). The heartbeats are those
-// of failHeartbeatsAfterTheAdapterStarts, which renew the lease for 2 s once
+// of failHeartbeatsAfterTheAdapterStarts, which renew the lease for a second once
 // the adapter started, except that the first that would fail hangs instead,
 // until the call's deadline or for hang, far longer than the lease, and then
 // answers, so that the fake refuses it as a real control plane would. The test
-// takes about 2 s, because the rule is a lease that ends in real time, and
+// takes about a second, because the rule is a lease that ends in real time, and
 // runs the whole RunOne because the rule is that the adapter stops.
 func TestAHeartbeatThatHangsEndsAtTheLeaseEnd(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, "stop")
-	const lease = 2 * time.Second
 	const hang = 30 * time.Second
-	f.failHeartbeatsAfterTheAdapterStarts(t, lease)
+	f.failHeartbeatsAfterTheAdapterStarts(t, endingLease)
 	fail := f.service.onHeartbeat
 	// hungAt is when the heartbeat began to hang; only the hook writes it,
 	// before RunOne returns. Only one hangs, and the later ones fail at once,
@@ -671,7 +675,7 @@ func TestAHeartbeatThatHangsEndsAtTheLeaseEnd(t *testing.T) {
 		t.Fatalf("no heartbeat hung; RunOne = %v, %v", ran, err)
 	}
 	if after := time.Since(hungAt); after >= hang/2 {
-		t.Errorf("the runner stopped the adapter %v after the heartbeat began to hang for %v; want at the lease end, within the lease of %v", after, hang, lease)
+		t.Errorf("the runner stopped the adapter %v after the heartbeat began to hang for %v; want at the lease end, within the lease of %v", after, hang, endingLease)
 	}
 	if want := "the lease of plan-1/1 ended at"; !ran || err == nil || !strings.Contains(err.Error(), want) {
 		t.Errorf("RunOne = %v, %v; want true and an error that says %q", ran, err, want)
@@ -742,19 +746,16 @@ func hangOnce(when func() bool, hang time.Duration) (hook func(context.Context) 
 // keep the adapter running after the lease ended (decision 0205,
 // getpumi/pumi#380); the run ends with the error that names the lease end.
 // The heartbeats are those of failHeartbeatsAfterTheAdapterStarts, which renew
-// the lease for 2 s once the adapter started; the first batch after the
-// adapter started hangs for hang, far longer than the lease. The test takes
-// 2 to 3.5 s, as the lease ends 2 s after the heartbeat after the adapter's
-// start, because the rule is a lease that ends in real time, and runs the
-// whole RunOne because the rule is that the adapter stops. The batch that
-// hangs is the one that carries the adapter's lines after its process id.
+// the lease for a second once the adapter started; the first batch after one of
+// them failed, which carries the runner's note of that, hangs for hang, far
+// longer than the lease. The test takes about a second, because the rule is a
+// lease that ends in real time, and runs the whole RunOne because the rule is
+// that the adapter stops.
 func TestALogBatchThatHangsEndsAtTheLeaseEnd(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, "stop")
-	const lease = 2 * time.Second
 	const hang = 30 * time.Second
-	f.failHeartbeatsAfterTheAdapterStarts(t, lease)
-	hook, hungAt := hangOnce(f.adapterStarted(t), hang)
+	hook, hungAt := hangOnce(f.failHeartbeatsAfterTheAdapterStarts(t, endingLease), hang)
 	f.service.onSendLog = hook
 	ran, err := RunOne(t.Context(), f.cfg)
 	at, hung := hungAt()
@@ -762,7 +763,7 @@ func TestALogBatchThatHangsEndsAtTheLeaseEnd(t *testing.T) {
 		t.Fatalf("no log batch hung; RunOne = %v, %v", ran, err)
 	}
 	if after := time.Since(at); after >= hang/2 {
-		t.Errorf("the runner stopped the adapter %v after the log batch began to hang for %v; want at the lease end, within the lease of %v", after, hang, lease)
+		t.Errorf("the runner stopped the adapter %v after the log batch began to hang for %v; want at the lease end, within the lease of %v", after, hang, endingLease)
 	}
 	if want := "the lease of plan-1/1 ended at"; !ran || err == nil || !strings.Contains(err.Error(), want) {
 		t.Errorf("RunOne = %v, %v; want true and an error that says %q", ran, err, want)
@@ -777,24 +778,25 @@ func TestALogBatchThatHangsEndsAtTheLeaseEnd(t *testing.T) {
 // runner sends for the report while the keeper renews the lease, is given up
 // when the lease ends, so a batch that hangs cannot hold the runner past the
 // lease end either (getpumi/pumi#380); the runner reports nothing and returns
-// the error that names the lease end. The heartbeats renew the lease for 4 s
-// until the adapter exited and then cannot reach the control plane, and the
-// last batch hangs for hang, far longer than the lease. The heartbeats are the
-// test's own, not those of failHeartbeatsAfter, which renews the lease once
-// more after its start, which here would come during the batch. The lease is
-// 4 s so that heartbeats that come late on a busy machine, as CI's have by
-// more than 2 s, do not end it before the adapter runs. The test takes up to
-// 4 s, because the rule is a lease that ends in real time.
+// the error that names the lease end. Once the adapter exited, one heartbeat
+// renews the lease for 4 s and the later ones cannot reach the control plane,
+// and the last batch hangs for hang, far longer than the lease. The test takes
+// 4 s, because the rule is a lease that ends in real time, and the runner has to
+// send the last batch before that end, also on a slow computer.
 func TestALastLogBatchThatHangsEndsAtTheLeaseEnd(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, "success with a last line")
 	const lease = 4 * time.Second
 	const hang = 30 * time.Second
-	f.service.claim.LeaseTimeout = durationpb.New(lease)
-	f.service.setLeaseTimeout(lease)
 	f.cfg.LogInterval = time.Hour
 	var exited atomic.Bool
-	f.gateway.onClose = func() { exited.Store(true) }
+	f.gateway.onClose = func() {
+		f.service.setLeaseTimeout(lease)
+		if !f.service.awaitHeartbeats(1) {
+			t.Error("no heartbeat renewed the lease after the adapter exited")
+		}
+		exited.Store(true)
+	}
 	f.service.onHeartbeat = func(context.Context) error {
 		if exited.Load() {
 			return unreachable

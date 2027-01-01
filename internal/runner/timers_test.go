@@ -118,7 +118,7 @@ func (f *firedByTest) fire(t *testing.T) {
 	// t.Fatal.
 	select {
 	case <-f.started:
-	case <-time.After(10 * time.Second):
+	case <-time.After(time.Minute):
 		t.Error("the product did not start the timer")
 		return
 	}

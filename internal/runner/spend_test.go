@@ -22,9 +22,9 @@ import (
 
 // heartbeatCap is how many heartbeats a test waits for the usage it expects
 // before it cancels the run anyway, so that a run that never carries it ends
-// and the test fails instead of hanging: the heartbeats of 10 s on the
-// fixture's lease, so that the wait does not grow with the lease.
-var heartbeatCap = int(10 * time.Second / heartbeatInterval(testLeaseTimeout))
+// and the test fails instead of hanging: those of a minute, far longer
+// than the adapter takes to start under load.
+const heartbeatCap = int(time.Minute / testBeat)
 
 // cancelOnUsage makes the heartbeats carry a cancel request once a heartbeat
 // carried a usage for which seen is true, or after heartbeatCap heartbeats. It

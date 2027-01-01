@@ -14,7 +14,6 @@ import (
 	"getpumi.dev/pumi/api/events"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	"google.golang.org/protobuf/types/known/durationpb"
 )
 
 // readFixture returns a fixture whose invocation is a read of the check results
@@ -145,9 +144,9 @@ func TestTheRunnerWaitsTheCheckIntervalBeforeARead(t *testing.T) {
 	if waited := adapterStart(t, f.service.log()).Sub(claimed); waited < interval {
 		t.Errorf("the forge adapter started %v after the claim, want no sooner than %v", waited, interval)
 	}
-	// Half the heartbeats due in the wait, as the runner sends them late
-	// under load, and at least one.
-	if n, want := renewed.Load(), max(1, int64(interval/heartbeatInterval(testLeaseTimeout))/2); n < want {
+	// A few of the 80 heartbeats due in the wait, as the runner sends them late
+	// under load.
+	if n, want := renewed.Load(), int64(3); n < want {
 		t.Errorf("the runner sent %d heartbeats while it waited, want at least %d, the lease renewed", n, want)
 	}
 	if seconds := report.GetResult().GetUsage().GetSeconds(); seconds >= int64(interval/time.Second) {
@@ -274,10 +273,8 @@ func TestACancelSeenByTheHeartbeatAfterTheWaitKeepsTheForgeAdapterFromStarting(t
 	t.Parallel()
 	f := readFixture(t, passedAndPending)
 	f.cfg.CheckInterval = 200 * time.Millisecond
-	// A lease of an hour sends the first heartbeat after 20 minutes, so the
-	// only heartbeat before the adapter would start is the one after the wait.
-	f.service.claim.LeaseTimeout = durationpb.New(time.Hour)
-	f.service.leaseTimeout = time.Hour
+	// No heartbeat is due during the test, so the only heartbeat before the adapter would start is the one after the wait.
+	f.cfg.HeartbeatInterval = time.Hour
 	f.service.cancelAt = 1
 	ctx, stop := context.WithTimeout(t.Context(), time.Minute)
 	defer stop()

@@ -118,6 +118,11 @@ type Config struct {
 	// LogInterval is how often the runner sends a batch of the adapter's
 	// standard error; DefaultLogInterval when zero.
 	LogInterval time.Duration
+	// HeartbeatInterval is how often the runner sends a heartbeat; a third of
+	// the lease timeout when zero, which is what pumi uses. A test sets it short
+	// to see what a heartbeat brings soon without a lease so short that a slow
+	// computer lets it end (getpumi/pumi#401).
+	HeartbeatInterval time.Duration
 	// Blobs is the blob store of the runner's tenant, to which the runner
 	// uploads the output files that the adapter reports (decisions 0033
 	// and 0160).

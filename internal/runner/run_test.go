@@ -48,7 +48,7 @@ const fakeAdapterPIDDir = "PUMI_FAKE_ADAPTER_PID_DIR"
 
 // fakeAdapterPIDDelay is the environment variable that holds how long the fake
 // adapter waits after it started before it writes its process id, as a
-// duration such as "1500ms": a process that is slow to start, as one is under
+// duration such as "300ms": a process that is slow to start, as one is under
 // load. It is unset for most tests.
 const fakeAdapterPIDDelay = "PUMI_FAKE_ADAPTER_PID_DELAY"
 
@@ -124,10 +124,6 @@ func fakeAdapter(mode string) int {
 	fmt.Fprintf(os.Stderr, "%spid %d\n", fakeAdapterPrefix, os.Getpid())
 	fmt.Fprintf(os.Stderr, "%sstarted as %s\n", fakeAdapterPrefix, os.Args[0])
 	fmt.Fprintf(os.Stderr, "%s%s\n", fakeAdapterPrefix, fakeHarnessVersion)
-	if err := writeStart(); err != nil {
-		fmt.Fprintln(os.Stderr, fakeAdapterPrefix+"the start could not be written:", err)
-		return 9
-	}
 	if d, err := time.ParseDuration(os.Getenv(fakeAdapterPIDDelay)); err == nil {
 		time.Sleep(d)
 	}
@@ -491,23 +487,6 @@ func resultOK(r *harnessv1alpha1.Result) (int, bool) {
 	return result(r), true
 }
 
-// writeStart writes the time at which the fake adapter started, in
-// nanoseconds since the epoch, to the file start in the directory that
-// fakeAdapterPIDDir names, before the delay of its process id. A test that
-// asks when the wall-time limit of 4 s ends reads it. It writes the file as
-// writePID does.
-func writeStart() error {
-	root, err := os.OpenRoot(os.Getenv(fakeAdapterPIDDir))
-	if err != nil {
-		return err
-	}
-	defer func() { _ = root.Close() }()
-	if err := root.WriteFile("start.new", []byte(strconv.FormatInt(time.Now().UnixNano(), 10)), 0o600); err != nil {
-		return err
-	}
-	return root.Rename("start.new", "start")
-}
-
 // writePID writes the process id to the file pid in the directory that
 // fakeAdapterPIDDir names, or to the file child for a process that the
 // fake adapter started. It writes the id to another name first and renames
@@ -860,15 +839,15 @@ func (f *fakeService) log() string {
 	return string(f.logs)
 }
 
-// testLeaseTimeout is the lease timeout of the fake service, short so
-// that the runner sends heartbeats during a test, and long enough that a
-// heartbeat answers before its deadline, the lease end, under the load of the
-// other tests: the fake refuses a heartbeat after its deadline
-// (getpumi/pumi#343). With 30 ms, about a hundred tests lost their lease so
-// when six runs of the package ran at once on one CPU, with 300 ms a few, and
-// with 1 s three did in CI, and with 3 s one did, where the runner sent
-// heartbeats more than 2 s late under the load of the other packages' tests.
-const testLeaseTimeout = 10 * time.Second
+// testLeaseTimeout is the lease timeout of the fake service, far longer than a
+// test, so that no lease ends because the computer is slow. A test whose rule is
+// the end of a lease sets a short one at the moment it needs it
+// (getpumi/pumi#401).
+const testLeaseTimeout = time.Hour
+
+// testBeat is the time between the heartbeats of the fixture's runner, so that
+// one comes soon whatever the lease.
+const testBeat = 50 * time.Millisecond
 
 // fixture is a repository, a fake service that hands out one invocation
 // of its tree and the configuration of a runner for them.
@@ -936,8 +915,9 @@ func newFixture(t *testing.T, mode string) *fixture {
 		WorkDir:    workDir,
 		// Long enough for an adapter that stops on its own to start, which
 		// takes a while with the race detector.
-		Grace:       10 * time.Second,
-		LogInterval: 20 * time.Millisecond,
+		Grace:             10 * time.Second,
+		LogInterval:       20 * time.Millisecond,
+		HeartbeatInterval: testBeat,
 	}}
 }
 
@@ -1017,14 +997,12 @@ func checkEmpty(t *testing.T, dir string) {
 	}
 }
 
-// TestASuccessfulInvocation takes over five seconds, because the fake adapter
-// runs longer than a heartbeat interval of the fixture's lease, a third of
-// 10 s, so that a heartbeat comes while it runs also when the runner is slow
-// under load.
+// TestASuccessfulInvocation runs an adapter that runs longer than several
+// heartbeat intervals, so that heartbeats come while it runs.
 func TestASuccessfulInvocation(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, "success")
-	setFake(t, fakeAdapterPIDDelay, "5s")
+	setFake(t, fakeAdapterPIDDelay, "300ms")
 	report := f.runOne(t)
 	if report.GetInvocation() != "plan-1/1" || report.GetLeaseNumber() != 4 {
 		t.Errorf("the report is of %s with the lease %d, want plan-1/1 with 4", report.GetInvocation(), report.GetLeaseNumber())
@@ -1350,7 +1328,7 @@ func TestATreeTheRepositoryDoesNotHaveFailsTheInvocation(t *testing.T) {
 func TestACancelStopsTheAdapter(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, "stop")
-	f.service.cancelAt = 2
+	f.cancelOnceWritten("pid")
 	report := f.runOne(t)
 	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED {
 		t.Errorf("the outcome is %v, want cancelled (decision 0035); the log is\n%s", report.GetOutcome(), f.service.log())
@@ -1581,140 +1559,142 @@ func TestAnAdapterDoneBeforeTheLimitSucceeds(t *testing.T) {
 	}
 }
 
-// TestTheLimitHoldsWhileHeartbeatsFail takes about five seconds, because the
-// rule is the wall-time limit of a process while its heartbeats fail. The
-// heartbeat that renews the lease after the gateway opened, which the runner
-// does before it starts the adapter, comes at most 1 s after the open and
-// renews it for 7.5 s, so the lease outlasts the limit of 4 s and the stop that
-// follows it, and the time the runner takes to prepare the workspace under the
-// load of the other tests, during which the keeper renews the lease (decision
-// 0666), cannot end it before the limit; the next heartbeat, at most 3.5 s
-// after the open, fails before the limit, which counts from the start of the
-// adapter's process, however late the adapter writes its process id (decisions
-// 0205, 0583 and 0586).
+// TestTheLimitHoldsWhileHeartbeatsFail: the wall-time limit stops the adapter
+// while the heartbeats fail and the lease holds (decision 0205). The test fires
+// the limit through the seam once heartbeats failed under the supervision that
+// holds it, so no time of the test depends on the computer's speed.
 func TestTheLimitHoldsWhileHeartbeatsFail(t *testing.T) {
 	t.Parallel()
-	checkTheLimitHoldsWhileHeartbeatsFail(t, "")
+	checkTheLimitHoldsWhileHeartbeatsFail(t, newFixture(t, "stop"))
 }
 
 // TestTheLimitHoldsWhileHeartbeatsFailAndTheAdapterIsSlowToStart is the test
-// above for an adapter that writes its process id 1.5 s after it started, as
-// one does under the load of CI. The time the adapter takes to write it does
-// not move the failing heartbeat after the limit.
+// above for an adapter that is slow to start, as one is under load: the limit
+// and the failing heartbeats do not wait for it.
 func TestTheLimitHoldsWhileHeartbeatsFailAndTheAdapterIsSlowToStart(t *testing.T) {
 	t.Parallel()
-	checkTheLimitHoldsWhileHeartbeatsFail(t, "1500ms")
+	setFake(t, fakeAdapterPIDDelay, slowStart)
+	checkTheLimitHoldsWhileHeartbeatsFail(t, newFixture(t, "stop"))
 }
 
-func checkTheLimitHoldsWhileHeartbeatsFail(t *testing.T, pidDelay string) {
+// slowStart is how long an adapter that is slow to start takes.
+const slowStart = "300ms"
+
+// checkTheLimitHoldsWhileHeartbeatsFail runs the invocation of f, whose
+// heartbeats fail from when the gateway opened it, before the adapter starts,
+// and fires its wall-time limit after two of them failed while the supervision
+// that holds the limit ran; the second shows that the supervision went on after
+// the first. A hook of f's heartbeats runs before they fail.
+func checkTheLimitHoldsWhileHeartbeatsFail(t *testing.T, f *fixture) {
 	t.Helper()
-	f := newFixture(t, "stop")
-	if pidDelay != "" {
-		setFake(t, fakeAdapterPIDDelay, pidDelay)
+	var opened atomic.Bool
+	var failed atomic.Int32
+	onOpen, onHeartbeat := f.gateway.onOpen, f.service.onHeartbeat
+	f.gateway.onOpen = func() {
+		if onOpen != nil {
+			onOpen()
+		}
+		opened.Store(true)
 	}
-	failed := f.failHeartbeatsAfterTheGatewayOpens(t, limitLease)
-	f.withLimit(4)
-	report, elapsed := f.timedRunOne(t)
+	f.service.onHeartbeat = func(ctx context.Context) error {
+		failing := opened.Load()
+		if onHeartbeat != nil {
+			if err := onHeartbeat(ctx); err != nil {
+				return err
+			}
+		}
+		if !failing {
+			return nil
+		}
+		failed.Add(1)
+		return unreachable
+	}
+	f.withLimit(3_600)
+	wall := newFiredByTest()
+	f.cfg.timers.wall = wall.make
+	report := f.runOneDriven(t, func() {
+		defer wall.fire(t)
+		waitFor(t, func() bool {
+			select {
+			case <-wall.started:
+				return true
+			default:
+				return false
+			}
+		})
+		// The keeper stopped before the limit started, so these are the
+		// supervision's.
+		before := failed.Load()
+		waitFor(t, func() bool { return failed.Load() >= before+2 })
+	})
 	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED {
 		t.Errorf("the outcome is %v, want cap reached; the log is\n%s", report.GetOutcome(), f.service.log())
 	}
-	if elapsed < 4*time.Second {
-		t.Errorf("the runner stopped the adapter after %v, before the limit of 4s", elapsed)
-	}
-	if failed.within(4*time.Second) == 0 {
-		t.Errorf("no heartbeat failed while the adapter ran, before its limit of 4s; they failed at %v", failed.offsets)
-	}
 }
 
-// limitLease is the lease that the heartbeat after the gateway's open gives
-// in the tests of the wall-time limit of 4 s while heartbeats fail: long
-// enough to outlast the limit and the stop after it, and short enough that a
-// heartbeat, a third of it later, fails before the limit.
-const limitLease = 7500 * time.Millisecond
-
-// TestTheLimitHoldsWhenAHeartbeatIsSlowAtTheStart takes about nine seconds, for
-// the reason TestTheLimitHoldsWhileHeartbeatsFail does and because the runner
-// waits for a heartbeat that takes a second before it opens the gateway. Each
-// heartbeat that enters the fake before the fake adapter wrote its process id
-// takes a second, as one can under the load of CI, and gives the lease
-// slowLease, as the claim does, so the keeper sends them one after another,
-// each answered before its deadline, the lease end, which the fake honors
-// (getpumi/pumi#343), and the one it sends as the runner starts the adapter
-// finds the process id when it reaches the fake. The runner counts the lease that a heartbeat renews from when it was
-// sent, so the heartbeat that renews the lease once the adapter started must be
-// one that was sent after it started, or the lease ends before the limit
-// (getpumi/pumi#362).
+// TestTheLimitHoldsWhenAHeartbeatIsSlowAtTheStart is
+// TestTheLimitHoldsWhileHeartbeatsFail with heartbeats that the control plane
+// takes four intervals to answer until the adapter runs. The keeper then sends
+// them one after another, so one is on its way when the adapter starts, and the
+// supervision, which waits for it before it starts the limit, holds the limit
+// all the same (getpumi/pumi#362).
 func TestTheLimitHoldsWhenAHeartbeatIsSlowAtTheStart(t *testing.T) {
 	t.Parallel()
-	checkTheLimitHoldsWhenAHeartbeatIsSlowAtTheStart(t, "")
+	checkTheLimitHoldsWhenAHeartbeatIsSlowAtTheStart(t)
 }
 
 // TestTheLimitHoldsWhenAHeartbeatIsSlowAtTheStartAndTheAdapterIsSlowToStart is
-// the test above for an adapter that writes its process id 1.5 s after it
-// started.
+// the test above for an adapter that is slow to start.
 func TestTheLimitHoldsWhenAHeartbeatIsSlowAtTheStartAndTheAdapterIsSlowToStart(t *testing.T) {
 	t.Parallel()
-	checkTheLimitHoldsWhenAHeartbeatIsSlowAtTheStart(t, "1500ms")
+	setFake(t, fakeAdapterPIDDelay, slowStart)
+	checkTheLimitHoldsWhenAHeartbeatIsSlowAtTheStart(t)
 }
 
-func checkTheLimitHoldsWhenAHeartbeatIsSlowAtTheStart(t *testing.T, pidDelay string) {
+func checkTheLimitHoldsWhenAHeartbeatIsSlowAtTheStart(t *testing.T) {
 	t.Helper()
 	f := newFixture(t, "stop")
-	if pidDelay != "" {
-		setFake(t, fakeAdapterPIDDelay, pidDelay)
-	}
+	started := f.adapterStarted(t)
 	// The keeper sends heartbeats one after another from the first.
 	f.gateway.onOpen = func() { f.service.awaitHeartbeats(1) }
-	failed := f.failHeartbeatsAfterTheGatewayOpens(t, limitLease)
-	// The helper gave the claim startLease; the slow heartbeats need
-	// slowLease from the claim on.
-	f.service.claim.LeaseTimeout = durationpb.New(slowLease)
-	started := f.adapterStarted(t)
-	fail := f.service.onHeartbeat
-	f.service.onHeartbeat = func(ctx context.Context) error {
-		// Until the renewal gave the long lease: a heartbeat that fails
-		// after it fails at once, as the test of the limit needs.
-		if !started() && f.service.timeout() < limitLease {
-			f.service.setLeaseTimeout(slowLease)
-			time.Sleep(time.Second)
+	f.service.onHeartbeat = func(context.Context) error {
+		if !started() {
+			time.Sleep(4 * testBeat)
 		}
-		return fail(ctx)
+		return nil
 	}
-	f.withLimit(4)
-	report, elapsed := f.timedRunOne(t)
-	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED {
-		t.Errorf("the outcome is %v, want cap reached; the log is\n%s", report.GetOutcome(), f.service.log())
-	}
-	if elapsed < 4*time.Second {
-		t.Errorf("the runner stopped the adapter after %v, before the limit of 4s", elapsed)
-	}
-	if failed.within(4*time.Second) == 0 {
-		t.Errorf("no heartbeat failed while the adapter ran, before its limit of 4s; they failed at %v", failed.offsets)
-	}
+	checkTheLimitHoldsWhileHeartbeatsFail(t, f)
 }
 
-// TestAnUnreachableControlPlaneStopsTheAdapterWhenTheLeaseEnds takes over two
-// seconds, because the rule is a lease that ends in real time while its
-// heartbeats fail. The heartbeats succeed until the one after the first that
-// finds the adapter started, which renews the lease for 2 s from when it was
-// sent, so the time the runner takes to prepare the workspace under the load
-// of the other tests, during which the keeper renews the lease (decision 0666),
-// cannot end the lease before the adapter starts; 2 s leaves room for two
-// failed heartbeats, every third of it (decisions 0583 and 0586).
+// TestAnUnreachableControlPlaneStopsTheAdapterWhenTheLeaseEnds takes about a
+// second, because the rule is a lease that ends in real time while its
+// heartbeats fail. Once the adapter runs, two heartbeats fail while the lease
+// is still the long one, so that the test sees the runner go on after the
+// first whatever the computer's speed; the next one renews the lease for a
+// second, and the later ones fail (decisions 0583 and 0586).
 func TestAnUnreachableControlPlaneStopsTheAdapterWhenTheLeaseEnds(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, "stop")
-	const lease = 2 * time.Second
-	failed := f.failHeartbeatsAfterTheAdapterStarts(t, lease)
+	started := f.adapterStarted(t)
+	f.failHeartbeatsAfterTheAdapterStarts(t, endingLease)
+	then := f.service.onHeartbeat
+	var failed atomic.Int32
+	f.service.onHeartbeat = func(ctx context.Context) error {
+		if started() && failed.Load() < 2 {
+			failed.Add(1)
+			return unreachable
+		}
+		return then(ctx)
+	}
 	start := time.Now()
 	ran, err := RunOne(t.Context(), f.cfg)
-	if !ran || err == nil || !strings.Contains(err.Error(), "lease") {
+	if !ran || err == nil || !strings.Contains(err.Error(), "the lease of plan-1/1 ended at") {
 		t.Errorf("RunOne = %v, %v; want true and an error that says the lease ended", ran, err)
 	}
-	if elapsed := time.Since(start); elapsed < lease {
-		t.Errorf("the runner stopped the adapter after %v, before the lease of %v ended (decision 0205)", elapsed, lease)
+	if elapsed := time.Since(start); elapsed < endingLease {
+		t.Errorf("the runner stopped the adapter after %v, before the lease of %v ended (decision 0205)", elapsed, endingLease)
 	}
-	if n := failed.count(); n < 2 {
+	if n := failed.Load(); n < 2 {
 		t.Errorf("%d heartbeats failed before the runner stopped, want it to go on after the first failed", n)
 	}
 	if len(f.service.reports) != 0 {
@@ -1723,153 +1703,32 @@ func TestAnUnreachableControlPlaneStopsTheAdapterWhenTheLeaseEnds(t *testing.T) 
 	f.checkGone(t)
 }
 
-// slowLease is the lease that the claim and the slow heartbeats give in the
-// tests of a heartbeat that is slow at the start. A heartbeat that takes a
-// second is sent when the one before it returns, a second after that one was
-// sent, so its deadline, the lease end that the one before renewed, must be
-// more than two seconds after the one before was sent.
-const slowLease = 3 * time.Second
-
-// startLease is the lease that the claim and the heartbeats give in the tests
-// of failHeartbeatsAfterTheAdapterStarts until the heartbeat that renews the
-// lease after the adapter started: heartbeats come every 0.5 s, so the one
-// that finds the adapter started comes at most 0.5 s after it started, and the
-// one that renews the lease 0.5 s after that.
-const startLease = 1500 * time.Millisecond
+// endingLease is the lease that ends in the tests whose rule is that it does,
+// which wait it out.
+const endingLease = time.Second
 
 // failHeartbeatsAfterTheAdapterStarts makes the fake service's heartbeats
-// succeed until one has succeeded that was sent after the fake adapter wrote
-// its process id, which renews the lease for lease, and makes every later one
-// fail as a control plane that cannot be reached. A heartbeat that finds the
-// process id is not that one, because the runner may have sent it before the
-// adapter started, and counts the lease that it renews from when it was sent
-// (getpumi/pumi#362); the runner sends each heartbeat after the last one
-// returned, so the next one is. It sets the fake service's onHeartbeat, and
-// the claim's lease and every lease before that renewal to startLease. The
-// heartbeats while the runner prepares the run, which the keeper sends
-// (decision 0666), so renew the lease however long the preparation takes on a
-// busy machine. It returns the count of heartbeats that failed.
-func (f *fixture) failHeartbeatsAfterTheAdapterStarts(t *testing.T, lease time.Duration) *heartbeatFailures {
+// succeed with the fixture's long lease until the fake adapter wrote its
+// process id, one more succeed with lease, and every later one fail as a
+// control plane that cannot be reached, so that the lease ends then and not
+// before. It sets the fake service's onHeartbeat, and returns a function that
+// reports whether a heartbeat has failed.
+func (f *fixture) failHeartbeatsAfterTheAdapterStarts(t *testing.T, lease time.Duration) (failed func() bool) {
 	t.Helper()
-	return f.failHeartbeatsAfter(t, lease, f.adapterStarted(t))
-}
-
-// failHeartbeatsAfterTheGatewayOpens is failHeartbeatsAfterTheAdapterStarts
-// for the tests of the wall-time limit, which count the time from the start of
-// the adapter's process, and so would depend on how long the adapter takes to
-// write its process id: the heartbeats start to fail a fixed time after the
-// runner opened the gateway, which it does before it starts the adapter, so
-// the process starts no earlier. The one that renews the lease is the one
-// after the first that finds the gateway open, which comes at most 0.5 s
-// after it, as every heartbeat does, and the first that fails 2.5 s after the
-// renewal, a third of limitLease, so at most about 3.5 s after the gateway
-// opened, which is before the limit of 4 s that counts from the adapter's
-// start, however late the adapter writes its process id. The lease of 7.5 s
-// that the renewal gives was sent after the gateway opened, so it ends at least
-// 7.5 s after, which is 3.5 s after the limit, to stop the adapter, and report,
-// when the adapter starts within a few moments of the open. An onOpen hook that
-// the fixture has is kept, so a test sets it before it calls this.
-func (f *fixture) failHeartbeatsAfterTheGatewayOpens(t *testing.T, lease time.Duration) *heartbeatFailures {
-	t.Helper()
-	var opened atomic.Bool
-	hook := f.gateway.onOpen
-	f.gateway.onOpen = func() {
-		if hook != nil {
-			hook()
-		}
-		opened.Store(true)
-	}
-	return f.failHeartbeatsAfter(t, lease, opened.Load)
-}
-
-// failHeartbeatsAfter is the common part of the two: the heartbeats succeed
-// with startLease until one finds started true, one more succeeds with lease,
-// and every later one fails.
-func (f *fixture) failHeartbeatsAfter(t *testing.T, lease time.Duration, started func() bool) *heartbeatFailures {
-	t.Helper()
-	f.service.claim.LeaseTimeout = durationpb.New(startLease)
-	f.service.setLeaseTimeout(startLease)
-	var seen, renewedOnce atomic.Bool
-	failed := &heartbeatFailures{since: f.adapterStartTime(t)}
+	started := f.adapterStarted(t)
+	var renewed, failing atomic.Bool
 	f.service.onHeartbeat = func(context.Context) error {
-		if !seen.Load() {
-			seen.Store(started())
-			return nil
-		}
-		if renewedOnce.CompareAndSwap(false, true) {
+		switch {
+		case !started():
+		case !renewed.Swap(true):
 			f.service.setLeaseTimeout(lease)
-			return nil
+		default:
+			failing.Store(true)
+			return unreachable
 		}
-		failed.add()
-		return unreachable
+		return nil
 	}
-	return failed
-}
-
-// heartbeatFailures records when the fake service's heartbeats failed, as the
-// time since the fake adapter started, which is also when its wall-time limit
-// starts to count (give or take the time the runner takes to start it).
-type heartbeatFailures struct {
-	// since returns the time at which the fake adapter started, and false
-	// while it has not.
-	since func() (time.Time, bool)
-
-	mu      sync.Mutex
-	offsets []time.Duration
-}
-
-// add records a failed heartbeat now. One that fails before the adapter
-// started has a negative offset.
-func (h *heartbeatFailures) add() {
-	offset := -time.Nanosecond
-	if start, ok := h.since(); ok {
-		offset = time.Since(start)
-	}
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.offsets = append(h.offsets, offset)
-}
-
-// count returns how many heartbeats failed.
-func (h *heartbeatFailures) count() int {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	return len(h.offsets)
-}
-
-// within returns how many heartbeats failed after the adapter started and
-// before it had run for limit: the failures that show that the wall-time limit
-// holds while heartbeats fail. One that comes after the limit has stopped the
-// adapter shows nothing.
-func (h *heartbeatFailures) within(limit time.Duration) int {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	n := 0
-	for _, d := range h.offsets {
-		if d >= 0 && d < limit {
-			n++
-		}
-	}
-	return n
-}
-
-// adapterStartTime returns a function that returns the time at which the fake
-// adapter of the fixture started, from the file start that it writes first,
-// and false while it has not written it.
-func (f *fixture) adapterStartTime(t *testing.T) func() (time.Time, bool) {
-	t.Helper()
-	pids := openRoot(t, f.pidDir)
-	return func() (time.Time, bool) {
-		data, err := pids.ReadFile("start")
-		if err != nil {
-			return time.Time{}, false
-		}
-		nanos, err := strconv.ParseInt(string(data), 10, 64)
-		if err != nil {
-			return time.Time{}, false
-		}
-		return time.Unix(0, nanos), true
-	}
+	return failing.Load
 }
 
 // adapterStarted returns a function that reports whether the fake adapter of
@@ -1883,13 +1742,6 @@ func (f *fixture) adapterStarted(t *testing.T) func() bool {
 	}
 }
 
-// timeout returns the lease that the fake service's heartbeats give now.
-func (f *fakeService) timeout() time.Duration {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.leaseTimeout
-}
-
 // setLeaseTimeout sets the lease that the fake service's heartbeats give from
 // the next one on.
 func (f *fakeService) setLeaseTimeout(d time.Duration) {
@@ -1901,8 +1753,6 @@ func (f *fakeService) setLeaseTimeout(d time.Duration) {
 func TestALogBatchThatCannotBeSentGoesAgain(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, "success")
-	f.service.claim.LeaseTimeout = durationpb.New(time.Minute)
-	f.service.leaseTimeout = time.Minute
 	f.service.logFailures = 1
 	report := f.runOne(t)
 	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
@@ -1913,14 +1763,11 @@ func TestALogBatchThatCannotBeSentGoesAgain(t *testing.T) {
 	}
 }
 
-// lastBatchFails returns a fixture whose lease holds for a minute and whose log
-// is one batch, the last, which the control plane refuses with err once the
+// lastBatchFails returns a fixture whose log is one batch, the last, which the control plane refuses with err once the
 // adapter exited.
 func lastBatchFails(t *testing.T, err error) *fixture {
 	t.Helper()
 	f := newFixture(t, "success with a last line")
-	f.service.claim.LeaseTimeout = durationpb.New(time.Minute)
-	f.service.leaseTimeout = time.Minute
 	f.cfg.LogInterval = time.Hour
 	var exited atomic.Bool
 	f.gateway.onClose = func() { exited.Store(true) }
@@ -2237,13 +2084,13 @@ func TestAPinThatIsNotLowercaseHexadecimalIsRefused(t *testing.T) {
 	}
 }
 
-// waitFor waits until done reports true, for at most ten seconds, and
+// waitFor waits until done reports true, for at most a minute, and
 // fails the test when it does not.
 func waitFor(t *testing.T, done func() bool) {
 	t.Helper()
-	for deadline := time.Now().Add(10 * time.Second); !done(); {
+	for deadline := time.Now().Add(time.Minute); !done(); {
 		if time.Now().After(deadline) {
-			t.Error("waited ten seconds in vain")
+			t.Error("waited a minute in vain")
 			return
 		}
 		time.Sleep(5 * time.Millisecond)

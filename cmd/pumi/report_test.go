@@ -15,7 +15,6 @@ import (
 
 	"getpumi.dev/pumi/api/events"
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	"getpumi.dev/pumi/internal/controlplane"
 )
 
 // usage is the tokens, the cost and the runs cut off that pumi report --json
@@ -190,8 +189,7 @@ func planOf(t *testing.T, c *commandClone, args ...string) reportPlan {
 // recorded tokens, which the plan's total still includes.
 //
 // It takes a few seconds, because it starts pumi run and the test adapter as a
-// process, and the spend reaches the log with the next heartbeat of the lease,
-// which shortLease brings to every two seconds (decisions 0583 and 0586). No
+// process (decisions 0583 and 0586). No
 // smaller scope proves what it proves: that the spend of a real adapter's call
 // goes through the gateway, the runner's heartbeat and the control plane into
 // the log, and that after a real pumi run was stopped with its lease held, the
@@ -208,7 +206,7 @@ func planOf(t *testing.T, c *commandClone, args ...string) reportPlan {
 func TestTheReportShowsTheSpendOfARunCutOff(t *testing.T) {
 	t.Parallel()
 	c := newCommandClone(t, "tracks", adapterCallsThenWaits)
-	r := c.startWith(func(plane *controlplane.Config) { plane.LeaseTimeout = shortLease })
+	r := c.startBeating()
 	c.must("add", "--track", "a", "a1")
 	recorded := dataOf(t, c.waitEvent(r, events.TypeUsageRecorded), &eventsv1alpha1.UsageRecorded{})
 	if got, want := recorded.GetUsage().GetTokens(), int64(testInputTokens+testOutputTokens); got != want {

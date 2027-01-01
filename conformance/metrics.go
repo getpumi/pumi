@@ -179,7 +179,7 @@ func playMetrics(t T, a *MetricsAdapter, s metricsScenario) {
 	if err != nil {
 		t.Fatalf("conformance: %v", err)
 	}
-	t.Cleanup(p.end)
+	t.Cleanup(p.kill)
 	// The adapter reads one invocation and ends, so its standard input
 	// closes at once.
 	p.closeStdin()

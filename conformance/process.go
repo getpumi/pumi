@@ -30,6 +30,11 @@ type process struct {
 	done      chan struct{}
 	waitErr   error
 	closeOnce sync.Once
+	// mu guards reaped, which is set once the adapter was waited for. From
+	// then on the system can give its number, which is its group's too, to
+	// another process, so nothing may be killed by it (getpumi/pumi#401).
+	mu     sync.Mutex
+	reaped bool
 }
 
 // copies are where a run also copies the whole of the adapter's standard
@@ -49,15 +54,17 @@ func start(path, dir string, env []string, inv *harnessv1alpha1.Invocation, grac
 	if all != nil {
 		stdout, stderr = io.MultiWriter(stdout, all.stdout), io.MultiWriter(stderr, all.stderr)
 	}
-	p.cmd = &exec.Cmd{
-		Path: path, Args: []string{path}, Dir: dir, Env: env,
-		Stdout: stdout, Stderr: stderr,
-		// After the adapter exits, Wait waits this long for the copies of
-		// its output to end, which a process it started can hold open.
-		WaitDelay: grace,
-	}
+	p.cmd = &exec.Cmd{Path: path, Args: []string{path}, Dir: dir, Env: env}
 	ownGroup(p.cmd)
 	if p.stdin, err = p.cmd.StdinPipe(); err != nil {
+		return nil, err
+	}
+	outPipe, err := p.cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	errPipe, err := p.cmd.StderrPipe()
+	if err != nil {
 		return nil, err
 	}
 	if err := p.cmd.Start(); err != nil {
@@ -67,11 +74,56 @@ func start(path, dir string, env []string, inv *harnessv1alpha1.Invocation, grac
 		defer close(p.written)
 		_, _ = p.stdin.Write(append(line, '\n'))
 	}()
+	var copying sync.WaitGroup
+	copying.Go(func() { _, _ = io.Copy(stdout, outPipe) })
+	copying.Go(func() { _, _ = io.Copy(stderr, errPipe) })
+	copied := make(chan struct{})
 	go func() {
-		p.waitErr = p.cmd.Wait()
-		close(p.done)
+		defer close(copied)
+		copying.Wait()
+	}()
+	go func() {
+		defer close(p.done)
+		p.waitErr = p.wait(copied, grace)
+		<-copied
 	}()
 	return p, nil
+}
+
+// wait waits for the adapter to exit and then up to grace for its output to
+// end, which copied says and which a process that the adapter started can hold
+// open. It then kills what the adapter left behind in its group, and only then
+// waits for the adapter itself, which lets its number go. It returns the error
+// of that wait, or exec.ErrWaitDelay when the adapter exited with status 0 and
+// its output did not end.
+func (p *process) wait(copied <-chan struct{}, grace time.Duration) error {
+	if !awaitExit(p.cmd.Process) {
+		// What the adapter left behind stays: by the time it is known to have
+		// exited, its number may be another process's.
+		<-copied
+		err := p.cmd.Wait()
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		p.reaped = true
+		return err
+	}
+	timer := time.NewTimer(grace)
+	defer timer.Stop()
+	heldOpen := false
+	select {
+	case <-copied:
+	case <-timer.C:
+		heldOpen = true
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	_ = killGroup(p.cmd.Process)
+	err := p.cmd.Wait()
+	p.reaped = true
+	if err == nil && heldOpen {
+		return exec.ErrWaitDelay
+	}
+	return err
 }
 
 // closeStdin asks the adapter to stop, once the invocation line is
@@ -98,15 +150,15 @@ func (p *process) waitFor(d time.Duration) bool {
 	}
 }
 
-// kill kills the adapter and the processes it started, and waits for it.
+// kill kills the adapter and the processes it started, unless they have ended,
+// and waits for the adapter.
 func (p *process) kill() {
-	_ = killGroup(p.cmd.Process)
+	p.mu.Lock()
+	if !p.reaped {
+		_ = killGroup(p.cmd.Process)
+	}
+	p.mu.Unlock()
 	<-p.done
-}
-
-// end kills what the adapter left behind after it exited.
-func (p *process) end() {
-	_ = killGroup(p.cmd.Process)
 }
 
 // outcome is how a run of the adapter ended.

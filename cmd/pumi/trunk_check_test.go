@@ -60,13 +60,7 @@ func TestPumiRunPrintsAFailedTrunkCheckAndGoesOn(t *testing.T) {
 	c := newCommandClone(t, "tracks", adapterWritesAFile)
 	git(t, c.dir, exec.CommandContext(t.Context(), "git", "branch", "--move", "main", "elsewhere"))
 	r := c.start()
-	deadline := time.Now().Add(commandWait)
-	for !strings.Contains(r.out.String(), "the trunk check failed") {
-		if time.Now().After(deadline) {
-			t.Fatalf("pumi run printed no failed trunk check; its output:\n%s", r.out.String())
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
+	c.waitOutput(r, "the trunk check failed")
 	c.status("--config", c.config)
 	r.stop(t)
 }

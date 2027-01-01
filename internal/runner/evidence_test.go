@@ -1207,10 +1207,9 @@ func TestAFailedEvidenceCheckEndsAsAFailedRun(t *testing.T) {
 func TestACancelReachesACommandThatEndsBeforeTheNextHeartbeat(t *testing.T) {
 	t.Parallel()
 	f := judgeFixture(t, reviewWith(ran("test -f go.mod", 0, "")))
-	// No heartbeat is due for 10 s, so only the heartbeat at the start of
+	// No heartbeat is due during the test, so only the heartbeat at the start of
 	// the rerun can carry the cancel.
-	f.service.claim.LeaseTimeout = durationpb.New(30 * time.Second)
-	f.service.leaseTimeout = 30 * time.Second
+	f.cfg.HeartbeatInterval = time.Hour
 	f.service.cancelWhen = func() bool {
 		checkouts, err := filepath.Glob(filepath.Join(f.cfg.WorkDir, "*", "evidence"))
 		return err == nil && len(checkouts) > 0
@@ -1229,8 +1228,7 @@ func TestTheRunnerKeepsTheLeaseWhileItResolvesTheQuotes(t *testing.T) {
 	// at the start carries the cancel that arrived since the last one, and
 	// the check stops.
 	f := judgeFixture(t, reviewWith(fileQuote("go.mod", "1")))
-	f.service.claim.LeaseTimeout = durationpb.New(30 * time.Second)
-	f.service.leaseTimeout = 30 * time.Second
+	f.cfg.HeartbeatInterval = time.Hour
 	f.service.cancelWhen = func() bool {
 		checkouts, err := filepath.Glob(filepath.Join(f.cfg.WorkDir, "*", "evidence"))
 		return err == nil && len(checkouts) > 0
@@ -1242,20 +1240,20 @@ func TestTheRunnerKeepsTheLeaseWhileItResolvesTheQuotes(t *testing.T) {
 	}
 }
 
-// TestARerunKeepsTheLeaseThatEarlierHeartbeatsRenewed takes about two seconds,
-// because the rule is a lease that ends in real time while a rerun sleeps; the
-// times are the shortest that leave the fake adapter room to start under the
-// load of the other tests (decisions 0583 and 0586).
+// TestARerunKeepsTheLeaseThatEarlierHeartbeatsRenewed takes about three
+// seconds, because the rule is a lease that would end in real time while a rerun
+// sleeps. The claim's lease has to last until the first heartbeat, which comes
+// testBeat after the claim, also on a slow computer, which has sent one over two
+// seconds late (decisions 0583 and 0586).
 //
 // Verifies: EVD-003
 func TestARerunKeepsTheLeaseThatEarlierHeartbeatsRenewed(t *testing.T) {
 	t.Parallel()
-	// The claim's lease of 1 s has ended when the last command runs again,
-	// while the heartbeats during the first rerun renewed it for 3 s.
+	// The claim's lease has ended when the last command runs again, while the
+	// heartbeats renewed it for the fixture's.
 	marker := filepath.Join(t.TempDir(), "unreachable")
-	f := judgeFixture(t, reviewWith(ran("sleep 2", 0, ""), ran("touch "+marker, 0, ""), ran("test -f go.mod", 0, "")))
-	f.service.claim.LeaseTimeout = durationpb.New(time.Second)
-	f.service.leaseTimeout = 3 * time.Second
+	f := judgeFixture(t, reviewWith(ran("sleep 3", 0, ""), ran("touch "+marker, 0, ""), ran("test -f go.mod", 0, "")))
+	f.service.claim.LeaseTimeout = durationpb.New(3 * time.Second)
 	f.cfg.Service = &failingHeartbeats{fakeService: f.service, when: func() bool { return exists(marker) }, err: unreachable}
 	checkProblems(t, checkOf(t, f))
 }

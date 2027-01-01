@@ -219,7 +219,7 @@ func runAdapter(t T, w *world, inv *harnessv1alpha1.Invocation, env []string, st
 	if err != nil {
 		t.Fatalf("conformance: %v", err)
 	}
-	t.Cleanup(p.end)
+	t.Cleanup(p.kill)
 	if stop {
 		return stopAdapter(t, w, p)
 	}

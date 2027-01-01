@@ -157,8 +157,8 @@ const Asked = shared.Asked
 // the plan's whole life: the times it ran an invocation in doubt or a failed
 // invocation again from a state with no gate (decisions 0201 and 0237). While
 // the plan's last agent run was cut off by a stop of Pumi and has not run again,
-// the attempt that it was is not counted, so that it can run again when it was
-// the last one (decision 0761).
+// the count is one less, so that it can run again when the attempts are used up,
+// by it or by the runs before it (decision 0761).
 func attempts() Projection {
 	return Projection{
 		Fact: "attempts",
@@ -195,8 +195,8 @@ type attemptCount struct {
 	lost bool
 }
 
-// value returns the count without the attempt of a run that a stop of Pumi cut
-// off and that has not run again.
+// value returns the count, one less while a run that a stop of Pumi cut off has
+// not run again.
 func (c *attemptCount) value() int64 {
 	if c.lost && c.n > 0 {
 		return c.n - 1

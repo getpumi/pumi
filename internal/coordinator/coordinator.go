@@ -38,8 +38,9 @@ type Project struct {
 	Config string
 	// Running is whether the project's run goes on.
 	Running bool
-	// Reason is why the project does not run, or empty while it runs, starts or
-	// stops.
+	// Reason is why the project does not run, or empty while it runs, starts for
+	// the first time or stops. A further try keeps the reason until the project
+	// runs.
 	Reason string
 	// RetryAt is when the coordinator tries a project that stopped with an error
 	// again, or zero when it does not try it by itself.
@@ -94,6 +95,12 @@ func WithClock(clock Clock) Option {
 	return func(c *Coordinator) { c.clock = clock }
 }
 
+// WithReport makes the coordinator call report each time that the project name
+// does not start or stops running because of err, also one that cannot be read.
+func WithReport(report func(name string, err error)) Option {
+	return func(c *Coordinator) { c.report = report }
+}
+
 // namePattern is what a project's name may be, because the name is also the
 // name of the project's directory.
 var namePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
@@ -119,6 +126,8 @@ type Coordinator struct {
 	dir   string
 	start Start
 	clock Clock
+	// report is called with why a project does not run.
+	report func(name string, err error)
 
 	// addMu serializes Add, so that a project is stopped and started again
 	// without another Add between.
@@ -141,7 +150,7 @@ type Coordinator struct {
 // New returns the coordinator of the projects in the data directory dir, which
 // start runs, changed by opts. It runs nothing until Run.
 func New(dir string, start Start, opts ...Option) *Coordinator {
-	c := &Coordinator{dir: dir, start: start, clock: realClock{}, projects: map[string]*entry{}, started: make(chan struct{})}
+	c := &Coordinator{dir: dir, start: start, clock: realClock{}, report: func(string, error) {}, projects: map[string]*entry{}, started: make(chan struct{})}
 	for _, opt := range opts {
 		opt(c)
 	}
@@ -253,6 +262,9 @@ func (c *Coordinator) runOnce(ctx context.Context, r *entry) (lasted time.Durati
 	err := r.unreadable
 	if err == nil {
 		err = c.start(ctx, Project{Name: r.rec.Name, Clone: r.rec.Clone, Config: r.rec.Config}, r.env, ready)
+	}
+	if err != nil && ctx.Err() == nil {
+		c.report(r.rec.Name, err)
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()

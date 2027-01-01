@@ -58,6 +58,15 @@ func lostRun(t *testing.T, state string, processEnded bool, denied ...string) *s
 }
 
 // Verifies: SVC-008
+func TestALostPushUsesAnAttempt(t *testing.T) {
+	t.Parallel()
+	fired := firedOf(t, lostRun(t, "pushing", true))
+	if len(fired) != 1 || fired[0].GetToState() != "pushing" || fired[0].GetLostRun() {
+		t.Fatalf("the kernel fired %v, want the retry of pushing with no lost_run", fired)
+	}
+}
+
+// Verifies: SVC-008
 func TestALostAgentRunRunsAgain(t *testing.T) {
 	t.Parallel()
 	t.Run("the process ended", func(t *testing.T) {

@@ -171,6 +171,7 @@ func TestInstall(t *testing.T) {
 		"after a failed install": checkInstalledAfterAFailure,
 		"under the home":         checkInstalledUnderTheHome,
 		"another service runs":   checkAnotherServiceRuns,
+		"a relative data home":   checkRelativeState,
 		"lingering refused":      checkLingeringRefused,
 		"no user manager":        checkNoUserManager,
 		"no user manager on WSL": checkNoUserManagerOnWSL,
@@ -265,6 +266,19 @@ func checkInstalledUnderTheHome(t *testing.T) {
 	}
 }
 
+// checkRelativeState: the service refuses a data directory that is not absolute,
+// so the install does too.
+func checkRelativeState(t *testing.T) {
+	t.Helper()
+	f := newInstallFixture(t, nil, "XDG_STATE_HOME=state")
+	if _, err := f.install("6.1.0-generic"); err == nil || !strings.Contains(err.Error(), "XDG_STATE_HOME") {
+		t.Errorf("pumi install with a relative XDG_STATE_HOME = %v, want a failure that names it", err)
+	}
+	if _, ok := f.unit(); ok {
+		t.Error("the install wrote a unit")
+	}
+}
+
 // checkAnotherServiceRuns: a service that systemd does not run keeps the
 // installed one from listening, so the install changes nothing.
 func checkAnotherServiceRuns(t *testing.T) {
@@ -278,6 +292,11 @@ func checkAnotherServiceRuns(t *testing.T) {
 	}
 	if _, ok := f.unit(); ok {
 		t.Error("the install wrote a unit")
+	}
+	// It listens where PUMI_SERVICE says, not at the default address.
+	elsewhere := newInstallFixture(t, []string{"systemctl --user is-active"}, "PUMI_SERVICE="+f.address)
+	if _, err := elsewhere.install("6.1.0-generic"); err == nil || !strings.Contains(err.Error(), f.address) {
+		t.Errorf("pumi install beside a service at PUMI_SERVICE = %v, want a failure that names %s", err, f.address)
 	}
 	// The service that answers is the installed one.
 	f.env.vars = append(f.env.vars, fakeFail+"=")

@@ -404,20 +404,10 @@ func TestAProjectIsAddedAndListed(t *testing.T) {
 	}
 	s.waitListed("one", "running")
 
-	// With no name and no clone, the clone is the current directory, kept under the
-	// name that it has.
-	out, err := s.pumi(clones[0].dir, "project", "add", "--config", clones[0].config)
-	if err != nil || !strings.HasPrefix(out, "one\trunning\t"+clones[0].dir) {
-		t.Errorf("pumi project add with no name = %v, %q; want the project one running", err, out)
-	}
-	// A clone named after the flags is kept under its directory's name.
-	out, err = s.pumi(".", "project", "add", "--config", clones[1].config, clones[1].dir)
-	if err != nil || !strings.HasPrefix(out, filepath.Base(clones[1].dir)+"\trunning\t"+clones[1].dir) {
-		t.Errorf("pumi project add of a clone = %v, %q; want it under its directory's name", err, out)
-	}
+	checkTheNamesOfClones(t, s, clones)
 
 	// Another clone under the name in use is refused.
-	out, err = s.pumi(t.TempDir(), "project", "add", "--config", clones[1].config, "--name", "one")
+	out, err := s.pumi(t.TempDir(), "project", "add", "--config", clones[1].config, "--name", "one")
 	if err == nil || !strings.Contains(out+err.Error(), "one") {
 		t.Errorf("pumi project add of another clone under the name returned %v, %q; want a failure that names the project", err, out)
 	}
@@ -431,6 +421,31 @@ func TestAProjectIsAddedAndListed(t *testing.T) {
 		out, err = s.pumi(clones[0].dir, args...)
 		if err == nil || !strings.Contains(out+err.Error(), "no Pumi service runs") || !strings.Contains(out+err.Error(), "pumi start") {
 			t.Errorf("pumi %s with no service = %v, %q; want that no Pumi service runs and that pumi start starts one", args, err, out)
+		}
+	}
+}
+
+// checkTheNamesOfClones adds clones[0], which the service keeps as one, without a
+// name, from its directory and through a link, and clones[1] from elsewhere.
+func checkTheNamesOfClones(t *testing.T, s *service, clones []*commandClone) {
+	t.Helper()
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(clones[0].dir, link); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		dir   string
+		clone *commandClone
+		args  []string
+		name  string
+	}{
+		{clones[0].dir, clones[0], nil, "one"},
+		{link, clones[0], nil, "one"},
+		{".", clones[1], []string{clones[1].dir}, filepath.Base(clones[1].dir)},
+	} {
+		out, err := s.pumi(tc.dir, append([]string{"project", "add", "--config", tc.clone.config}, tc.args...)...)
+		if err != nil || !strings.HasPrefix(out, tc.name+"\trunning\t"+tc.clone.dir) {
+			t.Errorf("pumi project add in %s with %q = %v, %q; want the project %s running", tc.dir, tc.args, err, out, tc.name)
 		}
 	}
 }
@@ -643,6 +658,9 @@ func TestACommandSaysWhyItReachesNoService(t *testing.T) {
 	// No service ever ran, so there is no token.
 	if err := list(); err == nil || !strings.Contains(err.Error(), "no Pumi service runs") {
 		t.Errorf("pumi project list where no service ran = %v, want that no Pumi service runs", err)
+	}
+	if err := list("PUMI_SERVICE=" + address); err == nil || !strings.Contains(err.Error(), "runs with other data") {
+		t.Errorf("pumi project list with no token of a service that runs = %v, want that it runs with other data", err)
 	}
 	writeFile(t, state, filepath.Join("pumi", "token"), "the-token-of-other-data\n")
 	if err := list("PUMI_SERVICE=" + address); err == nil || !strings.Contains(err.Error(), filepath.Join(state, "pumi")) || strings.Contains(err.Error(), "the-token") {

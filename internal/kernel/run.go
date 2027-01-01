@@ -2265,9 +2265,11 @@ func (r *planRun) transition(ctx context.Context, e *cloudeventsv1.CloudEvent, t
 }
 
 // runsLostAgain reports whether the transition t on trigger runs again an agent
-// run that a stop of Pumi cut off, which uses no attempt (requirement SVC-008).
+// run that a stop of Pumi cut off, which uses no attempt (requirement SVC-008). A
+// forge action that runs again uses one.
 func (r *planRun) runsLostAgain(trigger string, t workflow.Transition) bool {
-	return trigger == InDoubt && t.Action == "retry" && t.Target == r.state && r.k.processEnded[r.invocation]
+	return trigger == InDoubt && t.Action == "retry" && t.Target == r.state && r.k.processEnded[r.invocation] &&
+		r.k.documents[r.invocation].GetComponent().GetKind() == harnessv1alpha1.Component_KIND_AGENT_RUN
 }
 
 // escalationQuestion returns the question of an escalation into the state

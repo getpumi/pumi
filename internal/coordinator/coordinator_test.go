@@ -219,7 +219,8 @@ func TestAProjectThatCannotBeReadLeavesTheOthers(t *testing.T) {
 	}
 
 	second := newFake()
-	again := coordinator.New(dir, second.run)
+	reported := make(chan string, 1)
+	again := coordinator.New(dir, second.run, coordinator.WithReport(func(name string, err error) { reported <- name + ": " + err.Error() }))
 	running(t, again)
 	if got := second.next(t).project.Name; got != "good" {
 		t.Errorf("the new coordinator started %q, want good", got)
@@ -227,6 +228,9 @@ func TestAProjectThatCannotBeReadLeavesTheOthers(t *testing.T) {
 	listed := waitEnded(t, again, "broken", "the record of the project broken")
 	if _, found := listed["half"]; found || len(listed) != 2 {
 		t.Errorf("the list is %+v, want good and broken", listed)
+	}
+	if got := <-reported; !strings.HasPrefix(got, "broken: the record of the project broken") {
+		t.Errorf("the coordinator reported %q, want why the project broken does not run", got)
 	}
 	if p := add(t, again, "broken", "/clones/broken", nil); !p.Running {
 		t.Errorf("adding the broken project again returned %+v, want it running", p)
@@ -638,8 +642,8 @@ func TestAProjectWhoseFilesCannotBeWrittenRunsOn(t *testing.T) {
 	running(t, c)
 	add(t, c, "alpha", "/clones/alpha", nil)
 	old := f.next(t)
-	// A directory in the place of the file that is written first.
-	if err := os.Mkdir(filepath.Join(dir, "projects", "alpha", "environment.tmp"), 0o700); err != nil {
+	// A directory with something in it in the place of the file that is written first.
+	if err := os.MkdirAll(filepath.Join(dir, "projects", "alpha", "environment.tmp", "full"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := c.Add(t.Context(), "alpha", "/clones/alpha", "/clones/alpha/new.txtpb", nil); err == nil {

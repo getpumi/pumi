@@ -120,22 +120,24 @@ func overlay(base, over []string) []string {
 // projectStarter returns the function that starts a project of the service: the
 // run of its clone with its configuration file, in the service's environment
 // with the project's own over it (requirement SVC-004), the log held as "the
-// Pumi service" (requirement SVC-006), and its output prefixed by its name, with
-// why the run did not start or ended. A log that another process holds keeps the
+// Pumi service" (requirement SVC-006), and its output prefixed by its name. A log that another process holds keeps the
 // project from running only for now (requirement SVC-005).
 func projectStarter(env environment, out io.Writer) coordinator.Start {
 	return func(ctx context.Context, p coordinator.Project, vars []string, ready func()) error {
 		own := environment{vars: overlay(env.vars, namedBy(p.Config, vars)), providers: env.providers}
-		w := &prefixWriter{w: out, prefix: "[" + p.Name + "] "}
+		w := &prefixWriter{w: out, prefix: prefixOf(p.Name)}
 		err := runEmbeddedWith(ctx, own, p.Clone, p.Config, w, runOptions{holder: "the Pumi service", ready: ready})
-		if err != nil && ctx.Err() == nil {
-			_, _ = fmt.Fprintf(w, "the project does not run: %v\n", err)
-		}
 		if errors.Is(err, embeddedlog.ErrHeld) {
 			return coordinator.Busy(err)
 		}
 		return err
 	}
+}
+
+// prefixOf returns what starts each line of the service's output about the
+// project name.
+func prefixOf(name string) string {
+	return "[" + name + "] "
 }
 
 // namedBy returns the entries of vars that the configuration file at path names
@@ -177,7 +179,9 @@ func startService(ctx context.Context, env environment, listen string, out io.Wr
 		return err
 	}
 	shared := &lockedWriter{w: out}
-	coord := coordinator.New(data, projectStarter(env, shared))
+	coord := coordinator.New(data, projectStarter(env, shared), coordinator.WithReport(func(name string, err error) {
+		_, _ = fmt.Fprintf(shared, "%sthe project does not run: %v\n", prefixOf(name), err)
+	}))
 	handler := router.New(coordinatorProjects{coord}, token)
 	_, _ = fmt.Fprintf(shared, "pumi service listens on %s; its data is in %s; stop it with Ctrl-C.\n", listener.Addr(), data)
 	ctx, cancel := context.WithCancel(ctx)

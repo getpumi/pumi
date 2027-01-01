@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -41,7 +42,7 @@ func noService(address string, cause error) error {
 // the person's token from the data directory. It refuses an address on another
 // computer, to which the token and the project's variables would go unencrypted
 // (decision 0767).
-func projectClient(env environment) (servicev1alpha1connect.ProjectServiceClient, error) {
+func projectClient(ctx context.Context, env environment) (servicev1alpha1connect.ProjectServiceClient, error) {
 	address := serviceAddress(env)
 	if err := router.OnThisComputer(address); err != nil {
 		return nil, fmt.Errorf("PUMI_SERVICE: %w", err)
@@ -51,6 +52,9 @@ func projectClient(env environment) (servicev1alpha1connect.ProjectServiceClient
 		return nil, err
 	}
 	token, err := router.ReadToken(data)
+	if errors.Is(err, fs.ErrNotExist) && router.Runs(ctx, address) {
+		return nil, otherData(address, data, err)
+	}
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, noService(address, err)
 	}
@@ -58,6 +62,12 @@ func projectClient(env environment) (servicev1alpha1connect.ProjectServiceClient
 		return nil, err
 	}
 	return servicev1alpha1connect.NewProjectServiceClient(router.Client(address, token)), nil
+}
+
+// otherData is the error of a command that finds no token of the service at
+// address in its data directory data.
+func otherData(address, data string, cause error) error {
+	return fmt.Errorf("%s does not hold the token of the service at %s: the service runs with other data, such as with another XDG_STATE_HOME (%w)", data, address, cause)
 }
 
 // callError returns the error of a command whose call of the service failed with
@@ -68,7 +78,7 @@ func callError(env environment, err error) error {
 		return noService(serviceAddress(env), err)
 	case router.Unauthenticated(err):
 		data, _ := dataDir(env)
-		return fmt.Errorf("the service at %s does not take the token in %s: it runs with other data, such as with another XDG_STATE_HOME (%w)", serviceAddress(env), data, err)
+		return otherData(serviceAddress(env), data, err)
 	}
 	return fmt.Errorf("the service refused the call: %w", err)
 }
@@ -84,7 +94,7 @@ func addProject(ctx context.Context, env environment, dir string, req cli.Projec
 	if clone == "" {
 		clone = dir
 	}
-	clone, err := filepath.Abs(clone)
+	clone, err := rootOf(ctx, env, clone)
 	if err != nil {
 		return err
 	}
@@ -108,7 +118,7 @@ func addProject(ctx context.Context, env environment, dir string, req cli.Projec
 	if len(missing) > 0 {
 		return fmt.Errorf("the environment of this terminal lacks %s, which the project needs: set it and add the project again", strings.Join(missing, ", "))
 	}
-	client, err := projectClient(env)
+	client, err := projectClient(ctx, env)
 	if err != nil {
 		return err
 	}
@@ -122,6 +132,21 @@ func addProject(ctx context.Context, env environment, dir string, req cli.Projec
 		return fmt.Errorf("the project %s is kept but does not run: %s", p.GetName(), p.GetReason())
 	}
 	return nil
+}
+
+// rootOf returns the absolute path of the clone that dir is in, the same one for
+// each directory in it and each link to it, so that the clone added again
+// replaces its project. For a directory that git knows no working tree of, it
+// returns the directory itself.
+func rootOf(ctx context.Context, env environment, dir string) (string, error) {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return "", err
+	}
+	if root, err := gitBytes(exec.CommandContext(ctx, "git", "rev-parse", "--show-toplevel"), env.cloneWithAllVariables(abs), ""); err == nil {
+		abs = strings.TrimSuffix(string(root), "\n")
+	}
+	return filepath.EvalSymlinks(abs)
 }
 
 // variablesOf returns the names of the variables that the configuration names
@@ -139,7 +164,7 @@ func variablesOf(cfg *config) []string {
 // listProjects prints the service's projects, each with whether it runs and why
 // not (requirement SVC-003).
 func listProjects(ctx context.Context, env environment, out io.Writer) error {
-	client, err := projectClient(env)
+	client, err := projectClient(ctx, env)
 	if err != nil {
 		return err
 	}

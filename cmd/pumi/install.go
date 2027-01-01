@@ -5,6 +5,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -78,7 +80,8 @@ func onWSL(env environment, release string) bool {
 // also prints the one Windows task that the person adds and what to expect
 // (requirements SVC-010 and SVC-011, decision 0756). It changes nothing when no
 // systemd user manager answers, and when a service that systemd does not run
-// answers at address, where the installed one would fail to listen. It runs no
+// answers at address, where the installed one would fail to listen, or at
+// PUMI_SERVICE, whose projects the installed one would not get. It runs no
 // Windows program: release is the kernel's release, which tells WSL.
 func install(ctx context.Context, env environment, release, address string, out io.Writer) error {
 	i := installer{env: env}
@@ -86,8 +89,13 @@ func install(ctx context.Context, env environment, release, address string, out 
 	if reply, err := i.run(exec.CommandContext(ctx, "systemctl", "--user", "show-environment")); err != nil {
 		return noUserManager(wsl, err, reply)
 	}
-	if router.Runs(ctx, address) && !i.active(ctx) {
-		return fmt.Errorf("a Pumi service that systemd does not run already answers at %s: stop that `pumi start` and run pumi install again; pumi changed nothing", address)
+	if _, err := dataDir(env); err != nil {
+		return err
+	}
+	for _, at := range slices.Compact([]string{address, cmp.Or(env.getenv("PUMI_SERVICE"), address)}) {
+		if router.Runs(ctx, at) && !i.active(ctx) {
+			return fmt.Errorf("a Pumi service that systemd does not run already answers at %s: stop that `pumi start` and run pumi install again; pumi changed nothing", at)
+		}
 	}
 	exe, err := os.Executable()
 	if err != nil {
@@ -265,7 +273,7 @@ func printWindowsTask(out io.Writer, distro string) {
 On WSL, a systemd service does not keep the WSL instance running (Microsoft's
 documentation says so). Add this one task, so that WSL starts when you sign in to
 Windows and keeps running; pumi changes no Windows setting itself. In PowerShell
-on Windows, run as administrator, paste this one line:
+on Windows, run as administrator with your own account, paste this one line:
 
   Register-ScheduledTask -TaskName Pumi -Force -Action (New-ScheduledTaskAction -Execute powershell.exe -Argument '-NoProfile -WindowStyle Hidden -Command wsl.exe -d %s --exec sleep infinity') -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME) -Settings (New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries)
 

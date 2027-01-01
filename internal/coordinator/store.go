@@ -162,13 +162,19 @@ func (c *Coordinator) keep(r *entry, environment map[string]string) error {
 }
 
 // replace writes content to path of root, readable only by the person, by a
-// file that it renames over the old one.
+// file that it renames over the old one once the disk holds it, so that a
+// computer that stops leaves the old content or the new.
 func replace(root *os.Root, path string, content []byte) error {
 	tmp := path + ".tmp"
-	if err := root.WriteFile(tmp, content, 0o600); err != nil {
+	if err := root.Remove(tmp); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	if err := root.Chmod(tmp, 0o600); err != nil {
+	f, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(content)
+	if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
 		return err
 	}
 	return root.Rename(tmp, path)

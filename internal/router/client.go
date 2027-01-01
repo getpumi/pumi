@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
@@ -68,8 +69,14 @@ func Client(address, token string) *connect.Client {
 	return connect.NewClient(connecthttp.NewTransport(httpClient, "http://"+address))
 }
 
+// runsWait is how long Runs waits for an answer, which a program other than Pumi
+// at the address may never give.
+const runsWait = 5 * time.Second
+
 // Runs reports whether a Pumi service answers at address.
 func Runs(ctx context.Context, address string) bool {
+	ctx, cancel := context.WithTimeout(ctx, runsWait)
+	defer cancel()
 	res, err := servicev1alpha1connect.NewHealthServiceClient(Client(address, "")).Running(ctx, &servicev1alpha1.RunningRequest{})
 	return err == nil && res.GetRunning()
 }

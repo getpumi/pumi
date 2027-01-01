@@ -339,6 +339,10 @@ func runKernel(ctx context.Context, kc kernel.Config, git clone, configPath, tru
 		return addChange(ctx, git, tree, change)
 	}
 	if err := wireTrunkCheck(ctx, &kc, git, configPath, trunk, out); err != nil {
+		// A stop kills the git that runs, whose error names only the signal.
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		return err
 	}
 	return kernel.Run(ctx, kc)

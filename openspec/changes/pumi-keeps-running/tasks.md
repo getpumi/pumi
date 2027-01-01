@@ -67,12 +67,17 @@ Write each test first and run it with `go test` of its package (`go test ./cmd/p
 
 - [x] 2.15 `cmd/pumi/install.go`: the unit has `RestartSec=5`, so that systemd's limit of 5 starts in 10 seconds never gives the service up (SVC-010). `TestInstallWritesTheUnitAndStartsIt` asks for it.
   Seen failing: go test ./cmd/pumi -run TestInstallWrites: TestInstallWritesTheUnitAndStartsIt, whose unit has no `RestartSec=5`.
+- [x] 2.16 `internal/coordinator/coordinator.go`: a kept project that cannot be read is listed as not running, with the reason, and the service and the other projects run (SVC-005); a directory with no record, which a stop left while a project was being added, is skipped; the environment is written before the record. `TestAProjectThatCannotBeReadLeavesTheOthers` covers it.
+  Seen failing: go test ./internal/coordinator -run TestAProjectThatCannotBeReadLeavesTheOthers: "Run did not start".
+- [x] 2.17 `cmd/pumi/embedded.go`: a stop that kills the git of the kernel's start is a stop and not an error, which the full run of `cmd/pumi` met once. `TestAStopWhileThePartsStartIsNoError` covers it.
+  Seen failing: go test ./cmd/pumi -run TestAStopWhileThePartsStartIsNoError: "runKernel = git rev-parse: signal: killed:  after a stop, want context.Canceled".
 
 ## 3. Checks
 
 - [x] 3.1 Run `go test ./cmd/pumi -run TestGoldenCases` and record that it passes with no `-update` (1.12).
   Recorded: `go test ./cmd/pumi -run TestGoldenCases -count=1` passes with no `-update` after the change (`ok getpumi.dev/pumi/cmd/pumi 11.113s`); no case kills Pumi, so none changed.
-- [ ] 3.2 Run `make build`, `make test`, `make lint` and `make spdx`, and record that they pass and that every test of group 1 passes. `make imports` fails until 4.1 places `internal/router` and `internal/coordinator`; record its output, which must name only those two packages.
+- [x] 3.2 Run `make build`, `make test`, `make lint` and `make spdx`, and record that they pass and that every test of group 1 passes. `make imports` fails until 4.1 places `internal/router` and `internal/coordinator`; record its output, which must name only those two packages.
+  Recorded: `make build`, `make lint` (0 issues), `make spdx` and `make imports` pass, the last after 4.1. In `make test`, every package passes but `cmd/pumi`, whose one failure, `TestRunServesTheGatewayUntilItStops`, is the defect that 2.17 fixes; with 2.17, the tests of `cmd/pumi` pass.
 
 ## 4. For a person
 

@@ -153,7 +153,8 @@ Commands:
                                        give the service a clone, by default the current
                                        directory, and its configuration file, with PATH
                                        and the variables that the configuration names
-  project list                         list the service's projects and why one does not run
+  project list                         list the service's projects, why one does not run and when
+                                       one that stopped with an error is tried again
   verify --config <file>               check from the repository alone that each commit of
                                        the trunk after refs/pumi/start has a valid
                                        attestation, and print the trunk report; exit with

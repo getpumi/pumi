@@ -101,6 +101,9 @@ func newInstallFixture(t *testing.T, failing []string, vars ...string) *installF
 		t.Fatal(err)
 	}
 	f.env = environment{vars: append([]string{
+		// Without it each fake, the test binary built with -race, sleeps a second
+		// when it exits.
+		"GORACE=atexit_sleep_ms=0",
 		"PATH=" + bin, "HOME=" + f.home, "XDG_CONFIG_HOME=" + filepath.Join(f.home, "config"),
 		fakeCalls + "=" + f.calls, fakeFail + "=" + strings.Join(failing, "\n"),
 	}, vars...)}

@@ -180,6 +180,46 @@ func TestTheProjectsAreKept(t *testing.T) {
 	}
 }
 
+// A project directory that Pumi was stopped in the middle of writing, or that
+// cannot be read, keeps no other project from running.
+//
+// Verifies: SVC-001
+// Verifies: SVC-005
+func TestAProjectThatCannotBeReadLeavesTheOthers(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	first := newFake()
+	c := coordinator.New(dir, first.run)
+	stop := running(t, c)
+	for _, name := range []string{"good", "broken", "half"} {
+		add(t, c, name, "/clones/"+name, nil)
+		first.next(t)
+	}
+	stop()
+	if err := os.WriteFile(filepath.Join(dir, "projects", "broken", "project.json"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// keep writes the record last, so a stop before it leaves a directory
+	// without one: a project that was never added.
+	if err := os.Remove(filepath.Join(dir, "projects", "half", "project.json")); err != nil {
+		t.Fatal(err)
+	}
+
+	second := newFake()
+	again := coordinator.New(dir, second.run)
+	running(t, again)
+	if got := second.next(t).project.Name; got != "good" {
+		t.Errorf("the new coordinator started %q, want good", got)
+	}
+	listed := waitEnded(t, again, "broken", "the record of the project broken")
+	if _, found := listed["half"]; found || len(listed) != 2 {
+		t.Errorf("the list is %+v, want good and broken", listed)
+	}
+	if p := add(t, again, "broken", "/clones/broken", nil); !p.Running {
+		t.Errorf("adding the broken project again returned %+v, want it running", p)
+	}
+}
+
 // Verifies: SVC-003
 func TestAddingAgainReplacesTheProject(t *testing.T) {
 	t.Parallel()

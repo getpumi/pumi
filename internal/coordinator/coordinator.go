@@ -110,9 +110,11 @@ var namePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 // run is a project that the coordinator keeps running: its context, whether it
 // runs, why not and when it is tried again.
 type run struct {
-	rec    record
-	env    []string
-	cancel context.CancelFunc
+	rec record
+	env []string
+	// unreadable is why the project's directory cannot be read, or nil.
+	unreadable error
+	cancel     context.CancelFunc
 	// done is closed when the coordinator neither runs the project nor tries it
 	// again, and ready when the project runs for the first time.
 	done, ready chan struct{}
@@ -197,7 +199,12 @@ func (c *Coordinator) Run(ctx context.Context) error {
 	return nil
 }
 
-// load reads the projects that the data directory keeps, sorted by name.
+// errNoRecord is the error of reading a project's directory that has no record.
+var errNoRecord = errors.New("the project has no record")
+
+// load reads the projects that the data directory keeps, sorted by name. One that
+// cannot be read is kept with why, and does not run until it is added again
+// (requirement SVC-005).
 func (c *Coordinator) load() ([]*run, error) {
 	if err := os.MkdirAll(c.dir, 0o700); err != nil {
 		return nil, fmt.Errorf("creating the data directory: %w", err)
@@ -224,8 +231,13 @@ func (c *Coordinator) load() ([]*run, error) {
 			continue
 		}
 		r, err := readProject(root, d.Name())
-		if err != nil {
-			return nil, err
+		switch {
+		case errors.Is(err, errNoRecord):
+			// The service was stopped while it added the project, so it keeps
+			// none there.
+			continue
+		case err != nil:
+			r = &run{rec: record{Name: d.Name()}, unreadable: err}
 		}
 		out = append(out, r)
 	}
@@ -233,9 +245,12 @@ func (c *Coordinator) load() ([]*run, error) {
 }
 
 // readProject reads the record and the environment of the project that the
-// directory name of root holds.
+// directory name of root holds. It returns errNoRecord when there is none.
 func readProject(root *os.Root, name string) (*run, error) {
 	b, err := root.ReadFile(filepath.Join(projectsDir, name, recordFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, errNoRecord
+	}
 	if err != nil {
 		return nil, fmt.Errorf("reading the project %s: %w", name, err)
 	}
@@ -322,8 +337,10 @@ func (c *Coordinator) runOnce(ctx context.Context, r *run) (lasted time.Duration
 	c.mu.Lock()
 	r.retryAt = time.Time{}
 	c.mu.Unlock()
-	p := Project{Name: r.rec.Name, Clone: r.rec.Clone, Config: r.rec.Config}
-	err := c.start(ctx, p, r.env, ready)
+	err := r.unreadable
+	if err == nil {
+		err = c.start(ctx, Project{Name: r.rec.Name, Clone: r.rec.Clone, Config: r.rec.Config}, r.env, ready)
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	ran := r.running
@@ -395,7 +412,7 @@ func (c *Coordinator) admit(name, clone string) (*run, func(*run), error) {
 	}
 	for _, other := range c.projects {
 		switch {
-		case other.rec.Name == name && other.rec.Clone != clone:
+		case other.rec.Name == name && other.rec.Clone != clone && other.unreadable == nil:
 			return nil, nil, fmt.Errorf("the project %s holds the name: its clone is %s", name, other.rec.Clone)
 		case other.rec.Name != name && other.rec.Clone == clone:
 			return nil, nil, fmt.Errorf("the clone %s is kept as the project %s", clone, other.rec.Name)
@@ -424,7 +441,6 @@ func (c *Coordinator) keep(r *run, environment map[string]string) error {
 			return fmt.Errorf("protecting the directory of the project %s: %w", r.rec.Name, err)
 		}
 	}
-	// The environment first: a project with a record always has one.
 	vars, err := json.Marshal(environment)
 	if err != nil {
 		return err
@@ -433,8 +449,12 @@ func (c *Coordinator) keep(r *run, environment map[string]string) error {
 	if err != nil {
 		return err
 	}
-	for file, content := range map[string][]byte{environmentFile: vars, recordFile: rec} {
-		if err := replace(root, filepath.Join(dir, file), content); err != nil {
+	// The environment first: a project with a record always has one.
+	for _, f := range []struct {
+		name    string
+		content []byte
+	}{{environmentFile, vars}, {recordFile, rec}} {
+		if err := replace(root, filepath.Join(dir, f.name), f.content); err != nil {
 			return fmt.Errorf("keeping the project %s: %w", r.rec.Name, err)
 		}
 	}

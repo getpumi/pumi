@@ -495,8 +495,9 @@ type planRun struct {
 	roleRefused map[string][]refusedCommand
 	// reviewed is whether the plan has fired a planReview transition, after
 	// which an agent run of the plan may not write the requirements of its
-	// change (decision 0328).
-	reviewed bool
+	// change (decision 0328), and reopened whether a replan answer has sent the
+	// plan back to planning since (decision 0768).
+	reviewed, reopened bool
 	// round holds the invocations that the plan requested since its last
 	// transition.fired, in order, and roundTree the input tree of the first:
 	// the runs of one entry into a state, which a state judged by an agent run
@@ -541,6 +542,10 @@ type planRun struct {
 	// plan's last answer sends it back to planning (decision 0632).
 	stopQuestion string
 	replan       bool
+	// planAnswers are the answers that a person gave while the plan was open,
+	// oldest first, which every planning task gives until plan review passes the
+	// plan (decision 0768).
+	planAnswers []planAnswer
 	// declaredSinceCheck is true from a planning output until the next check
 	// reports the paths outside the plan: the scope gate's findings were about
 	// the declared paths that the output replaced (decision 0632).
@@ -1428,6 +1433,7 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 		if r, ok := k.plans[subjectOf(e)]; ok {
 			r.answer = a.GetAnswer()
 			r.followReplan(&a)
+			r.keepAnswer(&a)
 			r.followPersonAnswer(&a)
 			r.followApprovalAnswer(&a)
 		}
@@ -1578,7 +1584,7 @@ var followers = map[string]func(k *kernel, e *cloudeventsv1.CloudEvent) error{
 		if err := unpack(e, &tf); err != nil {
 			return err
 		}
-		k.followReview(&tf)
+		k.followMove(&tf)
 		// Before the round ends: a dispute keeps the round's judges.
 		k.followArbitration(&tf, e.GetAttributes()[events.ExtensionCause].GetCeString())
 		// A new entry into a state starts a new round of its runs.
@@ -2216,10 +2222,8 @@ func (r *planRun) transition(ctx context.Context, e *cloudeventsv1.CloudEvent, t
 		return err
 	}
 	// The invocation that this transition requests is the first that may not
-	// write the requirements (decision 0328).
-	if t.Action == planReviewAction {
-		r.reviewed = true
-	}
+	// write the requirements, or that plans again (decisions 0328 and 0768).
+	r.followPlanMove(t)
 	// The merge that this transition requests names the decision that allowed it
 	// (approved-merge AMG-006).
 	if t.Action == mergeAction {
@@ -2841,11 +2845,10 @@ func (r *planRun) agentTask(ctx context.Context, task string, state *workflowv1a
 	// The next run of a state whose last result was no verdict is told why
 	// (requirement EVD-005).
 	section += r.uncountedSection(state.GetName())
-	// The first agent run after a person answered the plan's escalation gets
-	// the answer (decision 0170).
-	if r.answer != "" {
-		section += "\n" + r.answerSection()
-	}
+	// Every planning run gets the answers that a person gave while the plan was
+	// open (decision 0768), and any other first agent run after a person
+	// answered the plan's escalation gets the answer (decision 0170).
+	section += r.answersSection(inv)
 	// A retry of a stopped invocation is told that it continues earlier work
 	// (decision 0348).
 	if earlier != nil {
@@ -2944,7 +2947,8 @@ func (r *planRun) judgmentSections(inv *workflowv1alpha1.Invoke) string {
 // planningSections returns the sections that only a planning task gets,
 // each after a blank line: the paths that the run that implements the plan
 // may write, so that the planner gives a task outside them to a person
-// (decision 0381); after the spec gate failed the change, the gate's
+// (decision 0381); the plan's last planning output, when it has one (decision
+// 0768); after the spec gate failed the change, the gate's
 // findings (decision 0331); after a compare run, the answers with whether they
 // agree (requirement JDG-007); and after plan review failed the plan or did not agree with one
 // of its changes, plan review's reasons (decision 0388).
@@ -2954,6 +2958,9 @@ func (r *planRun) planningSections() (string, error) {
 		return "", err
 	}
 	sections := "\n" + paths
+	if r.planned {
+		sections += "\n" + r.lastPlanSection()
+	}
 	if r.specFailed {
 		sections += "\n" + r.findingsSection()
 	}

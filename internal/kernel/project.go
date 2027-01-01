@@ -119,34 +119,6 @@ const budgetsAction = "budgets"
 // denied the tree (requirement MTR-009).
 var metricsReport = (&metricsv1alpha1.Report{}).ProtoReflect().Descriptor().FullName()
 
-// fixedPaths returns the path patterns that an agent run of the plan may not
-// write once plan review has passed the plan: the requirements of the plan's
-// change, in the spec deltas under openspec/changes/<plan>/specs/ (decision
-// 0328). It returns none before that.
-func (r *planRun) fixedPaths() []string {
-	if !r.reviewed {
-		return nil
-	}
-	return []string{"openspec/changes/" + r.plan + "/specs/**"}
-}
-
-// followReview records that the plan fired a planReview transition, which
-// the kernel finds by the transition's from-state, trigger and to-state in
-// the workflow, so that it also finds one fired before a restart (decision
-// 0328).
-func (k *kernel) followReview(tf *eventsv1alpha1.TransitionFired) {
-	r, ok := k.plans[tf.GetPlan()]
-	if !ok || r.refinement {
-		return
-	}
-	for _, t := range k.cfg.Workflow.Transitions() {
-		if t.Action == planReviewAction && t.Target == tf.GetToState() && string(t.Trigger) == tf.GetTrigger() && k.inState(tf.GetFromState(), t.State) {
-			r.reviewed = true
-			return
-		}
-	}
-}
-
 // inState reports whether the plan's state is declared, or one of its
 // superstates is.
 func (k *kernel) inState(state, declared string) bool {
@@ -638,19 +610,6 @@ func (r *planRun) reviewReasonsSection() (string, bool) {
 		reasons), true
 }
 
-// answerSection returns the section of the task of an agent run of the plan
-// after a person answered its escalation, until an agent run reports an
-// output: the person's answer (decision 0170).
-func (r *planRun) answerSection() string {
-	var b strings.Builder
-	b.WriteString("## A person's answer\n")
-	if r.stopQuestion != "" {
-		quote(&b, "An implementing run of the plan stopped with this question for a person (decision 0631):", r.stopQuestion)
-	}
-	quote(&b, "The plan stopped and waited for a person, who answered as follows. Follow the answer in this run:", r.answer)
-	return b.String()
-}
-
 // checksFindingsSection returns the section of the task of an implementing
 // run after the checks gate denied the plan's tree: each finding of the last
 // checking result, or none given, as the spec gate's findings go to planning
@@ -946,24 +905,32 @@ func (r *planRun) planningOutputSection() string {
 		b.WriteString("\n- none yet: the plan has no planning output\n")
 		return b.String()
 	}
+	r.writePlan(&b, "The plan's changes to its rough definition of done and to its background, each to be answered by its id:")
+	return b.String()
+}
+
+// writePlan writes the plan's last planning output for planningOutputSection and
+// for a later planning run: the title, the plan, the declared paths, each
+// change under the lead changesLead, the withdrawn changes and the commands.
+func (r *planRun) writePlan(b *strings.Builder, changesLead string) {
 	title := shared.PlanTitle(r.title, r.plan)
-	quote(&b, "The title:", title)
+	quote(b, "The title:", title)
 	if title != strings.Join(strings.Fields(r.title), " ") {
-		quote(&b, "Pumi publishes the title above, because the planning output's title is empty or starts like a trailer. The planning output gave:", r.title)
+		quote(b, "Pumi publishes the title above, because the planning output's title is empty or starts like a trailer. The planning output gave:", r.title)
 	}
-	quote(&b, "The plan:", r.planText)
-	list(&b, "The declared paths:", quoted(r.declared))
+	quote(b, "The plan:", r.planText)
+	list(b, "The declared paths:", quoted(r.declared))
 	items := make([]string, 0, len(r.changes))
 	for _, c := range r.changes {
 		items = append(items, describeChange(c))
 	}
-	list(&b, "The plan's changes to its rough definition of done and to its background, each to be answered by its id:", items)
+	list(b, changesLead, items)
 	if len(r.withdrawn) > 0 {
 		withdrawn := make([]string, 0, len(r.withdrawn))
 		for _, c := range r.withdrawn {
 			withdrawn = append(withdrawn, describeChange(c))
 		}
-		list(&b, "The changes that an earlier planning output made and the last one left out or worded otherwise, which the plan no longer makes:", withdrawn)
+		list(b, "The changes that an earlier planning output made and the last one left out or worded otherwise, which the plan no longer makes:", withdrawn)
 	}
 	commands := make([]string, 0, len(r.commands))
 	for _, c := range r.commands {
@@ -972,8 +939,7 @@ func (r *planRun) planningOutputSection() string {
 	if len(commands) == 0 {
 		commands = []string{"none: the plan lists no commands beyond the project's checks"}
 	}
-	list(&b, "The commands the plan's work needs beyond the project's checks, each with its reason and the task that uses it (decision 0356):", commands)
-	return b.String()
+	list(b, "The commands the plan's work needs beyond the project's checks, each with its reason and the task that uses it (decision 0356):", commands)
 }
 
 // describeCommand returns one line about the command c of a planning output:

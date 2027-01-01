@@ -33,7 +33,7 @@ The service's process SHALL hold the router, which serves the service's API and 
 - **THEN** neither `internal/router` nor `internal/coordinator` imports the other or any other component, and only `cmd/pumi` imports both
 
 ### Requirement: [SVC-003] A person adds and lists projects through the service
-`pumi project add --config <file> [--name <name>] [<clone>]` SHALL give the running service, through its API, the clone, by default that of the current directory, and its configuration file; the service SHALL keep it under its name, by default the name it has or the clone's directory name, and start it. The same clone added again SHALL replace its file and environment and start again; another clone under a name in use SHALL be refused. `pumi project list` SHALL print each project and whether it runs.
+`pumi project add --config <file> [--name <name>] [<clone>]` SHALL give the service, through its API, the clone, by default that of the current directory, and its configuration file; the service SHALL keep it under its name, by default the one it has or the clone's directory name, and start it. The same clone added again SHALL replace its file and environment and start again; another clone under a name in use SHALL be refused. `pumi project list` SHALL print each project and whether it runs.
 
 #### Scenario: A project is added
 - **WHEN** a person runs `pumi project add --config pumi.txtpb` in a clone while the service runs

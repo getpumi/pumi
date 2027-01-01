@@ -2700,7 +2700,7 @@ func (r *planRun) requestJudge(ctx context.Context, e *cloudeventsv1.CloudEvent)
 // grant and its task text. The implementing run gets the project's checks and
 // the plan's commands in place of its grant's commands (decision 0356).
 func (r *planRun) prepareAgent(ctx context.Context, doc *runnerv1alpha1.Invocation, task, state string, inv *workflowv1alpha1.Invoke, earlier *stoppedRun) error {
-	doc.FixedPaths = r.fixedPaths()
+	doc.FixedPaths = r.fixedPaths(inv)
 	if err := r.grant(doc, inv.GetModelRole()); err != nil {
 		return err
 	}
@@ -2948,7 +2948,8 @@ func (r *planRun) judgmentSections(inv *workflowv1alpha1.Invoke) string {
 // each after a blank line: the paths that the run that implements the plan
 // may write, so that the planner gives a task outside them to a person
 // (decision 0381); the plan's last planning output, when it has one (decision
-// 0768); after the spec gate failed the change, the gate's
+// 0768); after a replan answer, that the requirements are open again (decision
+// 0769); after the spec gate failed the change, the gate's
 // findings (decision 0331); after a compare run, the answers with whether they
 // agree (requirement JDG-007); and after plan review failed the plan or did not agree with one
 // of its changes, plan review's reasons (decision 0388).
@@ -2960,6 +2961,9 @@ func (r *planRun) planningSections() (string, error) {
 	sections := "\n" + paths
 	if r.planned {
 		sections += "\n" + r.lastPlanSection()
+	}
+	if r.reopened {
+		sections += "\n" + openSpecSection()
 	}
 	if r.specFailed {
 		sections += "\n" + r.findingsSection()

@@ -102,8 +102,9 @@ const testPerson = "person@example.com"
 // test that waited through 14 invocations took more than 30 seconds in CI's
 // test job on the heads of #277 and #278, when each test adapter waited a
 // second when it exited (GORACE's atexit_sleep_ms, which make test now sets
-// to 0).
-const commandWait = 2 * time.Minute
+// to 0), and 2 minutes until three tests of whole runs took longer in a make
+// test beside four busy programs on four processors (getpumi/pumi#401).
+const commandWait = 5 * time.Minute
 
 func TestMain(m *testing.M) {
 	// The fake of systemctl and the other programs of the install tests is the

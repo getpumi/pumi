@@ -39,13 +39,21 @@ func stoppedIn(d *disputed, out string, deny ...string) []*cloudeventsv1.CloudEv
 // as pumi answer --replan gives it, and fires its transition.
 func answerStop(d *disputed, answer string, replan bool) []*cloudeventsv1.CloudEvent {
 	d.t.Helper()
-	e, err := events.New(&eventsv1alpha1.EscalationResolved{Escalation: "raised", Person: "michael", Answer: answer, Replan: replan},
-		events.Attributes{ID: "answer-stop", Source: "/person/michael", Subject: d.r.plan, Tenant: "kernel"})
-	if err != nil {
-		d.t.Fatal(err)
-	}
+	e := answerWith(d.t, answer, replan)
 	d.follow(e)
 	return d.fire(e)
+}
+
+// answerWith returns a person's answer to the escalation of p1, with replan as
+// pumi answer --replan gives it.
+func answerWith(t *testing.T, answer string, replan bool) *cloudeventsv1.CloudEvent {
+	t.Helper()
+	e, err := events.New(&eventsv1alpha1.EscalationResolved{Escalation: "raised", Person: "michael", Answer: answer, Replan: replan},
+		events.Attributes{ID: "answer-stop", Source: "/person/michael", Subject: "p1", Tenant: "kernel"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e
 }
 
 // triggersOf returns the trigger of each transition.fired of evs.

@@ -180,7 +180,7 @@ func startService(ctx context.Context, env environment, listen string, out io.Wr
 	}
 	shared := &lockedWriter{w: out}
 	coord := coordinator.New(data, projectStarter(env, shared), coordinator.WithReport(func(name string, err error) {
-		_, _ = fmt.Fprintf(shared, "%sthe project does not run: %v\n", prefixOf(name), err)
+		_, _ = fmt.Fprintf(&prefixWriter{w: shared, prefix: prefixOf(name)}, "the project does not run: %v\n", err)
 	}))
 	handler := router.New(coordinatorProjects{coord}, token)
 	_, _ = fmt.Fprintf(shared, "pumi service listens on %s; its data is in %s; stop it with Ctrl-C.\n", listener.Addr(), data)

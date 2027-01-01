@@ -7,7 +7,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"maps"
 	"net/http/httptest"
@@ -923,10 +922,9 @@ func (s *service) waitRecorded(c *commandClone) {
 	deadline := time.Now().Add(commandWait)
 	for {
 		s.alive()
-		committed := c.committed()
-		evs := c.log()
+		evs := c.committedLog()
 		implementing := implementingRuns(t, evs)
-		for _, e := range ofType(evs[:min(committed, len(evs))], events.TypeUsageRecorded) {
+		for _, e := range ofType(evs, events.TypeUsageRecorded) {
 			if implementing[dataOf(t, e, &eventsv1alpha1.UsageRecorded{}).GetInvocation()] {
 				return
 			}
@@ -938,31 +936,47 @@ func (s *service) waitRecorded(c *commandClone) {
 	}
 }
 
-// committed returns the number of events of the log of c that its head commits,
-// or 0 when the log has no head yet.
-func (c *commandClone) committed() int {
+// committedLog returns the events of the log of c that its head commits. It reads
+// the head first, so the log that it reads holds at least those events.
+func (c *commandClone) committedLog() []*cloudeventsv1.CloudEvent {
 	c.t.Helper()
 	_, headPath := logFiles(c.dir)
-	root, err := os.OpenRoot(filepath.Dir(headPath))
-	if errors.Is(err, os.ErrNotExist) {
-		return 0
-	}
-	if err != nil {
-		c.t.Fatal(err)
-	}
-	defer func() { _ = root.Close() }()
-	b, err := root.ReadFile(filepath.Base(headPath))
-	if errors.Is(err, os.ErrNotExist) {
-		return 0
-	}
-	if err != nil {
-		c.t.Fatal(err)
+	b := readIfThere(c.t, headPath)
+	if len(b) == 0 {
+		return nil
 	}
 	var head struct {
 		Position int `json:"position"`
 	}
 	if err := json.Unmarshal(b, &head); err != nil {
-		c.t.Fatal(err)
+		c.t.Fatalf("%s: %v", headPath, err)
 	}
-	return head.Position
+	evs := c.log()
+	if len(evs) < head.Position {
+		c.t.Fatalf("the log has %d events, while its head commits %d", len(evs), head.Position)
+	}
+	return evs[:head.Position]
+}
+
+func TestTheCommittedLogLeavesOutALineAfterTheHead(t *testing.T) {
+	t.Parallel()
+	c := &commandClone{t: t, dir: t.TempDir()}
+	if got := c.committedLog(); len(got) != 0 {
+		t.Errorf("a clone with no log has %d committed events, want none", len(got))
+	}
+	logPath, headPath := logFiles(c.dir)
+	if err := os.MkdirAll(filepath.Dir(logPath), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for path, content := range map[string]string{
+		logPath:  `{"id":"event-1"}` + "\n" + `{"id":"event-2"}` + "\n",
+		headPath: `{"position":1,"hash":"sha256:0"}`,
+	} {
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := c.committedLog(); len(got) != 1 || got[0].GetId() != "event-1" {
+		t.Errorf("the committed events are %v, want event-1 alone", got)
+	}
 }

@@ -425,21 +425,7 @@ func isFinal(ctx context.Context, reader controlplanev1alpha1connect.ControlPlan
 func readLog(t *testing.T, run shownRun) []*cloudeventsv1.CloudEvent {
 	t.Helper()
 	logPath, _ := logFiles(run.Repository)
-	root, err := os.OpenRoot(filepath.Dir(logPath))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = root.Close() }()
-	b, err := root.ReadFile(filepath.Base(logPath))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
+	b := readIfThere(t, logPath)
 	var out []*cloudeventsv1.CloudEvent
 	s := bufio.NewScanner(bytes.NewReader(b))
 	s.Buffer(nil, 1<<24)
@@ -452,6 +438,25 @@ func readLog(t *testing.T, run shownRun) []*cloudeventsv1.CloudEvent {
 		out = append(out, e)
 	}
 	return out
+}
+
+// readIfThere returns the content of the file at path, or nothing when the file
+// or its directory does not exist.
+func readIfThere(t *testing.T, path string) []byte {
+	t.Helper()
+	root, err := os.OpenRoot(filepath.Dir(path))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = root.Close() }()
+	b, err := root.ReadFile(filepath.Base(path))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+	return b
 }
 
 // showLog writes the run's log to the test's output, one event per line.

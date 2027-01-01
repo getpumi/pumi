@@ -816,7 +816,7 @@ func waitForFile(root *os.Root, name string) bool {
 // heartbeat waits for the log's disk until the lease ends (getpumi/pumi#401).
 func (c *commandClone) startBeating() *running {
 	c.t.Helper()
-	return c.startOpts(runOptions{holder: "pumi run", heartbeats: 100 * time.Millisecond},
+	return c.startOpts(runOptions{holder: "pumi run", heartbeatInterval: 100 * time.Millisecond},
 		func(plane *controlplane.Config) { plane.LeaseTimeout = time.Hour })
 }
 

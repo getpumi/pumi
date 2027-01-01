@@ -66,7 +66,7 @@ func start(path, dir string, env []string, inv *harnessv1alpha1.Invocation, grac
 	// The suite reads the adapter's output from pipes of its own, because
 	// Wait closes those that the command makes, and lets the adapter's number
 	// go at the same time.
-	ended, err := p.startCopying(stdout, stderr)
+	output, err := p.startWithOutput(stdout, stderr)
 	if err != nil {
 		return nil, err
 	}
@@ -76,8 +76,8 @@ func start(path, dir string, env []string, inv *harnessv1alpha1.Invocation, grac
 	}()
 	go func() {
 		defer close(p.done)
-		defer ended.stop()
-		p.waitErr = p.wait(ended.copied, grace)
+		defer output.stop()
+		p.waitErr = p.wait(output.copied, grace)
 	}()
 	return p, nil
 }
@@ -90,9 +90,9 @@ type copying struct {
 	stop   func()
 }
 
-// startCopying starts the adapter with its standard output and standard error
+// startWithOutput starts the adapter with its standard output and standard error
 // copied to stdout and stderr.
-func (p *process) startCopying(stdout, stderr io.Writer) (*copying, error) {
+func (p *process) startWithOutput(stdout, stderr io.Writer) (*copying, error) {
 	outR, outW, err := os.Pipe()
 	if err != nil {
 		return nil, err
@@ -194,8 +194,8 @@ func (p *process) waitFor(d time.Duration) bool {
 	}
 }
 
-// kill kills the adapter and the processes it started, unless they have ended,
-// and waits for the adapter.
+// kill kills the adapter and the processes it started, and waits for the
+// adapter. Once the adapter was waited for, it kills nothing.
 func (p *process) kill() {
 	p.mu.Lock()
 	if !p.reaped {

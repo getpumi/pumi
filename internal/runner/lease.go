@@ -87,9 +87,9 @@ func (r *run) nextBeat() time.Time {
 	return r.renewed.Add(r.beatInterval())
 }
 
-// heartbeatInterval is the time between heartbeats for the lease timeout:
+// defaultBeatInterval is the time between heartbeats for the lease timeout:
 // a third of it, so that two heartbeats can fail before the lease ends.
-func heartbeatInterval(timeout time.Duration) time.Duration {
+func defaultBeatInterval(timeout time.Duration) time.Duration {
 	if d := timeout / 3; d > 0 {
 		return d
 	}
@@ -102,7 +102,7 @@ func (r *run) beatInterval() time.Duration {
 	if d := r.cfg.HeartbeatInterval; d > 0 {
 		return d
 	}
-	return heartbeatInterval(r.leaseTimeout)
+	return defaultBeatInterval(r.leaseTimeout)
 }
 
 // heartbeat sends a heartbeat of the run's lease with the usage so far, which

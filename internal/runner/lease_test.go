@@ -775,6 +775,9 @@ func TestALogBatchThatHangsEndsAtTheLeaseEnd(t *testing.T) {
 		t.Errorf("the runner reported %v after the lease ended", f.service.reports)
 	}
 	f.checkGone(t)
+	if !hung {
+		t.Skip("no log batch was sent before the lease ended, so none hung")
+	}
 }
 
 // TestALastLogBatchThatHangsEndsAtTheLeaseEnd: the last log batch, which the
@@ -895,7 +898,7 @@ func TestTheLastLogBatchReadsTheLeaseEndWhileTheKeeperRenewsIt(t *testing.T) {
 	}}
 	r := leasedRun(service)
 	r.claim.LeaseTimeout = durationpb.New(lease)
-	r.claimed = time.Now().Add(-heartbeatInterval(lease))
+	r.claimed = time.Now().Add(-defaultBeatInterval(lease))
 	r.startKeeper(context.WithoutCancel(t.Context()))
 	t.Cleanup(r.stopKeeper)
 	r.log.note("a line")

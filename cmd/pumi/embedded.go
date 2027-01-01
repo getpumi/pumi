@@ -213,9 +213,9 @@ type runOptions struct {
 	holder string
 	// ready is called once the run serves the clone, or nil.
 	ready func()
-	// heartbeats is how often the runner sends a heartbeat, or zero for the
+	// heartbeatInterval is how often the runner sends a heartbeat, or zero for the
 	// runner's own interval. Only tests set it.
-	heartbeats time.Duration
+	heartbeatInterval time.Duration
 }
 
 // serving tells the coordinator that the run serves its clone, when it has
@@ -317,7 +317,7 @@ func runEmbeddedWith(ctx context.Context, env environment, dir, configPath strin
 	// configuration, and share the output.
 	rcfg := runnerConfig(cfg, gw, blobs, dir, work, out)
 	rcfg.Service, rcfg.Environ = runnerClient, env.vars
-	rcfg.HeartbeatInterval = opts.heartbeats
+	rcfg.HeartbeatInterval = opts.heartbeatInterval
 	parts := []func() error{
 		func() error { return sock.Serve(ctx, personServer) },
 		func() error { return runner.Run(ctx, rcfg) },

@@ -318,3 +318,70 @@ func TestAReplanAnswerAfterTheArchiveStepDoesNotSendThePlanBackToPlanning(t *tes
 		t.Errorf("after a replan answer to a plan whose change is archived the plan went to %q, want implementing (decision 0672)", to)
 	}
 }
+
+// specPaths are the paths of the spec deltas of the plan p1.
+var specPaths = []string{"openspec/changes/p1/specs/**"}
+
+// checkOpen fails the test unless a planning run of d may write the plan's spec
+// deltas exactly when open, and is told so, and no other agent run may.
+func checkOpen(t *testing.T, d *disputed, when string, open bool) {
+	t.Helper()
+	for name, inv := range agentStates(t, d.k.cfg.Workflow) {
+		want := specPaths
+		if open && inv.GetOutputMessage() == string(planningOutput) {
+			want = nil
+		}
+		if got := documentOfState(t, d.k, d.r, name).GetFixedPaths(); !slices.Equal(got, want) {
+			t.Errorf("%s, the fixed paths of %s = %q, want %q", when, name, got, want)
+		}
+	}
+	if has := strings.Contains(d.nextTask("planning"), openSpecHeading); has != open {
+		t.Errorf("%s, the planning task says that the requirements are open: %v, want %v", when, has, open)
+	}
+	if strings.Contains(d.nextTask("implementing"), openSpecHeading) {
+		t.Errorf("%s, the implementing task says that the requirements are open", when)
+	}
+}
+
+// TestAReplanAnswerOpensTheSpecForPlanning: after pumi answer --replan, the
+// planning runs, and no other agent run, may write the plan's spec deltas, from
+// the run that the answer starts on and also after a restart, until plan review
+// passes the plan again (decision 0769).
+//
+// Verifies: PRQ-003
+func TestAReplanAnswerOpensTheSpecForPlanning(t *testing.T) {
+	t.Parallel()
+	d := newDispute(t, nil)
+	stoppedAfterPlanReview(d)
+	checkOpen(t, d, "before the answer", false)
+	answerStop(d, "Yes; change the requirement.", true)
+	if got := d.k.documents[d.r.invocation].GetFixedPaths(); len(got) != 0 {
+		t.Errorf("the fixed paths of the planning run that the answer started = %q, want none", got)
+	}
+	checkOpen(t, d, "after the answer", true)
+	d.finish(proved(`{"plan":"Build it."}`, opus))
+	checkOpen(t, d, "after a planning output", true)
+	again := newDispute(t, nil)
+	d.restartInto(again)
+	checkOpen(t, again, "after a restart", true)
+	d.passPlanReview()
+	checkOpen(t, d, "after plan review passed again", false)
+}
+
+// TestAnAnswerThatDoesNotReplanKeepsTheSpecFixed: an answer without --replan, and
+// a replan answer whose transition was denied, open nothing (decision 0769).
+//
+// Verifies: PRQ-003
+func TestAnAnswerThatDoesNotReplanKeepsTheSpecFixed(t *testing.T) {
+	t.Parallel()
+	d := newDispute(t, nil)
+	stoppedAfterPlanReview(d)
+	e := answerWith(t, "Yes.", true)
+	d.follow(e)
+	d.fire(e, "resume")
+	checkOpen(t, d, "after a denied replan", false)
+	d = newDispute(t, nil)
+	stoppedAfterPlanReview(d)
+	answerStop(d, "No.", false)
+	checkOpen(t, d, "after an answer without replan", false)
+}

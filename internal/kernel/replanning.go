@@ -13,7 +13,7 @@ import (
 
 // This file holds how a plan is planned again: when planning may still change
 // the plan, and what each later planning run is given of the planning before it
-// (decision 0768): the plan's last planning output, which the run's output
+// (decisions 0768 and 0769): the plan's last planning output, which the run's output
 // replaces whole, and the answers that a person gave while the plan was open. The
 // kernel keeps nothing of it that it cannot rebuild from the log.
 
@@ -24,6 +24,10 @@ const answerHeading = "## A person's answer"
 // lastPlanHeading is the heading of the section of a planning task that gives
 // the plan's last planning output.
 const lastPlanHeading = "## Your last planning output"
+
+// openSpecHeading is the heading of the section of a planning task that says that
+// the plan's requirements are open again.
+const openSpecHeading = "## The requirements are open again"
 
 // planAnswer is a person's answer that the planning tasks give, and the
 // question of the implementing run that it answers, or "" for the answer to
@@ -60,12 +64,13 @@ func (r *planRun) keepAnswer(a *eventsv1alpha1.EscalationResolved) {
 	}
 }
 
-// fixedPaths returns the path patterns that an agent run of the plan may not
-// write once plan review has passed the plan: the requirements of the plan's
+// fixedPaths returns the path patterns that the agent run that inv asks for may
+// not write once plan review has passed the plan: the requirements of the plan's
 // change, in the spec deltas under openspec/changes/<plan>/specs/ (decision
-// 0328). It returns none before that.
-func (r *planRun) fixedPaths() []string {
-	if !r.reviewed {
+// 0328). It returns none before that, and none for a planning run after a replan
+// answer, until plan review passes the plan again (decision 0769).
+func (r *planRun) fixedPaths(inv *workflowv1alpha1.Invoke) []string {
+	if !r.reviewed || (r.reopened && inv.GetOutputMessage() == string(planningOutput)) {
 		return nil
 	}
 	return []string{"openspec/changes/" + r.plan + "/specs/**"}
@@ -144,6 +149,17 @@ func (r *planRun) answersSection(inv *workflowv1alpha1.Invoke) string {
 		b.WriteString("\nWhere two answers differ, follow the later one.\n")
 	}
 	return b.String()
+}
+
+// openSpecSection returns the section of a planning task after a replan answer
+// that says that the run may change the requirements that plan review fixed,
+// which the task text says no agent may write again (decision 0769).
+func openSpecSection() string {
+	return openSpecHeading + "\n\n" +
+		"Plan review passed an earlier plan, and a person's answer has sent the plan back to planning since. " +
+		"In place of the rule that no agent may write the requirements again after plan review passes the plan, " +
+		"you may change the requirements and scenarios in the change's spec deltas where the person's answer needs it, until plan review passes the new plan. " +
+		"Keep the spec deltas, the change's `tasks.md` and your plan in agreement.\n"
 }
 
 // lastPlanSection returns the section of a planning task that gives the plan's

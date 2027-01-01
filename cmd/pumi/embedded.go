@@ -270,6 +270,11 @@ func runEmbeddedWith(ctx context.Context, env environment, dir, configPath strin
 	// which a runner that ended with an earlier pumi run held (decision 0588).
 	// A command that reads the log without pumi run leaves them.
 	level.ExpireLeasesAtStart = true
+	// A lease does not expire while the run stops, so that an agent that takes
+	// longer to stop than its lease lasts is a lost run too (requirement SVC-008).
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	level.Stopping = ctx.Done()
 	svc, plane, err := newPlane(level, log, blobs, cfg)
 	if err != nil {
 		return err
@@ -304,8 +309,6 @@ func runEmbeddedWith(ctx context.Context, env environment, dir, configPath strin
 	_, _ = fmt.Fprintf(out, "pumi runs the plans of %s; stop it with Ctrl-C.\n%s\n", log.Dir(), gw.describe(cfg))
 	opts.serving()
 
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
 	// The runner and the kernel's question about a merge in doubt use one
 	// configuration, and share the output.
 	rcfg := runnerConfig(cfg, gw, blobs, dir, work, out)

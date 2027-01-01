@@ -465,7 +465,8 @@ func (s *Service) endLease(invocation string, number int64) {
 // expire appends lease.expired for lease number of invocation when it is
 // still current and its deadline has passed, and drops it. Its timer calls
 // it. An error of the log leaves the lease to the next start of the
-// control plane, which sets its timer again.
+// control plane, which sets its timer again. It leaves the lease to the next
+// start too when the process of the control plane stops (Config.Stopping).
 func (s *Service) expire(invocation string, number int64) {
 	r := s.runs
 	r.leaseMu.Lock()
@@ -473,6 +474,11 @@ func (s *Service) expire(invocation string, number int64) {
 	l := r.leases[invocation]
 	if l == nil || l.number != number || r.clock.Now().Before(l.deadline) {
 		return
+	}
+	select {
+	case <-s.cfg.Stopping:
+		return
+	default:
 	}
 	_ = s.appendExpiry(invocation, number, l.holder, !processEnded)
 	delete(r.leases, invocation)

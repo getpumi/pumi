@@ -120,11 +120,15 @@ The service SHALL listen only on a loopback address, `127.0.0.1:7346` unless `--
 - **THEN** the token file holds the same token, has the mode 0600, and a client with it lists the projects
 
 ### Requirement: [SVC-008] An agent run that a stop of Pumi cut off runs again with no attempt
-A lease that the control plane expires when it starts, because the process that held it ended (decision 0588), SHALL be marked so in its `lease.expired`. The kernel SHALL run an agent run in doubt for that reason again as today and mark that transition on in-doubt, which SHALL use no attempt, of the in-doubt attempts or of a gate, in the attempts fact and in `pumi report` (decision 0761). An invocation in doubt for another reason SHALL keep today's rules.
+A lease that the control plane expires when it starts, because the process that held it ended (decision 0588), SHALL be marked so in its `lease.expired`. The kernel SHALL run an agent run in doubt for that reason again as today and mark that transition on in-doubt, which SHALL use no attempt, of the in-doubt attempts or of a gate, in the attempts fact and in `pumi report` (decision 0761). While Pumi stops, no lease SHALL expire. An invocation in doubt for another reason SHALL keep today's rules.
 
 #### Scenario: A lost agent run
 - **WHEN** the process that runs a plan's planning run ends with SIGKILL and Pumi starts again on the log
 - **THEN** the lease's `lease.expired` says the process ended, the plan runs planning again as a new invocation, and the plan's in-doubt attempts and its gates' attempts are as they were before the lost run
+
+#### Scenario: An agent slow to stop
+- **WHEN** Pumi is stopped while an agent run is in progress, the agent takes longer to stop than its lease lasts, and Pumi starts again
+- **THEN** the lease expires only at that start, marked as one whose process ended, and the run again uses no attempt
 
 #### Scenario: A lease that ended while Pumi ran
 - **WHEN** an agent run's lease expires while the control plane runs, because no runner renewed it
@@ -177,7 +181,7 @@ On WSL, `pumi install` SHALL also print the one Windows task that the person add
 
 #### Scenario: On WSL
 - **WHEN** a person runs `pumi install` in the WSL distribution `Ubuntu`
-- **THEN** the output holds a `Register-ScheduledTask` command with a trigger at sign-in and no time limit that runs `wsl.exe -d Ubuntu` with a command that keeps running, and says that Pumi runs from the Windows sign-in, not from the start of the computer, and stops when WSL is shut down until the task runs again, and no Windows program was run
+- **THEN** the output holds a `Register-ScheduledTask` command with a trigger at sign-in and no time limit that runs `wsl.exe -d Ubuntu` with a command that keeps running in a hidden window, and says that Pumi runs from the Windows sign-in, not from the start of the computer, and stops when WSL is shut down until the task runs again, and no Windows program was run
 
 #### Scenario: Not on WSL
 - **WHEN** a person runs `pumi install` on a Linux computer that is not WSL

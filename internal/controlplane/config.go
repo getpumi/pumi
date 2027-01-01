@@ -56,6 +56,11 @@ type Config struct {
 	// mode, and the process holds the log's exclusive lock, so that a lease
 	// in the log belonged to a runner that has ended (decision 0588).
 	ExpireLeasesAtStart bool
+	// Stopping is closed when the process of the control plane begins to stop,
+	// or nil. No lease expires from then on, because its runner stops with the
+	// process, so the next start expires it as one whose process ended
+	// (requirement SVC-008, decision 0761).
+	Stopping <-chan struct{}
 	// Logger takes the errors that a call goes on after, such as a
 	// usage.recorded that the log failed to append (decision 0686); the
 	// default logger when it is nil.

@@ -301,6 +301,29 @@ func TestALeaseExpiredAtStartIsMarked(t *testing.T) {
 	}
 }
 
+// TestNoLeaseExpiresWhileTheProcessStops: once the process of the control plane
+// begins to stop, a lease whose timeout ends stays current in the log, so that
+// the next start expires it as one whose process ended (decision 0761).
+//
+// Verifies: SVC-008
+func TestNoLeaseExpiresWhileTheProcessStops(t *testing.T) {
+	t.Parallel()
+	stopping := make(chan struct{})
+	p := newPlaneWith(t, openLogIn(t, newClone(t)), func(cfg *controlplane.Config) { cfg.Stopping = stopping })
+	p.requestCheck(t, "invocation-1")
+	timeout := p.claim(t).GetLeaseTimeout().AsDuration()
+	p.clock.Advance(timeout)
+	if n := p.count(t, events.TypeLeaseExpired); n != 1 {
+		t.Fatalf("the log holds %d lease.expired events before the stop, want 1", n)
+	}
+	p.claim(t)
+	close(stopping)
+	p.clock.Advance(timeout)
+	if n := p.count(t, events.TypeLeaseExpired); n != 1 {
+		t.Fatalf("the log holds %d lease.expired events after the stop, want still 1", n)
+	}
+}
+
 // TestServerRefusesARunnerWithoutItsRoles: a runner's identity names the
 // roles of the invocations it takes, gate or agent (decision 0024).
 func TestServerRefusesARunnerWithoutItsRoles(t *testing.T) {

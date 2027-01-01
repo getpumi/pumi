@@ -362,7 +362,7 @@ func TestInstallPrintsTheWindowsTaskOnWSL(t *testing.T) {
 		t.Fatalf("pumi install: %v\n%s", err, out)
 	}
 	for _, want := range []string{
-		"Register-ScheduledTask", "New-ScheduledTaskTrigger -AtLogOn", "wsl.exe -d Ubuntu --exec sleep infinity",
+		"Register-ScheduledTask", "New-ScheduledTaskTrigger -AtLogOn", "Start-Process wsl.exe -ArgumentList ''-d Ubuntu --exec sleep infinity'' -WindowStyle Hidden",
 		"-ExecutionTimeLimit ([TimeSpan]::Zero)", "-DontStopIfGoingOnBatteries", "starts with WSL", "from the Windows sign-in on", "not from the start of the computer",
 		"when WSL is shut down", "until the task runs again",
 	} {
@@ -380,7 +380,7 @@ func TestInstallPrintsTheWindowsTaskOnWSL(t *testing.T) {
 	}
 	// The kernel's release alone tells WSL.
 	unnamed := newInstallFixture(t, nil)
-	if out, err := unnamed.install("6.1.0-microsoft-standard-WSL2"); err != nil || !strings.Contains(out, "wsl.exe -d <your distribution>") {
+	if out, err := unnamed.install("6.1.0-microsoft-standard-WSL2"); err != nil || !strings.Contains(out, "-d <your distribution> --exec") {
 		t.Errorf("pumi install on WSL with no distribution's name = %v, want the Windows task:\n%s", err, out)
 	}
 	other := newInstallFixture(t, nil)

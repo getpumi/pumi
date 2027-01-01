@@ -27,6 +27,7 @@ import (
 	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
 	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
 	"getpumi.dev/pumi/internal/controlplane"
+	"getpumi.dev/pumi/internal/controlplane/clocktest"
 )
 
 // The tests of the pumi commands run them in this process, on a temporary
@@ -48,6 +49,9 @@ const (
 	adapterOverCaps = "over caps"
 	// adapterWaits runs until the runner closes its standard input.
 	adapterWaits = "waits"
+	// adapterLingers runs on after the runner closes its standard input, until
+	// the test releases it in the directory that the variable testLinger names.
+	adapterLingers = "lingers"
 	// adapterCallsThenWaits makes one model call through the gateway and then
 	// runs until the runner closes its standard input, so that a heartbeat can
 	// carry the gateway's totals of the one call (requirement SPD-001).
@@ -66,6 +70,9 @@ const (
 	// output of the other modes.
 	adapterReportsOutput = "reports output"
 )
+
+// testLinger is the variable that names the directory of adapterLingers.
+const testLinger = "PUMI_TEST_LINGER"
 
 // testAdapterOutput is the variable that holds the structured output of the
 // mode adapterReportsOutput, as protojson.
@@ -136,7 +143,7 @@ func TestMain(m *testing.M) {
 // testAdapter acts as a harness adapter in mode and returns its exit
 // status: it reads the harness invocation from standard input, logs a line
 // to standard error and does what mode says (decision 0158). Every mode
-// but adapterWaits makes model calls, through the gateway when the
+// but adapterWaits and adapterLingers makes model calls, through the gateway when the
 // invocation has one and to the fake provider directly with its usage
 // passed as figures on the sign-in path (decisions 0240 and 0241); the fake
 // provider answers each with testInputTokens input tokens and as many
@@ -196,6 +203,8 @@ func testAdapter(mode string) int {
 			panic(err)
 		}
 	case adapterOverCaps:
+	case adapterLingers:
+		return lingers(os.Getenv(testLinger), in)
 	case adapterWaits, adapterCallsThenWaits:
 		_, _ = in.ReadString('\n')
 		fmt.Fprintln(os.Stderr, testAdapterPrefix+"standard input closed")
@@ -686,6 +695,88 @@ func TestCommandsWithNoRunOpenTheLog(t *testing.T) {
 	r := c.start()
 	c.waitState(r, "b1", "cancelled")
 	c.waitState(r, "a1", "merged")
+}
+
+// TestAnAgentSlowToStopIsALostRun: pumi run is stopped while an agent runs, and
+// the agent takes longer to stop than its lease lasts. The lease does not expire
+// while pumi run stops, so the next pumi run expires it as one whose process
+// ended, and the plan's run again is a lost run, which uses no attempt (decision
+// 0761). The Pumi service stops a project in the same way when it is added
+// again.
+//
+// Verifies: SVC-008
+func TestAnAgentSlowToStopIsALostRun(t *testing.T) {
+	t.Parallel()
+	c := newCommandClone(t, "tracks", adapterLingers)
+	linger, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = linger.Close() })
+	setenv(t, testLinger, linger.Name())
+	clock := clocktest.New()
+	r := c.startWith(func(plane *controlplane.Config) { plane.Clock = clock })
+	c.must("add", "--track", "a", "a1")
+	if !waitForFile(linger, lingerRunning) {
+		t.Fatalf("the agent did not start; the output of pumi run:\n%s", r.out.String())
+	}
+	r.cancel()
+	if !waitForFile(linger, lingerStopping) {
+		t.Fatalf("the agent was not told to stop; the output of pumi run:\n%s", r.out.String())
+	}
+	clock.Advance(controlplane.DefaultLeaseTimeout)
+	if err := linger.WriteFile(lingerRelease, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r.stop(t)
+	if expired := ofType(c.log(), events.TypeLeaseExpired); len(expired) != 0 {
+		t.Fatalf("the log has %d lease.expired events while pumi run stopped, want none", len(expired))
+	}
+	again := c.start()
+	c.waitFired(again, "implementing", 1)
+	expired, lost, unmarked := lostRunOf(t, c)
+	if len(expired) != 1 || len(lost) != 1 || len(unmarked) != 0 {
+		t.Errorf("the log has %d marked lease.expired, %d transitions with lost_run and %d without, want 1, 1 and 0", len(expired), len(lost), len(unmarked))
+	}
+}
+
+// The files of the directory that testLinger names: the adapter writes the first
+// when it runs and the second when its standard input closes, and the test
+// writes the third to let it end.
+const (
+	lingerRunning  = "running"
+	lingerStopping = "stopping"
+	lingerRelease  = "release"
+)
+
+// lingers waits until in, the adapter's standard input, closes, and returns
+// the exit status 0 once lingerRelease is in dir.
+func lingers(dir string, in *bufio.Reader) int {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		panic(err)
+	}
+	defer func() { _ = root.Close() }()
+	if err := root.WriteFile(lingerRunning, nil, 0o600); err != nil {
+		panic(err)
+	}
+	_, _ = in.ReadString('\n')
+	if err := root.WriteFile(lingerStopping, nil, 0o600); err != nil {
+		panic(err)
+	}
+	waitForFile(root, lingerRelease)
+	return 0
+}
+
+// waitForFile waits until root holds the file name, and reports whether it does
+// within commandWait.
+func waitForFile(root *os.Root, name string) bool {
+	for deadline := time.Now().Add(commandWait); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		if _, err := root.Stat(name); err == nil {
+			return true
+		}
+	}
+	return false
 }
 
 // shortLease is the lease timeout of the tests that wait for a heartbeat to

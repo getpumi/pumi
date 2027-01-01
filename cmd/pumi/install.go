@@ -272,7 +272,10 @@ func unitWord(s string) (string, error) {
 // that WSL starts at the Windows sign-in and stays running, and what to expect
 // (requirement SVC-011, decision 0756). The command is PowerShell's, because
 // schtasks.exe cannot turn off the limit of 3 days after which Windows ends a
-// task, nor keep a task running on battery. Pumi runs no Windows program and
+// task, nor keep a task running on battery. Start-Process starts wsl.exe hidden
+// in a console of its own: Windows Terminal, as the default terminal, shows the
+// console of a task's own PowerShell although it is given -WindowStyle Hidden,
+// and a wsl.exe in that console ends when a person closes the window. Pumi runs no Windows program and
 // changes no Windows setting.
 func printWindowsTask(out io.Writer, distro string) {
 	if distro == "" {
@@ -284,13 +287,15 @@ documentation says so). Add this one task, so that WSL starts when you sign in t
 Windows and keeps running; pumi changes no Windows setting itself. In PowerShell
 on Windows, run as administrator with your own account, paste this one line:
 
-  Register-ScheduledTask -TaskName Pumi -Force -Action (New-ScheduledTaskAction -Execute powershell.exe -Argument '-NoProfile -WindowStyle Hidden -Command wsl.exe -d %s --exec sleep infinity') -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME) -Settings (New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries)
+  Register-ScheduledTask -TaskName Pumi -Force -Action (New-ScheduledTaskAction -Execute powershell.exe -Argument '-NoProfile -WindowStyle Hidden -Command "Start-Process wsl.exe -ArgumentList ''-d %s --exec sleep infinity'' -WindowStyle Hidden"') -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME) -Settings (New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries)
 
 and then, to start it now instead of at the next sign-in:
 
   Start-ScheduledTask -TaskName Pumi
 
 What to expect:
+- a window may open for a moment when the task runs. Task Scheduler then shows the
+  task as Ready, not as Running, while WSL keeps running.
 - pumi runs from the Windows sign-in on, not from the start of the computer.
 - pumi stops when WSL is shut down, such as by wsl.exe --shutdown or a restart of Windows, until the task runs again.
 `, distro)

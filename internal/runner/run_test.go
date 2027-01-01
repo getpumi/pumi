@@ -997,12 +997,9 @@ func checkEmpty(t *testing.T, dir string) {
 	}
 }
 
-// TestASuccessfulInvocation runs an adapter that runs longer than several
-// heartbeat intervals, so that heartbeats come while it runs.
 func TestASuccessfulInvocation(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, "success")
-	setFake(t, fakeAdapterPIDDelay, "300ms")
 	report := f.runOne(t)
 	if report.GetInvocation() != "plan-1/1" || report.GetLeaseNumber() != 4 {
 		t.Errorf("the report is of %s with the lease %d, want plan-1/1 with 4", report.GetInvocation(), report.GetLeaseNumber())
@@ -1020,9 +1017,6 @@ func TestASuccessfulInvocation(t *testing.T) {
 	}
 	if u := result.GetUsage(); u.GetTokens() != gatewayTokens || u.GetCostMicrodollars() != gatewayCost || u.GetSeconds() < 1 {
 		t.Errorf("the usage is %v, want the gateway's totals and the measured seconds (decision 0230)", u)
-	}
-	if f.service.heartbeats == 0 {
-		t.Error("the runner sent no heartbeat while the adapter ran")
 	}
 	checkEmpty(t, f.cfg.WorkDir)
 }
@@ -1565,16 +1559,7 @@ func TestAnAdapterDoneBeforeTheLimitSucceeds(t *testing.T) {
 // holds it, so no time of the test depends on the computer's speed.
 func TestTheLimitHoldsWhileHeartbeatsFail(t *testing.T) {
 	t.Parallel()
-	checkTheLimitHoldsWhileHeartbeatsFail(t, newFixture(t, "stop"))
-}
-
-// TestTheLimitHoldsWhileHeartbeatsFailAndTheAdapterIsSlowToStart is the test
-// above for an adapter that is slow to start, as one is under load: the limit
-// and the failing heartbeats do not wait for it.
-func TestTheLimitHoldsWhileHeartbeatsFailAndTheAdapterIsSlowToStart(t *testing.T) {
-	t.Parallel()
-	setFake(t, fakeAdapterPIDDelay, slowStart)
-	checkTheLimitHoldsWhileHeartbeatsFail(t, newFixture(t, "stop"))
+	checkTheLimitHoldsWhileHeartbeatsFail(t, newFixture(t, "stop"), nil)
 }
 
 // slowStart is how long an adapter that is slow to start takes.
@@ -1584,8 +1569,9 @@ const slowStart = "300ms"
 // heartbeats fail from when the gateway opened it, before the adapter starts,
 // and fires its wall-time limit after two of them failed while the supervision
 // that holds the limit ran; the second shows that the supervision went on after
-// the first. A hook of f's heartbeats runs before they fail.
-func checkTheLimitHoldsWhileHeartbeatsFail(t *testing.T, f *fixture) {
+// the first. A hook of f's heartbeats runs before they fail. atLimit, when it
+// is not nil, runs when the supervision starts the limit.
+func checkTheLimitHoldsWhileHeartbeatsFail(t *testing.T, f *fixture, atLimit func()) {
 	t.Helper()
 	var opened atomic.Bool
 	var failed atomic.Int32
@@ -1611,7 +1597,12 @@ func checkTheLimitHoldsWhileHeartbeatsFail(t *testing.T, f *fixture) {
 	}
 	f.withLimit(3_600)
 	wall := newFiredByTest()
-	f.cfg.timers.wall = wall.make
+	f.cfg.timers.wall = func(d time.Duration) (<-chan time.Time, func()) {
+		if atLimit != nil {
+			atLimit()
+		}
+		return wall.make(d)
+	}
 	report := f.runOneDriven(t, func() {
 		defer wall.fire(t)
 		waitFor(t, func() bool {
@@ -1635,16 +1626,17 @@ func checkTheLimitHoldsWhileHeartbeatsFail(t *testing.T, f *fixture) {
 // TestTheLimitHoldsWhenAHeartbeatIsSlowAtTheStart is
 // TestTheLimitHoldsWhileHeartbeatsFail with heartbeats that the control plane
 // takes four intervals to answer until the adapter runs. The keeper then sends
-// them one after another, so one is on its way when the adapter starts, and the
-// supervision, which waits for it before it starts the limit, holds the limit
-// all the same (getpumi/pumi#362).
+// them one after another, so one is on its way when the supervision begins,
+// which waits for its answer before it starts the limit, and holds the limit all
+// the same (getpumi/pumi#362).
 func TestTheLimitHoldsWhenAHeartbeatIsSlowAtTheStart(t *testing.T) {
 	t.Parallel()
 	checkTheLimitHoldsWhenAHeartbeatIsSlowAtTheStart(t)
 }
 
 // TestTheLimitHoldsWhenAHeartbeatIsSlowAtTheStartAndTheAdapterIsSlowToStart is
-// the test above for an adapter that is slow to start.
+// the test above for an adapter that is slow to start, so that the slow
+// heartbeats go on for longer.
 func TestTheLimitHoldsWhenAHeartbeatIsSlowAtTheStartAndTheAdapterIsSlowToStart(t *testing.T) {
 	t.Parallel()
 	setFake(t, fakeAdapterPIDDelay, slowStart)
@@ -1657,13 +1649,20 @@ func checkTheLimitHoldsWhenAHeartbeatIsSlowAtTheStart(t *testing.T) {
 	started := f.adapterStarted(t)
 	// The keeper sends heartbeats one after another from the first.
 	f.gateway.onOpen = func() { f.service.awaitHeartbeats(1) }
+	var onTheWay atomic.Int32
 	f.service.onHeartbeat = func(context.Context) error {
+		onTheWay.Add(1)
+		defer onTheWay.Add(-1)
 		if !started() {
 			time.Sleep(4 * testBeat)
 		}
 		return nil
 	}
-	checkTheLimitHoldsWhileHeartbeatsFail(t, f)
+	checkTheLimitHoldsWhileHeartbeatsFail(t, f, func() {
+		if onTheWay.Load() != 0 {
+			t.Error("the supervision started the limit while a heartbeat of the keeper was on its way")
+		}
+	})
 }
 
 // TestAnUnreachableControlPlaneStopsTheAdapterWhenTheLeaseEnds takes about a

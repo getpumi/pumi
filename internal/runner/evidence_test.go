@@ -1250,7 +1250,7 @@ func TestTheRunnerKeepsTheLeaseWhileItResolvesTheQuotes(t *testing.T) {
 func TestARerunKeepsTheLeaseThatEarlierHeartbeatsRenewed(t *testing.T) {
 	t.Parallel()
 	// The claim's lease has ended when the last command runs again, while the
-	// heartbeats renewed it for the fixture's.
+	// heartbeats renewed it for the fixture's longer one.
 	marker := filepath.Join(t.TempDir(), "unreachable")
 	f := judgeFixture(t, reviewWith(ran("sleep 3", 0, ""), ran("touch "+marker, 0, ""), ran("test -f go.mod", 0, "")))
 	f.service.claim.LeaseTimeout = durationpb.New(3 * time.Second)

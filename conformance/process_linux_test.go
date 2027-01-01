@@ -18,7 +18,9 @@ import (
 )
 
 // startScript starts the script name of testdata in place of an adapter, in dir,
-// with grace.
+// with grace. These tests are about the process alone, and a shell script leaves
+// a process behind in one line, which the module's fake adapters, the test
+// binary started again, do not do.
 func startScript(t *testing.T, name, dir string, grace time.Duration) *process {
 	t.Helper()
 	path, err := filepath.Abs(filepath.Join("testdata", name))
@@ -31,6 +33,15 @@ func startScript(t *testing.T, name, dir string, grace time.Duration) *process {
 	}
 	t.Cleanup(p.kill)
 	return p
+}
+
+// awaitDone waits until the suite has waited for the adapter p, and fails the
+// test when that takes a minute.
+func awaitDone(t *testing.T, p *process) {
+	t.Helper()
+	if !p.waitFor(time.Minute) {
+		t.Fatal("the suite did not see the adapter end within a minute")
+	}
 }
 
 // pidIn returns the process id that the file name of dir holds.
@@ -59,7 +70,7 @@ func pidIn(t *testing.T, dir, name string) int {
 func TestNothingIsKilledByTheNumberOfAnAdapterThatEnded(t *testing.T) {
 	t.Parallel()
 	ended := startScript(t, "ends.sh", t.TempDir(), time.Minute)
-	<-ended.done
+	awaitDone(t, ended)
 	other := exec.CommandContext(t.Context(), "cat")
 	ownGroup(other)
 	in, err := other.StdinPipe()
@@ -76,6 +87,34 @@ func TestNothingIsKilledByTheNumberOfAnAdapterThatEnded(t *testing.T) {
 	}
 }
 
+// TestTheGroupIsKilledBeforeTheAdapterIsWaitedFor: the suite kills what an
+// adapter left behind while the adapter, which has exited, still has its number,
+// because it was not waited for yet (getpumi/pumi#401).
+func TestTheGroupIsKilledBeforeTheAdapterIsWaitedFor(t *testing.T) {
+	t.Parallel()
+	cmd := exec.CommandContext(t.Context(), "true")
+	ownGroup(cmd)
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	kills := 0
+	p := &process{cmd: cmd, killGroup: func(*os.Process) error {
+		kills++
+		if cmd.ProcessState != nil {
+			t.Error("the suite killed the group after it waited for the adapter")
+		}
+		return nil
+	}}
+	copied := make(chan struct{})
+	close(copied)
+	if err := p.wait(copied, time.Minute); err != nil {
+		t.Errorf("the wait for the adapter returned %v, want nil", err)
+	}
+	if kills != 1 {
+		t.Errorf("the suite killed the group %d times, want once", kills)
+	}
+}
+
 // TestWhatAnAdapterLeftBehindEndsWithIt: a process that the adapter started and
 // that runs on after it is killed when the adapter has exited and its output
 // has ended, as the runner kills it.
@@ -83,7 +122,7 @@ func TestWhatAnAdapterLeftBehindEndsWithIt(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	p := startScript(t, "leaves-a-process.sh", dir, time.Minute)
-	<-p.done
+	awaitDone(t, p)
 	if p.waitErr != nil {
 		t.Errorf("the wait for the adapter returned %v, want nil", p.waitErr)
 	}
@@ -97,7 +136,7 @@ func TestAnAdapterWhoseOutputStaysOpenFails(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	p := startScript(t, "leaves-its-output-open.sh", dir, 10*time.Millisecond)
-	<-p.done
+	awaitDone(t, p)
 	if !errors.Is(p.waitErr, exec.ErrWaitDelay) {
 		t.Errorf("the wait for the adapter returned %v, want %v", p.waitErr, exec.ErrWaitDelay)
 	}

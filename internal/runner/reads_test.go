@@ -132,7 +132,7 @@ func TestTheRunnerWaitsTheCheckIntervalBeforeARead(t *testing.T) {
 	f.service.onClaim = func() { claimed = time.Now() }
 	var renewed atomic.Int64
 	f.service.cancelWhen = func() bool {
-		if time.Since(claimed) < interval {
+		if waited := time.Since(claimed); interval/2 < waited && waited < interval {
 			renewed.Add(1)
 		}
 		return false
@@ -144,10 +144,11 @@ func TestTheRunnerWaitsTheCheckIntervalBeforeARead(t *testing.T) {
 	if waited := adapterStart(t, f.service.log()).Sub(claimed); waited < interval {
 		t.Errorf("the forge adapter started %v after the claim, want no sooner than %v", waited, interval)
 	}
-	// A few of the 80 heartbeats due in the wait, as the runner sends them late
-	// under load.
+	// A few of the 40 heartbeats due in the second half of the wait, as the
+	// runner sends them late under load. Those of the first half can be from
+	// before the wait, while the runner prepared the read.
 	if n, want := renewed.Load(), int64(3); n < want {
-		t.Errorf("the runner sent %d heartbeats while it waited, want at least %d, the lease renewed", n, want)
+		t.Errorf("the runner sent %d heartbeats in the second half of its wait, want at least %d, the lease renewed", n, want)
 	}
 	if seconds := report.GetResult().GetUsage().GetSeconds(); seconds >= int64(interval/time.Second) {
 		t.Errorf("the read's usage is %d s, want it not to hold the wait of %v", seconds, interval)
@@ -273,7 +274,8 @@ func TestACancelSeenByTheHeartbeatAfterTheWaitKeepsTheForgeAdapterFromStarting(t
 	t.Parallel()
 	f := readFixture(t, passedAndPending)
 	f.cfg.CheckInterval = 200 * time.Millisecond
-	// No heartbeat is due during the test, so the only heartbeat before the adapter would start is the one after the wait.
+	// No heartbeat is due during the test, so the only heartbeat before the
+	// adapter would start is the one after the wait.
 	f.cfg.HeartbeatInterval = time.Hour
 	f.service.cancelAt = 1
 	ctx, stop := context.WithTimeout(t.Context(), time.Minute)

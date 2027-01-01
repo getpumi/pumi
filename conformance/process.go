@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"sync"
 	"time"
@@ -35,6 +36,9 @@ type process struct {
 	// another process, so nothing may be killed by it (getpumi/pumi#401).
 	mu     sync.Mutex
 	reaped bool
+	// killGroup is the function of that name; a test sees through it when the
+	// suite kills.
+	killGroup func(*os.Process) error
 }
 
 // copies are where a run also copies the whole of the adapter's standard
@@ -54,40 +58,76 @@ func start(path, dir string, env []string, inv *harnessv1alpha1.Invocation, grac
 	if all != nil {
 		stdout, stderr = io.MultiWriter(stdout, all.stdout), io.MultiWriter(stderr, all.stderr)
 	}
-	p.cmd = &exec.Cmd{Path: path, Args: []string{path}, Dir: dir, Env: env}
+	p.cmd, p.killGroup = &exec.Cmd{Path: path, Args: []string{path}, Dir: dir, Env: env}, killGroup
 	ownGroup(p.cmd)
 	if p.stdin, err = p.cmd.StdinPipe(); err != nil {
 		return nil, err
 	}
-	outPipe, err := p.cmd.StdoutPipe()
+	// The suite reads the adapter's output from pipes of its own, because
+	// Wait closes those that the command makes, and lets the adapter's number
+	// go at the same time.
+	ended, err := p.startCopying(stdout, stderr)
 	if err != nil {
 		return nil, err
-	}
-	errPipe, err := p.cmd.StderrPipe()
-	if err != nil {
-		return nil, err
-	}
-	if err := p.cmd.Start(); err != nil {
-		return nil, fmt.Errorf("the adapter %s could not start: %w", path, err)
 	}
 	go func() {
 		defer close(p.written)
 		_, _ = p.stdin.Write(append(line, '\n'))
 	}()
-	var copying sync.WaitGroup
-	copying.Go(func() { _, _ = io.Copy(stdout, outPipe) })
-	copying.Go(func() { _, _ = io.Copy(stderr, errPipe) })
+	go func() {
+		defer close(p.done)
+		defer ended.stop()
+		p.waitErr = p.wait(ended.copied, grace)
+	}()
+	return p, nil
+}
+
+// copying is the copying of the adapter's output to the suite's writers:
+// copied is closed when the output has ended, and stop ends the copying also
+// when a process that the adapter started still holds the output open.
+type copying struct {
+	copied chan struct{}
+	stop   func()
+}
+
+// startCopying starts the adapter with its standard output and standard error
+// copied to stdout and stderr.
+func (p *process) startCopying(stdout, stderr io.Writer) (*copying, error) {
+	outR, outW, err := os.Pipe()
+	if err != nil {
+		return nil, err
+	}
+	errR, errW, err := os.Pipe()
+	if err != nil {
+		closeAll(outR, outW)
+		return nil, err
+	}
+	p.cmd.Stdout, p.cmd.Stderr = outW, errW
+	err = p.cmd.Start()
+	closeAll(outW, errW)
+	if err != nil {
+		closeAll(outR, errR)
+		return nil, fmt.Errorf("the adapter %s could not start: %w", p.cmd.Path, err)
+	}
+	var wg sync.WaitGroup
+	wg.Go(func() { _, _ = io.Copy(stdout, outR) })
+	wg.Go(func() { _, _ = io.Copy(stderr, errR) })
 	copied := make(chan struct{})
 	go func() {
 		defer close(copied)
-		copying.Wait()
+		wg.Wait()
 	}()
-	go func() {
-		defer close(p.done)
-		p.waitErr = p.wait(copied, grace)
+	return &copying{copied: copied, stop: func() {
+		closeAll(outR, errR)
 		<-copied
-	}()
-	return p, nil
+	}}, nil
+}
+
+// closeAll closes the ends of pipes, whose errors say nothing more.
+func closeAll(files ...*os.File) {
+	for _, f := range files {
+		_ = f.Close()
+	}
 }
 
 // wait waits for the adapter to exit and then up to grace for its output to
@@ -96,16 +136,18 @@ func start(path, dir string, env []string, inv *harnessv1alpha1.Invocation, grac
 // waits for the adapter itself, which lets its number go. It returns the error
 // of that wait, or exec.ErrWaitDelay when the adapter exited with status 0 and
 // its output did not end.
+//
+// Where the suite cannot wait for an exit without letting the number go, it
+// waits for the adapter first and leaves what it left behind. A kill can then
+// still go by the number for the moment between that wait and reaped.
 func (p *process) wait(copied <-chan struct{}, grace time.Duration) error {
-	if !awaitExit(p.cmd.Process) {
-		// What the adapter left behind stays: by the time it is known to have
-		// exited, its number may be another process's.
-		<-copied
-		err := p.cmd.Wait()
+	holdsNumber := awaitExit(p.cmd.Process)
+	var err error
+	if !holdsNumber {
+		err = p.cmd.Wait()
 		p.mu.Lock()
-		defer p.mu.Unlock()
 		p.reaped = true
-		return err
+		p.mu.Unlock()
 	}
 	timer := time.NewTimer(grace)
 	defer timer.Stop()
@@ -115,11 +157,13 @@ func (p *process) wait(copied <-chan struct{}, grace time.Duration) error {
 	case <-timer.C:
 		heldOpen = true
 	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	_ = killGroup(p.cmd.Process)
-	err := p.cmd.Wait()
-	p.reaped = true
+	if holdsNumber {
+		p.mu.Lock()
+		_ = p.killGroup(p.cmd.Process)
+		err = p.cmd.Wait()
+		p.reaped = true
+		p.mu.Unlock()
+	}
 	if err == nil && heldOpen {
 		return exec.ErrWaitDelay
 	}
@@ -155,7 +199,7 @@ func (p *process) waitFor(d time.Duration) bool {
 func (p *process) kill() {
 	p.mu.Lock()
 	if !p.reaped {
-		_ = killGroup(p.cmd.Process)
+		_ = p.killGroup(p.cmd.Process)
 	}
 	p.mu.Unlock()
 	<-p.done

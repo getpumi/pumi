@@ -454,6 +454,18 @@ func (c *commandClone) startIn(env environment) *running {
 	return r
 }
 
+// stopped reports whether the run has stopped, and with which error, which it
+// leaves for the next reader.
+func (r *running) stopped() (bool, error) {
+	select {
+	case err := <-r.done:
+		r.done <- err
+		return true, err
+	default:
+		return false, nil
+	}
+}
+
 // waitServed waits until the pumi run r serves the socket.
 func (c *commandClone) waitServed(r *running) {
 	c.t.Helper()
@@ -462,11 +474,8 @@ func (c *commandClone) waitServed(r *running) {
 		if _, err := c.pumi("status"); err == nil {
 			return
 		}
-		select {
-		case err := <-r.done:
-			r.done <- err
+		if stopped, err := r.stopped(); stopped {
 			c.t.Fatalf("pumi run stopped with %v before it served the socket; its output:\n%s", err, r.out.String())
-		default:
 		}
 		if time.Now().After(deadline) {
 			c.t.Fatalf("pumi run did not serve the socket within %s; its output:\n%s", commandWait, r.out.String())
@@ -587,10 +596,20 @@ func (c *commandClone) waitEvent(r *running, typ string) *cloudeventsv1.CloudEve
 	}
 }
 
-// waitOutput waits until pumi run printed text.
+// waitOutput waits until pumi run printed text, and fails the test when it
+// stopped before it did.
 func (c *commandClone) waitOutput(r *running, text string) {
 	c.t.Helper()
-	for deadline := time.Now().Add(commandWait); !strings.Contains(r.out.String(), text); time.Sleep(50 * time.Millisecond) {
+	for deadline := time.Now().Add(commandWait); ; time.Sleep(50 * time.Millisecond) {
+		// Asked before the output is read, which then holds all that a run that
+		// stopped printed.
+		stopped, err := r.stopped()
+		if strings.Contains(r.out.String(), text) {
+			return
+		}
+		if stopped {
+			c.t.Fatalf("pumi run stopped with %v before it printed %q; its output:\n%s", err, text, r.out.String())
+		}
 		if time.Now().After(deadline) {
 			c.t.Fatalf("pumi run did not print %q within %s; its output:\n%s", text, commandWait, r.out.String())
 		}

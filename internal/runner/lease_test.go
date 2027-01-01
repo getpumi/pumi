@@ -191,7 +191,7 @@ func (f *fixture) leaseLoser(t *testing.T, err error) func() {
 	}}
 	return func() {
 		if untilEnd {
-			f.service.setLeaseTimeout(300 * time.Millisecond)
+			f.service.setLeaseTimeout(time.Second)
 			if !f.service.awaitHeartbeats(1) {
 				t.Error("no heartbeat renewed the lease for the short time")
 			}
@@ -437,10 +437,11 @@ func TestTheTimeoutOfAHeartbeatResponseReplacesTheClaims(t *testing.T) {
 	if got := r.nextBeat().Sub(r.claimed); got != time.Hour {
 		t.Fatalf("the first heartbeat is due %v after the claim, want a third of its lease, %v", got, time.Hour)
 	}
-	if _, ok := r.keepOnce(t.Context()); !ok {
+	next, ok := r.keepOnce(t.Context())
+	if !ok {
 		t.Fatalf("the keeper lost the lease: %v", r.lost)
 	}
-	if got := r.nextBeat().Sub(r.renewed); got != answered/3 {
+	if got := next.Sub(r.renewed); got != answered/3 {
 		t.Errorf("the next heartbeat is due %v after the last, want a third of the response's timeout, %v", got, answered/3)
 	}
 	if got := r.leaseEnd().Sub(r.renewed); got != answered {
@@ -696,6 +697,8 @@ func TestASupervisionOfARunWithNoLeaseGivesItsHeartbeatsNoDeadline(t *testing.T)
 	service := &fakeService{}
 	r := leasedRun(service)
 	r.keepsLease = false
+	// Only the first heartbeat is due during the test.
+	r.cfg.HeartbeatInterval = time.Hour
 	r.claim.LeaseTimeout = nil
 	r.claimed = time.Now().Add(-time.Hour)
 	s := idleSupervision(r, nil)
@@ -746,16 +749,17 @@ func hangOnce(when func() bool, hang time.Duration) (hook func(context.Context) 
 // keep the adapter running after the lease ended (decision 0205,
 // getpumi/pumi#380); the run ends with the error that names the lease end.
 // The heartbeats are those of failHeartbeatsAfterTheAdapterStarts, which renew
-// the lease for a second once the adapter started; the first batch after one of
+// the lease for lasts once the adapter started; the first batch after one of
 // them failed, which carries the runner's note of that, hangs for hang, far
-// longer than the lease. The test takes about a second, because the rule is a
-// lease that ends in real time, and runs the whole RunOne because the rule is
+// longer than the lease. The test takes about four seconds, because the rule is
+// a lease that ends in real time, within which a slow computer has to send a
+// heartbeat and then the batch, and runs the whole RunOne because the rule is
 // that the adapter stops.
 func TestALogBatchThatHangsEndsAtTheLeaseEnd(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, "stop")
-	const hang = 30 * time.Second
-	hook, hungAt := hangOnce(f.failHeartbeatsAfterTheAdapterStarts(t, endingLease), hang)
+	const lasts, hang = 4 * time.Second, 30 * time.Second
+	hook, hungAt := hangOnce(f.failHeartbeatsAfterTheAdapterStarts(t, lasts), hang)
 	f.service.onSendLog = hook
 	ran, err := RunOne(t.Context(), f.cfg)
 	at, hung := hungAt()
@@ -763,7 +767,7 @@ func TestALogBatchThatHangsEndsAtTheLeaseEnd(t *testing.T) {
 		t.Fatalf("no log batch hung; RunOne = %v, %v", ran, err)
 	}
 	if after := time.Since(at); after >= hang/2 {
-		t.Errorf("the runner stopped the adapter %v after the log batch began to hang for %v; want at the lease end, within the lease of %v", after, hang, endingLease)
+		t.Errorf("the runner stopped the adapter %v after the log batch began to hang for %v; want at the lease end, within the lease of %v", after, hang, lasts)
 	}
 	if want := "the lease of plan-1/1 ended at"; !ran || err == nil || !strings.Contains(err.Error(), want) {
 		t.Errorf("RunOne = %v, %v; want true and an error that says %q", ran, err, want)

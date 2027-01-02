@@ -252,10 +252,12 @@ type form31 struct {
 
 // newClone creates a git repository with one commit and returns its
 // working tree. The commands have constant arguments, because gosec
-// reports a command built from variables (G204).
+// reports a command built from variables (G204). The directory's name is
+// short, because the log's socket is in it, a socket's path has at most 107
+// bytes on Linux, and the test's name is in the path too.
 func newClone(t *testing.T) string {
 	t.Helper()
-	dir := filepath.Join(t.TempDir(), "clone")
+	dir := filepath.Join(t.TempDir(), "c")
 	if err := os.Mkdir(dir, 0o750); err != nil {
 		t.Fatal(err)
 	}

@@ -37,7 +37,7 @@ func TestForm31RunWritesTheStartAtTheTrunksHead(t *testing.T) {
 	r := c.start()
 	deadline := time.Now().Add(commandWait)
 	for {
-		if _, err := os.Stat(filepath.Join(c.dir, ".git", "refs", "f31", "start")); err == nil {
+		if _, err := os.Stat(filepath.Join(c.dir, ".git", "refs", "form31", "start")); err == nil {
 			break
 		}
 		if time.Now().After(deadline) {

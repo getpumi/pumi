@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package cli
 
@@ -10,14 +10,14 @@ import (
 	"slices"
 	"strings"
 
-	"getpumi.dev/pumi/api/events"
-	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	"getpumi.dev/pumi/api/policy"
+	"form31.dev/form31/api/events"
+	controlplanev1alpha1 "form31.dev/form31/api/gen/form31/controlplane/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	"form31.dev/form31/api/policy"
 )
 
 // This file holds a person's say on a gate for a plan's current tree:
-// pumi override and pumi approve (warn-instead-of-stop WRN-010 and
+// f31 override and f31 approve (warn-instead-of-stop WRN-010 and
 // WRN-013).
 
 // currentTree returns the plan's current tree, the input tree of its last
@@ -55,7 +55,7 @@ func overrideGate(ctx context.Context, s *Session, args []string, w io.Writer) e
 	case reason == "":
 		return fmt.Errorf("an override of the gate %s for the plan %s needs a reason", gate, name)
 	case gate == confirmationGate:
-		return fmt.Errorf("the gate %s cannot be overridden; a person confirms with pumi confirm", gate)
+		return fmt.Errorf("the gate %s cannot be overridden; a person confirms with f31 confirm", gate)
 	case gate == checksGate:
 		return fmt.Errorf("the gate %s cannot be overridden; the invariants guard it, so that nothing passes a plan that breaks the basics", gate)
 	case !slices.Contains(policy.SettableGates(), gate):
@@ -111,7 +111,7 @@ func lastDenial(ctx context.Context, s *Session, plan, gate string) (string, err
 // approveTree appends the person's approval of the plan's current tree,
 // the input tree of its last invocation. It refuses a plan that the log
 // does not have, a plan with no tree, and a refinement plan: its confirming
-// state moves on any approval, and only pumi confirm adds the plans that it
+// state moves on any approval, and only f31 confirm adds the plans that it
 // wrote with the approval (warn-instead-of-stop WRN-013, decision 0345).
 func approveTree(ctx context.Context, s *Session, args []string, w io.Writer) error {
 	name := args[0]
@@ -120,7 +120,7 @@ func approveTree(ctx context.Context, s *Session, args []string, w io.Writer) er
 		return err
 	}
 	if p.refinement {
-		return fmt.Errorf("the plan %s is a refinement plan; confirm the plans it wrote with pumi confirm", name)
+		return fmt.Errorf("the plan %s is a refinement plan; confirm the plans it wrote with f31 confirm", name)
 	}
 	e, err := events.New(&eventsv1alpha1.ApprovalRecorded{
 		Person: s.Person, Tree: p.inputTree, Answer: eventsv1alpha1.ApprovalRecorded_ANSWER_APPROVED,

@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package controlplane_test
 
 import (
 	"testing"
 
-	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
-	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
-	"getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1/runnerv1alpha1connect"
-	"getpumi.dev/pumi/internal/controlplane"
+	"form31.dev/form31/api/gen/form31/controlplane/v1alpha1/controlplanev1alpha1connect"
+	runnerv1alpha1 "form31.dev/form31/api/gen/form31/runner/v1alpha1"
+	"form31.dev/form31/api/gen/form31/runner/v1alpha1/runnerv1alpha1connect"
+	"form31.dev/form31/internal/controlplane"
 )
 
 // TestClientCallsTheServicesInProcess: Client gives the wiring of embedded
 // mode a client of both services, in-process, with the identity it names,
-// so that cmd/pumi wires the components without a transport of its own
+// so that cmd/f31 wires the components without a transport of its own
 // (decisions 0152 and 0161).
 func TestClientCallsTheServicesInProcess(t *testing.T) {
 	t.Parallel()

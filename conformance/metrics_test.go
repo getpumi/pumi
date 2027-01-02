@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package conformance
 
@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	metricsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/metrics/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	metricsv1alpha1 "form31.dev/form31/api/gen/form31/metrics/v1alpha1"
 	"google.golang.org/protobuf/encoding/protojson"
 )
 
@@ -25,10 +25,10 @@ import (
 // and the fault in fakeMetricsFaultEnv makes it break one rule, which the
 // scenario that checks the rule must catch.
 const (
-	fakeMetricsEnv      = "PUMI_CONFORMANCE_FAKE_METRICS"
-	fakeMetricsFaultEnv = "PUMI_FAKE_METRICS_FAULT"
-	fakeMetricsFilesEnv = "PUMI_FAKE_METRICS_FILES"
-	fakeMetricsNamesEnv = "PUMI_FAKE_METRICS_NAMES"
+	fakeMetricsEnv      = "FORM31_CONFORMANCE_FAKE_METRICS"
+	fakeMetricsFaultEnv = "FORM31_FAKE_METRICS_FAULT"
+	fakeMetricsFilesEnv = "FORM31_FAKE_METRICS_FILES"
+	fakeMetricsNamesEnv = "FORM31_FAKE_METRICS_NAMES"
 )
 
 // The metrics of the fake adapter, which the first metrics adapter's two
@@ -335,8 +335,8 @@ func TestTheReportIsMeasuredOnTheInputTreeOfAKindCheckInvocation(t *testing.T) {
 	if inv.GetInput().GetTree() != w.tree || inv.GetWorkspace() != w.workspace {
 		t.Errorf("the input tree is %q in %q, want the workspace's tree %q in %q", inv.GetInput().GetTree(), inv.GetWorkspace(), w.tree, w.workspace)
 	}
-	if got := inv.GetOutputSchema().GetMessage(); got != "pumi.metrics.v1alpha1.Report" || inv.GetOutputSchema().GetJsonSchema() == "" {
-		t.Errorf("the output schema names %q with its JSON Schema, want pumi.metrics.v1alpha1.Report", got)
+	if got := inv.GetOutputSchema().GetMessage(); got != "form31.metrics.v1alpha1.Report" || inv.GetOutputSchema().GetJsonSchema() == "" {
+		t.Errorf("the output schema names %q with its JSON Schema, want form31.metrics.v1alpha1.Report", got)
 	}
 }
 

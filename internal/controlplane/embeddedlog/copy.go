@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package embeddedlog
 
@@ -11,12 +11,12 @@ import (
 	"os"
 	"path/filepath"
 
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
 )
 
 // ReadCopy returns the events of the copy of a clone's log.jsonl at path, in
 // order, for a reader that has no clone (requirement RPT-005). It reads the
-// lines with the rules that Open reads them with: each parses as a Pumi event
+// lines with the rules that Open reads them with: each parses as a Form 31 event
 // and chains by its prevhash to the line before it. It differs from Open in
 // what a copy may lack. When a file named head is beside the file that path
 // names, after its symbolic links are followed, ReadCopy leaves out the lines

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package cli
 
@@ -9,18 +9,18 @@ import (
 	"flag"
 	"fmt"
 
-	"getpumi.dev/pumi/api/events"
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
+	"form31.dev/form31/api/events"
+	controlplanev1alpha1 "form31.dev/form31/api/gen/form31/controlplane/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
 )
 
-// pumi report prints what each change cost, from the events of a log
+// f31 report prints what each change cost, from the events of a log
 // (requirements RPT-001 to RPT-006). This file holds the command and its reading
 // of the events; report_types.go holds the report's types and its JSON,
 // report_fold.go the fold over the events, report_assemble.go the grouping into
 // tracks and totals, and report_text.go the text.
 
-// reportFlags are the flags of pumi report.
+// reportFlags are the flags of f31 report.
 type reportFlags struct {
 	config, log string
 	asJSON      bool
@@ -38,10 +38,10 @@ var reportTypes = []string{
 	events.TypeApprovalRecorded, events.TypeCancelRequested,
 }
 
-// report runs pumi report.
+// report runs f31 report.
 func (f *reportFlags) report(ctx context.Context, name string, args []string, env Env) error {
 	if _, err := parse(name, args, env, 0, func(fs *flag.FlagSet) {
-		fs.StringVar(&f.config, "config", "", "the configuration file, needed when no pumi run runs and --log is not given")
+		fs.StringVar(&f.config, "config", "", "the configuration file, needed when no f31 run runs and --log is not given")
 		fs.StringVar(&f.log, "log", "", "a copy of a clone's log.jsonl to report on, read with no clone and no session")
 		fs.BoolVar(&f.asJSON, "json", false, "print the report as one JSON object")
 		fs.Var(&f.plans, "plan", "a plan to report on, which the --track given must hold; may be given more than once")
@@ -55,7 +55,7 @@ func (f *reportFlags) report(ctx context.Context, name string, args []string, en
 	}
 	rep, err := buildReport(evs, f.plans, f.tracks)
 	if err != nil {
-		return fmt.Errorf("pumi %s: %w", name, err)
+		return fmt.Errorf("f31 %s: %w", name, err)
 	}
 	if f.asJSON {
 		enc := json.NewEncoder(env.Stdout)
@@ -73,24 +73,24 @@ func (f *reportFlags) report(ctx context.Context, name string, args []string, en
 func (f *reportFlags) events(ctx context.Context, name string, env Env) ([]*cloudeventsv1.CloudEvent, error) {
 	if f.log != "" {
 		if f.readLog == nil {
-			return nil, fmt.Errorf("pumi %s: this build cannot read a copy of a log", name)
+			return nil, fmt.Errorf("f31 %s: this build cannot read a copy of a log", name)
 		}
 		evs, err := f.readLog(f.log)
 		if err != nil {
-			return nil, fmt.Errorf("pumi %s: %w", name, err)
+			return nil, fmt.Errorf("f31 %s: %w", name, err)
 		}
 		return evs, nil
 	}
 	s, err := env.Connect(ctx, f.config)
 	if err != nil {
-		return nil, fmt.Errorf("pumi %s: %w", name, err)
+		return nil, fmt.Errorf("f31 %s: %w", name, err)
 	}
 	res, err := s.Client.Query(ctx, &controlplanev1alpha1.QueryRequest{})
 	if cerr := s.Close(); err == nil {
 		err = cerr
 	}
 	if err != nil {
-		return nil, fmt.Errorf("pumi %s: cannot read the log: %w", name, err)
+		return nil, fmt.Errorf("f31 %s: cannot read the log: %w", name, err)
 	}
 	var evs []*cloudeventsv1.CloudEvent
 	for _, entry := range res.GetEvents() {

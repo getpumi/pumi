@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 // Package golang splits a Go file into its declarations, then the statements
 // of a function, then the statements inside a block statement, with the Go
@@ -12,7 +12,7 @@ import (
 	"go/token"
 	"strings"
 
-	"getpumi.dev/pumi/internal/runner/quote/unit"
+	"form31.dev/form31/internal/runner/quote/unit"
 )
 
 // Units returns the units of the Go source src, or the parser's error when it

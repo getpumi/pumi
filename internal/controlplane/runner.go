@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package controlplane
 
@@ -13,13 +13,13 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/known/durationpb"
 
-	"getpumi.dev/pumi/api/events"
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
-	"getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1/runnerv1alpha1connect"
+	"form31.dev/form31/api/events"
+	controlplanev1alpha1 "form31.dev/form31/api/gen/form31/controlplane/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	runnerv1alpha1 "form31.dev/form31/api/gen/form31/runner/v1alpha1"
+	"form31.dev/form31/api/gen/form31/runner/v1alpha1/runnerv1alpha1connect"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
 )
 
 // The roles that a runner's identity may name: the roles of the
@@ -39,7 +39,7 @@ var roleOf = map[harnessv1alpha1.Role]string{
 
 // supportedVersions are the versions of the runner protocol that the
 // control plane supports, the latest two minor versions (decision 0041),
-// newest first. Until Pumi is stable the major version is 0 (decision 0334).
+// newest first. Until Form 31 is stable the major version is 0 (decision 0334).
 var supportedVersions = []*runnerv1alpha1.ProtocolVersion{{Major: 0, Minor: 1}}
 
 // runnerHandler serves RunnerService to the callers with one identity.
@@ -342,7 +342,7 @@ func (h *runnerHandler) Report(ctx context.Context, req *runnerv1alpha1.ReportRe
 // returns the events to write: the result, the reported events, the end
 // and the release of the lease. It refuses a report with an outcome that a
 // runner does not report, a result of another invocation, an event that
-// is not a valid Pumi event or that names another invocation and a switch
+// is not a valid Form 31 event or that names another invocation and a switch
 // of a model role that checkSwitch refuses, with invalid argument, and an
 // event that appender may not append, with permission denied.
 func (h *runnerHandler) reported(req *runnerv1alpha1.ReportRequest, doc *runnerv1alpha1.Invocation, appender events.Appender, st invocationState) ([]*cloudeventsv1.CloudEvent, error) {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package runner
 
@@ -17,12 +17,12 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
-	"getpumi.dev/pumi/internal/runner/quote"
-	"getpumi.dev/pumi/internal/shared"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	runnerv1alpha1 "form31.dev/form31/api/gen/form31/runner/v1alpha1"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
+	"form31.dev/form31/internal/runner/quote"
+	"form31.dev/form31/internal/shared"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/durationpb"
@@ -30,21 +30,21 @@ import (
 
 // fakeAdapterOutput is the environment variable that holds the structured
 // output that the fake adapter writes in the mode judge.
-const fakeAdapterOutput = "PUMI_FAKE_ADAPTER_OUTPUT"
+const fakeAdapterOutput = "FORM31_FAKE_ADAPTER_OUTPUT"
 
 // fakeAdapterWrites is the environment variable that, when it is set, makes the
 // fake adapter write experimentFile into its workspace in the mode judge.
-const fakeAdapterWrites = "PUMI_FAKE_ADAPTER_WRITES"
+const fakeAdapterWrites = "FORM31_FAKE_ADAPTER_WRITES"
 
 // fakeAdapterQuote is the environment variable that, when it is set, makes the
-// fake adapter run pumi-quote from its PATH in the mode judge and log what it
+// fake adapter run form31-quote from its PATH in the mode judge and log what it
 // printed.
-const fakeAdapterQuote = "PUMI_FAKE_ADAPTER_QUOTE"
+const fakeAdapterQuote = "FORM31_FAKE_ADAPTER_QUOTE"
 
 // fakeAdapterFiles is the environment variable that, when it is set, makes the
 // fake adapter write reportFile into its workspace in the mode judge and name it
 // as an output file.
-const fakeAdapterFiles = "PUMI_FAKE_ADAPTER_FILES"
+const fakeAdapterFiles = "FORM31_FAKE_ADAPTER_FILES"
 
 // experimentFile is the file that a side's run writes as an experiment.
 const experimentFile = "internal/runner/x_test.go"
@@ -65,20 +65,20 @@ func judged(usage *harnessv1alpha1.Usage) int {
 		files = []string{reportFile}
 	}
 	if os.Getenv(fakeAdapterQuote) != "" {
-		// pumi-quote, found on the PATH, shows a unit of go.mod and one of
+		// form31-quote, found on the PATH, shows a unit of go.mod and one of
 		// the handoff document, as the judged tree has them, after the run
 		// changed go.mod in its workspace.
 		write("go.mod", "module changed\n")
 		for name, cmd := range map[string]*exec.Cmd{
-			"show":    exec.CommandContext(context.Background(), "pumi-quote", "show", "go.mod", "1"),
-			"handoff": exec.CommandContext(context.Background(), "pumi-quote", "show", "--handoff", "Epic narrative/1"),
+			"show":    exec.CommandContext(context.Background(), "form31-quote", "show", "go.mod", "1"),
+			"handoff": exec.CommandContext(context.Background(), "form31-quote", "show", "--handoff", "Epic narrative/1"),
 		} {
 			out, err := cmd.CombinedOutput()
 			if err != nil {
-				fmt.Fprintf(os.Stderr, "%spumi-quote %s failed: %v: %s\n", fakeAdapterPrefix, name, err, out)
+				fmt.Fprintf(os.Stderr, "%sform31-quote %s failed: %v: %s\n", fakeAdapterPrefix, name, err, out)
 				return 9
 			}
-			fmt.Fprintf(os.Stderr, "pumi-quote %s: %s\n", name, strings.TrimSpace(string(out)))
+			fmt.Fprintf(os.Stderr, "form31-quote %s: %s\n", name, strings.TrimSpace(string(out)))
 		}
 	}
 	return result(&harnessv1alpha1.Result{
@@ -88,7 +88,7 @@ func judged(usage *harnessv1alpha1.Usage) int {
 
 // judgeFixture returns a fixture of a judge's run whose adapter writes out,
 // whose input tree holds go.mod and main.go, and whose grant has the commands
-// test, touch, printf, sleep and pumi-quote.
+// test, touch, printf, sleep and form31-quote.
 func judgeFixture(t *testing.T, out proto.Message) *fixture {
 	t.Helper()
 	data, err := protojson.Marshal(out)
@@ -102,8 +102,8 @@ func judgeFixture(t *testing.T, out proto.Message) *fixture {
 	f.repo.commit(t)
 	f.doc.Input.Tree = f.repo.tree
 	f.doc.OutputMessage = string(out.ProtoReflect().Descriptor().FullName())
-	// The kernel grants every judge pumi-quote (quote-index QIX-005).
-	f.doc.Capabilities.Commands = []string{"test", "touch", "printf", "sleep", "pumi-quote index", "pumi-quote show"}
+	// The kernel grants every judge form31-quote (quote-index QIX-005).
+	f.doc.Capabilities.Commands = []string{"test", "touch", "printf", "sleep", "form31-quote index", "form31-quote show"}
 	f.cfg.QuoteProgram = testExecutable(t)
 	return f
 }
@@ -346,9 +346,9 @@ func TestTheRunnerResolvesEachQuote(t *testing.T) {
 	t.Run("a parser the base commit does not hold", func(t *testing.T) {
 		t.Parallel()
 		f := judgeFixture(t, reviewWith(fileQuote("go.mod", "1")))
-		f.cfg.QuoteParsers = []QuoteParser{{Glob: "*.mod", Module: ".pumi/mod.wasm"}}
+		f.cfg.QuoteParsers = []QuoteParser{{Glob: "*.mod", Module: ".form31/mod.wasm"}}
 		f.doc.BaseCommit = f.repo.head(t)
-		checkProblems(t, checkOf(t, f), []string{"go.mod", ".pumi/mod.wasm"})
+		checkProblems(t, checkOf(t, f), []string{"go.mod", ".form31/mod.wasm"})
 	})
 }
 
@@ -356,7 +356,7 @@ func TestTheRunnerResolvesEachQuote(t *testing.T) {
 func TestAJudgeWhoseBaseCommitIsMissingFails(t *testing.T) {
 	t.Parallel()
 	f := judgeFixture(t, reviewWith(fileQuote("go.mod", "1")))
-	f.cfg.QuoteParsers = []QuoteParser{{Glob: "*.mod", Module: ".pumi/mod.wasm"}}
+	f.cfg.QuoteParsers = []QuoteParser{{Glob: "*.mod", Module: ".form31/mod.wasm"}}
 	f.doc.BaseCommit = absentCommit
 	report := f.runOne(t)
 	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED {
@@ -420,18 +420,18 @@ func TestTheRunnerWritesWhatAFilesUnitHolds(t *testing.T) {
 func TestTheRunnerUsesTheParserOfTheBaseCommit(t *testing.T) {
 	t.Parallel()
 	f := judgeFixture(t, reviewWith(fileQuote("main.go", "1/1")))
-	f.repo.write(".pumi/lines.wasm", string(quote.Builtin("lines").Module))
+	f.repo.write(".form31/lines.wasm", string(quote.Builtin("lines").Module))
 	f.repo.commit(t)
 	f.doc.BaseCommit = f.repo.head(t)
 	// The judged tree changes the module; the base commit's is used.
-	f.repo.write(".pumi/lines.wasm", "not a module")
+	f.repo.write(".form31/lines.wasm", "not a module")
 	f.repo.commit(t)
 	f.doc.Input.Tree = f.repo.tree
-	f.cfg.QuoteParsers = []QuoteParser{{Glob: "*.go", Module: ".pumi/lines.wasm"}}
+	f.cfg.QuoteParsers = []QuoteParser{{Glob: "*.go", Module: ".form31/lines.wasm"}}
 	var got workflowv1alpha1.PlanReviewOutput
 	checkProblems(t, reportedOutput(t, f, &got))
 	q := got.GetPoints()[0].GetEvidence()[0].GetQuote()
-	if q.GetText() != "package main" || q.GetParser() != ".pumi/lines.wasm" || q.GetParserSha256() != quote.Builtin("lines").SHA256() {
+	if q.GetText() != "package main" || q.GetParser() != ".form31/lines.wasm" || q.GetParserSha256() != quote.Builtin("lines").SHA256() {
 		t.Errorf("the reported quote is %v, want the first line by the project's parser", q)
 	}
 }
@@ -474,16 +474,16 @@ func TestTheRunnerWritesWhatAHandoffUnitHolds(t *testing.T) {
 }
 
 // Verifies: QIX-005, QIX-006
-func TestAJudgeRunsPumiQuoteFromItsPath(t *testing.T) {
+func TestAJudgeRunsForm31QuoteFromItsPath(t *testing.T) {
 	t.Parallel()
 	f := judgeFixture(t, reviewWith(fileQuote("go.mod", "1")))
 	setFake(t, fakeAdapterQuote, "yes")
-	// The side of an arbitration may write; pumi-quote still shows the
+	// The side of an arbitration may write; form31-quote still shows the
 	// judged tree.
 	f.doc.Capabilities.WritePaths = append(f.doc.Capabilities.WritePaths, "go.mod")
 	f.doc.Handoff = &eventsv1alpha1.PlanAdded_Handoff{Document: "## Epic narrative\n\nUnits.\n", EpicNarrative: "Units."}
 	checkProblems(t, checkOf(t, f))
-	for _, want := range []string{"pumi-quote show: module example.com/x", "pumi-quote handoff: Units."} {
+	for _, want := range []string{"form31-quote show: module example.com/x", "form31-quote handoff: Units."} {
 		if !strings.Contains(f.service.log(), want) {
 			t.Errorf("the log does not hold %q; it is\n%s", want, f.service.log())
 		}
@@ -725,12 +725,12 @@ func slowQuoteFixture(t *testing.T) *fixture {
 	t.Helper()
 	module := misbehaveModule(t)
 	f := judgeFixture(t, reviewWith(fileQuote("slow.txt", "whole")))
-	f.repo.write(".pumi/misbehave.wasm", string(module))
+	f.repo.write(".form31/misbehave.wasm", string(module))
 	f.repo.write("slow.txt", "loop")
 	f.repo.commit(t)
 	f.doc.Input.Tree = f.repo.tree
 	f.doc.BaseCommit = f.repo.head(t)
-	f.cfg.QuoteParsers = []QuoteParser{{Glob: "slow.txt", Module: ".pumi/misbehave.wasm"}}
+	f.cfg.QuoteParsers = []QuoteParser{{Glob: "slow.txt", Module: ".form31/misbehave.wasm"}}
 	return f
 }
 
@@ -1152,13 +1152,13 @@ func TestACancelDuringARerunKeepsNoOutput(t *testing.T) {
 }
 
 // failingEvidenceCheck returns the fixture of a judge whose run completes, and
-// whose evidence check then fails: it is granted no pumi-quote, which would read
+// whose evidence check then fails: it is granted no form31-quote, which would read
 // the parser modules before the run, and its base commit is missing.
 func failingEvidenceCheck(t *testing.T) *fixture {
 	t.Helper()
 	f := judgeFixture(t, reviewWith(fileQuote("go.mod", "1")))
 	f.doc.Capabilities.Commands = []string{"test"}
-	f.cfg.QuoteParsers = []QuoteParser{{Glob: "*.mod", Module: ".pumi/mod.wasm"}}
+	f.cfg.QuoteParsers = []QuoteParser{{Glob: "*.mod", Module: ".form31/mod.wasm"}}
 	f.doc.BaseCommit = absentCommit
 	return f
 }
@@ -1358,7 +1358,7 @@ func TestAQuoteOfALabelledDoneWhenLineHoldsTheTextWithoutTheLabel(t *testing.T) 
 }
 
 // Verifies: GRD-008, QIX-005
-func TestOnlyARunGrantedPumiQuoteHasIt(t *testing.T) {
+func TestOnlyARunGrantedForm31QuoteHasIt(t *testing.T) {
 	t.Parallel()
 	t.Run("a run not granted it", func(t *testing.T) {
 		t.Parallel()
@@ -1366,8 +1366,8 @@ func TestOnlyARunGrantedPumiQuoteHasIt(t *testing.T) {
 		f.doc.Capabilities.Commands = []string{"test"}
 		setFake(t, fakeAdapterQuote, "yes")
 		report := f.runOne(t)
-		if report.GetOutcome() == eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED || !strings.Contains(f.service.log(), `"pumi-quote": executable file not found`) {
-			t.Errorf("the run's outcome is %v and its log\n%s\nwant pumi-quote not found", report.GetOutcome(), f.service.log())
+		if report.GetOutcome() == eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED || !strings.Contains(f.service.log(), `"form31-quote": executable file not found`) {
+			t.Errorf("the run's outcome is %v and its log\n%s\nwant form31-quote not found", report.GetOutcome(), f.service.log())
 		}
 	})
 	t.Run("a run granted it with no program", func(t *testing.T) {
@@ -1375,8 +1375,8 @@ func TestOnlyARunGrantedPumiQuoteHasIt(t *testing.T) {
 		f := judgeFixture(t, reviewWith(fileQuote("go.mod", "1")))
 		f.cfg.QuoteProgram = ""
 		report := f.runOne(t)
-		if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED || !strings.Contains(f.service.log(), "the runner has no pumi-quote program") {
-			t.Errorf("the run's outcome is %v and its runner's lines\n%s\nwant a failure that says the runner has no pumi-quote program", report.GetOutcome(), runnerLines(f.service.log()))
+		if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_FAILED || !strings.Contains(f.service.log(), "the runner has no form31-quote program") {
+			t.Errorf("the run's outcome is %v and its runner's lines\n%s\nwant a failure that says the runner has no form31-quote program", report.GetOutcome(), runnerLines(f.service.log()))
 		}
 	})
 }

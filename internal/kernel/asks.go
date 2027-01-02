@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package kernel
 
@@ -11,10 +11,10 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
 
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
-	"getpumi.dev/pumi/internal/kernel/workflow"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	runnerv1alpha1 "form31.dev/form31/api/gen/form31/runner/v1alpha1"
+	"form31.dev/form31/internal/kernel/workflow"
 )
 
 // What an agent run's request for commands does to a plan: the request that

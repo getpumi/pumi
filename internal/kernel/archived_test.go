@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package kernel
 
@@ -10,14 +10,14 @@ import (
 
 	"google.golang.org/protobuf/encoding/prototext"
 
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
 
-	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
+	configv1alpha1 "form31.dev/form31/api/gen/form31/config/v1alpha1"
 )
 
 // archivedHeading is the heading of the section that tells an agent run what
-// Pumi put in the tree.
-const archivedHeading = "## What Pumi put in the tree"
+// Form 31 put in the tree.
+const archivedHeading = "## What Form 31 put in the tree"
 
 // checkArchivedSection checks that the task of the next invocation of state
 // holds the section on the archived change of p1.
@@ -32,7 +32,7 @@ func checkArchivedSection(t *testing.T, k *kernel, r *planRun, state string) {
 }
 
 // checkNoArchivedSection checks that the task of the next invocation of each
-// of the states has no section on what Pumi put in the tree.
+// of the states has no section on what Form 31 put in the tree.
 func checkNoArchivedSection(t *testing.T, k *kernel, r *planRun, states ...string) {
 	t.Helper()
 	for _, state := range states {
@@ -108,14 +108,14 @@ func TestAnAgentRunOnTheArchivedTreeIsToldTheChangeIsArchived(t *testing.T) {
 	})
 }
 
-// TestPumisOwnAuditAfterTheArchiveStepIsToldTheChangeIsArchived runs the
-// conformance audit of Pumi's own full workflow, with the archive step of
-// Pumi's own configuration.
+// TestForm31sOwnAuditAfterTheArchiveStepIsToldTheChangeIsArchived runs the
+// conformance audit of Form 31's own full workflow, with the archive step of
+// Form 31's own configuration.
 //
 // Verifies: SEE-004
-func TestPumisOwnAuditAfterTheArchiveStepIsToldTheChangeIsArchived(t *testing.T) {
+func TestForm31sOwnAuditAfterTheArchiveStepIsToldTheChangeIsArchived(t *testing.T) {
 	t.Parallel()
-	src, err := os.ReadFile("../../.pumi/pumi.txtpb")
+	src, err := os.ReadFile("../../.form31/form31.txtpb")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,12 +128,12 @@ func TestPumisOwnAuditAfterTheArchiveStepIsToldTheChangeIsArchived(t *testing.T)
 	succeeded(t, k, r, "implementing", `{"summary":"s"}`, "tree-impl")
 	succeeded(t, k, r, "archiving", "", "tree-archived")
 	if task := k.states["conformance-audit"].GetInvoke().GetTask(); task != "audit-conformance" {
-		t.Fatalf("the conformance audit of Pumi's own workflow has the task %q, want audit-conformance", task)
+		t.Fatalf("the conformance audit of Form 31's own workflow has the task %q, want audit-conformance", task)
 	}
 	got := taskOfState(t, k, r, "conformance-audit")
 	for _, want := range []string{taskText(t, wf, "audit-conformance"), archivedHeading, "openspec/changes/archive/<date>-p1/"} {
 		if !strings.Contains(got, want) {
-			t.Errorf("the task of Pumi's own conformance audit does not hold %q:\n%s", want, got)
+			t.Errorf("the task of Form 31's own conformance audit does not hold %q:\n%s", want, got)
 		}
 	}
 }

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-When judges disagree, when work still fails after its tries, or when a plan's reviewer does not agree with a change the plan made to its own goals, one side makes its case, a fresh agent looks for holes, and a third decides, each on a model other than those whose work is in dispute, from another company when one is configured. Either side may run experiments, Pumi runs them again, and a reproduced result counts for more than argument. Each side gets one round. When no ruling comes, a person decides.
+When judges disagree, when work still fails after its tries, or when a plan's reviewer does not agree with a change the plan made to its own goals, one side makes its case, a fresh agent looks for holes, and a third decides, each on a model other than those whose work is in dispute, from another company when one is configured. Either side may run experiments, Form 31 runs them again, and a reproduced result counts for more than argument. Each side gets one round. When no ruling comes, a person decides.
 
 Agreed by 215039+WalkingDisaster@users.noreply.github.com on 2026-12-04.
 
@@ -57,7 +57,7 @@ The advocate's task SHALL hold a section `## The dispute`: the gate, the dispute
 - **WHEN** the arbitrator's run is requested
 - **THEN** its task has `## The dispute`, `## The case` and `## The challenge`, and the challenger's task has no `## The challenge`
 
-### Requirement: [ARB-004] Pumi runs every experiment of each side again
+### Requirement: [ARB-004] Form 31 runs every experiment of each side again
 The runner SHALL check the evidence of a case and of a challenge as it checks a judge's (EVD-002, EVD-003): each quote in the disputed tree, and each command again in a checkout of the run's own result tree when it has one, and of the disputed tree otherwise. The evidence check SHALL record each command's rerun with its exit status and the last 4,000 bytes of its output. A problem in a side's evidence SHALL NOT make its result no verdict.
 
 #### Scenario: An experiment on a patched copy
@@ -73,10 +73,10 @@ The runner SHALL check the evidence of a case and of a challenge as it checks a 
 - **THEN** the evidence check has a problem that names the command, and the plan still goes on to the ruling
 
 ### Requirement: [ARB-005] The arbitrator sees the rerun results
-In the arbitrator's task, `## The case` and `## The challenge` SHALL show each command a side cites with the exit status and output of Pumi's rerun in place of the side's, SHALL mark each quote or command that did not hold, and SHALL say that a result Pumi reproduced counts for more than any argument. The ruling is a judge's output: a ruling whose own evidence does not hold is no verdict (EVD-004).
+In the arbitrator's task, `## The case` and `## The challenge` SHALL show each command a side cites with the exit status and output of Form 31's rerun in place of the side's, SHALL mark each quote or command that did not hold, and SHALL say that a result Form 31 reproduced counts for more than any argument. The ruling is a judge's output: a ruling whose own evidence does not hold is no verdict (EVD-004).
 
 #### Scenario: A rerun that differs
-- **WHEN** the advocate cited `go test ./x` with exit status 0, output "ok", and Pumi's rerun exited with 1, output "FAIL"
+- **WHEN** the advocate cited `go test ./x` with exit status 0, output "ok", and Form 31's rerun exited with 1, output "FAIL"
 - **THEN** the arbitrator's task shows the command with exit status 1 and "FAIL", and marks that it did not reproduce
 
 #### Scenario: The arbitrator's misquote
@@ -203,11 +203,11 @@ The judged facts of the gates `planReview`, `ambiguity` and `conformance` SHALL 
 - **THEN** `arbitrate` and `rework` are denied by `invariant.caps`
 
 ### Requirement: [ARB-015] The arbitration roles need grants
-The model roles `advocate`, `challenger` and `arbitrator` of the first workflow SHALL each need a grant in the configuration, as every agent run's model role does (decision 0355), and pumi SHALL refuse a configuration that runs the first workflow without them.
+The model roles `advocate`, `challenger` and `arbitrator` of the first workflow SHALL each need a grant in the configuration, as every agent run's model role does (decision 0355), and f31 SHALL refuse a configuration that runs the first workflow without them.
 
 #### Scenario: A configuration with no grant for the arbitrator
 - **WHEN** a configuration that runs the first workflow has grants for every model role but `arbitrator`
-- **THEN** pumi refuses it with an error that names `arbitrator`
+- **THEN** form31 refuses it with an error that names `arbitrator`
 
 ### Requirement: [ARB-016] The budgets of facts and events
 The fact catalog SHALL hold 22 facts, `arbitration` among them, and its budget SHALL be 22 (decision 0430). There SHALL be 29 event types within a budget of 29, decision 0017's budget as raised for `usage.recorded` by the decision on it of #322: among them `arbitration.ruled` and `exception.requested`, which only the kernel appends, `ruling.reversed`, which only a person appends, and `usage.recorded`, which only the control plane appends.
@@ -218,7 +218,7 @@ The fact catalog SHALL hold 22 facts, `arbitration` among them, and its budget S
 
 #### Scenario: The event types
 - **WHEN** the event types are listed
-- **THEN** there are 29 within a budget of 29, `dev.getpumi.arbitration.ruled` and `dev.getpumi.exception.requested` among them, whose only appender is the kernel, `dev.getpumi.ruling.reversed`, whose only appender is a person, and `dev.getpumi.usage.recorded`, whose only appender is the control plane
+- **THEN** there are 29 within a budget of 29, `dev.form31.arbitration.ruled` and `dev.form31.exception.requested` among them, whose only appender is the kernel, `dev.form31.ruling.reversed`, whose only appender is a person, and `dev.form31.usage.recorded`, whose only appender is the control plane
 
 ### Requirement: [ARB-017] A ruling for the work counts only when its points pass
 The `arbitration.ruled` of ARB-008 SHALL record a ruling for the work only when every point of the arbitrator's output passes. A ruling for the work with a failing or gaming point SHALL be recorded as a ruling against the work, as any verdict with such a point fails (decision 0425).

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package api
 
@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	metricsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/metrics/v1alpha1"
+	metricsv1alpha1 "form31.dev/form31/api/gen/form31/metrics/v1alpha1"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -40,7 +40,7 @@ func TestOutputOfEveryTopLevelMessage(t *testing.T) {
 // Verifies: MTR-001
 func TestTheMetricsReportIsAnOutputMessage(t *testing.T) {
 	t.Parallel()
-	const name = "pumi.metrics.v1alpha1.Report"
+	const name = "form31.metrics.v1alpha1.Report"
 	mt, schema, err := Output(name)
 	if err != nil {
 		t.Fatalf("Output(%q): %v", name, err)
@@ -87,13 +87,13 @@ func TestOutputRefuses(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{
 		"",
-		"pumi.workflow.v1alpha1.NoSuchMessage",
+		"form31.workflow.v1alpha1.NoSuchMessage",
 		// A message from outside the api module.
 		"google.protobuf.Duration",
 		// A nested message, for which make generate writes no JSON Schema.
-		"pumi.events.v1alpha1.InvocationResult.Usage",
-		"../jsonschema/pumi.workflow.v1alpha1.ImplementationOutput",
-		"pumi.workflow.v1alpha1.ImplementationOutput.jsonschema.bundle",
+		"form31.events.v1alpha1.InvocationResult.Usage",
+		"../jsonschema/form31.workflow.v1alpha1.ImplementationOutput",
+		"form31.workflow.v1alpha1.ImplementationOutput.jsonschema.bundle",
 	} {
 		if mt, _, err := Output(name); err == nil {
 			t.Errorf("Output(%q) = %v, want an error", name, mt.Descriptor().FullName())

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package gateway_test
 
@@ -13,8 +13,8 @@ import (
 	"strings"
 	"testing"
 
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	"getpumi.dev/pumi/internal/gateway"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	"form31.dev/form31/internal/gateway"
 )
 
 // openAIKey is the adopter's OpenAI API key, which the tests look for
@@ -259,7 +259,7 @@ func TestEachAdapterReachesItsOwnProvider(t *testing.T) {
 // search.
 func TestAResponsesCallIsPricedAsOpenAIBillsIt(t *testing.T) {
 	t.Parallel()
-	const webSearch = `{"id":"ws_1","type":"web_search_call","status":"completed","action":{"type":"search","query":"pumi"}}`
+	const webSearch = `{"id":"ws_1","type":"web_search_call","status":"completed","action":{"type":"search","query":"form31"}}`
 	long := `{"input_tokens":300000,"input_tokens_details":{"cached_tokens":0,"cache_write_tokens":0},"output_tokens":1000,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":301000}`
 	atLimit := `{"input_tokens":272000,"input_tokens_details":{"cached_tokens":0,"cache_write_tokens":0},"output_tokens":1000,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":273000}`
 	writes := `{"input_tokens":10000,"input_tokens_details":{"cached_tokens":0,"cache_write_tokens":10000},"output_tokens":1000,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":11000}`

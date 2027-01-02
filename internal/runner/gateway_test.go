@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package runner
 
@@ -14,8 +14,8 @@ import (
 	"sync"
 	"testing"
 
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -23,7 +23,7 @@ import (
 // the fixture's invocation.
 const (
 	fakeGatewayURL = "http://127.0.0.1:1"
-	testToken      = "pumi-gateway-token-0123456789abcdef"
+	testToken      = "form31-gateway-token-0123456789abcdef"
 	gatewayTokens  = 1_234
 	gatewayCost    = 5_678
 )
@@ -292,7 +292,7 @@ func TestAnAgentRunIsRefused(t *testing.T) {
 func TestACheckRunsWithoutTheGateway(t *testing.T) {
 	t.Parallel()
 	f, _ := newCheckFixture(t, "success")
-	f.service.claim.Invocation.OutputMessage = "pumi.workflow.v1alpha1.ImplementationOutput"
+	f.service.claim.Invocation.OutputMessage = "form31.workflow.v1alpha1.ImplementationOutput"
 	f.cfg.Gateway = nil
 	report := f.runOne(t)
 	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED {
@@ -326,9 +326,9 @@ func TestTheGatewayIsClosedWhenTheRunnerStops(t *testing.T) {
 func TestTheGatewayWritesToTheInvocationsLog(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, "success")
-	f.gateway.line = "pumi gateway: 2026-11-24T12:00:00Z: the call fell back with the token " + testToken + "\n"
+	f.gateway.line = "f31 gateway: 2026-11-24T12:00:00Z: the call fell back with the token " + testToken + "\n"
 	report := f.runOne(t)
-	want := "pumi gateway: 2026-11-24T12:00:00Z: the call fell back with the token " + maskedCredential + "\n"
+	want := "f31 gateway: 2026-11-24T12:00:00Z: the call fell back with the token " + maskedCredential + "\n"
 	if log := f.service.log(); !strings.Contains(log, want) {
 		t.Errorf("the log does not hold the gateway's line %q; it is\n%s", want, log)
 	}

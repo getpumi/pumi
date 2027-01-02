@@ -2,7 +2,7 @@
 
 ## Purpose
 
-A reviewer can send a change back with comments, either by requesting changes on the pull request or with a Pumi command, and the agent gets those comments, with the lines they name, when it works on the change again. Comments that do not ask for changes do not hold the work up; after the merge an agent goes through each one and proposes whether it needs an issue or a documentation change, and a person decides what to file.
+A reviewer can send a change back with comments, either by requesting changes on the pull request or with a Form 31 command, and the agent gets those comments, with the lines they name, when it works on the change again. Comments that do not ask for changes do not hold the work up; after the merge an agent goes through each one and proposes whether it needs an issue or a documentation change, and a person decides what to file.
 
 Agreed by 215039+WalkingDisaster@users.noreply.github.com on 2026-12-08.
 
@@ -13,29 +13,29 @@ While a plan waits in a state whose wait sets `read_reviews`, the kernel SHALL r
 
 #### Scenario: The document of a read
 - **WHEN** the plan `a1`, whose trunk is `main`, enters `awaiting-approval` with the tree `t1`
-- **THEN** the kernel requests an external action with the task `read-reviews`, the output `pumi.forge.v1alpha1.Reviews` and a document whose forge action is the reviews, with the plan's head commit of `t1` and the trunk `main`, and whose rejections name the plan `a1`
+- **THEN** the kernel requests an external action with the task `read-reviews`, the output `form31.forge.v1alpha1.Reviews` and a document whose forge action is the reviews, with the plan's head commit of `t1` and the trunk `main`, and whose rejections name the plan `a1`
 
 #### Scenario: The next read
 - **WHEN** that read succeeds with no review, or fails
 - **THEN** the kernel requests another read, fires no transition of `awaiting-approval`, and the attempts of the gate `mergeApproval` for the plan stay where they were
 
 #### Scenario: An approval stops the reads
-- **WHEN** a person runs `pumi approve` for `a1` while a read runs
+- **WHEN** a person runs `f31 approve` for `a1` while a read runs
 - **THEN** the kernel appends the cancel of that read and requests no other read of the plan
 
 #### Scenario: A read in doubt
-- **WHEN** pumi run starts again while a read of a plan that still waits in `awaiting-approval` was requested and never finished
+- **WHEN** f31 run starts again while a read of a plan that still waits in `awaiting-approval` was requested and never finished
 - **THEN** the kernel does not ask whether it happened, and requests the read again
 
 ### Requirement: [RVW-002] Reads are spaced, and a person can ask for one now
-The runner SHALL wait the forge section's check interval before each read of the reviews whose document has rejections, as before a read of the check results, and SHALL end the wait when a heartbeat's response says that reviews are available. `pumi read-reviews <plan>` SHALL tell the control plane so, through a call that appends no event; the control plane SHALL say it in a heartbeat of the plan's waiting read.
+The runner SHALL wait the forge section's check interval before each read of the reviews whose document has rejections, as before a read of the check results, and SHALL end the wait when a heartbeat's response says that reviews are available. `f31 read-reviews <plan>` SHALL tell the control plane so, through a call that appends no event; the control plane SHALL say it in a heartbeat of the plan's waiting read.
 
 #### Scenario: The wait
 - **WHEN** the check interval is one hour and the runner claims a read of the reviews whose document has rejections
 - **THEN** the forge adapter does not start until the hour has passed or a heartbeat's response says that reviews are available
 
 #### Scenario: A person asks for a read now
-- **WHEN** a person runs `pumi read-reviews a1` while the read of `a1` waits
+- **WHEN** a person runs `f31 read-reviews a1` while the read of `a1` waits
 - **THEN** the forge adapter starts before the check interval ends, and the log has no event that the command appended
 
 #### Scenario: A read after the merge does not wait
@@ -83,20 +83,20 @@ The control plane SHALL decide the Cedar action `reject` before it appends an `a
 - **WHEN** the control plane decides `reject` for the kernel, or `approve` for a runner
 - **THEN** it denies it
 
-### Requirement: [RVW-006] A person rejects with pumi
-`pumi reject <plan> <comment>` SHALL append the person's `approval.recorded` with the answer rejected of the plan's current tree, with the comment. It SHALL refuse an empty comment, a plan that the log does not have and a plan that does not wait in a state with the gate `mergeApproval`. Approval SHALL stay with `pumi approve`: no review on the forge approves a plan.
+### Requirement: [RVW-006] A person rejects with form31
+`f31 reject <plan> <comment>` SHALL append the person's `approval.recorded` with the answer rejected of the plan's current tree, with the comment. It SHALL refuse an empty comment, a plan that the log does not have and a plan that does not wait in a state with the gate `mergeApproval`. Approval SHALL stay with `f31 approve`: no review on the forge approves a plan.
 
 #### Scenario: A rejection with a comment
-- **WHEN** the plan `a1` waits in `awaiting-approval` with the tree `t1`, and a person runs `pumi reject a1 "Name the error"`
+- **WHEN** the plan `a1` waits in `awaiting-approval` with the tree `t1`, and a person runs `f31 reject a1 "Name the error"`
 - **THEN** the log holds the person's `approval.recorded`, rejected, of `t1`, with the comment "Name the error", whose subject is `a1`
 
 #### Scenario: Refused
-- **WHEN** a person runs `pumi reject` with an empty comment, for a plan the log does not have, or for a plan that is in `implementing`
-- **THEN** pumi refuses it and appends nothing
+- **WHEN** a person runs `f31 reject` with an empty comment, for a plan the log does not have, or for a plan that is in `implementing`
+- **THEN** form31 refuses it and appends nothing
 
 #### Scenario: A review that approves
 - **WHEN** the read of the plan's reviews reports a review that approves its tree
-- **THEN** the plan stays in `awaiting-approval` until a person runs `pumi approve`
+- **THEN** the plan stays in `awaiting-approval` until a person runs `f31 approve`
 
 ### Requirement: [RVW-007] The comments reach the agent's next run
 A rejection in `awaiting-approval` SHALL send the plan back to `implementing`, or to `archived-implementing` under the archive step after the conformance audit. The task of the plan's next run there SHALL have a section with each rejection of the tree that it was sent back from: the person, the comment, and each line comment with its path, its line or lines and the text of the lines it names.
@@ -110,19 +110,19 @@ A rejection in `awaiting-approval` SHALL send the plan back to `implementing`, o
 - **THEN** the plan goes back once, and the section of its next task holds both rejections
 
 #### Scenario: A person's rejection
-- **WHEN** a person runs `pumi reject a1 "Name the error"` and the plan's project archives after the conformance audit
+- **WHEN** a person runs `f31 reject a1 "Name the error"` and the plan's project archives after the conformance audit
 - **THEN** the plan enters `archived-implementing`, and the task of its next run has the section with the person and "Name the error"
 
 ### Requirement: [RVW-008] The configuration maps forge logins to people
-The `forge` section SHALL map forge logins to people in `reviewers`. pumi SHALL refuse an empty login or an empty person, naming the field. The runner SHALL get the map, and a review by a login that it does not map SHALL be no rejection.
+The `forge` section SHALL map forge logins to people in `reviewers`. f31 SHALL refuse an empty login or an empty person, naming the field. The runner SHALL get the map, and a review by a login that it does not map SHALL be no rejection.
 
 #### Scenario: The map
 - **WHEN** the `forge` section has `reviewers { key: "octo" value: "octo@example.com" }`
-- **THEN** pumi reads the configuration, and the runner it configures maps `octo` to `octo@example.com`
+- **THEN** form31 reads the configuration, and the runner it configures maps `octo` to `octo@example.com`
 
 #### Scenario: An empty entry
 - **WHEN** the `forge` section maps the login `octo` to an empty person, or an empty login to a person
-- **THEN** pumi refuses the configuration, naming `forge.reviewers`
+- **THEN** form31 refuses the configuration, naming `forge.reviewers`
 
 ### Requirement: [RVW-009] After the merge the comments are read
 After `merging`, the first workflow SHALL advance to `reading-comments`, which reads the reviews of the merged pull request. A comment to triage is the body, when not empty, and each line comment of a review that is not dismissed and whose id no `approval.recorded` of the plan names. With one, the plan SHALL advance to `proposing-follow-ups` on a transition marked `triage`; with none, to `merged`.
@@ -140,11 +140,11 @@ After `merging`, the first workflow SHALL advance to `reading-comments`, which r
 - **THEN** it runs again on retry, without asking the forge, and escalates to `reading-comments-escalated` when the retry is denied
 
 ### Requirement: [RVW-010] An agent proposes a follow-up for each comment
-`proposing-follow-ups` SHALL start an agent run of the model role `planner` with the task `propose-follow-ups`, which lists each comment to triage with its id and text, and whose output, `pumi.workflow.v1alpha1.FollowUpProposals`, proposes for each comment exactly once nothing, an issue or a documentation change, with a reason. The kernel SHALL fire failed for an output that does not, and SHALL never take the run's tree as the plan's.
+`proposing-follow-ups` SHALL start an agent run of the model role `planner` with the task `propose-follow-ups`, which lists each comment to triage with its id and text, and whose output, `form31.workflow.v1alpha1.FollowUpProposals`, proposes for each comment exactly once nothing, an issue or a documentation change, with a reason. The kernel SHALL fire failed for an output that does not, and SHALL never take the run's tree as the plan's.
 
 #### Scenario: The task
 - **WHEN** the plan enters `proposing-follow-ups` with the comments `c1` and `c2` to triage
-- **THEN** the kernel requests an agent run of the model role `planner` with the output `pumi.workflow.v1alpha1.FollowUpProposals`, whose task has a section that lists `c1` and `c2` with their ids, authors, texts and the lines they name
+- **THEN** the kernel requests an agent run of the model role `planner` with the output `form31.workflow.v1alpha1.FollowUpProposals`, whose task has a section that lists `c1` and `c2` with their ids, authors, texts and the lines they name
 
 #### Scenario: A proposal missing
 - **WHEN** the run succeeds with a proposal for `c1` only, or with two for `c1`, or with one for a comment that is not to be triaged
@@ -169,19 +169,19 @@ The workflow loader SHALL refuse, naming the state and the field, `read_reviews`
 - **WHEN** the loader reads the first workflow, and the first workflow until merge approval
 - **THEN** it loads both, and the second has no state `reading-comments`, `proposing-follow-ups` or `posting-follow-ups`
 
-### Requirement: [RVW-013] pumi run sends work back and posts the follow-ups
-pumi run with the first workflow SHALL send a plan back to `implementing` on a review that requests changes by a mapped login, with the review's comments in its next task, and after `pumi approve` of its next tree take it through the merge and the proposals for the comments of the other reviews, posted on the pull request, to `merged`, with no `pumi` command but `add` and `approve`.
+### Requirement: [RVW-013] f31 run sends work back and posts the follow-ups
+f31 run with the first workflow SHALL send a plan back to `implementing` on a review that requests changes by a mapped login, with the review's comments in its next task, and after `f31 approve` of its next tree take it through the merge and the proposals for the comments of the other reviews, posted on the pull request, to `merged`, with no `f31` command but `add` and `approve`.
 
 #### Scenario: A run with reviews
-- **WHEN** pumi run takes a plan of the first workflow with the test adapter as its forge adapter, whose first read of the reviews reports a mapped review that requests changes and whose reads after the merge also report a review that only comments, and a person runs `pumi add` and then `pumi approve` once
+- **WHEN** f31 run takes a plan of the first workflow with the test adapter as its forge adapter, whose first read of the reviews reports a mapped review that requests changes and whose reads after the merge also report a review that only comments, and a person runs `f31 add` and then `f31 approve` once
 - **THEN** the plan goes back to `implementing` once, whose task holds the review's comments, reaches `merged`, and the log holds the merge and the comment action whose body holds the proposal for the comment
 
 #### Scenario: A person's rejection and a read now
-- **WHEN** a plan waits in `awaiting-approval` with a check interval of one hour, and a person runs `pumi reject` with a comment, and later, in `awaiting-approval` again, `pumi read-reviews`
-- **THEN** the plan goes back to `implementing` with the comment in its next task, and the read after `pumi read-reviews` starts before the hour has passed
+- **WHEN** a plan waits in `awaiting-approval` with a check interval of one hour, and a person runs `f31 reject` with a comment, and later, in `awaiting-approval` again, `f31 read-reviews`
+- **THEN** the plan goes back to `implementing` with the comment in its next task, and the read after `f31 read-reviews` starts before the hour has passed
 
-### Requirement: [RVW-014] Pumi posts the proposals on the merged pull request
-`posting-follow-ups` SHALL start the forge action comment, whose body the kernel writes from each comment and its proposal, and advance to `merged`. Pumi SHALL file nothing in a project management tool. `proposing-follow-ups` and `posting-follow-ups` SHALL run again on failure or doubt, then escalate.
+### Requirement: [RVW-014] Form 31 posts the proposals on the merged pull request
+`posting-follow-ups` SHALL start the forge action comment, whose body the kernel writes from each comment and its proposal, and advance to `merged`. Form 31 SHALL file nothing in a project management tool. `proposing-follow-ups` and `posting-follow-ups` SHALL run again on failure or doubt, then escalate.
 
 #### Scenario: The comment's body
 - **WHEN** the proposals are nothing for `c1`, with a reason, and an issue for `c2`, with a title, a text and a reason
@@ -195,8 +195,8 @@ pumi run with the first workflow SHALL send a plan back to `implementing` on a r
 The body that the kernel writes for the comment action of `posting-follow-ups` SHALL put each @mention of a login or a team outside a code span in a code span, so that posting it notifies nobody, and SHALL leave text inside code spans as it is.
 
 #### Scenario: Nobody is mentioned
-- **WHEN** a comment's text or a proposal holds `@ana`, `@getpumi/core` and the email `x@y.dev`
-- **THEN** the body holds `` `@ana` `` and `` `@getpumi/core` `` in code spans and the email as it is
+- **WHEN** a comment's text or a proposal holds `@ana`, `@form31/core` and the email `x@y.dev`
+- **THEN** the body holds `` `@ana` `` and `` `@form31/core` `` in code spans and the email as it is
 
 #### Scenario: A mention already in a code span
 - **WHEN** a comment's text holds `` `see @ana` ``

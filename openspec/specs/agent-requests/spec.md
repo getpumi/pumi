@@ -9,7 +9,7 @@ Agreed by 215039+WalkingDisaster@users.noreply.github.com on 2026-12-01.
 ## Requirements
 
 ### Requirement: [ASK-001] An agent's output can ask for commands
-The message `pumi.harness.v1alpha1.CommandRequest` SHALL hold a command in the prefix form of decision 0248, the reason the work needs it and the task it serves. The agent output messages `PlanningOutput`, `SecondOpinion`, `AnswerComparison`, `PlanReviewOutput`, `ImplementationOutput`, `RefinementCheckOutput`, `RefiningOutput` and `VerdictRecorded` SHALL each have the field `command_requests` of them. An output that lists one or more asks for them: its run stopped to ask (decision 0357).
+The message `form31.harness.v1alpha1.CommandRequest` SHALL hold a command in the prefix form of decision 0248, the reason the work needs it and the task it serves. The agent output messages `PlanningOutput`, `SecondOpinion`, `AnswerComparison`, `PlanReviewOutput`, `ImplementationOutput`, `RefinementCheckOutput`, `RefiningOutput` and `VerdictRecorded` SHALL each have the field `command_requests` of them. An output that lists one or more asks for them: its run stopped to ask (decision 0357).
 
 #### Scenario: An implementer's output that asks
 - **WHEN** an implementing run completes with the output `{"summary": "", "commandRequests": [{"command": "make license", "reason": "the change adds a module", "task": "3.1"}]}`
@@ -80,7 +80,7 @@ In the first workflow and the refinement workflow, each state that starts an age
 - **THEN** p1 moves to `implementing-asking`, and no invocation of p1 is requested until a person answers
 
 #### Scenario: A yes or a no
-- **WHEN** a person answers the request of p1 in `implementing-asking` with `pumi grant p1 yes`, or with `pumi grant p1 no` and a reason
+- **WHEN** a person answers the request of p1 in `implementing-asking` with `f31 grant p1 yes`, or with `f31 grant p1 no` and a reason
 - **THEN** p1 moves to `implementing` by `resume` on the answer, and the kernel requests a new implementing run
 
 #### Scenario: Every agent state
@@ -167,16 +167,16 @@ When the plan's current agent run succeeds with an output that asks for a comman
 - **THEN** it fires the transitions on `failed` once, and appends no `grant.requested`
 
 ### Requirement: [ASK-011] A person sees and answers an agent's request
-`pumi status` SHALL show the open grant request of every plan that is not final, a refinement plan's included; for an agent's request it SHALL name the run, its model role and its state and say that the agent stopped to ask for the commands. `pumi grant` SHALL answer it as PGR-005 says.
+`f31 status` SHALL show the open grant request of every plan that is not final, a refinement plan's included; for an agent's request it SHALL name the run, its model role and its state and say that the agent stopped to ask for the commands. `f31 grant` SHALL answer it as PGR-005 says.
 
 #### Scenario: The status of an agent's request
 - **WHEN** p1 waits in `implementing-asking` for the request of p1/7, of `implementer`, for `make license` with its reason and the task `3.1`
-- **THEN** `pumi status` shows a grant request of p1 that names p1/7, `implementer` and `implementing`, says that the agent stopped to ask, lists `make license` with the reason and the task `3.1`, and names `pumi grant p1 yes` and `pumi grant p1 no <reason>`
+- **THEN** `f31 status` shows a grant request of p1 that names p1/7, `implementer` and `implementing`, says that the agent stopped to ask, lists `make license` with the reason and the task `3.1`, and names `f31 grant p1 yes` and `f31 grant p1 no <reason>`
 
 #### Scenario: A refinement plan
 - **WHEN** the check run of the refinement plan r1 waits in `check-asking` for a request
-- **THEN** `pumi status` shows the grant request of r1
+- **THEN** `f31 status` shows the grant request of r1
 
 #### Scenario: The answer
-- **WHEN** a person runs `pumi grant p1 yes` while p1 waits in `implementing-asking`
+- **WHEN** a person runs `f31 grant p1 yes` while p1 waits in `implementing-asking`
 - **THEN** the log holds a `grant.allowed` from that person that names p1 and the request of p1/7

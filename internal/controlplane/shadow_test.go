@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package controlplane
 
@@ -10,13 +10,13 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"getpumi.dev/pumi/api/events"
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
-	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
-	"getpumi.dev/pumi/internal/controlplane/projections"
+	"form31.dev/form31/api/events"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	factsv1alpha1 "form31.dev/form31/api/gen/form31/facts/v1alpha1"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
+	"form31.dev/form31/internal/controlplane/embeddedlog"
+	"form31.dev/form31/internal/controlplane/projections"
 )
 
 // withShadow gives s the shadow settings that change returns for a copy of the
@@ -311,7 +311,7 @@ func reviewedService(t *testing.T, gate string, reviewers, shadowReviewers int64
 	write(t, s, "plan-a", &eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"}, entered(gate))
 	var run []proto.Message
 	if gate == "planReview" {
-		run = judgeRun(t, "i-1", "pumi.workflow.v1alpha1.PlanReviewOutput", "reviewer",
+		run = judgeRun(t, "i-1", "form31.workflow.v1alpha1.PlanReviewOutput", "reviewer",
 			&workflowv1alpha1.PlanReviewOutput{Verdict: verdict, Points: passed()})
 	} else {
 		run = auditRun(t, "i-1", audit)

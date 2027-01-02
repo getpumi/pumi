@@ -1,6 +1,6 @@
 <!--
 SPDX-License-Identifier: Apache-2.0
-SPDX-FileCopyrightText: The Pumi Authors
+SPDX-FileCopyrightText: The Form 31 Authors
 -->
 Check the narratives of a groomed epic before any plan exists. You were not in the grooming conversation. The people who wrote the narratives read their own story generously, so read it as someone who has only the text. The input gives the epic narrative, the background, and each sub-narrative with its narrative, its rough definition of done and its `Intended difference:` paragraph, or none.
 
@@ -17,7 +17,7 @@ A difference between a sub-narrative and the epic narrative that the sub-narrati
 Report a verdict:
 
 - `VERDICT_PASS`, with no findings, when you find no reason to send the epic back.
-- `VERDICT_SEND_BACK`, with at least one finding, when you find a reason. Report each reason as one finding. A finding names its kind and quotes every part of the handoff document that it rests on. Each quote names a unit of the handoff document, or a first and a last unit with the same parent, as `pumi-quote index --handoff` lists them; check each with `pumi-quote show --handoff <unit>` before you answer. Do not type the quoted text or the part: Pumi writes them. A finding also says what a plan could not do because of the quoted parts.
+- `VERDICT_SEND_BACK`, with at least one finding, when you find a reason. Report each reason as one finding. A finding names its kind and quotes every part of the handoff document that it rests on. Each quote names a unit of the handoff document, or a first and a last unit with the same parent, as `form31-quote index --handoff` lists them; check each with `form31-quote show --handoff <unit>` before you answer. Do not type the quoted text or the part: Form 31 writes them. A finding also says what a plan could not do because of the quoted parts.
 
 A send-back that does not follow these rules does not end the refinement plan. It waits for a person.
 

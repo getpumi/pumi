@@ -9,53 +9,53 @@ Agreed by 215039+WalkingDisaster@users.noreply.github.com on 2026-12-04.
 ## Requirements
 
 ### Requirement: [RVS-001] Final approval lists every ruling of the plan
-For a plan in a state of the mergeApproval gate, `pumi status` SHALL list under `Rulings: <plan>` each `arbitration.ruled` of the plan in log order: its event id, matter (the gate, or the request), for or against the work, reason, whether from other makers, and any reversal with its person and reason. It SHALL say how to reverse one with `pumi reverse`, and list `- none` for a plan with no ruling.
+For a plan in a state of the mergeApproval gate, `f31 status` SHALL list under `Rulings: <plan>` each `arbitration.ruled` of the plan in log order: its event id, matter (the gate, or the request), for or against the work, reason, whether from other makers, and any reversal with its person and reason. It SHALL say how to reverse one with `f31 reverse`, and list `- none` for a plan with no ruling.
 
 #### Scenario: A plan with a granted deferral and a plan review ruling
 - **WHEN** p1 waits in `awaiting-approval`, an arbitration ruled for its plan review dispute from other makers, and another ruled for its deferral of "the Windows build" with the rule `0092` from the same maker
-- **THEN** `pumi status` shows `Rulings: p1` with both rulings in log order, each with its event id, matter, "for the work" and reason, the second marked as not from other makers, and the line on `pumi reverse p1 <ruling> <reason>`
+- **THEN** `f31 status` shows `Rulings: p1` with both rulings in log order, each with its event id, matter, "for the work" and reason, the second marked as not from other makers, and the line on `f31 reverse p1 <ruling> <reason>`
 
 #### Scenario: A plan with no ruling
 - **WHEN** p2 waits in `awaiting-approval` and the log has no `arbitration.ruled` of p2
-- **THEN** `pumi status` shows `Rulings: p2` and `- none`
+- **THEN** `f31 status` shows `Rulings: p2` and `- none`
 
 #### Scenario: A plan in another state
 - **WHEN** p3 has a ruling and is in `implementing`
-- **THEN** `pumi status` shows no `Rulings: p3`
+- **THEN** `f31 status` shows no `Rulings: p3`
 
 #### Scenario: A reversed ruling
 - **WHEN** a person reversed a ruling of p1 with the reason "the plan misses FOO-002"
 - **THEN** that ruling's entry says it was reversed, by whom, with that reason
 
 ### Requirement: [RVS-002] A person reverses a ruling with a reason
-`pumi reverse <plan> <ruling> <reason>...` SHALL append `ruling.reversed` with the plan, the ruling's event id, the person, the reason and the plan's current tree. It SHALL refuse, appending nothing, an empty reason, a plan not in a state of the mergeApproval gate, an id that is no ruling of the plan, a ruling already reversed on that tree, and a ruling for an exception with entries, which a person's own answer decided (EXC-010).
+`f31 reverse <plan> <ruling> <reason>...` SHALL append `ruling.reversed` with the plan, the ruling's event id, the person, the reason and the plan's current tree. It SHALL refuse, appending nothing, an empty reason, a plan not in a state of the mergeApproval gate, an id that is no ruling of the plan, a ruling already reversed on that tree, and a ruling for an exception with entries, which a person's own answer decided (EXC-010).
 
 #### Scenario: A reversal
-- **WHEN** p1 waits in `awaiting-approval` on tree-9, and a person runs `pumi reverse p1 <ruling> the plan misses FOO-002`
+- **WHEN** p1 waits in `awaiting-approval` on tree-9, and a person runs `f31 reverse p1 <ruling> the plan misses FOO-002`
 - **THEN** the log holds a `ruling.reversed` that names p1, the ruling, the person, the reason "the plan misses FOO-002" and tree-9
 
 #### Scenario: No reason
-- **WHEN** a person runs `pumi reverse p1 <ruling>` with no reason
+- **WHEN** a person runs `f31 reverse p1 <ruling>` with no reason
 - **THEN** the command fails with an error that says a reversal needs a reason, and appends nothing
 
 #### Scenario: Before final approval
 - **WHEN** p1 is in `implementing`
-- **THEN** `pumi reverse p1 <ruling> why` fails with an error that says a ruling is reversed at final approval, and appends nothing
+- **THEN** `f31 reverse p1 <ruling> why` fails with an error that says a ruling is reversed at final approval, and appends nothing
 
 #### Scenario: Reversed already
 - **WHEN** the ruling was reversed before on the tree that waits
-- **THEN** `pumi reverse` fails and appends nothing
+- **THEN** `f31 reverse` fails and appends nothing
 
 #### Scenario: Reversed on an earlier tree
 - **WHEN** the ruling was reversed on tree-8, which the kernel denied, and p1 now waits on tree-9
-- **THEN** `pumi reverse p1 <ruling> why` appends a `ruling.reversed` on tree-9
+- **THEN** `f31 reverse p1 <ruling> why` appends a `ruling.reversed` on tree-9
 
 ### Requirement: [RVS-003] Only a person reverses a ruling
-The event type `dev.getpumi.ruling.reversed`, whose data is `pumi.events.v1alpha1.RulingReversed`, SHALL be appended only by a person, and the control plane SHALL decide `approve` for the plan before it appends one, so that `invariant.people-decide` denies any other principal. No agent output SHALL reopen a ruling: a reversed ruling still counts for ARB-012, EXC-003 and EXC-008.
+The event type `dev.form31.ruling.reversed`, whose data is `form31.events.v1alpha1.RulingReversed`, SHALL be appended only by a person, and the control plane SHALL decide `approve` for the plan before it appends one, so that `invariant.people-decide` denies any other principal. No agent output SHALL reopen a ruling: a reversed ruling still counts for ARB-012, EXC-003 and EXC-008.
 
 #### Scenario: Who appends it
 - **WHEN** the event types and their appenders are listed
-- **THEN** `dev.getpumi.ruling.reversed` is among them, and its only appender is a person
+- **THEN** `dev.form31.ruling.reversed` is among them, and its only appender is a person
 
 #### Scenario: The kernel tries to append one
 - **WHEN** the kernel or a runner appends a `ruling.reversed`
@@ -122,7 +122,7 @@ After a reversal of a ruling on an exception request, a granted deferral SHALL b
 - **THEN** p1 goes to `implementing`, whose task lists the deferral under `## Refused exceptions` with "build it now" and not under `## Granted exceptions`
 
 #### Scenario: A refused license exception reversed
-- **WHEN** an arbitration refused p1's license exception whose entry is `.pumi/license-exceptions.json`, and a person reverses it on tree-9
+- **WHEN** an arbitration refused p1's license exception whose entry is `.form31/license-exceptions.json`, and a person reverses it on tree-9
 - **THEN** the `ruling.reversed` holds a tree that differs from tree-9 only at that path, holding the entry's content, with the path and its object, and the next implementing run starts from that tree
 
 ### Requirement: [RVS-008] A reversed command ruling

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package runner
 
 import (
-	"getpumi.dev/pumi/internal/shared"
+	"form31.dev/form31/internal/shared"
 )
 
 // CheckWritePath refuses a write path that the runner cannot read as a

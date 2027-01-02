@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 // Command imports runs the import graph check (decision 0108) on the core
 // module in the working directory, with the rules and allowlists in
-// .pumi/imports.json, which is what make imports does. It prints one line for
+// .form31/imports.json, which is what make imports does. It prints one line for
 // each import that breaks a rule, then one line for each binary under cmd
 // with the number of third-party modules it links, which decision 0064 tracks
 // without a limit. It exits with status 1 when any import breaks a rule, and
@@ -18,12 +18,12 @@ import (
 	"os"
 	"strings"
 
-	"getpumi.dev/pumi/internal/checks/imports"
+	"form31.dev/form31/internal/checks/imports"
 )
 
 // configPath is the configuration file, relative to the root of the core
 // module (decision 0112).
-const configPath = ".pumi/imports.json"
+const configPath = ".form31/imports.json"
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))

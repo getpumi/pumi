@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 // This file holds the kernel's part of arbitration: when judges disagree, when
 // work still fails after its tries, or when a plan's reviewer does not agree
@@ -21,12 +21,12 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
-	"getpumi.dev/pumi/internal/kernel/workflow"
-	"getpumi.dev/pumi/internal/shared"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
+	"form31.dev/form31/internal/kernel/workflow"
+	"form31.dev/form31/internal/shared"
 )
 
 // Model is the model of a model role, and its maker, as the configuration maps
@@ -395,7 +395,7 @@ func (r *planRun) arbiterOf(output, own string) (string, error) {
 
 // arbitrationSections returns the sections of the task of a run of an
 // arbitration, each after a blank line: the dispute, and for the challenger the
-// case, and for the arbitrator the case and the challenge, with Pumi's reruns
+// case, and for the arbitrator the case and the challenge, with Form 31's reruns
 // (requirements ARB-003 and ARB-005). It returns nothing for any other task.
 func (r *planRun) arbitrationSections(inv *workflowv1alpha1.Invoke) string {
 	d := r.dispute
@@ -571,14 +571,14 @@ func pointLines(points []*harnessv1alpha1.Point) []string {
 }
 
 // evidenceLine returns the evidence e on one line: what its author named and,
-// for a quote that Pumi resolved, what Pumi resolved it to.
+// for a quote that Form 31 resolved, what Form 31 resolved it to.
 func evidenceLine(e *harnessv1alpha1.Evidence) string {
 	switch {
 	case e.GetQuote() != nil:
 		q := e.GetQuote()
 		what := "quote of " + q.GetPath() + " " + shared.QuoteUnits(q.GetUnit(), q.GetLastUnit())
 		if q.GetParser() == "" {
-			// Pumi resolved nothing for the quote (judging-evidence EVD-011).
+			// Form 31 resolved nothing for the quote (judging-evidence EVD-011).
 			return what
 		}
 		return fmt.Sprintf("%s, lines %d-%d: %q", what, q.GetFirstLine(), q.GetLastLine(), oneLine(q.GetText()))
@@ -596,7 +596,7 @@ func evidenceLine(e *harnessv1alpha1.Evidence) string {
 	return "an evidence with nothing in it"
 }
 
-// shown shows the evidence of a side to the arbitrator: what Pumi found when it
+// shown shows the evidence of a side to the arbitrator: what Form 31 found when it
 // checked it (requirement ARB-005).
 type shown struct {
 	problems []string
@@ -604,7 +604,7 @@ type shown struct {
 	reruns []*eventsv1alpha1.InvocationResult_EvidenceCheck_Rerun
 }
 
-// line returns the evidence e with the exit status and output of Pumi's rerun
+// line returns the evidence e with the exit status and output of Form 31's rerun
 // in place of the side's, and marks a quote or command that did not hold.
 func (s *shown) line(e *harnessv1alpha1.Evidence) string {
 	switch {
@@ -622,14 +622,14 @@ func (s *shown) line(e *harnessv1alpha1.Evidence) string {
 	return evidenceLine(e)
 }
 
-// command returns the command of an evidence with what Pumi's rerun of it came
+// command returns the command of an evidence with what Form 31's rerun of it came
 // to.
 func (s *shown) command(c *harnessv1alpha1.Evidence_Command) string {
 	i := slices.IndexFunc(s.reruns, func(r *eventsv1alpha1.InvocationResult_EvidenceCheck_Rerun) bool {
 		return r.GetCommand() == c.GetCommand() && r.GetClaimedExitStatus() == c.GetExitStatus()
 	})
 	if i < 0 {
-		return "command " + code(c.GetCommand()) + " (Pumi did not run it again, so it did not hold)"
+		return "command " + code(c.GetCommand()) + " (Form 31 did not run it again, so it did not hold)"
 	}
 	rerun := s.reruns[i]
 	s.reruns = slices.Delete(s.reruns, i, i+1)
@@ -637,12 +637,12 @@ func (s *shown) command(c *harnessv1alpha1.Evidence_Command) string {
 	if rerun.GetExitStatus() != c.GetExitStatus() {
 		mark = fmt.Sprintf("did not reproduce: the side gave exit status %d", c.GetExitStatus())
 	}
-	return fmt.Sprintf("command %s: Pumi's rerun: exit status %d, output %q (%s)", code(c.GetCommand()), rerun.GetExitStatus(), oneLine(rerun.GetOutput()), mark)
+	return fmt.Sprintf("command %s: Form 31's rerun: exit status %d, output %q (%s)", code(c.GetCommand()), rerun.GetExitStatus(), oneLine(rerun.GetOutput()), mark)
 }
 
 // sideSection returns the section under heading of the output of the side's run
 // id: as the side gave it, or, when checked is set, for the arbitrator, with
-// what Pumi found when it checked its evidence (requirements ARB-003 and
+// what Form 31 found when it checked its evidence (requirements ARB-003 and
 // ARB-005).
 func (r *planRun) sideSection(heading, id string, checked bool) string {
 	res := r.k.results[id]
@@ -666,7 +666,7 @@ func (r *planRun) sideSection(heading, id string, checked bool) string {
 	check := res.GetEvidenceCheck()
 	line := evidenceLine
 	if checked {
-		b.WriteString("Pumi checked each quote and ran each command again. A result that Pumi reproduced counts for more than any argument.\n\n")
+		b.WriteString("Form 31 checked each quote and ran each command again. A result that Form 31 reproduced counts for more than any argument.\n\n")
 		s := &shown{problems: check.GetProblems(), reruns: slices.Clone(check.GetReruns())}
 		line = s.line
 	}

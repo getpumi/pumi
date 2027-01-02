@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package kernel
 
@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"getpumi.dev/pumi/api/events"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
+	"form31.dev/form31/api/events"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	runnerv1alpha1 "form31.dev/form31/api/gen/form31/runner/v1alpha1"
 )
 
 // documentOfState returns the invocation document of the next invocation of
@@ -107,21 +107,21 @@ func TestPlanReviewGetsThePlanningOutputWithItsChanges(t *testing.T) {
 	}
 }
 
-// TestPlanReviewSeesTheTitleThatPumiPublishes: plan review is given the title
+// TestPlanReviewSeesTheTitleThatForm31Publishes: plan review is given the title
 // that the plan's head commit gets, and is told when that is not the one the
 // planning output gave.
 //
 // Verifies: MSG-001, MSG-002
-func TestPlanReviewSeesTheTitleThatPumiPublishes(t *testing.T) {
+func TestPlanReviewSeesTheTitleThatForm31Publishes(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct{ title, want string }{
 		"a title that starts like a trailer": {
 			"kernel: names X",
-			"The title:\n\n> Plan p1\n\nPumi publishes the title above, because the planning output's title is empty or starts like a trailer. The planning output gave:\n\n> kernel: names X\n\nThe plan:\n",
+			"The title:\n\n> Plan p1\n\nForm 31 publishes the title above, because the planning output's title is empty or starts like a trailer. The planning output gave:\n\n> kernel: names X\n\nThe plan:\n",
 		},
 		"no title": {
 			"",
-			"The title:\n\n> Plan p1\n\nPumi publishes the title above, because the planning output's title is empty or starts like a trailer. The planning output gave:\n\n> none\n\nThe plan:\n",
+			"The title:\n\n> Plan p1\n\nForm 31 publishes the title above, because the planning output's title is empty or starts like a trailer. The planning output gave:\n\n> none\n\nThe plan:\n",
 		},
 		"a title on two lines": {"Adds X\n  and Y ", "The title:\n\n> Adds X and Y\n\nThe plan:\n"},
 	} {
@@ -261,7 +261,7 @@ func TestAgentRunsAfterPlanReviewMayNotWriteTheRequirements(t *testing.T) {
 func TestAnOverrideOfPlanReviewAlsoFixesTheRequirements(t *testing.T) {
 	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
-	follow(t, k, &eventsv1alpha1.TransitionFired{Plan: "p1", FromState: "plan-review-escalated", ToState: "implementing", Trigger: "dev.getpumi.override.recorded"}, "override")
+	follow(t, k, &eventsv1alpha1.TransitionFired{Plan: "p1", FromState: "plan-review-escalated", ToState: "implementing", Trigger: "dev.form31.override.recorded"}, "override")
 	if got, want := documentOfState(t, k, r, "implementing").GetFixedPaths(), []string{"openspec/changes/p1/specs/**"}; !slices.Equal(got, want) {
 		t.Errorf("the fixed paths after an override of plan review = %q, want %q", got, want)
 	}

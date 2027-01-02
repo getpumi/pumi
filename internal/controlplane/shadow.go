@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package controlplane
 
@@ -11,13 +11,13 @@ import (
 	"github.com/cedar-policy/cedar-go"
 	"google.golang.org/protobuf/proto"
 
-	"getpumi.dev/pumi/api/events"
-	"getpumi.dev/pumi/api/facts"
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	"getpumi.dev/pumi/api/policy"
-	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
-	"getpumi.dev/pumi/internal/controlplane/projections"
+	"form31.dev/form31/api/events"
+	"form31.dev/form31/api/facts"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
+	"form31.dev/form31/api/policy"
+	"form31.dev/form31/internal/controlplane/embeddedlog"
+	"form31.dev/form31/internal/controlplane/projections"
 )
 
 // notNeeded are the attributes of the context of a gate that no shadow

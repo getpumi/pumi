@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package kernel
 
@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
 )
 
 // This file holds the kernel's part of the tasks for a person (decision 0470):
@@ -98,8 +98,8 @@ func (r *planRun) personQuestion() string {
 	if tree == "" {
 		tree = r.tree
 	}
-	b.WriteString(" Write the plan's tree " + tree + " on a branch of the clone with `pumi branch " + r.plan +
-		" <branch>`, do them there, commit the result, and answer with `pumi answer --tree <commit> " + r.plan +
+	b.WriteString(" Write the plan's tree " + tree + " on a branch of the clone with `f31 branch " + r.plan +
+		" <branch>`, do them there, commit the result, and answer with `f31 answer --tree <commit> " + r.plan +
 		" <answer>`. An answer with no tree goes on with the plan's tree as it is.")
 	return b.String()
 }

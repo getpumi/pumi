@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package api
 
@@ -8,7 +8,7 @@ import (
 	"slices"
 	"testing"
 
-	attestationv1alpha1 "getpumi.dev/pumi/api/gen/pumi/attestation/v1alpha1"
+	attestationv1alpha1 "form31.dev/form31/api/gen/form31/attestation/v1alpha1"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -55,18 +55,18 @@ func TestTheTrunkReportHasTheFieldsOf0541(t *testing.T) {
 	report := (&attestationv1alpha1.TrunkReport{}).ProtoReflect().Descriptor()
 	want := []string{
 		"1 trunk", "2 trunk_commit", "3 start", "4 profile",
-		"5 attested", "6 unattested", "7 before_pumi", "8 commits",
+		"5 attested", "6 unattested", "7 before_form31", "8 commits",
 	}
 	if got := numberedFields(report); !slices.Equal(got, want) {
 		t.Fatalf("TrunkReport has %q, want %q", got, want)
 	}
-	for _, name := range []string{"attested", "unattested", "before_pumi"} {
+	for _, name := range []string{"attested", "unattested", "before_form31"} {
 		if f := fieldOf(t, report, name); f.Kind() != protoreflect.Int64Kind {
 			t.Errorf("TrunkReport.%s is a %v, want an int64", name, f.Kind())
 		}
 	}
 	commits := fieldOf(t, report, "commits")
-	if !commits.IsList() || commits.Message() == nil || commits.Message().FullName() != "pumi.attestation.v1alpha1.TrunkReport.Commit" {
+	if !commits.IsList() || commits.Message() == nil || commits.Message().FullName() != "form31.attestation.v1alpha1.TrunkReport.Commit" {
 		t.Fatal("TrunkReport.commits is not a list of TrunkReport.Commit")
 	}
 	commit := commits.Message()
@@ -77,7 +77,7 @@ func TestTheTrunkReportHasTheFieldsOf0541(t *testing.T) {
 	if m := fieldOf(t, commit, "date").Message(); m == nil || m.FullName() != "google.protobuf.Timestamp" {
 		t.Error("Commit.date is not a Timestamp")
 	}
-	statuses := []string{"STATUS_UNSPECIFIED", "STATUS_ATTESTED", "STATUS_UNATTESTED", "STATUS_BEFORE_PUMI"}
+	statuses := []string{"STATUS_UNSPECIFIED", "STATUS_ATTESTED", "STATUS_UNATTESTED", "STATUS_BEFORE_FORM31"}
 	if got := valueNames(fieldOf(t, commit, "status").Enum()); !slices.Equal(got, statuses) {
 		t.Errorf("Commit.Status is %q, want %q", got, statuses)
 	}

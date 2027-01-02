@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 // Command pins is the pin report (decision 0115) on the repository in the
 // working directory, which is what make pins does. It asks the Go module
@@ -20,7 +20,7 @@ import (
 	"os"
 	"time"
 
-	"getpumi.dev/pumi/internal/checks/pins"
+	"form31.dev/form31/internal/checks/pins"
 )
 
 // timeout limits each request to the proxy and to crates.io.

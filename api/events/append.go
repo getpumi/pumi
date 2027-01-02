@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package events
 
@@ -77,7 +77,7 @@ var appendTable = map[string][]Appender{
 	// The kernel also records a merge in doubt that the forge adapter says
 	// happened (approved-merge AMG-009).
 	TypeMergePerformed: {AppenderKernel, AppenderRunnerReportExternalAction},
-	// A person brings in the result of an outside check with pumi ingest until
+	// A person brings in the result of an outside check with f31 ingest until
 	// the forge adapter of epic E11 does (merge gates MRG-006).
 	TypeCheckIngested: {AppenderPerson, AppenderRunnerReportExternalAction},
 	// The kernel's trunk check records a commit without an attestation

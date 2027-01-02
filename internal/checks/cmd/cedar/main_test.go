@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package main
 
@@ -25,7 +25,7 @@ const root = "../../../.."
 func copyRepo(t *testing.T, extra map[string]string) {
 	t.Helper()
 	files := map[string]string{}
-	for _, name := range []string{"api/policy/pumi.cedarschema", "api/policy/invariants.cedar", ".devcontainer/Dockerfile"} {
+	for _, name := range []string{"api/policy/form31.cedarschema", "api/policy/invariants.cedar", ".devcontainer/Dockerfile"} {
 		data, err := fs.ReadFile(os.DirFS(root), name)
 		if err != nil {
 			t.Fatal(err)

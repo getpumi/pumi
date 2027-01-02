@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package controlplane
 
@@ -10,10 +10,10 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	"getpumi.dev/pumi/api/facts"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	"getpumi.dev/pumi/api/policy"
-	"getpumi.dev/pumi/internal/controlplane/projections"
+	"form31.dev/form31/api/facts"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	"form31.dev/form31/api/policy"
+	"form31.dev/form31/internal/controlplane/projections"
 )
 
 // kernelID is the id of the kernel's Cedar entity.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package api
 
@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
 )
 
 // TestEachForgeActionsOutputIsAnOutputMessage: ForgeOutput gives the output
@@ -19,14 +19,14 @@ import (
 func TestEachForgeActionsOutputIsAnOutputMessage(t *testing.T) {
 	t.Parallel()
 	for kind, want := range map[harnessv1alpha1.ForgeAction_Kind]string{
-		harnessv1alpha1.ForgeAction_KIND_PUSH:          "pumi.forge.v1alpha1.PullRequest",
-		harnessv1alpha1.ForgeAction_KIND_CHECK_RESULTS: "pumi.forge.v1alpha1.CheckResults",
-		harnessv1alpha1.ForgeAction_KIND_HEAD_STATE:    "pumi.facts.v1alpha1.HeadState",
-		harnessv1alpha1.ForgeAction_KIND_MERGE:         "pumi.events.v1alpha1.MergePerformed",
-		harnessv1alpha1.ForgeAction_KIND_MERGE_STATUS:  "pumi.forge.v1alpha1.MergeStatus",
-		harnessv1alpha1.ForgeAction_KIND_UPDATE:        "pumi.forge.v1alpha1.Update",
-		harnessv1alpha1.ForgeAction_KIND_REVIEWS:       "pumi.forge.v1alpha1.Reviews",
-		harnessv1alpha1.ForgeAction_KIND_COMMENT:       "pumi.forge.v1alpha1.CommentPosted",
+		harnessv1alpha1.ForgeAction_KIND_PUSH:          "form31.forge.v1alpha1.PullRequest",
+		harnessv1alpha1.ForgeAction_KIND_CHECK_RESULTS: "form31.forge.v1alpha1.CheckResults",
+		harnessv1alpha1.ForgeAction_KIND_HEAD_STATE:    "form31.facts.v1alpha1.HeadState",
+		harnessv1alpha1.ForgeAction_KIND_MERGE:         "form31.events.v1alpha1.MergePerformed",
+		harnessv1alpha1.ForgeAction_KIND_MERGE_STATUS:  "form31.forge.v1alpha1.MergeStatus",
+		harnessv1alpha1.ForgeAction_KIND_UPDATE:        "form31.forge.v1alpha1.Update",
+		harnessv1alpha1.ForgeAction_KIND_REVIEWS:       "form31.forge.v1alpha1.Reviews",
+		harnessv1alpha1.ForgeAction_KIND_COMMENT:       "form31.forge.v1alpha1.CommentPosted",
 	} {
 		t.Run(kind.String(), func(t *testing.T) {
 			t.Parallel()

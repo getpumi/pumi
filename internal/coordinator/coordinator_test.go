@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package coordinator_test
 
@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"getpumi.dev/pumi/internal/coordinator"
+	"form31.dev/form31/internal/coordinator"
 )
 
 // wait is how long a test waits for something that its own fake start function
@@ -152,7 +152,7 @@ func add(t *testing.T, c *coordinator.Coordinator, name, clone string, env map[s
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), wait)
 	defer cancel()
-	p, err := c.Add(ctx, name, clone, filepath.Join(clone, "pumi.txtpb"), env)
+	p, err := c.Add(ctx, name, clone, filepath.Join(clone, "form31.txtpb"), env)
 	if err != nil {
 		t.Fatalf("Add(%s): %v", name, err)
 	}
@@ -193,7 +193,7 @@ func TestTheProjectsAreKept(t *testing.T) {
 		if s.project.Name != "alpha" {
 			continue
 		}
-		if s.project.Clone != "/clones/alpha" || s.project.Config != "/clones/alpha/pumi.txtpb" {
+		if s.project.Clone != "/clones/alpha" || s.project.Config != "/clones/alpha/form31.txtpb" {
 			t.Errorf("alpha started with %+v, want its clone and configuration file", s.project)
 		}
 		if !slices.Contains(s.env, "TOKEN=a-secret") || !slices.Contains(s.env, "PATH=/tools") {
@@ -205,7 +205,7 @@ func TestTheProjectsAreKept(t *testing.T) {
 	}
 }
 
-// A project directory that Pumi was stopped in the middle of writing, or that
+// A project directory that Form 31 was stopped in the middle of writing, or that
 // cannot be read, keeps no other project from running.
 //
 // Verifies: SVC-001
@@ -270,7 +270,7 @@ func TestAddingAgainReplacesTheProject(t *testing.T) {
 	if got := c.List(); len(got) != 1 || got[0].Name != "alpha" || !got[0].Running {
 		t.Errorf("the list is %+v, want alpha once, running", got)
 	}
-	_, err := c.Add(t.Context(), "alpha", "/clones/other", "/clones/other/pumi.txtpb", nil)
+	_, err := c.Add(t.Context(), "alpha", "/clones/other", "/clones/other/form31.txtpb", nil)
 	if err == nil || !strings.Contains(err.Error(), "alpha") || !strings.Contains(err.Error(), "/clones/alpha") {
 		t.Errorf("adding another clone under the name returned %v, want an error naming the project and its clone", err)
 	}
@@ -666,7 +666,7 @@ func TestAProjectWhoseFilesCannotBeWrittenRunsOn(t *testing.T) {
 		t.Error("the project that could not be replaced was stopped")
 	default:
 	}
-	if got := c.List(); len(got) != 1 || !got[0].Running || got[0].Config != "/clones/alpha/pumi.txtpb" {
+	if got := c.List(); len(got) != 1 || !got[0].Running || got[0].Config != "/clones/alpha/form31.txtpb" {
 		t.Errorf("the list is %+v, want the old project running", got)
 	}
 }
@@ -722,7 +722,7 @@ func TestAnAddDuringTheStopStartsNothing(t *testing.T) {
 	receive(t, starts)
 	added := make(chan error, 1)
 	go func() {
-		_, err := c.Add(t.Context(), "alpha", "/clones/alpha", "/clones/alpha/pumi.txtpb", nil)
+		_, err := c.Add(t.Context(), "alpha", "/clones/alpha", "/clones/alpha/form31.txtpb", nil)
 		added <- err
 	}()
 	// The Add has stopped the old run and waits for it.

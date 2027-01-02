@@ -1,0 +1,67 @@
+{
+  "$defs": {
+    "form31.runner.v1alpha1.HeartbeatResponse.Cancel.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Cancel is a request to cancel the invocation. The runner asks the\n adapter to stop, allows the grace period, kills it, and reports the\n outcome cancelled (decision 0035).",
+      "patternProperties": {
+        "^(requested_by)$": {
+          "default": "",
+          "description": "Who asked for the cancellation.",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "requestedBy": {
+          "default": "",
+          "description": "Who asked for the cancellation.",
+          "type": "string"
+        }
+      },
+      "title": "Cancel",
+      "type": "object"
+    },
+    "form31.runner.v1alpha1.HeartbeatResponse.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "HeartbeatResponse is the response of Heartbeat.",
+      "patternProperties": {
+        "^(lease_timeout)$": {
+          "$ref": "#/$defs/google.protobuf.Duration.jsonschema.json",
+          "description": "How long the renewed lease lasts."
+        },
+        "^(reviews_available)$": {
+          "default": false,
+          "description": "Whether someone told the control plane that the reviews of the\n invocation's plan are available, so that the runner ends the wait of a\n read of the reviews (review-comments RVW-002).",
+          "type": "boolean"
+        }
+      },
+      "properties": {
+        "cancel": {
+          "$ref": "#/$defs/form31.runner.v1alpha1.HeartbeatResponse.Cancel.jsonschema.json",
+          "description": "The cancel request; unset when there is none."
+        },
+        "leaseTimeout": {
+          "$ref": "#/$defs/google.protobuf.Duration.jsonschema.json",
+          "description": "How long the renewed lease lasts."
+        },
+        "reviewsAvailable": {
+          "default": false,
+          "description": "Whether someone told the control plane that the reviews of the\n invocation's plan are available, so that the runner ends the wait of a\n read of the reviews (review-comments RVW-002).",
+          "type": "boolean"
+        }
+      },
+      "title": "Heartbeat Response",
+      "type": "object"
+    },
+    "google.protobuf.Duration.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "format": "duration",
+      "title": "Duration",
+      "type": "string"
+    }
+  },
+  "$id": "form31.runner.v1alpha1.HeartbeatResponse.jsonschema.bundle.json",
+  "$ref": "#/$defs/form31.runner.v1alpha1.HeartbeatResponse.jsonschema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

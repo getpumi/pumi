@@ -156,11 +156,11 @@ For a state whose gate is judged by an agent run in the gate role, the kernel SH
 - **THEN** `plan.changes` holds `c1` as disagreed
 
 ### Requirement: [JDG-010] Only plan review and the audit count judges
-pumi SHALL refuse to start with a profile that gives the reviewers setting to a gate other than `planReview` and `conformance`, naming the gate. The configuration file's `settings` section has no reviewers field, so without a lock every gate has the default of one judge.
+form31 SHALL refuse to start with a profile that gives the reviewers setting to a gate other than `planReview` and `conformance`, naming the gate. The configuration file's `settings` section has no reviewers field, so without a lock every gate has the default of one judge.
 
 #### Scenario: Reviewers for the refinement check
 - **WHEN** the lock chooses a profile that gives the gate `refinementCheck` 2 reviewers
-- **THEN** pumi run refuses to start, naming `refinementCheck`
+- **THEN** f31 run refuses to start, naming `refinementCheck`
 
 ### Requirement: [JDG-011] An implementation that changes nothing does not pass
 For `run-checks`, the check program SHALL report `verify.passed` false, with a finding that the implementation changes nothing, when every path that differs between the input's base tree and input tree is under `openspec/changes/<change>/` of the plan's change that the input names, or is left out as its archive (BAS-003). The kernel SHALL name the plan's change in the input of every check that asks for the project's checks.
@@ -190,12 +190,12 @@ For `run-checks`, the check program SHALL report `verify.passed` false, with a f
 - **THEN** the checks gate is denied by `invariant.verify`, and the plan goes back to implementing with the finding
 
 ### Requirement: [JDG-012] The same at both levels
-JDG-002, JDG-006, JDG-008 and JDG-011 SHALL hold for a run whose lock chooses the public set's profile `default`, and for a run with Pumi's own configuration file, `.pumi/pumi.txtpb`, at the level its lock chooses on trunk, which enforces the conformance gate too (decision 0493): at both, an audit that fails the tree or gives no verdict SHALL deny the gate with no warning.
+JDG-002, JDG-006, JDG-008 and JDG-011 SHALL hold for a run whose lock chooses the public set's profile `default`, and for a run with Form 31's own configuration file, `.form31/form31.txtpb`, at the level its lock chooses on trunk, which enforces the conformance gate too (decision 0493): at both, an audit that fails the tree or gives no verdict SHALL deny the gate with no warning.
 
 #### Scenario: The default level
 - **WHEN** the lock chooses the public set's profile `default`, and in turn the audit passes, the audit fails, the second opinion agrees, the second opinion disagrees, and the implementation changes nothing
 - **THEN** the conformance gate passes, the plan goes back to implementing, the ambiguity gate passes, the plan escalates, and the checks gate is denied
 
-#### Scenario: Pumi's own level
-- **WHEN** pumi reads `.pumi/pumi.txtpb`, and in turn the audit passes, the audit fails, the audit gives no verdict, the second opinion agrees, the second opinion disagrees, and the implementation changes nothing
+#### Scenario: Form 31's own level
+- **WHEN** form31 reads `.form31/form31.txtpb`, and in turn the audit passes, the audit fails, the audit gives no verdict, the second opinion agrees, the second opinion disagrees, and the implementation changes nothing
 - **THEN** the conformance gate passes, is denied with no warning, and is denied with no warning, the ambiguity gate passes, the plan escalates, and the checks gate is denied

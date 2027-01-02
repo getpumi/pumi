@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
-module getpumi.dev/pumi
+module form31.dev/form31
 
 go 1.27.0
 
@@ -9,7 +9,7 @@ toolchain go1.27.4
 
 require (
 	connectrpc.com/connect/v2 v2.0.2
-	getpumi.dev/pumi/api v0.0.0
+	form31.dev/form31/api v0.0.0
 	github.com/cedar-policy/cedar-go v1.9.4
 	github.com/qmuntal/stateless v1.8.0
 	github.com/tetratelabs/wazero v1.12.0
@@ -22,4 +22,4 @@ require (
 	golang.org/x/exp v0.0.0-20220921023135-46d9e7742f1e // indirect
 )
 
-replace getpumi.dev/pumi/api => ./api
+replace form31.dev/form31/api => ./api

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package shared_test
 
@@ -7,16 +7,16 @@ import (
 	"strings"
 	"testing"
 
-	"getpumi.dev/pumi/internal/shared"
+	"form31.dev/form31/internal/shared"
 )
 
 // Verifies: MRG-001
-func TestTheHeadCommitTextHasTheTreeTheParentAndPumiAsAuthorAndCommitter(t *testing.T) {
+func TestTheHeadCommitTextHasTheTreeTheParentAndForm31AsAuthorAndCommitter(t *testing.T) {
 	t.Parallel()
 	got := shared.HeadCommitText("t1", "c0", "1700000000 +0100", "Adds X", "p", "t", "Ann <ann@example.com>")
 	want := "tree t1\nparent c0\n" +
-		"author Pumi <pumi@pumi.invalid> 1700000000 +0100\n" +
-		"committer Pumi <pumi@pumi.invalid> 1700000000 +0100\n" +
+		"author Form 31 <form31@form31.invalid> 1700000000 +0100\n" +
+		"committer Form 31 <form31@form31.invalid> 1700000000 +0100\n" +
 		"\nAdds X\n\nPlan: p\nTrack: t\n\nSigned-off-by: Ann <ann@example.com>\n"
 	if got != want {
 		t.Errorf("HeadCommitText = %q, want %q", got, want)
@@ -72,7 +72,7 @@ func TestAPlansTitleIsOneLineThatStartsNoTrailer(t *testing.T) {
 		{"Signed-off-by: Jane <jane@example.com>", "Plan p"},
 		{"  reviewed-by : Jane <jane@example.com>", "Plan p"},
 		{"Co-authored-by: Jane <jane@example.com>", "Plan p"},
-		{"Pumi-Tree: t1", "Plan p"},
+		{"Form31-Tree: t1", "Plan p"},
 		{"Fixes: #1", "Plan p"},
 		{"Adds X: and Y", "Adds X: and Y"},
 		{"Reviewed-by names the published identity: name and address", "Reviewed-by names the published identity: name and address"},

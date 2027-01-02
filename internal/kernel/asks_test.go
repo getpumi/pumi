@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package kernel
 
@@ -12,14 +12,14 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"getpumi.dev/pumi/api/events"
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
-	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
-	"getpumi.dev/pumi/internal/kernel/workflow"
+	"form31.dev/form31/api/events"
+	configv1alpha1 "form31.dev/form31/api/gen/form31/config/v1alpha1"
+	controlplanev1alpha1 "form31.dev/form31/api/gen/form31/controlplane/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	runnerv1alpha1 "form31.dev/form31/api/gen/form31/runner/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
+	"form31.dev/form31/internal/kernel/workflow"
 )
 
 // asking returns the JSON of an agent output with the fields in extra, such as

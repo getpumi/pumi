@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package kernel
 
@@ -10,14 +10,14 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"getpumi.dev/pumi/api/events"
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
-	"getpumi.dev/pumi/internal/kernel/firstworkflow"
-	"getpumi.dev/pumi/internal/kernel/refinement"
+	"form31.dev/form31/api/events"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	runnerv1alpha1 "form31.dev/form31/api/gen/form31/runner/v1alpha1"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
+	"form31.dev/form31/internal/kernel/firstworkflow"
+	"form31.dev/form31/internal/kernel/refinement"
 )
 
 // extraSection is the text of a section of a handoff document that the check
@@ -50,7 +50,7 @@ func refinementKernel(t *testing.T) (*kernel, *planRun) {
 	follow(t, k, &eventsv1alpha1.PlanAdded{Plan: "refine-e", Track: "e", Handoff: &eventsv1alpha1.PlanAdded_Handoff{
 		Document:      "# Epic\n\n## Epic narrative\n\nA person confirms the order.\n\n## Notes\n\n" + extraSection + "\n",
 		EpicNarrative: "A person confirms the order\nbefore any plan starts.",
-		Background:    "Grooming happens outside Pumi.",
+		Background:    "Grooming happens outside Form 31.",
 		SubNarratives: []*eventsv1alpha1.PlanAdded_SubNarrative{
 			{Title: "Start  plans", Narrative: "Plans start at once.", DoneWhen: "A plan starts.", IntendedDifference: "Starting is quick."},
 			{Title: "Order plans", Narrative: "Plans run in order.", DoneWhen: "The order is kept."},
@@ -80,7 +80,7 @@ func TestTheChecksTaskHoldsThePartsOfTheHandoffDocumentAndNothingElse(t *testing
 	for _, part := range []string{
 		"\n## The handoff document\n",
 		"\nThe epic narrative:\n\n> A person confirms the order\n> before any plan starts.\n",
-		"\nThe background:\n\n> Grooming happens outside Pumi.\n",
+		"\nThe background:\n\n> Grooming happens outside Form 31.\n",
 		"\n### Sub-narrative: Start plans\n",
 		"\nIts narrative:\n\n> Plans start at once.\n",
 		"\nIts rough definition of done (its `Done when:` paragraph):\n\n> A plan starts.\n",
@@ -115,7 +115,7 @@ func TestTheChecksInvocationAsksForTheGateRoleAndTheModelRoleOfTheCheck(t *testi
 	doc := documentOfRefinementCheck(t, k, r)
 	if doc.GetRole() != harnessv1alpha1.Role_ROLE_GATE || doc.GetModelRole() != "refinement-checker" ||
 		doc.GetComponent().GetKind() != harnessv1alpha1.Component_KIND_AGENT_RUN ||
-		doc.GetOutputMessage() != "pumi.workflow.v1alpha1.RefinementCheckOutput" {
+		doc.GetOutputMessage() != "form31.workflow.v1alpha1.RefinementCheckOutput" {
 		t.Errorf("the check's invocation is %v, want the gate role, the model role refinement-checker, an agent run and the output message RefinementCheckOutput", doc)
 	}
 	if doc.GetInvocation() != "refine-e/1" {
@@ -187,7 +187,7 @@ func followFrom(t *testing.T, k *kernel, data proto.Message, id, source string) 
 // over on 2026-11-30.
 func handedOver() *eventsv1alpha1.PlanAdded {
 	return &eventsv1alpha1.PlanAdded{Plan: "refine-e", Track: "e", Handoff: &eventsv1alpha1.PlanAdded_Handoff{
-		Document: "# Epic\n", EpicNarrative: "A person confirms the order.", Background: "Grooming happens outside Pumi.",
+		Document: "# Epic\n", EpicNarrative: "A person confirms the order.", Background: "Grooming happens outside Form 31.",
 		SubNarratives: []*eventsv1alpha1.PlanAdded_SubNarrative{
 			{Title: "Start plans", Narrative: "Plans start at once.", DoneWhen: "A plan starts."},
 			{Title: "Order plans", Narrative: "Plans run in order.", DoneWhen: "The order is kept.", IntendedDifference: "Order is loose."},
@@ -217,7 +217,7 @@ func TestTheWritingsTaskHoldsTheHandoffDocumentTheTrackThePersonAndTheAgreementL
 	for _, part := range []string{
 		"\n## The handoff document\n",
 		"\nThe epic narrative:\n\n> A person confirms the order.\n",
-		"\nThe background:\n\n> Grooming happens outside Pumi.\n",
+		"\nThe background:\n\n> Grooming happens outside Form 31.\n",
 		"\n### Sub-narrative: Start plans\n",
 		"\n### Sub-narrative: Order plans\n",
 		"\nIts `Intended difference:` paragraph, or none:\n\n> Order is loose.\n",
@@ -239,7 +239,7 @@ func TestTheWritingsTaskHoldsTheHandoffDocumentTheTrackThePersonAndTheAgreementL
 		t.Fatal(err)
 	}
 	if doc.GetRole() != harnessv1alpha1.Role_ROLE_AGENT || doc.GetModelRole() != "planner" ||
-		doc.GetOutputMessage() != "pumi.workflow.v1alpha1.RefiningOutput" {
+		doc.GetOutputMessage() != "form31.workflow.v1alpha1.RefiningOutput" {
 		t.Errorf("the writing's invocation is %v, want the agent role, the model role planner and the output message RefiningOutput", doc)
 	}
 }

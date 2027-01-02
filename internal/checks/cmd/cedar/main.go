@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 // Command cedar runs the policy check (decision 0146) on the repository in
 // the working directory, which is what make cedar does. It runs the pinned
@@ -15,7 +15,7 @@ import (
 	"io"
 	"os"
 
-	"getpumi.dev/pumi/internal/checks/cedar"
+	"form31.dev/form31/internal/checks/cedar"
 )
 
 func main() {

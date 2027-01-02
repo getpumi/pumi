@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package kernel
 
@@ -14,13 +14,13 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
-	"getpumi.dev/pumi/api/events"
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
-	"getpumi.dev/pumi/internal/shared"
+	"form31.dev/form31/api/events"
+	controlplanev1alpha1 "form31.dev/form31/api/gen/form31/controlplane/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	runnerv1alpha1 "form31.dev/form31/api/gen/form31/runner/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
+	"form31.dev/form31/internal/shared"
 )
 
 // signOff is the sign-off of the plan of the merge tests.
@@ -207,17 +207,17 @@ func writtenAndApproved(t *testing.T, signoff string) *mergePlan {
 }
 
 // trailersOf returns the message of the merge of the plan a1, with the
-// trailers before the Pumi- trailers, of the tree t2b and the decision.
+// trailers before the Form 31- trailers, of the tree t2b and the decision.
 func trailersOf(decision string, before ...string) string {
 	return "Adds X\n\nAdds X.\n\n" + strings.Join(append(before,
-		"Pumi-Decision: "+decision, "Pumi-Tree: t2b", "Pumi-Log-Head: l1", "Pumi-Mode: enforced", "Pumi-Kernel: v1"), "\n")
+		"Form31-Decision: "+decision, "Form31-Tree: t2b", "Form31-Log-Head: l1", "Form31-Mode: enforced", "Form31-Kernel: v1"), "\n")
 }
 
 // TestTheMergeHasTheMergeMessageAndTheDecision: the merge decision's keys name
 // the plan's head commit, and the merge's forge action names the head commit of
 // the approved tree, has the merge message with the sign-off, an Assisted-by for
 // each harness and model that wrote code, a Reviewed-by for each person who
-// approved the tree and the Pumi- trailers, and the decision.made that allowed
+// approved the tree and the Form 31- trailers, and the decision.made that allowed
 // it.
 //
 // Verifies: AMG-002, AMG-003, AMG-004, AMG-006, AMG-007
@@ -317,7 +317,7 @@ func TestAnOverrideOfTheDeniedMergeGivesTheMergeItsDecision(t *testing.T) {
 	}
 	action := p.mergeAction(t)
 	checkDecisionField(t, action.GetDecision(), decision)
-	if !strings.Contains(action.GetMergeMessage(), "\nPumi-Decision: "+decision+"\n") {
+	if !strings.Contains(action.GetMergeMessage(), "\nForm31-Decision: "+decision+"\n") {
 		t.Errorf("the merge message does not name the decision %s:\n%s", decision, action.GetMergeMessage())
 	}
 }
@@ -352,7 +352,7 @@ func TestThePushShowsTheMergeMessage(t *testing.T) {
 	p.ran(t, "implementing", "claude-code", "m1", `{"summary":"Adds X."}`, "t1", passedOK)
 	want := "Adds X.\n\n## Merge commit message\n\n```\nAdds X\n\nAdds X.\n\n" +
 		"Signed-off-by: " + signOff + "\nAssisted-by: claude-code (m1)\nReviewed-by: <set at merge>\n" +
-		"Pumi-Decision: <set at merge>\nPumi-Tree: t1\nPumi-Log-Head: <set at merge>\nPumi-Mode: enforced\nPumi-Kernel: v1\n```"
+		"Form31-Decision: <set at merge>\nForm31-Tree: t1\nForm31-Log-Head: <set at merge>\nForm31-Mode: enforced\nForm31-Kernel: v1\n```"
 	for _, state := range []string{"pushing", "archived-pushing"} {
 		if got := pushOf(t, p.k, p.r, state).GetBody(); got != want {
 			t.Errorf("the body of %s is\n%s\nwant\n%s", state, got, want)
@@ -387,8 +387,8 @@ func TestThePushAndTheMergeNameTheLivingSpecsTheArchiveStepChanged(t *testing.T)
 	p := newMergePlan(t, "")
 	p.k.cfg.ChangedPaths = changedFromBase("t1", archivedPaths...)
 	p.ran(t, "implementing", "", "", `{"summary":"Adds X.","followUps":[{"work":"Rename Y","reason":"another topic"}]}`, "t1", passedOK)
-	message := "Adds X\n\nAdds X.\n\n" + livingSpecsLine + "\n\nReviewed-by: <set at merge>\nPumi-Decision: <set at merge>\n" +
-		"Pumi-Tree: t1\nPumi-Log-Head: <set at merge>\nPumi-Mode: enforced\nPumi-Kernel: v1"
+	message := "Adds X\n\nAdds X.\n\n" + livingSpecsLine + "\n\nReviewed-by: <set at merge>\nForm31-Decision: <set at merge>\n" +
+		"Form31-Tree: t1\nForm31-Log-Head: <set at merge>\nForm31-Mode: enforced\nForm31-Kernel: v1"
 	want := "Adds X.\n\n" + livingSpecsLine + "\n\n## Proposed follow-up\n\n- Rename Y: another topic\n\n" +
 		"## Merge commit message\n\n```\n" + message + "\n```"
 	if got := pushOf(t, p.k, p.r, "archived-pushing").GetBody(); got != want {
@@ -396,8 +396,8 @@ func TestThePushAndTheMergeNameTheLivingSpecsTheArchiveStepChanged(t *testing.T)
 	}
 	p.approve(t, "jane@example.com", "t1", approved)
 	p.readHead(t)
-	merge := "Adds X\n\nAdds X.\n\n" + livingSpecsLine + "\n\nReviewed-by: jane@example.com\nPumi-Decision: " + p.mergeDecision(t) +
-		"\nPumi-Tree: t1\nPumi-Log-Head: l1\nPumi-Mode: enforced\nPumi-Kernel: v1"
+	merge := "Adds X\n\nAdds X.\n\n" + livingSpecsLine + "\n\nReviewed-by: jane@example.com\nForm31-Decision: " + p.mergeDecision(t) +
+		"\nForm31-Tree: t1\nForm31-Log-Head: l1\nForm31-Mode: enforced\nForm31-Kernel: v1"
 	if got := p.mergeAction(t).GetMergeMessage(); got != merge {
 		t.Errorf("the merge message is\n%s\nwant\n%s", got, merge)
 	}
@@ -613,7 +613,7 @@ func TestAStoppedRunThatARetryContinuedIsCredited(t *testing.T) {
 	p.ran(t, "implementing", "claude-code", "m1", "", "t2b", eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED)
 	p.ran(t, "implementing", "codex", "m2", `{"summary":"Adds X."}`, "t2c", passedOK)
 	p.readHead(t)
-	want := "\n\nAssisted-by: claude-code (m1)\nAssisted-by: codex (m2)\nPumi-Decision: "
+	want := "\n\nAssisted-by: claude-code (m1)\nAssisted-by: codex (m2)\nForm31-Decision: "
 	if got := p.mergeAction(t).GetMergeMessage(); !strings.Contains(got, want) {
 		t.Errorf("the merge message is\n%s\nwant the trailers to start with%s", got, want)
 	}

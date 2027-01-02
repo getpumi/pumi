@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 // The reviews of a plan's pull request (review-comments RVW-001 to RVW-010 and
 // RVW-012 to RVW-016): the kernel reads them beside a wait state with
@@ -18,22 +18,22 @@ import (
 
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	"getpumi.dev/pumi/api/events"
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	forgev1alpha1 "getpumi.dev/pumi/api/gen/pumi/forge/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
-	"getpumi.dev/pumi/internal/kernel/workflow"
+	"form31.dev/form31/api/events"
+	controlplanev1alpha1 "form31.dev/form31/api/gen/form31/controlplane/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	forgev1alpha1 "form31.dev/form31/api/gen/form31/forge/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	runnerv1alpha1 "form31.dev/form31/api/gen/form31/runner/v1alpha1"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
+	"form31.dev/form31/internal/kernel/workflow"
 )
 
 // proposalsOutput is the output of the run that proposes follow-ups, and
 // reviewsOutput that of a read of the reviews.
 const (
-	proposalsOutput protoreflect.FullName = "pumi.workflow.v1alpha1.FollowUpProposals"
-	reviewsOutput   protoreflect.FullName = "pumi.forge.v1alpha1.Reviews"
+	proposalsOutput protoreflect.FullName = "form31.workflow.v1alpha1.FollowUpProposals"
+	reviewsOutput   protoreflect.FullName = "form31.forge.v1alpha1.Reviews"
 )
 
 // reviewState is what the log says of the reviews of a plan's pull request.
@@ -451,7 +451,7 @@ func (r *planRun) reviewCommentsSection(inv *workflowv1alpha1.Invoke) string {
 var mention = regexp.MustCompile(`(^|[^\w@./-])@([A-Za-z0-9][A-Za-z0-9-]*(?:/[A-Za-z0-9_-]+)?)`)
 
 // quietMentions puts each @mention of text outside its code spans in a code
-// span, where GitHub notifies nobody, so that the comment Pumi posts with the
+// span, where GitHub notifies nobody, so that the comment Form 31 posts with the
 // person's token pings no one (requirement RVW-015, decision 0574). Text
 // inside a code span, a run of backticks to the next run of the same length,
 // stays as it is; a run that no run closes is escaped, so that it cannot pair
@@ -515,7 +515,7 @@ func spanEnd(text string, n int) int {
 // decision 0574).
 func (r *planRun) followUpsBody() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Proposed follow-ups of the plan %s\n\nPumi files nothing: a person decides what to file.\n", r.plan)
+	fmt.Fprintf(&b, "Proposed follow-ups of the plan %s\n\nForm 31 files nothing: a person decides what to file.\n", r.plan)
 	for _, c := range r.review.comments {
 		fmt.Fprintf(&b, "\n### Comment %s by `%s`\n\n%s\n", c.id, c.author, quoteOf(c.text))
 		if c.url != "" {

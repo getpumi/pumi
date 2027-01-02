@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package controlplane
 
@@ -11,9 +11,9 @@ import (
 
 	"connectrpc.com/connect/v2"
 
-	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
-	"getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1/runnerv1alpha1connect"
-	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
+	runnerv1alpha1 "form31.dev/form31/api/gen/form31/runner/v1alpha1"
+	"form31.dev/form31/api/gen/form31/runner/v1alpha1/runnerv1alpha1connect"
+	"form31.dev/form31/internal/controlplane/embeddedlog"
 )
 
 // deadlineExceeded reports whether err says that a call's deadline passed.

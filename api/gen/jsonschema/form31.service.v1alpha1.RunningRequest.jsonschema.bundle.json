@@ -1,0 +1,15 @@
+{
+  "$defs": {
+    "form31.service.v1alpha1.RunningRequest.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "RunningRequest is the request of Running.",
+      "properties": {},
+      "title": "Running Request",
+      "type": "object"
+    }
+  },
+  "$id": "form31.service.v1alpha1.RunningRequest.jsonschema.bundle.json",
+  "$ref": "#/$defs/form31.service.v1alpha1.RunningRequest.jsonschema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

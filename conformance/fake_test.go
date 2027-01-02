@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package conformance
 
@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
 	"google.golang.org/protobuf/encoding/protojson"
 )
 
@@ -29,12 +29,12 @@ import (
 // of the adapter protocol. The fault in fakeFaultEnv makes it break one
 // rule, which the scenario that checks the rule must catch.
 const (
-	fakeEnv          = "PUMI_CONFORMANCE_FAKE_ADAPTER"
-	fakeAPIEnv       = "PUMI_FAKE_API"
-	fakeFaultEnv     = "PUMI_FAKE_FAULT"
-	fakeProviderEnv  = "PUMI_FAKE_PROVIDER_URL"
-	fakeSignInEnv    = "PUMI_FAKE_SIGN_IN"
-	fakeNestedEnv    = "PUMI_FAKE_NESTED"
+	fakeEnv          = "FORM31_CONFORMANCE_FAKE_ADAPTER"
+	fakeAPIEnv       = "FORM31_FAKE_API"
+	fakeFaultEnv     = "FORM31_FAKE_FAULT"
+	fakeProviderEnv  = "FORM31_FAKE_PROVIDER_URL"
+	fakeSignInEnv    = "FORM31_FAKE_SIGN_IN"
+	fakeNestedEnv    = "FORM31_FAKE_NESTED"
 	responsesAPIName = "responses"
 )
 

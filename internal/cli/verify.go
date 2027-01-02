@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package cli
 
@@ -9,10 +9,10 @@ import (
 	"flag"
 	"fmt"
 
-	"getpumi.dev/pumi/api"
+	"form31.dev/form31/api"
 )
 
-// verifyTrunk is pumi verify: it runs the trunk check on the clone's trunk from the
+// verifyTrunk is f31 verify: it runs the trunk check on the clone's trunk from the
 // repository alone, prints the report's protojson, and fails after printing
 // when a commit is unattested (trunk-check TRK-005).
 func verifyTrunk(ctx context.Context, name string, args []string, env Env) error {
@@ -23,24 +23,24 @@ func verifyTrunk(ctx context.Context, name string, args []string, env Env) error
 		return err
 	}
 	if config == "" {
-		return errors.New("pumi verify: --config names no configuration file (decision 0207)")
+		return errors.New("f31 verify: --config names no configuration file (decision 0207)")
 	}
 	if env.Verify == nil {
-		return errors.New("pumi verify: the wiring checks no trunk")
+		return errors.New("f31 verify: the wiring checks no trunk")
 	}
 	report, err := env.Verify(ctx, config)
 	if err != nil {
-		return fmt.Errorf("pumi verify: %w", err)
+		return fmt.Errorf("f31 verify: %w", err)
 	}
 	out, err := api.TrunkReportJSON(report)
 	if err != nil {
-		return fmt.Errorf("pumi verify: %w", err)
+		return fmt.Errorf("f31 verify: %w", err)
 	}
 	if _, err := fmt.Fprintf(env.Stdout, "%s\n", out); err != nil {
-		return fmt.Errorf("pumi verify: %w", err)
+		return fmt.Errorf("f31 verify: %w", err)
 	}
 	if n := report.GetUnattested(); n > 0 {
-		return fmt.Errorf("pumi verify: %d commits of the trunk %s are unattested", n, report.GetTrunk())
+		return fmt.Errorf("f31 verify: %d commits of the trunk %s are unattested", n, report.GetTrunk())
 	}
 	return nil
 }

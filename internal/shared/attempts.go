@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package shared
 
 import (
-	"getpumi.dev/pumi/api/events"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	"form31.dev/form31/api/events"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
 )
 
 // Asked is the trigger of the transitions of an agent run that stopped to ask
@@ -22,7 +22,7 @@ const (
 )
 
 // Attempts holds the rule by which the transitions of one plan, in order, use
-// attempts of their gates. The attempts fact of the control plane and pumi
+// attempts of their gates. The attempts fact of the control plane and form31
 // report both count with it, so that both say the same (decision 0136).
 type Attempts struct {
 	// asking is the state that the plan's last transition entered on asked, or
@@ -40,14 +40,14 @@ type Attempts struct {
 
 // Counts takes the plan's next transition and reports whether it uses an
 // attempt: it does not when it stops to ask, enters the wait state again,
-// reruns after a person's answer, runs again an agent run that a stop of Pumi cut
+// reruns after a person's answer, runs again an agent run that a stop of Form 31 cut
 // off, returns by resume after an arbitration, or
 // reads the check results again while a result is pending (decision 0525).
 // The caller decides which gate the attempt is of.
 func (a *Attempts) Counts(fired *eventsv1alpha1.TransitionFired) bool {
 	switch {
 	case fired.GetLostRun():
-		// The run was cut off by a stop of Pumi, so running it again is no
+		// The run was cut off by a stop of Form 31, so running it again is no
 		// attempt of the in-doubt attempts or of a gate (requirement SVC-008,
 		// decision 0761).
 		a.asking = ""

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package cli
 
@@ -12,16 +12,16 @@ import (
 	"testing"
 	"time"
 
-	"getpumi.dev/pumi/api/events"
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
-	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
+	"form31.dev/form31/api/events"
+	controlplanev1alpha1 "form31.dev/form31/api/gen/form31/controlplane/v1alpha1"
+	"form31.dev/form31/api/gen/form31/controlplane/v1alpha1/controlplanev1alpha1connect"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	runnerv1alpha1 "form31.dev/form31/api/gen/form31/runner/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
 )
 
-// The tests of pumi branch read a log that a fake control plane holds, and
+// The tests of f31 branch read a log that a fake control plane holds, and
 // record the branch that the wiring would write (decisions 0289 and 0314).
 
 // fakeLog is a control plane whose Query returns its events. It has no
@@ -123,7 +123,7 @@ func fakeTitle(doc *runnerv1alpha1.Invocation, res *eventsv1alpha1.InvocationRes
 }
 
 // updateName is the output message of a trunk update.
-const updateName = "pumi.forge.v1alpha1.Update"
+const updateName = "form31.forge.v1alpha1.Update"
 
 // fakeBase stands in for the wiring's reader of an update's base: an update's
 // output is its trunk commit.
@@ -134,7 +134,7 @@ func fakeBase(doc *runnerv1alpha1.Invocation, res *eventsv1alpha1.InvocationResu
 	return res.GetOutput(), true, nil
 }
 
-// branchRun runs pumi branch with args on log, and returns the branch that
+// branchRun runs f31 branch with args on log, and returns the branch that
 // the wiring was asked to write, its output and its error.
 func branchRun(t *testing.T, log *fakeLog, args ...string) (*Branch, string, error) {
 	t.Helper()
@@ -186,29 +186,29 @@ func oneRun(t *testing.T, tree, baseCommit string) *fakeLog {
 	return f
 }
 
-// TestBranchWritesThePlansLastTree: pumi branch asks the wiring for a
+// TestBranchWritesThePlansLastTree: f31 branch asks the wiring for a
 // commit of the newest tree that a succeeded result of the plan carries,
 // with the plan's base commit as its parent and a message of the plan's title
 // that names the plan and its track, and prints the invocation (decisions 0313
 // to 0315 and 0590).
 func TestBranchWritesThePlansLastTree(t *testing.T) {
 	t.Parallel()
-	b, out, err := branchRun(t, planLog(t, "commit-0"), "p", "pumi/p")
+	b, out, err := branchRun(t, planLog(t, "commit-0"), "p", "form31/p")
 	if err != nil {
-		t.Fatalf("pumi branch p pumi/p: %v\n%s", err, out)
+		t.Fatalf("f31 branch p form31/p: %v\n%s", err, out)
 	}
-	want := Branch{Name: "pumi/p", Plan: "p", Track: "t", Tree: "tree-1", Parent: "commit-0", Title: "Plan p"}
+	want := Branch{Name: "form31/p", Plan: "p", Track: "t", Tree: "tree-1", Parent: "commit-0", Title: "Plan p"}
 	if b == nil || *b != want {
-		t.Fatalf("pumi branch asked for %+v, want %+v", b, want)
+		t.Fatalf("f31 branch asked for %+v, want %+v", b, want)
 	}
-	for _, s := range []string{"p", "pumi/p", "commit-1", "p/1"} {
+	for _, s := range []string{"p", "form31/p", "commit-1", "p/1"} {
 		if !strings.Contains(out, s) {
-			t.Errorf("pumi branch wrote %q, want a line that names %s", out, s)
+			t.Errorf("f31 branch wrote %q, want a line that names %s", out, s)
 		}
 	}
 }
 
-// TestBranchRefuses: pumi branch refuses a plan that the log does not
+// TestBranchRefuses: f31 branch refuses a plan that the log does not
 // hold, a plan with no result tree and a plan with no base commit, each
 // with an error that says which, and writes no branch (decisions 0289 and
 // 0313).
@@ -224,22 +224,22 @@ func TestBranchRefuses(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			b, out, err := branchRun(t, tc.log, "q", "pumi/q")
+			b, out, err := branchRun(t, tc.log, "q", "form31/q")
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Errorf("pumi branch q pumi/q = %v, want an error that says %q\n%s", err, tc.want, out)
+				t.Errorf("f31 branch q form31/q = %v, want an error that says %q\n%s", err, tc.want, out)
 			}
 			if b != nil {
-				t.Errorf("pumi branch asked for %+v, want no branch", b)
+				t.Errorf("f31 branch asked for %+v, want no branch", b)
 			}
 		})
 	}
 }
 
-// TestBranchTakesAPlanAndABranch: pumi branch takes two arguments.
+// TestBranchTakesAPlanAndABranch: f31 branch takes two arguments.
 func TestBranchTakesAPlanAndABranch(t *testing.T) {
 	t.Parallel()
 	if _, out, err := branchRun(t, planLog(t, "commit-0"), "p"); err == nil {
-		t.Errorf("pumi branch p succeeded, want an error for the missing branch\n%s", out)
+		t.Errorf("f31 branch p succeeded, want an error for the missing branch\n%s", out)
 	}
 }
 
@@ -281,7 +281,7 @@ func runsLog(t *testing.T, invs ...loggedInvocation) *fakeLog {
 }
 
 // TestBranchWritesTheStoppedTreeThatARetryKept: when a retry that started
-// from a stopped invocation's tree succeeds with no tree of its own, pumi
+// from a stopped invocation's tree succeeds with no tree of its own, form31
 // branch writes the stopped tree and names the stopped invocation; when the
 // retry has a tree, it writes the retry's (decision 0348).
 //
@@ -300,16 +300,16 @@ func TestBranchWritesTheStoppedTreeThatARetryKept(t *testing.T) {
 			log := runsLog(t,
 				loggedInvocation{name: "r/1", input: "tree-0", tree: "tree-capped", outcome: capped},
 				loggedInvocation{name: "r/2", input: "tree-capped", tree: tc.retryTree, outcome: ok})
-			b, out, err := branchRun(t, log, "r", "pumi/r")
+			b, out, err := branchRun(t, log, "r", "form31/r")
 			if err != nil {
-				t.Fatalf("pumi branch r pumi/r: %v\n%s", err, out)
+				t.Fatalf("f31 branch r form31/r: %v\n%s", err, out)
 			}
-			want := Branch{Name: "pumi/r", Plan: "r", Track: "t", Tree: tc.wantTree, Parent: "commit-0", Title: "Plan r"}
+			want := Branch{Name: "form31/r", Plan: "r", Track: "t", Tree: tc.wantTree, Parent: "commit-0", Title: "Plan r"}
 			if b == nil || *b != want {
-				t.Errorf("pumi branch asked for %+v, want %+v", b, want)
+				t.Errorf("f31 branch asked for %+v, want %+v", b, want)
 			}
 			if !strings.Contains(out, tc.wantInvocation) {
-				t.Errorf("pumi branch wrote %q, want a line that names %s", out, tc.wantInvocation)
+				t.Errorf("f31 branch wrote %q, want a line that names %s", out, tc.wantInvocation)
 			}
 		})
 	}
@@ -317,18 +317,18 @@ func TestBranchWritesTheStoppedTreeThatARetryKept(t *testing.T) {
 
 // TestBranchRefusesAPlanWhoseOnlyTreeStopped: a plan whose only invocation
 // that changed the tree reached a cap has no result tree of an invocation
-// that succeeded, so pumi branch refuses it (decision 0348).
+// that succeeded, so f31 branch refuses it (decision 0348).
 //
 // Verifies: SRW-003
 func TestBranchRefusesAPlanWhoseOnlyTreeStopped(t *testing.T) {
 	t.Parallel()
 	log := runsLog(t, loggedInvocation{name: "r/1", input: "tree-0", tree: "tree-capped", outcome: eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED})
-	b, out, err := branchRun(t, log, "r", "pumi/r")
+	b, out, err := branchRun(t, log, "r", "form31/r")
 	if want := "the plan r has no result tree"; err == nil || !strings.Contains(err.Error(), want) {
-		t.Errorf("pumi branch r pumi/r = %v, want an error that says %q\n%s", err, want, out)
+		t.Errorf("f31 branch r form31/r = %v, want an error that says %q\n%s", err, want, out)
 	}
 	if b != nil {
-		t.Errorf("pumi branch asked for %+v, want no branch", b)
+		t.Errorf("f31 branch asked for %+v, want no branch", b)
 	}
 }
 
@@ -369,16 +369,16 @@ func TestBranchFollowsTheStoppedRecord(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			b, out, err := branchRun(t, runsLog(t, tc.invs...), "r", "pumi/r")
+			b, out, err := branchRun(t, runsLog(t, tc.invs...), "r", "form31/r")
 			if err != nil {
-				t.Fatalf("pumi branch r pumi/r: %v\n%s", err, out)
+				t.Fatalf("f31 branch r form31/r: %v\n%s", err, out)
 			}
-			want := Branch{Name: "pumi/r", Plan: "r", Track: "t", Tree: tc.wantTree, Parent: "commit-0", Title: "Plan r"}
+			want := Branch{Name: "form31/r", Plan: "r", Track: "t", Tree: tc.wantTree, Parent: "commit-0", Title: "Plan r"}
 			if b == nil || *b != want {
-				t.Errorf("pumi branch asked for %+v, want %+v", b, want)
+				t.Errorf("f31 branch asked for %+v, want %+v", b, want)
 			}
 			if !strings.Contains(out, tc.wantInvocation) {
-				t.Errorf("pumi branch wrote %q, want a line that names %s", out, tc.wantInvocation)
+				t.Errorf("f31 branch wrote %q, want a line that names %s", out, tc.wantInvocation)
 			}
 		})
 	}

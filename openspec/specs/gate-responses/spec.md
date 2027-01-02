@@ -13,26 +13,26 @@ A profile SHALL give each settable gate a response, enforce or warn, and SHALL s
 
 #### Scenario: A profile that warns the scope gate
 - **WHEN** the lock chooses a profile that gives the scope gate the response warn and requires a person's approval for plan review
-- **THEN** pumi run starts, the scope gate's decisions read the response warn, and plan review's decisions read that a person's approval is required
+- **THEN** f31 run starts, the scope gate's decisions read the response warn, and plan review's decisions read that a person's approval is required
 
 #### Scenario: A profile that sets nothing for a gate
 - **WHEN** the lock chooses a profile that gives the scope gate no response and no approval setting
 - **THEN** the scope gate's decisions read the response enforce and that no approval is required
 
 #### Scenario: A configuration file that names no lock
-- **WHEN** pumi runs with a configuration file that names no lock
+- **WHEN** f31 runs with a configuration file that names no lock
 - **THEN** every settable gate's decisions read the response enforce and that no approval is required
 
 ### Requirement: [WRN-007] The confirmation gate takes no response or approval
-pumi SHALL refuse to start with a profile that gives the confirmation gate a response or an approval requirement, naming the gate.
+form31 SHALL refuse to start with a profile that gives the confirmation gate a response or an approval requirement, naming the gate.
 
 #### Scenario: A profile that warns the confirmation gate
 - **WHEN** the lock chooses a profile that gives the confirmation gate the response warn
-- **THEN** pumi run refuses to start, naming the confirmation gate
+- **THEN** f31 run refuses to start, naming the confirmation gate
 
 #### Scenario: A profile that requires approval for the confirmation gate
 - **WHEN** the lock chooses a profile that requires a person's approval for the confirmation gate
-- **THEN** pumi run refuses to start, naming the confirmation gate
+- **THEN** f31 run refuses to start, naming the confirmation gate
 
 ### Requirement: [WRN-008] The public set's default profile
 The public set's profile `default` SHALL warn the coupling and size budgets gate, SHALL require a person's approval for the merge approval gate, and SHALL enforce every other settable gate and require no other approval, as the first draft of the profiles in the design's profiles.md gives them.
@@ -83,19 +83,19 @@ When the project's open warnings, those that no person has reviewed, are as many
 - **THEN** the control plane decides again at the new head, and the open warnings never exceed 2
 
 ### Requirement: [WRN-004] A person reviews a warning
-`pumi warnings` SHALL list each open warning of the project with its id, gate, plan, tree and message, or say that none is open. `pumi review <warning>` SHALL append the person's `warning.reviewed` of the warning, which clears it from the open warnings. pumi review SHALL refuse an id that is not a `warning.raised` of the log, and a warning that was already reviewed, naming the id.
+`f31 warnings` SHALL list each open warning of the project with its id, gate, plan, tree and message, or say that none is open. `f31 review <warning>` SHALL append the person's `warning.reviewed` of the warning, which clears it from the open warnings. f31 review SHALL refuse an id that is not a `warning.raised` of the log, and a warning that was already reviewed, naming the id.
 
 #### Scenario: Listing and reviewing a warning
-- **WHEN** the log has one open warning of the spec gate for the plan `p1` and the person runs `pumi warnings` and then `pumi review` with its id
-- **THEN** pumi warnings lists the warning with its id, the gate spec, the plan `p1`, its tree and its message, the log then has the person's `warning.reviewed` of it, and pumi warnings then says that no warning is open
+- **WHEN** the log has one open warning of the spec gate for the plan `p1` and the person runs `f31 warnings` and then `f31 review` with its id
+- **THEN** f31 warnings lists the warning with its id, the gate spec, the plan `p1`, its tree and its message, the log then has the person's `warning.reviewed` of it, and f31 warnings then says that no warning is open
 
 #### Scenario: A warning reviewed twice
-- **WHEN** the person runs `pumi review` with the id of a warning that was already reviewed
-- **THEN** pumi review refuses, naming the warning, and appends nothing
+- **WHEN** the person runs `f31 review` with the id of a warning that was already reviewed
+- **THEN** f31 review refuses, naming the warning, and appends nothing
 
 #### Scenario: An id that is not a warning
-- **WHEN** the person runs `pumi review` with an id that is not a `warning.raised` of the log
-- **THEN** pumi review refuses, naming the id, and appends nothing
+- **WHEN** the person runs `f31 review` with an id that is not a `warning.raised` of the log
+- **THEN** f31 review refuses, naming the id, and appends nothing
 
 ### Requirement: [WRN-005] A person's override passes a gate for one tree
 Every settable gate SHALL pass a plan's tree that a person overrode the gate for, whatever its own policy and its response say, unless a core invariant denies it. The override SHALL hold only for that plan and tree.
@@ -108,24 +108,24 @@ Every settable gate SHALL pass a plan's tree that a person overrode the gate for
 - **WHEN** a person overrode the spec gate for one tree of a plan and the plan's next tree has a spec that is not valid
 - **THEN** the spec gate denies the next tree
 
-### Requirement: [WRN-010] pumi override records a person's override
-`pumi override <plan> <gate> <reason>...` SHALL append the person's `override.recorded` for the plan's current tree with the reason, naming the gate's last decision that denied the plan. It SHALL refuse an empty reason, a gate that is not a settable gate, the confirmation gate, a plan that the log does not have, and a gate that has not denied the plan, and SHALL append nothing when it refuses.
+### Requirement: [WRN-010] f31 override records a person's override
+`f31 override <plan> <gate> <reason>...` SHALL append the person's `override.recorded` for the plan's current tree with the reason, naming the gate's last decision that denied the plan. It SHALL refuse an empty reason, a gate that is not a settable gate, the confirmation gate, a plan that the log does not have, and a gate that has not denied the plan, and SHALL append nothing when it refuses.
 
 #### Scenario: Recording an override of the scope gate
-- **WHEN** the scope gate denied a plan's tree and a person runs `pumi override` for the plan and the gate scope with a reason
+- **WHEN** the scope gate denied a plan's tree and a person runs `f31 override` for the plan and the gate scope with a reason
 - **THEN** the log has the person's `override.recorded` for the plan's tree with the reason and the id of the scope gate's denying decision
 
 #### Scenario: An override with no reason
-- **WHEN** a person runs `pumi override` for a plan and the gate scope with no reason
-- **THEN** pumi override refuses and appends nothing
+- **WHEN** a person runs `f31 override` for a plan and the gate scope with no reason
+- **THEN** f31 override refuses and appends nothing
 
 #### Scenario: An override of a gate that has not denied the plan
-- **WHEN** a person runs `pumi override` for a plan and the gate budgets, which has made no denying decision for the plan
-- **THEN** pumi override refuses, naming the gate and the plan
+- **WHEN** a person runs `f31 override` for a plan and the gate budgets, which has made no denying decision for the plan
+- **THEN** f31 override refuses, naming the gate and the plan
 
 #### Scenario: An override of the confirmation gate
-- **WHEN** a person runs `pumi override` for a plan and the confirmation gate
-- **THEN** pumi override refuses, naming the gate
+- **WHEN** a person runs `f31 override` for a plan and the confirmation gate
+- **THEN** f31 override refuses, naming the gate
 
 ### Requirement: [WRN-011] A decision records its action and plan
 Every `decision.made` of a settable gate or of a workflow action SHALL record the action and the plan it decided.
@@ -157,10 +157,10 @@ The question of a plan's escalation SHALL name, for each denied action, the poli
 - **THEN** the escalation's question names `gate.approval`
 
 ### Requirement: [WRN-013] A person approves a plan's tree
-`pumi approve <plan>` SHALL append the person's approval of the plan's current tree. When a person approves the tree of a plan that waits at a gate that requires approval, the gate SHALL be decided again and SHALL pass when its own policy or its response passes the tree. An approval SHALL hold only for the tree that it approves.
+`f31 approve <plan>` SHALL append the person's approval of the plan's current tree. When a person approves the tree of a plan that waits at a gate that requires approval, the gate SHALL be decided again and SHALL pass when its own policy or its response passes the tree. An approval SHALL hold only for the tree that it approves.
 
 #### Scenario: The person approves
-- **WHEN** the plan waits for a person's approval at plan review and the person runs `pumi approve` for the plan
+- **WHEN** the plan waits for a person's approval at plan review and the person runs `f31 approve` for the plan
 - **THEN** the log has the person's approval of the plan's tree, the plan review gate passes, and the plan goes on to implementing
 
 #### Scenario: An approval of a tree that its check fails
@@ -172,15 +172,15 @@ The question of a plan's escalation SHALL name, for each denied action, the poli
 - **THEN** the plan review gate denies the next tree with `gate.approval`
 
 ### Requirement: [WRN-014] A response this release does not know is refused
-pumi SHALL refuse to load a level whose chosen profile gives any gate a `response` value that is none of the values this release knows, such as a value that a later release adds. The error SHALL name the gate, the value and the values this release knows. A profile whose gates have only known `response` values SHALL load as before, and no unknown value SHALL ever be read as enforce.
+form31 SHALL refuse to load a level whose chosen profile gives any gate a `response` value that is none of the values this release knows, such as a value that a later release adds. The error SHALL name the gate, the value and the values this release knows. A profile whose gates have only known `response` values SHALL load as before, and no unknown value SHALL ever be read as enforce.
 
 #### Scenario: An unknown response for a settable gate
 - **WHEN** the lock chooses a profile that gives the scope gate the `response` value 3
-- **THEN** pumi refuses to load the level, and the error names the gate scope, the value 3 and the values `RESPONSE_ENFORCE`, `RESPONSE_UNSPECIFIED` and `RESPONSE_WARN`
+- **THEN** form31 refuses to load the level, and the error names the gate scope, the value 3 and the values `RESPONSE_ENFORCE`, `RESPONSE_UNSPECIFIED` and `RESPONSE_WARN`
 
 #### Scenario: An unknown response for the confirmation gate
 - **WHEN** the lock chooses a profile that gives the confirmation gate the `response` value 3
-- **THEN** pumi refuses to load the level, and the error names the gate confirmation and the value 3
+- **THEN** form31 refuses to load the level, and the error names the gate confirmation and the value 3
 
 #### Scenario: Known responses load as before
 - **WHEN** the lock chooses a profile that gives the scope gate `RESPONSE_WARN`, the spec gate `RESPONSE_ENFORCE` and the budgets gate `RESPONSE_UNSPECIFIED`

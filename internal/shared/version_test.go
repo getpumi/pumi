@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package shared
 
@@ -37,10 +37,10 @@ func TestVersionFromBuildInfo(t *testing.T) {
 func TestWriteVersionNamesTheBinary(t *testing.T) {
 	t.Parallel()
 	var buf bytes.Buffer
-	if err := WriteVersion(&buf, "pumi-kernel"); err != nil {
+	if err := WriteVersion(&buf, "form31-kernel"); err != nil {
 		t.Fatalf("WriteVersion() error = %v", err)
 	}
-	want := "pumi-kernel " + Version() + "\n"
+	want := "form31-kernel " + Version() + "\n"
 	if got := buf.String(); got != want {
 		t.Errorf("WriteVersion() wrote %q, want %q", got, want)
 	}
@@ -52,7 +52,7 @@ func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("closed")
 
 func TestWriteVersionReturnsWriteError(t *testing.T) {
 	t.Parallel()
-	if err := WriteVersion(failingWriter{}, "pumi"); err == nil {
+	if err := WriteVersion(failingWriter{}, "form31"); err == nil {
 		t.Error("WriteVersion() error = nil, want the writer's error")
 	}
 }

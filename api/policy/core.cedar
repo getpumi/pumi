@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 // The core policies of the workflow actions (decisions 0169 to 0171). The
 // control plane adds them, with the core invariants, to every policy set.
 // The permits let the kernel move a plan with the six workflow actions,
@@ -13,8 +13,8 @@
 // is the transition that is always allowed (decision 0169).
 @id("core.escalate")
 permit (
-  principal is Pumi::Kernel,
-  action == Pumi::Action::"escalate",
+  principal is Form31::Kernel,
+  action == Form31::Action::"escalate",
   resource
 );
 
@@ -23,55 +23,55 @@ permit (
 // cancel reads no facts, so it is always allowed as well (decision 0177).
 @id("core.cancel")
 permit (
-  principal is Pumi::Kernel,
-  action == Pumi::Action::"cancel",
+  principal is Form31::Kernel,
+  action == Form31::Action::"cancel",
   resource
 );
 
-// A person cancels a plan with pumi cancel. The control plane decides the
+// A person cancels a plan with f31 cancel. The control plane decides the
 // person's cancel before it appends their cancel.requested for the plan
 // (decision 0192).
 @id("core.person-cancel")
 permit (
-  principal is Pumi::Person,
-  action == Pumi::Action::"cancel",
+  principal is Form31::Person,
+  action == Form31::Action::"cancel",
   resource
 );
 
-// A person approves a tree of a plan, as pumi confirm does for a refinement
+// A person approves a tree of a plan, as f31 confirm does for a refinement
 // plan. invariant.people-decide forbids an approval by anyone else, and each
 // gate decides what an approval moves (decision 0345).
 @id("core.person-approve")
 permit (
-  principal is Pumi::Person,
-  action == Pumi::Action::"approve",
+  principal is Form31::Person,
+  action == Form31::Action::"approve",
   resource
 );
 
-// A person overrides a gate for a tree of a plan, as pumi override does.
+// A person overrides a gate for a tree of a plan, as f31 override does.
 // invariant.people-decide forbids an override by anyone else, and each gate
 // decides what an override passes (decision 0600).
 @id("core.person-override")
 permit (
-  principal is Pumi::Person,
-  action == Pumi::Action::"override",
+  principal is Form31::Person,
+  action == Form31::Action::"override",
   resource
 );
 
-// A person rejects a tree of a plan, as pumi reject does, and a runner rejects
+// A person rejects a tree of a plan, as f31 reject does, and a runner rejects
 // it when it reports a review that requests changes (review-comments RVW-005).
 // invariant.people-reject forbids a rejection by anyone else.
 @id("core.person-reject")
 permit (
-  principal is Pumi::Person,
-  action == Pumi::Action::"reject",
+  principal is Form31::Person,
+  action == Form31::Action::"reject",
   resource
 );
 
 @id("core.runner-reject")
 permit (
-  principal is Pumi::Runner,
-  action == Pumi::Action::"reject",
+  principal is Form31::Runner,
+  action == Form31::Action::"reject",
   resource
 );
 
@@ -80,13 +80,13 @@ permit (
 // allow commands beyond the project's ceiling.
 @id("core.workflow-actions")
 permit (
-  principal is Pumi::Kernel,
+  principal is Form31::Kernel,
   action in
-    [Pumi::Action::"retry",
-     Pumi::Action::"advance",
-     Pumi::Action::"resume",
-     Pumi::Action::"ask",
-     Pumi::Action::"requestGrant"],
+    [Form31::Action::"retry",
+     Form31::Action::"advance",
+     Form31::Action::"resume",
+     Form31::Action::"ask",
+     Form31::Action::"requestGrant"],
   resource
 );
 
@@ -95,8 +95,8 @@ permit (
 // hard cap (decision 0375).
 @id("core.checks")
 permit (
-  principal is Pumi::Kernel,
-  action == Pumi::Action::"checks",
+  principal is Form31::Kernel,
+  action == Form31::Action::"checks",
   resource
 );
 
@@ -106,8 +106,8 @@ permit (
 // AMG-002).
 @id("core.merge")
 permit (
-  principal is Pumi::Kernel,
-  action == Pumi::Action::"merge",
+  principal is Form31::Kernel,
+  action == Form31::Action::"merge",
   resource
 );
 
@@ -116,7 +116,7 @@ permit (
 @id("core.attempts-left")
 forbid (
   principal,
-  action == Pumi::Action::"retry",
+  action == Form31::Action::"retry",
   resource
 )
 unless { context.attempts < context.maxAttempts };
@@ -126,7 +126,7 @@ unless { context.attempts < context.maxAttempts };
 @id("core.questions-open")
 forbid (
   principal,
-  action == Pumi::Action::"ask",
+  action == Form31::Action::"ask",
   resource
 )
 unless { context.questionsOpen > 0 };
@@ -136,7 +136,7 @@ unless { context.questionsOpen > 0 };
 @id("core.grant-pending")
 forbid (
   principal,
-  action == Pumi::Action::"requestGrant",
+  action == Form31::Action::"requestGrant",
   resource
 )
 unless { context.grantPending > 0 };
@@ -145,8 +145,8 @@ unless { context.grantPending > 0 };
 // ARB-001, decision 0426).
 @id("core.arbitrate")
 permit (
-  principal is Pumi::Kernel,
-  action == Pumi::Action::"arbitrate",
+  principal is Form31::Kernel,
+  action == Form31::Action::"arbitrate",
   resource
 );
 
@@ -155,7 +155,7 @@ permit (
 @id("core.arbitration.once")
 forbid (
   principal,
-  action == Pumi::Action::"arbitrate",
+  action == Form31::Action::"arbitrate",
   resource
 )
 when { context has arbitration };
@@ -165,7 +165,7 @@ when { context has arbitration };
 @id("core.arbitration.decisions")
 forbid (
   principal,
-  action == Pumi::Action::"arbitrate",
+  action == Form31::Action::"arbitrate",
   resource
 )
 when { context has planChanges && !context.planChanges.decisions.isEmpty() };
@@ -176,11 +176,11 @@ when { context has planChanges && !context.planChanges.decisions.isEmpty() };
 // 0429).
 @id("core.arbitration")
 permit (
-  principal is Pumi::Kernel,
+  principal is Form31::Kernel,
   action in
-    [Pumi::Action::"planReview",
-     Pumi::Action::"ambiguity",
-     Pumi::Action::"conformance"],
+    [Form31::Action::"planReview",
+     Form31::Action::"ambiguity",
+     Form31::Action::"conformance"],
   resource
 )
 when
@@ -198,11 +198,11 @@ when
 @id("core.arbitration.sameMaker")
 @response("warn")
 permit (
-  principal is Pumi::Kernel,
+  principal is Form31::Kernel,
   action in
-    [Pumi::Action::"planReview",
-     Pumi::Action::"ambiguity",
-     Pumi::Action::"conformance"],
+    [Form31::Action::"planReview",
+     Form31::Action::"ambiguity",
+     Form31::Action::"conformance"],
   resource
 )
 when
@@ -222,17 +222,17 @@ when
 forbid (
   principal,
   action in
-    [Pumi::Action::"planReview",
-     Pumi::Action::"ambiguity",
-     Pumi::Action::"conformance"],
+    [Form31::Action::"planReview",
+     Form31::Action::"ambiguity",
+     Form31::Action::"conformance"],
   resource
 )
 when
 {
-  (action == Pumi::Action::"planReview" &&
+  (action == Form31::Action::"planReview" &&
    !(context has planReview && context has planChanges)) ||
-  (action == Pumi::Action::"ambiguity" && !(context has ambiguityOpinions)) ||
-  (action == Pumi::Action::"conformance" && !(context has conformanceAudit))
+  (action == Form31::Action::"ambiguity" && !(context has ambiguityOpinions)) ||
+  (action == Form31::Action::"conformance" && !(context has conformanceAudit))
 }
 unless { context has arbitration && context.arbitration.tree == resource.tree };
 
@@ -240,8 +240,8 @@ unless { context has arbitration && context.arbitration.tree == resource.tree };
 // (requirement ARB-011, decision 0429).
 @id("core.rework")
 permit (
-  principal is Pumi::Kernel,
-  action == Pumi::Action::"rework",
+  principal is Form31::Kernel,
+  action == Form31::Action::"rework",
   resource
 )
 when
@@ -252,8 +252,8 @@ when
 // decision 0429).
 @id("core.reverse")
 permit (
-  principal is Pumi::Kernel,
-  action == Pumi::Action::"reverse",
+  principal is Form31::Kernel,
+  action == Form31::Action::"reverse",
   resource
 )
 when

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package kernel
 
@@ -14,15 +14,15 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"getpumi.dev/pumi/api/events"
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
-	"getpumi.dev/pumi/internal/kernel/firstworkflow"
-	"getpumi.dev/pumi/internal/kernel/workflow"
+	"form31.dev/form31/api/events"
+	"form31.dev/form31/api/gen/form31/controlplane/v1alpha1/controlplanev1alpha1connect"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	runnerv1alpha1 "form31.dev/form31/api/gen/form31/runner/v1alpha1"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
+	"form31.dev/form31/internal/kernel/firstworkflow"
+	"form31.dev/form31/internal/kernel/workflow"
 )
 
 // inputTree is the input tree of the plans of these tests.
@@ -193,7 +193,7 @@ func checkAgentTasks(t *testing.T, r *planRun, states map[string]*workflowv1alph
 	t.Helper()
 	for name, inv := range states {
 		limits := emptyLimits
-		// A judge and a side of an arbitration may run pumi-quote, whatever
+		// A judge and a side of an arbitration may run form31-quote, whatever
 		// their grant (quote-index QIX-005).
 		if isJudge(r.states[name]) || isArbitration(inv.GetOutputMessage()) {
 			limits = quoteLimits

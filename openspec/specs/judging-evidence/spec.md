@@ -2,7 +2,7 @@
 
 ## Purpose
 
-For every point it judges, pass or fail, a judge quotes the work or names a command it ran and what it printed. Pumi checks every quote against the work and runs every command again. A verdict with no proof, a quote that is not there, or a command that does not do the same again does not count, and the judge runs again. A point with no proof fails, the work's claims about itself are not proof, and work that addresses the judge to sway it fails.
+For every point it judges, pass or fail, a judge quotes the work or names a command it ran and what it printed. Form 31 checks every quote against the work and runs every command again. A verdict with no proof, a quote that is not there, or a command that does not do the same again does not count, and the judge runs again. A point with no proof fails, the work's claims about itself are not proof, and work that addresses the judge to sway it fails.
 
 Agreed by 215039+WalkingDisaster@users.noreply.github.com on 2026-12-04.
 
@@ -23,7 +23,7 @@ Agreed by 215039+WalkingDisaster@users.noreply.github.com on 2026-12-04.
 - **WHEN** a plan review's agreement or a second opinion's answer is read
 - **THEN** it has `evidence`, a list of `Evidence`
 
-### Requirement: [EVD-003] Pumi runs every command again
+### Requirement: [EVD-003] Form 31 runs every command again
 The runner SHALL run each command of the output again, in order, from the root of that checkout, supervised as the adapter's run is, and compare its exit status with the one the judge gave; a different status SHALL be a problem. A command that is not one simple command within the run's granted commands SHALL NOT be run and SHALL be a problem. The output of each run SHALL go to the run's log and SHALL NOT be compared.
 
 #### Scenario: The same exit status
@@ -70,7 +70,7 @@ A judge's result SHALL be no verdict when it has no evidence check or its check 
 - **THEN** its result fires result, as before
 
 ### Requirement: [EVD-005] The judge that runs again is told why
-The task of the next run of the same state after a result with no verdict SHALL hold the section `## Why Pumi did not count your last verdict`, which lists each problem of that result. The task of any other run SHALL NOT hold it.
+The task of the next run of the same state after a result with no verdict SHALL hold the section `## Why Form 31 did not count your last verdict`, which lists each problem of that result. The task of any other run SHALL NOT hold it.
 
 #### Scenario: After a misquote
 - **WHEN** a plan review's result had the problem of a quote not on its lines, and the kernel asks for the next plan review run
@@ -128,7 +128,7 @@ The section of the narratives SHALL say that the change's narrative is in the ch
 - **WHEN** the second opinion's task holds the narratives
 - **THEN** it says where each narrative is in the tree and that it is quoted from there, not as a part of a handoff document
 
-### Requirement: [EVD-010] Pumi resolves every quote
+### Requirement: [EVD-010] Form 31 resolves every quote
 After a judge's run succeeds, the runner SHALL resolve each quote of its output in a fresh checkout of the run's trees: the path names a file there, or the quote names the handoff document, and the quote names a unit of its index (quote-index QIX-004), or a first and a last unit with the same parent, the first before the last. Each quote that does not resolve SHALL be a problem of the result's evidence check.
 
 #### Scenario: A quote that holds
@@ -143,7 +143,7 @@ After a judge's run succeeds, the runner SHALL resolve each quote of its output 
 - **WHEN** a quote names a path that the tree does not hold, or a path outside the tree such as `../x`
 - **THEN** the evidence check has a problem that names the path
 
-### Requirement: [EVD-011] Pumi writes what a quote holds
+### Requirement: [EVD-011] Form 31 writes what a quote holds
 For each quote that resolves, the runner SHALL write into the output it reports the text and the first and last line of the unit, or of the run from the first unit to the last, the parser and its SHA-256 and, for a file, its git blob in the judged tree, replacing whatever the judge gave in those fields. For a quote of the handoff document it SHALL write the part and sub-narrative the text is in, and a quote whose text is in no part SHALL be a problem.
 
 #### Scenario: A file's unit

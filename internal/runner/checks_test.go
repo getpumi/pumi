@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package runner
 
@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
 	"google.golang.org/protobuf/encoding/protojson"
 )
 
@@ -33,7 +33,7 @@ func newCheckFixture(t *testing.T, mode string) (*fixture, string) {
 	doc := f.service.claim.Invocation
 	doc.Component = &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_CHECK, Name: specCheck}
 	doc.Role = harnessv1alpha1.Role_ROLE_GATE
-	doc.OutputMessage = "pumi.workflow.v1alpha1.SpecCheckOutput"
+	doc.OutputMessage = "form31.workflow.v1alpha1.SpecCheckOutput"
 	doc.Capabilities.Network.Access = harnessv1alpha1.Capabilities_Network_ACCESS_NONE
 	return f, program
 }
@@ -229,7 +229,7 @@ func TestTheLimitsApplyToCheckPrograms(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			f, _ := newCheckFixture(t, "stop")
-			f.service.claim.Invocation.OutputMessage = "pumi.workflow.v1alpha1.ImplementationOutput"
+			f.service.claim.Invocation.OutputMessage = "form31.workflow.v1alpha1.ImplementationOutput"
 			tc.set(f)
 			report := f.runOne(t)
 			if report.GetOutcome() != tc.want {

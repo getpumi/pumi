@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package imports
 
@@ -12,7 +12,7 @@ import (
 	"strings"
 )
 
-// Config is .pumi/imports.json (decision 0112): where the api module, the
+// Config is .form31/imports.json (decision 0112): where the api module, the
 // conformance module (decision 0244), each component, internal/shared,
 // internal/checks and cmd are, and the third-party modules each of them may
 // import (decisions 0064 and 0125). internal/shared has no list,
@@ -56,7 +56,7 @@ type Module struct {
 	Reason string `json:"reason"`
 }
 
-// ParseConfig reads .pumi/imports.json. It rejects unknown fields, so a
+// ParseConfig reads .form31/imports.json. It rejects unknown fields, so a
 // misspelled field is not silently ignored, requires every field, and
 // rejects paths that are not clean relative paths or that lie inside one
 // another, so each package belongs to at most one place.

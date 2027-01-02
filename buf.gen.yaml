@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: The Pumi Authors
+# SPDX-FileCopyrightText: The Form 31 Authors
 
 # The code generation of the api module (decision 0090). Each plugin is a tool
 # pinned in tools/ and run with go tool, so generation uses neither the Buf
@@ -15,7 +15,7 @@ managed:
   # schema kept unchanged from another project with its own go_package.
   override:
     - file_option: go_package_prefix
-      value: getpumi.dev/pumi/api/gen
+      value: form31.dev/form31/api/gen
 
 plugins:
   - local: ["go", "tool", "-modfile=tools/protoc-gen-go.mod", "protoc-gen-go"]

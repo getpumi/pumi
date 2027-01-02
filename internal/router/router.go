@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
-// Package router is the router of the Pumi service: it serves the service's
+// Package router is the router of the Form 31 service: it serves the service's
 // API, ProjectService and HealthService, over HTTP on the computer's own
 // loopback address, and refuses every call but the question whether the service
 // runs unless it carries the person's token (requirements SVC-002 and SVC-007,
@@ -10,7 +10,7 @@
 // The router holds no state of its own and reaches the projects only through the
 // Coordinator interface that it declares here; it imports no component. It also
 // gives the person's commands their client of the API, which finds the service
-// at PUMI_SERVICE or at 127.0.0.1:7346.
+// at FORM31_SERVICE or at 127.0.0.1:7346.
 package router
 
 import (
@@ -24,8 +24,8 @@ import (
 	"connectrpc.com/connect/v2/connecthttp"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	servicev1alpha1 "getpumi.dev/pumi/api/gen/pumi/service/v1alpha1"
-	"getpumi.dev/pumi/api/gen/pumi/service/v1alpha1/servicev1alpha1connect"
+	servicev1alpha1 "form31.dev/form31/api/gen/form31/service/v1alpha1"
+	"form31.dev/form31/api/gen/form31/service/v1alpha1/servicev1alpha1connect"
 )
 
 // Project is a project of the service, as the router's calls give it.

@@ -89,42 +89,42 @@ The fact `grant.pending` SHALL be the number of commands of the plan's `grant.re
 - **THEN** the fact is 2 before and 0 after, and 0 for the invocation p1/1, which has no request
 
 ### Requirement: [PGR-005] A person answers a grant request yes or no
-`pumi grant <plan> yes [reason]` SHALL append `grant.allowed`, and `pumi grant <plan> no <reason>` `grant.refused`, as the person, for the plan's open grant request: its last `grant.requested`, unanswered and not taken to arbitration (EXC-005); an older one is never open (decision 0365). Each SHALL name the plan, the request, the person and the reason; a no SHALL need a reason. The command SHALL refuse a plan with no open request, and the control plane either event from anyone but a person.
+`f31 grant <plan> yes [reason]` SHALL append `grant.allowed`, and `f31 grant <plan> no <reason>` `grant.refused`, as the person, for the plan's open grant request: its last `grant.requested`, unanswered and not taken to arbitration (EXC-005); an older one is never open (decision 0365). Each SHALL name the plan, the request, the person and the reason; a no SHALL need a reason. The command SHALL refuse a plan with no open request, and the control plane either event from anyone but a person.
 
 #### Scenario: A yes
-- **WHEN** the plan p1 has an open grant request and a person runs `pumi grant p1 yes`
+- **WHEN** the plan p1 has an open grant request and a person runs `f31 grant p1 yes`
 - **THEN** the log holds a `grant.allowed` from that person that names p1 and the request
 
 #### Scenario: A no with a reason
-- **WHEN** a person runs `pumi grant p1 no make license is not needed for a schema change`
+- **WHEN** a person runs `f31 grant p1 no make license is not needed for a schema change`
 - **THEN** the log holds a `grant.refused` that names p1, the request and that reason
 
 #### Scenario: A no without a reason
-- **WHEN** a person runs `pumi grant p1 no`
+- **WHEN** a person runs `f31 grant p1 no`
 - **THEN** the command fails with an error that asks for a reason, and appends nothing
 
 #### Scenario: No open request
-- **WHEN** a person runs `pumi grant p1 yes` and p1 has no `grant.requested`, or its last one is answered
+- **WHEN** a person runs `f31 grant p1 yes` and p1 has no `grant.requested`, or its last one is answered
 - **THEN** the command fails with an error that says p1 has no open grant request
 
 #### Scenario: A request in arbitration
 - **WHEN** p1's last `grant.requested` lists only commands within the ceiling and p1 went to `request-advocating` for it
-- **THEN** `pumi grant p1 yes` fails with an error that says p1 has no open grant request, and `pumi status` shows no grant request of p1
+- **THEN** `f31 grant p1 yes` fails with an error that says p1 has no open grant request, and `f31 status` shows no grant request of p1
 
 #### Scenario: Not a person
 - **WHEN** the kernel or a runner appends a `grant.allowed` or a `grant.refused`
 - **THEN** the control plane refuses the append with permission denied
 
-### Requirement: [PGR-006] pumi status shows each open grant request
-`pumi status` SHALL show, for each plan that is not final and has an open grant request, the plan and each command of the request with its reason and task, and how to answer it with `pumi grant`.
+### Requirement: [PGR-006] f31 status shows each open grant request
+`f31 status` SHALL show, for each plan that is not final and has an open grant request, the plan and each command of the request with its reason and task, and how to answer it with `f31 grant`.
 
 #### Scenario: An open request
 - **WHEN** the plan p1 waits in `granting` for a request that lists `make license` with its reason and the task `3.2`
-- **THEN** `pumi status` shows a grant request of p1 that lists `make license`, the reason and the task `3.2`, and names `pumi grant p1 yes` and `pumi grant p1 no <reason>`
+- **THEN** `f31 status` shows a grant request of p1 that lists `make license`, the reason and the task `3.2`, and names `f31 grant p1 yes` and `f31 grant p1 no <reason>`
 
 #### Scenario: An answered request
 - **WHEN** the request of p1 has been answered
-- **THEN** `pumi status` shows no grant request of p1
+- **THEN** `f31 status` shows no grant request of p1
 
 ### Requirement: [PGR-007] A yes lets the plan go on with the commands for this plan only
 On `grant.allowed`, a plan in `granting` SHALL go on as its planning result would have gone without the request: to a second opinion when the planning output has open questions, and to the spec gate otherwise. The commands of a request that a `grant.allowed` answers SHALL count as allowed for that plan, each exactly as written, in every later check of PGR-003 and in the grant of PGR-009, and for no other plan.

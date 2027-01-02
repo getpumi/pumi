@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package cli
 
@@ -10,14 +10,14 @@ import (
 	"io"
 	"strings"
 
-	"getpumi.dev/pumi/api/events"
-	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
+	"form31.dev/form31/api/events"
+	controlplanev1alpha1 "form31.dev/form31/api/gen/form31/controlplane/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
 )
 
-// answerFlags are the flags of pumi answer.
+// answerFlags are the flags of f31 answer.
 type answerFlags struct {
 	// tree is the commit that holds the person's tasks for a person, or
 	// empty.
@@ -29,7 +29,7 @@ type answerFlags struct {
 	treeChanges func(ctx context.Context, from, to string) (string, []*harnessv1alpha1.PersonChange, error)
 }
 
-// define defines the flags of pumi answer.
+// define defines the flags of f31 answer.
 func (f *answerFlags) define(fs *flag.FlagSet) {
 	fs.StringVar(&f.tree, "tree", "", "a commit that holds the plan's tasks for a person, done on the plan's head")
 	fs.BoolVar(&f.replan, "replan", false, "send the plan back to planning with an implementer's question and the answer")
@@ -56,7 +56,7 @@ func (f *answerFlags) answer(ctx context.Context, s *Session, args []string, w i
 		return fmt.Errorf("the plan %s has no open escalation", name)
 	}
 	// A plan that waits for a person's approval of an exception is answered with
-	// pumi grant, which writes the tree of the entries (requirement EXC-011).
+	// f31 grant, which writes the tree of the entries (requirement EXC-011).
 	wf, err := s.View.GetWorkflow(ctx, &controlplanev1alpha1.GetWorkflowRequest{})
 	if err != nil {
 		return fmt.Errorf("cannot read the workflow: %w", err)
@@ -132,7 +132,7 @@ func (f *answerFlags) readTree(ctx context.Context, s *Session, name, state stri
 	return nil
 }
 
-// refuseReplan returns the error of pumi answer --replan for the plan p, which
+// refuseReplan returns the error of f31 answer --replan for the plan p, which
 // does not wait on an implementer's question, or waits in a state of the
 // workflow wf that has no transition marked replan back to planning (decision
 // 0632), or whose change an archive step already archived (decision 0672),

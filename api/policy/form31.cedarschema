@@ -1,0 +1,609 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: The Form 31 Authors
+
+// The Cedar schema of Form 31 (decision 0141). Facts are passed in the request
+// context, not as entities: each action's context declares exactly the
+// facts and the profile settings its gate reads, and the context of every
+// gate, of merge and of the workflow actions retry, advance and resume also
+// declares hardCaps, the project's hard caps (decisions 0142, 0147, 0164
+// and 0169), which are neither a fact nor a profile setting. A fact's context name is
+// its catalog name without the dots, such as verifyPassed for verify.passed,
+// and its type is the type of its value in form31.dev/form31/api/facts. The
+// profile settings are listed in form31.dev/form31/api/policy.
+namespace Form31 {
+  // The tokens, cost in microdollars and seconds of usage, of a budget for
+  // it (decisions 0136 and 0044), and of the hard caps (decision 0142).
+  type Usage = {
+    costMicrodollars: Long,
+    seconds: Long,
+    tokens: Long,
+  };
+
+  // The passing and failing independent verdicts of a model-judgment gate,
+  // with the model of each (decision 0137), and the makers of the verdicts
+  // and of the judged work: the passing verdicts from another maker than the
+  // work's, the distinct recorded makers of the passing verdicts and of those
+  // from another maker, the maker of each counted verdict, and the makers of
+  // the work (judge-from-another-maker MKR-002 and MKR-003).
+  type Counts = {
+    fail: Long,
+    makers: Set<String>,
+    models: Set<String>,
+    otherMakerPass: Long,
+    otherMakerPassMakers: Long,
+    pass: Long,
+    passMakers: Long,
+    workMakers: Set<String>,
+  };
+
+  // The listed changes of a plan that its plan review did not agree with, by
+  // id, and the recorded decisions the changes are to, with the plan
+  // review's model (decisions 0326 and 0333).
+  type PlanChanges = {
+    decisions: Set<String>,
+    disagreed: Set<String>,
+    models: Set<String>,
+  };
+
+  // What the check of a refinement plan's narratives came to: whether it
+  // passed the epic, whether it sent the epic back with a send-back that
+  // holds, and the model of the check (decisions 0317 and 0322).
+  type RefinementCheck = {
+    models: Set<String>,
+    pass: Bool,
+    sendBack: Bool,
+  };
+
+  // What the plan's last arbitration of one matter, a disputed gate, came to
+  // (requirement ARB-009, decision 0430): the recorded decisions that a plan
+  // review dispute's changes are to, whether the ruling is for the work, the
+  // model roles of the challenger and the arbitrator, whether both are of
+  // other makers than the disputed runs, and the disputed tree, and whether a
+  // person reversed the ruling, with the tree of the reversal (requirement
+  // RVS-004). A reversal turns forWork.
+  type Arbitration = {
+    decisions: Set<String>,
+    forWork: Bool,
+    models: Set<String>,
+    otherMakers: Bool,
+    reversalTree: String,
+    reversed: Bool,
+    tree: String,
+  };
+
+  // A person, with their roles.
+  entity Person = {
+    roles: Set<String>,
+  };
+
+  // An agent.
+  entity Agent;
+
+  // A runner, with its role: gate or agent (decision 0024).
+  entity Runner = {
+    role: String,
+  };
+
+  // The kernel, which asks for the decision of each workflow transition.
+  entity Kernel;
+
+  // A project, with its protected path patterns.
+  entity Project = {
+    protectedPaths: Set<String>,
+  };
+
+  // A plan, in its project, with the tree that the facts of a request are
+  // keyed to (decision 0016).
+  entity Plan in [Project] = {
+    tree: String,
+  };
+
+  // The settable gates (decision 0044). Besides its own facts, each reads the
+  // gates a person overrode for the plan and tree (decision 0139), its
+  // attempts and their limit, its usage, budget and the hard caps, the open
+  // warnings and their cap, its response and whether it requires a person's
+  // approval, and the people who approved the tree (warn-instead-of-stop
+  // WRN-001 and WRN-006).
+
+  // The door gate: the plan's change exists and its narratives are well
+  // formed (decisions 0318 and 0327).
+  action door appliesTo {
+    principal: [Kernel],
+    resource: [Plan],
+    context: {
+      approvalRequired: Bool,
+      approvedBy: Set<String>,
+      attempts: Long,
+      hardCaps: Usage,
+      maxAttempts: Long,
+      narrativesValid: Bool,
+      overrides: Set<String>,
+      response: String,
+      usage: Usage,
+      usageBudget: Usage,
+      warningsCap: Long,
+      warningsOpen: Long,
+    },
+  };
+
+  // The spec gate: the spec is valid.
+  action spec appliesTo {
+    principal: [Kernel],
+    resource: [Plan],
+    context: {
+      approvalRequired: Bool,
+      approvedBy: Set<String>,
+      attempts: Long,
+      hardCaps: Usage,
+      maxAttempts: Long,
+      overrides: Set<String>,
+      response: String,
+      specValid: Bool,
+      usage: Usage,
+      usageBudget: Usage,
+      warningsCap: Long,
+      warningsOpen: Long,
+    },
+  };
+
+  // Plan review: enough independent passing verdicts and no failing one
+  // (decisions 0137 and 0138), and its agreement with every listed change
+  // of the plan, none of them to a recorded decision (decision 0326).
+  // otherMaker and distinctMakers are the profile's makers requirements
+  // (judge-from-another-maker MKR-001). planReview and planChanges are
+  // optional, because a decision after an arbitration's ruling has no plan
+  // review to read, and arbitration, the ruling of the gate's arbitration, is
+  // given when the plan has one (requirements ARB-010 and ARB-014).
+  action planReview appliesTo {
+    principal: [Kernel],
+    resource: [Plan],
+    context: {
+      approvalRequired: Bool,
+      approvedBy: Set<String>,
+      arbitration?: Arbitration,
+      attempts: Long,
+      distinctMakers: Bool,
+      hardCaps: Usage,
+      maxAttempts: Long,
+      otherMaker: String,
+      overrides: Set<String>,
+      planChanges?: PlanChanges,
+      planReview?: Counts,
+      response: String,
+      reviewers: Long,
+      usage: Usage,
+      usageBudget: Usage,
+      warningsCap: Long,
+      warningsOpen: Long,
+    },
+  };
+
+  // The refinement check gate: the check of a refinement plan's narratives
+  // passed the epic. refinementCheck is optional so that a person's override
+  // still decides when the check gave no fact.
+  action refinementCheck appliesTo {
+    principal: [Kernel],
+    resource: [Plan],
+    context: {
+      approvalRequired: Bool,
+      approvedBy: Set<String>,
+      attempts: Long,
+      hardCaps: Usage,
+      maxAttempts: Long,
+      overrides: Set<String>,
+      refinementCheck?: RefinementCheck,
+      response: String,
+      usage: Usage,
+      usageBudget: Usage,
+      warningsCap: Long,
+      warningsOpen: Long,
+    },
+  };
+
+  // Ambiguity escalation: what the second opinion on the planning output's
+  // open questions came to: the number of questions, the ids of those it did
+  // not answer or agree with, its model, and whether it is from another maker
+  // than the planning runs before it, with the makers (judge-from-another-maker
+  // MKR-004). otherMaker is the profile's requirement of another maker.
+  // ambiguityOpinions is optional and arbitration given as in planReview.
+  action ambiguity appliesTo {
+    principal: [Kernel],
+    resource: [Plan],
+    context: {
+      ambiguityOpinions?: {
+        disagreed: Set<String>,
+        fromOtherMaker: Bool,
+        makers: Set<String>,
+        models: Set<String>,
+        questions: Long,
+        workMakers: Set<String>,
+      },
+      approvalRequired: Bool,
+      approvedBy: Set<String>,
+      arbitration?: Arbitration,
+      attempts: Long,
+      hardCaps: Usage,
+      maxAttempts: Long,
+      otherMaker: String,
+      overrides: Set<String>,
+      response: String,
+      usage: Usage,
+      usageBudget: Usage,
+      warningsCap: Long,
+      warningsOpen: Long,
+    },
+  };
+
+  // The scope gate: no changed path outside the plan's declared paths.
+  action scope appliesTo {
+    principal: [Kernel],
+    resource: [Plan],
+    context: {
+      approvalRequired: Bool,
+      approvedBy: Set<String>,
+      attempts: Long,
+      hardCaps: Usage,
+      maxAttempts: Long,
+      overrides: Set<String>,
+      pathsOutside: Set<String>,
+      response: String,
+      usage: Usage,
+      usageBudget: Usage,
+      warningsCap: Long,
+      warningsOpen: Long,
+    },
+  };
+
+  // Coupling and size budgets: no metric over the profile's threshold.
+  // budgetsBreached is optional, and metricsChecked, the names of the metrics
+  // the level checks, is a setting: a level that checks no metric has no
+  // measurement, so the gate passes it, while a level that checks one and has
+  // no budgetsBreached is denied by a forbid policy (metrics MTR-008).
+  action budgets appliesTo {
+    principal: [Kernel],
+    resource: [Plan],
+    context: {
+      approvalRequired: Bool,
+      approvedBy: Set<String>,
+      attempts: Long,
+      budgetsBreached?: Set<String>,
+      hardCaps: Usage,
+      maxAttempts: Long,
+      metricsChecked: Set<String>,
+      overrides: Set<String>,
+      response: String,
+      usage: Usage,
+      usageBudget: Usage,
+      warningsCap: Long,
+      warningsOpen: Long,
+    },
+  };
+
+  // The conformance audit: enough independent passing verdicts and no
+  // failing one (decisions 0137 and 0138). otherMaker and distinctMakers are
+  // the profile's makers requirements (judge-from-another-maker MKR-001).
+  // conformanceAudit is optional and arbitration given as in planReview.
+  action conformance appliesTo {
+    principal: [Kernel],
+    resource: [Plan],
+    context: {
+      approvalRequired: Bool,
+      approvedBy: Set<String>,
+      arbitration?: Arbitration,
+      attempts: Long,
+      conformanceAudit?: Counts,
+      distinctMakers: Bool,
+      hardCaps: Usage,
+      maxAttempts: Long,
+      otherMaker: String,
+      overrides: Set<String>,
+      response: String,
+      reviewers: Long,
+      usage: Usage,
+      usageBudget: Usage,
+      warningsCap: Long,
+      warningsOpen: Long,
+    },
+  };
+
+  // The DCO gate: the head commit is signed off.
+  action dco appliesTo {
+    principal: [Kernel],
+    resource: [Plan],
+    context: {
+      approvalRequired: Bool,
+      approvedBy: Set<String>,
+      attempts: Long,
+      dcoSigned: Bool,
+      hardCaps: Usage,
+      maxAttempts: Long,
+      overrides: Set<String>,
+      response: String,
+      usage: Usage,
+      usageBudget: Usage,
+      warningsCap: Long,
+      warningsOpen: Long,
+    },
+  };
+
+  // Required outside checks: each required check passed on the head commit
+  // (decision 0140). The enforced and the warned checks are separate sets,
+  // so that a policy for each can tell the control plane which response a
+  // missing check gets.
+  action outsideChecks appliesTo {
+    principal: [Kernel],
+    resource: [Plan],
+    context: {
+      approvalRequired: Bool,
+      approvedBy: Set<String>,
+      attempts: Long,
+      hardCaps: Usage,
+      maxAttempts: Long,
+      outsideChecks: Set<String>,
+      outsideChecksEnforced: Set<String>,
+      outsideChecksWarned: Set<String>,
+      overrides: Set<String>,
+      response: String,
+      usage: Usage,
+      usageBudget: Usage,
+      warningsCap: Long,
+      warningsOpen: Long,
+    },
+  };
+
+  // Merge approval: a person approved the tree.
+  action mergeApproval appliesTo {
+    principal: [Kernel],
+    resource: [Plan],
+    context: {
+      approvalRequired: Bool,
+      approvedBy: Set<String>,
+      attempts: Long,
+      hardCaps: Usage,
+      maxAttempts: Long,
+      overrides: Set<String>,
+      response: String,
+      usage: Usage,
+      usageBudget: Usage,
+      warningsCap: Long,
+      warningsOpen: Long,
+    },
+  };
+
+  // Confirmation: a person confirmed the plans that a refinement plan
+  // wrote, and approved the tree its decisions are keyed to, which moves
+  // the refinement plan to refined (decisions 0342, 0344 and 0345). It
+  // reads only approvedBy: the move spends nothing, and each plan it adds
+  // is capped by its own decisions.
+  action confirmation appliesTo {
+    principal: [Kernel],
+    resource: [Plan],
+    context: {
+      approvedBy: Set<String>,
+    },
+  };
+
+  // The gate of the checking states: VERIFY passed and no protected path
+  // changed, for the plan's tree, guarded by the same invariants as the merge
+  // (decision 0375). It is a gate that a profile gives attempts, and not a
+  // settable gate: it reads no response, approval or override, as
+  // confirmation does, so nothing loosens it.
+  action checks appliesTo {
+    principal: [Kernel],
+    resource: [Plan],
+    context: {
+      hardCaps: Usage,
+      pathsProtected: Set<String>,
+      usage: Usage,
+      verifyPassed: Bool,
+    },
+  };
+
+  // The merge, which the invariants guard: VERIFY passed, no protected path
+  // changed, and the head is up to date at the tree the facts are keyed to
+  // (decision 0142).
+  action merge appliesTo {
+    principal: [Kernel],
+    resource: [Plan],
+    context: {
+      hardCaps: Usage,
+      headState: {
+        commit: String,
+        tree: String,
+        upToDate: Bool,
+      },
+      pathsProtected: Set<String>,
+      usage: Usage,
+      verifyPassed: Bool,
+    },
+  };
+
+  // The workflow actions (decisions 0169 to 0171). Besides the gates, the
+  // workflow's transitions name these, and the kernel asks for each. The
+  // core policies in core.cedar permit them for the kernel.
+
+  // Retrying a gate: back to its work state, while the gate has attempts
+  // left. attempts and maxAttempts are those of the gate that the request's
+  // keys name. A retry spends money, so it reads the usage and the hard
+  // caps (decision 0169). planReview and planChanges are optional and are
+  // given only when the plan's last invocation is a plan review with a
+  // result, so that the policy that sends a review that did not fail, or a
+  // change to a recorded decision, to a person instead of back to planning
+  // can read them (decision 0333). conformanceAudit is optional and given
+  // only in the conformance audit's state, so that the policy that sends an
+  // audit that did not fail the tree to a person can read it. response and
+  // approvalRequired are those
+  // of the gate it retries, and approvedBy, the people who approved the tree, is given when
+  // the request names a tree, so that a gate that waits for a person's
+  // approval is not retried while nobody approved the tree
+  // (warn-instead-of-stop WRN-006).
+  action retry appliesTo {
+    principal: [Kernel],
+    resource: [Plan],
+    context: {
+      approvalRequired: Bool,
+      approvedBy?: Set<String>,
+      attempts: Long,
+      conformanceAudit?: Counts,
+      hardCaps: Usage,
+      maxAttempts: Long,
+      planChanges?: PlanChanges,
+      planReview?: Counts,
+      response: String,
+      usage: Usage,
+    },
+  };
+
+  // Escalating to a person. It reads no facts, so it is the transition that
+  // is always allowed unless an invariant forbids it (decision 0169).
+  action escalate appliesTo {
+    principal: [Kernel],
+    resource: [Plan],
+    context: {},
+  };
+
+  // Advancing to the next stage, which the hard caps stop (decision 0171).
+  action advance appliesTo {
+    principal: [Kernel],
+    resource: [Plan],
+    context: {
+      hardCaps: Usage,
+      usage: Usage,
+    },
+  };
+
+  // Resuming after a person answered an escalation or rejected an approval
+  // (decisions 0170 and 0171).
+  action resume appliesTo {
+    principal: [Kernel],
+    resource: [Plan],
+    context: {
+      hardCaps: Usage,
+      usage: Usage,
+    },
+  };
+
+  // Sending an epic back to the people who groomed it: the refinement plan
+  // ends as sent back when its check sent the epic back with a send-back that
+  // holds (decision 0322). It spends nothing, as a cancel does, so it reads
+  // no usage, and its fact is required, so a missing fact denies it.
+  action sendBack appliesTo {
+    principal: [Kernel],
+    resource: [Plan],
+    context: {
+      refinementCheck: RefinementCheck,
+    },
+  };
+
+  // Asking for a second opinion on the planning output's open questions
+  // (decision 0171).
+  action ask appliesTo {
+    principal: [Kernel],
+    resource: [Plan],
+    context: {
+      questionsOpen: Long,
+    },
+  };
+
+  // Arguing a judged gate that is still denied with no retry allowed, or whose
+  // every try gave no verdict (requirement ARB-001, decision 0426). arbitration
+  // is given when the plan has a ruling for the matter, the gate of the state
+  // it is in, and planChanges when its last invocation is a plan review with a
+  // result, so that the core policies can forbid a second arbitration of a
+  // gate and an argument about a recorded decision (requirements ARB-012 and
+  // ARB-013). It spends money, so it reads the usage and the hard caps.
+  action arbitrate appliesTo {
+    principal: [Kernel],
+    resource: [Plan],
+    context: {
+      arbitration?: Arbitration,
+      hardCaps: Usage,
+      planChanges?: PlanChanges,
+      usage: Usage,
+    },
+  };
+
+  // Sending the plan back to where the work is done after a ruling against the
+  // work (requirement ARB-011, decision 0429). arbitration is the ruling of the
+  // matter of the plan's last arbitration, and is required, so that no ruling
+  // denies it.
+  action rework appliesTo {
+    principal: [Kernel],
+    resource: [Plan],
+    context: {
+      arbitration: Arbitration,
+      hardCaps: Usage,
+      usage: Usage,
+    },
+  };
+
+  // Sending the plan back after a person reversed a ruling at final approval
+  // (requirement RVS-004, decision 0429). arbitration is the ruling of the
+  // matter that the plan's last reversal names, and is required, so that no
+  // reversal denies it.
+  action reverse appliesTo {
+    principal: [Kernel],
+    resource: [Plan],
+    context: {
+      arbitration: Arbitration,
+      hardCaps: Usage,
+      usage: Usage,
+    },
+  };
+
+  // Asking a person to allow the commands that the planning output lists
+  // beyond the project's ceiling (decisions 0356 and 0361), or the commands
+  // that an agent run stopped to ask for (decision 0357).
+  action requestGrant appliesTo {
+    principal: [Kernel],
+    resource: [Plan],
+    context: {
+      grantPending: Long,
+    },
+  };
+
+  // The permissions. They read no facts: a verdict, an approval, a rejection,
+  // an override or a cancel spends nothing, so the hard caps do not apply to
+  // them, and the cancel that a reached cap causes is never forbidden by the
+  // cap (decision 0164). approve, override and reject name every principal, so
+  // that the invariants people-decide and people-reject, not request
+  // validation, deny the others, and the decision names them. writeVerdict
+  // names every runner, so that verdicts-by-gate-role denies one in the agent
+  // role.
+
+  // Writing a verdict, which only a runner in the gate role may do.
+  action writeVerdict appliesTo {
+    principal: [Runner],
+    resource: [Plan],
+    context: {},
+  };
+
+  // Approving, which only a person may do.
+  action approve appliesTo {
+    principal: [Person, Agent, Runner, Kernel],
+    resource: [Plan],
+    context: {},
+  };
+
+  // Rejecting a tree, which only a person, or a runner that reports a review
+  // that requests changes, may do (review-comments RVW-005).
+  action reject appliesTo {
+    principal: [Person, Agent, Runner, Kernel],
+    resource: [Plan],
+    context: {},
+  };
+
+  // Overriding a settable gate, which only a person may do (decision 0139).
+  action override appliesTo {
+    principal: [Person, Agent, Runner, Kernel],
+    resource: [Plan],
+    context: {},
+  };
+
+  // Cancelling an invocation.
+  action cancel appliesTo {
+    principal: [Person, Kernel],
+    resource: [Plan],
+    context: {},
+  };
+}

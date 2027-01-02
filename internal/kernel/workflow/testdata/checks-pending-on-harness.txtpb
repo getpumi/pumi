@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: The Pumi Authors
+# SPDX-FileCopyrightText: The Form 31 Authors
 
 # "planning" starts a harness and has a transition for pending checks
 # (ci-results CIR-004).
@@ -14,7 +14,7 @@ states {
     kind: KIND_HARNESS
     model_role: "planner"
     task: "plan"
-    output_message: "pumi.workflow.v1alpha1.PlanningOutput"
+    output_message: "form31.workflow.v1alpha1.PlanningOutput"
   }
   transitions {
     trigger { result {} }

@@ -9,10 +9,10 @@ Agreed by 215039+WalkingDisaster@users.noreply.github.com on 2026-11-30.
 ## Requirements
 
 ### Requirement: [MTR-001] The metrics report format
-The `api` module SHALL define the metrics report, `pumi.metrics.v1alpha1.Report`: the tree measured, the adapter's name and version, the files measured, relative to the workspace, sorted and each once, and every measured unit with its file, line and name and its value as a whole number for each metric the adapter reports. No field SHALL assume a language. An invocation document SHALL be able to name the report as its output message.
+The `api` module SHALL define the metrics report, `form31.metrics.v1alpha1.Report`: the tree measured, the adapter's name and version, the files measured, relative to the workspace, sorted and each once, and every measured unit with its file, line and name and its value as a whole number for each metric the adapter reports. No field SHALL assume a language. An invocation document SHALL be able to name the report as its output message.
 
 #### Scenario: The report is an output message
-- **WHEN** the api module is asked for the output message `pumi.metrics.v1alpha1.Report`
+- **WHEN** the api module is asked for the output message `form31.metrics.v1alpha1.Report`
 - **THEN** it gives the message's type and the JSON Schema that `make generate` wrote for it
 
 #### Scenario: Files of several languages
@@ -20,7 +20,7 @@ The `api` module SHALL define the metrics report, `pumi.metrics.v1alpha1.Report`
 - **THEN** it reads back from its protojson with the same tree, adapter, files and units
 
 ### Requirement: [MTR-002] The metrics adapter contract
-A metrics adapter SHALL be a check program with the process contract of decision 0272: it reads one harness invocation, measures the files of its workspace that it can read, changes no file there, and writes a completed result whose output is a report for the input tree. The harness invocation SHALL carry no threshold: the adapter only measures, and Pumi compares.
+A metrics adapter SHALL be a check program with the process contract of decision 0272: it reads one harness invocation, measures the files of its workspace that it can read, changes no file there, and writes a completed result whose output is a report for the input tree. The harness invocation SHALL carry no threshold: the adapter only measures, and Form 31 compares.
 
 #### Scenario: An adapter that keeps the contract
 - **WHEN** the metrics conformance suite runs a fake metrics adapter that reports the input tree, its name and version, the files it says it measures and units in them with a value for each of its metrics, and changes no file
@@ -46,7 +46,7 @@ The `conformance` module SHALL have a suite that a metrics adapter's tests run w
 - **THEN** the scenario of the files measured fails
 
 ### Requirement: [MTR-004] The level sets the metric thresholds
-A profile, and the `settings` section of a configuration file with no lock, SHALL set the metrics the level checks, each by name with its threshold; a value over the threshold breaches it. pumi SHALL refuse a threshold below 0 or with no name. The public set's profile `default` SHALL check `function.cyclomatic_complexity` at 15 and `function.parameters` at 7, and its budgets gate SHALL warn.
+A profile, and the `settings` section of a configuration file with no lock, SHALL set the metrics the level checks, each by name with its threshold; a value over the threshold breaches it. f31 SHALL refuse a threshold below 0 or with no name. The public set's profile `default` SHALL check `function.cyclomatic_complexity` at 15 and `function.parameters` at 7, and its budgets gate SHALL warn.
 
 #### Scenario: From the profile
 - **WHEN** the lock chooses a profile whose thresholds are `function.parameters` 5
@@ -58,22 +58,22 @@ A profile, and the `settings` section of a configuration file with no lock, SHAL
 
 #### Scenario: A threshold that cannot hold
 - **WHEN** a profile sets the threshold `function.parameters` to -1, or a threshold with no name
-- **THEN** pumi refuses the level, naming the threshold
+- **THEN** form31 refuses the level, naming the threshold
 
 #### Scenario: The default profile
 - **WHEN** the lock chooses the public set's profile `default`
 - **THEN** the level's thresholds are `function.cyclomatic_complexity` 15 and `function.parameters` 7, and the budgets gate's response is warn
 
 ### Requirement: [MTR-005] A level that checks metrics needs a metrics adapter
-When the level sets a threshold and the workflow has a state that measures, pumi SHALL refuse the configuration when it starts, before it opens the log, unless `checks` names a program for the component `metrics`, with a message that says to name a metrics adapter or remove the thresholds. A level with no threshold SHALL need no such program.
+When the level sets a threshold and the workflow has a state that measures, f31 SHALL refuse the configuration when it starts, before it opens the log, unless `checks` names a program for the component `metrics`, with a message that says to name a metrics adapter or remove the thresholds. A level with no threshold SHALL need no such program.
 
 #### Scenario: Thresholds with no adapter
 - **WHEN** the level sets the threshold `function.parameters` 7, the workflow is the first workflow, and `checks` names no program for `metrics`
-- **THEN** pumi refuses the configuration with a message that says to name a metrics adapter under `checks` for `metrics` or remove the thresholds
+- **THEN** form31 refuses the configuration with a message that says to name a metrics adapter under `checks` for `metrics` or remove the thresholds
 
 #### Scenario: No thresholds and no adapter
 - **WHEN** the level sets no threshold, the workflow is the first workflow, and `checks` names no program for `metrics`
-- **THEN** pumi accepts the configuration
+- **THEN** form31 accepts the configuration
 
 ### Requirement: [MTR-006] The run measures the plan's tree after the scope gate
 The `budgets` and `archived-budgets` states of the first workflow SHALL each start the check program of the component `metrics` on the plan's tree, after the scope gate passed it. The kernel SHALL put the level's thresholds in that invocation's document, which the log records. With no threshold, the kernel SHALL request no measurement and SHALL decide the state's result transitions on entry, also after a restart.
@@ -90,7 +90,7 @@ The `budgets` and `archived-budgets` states of the first workflow SHALL each sta
 - **WHEN** the kernel restarts after the plan entered the budgets state with no threshold set and before it decided
 - **THEN** it decides the state's result transitions once
 
-### Requirement: [MTR-007] Pumi computes the metrics over their thresholds
+### Requirement: [MTR-007] Form 31 computes the metrics over their thresholds
 `budgets.breached` SHALL be, sorted and each once, the names of the thresholds in the document of the plan's last measurement of the head tree for which a unit of its report has a value over the threshold, or no unit gives a value, keyed to the report's tree and adapter version. It SHALL be missing when the plan has no measurement whose document's input tree and report's tree are the head tree, or when that report names no adapter version.
 
 #### Scenario: Under every threshold
@@ -156,12 +156,12 @@ After the budgets gate denied the plan's tree, each implementing task SHALL have
 - **THEN** the next implementing task has the section `## The budgets gate's findings`
 
 ### Requirement: [MTR-010] The same at both levels
-MTR-008 SHALL hold for a run whose lock chooses the public set's profile `default` and whose configuration names a metrics program, and for a run with Pumi's own configuration file, `.pumi/pumi.txtpb`, as it stands on trunk, whose level enforces a threshold for each metric that the `metrics` program it names reports.
+MTR-008 SHALL hold for a run whose lock chooses the public set's profile `default` and whose configuration names a metrics program, and for a run with Form 31's own configuration file, `.form31/form31.txtpb`, as it stands on trunk, whose level enforces a threshold for each metric that the `metrics` program it names reports.
 
 #### Scenario: The default level
 - **WHEN** the lock chooses the public set's profile `default`, and in turn the report's units are all under the thresholds and one unit gives `function.parameters` 9
 - **THEN** the budgets gate passes by `gate.budgets`, and then passes with a warning by `gate.warn`
 
-#### Scenario: Pumi's own level
-- **WHEN** pumi reads `.pumi/pumi.txtpb`, and in turn the report's units are all at the level's thresholds and one unit gives `function.parameters` one over its threshold
+#### Scenario: Form 31's own level
+- **WHEN** form31 reads `.form31/form31.txtpb`, and in turn the report's units are all at the level's thresholds and one unit gives `function.parameters` one over its threshold
 - **THEN** the budgets gate passes by `gate.budgets`, and then denies the tree with no warning

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package cli
 
@@ -10,11 +10,11 @@ import (
 	"strings"
 	"testing"
 
-	"getpumi.dev/pumi/api"
-	attestationv1alpha1 "getpumi.dev/pumi/api/gen/pumi/attestation/v1alpha1"
+	"form31.dev/form31/api"
+	attestationv1alpha1 "form31.dev/form31/api/gen/form31/attestation/v1alpha1"
 )
 
-// verify runs pumi verify with args, with a check that returns report and err,
+// verify runs f31 verify with args, with a check that returns report and err,
 // and returns what it printed and the configuration files the check was given.
 // Connect fails the test.
 func verify(t *testing.T, report *attestationv1alpha1.TrunkReport, checkErr error, args ...string) (string, []string, error) {
@@ -24,7 +24,7 @@ func verify(t *testing.T, report *attestationv1alpha1.TrunkReport, checkErr erro
 	err := Main(t.Context(), append([]string{"verify"}, args...), Env{
 		Stdout: &out, Stderr: &usageOut,
 		Connect: func(context.Context, string) (*Session, error) {
-			t.Error("pumi verify connected to the control plane")
+			t.Error("f31 verify connected to the control plane")
 			return nil, errors.New("no")
 		},
 		Verify: func(_ context.Context, config string) (*attestationv1alpha1.TrunkReport, error) {
@@ -61,7 +61,7 @@ func TestVerifyPrintsTheReport(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			out, configs, err := verify(t, tt.report, nil, "--config", "pumi.txtpb")
+			out, configs, err := verify(t, tt.report, nil, "--config", "form31.txtpb")
 			if (err != nil) != tt.fails {
 				t.Errorf("error %v, want failing %v", err, tt.fails)
 			}
@@ -69,8 +69,8 @@ func TestVerifyPrintsTheReport(t *testing.T) {
 			if jerr != nil {
 				t.Fatal(jerr)
 			}
-			if out != string(want)+"\n" || len(configs) != 1 || configs[0] != "pumi.txtpb" {
-				t.Errorf("output %q with the checks %q, want %s of pumi.txtpb", out, configs, want)
+			if out != string(want)+"\n" || len(configs) != 1 || configs[0] != "form31.txtpb" {
+				t.Errorf("output %q with the checks %q, want %s of form31.txtpb", out, configs, want)
 			}
 		})
 	}
@@ -81,8 +81,8 @@ func TestVerifyPrintsTheReport(t *testing.T) {
 // Verifies: TRK-005
 func TestAFailedVerifyPrintsNothing(t *testing.T) {
 	t.Parallel()
-	out, _, err := verify(t, nil, errors.New("no refs/pumi/start"), "--config", "pumi.txtpb")
-	if err == nil || !strings.Contains(err.Error(), "refs/pumi/start") || out != "" {
+	out, _, err := verify(t, nil, errors.New("no refs/form31/start"), "--config", "form31.txtpb")
+	if err == nil || !strings.Contains(err.Error(), "refs/form31/start") || out != "" {
 		t.Errorf("error %v, output %q, want the error and no output", err, out)
 	}
 }

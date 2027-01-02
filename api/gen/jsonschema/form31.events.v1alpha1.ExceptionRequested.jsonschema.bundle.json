@@ -1,0 +1,461 @@
+{
+  "$defs": {
+    "form31.events.v1alpha1.ExceptionRequested.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "ExceptionRequested is the data of dev.form31.exception.requested: an agent\n run's request for an exception, which the kernel records before it decides\n the transitions on asked (requirements EXC-004 and EXC-014, decision 0434).\n Only the kernel appends it.",
+      "patternProperties": {
+        "^(model_role)$": {
+          "default": "",
+          "description": "The model role of the run.",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "invocation": {
+          "default": "",
+          "description": "The agent invocation whose output holds the request.",
+          "type": "string"
+        },
+        "modelRole": {
+          "default": "",
+          "description": "The model role of the run.",
+          "type": "string"
+        },
+        "plan": {
+          "default": "",
+          "description": "The plan.",
+          "type": "string"
+        },
+        "request": {
+          "$ref": "#/$defs/form31.harness.v1alpha1.ExceptionRequest.jsonschema.json",
+          "description": "The request."
+        },
+        "state": {
+          "default": "",
+          "description": "The state the run ran in, which the plan goes back to after a ruling.",
+          "type": "string"
+        },
+        "tree": {
+          "default": "",
+          "description": "The request's tree: the run's result tree, or else its input tree.",
+          "type": "string"
+        }
+      },
+      "title": "Exception Requested",
+      "type": "object"
+    },
+    "form31.harness.v1alpha1.Evidence.Command.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Command is a command that the judge ran, from the root of the\n repository, with what it did.",
+      "patternProperties": {
+        "^(exit_status)$": {
+          "anyOf": [
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The exit status it ended with."
+        }
+      },
+      "properties": {
+        "command": {
+          "default": "",
+          "description": "The command, one simple command within the run's granted commands.",
+          "type": "string"
+        },
+        "exitStatus": {
+          "anyOf": [
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The exit status it ended with."
+        },
+        "output": {
+          "default": "",
+          "description": "What it printed. Form 31 does not compare it.",
+          "type": "string"
+        }
+      },
+      "title": "Command",
+      "type": "object"
+    },
+    "form31.harness.v1alpha1.Evidence.HandoffQuote.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "HandoffQuote is a quote of the handoff document that the run's task\n gives. The judge gives the unit, or a first and a last unit, from\n `form31-quote index --handoff`; the runner resolves them and writes the\n part, the sub-narrative, the text and the parser (decision 0608).",
+      "patternProperties": {
+        "^(last_unit)$": {
+          "default": "",
+          "description": "The ID of the last unit of a run, a sibling after unit, or empty for\n one unit.",
+          "type": "string"
+        },
+        "^(parser_sha256)$": {
+          "default": "",
+          "description": "The SHA-256 of the parser's module, in hex. Form 31 writes it.",
+          "type": "string"
+        },
+        "^(sub_narrative)$": {
+          "default": "",
+          "description": "The title of the sub-narrative, for a part of a sub-narrative; empty\n for the epic narrative and the background. Form 31 writes it.",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "lastUnit": {
+          "default": "",
+          "description": "The ID of the last unit of a run, a sibling after unit, or empty for\n one unit.",
+          "type": "string"
+        },
+        "parser": {
+          "default": "",
+          "description": "The parser that indexed the document, markdown. Form 31 writes it.",
+          "type": "string"
+        },
+        "parserSha256": {
+          "default": "",
+          "description": "The SHA-256 of the parser's module, in hex. Form 31 writes it.",
+          "type": "string"
+        },
+        "part": {
+          "anyOf": [
+            {
+              "pattern": "^PART_UNSPECIFIED$",
+              "type": "string"
+            },
+            {
+              "enum": [
+                "PART_EPIC_NARRATIVE",
+                "PART_BACKGROUND",
+                "PART_SUB_NARRATIVE",
+                "PART_DONE_WHEN",
+                "PART_INTENDED_DIFFERENCE"
+              ],
+              "type": "string"
+            },
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            }
+          ],
+          "default": 0,
+          "description": "The part that the quote is from. Form 31 writes it.",
+          "title": "Part"
+        },
+        "subNarrative": {
+          "default": "",
+          "description": "The title of the sub-narrative, for a part of a sub-narrative; empty\n for the epic narrative and the background. Form 31 writes it.",
+          "type": "string"
+        },
+        "text": {
+          "default": "",
+          "description": "The quoted text. Form 31 writes it.",
+          "type": "string"
+        },
+        "unit": {
+          "default": "",
+          "description": "The ID of the unit, or of the first unit of a run, that the quote\n names.",
+          "type": "string"
+        }
+      },
+      "title": "Handoff Quote",
+      "type": "object"
+    },
+    "form31.harness.v1alpha1.Evidence.Quote.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Quote is a quote of a file of the judged tree. The judge gives the path\n and the unit, or a first and a last unit, from `form31-quote index`; the\n runner resolves them and writes the other fields, replacing whatever the\n judge gave in them (decisions 0604 to 0606).",
+      "patternProperties": {
+        "^(first_line)$": {
+          "anyOf": [
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The first line of the quote, counted from 1. Form 31 writes it."
+        },
+        "^(last_line)$": {
+          "anyOf": [
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The last line of the quote, not before the first. Form 31 writes it."
+        },
+        "^(last_unit)$": {
+          "default": "",
+          "description": "The ID of the last unit of a run, a sibling after unit, or empty for\n one unit.",
+          "type": "string"
+        },
+        "^(parser_sha256)$": {
+          "default": "",
+          "description": "The SHA-256 of the parser's module, in hex. Form 31 writes it.",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "blob": {
+          "default": "",
+          "description": "The git blob of the file in the judged tree. Form 31 writes it.",
+          "type": "string"
+        },
+        "firstLine": {
+          "anyOf": [
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The first line of the quote, counted from 1. Form 31 writes it."
+        },
+        "lastLine": {
+          "anyOf": [
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The last line of the quote, not before the first. Form 31 writes it."
+        },
+        "lastUnit": {
+          "default": "",
+          "description": "The ID of the last unit of a run, a sibling after unit, or empty for\n one unit.",
+          "type": "string"
+        },
+        "parser": {
+          "default": "",
+          "description": "The parser that indexed the file, the path of a project's module or\n the name of one of Form 31's own. Form 31 writes it.",
+          "type": "string"
+        },
+        "parserSha256": {
+          "default": "",
+          "description": "The SHA-256 of the parser's module, in hex. Form 31 writes it.",
+          "type": "string"
+        },
+        "path": {
+          "default": "",
+          "description": "The path of the file, relative to the root of the repository.",
+          "type": "string"
+        },
+        "text": {
+          "default": "",
+          "description": "The quoted text. Form 31 writes it.",
+          "type": "string"
+        },
+        "unit": {
+          "default": "",
+          "description": "The ID of the unit, or of the first unit of a run, that the quote\n names.",
+          "type": "string"
+        }
+      },
+      "title": "Quote",
+      "type": "object"
+    },
+    "form31.harness.v1alpha1.Evidence.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Evidence is one proof of a point, which Form 31 checks itself (decisions 0423\n and 0424). Exactly one of its fields is set. They are three plain fields and\n not a oneof, so that an adapter's JSON Schema needs none.",
+      "patternProperties": {
+        "^(handoff_quote)$": {
+          "$ref": "#/$defs/form31.harness.v1alpha1.Evidence.HandoffQuote.jsonschema.json",
+          "description": "A quote of the handoff document."
+        }
+      },
+      "properties": {
+        "command": {
+          "$ref": "#/$defs/form31.harness.v1alpha1.Evidence.Command.jsonschema.json",
+          "description": "A command and its result."
+        },
+        "handoffQuote": {
+          "$ref": "#/$defs/form31.harness.v1alpha1.Evidence.HandoffQuote.jsonschema.json",
+          "description": "A quote of the handoff document."
+        },
+        "quote": {
+          "$ref": "#/$defs/form31.harness.v1alpha1.Evidence.Quote.jsonschema.json",
+          "description": "A quote of a file."
+        }
+      },
+      "title": "Evidence",
+      "type": "object"
+    },
+    "form31.harness.v1alpha1.ExceptionRequest.Entry.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Entry is a file that a granted exception changes: its path, which must\n be a protected path, and its whole new content.",
+      "properties": {
+        "content": {
+          "default": "",
+          "description": "The file's whole new content.",
+          "type": "string"
+        },
+        "path": {
+          "default": "",
+          "description": "The path, relative to the workspace.",
+          "type": "string"
+        }
+      },
+      "title": "Entry",
+      "type": "object"
+    },
+    "form31.harness.v1alpha1.ExceptionRequest.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "ExceptionRequest is an exception that an agent run asks for because its work\n needs to be let off a rule (requirement EXC-001, decision 0434). An\n arbitration decides it (decision 0426), and a granted entry at a protected\n path also waits for a person (decision 0142). It sits in this package, beside\n CommandRequest, so that the workflow outputs and the verdict event can both\n use it.",
+      "properties": {
+        "deferred": {
+          "default": "",
+          "description": "For a deferral, the work that is deferred.",
+          "type": "string"
+        },
+        "entries": {
+          "description": "For any other kind, the files that the exception changes.",
+          "items": {
+            "$ref": "#/$defs/form31.harness.v1alpha1.ExceptionRequest.Entry.jsonschema.json"
+          },
+          "type": "array"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "pattern": "^KIND_UNSPECIFIED$",
+              "type": "string"
+            },
+            {
+              "enum": [
+                "KIND_DEFERRAL",
+                "KIND_LICENSE_EXCEPTION",
+                "KIND_ALLOWLIST_ADDITION",
+                "KIND_AGENT_IDENTITY",
+                "KIND_LOOSENING"
+              ],
+              "type": "string"
+            },
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            }
+          ],
+          "default": 0,
+          "description": "The kind.",
+          "title": "Kind"
+        },
+        "points": {
+          "description": "The proof, as points with evidence.",
+          "items": {
+            "$ref": "#/$defs/form31.harness.v1alpha1.Point.jsonschema.json"
+          },
+          "type": "array"
+        },
+        "reason": {
+          "default": "",
+          "description": "Why the work needs the exception.",
+          "type": "string"
+        },
+        "rule": {
+          "default": "",
+          "description": "The rule that the work asks to be let off, such as the number of a\n decision, \"0078\".",
+          "type": "string"
+        },
+        "task": {
+          "default": "",
+          "description": "The task of the change's tasks.md that it serves, such as \"3.1\".",
+          "type": "string"
+        }
+      },
+      "title": "Exception Request",
+      "type": "object"
+    },
+    "form31.harness.v1alpha1.Point.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Point is one point that a judge judged: what it judged, how it came out and\n the proof (decisions 0423 to 0425). Every judge's output lists its points.\n It is in this package so that the workflow outputs and the verdict event can\n both use it.",
+      "properties": {
+        "evidence": {
+          "description": "The proof, for a pass as for a fail. A point with none fails (decision\n 0425).",
+          "items": {
+            "$ref": "#/$defs/form31.harness.v1alpha1.Evidence.jsonschema.json"
+          },
+          "type": "array"
+        },
+        "outcome": {
+          "anyOf": [
+            {
+              "pattern": "^OUTCOME_UNSPECIFIED$",
+              "type": "string"
+            },
+            {
+              "enum": [
+                "OUTCOME_PASS",
+                "OUTCOME_FAIL",
+                "OUTCOME_GAMING"
+              ],
+              "type": "string"
+            },
+            {
+              "maximum": 2147483647,
+              "minimum": -2147483648,
+              "type": "integer"
+            }
+          ],
+          "default": 0,
+          "description": "How it came out.",
+          "title": "Outcome"
+        },
+        "point": {
+          "default": "",
+          "description": "What was judged.",
+          "type": "string"
+        }
+      },
+      "title": "Point",
+      "type": "object"
+    }
+  },
+  "$id": "form31.events.v1alpha1.ExceptionRequested.jsonschema.bundle.json",
+  "$ref": "#/$defs/form31.events.v1alpha1.ExceptionRequested.jsonschema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

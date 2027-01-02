@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 // Package quote indexes a file into units with a parser, a WebAssembly
 // module, and resolves the units that a judge cites (quote-index QIX-001 to
-// QIX-004, decisions 0602 to 0605). The runner and pumi-quote both use it, so
-// that what a judge saw and what Pumi checks come from the same code.
+// QIX-004, decisions 0602 to 0605). The runner and form31-quote both use it, so
+// that what a judge saw and what Form 31 checks come from the same code.
 package quote
 
 import (
@@ -27,8 +27,8 @@ import (
 	"github.com/tetratelabs/wazero/imports/wasi_snapshot_preview1"
 	"github.com/tetratelabs/wazero/sys"
 
-	"getpumi.dev/pumi/internal/runner/quote/lines"
-	"getpumi.dev/pumi/internal/runner/quote/unit"
+	"form31.dev/form31/internal/runner/quote/lines"
+	"form31.dev/form31/internal/runner/quote/unit"
 )
 
 // The limits of one run of a parser (quote-index QIX-001).
@@ -42,7 +42,7 @@ const (
 var builtins embed.FS
 
 // Parser is a parser module: its name, which is the path of a project's
-// module or the name of one of Pumi's own, its bytes and their SHA-256.
+// module or the name of one of Form 31's own, its bytes and their SHA-256.
 type Parser struct {
 	Name   string
 	Module []byte
@@ -54,10 +54,10 @@ func (p Parser) SHA256() string {
 	return hex.EncodeToString(sum[:])
 }
 
-// Builtins are the names of Pumi's own parsers (quote-index QIX-002).
+// Builtins are the names of Form 31's own parsers (quote-index QIX-002).
 var Builtins = []string{"go", "markdown", "lines"}
 
-// Builtin returns Pumi's own parser of the name, go, markdown or lines.
+// Builtin returns Form 31's own parser of the name, go, markdown or lines.
 func Builtin(name string) Parser {
 	data, err := builtins.ReadFile("wasm/" + name + ".wasm")
 	if err != nil {
@@ -76,7 +76,7 @@ type Rule struct {
 // then *.go, *.md and lines (quote-index QIX-003).
 type Parsers struct{ rules []Rule }
 
-// NewParsers returns the parsers of a project's rules, followed by Pumi's
+// NewParsers returns the parsers of a project's rules, followed by Form 31's
 // own.
 func NewParsers(project []Rule) Parsers {
 	rules := slices.Clone(project)
@@ -124,8 +124,8 @@ var newRuntime sync.Mutex
 var compilations = wazero.NewCompilationCache()
 
 // NewHost returns a host. It runs modules with wazero's interpreter, which
-// compiles Pumi's Go parser in about a tenth of a second where its compiler
-// takes about a second, and pumi-quote is a new process for each call.
+// compiles Form 31's Go parser in about a tenth of a second where its compiler
+// takes about a second, and form31-quote is a new process for each call.
 func NewHost(ctx context.Context) (*Host, error) {
 	newRuntime.Lock()
 	defer newRuntime.Unlock()

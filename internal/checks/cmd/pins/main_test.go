@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package main
 
@@ -61,10 +61,10 @@ func newRepo(t *testing.T, golangciLint string) {
 	t.Chdir(t.TempDir())
 	for name, src := range map[string]string{
 		".devcontainer/install-tools.sh": "GOLANGCI_LINT_VERSION=" + golangciLint + "\nTRIVY_VERSION=0.76.2\n",
-		".devcontainer/Dockerfile":       "FROM rust:1.100.0-trixie@sha256:223c AS cedar\nARG CEDAR_VERSION=4.15.0\nFROM golang:1.27.4-trixie@sha256:f18c\nENV PUMI_GO_OLDER=go1.26.11\n",
-		"go.mod":                         "module getpumi.dev/pumi\n\ngo 1.27.0\n\ntoolchain go1.27.4\n",
-		"api/go.mod":                     "module getpumi.dev/pumi/api\n\ngo 1.26.0\n\ntoolchain go1.27.4\n",
-		"conformance/go.mod":             "module getpumi.dev/pumi/conformance\n\ngo 1.26.0\n\ntoolchain go1.27.4\n",
+		".devcontainer/Dockerfile":       "FROM rust:1.100.0-trixie@sha256:223c AS cedar\nARG CEDAR_VERSION=4.15.0\nFROM golang:1.27.4-trixie@sha256:f18c\nENV FORM31_GO_OLDER=go1.26.11\n",
+		"go.mod":                         "module form31.dev/form31\n\ngo 1.27.0\n\ntoolchain go1.27.4\n",
+		"api/go.mod":                     "module form31.dev/form31/api\n\ngo 1.26.0\n\ntoolchain go1.27.4\n",
+		"conformance/go.mod":             "module form31.dev/form31/conformance\n\ngo 1.26.0\n\ntoolchain go1.27.4\n",
 	} {
 		if err := os.MkdirAll(filepath.Dir(name), 0o750); err != nil {
 			t.Fatal(err)

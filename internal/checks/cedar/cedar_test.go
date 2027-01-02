@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package cedar
 
@@ -96,9 +96,9 @@ const mergeTest = `[
   {
     "name": "a merge that meets every invariant is allowed",
     "request": {
-      "principal": "Pumi::Kernel::\"kernel\"",
-      "action": "Pumi::Action::\"merge\"",
-      "resource": "Pumi::Plan::\"plan\"",
+      "principal": "Form31::Kernel::\"kernel\"",
+      "action": "Form31::Action::\"merge\"",
+      "resource": "Form31::Plan::\"plan\"",
       "context": {
         "hardCaps": {"costMicrodollars": 50000000, "seconds": 14400, "tokens": 5000000},
         "headState": {"commit": "c", "tree": "t", "upToDate": true},
@@ -108,9 +108,9 @@ const mergeTest = `[
       }
     },
     "entities": [
-      {"uid": {"type": "Pumi::Kernel", "id": "kernel"}, "attrs": {}, "parents": []},
-      {"uid": {"type": "Pumi::Project", "id": "p"}, "attrs": {"protectedPaths": []}, "parents": []},
-      {"uid": {"type": "Pumi::Plan", "id": "plan"}, "attrs": {"tree": "t"}, "parents": [{"type": "Pumi::Project", "id": "p"}]}
+      {"uid": {"type": "Form31::Kernel", "id": "kernel"}, "attrs": {}, "parents": []},
+      {"uid": {"type": "Form31::Project", "id": "p"}, "attrs": {"protectedPaths": []}, "parents": []},
+      {"uid": {"type": "Form31::Plan", "id": "plan"}, "attrs": {"tree": "t"}, "parents": [{"type": "Form31::Project", "id": "p"}]}
     ],
     "decision": "allow",
     "reason": ["permit-all"],

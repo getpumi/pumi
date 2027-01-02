@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package shared
 
@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
 )
 
 // provedPoint is a point with the outcome and a quote of main.go lines 3 to
@@ -99,13 +99,13 @@ func TestNoVerdictListsTheProblemsOfAJudgesResultWithAnOutput(t *testing.T) {
 	withCheck := func(problems ...string) *eventsv1alpha1.InvocationResult {
 		return &eventsv1alpha1.InvocationResult{Output: "{}", EvidenceCheck: &eventsv1alpha1.InvocationResult_EvidenceCheck{Problems: problems}}
 	}
-	const implementation = "pumi.workflow.v1alpha1.ImplementationOutput"
+	const implementation = "form31.workflow.v1alpha1.ImplementationOutput"
 	for _, judge := range []string{
-		"pumi.workflow.v1alpha1.PlanReviewOutput",
-		"pumi.workflow.v1alpha1.RefinementCheckOutput",
-		"pumi.workflow.v1alpha1.SecondOpinion",
-		"pumi.workflow.v1alpha1.AnswerComparison",
-		"pumi.events.v1alpha1.VerdictRecorded",
+		"form31.workflow.v1alpha1.PlanReviewOutput",
+		"form31.workflow.v1alpha1.RefinementCheckOutput",
+		"form31.workflow.v1alpha1.SecondOpinion",
+		"form31.workflow.v1alpha1.AnswerComparison",
+		"form31.events.v1alpha1.VerdictRecorded",
 	} {
 		if !slices.Contains(JudgeOutputs, judge) {
 			t.Errorf("JudgeOutputs = %q, want %s in it", JudgeOutputs, judge)
@@ -254,14 +254,14 @@ func TestAQuoteHoldsBetweenWordEdgesWhateverPunctuationIsBesideIt(t *testing.T) 
 func TestAQuoteThatStopsBeforeThePunctuationOfItsSentenceHolds(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ text, quote string }{
-		{"the GitHub adapter is a program in its own repository that a project names in its configuration; Pumi runs every forge action through it; a conformance suite",
-			"the GitHub adapter is a program in its own repository that a project names in its configuration; Pumi runs every forge action through it"},
-		{"while a plan waits in its outside checks, Pumi reads the results of the head commit's checks from GitHub and records them; a pending result",
-			"while a plan waits in its outside checks, Pumi reads the results of the head commit's checks from GitHub and records them"},
+		{"the GitHub adapter is a program in its own repository that a project names in its configuration; Form 31 runs every forge action through it; a conformance suite",
+			"the GitHub adapter is a program in its own repository that a project names in its configuration; Form 31 runs every forge action through it"},
+		{"while a plan waits in its outside checks, Form 31 reads the results of the head commit's checks from GitHub and records them; a pending result",
+			"while a plan waits in its outside checks, Form 31 reads the results of the head commit's checks from GitHub and records them"},
 		{"the forge refuses the merge if the head moved; the merge decision is in the repository with the merge; the merge is recorded",
 			"the forge refuses the merge if the head moved; the merge decision is in the repository with the merge"},
-		{"Pumi's own configuration runs the whole first workflow, including the merge; a shown run",
-			"Pumi's own configuration runs the whole first workflow, including the merge"},
+		{"Form 31's own configuration runs the whole first workflow, including the merge; a shown run",
+			"Form 31's own configuration runs the whole first workflow, including the merge"},
 		{"Anyone with a copy of the repository can check each merge: that the code",
 			"Anyone with a copy of the repository can check each merge"},
 	} {

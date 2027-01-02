@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: The Pumi Authors
+# SPDX-FileCopyrightText: The Form 31 Authors
 
 # "merging" starts an external action and names no forge_action (forge-adapter
 # FRG-003).
@@ -13,7 +13,7 @@ states {
     role: ROLE_AGENT
     kind: KIND_EXTERNAL_ACTION
     task: "plan"
-    output_message: "pumi.events.v1alpha1.MergePerformed"
+    output_message: "form31.events.v1alpha1.MergePerformed"
   }
   transitions {
     trigger { result {} }

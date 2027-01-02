@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package router_test
 
@@ -18,9 +18,9 @@ import (
 
 	"connectrpc.com/connect/v2"
 
-	servicev1alpha1 "getpumi.dev/pumi/api/gen/pumi/service/v1alpha1"
-	"getpumi.dev/pumi/api/gen/pumi/service/v1alpha1/servicev1alpha1connect"
-	"getpumi.dev/pumi/internal/router"
+	servicev1alpha1 "form31.dev/form31/api/gen/form31/service/v1alpha1"
+	"form31.dev/form31/api/gen/form31/service/v1alpha1/servicev1alpha1connect"
+	"form31.dev/form31/internal/router"
 )
 
 // coordinator is the test's coordinator: it keeps the projects that it is given
@@ -139,7 +139,7 @@ func TestTheServiceListensOnlyOnTheComputer(t *testing.T) {
 // Verifies: SVC-007
 func TestTheTokenIsKept(t *testing.T) {
 	t.Parallel()
-	dir := filepath.Join(t.TempDir(), "pumi")
+	dir := filepath.Join(t.TempDir(), "form31")
 	first, err := router.EnsureToken(dir)
 	if err != nil || len(first) < 32 {
 		t.Fatalf("EnsureToken = %q, %v; want a long random token", first, err)

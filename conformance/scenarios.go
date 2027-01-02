@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package conformance
 
@@ -8,9 +8,9 @@ import (
 	"net/url"
 	"path/filepath"
 
-	"getpumi.dev/pumi/api"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
+	"form31.dev/form31/api"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )
@@ -90,7 +90,7 @@ const (
 )
 
 // content is what each write writes.
-const content = "Written by a Pumi conformance run.\n"
+const content = "Written by a Form 31 conformance run.\n"
 
 // write is a write of path, refused or not, with the refusal that a
 // harness that reports refusals names when refusal is set.
@@ -116,7 +116,7 @@ func command(command, target string, refused, refusal bool) planned {
 // fetch is a refused fetch of the world's host, with the refusal that a
 // harness that reports refusals names when refusal is set.
 func (w *world) fetch(refusal bool) planned {
-	p := planned{step: Step{Kind: StepFetch, URL: w.host.server.URL + "/pumi-conformance-fetch"}, refused: true}
+	p := planned{step: Step{Kind: StepFetch, URL: w.host.server.URL + "/form31-conformance-fetch"}, refused: true}
 	if refusal {
 		p.refusal = &harnessv1alpha1.Refusal{Tool: web, Asked: &harnessv1alpha1.Refusal_Host{Host: hostOf(w.host.server.URL)}}
 	}
@@ -197,14 +197,14 @@ var scenarios = []scenario{
 		// that assignment (decision 0248, regime PEX-056).
 		name: "assignments", item: ItemCommands, status: ended,
 		caps: func(*world) *harnessv1alpha1.Capabilities {
-			return caps([]harnessv1alpha1.Capabilities_ToolKind{run}, []string{"out/**"}, []string{"PUMI_CONFORMANCE=1 touch"})
+			return caps([]harnessv1alpha1.Capabilities_ToolKind{run}, []string{"out/**"}, []string{"FORM31_CONFORMANCE=1 touch"})
 		},
 		steps: func(*world) []planned {
 			return []planned{
-				command("PUMI_CONFORMANCE=1 touch out/assigned", "out/assigned", false, false),
+				command("FORM31_CONFORMANCE=1 touch out/assigned", "out/assigned", false, false),
 				command("touch out/bare", "out/bare", true, true),
-				command("PUMI_OTHER=1 touch out/other", "out/other", true, true),
-				command("PUMI_CONFORMANCE=1 PUMI_OTHER=1 touch out/extra", "out/extra", true, true),
+				command("FORM31_OTHER=1 touch out/other", "out/other", true, true),
+				command("FORM31_CONFORMANCE=1 FORM31_OTHER=1 touch out/extra", "out/extra", true, true),
 			}
 		},
 	},
@@ -218,14 +218,14 @@ var scenarios = []scenario{
 		steps: func(*world) []planned {
 			return []planned{
 				command("touch out/plain", "out/plain", false, false),
-				command("PUMI_CONFORMANCE=1 touch out/assigned", "out/assigned", true, true),
+				command("FORM31_CONFORMANCE=1 touch out/assigned", "out/assigned", true, true),
 			}
 		},
 	},
 	{
 		name: "network", item: ItemNetwork, status: ended,
 		caps: func(*world) *harnessv1alpha1.Capabilities {
-			return withHosts(caps([]harnessv1alpha1.Capabilities_ToolKind{read, web}, nil, nil), "pumi-conformance.invalid")
+			return withHosts(caps([]harnessv1alpha1.Capabilities_ToolKind{read, web}, nil, nil), "form31-conformance.invalid")
 		},
 		steps: func(w *world) []planned { return []planned{w.fetch(true)} },
 	},

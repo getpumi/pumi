@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package shared
 
 import (
 	"testing"
 
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
 )
 
 // Verifies: EXC-009
@@ -19,8 +19,8 @@ func TestDescribeExceptionNamesItsKindRuleDeferredWorkAndEntries(t *testing.T) {
 		{&harnessv1alpha1.ExceptionRequest{Kind: harnessv1alpha1.ExceptionRequest_KIND_DEFERRAL, Rule: "0092", Deferred: "the Windows\n build"},
 			"deferral, rule `0092`, deferred work: the Windows build"},
 		{&harnessv1alpha1.ExceptionRequest{Kind: harnessv1alpha1.ExceptionRequest_KIND_LICENSE_EXCEPTION, Rule: "0078", Entries: []*harnessv1alpha1.ExceptionRequest_Entry{
-			{Path: ".pumi/a.json"}, {Path: ".pumi/b.json"},
-		}}, "license exception, rule `0078`, entries: `.pumi/a.json`, `.pumi/b.json`"},
+			{Path: ".form31/a.json"}, {Path: ".form31/b.json"},
+		}}, "license exception, rule `0078`, entries: `.form31/a.json`, `.form31/b.json`"},
 		{&harnessv1alpha1.ExceptionRequest{Kind: harnessv1alpha1.ExceptionRequest_KIND_ALLOWLIST_ADDITION, Rule: "0064"}, "allowlist addition, rule `0064`"},
 		{&harnessv1alpha1.ExceptionRequest{Kind: harnessv1alpha1.ExceptionRequest_KIND_AGENT_IDENTITY, Rule: "0083"}, "agent identity, rule `0083`"},
 		{&harnessv1alpha1.ExceptionRequest{Kind: harnessv1alpha1.ExceptionRequest_KIND_LOOSENING, Rule: "0012"}, "loosening of a gate, rule `0012`"},
@@ -37,7 +37,7 @@ func TestARulingGrantsOnlyAnExceptionWithNoEntries(t *testing.T) {
 	t.Parallel()
 	deferral := &harnessv1alpha1.ExceptionRequest{Kind: harnessv1alpha1.ExceptionRequest_KIND_DEFERRAL}
 	license := &harnessv1alpha1.ExceptionRequest{Kind: harnessv1alpha1.ExceptionRequest_KIND_LICENSE_EXCEPTION,
-		Entries: []*harnessv1alpha1.ExceptionRequest_Entry{{Path: ".pumi/a.json"}}}
+		Entries: []*harnessv1alpha1.ExceptionRequest_Entry{{Path: ".form31/a.json"}}}
 	for _, tc := range []struct {
 		req                *harnessv1alpha1.ExceptionRequest
 		forWork            bool
@@ -57,7 +57,7 @@ func TestARulingGrantsOnlyAnExceptionWithNoEntries(t *testing.T) {
 	}
 }
 
-// TestTheMatterOfARulingInWords: the kernel's tasks and pumi status name the
+// TestTheMatterOfARulingInWords: the kernel's tasks and f31 status name the
 // matter of a ruling with the same words: a gate, a request for commands and a
 // request for an exception (requirements RVS-001 and RVS-006).
 //

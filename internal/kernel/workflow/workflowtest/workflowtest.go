@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 // Package workflowtest holds the checks of a loaded workflow that the tests
-// of the built-in workflows and of Pumi's own workflows share.
+// of the built-in workflows and of Form 31's own workflows share.
 package workflowtest
 
 import (
 	"slices"
 	"testing"
 
-	"getpumi.dev/pumi/api/events"
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
-	"getpumi.dev/pumi/internal/kernel/workflow"
+	"form31.dev/form31/api/events"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
+	"form31.dev/form31/internal/kernel/workflow"
 )
 
 // CheckAsking checks that the agent state name of wf tries requestGrant into

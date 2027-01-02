@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package runner
 
@@ -13,14 +13,14 @@ import (
 	"testing"
 	"time"
 
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
 )
 
 // fakeForgeVariable is the fake's setting that names the variable of the
 // forge's token of its test. Each test has a variable of its own, so that a
 // test that runs in parallel does not see another's token (decision 0587).
-const fakeForgeVariable = "PUMI_FAKE_ADAPTER_TOKEN_VARIABLE"
+const fakeForgeVariable = "FORM31_FAKE_ADAPTER_TOKEN_VARIABLE"
 
 // tokenVariables counts the variables that tokenVariable has made.
 var tokenVariables atomic.Int64
@@ -37,7 +37,7 @@ func tokenVariable(t *testing.T) string {
 	if made {
 		return name
 	}
-	name = fmt.Sprintf("PUMI_TEST_FORGE_VARIABLE_%d", tokenVariables.Add(1))
+	name = fmt.Sprintf("FORM31_TEST_FORGE_VARIABLE_%d", tokenVariables.Add(1))
 	setFake(t, fakeForgeVariable, name)
 	return name
 }
@@ -143,7 +143,7 @@ func (f *fixture) withForge(t *testing.T) string {
 func (f *fixture) externalAction() {
 	doc := f.service.claim.Invocation
 	doc.Component = &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_EXTERNAL_ACTION, Name: "forge"}
-	doc.OutputMessage = "pumi.events.v1alpha1.MergePerformed"
+	doc.OutputMessage = "form31.events.v1alpha1.MergePerformed"
 	doc.ModelRole = ""
 	doc.ForgeAction = &harnessv1alpha1.ForgeAction{
 		Kind: harnessv1alpha1.ForgeAction_KIND_MERGE, HeadCommit: &harnessv1alpha1.Commit{Name: "c"}, Trunk: "main",
@@ -298,7 +298,7 @@ func TestABadForgeAdapterIsRefused(t *testing.T) {
 // Verifies: FRG-005
 func TestTheLogMasksATokenOnlyTheGivenEnvironmentHolds(t *testing.T) {
 	t.Parallel()
-	const variable, value = "PUMI_TEST_GIVEN_FORGE_VARIABLE", "given-forge-token"
+	const variable, value = "FORM31_TEST_GIVEN_FORGE_VARIABLE", "given-forge-token"
 	f := newFixture(t, forgeTokenMode)
 	f.withForge(t)
 	f.cfg.Forge.TokenEnv = variable
@@ -312,7 +312,7 @@ func TestTheLogMasksATokenOnlyTheGivenEnvironmentHolds(t *testing.T) {
 }
 
 // TestTheLogMasksTheToken: a forge adapter that writes the token to its
-// standard error leaves only the mask in the batches, in the output that pumi
+// standard error leaves only the mask in the batches, in the output that form31
 // run prints and in the stored full log.
 //
 // Verifies: FRG-005, CST-002

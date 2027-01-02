@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package cli
 
@@ -10,14 +10,14 @@ import (
 	"io"
 	"strings"
 
-	"getpumi.dev/pumi/api/events"
-	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
+	"form31.dev/form31/api/events"
+	controlplanev1alpha1 "form31.dev/form31/api/gen/form31/controlplane/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
 )
 
 // rejectTree appends the person's rejection of the current tree of a plan that
-// waits for merge approval, with their comment: pumi reject <plan>
+// waits for merge approval, with their comment: f31 reject <plan>
 // <comment>... It refuses, and appends nothing, an empty comment, a plan that
 // the log does not have and a plan that does not wait in a state with the
 // merge approval gate (review-comments RVW-006).
@@ -36,7 +36,7 @@ func rejectTree(ctx context.Context, s *Session, args []string, w io.Writer) err
 	}
 	state := stateOf(p, wf.GetWorkflow().GetInitial())
 	if !p.refinement && escalatedApprovalStates(wf.GetWorkflow())[state] {
-		return fmt.Errorf("the plan %s waits for your answer in the state %s; answer with pumi answer, whose text goes to the next agent run (decision 0549)", name, state)
+		return fmt.Errorf("the plan %s waits for your answer in the state %s; answer with f31 answer, whose text goes to the next agent run (decision 0549)", name, state)
 	}
 	if p.refinement || !approvalStates(wf.GetWorkflow())[state] {
 		return fmt.Errorf("a plan is rejected while it awaits approval, and the plan %s is in the state %s", name, state)
@@ -52,7 +52,7 @@ func rejectTree(ctx context.Context, s *Session, args []string, w io.Writer) err
 }
 
 // readReviews tells the control plane that the reviews of a plan's pull request
-// are available, so that its waiting read starts at once: pumi read-reviews
+// are available, so that its waiting read starts at once: f31 read-reviews
 // <plan>. It appends no event (review-comments RVW-002).
 func readReviews(ctx context.Context, s *Session, args []string, w io.Writer) error {
 	name := args[0]
@@ -71,7 +71,7 @@ func readReviews(ctx context.Context, s *Session, args []string, w io.Writer) er
 }
 
 // escalatedApprovalStates returns the states that a state with the merge
-// approval gate escalates to, where a person answers with pumi answer.
+// approval gate escalates to, where a person answers with f31 answer.
 func escalatedApprovalStates(wf *workflowv1alpha1.Workflow) map[string]bool {
 	approval := approvalStates(wf)
 	escalated := map[string]bool{}

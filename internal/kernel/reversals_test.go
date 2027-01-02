@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package kernel
 
@@ -11,13 +11,13 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"getpumi.dev/pumi/api/events"
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	"getpumi.dev/pumi/internal/kernel/firstworkflow"
-	"getpumi.dev/pumi/internal/kernel/workflow"
+	"form31.dev/form31/api/events"
+	controlplanev1alpha1 "form31.dev/form31/api/gen/form31/controlplane/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
+	"form31.dev/form31/internal/kernel/firstworkflow"
+	"form31.dev/form31/internal/kernel/workflow"
 )
 
 // reversalHeading is the heading of the section of a task after a person
@@ -397,7 +397,7 @@ func TestAReversedRefusedExceptionWithEntries(t *testing.T) {
 	t.Parallel()
 	d := exceptionDispute(t)
 	d.requestRuling("implementing", licenseOut, rulingOf(false, "the standard library suffices"))
-	change := &harnessv1alpha1.PersonChange{Path: ".pumi/license-exceptions.json", Object: "object-1"}
+	change := &harnessv1alpha1.PersonChange{Path: ".form31/license-exceptions.json", Object: "object-1"}
 	evs := d.reverseWith(&eventsv1alpha1.RulingReversed{
 		Ruling: d.lastRuling(), Reason: "the module is needed", EntriesTree: "tree-entries", TreeChanges: []*harnessv1alpha1.PersonChange{change},
 	})
@@ -411,7 +411,7 @@ func TestAReversedRefusedExceptionWithEntries(t *testing.T) {
 		t.Errorf("the next implementing run starts from %q, want tree-entries", tree)
 	}
 	task := d.nextTask("implementing")
-	checkTask(t, task, "## Granted exceptions", "`.pumi/license-exceptions.json`", "the module is needed")
+	checkTask(t, task, "## Granted exceptions", "`.form31/license-exceptions.json`", "the module is needed")
 	// The kernel opens the reversal as it fires reverse and again as it follows
 	// its own transition.fired, and grants the exception once.
 	if granted, _ := sectionOf(task, "## Granted exceptions"); strings.Count(granted, "the module is needed") != 1 {

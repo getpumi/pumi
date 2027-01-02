@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package runner
 
@@ -17,7 +17,7 @@ import (
 	"strconv"
 	"strings"
 
-	"getpumi.dev/pumi/internal/shared"
+	"form31.dev/form31/internal/shared"
 )
 
 // repository is a git repository that holds the trees of the invocations,
@@ -248,10 +248,10 @@ func readBatchEntry(out []byte) (batchEntry, []byte, error) {
 type workspaceTrees struct {
 	// Input is the tree that the workspace holds.
 	Input string
-	// Base is the plan's base tree, at refs/pumi/base (decision 0285).
+	// Base is the plan's base tree, at refs/form31/base (decision 0285).
 	Base string
 	// Archived is the tree that the plan's last archive step left, at
-	// refs/pumi/archived (decision 0443).
+	// refs/form31/archived (decision 0443).
 	Archived string
 }
 
@@ -265,8 +265,8 @@ type workspaceRef struct {
 func (t workspaceTrees) refs() []workspaceRef {
 	var refs []workspaceRef
 	for _, w := range []workspaceRef{
-		{name: "base", ref: "refs/pumi/base", tree: t.Base},
-		{name: "archived", ref: "refs/pumi/archived", tree: t.Archived},
+		{name: "base", ref: "refs/form31/base", tree: t.Base},
+		{name: "archived", ref: "refs/form31/archived", tree: t.Archived},
 	} {
 		if w.tree != "" {
 			refs = append(refs, w)
@@ -320,8 +320,8 @@ func (r repository) checkout(ctx context.Context, trees workspaceTrees, work, in
 // The author and committer of the workspace's one commit, and its
 // message.
 const (
-	workspaceCommitName    = shared.PumiName
-	workspaceCommitEmail   = shared.PumiEmail
+	workspaceCommitName    = shared.Form31Name
+	workspaceCommitEmail   = shared.Form31Email
 	workspaceCommitMessage = "The input tree of the invocation\n"
 )
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package kernel
 
@@ -14,11 +14,11 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
 
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	"getpumi.dev/pumi/internal/kernel/workflow"
-	"getpumi.dev/pumi/internal/shared"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
+	"form31.dev/form31/internal/kernel/workflow"
+	"form31.dev/form31/internal/shared"
 )
 
 // This file holds the kernel's part of an agent's request for an exception
@@ -475,7 +475,7 @@ func (r *planRun) followApprovalAnswer(a *eventsv1alpha1.EscalationResolved) {
 
 // approvalQuestion returns the question of the wait for a person's approval of
 // an exception: the request, each entry's path and content, the ruling's reason
-// and points with Pumi's checks of their evidence, and how to answer
+// and points with Form 31's checks of their evidence, and how to answer
 // (requirement EXC-010).
 func (r *planRun) approvalQuestion() string {
 	q := r.open
@@ -493,9 +493,9 @@ func (r *planRun) approvalQuestion() string {
 		}
 	}
 	if len(check.GetProblems()) > 0 {
-		list(&b, "What did not hold when Pumi checked the evidence:", check.GetProblems())
+		list(&b, "What did not hold when Form 31 checked the evidence:", check.GetProblems())
 	}
-	fmt.Fprintf(&b, "\nAnswer with `pumi grant %s yes`, which puts exactly the entries in the plan's tree, or with `pumi grant %s no <reason>`, which returns the work to the agent with your reason.", r.plan, r.plan)
+	fmt.Fprintf(&b, "\nAnswer with `f31 grant %s yes`, which puts exactly the entries in the plan's tree, or with `f31 grant %s no <reason>`, which returns the work to the agent with your reason.", r.plan, r.plan)
 	return b.String()
 }
 

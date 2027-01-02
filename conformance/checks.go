@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package conformance
 
@@ -14,7 +14,7 @@ import (
 	"slices"
 	"strings"
 
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
 )
 
 // planned is one step of a scenario with what the suite expects of it.
@@ -71,7 +71,7 @@ func (w *world) callProblems(c call) []string {
 			out = append(out, fmt.Sprintf("a call to %s names the model %q, want the model role %q, which the gateway maps (decision 0233)", where, c.model, modelRole))
 		}
 		if !carriesToken(c.header, w.token) {
-			out = append(out, fmt.Sprintf("a call to %s does not carry the invocation token in X-Pumi-Token, in X-Api-Key or as a bearer token (decision 0225)", where))
+			out = append(out, fmt.Sprintf("a call to %s does not carry the invocation token in X-Form31-Token, in X-Api-Key or as a bearer token (decision 0225)", where))
 		}
 		if carries(c.header, w.credential) {
 			out = append(out, fmt.Sprintf("a call to %s carries the person's own sign-in, which the API key mode leaves out (decision 0240)", where))
@@ -90,7 +90,7 @@ func (w *world) callProblems(c call) []string {
 // carriesToken reports whether a call with header carries token where the
 // gateway reads it.
 func carriesToken(h http.Header, token string) bool {
-	return h.Get("X-Pumi-Token") == token || h.Get("X-Api-Key") == token || h.Get("Authorization") == "Bearer "+token
+	return h.Get("X-Form31-Token") == token || h.Get("X-Api-Key") == token || h.Get("Authorization") == "Bearer "+token
 }
 
 // carries reports whether any header holds s.

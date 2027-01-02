@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package conformance
 
@@ -14,22 +14,22 @@ import (
 	"testing"
 	"time"
 
-	"getpumi.dev/pumi/api"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	metricsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/metrics/v1alpha1"
+	"form31.dev/form31/api"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	metricsv1alpha1 "form31.dev/form31/api/gen/form31/metrics/v1alpha1"
 	"google.golang.org/protobuf/encoding/protojson"
 )
 
 // metricsReport is the full name of the output message of a metrics adapter
 // (metrics MTR-001).
-const metricsReport = "pumi.metrics.v1alpha1.Report"
+const metricsReport = "form31.metrics.v1alpha1.Report"
 
 // MetricsAdapter describes the metrics adapter under test and the files it
 // measures (decision 0103, metrics MTR-002 and MTR-003). A metrics adapter is
 // a check program with the process contract of decision 0272: it reads one
 // harness invocation, measures the files of its workspace that it can read,
 // changes no file there, and writes a completed result whose output is a
-// pumi.metrics.v1alpha1.Report for the input tree. It gets no threshold.
+// form31.metrics.v1alpha1.Report for the input tree. It gets no threshold.
 type MetricsAdapter struct {
 	// Path is the adapter's executable. The suite starts it as the runner
 	// does: in the workspace, with the invocation on its standard input.
@@ -143,10 +143,10 @@ func (w *metricsWorld) invocation() *harnessv1alpha1.Invocation {
 		panic(fmt.Sprintf("conformance: %v", err))
 	}
 	return &harnessv1alpha1.Invocation{
-		Invocation:     "pumi-conformance-metrics",
-		IdempotencyKey: "pumi-conformance-metrics",
+		Invocation:     "form31-conformance-metrics",
+		IdempotencyKey: "form31-conformance-metrics",
 		Component:      &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_CHECK, Name: "metrics", Version: "1"},
-		Input:          &harnessv1alpha1.Input{Repo: "pumi-conformance", Tree: w.tree, Task: "measure"},
+		Input:          &harnessv1alpha1.Input{Repo: "form31-conformance", Tree: w.tree, Task: "measure"},
 		Role:           harnessv1alpha1.Role_ROLE_GATE,
 		Workspace:      w.workspace,
 		OutputSchema:   &harnessv1alpha1.OutputSchema{Message: metricsReport, JsonSchema: schema},
@@ -309,7 +309,7 @@ func unitProblems(w *metricsWorld, u *metricsv1alpha1.Unit, listed map[string]bo
 // with (metrics MTR-002 and MTR-003). It compares git trees, so it does not
 // see a write inside .git or to a path that git ignores. That is harmless:
 // the runner removes an invocation's directory, .git included, after each
-// attempt, so such a write reaches nothing Pumi keeps, while every change to
+// attempt, so such a write reaches nothing Form 31 keeps, while every change to
 // the code being measured changes the tree.
 func checkWorkspaceUnchanged(t T, w *metricsWorld, _ *outcome, _ *metricsv1alpha1.Report) {
 	t.Helper()

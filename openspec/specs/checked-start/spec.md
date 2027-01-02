@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The runner starts exactly the program whose hash it checked, and no credential reaches a process that does not need it, including Pumi's own git commands.
+The runner starts exactly the program whose hash it checked, and no credential reaches a process that does not need it, including Form 31's own git commands.
 
 Agreed by 215039+WalkingDisaster@users.noreply.github.com on 2026-12-14.
 
@@ -46,16 +46,16 @@ One list SHALL name each credential of the runner's environment with the process
 - **WHEN** an adapter writes the provider API key's value and the token's value to its standard error
 - **THEN** the log batches, the printed output and the stored full log hold the mask in place of each and never a value
 
-### Requirement: [CST-003] pumi run's own git commands get no credential
-Every git command that pumi run runs itself, to find the event log, read the person's identity and the level, check the trunk, and write the plan's trees and head commits, SHALL run with the environment that pumi run was given, without the variable of any provider API key and of the forge's token, by the list of CST-002. Every other variable of that environment SHALL reach it.
+### Requirement: [CST-003] f31 run's own git commands get no credential
+Every git command that f31 run runs itself, to find the event log, read the person's identity and the level, check the trunk, and write the plan's trees and head commits, SHALL run with the environment that f31 run was given, without the variable of any provider API key and of the forge's token, by the list of CST-002. Every other variable of that environment SHALL reach it.
 
 #### Scenario: A run with both credentials
-- **WHEN** pumi run takes a plan through the first workflow to `merged` with an adapter on the API key path and a `forge` section, both variables set
-- **THEN** no git command that pumi run ran itself had either variable in its environment
+- **WHEN** f31 run takes a plan through the first workflow to `merged` with an adapter on the API key path and a `forge` section, both variables set
+- **THEN** no git command that f31 run ran itself had either variable in its environment
 
 #### Scenario: The rest of the environment
-- **WHEN** pumi run's environment holds a variable that holds no credential
-- **THEN** every git command that pumi run runs itself has that variable with its value
+- **WHEN** f31 run's environment holds a variable that holds no credential
+- **THEN** every git command that f31 run runs itself has that variable with its value
 
 ### Requirement: [CST-004] An output that holds a provider API key is refused
 The runner SHALL fail an invocation whose structured output, as the adapter wrote it or as parsed, or the path of one of whose output files, holds the value of a provider API key, as it fails one that holds the forge's token (forge-adapter FRG-005). Its result SHALL have no output, and its log SHALL name the variable and not the value.

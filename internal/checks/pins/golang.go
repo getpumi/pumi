@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package pins
 
@@ -26,7 +26,7 @@ type goPin struct {
 
 var (
 	baseImageLine = regexp.MustCompile(`(?m)^FROM\s+golang:([0-9][^-@\s]*)`)
-	olderLine     = regexp.MustCompile(`(?m)^ENV\s+PUMI_GO_OLDER=(\S*)\s*$`)
+	olderLine     = regexp.MustCompile(`(?m)^ENV\s+FORM31_GO_OLDER=(\S*)\s*$`)
 )
 
 // readGoPins reads the Go pins from the go.mod files and the Dockerfile.
@@ -59,13 +59,13 @@ func readGoPins(read func(string) ([]byte, error)) ([]goPin, error) {
 	if err != nil {
 		return nil, err
 	}
-	older, err := onlyMatch(olderLine, data, "ENV PUMI_GO_OLDER= line")
+	older, err := onlyMatch(olderLine, data, "ENV FORM31_GO_OLDER= line")
 	if err != nil {
 		return nil, err
 	}
 	return append(pins,
 		goPin{name: "golang base image", file: Dockerfile, value: image, exact: true},
-		goPin{name: "PUMI_GO_OLDER", file: Dockerfile, value: older, exact: true, older: true, prefix: "go"}), nil
+		goPin{name: "FORM31_GO_OLDER", file: Dockerfile, value: older, exact: true, older: true, prefix: "go"}), nil
 }
 
 // onlyMatch returns the first group of the one match of re in data.

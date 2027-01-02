@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package cli
 
@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"getpumi.dev/pumi/api/events"
-	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
+	"form31.dev/form31/api/events"
+	controlplanev1alpha1 "form31.dev/form31/api/gen/form31/controlplane/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
 )
 
 // availableView is a fakeView that records the plans whose reviews are
@@ -39,7 +39,7 @@ func reviewLog(t *testing.T) *fakeLog {
 	return f
 }
 
-// run runs pumi with args on f and returns the plans whose reviews it said are
+// run runs f31 with args on f and returns the plans whose reviews it said are
 // available, and its error.
 func runReviews(t *testing.T, f *fakeLog, args ...string) ([]string, error) {
 	t.Helper()
@@ -92,10 +92,10 @@ func TestRejectRefuses(t *testing.T) {
 			f := reviewLog(t)
 			plans, err := runReviews(t, f, args...)
 			if err == nil {
-				t.Error("pumi took the command")
+				t.Error("f31 took the command")
 			}
 			if len(f.appends) != 0 || len(plans) != 0 {
-				t.Errorf("pumi appended %v and said %q available", f.appends, plans)
+				t.Errorf("f31 appended %v and said %q available", f.appends, plans)
 			}
 		})
 	}
@@ -110,12 +110,12 @@ func TestReadReviewsTellsTheControlPlaneAndAppendsNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(plans) != 1 || plans[0] != "a1" || len(f.appends) != 0 {
-		t.Errorf("pumi said %q available and appended %v", plans, f.appends)
+		t.Errorf("f31 said %q available and appended %v", plans, f.appends)
 	}
 }
 
 // Verifies: RVW-006
-func TestRejectInTheEscalatedApprovalStateNamesPumiAnswer(t *testing.T) {
+func TestRejectInTheEscalatedApprovalStateNamesForm31Answer(t *testing.T) {
 	t.Parallel()
 	f := &fakeLog{t: t}
 	f.add(events.New(&eventsv1alpha1.PlanAdded{Plan: "a1", Track: "t"}, f.next()))
@@ -133,7 +133,7 @@ func TestRejectInTheEscalatedApprovalStateNamesPumiAnswer(t *testing.T) {
 			return &Session{Client: f, View: fakeView{workflow: wf}, Person: "person@example.com", Close: func() error { return nil }}, nil
 		},
 	})
-	if err == nil || !strings.Contains(err.Error(), "pumi answer") || len(f.appends) != 0 {
-		t.Errorf("pumi reject in the escalated state = %v, appended %v; want a refusal that names pumi answer", err, f.appends)
+	if err == nil || !strings.Contains(err.Error(), "f31 answer") || len(f.appends) != 0 {
+		t.Errorf("f31 reject in the escalated state = %v, appended %v; want a refusal that names f31 answer", err, f.appends)
 	}
 }

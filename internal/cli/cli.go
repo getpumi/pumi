@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package cli
 
@@ -12,23 +12,23 @@ import (
 	"strings"
 	"time"
 
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	attestationv1alpha1 "getpumi.dev/pumi/api/gen/pumi/attestation/v1alpha1"
-	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
-	"getpumi.dev/pumi/internal/shared"
+	attestationv1alpha1 "form31.dev/form31/api/gen/form31/attestation/v1alpha1"
+	"form31.dev/form31/api/gen/form31/controlplane/v1alpha1/controlplanev1alpha1connect"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	runnerv1alpha1 "form31.dev/form31/api/gen/form31/runner/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
+	"form31.dev/form31/internal/shared"
 )
 
-// Env is what the wiring of cmd/pumi gives the commands: where they write,
-// how they reach the control plane as the person, and how pumi run runs
+// Env is what the wiring of cmd/f31 gives the commands: where they write,
+// how they reach the control plane as the person, and how f31 run runs
 // embedded mode, which wires every component (decision 0188).
 type Env struct {
 	// Stdout receives the output of the commands, and Stderr the usage.
 	Stdout, Stderr io.Writer
 	// Connect returns the person's session with the control plane of the
-	// clone: through the socket of the pumi run that holds the clone's
+	// clone: through the socket of the f31 run that holds the clone's
 	// log, or, when none serves it, on the log opened in this process with
 	// the configuration file config, which is then required (decision
 	// 0206). config may be empty.
@@ -41,44 +41,44 @@ type Env struct {
 	// gates MRG-011). It fails when the branch exists.
 	Branch func(ctx context.Context, b Branch) (string, error)
 	// ReadFile returns the file at path, relative to the root of the
-	// repository, in tree, and whether tree has it. pumi confirm reads the
+	// repository, in tree, and whether tree has it. f31 confirm reads the
 	// written changes with it (requirement PLN-012).
 	ReadFile func(ctx context.Context, tree, path string) ([]byte, bool, error)
 	// ChangeTree returns a tree that holds only the folder of tree, a tree
 	// or a commit of the clone, at folder, at the same path, and whether
 	// tree has the folder; a tree or commit the clone does not have has
-	// none. pumi confirm adds each plan with the tree of its change folder
-	// (requirement PLN-003), and pumi add --change with that of a commit
+	// none. f31 confirm adds each plan with the tree of its change folder
+	// (requirement PLN-003), and f31 add --change with that of a commit
 	// (requirement PLN-016).
 	ChangeTree func(ctx context.Context, tree, folder string) (string, bool, error)
 	// TreeChanges returns the tree of the commit to, a commit of the clone,
 	// and each path whose object differs between the tree from and that
 	// tree, with its object in that tree, or all zeros where that tree has
-	// none. pumi answer --tree reads with it what the person changed for
+	// none. f31 answer --tree reads with it what the person changed for
 	// the plan's tasks for a person (decision 0470).
 	TreeChanges func(ctx context.Context, from, to string) (string, []*harnessv1alpha1.PersonChange, error)
 	// EntriesTree returns the tree of tree with each entry's whole content at its
 	// path and nothing else changed, and each entry's path with its object in
-	// that tree. pumi grant yes gives a plan that waits for the approval of an
+	// that tree. f31 grant yes gives a plan that waits for the approval of an
 	// exception that tree, so that the plan's tree holds exactly the entries
 	// (requirement EXC-011).
 	EntriesTree func(ctx context.Context, tree string, entries []*harnessv1alpha1.ExceptionRequest_Entry) (string, []*harnessv1alpha1.PersonChange, error)
 	// PlanningTitle returns the title of the result res of the invocation
 	// whose document is doc, and whether the result gives the plan one, as the
-	// kernel reads it, which pumi branch writes in the plan's head commit
+	// kernel reads it, which f31 branch writes in the plan's head commit
 	// (merge-message MSG-002).
 	PlanningTitle func(doc *runnerv1alpha1.Invocation, res *eventsv1alpha1.InvocationResult) (string, bool, error)
 	// UpdatedBase returns the base commit that the result res of the invocation
 	// whose document is doc gives its plan once that invocation succeeds, and
-	// whether it gives one, as the kernel reads it, which pumi branch makes the
+	// whether it gives one, as the kernel reads it, which f31 branch makes the
 	// parent of the plan's head commit (merge gates MRG-011, trunk-update
 	// UPD-004).
 	UpdatedBase func(doc *runnerv1alpha1.Invocation, res *eventsv1alpha1.InvocationResult) (string, bool, error)
-	// GitUser returns the clone's git user.name and user.email, which pumi add
-	// and pumi confirm record as the sign-off of a plan with --signoff (merge
+	// GitUser returns the clone's git user.name and user.email, which f31 add
+	// and f31 confirm record as the sign-off of a plan with --signoff (merge
 	// gates MRG-002). It may return them empty; the commands refuse that.
 	GitUser func(ctx context.Context) (name, email string, err error)
-	// Now returns the time, of which pumi refine keeps the UTC date of the
+	// Now returns the time, of which f31 refine keeps the UTC date of the
 	// hand-over (decision 0342). It is time.Now when nil.
 	Now func() time.Time
 	// Verify runs the trunk check on the clone's trunk with the configuration
@@ -87,14 +87,14 @@ type Env struct {
 	// ReadLog returns the events of the copy of a clone's log.jsonl at path, in
 	// order, each line checked as a line of the log is checked when it is opened
 	// (the head file is read when there is one beside the copy), with no clone,
-	// no lock and no write. pumi report --log reads a log with it, and opens no
+	// no lock and no write. f31 report --log reads a log with it, and opens no
 	// session (requirement RPT-005).
 	ReadLog func(path string) ([]*cloudeventsv1.CloudEvent, error)
-	// Start runs the Pumi service, which runs every project it keeps, listening
+	// Start runs the Form 31 service, which runs every project it keeps, listening
 	// on the loopback address listen, or on the default one when it is empty,
 	// until ctx is done (requirement SVC-001).
 	Start func(ctx context.Context, listen string, out io.Writer) error
-	// Install installs the service as the systemd user service pumi.service
+	// Install installs the service as the systemd user service form31.service
 	// (requirement SVC-010).
 	Install func(ctx context.Context, out io.Writer) error
 	// AddProject gives the running service a clone and its configuration file,
@@ -106,7 +106,7 @@ type Env struct {
 	ListProjects func(ctx context.Context, out io.Writer) error
 }
 
-// Branch is the commit that pumi branch writes on a new branch: the plan's
+// Branch is the commit that f31 branch writes on a new branch: the plan's
 // head commit of the plan's last tree, with the plan's base commit as its
 // parent (decisions 0289, 0313 and 0314, merge gates MRG-001 and MRG-011).
 type Branch struct {
@@ -138,15 +138,15 @@ type Session struct {
 }
 
 // usage lists the commands.
-const usage = `Usage: pumi <command> [flags] [arguments]
+const usage = `Usage: form31 <command> [flags] [arguments]
 
 Commands:
   run --config <file>                  run the clone's plans until stopped
-  start [--listen <address>]           run the Pumi service, which runs every project it
+  start [--listen <address>]           run the Form 31 service, which runs every project it
                                        keeps until stopped; it listens only on the computer
                                        itself, 127.0.0.1:7346 by default
   install                              install the service as the systemd user service
-                                       pumi.service, which restarts after a crash and,
+                                       form31.service, which restarts after a crash and,
                                        with lingering on, starts with the computer; on WSL
                                        it prints the Windows task that keeps WSL running
   project add --config <file> [--name <name>] [<clone>]
@@ -156,7 +156,7 @@ Commands:
   project list                         list the service's projects, why one does not run and when
                                        one that stopped with an error is tried again
   verify --config <file>               check from the repository alone that each commit of
-                                       the trunk after refs/pumi/start has a valid
+                                       the trunk after refs/form31/start has a valid
                                        attestation, and print the trunk report; exit with
                                        status 1 when a commit is unattested
   status [--config <file>]             show each plan's track, state and open escalation,
@@ -218,11 +218,11 @@ Commands:
                                        for final approval, with your reason, for the plan's
                                        current tree only: the plan goes back to where the
                                        ruling's work is done, and the agent is told your
-                                       reason; pumi status lists the rulings of the plan
+                                       reason; f31 status lists the rulings of the plan
   log [--config <file>] <invocation>   show an invocation's log: its stored log,
                                        or the recent output of a running one
   ingest [--config <file>] <commit> <check> <passed|failed|pending>
-                                       bring in the result of a check that pumi does not
+                                       bring in the result of a check that f31 does not
                                        run, for the plan whose head commit <commit> is, until
                                        the forge does; the plan's outside checks gate reads it
   branch [--config <file>] <plan> <branch>
@@ -240,16 +240,16 @@ Commands:
                                        its head file beside it when there is one, instead of
                                        the clone's log
   role reset [--config <file>] <role>  switch a model role back from its fallback
-  version                              show pumi's version
+  version                              show f31's version
 
-Every command but run, verify and version reaches the control plane of the pumi run
+Every command but run, verify and version reaches the control plane of the f31 run
 that holds the clone's log. When none runs, it opens the log itself, which
 needs --config. report --log reaches no control plane and needs no clone and no
 --config.
 `
 
 // errUsage is the error of a command line that the commands do not take.
-var errUsage = errors.New("pumi: see the usage above")
+var errUsage = errors.New("form31: see the usage above")
 
 // Main runs the command that args, the arguments after the program's name,
 // name.
@@ -260,19 +260,19 @@ func Main(ctx context.Context, args []string, env Env) error {
 	}
 	cmd, ok := commands[args[0]]
 	if !ok {
-		_, _ = fmt.Fprintf(env.Stderr, "pumi: no command %q\n\n%s", args[0], usage)
+		_, _ = fmt.Fprintf(env.Stderr, "form31: no command %q\n\n%s", args[0], usage)
 		return errUsage
 	}
 	return cmd(ctx, args[0], args[1:], env)
 }
 
-// commands are the commands by name. service.go adds those of the Pumi service.
+// commands are the commands by name. service.go adds those of the Form 31 service.
 var commands = map[string]func(ctx context.Context, name string, args []string, env Env) error{
 	"version": func(_ context.Context, name string, args []string, env Env) error {
 		if _, err := parse(name, args, env, 0, nil); err != nil {
 			return err
 		}
-		return shared.WriteVersion(env.Stdout, "pumi")
+		return shared.WriteVersion(env.Stdout, "form31")
 	},
 	"run": func(ctx context.Context, name string, args []string, env Env) error {
 		var config string
@@ -282,7 +282,7 @@ var commands = map[string]func(ctx context.Context, name string, args []string, 
 			return err
 		}
 		if config == "" {
-			return errors.New("pumi run: --config names no configuration file (decision 0207)")
+			return errors.New("f31 run: --config names no configuration file (decision 0207)")
 		}
 		return env.Run(ctx, config, env.Stdout)
 	},
@@ -330,7 +330,7 @@ var commands = map[string]func(ctx context.Context, name string, args []string, 
 	"role": func(ctx context.Context, name string, args []string, env Env) error {
 		if len(args) == 0 || args[0] != "reset" {
 			_, _ = io.WriteString(env.Stderr, usage)
-			return fmt.Errorf("pumi %s takes the command reset: %w", name, errUsage)
+			return fmt.Errorf("f31 %s takes the command reset: %w", name, errUsage)
 		}
 		return personCommand(1, nil, resetRole)(ctx, name+" reset", args[1:], env)
 	},
@@ -348,20 +348,20 @@ var commands = map[string]func(ctx context.Context, name string, args []string, 
 // that define adds, and returns the arguments after them. n is how many
 // arguments the command takes, and -n at least n.
 func parse(name string, args []string, env Env, n int, define func(fs *flag.FlagSet)) ([]string, error) {
-	fs := flag.NewFlagSet("pumi "+name, flag.ContinueOnError)
+	fs := flag.NewFlagSet("form31 "+name, flag.ContinueOnError)
 	fs.SetOutput(env.Stderr)
 	if define != nil {
 		define(fs)
 	}
 	if err := fs.Parse(args); err != nil {
-		return nil, fmt.Errorf("pumi %s: %w", name, err)
+		return nil, fmt.Errorf("f31 %s: %w", name, err)
 	}
 	rest := fs.Args()
 	switch {
 	case n >= 0 && len(rest) != n:
-		return nil, fmt.Errorf("pumi %s takes %d arguments, not %d: %s", name, n, len(rest), strings.Join(rest, " "))
+		return nil, fmt.Errorf("f31 %s takes %d arguments, not %d: %s", name, n, len(rest), strings.Join(rest, " "))
 	case n < 0 && len(rest) < -n:
-		return nil, fmt.Errorf("pumi %s takes at least %d arguments, not %d", name, -n, len(rest))
+		return nil, fmt.Errorf("f31 %s takes at least %d arguments, not %d", name, -n, len(rest))
 	}
 	return rest, nil
 }
@@ -375,7 +375,7 @@ func personCommand(n int, define func(fs *flag.FlagSet),
 	return func(ctx context.Context, name string, args []string, env Env) error {
 		var config string
 		rest, err := parse(name, args, env, n, func(fs *flag.FlagSet) {
-			fs.StringVar(&config, "config", "", "the configuration file, needed when no pumi run runs")
+			fs.StringVar(&config, "config", "", "the configuration file, needed when no f31 run runs")
 			if define != nil {
 				define(fs)
 			}
@@ -385,14 +385,14 @@ func personCommand(n int, define func(fs *flag.FlagSet),
 		}
 		s, err := env.Connect(ctx, config)
 		if err != nil {
-			return fmt.Errorf("pumi %s: %w", name, err)
+			return fmt.Errorf("f31 %s: %w", name, err)
 		}
 		err = do(ctx, s, rest, env.Stdout)
 		if cerr := s.Close(); err == nil {
 			err = cerr
 		}
 		if err != nil {
-			return fmt.Errorf("pumi %s: %w", name, err)
+			return fmt.Errorf("f31 %s: %w", name, err)
 		}
 		return nil
 	}

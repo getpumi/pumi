@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package lines_test
 
 import (
 	"testing"
 
-	"getpumi.dev/pumi/internal/runner/quote/lines"
+	"form31.dev/form31/internal/runner/quote/lines"
 )
 
 // Verifies: QIX-002

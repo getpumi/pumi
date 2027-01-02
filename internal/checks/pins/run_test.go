@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package pins
 
@@ -28,10 +28,10 @@ const cedarStage = "FROM rust:1.100.0-trixie@sha256:223c AS cedar\nARG CEDAR_VER
 func currentFiles() map[string]string {
 	return map[string]string{
 		InstallScript:      "#!/bin/sh\nset -eu\n\nGOLANGCI_LINT_VERSION=2.15.0\nGOLANGCI_LINT_SHA256_AMD64=abc\n\nTRIVY_VERSION=0.76.2\n",
-		Dockerfile:         "FROM rust:1.100.0-trixie@sha256:223c AS cedar\nARG CEDAR_VERSION=4.15.0\n\nFROM golang:1.27.4-trixie@sha256:f18c\n\nENV PUMI_GO_OLDER=go1.26.11\nRUN true\n",
-		CoreModFile:        "module getpumi.dev/pumi\n\ngo 1.27.0\n\ntoolchain go1.27.4\n",
-		APIModFile:         "module getpumi.dev/pumi/api\n\ngo 1.26.0\n\ntoolchain go1.27.4\n",
-		ConformanceModFile: "module getpumi.dev/pumi/conformance\n\ngo 1.26.0\n\ntoolchain go1.27.4\n",
+		Dockerfile:         "FROM rust:1.100.0-trixie@sha256:223c AS cedar\nARG CEDAR_VERSION=4.15.0\n\nFROM golang:1.27.4-trixie@sha256:f18c\n\nENV FORM31_GO_OLDER=go1.26.11\nRUN true\n",
+		CoreModFile:        "module form31.dev/form31\n\ngo 1.27.0\n\ntoolchain go1.27.4\n",
+		APIModFile:         "module form31.dev/form31/api\n\ngo 1.26.0\n\ntoolchain go1.27.4\n",
+		ConformanceModFile: "module form31.dev/form31/conformance\n\ngo 1.26.0\n\ntoolchain go1.27.4\n",
 	}
 }
 
@@ -93,7 +93,7 @@ func TestRunAllCurrent(t *testing.T) {
 		"go line 1.26.0 in conformance/go.mod: current",
 		"toolchain go1.27.4 in conformance/go.mod: current",
 		"golang base image 1.27.4 in .devcontainer/Dockerfile: current",
-		"PUMI_GO_OLDER go1.26.11 in .devcontainer/Dockerfile: current",
+		"FORM31_GO_OLDER go1.26.11 in .devcontainer/Dockerfile: current",
 	}
 	if len(pins) != len(want) {
 		t.Fatalf("Run() = %v, want %d pins", pins, len(want))
@@ -125,7 +125,7 @@ func TestRunNewerRelease(t *testing.T) {
 func TestRunNewerCedar(t *testing.T) {
 	t.Parallel()
 	pins := runAt(t, map[string]string{
-		Dockerfile: "FROM rust:1.100.0-trixie@sha256:223c AS cedar\nARG CEDAR_VERSION=4.14.1\n\nFROM golang:1.27.4-trixie@sha256:f18c\n\nENV PUMI_GO_OLDER=go1.26.11\n",
+		Dockerfile: "FROM rust:1.100.0-trixie@sha256:223c AS cedar\nARG CEDAR_VERSION=4.14.1\n\nFROM golang:1.27.4-trixie@sha256:f18c\n\nENV FORM31_GO_OLDER=go1.26.11\n",
 	}, nil, recorded)
 	want := "cedar-policy-cli 4.14.1 in .devcontainer/Dockerfile: out of date, newest 4.15.0"
 	if p := find(t, pins, "cedar-policy-cli", Dockerfile); !p.OutOfDate || p.String() != want {
@@ -162,13 +162,13 @@ func TestRunNewMajorVersion(t *testing.T) {
 func TestRunNewerGoPatch(t *testing.T) {
 	t.Parallel()
 	pins := runAt(t, map[string]string{
-		CoreModFile: "module getpumi.dev/pumi\n\ngo 1.27.0\n\ntoolchain go1.27.3\n",
-		Dockerfile:  cedarStage + "FROM golang:1.27.3-trixie@sha256:f18c\n\nENV PUMI_GO_OLDER=go1.26.10\n",
+		CoreModFile: "module form31.dev/form31\n\ngo 1.27.0\n\ntoolchain go1.27.3\n",
+		Dockerfile:  cedarStage + "FROM golang:1.27.3-trixie@sha256:f18c\n\nENV FORM31_GO_OLDER=go1.26.10\n",
 	}, nil, recorded)
 	for _, c := range []struct{ name, file, newest string }{
 		{"toolchain", CoreModFile, "go1.27.4"},
 		{"golang base image", Dockerfile, "1.27.4"},
-		{"PUMI_GO_OLDER", Dockerfile, "go1.26.11"},
+		{"FORM31_GO_OLDER", Dockerfile, "go1.26.11"},
 	} {
 		p := find(t, pins, c.name, c.file)
 		if !p.OutOfDate || p.Newest != c.newest {
@@ -183,10 +183,10 @@ func TestRunNewerGoPatch(t *testing.T) {
 // on126 are the changes that put the repository on Go 1.26, with 1.25 as the
 // older release, on the newest patch releases of both.
 var on126 = map[string]string{
-	Dockerfile:         cedarStage + "FROM golang:1.26.11-trixie@sha256:f18c\n\nENV PUMI_GO_OLDER=go1.25.14\n",
-	CoreModFile:        "module getpumi.dev/pumi\n\ngo 1.26.0\n\ntoolchain go1.26.11\n",
-	APIModFile:         "module getpumi.dev/pumi/api\n\ngo 1.25.0\n\ntoolchain go1.26.11\n",
-	ConformanceModFile: "module getpumi.dev/pumi/conformance\n\ngo 1.25.0\n\ntoolchain go1.26.11\n",
+	Dockerfile:         cedarStage + "FROM golang:1.26.11-trixie@sha256:f18c\n\nENV FORM31_GO_OLDER=go1.25.14\n",
+	CoreModFile:        "module form31.dev/form31\n\ngo 1.26.0\n\ntoolchain go1.26.11\n",
+	APIModFile:         "module form31.dev/form31/api\n\ngo 1.25.0\n\ntoolchain go1.26.11\n",
+	ConformanceModFile: "module form31.dev/form31/conformance\n\ngo 1.25.0\n\ntoolchain go1.26.11\n",
 }
 
 // The pins of Go 1.26 that a move to 1.27 changes, with their newest values.
@@ -198,7 +198,7 @@ var moveTo127 = []struct{ name, file, newest string }{
 	{"go line", ConformanceModFile, "1.26.0"},
 	{"toolchain", ConformanceModFile, "go1.27.4"},
 	{"golang base image", Dockerfile, "1.27.4"},
-	{"PUMI_GO_OLDER", Dockerfile, "go1.26.11"},
+	{"FORM31_GO_OLDER", Dockerfile, "go1.26.11"},
 }
 
 func TestRunNewGoMinorBeforeDue(t *testing.T) {
@@ -245,12 +245,12 @@ func TestRunGoMinorWithoutPatchRelease(t *testing.T) {
 func TestRunOlderGoTooOld(t *testing.T) {
 	t.Parallel()
 	pins := runAt(t, map[string]string{
-		APIModFile: "module getpumi.dev/pumi/api\n\ngo 1.25.0\n\ntoolchain go1.27.4\n",
-		Dockerfile: cedarStage + "FROM golang:1.27.4-trixie@sha256:f18c\n\nENV PUMI_GO_OLDER=go1.25.14\n",
+		APIModFile: "module form31.dev/form31/api\n\ngo 1.25.0\n\ntoolchain go1.27.4\n",
+		Dockerfile: cedarStage + "FROM golang:1.27.4-trixie@sha256:f18c\n\nENV FORM31_GO_OLDER=go1.25.14\n",
 	}, nil, recorded)
 	for _, c := range []struct{ name, file, newest string }{
 		{"go line", APIModFile, "1.26.0"},
-		{"PUMI_GO_OLDER", Dockerfile, "go1.26.11"},
+		{"FORM31_GO_OLDER", Dockerfile, "go1.26.11"},
 	} {
 		p := find(t, pins, c.name, c.file)
 		if !p.OutOfDate || p.Newest != c.newest {
@@ -262,7 +262,7 @@ func TestRunOlderGoTooOld(t *testing.T) {
 func TestRunOlderGoTooOldInTheConformanceModule(t *testing.T) {
 	t.Parallel()
 	pins := runAt(t, map[string]string{
-		ConformanceModFile: "module getpumi.dev/pumi/conformance\n\ngo 1.25.0\n\ntoolchain go1.27.3\n",
+		ConformanceModFile: "module form31.dev/form31/conformance\n\ngo 1.25.0\n\ntoolchain go1.27.3\n",
 	}, nil, recorded)
 	for _, c := range []struct{ name, newest string }{{"go line", "1.26.0"}, {"toolchain", "go1.27.4"}} {
 		p := find(t, pins, c.name, ConformanceModFile)
@@ -276,7 +276,7 @@ func TestRunGoAheadOfOlder(t *testing.T) {
 	t.Parallel()
 	// The api module may require the newest release; that is not out of date.
 	pins := runAt(t, map[string]string{
-		APIModFile: "module getpumi.dev/pumi/api\n\ngo 1.27.0\n\ntoolchain go1.27.4\n",
+		APIModFile: "module form31.dev/form31/api\n\ngo 1.27.0\n\ntoolchain go1.27.4\n",
 	}, nil, recorded)
 	if p := find(t, pins, "go line", APIModFile); p.OutOfDate || p.Newest != "" {
 		t.Errorf("go line in api/go.mod = %+v, want current", p)
@@ -287,7 +287,7 @@ func TestRunTools(t *testing.T) {
 	t.Parallel()
 	buf := `// SPDX-License-Identifier: Apache-2.0
 
-module getpumi.dev/pumi/tools/buf
+module form31.dev/form31/tools/buf
 
 go 1.27.0
 
@@ -310,7 +310,7 @@ require github.com/spf13/cobra v1.10.1 // indirect
 func TestRunToolWithoutModule(t *testing.T) {
 	t.Parallel()
 	_, err := Run(t.Context(), newRepo(t, currentFiles(), map[string]string{
-		"tools/x.mod": "module getpumi.dev/pumi/tools/x\n\ntool example.com/x/cmd/x\n",
+		"tools/x.mod": "module form31.dev/form31/tools/x\n\ntool example.com/x/cmd/x\n",
 	}), sources(t, nil), recorded)
 	if err == nil || !strings.Contains(err.Error(), "example.com/x/cmd/x") {
 		t.Errorf("Run() error = %v, want one that names the tool", err)
@@ -322,18 +322,18 @@ func TestRunMissingPins(t *testing.T) {
 	for name, changes := range map[string]map[string]string{
 		"no Trivy":                 {InstallScript: "GOLANGCI_LINT_VERSION=2.15.0\n"},
 		"two Trivy":                {InstallScript: "GOLANGCI_LINT_VERSION=2.15.0\nTRIVY_VERSION=0.76.2\nTRIVY_VERSION=0.76.1\n"},
-		"no base image":            {Dockerfile: cedarStage + "FROM debian\n\nENV PUMI_GO_OLDER=go1.26.11\n"},
+		"no base image":            {Dockerfile: cedarStage + "FROM debian\n\nENV FORM31_GO_OLDER=go1.26.11\n"},
 		"no older Go":              {Dockerfile: cedarStage + "FROM golang:1.27.4-trixie@sha256:f18c\n"},
-		"no toolchain":             {CoreModFile: "module getpumi.dev/pumi\n\ngo 1.27.0\n"},
+		"no toolchain":             {CoreModFile: "module form31.dev/form31\n\ngo 1.27.0\n"},
 		"no api module":            {APIModFile: ""},
 		"no conformance module":    {ConformanceModFile: ""},
-		"no conformance toolchain": {ConformanceModFile: "module getpumi.dev/pumi/conformance\n\ngo 1.26.0\n"},
-		"unknown release":          {CoreModFile: "module getpumi.dev/pumi\n\ngo 1.27.0\n\ntoolchain go1.27.9\n"},
-		"bad Go version":           {Dockerfile: cedarStage + "FROM golang:1.27-trixie\n\nENV PUMI_GO_OLDER=go1.26.11\n"},
+		"no conformance toolchain": {ConformanceModFile: "module form31.dev/form31/conformance\n\ngo 1.26.0\n"},
+		"unknown release":          {CoreModFile: "module form31.dev/form31\n\ngo 1.27.0\n\ntoolchain go1.27.9\n"},
+		"bad Go version":           {Dockerfile: cedarStage + "FROM golang:1.27-trixie\n\nENV FORM31_GO_OLDER=go1.26.11\n"},
 		"bad tool version":         {InstallScript: "GOLANGCI_LINT_VERSION=latest\nTRIVY_VERSION=0.76.2\n"},
-		"no Cedar":                 {Dockerfile: "FROM golang:1.27.4-trixie@sha256:f18c\n\nENV PUMI_GO_OLDER=go1.26.11\n"},
-		"two Cedar":                {Dockerfile: "ARG CEDAR_VERSION=4.15.0\nARG CEDAR_VERSION=4.14.0\nFROM golang:1.27.4-trixie@sha256:f18c\n\nENV PUMI_GO_OLDER=go1.26.11\n"},
-		"bad Cedar":                {Dockerfile: "ARG CEDAR_VERSION=4\nFROM golang:1.27.4-trixie@sha256:f18c\n\nENV PUMI_GO_OLDER=go1.26.11\n"},
+		"no Cedar":                 {Dockerfile: "FROM golang:1.27.4-trixie@sha256:f18c\n\nENV FORM31_GO_OLDER=go1.26.11\n"},
+		"two Cedar":                {Dockerfile: "ARG CEDAR_VERSION=4.15.0\nARG CEDAR_VERSION=4.14.0\nFROM golang:1.27.4-trixie@sha256:f18c\n\nENV FORM31_GO_OLDER=go1.26.11\n"},
+		"bad Cedar":                {Dockerfile: "ARG CEDAR_VERSION=4\nFROM golang:1.27.4-trixie@sha256:f18c\n\nENV FORM31_GO_OLDER=go1.26.11\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -358,8 +358,8 @@ var due128 = time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC)
 func TestRunGoPatchBehindBeforeNewMinorDue(t *testing.T) {
 	t.Parallel()
 	pins := runAt(t, map[string]string{
-		CoreModFile: "module getpumi.dev/pumi\n\ngo 1.27.0\n\ntoolchain go1.27.3\n",
-		Dockerfile:  cedarStage + "FROM golang:1.27.4-trixie@sha256:f18c\n\nENV PUMI_GO_OLDER=go1.26.10\n",
+		CoreModFile: "module form31.dev/form31\n\ngo 1.27.0\n\ntoolchain go1.27.3\n",
+		Dockerfile:  cedarStage + "FROM golang:1.27.4-trixie@sha256:f18c\n\nENV FORM31_GO_OLDER=go1.26.10\n",
 	}, map[string]response{
 		"/golang.org/toolchain/@v/list":                             {200, list128},
 		"/golang.org/toolchain/@v/v0.0.1-go1.28.1.linux-amd64.info": {200, `{"Version":"v0.0.1-go1.28.1.linux-amd64","Time":"2026-11-12T09:00:00Z"}`},
@@ -368,7 +368,7 @@ func TestRunGoPatchBehindBeforeNewMinorDue(t *testing.T) {
 	// to 1.28 is not.
 	for _, c := range []struct{ name, file, newest string }{
 		{"toolchain", CoreModFile, "go1.27.4"},
-		{"PUMI_GO_OLDER", Dockerfile, "go1.26.11"},
+		{"FORM31_GO_OLDER", Dockerfile, "go1.26.11"},
 	} {
 		p := find(t, pins, c.name, c.file)
 		if !p.OutOfDate || p.Newest != c.newest {
@@ -391,7 +391,7 @@ func TestRunDueDateTwoMinorsBehind(t *testing.T) {
 		"v0.0.1-go1.27.1.linux-amd64", "v0.0.1-go1.27.4.linux-amd64", "v0.0.1-go1.28.0.linux-amd64",
 	}, "\n") + "\n"
 	pins := runAt(t, on126, map[string]response{"/golang.org/toolchain/@v/list": {200, list}}, due127.Add(-time.Second))
-	for _, c := range []struct{ name, file string }{{"go line", CoreModFile}, {"PUMI_GO_OLDER", Dockerfile}} {
+	for _, c := range []struct{ name, file string }{{"go line", CoreModFile}, {"FORM31_GO_OLDER", Dockerfile}} {
 		if p := find(t, pins, c.name, c.file); p.OutOfDate || !p.Due.Equal(due127) {
 			t.Errorf("%s in %s = %+v, want not out of date, due %v", c.name, c.file, p, due127)
 		}
@@ -410,7 +410,7 @@ func TestRunNewMajorPrerelease(t *testing.T) {
 
 func TestRunToolMajorFromPath(t *testing.T) {
 	t.Parallel()
-	mod := `module getpumi.dev/pumi/tools/x
+	mod := `module form31.dev/form31/tools/x
 
 tool gopkg.in/yaml.v3/cmd/y
 tool example.com/foo/cmd/foo

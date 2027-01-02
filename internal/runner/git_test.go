@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package runner
 
@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"getpumi.dev/pumi/internal/shared"
+	"form31.dev/form31/internal/shared"
 )
 
 // bigFile returns 4 MiB of seeded random bytes, more than a pipe holds, which
@@ -220,7 +220,7 @@ func TestReadingAFileOfACommitNamedByABranchIsRefused(t *testing.T) {
 func TestReadingAFileOfACommit(t *testing.T) {
 	t.Parallel()
 	r := newTestRepo(t)
-	r.write(".pumi/my parser.wasm", "module\n")
+	r.write(".form31/my parser.wasm", "module\n")
 	r.commit(t)
 	g, err := openRepository(t.Context(), r.dir, nil)
 	if err != nil {
@@ -229,14 +229,14 @@ func TestReadingAFileOfACommit(t *testing.T) {
 	commit := r.head(t)
 	t.Run("a commit the repository lacks is an error", func(t *testing.T) {
 		t.Parallel()
-		got, err := g.file(t.Context(), absentCommit, ".pumi/mod.wasm")
+		got, err := g.file(t.Context(), absentCommit, ".form31/mod.wasm")
 		if err == nil || !strings.Contains(err.Error(), absentCommit) {
 			t.Errorf("file gives %q, %v; want an error that names %s", got, err, absentCommit)
 		}
 	})
 	t.Run("a commit without the path gives no file and no error", func(t *testing.T) {
 		t.Parallel()
-		if got, err := g.file(t.Context(), commit, ".pumi/mod.wasm"); got != nil || err != nil {
+		if got, err := g.file(t.Context(), commit, ".form31/mod.wasm"); got != nil || err != nil {
 			t.Errorf("file gives %q, %v; want no file and no error", got, err)
 		}
 	})
@@ -249,7 +249,7 @@ func TestReadingAFileOfACommit(t *testing.T) {
 	})
 	t.Run("a path with a space gives the file's content", func(t *testing.T) {
 		t.Parallel()
-		got, err := g.file(t.Context(), commit, ".pumi/my parser.wasm")
+		got, err := g.file(t.Context(), commit, ".form31/my parser.wasm")
 		if err != nil || string(got) != "module\n" {
 			t.Errorf("file gives %q, %v; want the content", got, err)
 		}
@@ -257,7 +257,7 @@ func TestReadingAFileOfACommit(t *testing.T) {
 	t.Run("a path with a newline is an error", func(t *testing.T) {
 		t.Parallel()
 		// git cat-file --batch would read it as two requests.
-		got, err := g.file(t.Context(), commit, "README.md\n.pumi/mod.wasm")
+		got, err := g.file(t.Context(), commit, "README.md\n.form31/mod.wasm")
 		if err == nil {
 			t.Errorf("file gives %q and no error, want an error", got)
 		}
@@ -491,7 +491,7 @@ func TestTheChangedPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 	// An ignored file is not part of the tree.
-	writeFile(t, work, "bin/pumi", "binary\n")
+	writeFile(t, work, "bin/f31", "binary\n")
 	tree, err := g.writeTree(t.Context(), work, index)
 	if err != nil {
 		t.Fatal(err)
@@ -521,7 +521,7 @@ func TestACheckoutOfAMissingTreeFails(t *testing.T) {
 }
 
 // TestTheWorkspaceGitHoldsTheBaseTree: the workspace's .git holds the
-// objects of the base tree, with the ref refs/pumi/base pointing at it,
+// objects of the base tree, with the ref refs/form31/base pointing at it,
 // while its files and its one commit stay those of the input tree
 // (decision 0285).
 func TestTheWorkspaceGitHoldsTheBaseTree(t *testing.T) {
@@ -541,10 +541,10 @@ func TestTheWorkspaceGitHoldsTheBaseTree(t *testing.T) {
 	if err := g.checkout(t.Context(), workspaceTrees{Input: r.tree, Base: base}, work, filepath.Join(dir, "index")); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.TrimSpace(inWorkspace(t, work, exec.CommandContext(t.Context(), "git", "rev-parse", "refs/pumi/base"))); got != base {
-		t.Errorf("refs/pumi/base is %s, want the base tree %s", got, base)
+	if got := strings.TrimSpace(inWorkspace(t, work, exec.CommandContext(t.Context(), "git", "rev-parse", "refs/form31/base"))); got != base {
+		t.Errorf("refs/form31/base is %s, want the base tree %s", got, base)
 	}
-	if got := inWorkspace(t, work, exec.CommandContext(t.Context(), "git", "show", "refs/pumi/base:README.md")); got != "read me\n" {
+	if got := inWorkspace(t, work, exec.CommandContext(t.Context(), "git", "show", "refs/form31/base:README.md")); got != "read me\n" {
 		t.Errorf("README.md of the base tree is %q, want %q", got, "read me\n")
 	}
 	if got := strings.TrimSpace(inWorkspace(t, work, exec.CommandContext(t.Context(), "git", "rev-parse", "HEAD^{tree}"))); got != r.tree {
@@ -559,7 +559,7 @@ func TestTheWorkspaceGitHoldsTheBaseTree(t *testing.T) {
 }
 
 // TestTheWorkspaceGitHoldsTheArchivedTree: the workspace's .git holds the
-// objects of the archived tree, with the ref refs/pumi/archived pointing at
+// objects of the archived tree, with the ref refs/form31/archived pointing at
 // it, beside the base tree, while its files and its one commit stay those
 // of the input tree (decision 0443).
 func TestTheWorkspaceGitHoldsTheArchivedTree(t *testing.T) {
@@ -583,13 +583,13 @@ func TestTheWorkspaceGitHoldsTheArchivedTree(t *testing.T) {
 	if err := g.checkout(t.Context(), workspaceTrees{Input: r.tree, Base: base, Archived: archived}, work, filepath.Join(dir, "index")); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.TrimSpace(inWorkspace(t, work, exec.CommandContext(t.Context(), "git", "rev-parse", "refs/pumi/archived"))); got != archived {
-		t.Errorf("refs/pumi/archived is %s, want the archived tree %s", got, archived)
+	if got := strings.TrimSpace(inWorkspace(t, work, exec.CommandContext(t.Context(), "git", "rev-parse", "refs/form31/archived"))); got != archived {
+		t.Errorf("refs/form31/archived is %s, want the archived tree %s", got, archived)
 	}
-	if got := strings.TrimSpace(inWorkspace(t, work, exec.CommandContext(t.Context(), "git", "rev-parse", "refs/pumi/base"))); got != base {
-		t.Errorf("refs/pumi/base is %s, want the base tree %s", got, base)
+	if got := strings.TrimSpace(inWorkspace(t, work, exec.CommandContext(t.Context(), "git", "rev-parse", "refs/form31/base"))); got != base {
+		t.Errorf("refs/form31/base is %s, want the base tree %s", got, base)
 	}
-	if got := inWorkspace(t, work, exec.CommandContext(t.Context(), "git", "show", "refs/pumi/archived:README.md")); got != "archived\n" {
+	if got := inWorkspace(t, work, exec.CommandContext(t.Context(), "git", "show", "refs/form31/archived:README.md")); got != "archived\n" {
 		t.Errorf("README.md of the archived tree is %q, want %q", got, "archived\n")
 	}
 	if got := strings.TrimSpace(inWorkspace(t, work, exec.CommandContext(t.Context(), "git", "rev-parse", "HEAD^{tree}"))); got != r.tree {
@@ -620,12 +620,12 @@ func TestACheckoutWithAMissingArchivedTreeFails(t *testing.T) {
 }
 
 // TestAWorkspaceWithNoBaseTreeHasNoBaseRef: an invocation with no base
-// tree gets no refs/pumi/base (decision 0285).
+// tree gets no refs/form31/base (decision 0285).
 func TestAWorkspaceWithNoBaseTreeHasNoBaseRef(t *testing.T) {
 	t.Parallel()
 	r := newTestRepo(t)
 	_, work, _ := checkedOut(t, r)
-	if got := inWorkspace(t, work, exec.CommandContext(t.Context(), "git", "for-each-ref", "refs/pumi/")); got != "" {
+	if got := inWorkspace(t, work, exec.CommandContext(t.Context(), "git", "for-each-ref", "refs/form31/")); got != "" {
 		t.Errorf("the workspace has the refs\n%s\nwant none", got)
 	}
 }
@@ -818,7 +818,7 @@ func TestTheResultingTreeKeepsTheIgnoreRules(t *testing.T) {
 		t.Errorf("git status in the workspace shows\n%s\nwant no changes", got)
 	}
 	writeFile(t, work, "bin/kept", "changed\n")
-	writeFile(t, work, "bin/pumi", "binary\n")
+	writeFile(t, work, "bin/f31", "binary\n")
 	writeFile(t, work, "internal/.gitignore", "*.tmp\n")
 	writeFile(t, work, "internal/runner/x.tmp", "temporary\n")
 	// A file replaced by a directory, and a directory replaced by a file.

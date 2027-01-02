@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package shared
 
@@ -7,8 +7,8 @@ import (
 	"slices"
 	"testing"
 
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
 )
 
 // Verifies: JDG-005, JDG-007, BSO-001, BSO-005, EVD-006, EVD-007
@@ -17,7 +17,7 @@ func TestDisagreedQuestionsAreThoseTheCompareRunDidNotFindToAgree(t *testing.T) 
 	proof := []*harnessv1alpha1.Evidence{{Quote: &harnessv1alpha1.Evidence_Quote{Path: "main.go", FirstLine: 3, LastLine: 3, Text: "func main() {}"}}}
 	questions := []*workflowv1alpha1.PlanningOutput_Question{{Id: "q2"}, {Id: "q1"}}
 	answer := func(id string) *workflowv1alpha1.SecondOpinion_Answer {
-		// agrees is false on purpose: Pumi does not read it (BSO-001).
+		// agrees is false on purpose: Form 31 does not read it (BSO-001).
 		return &workflowv1alpha1.SecondOpinion_Answer{QuestionId: id, Answer: "b", Evidence: proof}
 	}
 	both := &workflowv1alpha1.SecondOpinion{Answers: []*workflowv1alpha1.SecondOpinion_Answer{answer("q1"), answer("q2")}}

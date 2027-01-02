@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: The Pumi Authors
+# SPDX-FileCopyrightText: The Form 31 Authors
 
 # "waiting" reads the reviews and has no gate (review-comments RVW-012).
 name: "small"
@@ -10,7 +10,7 @@ states {
   name: "waiting"
   wait { read_reviews: true }
   transitions {
-    trigger { event: "dev.getpumi.approval.recorded" }
+    trigger { event: "dev.form31.approval.recorded" }
     target: "done"
     action: "escalate"
   }

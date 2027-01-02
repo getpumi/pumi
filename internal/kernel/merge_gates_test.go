@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package kernel
 
@@ -11,13 +11,13 @@ import (
 
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	"getpumi.dev/pumi/api/events"
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
-	"getpumi.dev/pumi/internal/kernel/firstworkflow"
+	"form31.dev/form31/api/events"
+	controlplanev1alpha1 "form31.dev/form31/api/gen/form31/controlplane/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	runnerv1alpha1 "form31.dev/form31/api/gen/form31/runner/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
+	"form31.dev/form31/internal/kernel/firstworkflow"
 )
 
 // headCommitWriter is a fake wiring of the plan's head commit: it records
@@ -132,7 +132,7 @@ func TestTheHeadCommitHasTheTitleOfTheLastPlanningOutput(t *testing.T) {
 	}
 }
 
-// TestPlanningTitleReadsAsTheKernelDoes: the title that the wiring gives pumi
+// TestPlanningTitleReadsAsTheKernelDoes: the title that the wiring gives form31
 // branch is the one the kernel keeps of the same result.
 //
 // Verifies: MRG-011, MSG-002
@@ -172,7 +172,7 @@ func TestPlanningTitleReadsAsTheKernelDoes(t *testing.T) {
 }
 
 // TestUpdatedBaseReadsAsTheKernelDoes: the base commit that the wiring gives
-// pumi branch is the one the kernel takes from the same result.
+// f31 branch is the one the kernel takes from the same result.
 //
 // Verifies: MRG-011
 func TestUpdatedBaseReadsAsTheKernelDoes(t *testing.T) {

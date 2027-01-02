@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package controlplane_test
 
@@ -8,11 +8,11 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
-	"getpumi.dev/pumi/internal/controlplane"
-	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
-	"getpumi.dev/pumi/internal/controlplane/projections"
+	factsv1alpha1 "form31.dev/form31/api/gen/form31/facts/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
+	"form31.dev/form31/internal/controlplane"
+	"form31.dev/form31/internal/controlplane/embeddedlog"
+	"form31.dev/form31/internal/controlplane/projections"
 )
 
 // TestServerRefusesAnIdentityItCannotServe: the wiring gives each client an
@@ -50,7 +50,7 @@ func TestNewRefusesAWiringItCannotDecideWith(t *testing.T) {
 		"a policy that reads an undeclared fact": func(c *controlplane.Config) {
 			c.Policies = append(c.Policies, controlplane.PolicyFile{
 				Name: "bad.cedar",
-				Text: "@id(\"bad\")\nforbid (principal, action == Pumi::Action::\"merge\", resource) unless { context.specValid };\n",
+				Text: "@id(\"bad\")\nforbid (principal, action == Form31::Action::\"merge\", resource) unless { context.specValid };\n",
 			})
 		},
 		"a project with no name": func(c *controlplane.Config) { c.Project.Name = "" },

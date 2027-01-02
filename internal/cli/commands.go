@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package cli
 
@@ -15,20 +15,20 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"getpumi.dev/pumi/api/events"
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
-	"getpumi.dev/pumi/internal/shared"
+	"form31.dev/form31/api/events"
+	controlplanev1alpha1 "form31.dev/form31/api/gen/form31/controlplane/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
+	"form31.dev/form31/internal/shared"
 )
 
-// waiting is the state that pumi status shows for a plan that has not
+// waiting is the state that f31 status shows for a plan that has not
 // started, because the plans it depends on have not merged or no slot is
 // free (decision 0189).
 const waiting = "waiting"
 
-// plan is what the log says of one plan, for pumi status.
+// plan is what the log says of one plan, for f31 status.
 type plan struct {
 	name, track string
 	// refinement is whether a handoff document added the plan, which then
@@ -117,7 +117,7 @@ const arbitrateAction = "arbitrate"
 // mergeApprovalGate the gate of the state in which a plan waits for a
 // person's approval, whatever the workflow names that state.
 const (
-	planningOutputName = "pumi.workflow.v1alpha1.PlanningOutput"
+	planningOutputName = "form31.workflow.v1alpha1.PlanningOutput"
 	mergeApprovalGate  = "mergeApproval"
 )
 
@@ -322,7 +322,7 @@ func (p *plan) readResult(d *eventsv1alpha1.InvocationResult) error {
 	return nil
 }
 
-// stateOf returns the state that pumi status shows for p: the state its
+// stateOf returns the state that f31 status shows for p: the state its
 // last transition entered, or waiting before it started, or else the
 // workflow's initial state.
 func stateOf(p *plan, initial string) string {
@@ -467,7 +467,7 @@ func appendAsPerson(ctx context.Context, s *Session, e *cloudeventsv1.CloudEvent
 	return err
 }
 
-// addFlags are the flags of pumi add.
+// addFlags are the flags of f31 add.
 type addFlags struct {
 	track     string
 	dependsOn plans
@@ -493,7 +493,7 @@ func (p *plans) Set(v string) error {
 	return nil
 }
 
-// define defines the flags of pumi add.
+// define defines the flags of f31 add.
 func (a *addFlags) define(fs *flag.FlagSet) {
 	fs.StringVar(&a.track, "track", "", "the track the plan joins (required)")
 	fs.Var(&a.dependsOn, "depends-on", "a plan of the same track that the plan depends on; may be given more than once")
@@ -528,14 +528,14 @@ func (a *addFlags) add(ctx context.Context, s *Session, args []string, w io.Writ
 	return err
 }
 
-// changeFolder returns the folder of the plan's change, which pumi confirm
-// and pumi add --change take from a tree (requirements PLN-003, PLN-016).
+// changeFolder returns the folder of the plan's change, which f31 confirm
+// and f31 add --change take from a tree (requirements PLN-003, PLN-016).
 func changeFolder(plan string) string { return "openspec/changes/" + plan }
 
 // changeOf returns the tree that holds only the change folder of the plan
-// name in the commit of --change, as pumi confirm records it, or "" when
+// name in the commit of --change, as f31 confirm records it, or "" when
 // the flag is not given (requirement PLN-016). The plan's name must be a
-// change name (decision 0283), as pumi confirm requires, because it names
+// change name (decision 0283), as f31 confirm requires, because it names
 // the folder: a name with "/" would name a folder inside another change,
 // and one that ends with "/" a tree that git cannot read.
 func (a *addFlags) changeOf(ctx context.Context, name string) (string, error) {
@@ -546,7 +546,7 @@ func (a *addFlags) changeOf(ctx context.Context, name string) (string, error) {
 		return "", fmt.Errorf("the plan %q is not a change name of lowercase letters, digits and single hyphens, which --change needs to name its folder", name)
 	}
 	if a.changeTree == nil {
-		return "", errors.New("pumi add --change needs the wiring to read the clone's trees")
+		return "", errors.New("f31 add --change needs the wiring to read the clone's trees")
 	}
 	folder := changeFolder(name)
 	tree, ok, err := a.changeTree(ctx, a.changeCommit, folder)
@@ -559,7 +559,7 @@ func (a *addFlags) changeOf(ctx context.Context, name string) (string, error) {
 	return tree, nil
 }
 
-// results are the results that pumi ingest takes, by the name it is given.
+// results are the results that f31 ingest takes, by the name it is given.
 var results = map[string]eventsv1alpha1.CheckIngested_Result{
 	"passed":  eventsv1alpha1.CheckIngested_RESULT_PASSED,
 	"failed":  eventsv1alpha1.CheckIngested_RESULT_FAILED,
@@ -590,7 +590,7 @@ func ingest(ctx context.Context, s *Session, args []string, w io.Writer) error {
 	result, ok := results[word]
 	switch {
 	case !ok:
-		return fmt.Errorf("the result %q is not one that pumi takes: passed, failed or pending", word)
+		return fmt.Errorf("the result %q is not one that f31 takes: passed, failed or pending", word)
 	case !isCommitName(commit):
 		return fmt.Errorf("%q is not a commit: it is not 40 or 64 lower-case hex digits", commit)
 	case check == "":
@@ -633,7 +633,7 @@ func planOfCommit(ctx context.Context, s *Session, commit string) (string, error
 	}
 	if plan == "" {
 		return "", fmt.Errorf("no plan has the head commit %s: the log has no request of a DCO check that names it; "+
-			"it is the commit that pumi branch writes for a plan that has reached its DCO state", commit)
+			"it is the commit that f31 branch writes for a plan that has reached its DCO state", commit)
 	}
 	return plan, nil
 }

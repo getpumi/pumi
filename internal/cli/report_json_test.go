@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package cli
 
@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// The JSON keys of pumi report --json are its contract (requirement RPT-004),
+// The JSON keys of f31 report --json are its contract (requirement RPT-004),
 // so these types write them out and do not use the types that the code
 // encodes.
 
@@ -94,7 +94,7 @@ type docReport struct {
 	Tracks    []docTrack `json:"tracks"`
 }
 
-// jsonOf runs pumi report --json and returns the report it parses, which holds
+// jsonOf runs f31 report --json and returns the report it parses, which holds
 // no key that the types above lack.
 func jsonOf(t *testing.T, f *fakeLog) docReport {
 	t.Helper()
@@ -103,15 +103,15 @@ func jsonOf(t *testing.T, f *fakeLog) docReport {
 	dec.DisallowUnknownFields()
 	var rep docReport
 	if err := dec.Decode(&rep); err != nil {
-		t.Fatalf("pumi report --json does not print one JSON object with the keys of the contract: %v\n%s", err, out)
+		t.Fatalf("f31 report --json does not print one JSON object with the keys of the contract: %v\n%s", err, out)
 	}
 	if dec.More() {
-		t.Fatalf("pumi report --json prints more than one JSON object:\n%s", out)
+		t.Fatalf("f31 report --json prints more than one JSON object:\n%s", out)
 	}
 	return rep
 }
 
-// TestReportJSONHasTheNumbersOfTheText: pumi report --json prints one object
+// TestReportJSONHasTheNumbersOfTheText: f31 report --json prints one object
 // with the cost in microdollars and the lengths in seconds, and the same tokens,
 // cost, attempts, stops and comparison counts as the text.
 //
@@ -152,7 +152,7 @@ func TestReportJSONHasTheNumbersOfTheText(t *testing.T) {
 	}
 }
 
-// TestReportJSONHasTheStopsAndTheComparisonOfTheText: pumi report --json has the
+// TestReportJSONHasTheStopsAndTheComparisonOfTheText: f31 report --json has the
 // stops, in seconds, and the comparison counts of the text of the same log.
 //
 // Verifies: RPT-004

@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
-// Package coordinator keeps the projects that the Pumi service runs and starts
-// each one in its own goroutine, as pumi run runs a clone (requirement SVC-001,
+// Package coordinator keeps the projects that the Form 31 service runs and starts
+// each one in its own goroutine, as f31 run runs a clone (requirement SVC-001,
 // decision 0706). A project is a clone, its configuration file and its
 // environment, which the service keeps in its data directory: one directory per
 // project, holding its record and its environment file, which only the person
 // may read (requirement SVC-004, decision 0762).
 //
 // The coordinator holds no workflow logic and imports no component and no
-// third-party module. The function that runs one project, which cmd/pumi gives
+// third-party module. The function that runs one project, which cmd/f31 gives
 // it, is the only part that knows what running a clone is, and the router
 // reaches the coordinator only through an interface that the router declares
 // (requirement SVC-002).

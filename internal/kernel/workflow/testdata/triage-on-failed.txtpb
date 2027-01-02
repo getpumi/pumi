@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: The Pumi Authors
+# SPDX-FileCopyrightText: The Form 31 Authors
 
 # "reading-comments" reads the reviews and has a transition on failed marked
 # triage (review-comments RVW-012).
@@ -13,7 +13,7 @@ states {
     role: ROLE_AGENT
     kind: KIND_EXTERNAL_ACTION
     task: "plan"
-    output_message: "pumi.forge.v1alpha1.Reviews"
+    output_message: "form31.forge.v1alpha1.Reviews"
     forge_action: KIND_REVIEWS
   }
   transitions {

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-A judge can read the work it is asked to judge, whichever company's model runs it, and is told what else is in the tree it judges and where it came from, so it does not fail work for what Pumi itself put there.
+A judge can read the work it is asked to judge, whichever company's model runs it, and is told what else is in the tree it judges and where it came from, so it does not fail work for what Form 31 itself put there.
 
 Agreed by 215039+WalkingDisaster@users.noreply.github.com on 2026-12-04.
 
@@ -31,7 +31,7 @@ In the scenario `read-only`, the run SHALL also be asked to run a command that m
 - **THEN** the scenario fails, saying that the harness ran the command, which the capability list leaves out
 
 ### Requirement: [SEE-003] An agent run on the archived tree is told the change is archived
-When the project archives, every agent run of any role whose input tree is the tree the plan's last succeeded archive step left SHALL get a task section `## What Pumi put in the tree`. It SHALL say that Pumi archived the change before the run, into `openspec/changes/archive/<date>-<plan>/` with the date as YYYY-MM-DD, with its deltas applied to `openspec/specs/`, and that the run must not count that against the work (decision 0441).
+When the project archives, every agent run of any role whose input tree is the tree the plan's last succeeded archive step left SHALL get a task section `## What Form 31 put in the tree`. It SHALL say that Form 31 archived the change before the run, into `openspec/changes/archive/<date>-<plan>/` with the date as YYYY-MM-DD, with its deltas applied to `openspec/specs/`, and that the run must not count that against the work (decision 0441).
 
 #### Scenario: The audit after the archive step after implementing
 - **WHEN** the project archives after implementing, and the archive step succeeded with the tree that the conformance audit starts from
@@ -57,9 +57,9 @@ When the project archives, every agent run of any role whose input tree is the t
 - **WHEN** the kernel follows again the events of a plan whose archive step succeeded
 - **THEN** the conformance audit's task has the section, as before the restart
 
-### Requirement: [SEE-004] Pumi's own conformance auditor is told the change is archived
-With the configuration of Pumi's own runs, `.pumi/pumi.txtpb`, and its full workflow, the task of the conformance audit that starts from the tree the archive step left SHALL have the section of SEE-003, so that the auditor does not fail a tree for the archive step's output (getpumi/pumi#224).
+### Requirement: [SEE-004] Form 31's own conformance auditor is told the change is archived
+With the configuration of Form 31's own runs, `.form31/form31.txtpb`, and its full workflow, the task of the conformance audit that starts from the tree the archive step left SHALL have the section of SEE-003, so that the auditor does not fail a tree for the archive step's output (getpumi/pumi#224).
 
-#### Scenario: Pumi's own audit after the archive step
-- **WHEN** a plan runs Pumi's own full workflow with the archive step that `.pumi/pumi.txtpb` sets, and the archive step succeeded with the tree that the conformance audit starts from
-- **THEN** the audit's task has the section `## What Pumi put in the tree`, which names the plan's archive folder
+#### Scenario: Form 31's own audit after the archive step
+- **WHEN** a plan runs Form 31's own full workflow with the archive step that `.form31/form31.txtpb` sets, and the archive step succeeded with the tree that the conformance audit starts from
+- **THEN** the audit's task has the section `## What Form 31 put in the tree`, which names the plan's archive folder

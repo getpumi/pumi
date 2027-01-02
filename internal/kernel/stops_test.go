@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package kernel
 
@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"getpumi.dev/pumi/api/events"
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	"getpumi.dev/pumi/internal/kernel/workflow"
+	"form31.dev/form31/api/events"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
+	"form31.dev/form31/internal/kernel/workflow"
 )
 
 // The stops of an implementing run (decisions 0631 to 0633).
@@ -36,7 +36,7 @@ func stoppedIn(d *disputed, out string, deny ...string) []*cloudeventsv1.CloudEv
 }
 
 // answerStop follows a person's answer to the plan's escalation, with replan
-// as pumi answer --replan gives it, and fires its transition.
+// as f31 answer --replan gives it, and fires its transition.
 func answerStop(d *disputed, answer string, replan bool) []*cloudeventsv1.CloudEvent {
 	d.t.Helper()
 	e := answerWith(d.t, answer, replan)
@@ -45,7 +45,7 @@ func answerStop(d *disputed, answer string, replan bool) []*cloudeventsv1.CloudE
 }
 
 // answerWith returns a person's answer to the escalation of p1, with replan as
-// pumi answer --replan gives it.
+// f31 answer --replan gives it.
 func answerWith(t *testing.T, answer string, replan bool) *cloudeventsv1.CloudEvent {
 	t.Helper()
 	e, err := events.New(&eventsv1alpha1.EscalationResolved{Escalation: "raised", Person: "michael", Answer: answer, Replan: replan},
@@ -343,7 +343,7 @@ func checkOpen(t *testing.T, d *disputed, when string, open bool) {
 	}
 }
 
-// TestAReplanAnswerOpensTheSpecForPlanning: after pumi answer --replan, the
+// TestAReplanAnswerOpensTheSpecForPlanning: after f31 answer --replan, the
 // planning runs, and no other agent run, may write the plan's spec deltas, from
 // the run that the answer starts on and also after a restart, until plan review
 // passes the plan again (decision 0769).

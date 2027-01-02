@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package embeddedlog
 
@@ -17,8 +17,8 @@ import (
 
 	"google.golang.org/protobuf/encoding/protojson"
 
-	"getpumi.dev/pumi/api/events"
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
+	"form31.dev/form31/api/events"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
 )
 
 // head is the content of the head file: the position of the last committed
@@ -153,7 +153,7 @@ func readCommitted(path string, r *bufio.Reader, h *head, each func(rec record, 
 	return nil
 }
 
-// chainLine checks that line is the protojson of a Pumi event of the tenant
+// chainLine checks that line is the protojson of a Form 31 event of the tenant
 // Tenant whose prevhash is prev, the hash of the line before it or "" for the
 // first line, and returns its record without its offset.
 func chainLine(line []byte, prev string) (record, error) {
@@ -162,7 +162,7 @@ func chainLine(line []byte, prev string) (record, error) {
 		return record{}, fmt.Errorf("not the protojson of a CloudEvent: %w", err)
 	}
 	if err := events.Validate(&e); err != nil {
-		return record{}, fmt.Errorf("not a Pumi event: %w", err)
+		return record{}, fmt.Errorf("not a Form 31 event: %w", err)
 	}
 	attrs := e.GetAttributes()
 	if got := attrs[events.ExtensionTenant].GetCeString(); got != Tenant {

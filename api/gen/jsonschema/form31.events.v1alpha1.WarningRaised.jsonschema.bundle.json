@@ -1,0 +1,46 @@
+{
+  "$defs": {
+    "form31.events.v1alpha1.WarningRaised.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "WarningRaised is the data of dev.form31.warning.raised: a warned gate's\n warning. The control plane appends it with the decision.made of a warned\n gate that let the work go on (decision 0352).",
+      "properties": {
+        "decision": {
+          "default": "",
+          "description": "The id of the dev.form31.decision.made event that let the work go on.\n Empty on a warning that a gate-role runner reports.",
+          "type": "string"
+        },
+        "gate": {
+          "default": "",
+          "description": "The gate.",
+          "type": "string"
+        },
+        "message": {
+          "default": "",
+          "description": "What the gate warns about.",
+          "type": "string"
+        },
+        "plan": {
+          "default": "",
+          "description": "The plan whose tree the gate passed. Empty on a warning that a\n gate-role runner reports.",
+          "type": "string"
+        },
+        "project": {
+          "default": "",
+          "description": "The project. The warnings.open fact is keyed by project (decision 0136).",
+          "type": "string"
+        },
+        "tree": {
+          "default": "",
+          "description": "The tree the warning is about.",
+          "type": "string"
+        }
+      },
+      "title": "Warning Raised",
+      "type": "object"
+    }
+  },
+  "$id": "form31.events.v1alpha1.WarningRaised.jsonschema.bundle.json",
+  "$ref": "#/$defs/form31.events.v1alpha1.WarningRaised.jsonschema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

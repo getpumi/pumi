@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 // Package clocktest holds the one fake of controlplane.Clock that tests use,
 // so that a test moves the control plane's time, such as past a lease
@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"getpumi.dev/pumi/internal/controlplane"
+	"form31.dev/form31/internal/controlplane"
 )
 
 // Clock is a controlplane.Clock whose time moves only when Advance moves it.

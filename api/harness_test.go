@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package api
 
@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
@@ -23,8 +23,8 @@ func valueNames(e protoreflect.EnumDescriptor) []string {
 
 func TestHarnessHasNoService(t *testing.T) {
 	t.Parallel()
-	if n := harnessv1alpha1.File_pumi_harness_v1alpha1_harness_proto.Services().Len(); n != 0 {
-		t.Errorf("pumi.harness.v1alpha1 has %d services, want none (decision 0152)", n)
+	if n := harnessv1alpha1.File_form31_harness_v1alpha1_harness_proto.Services().Len(); n != 0 {
+		t.Errorf("form31.harness.v1alpha1 has %d services, want none (decision 0152)", n)
 	}
 }
 
@@ -70,16 +70,16 @@ func TestTheHarnessInvocationOfAnExternalActionHasTheForge(t *testing.T) {
 	t.Parallel()
 	inv := (&harnessv1alpha1.Invocation{}).ProtoReflect().Descriptor()
 	f := fieldOf(t, inv, "forge")
-	if f.Number() != 15 || f.Message() == nil || f.Message().FullName() != "pumi.harness.v1alpha1.Forge" {
-		t.Fatal("Invocation.forge is not a pumi.harness.v1alpha1.Forge with the number 15")
+	if f.Number() != 15 || f.Message() == nil || f.Message().FullName() != "form31.harness.v1alpha1.Forge" {
+		t.Fatal("Invocation.forge is not a form31.harness.v1alpha1.Forge with the number 15")
 	}
 	forge := f.Message()
 	if got, want := fieldNames(forge), []string{"action", "repository", "token_env", "url"}; !slices.Equal(got, want) {
 		t.Fatalf("Forge has %q, want %q", got, want)
 	}
 	action := fieldOf(t, forge, "action").Message()
-	if action == nil || action.FullName() != "pumi.harness.v1alpha1.ForgeAction" {
-		t.Fatal("Forge.action is not a pumi.harness.v1alpha1.ForgeAction")
+	if action == nil || action.FullName() != "form31.harness.v1alpha1.ForgeAction" {
+		t.Fatal("Forge.action is not a form31.harness.v1alpha1.ForgeAction")
 	}
 	want := []string{"body", "branch", "decision", "head_commit", "kind", "merge_message", "start", "title", "trunk"}
 	if got := fieldNames(action); !slices.Equal(got, want) {
@@ -89,7 +89,7 @@ func TestTheHarnessInvocationOfAnExternalActionHasTheForge(t *testing.T) {
 	if got := valueNames(fieldOf(t, action, "kind").Enum()); !slices.Equal(got, kinds) {
 		t.Errorf("ForgeAction.Kind is %q, want %q", got, kinds)
 	}
-	if m := fieldOf(t, action, "head_commit").Message(); m == nil || m.FullName() != "pumi.harness.v1alpha1.Commit" {
+	if m := fieldOf(t, action, "head_commit").Message(); m == nil || m.FullName() != "form31.harness.v1alpha1.Commit" {
 		t.Error("ForgeAction.head_commit is not a Commit")
 	}
 	for _, name := range slices.Concat(fieldNames(forge), fieldNames(action)) {

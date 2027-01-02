@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package kernel
 
@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"getpumi.dev/pumi/api/events"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	"form31.dev/form31/api/events"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
 )
 
 // TestAPersonsAnswerReachesTheNextAgentRun: after a person answers the plan's
@@ -120,7 +120,7 @@ func TestEveryAnswerStaysInThePlanningTasksUntilPlanReviewPasses(t *testing.T) {
 	checkNoSection(t, d.nextTask("planning"), answerHeading)
 }
 
-// TestAReplanAnswerStaysInThePlanningTasks: after pumi answer --replan, every
+// TestAReplanAnswerStaysInThePlanningTasks: after f31 answer --replan, every
 // planning task gives the implementer's question and the answer, with a later
 // answer after it, also after a second opinion and a restart, until plan review
 // passes the plan again (decision 0768).

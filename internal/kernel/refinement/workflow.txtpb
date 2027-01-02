@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: The Pumi Authors
+# SPDX-FileCopyrightText: The Form 31 Authors
 
 # The refinement workflow, which the refinement plan of a handed-over epic
 # runs in place of the workflow of the configuration (decisions 0317, 0319
 # and 0337). It is built into the release and pinned with the kernel version,
 # as the first workflow is (decision 0166); the schema is
-# pumi.workflow.v1alpha1.Workflow (decisions 0167 and 0168). The task texts
+# form31.workflow.v1alpha1.Workflow (decisions 0167 and 0168). The task texts
 # of its check and its writing are the files check-epic.md and
 # write-changes.md beside this file, as the first workflow's task texts are.
 #
 # It holds the check of the narratives, the writing of the plans' changes,
 # the wait for a person's confirmation of their order, and two final states,
 # neither of which merges (decisions 0337, 0342 and 0344). It has no door
-# state: pumi refine refuses an incomplete handoff document before it
+# state: f31 refine refuses an incomplete handoff document before it
 # appends anything, which is the refinement plan's door check (decision
 # 0337). The plan starts as soon as it is added and holds no slot of the
 # parallelism setting, also while its check or its writing runs (decisions
@@ -39,14 +39,14 @@ states {
   name: "active"
   wait {}
   transitions {
-    trigger { event: "dev.getpumi.cancel.requested" }
+    trigger { event: "dev.form31.cancel.requested" }
     target: "sent-back"
     action: "cancel"
   }
 }
 
 # 1. Check (initial, gate role, decisions 0322 and 0323): an agent on the
-# refinement-checker model role reads the handoff document that pumi refine
+# refinement-checker model role reads the handoff document that f31 refine
 # kept in the log, as the kernel gives it in the task, and returns a verdict,
 # the findings of a send-back with their evidence, and notes for planning. To
 # refining on the refinementCheck gate, which needs a pass verdict with no
@@ -64,7 +64,7 @@ states {
     kind: KIND_HARNESS
     model_role: "refinement-checker"
     task: "check-epic"
-    output_message: "pumi.workflow.v1alpha1.RefinementCheckOutput"
+    output_message: "form31.workflow.v1alpha1.RefinementCheckOutput"
     handoff: true
   }
   transitions {
@@ -132,32 +132,32 @@ states {
   parent: "active"
   wait {}
   transitions {
-    trigger { event: "dev.getpumi.override.recorded" }
+    trigger { event: "dev.form31.override.recorded" }
     target: "refining"
     action: "refinementCheck"
   }
   transitions {
-    trigger { event: "dev.getpumi.override.recorded" }
+    trigger { event: "dev.form31.override.recorded" }
     target: "check-escalated"
     action: "escalate"
   }
   transitions {
-    trigger { event: "dev.getpumi.approval.recorded" }
+    trigger { event: "dev.form31.approval.recorded" }
     target: "refining"
     action: "refinementCheck"
   }
   transitions {
-    trigger { event: "dev.getpumi.approval.recorded" }
+    trigger { event: "dev.form31.approval.recorded" }
     target: "check-escalated"
     action: "escalate"
   }
   transitions {
-    trigger { event: "dev.getpumi.escalation.resolved" }
+    trigger { event: "dev.form31.escalation.resolved" }
     target: "check"
     action: "resume"
   }
   transitions {
-    trigger { event: "dev.getpumi.escalation.resolved" }
+    trigger { event: "dev.form31.escalation.resolved" }
     target: "check-escalated"
     action: "escalate"
   }
@@ -171,22 +171,22 @@ states {
   parent: "active"
   wait {}
   transitions {
-    trigger { event: "dev.getpumi.grant.allowed" }
+    trigger { event: "dev.form31.grant.allowed" }
     target: "check"
     action: "resume"
   }
   transitions {
-    trigger { event: "dev.getpumi.grant.allowed" }
+    trigger { event: "dev.form31.grant.allowed" }
     target: "check-asking"
     action: "escalate"
   }
   transitions {
-    trigger { event: "dev.getpumi.grant.refused" }
+    trigger { event: "dev.form31.grant.refused" }
     target: "check"
     action: "resume"
   }
   transitions {
-    trigger { event: "dev.getpumi.grant.refused" }
+    trigger { event: "dev.form31.grant.refused" }
     target: "check-asking"
     action: "escalate"
   }
@@ -206,7 +206,7 @@ states {
     kind: KIND_HARNESS
     model_role: "planner"
     task: "write-changes"
-    output_message: "pumi.workflow.v1alpha1.RefiningOutput"
+    output_message: "form31.workflow.v1alpha1.RefiningOutput"
     handoff: true
   }
   transitions {
@@ -266,12 +266,12 @@ states {
   parent: "active"
   wait {}
   transitions {
-    trigger { event: "dev.getpumi.escalation.resolved" }
+    trigger { event: "dev.form31.escalation.resolved" }
     target: "refining"
     action: "resume"
   }
   transitions {
-    trigger { event: "dev.getpumi.escalation.resolved" }
+    trigger { event: "dev.form31.escalation.resolved" }
     target: "confirming-escalated"
     action: "escalate"
   }
@@ -285,29 +285,29 @@ states {
   parent: "active"
   wait {}
   transitions {
-    trigger { event: "dev.getpumi.grant.allowed" }
+    trigger { event: "dev.form31.grant.allowed" }
     target: "refining"
     action: "resume"
   }
   transitions {
-    trigger { event: "dev.getpumi.grant.allowed" }
+    trigger { event: "dev.form31.grant.allowed" }
     target: "refining-asking"
     action: "escalate"
   }
   transitions {
-    trigger { event: "dev.getpumi.grant.refused" }
+    trigger { event: "dev.form31.grant.refused" }
     target: "refining"
     action: "resume"
   }
   transitions {
-    trigger { event: "dev.getpumi.grant.refused" }
+    trigger { event: "dev.form31.grant.refused" }
     target: "refining-asking"
     action: "escalate"
   }
 }
 
 # 3. Confirming: wait for a person's confirmation of the proposed order,
-# which pumi confirm records as an approval in the same append as the plans
+# which f31 confirm records as an approval in the same append as the plans
 # (decisions 0342 and 0344). On approval.recorded: to refined on the
 # confirmation gate, which needs a person's approval of the tree (decision
 # 0345); otherwise escalate. Nothing here escalates on its own: a person who
@@ -318,12 +318,12 @@ states {
   gate: "confirmation"
   wait {}
   transitions {
-    trigger { event: "dev.getpumi.approval.recorded" }
+    trigger { event: "dev.form31.approval.recorded" }
     target: "refined"
     action: "confirmation"
   }
   transitions {
-    trigger { event: "dev.getpumi.approval.recorded" }
+    trigger { event: "dev.form31.approval.recorded" }
     target: "confirming"
     action: "escalate"
   }

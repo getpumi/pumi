@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package license
 
@@ -13,7 +13,7 @@ import (
 	"strings"
 )
 
-// Policy is .pumi/licenses.json (decision 0112): the licenses that pass
+// Policy is .form31/licenses.json (decision 0112): the licenses that pass
 // (decision 0075) and the licenses that pass only for a module with an
 // exception (decision 0078). Every license is an SPDX identifier, as Trivy
 // reports it.
@@ -22,7 +22,7 @@ type Policy struct {
 	ByException []string `json:"by_exception"`
 }
 
-// Exception is one entry of .pumi/license-exceptions.json: the module, the
+// Exception is one entry of .form31/license-exceptions.json: the module, the
 // license it was approved under and the reason (decision 0078). For a module
 // that go.mod replaces with another module, the entry names the replacement,
 // which is the code the binaries include. JSON has no
@@ -47,7 +47,7 @@ func decodeStrict(data []byte, v any) error {
 	return nil
 }
 
-// ParsePolicy reads .pumi/licenses.json. It requires both lists, a license
+// ParsePolicy reads .form31/licenses.json. It requires both lists, a license
 // in "allowed", and each license at most once in the two lists together.
 func ParsePolicy(data []byte) (*Policy, error) {
 	var p Policy
@@ -73,7 +73,7 @@ func ParsePolicy(data []byte) (*Policy, error) {
 	return &p, nil
 }
 
-// ParseExceptions reads .pumi/license-exceptions.json. It requires every
+// ParseExceptions reads .form31/license-exceptions.json. It requires every
 // field, each module at most once, and a license that p lets pass by
 // exception: an exception for a license that passes anyway is not needed,
 // and one for a license that never passes is not possible (decision 0075).
@@ -99,7 +99,7 @@ func ParseExceptions(data []byte, p *Policy) ([]Exception, error) {
 		}
 		seen[e.Module] = true
 		if !slices.Contains(p.ByException, e.License) {
-			return nil, fmt.Errorf("exception %d: %s is not a license that passes by exception in .pumi/licenses.json", i+1, e.License)
+			return nil, fmt.Errorf("exception %d: %s is not a license that passes by exception in .form31/licenses.json", i+1, e.License)
 		}
 	}
 	return file.Exceptions, nil

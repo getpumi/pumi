@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package license
 
@@ -68,7 +68,7 @@ func TestEvaluate(t *testing.T) {
 		"MPL-2.0 without an exception fails": {
 			in: func(t *testing.T) Input { return input(t, "gomod.json", "goroot-license.json", []Module{goVersion}) },
 			want: []string{
-				"github.com/hashicorp/go-version v1.9.0: is under MPL-2.0, which passes only with an exception in .pumi/license-exceptions.json (decisions 0075 and 0078)",
+				"github.com/hashicorp/go-version v1.9.0: is under MPL-2.0, which passes only with an exception in .form31/license-exceptions.json (decisions 0075 and 0078)",
 			},
 		},
 		"MPL-2.0 with an exception passes": {

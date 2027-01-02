@@ -2,7 +2,7 @@
 
 ## Purpose
 
-When the main branch moves on before a change is merged, Pumi brings the change up to date, runs every check and judge on the new result, and asks the person to approve it again. When the two cannot be combined without a conflict, the change goes back to the agent.
+When the main branch moves on before a change is merged, Form 31 brings the change up to date, runs every check and judge on the new result, and asks the person to approve it again. When the two cannot be combined without a conflict, the change goes back to the agent.
 
 Agreed by 215039+WalkingDisaster@users.noreply.github.com on 2026-12-08.
 
@@ -24,21 +24,21 @@ When the merge is denied, the first workflow's `ready-to-merge` state SHALL go o
 - **THEN** the plan enters `merging`, and not `updating`
 
 ### Requirement: [UPD-002] The update fetches the trunk
-The `api` module SHALL define the forge action update, whose output `pumi.forge.v1alpha1.Update` holds the trunk's head commit and its tree: the forge adapter fetches it into the workspace's repository with its history back to the head commit's parent and their objects, and changes nothing on the forge. `updating` SHALL start it with the task `update`; one that fails or is in doubt SHALL run again, then escalate, and the kernel SHALL NOT ask whether it happened.
+The `api` module SHALL define the forge action update, whose output `form31.forge.v1alpha1.Update` holds the trunk's head commit and its tree: the forge adapter fetches it into the workspace's repository with its history back to the head commit's parent and their objects, and changes nothing on the forge. `updating` SHALL start it with the task `update`; one that fails or is in doubt SHALL run again, then escalate, and the kernel SHALL NOT ask whether it happened.
 
 #### Scenario: The document of the update
 - **WHEN** the plan `a1`, whose trunk is `main`, enters `updating` with the tree `t1`
-- **THEN** the kernel requests an external action with the task `update`, the output `pumi.forge.v1alpha1.Update` and a document whose forge action is the update, with the plan's head commit of `t1` and the trunk `main`
+- **THEN** the kernel requests an external action with the task `update`, the output `form31.forge.v1alpha1.Update` and a document whose forge action is the update, with the plan's head commit of `t1` and the trunk `main`
 
 #### Scenario: An update in doubt
-- **WHEN** pumi run starts again while the update of a plan was requested and never finished
+- **WHEN** f31 run starts again while the update of a plan was requested and never finished
 - **THEN** the kernel does not ask whether it happened, and `updating` runs the update again as a new invocation
 
 #### Scenario: An update that fails
 - **WHEN** the update fails and its retry is denied
 - **THEN** the plan waits in `updating-escalated`, and a person's answer sends it back to `updating` by resume
 
-### Requirement: [UPD-003] Pumi merges the trunk into the plan
+### Requirement: [UPD-003] Form 31 merges the trunk into the plan
 For an update that succeeds, the runner SHALL copy the trunk commit, with its history back to the head commit's parent and their objects, from the workspace's repository into the project's, and three-way merge it into the head commit. The result's tree SHALL be the merged tree; its output SHALL list each conflicting path, whether its file holds conflict markers and which sides hold it. The runner SHALL fail an update whose commit, history or tree is missing or wrong.
 
 #### Scenario: No conflict
@@ -69,7 +69,7 @@ After an update that succeeds, the kernel SHALL take its trunk commit as the pla
 - **THEN** the plan's tree is `t2`, its base commit is `c2`, and its next head commit is the commit of `t2` whose parent is `c2`
 
 #### Scenario: After a restart
-- **WHEN** pumi run starts again after that update
+- **WHEN** f31 run starts again after that update
 - **THEN** the plan's base commit is `c2` and its base tree is the tree of `c2`, not the base of its first invocation
 
 #### Scenario: A plan with a change tree
@@ -143,11 +143,11 @@ The workflow loader SHALL refuse `behind` on a transition that is not on `result
 - **WHEN** a fake adapter reports the trunk commit from before the trunk moved, reports the new one without fetching it into the workspace's repository, or fetches it without its history
 - **THEN** the update scenario fails, and only it
 
-### Requirement: [UPD-010] pumi run brings an approved plan up to date
-pumi run with the first workflow SHALL take a plan whose head fell behind the trunk after `pumi approve` through `updating`, the checks and `awaiting-approval` again, and to `merged` after a second `pumi approve`, merging its new head commit; a plan whose update conflicts SHALL go back to `implementing`. No `pumi` command other than `add` and `approve` SHALL be needed.
+### Requirement: [UPD-010] f31 run brings an approved plan up to date
+f31 run with the first workflow SHALL take a plan whose head fell behind the trunk after `f31 approve` through `updating`, the checks and `awaiting-approval` again, and to `merged` after a second `f31 approve`, merging its new head commit; a plan whose update conflicts SHALL go back to `implementing`. No `f31` command other than `add` and `approve` SHALL be needed.
 
 #### Scenario: A run that updates and merges
-- **WHEN** pumi run takes a plan of the first workflow with the test adapter as its forge adapter, whose first head state read reports the head behind and whose update reports a trunk commit that changed another file, and a person runs `pumi add` and `pumi approve` twice
+- **WHEN** f31 run takes a plan of the first workflow with the test adapter as its forge adapter, whose first head state read reports the head behind and whose update reports a trunk commit that changed another file, and a person runs `f31 add` and `f31 approve` twice
 - **THEN** the plan reaches `merged`, the log holds two pushes and a merge.performed of the head commit whose parent is that trunk commit, and the merged tree holds the trunk's change
 
 #### Scenario: A run whose update conflicts

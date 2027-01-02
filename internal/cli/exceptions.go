@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package cli
 
@@ -9,11 +9,11 @@ import (
 	"io"
 	"slices"
 
-	"getpumi.dev/pumi/api/events"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
-	"getpumi.dev/pumi/internal/shared"
+	"form31.dev/form31/api/events"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
+	"form31.dev/form31/internal/shared"
 )
 
 // This file holds what a person sees and does of an agent's request for an
@@ -117,12 +117,12 @@ func waitsForApproval(wf *workflowv1alpha1.Workflow, p *plan) bool {
 	return false
 }
 
-// refuseApprovalWait returns the error of pumi answer for a plan that waits for
-// a person's approval of an exception, which is answered with pumi grant, or nil
+// refuseApprovalWait returns the error of f31 answer for a plan that waits for
+// a person's approval of an exception, which is answered with f31 grant, or nil
 // for any other plan (requirement EXC-011).
 func refuseApprovalWait(wf *workflowv1alpha1.Workflow, p *plan) error {
 	if waitsForApproval(wf, p) {
-		return fmt.Errorf("the plan %s waits for your approval of an exception: answer with `pumi grant %s yes` or `pumi grant %s no <reason>`, not with pumi answer",
+		return fmt.Errorf("the plan %s waits for your approval of an exception: answer with `f31 grant %s yes` or `f31 grant %s no <reason>`, not with f31 answer",
 			p.name, p.name, p.name)
 	}
 	return nil

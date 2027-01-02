@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package blobstore
 
@@ -20,17 +20,17 @@ func hashOf(content string) string {
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
-// newLocal returns a local store in a new pumi directory, closed when the
+// newLocal returns a local store in a new form31 directory, closed when the
 // test ends, and the directory.
 func newLocal(t *testing.T) (*Local, string) {
 	t.Helper()
-	pumi := t.TempDir()
-	l, err := OpenLocal(pumi)
+	form31 := t.TempDir()
+	l, err := OpenLocal(form31)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = l.Close() })
-	return l, pumi
+	return l, form31
 }
 
 // entries returns the names in the directory dir.
@@ -49,7 +49,7 @@ func entries(t *testing.T, dir string) []string {
 
 func TestWriteAndRead(t *testing.T) {
 	t.Parallel()
-	l, pumi := newLocal(t)
+	l, form31 := newLocal(t)
 	hash, err := l.Put(t.Context(), "local", strings.NewReader("report\n"))
 	if err != nil {
 		t.Fatal(err)
@@ -58,7 +58,7 @@ func TestWriteAndRead(t *testing.T) {
 		t.Errorf("Put = %s, want %s", hash, hashOf("report\n"))
 	}
 	hex := strings.TrimPrefix(hash, "sha256:")
-	if got := entries(t, filepath.Join(pumi, "blobs", "local")); len(got) != 1 || got[0] != hex {
+	if got := entries(t, filepath.Join(form31, "blobs", "local")); len(got) != 1 || got[0] != hex {
 		t.Errorf("blobs/local holds %q, want only %s (decision 0232)", got, hex)
 	}
 	content, err := l.Get(t.Context(), "local", hash)
@@ -81,7 +81,7 @@ func TestAnEmptyBlob(t *testing.T) {
 
 func TestTheSameBlobTwice(t *testing.T) {
 	t.Parallel()
-	l, pumi := newLocal(t)
+	l, form31 := newLocal(t)
 	first, err := l.Put(t.Context(), "local", strings.NewReader("same"))
 	if err != nil {
 		t.Fatal(err)
@@ -93,7 +93,7 @@ func TestTheSameBlobTwice(t *testing.T) {
 	if first != second {
 		t.Errorf("the hashes are %s and %s, want the same", first, second)
 	}
-	if got := entries(t, filepath.Join(pumi, "blobs", "local")); len(got) != 1 {
+	if got := entries(t, filepath.Join(form31, "blobs", "local")); len(got) != 1 {
 		t.Errorf("blobs/local holds %q, want one blob", got)
 	}
 	if content, err := l.Get(t.Context(), "local", first); err != nil || string(content) != "same" {
@@ -112,12 +112,12 @@ func TestAMissingBlob(t *testing.T) {
 
 func TestADamagedBlobIsRefused(t *testing.T) {
 	t.Parallel()
-	l, pumi := newLocal(t)
+	l, form31 := newLocal(t)
 	hash, err := l.Put(t.Context(), "local", strings.NewReader("report\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	root, err := os.OpenRoot(pumi)
+	root, err := os.OpenRoot(form31)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,12 +137,12 @@ func TestADamagedBlobIsRefused(t *testing.T) {
 
 func TestWritingTheSameBlobAgainReplacesADamagedOne(t *testing.T) {
 	t.Parallel()
-	l, pumi := newLocal(t)
+	l, form31 := newLocal(t)
 	hash, err := l.Put(t.Context(), "local", strings.NewReader("report\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	root, err := os.OpenRoot(pumi)
+	root, err := os.OpenRoot(form31)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +160,7 @@ func TestWritingTheSameBlobAgainReplacesADamagedOne(t *testing.T) {
 
 func TestTwoTenants(t *testing.T) {
 	t.Parallel()
-	l, pumi := newLocal(t)
+	l, form31 := newLocal(t)
 	a, err := l.Put(t.Context(), "tenant-a", strings.NewReader("shared content"))
 	if err != nil {
 		t.Fatal(err)
@@ -178,7 +178,7 @@ func TestTwoTenants(t *testing.T) {
 	// Identical content is stored once for each tenant, never shared.
 	hex := strings.TrimPrefix(a, "sha256:")
 	for _, tenant := range []string{"tenant-a", "tenant-b"} {
-		if got := entries(t, filepath.Join(pumi, "blobs", tenant)); len(got) != 1 || got[0] != hex {
+		if got := entries(t, filepath.Join(form31, "blobs", tenant)); len(got) != 1 || got[0] != hex {
 			t.Errorf("blobs/%s holds %q, want only %s", tenant, got, hex)
 		}
 	}
@@ -186,7 +186,7 @@ func TestTwoTenants(t *testing.T) {
 
 func TestABadTenantIsRefused(t *testing.T) {
 	t.Parallel()
-	l, pumi := newLocal(t)
+	l, form31 := newLocal(t)
 	for _, tenant := range []string{"", ".", "..", "a/b", `a\b`, ".hidden", "a b", "../escape"} {
 		if _, err := l.Put(t.Context(), tenant, strings.NewReader("x")); err == nil {
 			t.Errorf("Put with the tenant %q = nil; want an error", tenant)
@@ -195,8 +195,8 @@ func TestABadTenantIsRefused(t *testing.T) {
 			t.Errorf("Get with the tenant %q = %v; want an error other than ErrNotFound", tenant, err)
 		}
 	}
-	if _, err := os.Stat(filepath.Join(pumi, "blobs")); err == nil {
-		if got := entries(t, filepath.Join(pumi, "blobs")); len(got) != 0 {
+	if _, err := os.Stat(filepath.Join(form31, "blobs")); err == nil {
+		if got := entries(t, filepath.Join(form31, "blobs")); len(got) != 0 {
 			t.Errorf("blobs holds %q after refused writes", got)
 		}
 	}
@@ -229,11 +229,11 @@ func (f *failingReader) Read(p []byte) (int, error) {
 
 func TestAFailedWriteLeavesNoBlob(t *testing.T) {
 	t.Parallel()
-	l, pumi := newLocal(t)
+	l, form31 := newLocal(t)
 	if _, err := l.Put(t.Context(), "local", &failingReader{strings.NewReader("part of it")}); err == nil {
 		t.Fatal("Put = nil; want the read's error")
 	}
-	if got := entries(t, filepath.Join(pumi, "blobs", "local")); len(got) != 0 {
+	if got := entries(t, filepath.Join(form31, "blobs", "local")); len(got) != 0 {
 		t.Errorf("blobs/local holds %q after a failed write, want nothing", got)
 	}
 	if _, err := l.Get(t.Context(), "local", hashOf("part of it")); !errors.Is(err, ErrNotFound) {
@@ -246,12 +246,12 @@ func TestACrashBeforeTheRenameLeavesNoBlob(t *testing.T) {
 	// The process stops after the content is written and synced to the
 	// temporary file and before the rename: the blob is absent, and the
 	// temporary file, whose name is not a hash, is never read as one.
-	l, pumi := newLocal(t)
+	l, form31 := newLocal(t)
 	l.crash = func(step string) bool { return step == "rename" }
 	if _, err := l.Put(t.Context(), "local", strings.NewReader("report\n")); !errors.Is(err, errCrashed) {
 		t.Fatalf("Put = %v; want the crash", err)
 	}
-	left := entries(t, filepath.Join(pumi, "blobs", "local"))
+	left := entries(t, filepath.Join(form31, "blobs", "local"))
 	if len(left) != 1 || !strings.HasPrefix(left[0], tempPrefix) {
 		t.Fatalf("blobs/local holds %q, want one temporary file", left)
 	}
@@ -326,13 +326,13 @@ func crashedPut(t *testing.T, l *Local, tenant, content string) {
 	}
 }
 
-// reopen closes l and opens the store in pumi again.
-func reopen(t *testing.T, l *Local, pumi string) *Local {
+// reopen closes l and opens the store in f31 again.
+func reopen(t *testing.T, l *Local, form31 string) *Local {
 	t.Helper()
 	if err := l.Close(); err != nil {
 		t.Fatal(err)
 	}
-	again, err := OpenLocal(pumi)
+	again, err := OpenLocal(form31)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -342,7 +342,7 @@ func reopen(t *testing.T, l *Local, pumi string) *Local {
 
 func TestOpeningRemovesTheTemporaryFilesThatACrashLeft(t *testing.T) {
 	t.Parallel()
-	l, pumi := newLocal(t)
+	l, form31 := newLocal(t)
 	a, err := l.Put(t.Context(), "tenant-a", strings.NewReader("kept a"))
 	if err != nil {
 		t.Fatal(err)
@@ -354,13 +354,13 @@ func TestOpeningRemovesTheTemporaryFilesThatACrashLeft(t *testing.T) {
 	crashedPut(t, l, "tenant-a", "lost a")
 	crashedPut(t, l, "tenant-b", "lost b")
 	for _, tenant := range []string{"tenant-a", "tenant-b"} {
-		if got := entries(t, filepath.Join(pumi, "blobs", tenant)); len(got) != 2 || !strings.HasPrefix(got[0], tempPrefix) {
+		if got := entries(t, filepath.Join(form31, "blobs", tenant)); len(got) != 2 || !strings.HasPrefix(got[0], tempPrefix) {
 			t.Fatalf("blobs/%s holds %q before the store is opened again, want a temporary file and a blob", tenant, got)
 		}
 	}
 	// A file whose name is not a temporary file's is not the store's to
 	// remove.
-	root, err := os.OpenRoot(pumi)
+	root, err := os.OpenRoot(form31)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -368,13 +368,13 @@ func TestOpeningRemovesTheTemporaryFilesThatACrashLeft(t *testing.T) {
 	if err := root.WriteFile(filepath.Join("blobs", "tenant-a", "notes"), []byte("someone's notes"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	l = reopen(t, l, pumi)
+	l = reopen(t, l, form31)
 	// A hash sorts before "notes": its digits and letters a to f come first.
 	wantA := []string{strings.TrimPrefix(a, "sha256:"), "notes"}
-	if got := entries(t, filepath.Join(pumi, "blobs", "tenant-a")); strings.Join(got, ",") != strings.Join(wantA, ",") {
+	if got := entries(t, filepath.Join(form31, "blobs", "tenant-a")); strings.Join(got, ",") != strings.Join(wantA, ",") {
 		t.Errorf("blobs/tenant-a holds %q after the store was opened again, want %q", got, wantA)
 	}
-	if got := entries(t, filepath.Join(pumi, "blobs", "tenant-b")); len(got) != 1 || got[0] != strings.TrimPrefix(b, "sha256:") {
+	if got := entries(t, filepath.Join(form31, "blobs", "tenant-b")); len(got) != 1 || got[0] != strings.TrimPrefix(b, "sha256:") {
 		t.Errorf("blobs/tenant-b holds %q after the store was opened again, want only its blob", got)
 	}
 	for tenant, hash := range map[string]string{"tenant-a": a, "tenant-b": b} {
@@ -386,20 +386,20 @@ func TestOpeningRemovesTheTemporaryFilesThatACrashLeft(t *testing.T) {
 
 func TestOpeningLeavesAStoreWithNoTemporaryFilesUnchanged(t *testing.T) {
 	t.Parallel()
-	l, pumi := newLocal(t)
+	l, form31 := newLocal(t)
 	hash, err := l.Put(t.Context(), "local", strings.NewReader("kept"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	info, err := os.Stat(filepath.Join(pumi, "blobs", "local", strings.TrimPrefix(hash, "sha256:")))
+	info, err := os.Stat(filepath.Join(form31, "blobs", "local", strings.TrimPrefix(hash, "sha256:")))
 	if err != nil {
 		t.Fatal(err)
 	}
-	l = reopen(t, l, pumi)
-	if got := entries(t, filepath.Join(pumi, "blobs", "local")); len(got) != 1 || got[0] != strings.TrimPrefix(hash, "sha256:") {
+	l = reopen(t, l, form31)
+	if got := entries(t, filepath.Join(form31, "blobs", "local")); len(got) != 1 || got[0] != strings.TrimPrefix(hash, "sha256:") {
 		t.Errorf("blobs/local holds %q, want only its blob", got)
 	}
-	again, err := os.Stat(filepath.Join(pumi, "blobs", "local", strings.TrimPrefix(hash, "sha256:")))
+	again, err := os.Stat(filepath.Join(form31, "blobs", "local", strings.TrimPrefix(hash, "sha256:")))
 	if err != nil || !again.ModTime().Equal(info.ModTime()) {
 		t.Errorf("the blob changed when the store was opened again: %v, %v", again, err)
 	}
@@ -410,13 +410,13 @@ func TestOpeningLeavesAStoreWithNoTemporaryFilesUnchanged(t *testing.T) {
 
 func TestOpeningAStoreWithNoBlobs(t *testing.T) {
 	t.Parallel()
-	pumi := t.TempDir()
-	l, err := OpenLocal(pumi)
+	form31 := t.TempDir()
+	l, err := OpenLocal(form31)
 	if err != nil {
-		t.Fatalf("OpenLocal of a pumi directory with no blobs: %v", err)
+		t.Fatalf("OpenLocal of a form31 directory with no blobs: %v", err)
 	}
 	_ = l.Close()
-	if got := entries(t, pumi); len(got) != 0 {
-		t.Errorf("the pumi directory holds %q after OpenLocal, want nothing", got)
+	if got := entries(t, form31); len(got) != 0 {
+		t.Errorf("the form31 directory holds %q after OpenLocal, want nothing", got)
 	}
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package cli
 
@@ -11,7 +11,7 @@ import (
 	"io"
 )
 
-// ProjectRequest is what pumi project add gives the wiring: the clone and the
+// ProjectRequest is what f31 project add gives the wiring: the clone and the
 // configuration file that the person named, and the project's name, which stands
 // for the clone's directory name when empty (requirement SVC-003).
 type ProjectRequest struct {
@@ -23,7 +23,7 @@ type ProjectRequest struct {
 	Name string
 }
 
-// commandsOfTheService are the commands that run, install and use the Pumi
+// commandsOfTheService are the commands that run, install and use the Form 31
 // service, which Env gives their functions (requirements SVC-001, SVC-003 and
 // SVC-010).
 var commandsOfTheService = map[string]func(ctx context.Context, name string, args []string, env Env) error{
@@ -45,7 +45,7 @@ var commandsOfTheService = map[string]func(ctx context.Context, name string, arg
 	"project": func(ctx context.Context, name string, args []string, env Env) error {
 		if len(args) == 0 || (args[0] != "add" && args[0] != "list") {
 			_, _ = io.WriteString(env.Stderr, usage)
-			return fmt.Errorf("pumi %s takes the command add or list: %w", name, errUsage)
+			return fmt.Errorf("f31 %s takes the command add or list: %w", name, errUsage)
 		}
 		if args[0] == "list" {
 			if _, err := parse(name+" list", args[1:], env, 0, nil); err != nil {
@@ -55,19 +55,19 @@ var commandsOfTheService = map[string]func(ctx context.Context, name string, arg
 		}
 		var req ProjectRequest
 		// The clone is optional, which parse cannot say.
-		flags := flag.NewFlagSet("pumi project add", flag.ContinueOnError)
+		flags := flag.NewFlagSet("f31 project add", flag.ContinueOnError)
 		flags.SetOutput(env.Stderr)
 		flags.StringVar(&req.Config, "config", "", "the project's configuration file (required)")
 		flags.StringVar(&req.Name, "name", "", "the project's name, the clone's directory name by default")
 		if err := flags.Parse(args[1:]); err != nil {
-			return fmt.Errorf("pumi project add: %w", err)
+			return fmt.Errorf("f31 project add: %w", err)
 		}
 		rest := flags.Args()
 		if len(rest) > 1 {
-			return fmt.Errorf("pumi project add takes at most one clone, after the flags, not %q", rest)
+			return fmt.Errorf("f31 project add takes at most one clone, after the flags, not %q", rest)
 		}
 		if req.Config == "" {
-			return errors.New("pumi project add: --config names no configuration file")
+			return errors.New("f31 project add: --config names no configuration file")
 		}
 		if len(rest) == 1 {
 			req.Clone = rest[0]

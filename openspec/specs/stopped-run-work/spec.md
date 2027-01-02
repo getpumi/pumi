@@ -83,7 +83,7 @@ When an agent run ends failed or cap reached with a tree in its result, each lat
 - **THEN** implementing's invocation starts from tree-stopped
 
 #### Scenario: A restart between the stop and the retry
-- **WHEN** pumi stops after a1/1 ends cap reached with a tree and before the escalation is resolved, and starts again
+- **WHEN** form31 stops after a1/1 ends cap reached with a tree and before the escalation is resolved, and starts again
 - **THEN** the retry after the resolution starts from a1/1's tree
 
 #### Scenario: A failed check with a tree
@@ -91,7 +91,7 @@ When an agent run ends failed or cap reached with a tree in its result, each lat
 - **THEN** the archive step's retry starts from tree-implemented, because only an agent run is a stopped invocation
 
 ### Requirement: [SRW-003] A stopped invocation's tree becomes the plan's tree only through a success
-A stopped invocation's tree SHALL NOT by itself be the plan's tree, which other states start from and `pumi branch` writes. When a later invocation succeeds, the plan's tree SHALL be its result's tree, or, when its result has none and its input tree was a stopped invocation's tree, that input tree; `pumi branch` SHALL then name the stopped invocation.
+A stopped invocation's tree SHALL NOT by itself be the plan's tree, which other states start from and `f31 branch` writes. When a later invocation succeeds, the plan's tree SHALL be its result's tree, or, when its result has none and its input tree was a stopped invocation's tree, that input tree; `f31 branch` SHALL then name the stopped invocation.
 
 #### Scenario: The retry adds to the stopped work
 - **WHEN** a1/2 starts from a1/1's stopped tree and succeeds with a tree of its own
@@ -99,11 +99,11 @@ A stopped invocation's tree SHALL NOT by itself be the plan's tree, which other 
 
 #### Scenario: The retry changes nothing more
 - **WHEN** a1/2 starts from a1/1's stopped tree tree-capped and succeeds with no tree in its result
-- **THEN** the plan's tree is tree-capped, the next state starts from it, and `pumi branch` writes it and names a1/1 in the commit message
+- **THEN** the plan's tree is tree-capped, the next state starts from it, and `f31 branch` writes it and names a1/1 in the commit message
 
 #### Scenario: No success after the stop
 - **WHEN** the only invocation of a plan that changed the tree ended cap reached
-- **THEN** `pumi branch` refuses the plan, because it has no result tree of an invocation that succeeded
+- **THEN** `f31 branch` refuses the plan, because it has no result tree of an invocation that succeeded
 
 ### Requirement: [SRW-004] The agent is told that it continues earlier work
 The task of an agent run that starts from a stopped invocation's tree SHALL end with a section `## Earlier work` that names that invocation, says whether it failed or reached a cap of its budget, and tells the agent that its workspace holds the work it left, to continue rather than start over. Any other task SHALL have no such section.

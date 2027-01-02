@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package gateway
 
@@ -19,7 +19,7 @@ import (
 
 // gatewayPrefix starts each line that the gateway writes to an
 // invocation's log.
-const gatewayPrefix = "pumi gateway: "
+const gatewayPrefix = "f31 gateway: "
 
 // maxDiscard is how much of the body of a failed answer the gateway reads
 // before it closes it and sends the call again.

@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package shared
 
 import (
 	"strings"
 
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
 )
 
 // ExceptionKindWords returns the kind of an exception in words, as the kernel's
-// tasks and the pumi commands both name it.
+// tasks and the f31 commands both name it.
 func ExceptionKindWords(k harnessv1alpha1.ExceptionRequest_Kind) string {
 	switch k {
 	case harnessv1alpha1.ExceptionRequest_KIND_DEFERRAL:
@@ -61,7 +61,7 @@ func WaitsForAPersonsYes(req *harnessv1alpha1.ExceptionRequest, forWork bool) bo
 }
 
 // GateWords returns the matter of a ruling on a disputed gate in words, as the
-// kernel's tasks and pumi status both name it (requirements RVS-001 and RVS-006).
+// kernel's tasks and f31 status both name it (requirements RVS-001 and RVS-006).
 func GateWords(gate string) string {
 	return "the gate `" + gate + "`"
 }

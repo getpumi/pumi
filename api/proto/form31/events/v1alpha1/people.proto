@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: The Form 31 Authors
+
+syntax = "proto3";
+
+package form31.events.v1alpha1;
+
+import "form31/harness/v1alpha1/harness.proto";
+
+// ApprovalRecorded is the data of dev.form31.approval.recorded: a person
+// approves or rejects. A person or a runner's read of a pull request's reviews
+// rejects, and only a person approves (review-comments RVW-005).
+message ApprovalRecorded {
+  // LineComment is a comment of a rejection on a line or lines of a file
+  // (review-comments RVW-003).
+  message LineComment {
+    // The forge's id of the comment.
+    string id = 1;
+    // The path of the file.
+    string path = 2;
+    // The line that the comment is on, or the last of its lines.
+    int32 line = 3;
+    // The first line of a comment on several lines, or 0.
+    int32 start_line = 4;
+    // The text of the lines it names, as the forge shows them.
+    string lines = 5;
+    // The comment.
+    string body = 6;
+    // The login of its author.
+    string author = 7;
+  }
+
+  // Answer is the person's answer.
+  enum Answer {
+    ANSWER_UNSPECIFIED = 0;
+    ANSWER_APPROVED = 1;
+    ANSWER_REJECTED = 2;
+  }
+
+  // The person.
+  string person = 1;
+  // The tree the answer is about.
+  string tree = 2;
+  // Approved or rejected.
+  Answer answer = 3;
+  // The comment of a rejection (review-comments RVW-003 and RVW-006).
+  string comment = 4;
+  // The line comments of a rejection that a review gave.
+  repeated LineComment line_comments = 5;
+  // The forge's id of the review that the rejection records; empty for a
+  // person's answer.
+  string review = 6;
+  // The read of the reviews that recorded the rejection; empty for a person's
+  // answer.
+  string invocation = 7;
+}
+
+// WaitCause is why a plan waits for a person (requirements WAI-001 and
+// WAI-002 of the change record-why-each-wait-happened).
+enum WaitCause {
+  WAIT_CAUSE_UNSPECIFIED = 0;
+  // A question that only a person can answer.
+  WAIT_CAUSE_QUESTION = 1;
+  // An approval.
+  WAIT_CAUSE_APPROVAL = 2;
+  // Attempts used up.
+  WAIT_CAUSE_ATTEMPTS = 3;
+  // A cap reached.
+  WAIT_CAUSE_CAP = 4;
+  // A run that failed.
+  WAIT_CAUSE_FAILED = 5;
+  // An outcome that Form 31 could not confirm.
+  WAIT_CAUSE_IN_DOUBT = 6;
+}
+
+// EscalationRaised is the data of dev.form31.escalation.raised: work
+// escalated to a person.
+message EscalationRaised {
+  // The plan.
+  string plan = 1;
+  // The question for the person.
+  string question = 2;
+  // The cause of the wait that the transition.fired before it starts, the
+  // same as that event's wait_cause (requirement WAI-003).
+  WaitCause wait_cause = 3;
+}
+
+// EscalationResolved is the data of dev.form31.escalation.resolved: the
+// person's answer.
+message EscalationResolved {
+  // The id of the dev.form31.escalation.raised event.
+  string escalation = 1;
+  // The person who answered.
+  string person = 2;
+  // The answer.
+  string answer = 3;
+  // The tree that the person gives the plan with the answer, when the plan
+  // waits for its tasks for a person: the plan's head with those tasks done
+  // (decision 0470). Empty otherwise.
+  string tree = 4;
+  // The paths that tree changes from the plan's head, each with its object
+  // in tree, which the checks leave out of the protected paths and of the
+  // paths outside the declared paths (decision 0470).
+  repeated form31.harness.v1alpha1.PersonChange tree_changes = 5;
+  // Whether the answer sends the plan back to planning, which f31 answer
+  // --replan gives to an implementer's question (decision 0632). The planning
+  // run's input holds the question and the answer.
+  bool replan = 6;
+}
+
+// RulingReversed is the data of dev.form31.ruling.reversed: a person's
+// reversal of an arbitration's ruling at final approval, with a reason
+// (requirements RVS-002, RVS-003 and RVS-007, decision 0429). Only a person
+// appends it, and the control plane decides approve for the plan before it
+// does. The arbitration fact is projected from it as well as from the ruling.
+message RulingReversed {
+  // The plan.
+  string plan = 1;
+  // The id of the dev.form31.arbitration.ruled event that the person reverses.
+  string ruling = 2;
+  // The person.
+  string person = 3;
+  // Why, which is required.
+  string reason = 4;
+  // The plan's tree that the reversal is bound to (requirement RVS-004).
+  string tree = 5;
+  // For a reversal of a ruling against an exception request that has entries,
+  // the tree that the person gives the plan: the plan's tree with each entry's
+  // content at its path (requirement RVS-007). Empty otherwise.
+  string entries_tree = 6;
+  // The paths that entries_tree changes from tree, each with its object in
+  // entries_tree, which the checks leave out of the protected paths and of the
+  // paths outside the declared paths (requirement RVS-007).
+  repeated form31.harness.v1alpha1.PersonChange tree_changes = 7;
+}
+
+// OverrideRecorded is the data of dev.form31.override.recorded: a person
+// overrides a settable gate for one tree (decision 0139).
+message OverrideRecorded {
+  // The person.
+  string person = 1;
+  // The id of the dev.form31.decision.made event it overrides.
+  string decision = 2;
+  // The gate.
+  string gate = 3;
+  // The tree the override is bound to.
+  string tree = 4;
+  // Why, which is required.
+  string reason = 5;
+  // The plan the override is for. The overrides fact is keyed by plan and
+  // tree (decision 0136).
+  string plan = 6;
+}

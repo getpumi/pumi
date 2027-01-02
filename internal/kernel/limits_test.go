@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package kernel
 
@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"getpumi.dev/pumi/api/events"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	"form31.dev/form31/api/events"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
 )
 
 const (
@@ -54,9 +54,9 @@ const (
 		"\nYour network access:\n\n- you may reach no network\n" +
 		closingWords
 	// quoteLimits is the section of a judge's run whose grant is empty: it may
-	// run only pumi-quote (quote-index QIX-005).
+	// run only form31-quote (quote-index QIX-005).
 	quoteLimits = limitsHeading +
-		"\nThe commands you may run:\n\n- `pumi-quote index`\n- `pumi-quote show`\n" +
+		"\nThe commands you may run:\n\n- `form31-quote index`\n- `form31-quote show`\n" +
 		"\nA command is allowed when it begins with one of these entries. An entry that begins with NAME=value assignments allows a command only with exactly those assignments.\n" +
 		"\nThe paths you may write:\n\n- none\n" +
 		"\nThe tools you may use:\n\n- running the commands above\n- not using the web\n" +

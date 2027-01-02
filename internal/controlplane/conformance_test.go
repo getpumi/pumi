@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package controlplane_test
 
@@ -16,13 +16,13 @@ import (
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
 
-	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
-	"getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1/runnerv1alpha1connect"
-	"getpumi.dev/pumi/api/policy"
-	"getpumi.dev/pumi/internal/controlplane"
-	"getpumi.dev/pumi/internal/controlplane/clocktest"
-	"getpumi.dev/pumi/internal/controlplane/conformance"
-	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
+	"form31.dev/form31/api/gen/form31/controlplane/v1alpha1/controlplanev1alpha1connect"
+	"form31.dev/form31/api/gen/form31/runner/v1alpha1/runnerv1alpha1connect"
+	"form31.dev/form31/api/policy"
+	"form31.dev/form31/internal/controlplane"
+	"form31.dev/form31/internal/controlplane/clocktest"
+	"form31.dev/form31/internal/controlplane/conformance"
+	"form31.dev/form31/internal/controlplane/embeddedlog"
 )
 
 // TestConformanceInProcess runs the conformance suite against the embedded
@@ -145,7 +145,7 @@ func config() controlplane.Config {
 			UsageBudget: map[string]policy.Caps{"planReview": {Tokens: 1_000_000, CostMicrodollars: 10_000_000, Seconds: 3600}},
 		},
 		HardCaps: policy.DefaultHardCaps(),
-		Project:  controlplane.Project{Name: "pumi", ProtectedPaths: []string{".github/**"}},
+		Project:  controlplane.Project{Name: "form31", ProtectedPaths: []string{".github/**"}},
 	}
 }
 

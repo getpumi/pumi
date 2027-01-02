@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: The Pumi Authors
+# SPDX-FileCopyrightText: The Form 31 Authors
 
 # The public policy set, which each release bundles (decision 0037,
 # choose-how-strict LVL-001): the policies of the settable gates and the
 # profile default. A project pins it by version and digest in its lock file.
-# The schema is pumi.policy.v1alpha1.PolicySet.
+# The schema is form31.policy.v1alpha1.PolicySet.
 #
 # The values of default are placeholders until profiling replaces them
 # (decision 0046): the attempts and reviewers of the draft table in

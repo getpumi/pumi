@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package cli
 
@@ -15,11 +15,11 @@ import (
 	"slices"
 	"strings"
 
-	"getpumi.dev/pumi/api/events"
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
+	"form31.dev/form31/api/events"
+	controlplanev1alpha1 "form31.dev/form31/api/gen/form31/controlplane/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
 )
 
 // refiningOutputName is the full name of the output message of the writing
@@ -27,7 +27,7 @@ import (
 // in which a refinement plan waits for a person's confirmation (decisions
 // 0342, 0344 and 0345).
 const (
-	refiningOutputName = "pumi.workflow.v1alpha1.RefiningOutput"
+	refiningOutputName = "form31.workflow.v1alpha1.RefiningOutput"
 	confirmationGate   = "confirmation"
 )
 
@@ -37,7 +37,7 @@ const (
 var changeName = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
 // refiningOutput is the output of the writing of a refinement plan's
-// changes, pumi.workflow.v1alpha1.RefiningOutput, as protojson writes it.
+// changes, form31.workflow.v1alpha1.RefiningOutput, as protojson writes it.
 // The CLI reads it with encoding/json, as it reads a refinement check
 // (decision 0064).
 type refiningOutput struct {
@@ -129,10 +129,10 @@ func writeProposal(w io.Writer, p *plan) {
 		}
 		_, _ = fmt.Fprintf(w, "- %s: %s\n  Depends on: %s\n  Reason: %s\n", pp.Plan, oneLine(pp.Title), deps, orNone(oneLine(pp.Reason)))
 	}
-	_, _ = fmt.Fprintf(w, "Confirm them with: pumi confirm %s\n", p.name)
+	_, _ = fmt.Fprintf(w, "Confirm them with: f31 confirm %s\n", p.name)
 }
 
-// dependsOn is the flag --depends-on of pumi confirm, which may be given
+// dependsOn is the flag --depends-on of f31 confirm, which may be given
 // more than once: <plan>=<plan>,... replaces the dependencies of one
 // proposed plan, and <plan>= removes them all.
 type dependsOn map[string][]string
@@ -164,7 +164,7 @@ func (d dependsOn) Set(v string) error {
 	return nil
 }
 
-// confirmFlags are the flags of pumi confirm, and the wiring's reads of
+// confirmFlags are the flags of f31 confirm, and the wiring's reads of
 // trees.
 type confirmFlags struct {
 	dependsOn  dependsOn
@@ -173,17 +173,17 @@ type confirmFlags struct {
 	signoff    signoffFlag
 }
 
-// define defines the flags of pumi confirm.
+// define defines the flags of f31 confirm.
 func (f *confirmFlags) define(fs *flag.FlagSet) {
 	f.signoff.define(fs)
 	fs.Var(f.dependsOn, "depends-on",
 		"<plan>=[<plan>,...]: the dependencies of one proposed plan in place of the proposed ones; <plan>= removes them; may be given more than once")
 }
 
-// refinementRead is what pumi confirm reads of the log about a refinement
+// refinementRead is what f31 confirm reads of the log about a refinement
 // plan.
 type refinementRead struct {
-	// p is the plan, as pumi status reads it, and names the plans of the
+	// p is the plan, as f31 status reads it, and names the plans of the
 	// log.
 	p     *plan
 	names map[string]*plan
@@ -410,7 +410,7 @@ func cycleOf(plans []proposedPlan, added map[string]bool) string {
 	}
 }
 
-// events returns the events of the append of pumi confirm: the person's
+// events returns the events of the append of f31 confirm: the person's
 // approval of the input tree of the writing, which is the tree that the
 // refinement plan's decisions are keyed to, and then the plan.added of each
 // plan of order, in the refinement plan's track, with the tree of its change

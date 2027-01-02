@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package events
 
@@ -11,9 +11,9 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	runnerv1alpha1 "form31.dev/form31/api/gen/form31/runner/v1alpha1"
 )
 
 // HashOf returns sha256: and the hex SHA-256 of b, the form of
@@ -65,7 +65,7 @@ func Document(data *eventsv1alpha1.InvocationRequested) (*runnerv1alpha1.Invocat
 	}
 	doc := &runnerv1alpha1.Invocation{}
 	if err := proto.Unmarshal(data.GetDocument(), doc); err != nil {
-		return nil, fmt.Errorf("the invocation document does not parse as pumi.runner.v1alpha1.Invocation: %w", err)
+		return nil, fmt.Errorf("the invocation document does not parse as form31.runner.v1alpha1.Invocation: %w", err)
 	}
 	if err := checkDocument(doc); err != nil {
 		return nil, err

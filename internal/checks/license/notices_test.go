@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package license
 
@@ -30,7 +30,7 @@ func TestNotices(t *testing.T) {
 	}
 	rule := strings.Repeat("=", 80)
 	want := "THIRD_PARTY_NOTICES\n\n" +
-		"The Pumi binaries include the following software, each under its own license.\n" +
+		"The Form 31 binaries include the following software, each under its own license.\n" +
 		"make notices writes this file from the modules that the license check checked (decision 0079).\n" +
 		"\n" + rule + "\n" +
 		"The Go standard library go1.27.4\n" +

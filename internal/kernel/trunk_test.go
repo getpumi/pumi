@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package kernel
 
@@ -13,12 +13,12 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"getpumi.dev/pumi/api/events"
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	attestationv1alpha1 "getpumi.dev/pumi/api/gen/pumi/attestation/v1alpha1"
-	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	"form31.dev/form31/api/events"
+	attestationv1alpha1 "form31.dev/form31/api/gen/form31/attestation/v1alpha1"
+	controlplanev1alpha1 "form31.dev/form31/api/gen/form31/controlplane/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
 )
 
 // fakeTrunk is a CheckTrunk that records each call in the calls of the
@@ -175,7 +175,7 @@ func TestARestartedKernelRecordsNoCommitTwice(t *testing.T) {
 }
 
 // TestTheCheckGetsTheDecisionOfEachMergeFromTheLog: the check gets, by commit,
-// the decision.made that the Pumi-Decision of each merge.performed names.
+// the decision.made that the Form31-Decision of each merge.performed names.
 //
 // Verifies: TRK-009
 func TestTheCheckGetsTheDecisionOfEachMergeFromTheLog(t *testing.T) {
@@ -185,7 +185,7 @@ func TestTheCheckGetsTheDecisionOfEachMergeFromTheLog(t *testing.T) {
 	made := logEvent(t, "d1", "a1", &eventsv1alpha1.DecisionMade{Action: "merge", Plan: "a1"})
 	f.c.made = map[uint64]*cloudeventsv1.CloudEvent{1: made}
 	started(t, k, made, logEvent(t, "m1", "i", &eventsv1alpha1.MergePerformed{
-		Commit: "merged-1", Trailers: []*eventsv1alpha1.MergePerformed_Trailer{{Key: "Pumi-Decision", Value: "d1"}},
+		Commit: "merged-1", Trailers: []*eventsv1alpha1.MergePerformed_Trailer{{Key: "Form31-Decision", Value: "d1"}},
 	}))
 	if len(f.given) == 0 || !proto.Equal(f.given[0]["merged-1"], made) || len(f.given[0]) != 1 {
 		t.Errorf("the check was given %v, want the decision of merged-1", f.given)

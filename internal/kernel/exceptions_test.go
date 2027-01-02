@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package kernel
 
@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"getpumi.dev/pumi/api/events"
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	"form31.dev/form31/api/events"
+	controlplanev1alpha1 "form31.dev/form31/api/gen/form31/controlplane/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
 )
 
 // The outputs of an implementing run that asks for an exception, each with one
@@ -23,18 +23,18 @@ const (
 	deferralOut = `{"summary":"half","exceptionRequest":{"kind":"KIND_DEFERRAL","rule":"0092","reason":"no Windows runner exists","task":"3.2",` +
 		`"deferred":"the Windows build",` + excPoint + `}}`
 	licenseOut = `{"summary":"half","exceptionRequest":{"kind":"KIND_LICENSE_EXCEPTION","rule":"0078","reason":"the module is MPL-2.0","task":"3.1",` +
-		excPoint + `,"entries":[{"path":".pumi/license-exceptions.json","content":"{\"mpl\":true}"}]}}`
+		excPoint + `,"entries":[{"path":".form31/license-exceptions.json","content":"{\"mpl\":true}"}]}}`
 	allowlistOut = `{"summary":"half","exceptionRequest":{"kind":"KIND_ALLOWLIST_ADDITION","rule":"0064","reason":"we need a yaml module","task":"2.4",` +
-		excPoint + `,"entries":[{"path":".pumi/allowlist.json","content":"[]"}]}}`
+		excPoint + `,"entries":[{"path":".form31/allowlist.json","content":"[]"}]}}`
 )
 
 // exceptionDispute returns a kernel of the first workflow with two makers, a
 // ceiling that holds go test, make test and gofmt, and the protected path
-// .pumi/**.
+// .form31/**.
 func exceptionDispute(t *testing.T) *disputed {
 	t.Helper()
 	d := newDispute(t, modelsOf(map[string]string{"z-other": sol}))
-	d.k.cfg.Project.ProtectedPaths = []string{".pumi/**"}
+	d.k.cfg.Project.ProtectedPaths = []string{".form31/**"}
 	return d
 }
 
@@ -130,7 +130,7 @@ func checkTask(t *testing.T, task string, wants ...string) {
 // Verifies: EXC-002, ASK-002
 func TestTheAgentIsToldHowToAskForAnException(t *testing.T) {
 	t.Parallel()
-	k, r := firstWorkflowKernel(t, Project{ProtectedPaths: []string{".pumi/**"}}, treeFiles{})
+	k, r := firstWorkflowKernel(t, Project{ProtectedPaths: []string{".form31/**"}}, treeFiles{})
 	k.cfg.Base.Capabilities = testCapabilities()
 	for _, state := range []string{"planning", "second-opinion", "comparing", "plan-review", "implementing", "conformance-audit", "archived-implementing"} {
 		section, ok := limitsOf(taskOf(t, mustRequest(t, r, state, k.states[state].GetInvoke())))
@@ -174,15 +174,15 @@ func TestARequestThatCannotBeArguedFails(t *testing.T) {
 		out, reason string
 	}{
 		"no reason": {strings.Replace(deferralOut, "no Windows runner exists", " ", 1), "no reason"},
-		"a deferral with entries": {strings.Replace(deferralOut, `"deferred"`, `"entries":[{"path":".pumi/x","content":"y"}],"deferred"`, 1),
+		"a deferral with entries": {strings.Replace(deferralOut, `"deferred"`, `"entries":[{"path":".form31/x","content":"y"}],"deferred"`, 1),
 			"a deferral has no entries"},
-		"a license exception with none": {strings.Replace(licenseOut, `,"entries":[{"path":".pumi/license-exceptions.json","content":"{\"mpl\":true}"}]`, "", 1),
+		"a license exception with none": {strings.Replace(licenseOut, `,"entries":[{"path":".form31/license-exceptions.json","content":"{\"mpl\":true}"}]`, "", 1),
 			"needs entries"},
-		"an entry that is not protected": {strings.Replace(allowlistOut, ".pumi/allowlist.json", "internal/x.go", 1),
+		"an entry that is not protected": {strings.Replace(allowlistOut, ".form31/allowlist.json", "internal/x.go", 1),
 			"an entry must be at a protected path"},
-		"an entry that leaves the protected folder": {strings.Replace(allowlistOut, ".pumi/allowlist.json", ".pumi/../internal/x.go", 1),
+		"an entry that leaves the protected folder": {strings.Replace(allowlistOut, ".form31/allowlist.json", ".form31/../internal/x.go", 1),
 			"an entry must name one file of the workspace"},
-		"an entry inside a .git folder": {strings.Replace(allowlistOut, ".pumi/allowlist.json", ".pumi/.git/config", 1),
+		"an entry inside a .git folder": {strings.Replace(allowlistOut, ".form31/allowlist.json", ".form31/.git/config", 1),
 			"an entry must name one file of the workspace"},
 		"no kind": {strings.Replace(licenseOut, `"kind":"KIND_LICENSE_EXCEPTION",`, "", 1), "names no kind"},
 		"command requests": {strings.Replace(deferralOut, `"exceptionRequest"`, `"commandRequests":[{"command":"make license","reason":"r","task":"1.1"}],"exceptionRequest"`, 1),
@@ -298,14 +298,14 @@ func TestARestartAppendsTheExceptionRequestOnlyOnce(t *testing.T) {
 	// decided appends it no more and fires asked once.
 	c := &scriptClient{failDecide: true}
 	k, r := grantKernel(t, c)
-	k.cfg.Project.ProtectedPaths = []string{".pumi/**"}
+	k.cfg.Project.ProtectedPaths = []string{".form31/**"}
 	fin1 := askRun(t, k, r, "implementing", deferralOut, "")
 	if err := k.fireFor(t.Context(), fin1); err == nil {
 		t.Fatal("fireFor succeeded, want the stop of the decision")
 	}
 	c2 := &scriptClient{}
 	k2, r2 := grantKernel(t, c2)
-	k2.cfg.Project.ProtectedPaths = []string{".pumi/**"}
+	k2.cfg.Project.ProtectedPaths = []string{".form31/**"}
 	for i, e := range c.appended {
 		k2.index(&controlplanev1alpha1.Entry{Event: e, Position: uint64(100 + i)})
 		if err := k2.follow(e); err != nil {
@@ -368,7 +368,7 @@ func TestARequestGoesToArbitration(t *testing.T) {
 	t.Run("no other model", func(t *testing.T) {
 		t.Parallel()
 		d := newDispute(t, modelsOf(nil))
-		d.k.cfg.Project.ProtectedPaths = []string{".pumi/**"}
+		d.k.cfg.Project.ProtectedPaths = []string{".form31/**"}
 		// The control plane allows requestGrant only while a grant request is
 		// open, and an exception request is none.
 		evs := d.askFor("implementing", licenseOut, "", "requestGrant")
@@ -399,7 +399,7 @@ func TestTheRequestIsArguedOnItsTreeAndRuledWithItsMatter(t *testing.T) {
 		t.Errorf("the advocate's run has the model role %q and the tree %q, want advocate and tree-7", role, tree)
 	}
 	checkTask(t, task, "## The request", "license exception", "`0078`", "the module is MPL-2.0", "The policy allows it.", "go test ./x",
-		"`.pumi/license-exceptions.json`", `{"mpl":true}`, "ruling for the work grants the request")
+		"`.form31/license-exceptions.json`", `{"mpl":true}`, "ruling for the work grants the request")
 	if strings.Contains(task, disputeHeading) {
 		t.Errorf("the advocate's task holds the dispute:\n%s", task)
 	}
@@ -553,8 +553,8 @@ func TestAGrantedEntryWaitsForAPerson(t *testing.T) {
 	if lastTo(t, evs) != "exception-approving" {
 		t.Fatalf("the plan went to %q, want exception-approving", lastTo(t, evs))
 	}
-	checkTask(t, raisedQuestion(t, evs), "the module is MPL-2.0", "`.pumi/license-exceptions.json`", `{"mpl":true}`, "the license is allowed",
-		"Pumi's rerun", "pumi grant p1 yes", "pumi grant p1 no <reason>")
+	checkTask(t, raisedQuestion(t, evs), "the module is MPL-2.0", "`.form31/license-exceptions.json`", `{"mpl":true}`, "the license is allowed",
+		"Form 31's rerun", "f31 grant p1 yes", "f31 grant p1 no <reason>")
 	// A denied resume keeps the plan in the wait.
 	answer := answerOf(t, "answer-1", "yes", "")
 	d.follow(answer)
@@ -563,7 +563,7 @@ func TestAGrantedEntryWaitsForAPerson(t *testing.T) {
 		t.Errorf("the plan is in %q after a denied resume, want exception-approving", d.r.state)
 	}
 	// It waits with a new question, which a person answers again.
-	checkTask(t, raisedQuestion(t, denied), "pumi grant p1 yes")
+	checkTask(t, raisedQuestion(t, denied), "f31 grant p1 yes")
 	// A deferral does not wait for a person.
 	e := exceptionDispute(t)
 	e.askFor("implementing", deferralOut, "")
@@ -578,7 +578,7 @@ func TestThePersonsYesIsThePlansTree(t *testing.T) {
 	d := exceptionDispute(t)
 	d.askFor("implementing", licenseOut, "tree-7")
 	d.rule(rulingOf(true, "the license is allowed"))
-	change := &harnessv1alpha1.PersonChange{Path: ".pumi/license-exceptions.json", Object: "object-1"}
+	change := &harnessv1alpha1.PersonChange{Path: ".form31/license-exceptions.json", Object: "object-1"}
 	answer := answerOf(t, "answer-1", "yes", "tree-person", change)
 	d.follow(answer)
 	if d.r.head != "tree-person" || len(d.r.personChanges) != 1 || d.r.personChanges[0].GetPath() != change.GetPath() {
@@ -590,7 +590,7 @@ func TestThePersonsYesIsThePlansTree(t *testing.T) {
 	if _, _, _, tree := d.documentIn("implementing"); tree != "tree-person" {
 		t.Errorf("the rerun starts from %q, want tree-person", tree)
 	}
-	checkTask(t, d.nextTask("implementing"), "## Granted exceptions", "`.pumi/license-exceptions.json`")
+	checkTask(t, d.nextTask("implementing"), "## Granted exceptions", "`.form31/license-exceptions.json`")
 
 	// After a restart the log gives the same.
 	k2, r2 := grantKernel(t, &scriptClient{})

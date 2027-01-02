@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package quote_test
 
@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"getpumi.dev/pumi/internal/runner/quote"
+	"form31.dev/form31/internal/runner/quote"
 )
 
 var update = flag.Bool("update", false, "write the built parser modules to wasm/")

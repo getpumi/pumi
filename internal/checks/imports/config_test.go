@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package imports
 
@@ -51,11 +51,11 @@ func TestParseConfig(t *testing.T) {
 }
 
 // TestParseConfigReadsTheRepositoryFile parses the repository's own
-// .pumi/imports.json and checks that it lists the five components of
+// .form31/imports.json and checks that it lists the five components of
 // decision 0105.
 func TestParseConfigReadsTheRepositoryFile(t *testing.T) {
 	t.Parallel()
-	data, err := os.ReadFile("../../../.pumi/imports.json")
+	data, err := os.ReadFile("../../../.form31/imports.json")
 	if err != nil {
 		t.Fatal(err)
 	}

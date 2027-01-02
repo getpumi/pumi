@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 // Package conformance is the adapter conformance suite (decision 0244). An
 // adapter's tests call Run with the adapter's executable and a small piece
@@ -33,7 +33,7 @@
 // runs RunMetrics instead, with its executable, sample files, the files among
 // them it says it measures and the metrics it reports. RunMetrics starts the
 // adapter as the runner starts a check, with a harness invocation of a check
-// in the gate role whose output schema is pumi.metrics.v1alpha1.Report, and
+// in the gate role whose output schema is form31.metrics.v1alpha1.Report, and
 // has three scenarios, each a subtest: the shape of the report (a completed
 // result for the input tree, the adapter's name and version, sorted files
 // each once, at least one unit, and for each unit a listed file, a name, a
@@ -42,7 +42,7 @@
 // says it measures. The suite assumes no language.
 //
 // A forge adapter, which does the repository work of the external actions
-// (pumi.harness.v1alpha1.ForgeAction), runs RunForge instead, with its
+// (form31.harness.v1alpha1.ForgeAction), runs RunForge instead, with its
 // executable. RunForge starts the adapter as the runner starts an external
 // action, against a fake GitHub that it starts: a git remote at
 // <url>/<owner>/<repo>.git and the part of GitHub's REST API that the actions
@@ -61,9 +61,9 @@
 // UPD-009). forge-merge wants the head
 // commit's tree on the trunk with the merge message, in a squash commit or a
 // merge commit, and the decision of the action, byte for byte, as the note of
-// that commit in refs/notes/pumi, pushed to the forge (approved-merge AMG-006
+// that commit in refs/notes/form31, pushed to the forge (approved-merge AMG-006
 // and AMG-007). forge-push and forge-merge give the action a start of the
-// trunk check and run on a fake forge with no refs/pumi/start, where they want
+// trunk check and run on a fake forge with no refs/form31/start, where they want
 // the adapter to create it at that commit, and on one that has it at another
 // commit, where they want it left as it is (trunk-check TRK-008 and TRK-010).
 // It also has forge-token, which holds

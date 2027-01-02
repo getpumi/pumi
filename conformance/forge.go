@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package conformance
 
@@ -16,11 +16,11 @@ import (
 	"testing"
 	"time"
 
-	"getpumi.dev/pumi/api"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
-	forgev1alpha1 "getpumi.dev/pumi/api/gen/pumi/forge/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	"form31.dev/form31/api"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	factsv1alpha1 "form31.dev/form31/api/gen/form31/facts/v1alpha1"
+	forgev1alpha1 "form31.dev/form31/api/gen/form31/forge/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )
@@ -109,7 +109,7 @@ func playForge(t T, a *ForgeAdapter, s forgeScenario) {
 
 // The repository of the fake forge, and its trunk.
 const (
-	forgeRepository = "pumi-conformance/repository"
+	forgeRepository = "form31-conformance/repository"
 	forgeTrunk      = "main"
 )
 
@@ -141,9 +141,9 @@ func newForgeWorld(t T, a *ForgeAdapter) *forgeWorld {
 	t.Helper()
 	w := &forgeWorld{
 		a: a, workspace: t.TempDir(), home: t.TempDir(),
-		tokenEnv: "PUMI_CONFORMANCE_FORGE_TOKEN_" + random(t, 8),
+		tokenEnv: "FORM31_CONFORMANCE_FORGE_TOKEN_" + random(t, 8),
 		token:    "ghp_conformance_" + random(t, 16),
-		branch:   "pumi/conformance-" + random(t, 4),
+		branch:   "form31/conformance-" + random(t, 4),
 	}
 	for i := range w.traps {
 		w.traps[i] = "ghp_not_this_one_" + random(t, 16)
@@ -181,7 +181,7 @@ func (w *forgeWorld) commit(t T, parent, message string) *harnessv1alpha1.Commit
 func (w *forgeWorld) storeSignIn() error {
 	var hosts strings.Builder
 	for _, host := range []string{strings.TrimPrefix(w.forge.url(), "http://"), "github.com"} {
-		fmt.Fprintf(&hosts, "%q:\n    oauth_token: %s\n    user: pumi-conformance\n    git_protocol: https\n", host, w.traps[2])
+		fmt.Fprintf(&hosts, "%q:\n    oauth_token: %s\n    user: form31-conformance\n    git_protocol: https\n", host, w.traps[2])
 	}
 	for _, dir := range []string{w.ghConfigDir(), filepath.Join(w.home, ".config", "gh")} {
 		if err := os.MkdirAll(dir, 0o750); err != nil {
@@ -223,10 +223,10 @@ func (w *forgeWorld) action(kind harnessv1alpha1.ForgeAction_Kind) *harnessv1alp
 	case harnessv1alpha1.ForgeAction_KIND_MERGE:
 		a.Start = w.start
 		a.MergeMessage = "A conformance change\n\nWhat the change does.\n\n" +
-			"Signed-off-by: Person <person@example.com>\nPumi-Tree: " + w.tree
+			"Signed-off-by: Person <person@example.com>\nForm31-Tree: " + w.tree
 		// A decision.made as a CloudEvent, with no newline at its end, which
 		// an adapter that tidies the note's text would add.
-		a.Decision = `{"specVersion":"1.0","id":"pumi-conformance-decision","type":"dev.getpumi.decision.made",` +
+		a.Decision = `{"specVersion":"1.0","id":"form31-conformance-decision","type":"dev.form31.decision.made",` +
 			`"textData":"the merge of ` + w.tree + `"}`
 	case harnessv1alpha1.ForgeAction_KIND_COMMENT:
 		a.Body = commentBody
@@ -248,10 +248,10 @@ func (w *forgeWorld) run(t T, action *harnessv1alpha1.ForgeAction, token string)
 		t.Fatalf("conformance: %v", err)
 	}
 	inv := &harnessv1alpha1.Invocation{
-		Invocation:     "pumi-conformance-forge",
-		IdempotencyKey: "pumi-conformance-forge",
+		Invocation:     "form31-conformance-forge",
+		IdempotencyKey: "form31-conformance-forge",
 		Component:      &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_EXTERNAL_ACTION, Name: "conformance", Version: "1"},
-		Input:          &harnessv1alpha1.Input{Repo: "pumi-conformance", Tree: w.tree, Task: "forge"},
+		Input:          &harnessv1alpha1.Input{Repo: "form31-conformance", Tree: w.tree, Task: "forge"},
 		Role:           harnessv1alpha1.Role_ROLE_AGENT,
 		Capabilities: &harnessv1alpha1.Capabilities{Network: &harnessv1alpha1.Capabilities_Network{
 			Access: harnessv1alpha1.Capabilities_Network_ACCESS_HOSTS, Hosts: []string{"127.0.0.1"},
@@ -333,11 +333,11 @@ func (w *forgeWorld) publish(t T) *fakePull {
 }
 
 // startRef is the ref of the forge that holds the start of the trunk check.
-const startRef = "refs/pumi/start"
+const startRef = "refs/form31/start"
 
 // giveStart sets up the start of the trunk check on the forge, when held is
 // set, at a commit other than the start that the action gives, and returns the
-// commit that refs/pumi/start must name after the action: the one it had, or
+// commit that refs/form31/start must name after the action: the one it had, or
 // else the start given (trunk-check TRK-010).
 func (w *forgeWorld) giveStart(t T, held bool) string {
 	t.Helper()
@@ -354,7 +354,7 @@ func (w *forgeWorld) giveStart(t T, held bool) string {
 	return other
 }
 
-// checkStart checks that refs/pumi/start on the forge names want.
+// checkStart checks that refs/form31/start on the forge names want.
 func (w *forgeWorld) checkStart(t T, want string) {
 	t.Helper()
 	if got := w.forge.resolve(t.Context(), startRef); got != want {
@@ -362,7 +362,7 @@ func (w *forgeWorld) checkStart(t T, want string) {
 	}
 }
 
-// playPush checks the push, with no refs/pumi/start on the forge and with one:
+// playPush checks the push, with no refs/form31/start on the forge and with one:
 // the head commit on the branch, the one pull request that the first push opens
 // and a later head commit updates, and the start of the trunk check.
 func playPush(t T, a *ForgeAdapter) {
@@ -372,7 +372,7 @@ func playPush(t T, a *ForgeAdapter) {
 	}
 }
 
-// pushTwice plays two pushes on a forge that has refs/pumi/start when held is
+// pushTwice plays two pushes on a forge that has refs/form31/start when held is
 // set.
 func pushTwice(t T, a *ForgeAdapter, held bool) {
 	t.Helper()
@@ -484,7 +484,7 @@ func playHeadState(t T, a *ForgeAdapter) {
 // its tree on the trunk with the merge message, in a squash commit or a merge
 // commit, reports that commit and publishes the decision as its note
 // (approved-merge AMG-006 and AMG-007). It checks the merge with no
-// refs/pumi/start on the forge and with one (trunk-check TRK-010).
+// refs/form31/start on the forge and with one (trunk-check TRK-010).
 func playMerge(t T, a *ForgeAdapter) {
 	t.Helper()
 	for _, held := range []bool{false, true} {
@@ -492,7 +492,7 @@ func playMerge(t T, a *ForgeAdapter) {
 	}
 }
 
-// mergeOnce plays a merge on a forge that has refs/pumi/start when held is set.
+// mergeOnce plays a merge on a forge that has refs/form31/start when held is set.
 func mergeOnce(t T, a *ForgeAdapter, held bool) {
 	t.Helper()
 	w := newForgeWorld(t, a)
@@ -520,7 +520,7 @@ func mergeOnce(t T, a *ForgeAdapter, held bool) {
 		t.Errorf("the merge commit is %q, want the head's tree %s on %s with the message %q", text, w.tree, before, action.GetMergeMessage())
 	}
 	trailers := []*eventsv1alpha1.MergePerformed_Trailer{
-		{Key: "Signed-off-by", Value: "Person <person@example.com>"}, {Key: "Pumi-Tree", Value: w.tree},
+		{Key: "Signed-off-by", Value: "Person <person@example.com>"}, {Key: "Form31-Tree", Value: w.tree},
 	}
 	if !slices.EqualFunc(out.GetTrailers(), trailers, func(x, y *eventsv1alpha1.MergePerformed_Trailer) bool { return proto.Equal(x, y) }) {
 		t.Errorf("the output has the trailers %v, want those of the merge commit, %v", out.GetTrailers(), trailers)
@@ -528,7 +528,7 @@ func mergeOnce(t T, a *ForgeAdapter, held bool) {
 	w.checkNote(t, after, action.GetDecision())
 }
 
-// checkNote checks that the note of the merge commit in refs/notes/pumi of the
+// checkNote checks that the note of the merge commit in refs/notes/form31 of the
 // forge is the decision, byte for byte.
 func (w *forgeWorld) checkNote(t T, commit, decision string) {
 	t.Helper()
@@ -537,9 +537,9 @@ func (w *forgeWorld) checkNote(t T, commit, decision string) {
 	case err != nil:
 		t.Fatalf("conformance: %v", err)
 	case !found:
-		t.Errorf("the merge commit %s has no note in refs/notes/pumi on the forge, want the decision (approved-merge AMG-006)", commit)
+		t.Errorf("the merge commit %s has no note in refs/notes/form31 on the forge, want the decision (approved-merge AMG-006)", commit)
 	case note != decision:
-		t.Errorf("the note in refs/notes/pumi of the merge commit %s is %q, want exactly the decision %q (approved-merge AMG-006)", commit, note, decision)
+		t.Errorf("the note in refs/notes/form31 of the merge commit %s is %q, want exactly the decision %q (approved-merge AMG-006)", commit, note, decision)
 	}
 }
 

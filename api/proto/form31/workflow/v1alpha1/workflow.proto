@@ -1,0 +1,311 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: The Form 31 Authors
+
+syntax = "proto3";
+
+// The schema of the workflow file (decisions 0166 to 0171). The workflow is
+// built into the release: a file in protobuf text format (.txtpb) in the
+// kernel's directory, embedded in the binary and read with prototext. The
+// kernel's loader checks what this schema cannot, such as unknown states,
+// unknown Cedar actions and unreachable states (decision 0168).
+package form31.workflow.v1alpha1;
+
+import "form31/config/v1alpha1/config.proto";
+import "form31/harness/v1alpha1/harness.proto";
+
+// Workflow is the workflow: the states a plan moves through from spec to
+// merge (decision 0168).
+message Workflow {
+  // The name.
+  string name = 1;
+  // The version. The workflow is pinned with the kernel version, and a plan
+  // finishes on the workflow it started with (decision 0166).
+  string version = 2;
+  // The name of the initial state.
+  string initial = 3;
+  // The states.
+  repeated State states = 4;
+}
+
+// State is one state of the workflow (decision 0168).
+message State {
+  // The name, unique in the workflow.
+  string name = 1;
+  // The name of the state's parent, its superstate, or empty. A transition
+  // of a superstate fires from each of its substates (decision 0170).
+  string parent = 2;
+  // The gate of the state, or empty. The attempts fact is counted per plan
+  // and gate each time the plan enters the state (decision 0136).
+  string gate = 3;
+  // What the state does on entry: exactly one of these.
+  oneof entry {
+    // Start an invocation.
+    Invoke invoke = 4;
+    // Start nothing, and wait for an event.
+    Wait wait = 5;
+    // The plan is finished.
+    Final final = 6;
+  }
+  // The transitions, in order. For a trigger, the kernel asks the control
+  // plane about each transition of that trigger in this order and fires the
+  // first one allowed (decision 0169).
+  repeated Transition transitions = 7;
+}
+
+// Invoke is an entry that starts an invocation (decision 0168).
+message Invoke {
+  // Role is the role the invocation runs in (decision 0024).
+  enum Role {
+    ROLE_UNSPECIFIED = 0;
+    // Agent work.
+    ROLE_AGENT = 1;
+    // Gate work, which may report verdicts and warnings.
+    ROLE_GATE = 2;
+  }
+
+  // Kind is the kind of component that the invocation runs.
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    // A harness, through its harness adapter.
+    KIND_HARNESS = 1;
+    // A check, such as the spec adapter's validation.
+    KIND_CHECK = 2;
+    // An external action, such as the forge adapter's merge.
+    KIND_EXTERNAL_ACTION = 3;
+  }
+
+  // The role.
+  Role role = 1;
+  // The kind of component.
+  Kind kind = 2;
+  // The id of the task, such as "plan" or "review-plan". The task's text is
+  // its own file beside the workflow file.
+  string task = 3;
+  // The full name of the protobuf message in the api module that the
+  // invocation's structured output must be, such as
+  // form31.workflow.v1alpha1.PlanningOutput (decision 0160).
+  string output_message = 4;
+  // The model role of an agent run, such as "implementer", which the
+  // configuration maps to a model and a fallback model at the model
+  // gateway. A state that starts a harness names one; a state that starts
+  // a check or an external action names none (decision 0233).
+  string model_role = 5;
+  // The component name of a check, such as "spec", by which the
+  // configuration names the check's program (decision 0272). A state that
+  // starts a check names one; a state that starts a harness or an external
+  // action names none.
+  string component = 6;
+  // Whether the result of a check carries the workspace's tree, as the
+  // archive step's does (decisions 0278 and 0282). The runner drops the
+  // file changes of a check without it. Only a state that starts a check
+  // may set it.
+  bool returns_tree = 7;
+  // Whether the kernel adds the narratives of the plan's change and of the
+  // capabilities it touches, from the spec check's result, to the task of
+  // an agent run (decisions 0271, 0279 and 0298). Only a state that starts
+  // a harness may set it.
+  bool narratives = 8;
+  // Whether the kernel adds the coverage report of the plan's change, with
+  // the plan's reasons for having no test, to the task of an agent run
+  // (decisions 0280, 0295 and 0298). Only a state that starts a harness may
+  // set it.
+  bool coverage = 9;
+  // Whether the kernel adds the planning output of the plan, its declared
+  // paths and the list of its changes with their ids, to the task of an
+  // agent run, as plan review needs them to answer for each change
+  // (decisions 0326 and 0332). Only a state that starts a harness may set
+  // it.
+  bool planning_output = 10;
+  // Whether the kernel adds the parts of the handoff document that the
+  // refinement plan's plan.added keeps to the task of an agent run: the epic
+  // narrative, the background and each sub-narrative with its parts, and
+  // nothing else of the document (decisions 0317 and 0322). Only a state that
+  // starts a harness may set it.
+  bool handoff = 11;
+  // Whether the kernel gives the agent run the project's check commands and
+  // the commands of the plan's last planning output that are within the
+  // ceiling or that a person allowed for the plan, in place of the commands
+  // of its model role's grant (decisions 0356 and 0361). Only a state that
+  // starts a harness may set it.
+  bool plan_grants = 12;
+  // Whether the kernel gives the check the project's checks: its check
+  // commands, its protected paths and the archived change (decision 0377).
+  // Only a state that starts a check may set it.
+  bool project_checks = 13;
+  // Whether the kernel puts the level's metric thresholds in the invocation
+  // document of the check, which the log records with the measurement. With
+  // no threshold set, the kernel requests no invocation and decides the
+  // state's result transitions on entry (metrics MTR-006). Only a state that
+  // starts a check may set it.
+  bool metric_thresholds = 14;
+  // Whether the kernel gives the check the plan's head commit of the input
+  // tree, its name and text, in Input.head_commit (merge gates MRG-004). Only
+  // a state that starts a check may set it.
+  bool head_commit = 15;
+  // The action that an external action does on the forge, which also fixes
+  // its output message (forge-adapter FRG-003). A state that starts an
+  // external action names one; no other state may.
+  form31.harness.v1alpha1.ForgeAction.Kind forge_action = 16;
+  // Whether the kernel adds to the task of an agent run each comment to triage
+  // of the plan's last read of the reviews that succeeded, with its id, author,
+  // text and the lines it names (review-comments RVW-010). The kernel fires
+  // failed for a run whose output does not propose exactly once for each. Only
+  // a state that starts a harness may set it (RVW-012).
+  bool review_comments = 17;
+}
+
+// Wait is an entry that starts nothing: the state waits for an event.
+message Wait {
+  // Whether the plan waits here for a person to do its tasks for a person,
+  // the tasks of its last planning output that change protected paths or
+  // paths that no agent may write (decision 0470). The kernel takes a
+  // transition into such a state only when that output lists tasks for a
+  // person and the plan has not waited for them before, and the answer
+  // that resolves the wait may give the plan a tree.
+  bool tasks_for_a_person = 1;
+  // Whether the plan waits here for a person's yes or no to a granted
+  // exception that changes protected files (requirement EXC-010, decision
+  // 0436). The kernel takes a transition into such a state only after a
+  // ruling for an exception request that has entries, and the answer that
+  // resolves the wait is a yes with the tree of EXC-011 or a no.
+  bool exception_approval = 2;
+  // Whether the kernel reads the reviews of the plan's pull request while the
+  // plan waits here and no person's approval of its tree is recorded: it
+  // requests the forge action reviews with the task read-reviews on entry and
+  // after each read ends, as an invocation that fires no transition and counts
+  // no attempt of the gate (review-comments RVW-001). Only a state with a gate
+  // that waits for neither of the above may set it (RVW-012).
+  bool read_reviews = 3;
+}
+
+// Final is an entry that finishes the plan.
+message Final {
+  // Whether the plan has merged when it is in this state. A plan that
+  // depends on another starts only when that plan is in a final state that
+  // has merged (decision 0197).
+  bool merged = 1;
+}
+
+// Transition is one transition of a state (decision 0168).
+message Transition {
+  // The trigger.
+  Trigger trigger = 1;
+  // The name of the state the transition goes to.
+  string target = 2;
+  // The name of the Cedar action that guards the transition, as
+  // form31.cedarschema declares it, such as "advance" or "retry".
+  string action = 3;
+  // The archive steps of the project under which the transition holds
+  // (decision 0296). The kernel skips a transition that does not list the
+  // project's archive step; a transition that lists none holds under every
+  // archive step.
+  repeated form31.config.v1alpha1.Project.ArchiveStep archive_steps = 4;
+  // Whether the transition holds for the requester only (requirement
+  // EXC-007, decision 0435): the kernel skips it unless its target is the
+  // state whose run made the plan's open request.
+  bool requester = 5;
+  // Whether the transition holds for a reversal only (requirement RVS-005,
+  // decision 0429): the kernel skips it unless its target is the reversed
+  // ruling's return state.
+  bool reversal = 6;
+  // Whether the transition holds only while the checks are still pending
+  // (ci-results CIR-004): the kernel skips it unless the result of the
+  // state's invocation, a form31.forge.v1alpha1.CheckResults, holds a pending
+  // result or no result at all. Only a transition on result of a state whose
+  // external action has the forge action check results may set it.
+  bool checks_pending = 7;
+  // Whether the transition holds only when the head is behind (trunk-update
+  // UPD-001): the kernel skips it unless the result of the state's head state
+  // read, a form31.facts.v1alpha1.HeadState, reports the head commit not up to
+  // date with the trunk. Only a transition on result of a state whose external
+  // action has the forge action head state may set it (UPD-008).
+  bool behind = 8;
+  // Whether the transition holds only when the update conflicts (trunk-update
+  // UPD-006): the kernel skips it unless the result of the state's update, a
+  // form31.forge.v1alpha1.Update, lists conflicting paths, and after a result
+  // that lists any it skips every other result transition of the state but
+  // escalate. Only a transition on result of a state whose external action has
+  // the forge action update may set it (UPD-008).
+  bool conflict = 9;
+  // Whether the transition holds only when there is a comment to triage
+  // (review-comments RVW-009): the kernel skips it unless the result of the
+  // state's read of the reviews, a form31.forge.v1alpha1.Reviews, has one, and
+  // after a result that has one it skips every other result transition of the
+  // state but escalate. Only a transition on result of a state whose external
+  // action has the forge action reviews may set it (RVW-012).
+  bool triage = 10;
+  // Whether the transition holds only for an answer that sends the plan back
+  // to planning (decision 0632): the kernel skips it unless the
+  // escalation.resolved that fires it has replan set, and a transition with
+  // replan unset is skipped for such an answer, but escalate. Only a
+  // transition on dev.form31.escalation.resolved may set it.
+  bool replan = 11;
+}
+
+// Trigger is what fires a transition (decision 0170): exactly one of these.
+// The kernel reads triggers from Subscribe in log order, and each event
+// fires at most once.
+message Trigger {
+  // InvocationResult fires on the invocation.finished event of the
+  // invocation that the state started when its outcome is succeeded, or
+  // resolved on recovery for an external action that happened (decisions
+  // 0202 and 0235).
+  message InvocationResult {}
+
+  // StateEntered fires as the state is entered, for a state that only
+  // decides.
+  message StateEntered {}
+
+  // InvocationInDoubt fires when the invocation that the state started is
+  // in doubt: its last lease ended with no result (decisions 0199 and 0200).
+  // A state that starts an agent run or an external action declares it; a
+  // check in doubt runs again, so a state that starts one does not.
+  message InvocationInDoubt {}
+
+  // InvocationCapReached fires on the invocation.finished event of the
+  // invocation that the state started when its outcome is cap reached,
+  // instead of InvocationResult (decision 0203). Every state that starts an
+  // invocation declares it.
+  message InvocationCapReached {}
+
+  // InvocationFailed fires on the invocation.finished event of the
+  // invocation that the state started when its outcome is failed, instead
+  // of InvocationResult (decision 0235). Every state that starts an
+  // invocation declares it.
+  message InvocationFailed {}
+
+  // InvocationAsked fires on the invocation.finished event of the agent run
+  // that the state started, instead of InvocationResult, when the run
+  // succeeded and its output asks for commands (decision 0357). Only a state
+  // that starts a harness may declare it, and such a state need not.
+  message InvocationAsked {}
+
+  // InvocationQuestioned fires on the invocation.finished event of the agent
+  // run that the state started, instead of InvocationResult, when the run
+  // succeeded and its output stops with a question for a person (decision
+  // 0631). Only a state that starts a harness may declare it, and such a state
+  // need not: without it, the question fails the run.
+  message InvocationQuestioned {}
+
+  // The kind of trigger.
+  oneof kind {
+    // The result of the state's invocation.
+    InvocationResult result = 1;
+    // The state was entered.
+    StateEntered entered = 2;
+    // An event whose subject is the plan, by its CloudEvents type, such as
+    // "dev.form31.approval.recorded" (decision 0135).
+    string event = 3;
+    // The state's invocation is in doubt.
+    InvocationInDoubt in_doubt = 4;
+    // The state's invocation reached a cap of its budget: its wall-time
+    // limit, or its token or cost cap at the model gateway.
+    InvocationCapReached cap_reached = 5;
+    // The state's invocation failed.
+    InvocationFailed failed = 6;
+    // The state's agent run succeeded and asks for commands.
+    InvocationAsked asked = 7;
+    // The state's agent run succeeded and stops with a question.
+    InvocationQuestioned questioned = 8;
+  }
+}

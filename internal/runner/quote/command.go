@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package quote
 
@@ -18,20 +18,20 @@ import (
 )
 
 // Name is the name of the program that judges run (quote-index QIX-005).
-const Name = "pumi-quote"
+const Name = "form31-quote"
 
 // HandoffFlag names the run's handoff document in place of a path.
 const HandoffFlag = "--handoff"
 
-// The files of the directory of pumi-quote.
+// The files of the directory of form31-quote.
 const (
 	manifestFile = "manifest.json"
 	handoffFile  = "handoff.md"
 	parsersDir   = "parsers"
 )
 
-// Setup is what the directory of pumi-quote holds for one run: the program
-// that the link pumi-quote names, the workspace whose paths it reads, the
+// Setup is what the directory of form31-quote holds for one run: the program
+// that the link form31-quote names, the workspace whose paths it reads, the
 // handoff document's Markdown, or none, and the project's parsers.
 type Setup struct {
 	Program   string
@@ -40,7 +40,7 @@ type Setup struct {
 	Rules     []Rule
 }
 
-// manifest is the JSON that tells pumi-quote the run's workspace, handoff
+// manifest is the JSON that tells form31-quote the run's workspace, handoff
 // document and parsers.
 type manifest struct {
 	Workspace string         `json:"workspace"`
@@ -56,7 +56,7 @@ type manifestRule struct {
 	File string `json:"file"`
 }
 
-// WriteDir makes the directory dir for pumi-quote: a link named pumi-quote
+// WriteDir makes the directory dir for form31-quote: a link named form31-quote
 // to the program, the manifest, the project's modules and the handoff
 // document, read-only (quote-index QIX-005, QIX-006).
 func WriteDir(dir string, s Setup) error {
@@ -97,7 +97,7 @@ func WriteDir(dir string, s Setup) error {
 	return root.Symlink(s.Program, Name)
 }
 
-// Dir is the directory of pumi-quote as WriteDir wrote it.
+// Dir is the directory of form31-quote as WriteDir wrote it.
 type Dir struct {
 	Workspace string
 	Parsers   Parsers
@@ -105,7 +105,7 @@ type Dir struct {
 	handoff   bool
 }
 
-// LoadDir reads the directory of pumi-quote.
+// LoadDir reads the directory of form31-quote.
 func LoadDir(dir string) (*Dir, error) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
@@ -170,7 +170,7 @@ func ReadTreeFile(root, path string) ([]byte, error) {
 	return r.ReadFile(name)
 }
 
-// Main runs pumi-quote with args, program being the path it was started by,
+// Main runs form31-quote with args, program being the path it was started by,
 // whose directory holds its manifest, and returns its exit status
 // (quote-index QIX-007).
 func Main(ctx context.Context, program string, args []string, stdout, stderr io.Writer) int {
@@ -181,16 +181,16 @@ func Main(ctx context.Context, program string, args []string, stdout, stderr io.
 	return 0
 }
 
-const usage = "usage: pumi-quote index <path>|--handoff, or pumi-quote show <path>|--handoff <unit> [<last unit>]"
+const usage = "usage: form31-quote index <path>|--handoff, or form31-quote show <path>|--handoff <unit> [<last unit>]"
 
-// request is what the arguments of pumi-quote ask for: the index of a file,
+// request is what the arguments of form31-quote ask for: the index of a file,
 // or the text of a unit or a run of units of it.
 type request struct {
 	show             bool
 	path, unit, last string
 }
 
-// parseArgs reads the arguments of pumi-quote.
+// parseArgs reads the arguments of form31-quote.
 func parseArgs(args []string) (request, error) {
 	switch {
 	case len(args) == 2 && args[0] == "index":

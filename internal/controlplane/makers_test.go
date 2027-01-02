@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package controlplane
 
@@ -11,14 +11,14 @@ import (
 	"github.com/cedar-policy/cedar-go"
 	"google.golang.org/protobuf/proto"
 
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
 )
 
 const (
-	planningMessage     = "pumi.workflow.v1alpha1.PlanningOutput"
-	implementingMessage = "pumi.workflow.v1alpha1.ImplementationOutput"
-	planReviewMessage   = "pumi.workflow.v1alpha1.PlanReviewOutput"
+	planningMessage     = "form31.workflow.v1alpha1.PlanningOutput"
+	implementingMessage = "form31.workflow.v1alpha1.ImplementationOutput"
+	planReviewMessage   = "form31.workflow.v1alpha1.PlanReviewOutput"
 )
 
 // byMaker sets the maker that the results among evs record, and returns evs.
@@ -66,8 +66,8 @@ func opinionBy(t *testing.T, maker string) [][]proto.Message {
 	answers := []*workflowv1alpha1.SecondOpinion_Answer{{QuestionId: "q1", Answer: "a", Evidence: proof()}}
 	compared := &workflowv1alpha1.AnswerComparison{Comparisons: []*workflowv1alpha1.AnswerComparison_Comparison{{QuestionId: "q1", Agree: true, Reason: "r", Evidence: proof()}}}
 	return [][]proto.Message{
-		byMaker(maker, judgeRun(t, "i-1", "pumi.workflow.v1alpha1.SecondOpinion", "second-opinion", &workflowv1alpha1.SecondOpinion{Answers: answers})),
-		judgeRun(t, "i-2", "pumi.workflow.v1alpha1.AnswerComparison", "comparer", compared),
+		byMaker(maker, judgeRun(t, "i-1", "form31.workflow.v1alpha1.SecondOpinion", "second-opinion", &workflowv1alpha1.SecondOpinion{Answers: answers})),
+		judgeRun(t, "i-2", "form31.workflow.v1alpha1.AnswerComparison", "comparer", compared),
 	}
 }
 

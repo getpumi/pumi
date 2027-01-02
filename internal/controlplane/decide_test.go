@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package controlplane
 
@@ -11,7 +11,7 @@ import (
 	"github.com/cedar-policy/cedar-go"
 	cedartypes "github.com/cedar-policy/cedar-go/types"
 
-	"getpumi.dev/pumi/api/policy"
+	"form31.dev/form31/api/policy"
 )
 
 const permitAllText = "@id(\"permit-all\")\npermit (principal, action, resource);\n"
@@ -105,7 +105,7 @@ func TestDecideDeniesAMissingFactThatPlainAuthorizationAllows(t *testing.T) {
 
 func TestDecideDeniesAnEvaluationError(t *testing.T) {
 	t.Parallel()
-	overflow := permitAllText + "\n@id(\"overflow\")\nforbid (principal, action == Pumi::Action::\"merge\", resource)\nwhen { context.usage.tokens * 9223372036854775807 > 0 };\n"
+	overflow := permitAllText + "\n@id(\"overflow\")\nforbid (principal, action == Form31::Action::\"merge\", resource)\nwhen { context.usage.tokens * 9223372036854775807 > 0 };\n"
 	got := newDecider(t, overflow).Decide(mergeRequest(t))
 	if got.Allow {
 		t.Fatalf("Decide() = %+v, want deny", got)
@@ -123,14 +123,14 @@ func TestDecideDeniesInvalidEntities(t *testing.T) {
 	req := mergeRequest(t)
 	entities := cedartypes.EntityMap{}
 	for k, e := range req.Entities {
-		if k.Type == "Pumi::Plan" {
+		if k.Type == "Form31::Plan" {
 			e.Attributes = cedartypes.NewRecord(cedartypes.RecordMap{"tree": cedartypes.Long(1)})
 		}
 		entities[k] = e
 	}
 	req.Entities = entities
 	got := newDecider(t, permitAllText).Decide(req)
-	if got.Allow || !strings.Contains(strings.Join(got.Reasons, "\n"), `Pumi::Plan::"p1"`) {
+	if got.Allow || !strings.Contains(strings.Join(got.Reasons, "\n"), `Form31::Plan::"p1"`) {
 		t.Errorf("Decide() = %+v, want deny with a reason that names the Plan entity", got)
 	}
 }
@@ -181,7 +181,7 @@ func TestDecideNamesAnUndeclaredContextAttribute(t *testing.T) {
 
 func TestDecideNamesTheForbidAsWellAsTheFailedPolicy(t *testing.T) {
 	t.Parallel()
-	overflow := permitAllText + "\n@id(\"overflow\")\nforbid (principal, action == Pumi::Action::\"merge\", resource)\nwhen { context.usage.tokens * 9223372036854775807 > 0 };\n"
+	overflow := permitAllText + "\n@id(\"overflow\")\nforbid (principal, action == Form31::Action::\"merge\", resource)\nwhen { context.usage.tokens * 9223372036854775807 > 0 };\n"
 	req := mergeRequest(t)
 	m := req.Context.Map()
 	m["verifyPassed"] = cedartypes.False

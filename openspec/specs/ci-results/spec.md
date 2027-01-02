@@ -2,18 +2,18 @@
 
 ## Purpose
 
-While a change waits for the project's CI, Pumi reads the results for that exact code from GitHub and goes on when they are in. A person can still report the result of a check that GitHub does not know about.
+While a change waits for the project's CI, Form 31 reads the results for that exact code from GitHub and goes on when they are in. A person can still report the result of a check that GitHub does not know about.
 
 Agreed by 215039+WalkingDisaster@users.noreply.github.com on 2026-12-08.
 
 ## Requirements
 
 ### Requirement: [CIR-001] The outside checks read the forge's results
-The first workflow's `outside-checks` and `archived-outside-checks` states SHALL each start an external action with the forge action check results, the task `read-checks` and the output `pumi.forge.v1alpha1.CheckResults`, and SHALL decide the outsideChecks gate on its result, to `report-coverage` and to `awaiting-approval` as before. A read that fails SHALL run again, then escalate.
+The first workflow's `outside-checks` and `archived-outside-checks` states SHALL each start an external action with the forge action check results, the task `read-checks` and the output `form31.forge.v1alpha1.CheckResults`, and SHALL decide the outsideChecks gate on its result, to `report-coverage` and to `awaiting-approval` as before. A read that fails SHALL run again, then escalate.
 
 #### Scenario: After the push
 - **WHEN** the plan's push succeeds in `pushing`
-- **THEN** the plan enters `outside-checks`, which starts an external action with the forge action check results, the task `read-checks` and the output `pumi.forge.v1alpha1.CheckResults`
+- **THEN** the plan enters `outside-checks`, which starts an external action with the forge action check results, the task `read-checks` and the output `form31.forge.v1alpha1.CheckResults`
 
 #### Scenario: Every required check passed
 - **WHEN** the read of `outside-checks` reports `ci` passed for the head commit, and the level requires only `ci`
@@ -65,7 +65,7 @@ When the outsideChecks gate denies the tree on a read's result, and the read rep
 - **THEN** the plan reads again, and escalates once a read reports nothing pending
 
 ### Requirement: [CIR-005] Reads are spaced by an interval
-The runner SHALL wait the configuration's `forge.check_interval`, one minute when it is not set, before it starts the forge adapter for each read, renewing the read's lease and stopping on a cancel; the wait SHALL not count in the read's usage. pumi SHALL refuse a negative interval. No field SHALL be added to the harness invocation for it.
+The runner SHALL wait the configuration's `forge.check_interval`, one minute when it is not set, before it starts the forge adapter for each read, renewing the read's lease and stopping on a cancel; the wait SHALL not count in the read's usage. f31 SHALL refuse a negative interval. No field SHALL be added to the harness invocation for it.
 
 #### Scenario: The interval
 - **WHEN** the configuration sets `forge.check_interval` to 2 seconds and the runner runs a read
@@ -77,7 +77,7 @@ The runner SHALL wait the configuration's `forge.check_interval`, one minute whe
 
 #### Scenario: Negative
 - **WHEN** the `forge` section sets `check_interval` to -1 second
-- **THEN** pumi refuses the configuration, naming `forge.check_interval`
+- **THEN** form31 refuses the configuration, naming `forge.check_interval`
 
 #### Scenario: Cancelled while waiting
 - **WHEN** the plan is cancelled while the runner waits before a read
@@ -86,15 +86,15 @@ The runner SHALL wait the configuration's `forge.check_interval`, one minute whe
 ### Requirement: [CIR-006] A read in doubt runs again
 For an external action in doubt whose forge action is check results, the kernel SHALL NOT ask the forge adapter whether it happened, and SHALL fire the state's transitions on in-doubt, whose retry reads again: a read changes nothing on the forge.
 
-#### Scenario: pumi run stops during a read
-- **WHEN** pumi run starts again while a read of the plan was requested and never finished
+#### Scenario: f31 run stops during a read
+- **WHEN** f31 run starts again while a read of the plan was requested and never finished
 - **THEN** the kernel does not ask whether the read happened, and the plan's `outside-checks` state retries the read as a new invocation
 
 ### Requirement: [CIR-007] A person can still report a result
-`pumi ingest` SHALL stay. A person's check.ingested for the head commit SHALL count in the decision on the next read's result, as the forge's do, and SHALL decide the gate again while the plan waits in `outside-checks-escalated` or `archived-outside-checks-escalated`.
+`f31 ingest` SHALL stay. A person's check.ingested for the head commit SHALL count in the decision on the next read's result, as the forge's do, and SHALL decide the gate again while the plan waits in `outside-checks-escalated` or `archived-outside-checks-escalated`.
 
 #### Scenario: A check the forge does not see
-- **WHEN** the level requires `ci` and `manual`, a person ran `pumi ingest <head> manual passed`, and the next read reports `ci` passed
+- **WHEN** the level requires `ci` and `manual`, a person ran `f31 ingest <head> manual passed`, and the next read reports `ci` passed
 - **THEN** the gate passes on that read's result
 
 #### Scenario: After an escalation
@@ -102,8 +102,8 @@ For an external action in doubt whose forge action is check results, the kernel 
 - **THEN** the gate is decided again and passes
 
 ### Requirement: [CIR-008] No person brings CI results in
-pumi run with the first workflow, also until merge approval, SHALL take a plan through its outside checks on the results that the forge adapter reads, with no `pumi ingest`.
+f31 run with the first workflow, also until merge approval, SHALL take a plan through its outside checks on the results that the forge adapter reads, with no `f31 ingest`.
 
 #### Scenario: A run to merge approval
-- **WHEN** pumi run takes a plan of the first workflow until merge approval with the test adapter as its forge adapter, whose reads report `ci` pending and then passed, and the level requires `ci`
-- **THEN** the plan reaches `done` after `pumi approve`, the log has the forge's check.ingested of `ci` for the plan's head commit, and no `pumi` command other than `add` and `approve` was run
+- **WHEN** f31 run takes a plan of the first workflow until merge approval with the test adapter as its forge adapter, whose reads report `ci` pending and then passed, and the level requires `ci`
+- **THEN** the plan reaches `done` after `f31 approve`, the log has the forge's check.ingested of `ci` for the plan's head commit, and no `f31` command other than `add` and `approve` was run

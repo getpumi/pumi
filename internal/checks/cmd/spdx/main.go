@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 // Command spdx runs the SPDX header check (decision 0068) in the repository
 // in the working directory. With no argument it checks every file of the
@@ -16,7 +16,7 @@ import (
 	"io"
 	"os"
 
-	"getpumi.dev/pumi/internal/checks/spdx"
+	"form31.dev/form31/internal/checks/spdx"
 )
 
 func main() {

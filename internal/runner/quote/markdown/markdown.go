@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 // Package markdown splits a Markdown file into its headings, each holding
 // what follows it up to the next heading of its level or higher, then the
 // blocks, then the items of a list (quote-index QIX-002). It reads ATX
 // headings, paragraphs, lists, fenced code and block quotes, which is what
-// Pumi's documents use.
+// Form 31's documents use.
 package markdown
 
 import (
 	"regexp"
 	"strings"
 
-	"getpumi.dev/pumi/internal/runner/quote/lines"
-	"getpumi.dev/pumi/internal/runner/quote/unit"
+	"form31.dev/form31/internal/runner/quote/lines"
+	"form31.dev/form31/internal/runner/quote/unit"
 )
 
 var (

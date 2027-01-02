@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package embeddedlog
 
@@ -11,9 +11,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"getpumi.dev/pumi/api/events"
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	"form31.dev/form31/api/events"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
 )
 
 // newClone creates a git repository with one commit in a temporary
@@ -71,7 +71,7 @@ func closeLog(t *testing.T, l *Log) {
 	}
 }
 
-// planAdded returns a dev.getpumi.plan.added event with id and subject.
+// planAdded returns a dev.form31.plan.added event with id and subject.
 func planAdded(t *testing.T, id, subject string) *cloudeventsv1.CloudEvent {
 	t.Helper()
 	e, err := events.New(&eventsv1alpha1.PlanAdded{Plan: subject, Track: "main"},
@@ -82,7 +82,7 @@ func planAdded(t *testing.T, id, subject string) *cloudeventsv1.CloudEvent {
 	return e
 }
 
-// leaseGranted returns a dev.getpumi.lease.granted event with id and
+// leaseGranted returns a dev.form31.lease.granted event with id and
 // subject.
 func leaseGranted(t *testing.T, id, subject string) *cloudeventsv1.CloudEvent {
 	t.Helper()
@@ -104,12 +104,12 @@ func mustAppend(t *testing.T, l *Log, evs ...*cloudeventsv1.CloudEvent) []uint64
 	return positions
 }
 
-// openRoot opens the directory pumi as a root and closes it when the test
+// openRoot opens the directory f31 as a root and closes it when the test
 // ends. Tests reach the files of a log through it, because gosec reports
 // opening a file at a path built from a variable (G304).
-func openRoot(t *testing.T, pumi string) *os.Root {
+func openRoot(t *testing.T, form31 string) *os.Root {
 	t.Helper()
-	root, err := os.OpenRoot(pumi)
+	root, err := os.OpenRoot(form31)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,11 +117,11 @@ func openRoot(t *testing.T, pumi string) *os.Root {
 	return root
 }
 
-// readLines returns the lines of log.jsonl in pumi without their newlines,
+// readLines returns the lines of log.jsonl in f31 without their newlines,
 // and fails the test if the file does not end with a newline.
-func readLines(t *testing.T, pumi string) [][]byte {
+func readLines(t *testing.T, form31 string) [][]byte {
 	t.Helper()
-	b, err := openRoot(t, pumi).ReadFile("log.jsonl")
+	b, err := openRoot(t, form31).ReadFile("log.jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +129,7 @@ func readLines(t *testing.T, pumi string) [][]byte {
 		return nil
 	}
 	if b[len(b)-1] != '\n' {
-		t.Fatalf("%s/log.jsonl does not end with a newline", pumi)
+		t.Fatalf("%s/log.jsonl does not end with a newline", form31)
 	}
 	return bytes.Split(b[:len(b)-1], []byte("\n"))
 }

@@ -9,22 +9,22 @@ Agreed by 215039+WalkingDisaster@users.noreply.github.com on 2026-11-30.
 ## Requirements
 
 ### Requirement: [MKR-001] The maker settings of a profile
-A profile SHALL be able to set `other_maker`, off when unset, enforce or warn, for `planReview`, `ambiguity` and `conformance`, and `distinct_makers` for `planReview` and `conformance`. pumi SHALL refuse either for another gate, naming the gate. Those gates' decisions SHALL read them as `otherMaker` (`off`, `enforce` or `warn`) and `distinctMakers`. The configuration file's `settings` section has neither, so without a lock both are off.
+A profile SHALL be able to set `other_maker`, off when unset, enforce or warn, for `planReview`, `ambiguity` and `conformance`, and `distinct_makers` for `planReview` and `conformance`. f31 SHALL refuse either for another gate, naming the gate. Those gates' decisions SHALL read them as `otherMaker` (`off`, `enforce` or `warn`) and `distinctMakers`. The configuration file's `settings` section has neither, so without a lock both are off.
 
 #### Scenario: A profile that requires another maker for the scope gate
 - **WHEN** the lock chooses a profile that gives the gate `scope` the setting `other_maker` warn
-- **THEN** pumi run refuses to start, naming `scope`
+- **THEN** f31 run refuses to start, naming `scope`
 
 #### Scenario: A profile that requires distinct makers for the ambiguity gate
 - **WHEN** the lock chooses a profile that gives the gate `ambiguity` the setting `distinct_makers`
-- **THEN** pumi run refuses to start, naming `ambiguity`
+- **THEN** f31 run refuses to start, naming `ambiguity`
 
 #### Scenario: A profile that enforces another maker for plan review
 - **WHEN** the lock chooses a profile that gives `planReview` the setting `other_maker` enforce and `distinct_makers`
 - **THEN** the planReview gate's decisions read `otherMaker` `enforce` and `distinctMakers` true
 
 #### Scenario: No lock
-- **WHEN** pumi runs with a configuration file that names no lock
+- **WHEN** f31 runs with a configuration file that names no lock
 - **THEN** the decisions of the planReview, ambiguity and conformance gates read `otherMaker` `off` and, for planReview and conformance, `distinctMakers` false
 
 ### Requirement: [MKR-002] The makers of the judged work
@@ -137,12 +137,12 @@ The public set's profile `default` SHALL set `other_maker` warn for `planReview`
 - **THEN** the planReview, ambiguity and conformance gates' decisions read `otherMaker` `warn`, and planReview's and conformance's read `distinctMakers` false
 
 ### Requirement: [MKR-009] The same at both levels
-For a run whose lock chooses the public set's profile `default`, and for a run with Pumi's own configuration file, `.pumi/pumi.txtpb`, at the level its lock chooses on trunk, a plan review, an audit or a second opinion from the same maker as the work SHALL pass its gate with a warning, and one from another maker with none.
+For a run whose lock chooses the public set's profile `default`, and for a run with Form 31's own configuration file, `.form31/form31.txtpb`, at the level its lock chooses on trunk, a plan review, an audit or a second opinion from the same maker as the work SHALL pass its gate with a warning, and one from another maker with none.
 
 #### Scenario: The default level
 - **WHEN** the lock chooses the public set's profile `default`, and in turn a plan review, an audit and a second opinion each agree with the work, first from the work's maker and then from another maker
 - **THEN** each gate passes, with a warning the first time and with none the second time
 
-#### Scenario: Pumi's own level
-- **WHEN** pumi reads `.pumi/pumi.txtpb`, and the same plan reviews, audits and second opinions are given
+#### Scenario: Form 31's own level
+- **WHEN** form31 reads `.form31/form31.txtpb`, and the same plan reviews, audits and second opinions are given
 - **THEN** each gate passes, with a warning the first time and with none the second time

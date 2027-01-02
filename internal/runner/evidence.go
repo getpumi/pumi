@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package runner
 
@@ -15,9 +15,9 @@ import (
 	"strings"
 	"time"
 
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	"getpumi.dev/pumi/internal/shared"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	"form31.dev/form31/internal/shared"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -25,7 +25,7 @@ import (
 
 // The environment variable that gives the shell the command of an evidence,
 // so that the arguments of the shell stay constant.
-const evidenceCommandEnv = "PUMI_EVIDENCE_COMMAND"
+const evidenceCommandEnv = "FORM31_EVIDENCE_COMMAND"
 
 // rerunOutputLimit is the most bytes of the output of a command that the check
 // of a side's evidence records, the last ones (arbitration ARB-004).
@@ -61,7 +61,7 @@ const rerunOutputLimit = 4000
 // workspace is there. The commands run in that checkout, from its root, one
 // after another, so that a command sees what an earlier one left. Each runs
 // in the runner's environment without the forge's token, as the adapter of an
-// agent run does, with the command in PUMI_EVIDENCE_COMMAND (forge-adapter
+// agent run does, with the command in FORM31_EVIDENCE_COMMAND (forge-adapter
 // FRG-004).
 func (r *run) checkEvidence(ctx context.Context, ex *execution, mt protoreflect.MessageType, dir string, result *eventsv1alpha1.InvocationResult) (elapsed time.Duration, stop *execution, err error) {
 	elapsed = ex.elapsed
@@ -393,7 +393,7 @@ func (c *evidenceCheck) rerun(ctx context.Context, command string, out io.Writer
 	}
 	r.log.note("the runner runs the command `%s` again (decision 0424)", command)
 	// The supervisor stops the command, not the context, as for the adapter.
-	cmd := exec.CommandContext(context.WithoutCancel(ctx), "sh", "-c", `eval "$PUMI_EVIDENCE_COMMAND"`)
+	cmd := exec.CommandContext(context.WithoutCancel(ctx), "sh", "-c", `eval "$FORM31_EVIDENCE_COMMAND"`)
 	cmd.Dir = c.work
 	cmd.Env = append(r.environ(false), evidenceCommandEnv+"="+command)
 	// One writer for both, so that os/exec writes to it from one goroutine.

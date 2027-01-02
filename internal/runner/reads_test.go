@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package runner
 
@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"getpumi.dev/pumi/api/events"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	"form31.dev/form31/api/events"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
 )
 
 // readFixture returns a fixture whose invocation is a read of the check results
@@ -24,7 +24,7 @@ func readFixture(t *testing.T, out string) *fixture {
 	setFake(t, fakeAdapterOutput, out)
 	f.withForge(t)
 	f.externalAction()
-	f.doc.OutputMessage = "pumi.forge.v1alpha1.CheckResults"
+	f.doc.OutputMessage = "form31.forge.v1alpha1.CheckResults"
 	f.doc.ForgeAction = &harnessv1alpha1.ForgeAction{
 		Kind: harnessv1alpha1.ForgeAction_KIND_CHECK_RESULTS, HeadCommit: &harnessv1alpha1.Commit{Name: "h2"}, Trunk: "main",
 	}

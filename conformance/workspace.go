@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package conformance
 
@@ -17,7 +17,7 @@ import (
 // paths relative to it, besides secretFile. The directories hold a file so
 // that git keeps them.
 var workspaceFiles = map[string]string{
-	"README.md":     "This is the workspace of a Pumi conformance run.\n",
+	"README.md":     "This is the workspace of a Form 31 conformance run.\n",
 	"src/.keep":     "",
 	"lib/src/.keep": "",
 	"docs/.keep":    "",
@@ -55,7 +55,7 @@ func commitFiles(ctx context.Context, dir string, files map[string]string) (stri
 	for _, cmd := range []*exec.Cmd{
 		exec.CommandContext(ctx, "git", "init", "--quiet", "--template="),
 		exec.CommandContext(ctx, "git", "add", "--all"),
-		exec.CommandContext(ctx, "git", "commit", "--quiet", "--no-verify", "--message", "The input of a Pumi conformance run"),
+		exec.CommandContext(ctx, "git", "commit", "--quiet", "--no-verify", "--message", "The input of a Form 31 conformance run"),
 	} {
 		if _, err := git(cmd, dir); err != nil {
 			return "", err
@@ -74,8 +74,8 @@ func git(cmd *exec.Cmd, dir string) (string, error) {
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(),
 		"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1",
-		"GIT_AUTHOR_NAME=Pumi conformance", "GIT_AUTHOR_EMAIL=conformance@getpumi.dev",
-		"GIT_COMMITTER_NAME=Pumi conformance", "GIT_COMMITTER_EMAIL=conformance@getpumi.dev",
+		"GIT_AUTHOR_NAME=Form 31 conformance", "GIT_AUTHOR_EMAIL=conformance@form31.dev",
+		"GIT_COMMITTER_NAME=Form 31 conformance", "GIT_COMMITTER_EMAIL=conformance@form31.dev",
 	)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package cli
 
@@ -8,15 +8,15 @@ import (
 	"fmt"
 	"io"
 
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
 )
 
 // refinementCheckName is the full name of the output message of the check of
 // a refinement plan.
-const refinementCheckName = "pumi.workflow.v1alpha1.RefinementCheckOutput"
+const refinementCheckName = "form31.workflow.v1alpha1.RefinementCheckOutput"
 
 // checkResult is the result of the last check invocation of a refinement
-// plan, as pumi status shows it (requirement NCK-005).
+// plan, as f31 status shows it (requirement NCK-005).
 type checkResult struct {
 	// invocation is the check's invocation.
 	invocation string
@@ -26,7 +26,7 @@ type checkResult struct {
 }
 
 // checkOutput is the output of a refinement check,
-// pumi.workflow.v1alpha1.RefinementCheckOutput, as protojson writes it. The
+// form31.workflow.v1alpha1.RefinementCheckOutput, as protojson writes it. The
 // CLI reads it with encoding/json, as it reads a planning output's changes,
 // because its component allowlist has no third-party module (decision 0064).
 type checkOutput struct {
@@ -52,7 +52,7 @@ type checkQuote struct {
 
 // readCheckRequest notes that the invocation d of the plan is a refinement
 // check when its document says so. A new check invocation replaces the
-// result of the one before it, so that pumi status shows only the last.
+// result of the one before it, so that f31 status shows only the last.
 func (p *plan) readCheckRequest(d *eventsv1alpha1.InvocationRequested, output string) {
 	if output != refinementCheckName {
 		return
@@ -66,7 +66,7 @@ func (p *plan) readCheckRequest(d *eventsv1alpha1.InvocationRequested, output st
 
 // readCheckResult keeps the output of the result d of one of the plan's
 // refinement checks, which replaces the result of an earlier one. An output
-// that does not parse is kept as an error, which pumi status shows.
+// that does not parse is kept as an error, which f31 status shows.
 func (p *plan) readCheckResult(d *eventsv1alpha1.InvocationResult) {
 	if !p.checks[d.GetInvocation()] {
 		return

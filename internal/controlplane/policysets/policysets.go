@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 // Package policysets loads a project's level of strictness: the lock file
 // that chooses a profile and pins the policy sets, the public set that the
@@ -23,10 +23,10 @@ import (
 	"github.com/cedar-policy/cedar-go"
 	"google.golang.org/protobuf/encoding/prototext"
 
-	policyv1alpha1 "getpumi.dev/pumi/api/gen/pumi/policy/v1alpha1"
-	"getpumi.dev/pumi/api/policy"
-	"getpumi.dev/pumi/internal/controlplane"
-	"getpumi.dev/pumi/internal/controlplane/projections"
+	policyv1alpha1 "form31.dev/form31/api/gen/form31/policy/v1alpha1"
+	"form31.dev/form31/api/policy"
+	"form31.dev/form31/internal/controlplane"
+	"form31.dev/form31/internal/controlplane/projections"
 )
 
 // publicName is the name of the public set (decision 0037).
@@ -58,7 +58,7 @@ type Level struct {
 // set is a set that is loaded and checked against its pin.
 type set struct {
 	// found is the set's name and version as its file gives them, and the
-	// digest that pumi computed.
+	// digest that f31 computed.
 	found *policyv1alpha1.SetRef
 	// file is the parsed set.txtpb.
 	file *policyv1alpha1.PolicySet
@@ -310,7 +310,7 @@ func projectSet(ref, pub *policyv1alpha1.SetRef, read Reader) (*set, error) {
 	}
 	found := s.found
 	if !samePin(found, ref) {
-		return nil, fmt.Errorf("the set %q in %s does not match its pin: pumi found the set %q, version %q and digest %q", ref.GetName(), dir, found.GetName(), found.GetVersion(), found.GetDigest())
+		return nil, fmt.Errorf("the set %q in %s does not match its pin: f31 found the set %q, version %q and digest %q", ref.GetName(), dir, found.GetName(), found.GetVersion(), found.GetDigest())
 	}
 	if p := s.file.GetPublic(); !samePin(p, pub) {
 		return nil, fmt.Errorf("the set %q names the public set %q, version %q and digest %q, not the one the lock pins, version %q and digest %q", ref.GetName(), p.GetName(), p.GetVersion(), p.GetDigest(), pub.GetVersion(), pub.GetDigest())

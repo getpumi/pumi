@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 // Package gateway is the model gateway component. It sits between an agent
 // harness and the model providers (decision 0036).
 //
-// In embedded mode pumi run serves it on 127.0.0.1 (decision 0231). It
+// In embedded mode f31 run serves it on 127.0.0.1 (decision 0231). It
 // passes calls of Anthropic's Messages API through unchanged, streaming
 // included, with the adopter's API key or the harness's own sign-in
 // (decision 0225), and calls of OpenAI's Responses API with the adopter's
@@ -22,7 +22,7 @@
 // fallback and retry to the invocation's log (decision 0233).
 //
 // Import rule: it may import the standard library, internal/shared, the api
-// module (getpumi.dev/pumi/api), the third-party modules on its allowlist and
+// module (form31.dev/form31/api), the third-party modules on its allowlist and
 // its own subpackages. It never imports another component or anything under
 // cmd/. Only the main packages under cmd/ import more than one component.
 package gateway

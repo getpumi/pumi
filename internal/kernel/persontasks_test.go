@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package kernel
 
@@ -10,10 +10,10 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"getpumi.dev/pumi/api/events"
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	"form31.dev/form31/api/events"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
 )
 
 // tasksWait is the state of the first workflow where a plan waits for its tasks
@@ -22,8 +22,8 @@ const tasksWait = "tasks-for-a-person"
 
 // planWithTasks is a planning output with two tasks for a person.
 const planWithTasks = `{"plan":"Build it.","declaredPaths":["internal/**"],"tasksForAPerson":[` +
-	`{"task":"5.1","text":"Copy the new states into .pumi/workflows/full."},` +
-	`{"task":"5.2","text":"Pin the public set 0.10.0 in .pumi/pumi.lock.txtpb."}]}`
+	`{"task":"5.1","text":"Copy the new states into .form31/workflows/full."},` +
+	`{"task":"5.2","text":"Pin the public set 0.10.0 in .form31/form31.lock.txtpb."}]}`
 
 // implemented lets the plan plan with the planning output plan, implement, and
 // fires the transition of the implementing result, and returns what the kernel
@@ -82,9 +82,9 @@ func TestAPlanWithTasksForAPersonWaitsForThemAfterImplementing(t *testing.T) {
 		t.Fatalf("after implementing the plan went to %q, want %q", to, tasksWait)
 	}
 	for _, want := range []string{
-		"5.1: Copy the new states into .pumi/workflows/full; 5.2: Pin the public set 0.10.0 in .pumi/pumi.lock.txtpb.",
-		"pumi branch " + d.r.plan + " <branch>",
-		"pumi answer --tree <commit> " + d.r.plan + " <answer>",
+		"5.1: Copy the new states into .form31/workflows/full; 5.2: Pin the public set 0.10.0 in .form31/form31.lock.txtpb.",
+		"f31 branch " + d.r.plan + " <branch>",
+		"f31 answer --tree <commit> " + d.r.plan + " <answer>",
 	} {
 		if !strings.Contains(question, want) {
 			t.Errorf("the question does not say %q:\n%s", want, question)
@@ -106,7 +106,7 @@ func TestThePersonsTreeIsTheTreeTheChecksStartFrom(t *testing.T) {
 	t.Parallel()
 	d := newDispute(t, nil)
 	implemented(d, planWithTasks)
-	changes := []*harnessv1alpha1.PersonChange{{Path: ".pumi/pumi.lock.txtpb", Object: "blob-lock"}}
+	changes := []*harnessv1alpha1.PersonChange{{Path: ".form31/form31.lock.txtpb", Object: "blob-lock"}}
 	to, _ := firedTo(t, resolve(d, "tree-person", changes))
 	if to == tasksWait || to == "" {
 		t.Fatalf("after the answer the plan went to %q, want on to the checks", to)
@@ -150,7 +150,7 @@ func TestAfterARestartThePersonsTreeIsStillThePlans(t *testing.T) {
 	t.Parallel()
 	d := newDispute(t, nil)
 	implemented(d, planWithTasks)
-	changes := []*harnessv1alpha1.PersonChange{{Path: ".pumi/pumi.lock.txtpb", Object: "blob-lock"}}
+	changes := []*harnessv1alpha1.PersonChange{{Path: ".form31/form31.lock.txtpb", Object: "blob-lock"}}
 	resolve(d, "tree-person", changes)
 	again := newDispute(t, nil)
 	for _, e := range d.log {
@@ -264,8 +264,8 @@ func TestASecondAnswerAddsToTheFirstAnswersChanges(t *testing.T) {
 		return e
 	}
 	d.fire(answer("answer-1", "tree-person-1",
-		&harnessv1alpha1.PersonChange{Path: ".pumi/a", Object: "a1"}, &harnessv1alpha1.PersonChange{Path: ".pumi/b", Object: "b1"}), "resume")
-	resolveTo, _ := firedTo(t, d.fire(answer("answer-2", "tree-person-2", &harnessv1alpha1.PersonChange{Path: ".pumi/b", Object: "b2"})))
+		&harnessv1alpha1.PersonChange{Path: ".form31/a", Object: "a1"}, &harnessv1alpha1.PersonChange{Path: ".form31/b", Object: "b1"}), "resume")
+	resolveTo, _ := firedTo(t, d.fire(answer("answer-2", "tree-person-2", &harnessv1alpha1.PersonChange{Path: ".form31/b", Object: "b2"})))
 	if resolveTo == tasksWait || resolveTo == "" {
 		t.Fatalf("after the second answer the plan went to %q", resolveTo)
 	}
@@ -274,7 +274,7 @@ func TestASecondAnswerAddsToTheFirstAnswersChanges(t *testing.T) {
 		got = append(got, c.GetPath()+"="+c.GetObject())
 	}
 	slices.Sort(got)
-	if want := []string{".pumi/a=a1", ".pumi/b=b2"}; !slices.Equal(got, want) {
+	if want := []string{".form31/a=a1", ".form31/b=b2"}; !slices.Equal(got, want) {
 		t.Errorf("the checks are given %q, want %q: the first answer's changes with the second's over them", got, want)
 	}
 }

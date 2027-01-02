@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 // Package cedar is the policy check (decision 0146). It runs the pinned Rust
 // Cedar CLI on the Cedar policies that git tracks: cedar format --check on

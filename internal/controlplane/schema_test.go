@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package controlplane
 
@@ -17,15 +17,15 @@ import (
 	"github.com/cedar-policy/cedar-go/x/exp/schema/resolved"
 	"github.com/cedar-policy/cedar-go/x/exp/schema/validate"
 
-	"getpumi.dev/pumi/api/facts"
-	"getpumi.dev/pumi/api/policy"
+	"form31.dev/form31/api/facts"
+	"form31.dev/form31/api/policy"
 )
 
 // resolvedSchema parses and resolves the Cedar schema with cedar-go.
 func resolvedSchema(t *testing.T) *resolved.Schema {
 	t.Helper()
 	var s schema.Schema
-	s.SetFilename("pumi.cedarschema")
+	s.SetFilename("form31.cedarschema")
 	if err := s.UnmarshalCedar([]byte(policy.Schema)); err != nil {
 		t.Fatalf("cedar-go cannot parse the schema: %v", err)
 	}
@@ -44,18 +44,18 @@ func TestSchemaHasTheEntitiesOf0141(t *testing.T) {
 		got = append(got, string(et))
 	}
 	sort.Strings(got)
-	want := []string{"Pumi::Agent", "Pumi::Kernel", "Pumi::Person", "Pumi::Plan", "Pumi::Project", "Pumi::Runner"}
+	want := []string{"Form31::Agent", "Form31::Kernel", "Form31::Person", "Form31::Plan", "Form31::Project", "Form31::Runner"}
 	if !slices.Equal(got, want) {
 		t.Errorf("entity types = %q, want %q", got, want)
 	}
-	if parents := r.Entities["Pumi::Plan"].ParentTypes; !slices.Equal(parents, []cedartypes.EntityType{"Pumi::Project"}) {
-		t.Errorf("Plan is in %q, want Pumi::Project", parents)
+	if parents := r.Entities["Form31::Plan"].ParentTypes; !slices.Equal(parents, []cedartypes.EntityType{"Form31::Project"}) {
+		t.Errorf("Plan is in %q, want Form31::Project", parents)
 	}
 	attributes := map[cedartypes.EntityType]string{
-		"Pumi::Person":  "roles",
-		"Pumi::Runner":  "role",
-		"Pumi::Project": "protectedPaths",
-		"Pumi::Plan":    "tree",
+		"Form31::Person":  "roles",
+		"Form31::Runner":  "role",
+		"Form31::Project": "protectedPaths",
+		"Form31::Plan":    "tree",
 	}
 	for et, name := range attributes {
 		if _, ok := r.Entities[et].Shape[cedartypes.String(name)]; !ok {
@@ -73,8 +73,8 @@ func TestSchemaHasTheActionsOf0141(t *testing.T) {
 	r := resolvedSchema(t)
 	got := []string{}
 	for uid, a := range r.Actions {
-		if uid.Type != "Pumi::Action" {
-			t.Errorf("the action %s is not in the Pumi namespace", uid)
+		if uid.Type != "Form31::Action" {
+			t.Errorf("the action %s is not in the Form 31 namespace", uid)
 		}
 		if a.AppliesTo == nil {
 			t.Errorf("the action %s applies to nothing", uid)
@@ -266,8 +266,8 @@ func TestTheWorkflowActionsReadWhatTheirDecisionsSay(t *testing.T) {
 		if got := recordOf(ctx); got != want[action] {
 			t.Errorf("%s: the context is %s, want %s", action, got, want[action])
 		}
-		a := r.Actions[cedartypes.NewEntityUID("Pumi::Action", cedartypes.String(action))]
-		if a.AppliesTo == nil || !slices.Equal(a.AppliesTo.Principals, []cedartypes.EntityType{"Pumi::Kernel"}) {
+		a := r.Actions[cedartypes.NewEntityUID("Form31::Action", cedartypes.String(action))]
+		if a.AppliesTo == nil || !slices.Equal(a.AppliesTo.Principals, []cedartypes.EntityType{"Form31::Kernel"}) {
 			t.Errorf("%s: the principals are not the kernel alone", action)
 		}
 	}
@@ -340,10 +340,10 @@ func TestTheValidatorUsesTheSchema(t *testing.T) {
 		}
 		return v.Policy("p", (*xast.Policy)(p.AST()))
 	}
-	if err := check(`forbid (principal, action == Pumi::Action::"merge", resource) unless { context.verifyPassed };`); err != nil {
+	if err := check(`forbid (principal, action == Form31::Action::"merge", resource) unless { context.verifyPassed };`); err != nil {
 		t.Errorf("a policy that reads a declared fact: %v", err)
 	}
-	if err := check(`forbid (principal, action == Pumi::Action::"merge", resource) unless { context.specValid };`); err == nil {
+	if err := check(`forbid (principal, action == Form31::Action::"merge", resource) unless { context.specValid };`); err == nil {
 		t.Error("a policy that reads a fact merge does not declare passed validation")
 	}
 }
@@ -377,19 +377,19 @@ func TestTheAlwaysAllowedActionsAreAllowedForTheKernel(t *testing.T) {
 			t.Errorf("%s reads %d context attributes, want none", a, len(attrs))
 		}
 		got := d.Decide(Request{
-			Principal: cedar.NewEntityUID("Pumi::Kernel", "kernel"),
+			Principal: cedar.NewEntityUID("Form31::Kernel", "kernel"),
 			Action:    actionUID(a),
-			Resource:  cedar.NewEntityUID("Pumi::Plan", "plan-a"),
+			Resource:  cedar.NewEntityUID("Form31::Plan", "plan-a"),
 			Context:   cedar.NewRecord(nil),
 			Entities: cedar.EntityMap{
-				cedar.NewEntityUID("Pumi::Kernel", "kernel"): {UID: cedar.NewEntityUID("Pumi::Kernel", "kernel")},
-				cedar.NewEntityUID("Pumi::Plan", "plan-a"): {
-					UID:        cedar.NewEntityUID("Pumi::Plan", "plan-a"),
+				cedar.NewEntityUID("Form31::Kernel", "kernel"): {UID: cedar.NewEntityUID("Form31::Kernel", "kernel")},
+				cedar.NewEntityUID("Form31::Plan", "plan-a"): {
+					UID:        cedar.NewEntityUID("Form31::Plan", "plan-a"),
 					Attributes: cedar.NewRecord(cedar.RecordMap{"tree": cedar.String("t1")}),
-					Parents:    cedar.NewEntityUIDSet(cedar.NewEntityUID("Pumi::Project", "pumi")),
+					Parents:    cedar.NewEntityUIDSet(cedar.NewEntityUID("Form31::Project", "form31")),
 				},
-				cedar.NewEntityUID("Pumi::Project", "pumi"): {
-					UID:        cedar.NewEntityUID("Pumi::Project", "pumi"),
+				cedar.NewEntityUID("Form31::Project", "form31"): {
+					UID:        cedar.NewEntityUID("Form31::Project", "form31"),
 					Attributes: cedar.NewRecord(cedar.RecordMap{"protectedPaths": cedar.NewSet()}),
 				},
 			},

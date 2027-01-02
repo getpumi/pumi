@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package policysets
 
@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"getpumi.dev/pumi/api/policy"
+	"form31.dev/form31/api/policy"
 )
 
 // Verifies: MKR-001

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package pins
 
@@ -18,7 +18,7 @@ const DefaultCrates = "https://crates.io"
 
 // userAgent names the pin report to crates.io, which refuses requests
 // without a User-Agent and asks for one that says who sends them.
-const userAgent = "getpumi-pins (https://github.com/getpumi/pumi)"
+const userAgent = "form31-pins (https://github.com/form31/form31)"
 
 // Crates asks the crates.io API about releases of Rust crates.
 type Crates struct {

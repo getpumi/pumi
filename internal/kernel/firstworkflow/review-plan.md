@@ -1,6 +1,6 @@
 <!--
 SPDX-License-Identifier: Apache-2.0
-SPDX-FileCopyrightText: The Pumi Authors
+SPDX-FileCopyrightText: The Form 31 Authors
 -->
 Review the plan for the OpenSpec change. Check that it does what the proposal and the spec deltas ask, no more and no less; that the requirements and scenarios of the change, which planning wrote or completed, serve the narrative and are complete; that the declared paths cover every path it will change; and that its answers to open questions are sound. Report a pass or a fail verdict for the tree, with the reason. A plan that fails goes back to planning, and after you pass it, no agent may write the requirements again.
 

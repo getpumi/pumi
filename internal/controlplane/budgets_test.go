@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package controlplane
 
@@ -11,14 +11,14 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
-	"getpumi.dev/pumi/api/events"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	metricsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/metrics/v1alpha1"
-	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
-	"getpumi.dev/pumi/api/policy"
-	"getpumi.dev/pumi/internal/controlplane/projections"
+	"form31.dev/form31/api/events"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	factsv1alpha1 "form31.dev/form31/api/gen/form31/facts/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	metricsv1alpha1 "form31.dev/form31/api/gen/form31/metrics/v1alpha1"
+	runnerv1alpha1 "form31.dev/form31/api/gen/form31/runner/v1alpha1"
+	"form31.dev/form31/api/policy"
+	"form31.dev/form31/internal/controlplane/projections"
 )
 
 // budgetsKeys are the keys of the budgets gate's decisions about plan-a at its
@@ -37,7 +37,7 @@ func measurement(t *testing.T, tree string, thresholds map[string]int64, cycloma
 		Invocation: "m1", IdempotencyKey: "key-m1", Role: harnessv1alpha1.Role_ROLE_GATE,
 		Component:        &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_CHECK, Name: "metrics", Version: "1"},
 		Input:            &harnessv1alpha1.Input{Repo: "r", Tree: tree, Task: "measure"},
-		OutputMessage:    "pumi.metrics.v1alpha1.Report",
+		OutputMessage:    "form31.metrics.v1alpha1.Report",
 		MetricThresholds: thresholds,
 	})
 	if err != nil {
@@ -203,7 +203,7 @@ func TestTheBudgetsGatePassesALevelThatChecksNoMetricWithNoMeasurement(t *testin
 }
 
 // lostRunEvents returns the events of the n-th agent run of plan-a that a stop
-// of Pumi cut off after 1,000 recorded tokens.
+// of Form 31 cut off after 1,000 recorded tokens.
 func lostRunEvents(t *testing.T, n int) []proto.Message {
 	t.Helper()
 	invocation := fmt.Sprintf("plan-a/%d", n)
@@ -222,7 +222,7 @@ func lostRunEvents(t *testing.T, n int) []proto.Message {
 	}
 }
 
-// A plan whose agent run a stop of Pumi cut off again and again is allowed the
+// A plan whose agent run a stop of Form 31 cut off again and again is allowed the
 // first runs again with no in-doubt attempt used, and is denied one by the hard
 // cap once the lost runs in a row together are over it. A run of the step that
 // ends with a result between them ends the row (decision 0761).
@@ -270,7 +270,7 @@ func checkRetryOfLostRun(t *testing.T, s *Service, n int, want bool) {
 	})
 }
 
-// A run that a stop of Pumi cut off runs again also when the plan used every
+// A run that a stop of Form 31 cut off runs again also when the plan used every
 // attempt before it, of its state's gate or of the runs again with no gate. The
 // same run in doubt for another reason does not.
 //

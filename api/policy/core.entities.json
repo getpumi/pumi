@@ -1,8 +1,8 @@
 [
   {
     "uid": {
-      "type": "Pumi::Project",
-      "id": "pumi"
+      "type": "Form31::Project",
+      "id": "form31"
     },
     "attrs": {
       "protectedPaths": [
@@ -13,7 +13,7 @@
   },
   {
     "uid": {
-      "type": "Pumi::Plan",
+      "type": "Form31::Plan",
       "id": "p1"
     },
     "attrs": {
@@ -21,14 +21,14 @@
     },
     "parents": [
       {
-        "type": "Pumi::Project",
-        "id": "pumi"
+        "type": "Form31::Project",
+        "id": "form31"
       }
     ]
   },
   {
     "uid": {
-      "type": "Pumi::Kernel",
+      "type": "Form31::Kernel",
       "id": "kernel"
     },
     "attrs": {},
@@ -36,7 +36,7 @@
   },
   {
     "uid": {
-      "type": "Pumi::Person",
+      "type": "Form31::Person",
       "id": "michael"
     },
     "attrs": {
@@ -48,7 +48,7 @@
   },
   {
     "uid": {
-      "type": "Pumi::Agent",
+      "type": "Form31::Agent",
       "id": "claude"
     },
     "attrs": {},
@@ -56,7 +56,7 @@
   },
   {
     "uid": {
-      "type": "Pumi::Runner",
+      "type": "Form31::Runner",
       "id": "gate-runner"
     },
     "attrs": {
@@ -66,7 +66,7 @@
   },
   {
     "uid": {
-      "type": "Pumi::Runner",
+      "type": "Form31::Runner",
       "id": "agent-runner"
     },
     "attrs": {

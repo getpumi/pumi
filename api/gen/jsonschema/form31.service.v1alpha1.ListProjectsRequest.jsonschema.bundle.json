@@ -1,0 +1,15 @@
+{
+  "$defs": {
+    "form31.service.v1alpha1.ListProjectsRequest.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "ListProjectsRequest is the request of ListProjects.",
+      "properties": {},
+      "title": "List Projects Request",
+      "type": "object"
+    }
+  },
+  "$id": "form31.service.v1alpha1.ListProjectsRequest.jsonschema.bundle.json",
+  "$ref": "#/$defs/form31.service.v1alpha1.ListProjectsRequest.jsonschema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

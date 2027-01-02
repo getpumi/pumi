@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: The Pumi Authors
+# SPDX-FileCopyrightText: The Form 31 Authors
 
 # The buf configuration of the api module's protobuf schema (decision 0090).
 # The tests in internal/checks/bufconfig run it on fixtures.
@@ -26,8 +26,7 @@ breaking:
   # (decision 0041).
   use:
     - FILE
-  # The change check-by-another-model reshapes the fact ambiguity.opinions
-  # (fact catalog 0.2.0), which buf reports as a breaking change of this file.
-  # The next change to buf.yaml removes the entry.
+  # The rename to Form 31 moved every package out of api/proto/pumi, which buf
+  # reports as deleted files. The next change to buf.yaml removes the entry.
   ignore:
-    - api/proto/pumi/facts/v1alpha1/review.proto
+    - api/proto/pumi

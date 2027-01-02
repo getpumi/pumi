@@ -30,7 +30,7 @@ import (
 // Tenant is the tenant of every event in the embedded log (decision 0157).
 const Tenant = "local"
 
-// The files in the f31 directory (decision 0157).
+// The files in the form31 directory (decision 0157).
 const (
 	logName  = "log.jsonl"
 	headName = "head"
@@ -226,7 +226,7 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Log, error) {
 	return l, nil
 }
 
-// DirOf returns the f31 directory of the clone that dir is in, which
+// DirOf returns the form31 directory of the clone that dir is in, which
 // holds its log, without opening the log: the directory f31 in the
 // clone's common git directory (decision 0157). Of the options only Environ
 // matters to it.
@@ -268,7 +268,7 @@ func commonDir(ctx context.Context, dir string, env []string) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
-// Dir returns the f31 directory that holds the log.
+// Dir returns the form31 directory that holds the log.
 func (l *Log) Dir() string {
 	return l.dir
 }

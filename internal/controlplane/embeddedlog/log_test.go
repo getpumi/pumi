@@ -453,7 +453,7 @@ func TestIndexesAreRebuiltOnOpen(t *testing.T) {
 	}
 }
 
-// TestDirOfNamesTheDirectoryOfTheLog: DirOf gives the f31 directory that
+// TestDirOfNamesTheDirectoryOfTheLog: DirOf gives the form31 directory that
 // Open uses, from a worktree too, without opening the log, so that a form31
 // command finds the socket of a run that holds the log (decision 0206).
 func TestDirOfNamesTheDirectoryOfTheLog(t *testing.T) {

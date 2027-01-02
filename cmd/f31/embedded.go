@@ -261,7 +261,7 @@ func runEmbeddedWith(ctx context.Context, env environment, dir, configPath strin
 		return err
 	}
 	defer func() { _ = log.Close() }()
-	// The local blob store is beside the log, in the f31 directory
+	// The local blob store is beside the log, in the form31 directory
 	// (decision 0232). It is opened while the log's lock is held, which
 	// lets it remove the temporary files that a crash left.
 	blobs, err := blobstore.OpenLocal(log.Dir())

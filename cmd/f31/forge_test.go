@@ -428,7 +428,7 @@ func (c *commandClone) startOpts(opts runOptions, adjust func(*controlplane.Conf
 func (c *commandClone) checkNoLog() {
 	c.t.Helper()
 	if _, err := os.Stat(filepath.Join(c.dir, ".git", "form31")); !os.IsNotExist(err) {
-		c.t.Errorf("the clone has an f31 directory (%v), want no log opened", err)
+		c.t.Errorf("the clone has a form31 directory (%v), want no log opened", err)
 	}
 }
 

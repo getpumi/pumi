@@ -20,7 +20,7 @@ func hashOf(content string) string {
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
-// newLocal returns a local store in a new f31 directory, closed when the
+// newLocal returns a local store in a new form31 directory, closed when the
 // test ends, and the directory.
 func newLocal(t *testing.T) (*Local, string) {
 	t.Helper()
@@ -413,10 +413,10 @@ func TestOpeningAStoreWithNoBlobs(t *testing.T) {
 	form31 := t.TempDir()
 	l, err := OpenLocal(form31)
 	if err != nil {
-		t.Fatalf("OpenLocal of an f31 directory with no blobs: %v", err)
+		t.Fatalf("OpenLocal of a form31 directory with no blobs: %v", err)
 	}
 	_ = l.Close()
 	if got := entries(t, form31); len(got) != 0 {
-		t.Errorf("the f31 directory holds %q after OpenLocal, want nothing", got)
+		t.Errorf("the form31 directory holds %q after OpenLocal, want nothing", got)
 	}
 }

@@ -354,7 +354,7 @@ func embedded(ctx context.Context, run shownRun, idle func(head uint64)) error {
 
 // shownRunner returns the configuration of the shown run's runner, without
 // its service: the one that f31 run builds (runnerConfig) for the models
-// of shownModels, with the local blob store in the f31 directory dir and
+// of shownModels, with the local blob store in the form31 directory dir and
 // the model gateway, which is nil on the sign-in path. The function it
 // returns closes them.
 func shownRunner(ctx context.Context, run shownRun, dir string) (runner.Config, func(), error) {

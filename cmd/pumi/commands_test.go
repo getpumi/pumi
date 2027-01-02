@@ -102,8 +102,9 @@ const testPerson = "person@example.com"
 // test that waited through 14 invocations took more than 30 seconds in CI's
 // test job on the heads of #277 and #278, when each test adapter waited a
 // second when it exited (GORACE's atexit_sleep_ms, which make test now sets
-// to 0).
-const commandWait = 2 * time.Minute
+// to 0), and 2 minutes until three tests of whole runs took longer in a make
+// test beside four busy programs on four processors (getpumi/pumi#401).
+const commandWait = 5 * time.Minute
 
 func TestMain(m *testing.M) {
 	// The fake of systemctl and the other programs of the install tests is the
@@ -453,6 +454,18 @@ func (c *commandClone) startIn(env environment) *running {
 	return r
 }
 
+// stopped reports whether the run has stopped, and with which error, which it
+// leaves for the next reader.
+func (r *running) stopped() (bool, error) {
+	select {
+	case err := <-r.done:
+		r.done <- err
+		return true, err
+	default:
+		return false, nil
+	}
+}
+
 // waitServed waits until the pumi run r serves the socket.
 func (c *commandClone) waitServed(r *running) {
 	c.t.Helper()
@@ -461,11 +474,8 @@ func (c *commandClone) waitServed(r *running) {
 		if _, err := c.pumi("status"); err == nil {
 			return
 		}
-		select {
-		case err := <-r.done:
-			r.done <- err
+		if stopped, err := r.stopped(); stopped {
 			c.t.Fatalf("pumi run stopped with %v before it served the socket; its output:\n%s", err, r.out.String())
-		default:
 		}
 		if time.Now().After(deadline) {
 			c.t.Fatalf("pumi run did not serve the socket within %s; its output:\n%s", commandWait, r.out.String())
@@ -583,6 +593,26 @@ func (c *commandClone) waitEvent(r *running, typ string) *cloudeventsv1.CloudEve
 			c.t.Fatalf("the log has no %s after %s; the output of pumi run:\n%s", typ, commandWait, r.out.String())
 		}
 		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// waitOutput waits until pumi run printed text, and fails the test when it
+// stopped before it did.
+func (c *commandClone) waitOutput(r *running, text string) {
+	c.t.Helper()
+	for deadline := time.Now().Add(commandWait); ; time.Sleep(50 * time.Millisecond) {
+		// Asked before the output is read, which then holds all that a run that
+		// stopped printed.
+		stopped, err := r.stopped()
+		if strings.Contains(r.out.String(), text) {
+			return
+		}
+		if stopped {
+			c.t.Fatalf("pumi run stopped with %v before it printed %q; its output:\n%s", err, text, r.out.String())
+		}
+		if time.Now().After(deadline) {
+			c.t.Fatalf("pumi run did not print %q within %s; its output:\n%s", text, commandWait, r.out.String())
+		}
 	}
 }
 
@@ -779,29 +809,32 @@ func waitForFile(root *os.Root, name string) bool {
 	return false
 }
 
-// shortLease is the lease timeout of the tests that wait for a heartbeat to
-// carry a request to the runner, which sends one each third of it. A lease of
-// 3 s expired in CI under the load of the other tests, when a heartbeat came
-// more than 3 s after the last, and the runner then stopped the invocation.
-const shortLease = 6 * time.Second
+// startBeating starts pumi run as startWith does, with a heartbeat each tenth
+// of a second and a lease of an hour, for a test that waits for a heartbeat to
+// carry something to the runner or to the log. A test that sets the lease short
+// instead, so that its third is short, fails on a slow computer, where a
+// heartbeat waits for the log's disk until the lease ends (getpumi/pumi#401).
+func (c *commandClone) startBeating() *running {
+	c.t.Helper()
+	return c.startOpts(runOptions{holder: "pumi run", heartbeatInterval: 100 * time.Millisecond},
+		func(plane *controlplane.Config) { plane.LeaseTimeout = time.Hour })
+}
 
 // TestCancelARunningPlan: pumi cancel cancels a plan as the person while
 // its agent run runs; the plan is cancelled at once, and the runner stops
 // the adapter and reports the outcome cancelled (decision 0192).
 //
 // It takes a few seconds, because it starts pumi run and the fake adapter as a
-// process, and the cancel reaches the runner with the next heartbeat of the
-// lease, which shortLease brings to every two seconds (decisions 0583 and
-// 0586).
+// process (decisions 0583 and 0586).
 func TestCancelARunningPlan(t *testing.T) {
 	t.Parallel()
 	c := newCommandClone(t, "tracks", adapterWaits)
-	// The runner learns of the cancel from a heartbeat's response, and sends
-	// a heartbeat each third of the lease's timeout; a short timeout keeps
-	// the test from waiting ten seconds for it (decision 0583).
-	r := c.startWith(func(plane *controlplane.Config) { plane.LeaseTimeout = shortLease })
+	// The runner learns of the cancel from a heartbeat's response.
+	r := c.startBeating()
 	c.must("add", "--track", "a", "a1")
-	c.waitEvent(r, events.TypeInvocationStarted)
+	// The adapter runs, so the cancel has to stop it: one that came while the
+	// runner prepares the run would not show that.
+	c.waitOutput(r, testAdapterPrefix+"runs a1/1 on the tree")
 	if row := c.status("--config", c.config)["a1"]; row.state != "implementing" {
 		t.Errorf("pumi status shows a1 in %q while it runs, want implementing", row.state)
 	}
@@ -811,6 +844,7 @@ func TestCancelARunningPlan(t *testing.T) {
 	if finished.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED {
 		t.Errorf("the invocation finished with %v, want cancelled", finished.GetOutcome())
 	}
+	c.waitOutput(r, testAdapterPrefix+"standard input closed")
 	var asked *eventsv1alpha1.CancelRequested
 	for _, e := range ofType(c.log(), events.TypeCancelRequested) {
 		if e.GetSource() == "/person/"+testPerson {

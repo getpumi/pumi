@@ -410,9 +410,15 @@ models { %s default_role { adapter: %q model: %q } }
 // configuration changed by adjust.
 func (c *commandClone) startWith(adjust func(*controlplane.Config)) *running {
 	c.t.Helper()
+	return c.startOpts(runOptions{holder: "pumi run"}, adjust)
+}
+
+// startOpts is startWith with the options opts of the run.
+func (c *commandClone) startOpts(opts runOptions, adjust func(*controlplane.Config)) *running {
+	c.t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &running{out: &syncBuffer{}, cancel: cancel, done: make(chan error, 1)}
-	go func() { r.done <- runEmbedded(ctx, c.environ(), c.dir, c.config, r.out, adjust) }()
+	go func() { r.done <- runEmbeddedWith(ctx, c.environ(), c.dir, c.config, r.out, opts, adjust) }()
 	c.t.Cleanup(func() { r.stop(c.t) })
 	c.waitServed(r)
 	return r
@@ -926,23 +932,15 @@ func TestAPersonRejectsAndAsksForAReadNow(t *testing.T) {
 	c.waitFired(r, "awaiting-approval", 2)
 	r.stop(t)
 	hourly(true)
-	// The runner learns of pumi read-reviews from a heartbeat's response, and
-	// sends a heartbeat each third of the lease's timeout; a short timeout
-	// keeps the test from waiting ten seconds for it (decision 0583).
-	r = c.startWith(func(plane *controlplane.Config) { plane.LeaseTimeout = shortLease })
+	// The runner learns of pumi read-reviews from a heartbeat's response.
+	r = c.startBeating()
 	time.Sleep(time.Second)
-	reads := func() int { return strings.Count(r.out.String(), "reads the reviews of the head commit") }
-	if n := reads(); n != 0 {
+	const read = "reads the reviews of the head commit"
+	if n := strings.Count(r.out.String(), read); n != 0 {
 		t.Fatalf("pumi run read the reviews %d times within the hour, want none", n)
 	}
 	c.must("read-reviews", "a1")
-	deadline := time.Now().Add(commandWait)
-	for reads() == 0 {
-		if time.Now().After(deadline) {
-			t.Fatalf("no read of the reviews started; the output of pumi run:\n%s", r.out.String())
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
+	c.waitOutput(r, read)
 	r.stop(t)
 }
 

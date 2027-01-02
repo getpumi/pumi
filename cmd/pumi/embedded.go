@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"runtime/debug"
 	"strings"
+	"time"
 
 	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
 	attestationv1alpha1 "getpumi.dev/pumi/api/gen/pumi/attestation/v1alpha1"
@@ -212,6 +213,9 @@ type runOptions struct {
 	holder string
 	// ready is called once the run serves the clone, or nil.
 	ready func()
+	// heartbeatInterval is how often the runner sends a heartbeat, or zero for the
+	// runner's own interval. Only tests set it.
+	heartbeatInterval time.Duration
 }
 
 // serving tells the coordinator that the run serves its clone, when it has
@@ -313,6 +317,7 @@ func runEmbeddedWith(ctx context.Context, env environment, dir, configPath strin
 	// configuration, and share the output.
 	rcfg := runnerConfig(cfg, gw, blobs, dir, work, out)
 	rcfg.Service, rcfg.Environ = runnerClient, env.vars
+	rcfg.HeartbeatInterval = opts.heartbeatInterval
 	parts := []func() error{
 		func() error { return sock.Serve(ctx, personServer) },
 		func() error { return runner.Run(ctx, rcfg) },

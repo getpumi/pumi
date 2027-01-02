@@ -352,7 +352,7 @@ func (r *run) heartbeats(beatFirst bool) (*time.Ticker, bool) {
 	first := time.Until(r.nextBeat())
 	now := beatFirst || first <= 0
 	if now {
-		first = heartbeatInterval(r.leaseTimeout)
+		first = r.beatInterval()
 	}
 	return time.NewTicker(first), now
 }
@@ -394,7 +394,7 @@ func (s *supervisor) heartbeat(ctx context.Context) {
 	res, err := s.run.heartbeatByLeaseEnd(ctx)
 	// The next heartbeat is due one interval after this one, with the
 	// timeout that it gave, also when it failed.
-	s.beat.Reset(heartbeatInterval(s.run.leaseTimeout))
+	s.beat.Reset(s.run.beatInterval())
 	if err != nil {
 		s.failed(err)
 		return

@@ -267,7 +267,7 @@ func (w *forgeWorld) run(t T, action *harnessv1alpha1.ForgeAction, token string)
 	if err != nil {
 		t.Fatalf("conformance: %v", err)
 	}
-	t.Cleanup(p.end)
+	t.Cleanup(p.kill)
 	if !p.waitFor(w.a.timeout()) {
 		t.Errorf("the adapter did not exit within %v", w.a.timeout())
 		p.kill()

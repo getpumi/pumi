@@ -84,16 +84,25 @@ func (r *run) leaseEnd() time.Time {
 // nextBeat is when the next heartbeat is due: one interval after the call
 // that last renewed the lease.
 func (r *run) nextBeat() time.Time {
-	return r.renewed.Add(heartbeatInterval(r.leaseTimeout))
+	return r.renewed.Add(r.beatInterval())
 }
 
-// heartbeatInterval is the time between heartbeats for the lease timeout:
+// defaultBeatInterval is the time between heartbeats for the lease timeout:
 // a third of it, so that two heartbeats can fail before the lease ends.
-func heartbeatInterval(timeout time.Duration) time.Duration {
+func defaultBeatInterval(timeout time.Duration) time.Duration {
 	if d := timeout / 3; d > 0 {
 		return d
 	}
 	return time.Second
+}
+
+// beatInterval is the time between the run's heartbeats: the configuration's
+// HeartbeatInterval, or a third of the lease timeout when it sets none.
+func (r *run) beatInterval() time.Duration {
+	if d := r.cfg.HeartbeatInterval; d > 0 {
+		return d
+	}
+	return defaultBeatInterval(r.leaseTimeout)
 }
 
 // heartbeat sends a heartbeat of the run's lease with the usage so far, which
@@ -216,7 +225,7 @@ func (r *run) keepOnce(ctx context.Context) (time.Time, bool) {
 		}
 		r.log.note("the control plane could not be reached; the lease of %s ends at %s: %v",
 			r.doc.GetInvocation(), r.leaseEnd().Format(time.RFC3339Nano), err)
-		return time.Now().Add(heartbeatInterval(r.leaseTimeout)), true
+		return time.Now().Add(r.beatInterval()), true
 	}
 	if res.GetCancel() != nil {
 		r.cancelSeen = res.GetCancel()

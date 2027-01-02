@@ -224,7 +224,7 @@ func TestTheLimitsApplyToCheckPrograms(t *testing.T) {
 		want eventsv1alpha1.InvocationFinished_Outcome
 	}{
 		"wall time": {(*fixture).withLimitPassedAtOnce, eventsv1alpha1.InvocationFinished_OUTCOME_CAP_REACHED},
-		"cancel":    {func(f *fixture) { f.service.cancelAt = 2 }, eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED},
+		"cancel":    {func(f *fixture) { f.cancelOnceWritten("pid") }, eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

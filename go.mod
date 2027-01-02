@@ -10,7 +10,7 @@ toolchain go1.27.4
 require (
 	connectrpc.com/connect/v2 v2.0.2
 	form31.dev/form31/api v0.0.0
-	github.com/cedar-policy/cedar-go v1.9.4
+	github.com/cedar-policy/cedar-go v1.9.5
 	github.com/qmuntal/stateless v1.8.0
 	github.com/tetratelabs/wazero v1.12.0
 	golang.org/x/sys v0.51.0

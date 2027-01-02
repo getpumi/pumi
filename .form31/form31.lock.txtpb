@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: The Form 31 Authors
+
+# The lock of Form 31's own runs (decisions 0037 and 0411): the profile
+# self-development of Form 31's own set, and the pins of that set and of the
+# public set that the release bundles. f31 reads it, and the set's files,
+# from the trunk commit. The schema is form31.policy.v1alpha1.Lock.
+# Form 31's own runs also record what the default profile of the public set
+# would have decided, as a shadow profile beside each gate decision (SHD-008).
+profile: "self-development"
+profile_set: "form31"
+shadow_profile: "default"
+shadow_profile_set: "public"
+sets {
+  name: "public"
+  version: "0.10.0"
+  digest: "sha256:8818b5c95b9f37d272468478005f65d47282caff306c47e952a70b84395586d8"
+}
+sets {
+  name: "form31"
+  version: "0.2.0"
+  digest: "sha256:c3217d3cde914f0d8b8ce342882784c5167790163a7d02e9eecaa27426999291"
+  directory: ".form31/policy/form31"
+}

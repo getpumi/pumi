@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
-// Package events names Pumi's v1alpha1 event types and builds and checks their
+// Package events names Form 31's v1alpha1 event types and builds and checks their
 // CloudEvents envelopes (decisions 0132 to 0135). The data of each type is a
-// message in getpumi.dev/pumi/api/gen/pumi/events/v1alpha1, and the envelope is the
+// message in form31.dev/form31/api/gen/form31/events/v1alpha1, and the envelope is the
 // CloudEvent message of the CloudEvents protobuf format.
 package events
 
@@ -16,8 +16,8 @@ import (
 	"strings"
 	"time"
 
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/known/anypb"
@@ -26,7 +26,7 @@ import (
 
 // SchemaVersion is the version of the event schema that this package writes
 // in the schemaversion extension. The event schema is versioned apart from
-// the fact catalog and the runner protocol (decision 0041). Until Pumi is
+// the fact catalog and the runner protocol (decision 0041). Until Form 31 is
 // stable it is a version 0.y.z, from 0.1.0 (decision 0334).
 const SchemaVersion = "0.1.0"
 
@@ -34,8 +34,8 @@ const SchemaVersion = "0.1.0"
 // envelope.
 const SpecVersion = "1.0"
 
-// TypePrefix starts every Pumi event type (decision 0133).
-const TypePrefix = "dev.getpumi."
+// TypePrefix starts every Form 31 event type (decision 0133).
+const TypePrefix = "dev.form31."
 
 // The v1alpha1 event types (decisions 0135 and 0246). Each is written as TypePrefix and a
 // name, which a test reads.
@@ -83,7 +83,7 @@ const (
 	TypeUsageRecorded = TypePrefix + "usage.recorded"
 )
 
-// The names of Pumi's extension attributes (decision 0133).
+// The names of Form 31's extension attributes (decision 0133).
 const (
 	// ExtensionTenant names the tenant of the record (decision 0039).
 	ExtensionTenant = "tenant"
@@ -101,7 +101,7 @@ const (
 const subject = "subject"
 
 // AttributeTime names the time attribute, a CloudEvents core attribute and not a
-// Pumi extension: a timestamp that the control plane writes from its clock when
+// Form 31 extension: a timestamp that the control plane writes from its clock when
 // it appends an event (requirement WAI-004).
 const AttributeTime = "time"
 
@@ -185,7 +185,7 @@ func Types() []string {
 func Data(typ string) (proto.Message, error) {
 	msg, ok := dataOf[typ]
 	if !ok {
-		return nil, fmt.Errorf("%q is not a Pumi event type", typ)
+		return nil, fmt.Errorf("%q is not a Form 31 event type", typ)
 	}
 	return msg.ProtoReflect().New().Interface(), nil
 }
@@ -198,7 +198,7 @@ func TypeOf(msg proto.Message) (string, error) {
 	name := msg.ProtoReflect().Descriptor().FullName()
 	typ, ok := typeOf[name]
 	if !ok {
-		return "", fmt.Errorf("%s is not the data of a Pumi event type", name)
+		return "", fmt.Errorf("%s is not the data of a Form 31 event type", name)
 	}
 	return typ, nil
 }
@@ -224,7 +224,7 @@ type Attributes struct {
 
 // New builds the envelope of an event with data and attrs. The type follows
 // from the data message, and the schemaversion is SchemaVersion. It refuses
-// data that is not the data of a Pumi event type and any envelope that
+// data that is not the data of a Form 31 event type and any envelope that
 // Validate refuses.
 func New(data proto.Message, attrs Attributes) (*cloudeventsv1.CloudEvent, error) {
 	typ, err := TypeOf(data)
@@ -263,7 +263,7 @@ func New(data proto.Message, attrs Attributes) (*cloudeventsv1.CloudEvent, error
 }
 
 // Validate checks an envelope: the CloudEvents spec version, an id and a
-// source that is a URI reference, a Pumi event type, the attributes (see
+// source that is a URI reference, a Form 31 event type, the attributes (see
 // validateAttributes), and protobuf data that holds a valid message of its
 // type.
 func Validate(e *cloudeventsv1.CloudEvent) error {
@@ -352,13 +352,13 @@ var dataRules = map[string]func(proto.Message) error{
 	},
 }
 
-// stringAttributes are the attributes that Pumi writes, each a non-empty
+// stringAttributes are the attributes that Form 31 writes, each a non-empty
 // string when present.
 var stringAttributes = []string{subject, ExtensionTenant, ExtensionSchemaVersion, ExtensionCause, ExtensionPrevHash}
 
 // otherAttributes are the optional attributes of the CloudEvents
-// specification that Pumi accepts: the time, which the control plane writes
-// and validateTime checks, and two that Pumi does not write.
+// specification that Form 31 accepts: the time, which the control plane writes
+// and validateTime checks, and two that Form 31 does not write.
 var otherAttributes = []string{AttributeTime, "datacontenttype", "dataschema"}
 
 // schemaVersion is the form of the schemaversion extension: a semantic
@@ -373,7 +373,7 @@ var schemaVersion = regexp.MustCompile(`^(([0-9]+)\.[0-9]+)\.[0-9]+$`)
 func validateAttributes(attrs map[string]*cloudeventsv1.CloudEvent_CloudEventAttributeValue) error {
 	for name := range attrs {
 		if !slices.Contains(stringAttributes, name) && !slices.Contains(otherAttributes, name) {
-			return fmt.Errorf("the attribute %q is not one that Pumi events have", name)
+			return fmt.Errorf("the attribute %q is not one that Form 31 events have", name)
 		}
 	}
 	for _, name := range []string{ExtensionTenant, ExtensionSchemaVersion} {

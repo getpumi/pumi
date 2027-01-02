@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package license
 
@@ -57,11 +57,11 @@ func newCheckedRepo(t *testing.T, script, exceptions string) string {
 	addModule(t, proxy, "example.com/mit", map[string]string{"mit.go": "package mit\n", "LICENSE": mitText})
 	root := t.TempDir()
 	writeFiles(t, root, map[string]string{
-		"go.mod":                         "module example.com/core\n\ngo 1.24\n\nrequire example.com/mit v1.0.0\n",
-		"cmd/core/main.go":               "package main\n\nimport _ \"example.com/mit\"\n\nfunc main() {}\n",
-		".pumi/licenses.json":            policyJSON,
-		".pumi/license-exceptions.json":  exceptions,
-		".devcontainer/install-tools.sh": script,
+		"go.mod":                          "module example.com/core\n\ngo 1.24\n\nrequire example.com/mit v1.0.0\n",
+		"cmd/core/main.go":                "package main\n\nimport _ \"example.com/mit\"\n\nfunc main() {}\n",
+		".form31/licenses.json":           policyJSON,
+		".form31/license-exceptions.json": exceptions,
+		".devcontainer/install-tools.sh":  script,
 	})
 	return root
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package api_test
 
@@ -8,7 +8,7 @@ import (
 
 	"google.golang.org/protobuf/encoding/protojson"
 
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
 )
 
 // TestAnImplementationOutputThatListsFollowUps: an implementing run's output

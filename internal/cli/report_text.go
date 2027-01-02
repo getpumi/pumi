@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package cli
 
@@ -11,7 +11,7 @@ import (
 	"slices"
 	"strings"
 
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
 )
 
 // The text of the report.
@@ -157,8 +157,8 @@ func joinCauses(m map[string]stopTotal) string {
 // "running" or "cut off", its spend so far or its last recorded spend, or that
 // it has no reported spend (requirement RPT-006, decision 0685). "Running"
 // means only that the log has no end of the run's lease yet: a lease is
-// renewed by heartbeats, which are not events, so a run whose pumi run was
-// killed shows as running until the next pumi run expires its lease. The line
+// renewed by heartbeats, which are not events, so a run whose f31 run was
+// killed shows as running until the next f31 run expires its lease. The line
 // says so. It does not print the seconds of the spend as the run's length: they
 // are those of the last change of its tokens or cost, not its length so far.
 func spendLine(s jsonSpend) string {

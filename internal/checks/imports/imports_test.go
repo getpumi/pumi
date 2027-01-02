@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package imports
 
@@ -159,7 +159,7 @@ const (
 	checksProblem    = "internal/checks imports only the standard library, the api module, internal/shared, its own packages and the modules on its list (decisions 0063, 0107 and 0123)"
 	toChecksProblem  = "only packages under internal/checks import internal/checks, because the checks are not part of the binaries (decisions 0107 and 0123)"
 	toCmdProblem     = "only packages under cmd import packages under cmd, which wire the components together (decision 0063)"
-	noGroupProblem   = "is not in a component, internal/shared, internal/checks or cmd as .pumi/imports.json lists them (decision 0105)"
+	noGroupProblem   = "is not in a component, internal/shared, internal/checks or cmd as .form31/imports.json lists them (decision 0105)"
 )
 
 func TestCheckPassesAGoodLayout(t *testing.T) {
@@ -344,11 +344,11 @@ func TestCheckFailsAThirdPartyModuleThatIsNotOnTheList(t *testing.T) {
 		"internal/runner/runner_test.go": goFile("runner", "testing", deep),
 	})
 	assertFindings(t, got, []Finding{
-		{Package: core + "/cmd/core", Import: lib, Problem: "the module example.com/lib is not on the list of cmd in .pumi/imports.json (decision 0064)"},
-		{Package: check, Import: deep, Problem: "the module example.com/deep is not on the list of internal/checks in .pumi/imports.json (decision 0064)"},
-		{Package: kernel, Import: deep, Problem: "the module example.com/deep is not on the list of the kernel component in .pumi/imports.json (decision 0064)"},
-		{Package: runner, Import: deep, Problem: "the module example.com/deep is not on the list of the runner component in .pumi/imports.json (decision 0064)"},
-		{Package: runner, Import: lib, Problem: "the module example.com/lib is not on the list of the runner component in .pumi/imports.json (decision 0064)"},
+		{Package: core + "/cmd/core", Import: lib, Problem: "the module example.com/lib is not on the list of cmd in .form31/imports.json (decision 0064)"},
+		{Package: check, Import: deep, Problem: "the module example.com/deep is not on the list of internal/checks in .form31/imports.json (decision 0064)"},
+		{Package: kernel, Import: deep, Problem: "the module example.com/deep is not on the list of the kernel component in .form31/imports.json (decision 0064)"},
+		{Package: runner, Import: deep, Problem: "the module example.com/deep is not on the list of the runner component in .form31/imports.json (decision 0064)"},
+		{Package: runner, Import: lib, Problem: "the module example.com/lib is not on the list of the runner component in .form31/imports.json (decision 0064)"},
 	})
 }
 
@@ -405,7 +405,7 @@ func TestCheckReadsFilesThatTheBuildLeavesOut(t *testing.T) {
 	})
 	assertFindings(t, got, []Finding{
 		{Package: runner, Import: kernel, Problem: componentProblem},
-		{Package: runner + "/only", Import: lib, Problem: "the module example.com/lib is not on the list of the runner component in .pumi/imports.json (decision 0064)"},
+		{Package: runner + "/only", Import: lib, Problem: "the module example.com/lib is not on the list of the runner component in .form31/imports.json (decision 0064)"},
 		{Package: shared, Import: deep, Problem: sharedProblem},
 	})
 }
@@ -462,8 +462,8 @@ func TestCheckFailsTheAPIModuleImportingAThirdPartyModuleNotOnItsList(t *testing
 	})
 	// The core is still checked.
 	assertFindings(t, got, []Finding{
-		{Package: apiMod, Import: lib, Problem: "the module example.com/lib is not on the list of the api module in .pumi/imports.json (decisions 0064 and 0125)"},
-		{Package: apiMod + "/sub", Import: deep, Problem: "the module example.com/deep is not on the list of the api module in .pumi/imports.json (decisions 0064 and 0125)"},
+		{Package: apiMod, Import: lib, Problem: "the module example.com/lib is not on the list of the api module in .form31/imports.json (decisions 0064 and 0125)"},
+		{Package: apiMod + "/sub", Import: deep, Problem: "the module example.com/deep is not on the list of the api module in .form31/imports.json (decisions 0064 and 0125)"},
 		{Package: runner, Import: kernel, Problem: componentProblem},
 	})
 }
@@ -548,8 +548,8 @@ func TestCheckFailsTheConformanceModuleImportingAThirdPartyModuleNotOnItsList(t 
 		"conformance/sub/sub_test.go": goFile("sub_test", deep),
 	})
 	assertFindings(t, got, []Finding{
-		{Package: conf, Import: lib, Problem: "the module example.com/lib is not on the list of the conformance module in .pumi/imports.json (decisions 0064 and 0244)"},
-		{Package: conf + "/sub", Import: deep, Problem: "the module example.com/deep is not on the list of the conformance module in .pumi/imports.json (decisions 0064 and 0244)"},
+		{Package: conf, Import: lib, Problem: "the module example.com/lib is not on the list of the conformance module in .form31/imports.json (decisions 0064 and 0244)"},
+		{Package: conf + "/sub", Import: deep, Problem: "the module example.com/deep is not on the list of the conformance module in .form31/imports.json (decisions 0064 and 0244)"},
 	})
 }
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: The Pumi Authors
+# SPDX-FileCopyrightText: The Form 31 Authors
 
 # CI for the core repository. The workflow only sets up and calls make; the
 # pass-or-fail logic is in the repository (decision 0084). Every check job runs

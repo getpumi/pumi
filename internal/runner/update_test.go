@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package runner
 
@@ -13,10 +13,10 @@ import (
 
 	"google.golang.org/protobuf/encoding/protojson"
 
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	forgev1alpha1 "getpumi.dev/pumi/api/gen/pumi/forge/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	forgev1alpha1 "form31.dev/form31/api/gen/form31/forge/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	runnerv1alpha1 "form31.dev/form31/api/gen/form31/runner/v1alpha1"
 )
 
 // forgeUpdateMode is the mode of the fake forge adapter that does the update: it
@@ -29,8 +29,8 @@ const forgeUpdateMode = "forge update"
 // trunk, and how it fetches it: with its history (the default), with depth 1,
 // with depth 1 together with the base, or not at all.
 const (
-	forgeUpdateSource = "PUMI_FAKE_UPDATE_SOURCE"
-	forgeUpdateFetch  = "PUMI_FAKE_UPDATE_FETCH"
+	forgeUpdateSource = "FORM31_FAKE_UPDATE_SOURCE"
+	forgeUpdateFetch  = "FORM31_FAKE_UPDATE_FETCH"
 )
 
 // fetchTrunk fetches the trunk into the workspace's .git, which is the current
@@ -181,7 +181,7 @@ func newUpdateOf(t *testing.T, base []edit, plan edit, trunk ...edit) *updateCas
 	setFake(t, forgeUpdateSource, c.src)
 	f.doc.Input.Tree = objectOf(t, dir, c.head+"^{tree}")
 	f.doc.BaseCommit = c.c1
-	f.doc.OutputMessage = "pumi.forge.v1alpha1.Update"
+	f.doc.OutputMessage = "form31.forge.v1alpha1.Update"
 	f.doc.ForgeAction = &harnessv1alpha1.ForgeAction{
 		Kind: harnessv1alpha1.ForgeAction_KIND_UPDATE, HeadCommit: &harnessv1alpha1.Commit{Name: c.head}, Trunk: "main",
 	}

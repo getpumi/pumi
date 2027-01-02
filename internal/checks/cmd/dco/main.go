@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 // Command dco runs the DCO check (decisions 0070 and 0081) on the commits in a
 // range, such as "<base>..<head>", in the repository in the working directory.
-// It reads the agent identities from .pumi/agent-identities.json. make dco
+// It reads the agent identities from .form31/agent-identities.json. make dco
 // runs it, and CI runs make dco on the commits of each pull request. It prints
 // one line for each commit that fails and exits with status 1 when any fails,
 // and with status 2 when it cannot run.
@@ -16,12 +16,12 @@ import (
 	"io"
 	"os"
 
-	"getpumi.dev/pumi/internal/checks/dco"
+	"form31.dev/form31/internal/checks/dco"
 )
 
 // identitiesFile is the list of agent identities (decisions 0083 and 0112),
 // relative to the repository root.
-const identitiesFile = ".pumi/agent-identities.json"
+const identitiesFile = ".form31/agent-identities.json"
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))

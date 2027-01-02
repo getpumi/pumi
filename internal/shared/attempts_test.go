@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package shared_test
 
 import (
 	"testing"
 
-	"getpumi.dev/pumi/api/events"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	"getpumi.dev/pumi/internal/shared"
+	"form31.dev/form31/api/events"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	"form31.dev/form31/internal/shared"
 )
 
 // TestAttemptsCountsEntriesAndLeavesOutStopsToAsk: an entry counts, while a
@@ -42,7 +42,7 @@ func TestAttemptsCountsEntriesAndLeavesOutStopsToAsk(t *testing.T) {
 }
 
 // TestALostRunUsesNoAttempt: the transition that runs an agent run again that a
-// stop of Pumi cut off uses no attempt, and one that is not marked does
+// stop of Form 31 cut off uses no attempt, and one that is not marked does
 // (decision 0761).
 //
 // Verifies: SVC-008

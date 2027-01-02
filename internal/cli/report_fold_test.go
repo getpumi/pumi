@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package cli
 
@@ -9,14 +9,14 @@ import (
 	"testing"
 	"time"
 
-	"getpumi.dev/pumi/api/events"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	"getpumi.dev/pumi/internal/shared"
+	"form31.dev/form31/api/events"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	"form31.dev/form31/internal/shared"
 )
 
 // The tests of what the report counts from the events of a log.
 
-// TestReportPrintsTheRunMetricsPerPlanAndTrack: pumi report prints for each plan
+// TestReportPrintsTheRunMetricsPerPlanAndTrack: f31 report prints for each plan
 // under its track and for each track its tokens, cost, wall time, attempts per
 // gate, gate outcomes, warnings, overrides and reversals.
 //
@@ -445,7 +445,7 @@ func TestTheReportCountsTheLastRecordedSpendOfARunCutOff(t *testing.T) {
 }
 
 // TestTheReportCountsNoAttemptForALostRun: a plan whose implementing run a stop
-// of Pumi cut off, with 1,000 tokens recorded, and that ran again with a result
+// of Form 31 cut off, with 1,000 tokens recorded, and that ran again with a result
 // of 500 tokens, shows the attempts of a plan with one run, the tokens of both
 // and the lost run as cut off with its recorded 1,000 tokens (decision 0761).
 //

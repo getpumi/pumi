@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package firstworkflow
 
@@ -17,13 +17,13 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"getpumi.dev/pumi/api/events"
-	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
-	"getpumi.dev/pumi/api/policy"
-	"getpumi.dev/pumi/internal/kernel/workflow"
-	"getpumi.dev/pumi/internal/kernel/workflow/workflowtest"
+	"form31.dev/form31/api/events"
+	configv1alpha1 "form31.dev/form31/api/gen/form31/config/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
+	"form31.dev/form31/api/policy"
+	"form31.dev/form31/internal/kernel/workflow"
+	"form31.dev/form31/internal/kernel/workflow/workflowtest"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -73,14 +73,14 @@ func TestTheLoaderReadsTheEmbeddedWorkflow(t *testing.T) {
 
 func TestEveryTransitionNamesACedarActionOfTheSchema(t *testing.T) {
 	t.Parallel()
-	// Read the actions from pumi.cedarschema itself, so that the test does
+	// Read the actions from form31.cedarschema itself, so that the test does
 	// not rely only on the list the loader checks against.
 	declared := []string{}
 	for _, m := range regexp.MustCompile(`(?m)^\s*action (\w+) appliesTo \{`).FindAllStringSubmatch(policy.Schema, -1) {
 		declared = append(declared, m[1])
 	}
 	if len(declared) == 0 {
-		t.Fatal("found no actions in pumi.cedarschema")
+		t.Fatal("found no actions in form31.cedarschema")
 	}
 	ts := load(t).Transitions()
 	if len(ts) == 0 {
@@ -88,7 +88,7 @@ func TestEveryTransitionNamesACedarActionOfTheSchema(t *testing.T) {
 	}
 	for _, tr := range ts {
 		if !slices.Contains(declared, tr.Action) {
-			t.Errorf("state %q, %q to %q, is guarded by %q, which pumi.cedarschema does not declare", tr.State, tr.Trigger, tr.Target, tr.Action)
+			t.Errorf("state %q, %q to %q, is guarded by %q, which form31.cedarschema does not declare", tr.State, tr.Trigger, tr.Target, tr.Action)
 		}
 	}
 }
@@ -302,7 +302,7 @@ const (
 const triaging = "comments to triage"
 
 // replanning is what a step allows when the person's answer sends the plan back
-// to planning, as pumi answer --replan does, so the kernel takes the transition
+// to planning, as f31 answer --replan does, so the kernel takes the transition
 // marked replan and no other transition on the answer but escalate (decision
 // 0632).
 const replanning = "replan"
@@ -1555,9 +1555,9 @@ func TestJudgedDisputesGoToArbitration(t *testing.T) {
 		advocating, challenging, ruling := a.state+"-advocating", a.state+"-challenging", a.state+"-ruling"
 		escalated := a.state + "-escalated"
 		checkDisputedState(t, w, a.state)
-		checkArbitrationRun(t, w, advocating, "advocate", workflowv1alpha1.Invoke_ROLE_AGENT, "pumi.workflow.v1alpha1.ArbitrationCase", "argue-case")
-		checkArbitrationRun(t, w, challenging, "challenger", workflowv1alpha1.Invoke_ROLE_AGENT, "pumi.workflow.v1alpha1.ArbitrationChallenge", "challenge-case")
-		checkArbitrationRun(t, w, ruling, "arbitrator", workflowv1alpha1.Invoke_ROLE_GATE, "pumi.workflow.v1alpha1.ArbitrationRuling", "rule-on-case")
+		checkArbitrationRun(t, w, advocating, "advocate", workflowv1alpha1.Invoke_ROLE_AGENT, "form31.workflow.v1alpha1.ArbitrationCase", "argue-case")
+		checkArbitrationRun(t, w, challenging, "challenger", workflowv1alpha1.Invoke_ROLE_AGENT, "form31.workflow.v1alpha1.ArbitrationChallenge", "challenge-case")
+		checkArbitrationRun(t, w, ruling, "arbitrator", workflowv1alpha1.Invoke_ROLE_GATE, "form31.workflow.v1alpha1.ArbitrationRuling", "rule-on-case")
 		checkArbitrationMoves(t, w, advocating, escalated, []string{"advance>" + challenging, "escalate>" + escalated})
 		checkArbitrationMoves(t, w, challenging, escalated, []string{"advance>" + ruling, "escalate>" + escalated})
 		checkArbitrationMoves(t, w, ruling, escalated, append(slices.Clone(a.passed), "rework>"+a.rework, "escalate>"+escalated))
@@ -1648,7 +1648,7 @@ func TestTheSecondOpinionIsComparedBeforeTheGate(t *testing.T) {
 	inv := so.GetInvoke()
 	if inv.GetRole() != workflowv1alpha1.Invoke_ROLE_AGENT || inv.GetKind() != workflowv1alpha1.Invoke_KIND_HARNESS ||
 		inv.GetModelRole() != "second-opinion" || inv.GetTask() != "answer-questions" ||
-		inv.GetOutputMessage() != "pumi.workflow.v1alpha1.SecondOpinion" || !inv.GetNarratives() {
+		inv.GetOutputMessage() != "form31.workflow.v1alpha1.SecondOpinion" || !inv.GetNarratives() {
 		t.Errorf("the second opinion invokes %v, want an agent run of second-opinion with answer-questions, SecondOpinion and the narratives", inv)
 	}
 	checkMoves(t, w, "second-opinion", map[workflow.Trigger][]string{
@@ -1667,7 +1667,7 @@ func TestTheSecondOpinionIsComparedBeforeTheGate(t *testing.T) {
 	inv = cmp.GetInvoke()
 	if cmp.GetGate() != "ambiguity" || inv.GetRole() != workflowv1alpha1.Invoke_ROLE_GATE || inv.GetKind() != workflowv1alpha1.Invoke_KIND_HARNESS ||
 		inv.GetModelRole() != "comparer" || inv.GetTask() != "compare-answers" ||
-		inv.GetOutputMessage() != "pumi.workflow.v1alpha1.AnswerComparison" || inv.GetNarratives() {
+		inv.GetOutputMessage() != "form31.workflow.v1alpha1.AnswerComparison" || inv.GetNarratives() {
 		t.Errorf("comparing is %v, want the gate ambiguity and a gate run of comparer with compare-answers, AnswerComparison and no narratives", cmp)
 	}
 	checkMoves(t, w, "comparing", map[workflow.Trigger][]string{
@@ -1753,7 +1753,7 @@ func TestThePushStatesStartThePush(t *testing.T) {
 		inv := s.GetInvoke()
 		if s.GetGate() != "" || inv.GetKind() != workflowv1alpha1.Invoke_KIND_EXTERNAL_ACTION || inv.GetRole() != workflowv1alpha1.Invoke_ROLE_AGENT ||
 			inv.GetForgeAction() != harnessv1alpha1.ForgeAction_KIND_PUSH || inv.GetTask() != "push" ||
-			inv.GetOutputMessage() != "pumi.forge.v1alpha1.PullRequest" {
+			inv.GetOutputMessage() != "form31.forge.v1alpha1.PullRequest" {
 			t.Errorf("%s is %v, want an external action with forge_action KIND_PUSH, the task push and the output PullRequest", p.push, s)
 		}
 		if text, ok := w.Task("push"); !ok || strings.TrimSpace(text) == "" {
@@ -1824,7 +1824,7 @@ func TestTheOutsideChecksStatesReadTheForgesResults(t *testing.T) {
 		inv := s.GetInvoke()
 		if s.GetGate() != "outsideChecks" || inv.GetKind() != workflowv1alpha1.Invoke_KIND_EXTERNAL_ACTION || inv.GetRole() != workflowv1alpha1.Invoke_ROLE_AGENT ||
 			inv.GetForgeAction() != harnessv1alpha1.ForgeAction_KIND_CHECK_RESULTS || inv.GetTask() != "read-checks" ||
-			inv.GetOutputMessage() != "pumi.forge.v1alpha1.CheckResults" {
+			inv.GetOutputMessage() != "form31.forge.v1alpha1.CheckResults" {
 			t.Errorf("%s is %v, want an external action with the gate outsideChecks, forge_action KIND_CHECK_RESULTS, the task read-checks and the output CheckResults", r.state, s)
 		}
 		escalated := r.state + "-escalated"
@@ -1923,7 +1923,7 @@ func TestReadyToMergeReadsTheHeadStateAndDecidesTheMergeOnIt(t *testing.T) {
 	inv := s.GetInvoke()
 	if s.GetGate() != "merge" || inv.GetKind() != workflowv1alpha1.Invoke_KIND_EXTERNAL_ACTION || inv.GetRole() != workflowv1alpha1.Invoke_ROLE_AGENT ||
 		inv.GetForgeAction() != harnessv1alpha1.ForgeAction_KIND_HEAD_STATE || inv.GetTask() != "read-head" ||
-		inv.GetOutputMessage() != "pumi.facts.v1alpha1.HeadState" {
+		inv.GetOutputMessage() != "form31.facts.v1alpha1.HeadState" {
 		t.Errorf("ready-to-merge is %v, want an external action with the gate merge, forge_action KIND_HEAD_STATE, the task read-head and the output HeadState", s)
 	}
 	const escalated = "ready-to-merge-escalated"
@@ -1971,7 +1971,7 @@ func TestUpdatingStartsTheUpdate(t *testing.T) {
 	inv := stateOf(t, w, "updating").GetInvoke()
 	if inv.GetKind() != workflowv1alpha1.Invoke_KIND_EXTERNAL_ACTION || inv.GetRole() != workflowv1alpha1.Invoke_ROLE_AGENT ||
 		inv.GetForgeAction() != harnessv1alpha1.ForgeAction_KIND_UPDATE || inv.GetTask() != "update" ||
-		inv.GetOutputMessage() != "pumi.forge.v1alpha1.Update" {
+		inv.GetOutputMessage() != "form31.forge.v1alpha1.Update" {
 		t.Errorf("updating invokes %v, want an external action in the agent role with forge_action KIND_UPDATE, the task update and the output Update", inv)
 	}
 	again := []string{"retry>updating", "escalate>updating-escalated"}
@@ -2144,7 +2144,7 @@ func TestMergingStartsTheMerge(t *testing.T) {
 		}
 		inv := s.GetInvoke()
 		if inv.GetKind() != workflowv1alpha1.Invoke_KIND_EXTERNAL_ACTION || inv.GetForgeAction() != harnessv1alpha1.ForgeAction_KIND_MERGE ||
-			inv.GetOutputMessage() != "pumi.events.v1alpha1.MergePerformed" {
+			inv.GetOutputMessage() != "form31.events.v1alpha1.MergePerformed" {
 			t.Errorf("merging invokes %v, want an external action with forge_action KIND_MERGE and the output MergePerformed", inv)
 		}
 		return
@@ -2187,17 +2187,17 @@ func TestTheReviewStates(t *testing.T) {
 	}{
 		"reading-comments": {
 			workflowv1alpha1.Invoke_KIND_EXTERNAL_ACTION, harnessv1alpha1.ForgeAction_KIND_REVIEWS,
-			"read-comments", "pumi.forge.v1alpha1.Reviews",
+			"read-comments", "form31.forge.v1alpha1.Reviews",
 			[]string{"advance>proposing-follow-ups", "advance>merged", "escalate>reading-comments-escalated"},
 		},
 		"proposing-follow-ups": {
 			workflowv1alpha1.Invoke_KIND_HARNESS, harnessv1alpha1.ForgeAction_KIND_UNSPECIFIED,
-			"propose-follow-ups", "pumi.workflow.v1alpha1.FollowUpProposals",
+			"propose-follow-ups", "form31.workflow.v1alpha1.FollowUpProposals",
 			[]string{"advance>posting-follow-ups", "escalate>proposing-follow-ups-escalated"},
 		},
 		"posting-follow-ups": {
 			workflowv1alpha1.Invoke_KIND_EXTERNAL_ACTION, harnessv1alpha1.ForgeAction_KIND_COMMENT,
-			"post-follow-ups", "pumi.forge.v1alpha1.CommentPosted",
+			"post-follow-ups", "form31.forge.v1alpha1.CommentPosted",
 			[]string{"advance>merged", "escalate>posting-follow-ups-escalated"},
 		},
 	} {
@@ -2221,7 +2221,7 @@ func TestTheReviewStates(t *testing.T) {
 }
 
 // graphHeader is the SPDX header of testdata/workflow.dot (decision 0068).
-const graphHeader = "// SPDX-License-Identifier: Apache-2.0\n// SPDX-FileCopyrightText: The Pumi Authors\n\n" +
+const graphHeader = "// SPDX-License-Identifier: Apache-2.0\n// SPDX-FileCopyrightText: The Form 31 Authors\n\n" +
 	"// The state machine of the first workflow, written by the test\n" +
 	"// TestTheGraphIsCurrent with -update, so that a change to the workflow\n" +
 	"// shows up as a diff of this graph.\n"
@@ -2283,8 +2283,8 @@ func TestTheChecksNameTheirComponents(t *testing.T) {
 		t.Errorf("Checks() = %q, want [checks metrics spec]", got)
 	}
 	want := map[string]string{
-		"door": "pumi.workflow.v1alpha1.NarrativesCheckOutput",
-		"spec": "pumi.workflow.v1alpha1.SpecCheckOutput",
+		"door": "form31.workflow.v1alpha1.NarrativesCheckOutput",
+		"spec": "form31.workflow.v1alpha1.SpecCheckOutput",
 	}
 	for _, s := range w.Definition().GetStates() {
 		out, ok := want[s.GetName()]
@@ -2336,7 +2336,7 @@ func TestThePlanningOutputGoesToTheSpecGateAndPlanReviewAnswersForTheChanges(t *
 		t.Errorf("a spec that fails goes back to %q, want planning", retry)
 	}
 	review := byName["plan-review"].GetInvoke()
-	if review.GetOutputMessage() != "pumi.workflow.v1alpha1.PlanReviewOutput" || !review.GetPlanningOutput() || !review.GetNarratives() {
+	if review.GetOutputMessage() != "form31.workflow.v1alpha1.PlanReviewOutput" || !review.GetPlanningOutput() || !review.GetNarratives() {
 		t.Errorf("plan review's invocation is %v, want the plan review output with the planning output and the narratives", review)
 	}
 }
@@ -2350,16 +2350,16 @@ func TestThePlanningOutputGoesToTheSpecGateAndPlanReviewAnswersForTheChanges(t *
 func TestTheArchiveAndCoverageStatesRunTheSpecCheckProgram(t *testing.T) {
 	t.Parallel()
 	want := map[string]string{
-		"door":              "spec check-narratives pumi.workflow.v1alpha1.NarrativesCheckOutput false",
-		"spec":              "spec validate-spec pumi.workflow.v1alpha1.SpecCheckOutput false",
+		"door":              "spec check-narratives form31.workflow.v1alpha1.NarrativesCheckOutput false",
+		"spec":              "spec validate-spec form31.workflow.v1alpha1.SpecCheckOutput false",
 		"archiving":         "spec archive-change  true",
-		"checking":          "checks run-checks pumi.workflow.v1alpha1.CheckingOutput false",
-		"report-coverage":   "spec report-coverage pumi.workflow.v1alpha1.CoverageReport false",
-		"archived-checking": "checks run-checks pumi.workflow.v1alpha1.CheckingOutput false",
-		"budgets":           "metrics measure pumi.metrics.v1alpha1.Report false",
-		"archived-budgets":  "metrics measure pumi.metrics.v1alpha1.Report false",
-		"dco":               "checks check-dco pumi.workflow.v1alpha1.CheckingOutput false",
-		"archived-dco":      "checks check-dco pumi.workflow.v1alpha1.CheckingOutput false",
+		"checking":          "checks run-checks form31.workflow.v1alpha1.CheckingOutput false",
+		"report-coverage":   "spec report-coverage form31.workflow.v1alpha1.CoverageReport false",
+		"archived-checking": "checks run-checks form31.workflow.v1alpha1.CheckingOutput false",
+		"budgets":           "metrics measure form31.metrics.v1alpha1.Report false",
+		"archived-budgets":  "metrics measure form31.metrics.v1alpha1.Report false",
+		"dco":               "checks check-dco form31.workflow.v1alpha1.CheckingOutput false",
+		"archived-dco":      "checks check-dco form31.workflow.v1alpha1.CheckingOutput false",
 	}
 	got := map[string]string{}
 	for _, s := range load(t).Definition().GetStates() {
@@ -2559,9 +2559,9 @@ func TestRequestsGoToArbitration(t *testing.T) {
 			t.Errorf("%s on asked: %q, want %q", name, got, want)
 		}
 	}
-	checkArbitrationRun(t, w, "request-advocating", "advocate", workflowv1alpha1.Invoke_ROLE_AGENT, "pumi.workflow.v1alpha1.ArbitrationCase", "argue-case")
-	checkArbitrationRun(t, w, "request-challenging", "challenger", workflowv1alpha1.Invoke_ROLE_AGENT, "pumi.workflow.v1alpha1.ArbitrationChallenge", "challenge-case")
-	checkArbitrationRun(t, w, "request-ruling", "arbitrator", workflowv1alpha1.Invoke_ROLE_GATE, "pumi.workflow.v1alpha1.ArbitrationRuling", "rule-on-case")
+	checkArbitrationRun(t, w, "request-advocating", "advocate", workflowv1alpha1.Invoke_ROLE_AGENT, "form31.workflow.v1alpha1.ArbitrationCase", "argue-case")
+	checkArbitrationRun(t, w, "request-challenging", "challenger", workflowv1alpha1.Invoke_ROLE_AGENT, "form31.workflow.v1alpha1.ArbitrationChallenge", "challenge-case")
+	checkArbitrationRun(t, w, "request-ruling", "arbitrator", workflowv1alpha1.Invoke_ROLE_GATE, "form31.workflow.v1alpha1.ArbitrationRuling", "rule-on-case")
 	checkArbitrationMoves(t, w, "request-advocating", "request-escalated", []string{"advance>request-challenging", "escalate>request-escalated"})
 	checkArbitrationMoves(t, w, "request-challenging", "request-escalated", []string{"advance>request-ruling", "escalate>request-escalated"})
 	back := []string{}
@@ -2780,7 +2780,7 @@ func checkSameButDone(t *testing.T, got, first *workflowv1alpha1.State) {
 func TestTheProjectsTaskTextsReplaceTheFirstWorkflows(t *testing.T) {
 	t.Parallel()
 	const own = "Plan it our way.\n"
-	text := &fstest.MapFile{Data: []byte("<!--\nSPDX-License-Identifier: Apache-2.0\nSPDX-FileCopyrightText: The Pumi Authors\n-->\n" + own)}
+	text := &fstest.MapFile{Data: []byte("<!--\nSPDX-License-Identifier: Apache-2.0\nSPDX-FileCopyrightText: The Form 31 Authors\n-->\n" + own)}
 	w, err := LoadFrom(Files(), Options{Tasks: fstest.MapFS{"plan.md": text}})
 	if err != nil {
 		t.Fatalf("LoadFrom: %v", err)

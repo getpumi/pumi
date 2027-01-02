@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Each time a change stops to wait for a person, Pumi records why: a question only a person can answer, an approval, attempts used up, a limit reached, a run that failed, or an outcome Pumi could not confirm. It also records when the wait ended, so the time a change spent waiting is known.
+Each time a change stops to wait for a person, Form 31 records why: a question only a person can answer, an approval, attempts used up, a limit reached, a run that failed, or an outcome Form 31 could not confirm. It also records when the wait ended, so the time a change spent waiting is known.
 
 Agreed by 215039+WalkingDisaster@users.noreply.github.com on 2026-12-11.
 
@@ -76,13 +76,13 @@ The control plane SHALL write the CloudEvents `time` attribute of every event it
 - **WHEN** a plan enters `implementing-escalated` at 10:00 and the person's answer moves it back to implementing at 10:30
 - **THEN** the wait's start is 10:00, its end is 10:30, from the times of the two `transition.fired`
 
-### Requirement: [WAI-005] pumi status shows the cause of an open wait
-`pumi status` SHALL show, for each plan whose last `transition.fired` has a wait cause, the cause in words and the time the wait started, and nothing in their place for a plan that does not wait.
+### Requirement: [WAI-005] f31 status shows the cause of an open wait
+`f31 status` SHALL show, for each plan whose last `transition.fired` has a wait cause, the cause in words and the time the wait started, and nothing in their place for a plan that does not wait.
 
 #### Scenario: A plan that waits for approval
 - **WHEN** a plan waits in `awaiting-approval`, entered at 2026-12-11T10:00:00Z
-- **THEN** `pumi status` shows for it the cause approval and that time
+- **THEN** `f31 status` shows for it the cause approval and that time
 
 #### Scenario: A plan that runs
 - **WHEN** a plan is in implementing with its run going
-- **THEN** `pumi status` shows no cause for it
+- **THEN** `f31 status` shows no cause for it

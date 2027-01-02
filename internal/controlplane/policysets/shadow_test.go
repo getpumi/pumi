@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package policysets
 
@@ -13,7 +13,7 @@ import (
 func withShadow(t *testing.T, shadowLines string) files {
 	t.Helper()
 	f := repo(t)
-	f["pumi.lock.txtpb"] = shadowLines + f["pumi.lock.txtpb"]
+	f["form31.lock.txtpb"] = shadowLines + f["form31.lock.txtpb"]
 	return f
 }
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package unit_test
 
@@ -8,7 +8,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"getpumi.dev/pumi/internal/runner/quote/unit"
+	"form31.dev/form31/internal/runner/quote/unit"
 )
 
 // Verifies: QIX-001

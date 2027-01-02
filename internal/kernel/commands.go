@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package kernel
 
-import "getpumi.dev/pumi/internal/shared"
+import "form31.dev/form31/internal/shared"
 
 // CommandWithin reports whether the command c is within the ceiling's
 // commands, by the rule of shared.CommandWithin (GRT-007, decision 0248).

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package cli
 
@@ -11,12 +11,12 @@ import (
 	"testing"
 	"time"
 
-	"getpumi.dev/pumi/api/events"
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	"form31.dev/form31/api/events"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
 )
 
-// The tests of pumi report read a log that a fake control plane holds, or a
+// The tests of f31 report read a log that a fake control plane holds, or a
 // log that Env.ReadLog returns. This file holds their helpers and the tests of
 // the command; report_fold_test.go, report_json_test.go and report_text_test.go
 // hold the tests of what the report counts, of its JSON and of its text.
@@ -29,7 +29,7 @@ func clock(h, m int) time.Time {
 	return reportDay.Add(time.Duration(h)*time.Hour + time.Duration(m)*time.Minute)
 }
 
-// reportRun runs pumi report with args on log, which opens a session, and
+// reportRun runs f31 report with args on log, which opens a session, and
 // returns its output and its error.
 func reportRun(t *testing.T, log *fakeLog, args ...string) (string, error) {
 	t.Helper()
@@ -43,12 +43,12 @@ func reportRun(t *testing.T, log *fakeLog, args ...string) (string, error) {
 	return out.String(), err
 }
 
-// mustReport runs pumi report on log and fails the test on an error.
+// mustReport runs f31 report on log and fails the test on an error.
 func mustReport(t *testing.T, log *fakeLog, args ...string) string {
 	t.Helper()
 	out, err := reportRun(t, log, args...)
 	if err != nil {
-		t.Fatalf("pumi report %v: %v\n%s", args, err, out)
+		t.Fatalf("f31 report %v: %v\n%s", args, err, out)
 	}
 	return out
 }
@@ -214,11 +214,11 @@ func TestReportLimitsItselfToTheNamedPlansAndTracks(t *testing.T) {
 	f := richLog(t)
 	out := mustReport(t, f, "--plan", "a")
 	if !strings.Contains(out, "Plan a") || !strings.Contains(out, "Track t") {
-		t.Errorf("pumi report --plan a lacks the plan a or its track:\n%s", out)
+		t.Errorf("f31 report --plan a lacks the plan a or its track:\n%s", out)
 	}
 	for _, notWant := range []string{"Plan b", "Plan c", "Track u"} {
 		if strings.Contains(out, notWant) {
-			t.Errorf("pumi report --plan a shows %q:\n%s", notWant, out)
+			t.Errorf("f31 report --plan a shows %q:\n%s", notWant, out)
 		}
 	}
 	if got := field(section(t, out, "Report"), 2, "tokens"); got != "1,500" {
@@ -226,15 +226,15 @@ func TestReportLimitsItselfToTheNamedPlansAndTracks(t *testing.T) {
 	}
 	out = mustReport(t, f, "--track", "u")
 	if !strings.Contains(out, "Plan c") || strings.Contains(out, "Plan a") || strings.Contains(out, "Track t") {
-		t.Errorf("pumi report --track u shows the wrong plans:\n%s", out)
+		t.Errorf("f31 report --track u shows the wrong plans:\n%s", out)
 	}
 	out = mustReport(t, f, "--plan", "a", "--plan", "c")
 	if !strings.Contains(out, "Plan a") || !strings.Contains(out, "Plan c") || strings.Contains(out, "Plan b") {
-		t.Errorf("pumi report --plan a --plan c shows the wrong plans:\n%s", out)
+		t.Errorf("f31 report --plan a --plan c shows the wrong plans:\n%s", out)
 	}
 	out = mustReport(t, f, "--plan", "a", "--track", "t")
 	if !strings.Contains(out, "Plan a") || strings.Contains(out, "Plan b") {
-		t.Errorf("pumi report --plan a --track t shows the wrong plans:\n%s", out)
+		t.Errorf("f31 report --plan a --track t shows the wrong plans:\n%s", out)
 	}
 }
 
@@ -257,12 +257,12 @@ func TestReportRefusesAPlanOutsideTheTracksNamed(t *testing.T) {
 	} {
 		out, err := reportRun(t, f, c.args...)
 		if err == nil || !strings.Contains(err.Error(), c.want) {
-			t.Errorf("pumi report %v returned %v, want an error that holds %s\n%s", c.args, err, c.want, out)
+			t.Errorf("f31 report %v returned %v, want an error that holds %s\n%s", c.args, err, c.want, out)
 		}
 	}
 }
 
-// TestReportWithALogReadsNoSession: pumi report --log reads the events through
+// TestReportWithALogReadsNoSession: f31 report --log reads the events through
 // Env.ReadLog and opens no session.
 //
 // Verifies: RPT-005
@@ -278,7 +278,7 @@ func TestReportWithALogReadsNoSession(t *testing.T) {
 	err := Main(t.Context(), []string{"report", "--log", "/copy/log.jsonl"}, Env{
 		Stdout: &out, Stderr: &bytes.Buffer{},
 		Connect: func(context.Context, string) (*Session, error) {
-			t.Error("pumi report --log opened a session")
+			t.Error("f31 report --log opened a session")
 			return nil, errors.New("no session")
 		},
 		ReadLog: func(path string) ([]*cloudeventsv1.CloudEvent, error) { asked = path; return evs, nil },
@@ -287,7 +287,7 @@ func TestReportWithALogReadsNoSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	if asked != "/copy/log.jsonl" {
-		t.Errorf("pumi report --log read %q, want /copy/log.jsonl", asked)
+		t.Errorf("f31 report --log read %q, want /copy/log.jsonl", asked)
 	}
 	if got := field(section(t, out.String(), "Plan a"), 4, "tokens"); got != "1,500" {
 		t.Errorf("the report of the copy has tokens %q for the plan a, want 1,500", got)
@@ -299,6 +299,6 @@ func TestReportWithALogReadsNoSession(t *testing.T) {
 		ReadLog: func(string) ([]*cloudeventsv1.CloudEvent, error) { return nil, errors.New("line 3: does not chain") },
 	})
 	if err == nil || !strings.Contains(err.Error(), "line 3") {
-		t.Errorf("pumi report --log of a damaged copy returned %v, want an error naming the line", err)
+		t.Errorf("f31 report --log of a damaged copy returned %v, want an error naming the line", err)
 	}
 }

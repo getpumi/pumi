@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package cli
 
@@ -9,16 +9,16 @@ import (
 	"fmt"
 	"io"
 
-	"getpumi.dev/pumi/api/events"
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
-	"getpumi.dev/pumi/internal/shared"
+	"form31.dev/form31/api/events"
+	controlplanev1alpha1 "form31.dev/form31/api/gen/form31/controlplane/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	runnerv1alpha1 "form31.dev/form31/api/gen/form31/runner/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
+	"form31.dev/form31/internal/shared"
 )
 
-// planTrees is what the log says of a plan's trees, for pumi branch.
+// planTrees is what the log says of a plan's trees, for f31 branch.
 type planTrees struct {
 	track string
 	// signedOffBy is the sign-off of the plan's plan.added, or empty.
@@ -41,7 +41,7 @@ type planTrees struct {
 }
 
 // followUpsOutputName is the output message of a run that proposes follow-ups.
-const followUpsOutputName = "pumi.workflow.v1alpha1.FollowUpProposals"
+const followUpsOutputName = "form31.workflow.v1alpha1.FollowUpProposals"
 
 // treeReader reads what the events of the log say of one plan's trees.
 type treeReader struct {
@@ -107,7 +107,7 @@ func (r *treeReader) read(e *cloudeventsv1.CloudEvent) error {
 	case *eventsv1alpha1.EscalationResolved:
 		// A person's answer to the wait for the plan's tasks for a person
 		// gives the plan its tree, which the checks start from (decision
-		// 0470, requirement PRS-003). pumi answer gives a tree only in that
+		// 0470, requirement PRS-003). f31 answer gives a tree only in that
 		// wait, and the kernel takes none from another answer.
 		if d.GetTree() != "" && e.GetAttributes()["subject"].GetCeString() == r.name {
 			r.tree, r.invocation = d.GetTree(), "the answer "+e.GetId()

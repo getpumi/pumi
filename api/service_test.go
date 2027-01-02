@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package api
 
@@ -8,18 +8,18 @@ import (
 	"strings"
 	"testing"
 
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	servicev1alpha1 "getpumi.dev/pumi/api/gen/pumi/service/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	servicev1alpha1 "form31.dev/form31/api/gen/form31/service/v1alpha1"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 // methodsOf returns the names of the methods of the service name of the file
-// of the Pumi service.
+// of the Form 31 service.
 func methodsOf(t *testing.T, name string) []string {
 	t.Helper()
-	svc := servicev1alpha1.File_pumi_service_v1alpha1_service_proto.Services().ByName(protoreflect.Name(name))
+	svc := servicev1alpha1.File_form31_service_v1alpha1_service_proto.Services().ByName(protoreflect.Name(name))
 	if svc == nil {
-		t.Fatalf("pumi.service.v1alpha1 has no %s", name)
+		t.Fatalf("form31.service.v1alpha1 has no %s", name)
 	}
 	var out []string
 	for i := range svc.Methods().Len() {
@@ -49,9 +49,9 @@ func TestTheServiceAPIHasOnlyTheCallsAndFieldsOfTheSpec(t *testing.T) {
 	if got, want := methodsOf(t, "HealthService"), []string{"Running"}; !slices.Equal(got, want) {
 		t.Errorf("HealthService has %q, want %q", got, want)
 	}
-	file := servicev1alpha1.File_pumi_service_v1alpha1_service_proto
-	if got := string(file.Package()); got != "pumi.service.v1alpha1" {
-		t.Errorf("the package is %s, want pumi.service.v1alpha1", got)
+	file := servicev1alpha1.File_form31_service_v1alpha1_service_proto
+	if got := string(file.Package()); got != "form31.service.v1alpha1" {
+		t.Errorf("the package is %s, want form31.service.v1alpha1", got)
 	}
 	add := fieldsByName((&servicev1alpha1.AddProjectRequest{}).ProtoReflect().Descriptor())
 	for _, name := range []string{"name", "clone", "config", "environment"} {

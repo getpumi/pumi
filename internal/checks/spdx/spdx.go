@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 // Package spdx is the check that every source file starts with the two SPDX
 // lines of decision 0068, SPDX-License-Identifier: Apache-2.0 and
-// SPDX-FileCopyrightText: The Pumi Authors, in the comment syntax of its file
+// SPDX-FileCopyrightText: The Form 31 Authors, in the comment syntax of its file
 // type. Classify lists which files are source and which are exempt. A file
 // that Classify does not know fails the check, so that every file in the
 // repository is either checked or exempt for a stated reason.
@@ -41,7 +41,7 @@ const (
 // The two SPDX lines of decision 0068, without comment syntax.
 const (
 	licenseLine   = "SPDX-License-Identifier: Apache-2.0"
-	copyrightLine = "SPDX-FileCopyrightText: The Pumi Authors"
+	copyrightLine = "SPDX-FileCopyrightText: The Form 31 Authors"
 )
 
 // headers holds what a file of each style starts with, and the problem that
@@ -86,7 +86,7 @@ var exemptPaths = map[string]bool{
 // exemptDirs are the directories, by their path from the repository root,
 // whose files, at any depth, do not carry the SPDX lines.
 var exemptDirs = []string{
-	// The living specs of Pumi's own changes (decision 0286). openspec
+	// The living specs of Form 31's own changes (decision 0286). openspec
 	// archive writes a new living spec without the lines, and the archive
 	// step checks on a later round that the archive is unchanged, so the
 	// lines cannot be added after it (decision 0311).
@@ -142,7 +142,7 @@ var extensionStyles = map[string]Style{
 	".dot": Slash,
 	// go.sum and the tools' .sum files are written by the go command.
 	".sum": Exempt,
-	// JSON has no comments, and the files in .pumi/ are plain JSON
+	// JSON has no comments, and the files in .form31/ are plain JSON
 	// (decision 0112).
 	".json": Exempt,
 	// The golden event-sequence cases are JSON Lines, which has no

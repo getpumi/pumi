@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 // Command nolint runs the nolint check (decision 0110) on a directory tree,
 // the working directory by default. make lint runs it on the repository root.
@@ -13,7 +13,7 @@ import (
 	"io"
 	"os"
 
-	"getpumi.dev/pumi/internal/checks/nolint"
+	"form31.dev/form31/internal/checks/nolint"
 )
 
 func main() {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package projections_test
 
@@ -8,11 +8,11 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
-	"getpumi.dev/pumi/internal/controlplane/projections"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	factsv1alpha1 "form31.dev/form31/api/gen/form31/facts/v1alpha1"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
+	"form31.dev/form31/internal/controlplane/projections"
 )
 
 // Verifies: ARB-009
@@ -36,7 +36,7 @@ func TestTheArbitrationFact(t *testing.T) {
 			out.Changes = append(out.Changes, &workflowv1alpha1.PlanningOutput_Change{Id: "c" + d, Decision: d})
 		}
 		return []*cloudeventsv1.CloudEvent{
-			requested(t, n, "plan-a", invocation, "pumi.workflow.v1alpha1.PlanningOutput"),
+			requested(t, n, "plan-a", invocation, "form31.workflow.v1alpha1.PlanningOutput"),
 			result(t, n+1, invocation, nil, out),
 		}
 	}

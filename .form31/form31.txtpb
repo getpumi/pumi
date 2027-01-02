@@ -1,0 +1,331 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: The Form 31 Authors
+
+# The configuration of Form 31's own runs (decisions 0290, 0291 and 0307), read
+# with `f31 run --config .form31/form31.txtpb` from a clone of form31/form31. The
+# schema is form31.config.v1alpha1.Config (decision 0207); a path in it is relative
+# to this file's directory.
+#
+# The five adapters and the check program form31-checks are built at the
+# commits below, from a clone of each repository at that commit with no
+# changes, with the toolchain of its go.mod (decisions 0308 and 0413):
+#
+#   CGO_ENABLED=0 go build -trimpath -o <form31 clone>/bin/adapters/ ./cmd/...
+#
+# and for form31/form31 only ./cmd/form31-checks in place of ./cmd/.... A
+# -trimpath build has the same SHA-256 in any directory, so the hashes below
+# hold for every such build on linux/amd64. form31-checks is pinned at a commit
+# of form31/form31, not built from the clone being changed, whose build has a
+# new SHA-256 at every commit; the pin moves when cmd/form31-checks changes.
+#
+#   getpumi/adapter-claude-code 8f1aec449ca6575961138251c7fb25156a2d3195
+#   getpumi/adapter-codex       b184e838e4fc99808f56b4ec817716220c5c13d7
+#   getpumi/adapter-github      b627a0b92075e3d6f90f1c2b629188219ebddbf8
+#   getpumi/adapter-openspec    69ca22de071bc7ef73cd61e6c0ba7f57ba87248e
+#   getpumi/adapter-lizard      3c7e9387a868a922ae70e83311ede56bc52ec18c
+#   getpumi/pumi                e62edbbffbc1a92da6a2e8b42d5167a40ec3009b
+#
+# The Claude Code adapter runs the claude on the PATH, which must be the
+# version that form31/adapter-claude-code's .devcontainer/install-tools.sh
+# pins, the Codex adapter runs the codex on the PATH, which must be the
+# version that form31/adapter-codex's .devcontainer/install-tools.sh pins, and the OpenSpec adapter runs the openspec on the PATH, which must be
+# the version that form31/adapter-openspec's .devcontainer/openspec pins.
+# The lizard adapter runs the python3 on the PATH, which must import the
+# lizard and the packages that form31/adapter-lizard's
+# .devcontainer/lizard/requirements.txt pins.
+
+# The full workflow: the whole first workflow of the running form31, up to and
+# including the merge, with Form 31's own task texts from workflows/full in place
+# of the first workflow's (decisions 0347, 0494 and 0507, in place of 0412 and
+# 0496). For a spec-only run (decision 0288), name
+# workflow: "workflows/spec/workflow.txtpb" in place of first_workflow.
+first_workflow {
+  tasks: "workflows/full"
+}
+trunk: "main"
+
+# The forge adapter, which pushes the plan's head commit to form31/<plan>,
+# opens or updates its pull request, fetches the trunk, reads the checks and
+# reviews, merges the pull request at the approved head commit, pushes
+# refs/notes/form31 and comments on the merged pull request (decisions 0504,
+# 0507 and 0512 to 0514). f31 run refuses to start unless the variable
+# FORM31_GITHUB_TOKEN holds a GitHub token that may do all of that on
+# form31/form31, including merge into main under its ruleset; only the forge
+# adapter gets it.
+forge {
+  executable: "../bin/adapters/adapter-github"
+  sha256: "da4b108533273f7aa139bb85dbbf7f257647aee51353edff62d635008836a03d"
+  token_env: "FORM31_GITHUB_TOKEN"
+  repository: "form31/form31"
+  # The maintainer's GitHub login, mapped to the git user.email that
+  # f31 approve and f31 reject record as the person (RVW-008).
+  reviewers { key: "WalkingDisaster" value: "215039+WalkingDisaster@users.noreply.github.com" }
+  # The name and address that the Reviewed-by trailer of a merge publishes
+  # for the maintainer (merge-message MSG-005 and MSG-006, decision 0589).
+  identities { key: "WalkingDisaster" value: "WalkingDisaster <215039+WalkingDisaster@users.noreply.github.com>" }
+}
+
+# The lock, read from the trunk commit, which chooses the profile
+# self-development of Form 31's own set (decision 0411). It takes the place of
+# a settings section, which a file with a lock may not have.
+policy_lock: ".form31/form31.lock.txtpb"
+
+# The base of every invocation document, the project, the hard caps and the
+# settings (decision 0310). Its capabilities are the ceiling, the most any
+# run may be granted, which checks and the archive step keep (decisions
+# 0355, 0358 and 0359).
+base {
+  input { repo: "form31" }
+  capabilities {
+    # The runner refuses a write outside these paths (decision 0159).
+    write_paths: ["api/**", "cmd/**", "conformance/**", "internal/**", "openspec/**", "go.mod", "go.sum"]
+    # Not make license, make notices, make pins or make image, which need
+    # hosts beyond the Go proxy, or Docker and a push (decision 0358).
+    commands: [
+      "make build", "make test", "make lint", "make imports", "make spdx", "make generate",
+      "make buf", "make cedar", "make dco",
+      "go test", "go build", "go vet", "gofmt", "go list", "go doc", "go mod tidy",
+      "git status", "git diff", "git log", "git show"
+    ]
+    network {
+      access: ACCESS_HOSTS
+      hosts: ["proxy.golang.org", "sum.golang.org"]
+    }
+    tools: [TOOL_KIND_READ, TOOL_KIND_EDIT, TOOL_KIND_RUN_COMMANDS]
+  }
+  # An invocation may spend 90 million tokens, most of them cache reads, $15
+  # and 60 minutes (decisions 0330, 0366, 0370, 0384, 0389 and 0472). The
+  # implementer of E17.4 reached 60 million tokens at $11.78.
+  budget { tokens: 90000000 cost_microdollars: 15000000 seconds: 3600 }
+}
+
+# What each agent role gets within the ceiling (decisions 0355, 0358, 0359
+# and 0360). An agent run gets only its role's grant.
+grants {
+  key: "planner"
+  value {
+    # Its change's folder, and the folders that refinement writes.
+    write_paths: ["openspec/changes/**"]
+    commands: ["go list", "go doc", "git status", "git diff", "git log", "git show"]
+    network {
+      access: ACCESS_HOSTS
+      hosts: ["proxy.golang.org", "sum.golang.org"]
+    }
+    tools: [TOOL_KIND_READ, TOOL_KIND_EDIT, TOOL_KIND_RUN_COMMANDS]
+  }
+}
+grants {
+  key: "plan-reviewer"
+  value {
+    network { access: ACCESS_GATEWAY }
+    tools: [TOOL_KIND_READ]
+  }
+}
+grants {
+  key: "auditor"
+  value {
+    network { access: ACCESS_GATEWAY }
+    tools: [TOOL_KIND_READ]
+  }
+}
+grants {
+  key: "second-opinion"
+  value {
+    network { access: ACCESS_GATEWAY }
+    tools: [TOOL_KIND_READ]
+  }
+}
+# The compare run of the blind second opinion (decision 0432) only reads.
+grants {
+  key: "comparer"
+  value {
+    network { access: ACCESS_GATEWAY }
+    tools: [TOOL_KIND_READ]
+  }
+}
+grants {
+  key: "refinement-checker"
+  value {
+    network { access: ACCESS_GATEWAY }
+    tools: [TOOL_KIND_READ]
+  }
+}
+grants {
+  key: "implementer"
+  value {
+    write_paths: ["api/**", "cmd/**", "conformance/**", "internal/**", "openspec/**", "go.mod", "go.sum"]
+    # No commands: the implementing state sets plan_grants, so its run gets
+    # the project's check_commands and the plan's commands that are within
+    # the ceiling or that a person allowed, and then the commands a person
+    # granted to the role after it asked (decisions 0356, 0357, 0361 and 0372).
+    network {
+      access: ACCESS_HOSTS
+      hosts: ["proxy.golang.org", "sum.golang.org"]
+    }
+    tools: [TOOL_KIND_READ, TOOL_KIND_EDIT, TOOL_KIND_RUN_COMMANDS]
+  }
+}
+# The arbitration's roles (decisions 0427, 0439 and 0461): the advocate and
+# the challenger read, run the project's check commands and write in their
+# workspace, a copy whose tree never becomes the plan's, with the
+# implementer's write paths and network; the arbitrator only reads.
+grants {
+  key: "advocate"
+  value {
+    write_paths: ["api/**", "cmd/**", "conformance/**", "internal/**", "openspec/**", "go.mod", "go.sum"]
+    commands: ["make build", "make test", "make lint", "make imports", "make spdx"]
+    network {
+      access: ACCESS_HOSTS
+      hosts: ["proxy.golang.org", "sum.golang.org"]
+    }
+    tools: [TOOL_KIND_READ, TOOL_KIND_EDIT, TOOL_KIND_RUN_COMMANDS]
+  }
+}
+grants {
+  key: "challenger"
+  value {
+    write_paths: ["api/**", "cmd/**", "conformance/**", "internal/**", "openspec/**", "go.mod", "go.sum"]
+    commands: ["make build", "make test", "make lint", "make imports", "make spdx"]
+    network {
+      access: ACCESS_HOSTS
+      hosts: ["proxy.golang.org", "sum.golang.org"]
+    }
+    tools: [TOOL_KIND_READ, TOOL_KIND_EDIT, TOOL_KIND_RUN_COMMANDS]
+  }
+}
+grants {
+  key: "arbitrator"
+  value {
+    network { access: ACCESS_GATEWAY }
+    tools: [TOOL_KIND_READ]
+  }
+}
+
+project {
+  name: "form31"
+  protected_paths: [
+    "AGENTS.md", "CLAUDE.md", "LICENSE", "NOTICE",
+    ".github/**", ".devcontainer/**", ".form31/**", "tools/**",
+    "openspec/specs/**", "openspec/changes/*/proposal.md"
+  ]
+  check_commands: ["make build", "make test", "make lint", "make imports", "make spdx"]
+  convention_files: ["AGENTS.md"]
+  archive_step: ARCHIVE_STEP_AFTER_IMPLEMENTING
+  # The agent emails of .form31/agent-identities.json, whose sign-off the DCO
+  # check does not count as a person's (decision 0405).
+  agent_emails: [
+    "noreply@anthropic.com", "form31@form31.invalid",
+    "49699333+dependabot[bot]@users.noreply.github.com", "support@github.com",
+    "368070772+pumi-bot@users.noreply.github.com"
+  ]
+}
+
+# The release's default hard caps, written out, with a plan's tokens raised
+# to 100 million (decision 0330).
+hard_caps { tokens: 100000000 cost_microdollars: 50000000 seconds: 14400 }
+
+models {
+  # Claude Code on the sign-in path, in the thread's cloud container
+  # (decisions 0240 and 0291).
+  adapters {
+    key: "claude-code"
+    value {
+      executable: "../bin/adapters/adapter-claude-code"
+      sha256: "ee83de41ccd4e293b1bbeade3098790c0d375cc79c3a985fe22177eb5b1186af"
+      credential_mode: CREDENTIAL_MODE_SIGN_IN
+    }
+  }
+  # Codex on the sign-in path, a ChatGPT sign-in on the machine that runs
+  # f31 run (decision 0459: a judge on Codex reads through its shell).
+  adapters {
+    key: "codex"
+    value {
+      executable: "../bin/adapters/adapter-codex"
+      sha256: "7e92fc3f91a873e899cb45c3d3b835a969ef34761b54bbe3f0530d719d7714af"
+      credential_mode: CREDENTIAL_MODE_SIGN_IN
+    }
+  }
+  # The planner on Opus and the implementer on Sonnet (decision 0309), and
+  # the plan reviewer on Opus (decision 0329). The sign-in path has no
+  # gateway, so there is no fallback.
+  roles {
+    key: "planner"
+    value { adapter: "claude-code" model: "claude-opus-5-5" }
+  }
+  roles {
+    key: "plan-reviewer"
+    value { adapter: "claude-code" model: "claude-opus-5-5" }
+  }
+  # The conformance auditor and the second opinion on Opus, like the plan
+  # reviewer (decision 0416).
+  roles {
+    key: "auditor"
+    value { adapter: "claude-code" model: "claude-opus-5-5" }
+  }
+  roles {
+    key: "second-opinion"
+    value { adapter: "claude-code" model: "claude-opus-5-5" }
+  }
+  # The compare run of the blind second opinion (decision 0432) on Opus,
+  # like the other judges.
+  roles {
+    key: "comparer"
+    value { adapter: "claude-code" model: "claude-opus-5-5" }
+  }
+  # Refinement's check on Opus (decision 0340), which the built-in
+  # refinement workflow asks for.
+  roles {
+    key: "refinement-checker"
+    value { adapter: "claude-code" model: "claude-opus-5-5" }
+  }
+  roles {
+    key: "implementer"
+    value { adapter: "claude-code" model: "claude-sonnet-5-5" }
+  }
+  # The arbitration (decisions 0428, 0466 and 0467): the advocate on Opus,
+  # and the challenger and the arbitrator on Codex, another maker than every
+  # other role, so that the kernel, which tries a role's own model first,
+  # chooses them for every dispute.
+  roles {
+    key: "advocate"
+    value { adapter: "claude-code" model: "claude-opus-5-5" }
+  }
+  roles {
+    key: "challenger"
+    value { adapter: "codex" model: "gpt-6.2-sol" }
+  }
+  roles {
+    key: "arbitrator"
+    value { adapter: "codex" model: "gpt-6.2-sol" }
+  }
+}
+
+# The OpenSpec adapter as the spec check program (decision 0272).
+checks {
+  key: "spec"
+  value {
+    executable: "../bin/adapters/adapter-openspec"
+    sha256: "eaa4e80833cfef865c62659e20e4fee1bd37a68dd0e9bd920b6492e2ae6e3fa2"
+  }
+}
+
+# The lizard adapter as the metrics program, which the budgets states of the
+# full workflow run (decisions 0394 and 0395).
+checks {
+  key: "metrics"
+  value {
+    executable: "../bin/adapters/adapter-lizard"
+    sha256: "23cee930e6b85a19408ec38b0aea95ed2f56fd9689f66a376805d7e88f8f23e5"
+  }
+}
+
+# form31-checks as the program of the component checks, which the checking and
+# dco states of the full workflow run (decisions 0376 and 0413), built at the
+# form31/form31 commit of the comment at the top.
+checks {
+  key: "checks"
+  value {
+    executable: "../bin/adapters/form31-checks"
+    sha256: "fd07be2c46961929d54369e4aebd5ad053b869ef88f39795ed2370979136c981"
+  }
+}

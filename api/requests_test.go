@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package api
 
@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
@@ -18,14 +18,14 @@ import (
 // askingOutputs are the agent output messages that can ask for commands
 // (ASK-001, decision 0357).
 var askingOutputs = []string{
-	"pumi.workflow.v1alpha1.PlanningOutput",
-	"pumi.workflow.v1alpha1.SecondOpinion",
-	"pumi.workflow.v1alpha1.AnswerComparison",
-	"pumi.workflow.v1alpha1.PlanReviewOutput",
-	"pumi.workflow.v1alpha1.ImplementationOutput",
-	"pumi.workflow.v1alpha1.RefinementCheckOutput",
-	"pumi.workflow.v1alpha1.RefiningOutput",
-	"pumi.events.v1alpha1.VerdictRecorded",
+	"form31.workflow.v1alpha1.PlanningOutput",
+	"form31.workflow.v1alpha1.SecondOpinion",
+	"form31.workflow.v1alpha1.AnswerComparison",
+	"form31.workflow.v1alpha1.PlanReviewOutput",
+	"form31.workflow.v1alpha1.ImplementationOutput",
+	"form31.workflow.v1alpha1.RefinementCheckOutput",
+	"form31.workflow.v1alpha1.RefiningOutput",
+	"form31.events.v1alpha1.VerdictRecorded",
 }
 
 // Verifies: ASK-001, BSO-005
@@ -42,8 +42,8 @@ func TestEveryAgentOutputHasCommandRequests(t *testing.T) {
 			t.Errorf("%s has no field command_requests", name)
 			continue
 		}
-		if !f.IsList() || f.Kind() != protoreflect.MessageKind || f.Message().FullName() != "pumi.harness.v1alpha1.CommandRequest" {
-			t.Errorf("%s.command_requests is not a list of pumi.harness.v1alpha1.CommandRequest", name)
+		if !f.IsList() || f.Kind() != protoreflect.MessageKind || f.Message().FullName() != "form31.harness.v1alpha1.CommandRequest" {
+			t.Errorf("%s.command_requests is not a list of form31.harness.v1alpha1.CommandRequest", name)
 		}
 	}
 }
@@ -113,11 +113,11 @@ func TestAnExceptionRequestHasItsFields(t *testing.T) {
 		}
 	}
 	points := req.Fields().ByName("points")
-	if !points.IsList() || points.Message() == nil || points.Message().FullName() != "pumi.harness.v1alpha1.Point" {
+	if !points.IsList() || points.Message() == nil || points.Message().FullName() != "form31.harness.v1alpha1.Point" {
 		t.Errorf("ExceptionRequest.points is not a list of Point")
 	}
 	entries := req.Fields().ByName("entries")
-	if !entries.IsList() || entries.Message() == nil || entries.Message().FullName() != "pumi.harness.v1alpha1.ExceptionRequest.Entry" {
+	if !entries.IsList() || entries.Message() == nil || entries.Message().FullName() != "form31.harness.v1alpha1.ExceptionRequest.Entry" {
 		t.Fatalf("ExceptionRequest.entries is not a list of ExceptionRequest.Entry")
 	}
 	if got, want := names(entries.Message()), []string{"content", "path"}; !slices.Equal(got, want) {
@@ -138,7 +138,7 @@ func TestTheOutputsCanAskForAnException(t *testing.T) {
 			continue
 		}
 		f := mt.Descriptor().Fields().ByName("exception_request")
-		if f == nil || f.Message() == nil || f.Message().FullName() != "pumi.harness.v1alpha1.ExceptionRequest" {
+		if f == nil || f.Message() == nil || f.Message().FullName() != "form31.harness.v1alpha1.ExceptionRequest" {
 			t.Errorf("%s has no field exception_request of ExceptionRequest", name)
 		}
 		var bundle struct {
@@ -171,14 +171,14 @@ func TestAnImplementationOutputThatAsksForAnException(t *testing.T) {
 	t.Parallel()
 	out := `{"summary": "", "exceptionRequest": {"kind": "KIND_LICENSE_EXCEPTION", "rule": "0078", "reason": "the module is MPL-2.0", "task": "3.1",
 		"points": [{"point": "the license is allowed", "outcome": "OUTCOME_PASS"}],
-		"entries": [{"path": ".pumi/license-exceptions.json", "content": "{}"}]}}`
+		"entries": [{"path": ".form31/license-exceptions.json", "content": "{}"}]}}`
 	var got workflowv1alpha1.ImplementationOutput
 	if err := protojson.Unmarshal([]byte(out), &got); err != nil {
 		t.Fatalf("the output does not parse into ImplementationOutput: %v", err)
 	}
 	r := got.GetExceptionRequest()
 	if r.GetKind() != harnessv1alpha1.ExceptionRequest_KIND_LICENSE_EXCEPTION || r.GetRule() != "0078" || r.GetTask() != "3.1" ||
-		len(r.GetPoints()) != 1 || len(r.GetEntries()) != 1 || r.GetEntries()[0].GetPath() != ".pumi/license-exceptions.json" {
+		len(r.GetPoints()) != 1 || len(r.GetEntries()) != 1 || r.GetEntries()[0].GetPath() != ".form31/license-exceptions.json" {
 		t.Errorf("the output holds the request %v", r)
 	}
 }

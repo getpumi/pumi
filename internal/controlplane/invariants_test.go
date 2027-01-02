@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package controlplane
 
@@ -17,9 +17,9 @@ import (
 	xast "github.com/cedar-policy/cedar-go/x/exp/ast"
 	"github.com/cedar-policy/cedar-go/x/exp/schema/validate"
 
-	"getpumi.dev/pumi/api/facts"
-	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
-	"getpumi.dev/pumi/api/policy"
+	"form31.dev/form31/api/facts"
+	factsv1alpha1 "form31.dev/form31/api/gen/form31/facts/v1alpha1"
+	"form31.dev/form31/api/policy"
 )
 
 // policySet parses the Cedar policies in text into a set whose policy IDs
@@ -183,7 +183,7 @@ func TestContextReadsFindsWhatAPolicyReads(t *testing.T) {
 	t.Parallel()
 	set := policySet(t, "fixture", `
 @id("reads")
-forbid (principal, action == Pumi::Action::"planReview", resource)
+forbid (principal, action == Form31::Action::"planReview", resource)
 unless { context has planReview && context.planReview.pass > 0 && context.overrides.isEmpty() };
 @id("whole")
 forbid (principal, action, resource) when { context == {} };
@@ -228,7 +228,7 @@ func runTests(t *testing.T) []runTest {
 	return tests
 }
 
-// uid parses an entity reference such as Pumi::Kernel::"kernel".
+// uid parses an entity reference such as Form31::Kernel::"kernel".
 func uid(t *testing.T, s string) cedartypes.EntityUID {
 	t.Helper()
 	var u cedartypes.EntityUID

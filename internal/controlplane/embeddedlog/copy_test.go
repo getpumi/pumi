@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package embeddedlog
 
@@ -13,8 +13,8 @@ import (
 	"strings"
 	"testing"
 
-	"getpumi.dev/pumi/api/events"
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
+	"form31.dev/form31/api/events"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
 )
 
 // copyOfLog appends three events to the log of a new clone, closes it, and
@@ -24,13 +24,13 @@ func copyOfLog(t *testing.T, withHead bool) (string, [][]byte) {
 	t.Helper()
 	l := open(t, newClone(t))
 	mustAppend(t, l, planAdded(t, "e1", "a"), planAdded(t, "e2", "b"), planAdded(t, "e3", "c"))
-	pumi := l.Dir()
+	form31 := l.Dir()
 	closeLog(t, l)
-	lines := readLines(t, pumi)
+	lines := readLines(t, form31)
 	dir := t.TempDir()
 	writeIn(t, dir, "log.jsonl", joinLines(lines))
 	if withHead {
-		b, err := openRoot(t, pumi).ReadFile("head")
+		b, err := openRoot(t, form31).ReadFile("head")
 		if err != nil {
 			t.Fatal(err)
 		}

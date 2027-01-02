@@ -1,0 +1,46 @@
+{
+  "$defs": {
+    "form31.events.v1alpha1.LeaseExpired.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "LeaseExpired is the data of dev.form31.lease.expired: the holder did not\n renew the lease in time, or the control plane expired it when it started.",
+      "patternProperties": {
+        "^(process_ended)$": {
+          "default": false,
+          "description": "Whether the control plane expired the lease when it started, because the\n process that held it ended (decision 0588), and not because the timeout\n passed while the control plane ran. An agent run in doubt for that reason\n runs again with no attempt and counts its last recorded usage (decision\n 0761, requirement SVC-008).",
+          "type": "boolean"
+        }
+      },
+      "properties": {
+        "lease": {
+          "default": "",
+          "description": "The lease.",
+          "type": "string"
+        },
+        "number": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "The lease number."
+        },
+        "processEnded": {
+          "default": false,
+          "description": "Whether the control plane expired the lease when it started, because the\n process that held it ended (decision 0588), and not because the timeout\n passed while the control plane ran. An agent run in doubt for that reason\n runs again with no attempt and counts its last recorded usage (decision\n 0761, requirement SVC-008).",
+          "type": "boolean"
+        }
+      },
+      "title": "Lease Expired",
+      "type": "object"
+    }
+  },
+  "$id": "form31.events.v1alpha1.LeaseExpired.jsonschema.bundle.json",
+  "$ref": "#/$defs/form31.events.v1alpha1.LeaseExpired.jsonschema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

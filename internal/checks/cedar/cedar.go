@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package cedar
 
@@ -24,7 +24,7 @@ import (
 // The files that the check reads, relative to the root of the repository.
 const (
 	// Schema is the Cedar schema (decision 0141).
-	Schema = "api/policy/pumi.cedarschema"
+	Schema = "api/policy/form31.cedarschema"
 	// Invariants holds the core invariants (decision 0142), which every
 	// other policy set runs with.
 	Invariants = "api/policy/invariants.cedar"
@@ -254,7 +254,7 @@ func runTests(ctx context.Context, dir string) *exec.Cmd {
 // run writes files to a new temporary directory and runs the command there.
 // When the command fails, the error holds its output.
 func (c *checker) run(files map[string][]byte, cmd command) error {
-	dir, err := os.MkdirTemp("", "pumi-cedar-")
+	dir, err := os.MkdirTemp("", "form31-cedar-")
 	if err != nil {
 		return err
 	}

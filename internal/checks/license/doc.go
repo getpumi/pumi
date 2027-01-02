@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 // Package license is the dependency license check (decisions 0075 to 0078)
 // and the generator of THIRD_PARTY_NOTICES (decision 0079). It reads the
-// allowed licenses from .pumi/licenses.json and the exceptions from
-// .pumi/license-exceptions.json (decision 0112).
+// allowed licenses from .form31/licenses.json and the exceptions from
+// .form31/license-exceptions.json (decision 0112).
 //
 // The modules it checks are those that the binaries under cmd include on any
 // of Go's first-class ports, from go list, and the Go standard library

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package embeddedlog
 
@@ -15,8 +15,8 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
-	"getpumi.dev/pumi/api/events"
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
+	"form31.dev/form31/api/events"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
 )
 
 // attr returns the string attribute name of e, or "" when it has none.
@@ -30,7 +30,7 @@ func TestWorktreeAndMainCloneOpenTheSameLog(t *testing.T) {
 	worktree := addWorktree(t, main)
 
 	l := open(t, worktree)
-	want, err := filepath.EvalSymlinks(filepath.Join(main, ".git", "pumi"))
+	want, err := filepath.EvalSymlinks(filepath.Join(main, ".git", "form31"))
 	if err == nil {
 		got, _ := filepath.EvalSymlinks(l.Dir())
 		if got != want {
@@ -62,7 +62,7 @@ func TestTheLogsGitCommandGetsTheGivenEnvironment(t *testing.T) {
 	t.Parallel()
 	here, other := newClone(t), newClone(t)
 	env := append(os.Environ(), "GIT_DIR="+filepath.Join(other, ".git"))
-	want := filepath.Join(other, ".git", "pumi")
+	want := filepath.Join(other, ".git", "form31")
 	got, err := DirOf(t.Context(), here, Environ(env))
 	if err != nil || got != want {
 		t.Errorf("DirOf = %q, %v; want %s", got, err, want)
@@ -88,7 +88,7 @@ func TestTheLogsGitCommandGetsTheGivenEnvironment(t *testing.T) {
 func TestTheLogsGitCommandNeverGetsTheProcessEnvironment(t *testing.T) {
 	here, other := newClone(t), newClone(t)
 	t.Setenv("GIT_DIR", filepath.Join(other, ".git"))
-	want := filepath.Join(here, ".git", "pumi")
+	want := filepath.Join(here, ".git", "form31")
 	got, err := DirOf(t.Context(), here)
 	if err != nil || got != want {
 		t.Errorf("DirOf = %q, %v; want %s", got, err, want)
@@ -231,7 +231,7 @@ func decodeLine(t *testing.T, line []byte) *cloudeventsv1.CloudEvent {
 	return &e
 }
 
-// checkLine checks that line n is the protojson of a valid Pumi event of
+// checkLine checks that line n is the protojson of a valid Form 31 event of
 // the tenant Tenant whose prevhash is prevhash.
 func checkLine(t *testing.T, n int, line []byte, prevhash string) {
 	t.Helper()
@@ -371,13 +371,13 @@ func TestLinesAfterTheCommittedHeadAreDroppedOnOpen(t *testing.T) {
 	dir := newClone(t)
 	l := open(t, dir)
 	mustAppend(t, l, planAdded(t, "e1", "plan-1"), planAdded(t, "e2", "plan-1"))
-	pumi := l.Dir()
+	form31 := l.Dir()
 	closeLog(t, l)
 
 	// An append that wrote its lines and never replaced head, followed by a
 	// line that was cut off.
-	lines := readLines(t, pumi)
-	f, err := openRoot(t, pumi).OpenFile("log.jsonl", os.O_APPEND|os.O_WRONLY, 0)
+	lines := readLines(t, form31)
+	f, err := openRoot(t, form31).OpenFile("log.jsonl", os.O_APPEND|os.O_WRONLY, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -392,13 +392,13 @@ func TestLinesAfterTheCommittedHeadAreDroppedOnOpen(t *testing.T) {
 	if l.Head() != 2 || l.Version("plan-1") != 2 {
 		t.Errorf("after open the head is %d and plan-1 is at version %d, want 2 and 2", l.Head(), l.Version("plan-1"))
 	}
-	if got := readLines(t, pumi); len(got) != 2 {
+	if got := readLines(t, form31); len(got) != 2 {
 		t.Errorf("after open log.jsonl has %d lines, want 2", len(got))
 	}
 	if got := mustAppend(t, l, planAdded(t, "e3", "plan-2")); !slices.Equal(got, []uint64{3}) {
 		t.Errorf("the next append got positions %v, want [3]", got)
 	}
-	lines = readLines(t, pumi)
+	lines = readLines(t, form31)
 	entries, _, err := l.Read(Filter{After: 2})
 	if err != nil {
 		t.Fatal(err)
@@ -453,8 +453,8 @@ func TestIndexesAreRebuiltOnOpen(t *testing.T) {
 	}
 }
 
-// TestDirOfNamesTheDirectoryOfTheLog: DirOf gives the pumi directory that
-// Open uses, from a worktree too, without opening the log, so that a pumi
+// TestDirOfNamesTheDirectoryOfTheLog: DirOf gives the f31 directory that
+// Open uses, from a worktree too, without opening the log, so that a form31
 // command finds the socket of a run that holds the log (decision 0206).
 func TestDirOfNamesTheDirectoryOfTheLog(t *testing.T) {
 	t.Parallel()

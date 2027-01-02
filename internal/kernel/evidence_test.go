@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package kernel
 
@@ -9,15 +9,15 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"getpumi.dev/pumi/api/events"
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	"getpumi.dev/pumi/internal/kernel/workflow"
+	"form31.dev/form31/api/events"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
+	"form31.dev/form31/internal/kernel/workflow"
 )
 
 // The headings of the sections, and the problem of a misquote.
 const (
-	uncountedHeading = "## Why Pumi did not count your last verdict"
+	uncountedHeading = "## Why Form 31 did not count your last verdict"
 	reviewHeading    = "## Plan review's reasons"
 	misquote         = "the quote of go.mod lines 3-3 is not on those lines"
 )
@@ -128,7 +128,7 @@ func TestAJudgeRunThatDidNotSucceedIsNotToldItsVerdictWasNotCounted(t *testing.T
 	t.Parallel()
 	// The runner checks the evidence only of a run that succeeded, so the
 	// result of a run that failed or was cancelled has no evidence check; the
-	// next run's task must not say that Pumi checked it.
+	// next run's task must not say that Form 31 checked it.
 	for _, outcome := range []eventsv1alpha1.InvocationFinished_Outcome{
 		eventsv1alpha1.InvocationFinished_OUTCOME_FAILED,
 		eventsv1alpha1.InvocationFinished_OUTCOME_CANCELLED,

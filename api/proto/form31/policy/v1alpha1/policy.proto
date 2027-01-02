@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: The Form 31 Authors
+
+syntax = "proto3";
+
+// Policy sets, their profiles and the lock file that pins them (decisions
+// 0011, 0037, 0043 and 0044). Each is a file in protobuf text format
+// (.txtpb), with # comments: a set's set.txtpb, and the lock that the
+// configuration file names.
+package form31.policy.v1alpha1;
+
+import "form31/harness/v1alpha1/harness.proto";
+
+// PolicySet is a set's set.txtpb, in the directory that holds the set's
+// policy files.
+message PolicySet {
+  // The set's name, such as public.
+  string name = 1;
+  // The set's version, such as 0.1.0 (decision 0334).
+  string version = 2;
+  // The set's Cedar policy files, by their names in the set's directory.
+  repeated string policies = 3;
+  // The set's profiles, by name, such as default.
+  map<string, Profile> profiles = 4;
+  // For a project's own set, the public set whose policies it tightens, by
+  // name, version and digest (decision 0037). The public set leaves it out.
+  SetRef public = 5;
+}
+
+// SetRef names a set by its name, version and digest.
+message SetRef {
+  // The set's name.
+  string name = 1;
+  // The set's version.
+  string version = 2;
+  // The set's digest, sha256:<hex>, over the names and texts of its
+  // set.txtpb and its policy files.
+  string digest = 3;
+  // For a project's own set, its directory relative to the root of the
+  // repository. The public set, which the release bundles, has none.
+  string directory = 4;
+}
+
+// Profile is how strict a project is: the settings of each gate and of the
+// whole profile (decision 0044). Later parts of epic E10 add where a gate
+// runs and the metrics.
+message Profile {
+  // How many plans run at once across all tracks; 0 counts as 1.
+  int32 parallelism = 1;
+  // The open warnings before warned gates enforce again.
+  int64 warnings_cap = 2;
+  // maxAttempts of the retry of an invocation in doubt from a state with
+  // no gate (decision 0201).
+  int64 in_doubt_max_attempts = 3;
+  // The required outside checks whose response is enforce (decision 0140).
+  repeated string outside_checks_enforced = 4;
+  // The required outside checks whose response is warn (decision 0140).
+  repeated string outside_checks_warned = 5;
+  // The settings of each gate, by the gate's Cedar action, such as
+  // planReview.
+  map<string, GateSettings> gates = 6;
+  // The thresholds of the metrics that the level checks, by metric name,
+  // such as function.parameters; a value over a threshold breaches it. A
+  // profile that sets none checks no metric. A threshold below 0 or with no
+  // name is refused (metrics MTR-004).
+  map<string, int64> metric_thresholds = 7;
+}
+
+// GateSettings are the settings of one gate.
+message GateSettings {
+  // The attempts the gate gets before it escalates to a person. A gate
+  // with none denies a decision that reads it (decision 0143).
+  int64 max_attempts = 1;
+  // The independent passing verdicts the gate needs (decision 0138).
+  int64 reviewers = 2;
+  // The gate's token, cost and time budget, under the hard caps.
+  form31.harness.v1alpha1.Usage usage_budget = 3;
+  // What the gate does when its own policy does not pass a tree; unset
+  // enforces (warn-instead-of-stop WRN-001). A warned gate passes such a
+  // tree only while the project's open warnings are under the profile's
+  // warnings_cap, so with a cap of 0 it enforces (WRN-003).
+  Response response = 4;
+  // Whether passing the gate also needs a person's approval of the tree
+  // (warn-instead-of-stop WRN-006).
+  bool approval_required = 5;
+  // Whether the gate needs a verdict from a maker other than the judged
+  // work's, and what it does without one (MKR-001). Only the gates
+  // planReview, ambiguity and conformance take it; f31 refuses it for any
+  // other gate. Unset is off.
+  OtherMaker other_maker = 6;
+  // Whether the gate needs its passing verdicts to come from at least as many
+  // distinct makers as its reviewers setting (MKR-001 and MKR-007). Only the
+  // gates planReview and conformance take it; f31 refuses it for any other
+  // gate.
+  bool distinct_makers = 7;
+  // Whether the second opinion's task shows the planning agent's answers
+  // (BSO-002). Only the gate ambiguity takes it; f31 refuses it for any other
+  // gate. Unset is blind. Setting it loosens the gate, so a plan that sets it
+  // is judged by trunk's level (BSO-007, decision 0432).
+  bool show_answers = 8;
+}
+
+// OtherMaker is whether a gate needs a verdict from a maker other than the
+// judged work's (MKR-001).
+enum OtherMaker {
+  // No requirement.
+  OTHER_MAKER_UNSPECIFIED = 0;
+  // A verdict from the same maker does not count (MKR-005).
+  OTHER_MAKER_ENFORCE = 1;
+  // A verdict from the same maker counts with a warning (MKR-006).
+  OTHER_MAKER_WARN = 2;
+}
+
+// Response is what a settable gate does when its own policy does not pass
+// a tree (decision 0044).
+enum Response {
+  // Enforce.
+  RESPONSE_UNSPECIFIED = 0;
+  // Deny, so that the plan is retried or escalates.
+  RESPONSE_ENFORCE = 1;
+  // Pass, and record a warning for a person to review, while the open
+  // warnings are under the profile's warnings cap.
+  RESPONSE_WARN = 2;
+}
+
+// Lock is the lock file: the chosen profile and the sets that a project
+// pins (decision 0037).
+message Lock {
+  // The chosen profile's name.
+  string profile = 1;
+  // The name of the set that holds the chosen profile.
+  string profile_set = 2;
+  // The pinned sets. The public set is one of them.
+  repeated SetRef sets = 3;
+  // The name of a profile that Form 31 decides beside the chosen one and only
+  // records, as decisions with MODE_SHADOW (shadow-profile SHD-001). It needs
+  // shadow_profile_set; a lock sets both or neither.
+  string shadow_profile = 4;
+  // The name of the pinned set that holds the shadow profile.
+  string shadow_profile_set = 5;
+}

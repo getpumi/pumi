@@ -2,25 +2,25 @@
 
 ## Purpose
 
-After a person approves the result, Pumi merges exactly that code. The merge carries a short record of which decision allowed it, and the decision itself is published in the repository beside it. If Pumi is stopped in the middle of a merge, it finds out afterwards whether the merge happened instead of merging twice.
+After a person approves the result, Form 31 merges exactly that code. The merge carries a short record of which decision allowed it, and the decision itself is published in the repository beside it. If Form 31 is stopped in the middle of a merge, it finds out afterwards whether the merge happened instead of merging twice.
 
 Agreed by 215039+WalkingDisaster@users.noreply.github.com on 2026-12-08.
 
 ## Requirements
 
 ### Requirement: [AMG-001] The head state is read before the merge decision
-The first workflow's `ready-to-merge` state SHALL start an external action with the forge action head state, the task `read-head` and the output `pumi.facts.v1alpha1.HeadState`, and SHALL decide the merge gate on its result, to `merging`, and otherwise as before. A read that fails or is in doubt SHALL run again, then escalate, and the kernel SHALL NOT ask whether it happened. The runner SHALL fail a read whose state names another commit than the head commit.
+The first workflow's `ready-to-merge` state SHALL start an external action with the forge action head state, the task `read-head` and the output `form31.facts.v1alpha1.HeadState`, and SHALL decide the merge gate on its result, to `merging`, and otherwise as before. A read that fails or is in doubt SHALL run again, then escalate, and the kernel SHALL NOT ask whether it happened. The runner SHALL fail a read whose state names another commit than the head commit.
 
 #### Scenario: After the approval
 - **WHEN** the mergeApproval gate passes the plan's tree in `awaiting-approval`
-- **THEN** the plan enters `ready-to-merge`, which starts an external action with the forge action head state, the task `read-head` and the output `pumi.facts.v1alpha1.HeadState`, and on its result decides merge
+- **THEN** the plan enters `ready-to-merge`, which starts an external action with the forge action head state, the task `read-head` and the output `form31.facts.v1alpha1.HeadState`, and on its result decides merge
 
 #### Scenario: A read that fails
 - **WHEN** the read of the head state fails and the retry is denied
 - **THEN** the plan waits in `ready-to-merge-escalated`
 
 #### Scenario: A read in doubt
-- **WHEN** pumi run starts again while the read of the head state was requested and never finished
+- **WHEN** f31 run starts again while the read of the head state was requested and never finished
 - **THEN** the kernel does not ask whether the read happened, and `ready-to-merge` reads again as a new invocation
 
 #### Scenario: Another commit
@@ -43,11 +43,11 @@ The control plane SHALL project `head.state` from the output of the plan's last 
 - **THEN** `head.state` is missing and the merge is denied
 
 ### Requirement: [AMG-003] The merge message and its trailers
-The kernel SHALL give the merge's forge action a merge message whose parts each follow a blank line: the head commit's title, the plan's last implementation summary, the living specs line, if any (MSG-004), and one block of trailers, in order: the plan's `Signed-off-by`, if any, an `Assisted-by` for each harness and model that wrote code, a `Reviewed-by` for each person who approved the tree, `Pumi-Decision`, `Pumi-Tree`, `Pumi-Log-Head`, `Pumi-Mode` and `Pumi-Kernel`.
+The kernel SHALL give the merge's forge action a merge message whose parts each follow a blank line: the head commit's title, the plan's last implementation summary, the living specs line, if any (MSG-004), and one block of trailers, in order: the plan's `Signed-off-by`, if any, an `Assisted-by` for each harness and model that wrote code, a `Reviewed-by` for each person who approved the tree, `Form31-Decision`, `Form31-Tree`, `Form31-Log-Head`, `Form31-Mode` and `Form31-Kernel`.
 
 #### Scenario: The message of a merge
 - **WHEN** the plan `a1` with the title `Adds X`, added with the sign-off `Jane <jane@example.com>`, whose implementing run of the harness `claude-code` and the model `m1` wrote its tree, and which `jane@example.com` approved, enters `merging` with a tree that changes no living spec, and the configuration gives no identity for `jane@example.com`
-- **THEN** the merge message is `Adds X`, the summary, and the trailers `Signed-off-by: Jane <jane@example.com>`, `Assisted-by: claude-code (m1)`, `Reviewed-by: jane@example.com`, then the five `Pumi-` trailers, in that order
+- **THEN** the merge message is `Adds X`, the summary, and the trailers `Signed-off-by: Jane <jane@example.com>`, `Assisted-by: claude-code (m1)`, `Reviewed-by: jane@example.com`, then the five `Form 31-` trailers, in that order
 
 #### Scenario: No sign-off
 - **WHEN** the plan was added without a sign-off
@@ -58,11 +58,11 @@ The kernel SHALL give the merge's forge action a merge message whose parts each 
 - **THEN** the merge message is the title, the summary, the line `Living specs changed by the archive step: openspec/specs/a/spec.md` and the trailers, each part after a blank line
 
 ### Requirement: [AMG-004] The values of the trailers
-`Pumi-Decision` SHALL be the id of the decision.made that allowed the merge, `Pumi-Tree` the approved tree, `Pumi-Log-Head` that decision's log head, `Pumi-Mode` its mode, `enforced` or `shadow`, and `Pumi-Kernel` the kernel's version, which the wiring gives. An agent run wrote code when its result's tree became the plan's tree. The runner SHALL record in each agent run's result the name of the harness adapter that ran it.
+`Form31-Decision` SHALL be the id of the decision.made that allowed the merge, `Form31-Tree` the approved tree, `Form31-Log-Head` that decision's log head, `Form31-Mode` its mode, `enforced` or `shadow`, and `Form31-Kernel` the kernel's version, which the wiring gives. An agent run wrote code when its result's tree became the plan's tree. The runner SHALL record in each agent run's result the name of the harness adapter that ran it.
 
-#### Scenario: The Pumi trailers
+#### Scenario: The Form 31 trailers
 - **WHEN** the decision.made `d1`, made at the log head `l1` in the enforced mode, allowed the merge of the tree `t1`, and the wiring gives the kernel the version `v1`
-- **THEN** the trailers are `Pumi-Decision: d1`, `Pumi-Tree: t1`, `Pumi-Log-Head: l1`, `Pumi-Mode: enforced` and `Pumi-Kernel: v1`
+- **THEN** the trailers are `Form31-Decision: d1`, `Form31-Tree: t1`, `Form31-Log-Head: l1`, `Form31-Mode: enforced` and `Form31-Kernel: v1`
 
 #### Scenario: Two harnesses wrote code
 - **WHEN** an implementing run of `claude-code` with `m1` and a later one of `codex` with `m2` each moved the plan's tree, and a judge of `codex` with `m3` moved none
@@ -73,14 +73,14 @@ The kernel SHALL give the merge's forge action a merge message whose parts each 
 - **THEN** the run's invocation.result names the harness `claude-code`
 
 ### Requirement: [AMG-005] The pull request shows the merge message
-The body of each push SHALL end with a section `## Merge commit message` that holds, in a fenced block, the merge message as it stands at the push, with `<set at merge>` as the value of one `Reviewed-by`, of `Pumi-Decision` and of `Pumi-Log-Head`, which only the approval and the merge decision give. A person thus sees the message before approving.
+The body of each push SHALL end with a section `## Merge commit message` that holds, in a fenced block, the merge message as it stands at the push, with `<set at merge>` as the value of one `Reviewed-by`, of `Form31-Decision` and of `Form31-Log-Head`, which only the approval and the merge decision give. A person thus sees the message before approving.
 
 #### Scenario: The body of a push
 - **WHEN** the plan `a1` with the title `Adds X` enters `pushing` with the tree `t1`
-- **THEN** the push's body ends with `## Merge commit message` and a fenced block that holds the title `Adds X`, the summary, the plan's `Signed-off-by` and `Assisted-by` trailers, `Reviewed-by: <set at merge>`, `Pumi-Decision: <set at merge>`, `Pumi-Tree: t1`, `Pumi-Log-Head: <set at merge>`, `Pumi-Mode` and `Pumi-Kernel`
+- **THEN** the push's body ends with `## Merge commit message` and a fenced block that holds the title `Adds X`, the summary, the plan's `Signed-off-by` and `Assisted-by` trailers, `Reviewed-by: <set at merge>`, `Form31-Decision: <set at merge>`, `Form31-Tree: t1`, `Form31-Log-Head: <set at merge>`, `Form31-Mode` and `Form31-Kernel`
 
 ### Requirement: [AMG-006] The merge decision is published with the merge
-The kernel SHALL give the merge's forge action, in a field `decision`, the decision.made that allowed the merge, as the protojson of its CloudEvent, which holds the policy set digest, the facts read with their values, the log head and the plan. The forge adapter SHALL write it as the git note of the merge commit in `refs/notes/pumi` and push that ref. `RunForge` SHALL fail an adapter that leaves no such note or another content.
+The kernel SHALL give the merge's forge action, in a field `decision`, the decision.made that allowed the merge, as the protojson of its CloudEvent, which holds the policy set digest, the facts read with their values, the log head and the plan. The forge adapter SHALL write it as the git note of the merge commit in `refs/notes/form31` and push that ref. `RunForge` SHALL fail an adapter that leaves no such note or another content.
 
 #### Scenario: The document of the merge
 - **WHEN** the decision.made `d1` allowed the merge of the plan `a1` and the plan enters `merging`
@@ -88,7 +88,7 @@ The kernel SHALL give the merge's forge action, in a field `decision`, the decis
 
 #### Scenario: The note
 - **WHEN** `RunForge` runs a fake forge adapter that merges and writes no note, or a note with other content
-- **THEN** the merge scenario fails, and it passes an adapter whose note on the merge commit in `refs/notes/pumi` of the fake's repository is exactly the decision given
+- **THEN** the merge scenario fails, and it passes an adapter whose note on the merge commit in `refs/notes/form31` of the fake's repository is exactly the decision given
 
 ### Requirement: [AMG-007] Exactly the approved code is merged
 The merge's forge action SHALL name the plan's head commit of the approved tree, which the forge adapter passes to the forge so that the forge refuses the merge when the head moved. `RunForge` SHALL fail an adapter whose merge commit's tree is not the head commit's tree, or whose message is not the merge message given; a squash commit and a merge commit SHALL both pass.
@@ -109,27 +109,27 @@ For a merge that succeeds, the runner's report SHALL append `merge.performed` wi
 - **THEN** the log holds a merge.performed of `m` with those trailers, appended by the runner's report of the merge, before its invocation.finished
 
 #### Scenario: Other trailers
-- **WHEN** the merge's output has no commit, or leaves out `Pumi-Decision`
+- **WHEN** the merge's output has no commit, or leaves out `Form31-Decision`
 - **THEN** the merge fails, no merge.performed is appended, and the log says why
 
 ### Requirement: [AMG-009] A merge in doubt is resolved by asking the forge
-For a merge in doubt, the kernel SHALL ask the forge adapter, with the forge action merge status, whether the merge happened, through the Resolve that pumi run wires to the runner's forge adapter. When it did, the kernel SHALL append merge.performed with the merge commit and the merge message's trailers, then invocation.finished resolved on recovery, and the plan SHALL go on to `merged`; otherwise the merge SHALL run again.
+For a merge in doubt, the kernel SHALL ask the forge adapter, with the forge action merge status, whether the merge happened, through the Resolve that f31 run wires to the runner's forge adapter. When it did, the kernel SHALL append merge.performed with the merge commit and the merge message's trailers, then invocation.finished resolved on recovery, and the plan SHALL go on to `merged`; otherwise the merge SHALL run again.
 
 #### Scenario: The merge happened
-- **WHEN** pumi run starts again while the merge of a plan was requested and never finished, and the forge adapter's merge status reports it merged as `m`
+- **WHEN** f31 run starts again while the merge of a plan was requested and never finished, and the forge adapter's merge status reports it merged as `m`
 - **THEN** the kernel appends merge.performed of `m` and the merge's invocation.finished resolved on recovery, and the plan enters `merged` with no second merge
 
 #### Scenario: The merge did not happen
 - **WHEN** the merge status reports the pull request not merged
 - **THEN** the kernel appends neither, and `merging` retries the merge as a new invocation
 
-#### Scenario: pumi run asks the forge adapter
-- **WHEN** the Resolve that pumi run gives the kernel is called for a merge in doubt
-- **THEN** it starts the forge adapter, after checking its SHA-256 and with the token's variable, with the forge action merge status for the merge's head commit, and returns what its `pumi.forge.v1alpha1.MergeStatus` says
+#### Scenario: f31 run asks the forge adapter
+- **WHEN** the Resolve that f31 run gives the kernel is called for a merge in doubt
+- **THEN** it starts the forge adapter, after checking its SHA-256 and with the token's variable, with the forge action merge status for the merge's head commit, and returns what its `form31.forge.v1alpha1.MergeStatus` says
 
 ### Requirement: [AMG-010] No person merges
-pumi run with the first workflow SHALL take a plan to `merged` after `pumi approve`, with the forge adapter's head state and merge, no projection or policy that a test adds, and no `pumi` command other than `add` and `approve`; the log SHALL hold the merge.performed of the merge commit.
+f31 run with the first workflow SHALL take a plan to `merged` after `f31 approve`, with the forge adapter's head state and merge, no projection or policy that a test adds, and no `f31` command other than `add` and `approve`; the log SHALL hold the merge.performed of the merge commit.
 
 #### Scenario: A run that merges
-- **WHEN** pumi run takes a plan of the first workflow with the test adapter as its forge adapter, whose head state reports the plan's head commit up to date at its tree, and a person runs `pumi add` and `pumi approve`
-- **THEN** the plan reaches `merged`, and the log holds a merge.performed whose trailers start with the plan's `Signed-off-by` or `Assisted-by` and end with the five `Pumi-` trailers
+- **WHEN** f31 run takes a plan of the first workflow with the test adapter as its forge adapter, whose head state reports the plan's head commit up to date at its tree, and a person runs `f31 add` and `f31 approve`
+- **THEN** the plan reaches `merged`, and the log holds a merge.performed whose trailers start with the plan's `Signed-off-by` or `Assisted-by` and end with the five `Form 31-` trailers

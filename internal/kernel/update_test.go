@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package kernel
 
@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	"getpumi.dev/pumi/internal/kernel/workflow"
+	controlplanev1alpha1 "form31.dev/form31/api/gen/form31/controlplane/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
+	"form31.dev/form31/internal/kernel/workflow"
 )
 
 // transitionsOf returns the transitions of the state of the first workflow on
@@ -123,8 +123,8 @@ func TestTheDocumentOfTheUpdateNamesTheHeadCommitAndTheTrunk(t *testing.T) {
 		action.GetTrunk() != "main" || action.GetHeadCommit().GetName() != "head-"+inputTree || action.GetHeadCommit().GetText() == "" {
 		t.Errorf("the document is %v, want an external action whose forge action is the update of the head commit of %s from main", doc, inputTree)
 	}
-	if doc.GetOutputMessage() != "pumi.forge.v1alpha1.Update" {
-		t.Errorf("the output message is %q, want pumi.forge.v1alpha1.Update", doc.GetOutputMessage())
+	if doc.GetOutputMessage() != "form31.forge.v1alpha1.Update" {
+		t.Errorf("the output message is %q, want form31.forge.v1alpha1.Update", doc.GetOutputMessage())
 	}
 	if want, _ := k.cfg.Workflow.Task("update"); doc.GetInput().GetTask() != want {
 		t.Errorf("the task is %q, want the task update", doc.GetInput().GetTask())

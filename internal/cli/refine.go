@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package cli
 
@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"getpumi.dev/pumi/api/events"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	"form31.dev/form31/api/events"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
 )
 
 // The section headings of the handoff document (requirement HND-001).
@@ -37,7 +37,7 @@ type subNarrative struct {
 	intended string
 }
 
-// handoff is what pumi refine reads of a handoff document.
+// handoff is what f31 refine reads of a handoff document.
 type handoff struct {
 	epic, background string
 	subs             []subNarrative
@@ -200,14 +200,14 @@ func (h *handoff) missing() []string {
 	return out
 }
 
-// refineFlags are the flags of pumi refine.
+// refineFlags are the flags of f31 refine.
 type refineFlags struct {
 	track string
 	// now returns the time of the hand-over, or is nil for time.Now.
 	now func() time.Time
 }
 
-// define defines the flags of pumi refine.
+// define defines the flags of f31 refine.
 func (f *refineFlags) define(fs *flag.FlagSet) {
 	fs.StringVar(&f.track, "track", "", "the new track; the file's base name without .md when empty")
 }

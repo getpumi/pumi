@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package cli
 
@@ -89,8 +89,8 @@ type jsonPlan struct {
 	NotEvaluated  []jsonDifference `json:"not_evaluated"`
 	// CutOff holds the invocations that started and have no result and whose
 	// last lease ended, and Running those whose log has no end of their last
-	// lease yet: a run whose pumi run was killed is among them until the next
-	// pumi run expires its lease, because renewals are not events.
+	// lease yet: a run whose f31 run was killed is among them until the next
+	// f31 run expires its lease, because renewals are not events.
 	CutOff  []string `json:"cut_off"`
 	Running []string `json:"running"`
 	// SpendSoFar has one entry for each invocation of CutOff and Running, in
@@ -121,7 +121,7 @@ type jsonTrack struct {
 	Plans []jsonPlan    `json:"plans"`
 }
 
-// jsonReport is the report, which pumi report --json prints (requirement
+// jsonReport is the report, which f31 report --json prints (requirement
 // RPT-004).
 type jsonReport struct {
 	// HasShadow is whether the log holds a decision with MODE_SHADOW.

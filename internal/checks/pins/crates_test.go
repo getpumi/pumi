@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package pins
 
@@ -15,7 +15,7 @@ import (
 // newCrates serves the responses in testdata/crates.json, which were
 // recorded from crates.io on 2026-11-20, with the responses in overrides in
 // place of or beside them. A request for any other path, or one without a
-// User-Agent that names Pumi, fails the test: crates.io refuses requests
+// User-Agent that names Form 31, fails the test: crates.io refuses requests
 // without a User-Agent.
 func newCrates(t *testing.T, overrides map[string]response) *Crates {
 	t.Helper()
@@ -35,8 +35,8 @@ func newCrates(t *testing.T, overrides map[string]response) *Crates {
 		}
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !strings.Contains(r.UserAgent(), "getpumi") {
-			t.Errorf("request for %s with User-Agent %q, want one that names getpumi", r.URL.Path, r.UserAgent())
+		if !strings.Contains(r.UserAgent(), "form31") {
+			t.Errorf("request for %s with User-Agent %q, want one that names form31", r.URL.Path, r.UserAgent())
 		}
 		resp, ok := rec.Responses[r.URL.Path]
 		if !ok {

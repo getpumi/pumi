@@ -1,0 +1,29 @@
+{
+  "identities": [
+    {
+      "name": "Claude",
+      "email": "noreply@anthropic.com",
+      "reason": "Claude Code commits with this identity in Form 31's project threads, where the agent is the git author of the commits it writes (decision 0081). Each such commit carries the Signed-off-by line of the person who asked for the work (decision 0082)."
+    },
+    {
+      "name": "Form 31",
+      "email": "form31@form31.invalid",
+      "reason": "f31 branch writes the plan's head commit with this identity as its author and committer (decision 0402). Listing it means that a commit that f31 branch wrote passes only with a person's Signed-off-by line (decision 0403)."
+    },
+    {
+      "name": "dependabot[bot]",
+      "email": "49699333+dependabot[bot]@users.noreply.github.com",
+      "reason": "Dependabot is the git author of the commits in its update pull requests (decision 0115). A person adds a Signed-off-by line to each such commit before it is merged (decision 0131)."
+    },
+    {
+      "name": "dependabot[bot]",
+      "email": "support@github.com",
+      "reason": "Dependabot signs off with this email when a repository requires sign-off on web-based commits. Listing it means that such a line does not count as a person's sign-off (decision 0131)."
+    },
+    {
+      "name": "pumi-bot",
+      "email": "368070772+pumi-bot@users.noreply.github.com",
+      "reason": "Form 31's own runs push, open pull requests and merge on form31/form31 as this machine account until Form 31's GitHub App in E13 (decision 0626). A squash merge is authored by its pull request's author, so this account authors the merge commits of Form 31's own changes. Listing it means that a commit it authors passes only with a person's Signed-off-by line (decision 0081)."
+    }
+  ]
+}

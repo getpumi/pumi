@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package attestation_test
 
@@ -15,21 +15,21 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/anypb"
 
-	"getpumi.dev/pumi/api/events"
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	attestationv1alpha1 "getpumi.dev/pumi/api/gen/pumi/attestation/v1alpha1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
-	"getpumi.dev/pumi/api/policy"
-	"getpumi.dev/pumi/internal/controlplane"
-	"getpumi.dev/pumi/internal/controlplane/attestation"
-	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
+	"form31.dev/form31/api/events"
+	attestationv1alpha1 "form31.dev/form31/api/gen/form31/attestation/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	factsv1alpha1 "form31.dev/form31/api/gen/form31/facts/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
+	"form31.dev/form31/api/policy"
+	"form31.dev/form31/internal/controlplane"
+	"form31.dev/form31/internal/controlplane/attestation"
+	"form31.dev/form31/internal/controlplane/embeddedlog"
 )
 
 const (
-	attested   = attestationv1alpha1.TrunkReport_Commit_STATUS_ATTESTED
-	unattested = attestationv1alpha1.TrunkReport_Commit_STATUS_UNATTESTED
-	beforePumi = attestationv1alpha1.TrunkReport_Commit_STATUS_BEFORE_PUMI
+	attested     = attestationv1alpha1.TrunkReport_Commit_STATUS_ATTESTED
+	unattested   = attestationv1alpha1.TrunkReport_Commit_STATUS_UNATTESTED
+	beforeForm31 = attestationv1alpha1.TrunkReport_Commit_STATUS_BEFORE_FORM31
 )
 
 // fakeRepository is a trunk in memory: its first-parent history, newest first,
@@ -80,7 +80,7 @@ func (f *fakeRepository) Profile(_ context.Context, head string) (string, error)
 // levelA is the level that the decisions of the tests are made with, and levelB
 // another one.
 func levelA() controlplane.Config {
-	return controlplane.Config{Project: controlplane.Project{Name: "pumi"}, HardCaps: policy.DefaultHardCaps()}
+	return controlplane.Config{Project: controlplane.Project{Name: "form31"}, HardCaps: policy.DefaultHardCaps()}
 }
 
 func levelB() controlplane.Config {
@@ -99,15 +99,15 @@ type merge struct {
 	verified bool
 }
 
-// newMerge returns the merge commit of Pumi that the decision d-<name> allowed
+// newMerge returns the merge commit of Form 31 that the decision d-<name> allowed
 // at levelA for the tree tree-<name>.
 func newMerge(name string) *merge {
 	tree := "tree-" + name
 	return &merge{
 		tree: tree, id: "d-" + name, verified: true,
 		trailers: map[string]string{
-			"Pumi-Decision": "d-" + name, "Pumi-Tree": tree, "Pumi-Log-Head": "head-" + name,
-			"Pumi-Mode": "enforced", "Pumi-Kernel": "v1",
+			"Form31-Decision": "d-" + name, "Form31-Tree": tree, "Form31-Log-Head": "head-" + name,
+			"Form31-Mode": "enforced", "Form31-Kernel": "v1",
 		},
 		made: &eventsv1alpha1.DecisionMade{
 			PolicySetDigest: controlplane.Digest(levelA()), Outcome: eventsv1alpha1.DecisionMade_OUTCOME_ALLOW,
@@ -145,7 +145,7 @@ func (m *merge) event(t *testing.T) *cloudeventsv1.CloudEvent {
 // message returns the message of the merge commit.
 func (m *merge) message() string {
 	var lines []string
-	for _, key := range []string{"Pumi-Decision", "Pumi-Tree", "Pumi-Log-Head", "Pumi-Mode", "Pumi-Kernel"} {
+	for _, key := range []string{"Form31-Decision", "Form31-Tree", "Form31-Log-Head", "Form31-Mode", "Form31-Kernel"} {
 		if v, ok := m.trailers[key]; ok {
 			lines = append(lines, key+": "+v)
 		}
@@ -206,8 +206,8 @@ func TestTheReportOfATrunk(t *testing.T) {
 	if got.GetTrunk() != "main" || got.GetTrunkCommit() != "c3" || got.GetStart() != "c1" || got.GetProfile() != "self-development@1.2.0" {
 		t.Errorf("the report names %q at %q, start %q, profile %q", got.GetTrunk(), got.GetTrunkCommit(), got.GetStart(), got.GetProfile())
 	}
-	if got.GetAttested() != 1 || got.GetUnattested() != 1 || got.GetBeforePumi() != 1 {
-		t.Errorf("counts %d, %d, %d, want 1 of each", got.GetAttested(), got.GetUnattested(), got.GetBeforePumi())
+	if got.GetAttested() != 1 || got.GetUnattested() != 1 || got.GetBeforeForm31() != 1 {
+		t.Errorf("counts %d, %d, %d, want 1 of each", got.GetAttested(), got.GetUnattested(), got.GetBeforeForm31())
 	}
 	if len(got.GetCommits()) != 3 {
 		t.Fatalf("%d commits, want 3", len(got.GetCommits()))
@@ -220,7 +220,7 @@ func TestTheReportOfATrunk(t *testing.T) {
 	}{
 		{"c3", unattested, true, ""},
 		{"c2", attested, false, "d-2"},
-		{"c1", beforePumi, false, ""},
+		{"c1", beforeForm31, false, ""},
 	} {
 		c := got.GetCommits()[i]
 		if c.GetCommit() != want.name || c.GetStatus() != want.status || (c.GetReason() != "") != want.reason ||
@@ -231,7 +231,7 @@ func TestTheReportOfATrunk(t *testing.T) {
 }
 
 // TestTheStartOfTheTrunkCheck: the start and the older commits are before
-// Pumi, and a repository without a start, or with one off the history, fails.
+// Form 31, and a repository without a start, or with one off the history, fails.
 //
 // Verifies: TRK-002
 func TestTheStartOfTheTrunkCheck(t *testing.T) {
@@ -242,10 +242,10 @@ func TestTheStartOfTheTrunkCheck(t *testing.T) {
 	for _, c := range check(t, r).GetCommits() {
 		statuses = append(statuses, c.GetStatus())
 	}
-	if want := []attestationv1alpha1.TrunkReport_Commit_Status{unattested, unattested, beforePumi, beforePumi}; !slices.Equal(statuses, want) {
+	if want := []attestationv1alpha1.TrunkReport_Commit_Status{unattested, unattested, beforeForm31, beforeForm31}; !slices.Equal(statuses, want) {
 		t.Errorf("statuses %v, want %v", statuses, want)
 	}
-	for start, names := range map[string][]string{"": {"refs/pumi/start"}, "elsewhere": {"refs/pumi/start", "elsewhere"}} {
+	for start, names := range map[string][]string{"": {"refs/form31/start"}, "elsewhere": {"refs/form31/start", "elsewhere"}} {
 		r.start = start
 		report, err := attestation.Check(t.Context(), r, nil, "")
 		if err == nil || report != nil {
@@ -291,8 +291,8 @@ func TestWhatAttestsACommit(t *testing.T) {
 			[]string{"no attestation trailers"},
 		},
 		"four trailers": {
-			changed(func(m *merge) { delete(m.trailers, "Pumi-Kernel") }),
-			[]string{"no attestation trailers", "Pumi-Kernel"},
+			changed(func(m *merge) { delete(m.trailers, "Form31-Kernel") }),
+			[]string{"no attestation trailers", "Form31-Kernel"},
 		},
 		"trailers not in the last paragraph": {
 			func(t *testing.T) attestation.Commit {
@@ -319,7 +319,7 @@ func TestWhatAttestsACommit(t *testing.T) {
 				c.Note = nil
 				return c
 			},
-			[]string{"no note", "refs/notes/pumi"},
+			[]string{"no note", "refs/notes/form31"},
 		},
 		"a note that is not a decision": {
 			func(t *testing.T) attestation.Commit {
@@ -361,7 +361,7 @@ func TestWhatAttestsACommit(t *testing.T) {
 		})
 	}
 	if status, reason := reasonOf(t, valid(t)); status != attested || reason != "" {
-		t.Errorf("a merge by Pumi is %v with %q, want attested", status, reason)
+		t.Errorf("a merge by Form 31 is %v with %q, want attested", status, reason)
 	}
 }
 
@@ -418,7 +418,7 @@ func TestALaterCheckJudgesOnlyTheCommitsAfterTheOneItReached(t *testing.T) {
 	if want := []string{"m2 STATUS_ATTESTED"}; !slices.Equal(got, want) {
 		t.Errorf("the report lists %q, want %q", got, want)
 	}
-	if report.GetTrunkCommit() != "m2" || report.GetAttested() != 1 || report.GetUnattested() != 0 || report.GetBeforePumi() != 0 {
+	if report.GetTrunkCommit() != "m2" || report.GetAttested() != 1 || report.GetUnattested() != 0 || report.GetBeforeForm31() != 0 {
 		t.Errorf("the report is %v, want the trunk commit m2 and one attested commit", report)
 	}
 }
@@ -452,7 +452,7 @@ func TestAReachedCommitOffTheHistoryChecksItAll(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(report.GetCommits()) != 3 || report.GetAttested() != 1 || report.GetUnattested() != 1 || report.GetBeforePumi() != 1 {
+	if len(report.GetCommits()) != 3 || report.GetAttested() != 1 || report.GetUnattested() != 1 || report.GetBeforeForm31() != 1 {
 		t.Errorf("the report is %v, want all three commits", report)
 	}
 }

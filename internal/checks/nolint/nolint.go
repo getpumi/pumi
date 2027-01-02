@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 // Package nolint is the check that fails every //nolint comment in Go files.
-// In Pumi's own repository a lint finding is suppressed only by an exclusion
+// In Form 31's own repository a lint finding is suppressed only by an exclusion
 // rule in .golangci.yml, so that every suppression is in one reviewed file
 // (decision 0110).
 package nolint

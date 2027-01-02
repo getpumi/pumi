@@ -1,0 +1,193 @@
+{
+  "$defs": {
+    "form31.harness.v1alpha1.Commit.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Commit is a commit object: its name and its content.",
+      "properties": {
+        "name": {
+          "default": "",
+          "description": "The commit's name, its hash in the repository's object format.",
+          "type": "string"
+        },
+        "text": {
+          "default": "",
+          "description": "The commit object's content, as `git cat-file commit` prints it.",
+          "type": "string"
+        }
+      },
+      "title": "Commit",
+      "type": "object"
+    },
+    "form31.harness.v1alpha1.Input.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Input is the input of an invocation (decision 0024).",
+      "patternProperties": {
+        "^(base_tree)$": {
+          "default": "",
+          "description": "The plan's base tree: the trunk's tree when the plan started (decision\n 0209), or empty when the wiring gives no trunk. The runner puts its\n objects in the workspace's .git, with the ref refs/form31/base pointing\n at it, so that a check such as the archive step can read the base\n (decision 0285).",
+          "type": "string"
+        },
+        "^(head_commit)$": {
+          "$ref": "#/$defs/form31.harness.v1alpha1.Commit.jsonschema.json",
+          "description": "The plan's head commit of the input tree, given only to a check whose\n state asks for it (Invoke.head_commit), so that an adapter that does not\n know the field never receives it. Empty for every other invocation."
+        },
+        "^(project_checks)$": {
+          "$ref": "#/$defs/form31.harness.v1alpha1.ProjectChecks.jsonschema.json",
+          "description": "The project's checks, given only to a check whose state asks for them\n (Invoke.project_checks), so that an adapter that does not know the field\n never receives it. Empty for every other invocation."
+        }
+      },
+      "properties": {
+        "baseTree": {
+          "default": "",
+          "description": "The plan's base tree: the trunk's tree when the plan started (decision\n 0209), or empty when the wiring gives no trunk. The runner puts its\n objects in the workspace's .git, with the ref refs/form31/base pointing\n at it, so that a check such as the archive step can read the base\n (decision 0285).",
+          "type": "string"
+        },
+        "headCommit": {
+          "$ref": "#/$defs/form31.harness.v1alpha1.Commit.jsonschema.json",
+          "description": "The plan's head commit of the input tree, given only to a check whose\n state asks for it (Invoke.head_commit), so that an adapter that does not\n know the field never receives it. Empty for every other invocation."
+        },
+        "projectChecks": {
+          "$ref": "#/$defs/form31.harness.v1alpha1.ProjectChecks.jsonschema.json",
+          "description": "The project's checks, given only to a check whose state asks for them\n (Invoke.project_checks), so that an adapter that does not know the field\n never receives it. Empty for every other invocation."
+        },
+        "repo": {
+          "default": "",
+          "description": "The repository.",
+          "type": "string"
+        },
+        "task": {
+          "default": "",
+          "description": "The task, such as the prompt of an agent run.",
+          "type": "string"
+        },
+        "tree": {
+          "default": "",
+          "description": "The tree hash.",
+          "type": "string"
+        }
+      },
+      "title": "Input",
+      "type": "object"
+    },
+    "form31.harness.v1alpha1.PersonChange.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "PersonChange is one path that a person's tree changed, with its object in\n that tree, all zeros when the person deleted it (decision 0470).",
+      "properties": {
+        "object": {
+          "default": "",
+          "description": "The object of the path in the person's tree.",
+          "type": "string"
+        },
+        "path": {
+          "default": "",
+          "description": "The path, relative to the root of the tree.",
+          "type": "string"
+        }
+      },
+      "title": "Person Change",
+      "type": "object"
+    },
+    "form31.harness.v1alpha1.ProjectChecks.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "ProjectChecks is what a check program needs to know of the project: its\n check commands, its protected paths and the archived change.",
+      "patternProperties": {
+        "^(agent_emails)$": {
+          "description": "The emails of the project's agent identities, whose Signed-off-by line\n the DCO check does not count as a person's (decision 0405).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "^(archived_change)$": {
+          "default": "",
+          "description": "The name of the plan's change when the input tree is the tree that the\n plan's last archive step that succeeded left; empty otherwise.",
+          "type": "string"
+        },
+        "^(check_commands)$": {
+          "description": "The project's check commands, in order, such as \"make build\".",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "^(declared_paths)$": {
+          "description": "The declared path patterns of the plan's last planning output, as globs\n relative to the workspace; none when the plan has none. The check\n reports the changed paths outside them and outside the plan's change\n folder as paths.outside.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "^(person_changes)$": {
+          "description": "The changes that a person's answer brought into the plan for its tasks\n for a person (decision 0470). The check leaves a changed path out of the\n protected paths and of the paths outside the declared paths when the\n input tree has at that path the object that the person's change gave\n it. None when no person brought a tree.",
+          "items": {
+            "$ref": "#/$defs/form31.harness.v1alpha1.PersonChange.jsonschema.json"
+          },
+          "type": "array"
+        },
+        "^(protected_paths)$": {
+          "description": "The project's protected path patterns, as globs relative to the\n workspace.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "properties": {
+        "agentEmails": {
+          "description": "The emails of the project's agent identities, whose Signed-off-by line\n the DCO check does not count as a person's (decision 0405).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "archivedChange": {
+          "default": "",
+          "description": "The name of the plan's change when the input tree is the tree that the\n plan's last archive step that succeeded left; empty otherwise.",
+          "type": "string"
+        },
+        "change": {
+          "default": "",
+          "description": "The name of the plan's change, whose folder the check leaves out when it\n decides whether the implementation changes anything. The kernel names it\n in every input that has project checks.",
+          "type": "string"
+        },
+        "checkCommands": {
+          "description": "The project's check commands, in order, such as \"make build\".",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "declaredPaths": {
+          "description": "The declared path patterns of the plan's last planning output, as globs\n relative to the workspace; none when the plan has none. The check\n reports the changed paths outside them and outside the plan's change\n folder as paths.outside.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "personChanges": {
+          "description": "The changes that a person's answer brought into the plan for its tasks\n for a person (decision 0470). The check leaves a changed path out of the\n protected paths and of the paths outside the declared paths when the\n input tree has at that path the object that the person's change gave\n it. None when no person brought a tree.",
+          "items": {
+            "$ref": "#/$defs/form31.harness.v1alpha1.PersonChange.jsonschema.json"
+          },
+          "type": "array"
+        },
+        "protectedPaths": {
+          "description": "The project's protected path patterns, as globs relative to the\n workspace.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "title": "Project Checks",
+      "type": "object"
+    }
+  },
+  "$id": "form31.harness.v1alpha1.Input.jsonschema.bundle.json",
+  "$ref": "#/$defs/form31.harness.v1alpha1.Input.jsonschema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

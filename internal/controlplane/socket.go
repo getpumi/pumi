@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package controlplane
 
@@ -20,7 +20,7 @@ import (
 // headers of a request.
 const socketHeaderTimeout = 10 * time.Second
 
-// Socket is a Unix socket on which pumi run serves the control plane to
+// Socket is a Unix socket on which f31 run serves the control plane to
 // the person, while it holds the embedded log's lock (decision 0206).
 type Socket struct {
 	path     string
@@ -28,7 +28,7 @@ type Socket struct {
 }
 
 // ListenSocket listens on a Unix socket at path, whose file only the user
-// who runs pumi may read and write. A socket's file left at path by a run
+// who runs f31 may read and write. A socket's file left at path by a run
 // that ended without removing it is removed first; the caller holds the
 // embedded log's lock, so no other run serves it. Any other file at path is
 // refused.
@@ -40,7 +40,7 @@ func ListenSocket(ctx context.Context, path string) (*Socket, error) {
 			return nil, fmt.Errorf("removing the socket left at %s: %w", path, err)
 		}
 	case err == nil:
-		return nil, fmt.Errorf("%s is not a socket, so pumi does not replace it with its socket", path)
+		return nil, fmt.Errorf("%s is not a socket, so f31 does not replace it with its socket", path)
 	case !errors.Is(err, os.ErrNotExist):
 		return nil, fmt.Errorf("reading %s: %w", path, err)
 	}
@@ -100,10 +100,10 @@ func SocketTransport(path string) connect.Transport {
 		},
 	}}
 	// The host of the URL is not used: every connection goes to the socket.
-	// The socket is only for the user who runs pumi, and a plan's log, which
-	// the pumi commands read in one Query, grows past Connect's default limit
+	// The socket is only for the user who runs form31, and a plan's log, which
+	// the f31 commands read in one Query, grows past Connect's default limit
 	// of four MiB on a message a client reads, so the client reads any size.
-	return connecthttp.NewTransport(client, "http://pumi", connecthttp.WithReadMaxBytes(0))
+	return connecthttp.NewTransport(client, "http://form31", connecthttp.WithReadMaxBytes(0))
 }
 
 // SocketClient returns a client of the control plane on the Unix socket at

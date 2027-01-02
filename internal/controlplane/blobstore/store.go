@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package blobstore
 
@@ -22,7 +22,7 @@ import (
 // the event log are written.
 const hashPrefix = "sha256:"
 
-// blobsName is the directory in the pumi directory that holds the blobs,
+// blobsName is the directory in the f31 directory that holds the blobs,
 // one directory for each tenant (decision 0232).
 const blobsName = "blobs"
 
@@ -59,11 +59,11 @@ type Store interface {
 }
 
 // Local is the local blob store of embedded mode. It keeps each blob in
-// the file blobs/<tenant>/<sha256> of the pumi directory, the hexadecimal
+// the file blobs/<tenant>/<sha256> of the f31 directory, the hexadecimal
 // SHA-256 of its content (decision 0232). Its methods are safe for
 // concurrent use.
 type Local struct {
-	// root confines the store's file access to the pumi directory.
+	// root confines the store's file access to the f31 directory.
 	root *os.Root
 
 	mu     sync.RWMutex
@@ -77,12 +77,12 @@ type Local struct {
 // Local is a Store.
 var _ Store = (*Local)(nil)
 
-// OpenLocal opens the local blob store in the pumi directory dir, such as
+// OpenLocal opens the local blob store in the f31 directory dir, such as
 // the directory of the embedded log. The directory must exist.
 //
 // OpenLocal removes the temporary files that a Put stopped by a crash left
 // in each tenant's directory, and no other file. The caller must hold the
-// lock of the embedded log in dir, as pumi run does, so that no other
+// lock of the embedded log in dir, as f31 run does, so that no other
 // process can be writing one of them.
 func OpenLocal(dir string) (*Local, error) {
 	root, err := os.OpenRoot(dir)

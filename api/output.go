@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package api
 
@@ -7,19 +7,19 @@ import (
 	"embed"
 	"fmt"
 
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	attestationv1alpha1 "getpumi.dev/pumi/api/gen/pumi/attestation/v1alpha1"
-	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
-	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
-	forgev1alpha1 "getpumi.dev/pumi/api/gen/pumi/forge/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	metricsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/metrics/v1alpha1"
-	policyv1alpha1 "getpumi.dev/pumi/api/gen/pumi/policy/v1alpha1"
-	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
-	servicev1alpha1 "getpumi.dev/pumi/api/gen/pumi/service/v1alpha1"
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
+	attestationv1alpha1 "form31.dev/form31/api/gen/form31/attestation/v1alpha1"
+	configv1alpha1 "form31.dev/form31/api/gen/form31/config/v1alpha1"
+	controlplanev1alpha1 "form31.dev/form31/api/gen/form31/controlplane/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	factsv1alpha1 "form31.dev/form31/api/gen/form31/facts/v1alpha1"
+	forgev1alpha1 "form31.dev/form31/api/gen/form31/forge/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	metricsv1alpha1 "form31.dev/form31/api/gen/form31/metrics/v1alpha1"
+	policyv1alpha1 "form31.dev/form31/api/gen/form31/policy/v1alpha1"
+	runnerv1alpha1 "form31.dev/form31/api/gen/form31/runner/v1alpha1"
+	servicev1alpha1 "form31.dev/form31/api/gen/form31/service/v1alpha1"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
 )
@@ -35,18 +35,18 @@ var jsonSchemas embed.FS
 // that Output finds them.
 var packages = []protoreflect.FileDescriptor{
 	cloudeventsv1.File_io_cloudevents_v1_cloudevents_proto,
-	attestationv1alpha1.File_pumi_attestation_v1alpha1_attestation_proto,
-	configv1alpha1.File_pumi_config_v1alpha1_config_proto,
-	controlplanev1alpha1.File_pumi_controlplane_v1alpha1_controlplane_proto,
-	eventsv1alpha1.File_pumi_events_v1alpha1_invocations_proto,
-	factsv1alpha1.File_pumi_facts_v1alpha1_code_proto,
-	forgev1alpha1.File_pumi_forge_v1alpha1_forge_proto,
-	harnessv1alpha1.File_pumi_harness_v1alpha1_harness_proto,
-	metricsv1alpha1.File_pumi_metrics_v1alpha1_metrics_proto,
-	policyv1alpha1.File_pumi_policy_v1alpha1_policy_proto,
-	runnerv1alpha1.File_pumi_runner_v1alpha1_runner_proto,
-	servicev1alpha1.File_pumi_service_v1alpha1_service_proto,
-	workflowv1alpha1.File_pumi_workflow_v1alpha1_workflow_proto,
+	attestationv1alpha1.File_form31_attestation_v1alpha1_attestation_proto,
+	configv1alpha1.File_form31_config_v1alpha1_config_proto,
+	controlplanev1alpha1.File_form31_controlplane_v1alpha1_controlplane_proto,
+	eventsv1alpha1.File_form31_events_v1alpha1_invocations_proto,
+	factsv1alpha1.File_form31_facts_v1alpha1_code_proto,
+	forgev1alpha1.File_form31_forge_v1alpha1_forge_proto,
+	harnessv1alpha1.File_form31_harness_v1alpha1_harness_proto,
+	metricsv1alpha1.File_form31_metrics_v1alpha1_metrics_proto,
+	policyv1alpha1.File_form31_policy_v1alpha1_policy_proto,
+	runnerv1alpha1.File_form31_runner_v1alpha1_runner_proto,
+	servicev1alpha1.File_form31_service_v1alpha1_service_proto,
+	workflowv1alpha1.File_form31_workflow_v1alpha1_workflow_proto,
 }
 
 // Output returns the type of the top-level message of the api module with

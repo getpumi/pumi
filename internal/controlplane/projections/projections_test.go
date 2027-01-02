@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package projections_test
 
@@ -13,15 +13,15 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	"getpumi.dev/pumi/api/events"
-	"getpumi.dev/pumi/api/facts"
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
-	"getpumi.dev/pumi/internal/controlplane/projections"
+	"form31.dev/form31/api/events"
+	"form31.dev/form31/api/facts"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	factsv1alpha1 "form31.dev/form31/api/gen/form31/facts/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	runnerv1alpha1 "form31.dev/form31/api/gen/form31/runner/v1alpha1"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
+	"form31.dev/form31/internal/controlplane/projections"
 )
 
 // event returns an event with data, numbered n so that ids differ.
@@ -125,14 +125,14 @@ func TestAStopToAskUsesNoAttemptOfTheGate(t *testing.T) {
 		t.Fatalf("attempts before the request = %v, want 1", got)
 	}
 	asked := append(slices.Clone(entered), move(t, 3, "plan-review", "plan-review-asking", projections.Asked, ""))
-	answered := append(slices.Clone(asked), move(t, 4, "plan-review-asking", "plan-review", "dev.getpumi.grant.allowed", "planReview"))
+	answered := append(slices.Clone(asked), move(t, 4, "plan-review-asking", "plan-review", "dev.form31.grant.allowed", "planReview"))
 	if got := project(t, p, keys, answered); !proto.Equal(got, want(1)) {
 		t.Errorf("attempts after the answer = %v, want 1: the stop to ask is no attempt", got)
 	}
 	// The wait state entered again by escalate before it was left.
 	again := append(slices.Clone(asked),
-		move(t, 4, "plan-review-asking", "plan-review-asking", "dev.getpumi.grant.allowed", ""),
-		move(t, 5, "plan-review-asking", "plan-review", "dev.getpumi.grant.refused", "planReview"))
+		move(t, 4, "plan-review-asking", "plan-review-asking", "dev.form31.grant.allowed", ""),
+		move(t, 5, "plan-review-asking", "plan-review", "dev.form31.grant.refused", "planReview"))
 	if got := project(t, p, keys, again); !proto.Equal(got, want(1)) {
 		t.Errorf("attempts after the wait state was entered again = %v, want 1", got)
 	}
@@ -140,7 +140,7 @@ func TestAStopToAskUsesNoAttemptOfTheGate(t *testing.T) {
 	// is resolved is an attempt, as after any other escalation (decision 0369).
 	escalated := append(slices.Clone(entered),
 		move(t, 3, "plan-review", "plan-review-escalated", projections.Asked, ""),
-		move(t, 4, "plan-review-escalated", "plan-review", "dev.getpumi.escalation.resolved", "planReview"))
+		move(t, 4, "plan-review-escalated", "plan-review", "dev.form31.escalation.resolved", "planReview"))
 	if got := project(t, p, keys, escalated); !proto.Equal(got, want(2)) {
 		t.Errorf("attempts after an escalation on asked was resolved = %v, want 2", got)
 	}
@@ -148,7 +148,7 @@ func TestAStopToAskUsesNoAttemptOfTheGate(t *testing.T) {
 	other := append(slices.Clone(answered),
 		move(t, 6, "planning", "plan-review", "result", "planReview"),
 		move(t, 7, "plan-review", "plan-review-asking", projections.Asked, ""),
-		move(t, 8, "plan-review-asking", "plan-review", "dev.getpumi.grant.allowed", "planReview"),
+		move(t, 8, "plan-review-asking", "plan-review", "dev.form31.grant.allowed", "planReview"),
 		move(t, 9, "planning", "plan-review", "result", "planReview"))
 	if got := project(t, p, keys, other); !proto.Equal(got, want(3)) {
 		t.Errorf("attempts with two later entries = %v, want 3", got)
@@ -196,7 +196,7 @@ func TestARerunAfterAStopToAskLeavesTheInDoubtAttemptsAlone(t *testing.T) {
 		move(t, 2, "implementing", "implementing", projections.Failed, ""),
 		move(t, 3, "implementing", "implementing-asking", projections.Asked, ""),
 	}
-	after := append(slices.Clone(before), move(t, 4, "implementing-asking", "implementing", "dev.getpumi.grant.allowed", ""))
+	after := append(slices.Clone(before), move(t, 4, "implementing-asking", "implementing", "dev.form31.grant.allowed", ""))
 	want := &factsv1alpha1.Attempts{Plan: "p1", Gate: projections.InDoubt, Value: 1}
 	for name, log := range map[string][]*cloudeventsv1.CloudEvent{"before": before, "after": after} {
 		if got := project(t, p, keys, log); !proto.Equal(got, want) {
@@ -230,7 +230,7 @@ func TestARequestUsesNoAttempt(t *testing.T) {
 	for _, wait := range []string{"approve", "wait-for-a-person"} {
 		log := append(slices.Clone(review[:5]),
 			moveBy(t, 6, "rule", wait, "result", "", "escalate"),
-			moveBy(t, 7, wait, "plan-review", "dev.getpumi.escalation.resolved", "planReview", "resume"))
+			moveBy(t, 7, wait, "plan-review", "dev.form31.escalation.resolved", "planReview", "resume"))
 		if got := project(t, p, projections.Keys{Plan: "p1", Gate: "planReview"}, log); !proto.Equal(got, want("planReview", 1)) {
 			t.Errorf("the attempts of planReview after a request that waited in %s = %v, want 1", wait, got)
 		}
@@ -449,7 +449,7 @@ func result(t *testing.T, n int, invocation string, usage *eventsv1alpha1.Invoca
 }
 
 // planning is the output message of a planning invocation.
-const planning = "pumi.workflow.v1alpha1.PlanningOutput"
+const planning = "form31.workflow.v1alpha1.PlanningOutput"
 
 func TestUsageIsWhatTheNamedInvocationOfThePlanUsed(t *testing.T) {
 	t.Parallel()
@@ -575,7 +575,7 @@ func TestUsageRecordedChangesNoUsageFact(t *testing.T) {
 	}
 }
 
-// An agent run that a stop of Pumi cut off counts its last recorded usage in
+// An agent run that a stop of Form 31 cut off counts its last recorded usage in
 // the usage fact, or its whole budget when it recorded none, and any other
 // invocation in doubt keeps counting its whole budget (decision 0761).
 //
@@ -610,7 +610,7 @@ func TestALostAgentRunCountsItsLastRecordedUsage(t *testing.T) {
 			slices.Concat(start, []*cloudeventsv1.CloudEvent{expired(true)}),
 			&factsv1alpha1.Usage_Totals{Tokens: 100000, CostMicrodollars: 600, Seconds: 700},
 		},
-		"a lease that ended while pumi ran": {
+		"a lease that ended while f31 ran": {
 			slices.Concat(start, records, []*cloudeventsv1.CloudEvent{expired(false)}),
 			&factsv1alpha1.Usage_Totals{Tokens: 100000, CostMicrodollars: 600, Seconds: 700},
 		},
@@ -655,7 +655,7 @@ func (l *rowLog) request() string {
 }
 
 // cutOff adds a run with tokens recorded, or none for 0, that ended with no
-// result, by a stop of Pumi when stopped, and the transition that runs it again.
+// result, by a stop of Form 31 when stopped, and the transition that runs it again.
 func (l *rowLog) cutOff(tokens int64, stopped bool) {
 	l.t.Helper()
 	inv := l.request()
@@ -710,7 +710,7 @@ func TestALostRunCountsTheLostRunsBeforeIt(t *testing.T) {
 			l.moves("checking", "implementing")
 			l.cutOff(1000, true)
 		}, []int64{1000, 2000, 500, 1000}},
-		"a lease that ended while pumi ran": {func(l *rowLog) {
+		"a lease that ended while f31 ran": {func(l *rowLog) {
 			l.cutOff(1000, false)
 			l.cutOff(1000, true)
 			l.cutOff(1000, false)
@@ -800,7 +800,7 @@ func TestALostRunAgainUsesNoAttempt(t *testing.T) {
 	}
 }
 
-// While an agent run that a stop of Pumi cut off has not run again, its own entry
+// While an agent run that a stop of Form 31 cut off has not run again, its own entry
 // into the state counts no attempt, so that the last attempt of a gate, or of the
 // runs again with no gate, runs again too (decision 0761).
 //
@@ -813,9 +813,9 @@ func TestTheAttemptOfALostRunIsNotUsed(t *testing.T) {
 		after []proto.Message
 		want  map[string]int64
 	}{
-		"cut off":                           {[]proto.Message{&eventsv1alpha1.LeaseExpired{Lease: "inv-1", Number: 1, ProcessEnded: true}}, map[string]int64{"in-doubt": 1, "implement": 2}},
-		"running":                           {nil, map[string]int64{"in-doubt": 2, "implement": 3}},
-		"its lease ended with pumi running": {[]proto.Message{&eventsv1alpha1.LeaseExpired{Lease: "inv-1", Number: 1}}, map[string]int64{"in-doubt": 2, "implement": 3}},
+		"cut off":                          {[]proto.Message{&eventsv1alpha1.LeaseExpired{Lease: "inv-1", Number: 1, ProcessEnded: true}}, map[string]int64{"in-doubt": 1, "implement": 2}},
+		"running":                          {nil, map[string]int64{"in-doubt": 2, "implement": 3}},
+		"its lease ended with f31 running": {[]proto.Message{&eventsv1alpha1.LeaseExpired{Lease: "inv-1", Number: 1}}, map[string]int64{"in-doubt": 2, "implement": 3}},
 		"run again": {[]proto.Message{
 			&eventsv1alpha1.LeaseExpired{Lease: "inv-1", Number: 1, ProcessEnded: true},
 			&eventsv1alpha1.TransitionFired{Plan: "p1", FromState: "implementing", ToState: "implementing", Trigger: projections.InDoubt, Gate: "implement", LostRun: true},
@@ -895,7 +895,7 @@ func TestQuestionsOpenCountsTheQuestionsOfThePlanningOutput(t *testing.T) {
 		requested(t, 3, "plan-a", "inv-1", planning),
 		requested(t, 4, "plan-b", "inv-2", planning),
 		requested(t, 5, "plan-a", "inv-3", planning),
-		requested(t, 6, "plan-a", "inv-4", "pumi.workflow.v1alpha1.SecondOpinion"),
+		requested(t, 6, "plan-a", "inv-4", "form31.workflow.v1alpha1.SecondOpinion"),
 		requested(t, 7, "plan-a", "inv-5", planning),
 		result(t, 8, "inv-1", nil, two),
 		result(t, 9, "inv-2", nil, two),
@@ -1091,7 +1091,7 @@ func TestAnAnswerOfAnotherPlanDoesNotAnswerARequest(t *testing.T) {
 }
 
 // specCheck is the output message of the spec check.
-const specCheck = "pumi.workflow.v1alpha1.SpecCheckOutput"
+const specCheck = "form31.workflow.v1alpha1.SpecCheckOutput"
 
 // specOutput returns a spec check's output whose spec.valid is value for
 // tree-1.
@@ -1155,7 +1155,7 @@ func TestSpecValidIsTheSpecCheckOutputOfTheNamedInvocation(t *testing.T) {
 }
 
 // narrativesCheck is the output message of the door check.
-const narrativesCheck = "pumi.workflow.v1alpha1.NarrativesCheckOutput"
+const narrativesCheck = "form31.workflow.v1alpha1.NarrativesCheckOutput"
 
 // narrativesOutput returns a door check's output whose narratives.valid is
 // value for tree-1.
@@ -1211,7 +1211,7 @@ func TestNarrativesValidIsTheNarrativesCheckOutputOfTheNamedInvocation(t *testin
 }
 
 // planReviewMessage is the output message of plan review.
-const planReviewMessage = "pumi.workflow.v1alpha1.PlanReviewOutput"
+const planReviewMessage = "form31.workflow.v1alpha1.PlanReviewOutput"
 
 // reviewRequested returns an invocation.requested event of invocation for
 // plan, as requested does, for the model role plan-reviewer, on the input
@@ -1373,7 +1373,7 @@ func TestPlanChangesAreTheChangesPlanReviewDidNotAgreeWith(t *testing.T) {
 }
 
 // auditMessage is the output message of the conformance audit.
-const auditMessage = "pumi.events.v1alpha1.VerdictRecorded"
+const auditMessage = "form31.events.v1alpha1.VerdictRecorded"
 
 // auditRequested returns an invocation.requested event of invocation for
 // plan, a conformance audit run on the input tree tree, for the model role
@@ -1620,7 +1620,7 @@ func TestPlanChangesAreDisagreedWhenAnyReviewOfTheRoundDoesNotAgree(t *testing.T
 }
 
 // secondOpinionMessage is the output message of the second opinion.
-const secondOpinionMessage = "pumi.workflow.v1alpha1.SecondOpinion"
+const secondOpinionMessage = "form31.workflow.v1alpha1.SecondOpinion"
 
 // secondOpinionRequested returns an invocation.requested event of invocation
 // for plan-a, a second opinion run in the agent role for the model role
@@ -1639,7 +1639,7 @@ func secondOpinionRequested(t *testing.T, n int, invocation string) *cloudevents
 }
 
 // compareMessage is the output message of the compare run.
-const compareMessage = "pumi.workflow.v1alpha1.AnswerComparison"
+const compareMessage = "form31.workflow.v1alpha1.AnswerComparison"
 
 // compareRequested returns an invocation.requested event of invocation for plan,
 // a compare run in the gate role for the model role comparer.
@@ -2234,7 +2234,7 @@ var samples = map[string]func(t *testing.T) ([]*cloudeventsv1.CloudEvent, projec
 }
 
 // refinementMessage is the output message of the check of a refinement plan.
-const refinementMessage = "pumi.workflow.v1alpha1.RefinementCheckOutput"
+const refinementMessage = "form31.workflow.v1alpha1.RefinementCheckOutput"
 
 // refinementAdded returns a plan.added event of the refinement plan, with a
 // handoff document whose epic narrative and sub-narratives span lines.

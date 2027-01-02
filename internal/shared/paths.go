@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package shared
 
@@ -82,7 +82,7 @@ func match(glob, p []string) (bool, error) {
 
 // CheckWorkspacePath refuses a path that does not name one file of the
 // workspace: one that CheckGlob refuses, or that has a segment ".git". An
-// exception's entry must pass it before the kernel argues it and before pumi
+// exception's entry must pass it before the kernel argues it and before form31
 // grant writes it (requirements EXC-003 and EXC-011).
 func CheckWorkspacePath(p string) error {
 	if err := CheckGlob(p); err != nil || slices.Contains(strings.Split(p, "/"), ".git") {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package kernel
 
@@ -10,11 +10,11 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"getpumi.dev/pumi/api/events"
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	"getpumi.dev/pumi/internal/kernel/workflow"
+	"form31.dev/form31/api/events"
+	controlplanev1alpha1 "form31.dev/form31/api/gen/form31/controlplane/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
+	"form31.dev/form31/internal/kernel/workflow"
 )
 
 const (
@@ -383,7 +383,7 @@ func TestAnAmbiguityDisputeShowsBothAnswers(t *testing.T) {
 		"the question `q1`: Which order?; the planning agent's answer: File order.; the second opinion's answer: Name order.; the compare run found that they do not agree: the orders differ",
 		"the question `q2`: Which case?; the planning agent's answer: Snake case.; the second opinion's answer: Snake case.; the compare run found that they do not agree (it agreed with no evidence): both say snake case",
 		"the point The work holds.")
-	// Pumi does not read the second opinion's agrees (BSO-001): the dispute
+	// Form 31 does not read the second opinion's agrees (BSO-001): the dispute
 	// says only what the compare run found.
 	if section, _ := sectionOf(task, disputeHeading); strings.Contains(section, "the second opinion agrees") || strings.Contains(section, "the second opinion does not agree") {
 		t.Errorf("the dispute reads the second opinion's agrees:\n%s", section)

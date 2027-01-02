@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 // Package imports is the import graph check (decision 0108). It reads the
-// layout and the third-party allowlists from .pumi/imports.json (decisions
+// layout and the third-party allowlists from .form31/imports.json (decisions
 // 0064 and 0112), the imports of every Go file from the files themselves,
 // and the packages and modules from go list, and fails when:
 //
@@ -23,7 +23,7 @@
 //   - the conformance module imports anything from the core module, or a
 //     third-party module that is not on its list (decision 0244);
 //   - a package of the core module is in none of the places that
-//     .pumi/imports.json lists (decision 0105).
+//     .form31/imports.json lists (decision 0105).
 //
 // So a package outside cmd never imports more than one component: a
 // component may import none but its own, and internal/shared and
@@ -352,7 +352,7 @@ func (c *checker) apiProblem(mods []string, imp string) (string, bool, error) {
 	if slices.ContainsFunc(c.cfg.API.Modules, func(m Module) bool { return m.Module == mod }) {
 		return "", false, nil
 	}
-	return fmt.Sprintf("the module %s is not on the list of the api module in .pumi/imports.json (decisions 0064 and 0125)", mod), false, nil
+	return fmt.Sprintf("the module %s is not on the list of the api module in .form31/imports.json (decisions 0064 and 0125)", mod), false, nil
 }
 
 // conformanceProblem returns the rule that an import from the conformance
@@ -373,7 +373,7 @@ func (c *checker) conformanceProblem(mods []string, imp string) (string, bool, e
 	if slices.ContainsFunc(c.cfg.Conformance.Modules, func(m Module) bool { return m.Module == mod }) {
 		return "", false, nil
 	}
-	return fmt.Sprintf("the module %s is not on the list of the conformance module in .pumi/imports.json (decisions 0064 and 0244)", mod), false, nil
+	return fmt.Sprintf("the module %s is not on the list of the conformance module in .form31/imports.json (decisions 0064 and 0244)", mod), false, nil
 }
 
 // inCore reports whether path is a package of the core module.
@@ -484,7 +484,7 @@ func (c *checker) thirdPartyProblem(from place, mod string) string {
 	if slices.ContainsFunc(mods, func(m Module) bool { return m.Module == mod }) {
 		return ""
 	}
-	return fmt.Sprintf("the module %s is not on the list of %s in .pumi/imports.json (decision 0064)", mod, name)
+	return fmt.Sprintf("the module %s is not on the list of %s in .form31/imports.json (decision 0064)", mod, name)
 }
 
 func (c *checker) sharedProblem() string {
@@ -496,7 +496,7 @@ func (c *checker) checksProblem() string {
 }
 
 func (c *checker) noPlaceProblem() string {
-	return fmt.Sprintf("is not in a component, %s, %s or %s as .pumi/imports.json lists them (decision 0105)", c.cfg.Shared.Path, c.cfg.Checks.Path, c.cfg.Commands.Path)
+	return fmt.Sprintf("is not in a component, %s, %s or %s as .form31/imports.json lists them (decision 0105)", c.cfg.Shared.Path, c.cfg.Checks.Path, c.cfg.Commands.Path)
 }
 
 const (

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package workflow
 
@@ -13,9 +13,9 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"getpumi.dev/pumi/api/events"
-	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
+	"form31.dev/form31/api/events"
+	configv1alpha1 "form31.dev/form31/api/gen/form31/config/v1alpha1"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
 	"google.golang.org/protobuf/encoding/prototext"
 	"google.golang.org/protobuf/proto"
 )
@@ -114,7 +114,7 @@ func TestAHarnessStateMayHaveATransitionOnQuestionedAndItsWaitAReplanTransition(
 		t.Errorf("Questioned = %q, want questioned", got)
 	}
 	m.state = "planning-escalated"
-	ts, err = machine.Transitions(t.Context(), Event("dev.getpumi.escalation.resolved"))
+	ts, err = machine.Transitions(t.Context(), Event("dev.form31.escalation.resolved"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +187,7 @@ states {
     kind: KIND_HARNESS
     model_role: "frontier"
     task: "judge"
-    output_message: "pumi.workflow.v1alpha1.PlanReviewOutput"
+    output_message: "form31.workflow.v1alpha1.PlanReviewOutput"
   }
   transitions { trigger { result {} } target: "done" action: "escalate" }
   transitions { trigger { in_doubt {} } target: "done" action: "escalate" }
@@ -204,20 +204,20 @@ func TestATaskWithAJudgingRulesHeadingIsRefused(t *testing.T) {
 		text    string
 		refused bool
 	}{
-		"the core heading":                    {"Judge.\n\n## Pumi's judging rules\n", true},
+		"the core heading":                    {"Judge.\n\n## Form 31's judging rules\n", true},
 		"the project's heading, lower":        {"Judge.\n\n### the project's judging rules, stricter\n", true},
-		"a heading of level one, indented":    {"   # PUMI'S JUDGING RULES\n", true},
-		"a heading with a tab, and CRLF ends": {"Judge.\r\n######\tPumi's judging rules\r\n", true},
-		"an underlined heading of level one":  {"Judge.\n\nPumi's judging rules\n====\n", true},
+		"a heading of level one, indented":    {"   # FORM 31'S JUDGING RULES\n", true},
+		"a heading with a tab, and CRLF ends": {"Judge.\r\n######\tForm 31's judging rules\r\n", true},
+		"an underlined heading of level one":  {"Judge.\n\nForm 31's judging rules\n====\n", true},
 		"an underlined heading of two lines":  {"The project's judging rules,\nstricter\n---\n", true},
-		"a break after a blank line":          {"Pumi's judging rules apply.\n\n---\n", false},
-		"no space after the number sign":      {"#Pumi's judging rules\n", false},
-		"a mention in a paragraph":            {"Follow Pumi's judging rules below.\n", false},
-		"a code block by its indent":          {"    ## Pumi's judging rules\n", false},
-		"seven number signs":                  {"####### Pumi's judging rules\n", false},
-		"a typographic apostrophe":            {"## Pumi’s judging rules\n", true},
-		"two spaces between words":            {"## Pumi's  judging rules\n", true},
-		"emphasis around the title":           {"## **Pumi's judging rules**\n", true},
+		"a break after a blank line":          {"Form 31's judging rules apply.\n\n---\n", false},
+		"no space after the number sign":      {"#Form 31's judging rules\n", false},
+		"a mention in a paragraph":            {"Follow Form 31's judging rules below.\n", false},
+		"a code block by its indent":          {"    ## Form 31's judging rules\n", false},
+		"seven number signs":                  {"####### Form 31's judging rules\n", false},
+		"a typographic apostrophe":            {"## Form 31’s judging rules\n", true},
+		"two spaces between words":            {"## Form 31's  judging rules\n", true},
+		"emphasis around the title":           {"## **Form 31's judging rules**\n", true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -250,10 +250,10 @@ func TestTheLoaderRefuses(t *testing.T) {
 		{"parent-cycle", []string{`state "active"`, "parent cycle"}},
 		{"unreachable-state", []string{`state "review"`, "cannot be reached from the initial state"}},
 		{"no-transitions", []string{`state "planning-escalated"`, "not final and has no transitions"}},
-		{"unknown-action", []string{`state "planning", transition 1`, `Cedar action "jump"`, "pumi.cedarschema"}},
+		{"unknown-action", []string{`state "planning", transition 1`, `Cedar action "jump"`, "form31.cedarschema"}},
 		{"unknown-output-message", []string{`state "planning"`, `output message "google.protobuf.Empty"`, "api module"}},
 		{"missing-task-text", []string{`state "planning"`, `task "missing"`, "missing.md"}},
-		{"unknown-trigger", []string{`state "planning-escalated", transition 1`, `unknown trigger "dev.getpumi.escalation.answered"`}},
+		{"unknown-trigger", []string{`state "planning-escalated", transition 1`, `unknown trigger "dev.form31.escalation.answered"`}},
 		{"last-not-always-allowed", []string{`state "planning", transition 3`, `last transition on "result"`, `"advance"`, "always allowed"}},
 		{"superstate-target", []string{`state "planning", transition 2`, `superstate "active"`}},
 		{"superstate-entry", []string{`state "active"`, "superstate", "waits"}},
@@ -291,10 +291,10 @@ func TestTheLoaderRefuses(t *testing.T) {
 		{"asked-on-check", []string{`state "review", transition 1`, `"asked"`, "check", "harness", "0357"}},
 		{"asked-on-wait", []string{`state "planning-escalated", transition 1`, `"asked"`, "starts no harness", "0357"}},
 		{"questioned-on-wait", []string{`state "planning-escalated", transition 1`, `"questioned"`, "starts no harness", "0631"}},
-		{"replan-on-result", []string{`state "planning", transition 1`, "replan", "dev.getpumi.escalation.resolved", "0632"}},
+		{"replan-on-result", []string{`state "planning", transition 1`, "replan", "dev.form31.escalation.resolved", "0632"}},
 		// Verifies: FRG-003
 		{"external-action-without-forge-action", []string{`state "merging"`, "external action", "no forge_action", "FRG-003"}},
-		{"external-action-with-another-output", []string{`state "merging"`, "KIND_MERGE", "pumi.events.v1alpha1.MergePerformed", "pumi.forge.v1alpha1.MergeStatus"}},
+		{"external-action-with-another-output", []string{`state "merging"`, "KIND_MERGE", "form31.events.v1alpha1.MergePerformed", "form31.forge.v1alpha1.MergeStatus"}},
 		{"forge-action-on-check", []string{`state "checking"`, "check", "forge_action", "only an external action"}},
 		{"forge-action-on-harness", []string{`state "planning"`, "harness", "forge_action", "only an external action"}},
 		// Verifies: CIR-004
@@ -542,7 +542,7 @@ func TestAnUnknownStateIsAnError(t *testing.T) {
 func TestGraphIsTheDOTOfTheMachineInItsInitialState(t *testing.T) {
 	t.Parallel()
 	// Each transition is labeled with its trigger, the event type without
-	// its dev.getpumi. prefix, and the Cedar action that guards it, so that
+	// its dev.form31. prefix, and the Cedar action that guards it, so that
 	// a change to the workflow shows up as a readable diff of the graph.
 	w, err := load(t, "valid")
 	if err != nil {

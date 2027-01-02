@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package runner
 
@@ -9,12 +9,12 @@ import (
 	"fmt"
 	"sync"
 
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
 	"google.golang.org/protobuf/encoding/protojson"
 )
 
 // stdoutReader reads the adapter's standard output as it is written: lines,
-// each the protojson of a pumi.harness.v1alpha1.Line, which hold usage figures and
+// each the protojson of a form31.harness.v1alpha1.Line, which hold usage figures and
 // then the result as the last line (decisions 0241 and 0252). It passes
 // each usage figure to usage as soon as its line is complete, and keeps the
 // result. The first line that breaks the protocol ends the reading, and
@@ -74,7 +74,7 @@ func (s *stdoutReader) read(text []byte) {
 	}
 	line := &harnessv1alpha1.Line{}
 	if err := protojson.Unmarshal(text, line); err != nil {
-		s.err = fmt.Errorf("the line %d of the adapter's standard output does not parse as a pumi.harness.v1alpha1.Line: %w", s.number, err)
+		s.err = fmt.Errorf("the line %d of the adapter's standard output does not parse as a form31.harness.v1alpha1.Line: %w", s.number, err)
 		return
 	}
 	switch {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package kernel
 
@@ -14,14 +14,14 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	forgev1alpha1 "getpumi.dev/pumi/api/gen/pumi/forge/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	metricsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/metrics/v1alpha1"
-	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
-	"getpumi.dev/pumi/internal/shared"
+	configv1alpha1 "form31.dev/form31/api/gen/form31/config/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	forgev1alpha1 "form31.dev/form31/api/gen/form31/forge/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	metricsv1alpha1 "form31.dev/form31/api/gen/form31/metrics/v1alpha1"
+	runnerv1alpha1 "form31.dev/form31/api/gen/form31/runner/v1alpha1"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
+	"form31.dev/form31/internal/shared"
 )
 
 // Project is the project section of the configuration (decision 0250).
@@ -42,7 +42,7 @@ type Project struct {
 	// the DCO check does not count as a person's sign-off (decision 0405).
 	AgentEmails []string
 	// JudgingRules are the project's own judging rules, one line each, which
-	// every judge's task lists after Pumi's judging rules (decision 0446).
+	// every judge's task lists after Form 31's judging rules (decision 0446).
 	JudgingRules []string
 }
 
@@ -253,8 +253,8 @@ func (r *planRun) uncountedSection(state string) string {
 	if len(problems) == 0 {
 		return ""
 	}
-	return "\n" + findingsList("## Why Pumi did not count your last verdict",
-		"Pumi checked the evidence of your last verdict and did not count it. Judge the work again, with evidence that holds:",
+	return "\n" + findingsList("## Why Form 31 did not count your last verdict",
+		"Form 31 checked the evidence of your last verdict and did not count it. Judge the work again, with evidence that holds:",
 		problems)
 }
 
@@ -337,7 +337,7 @@ func (r *planRun) followJudgment(res *eventsv1alpha1.InvocationResult, output pr
 
 // PlanningTitle returns the title that res, the result of the invocation whose
 // document is doc, gives its plan, and whether it gives one: only a planning
-// output that asks for nothing does. The wiring gives it to pumi branch, so
+// output that asks for nothing does. The wiring gives it to f31 branch, so
 // that it reads the title that the kernel keeps (merge-message MSG-002).
 func PlanningTitle(doc *runnerv1alpha1.Invocation, res *eventsv1alpha1.InvocationResult) (string, bool, error) {
 	if protoreflect.FullName(doc.GetOutputMessage()) != planningOutput || res.GetOutput() == "" {
@@ -356,7 +356,7 @@ func PlanningTitle(doc *runnerv1alpha1.Invocation, res *eventsv1alpha1.Invocatio
 // UpdatedBase returns the base commit that res, the result of the invocation
 // whose document is doc, gives its plan once that invocation succeeds, and
 // whether it gives one: only a trunk update's does. The wiring gives it to
-// pumi branch, so that its parent is that of the head commit the kernel checked
+// f31 branch, so that its parent is that of the head commit the kernel checked
 // (merge gates MRG-011, trunk-update UPD-004).
 func UpdatedBase(doc *runnerv1alpha1.Invocation, res *eventsv1alpha1.InvocationResult) (string, bool, error) {
 	if protoreflect.FullName(doc.GetOutputMessage()) != updateOutput || res.GetOutput() == "" {
@@ -546,18 +546,18 @@ func (r *planRun) isArchivedTree(tree string) bool {
 }
 
 // archivedSection returns the section of the task of an agent run with the
-// input tree tree that says what Pumi put in the tree, and true, when the
-// tree is the one that Pumi's archive step left (SEE-003, decision 0441).
+// input tree tree that says what Form 31 put in the tree, and true, when the
+// tree is the one that Form 31's archive step left (SEE-003, decision 0441).
 func (r *planRun) archivedSection(tree string) (string, bool) {
 	if !r.isArchivedTree(tree) {
 		return "", false
 	}
-	return "## What Pumi put in the tree\n\n" +
-		"Pumi's archive step archived this plan's change in the tree before this run, with OpenSpec. " +
+	return "## What Form 31 put in the tree\n\n" +
+		"Form 31's archive step archived this plan's change in the tree before this run, with OpenSpec. " +
 		"The change's folder " + code("openspec/changes/"+r.plan+"/") + " is now " +
 		code("openspec/changes/archive/<date>-"+r.plan+"/") + ", with the date as YYYY-MM-DD, " +
 		"and its spec deltas are applied to the living specs in " + code("openspec/specs/") + ". " +
-		"Pumi did this, not the work's author: read the change in the archive folder, " +
+		"Form 31 did this, not the work's author: read the change in the archive folder, " +
 		"do not count the archive step's output against the work, and do not undo it.\n", true
 }
 
@@ -639,7 +639,7 @@ func (r *planRun) conflictsSection() string {
 	}
 	var b strings.Builder
 	b.WriteString("## The merge of the trunk's conflicts\n")
-	list(&b, "The trunk moved on, and Pumi merged it into the plan's tree. These paths conflict. Resolve each one with both sides' changes, then report the change again:", items)
+	list(&b, "The trunk moved on, and Form 31 merged it into the plan's tree. These paths conflict. Resolve each one with both sides' changes, then report the change again:", items)
 	return b.String()
 }
 
@@ -916,7 +916,7 @@ func (r *planRun) writePlan(b *strings.Builder, changesLead string) {
 	title := shared.PlanTitle(r.title, r.plan)
 	quote(b, "The title:", title)
 	if title != strings.Join(strings.Fields(r.title), " ") {
-		quote(b, "Pumi publishes the title above, because the planning output's title is empty or starts like a trailer. The planning output gave:", r.title)
+		quote(b, "Form 31 publishes the title above, because the planning output's title is empty or starts like a trailer. The planning output gave:", r.title)
 	}
 	quote(b, "The plan:", r.planText)
 	list(b, "The declared paths:", quoted(r.declared))

@@ -9,7 +9,7 @@ Agreed by 215039+WalkingDisaster@users.noreply.github.com on 2026-12-04.
 ## Requirements
 
 ### Requirement: [BSO-001] The second opinion does not see the planner's answers
-Unless the profile shows the answers (BSO-002), no part of the second opinion's task SHALL hold the planning agent's answer to an open question, and the task SHALL ask the run to answer each question on its own. Pumi SHALL NOT read whether a second opinion's answer says that it agrees: only the compare run decides that (decision 0432).
+Unless the profile shows the answers (BSO-002), no part of the second opinion's task SHALL hold the planning agent's answer to an open question, and the task SHALL ask the run to answer each question on its own. Form 31 SHALL NOT read whether a second opinion's answer says that it agrees: only the compare run decides that (decision 0432).
 
 #### Scenario: A blind task
 - **WHEN** the plan's last planning output has the question `q1`, "Which order?", with the agent's answer "File order.", and the plan goes to a second opinion at a level that does not show the answers
@@ -20,7 +20,7 @@ Unless the profile shows the answers (BSO-002), no part of the second opinion's 
 - **THEN** `ambiguity.opinions` holds `q1` as disagreed
 
 ### Requirement: [BSO-002] Blind or shown is a profile setting
-A profile's settings of the gate `ambiguity` SHALL take `show_answers`, false when unset, and pumi SHALL refuse it for any other gate, naming the gate. The configuration file's `settings` section has no such field, so without a lock the second opinion is blind. With `show_answers`, the second opinion's task SHALL list each question with the planning agent's answer.
+A profile's settings of the gate `ambiguity` SHALL take `show_answers`, false when unset, and f31 SHALL refuse it for any other gate, naming the gate. The configuration file's `settings` section has no such field, so without a lock the second opinion is blind. With `show_answers`, the second opinion's task SHALL list each question with the planning agent's answer.
 
 #### Scenario: A profile that shows the answers
 - **WHEN** the lock chooses a profile that sets `show_answers` for `ambiguity`, and the plan goes to a second opinion on the question `q1` with the agent's answer "File order."
@@ -28,7 +28,7 @@ A profile's settings of the gate `ambiguity` SHALL take `show_answers`, false wh
 
 #### Scenario: The setting on another gate
 - **WHEN** the lock chooses a profile that sets `show_answers` for `planReview`
-- **THEN** pumi run refuses to start, naming `planReview`
+- **THEN** f31 run refuses to start, naming `planReview`
 
 #### Scenario: No lock
 - **WHEN** the configuration file names no lock
@@ -61,7 +61,7 @@ The compare run's task SHALL have a section `## The answers to compare` that lis
 - **THEN** the compare run's task says for each question that the second opinion gave no answer
 
 ### Requirement: [BSO-005] The compare run is a judge
-`AnswerComparison` SHALL hold, for each question by its id, whether the two answers agree, a reason and evidence, and SHALL hold `points` as every judge's output and `command_requests` as the outputs of ASK-001. The runner SHALL check its evidence as a judge's (EVD-002 to EVD-004), its task SHALL hold Pumi's judging rules, and an agreement with no evidence, or any agreement of an output with a gaming point, SHALL count as one that does not agree.
+`AnswerComparison` SHALL hold, for each question by its id, whether the two answers agree, a reason and evidence, and SHALL hold `points` as every judge's output and `command_requests` as the outputs of ASK-001. The runner SHALL check its evidence as a judge's (EVD-002 to EVD-004), its task SHALL hold Form 31's judging rules, and an agreement with no evidence, or any agreement of an output with a gaming point, SHALL count as one that does not agree.
 
 #### Scenario: The output message
 - **WHEN** `AnswerComparison` is read from the api module
@@ -77,17 +77,17 @@ The compare run's task SHALL have a section `## The answers to compare` that lis
 
 #### Scenario: The judging rules
 - **WHEN** the kernel asks for a compare run
-- **THEN** its task holds the section `## Pumi's judging rules, version 2`
+- **THEN** its task holds the section `## Form 31's judging rules, version 2`
 
 ### Requirement: [BSO-006] Both shipped levels answer blind
-The public set's profile `default` and Pumi's own level SHALL leave `show_answers` unset, so that a run at either level asks the second opinion blind and decides the ambiguity gate on the compare run.
+The public set's profile `default` and Form 31's own level SHALL leave `show_answers` unset, so that a run at either level asks the second opinion blind and decides the ambiguity gate on the compare run.
 
 #### Scenario: The default level
 - **WHEN** the lock chooses the public set's profile `default`
 - **THEN** the level does not show the answers
 
-#### Scenario: Pumi's own level
-- **WHEN** pumi reads `.pumi/pumi.txtpb` and loads the level its lock chooses on trunk
+#### Scenario: Form 31's own level
+- **WHEN** form31 reads `.form31/form31.txtpb` and loads the level its lock chooses on trunk
 - **THEN** the level does not show the answers
 
 ### Requirement: [BSO-007] Showing the answers is a loosening
@@ -98,18 +98,18 @@ Setting `show_answers` SHALL count as loosening the ambiguity gate (decision 043
 - **THEN** the level read for the plan does not show the answers
 
 #### Scenario: After the change is on trunk
-- **WHEN** the change that sets `show_answers` is on trunk and pumi run starts again
+- **WHEN** the change that sets `show_answers` is on trunk and f31 run starts again
 - **THEN** the level shows the answers
 
 ### Requirement: [BSO-008] The compare role needs a grant
-The model role `comparer` of the first workflow SHALL need a grant in the configuration, as every agent run's model role does (decision 0355), and pumi SHALL refuse a configuration that runs the first workflow without one. Pumi's own configuration SHALL grant `comparer` the read tool and the gateway's network only.
+The model role `comparer` of the first workflow SHALL need a grant in the configuration, as every agent run's model role does (decision 0355), and f31 SHALL refuse a configuration that runs the first workflow without one. Form 31's own configuration SHALL grant `comparer` the read tool and the gateway's network only.
 
 #### Scenario: A configuration with no grant for the compare run
 - **WHEN** a configuration that runs the first workflow has grants for every model role but `comparer`
-- **THEN** pumi refuses it with an error that names `comparer`
+- **THEN** form31 refuses it with an error that names `comparer`
 
-#### Scenario: Pumi's own grant
-- **WHEN** pumi reads `.pumi/pumi.txtpb`
+#### Scenario: Form 31's own grant
+- **WHEN** form31 reads `.form31/form31.txtpb`
 - **THEN** the grant of `comparer` has the tool kind read only, no commands, no write paths and the network access of the gateway
 
 ### Requirement: [BSO-009] An ambiguity dispute shows both answers

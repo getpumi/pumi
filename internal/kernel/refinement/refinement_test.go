@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package refinement_test
 
@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
-	"getpumi.dev/pumi/internal/kernel/refinement"
-	"getpumi.dev/pumi/internal/kernel/workflow/workflowtest"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
+	"form31.dev/form31/internal/kernel/refinement"
+	"form31.dev/form31/internal/kernel/workflow/workflowtest"
 )
 
 // states returns the states of the refinement workflow by name.
@@ -50,7 +50,7 @@ func TestRefinementWorkflowStartsInTheCheckOfTheNarratives(t *testing.T) {
 	inv := check.GetInvoke()
 	if check.GetGate() != "refinementCheck" || inv.GetRole() != workflowv1alpha1.Invoke_ROLE_GATE ||
 		inv.GetKind() != workflowv1alpha1.Invoke_KIND_HARNESS || inv.GetModelRole() != "refinement-checker" ||
-		inv.GetTask() != "check-epic" || inv.GetOutputMessage() != "pumi.workflow.v1alpha1.RefinementCheckOutput" || !inv.GetHandoff() {
+		inv.GetTask() != "check-epic" || inv.GetOutputMessage() != "form31.workflow.v1alpha1.RefinementCheckOutput" || !inv.GetHandoff() {
 		t.Errorf("the check is %v, want a harness in the gate role on the model role refinement-checker, with the task check-epic, the output message RefinementCheckOutput and the handoff document", check)
 	}
 	// A pass goes to refining, a send-back that holds to sent-back, and any
@@ -131,7 +131,7 @@ func TestRefiningWritesTheChangesOnThePlannerModelRole(t *testing.T) {
 	inv := refining.GetInvoke()
 	if inv.GetRole() != workflowv1alpha1.Invoke_ROLE_AGENT || inv.GetKind() != workflowv1alpha1.Invoke_KIND_HARNESS ||
 		inv.GetModelRole() != "planner" || inv.GetTask() != "write-changes" ||
-		inv.GetOutputMessage() != "pumi.workflow.v1alpha1.RefiningOutput" || !inv.GetHandoff() {
+		inv.GetOutputMessage() != "form31.workflow.v1alpha1.RefiningOutput" || !inv.GetHandoff() {
 		t.Errorf("refining is %v, want a harness in the agent role on the model role planner, with the task write-changes, the output message RefiningOutput and the handoff document", refining)
 	}
 	for _, tt := range []struct {
@@ -170,7 +170,7 @@ func TestConfirmingWaitsForAPersonsConfirmation(t *testing.T) {
 	if confirming.GetWait() == nil || confirming.GetGate() != "confirmation" {
 		t.Fatalf("confirming is %v, want a waiting state of the confirmation gate", confirming)
 	}
-	approval := func(tr *workflowv1alpha1.Trigger) bool { return tr.GetEvent() == "dev.getpumi.approval.recorded" }
+	approval := func(tr *workflowv1alpha1.Trigger) bool { return tr.GetEvent() == "dev.form31.approval.recorded" }
 	if got, want := onTrigger(confirming, approval), []string{"confirmation to refined", "escalate to confirming"}; !slices.Equal(got, want) {
 		t.Errorf("confirming's transitions on an approval are %q, want %q", got, want)
 	}
@@ -196,7 +196,7 @@ func TestAPersonAnswersOrOverridesAnEscalatedCheck(t *testing.T) {
 	t.Parallel()
 	_, byName := states(t)
 	escalated := byName["check-escalated"]
-	approval := func(tr *workflowv1alpha1.Trigger) bool { return tr.GetEvent() == "dev.getpumi.approval.recorded" }
+	approval := func(tr *workflowv1alpha1.Trigger) bool { return tr.GetEvent() == "dev.form31.approval.recorded" }
 	if escalated.GetWait() == nil {
 		t.Fatal("check-escalated does not wait")
 	}
@@ -211,7 +211,7 @@ func TestAPersonAnswersOrOverridesAnEscalatedCheck(t *testing.T) {
 		t.Errorf("an override and an approval go to %q, want refining for each", got)
 	}
 	for _, tr := range escalated.GetTransitions() {
-		if tr.GetAction() == "refinementCheck" && !approval(tr.GetTrigger()) && tr.GetTrigger().GetEvent() != "dev.getpumi.override.recorded" {
+		if tr.GetAction() == "refinementCheck" && !approval(tr.GetTrigger()) && tr.GetTrigger().GetEvent() != "dev.form31.override.recorded" {
 			t.Errorf("the refinementCheck gate is decided again on %v, want an override or an approval", tr.GetTrigger())
 		}
 	}

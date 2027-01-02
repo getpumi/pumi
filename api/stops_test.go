@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package api_test
 
@@ -8,8 +8,8 @@ import (
 
 	"google.golang.org/protobuf/encoding/protojson"
 
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
 )
 
 // TestAnImplementationOutputThatStops: an implementing run's output with a stop
@@ -32,7 +32,7 @@ func TestAnImplementationOutputThatStops(t *testing.T) {
 }
 
 // TestAnAnswerCanSendThePlanBackToPlanning: escalation.resolved carries
-// replan, which pumi answer --replan sets (decision 0632).
+// replan, which f31 answer --replan sets (decision 0632).
 func TestAnAnswerCanSendThePlanBackToPlanning(t *testing.T) {
 	t.Parallel()
 	var got eventsv1alpha1.EscalationResolved

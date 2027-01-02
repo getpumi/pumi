@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
-// Command lines is Pumi's lines parser, built as a WebAssembly module with
+// Command lines is Form 31's lines parser, built as a WebAssembly module with
 // GOOS=wasip1 GOARCH=wasm (quote-index QIX-001, QIX-002): it reads a file on
 // standard input and writes its units on standard output.
 package main
@@ -10,8 +10,8 @@ import (
 	"io"
 	"os"
 
-	"getpumi.dev/pumi/internal/runner/quote/lines"
-	"getpumi.dev/pumi/internal/runner/quote/unit"
+	"form31.dev/form31/internal/runner/quote/lines"
+	"form31.dev/form31/internal/runner/quote/unit"
 )
 
 func main() {

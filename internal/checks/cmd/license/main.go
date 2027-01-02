@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 // Command license runs the dependency license check (decisions 0075 to 0078)
 // on the core module in the working directory, which is what make license
@@ -20,7 +20,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"getpumi.dev/pumi/internal/checks/license"
+	"form31.dev/form31/internal/checks/license"
 )
 
 func main() {

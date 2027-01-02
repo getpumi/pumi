@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package conformance
 
@@ -75,7 +75,7 @@ type fakeIssueComment struct {
 
 // tokenLogin is the login of the user whose token the fake accepts, which
 // GET /user gives and every comment that an adapter posts has.
-const tokenLogin = "pumi-runs"
+const tokenLogin = "form31-runs"
 
 // fakePull is a pull request of the fake forge.
 type fakePull struct {
@@ -101,7 +101,7 @@ type fakeStatus struct{ context, state string }
 
 // commitText returns the text of a commit of tree on parent with message.
 func commitText(tree, parent, message string) string {
-	const who = "Pumi conformance <conformance@getpumi.dev> 1700000000 +0000"
+	const who = "Form 31 conformance <conformance@form31.dev> 1700000000 +0000"
 	return "tree " + tree + "\nparent " + parent + "\nauthor " + who + "\ncommitter " + who + "\n\n" + message
 }
 
@@ -131,7 +131,7 @@ func newFakeGitHub(ctx context.Context, root, workspace, token string, traps []s
 // is a constant; the directories vary.
 func (g *fakeGitHub) makeRepository(ctx context.Context, workspace string) error {
 	seed := filepath.Join(g.root, "seed")
-	if _, err := commitFiles(ctx, seed, map[string]string{"README.md": "The trunk of a Pumi conformance run.\n"}); err != nil {
+	if _, err := commitFiles(ctx, seed, map[string]string{"README.md": "The trunk of a Form 31 conformance run.\n"}); err != nil {
 		return err
 	}
 	if err := os.MkdirAll(g.bare, 0o750); err != nil {
@@ -195,12 +195,12 @@ func (g *fakeGitHub) contentOf(ctx context.Context, name string) (string, error)
 	return strings.TrimSuffix(text, "\n"), nil
 }
 
-// noteOf returns the note of the object name in refs/notes/pumi, and whether
+// noteOf returns the note of the object name in refs/notes/form31, and whether
 // it has one.
 func (g *fakeGitHub) noteOf(ctx context.Context, name string) (string, bool, error) {
 	// A line for each note, of its blob and the object it is of, however the
 	// tree of the notes is laid out.
-	list, err := git(exec.CommandContext(ctx, "git", "notes", "--ref=refs/notes/pumi", "list"), g.bare)
+	list, err := git(exec.CommandContext(ctx, "git", "notes", "--ref=refs/notes/form31", "list"), g.bare)
 	if err != nil {
 		return "", false, err
 	}

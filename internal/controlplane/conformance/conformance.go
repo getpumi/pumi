@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package conformance
 
@@ -15,12 +15,12 @@ import (
 	"connectrpc.com/connect/v2/connectproto"
 	"google.golang.org/protobuf/proto"
 
-	"getpumi.dev/pumi/api/events"
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
-	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	"getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1/runnerv1alpha1connect"
+	"form31.dev/form31/api/events"
+	controlplanev1alpha1 "form31.dev/form31/api/gen/form31/controlplane/v1alpha1"
+	"form31.dev/form31/api/gen/form31/controlplane/v1alpha1/controlplanev1alpha1connect"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	"form31.dev/form31/api/gen/form31/runner/v1alpha1/runnerv1alpha1connect"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
 )
 
 // Caller is a kind of caller that the suite needs a client for (decision
@@ -143,20 +143,20 @@ func nextID() string {
 	return fmt.Sprintf("conformance-%d", eventCount.Add(1))
 }
 
-// planAdded returns a dev.getpumi.plan.added event about plan.
+// planAdded returns a dev.form31.plan.added event about plan.
 func planAdded(t *testing.T, plan string) *cloudeventsv1.CloudEvent {
 	t.Helper()
 	return build(t, &eventsv1alpha1.PlanAdded{Plan: plan, Track: "main"}, plan)
 }
 
-// escalationRaised returns a dev.getpumi.escalation.raised event about
+// escalationRaised returns a dev.form31.escalation.raised event about
 // plan, an event that only the kernel appends.
 func escalationRaised(t *testing.T, plan string) *cloudeventsv1.CloudEvent {
 	t.Helper()
 	return build(t, &eventsv1alpha1.EscalationRaised{Plan: plan, Question: "Go on?"}, plan)
 }
 
-// transitionFired returns a dev.getpumi.transition.fired event about plan.
+// transitionFired returns a dev.form31.transition.fired event about plan.
 func transitionFired(t *testing.T, plan string) *cloudeventsv1.CloudEvent {
 	t.Helper()
 	return build(t, &eventsv1alpha1.TransitionFired{Plan: plan, FromState: "a", ToState: "b", Trigger: "t"}, plan)

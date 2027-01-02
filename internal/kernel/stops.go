@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package kernel
 
@@ -10,12 +10,12 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
 
-	"getpumi.dev/pumi/api/events"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
-	"getpumi.dev/pumi/internal/kernel/workflow"
+	"form31.dev/form31/api/events"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	runnerv1alpha1 "form31.dev/form31/api/gen/form31/runner/v1alpha1"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
+	"form31.dev/form31/internal/kernel/workflow"
 )
 
 // What an implementing run's stop does to a plan: a question for a person
@@ -160,10 +160,10 @@ func (r *planRun) stopReason(trigger, target string) string {
 	case s == nil:
 		return ""
 	case trigger == string(workflow.Questioned):
-		q := fmt.Sprintf("The invocation %s of the state %s stopped with a question for a person (decision 0631): %s Answer with `pumi answer %s <answer>`, which goes to the next run of the state",
+		q := fmt.Sprintf("The invocation %s of the state %s stopped with a question for a person (decision 0631): %s Answer with `f31 answer %s <answer>`, which goes to the next run of the state",
 			r.invocation, r.state, s.GetQuestion(), r.plan)
 		if r.canReplan(target) {
-			q += fmt.Sprintf(", or with `pumi answer --replan %s <answer>`, which sends the plan back to planning with the question and the answer (decision 0632)", r.plan)
+			q += fmt.Sprintf(", or with `f31 answer --replan %s <answer>`, which sends the plan back to planning with the question and the answer (decision 0632)", r.plan)
 		}
 		return q + "." + leftReason(s)
 	case trigger == string(workflow.Failed) && s.GetQuestion() != "":

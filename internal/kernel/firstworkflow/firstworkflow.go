@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 // Package firstworkflow holds the first workflow, from spec to merge
 // (decision 0171), and the text of each task it names. The workflow is
@@ -28,9 +28,9 @@ import (
 
 	"google.golang.org/protobuf/encoding/prototext"
 
-	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
-	"getpumi.dev/pumi/internal/kernel/workflow"
+	configv1alpha1 "form31.dev/form31/api/gen/form31/config/v1alpha1"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
+	"form31.dev/form31/internal/kernel/workflow"
 )
 
 // File is the name of the workflow file among the embedded files.

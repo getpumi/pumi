@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package kernel
 
@@ -8,14 +8,14 @@ import (
 	"strings"
 	"testing"
 
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
 )
 
 // checkQuoteGrant fails the test unless the capabilities hold the commands of
-// pumi-quote and the tool to run commands.
+// form31-quote and the tool to run commands.
 func checkQuoteGrant(t *testing.T, what string, caps *harnessv1alpha1.Capabilities) {
 	t.Helper()
-	for _, c := range []string{"pumi-quote index", "pumi-quote show"} {
+	for _, c := range []string{"form31-quote index", "form31-quote show"} {
 		if !slices.Contains(caps.GetCommands(), c) {
 			t.Errorf("the commands of %s are %q, want %q among them", what, caps.GetCommands(), c)
 		}
@@ -26,7 +26,7 @@ func checkQuoteGrant(t *testing.T, what string, caps *harnessv1alpha1.Capabiliti
 }
 
 // Verifies: QIX-005
-func TestAPlanReviewWithNoCommandsMayRunPumiQuote(t *testing.T) {
+func TestAPlanReviewWithNoCommandsMayRunForm31Quote(t *testing.T) {
 	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	withGrants(k)
@@ -36,7 +36,7 @@ func TestAPlanReviewWithNoCommandsMayRunPumiQuote(t *testing.T) {
 }
 
 // Verifies: QIX-005
-func TestEveryJudgeOfTheFirstWorkflowMayRunPumiQuote(t *testing.T) {
+func TestEveryJudgeOfTheFirstWorkflowMayRunForm31Quote(t *testing.T) {
 	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	for _, name := range []string{"plan-review", "second-opinion", "comparing", "conformance-audit"} {
@@ -46,7 +46,7 @@ func TestEveryJudgeOfTheFirstWorkflowMayRunPumiQuote(t *testing.T) {
 }
 
 // Verifies: QIX-005
-func TestTheSidesOfAnArbitrationMayRunPumiQuote(t *testing.T) {
+func TestTheSidesOfAnArbitrationMayRunForm31Quote(t *testing.T) {
 	t.Parallel()
 	d := newDispute(t, modelsOf(map[string]string{"z-other": sol}))
 	d.disputeReview()
@@ -54,8 +54,8 @@ func TestTheSidesOfAnArbitrationMayRunPumiQuote(t *testing.T) {
 	makers := map[string]string{"plan-review-advocating": opus, "plan-review-challenging": sol}
 	for _, state := range []string{"plan-review-advocating", "plan-review-challenging", "plan-review-ruling"} {
 		_, commands, _, _ := d.documentIn(state)
-		if !slices.Contains(commands, "pumi-quote index") || !slices.Contains(commands, "pumi-quote show") {
-			t.Errorf("the commands of %s are %q, want the commands of pumi-quote among them", state, commands)
+		if !slices.Contains(commands, "form31-quote index") || !slices.Contains(commands, "form31-quote show") {
+			t.Errorf("the commands of %s are %q, want the commands of form31-quote among them", state, commands)
 		}
 		if out, ok := outputs[state]; ok {
 			d.c.policies = nil
@@ -65,12 +65,12 @@ func TestTheSidesOfAnArbitrationMayRunPumiQuote(t *testing.T) {
 }
 
 // Verifies: QIX-005
-func TestARunThatIsNotAJudgeIsNotGrantedPumiQuote(t *testing.T) {
+func TestARunThatIsNotAJudgeIsNotGrantedForm31Quote(t *testing.T) {
 	t.Parallel()
 	k, r := firstWorkflowKernel(t, Project{}, treeFiles{})
 	withGrants(k)
 	commands := documentOf(t, mustRequest(t, r, "planning", k.states["planning"].GetInvoke())).GetCapabilities().GetCommands()
-	if slices.ContainsFunc(commands, func(c string) bool { return strings.HasPrefix(c, "pumi-quote") }) {
-		t.Errorf("the planning run's commands %q hold pumi-quote", commands)
+	if slices.ContainsFunc(commands, func(c string) bool { return strings.HasPrefix(c, "form31-quote") }) {
+		t.Errorf("the planning run's commands %q hold form31-quote", commands)
 	}
 }

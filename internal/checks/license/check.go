@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package license
 
@@ -105,7 +105,7 @@ func (p *Policy) problems(licenses []string, exc *Exception) []string {
 		case !slices.Contains(p.ByException, l):
 			out = append(out, "is under "+l+", which is not an allowed license (decision 0075)")
 		case exc == nil:
-			out = append(out, "is under "+l+", which passes only with an exception in .pumi/license-exceptions.json (decisions 0075 and 0078)")
+			out = append(out, "is under "+l+", which passes only with an exception in .form31/license-exceptions.json (decisions 0075 and 0078)")
 		}
 	}
 	// An exception for a license that Trivy does not detect is reported

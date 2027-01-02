@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package cli
 
@@ -9,13 +9,13 @@ import (
 	"strings"
 	"testing"
 
-	"getpumi.dev/pumi/api/events"
-	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
-	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
+	"form31.dev/form31/api/events"
+	controlplanev1alpha1 "form31.dev/form31/api/gen/form31/controlplane/v1alpha1"
+	"form31.dev/form31/api/gen/form31/controlplane/v1alpha1/controlplanev1alpha1connect"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	runnerv1alpha1 "form31.dev/form31/api/gen/form31/runner/v1alpha1"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
 )
 
 // fakeView is a view whose GetWorkflow returns its workflow, or err when it
@@ -34,7 +34,7 @@ func (f fakeView) GetWorkflow(context.Context, *controlplanev1alpha1.GetWorkflow
 }
 
 // approvalWorkflow is a workflow whose state of the mergeApproval gate is
-// not named awaiting-approval, so that a test shows that pumi status finds
+// not named awaiting-approval, so that a test shows that f31 status finds
 // it by its gate.
 var approvalWorkflow = &workflowv1alpha1.Workflow{
 	Initial: "planning",
@@ -53,7 +53,7 @@ func planning(t *testing.T, plan, inv string) *eventsv1alpha1.InvocationRequeste
 		Invocation: inv, IdempotencyKey: inv, Role: harnessv1alpha1.Role_ROLE_AGENT,
 		Component:     &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_AGENT_RUN},
 		Input:         &harnessv1alpha1.Input{Tree: "tree-0", BaseTree: "tree-0"},
-		OutputMessage: "pumi.workflow.v1alpha1.PlanningOutput",
+		OutputMessage: "form31.workflow.v1alpha1.PlanningOutput",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -61,7 +61,7 @@ func planning(t *testing.T, plan, inv string) *eventsv1alpha1.InvocationRequeste
 	return req
 }
 
-// statusRun runs pumi status on log with the workflow wf, and returns its
+// statusRun runs f31 status on log with the workflow wf, and returns its
 // output.
 func statusRun(t *testing.T, log *fakeLog, wf *workflowv1alpha1.Workflow) string {
 	t.Helper()
@@ -73,13 +73,13 @@ func statusRun(t *testing.T, log *fakeLog, wf *workflowv1alpha1.Workflow) string
 		},
 	})
 	if err != nil {
-		t.Fatalf("pumi status: %v; %s", err, stderr.String())
+		t.Fatalf("f31 status: %v; %s", err, stderr.String())
 	}
 	return out.String()
 }
 
 // TestStatusShowsTheChangesWithTheApprovalRequest: for a plan in the state
-// of the mergeApproval gate, pumi status shows its approval request: the
+// of the mergeApproval gate, f31 status shows its approval request: the
 // tree to approve, which is the input tree of its last invocation, and the
 // changes of its last planning output, or none; a plan in another state
 // shows none (decisions 0321 and 0326).
@@ -125,10 +125,10 @@ func TestStatusShowsTheChangesWithTheApprovalRequest(t *testing.T) {
 		"",
 	}, "\n")
 	if !strings.Contains(out, want) {
-		t.Errorf("pumi status wrote\n%s\nwant it to hold\n%s", out, want)
+		t.Errorf("f31 status wrote\n%s\nwant it to hold\n%s", out, want)
 	}
 	if strings.Contains(out, "Approval request: r") || strings.Contains(out, "Other.") {
-		t.Errorf("pumi status wrote an approval request for a plan in a state of no mergeApproval gate:\n%s", out)
+		t.Errorf("f31 status wrote an approval request for a plan in a state of no mergeApproval gate:\n%s", out)
 	}
 }
 
@@ -179,9 +179,9 @@ func TestTheApprovalRequestListsTheChangesALaterPlanningLeftOut(t *testing.T) {
 		"",
 	}, "\n")
 	if !strings.Contains(out, want) {
-		t.Errorf("pumi status wrote\n%s\nwant it to hold\n%s", out, want)
+		t.Errorf("f31 status wrote\n%s\nwant it to hold\n%s", out, want)
 	}
 	if strings.Count(out, "left out or worded otherwise") != 1 {
-		t.Errorf("pumi status wrote withdrawn changes for a plan with none:\n%s", out)
+		t.Errorf("f31 status wrote withdrawn changes for a plan with none:\n%s", out)
 	}
 }

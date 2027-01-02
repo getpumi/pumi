@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package shared
 
@@ -17,7 +17,7 @@ type SignOff struct {
 // compares trailer keys without regard to case. The lines may be anywhere in
 // the message, as git commit --signoff puts them in the last paragraph but a
 // person may add one by hand. make dco (decision 0070) and the task check-dco
-// of pumi-checks (merge gates MRG-003) both read sign-offs with it.
+// of form31-checks (merge gates MRG-003) both read sign-offs with it.
 func SignOffs(message string) []SignOff {
 	const key = "signed-off-by:"
 	var out []SignOff

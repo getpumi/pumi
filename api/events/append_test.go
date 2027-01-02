@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package events
 
@@ -53,7 +53,7 @@ var decision0156 = map[string][]Appender{
 	// The kernel records a merge in doubt that the forge adapter says
 	// happened (approved-merge AMG-009).
 	TypeMergePerformed: {AppenderKernel, AppenderRunnerReportExternalAction},
-	// A person brings in the result of an outside check with pumi ingest
+	// A person brings in the result of an outside check with f31 ingest
 	// until the forge adapter does (merge gates MRG-006).
 	TypeCheckIngested: {AppenderRunnerReportExternalAction, AppenderPerson},
 	// The kernel's trunk check records a commit without an attestation
@@ -136,7 +136,7 @@ func TestMayAppend(t *testing.T) {
 			}
 		}
 	}
-	if MayAppend("dev.getpumi.no.such.type", AppenderKernel) {
+	if MayAppend("dev.form31.no.such.type", AppenderKernel) {
 		t.Error("MayAppend allows a type that does not exist")
 	}
 }

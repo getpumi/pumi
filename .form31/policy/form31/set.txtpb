@@ -1,0 +1,138 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: The Form 31 Authors
+
+# Form 31's own set (decision 0411, own-repository-level OWN-001): the profile
+# self-development, which Form 31's own runs choose through .form31/form31.lock.txtpb.
+# It has no policy file; it takes the public set's policies, which it names by
+# version and digest. The schema is form31.policy.v1alpha1.PolicySet.
+#
+# The profile is the draft of profiles.md (decision 0046), except that plan
+# review and the conformance audit enforce, so that a failure after their
+# attempts is argued out by arbitration (decision 0493): scope warns, the
+# coupling and size budgets and every other settable gate enforce, only merge approval requires a person's
+# approval, the warnings cap is 20 and parallelism is off. Like the public
+# default, plan review, ambiguity and conformance warn on a judge from the
+# same maker as the work (decision 0259). The values the draft does not give
+# are those of .form31/form31.txtpb before the lock (decision 0416): 2 attempts
+# for every gate and for in-doubt, 1 reviewer for plan review and
+# conformance, the thresholds of decision 0398, each gate's usage budget at
+# the project's hard caps. Its required outside checks are the jobs of
+# .github/workflows/ci.yml, which the main ruleset requires, so that Form 31
+# merges only after CI passed and the published decision shows it (decisions
+# 0065 and 0575, own-merge OMG-001).
+name: "form31"
+version: "0.2.0"
+public {
+  name: "public"
+  version: "0.10.0"
+  digest: "sha256:8818b5c95b9f37d272468478005f65d47282caff306c47e952a70b84395586d8"
+}
+profiles {
+  key: "self-development"
+  value {
+    parallelism: 1
+    warnings_cap: 20
+    outside_checks_enforced: ["image", "test", "lint", "dco", "spdx", "imports", "license", "buf", "cedar"]
+    in_doubt_max_attempts: 2
+    metric_thresholds { key: "function.cyclomatic_complexity" value: 47 }
+    metric_thresholds { key: "function.parameters" value: 16 }
+    gates {
+      key: "ambiguity"
+      value {
+        max_attempts: 2
+        usage_budget { tokens: 100000000 cost_microdollars: 50000000 seconds: 14400 }
+        other_maker: OTHER_MAKER_WARN
+      }
+    }
+    gates {
+      key: "budgets"
+      value {
+        max_attempts: 2
+        usage_budget { tokens: 100000000 cost_microdollars: 50000000 seconds: 14400 }
+      }
+    }
+    gates {
+      key: "checks"
+      value {
+        max_attempts: 2
+        usage_budget { tokens: 100000000 cost_microdollars: 50000000 seconds: 14400 }
+      }
+    }
+    gates {
+      key: "confirmation"
+      value {
+        max_attempts: 2
+        usage_budget { tokens: 100000000 cost_microdollars: 50000000 seconds: 14400 }
+      }
+    }
+    gates {
+      key: "conformance"
+      value {
+        max_attempts: 2
+        reviewers: 1
+        usage_budget { tokens: 100000000 cost_microdollars: 50000000 seconds: 14400 }
+        other_maker: OTHER_MAKER_WARN
+      }
+    }
+    gates {
+      key: "dco"
+      value {
+        max_attempts: 2
+        usage_budget { tokens: 100000000 cost_microdollars: 50000000 seconds: 14400 }
+      }
+    }
+    gates {
+      key: "door"
+      value {
+        max_attempts: 2
+        usage_budget { tokens: 100000000 cost_microdollars: 50000000 seconds: 14400 }
+      }
+    }
+    gates {
+      key: "mergeApproval"
+      value {
+        max_attempts: 2
+        usage_budget { tokens: 100000000 cost_microdollars: 50000000 seconds: 14400 }
+        approval_required: true
+      }
+    }
+    gates {
+      key: "outsideChecks"
+      value {
+        max_attempts: 2
+        usage_budget { tokens: 100000000 cost_microdollars: 50000000 seconds: 14400 }
+      }
+    }
+    gates {
+      key: "planReview"
+      value {
+        max_attempts: 2
+        reviewers: 1
+        usage_budget { tokens: 100000000 cost_microdollars: 50000000 seconds: 14400 }
+        other_maker: OTHER_MAKER_WARN
+      }
+    }
+    gates {
+      key: "refinementCheck"
+      value {
+        max_attempts: 2
+        usage_budget { tokens: 100000000 cost_microdollars: 50000000 seconds: 14400 }
+      }
+    }
+    gates {
+      key: "scope"
+      value {
+        max_attempts: 2
+        usage_budget { tokens: 100000000 cost_microdollars: 50000000 seconds: 14400 }
+        response: RESPONSE_WARN
+      }
+    }
+    gates {
+      key: "spec"
+      value {
+        max_attempts: 2
+        usage_budget { tokens: 100000000 cost_microdollars: 50000000 seconds: 14400 }
+      }
+    }
+  }
+}

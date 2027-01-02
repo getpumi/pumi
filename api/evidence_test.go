@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package api
 
@@ -8,8 +8,8 @@ import (
 	"slices"
 	"testing"
 
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -32,12 +32,12 @@ func bundleHasProperty(t *testing.T, name, schema, property string) bool {
 }
 
 // checkEvidenceList fails the test unless the field evidence of md is a list
-// of pumi.harness.v1alpha1.Evidence.
+// of form31.harness.v1alpha1.Evidence.
 func checkEvidenceList(t *testing.T, md protoreflect.MessageDescriptor) {
 	t.Helper()
 	f := fieldOf(t, md, "evidence")
-	if !f.IsList() || f.Message() == nil || f.Message().FullName() != "pumi.harness.v1alpha1.Evidence" {
-		t.Errorf("%s.evidence is not a list of pumi.harness.v1alpha1.Evidence", md.FullName())
+	if !f.IsList() || f.Message() == nil || f.Message().FullName() != "form31.harness.v1alpha1.Evidence" {
+		t.Errorf("%s.evidence is not a list of form31.harness.v1alpha1.Evidence", md.FullName())
 	}
 }
 
@@ -50,8 +50,8 @@ func checkJudgeOutput(t *testing.T, name string) {
 		t.Fatalf("Output(%q): %v", name, err)
 	}
 	f := fieldOf(t, mt.Descriptor(), "points")
-	if !f.IsList() || f.Message() == nil || f.Message().FullName() != "pumi.harness.v1alpha1.Point" {
-		t.Errorf("%s.points is not a list of pumi.harness.v1alpha1.Point", name)
+	if !f.IsList() || f.Message() == nil || f.Message().FullName() != "form31.harness.v1alpha1.Point" {
+		t.Errorf("%s.points is not a list of form31.harness.v1alpha1.Point", name)
 	}
 	if !bundleHasProperty(t, name, schema, "points") {
 		t.Errorf("the JSON Schema of %s has no property points", name)
@@ -62,11 +62,11 @@ func checkJudgeOutput(t *testing.T, name string) {
 func TestEveryJudgeOutputListsItsPointsWithEvidence(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{
-		"pumi.workflow.v1alpha1.PlanReviewOutput",
-		"pumi.workflow.v1alpha1.RefinementCheckOutput",
-		"pumi.workflow.v1alpha1.SecondOpinion",
-		"pumi.workflow.v1alpha1.AnswerComparison",
-		"pumi.events.v1alpha1.VerdictRecorded",
+		"form31.workflow.v1alpha1.PlanReviewOutput",
+		"form31.workflow.v1alpha1.RefinementCheckOutput",
+		"form31.workflow.v1alpha1.SecondOpinion",
+		"form31.workflow.v1alpha1.AnswerComparison",
+		"form31.events.v1alpha1.VerdictRecorded",
 	} {
 		checkJudgeOutput(t, name)
 	}
@@ -163,7 +163,7 @@ func checkFields(t *testing.T, md protoreflect.MessageDescriptor, fields map[str
 }
 
 // Verifies: EVD-010, EVD-011, NCK-007
-func TestAQuoteNamesUnitsAndHoldsWhatPumiResolved(t *testing.T) {
+func TestAQuoteNamesUnitsAndHoldsWhatForm31Resolved(t *testing.T) {
 	t.Parallel()
 	units := map[string]protoreflect.FieldNumber{"unit": 5, "last_unit": 6, "parser": 7, "parser_sha256": 8, "blob": 9}
 	checkFields(t, (&harnessv1alpha1.Evidence_Quote{}).ProtoReflect().Descriptor(), units, protoreflect.StringKind)

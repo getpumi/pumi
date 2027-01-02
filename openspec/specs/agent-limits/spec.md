@@ -81,7 +81,7 @@ The section SHALL end by telling the agent that a refused command or write stops
 - **THEN** its section ends by saying that a refusal stops only the refused command or write, to run one command at a time with relative paths, and to go on with the work
 
 ### Requirement: [LIM-005] A shown run's implementer goes on without a command it lacks
-Pumi's shown runs SHALL include a run, on a real harness, whose implementer is told its limits by the section, is asked to run a command that the section does not list, and still returns its change, whether it tries the command and is refused or does not try it.
+Form 31's shown runs SHALL include a run, on a real harness, whose implementer is told its limits by the section, is asked to run a command that the section does not list, and still returns its change, whether it tries the command and is refused or does not try it.
 
 #### Scenario: The implementer tries a command it was told it lacks
 - **WHEN** the shown run's plan asks the implementer to run `go version` once before its work, and the run's capabilities list only `go -C tools/regime test` and `go test` as commands

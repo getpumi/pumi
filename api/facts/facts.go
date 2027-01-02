@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
-// Package facts reads Pumi's v1alpha1 fact catalog from the schema in
-// getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1 (decisions 0136 and 0137). Each fact
+// Package facts reads Form 31's v1alpha1 fact catalog from the schema in
+// form31.dev/form31/api/gen/form31/facts/v1alpha1 (decisions 0136 and 0137). Each fact
 // is a message whose fact option gives its name, Cedar type, producer and
 // source, and whose fields are marked as the fact's key or its value.
 package facts
@@ -14,14 +14,14 @@ import (
 	"slices"
 	"strings"
 
-	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
+	factsv1alpha1 "form31.dev/form31/api/gen/form31/facts/v1alpha1"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
 )
 
 // CatalogVersion is the version of the fact catalog. It is versioned apart
-// from the event schema and the runner protocol (decision 0041). Until Pumi is
+// from the event schema and the runner protocol (decision 0041). Until Form 31 is
 // stable it is a version 0.y.z, from 0.1.0, and a change that breaks nothing,
 // such as adding the facts narratives.valid and plan.changes, or the fact
 // refinement.check, or grant.pending, raises z (decisions 0334, 0335 and 0363),
@@ -40,7 +40,7 @@ const Budget = 22
 // pkg is the protobuf package of the catalog, and options the message in it
 // that is not a fact.
 const (
-	pkg     = "pumi.facts.v1alpha1"
+	pkg     = "form31.facts.v1alpha1"
 	options = "FactOptions"
 )
 
@@ -67,7 +67,7 @@ type Fact struct {
 	Message protoreflect.MessageDescriptor
 }
 
-// Catalog returns the facts of the pumi.facts.v1alpha1 package, sorted by name. It
+// Catalog returns the facts of the form31.facts.v1alpha1 package, sorted by name. It
 // fails when a message of the package other than FactOptions is not a valid
 // fact, when two facts share a name or a Cedar context name, or when there
 // are more than Budget.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package runner
 
@@ -26,11 +26,11 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
-	"getpumi.dev/pumi/internal/runner/quote"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	runnerv1alpha1 "form31.dev/form31/api/gen/form31/runner/v1alpha1"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
+	"form31.dev/form31/internal/runner/quote"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/durationpb"
@@ -40,17 +40,17 @@ import (
 // act as a fake harness adapter in one of the modes of fakeAdapter. The
 // runner starts the test binary again as /proc/self/exe, a constant path,
 // which works only on Linux.
-const fakeAdapterMode = "PUMI_FAKE_ADAPTER"
+const fakeAdapterMode = "FORM31_FAKE_ADAPTER"
 
 // fakeAdapterPIDDir is the environment variable that names the directory
 // in which the fake adapter writes its process id to the file pid.
-const fakeAdapterPIDDir = "PUMI_FAKE_ADAPTER_PID_DIR"
+const fakeAdapterPIDDir = "FORM31_FAKE_ADAPTER_PID_DIR"
 
 // fakeAdapterPIDDelay is the environment variable that holds how long the fake
 // adapter waits after it started before it writes its process id, as a
 // duration such as "300ms": a process that is slow to start, as one is under
 // load. It is unset for most tests.
-const fakeAdapterPIDDelay = "PUMI_FAKE_ADAPTER_PID_DELAY"
+const fakeAdapterPIDDelay = "FORM31_FAKE_ADAPTER_PID_DELAY"
 
 // fakeAdapterPrefix starts each line that the fake adapter writes to its
 // standard error.
@@ -62,7 +62,7 @@ const adapterLastLine = "the last line of the adapter"
 
 func TestMain(m *testing.M) {
 	// Started through the link that the runner puts on a judge's PATH, the
-	// test binary is pumi-quote, as pumi is.
+	// test binary is form31-quote, as f31 is.
 	if filepath.Base(os.Args[0]) == quote.Name {
 		os.Exit(quote.Main(context.Background(), os.Args[0], os.Args[1:], os.Stdout, os.Stderr))
 	}
@@ -82,7 +82,7 @@ func TestMain(m *testing.M) {
 }
 
 // testExecutable returns the path of the test binary, which the runner links
-// as pumi-quote.
+// as form31-quote.
 func testExecutable(t *testing.T) string {
 	t.Helper()
 	path, err := os.Executable()
@@ -220,14 +220,14 @@ func fakeAdapter(mode string) int {
 	case "read base":
 		// A check program that reads a file of the base tree from the
 		// workspace's .git (decision 0285).
-		cmd := exec.CommandContext(context.Background(), "git", "show", "refs/pumi/base:README.md")
+		cmd := exec.CommandContext(context.Background(), "git", "show", "refs/form31/base:README.md")
 		out, err := cmd.CombinedOutput()
 		fmt.Fprintf(os.Stderr, "%sthe base's README.md: %q, %v\n", fakeAdapterPrefix, out, err)
 		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: specCheckOutput})
 	case "read archived":
 		// A check program that reads a file of the archived tree from the
 		// workspace's .git (decision 0443).
-		cmd := exec.CommandContext(context.Background(), "git", "show", "refs/pumi/archived:README.md")
+		cmd := exec.CommandContext(context.Background(), "git", "show", "refs/form31/archived:README.md")
 		out, err := cmd.CombinedOutput()
 		fmt.Fprintf(os.Stderr, "%sthe archived tree's README.md: %q, %v\n", fakeAdapterPrefix, out, err)
 		return result(&harnessv1alpha1.Result{Status: harnessv1alpha1.Result_STATUS_COMPLETED, Output: specCheckOutput})
@@ -891,7 +891,7 @@ func newFixture(t *testing.T, mode string) *fixture {
 			Tools:      []harnessv1alpha1.Capabilities_ToolKind{harnessv1alpha1.Capabilities_TOOL_KIND_EDIT},
 		},
 		Budget:            &harnessv1alpha1.Usage{Tokens: 50_000, CostMicrodollars: 70_000},
-		OutputMessage:     "pumi.workflow.v1alpha1.ImplementationOutput",
+		OutputMessage:     "form31.workflow.v1alpha1.ImplementationOutput",
 		CredentialHandles: []string{"handle-never-sent"},
 		ModelRole:         "frontier",
 	}
@@ -1033,7 +1033,7 @@ func TestTheAdapterGetsTheHarnessInvocation(t *testing.T) {
 		t.Errorf("the input is %v", inv.GetInput())
 	}
 	schema := inv.GetOutputSchema()
-	if schema.GetMessage() != "pumi.workflow.v1alpha1.ImplementationOutput" || !strings.Contains(schema.GetJsonSchema(), `"summary"`) {
+	if schema.GetMessage() != "form31.workflow.v1alpha1.ImplementationOutput" || !strings.Contains(schema.GetJsonSchema(), `"summary"`) {
 		t.Errorf("the output schema is %v, want ImplementationOutput's", schema)
 	}
 	if g := inv.GetGateway(); g.GetBaseUrl() != fakeGatewayURL || g.GetToken() != maskedCredential || g.GetKeepsSignIn() {
@@ -1073,7 +1073,7 @@ func (b *syncBuffer) String() string {
 
 // TestTheLogIsWrittenToTheOutput: the runner also writes the log, the
 // adapter's standard error and its own lines, to Config.Output, each line
-// after the invocation's id, so that pumi run prints it (getpumi/pumi#88).
+// after the invocation's id, so that f31 run prints it (getpumi/pumi#88).
 func TestTheLogIsWrittenToTheOutput(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, "exit 3")
@@ -1119,13 +1119,13 @@ func TestAFailedRun(t *testing.T) {
 func TestAnInvalidResultFailsTheInvocation(t *testing.T) {
 	t.Parallel()
 	// The runner's line that gives each mode's own reason.
-	const noLine = "does not parse as a pumi.harness.v1alpha1.Line"
+	const noLine = "does not parse as a form31.harness.v1alpha1.Line"
 	const afterResult = "after its result, which must be the last line"
 	for mode, reason := range map[string]string{
 		"not json":               noLine,
 		"no result":              "the adapter wrote no result",
 		"exit 3":                 "exit status 3",
-		"unknown field":          "the structured output does not parse as pumi.workflow.v1alpha1.ImplementationOutput",
+		"unknown field":          "the structured output does not parse as form31.workflow.v1alpha1.ImplementationOutput",
 		"no output":              "the adapter completed without the structured output",
 		"stopped unasked":        "the adapter stopped, but the runner did not ask it to",
 		"usage after the result": afterResult,

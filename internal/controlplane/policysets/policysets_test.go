@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package policysets
 
@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"getpumi.dev/pumi/api/policy"
+	"form31.dev/form31/api/policy"
 )
 
 // files is a repository's files by path, read as a trunk's commit is.
@@ -60,10 +60,10 @@ profiles {
 const forbidSpec = `@id("own.no-spec")
 forbid (
   principal,
-  action == Pumi::Action::"spec",
+  action == Form31::Action::"spec",
   resource
 )
-when { resource in Pumi::Project::"p1" };
+when { resource in Form31::Project::"p1" };
 `
 
 // repo returns a repository with the project's own set, and the lock that
@@ -73,7 +73,7 @@ func repo(t *testing.T) files {
 	f := files{"policy/own/set.txtpb": ownSetText(t), "policy/own/forbid.cedar": forbidSpec}
 	own := Digest([]byte(f["policy/own/set.txtpb"]), map[string][]byte{"forbid.cedar": []byte(forbidSpec)})
 	version, digest := publicPin(t)
-	f["pumi.lock.txtpb"] = fmt.Sprintf(`profile: "own"
+	f["form31.lock.txtpb"] = fmt.Sprintf(`profile: "own"
 profile_set: "own"
 sets { name: "public" version: %q digest: %q }
 sets { name: "own" version: "0.2.0" digest: %q directory: "policy/own" }
@@ -83,14 +83,14 @@ sets { name: "own" version: "0.2.0" digest: %q directory: "policy/own" }
 
 // load loads the level of f's lock.
 func load(f files) (Level, error) {
-	return Load("pumi.lock.txtpb", f.read)
+	return Load("form31.lock.txtpb", f.read)
 }
 
 // Verifies: LVL-002, LVL-004
 func TestALockThatPinsThePublicSetChoosesDefault(t *testing.T) {
 	t.Parallel()
 	version, digest := publicPin(t)
-	f := files{"pumi.lock.txtpb": fmt.Sprintf(`profile: "default"
+	f := files{"form31.lock.txtpb": fmt.Sprintf(`profile: "default"
 profile_set: "public"
 sets { name: "public" version: %q digest: %q }
 `, version, digest)}
@@ -114,7 +114,7 @@ sets { name: "public" version: %q digest: %q }
 	if len(level.Policies) != 1 || level.Policies[0].Name != "public/gates.cedar" || !strings.Contains(level.Policies[0].Text, `@id("gate.spec")`) {
 		t.Errorf("the policies are %v, want the public set's gates.cedar", level.Policies)
 	}
-	if level.Lock.Name != "pumi.lock.txtpb" || level.Lock.Text != f["pumi.lock.txtpb"] {
+	if level.Lock.Name != "form31.lock.txtpb" || level.Lock.Text != f["form31.lock.txtpb"] {
 		t.Errorf("the lock is %+v, want the lock file", level.Lock)
 	}
 }
@@ -221,7 +221,7 @@ func TestTheDefaultProfileChecksTwoMetricsAndTheBudgetsGateWarns(t *testing.T) {
 }
 
 // Verifies: LVL-003
-func TestARefusalNamesTheSetAndWhatPumiFound(t *testing.T) {
+func TestARefusalNamesTheSetAndWhatForm31Found(t *testing.T) {
 	t.Parallel()
 	version, digest := publicPin(t)
 	tests := []struct {
@@ -237,18 +237,18 @@ func TestARefusalNamesTheSetAndWhatPumiFound(t *testing.T) {
 			f["policy/own/set.txtpb"] = strings.Replace(f["policy/own/set.txtpb"], `version: "0.2.0"`, `version: "0.3.0"`, 1)
 		}, []string{`set "own"`, `"0.3.0"`}},
 		{"another public set", false, func(f files) {
-			f["pumi.lock.txtpb"] = strings.Replace(f["pumi.lock.txtpb"], fmt.Sprintf("version: %q", version), `version: "9.9.9"`, 1)
+			f["form31.lock.txtpb"] = strings.Replace(f["form31.lock.txtpb"], fmt.Sprintf("version: %q", version), `version: "9.9.9"`, 1)
 		}, []string{`public set`, version, digest}},
 		{"a lock with no public set", false, withoutPublic, []string{`public set`, version, digest}},
 		{"an unknown profile", false, func(f files) {
-			f["pumi.lock.txtpb"] = strings.Replace(f["pumi.lock.txtpb"], `profile: "own"`, `profile: "strict"`, 1)
+			f["form31.lock.txtpb"] = strings.Replace(f["form31.lock.txtpb"], `profile: "own"`, `profile: "strict"`, 1)
 		}, []string{`"strict"`}},
 		{"a profile set the lock does not pin", false, func(f files) {
-			f["pumi.lock.txtpb"] = strings.Replace(f["pumi.lock.txtpb"], `profile_set: "own"`, `profile_set: "other"`, 1)
+			f["form31.lock.txtpb"] = strings.Replace(f["form31.lock.txtpb"], `profile_set: "own"`, `profile_set: "other"`, 1)
 		}, []string{`"other"`}},
 		{"a lock that does not parse", false, func(f files) {
-			f["pumi.lock.txtpb"] += "not text format {"
-		}, []string{"pumi.lock.txtpb"}},
+			f["form31.lock.txtpb"] += "not text format {"
+		}, []string{"form31.lock.txtpb"}},
 		{"a set file that does not parse", false, func(f files) {
 			f["policy/own/set.txtpb"] += "not text format {"
 		}, []string{`policy/own/set.txtpb`}},
@@ -262,20 +262,20 @@ func TestARefusalNamesTheSetAndWhatPumiFound(t *testing.T) {
 			f["policy/own/set.txtpb"] = strings.Replace(f["policy/own/set.txtpb"], `key: "spec"`, `key: "speck"`, 1)
 		}, []string{`"speck"`}},
 		{"a second set named public, with a directory", false, func(f files) {
-			f["pumi.lock.txtpb"] += `sets { name: "public" version: "0.2.0" digest: "sha256:0" directory: "policy/own" }` + "\n"
+			f["form31.lock.txtpb"] += `sets { name: "public" version: "0.2.0" digest: "sha256:0" directory: "policy/own" }` + "\n"
 		}, []string{`"public"`, `"policy/own"`, `"0.2.0"`}},
 		{"a set pinned twice", false, func(f files) {
-			for _, l := range strings.Split(f["pumi.lock.txtpb"], "\n") {
+			for _, l := range strings.Split(f["form31.lock.txtpb"], "\n") {
 				if strings.Contains(l, `name: "own"`) {
-					f["pumi.lock.txtpb"] += l + "\n"
+					f["form31.lock.txtpb"] += l + "\n"
 				}
 			}
 		}, []string{`"own"`, "more than once"}},
 		{"a set with no directory", true, func(f files) {
-			f["pumi.lock.txtpb"] = strings.Replace(f["pumi.lock.txtpb"], ` directory: "policy/own"`, "", 1)
+			f["form31.lock.txtpb"] = strings.Replace(f["form31.lock.txtpb"], ` directory: "policy/own"`, "", 1)
 		}, []string{`set "own"`, "no directory"}},
 		{"a set directory outside the repository", true, func(f files) {
-			f["pumi.lock.txtpb"] = strings.Replace(f["pumi.lock.txtpb"], `directory: "policy/own"`, `directory: "../own"`, 1)
+			f["form31.lock.txtpb"] = strings.Replace(f["form31.lock.txtpb"], `directory: "policy/own"`, `directory: "../own"`, 1)
 		}, []string{`set "own"`, `"../own"`, "not inside the repository"}},
 		{"a policy file outside the set's directory", false, func(f files) {
 			f["policy/own/set.txtpb"] = strings.Replace(f["policy/own/set.txtpb"], `policies: "forbid.cedar"`, `policies: "sub/forbid.cedar"`, 1)
@@ -297,12 +297,12 @@ func TestARefusalNamesTheSetAndWhatPumiFound(t *testing.T) {
 // withoutPublic takes the public set out of f's lock.
 func withoutPublic(f files) {
 	lines := []string{}
-	for _, l := range strings.Split(f["pumi.lock.txtpb"], "\n") {
+	for _, l := range strings.Split(f["form31.lock.txtpb"], "\n") {
 		if !strings.Contains(l, `name: "public"`) {
 			lines = append(lines, l)
 		}
 	}
-	f["pumi.lock.txtpb"] = strings.Join(lines, "\n")
+	f["form31.lock.txtpb"] = strings.Join(lines, "\n")
 }
 
 // wantRefusal checks that f's level does not load, with a refusal that names
@@ -325,13 +325,13 @@ func wantRefusal(t *testing.T, f files, wants []string) {
 func repin(t *testing.T, f files) {
 	t.Helper()
 	own := Digest([]byte(f["policy/own/set.txtpb"]), map[string][]byte{"forbid.cedar": []byte(f["policy/own/forbid.cedar"])})
-	lines := strings.Split(f["pumi.lock.txtpb"], "\n")
+	lines := strings.Split(f["form31.lock.txtpb"], "\n")
 	for i, l := range lines {
 		if strings.Contains(l, `name: "own"`) {
 			lines[i] = fmt.Sprintf(`sets { name: "own" version: "0.2.0" digest: %q directory: "policy/own" }`, own)
 		}
 	}
-	f["pumi.lock.txtpb"] = strings.Join(lines, "\n")
+	f["form31.lock.txtpb"] = strings.Join(lines, "\n")
 }
 
 // Verifies: LVL-009
@@ -342,7 +342,7 @@ func TestAProjectSetWithAPermitIsRefused(t *testing.T) {
 @id("own.scope")
 permit (
   principal,
-  action == Pumi::Action::"scope",
+  action == Form31::Action::"scope",
   resource
 );
 `

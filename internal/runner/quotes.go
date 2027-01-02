@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package runner
 
@@ -12,11 +12,11 @@ import (
 	"slices"
 	"strings"
 
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
-	"getpumi.dev/pumi/internal/runner/quote"
-	"getpumi.dev/pumi/internal/shared"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
+	"form31.dev/form31/internal/runner/quote"
+	"form31.dev/form31/internal/shared"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -47,25 +47,25 @@ func (r *run) quoteRules(ctx context.Context) ([]quote.Rule, error) {
 	return rules, nil
 }
 
-// quoteIndexCommand is the command of pumi-quote that the kernel grants every
+// quoteIndexCommand is the command of form31-quote that the kernel grants every
 // judge and every side (quote-index QIX-005); a run whose grant holds it gets
-// pumi-quote on its PATH.
-const quoteIndexCommand = "pumi-quote index"
+// form31-quote on its PATH.
+const quoteIndexCommand = "form31-quote index"
 
-// prepareQuote makes the directory of pumi-quote beside the workspace work of
-// a run whose grant holds pumi-quote, with the project's parsers, the handoff
+// prepareQuote makes the directory of form31-quote beside the workspace work of
+// a run whose grant holds form31-quote, with the project's parsers, the handoff
 // document and a checkout of the judged trees, which the run cannot change, so
-// that pumi-quote shows what the runner resolves the quotes in. It returns
+// that form31-quote shows what the runner resolves the quotes in. It returns
 // the read paths that the harness's commands need to run it; the run's PATH
 // starts with the directory (quote-index QIX-005, QIX-006). It returns nothing
-// for a run not granted pumi-quote, and fails when the runner has no program
+// for a run not granted form31-quote, and fails when the runner has no program
 // for one that is.
 func (r *run) prepareQuote(ctx context.Context, work string, trees workspaceTrees) ([]string, error) {
 	if !slices.Contains(r.doc.GetCapabilities().GetCommands(), quoteIndexCommand) {
 		return nil, nil
 	}
 	if r.cfg.QuoteProgram == "" {
-		return nil, fmt.Errorf("the run is granted pumi-quote, and the runner has no pumi-quote program")
+		return nil, fmt.Errorf("the run is granted form31-quote, and the runner has no form31-quote program")
 	}
 	rules, err := r.quoteRules(ctx)
 	if err != nil {
@@ -74,12 +74,12 @@ func (r *run) prepareQuote(ctx context.Context, work string, trees workspaceTree
 	parent := filepath.Dir(work)
 	judged := filepath.Join(parent, "quote-tree")
 	if err := r.repo.checkout(ctx, trees, judged, filepath.Join(parent, "quote-tree-index")); err != nil {
-		return nil, fmt.Errorf("the judged tree of pumi-quote could not be checked out: %w", err)
+		return nil, fmt.Errorf("the judged tree of form31-quote could not be checked out: %w", err)
 	}
 	dir := filepath.Join(parent, "quote")
 	setup := quote.Setup{Program: r.cfg.QuoteProgram, Workspace: judged, Handoff: r.doc.GetHandoff().GetDocument(), Rules: rules}
 	if err := quote.WriteDir(dir, setup); err != nil {
-		return nil, fmt.Errorf("the directory of pumi-quote: %w", err)
+		return nil, fmt.Errorf("the directory of form31-quote: %w", err)
 	}
 	r.quoteDir = dir
 	program := r.cfg.QuoteProgram
@@ -89,7 +89,7 @@ func (r *run) prepareQuote(ctx context.Context, work string, trees workspaceTree
 	return []string{dir, judged, filepath.Dir(program)}, nil
 }
 
-// withQuotePath returns env with the directory of pumi-quote first on its
+// withQuotePath returns env with the directory of form31-quote first on its
 // PATH, when the run has one.
 func (r *run) withQuotePath(env []string) []string {
 	if r.quoteDir == "" {

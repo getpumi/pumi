@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package conformance
 
@@ -24,10 +24,10 @@ import (
 	"testing"
 	"time"
 
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
-	forgev1alpha1 "getpumi.dev/pumi/api/gen/pumi/forge/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	factsv1alpha1 "form31.dev/form31/api/gen/form31/facts/v1alpha1"
+	forgev1alpha1 "form31.dev/form31/api/gen/form31/forge/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )
@@ -35,7 +35,7 @@ import (
 // The fake forge adapter is the test binary, run again with fakeForgeEnv set
 // to its fault, which makes it break one rule, or to noFault.
 const (
-	fakeForgeEnv = "PUMI_CONFORMANCE_FAKE_FORGE"
+	fakeForgeEnv = "FORM31_CONFORMANCE_FAKE_FORGE"
 	noFault      = "none"
 )
 
@@ -68,9 +68,9 @@ const (
 	faultUnfetchedTrunk   = "reports the new trunk commit without fetching it"
 	faultShallowTrunk     = "fetches the trunk with depth 1"
 	faultUpdatePushes     = "pushes a branch during the update"
-	faultNoStart          = "creates no refs/pumi/start"
-	faultStartElsewhere   = "creates refs/pumi/start at another commit"
-	faultStartMoved       = "moves an existing refs/pumi/start"
+	faultNoStart          = "creates no refs/form31/start"
+	faultStartElsewhere   = "creates refs/form31/start at another commit"
+	faultStartMoved       = "moves an existing refs/form31/start"
 
 	faultDismissedAsRequested = "reports a dismissed review as requesting changes"
 	faultRequestedAsCommented = "reports a review that requests changes as commented"
@@ -136,7 +136,7 @@ func failedForge(t *testing.T, fault string) map[string]string {
 }
 
 // TestRunForgePassesAGoodAdapter: a fake forge adapter that does each action
-// as the fake forge expects, and keeps refs/pumi/start, passes every scenario.
+// as the fake forge expects, and keeps refs/form31/start, passes every scenario.
 //
 // Verifies: FRG-006, FRG-007, UPD-009, TRK-010, RVW-016
 func TestRunForgePassesAGoodAdapter(t *testing.T) {
@@ -235,8 +235,8 @@ func TestRunForgePassesAnAdapterThatMergesWithAMergeCommit(t *testing.T) {
 func TestRunForgeFailsTheMergeThatPublishesNothingExact(t *testing.T) {
 	t.Parallel()
 	for fault, why := range map[string]string{
-		faultNoNote:    "has no note in refs/notes/pumi",
-		faultOtherNote: "the note in refs/notes/pumi",
+		faultNoNote:    "has no note in refs/notes/form31",
+		faultOtherNote: "the note in refs/notes/form31",
 	} {
 		t.Run(fault, func(t *testing.T) {
 			t.Parallel()
@@ -257,7 +257,7 @@ func TestRunForgeHoldsTheAdapterToTheProcessContract(t *testing.T) {
 	for fault, rule := range map[string]string{
 		faultExits:      "want exit status 0",
 		faultNoResult:   "the adapter wrote no result",
-		faultUnparsable: "does not parse as pumi.",
+		faultUnparsable: "does not parse as form31.",
 	} {
 		t.Run(fault, func(t *testing.T) {
 			t.Parallel()
@@ -372,10 +372,10 @@ func TestTheFakeForgeMergesWithAMergeCommit(t *testing.T) {
 	}
 	t.Cleanup(g.close)
 	before := g.trunkCommit(t.Context())
-	if _, err := g.publish(t.Context(), commitText(tree, before, "The head\n"), "pumi/merged"); err != nil {
+	if _, err := g.publish(t.Context(), commitText(tree, before, "The head\n"), "form31/merged"); err != nil {
 		t.Fatal(err)
 	}
-	head := g.resolve(t.Context(), "refs/heads/pumi/merged")
+	head := g.resolve(t.Context(), "refs/heads/form31/merged")
 
 	call := func(method, path, body string) string {
 		t.Helper()
@@ -462,7 +462,7 @@ func fakeForgeAdapter(fault string, stdin io.Reader, stdout, stderr io.Writer) i
 		result.Output = string(data)
 	}
 	if fault == faultUnparsable {
-		result.Output = `{"pumiConformanceUnknownField":1}`
+		result.Output = `{"form31ConformanceUnknownField":1}`
 	}
 	data, err := protojson.Marshal(&harnessv1alpha1.Line{Kind: &harnessv1alpha1.Line_Result{Result: result}})
 	if err != nil {
@@ -609,7 +609,7 @@ func (f *fakeForge) pullOfHead() (fakePullJSON, error) {
 	return pulls[0], nil
 }
 
-// git runs cmd in the workspace with the forge as the remote pumi, the head
+// git runs cmd in the workspace with the forge as the remote form31, the head
 // commit as what it pushes and the token in a header.
 func (f *fakeForge) git(cmd *exec.Cmd, stdin string) error {
 	action := f.inv.GetForge().GetAction()
@@ -621,9 +621,9 @@ func (f *fakeForge) git(cmd *exec.Cmd, stdin string) error {
 // cmd printed, without its last newline.
 func (f *fakeForge) gitPushing(cmd *exec.Cmd, stdin, push string) (string, error) {
 	settings := [][2]string{
-		{"remote.pumi.url", f.inv.GetForge().GetUrl() + "/" + f.inv.GetForge().GetRepository() + ".git"},
-		{"remote.pumi.fetch", "+refs/heads/*:refs/remotes/pumi/*"},
-		{"remote.pumi.push", push},
+		{"remote.form31.url", f.inv.GetForge().GetUrl() + "/" + f.inv.GetForge().GetRepository() + ".git"},
+		{"remote.form31.fetch", "+refs/heads/*:refs/remotes/form31/*"},
+		{"remote.form31.push", push},
 		{"http.extraHeader", "Authorization: Basic " + base64.StdEncoding.EncodeToString([]byte("x-access-token:"+f.token))},
 	}
 	cmd.Dir = f.inv.GetWorkspace()
@@ -643,7 +643,7 @@ func (f *fakeForge) gitPushing(cmd *exec.Cmd, stdin, push string) (string, error
 // empty tree with the same parents and message, and returns it.
 func (f *fakeForge) replaceTree(merge string) (string, error) {
 	ctx := contextOfRun()
-	if err := f.git(exec.CommandContext(ctx, "git", "fetch", "--quiet", "pumi"), ""); err != nil {
+	if err := f.git(exec.CommandContext(ctx, "git", "fetch", "--quiet", "form31"), ""); err != nil {
 		return "", err
 	}
 	printed, err := f.gitPushing(exec.CommandContext(ctx, "git", "cat-file", "--batch"), merge+"\n", "")
@@ -661,12 +661,12 @@ func (f *fakeForge) replaceTree(merge string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	_, err = f.gitPushing(exec.CommandContext(ctx, "git", "push", "--quiet", "pumi"), "", "+"+other+":refs/heads/"+f.inv.GetForge().GetAction().GetTrunk())
+	_, err = f.gitPushing(exec.CommandContext(ctx, "git", "push", "--quiet", "form31"), "", "+"+other+":refs/heads/"+f.inv.GetForge().GetAction().GetTrunk())
 	return other, err
 }
 
 // publishDecision writes the decision as the note of the merge commit in
-// refs/notes/pumi and pushes that ref, in a repository of the workspace's own.
+// refs/notes/form31 and pushes that ref, in a repository of the workspace's own.
 func (f *fakeForge) publishDecision(merge string) error {
 	if f.fault == faultNoNote {
 		return nil
@@ -690,7 +690,7 @@ func (f *fakeForge) publishDecision(merge string) error {
 	if err != nil {
 		return err
 	}
-	_, err = f.gitPushing(exec.CommandContext(ctx, "git", "push", "--quiet", "pumi"), "", commit+":refs/notes/pumi")
+	_, err = f.gitPushing(exec.CommandContext(ctx, "git", "push", "--quiet", "form31"), "", commit+":refs/notes/form31")
 	return err
 }
 
@@ -705,10 +705,10 @@ func (f *fakeForge) push() (proto.Message, error) {
 	if err := f.git(exec.CommandContext(ctx, "git", "hash-object", "-t", "commit", "-w", "--stdin"), action.GetHeadCommit().GetText()); err != nil {
 		return nil, err
 	}
-	if err := f.git(exec.CommandContext(ctx, "git", "fetch", "--quiet", "pumi"), ""); err != nil {
+	if err := f.git(exec.CommandContext(ctx, "git", "fetch", "--quiet", "form31"), ""); err != nil {
 		return nil, err
 	}
-	if err := f.git(exec.CommandContext(ctx, "git", "push", "--quiet", "pumi"), ""); err != nil {
+	if err := f.git(exec.CommandContext(ctx, "git", "push", "--quiet", "form31"), ""); err != nil {
 		return nil, err
 	}
 	owner, _, _ := strings.Cut(f.inv.GetForge().GetRepository(), "/")
@@ -838,7 +838,7 @@ func (f *fakeForge) merge() (proto.Message, error) {
 	return &eventsv1alpha1.MergePerformed{Commit: merged.SHA, Trailers: trailersOf(action.GetMergeMessage())}, nil
 }
 
-// keepStart creates refs/pumi/start on the forge at the action's start when the
+// keepStart creates refs/form31/start on the forge at the action's start when the
 // forge has none, as the faults say not to.
 func (f *fakeForge) keepStart() error {
 	action := f.inv.GetForge().GetAction()
@@ -849,7 +849,7 @@ func (f *fakeForge) keepStart() error {
 	// git reads the push refspec of the remote too, so it must be a valid one,
 	// also for a merge, which has no branch.
 	const unused = "+refs/heads/unused:refs/heads/unused"
-	listed, err := f.gitPushing(exec.CommandContext(ctx, "git", "ls-remote", "pumi", "refs/pumi/start"), "", unused)
+	listed, err := f.gitPushing(exec.CommandContext(ctx, "git", "ls-remote", "form31", "refs/form31/start"), "", unused)
 	if err != nil || (listed != "" && f.fault != faultStartMoved) {
 		return err
 	}
@@ -860,10 +860,10 @@ func (f *fakeForge) keepStart() error {
 	if _, err := f.gitPushing(exec.CommandContext(ctx, "git", "hash-object", "-t", "commit", "-w", "--stdin"), action.GetHeadCommit().GetText(), unused); err != nil {
 		return err
 	}
-	if _, err := f.gitPushing(exec.CommandContext(ctx, "git", "fetch", "--quiet", "pumi"), "", unused); err != nil {
+	if _, err := f.gitPushing(exec.CommandContext(ctx, "git", "fetch", "--quiet", "form31"), "", unused); err != nil {
 		return err
 	}
-	_, err = f.gitPushing(exec.CommandContext(ctx, "git", "push", "--quiet", "pumi"), "", "+"+target+":refs/pumi/start")
+	_, err = f.gitPushing(exec.CommandContext(ctx, "git", "push", "--quiet", "form31"), "", "+"+target+":refs/form31/start")
 	return err
 }
 
@@ -896,10 +896,10 @@ func trailersOf(message string) []*eventsv1alpha1.MergePerformed_Trailer {
 func (f *fakeForge) update() (proto.Message, error) {
 	action := f.inv.GetForge().GetAction()
 	ctx := contextOfRun()
-	fetch := exec.CommandContext(ctx, "git", "fetch", "--quiet", "pumi")
+	fetch := exec.CommandContext(ctx, "git", "fetch", "--quiet", "form31")
 	switch f.fault {
 	case faultShallowTrunk:
-		fetch = exec.CommandContext(ctx, "git", "fetch", "--quiet", "--depth=1", "pumi")
+		fetch = exec.CommandContext(ctx, "git", "fetch", "--quiet", "--depth=1", "form31")
 	case faultUnfetchedTrunk:
 		// The commit goes to a repository of its own, not the workspace's.
 		dir, err := os.MkdirTemp("", "unfetched-")
@@ -924,7 +924,7 @@ func (f *fakeForge) update() (proto.Message, error) {
 	}
 	out, err := f.reportTrunk(ctx, fetch, "", action.GetTrunk(), parent)
 	if err == nil && f.fault == faultUpdatePushes {
-		_, err = f.gitPushing(exec.CommandContext(ctx, "git", "push", "--quiet", "pumi"), "", "+refs/remotes/pumi/"+action.GetTrunk()+":refs/heads/pushed-by-the-update")
+		_, err = f.gitPushing(exec.CommandContext(ctx, "git", "push", "--quiet", "form31"), "", "+refs/remotes/form31/"+action.GetTrunk()+":refs/heads/pushed-by-the-update")
 	}
 	return out, err
 }
@@ -950,7 +950,7 @@ func (f *fakeForge) reportTrunk(ctx context.Context, fetch *exec.Cmd, gitDir, tr
 	}
 	var err error
 	if commit == "" {
-		if commit, err = read("refs/remotes/pumi/" + trunk); err != nil {
+		if commit, err = read("refs/remotes/form31/" + trunk); err != nil {
 			return nil, err
 		}
 	}

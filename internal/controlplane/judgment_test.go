@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package controlplane
 
@@ -10,12 +10,12 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
-	"getpumi.dev/pumi/api/events"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
-	"getpumi.dev/pumi/internal/controlplane/projections"
+	"form31.dev/form31/api/events"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	runnerv1alpha1 "form31.dev/form31/api/gen/form31/runner/v1alpha1"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
+	"form31.dev/form31/internal/controlplane/projections"
 )
 
 // proof is the evidence of a point or an answer: a quote.
@@ -62,7 +62,7 @@ func entered(gate string) proto.Message {
 // auditRun returns the events of the audit run inv with the verdict v.
 func auditRun(t *testing.T, inv string, v eventsv1alpha1.VerdictRecorded_Verdict) []proto.Message {
 	t.Helper()
-	return judgeRun(t, inv, "pumi.events.v1alpha1.VerdictRecorded", "auditor", &eventsv1alpha1.VerdictRecorded{Verdict: v, Points: passed()})
+	return judgeRun(t, inv, "form31.events.v1alpha1.VerdictRecorded", "auditor", &eventsv1alpha1.VerdictRecorded{Verdict: v, Points: passed()})
 }
 
 // writeRounds writes the runs of round, each the events of one run, for plan-a
@@ -181,9 +181,9 @@ func secondOpinion(t *testing.T, answers []*workflowv1alpha1.SecondOpinion_Answe
 	planning := &workflowv1alpha1.PlanningOutput{Plan: "p", Questions: []*workflowv1alpha1.PlanningOutput_Question{
 		{Id: "q1", Text: "a?", AgentAnswer: "a"}, {Id: "q2", Text: "b?", AgentAnswer: "b"},
 	}}
-	evs := judgeRun(t, "i-1", "pumi.workflow.v1alpha1.PlanningOutput", "planner", planning)
-	evs = append(evs, judgeRun(t, "i-2", "pumi.workflow.v1alpha1.SecondOpinion", "second-opinion", &workflowv1alpha1.SecondOpinion{Answers: answers})...)
-	return append(evs, judgeRun(t, "i-3", "pumi.workflow.v1alpha1.AnswerComparison", "comparer", &workflowv1alpha1.AnswerComparison{Comparisons: comparisons})...)
+	evs := judgeRun(t, "i-1", "form31.workflow.v1alpha1.PlanningOutput", "planner", planning)
+	evs = append(evs, judgeRun(t, "i-2", "form31.workflow.v1alpha1.SecondOpinion", "second-opinion", &workflowv1alpha1.SecondOpinion{Answers: answers})...)
+	return append(evs, judgeRun(t, "i-3", "form31.workflow.v1alpha1.AnswerComparison", "comparer", &workflowv1alpha1.AnswerComparison{Comparisons: comparisons})...)
 }
 
 // TestTheAmbiguityGateDecidesOnTheCompareRun: with the public set's policies

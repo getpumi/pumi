@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package router
 
@@ -18,7 +18,7 @@ import (
 )
 
 // DefaultAddress is where the service listens and its clients look for it
-// unless --listen or PUMI_SERVICE gives another (requirement SVC-007).
+// unless --listen or FORM31_SERVICE gives another (requirement SVC-007).
 const DefaultAddress = "127.0.0.1:7346"
 
 // tokenFile is the name of the file of the person's token in the service's data

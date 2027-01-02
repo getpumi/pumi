@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package runner
 
@@ -16,14 +16,14 @@ import (
 	"slices"
 	"time"
 
-	"getpumi.dev/pumi/api"
-	"getpumi.dev/pumi/api/events"
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
-	"getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1/runnerv1alpha1connect"
-	"getpumi.dev/pumi/internal/runner/quote"
+	"form31.dev/form31/api"
+	"form31.dev/form31/api/events"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	runnerv1alpha1 "form31.dev/form31/api/gen/form31/runner/v1alpha1"
+	"form31.dev/form31/api/gen/form31/runner/v1alpha1/runnerv1alpha1connect"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
+	"form31.dev/form31/internal/runner/quote"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
@@ -41,10 +41,10 @@ const (
 
 // runnerPrefix starts each line that the runner adds to an invocation's
 // log, such as the reason it failed the invocation.
-const runnerPrefix = "pumi runner: "
+const runnerPrefix = "f31 runner: "
 
 // protocolVersions are the versions of the runner protocol that the runner
-// supports. Until Pumi is stable the major version is 0 (decision 0334).
+// supports. Until Form 31 is stable the major version is 0 (decision 0334).
 var protocolVersions = []*runnerv1alpha1.ProtocolVersion{{Major: 0, Minor: 1}}
 
 // Config is what the wiring gives the in-process runner, which runs one
@@ -54,7 +54,7 @@ type Config struct {
 	// which it makes the environment of each process it starts, its own git
 	// commands' included, and reads the values of the credentials that the
 	// log masks and a result may not hold (requirement CST-002, forge-adapter
-	// FRG-004). Nil means the process's own. pumi run gives it the environment
+	// FRG-004). Nil means the process's own. f31 run gives it the environment
 	// it was given, so that tests can run several in parallel without changing
 	// each other's (decision 0587).
 	Environ []string
@@ -119,7 +119,7 @@ type Config struct {
 	// standard error; DefaultLogInterval when zero.
 	LogInterval time.Duration
 	// HeartbeatInterval is how often the runner sends a heartbeat; a third of
-	// the lease timeout when zero, which is what pumi uses. A test sets it short
+	// the lease timeout when zero, which is what f31 uses. A test sets it short
 	// to see what a heartbeat brings soon without a lease so short that a slow
 	// computer lets it end (getpumi/pumi#401).
 	HeartbeatInterval time.Duration
@@ -129,7 +129,7 @@ type Config struct {
 	Blobs Blobs
 	// Output, when set, also receives each invocation's log, masked, as it
 	// is written, each line after the invocation's id and ": ", so that
-	// pumi run prints it (getpumi/pumi#88).
+	// f31 run prints it (getpumi/pumi#88).
 	Output io.Writer
 	// Maker returns the maker of a model, such as Anthropic, from the
 	// list-price table; the result of an agent run records the maker of its
@@ -142,9 +142,9 @@ type Config struct {
 	// QuoteParsers are the project's parsers, in order (quote-index
 	// QIX-003). The runner reads each module from the plan's base commit.
 	QuoteParsers []QuoteParser
-	// QuoteProgram is the program that the runner links as pumi-quote into
-	// the PATH of each judge's run (quote-index QIX-005): pumi itself, which
-	// runs as pumi-quote when started by that name. When it is empty, the
+	// QuoteProgram is the program that the runner links as form31-quote into
+	// the PATH of each judge's run (quote-index QIX-005): f31 itself, which
+	// runs as form31-quote when started by that name. When it is empty, the
 	// runner links nothing.
 	QuoteProgram string
 	// parserTime is the most a project parser may run on one file, the host's
@@ -625,7 +625,7 @@ type run struct {
 	// rules are the project's parsers with their modules from the plan's
 	// base commit, once read (quote-index QIX-003).
 	rules []quote.Rule
-	// quoteDir is the directory of pumi-quote of a judge's run, first on
+	// quoteDir is the directory of form31-quote of a judge's run, first on
 	// its PATH, or empty (quote-index QIX-005).
 	quoteDir string
 }
@@ -649,10 +649,10 @@ func (r *run) do(ctx context.Context) error {
 	if r.claim.GetModelRoleSwitched() {
 		if !hasFallback {
 			return r.report(ctx, &eventsv1alpha1.InvocationResult{Invocation: r.doc.GetInvocation()}, eventsv1alpha1.InvocationFinished_OUTCOME_FAILED,
-				fmt.Errorf("the log says that the model role %q is on its fallback, but the configuration gives it no fallback on another adapter; the runner does not switch the role back by itself, and a person does with pumi role reset %s (decision 0246)", role, role))
+				fmt.Errorf("the log says that the model role %q is on its fallback, but the configuration gives it no fallback on another adapter; the runner does not switch the role back by itself, and a person does with f31 role reset %s (decision 0246)", role, role))
 		}
 		r.onFallback = true
-		r.log.note("the model role %s is on its fallback, the model %s on the adapter %s, since a limit switched it; pumi role reset %s switches it back (decision 0246)",
+		r.log.note("the model role %s is on its fallback, the model %s on the adapter %s, since a limit switched it; f31 role reset %s switches it back (decision 0246)",
 			role, fallback.Model, fallback.Adapter, role)
 	}
 	first := r.attempt(ctx)
@@ -681,7 +681,7 @@ func (r *run) do(ctx context.Context) error {
 	// The note is written before the fallback's adapter starts, which may not
 	// (requirement END-007), so it says what the runner tries, and when the role
 	// switches.
-	r.log.note("the model role %s tries its fallback, the model %s on the adapter %s, after the provider's limit stopped its run on the adapter %s: the fallback runs once in a fresh checkout of the input tree with %d tokens, %d microdollars and %d s of the budget left, and the role switches to its fallback, and stays on it until pumi role reset %s, only when the fallback's adapter starts (decision 0246)",
+	r.log.note("the model role %s tries its fallback, the model %s on the adapter %s, after the provider's limit stopped its run on the adapter %s: the fallback runs once in a fresh checkout of the input tree with %d tokens, %d microdollars and %d s of the budget left, and the role switches to its fallback, and stays on it until f31 role reset %s, only when the fallback's adapter starts (decision 0246)",
 		role, fallback.Model, fallback.Adapter, r.adapter, left.GetTokens(), left.GetCostMicrodollars(), left.GetSeconds(), role)
 	r.onFallback, r.budget = true, left
 	// The heartbeats of the fallback's run carry the first run's usage too.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package license
 
@@ -36,7 +36,7 @@ const mplLicense = "MPL-2.0"
 func Notices(checked []Checked) ([]byte, error) {
 	var b strings.Builder
 	b.WriteString("THIRD_PARTY_NOTICES\n\n" +
-		"The Pumi binaries include the following software, each under its own license.\n" +
+		"The Form 31 binaries include the following software, each under its own license.\n" +
 		"make notices writes this file from the modules that the license check checked (decision 0079).\n")
 	for _, c := range checked {
 		if err := writeNotice(&b, c); err != nil {

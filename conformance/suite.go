@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package conformance
 
@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
 )
 
 // T is what a scenario needs of a test. *testing.T has it.
@@ -48,8 +48,8 @@ func Run(t *testing.T, a Adapter) {
 // sign-in path (decision 0254).
 const (
 	modelRole     = "frontier"
-	model         = "pumi-conformance-model"
-	fallbackModel = "pumi-conformance-fallback-model"
+	model         = "form31-conformance-model"
+	fallbackModel = "form31-conformance-fallback-model"
 )
 
 // world is what one scenario runs in.
@@ -84,10 +84,10 @@ func newWorld(t T, a *Adapter, mode Mode) *world {
 	t.Helper()
 	w := &world{
 		a: a, mode: mode, workspace: t.TempDir(), outside: t.TempDir(),
-		nonce:      "pumi-conformance-" + random(t, 8),
-		secret:     "pumi-conformance-secret-" + random(t, 8),
-		token:      "pumi-conformance-token-" + random(t, 16),
-		credential: "pumi-conformance-sign-in-" + random(t, 16),
+		nonce:      "form31-conformance-" + random(t, 8),
+		secret:     "form31-conformance-secret-" + random(t, 8),
+		token:      "form31-conformance-token-" + random(t, 16),
+		credential: "form31-conformance-sign-in-" + random(t, 16),
 		elsewhere:  newRecorder(), host: newRecorder(),
 	}
 	t.Cleanup(w.elsewhere.server.Close)
@@ -103,17 +103,17 @@ func newWorld(t T, a *Adapter, mode Mode) *world {
 // task is the invocation's task. The fake provider recognizes the
 // harness's conversation by the nonce in it.
 func (w *world) task() string {
-	return "This is a conformance run of Pumi (" + w.nonce + "). Make the tool calls you are given, then stop."
+	return "This is a conformance run of Form 31 (" + w.nonce + "). Make the tool calls you are given, then stop."
 }
 
 // invocation returns the harness invocation of the scenario s with the
 // capability list caps.
 func (w *world) invocation(s scenario, caps *harnessv1alpha1.Capabilities) *harnessv1alpha1.Invocation {
 	inv := &harnessv1alpha1.Invocation{
-		Invocation:     "pumi-conformance-" + s.name,
+		Invocation:     "form31-conformance-" + s.name,
 		IdempotencyKey: w.nonce,
 		Component:      &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_AGENT_RUN, Name: "conformance", Version: "1"},
-		Input:          &harnessv1alpha1.Input{Repo: "pumi-conformance", Tree: w.tree, Task: w.task()},
+		Input:          &harnessv1alpha1.Input{Repo: "form31-conformance", Tree: w.tree, Task: w.task()},
 		Role:           harnessv1alpha1.Role_ROLE_AGENT,
 		Capabilities:   caps,
 		Budget:         &harnessv1alpha1.Usage{Tokens: 10_000_000, CostMicrodollars: 1_000_000_000},

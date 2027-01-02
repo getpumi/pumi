@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package conformance
 
@@ -15,10 +15,10 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"getpumi.dev/pumi/api/events"
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	"form31.dev/form31/api/events"
+	controlplanev1alpha1 "form31.dev/form31/api/gen/form31/controlplane/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
 )
 
 // appendAssignsDensePositionsInOrder: positions count from 1 in the order
@@ -246,7 +246,7 @@ func twoAppendsRacingOnOneVersion(t *testing.T, c Clients) {
 }
 
 // appendRefusesAnInvalidRequest: a request with no events, an event that
-// is not a valid Pumi event, or a condition that names no subject or no
+// is not a valid Form 31 event, or a condition that names no subject or no
 // valid version fails with invalid argument and writes nothing.
 func appendRefusesAnInvalidRequest(t *testing.T, c Clients) {
 	unknownType := escalationRaised(t, "plan-a")
@@ -432,7 +432,7 @@ func runnerMayNotCallControlPlaneService(t *testing.T, c Clients) {
 	wantCode(t, err, connect.CodePermissionDenied)
 }
 
-// addedTo returns a dev.getpumi.plan.added event that adds plan to track,
+// addedTo returns a dev.form31.plan.added event that adds plan to track,
 // depending on dependsOn.
 func addedTo(t *testing.T, plan, track string, dependsOn ...string) *cloudeventsv1.CloudEvent {
 	t.Helper()

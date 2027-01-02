@@ -2,14 +2,14 @@
 
 ## Purpose
 
-A person can ask Pumi for a report of one change or of a group of changes: tokens, money, time, attempts, every stop with its cause and length, warnings, overrides and reversals, and where the comparison rules agreed or disagreed with the real ones. The report can be read as text or as data, and it can be made from a log that was copied away from the machine where the work ran.
+A person can ask Form 31 for a report of one change or of a group of changes: tokens, money, time, attempts, every stop with its cause and length, warnings, overrides and reversals, and where the comparison rules agreed or disagreed with the real ones. The report can be read as text or as data, and it can be made from a log that was copied away from the machine where the work ran.
 
 Agreed by 215039+WalkingDisaster@users.noreply.github.com on 2026-12-11.
 
 ## Requirements
 
-### Requirement: [RPT-001] pumi report prints the run metrics per plan and per track
-`pumi report` SHALL print, for each plan of the log under its track and for each track, the run metrics of decision 0061: tokens and cost as RPT-006 sums them, wall time from its `plan.added` to its last `transition.fired`, attempts per gate counted as the attempts fact counts them, enforced gate outcomes per gate, one per attempt (RPT-007), and the counts of its warnings, overrides and ruling reversals. `--plan` and `--track` SHALL limit it to the plans named.
+### Requirement: [RPT-001] f31 report prints the run metrics per plan and per track
+`f31 report` SHALL print, for each plan of the log under its track and for each track, the run metrics of decision 0061: tokens and cost as RPT-006 sums them, wall time from its `plan.added` to its last `transition.fired`, attempts per gate counted as the attempts fact counts them, enforced gate outcomes per gate, one per attempt (RPT-007), and the counts of its warnings, overrides and ruling reversals. `--plan` and `--track` SHALL limit it to the plans named.
 
 #### Scenario: One plan
 - **WHEN** a plan of the track `t` has two invocation results with 1,000 and 500 tokens and 0.10 and 0.05 dollars, was added at 10:00 and had its last transition at 12:30, entered the state of the gate `checks` twice, and has one `warning.raised` and one `override.recorded`
@@ -24,7 +24,7 @@ Agreed by 215039+WalkingDisaster@users.noreply.github.com on 2026-12-11.
 - **THEN** the report shows for that plan 1 allow and 1 deny of `scope`
 
 #### Scenario: Only the named plan
-- **WHEN** the log holds the plans `a` and `b` and the person runs `pumi report --plan a`
+- **WHEN** the log holds the plans `a` and `b` and the person runs `f31 report --plan a`
 - **THEN** the report shows the plan `a` and its track, and not the plan `b`
 
 #### Scenario: A log with no times
@@ -70,22 +70,22 @@ For each gate, per plan and per track, the report SHALL count the attempts of th
 - **THEN** the report says that the log has no shadow decisions, and shows no comparison
 
 ### Requirement: [RPT-004] The report as JSON
-`pumi report --json` SHALL print the same report as one JSON object: the tracks, each with its plans and totals, each plan with its metrics, its stops and its comparison, the cost in microdollars and the lengths in seconds, with the same numbers as the text.
+`f31 report --json` SHALL print the same report as one JSON object: the tracks, each with its plans and totals, each plan with its metrics, its stops and its comparison, the cost in microdollars and the lengths in seconds, with the same numbers as the text.
 
 #### Scenario: The same numbers
-- **WHEN** a person runs `pumi report` and `pumi report --json` on the same log
+- **WHEN** a person runs `f31 report` and `f31 report --json` on the same log
 - **THEN** the JSON parses, and its tokens, cost, attempts, stops and comparison counts of each plan and track are those of the text
 
 ### Requirement: [RPT-005] The report reads a log copied out of its clone
-`pumi report --log <file>` SHALL read the copy of a clone's `log.jsonl` at that path, with no clone, no configuration and no running pumi, and SHALL leave out the lines after the head when a `head` file is beside it. It SHALL refuse a copy whose line does not parse as a Pumi event or does not chain to the line before it, naming the line, and SHALL change no file.
+`f31 report --log <file>` SHALL read the copy of a clone's `log.jsonl` at that path, with no clone, no configuration and no running form31, and SHALL leave out the lines after the head when a `head` file is beside it. It SHALL refuse a copy whose line does not parse as a Form 31 event or does not chain to the line before it, naming the line, and SHALL change no file.
 
 #### Scenario: A copied log
 - **WHEN** a plan's run ends, its `log.jsonl` and `head` are copied to a directory outside any git clone, and the clone is removed
-- **THEN** `pumi report --log` on the copy, run outside any clone, prints the report of that plan
+- **THEN** `f31 report --log` on the copy, run outside any clone, prints the report of that plan
 
 #### Scenario: A damaged copy
 - **WHEN** a line of the copy was changed, so that the next line's prevhash does not match it
-- **THEN** `pumi report --log` fails and names the line
+- **THEN** `f31 report --log` fails and names the line
 
 #### Scenario: Lines after the head
 - **WHEN** the copy holds a line after the position its `head` names
@@ -111,7 +111,7 @@ The tokens and cost of each plan, track and the whole report SHALL sum, for each
 - **THEN** the report lists it as cut off with no reported spend, and the totals of the plan and its track say that they leave out the spend of 1 run with no reported spend
 
 #### Scenario: Text and JSON
-- **WHEN** a person runs `pumi report` and `pumi report --json` on a log with a running invocation and a run cut off
+- **WHEN** a person runs `f31 report` and `f31 report --json` on a log with a running invocation and a run cut off
 - **THEN** both show the same totals, the same runs running and cut off, and the same spend of each
 
 ### Requirement: [RPT-007] The report counts each attempt of a gate once
@@ -150,5 +150,5 @@ The report SHALL count each attempt of a gate once, with the decisions from one 
 - **THEN** the report counts 2 disagreements for `retry`
 
 #### Scenario: Text and JSON
-- **WHEN** a person runs `pumi report` and `pumi report --json` on a log with a wait on CI
+- **WHEN** a person runs `f31 report` and `f31 report --json` on a log with a wait on CI
 - **THEN** both show the same counts of each attempt once, in the gate outcomes and in the comparison

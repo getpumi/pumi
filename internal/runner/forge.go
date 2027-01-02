@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package runner
 
@@ -8,11 +8,11 @@ import (
 	"slices"
 	"strings"
 
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
 )
 
 // environ returns the environment of a process that the runner starts, with
-// the pumi-quote link on its PATH when the run has one. Which credentials the
+// the form31-quote link on its PATH when the run has one. Which credentials the
 // process gets is the rule of credentials.go (requirement CST-002).
 func (r *run) environ(forgeAdapter bool) []string {
 	return r.withQuotePath(r.cfg.environFor(forgeAdapter))

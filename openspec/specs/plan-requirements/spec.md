@@ -2,7 +2,7 @@
 
 ## Purpose
 
-A plan of Pumi's starts from a change that people wrote as a story, and writes its own requirements from it. The requirements are judged against the narrative before any code is written, and what the plan changed in its definition of done or background is seen by a second agent and by a person.
+A plan of Form 31's starts from a change that people wrote as a story, and writes its own requirements from it. The requirements are judged against the narrative before any code is written, and what the plan changed in its definition of done or background is seen by a second agent and by a person.
 
 Agreed by Michael on 2026-11-28.
 

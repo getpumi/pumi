@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package gateway
 
-import harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+import harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
 
 // PricesVersion is the version of the list-price table (decision 0229). A
 // change to a price changes it, by pull request.

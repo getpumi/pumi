@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package embeddedlog
 
@@ -15,7 +15,7 @@ import (
 
 // helperDir names the environment variable that makes
 // TestOpenInAnotherProcess open the log of the clone it names.
-const helperDir = "PUMI_EMBEDDEDLOG_HELPER_DIR"
+const helperDir = "FORM31_EMBEDDEDLOG_HELPER_DIR"
 
 // testBinary is the running test binary on Linux, the one supported
 // development platform (decision 0087). It is a constant, because gosec
@@ -75,11 +75,11 @@ func TestASecondProcessCannotOpenTheLog(t *testing.T) {
 func TestARefusedOpenNamesTheHolder(t *testing.T) {
 	t.Parallel()
 	dir := newClone(t)
-	l, err := Open(t.Context(), dir, Holder("the Pumi service"))
+	l, err := Open(t.Context(), dir, Holder("the Form 31 service"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	holder := fmt.Sprintf("the Pumi service, process %d", os.Getpid())
+	holder := fmt.Sprintf("the Form 31 service, process %d", os.Getpid())
 	cmd := exec.CommandContext(t.Context(), testBinary, "-test.run=^TestOpenInAnotherProcess$", "-test.count=1")
 	cmd.Env = append(os.Environ(), helperDir+"="+dir)
 	if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), holder) {
@@ -87,13 +87,13 @@ func TestARefusedOpenNamesTheHolder(t *testing.T) {
 	}
 	closeLog(t, l)
 
-	next, err := Open(t.Context(), dir, Holder("pumi run"))
+	next, err := Open(t.Context(), dir, Holder("f31 run"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = next.Close() })
 	_, err = Open(t.Context(), dir)
-	if holder = fmt.Sprintf("pumi run, process %d", os.Getpid()); err == nil || !strings.Contains(err.Error(), holder) || !errors.Is(err, ErrHeld) {
+	if holder = fmt.Sprintf("f31 run, process %d", os.Getpid()); err == nil || !strings.Contains(err.Error(), holder) || !errors.Is(err, ErrHeld) {
 		t.Errorf("the next refused Open returned %v, want ErrHeld that names %q", err, holder)
 	}
 }

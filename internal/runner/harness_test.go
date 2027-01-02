@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package runner
 
@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	runnerv1alpha1 "form31.dev/form31/api/gen/form31/runner/v1alpha1"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )
@@ -29,7 +29,7 @@ func document() *runnerv1alpha1.Invocation {
 		Component: &harnessv1alpha1.Component{
 			Kind: harnessv1alpha1.Component_KIND_AGENT_RUN, Name: "implement", Version: "1.2.3",
 		},
-		Input:       &harnessv1alpha1.Input{Repo: "getpumi/pumi", Tree: "4b825dc6", Task: "Add the test."},
+		Input:       &harnessv1alpha1.Input{Repo: "form31/form31", Tree: "4b825dc6", Task: "Add the test."},
 		ImageDigest: imageDigest,
 		Role:        harnessv1alpha1.Role_ROLE_AGENT,
 		Capabilities: &harnessv1alpha1.Capabilities{
@@ -39,7 +39,7 @@ func document() *runnerv1alpha1.Invocation {
 			Tools:      []harnessv1alpha1.Capabilities_ToolKind{harnessv1alpha1.Capabilities_TOOL_KIND_READ, harnessv1alpha1.Capabilities_TOOL_KIND_EDIT},
 		},
 		Budget:            &harnessv1alpha1.Usage{Tokens: 100000, CostMicrodollars: 2000000, Seconds: 600},
-		OutputMessage:     "pumi.events.v1alpha1.VerdictRecorded",
+		OutputMessage:     "form31.events.v1alpha1.VerdictRecorded",
 		Isolation:         runnerv1alpha1.Invocation_ISOLATION_MICRO_VM,
 		CredentialHandles: []string{handleA, handleB},
 		ModelRole:         "frontier",

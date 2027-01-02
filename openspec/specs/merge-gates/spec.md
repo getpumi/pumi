@@ -2,18 +2,18 @@
 
 ## Purpose
 
-Commit sign-off, checks that Pumi does not run itself, and a person's approval before merge each take part.
+Commit sign-off, checks that Form 31 does not run itself, and a person's approval before merge each take part.
 
 Agreed by 215039+WalkingDisaster@users.noreply.github.com on 2026-11-30.
 
 ## Requirements
 
 ### Requirement: [MRG-001] The plan's head commit
-For a tree of a plan with a base commit, the plan's head commit SHALL be the commit with that tree, the base commit as its only parent, the author and committer `Pumi <pumi@pumi.invalid>` at the base commit's committer date, and the message: the plan's title (MSG-002), a blank line, the lines `Plan: <plan>` and `Track: <track>`, then, when the plan has a sign-off, a blank line and `Signed-off-by: <sign-off>`. The same plan, tree, title and sign-off SHALL give the same commit.
+For a tree of a plan with a base commit, the plan's head commit SHALL be the commit with that tree, the base commit as its only parent, the author and committer `Form 31 <form31@form31.invalid>` at the base commit's committer date, and the message: the plan's title (MSG-002), a blank line, the lines `Plan: <plan>` and `Track: <track>`, then, when the plan has a sign-off, a blank line and `Signed-off-by: <sign-off>`. The same plan, tree, title and sign-off SHALL give the same commit.
 
 #### Scenario: A plan with a sign-off
 - **WHEN** the plan `p` of the track `t`, with the title `Adds X` and signed off by `Ann <ann@example.com>`, has the base commit `c0` and the tree `t1`
-- **THEN** its head commit for `t1` has the tree `t1`, the one parent `c0`, the author and committer `Pumi <pumi@pumi.invalid>` at the committer date of `c0`, and the message `Adds X`, a blank line, `Plan: p` and `Track: t` on two lines, a blank line and `Signed-off-by: Ann <ann@example.com>`
+- **THEN** its head commit for `t1` has the tree `t1`, the one parent `c0`, the author and committer `Form 31 <form31@form31.invalid>` at the committer date of `c0`, and the message `Adds X`, a blank line, `Plan: p` and `Track: t` on two lines, a blank line and `Signed-off-by: Ann <ann@example.com>`
 
 #### Scenario: A plan with no sign-off
 - **WHEN** the plan `p` with the title `Adds X` has no sign-off
@@ -36,26 +36,26 @@ For a tree of a plan with a base commit, the plan's head commit SHALL be the com
 - **THEN** the two commits differ, and the kernel gives each tree the commit of the plan's title at the time
 
 ### Requirement: [MRG-002] A person signs off the plans they add
-`pumi add --signoff` and `pumi confirm --signoff` SHALL record, in each plan.added they append, the clone's git user as the plan's sign-off, `Name <email>`. Without `--signoff` the plan.added SHALL have no sign-off. pumi SHALL refuse `--signoff` when the clone's git user has no name or no email.
+`f31 add --signoff` and `f31 confirm --signoff` SHALL record, in each plan.added they append, the clone's git user as the plan's sign-off, `Name <email>`. Without `--signoff` the plan.added SHALL have no sign-off. f31 SHALL refuse `--signoff` when the clone's git user has no name or no email.
 
 #### Scenario: Added with a sign-off
-- **WHEN** a person whose git user is `Ann <ann@example.com>` runs `pumi add --track t --signoff p`
+- **WHEN** a person whose git user is `Ann <ann@example.com>` runs `f31 add --track t --signoff p`
 - **THEN** the plan.added of `p` holds the sign-off `Ann <ann@example.com>`
 
 #### Scenario: Added without a sign-off
-- **WHEN** the person runs `pumi add --track t p`
+- **WHEN** the person runs `f31 add --track t p`
 - **THEN** the plan.added of `p` holds no sign-off
 
 #### Scenario: Confirmed with a sign-off
-- **WHEN** the person runs `pumi confirm --signoff refine-e` and it adds the plans `a` and `b`
+- **WHEN** the person runs `f31 confirm --signoff refine-e` and it adds the plans `a` and `b`
 - **THEN** the plan.added of each holds the sign-off `Ann <ann@example.com>`
 
 #### Scenario: No git user name
-- **WHEN** the clone's git user has an email and no name, and the person runs `pumi add --track t --signoff p`
-- **THEN** pumi appends nothing and says that the git user has no name
+- **WHEN** the clone's git user has an email and no name, and the person runs `f31 add --track t --signoff p`
+- **THEN** form31 appends nothing and says that the git user has no name
 
 ### Requirement: [MRG-003] The DCO check reports whether the head commit is signed off
-For the task `check-dco`, `pumi-checks` SHALL report `dco.signed` for the input's head commit: true when the commit's text has that commit name and a Signed-off-by line `Name <email>` whose email is neither the author's nor one of the project's agent emails, in any case; false otherwise, with a finding that says why. An input with no head commit, or whose text does not have its name, SHALL give the status failed.
+For the task `check-dco`, `form31-checks` SHALL report `dco.signed` for the input's head commit: true when the commit's text has that commit name and a Signed-off-by line `Name <email>` whose email is neither the author's nor one of the project's agent emails, in any case; false otherwise, with a finding that says why. An input with no head commit, or whose text does not have its name, SHALL give the status failed.
 
 #### Scenario: Signed off by a person
 - **WHEN** the input's head commit is the head commit of a plan signed off by `Ann <ann@example.com>`
@@ -66,7 +66,7 @@ For the task `check-dco`, `pumi-checks` SHALL report `dco.signed` for the input'
 - **THEN** the output holds `dco.signed` false for that commit, and a finding says that no Signed-off-by line is from a person
 
 #### Scenario: Signed off by the author only
-- **WHEN** the head commit's only Signed-off-by line is `Pumi <pumi@pumi.invalid>`
+- **WHEN** the head commit's only Signed-off-by line is `Form 31 <form31@form31.invalid>`
 - **THEN** the output holds `dco.signed` false
 
 #### Scenario: Signed off by a listed agent
@@ -108,15 +108,15 @@ A policy of the public set SHALL permit the dco gate when `dco.signed` is true. 
 - **THEN** the dco gate is denied
 
 ### Requirement: [MRG-006] A person brings in an outside check's result
-`pumi ingest <commit> <check> <passed|failed|pending>` SHALL append a check.ingested for the commit and the check with the result, as the person, and the control plane SHALL accept a check.ingested from a person. pumi SHALL refuse another result, a commit that is not a full object name and an empty check name.
+`f31 ingest <commit> <check> <passed|failed|pending>` SHALL append a check.ingested for the commit and the check with the result, as the person, and the control plane SHALL accept a check.ingested from a person. f31 SHALL refuse another result, a commit that is not a full object name and an empty check name.
 
 #### Scenario: A passed check
-- **WHEN** a person runs `pumi ingest c1 ci passed`
+- **WHEN** a person runs `f31 ingest c1 ci passed`
 - **THEN** the log holds a check.ingested of the check `ci` for the commit `c1` with the result passed, from the person
 
-#### Scenario: A result pumi does not know
-- **WHEN** a person runs `pumi ingest c1 ci green`
-- **THEN** pumi appends nothing and names the results it takes
+#### Scenario: A result f31 does not know
+- **WHEN** a person runs `f31 ingest c1 ci green`
+- **THEN** form31 appends nothing and names the results it takes
 
 ### Requirement: [MRG-007] The outside checks fact
 `outside.checks` SHALL hold, for the decision's head commit, the names of the checks whose last check.ingested for that commit passed, sorted and once each. It SHALL be empty for a plan that exists when no check passed, and missing when the decision names no head commit.
@@ -174,24 +174,24 @@ For the dco, outsideChecks and mergeApproval gates, a tree that the gate's own p
 - **WHEN** the profile requires a person's approval for the dco gate, `dco.signed` is true, and nobody approved the tree
 - **THEN** the dco gate is denied
 
-### Requirement: [MRG-011] pumi branch writes the plan's head commit
-`pumi branch <plan> <branch>` SHALL write the plan's head commit of its last tree, as MRG-001 gives it, with the plan's title as merge-message MSG-002 reads it from the log, and make the new branch point at it, and print it, so that the commit a person pushes is the one Pumi checked.
+### Requirement: [MRG-011] f31 branch writes the plan's head commit
+`f31 branch <plan> <branch>` SHALL write the plan's head commit of its last tree, as MRG-001 gives it, with the plan's title as merge-message MSG-002 reads it from the log, and make the new branch point at it, and print it, so that the commit a person pushes is the one Form 31 checked.
 
 #### Scenario: The checked commit
-- **WHEN** the kernel named the commit `h` as the plan's head commit of its last tree, and a person runs `pumi branch p b`
-- **THEN** the branch `b` points at `h`, and pumi prints `h`
+- **WHEN** the kernel named the commit `h` as the plan's head commit of its last tree, and a person runs `f31 branch p b`
+- **THEN** the branch `b` points at `h`, and f31 prints `h`
 
 #### Scenario: The title from the log
 - **WHEN** the log holds a planning output of the plan `p` with the title `Adds X`, then one that asks for commands with the title `Other`
-- **THEN** `pumi branch p b` writes the head commit whose first line is `Adds X`
+- **THEN** `f31 branch p b` writes the head commit whose first line is `Adds X`
 
 ### Requirement: [MRG-012] The same at both levels
-MRG-005, MRG-008 and MRG-009, with the response enforce, SHALL hold for a run whose lock chooses the public set's profile `default`, and for a run with Pumi's own configuration file, `.pumi/pumi.txtpb`, as it stands on trunk.
+MRG-005, MRG-008 and MRG-009, with the response enforce, SHALL hold for a run whose lock chooses the public set's profile `default`, and for a run with Form 31's own configuration file, `.form31/form31.txtpb`, as it stands on trunk.
 
 #### Scenario: The default level
 - **WHEN** the lock chooses the public set's profile `default`, and in turn the DCO check reports `dco.signed` true and false, no required outside check is missing, and a person approved and rejected the tree
 - **THEN** the dco gate passes and is denied, the outsideChecks gate passes, and the mergeApproval gate passes and is denied
 
-#### Scenario: Pumi's own level
-- **WHEN** pumi reads `.pumi/pumi.txtpb`, with the same facts in turn
+#### Scenario: Form 31's own level
+- **WHEN** form31 reads `.form31/form31.txtpb`, with the same facts in turn
 - **THEN** the gates decide as at the default level

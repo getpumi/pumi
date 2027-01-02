@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package main
 
@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-const header = "// SPDX-License-Identifier: Apache-2.0\n// SPDX-FileCopyrightText: The Pumi Authors\n"
+const header = "// SPDX-License-Identifier: Apache-2.0\n// SPDX-FileCopyrightText: The Form 31 Authors\n"
 
 // newRepo creates a repository in a temporary directory, makes it the
 // working directory, and commits good.go and bad.go, which has no header. It

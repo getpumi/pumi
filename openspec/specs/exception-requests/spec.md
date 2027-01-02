@@ -9,10 +9,10 @@ Agreed by 215039+WalkingDisaster@users.noreply.github.com on 2026-12-04.
 ## Requirements
 
 ### Requirement: [EXC-001] An agent's output can ask for an exception
-The message `pumi.harness.v1alpha1.ExceptionRequest` SHALL hold the kind (a deferral, a license exception, an allowlist addition, a new agent identity or another loosening of a gate), the rule, the reason, the task it serves, the proof as points with evidence, for a deferral the deferred work, and for any other kind its entries, each a path and the file's whole new content. The eight agent output messages with `command_requests` SHALL each have the field `exception_request` of one.
+The message `form31.harness.v1alpha1.ExceptionRequest` SHALL hold the kind (a deferral, a license exception, an allowlist addition, a new agent identity or another loosening of a gate), the rule, the reason, the task it serves, the proof as points with evidence, for a deferral the deferred work, and for any other kind its entries, each a path and the file's whole new content. The eight agent output messages with `command_requests` SHALL each have the field `exception_request` of one.
 
 #### Scenario: An implementer asks for a license exception
-- **WHEN** an implementing run completes with an output whose `exceptionRequest` has the kind license exception, the rule `0078`, a reason, the task `3.1`, a point with a command as evidence and the entry `.pumi/license-exceptions.json` with its new content
+- **WHEN** an implementing run completes with an output whose `exceptionRequest` has the kind license exception, the rule `0078`, a reason, the task `3.1`, a point with a command as evidence and the entry `.form31/license-exceptions.json` with its new content
 - **THEN** the runner parses the output into `ImplementationOutput`, and the output holds that request
 
 #### Scenario: The output schemas
@@ -117,7 +117,7 @@ After a ruling for a grant request, its commands SHALL be granted to the model r
 - **THEN** the kernel does not ask for `arbitrate`, and the plan goes to `implementing-asking`
 
 ### Requirement: [EXC-009] A granted exception takes effect for the plan only
-After a ruling for a deferral, or a person's yes to an exception with entries, every later agent task of the plan SHALL hold `## Granted exceptions`, listing each exception granted to the plan with its kind, rule, deferred work or entry paths, and the ruling's reason, and saying not to fail or redo the work for it. `pumi status` SHALL list them for a plan in `awaiting-approval`. No other plan's task or status SHALL list them.
+After a ruling for a deferral, or a person's yes to an exception with entries, every later agent task of the plan SHALL hold `## Granted exceptions`, listing each exception granted to the plan with its kind, rule, deferred work or entry paths, and the ruling's reason, and saying not to fail or redo the work for it. `f31 status` SHALL list them for a plan in `awaiting-approval`. No other plan's task or status SHALL list them.
 
 #### Scenario: A deferral
 - **WHEN** the arbitrator rules for the implementer's deferral of "the Windows build" with the rule `0092`
@@ -125,37 +125,37 @@ After a ruling for a deferral, or a person's yes to an exception with entries, e
 
 #### Scenario: At final approval
 - **WHEN** that plan waits in `awaiting-approval`
-- **THEN** `pumi status` lists the granted deferral with the ruling's reason
+- **THEN** `f31 status` lists the granted deferral with the ruling's reason
 
 #### Scenario: Another plan
 - **WHEN** the kernel requests a run of another plan
 - **THEN** its task has no `## Granted exceptions`
 
 ### Requirement: [EXC-010] A granted entry waits for a person
-After a ruling for an exception with entries, the plan SHALL go from `request-ruling` to `exception-approving`, a wait for an exception's approval, by `escalate`, which the kernel skips otherwise, and SHALL raise an escalation whose question gives the request, each entry's path and content, the ruling's reason and points with Pumi's checks of their evidence (ARB-005), and how to answer with `pumi grant`. A denied resume SHALL keep the plan in the wait.
+After a ruling for an exception with entries, the plan SHALL go from `request-ruling` to `exception-approving`, a wait for an exception's approval, by `escalate`, which the kernel skips otherwise, and SHALL raise an escalation whose question gives the request, each entry's path and content, the ruling's reason and points with Form 31's checks of their evidence (ARB-005), and how to answer with `f31 grant`. A denied resume SHALL keep the plan in the wait.
 
 #### Scenario: A license exception is granted
-- **WHEN** the arbitrator rules for a license exception whose entry is `.pumi/license-exceptions.json`
-- **THEN** the plan enters `exception-approving`, and `pumi status` shows the question with the entry's content, the ruling's reason and points, the evidence as Pumi checked it, and `pumi grant p1 yes` and `pumi grant p1 no <reason>`
+- **WHEN** the arbitrator rules for a license exception whose entry is `.form31/license-exceptions.json`
+- **THEN** the plan enters `exception-approving`, and `f31 status` shows the question with the entry's content, the ruling's reason and points, the evidence as Form 31 checked it, and `f31 grant p1 yes` and `f31 grant p1 no <reason>`
 
 #### Scenario: A deferral
 - **WHEN** the arbitrator rules for a deferral
 - **THEN** the transition into `exception-approving` is skipped
 
 ### Requirement: [EXC-011] The person's yes puts exactly the entries in the plan's tree
-While a plan waits in `exception-approving`, `pumi grant <plan> yes` SHALL append `escalation.resolved` with the request's tree with each entry's content at its path and nothing else changed, and each entry's path with its object; `pumi grant <plan> no <reason>` one with the reason and no tree. `pumi answer` SHALL refuse such a plan. The kernel SHALL take the tree as the plan's head and the paths as a person's changes (PRS-004, PRS-005).
+While a plan waits in `exception-approving`, `f31 grant <plan> yes` SHALL append `escalation.resolved` with the request's tree with each entry's content at its path and nothing else changed, and each entry's path with its object; `f31 grant <plan> no <reason>` one with the reason and no tree. `f31 answer` SHALL refuse such a plan. The kernel SHALL take the tree as the plan's head and the paths as a person's changes (PRS-004, PRS-005).
 
 #### Scenario: A yes
-- **WHEN** a person runs `pumi grant p1 yes` for the license exception
-- **THEN** the log holds an `escalation.resolved` whose tree differs from the request's tree only at `.pumi/license-exceptions.json`, holding the entry's content, and p1 goes back to implementing, whose next run starts from that tree
+- **WHEN** a person runs `f31 grant p1 yes` for the license exception
+- **THEN** the log holds an `escalation.resolved` whose tree differs from the request's tree only at `.form31/license-exceptions.json`, holding the entry's content, and p1 goes back to implementing, whose next run starts from that tree
 
 #### Scenario: The checks after a yes
-- **WHEN** the plan's tree still holds the person's object at `.pumi/license-exceptions.json` when the checks run
+- **WHEN** the plan's tree still holds the person's object at `.form31/license-exceptions.json` when the checks run
 - **THEN** the check program reports no protected path for it, so `invariant.protected-paths`, which reads no ruling, does not deny the checks gate
 
-#### Scenario: pumi answer
-- **WHEN** a person runs `pumi answer p1 ok` while p1 waits in `exception-approving`
-- **THEN** the command fails with an error that says to answer with `pumi grant`, and appends nothing
+#### Scenario: f31 answer
+- **WHEN** a person runs `f31 answer p1 ok` while p1 waits in `exception-approving`
+- **THEN** the command fails with an error that says to answer with `f31 grant`, and appends nothing
 
 ### Requirement: [EXC-012] A refused exception returns the work with the reason
 After a ruling against an exception request, or a person's no, the plan SHALL go back to the state that asked, and every later task of that run's model role in the plan SHALL hold `## Refused exceptions`, naming each refused request with the ruling's reason and points or the person's reason, and telling the agent to work without it and not to ask for it again.
@@ -165,7 +165,7 @@ After a ruling against an exception request, or a person's no, the plan SHALL go
 - **THEN** the plan goes back to implementing, and the next implementing task's `## Refused exceptions` names the request and that reason
 
 #### Scenario: A person's no
-- **WHEN** a person runs `pumi grant p1 no use the existing module` while p1 waits in `exception-approving`
+- **WHEN** a person runs `f31 grant p1 no use the existing module` while p1 waits in `exception-approving`
 - **THEN** the plan goes back to the state that asked, its tree is unchanged, and the next task of the role names the request and that reason
 
 ### Requirement: [EXC-013] A request uses no attempt
@@ -180,8 +180,8 @@ A transition by `resume` that brings the plan back to the state that asked, afte
 - **THEN** the in-doubt attempts of p1 are the same as before the request
 
 ### Requirement: [EXC-014] The exception request event
-The event type `dev.getpumi.exception.requested`, whose data is `pumi.events.v1alpha1.ExceptionRequested` with the plan, the invocation, the model role, the state, the request and the tree, SHALL be appended only by the kernel.
+The event type `dev.form31.exception.requested`, whose data is `form31.events.v1alpha1.ExceptionRequested` with the plan, the invocation, the model role, the state, the request and the tree, SHALL be appended only by the kernel.
 
 #### Scenario: Who appends it
 - **WHEN** the event types and their appenders are listed
-- **THEN** `dev.getpumi.exception.requested` is among them, and its only appender is the kernel
+- **THEN** `dev.form31.exception.requested` is among them, and its only appender is the kernel

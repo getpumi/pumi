@@ -1,0 +1,48 @@
+{
+  "$defs": {
+    "form31.workflow.v1alpha1.Wait.jsonschema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Wait is an entry that starts nothing: the state waits for an event.",
+      "patternProperties": {
+        "^(exception_approval)$": {
+          "default": false,
+          "description": "Whether the plan waits here for a person's yes or no to a granted\n exception that changes protected files (requirement EXC-010, decision\n 0436). The kernel takes a transition into such a state only after a\n ruling for an exception request that has entries, and the answer that\n resolves the wait is a yes with the tree of EXC-011 or a no.",
+          "type": "boolean"
+        },
+        "^(read_reviews)$": {
+          "default": false,
+          "description": "Whether the kernel reads the reviews of the plan's pull request while the\n plan waits here and no person's approval of its tree is recorded: it\n requests the forge action reviews with the task read-reviews on entry and\n after each read ends, as an invocation that fires no transition and counts\n no attempt of the gate (review-comments RVW-001). Only a state with a gate\n that waits for neither of the above may set it (RVW-012).",
+          "type": "boolean"
+        },
+        "^(tasks_for_a_person)$": {
+          "default": false,
+          "description": "Whether the plan waits here for a person to do its tasks for a person,\n the tasks of its last planning output that change protected paths or\n paths that no agent may write (decision 0470). The kernel takes a\n transition into such a state only when that output lists tasks for a\n person and the plan has not waited for them before, and the answer\n that resolves the wait may give the plan a tree.",
+          "type": "boolean"
+        }
+      },
+      "properties": {
+        "exceptionApproval": {
+          "default": false,
+          "description": "Whether the plan waits here for a person's yes or no to a granted\n exception that changes protected files (requirement EXC-010, decision\n 0436). The kernel takes a transition into such a state only after a\n ruling for an exception request that has entries, and the answer that\n resolves the wait is a yes with the tree of EXC-011 or a no.",
+          "type": "boolean"
+        },
+        "readReviews": {
+          "default": false,
+          "description": "Whether the kernel reads the reviews of the plan's pull request while the\n plan waits here and no person's approval of its tree is recorded: it\n requests the forge action reviews with the task read-reviews on entry and\n after each read ends, as an invocation that fires no transition and counts\n no attempt of the gate (review-comments RVW-001). Only a state with a gate\n that waits for neither of the above may set it (RVW-012).",
+          "type": "boolean"
+        },
+        "tasksForAPerson": {
+          "default": false,
+          "description": "Whether the plan waits here for a person to do its tasks for a person,\n the tasks of its last planning output that change protected paths or\n paths that no agent may write (decision 0470). The kernel takes a\n transition into such a state only when that output lists tasks for a\n person and the plan has not waited for them before, and the answer\n that resolves the wait may give the plan a tree.",
+          "type": "boolean"
+        }
+      },
+      "title": "Wait",
+      "type": "object"
+    }
+  },
+  "$id": "form31.workflow.v1alpha1.Wait.jsonschema.bundle.json",
+  "$ref": "#/$defs/form31.workflow.v1alpha1.Wait.jsonschema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

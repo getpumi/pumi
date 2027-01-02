@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package golang_test
 
@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"getpumi.dev/pumi/internal/runner/quote/golang"
-	"getpumi.dev/pumi/internal/runner/quote/unit"
+	"form31.dev/form31/internal/runner/quote/golang"
+	"form31.dev/form31/internal/runner/quote/unit"
 )
 
 const src = `// Package p is a test.

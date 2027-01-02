@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: The Pumi Authors
+# SPDX-FileCopyrightText: The Form 31 Authors
 
 # Downloads the release binaries that are pinned by version and SHA-256
 # checksum (decision 0086) and installs them in /usr/local/bin. A download

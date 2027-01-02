@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package controlplane
 
@@ -12,13 +12,13 @@ import (
 	"github.com/cedar-policy/cedar-go"
 	"google.golang.org/protobuf/proto"
 
-	"getpumi.dev/pumi/api/events"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
-	"getpumi.dev/pumi/api/policy"
-	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
-	"getpumi.dev/pumi/internal/controlplane/projections"
+	"form31.dev/form31/api/events"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	factsv1alpha1 "form31.dev/form31/api/gen/form31/facts/v1alpha1"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
+	"form31.dev/form31/api/policy"
+	"form31.dev/form31/internal/controlplane/embeddedlog"
+	"form31.dev/form31/internal/controlplane/projections"
 )
 
 // ruled returns the arbitration.ruled of plan-a for the matter on tree-1.
@@ -35,9 +35,9 @@ func ruled(matter string, forWork, otherMakers bool) *eventsv1alpha1.Arbitration
 func arbitrationRuns(t *testing.T) []proto.Message {
 	t.Helper()
 	evs := []proto.Message{entered("")}
-	evs = append(evs, judgeRun(t, "i-3", "pumi.workflow.v1alpha1.ArbitrationCase", "advocate", &workflowv1alpha1.ArbitrationCase{Claim: "c"})...)
-	evs = append(evs, judgeRun(t, "i-4", "pumi.workflow.v1alpha1.ArbitrationChallenge", "challenger", &workflowv1alpha1.ArbitrationChallenge{Summary: "s"})...)
-	return append(evs, judgeRun(t, "i-5", "pumi.workflow.v1alpha1.ArbitrationRuling", "arbitrator", &workflowv1alpha1.ArbitrationRuling{Reason: "r"})...)
+	evs = append(evs, judgeRun(t, "i-3", "form31.workflow.v1alpha1.ArbitrationCase", "advocate", &workflowv1alpha1.ArbitrationCase{Claim: "c"})...)
+	evs = append(evs, judgeRun(t, "i-4", "form31.workflow.v1alpha1.ArbitrationChallenge", "challenger", &workflowv1alpha1.ArbitrationChallenge{Summary: "s"})...)
+	return append(evs, judgeRun(t, "i-5", "form31.workflow.v1alpha1.ArbitrationRuling", "arbitrator", &workflowv1alpha1.ArbitrationRuling{Reason: "r"})...)
 }
 
 // planReviewDispute returns a service whose log has plan-a in the plan review
@@ -56,8 +56,8 @@ func planReviewDispute(t *testing.T, decision string) *Service {
 		Agreements: []*workflowv1alpha1.PlanReviewOutput_Agreement{{ChangeId: "c1", Agrees: false, Evidence: proof()}},
 	}
 	write(t, s, "plan-a", &eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"}, entered("planReview"))
-	write(t, s, "plan-a", judgeRun(t, "i-1", "pumi.workflow.v1alpha1.PlanningOutput", "planner", planning)...)
-	write(t, s, "plan-a", judgeRun(t, "i-2", "pumi.workflow.v1alpha1.PlanReviewOutput", "plan-reviewer", review)...)
+	write(t, s, "plan-a", judgeRun(t, "i-1", "form31.workflow.v1alpha1.PlanningOutput", "planner", planning)...)
+	write(t, s, "plan-a", judgeRun(t, "i-2", "form31.workflow.v1alpha1.PlanReviewOutput", "plan-reviewer", review)...)
 	return s
 }
 
@@ -336,7 +336,7 @@ func TestAMissingJudgmentIsDeniedAtEveryLevel(t *testing.T) {
 		s.cfg.Settings.WarningsCap = 10
 		s.cfg.Settings.Responses = map[string]string{"conformance": Warn}
 		write(t, s, "plan-a", &eventsv1alpha1.PlanAdded{Plan: "plan-a", Track: "main"}, entered("conformance"))
-		write(t, s, "plan-a", judgeRun(t, "i-2", "pumi.events.v1alpha1.VerdictRecorded", "auditor", nil)...)
+		write(t, s, "plan-a", judgeRun(t, "i-2", "form31.events.v1alpha1.VerdictRecorded", "auditor", nil)...)
 		return s
 	}
 	t.Run("a warned gate with no audit", func(t *testing.T) {
@@ -366,7 +366,7 @@ var arbitrationActions = []string{"ambiguity", "arbitrate", "conformance", "plan
 // text, names actions, and only those of arbitrationActions.
 func checkNamedActions(t *testing.T, p *cedar.Policy, text string) {
 	t.Helper()
-	names := regexp.MustCompile(`Pumi::Action::"([A-Za-z]+)"`).FindAllStringSubmatch(text, -1)
+	names := regexp.MustCompile(`Form31::Action::"([A-Za-z]+)"`).FindAllStringSubmatch(text, -1)
 	if len(names) == 0 {
 		t.Errorf("the policy %s reads arbitration and names no action", p.Annotations()["id"])
 	}

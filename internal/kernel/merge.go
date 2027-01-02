@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package kernel
 
@@ -13,10 +13,10 @@ import (
 
 	"google.golang.org/protobuf/encoding/protojson"
 
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	controlplanev1alpha1 "form31.dev/form31/api/gen/form31/controlplane/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
 )
 
 // mergeAction is the Cedar action of the transition that lets a plan merge.
@@ -26,7 +26,7 @@ const mergeAction = "merge"
 // the approval and the merge decision give (approved-merge AMG-005).
 const setAtMerge = "<set at merge>"
 
-// enforced is the Pumi-Mode of a decision that was enforced.
+// enforced is the Form31-Mode of a decision that was enforced.
 const enforced = "enforced"
 
 // codeWriter is a harness and a model that wrote code of a plan.
@@ -53,7 +53,7 @@ func (r *planRun) approvers(tree string) []string {
 }
 
 // published returns, for each of people and in their order, the identity that
-// Pumi publishes for the person, or the person as given when there is none
+// Form 31 publishes for the person, or the person as given when there is none
 // (merge-message MSG-006).
 func (r *planRun) published(people []string) []string {
 	out := make([]string, len(people))
@@ -132,11 +132,11 @@ func (r *planRun) mergeMessage(title, specsLine string, a attestation) string {
 	for _, person := range a.reviewers {
 		add("Reviewed-by", person)
 	}
-	add("Pumi-Decision", a.decision)
-	add("Pumi-Tree", a.tree)
-	add("Pumi-Log-Head", a.logHead)
-	add("Pumi-Mode", a.mode)
-	add("Pumi-Kernel", r.k.cfg.KernelVersion)
+	add("Form31-Decision", a.decision)
+	add("Form31-Tree", a.tree)
+	add("Form31-Log-Head", a.logHead)
+	add("Form31-Mode", a.mode)
+	add("Form31-Kernel", r.k.cfg.KernelVersion)
 	return message + strings.Join(trailers, "\n")
 }
 

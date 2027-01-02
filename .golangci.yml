@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: The Pumi Authors
+# SPDX-FileCopyrightText: The Form 31 Authors
 
 # The golangci-lint configuration for both modules (decision 0109). Adding a
 # linter tightens the gate and removing one loosens it (decision 0012).
@@ -12,7 +12,7 @@ version: "2"
 
 run:
   # golangci-lint takes a lock in the temporary directory and gives up after
-  # five seconds when another run holds it; two pumi runs on one computer
+  # five seconds when another run holds it; two f31 runs on one computer
   # failed their checks that way. A second run waits for the first instead.
   allow-serial-runners: true
 

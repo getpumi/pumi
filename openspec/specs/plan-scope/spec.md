@@ -9,15 +9,15 @@ Agreed by 215039+WalkingDisaster@users.noreply.github.com on 2026-11-30.
 ## Requirements
 
 ### Requirement: [SCP-001] The check program reports the paths outside the plan
-For `run-checks`, `pumi-checks` SHALL report `paths.outside` for the input's change, base tree and input tree: each path added, changed or deleted between the trees that matches none of the declared path patterns of its input, read as the runner reads write paths, sorted. A path in the plan's own change folder, `openspec/changes/<change>/`, SHALL never count. A declared pattern that it cannot read SHALL match no path, and a finding SHALL name it.
+For `run-checks`, `form31-checks` SHALL report `paths.outside` for the input's change, base tree and input tree: each path added, changed or deleted between the trees that matches none of the declared path patterns of its input, read as the runner reads write paths, sorted. A path in the plan's own change folder, `openspec/changes/<change>/`, SHALL never count. A declared pattern that it cannot read SHALL match no path, and a finding SHALL name it.
 
 #### Scenario: Every change is declared
 - **WHEN** the declared paths are `internal/kernel/**` and `openspec/changes/c/tasks.md`, the change is `c`, and the input tree changes `internal/kernel/run.go` and `openspec/changes/c/tasks.md`
 - **THEN** `paths.outside` is empty, for the plan `c`, the base tree and the input tree
 
 #### Scenario: A change outside the declared paths
-- **WHEN** the declared paths are `internal/kernel/**`, and the input tree changes `internal/kernel/run.go` and `Makefile` and deletes `cmd/pumi/main.go`
-- **THEN** `paths.outside` holds `Makefile` and `cmd/pumi/main.go`, sorted
+- **WHEN** the declared paths are `internal/kernel/**`, and the input tree changes `internal/kernel/run.go` and `Makefile` and deletes `cmd/f31/main.go`
+- **THEN** `paths.outside` holds `Makefile` and `cmd/f31/main.go`, sorted
 
 #### Scenario: The plan's own change folder
 - **WHEN** the declared paths are `internal/**`, the change is `c`, and the input tree adds `openspec/changes/c/specs/x/spec.md` and `openspec/changes/c/design.md`
@@ -115,12 +115,12 @@ After the scope gate denied the plan's tree, the task of each implementing run S
 - **THEN** its task has no section `## The scope gate's findings`
 
 ### Requirement: [SCP-007] The same at both levels
-SCP-004 and SCP-005 SHALL hold for a run whose lock chooses the public set's profile `default`, which enforces the scope gate, and for a run with Pumi's own configuration file, `.pumi/pumi.txtpb`, at the level its lock chooses on trunk, which warns it.
+SCP-004 and SCP-005 SHALL hold for a run whose lock chooses the public set's profile `default`, which enforces the scope gate, and for a run with Form 31's own configuration file, `.form31/form31.txtpb`, at the level its lock chooses on trunk, which warns it.
 
 #### Scenario: The default level
 - **WHEN** the lock chooses the public set's profile `default`, and in turn the check reports `paths.outside` empty or holding `Makefile`
 - **THEN** the scope gate passes by `gate.scope`, and is denied, in that order
 
-#### Scenario: Pumi's own level
-- **WHEN** pumi reads `.pumi/pumi.txtpb`, no warning is open, and in turn the check reports `paths.outside` empty or holding `Makefile`
+#### Scenario: Form 31's own level
+- **WHEN** form31 reads `.form31/form31.txtpb`, no warning is open, and in turn the check reports `paths.outside` empty or holding `Makefile`
 - **THEN** the scope gate passes by `gate.scope` with no warning, and then passes by `gate.warn` with a `warning.raised` that names the scope gate

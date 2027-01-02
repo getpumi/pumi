@@ -9,7 +9,7 @@ Agreed by 215039+WalkingDisaster@users.noreply.github.com on 2026-11-30.
 ## Requirements
 
 ### Requirement: [BAS-001] The check program runs the project's check commands
-Pumi SHALL ship a check program, `pumi-checks`, for the check component `checks`. For the task `run-checks` it SHALL run the project's check commands that its input gives, in order, in the workspace, stop at the first that fails, write their output to its log, and report `verify.passed` for the input tree with its own version: true only when there is at least one command, each exits with status 0, and the implementation changes something (model-judgment JDG-011).
+Form 31 SHALL ship a check program, `form31-checks`, for the check component `checks`. For the task `run-checks` it SHALL run the project's check commands that its input gives, in order, in the workspace, stop at the first that fails, write their output to its log, and report `verify.passed` for the input tree with its own version: true only when there is at least one command, each exits with status 0, and the implementation changes something (model-judgment JDG-011).
 
 #### Scenario: Every command passes
 - **WHEN** the input tree changes `internal/kernel/run.go`, the input gives the check commands `make build` and `make test`, and both exit with status 0
@@ -112,7 +112,7 @@ Each checking state SHALL go on only through the gate `checks`, which a core pol
 - **THEN** the checks gate is denied, and the plan goes back to implementing
 
 ### Requirement: [BAS-006] Nothing loosens the checks gate
-No profile, project set, warning, override or approval SHALL pass the checks gate or the merge when an invariant denies them. A profile SHALL be able to give the checks gate its attempts, and pumi SHALL refuse to start with a profile that gives it a response or an approval requirement. `pumi override` SHALL refuse the checks gate.
+No profile, project set, warning, override or approval SHALL pass the checks gate or the merge when an invariant denies them. A profile SHALL be able to give the checks gate its attempts, and f31 SHALL refuse to start with a profile that gives it a response or an approval requirement. `f31 override` SHALL refuse the checks gate.
 
 #### Scenario: Every settable gate warned and overridden
 - **WHEN** the profile warns every settable gate, a person overrode every settable gate and approved the plan's tree, and the check reports `verify.passed` false
@@ -120,11 +120,11 @@ No profile, project set, warning, override or approval SHALL pass the checks gat
 
 #### Scenario: A profile that warns the checks gate
 - **WHEN** the lock chooses a profile that gives the checks gate the response warn
-- **THEN** pumi run refuses to start, naming the checks gate
+- **THEN** f31 run refuses to start, naming the checks gate
 
 #### Scenario: An override of the checks gate
-- **WHEN** a person runs `pumi override` for a plan and the gate checks
-- **THEN** pumi override refuses, naming the gate, and appends nothing
+- **WHEN** a person runs `f31 override` for a plan and the gate checks
+- **THEN** f31 override refuses, naming the gate, and appends nothing
 
 ### Requirement: [BAS-007] The implementer is told what the checks found
 After the checks gate denied the plan's tree, the task of each implementing run SHALL have a section `## The checks' findings` that lists the findings of the plan's last checking result, or says that none were given, until a later check passes the plan's tree. Any other task SHALL have no such section.
@@ -168,12 +168,12 @@ When the plan's usage is over a hard cap, the checks gate, the merge, and every 
 - **THEN** the retry to implementing is denied by `invariant.caps`, and the plan escalates
 
 ### Requirement: [BAS-010] The same at both levels
-BAS-005, BAS-008 and BAS-009 SHALL hold for a run whose lock chooses the public set's profile `default`, and for a run with Pumi's own configuration file, `.pumi/pumi.txtpb`, as it stands on trunk.
+BAS-005, BAS-008 and BAS-009 SHALL hold for a run whose lock chooses the public set's profile `default`, and for a run with Form 31's own configuration file, `.form31/form31.txtpb`, as it stands on trunk.
 
 #### Scenario: The default level
 - **WHEN** the lock chooses the public set's profile `default`, and in turn the check reports failing tests, a changed protected path, the head is stale, or the usage is over a hard cap
 - **THEN** in each case the checks gate or the merge is denied by the invariant that the case breaks
 
-#### Scenario: Pumi's own level
-- **WHEN** pumi reads `.pumi/pumi.txtpb`, and in turn the check reports failing tests, a changed protected path, the head is stale, or the usage is over a hard cap
+#### Scenario: Form 31's own level
+- **WHEN** form31 reads `.form31/form31.txtpb`, and in turn the check reports failing tests, a changed protected path, the head is stale, or the usage is over a hard cap
 - **THEN** in each case the checks gate or the merge is denied by the invariant that the case breaks

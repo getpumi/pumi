@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package facts
 
@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
+	factsv1alpha1 "form31.dev/form31/api/gen/form31/facts/v1alpha1"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protodesc"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -121,7 +121,7 @@ func TestQuestionsOpenIsProducedFromTheInvocationResult(t *testing.T) {
 }
 
 // TestEveryMessageIsAFact checks that every top-level message of the
-// pumi.facts.v1alpha1 package other than FactOptions is in the catalog, so a
+// form31.facts.v1alpha1 package other than FactOptions is in the catalog, so a
 // message cannot be added without a fact option.
 func TestEveryMessageIsAFact(t *testing.T) {
 	t.Parallel()
@@ -133,7 +133,7 @@ func TestEveryMessageIsAFact(t *testing.T) {
 	for _, f := range catalog {
 		inCatalog[f.Message.FullName()] = true
 	}
-	protoregistry.GlobalFiles.RangeFilesByPackage("pumi.facts.v1alpha1", func(fd protoreflect.FileDescriptor) bool {
+	protoregistry.GlobalFiles.RangeFilesByPackage("form31.facts.v1alpha1", func(fd protoreflect.FileDescriptor) bool {
 		for i := range fd.Messages().Len() {
 			m := fd.Messages().Get(i)
 			if m.Name() != "FactOptions" && !inCatalog[m.FullName()] {
@@ -187,7 +187,7 @@ func namesModelsIn(md protoreflect.MessageDescriptor, seen map[protoreflect.Full
 
 func TestCatalogVersionAndBudget(t *testing.T) {
 	t.Parallel()
-	// A prerelease version 0.y.z until Pumi is stable, from 0.1.0, with z
+	// A prerelease version 0.y.z until Form 31 is stable, from 0.1.0, with z
 	// raised by the facts that break nothing (decisions 0334, 0335 and 0363).
 	// The reshaped ambiguity.opinions breaks the fact, so the version goes to
 	// 0.2.0 (model-judgment JDG-005). The makers that plan.review,
@@ -206,7 +206,7 @@ func TestCatalogVersionAndBudget(t *testing.T) {
 }
 
 // field is a field of a synthetic fact message. A message field has the type
-// typeName, or pumi.facts.v1alpha1.FactOptions when typeName is empty. An optional
+// typeName, or form31.facts.v1alpha1.FactOptions when typeName is empty. An optional
 // field has explicit presence.
 type field struct {
 	name     string
@@ -218,7 +218,7 @@ type field struct {
 }
 
 // synthetic builds a message named name in its own file of package
-// pumi.facts.test, with the fact option opts, or none when opts is nil.
+// form31.facts.test, with the fact option opts, or none when opts is nil.
 func synthetic(t *testing.T, name string, opts *factsv1alpha1.FactOptions, fields ...field) protoreflect.MessageDescriptor {
 	t.Helper()
 	return syntheticWith(t, name, opts, nil, fields...)
@@ -238,9 +238,9 @@ func syntheticWith(t *testing.T, name string, opts *factsv1alpha1.FactOptions, n
 		msg.Field = append(msg.Field, fieldProto(msg, number, f))
 	}
 	file := &descriptorpb.FileDescriptorProto{
-		Name:        proto.String("pumi/facts/test/" + strings.ToLower(name) + ".proto"),
-		Package:     proto.String("pumi.facts.test"),
-		Dependency:  []string{"pumi/facts/v1alpha1/options.proto"},
+		Name:        proto.String("form31/facts/test/" + strings.ToLower(name) + ".proto"),
+		Package:     proto.String("form31.facts.test"),
+		Dependency:  []string{"form31/facts/v1alpha1/options.proto"},
 		MessageType: []*descriptorpb.DescriptorProto{msg},
 		Syntax:      proto.String("proto3"),
 	}
@@ -266,7 +266,7 @@ func fieldProto(msg *descriptorpb.DescriptorProto, number int32, f field) *descr
 		JsonName: proto.String(f.name),
 	}
 	if f.typ == descriptorpb.FieldDescriptorProto_TYPE_MESSAGE {
-		fdp.TypeName = proto.String(".pumi.facts.v1alpha1.FactOptions")
+		fdp.TypeName = proto.String(".form31.facts.v1alpha1.FactOptions")
 		if f.typeName != "" {
 			fdp.TypeName = proto.String(f.typeName)
 		}
@@ -396,11 +396,11 @@ func TestDescribeReadsARecord(t *testing.T) {
 		field{name: "flag", typ: tBool},
 		field{name: "limit", typ: tInt64, optional: true},
 		field{name: "models", typ: tString, repeated: true},
-		field{name: "inner", typ: tMsg, typeName: ".pumi.facts.test.GoodRecord.Inner"},
+		field{name: "inner", typ: tMsg, typeName: ".form31.facts.test.GoodRecord.Inner"},
 	)
 	md := syntheticWith(t, "GoodRecord", record(), []*descriptorpb.DescriptorProto{totals, inner},
 		field{name: "tree", typ: tString, role: key},
-		field{name: "value", typ: tMsg, role: val, typeName: ".pumi.facts.test.GoodRecord.Totals"})
+		field{name: "value", typ: tMsg, role: val, typeName: ".form31.facts.test.GoodRecord.Totals"})
 	if _, err := Describe(md); err != nil {
 		t.Fatal(err)
 	}
@@ -419,14 +419,14 @@ func TestDescribeRefusesARecordCedarCannotHold(t *testing.T) {
 		{"RecordWithUint64", nestedMessage("Totals", field{name: "tokens", typ: descriptorpb.FieldDescriptorProto_TYPE_UINT64}), "tokens"},
 		{"RecordWithBytes", nestedMessage("Totals", field{name: "blob", typ: descriptorpb.FieldDescriptorProto_TYPE_BYTES}), "blob"},
 		{"RecordWithRepeatedLong", nestedMessage("Totals", field{name: "counts", typ: tInt64, repeated: true}), "counts"},
-		{"RecordWithSelf", nestedMessage("Totals", field{name: "parent", typ: tMsg, typeName: ".pumi.facts.test.RecordWithSelf.Totals"}), "parent"},
+		{"RecordWithSelf", nestedMessage("Totals", field{name: "parent", typ: tMsg, typeName: ".form31.facts.test.RecordWithSelf.Totals"}), "parent"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			md := syntheticWith(t, tt.name, record(), []*descriptorpb.DescriptorProto{tt.inner},
 				field{name: "tree", typ: tString, role: key},
-				field{name: "value", typ: tMsg, role: val, typeName: ".pumi.facts.test." + tt.name + ".Totals"})
+				field{name: "value", typ: tMsg, role: val, typeName: ".form31.facts.test." + tt.name + ".Totals"})
 			refuses(t, md, tt.want)
 		})
 	}
@@ -434,7 +434,7 @@ func TestDescribeRefusesARecordCedarCannotHold(t *testing.T) {
 		t.Parallel()
 		md := syntheticWith(t, "RecordIsMap", record(), []*descriptorpb.DescriptorProto{entry},
 			field{name: "tree", typ: tString, role: key},
-			field{name: "value", typ: tMsg, repeated: true, role: val, typeName: ".pumi.facts.test.RecordIsMap.ValueEntry"})
+			field{name: "value", typ: tMsg, repeated: true, role: val, typeName: ".form31.facts.test.RecordIsMap.ValueEntry"})
 		refuses(t, md, "Record")
 	})
 }

@@ -2,42 +2,42 @@
 
 ## Purpose
 
-A project can name a second set of rules in its lock. At every decision Pumi also works out what that set would have decided, and records it beside the real decision, marked as a comparison. The comparison never stops, slows or changes the work, and never causes extra work; when it would need something the real run did not produce, it says so instead of guessing.
+A project can name a second set of rules in its lock. At every decision Form 31 also works out what that set would have decided, and records it beside the real decision, marked as a comparison. The comparison never stops, slows or changes the work, and never causes extra work; when it would need something the real run did not produce, it says so instead of guessing.
 
 Agreed by 215039+WalkingDisaster@users.noreply.github.com on 2026-12-11.
 
 ## Requirements
 
 ### Requirement: [SHD-001] A lock may name one shadow profile
-A lock MAY name one shadow profile with `shadow_profile` and `shadow_profile_set`, beside the profile in use. pumi SHALL check the lock and the shadow profile's settings as for the profile in use, and SHALL refuse a lock that sets only one of the two fields, names a set it does not pin, or a profile the set lacks or whose settings it would refuse. code-metrics MTR-005 SHALL apply to the profile in use only. A lock with no shadow profile SHALL load as before.
+A lock MAY name one shadow profile with `shadow_profile` and `shadow_profile_set`, beside the profile in use. f31 SHALL check the lock and the shadow profile's settings as for the profile in use, and SHALL refuse a lock that sets only one of the two fields, names a set it does not pin, or a profile the set lacks or whose settings it would refuse. code-metrics MTR-005 SHALL apply to the profile in use only. A lock with no shadow profile SHALL load as before.
 
 #### Scenario: A shadow profile from the public set
 - **WHEN** a lock chooses the profile `strict` of a project's own set and names the profile `default` of the public set as its shadow profile
-- **THEN** pumi loads the level with the settings of `strict` and, beside them, the settings of `default` as the shadow settings
+- **THEN** form31 loads the level with the settings of `strict` and, beside them, the settings of `default` as the shadow settings
 
 #### Scenario: A set the lock does not pin
 - **WHEN** a lock names a shadow profile of a set `other` that it does not pin
-- **THEN** pumi refuses the lock, and the error names the set `other`
+- **THEN** form31 refuses the lock, and the error names the set `other`
 
 #### Scenario: A profile the set does not have
 - **WHEN** a lock names the shadow profile `missing` of the public set
-- **THEN** pumi refuses the lock, and the error names the profile `missing`
+- **THEN** form31 refuses the lock, and the error names the profile `missing`
 
 #### Scenario: One field without the other
 - **WHEN** a lock sets `shadow_profile` and leaves `shadow_profile_set` empty
-- **THEN** pumi refuses the lock, and the error says that both are needed
+- **THEN** form31 refuses the lock, and the error says that both are needed
 
 #### Scenario: A shadow profile with a refused setting
 - **WHEN** the shadow profile gives the gate `spec` a reviewers setting
-- **THEN** pumi refuses the lock, as it would for the profile in use, and the error names the shadow profile and the gate
+- **THEN** form31 refuses the lock, as it would for the profile in use, and the error names the shadow profile and the gate
 
 #### Scenario: Shadow thresholds with no metrics adapter
 - **WHEN** the configuration names the first workflow and no program for its measuring check `metrics`, the profile in use sets no metric threshold, and the lock names the public `default`, which sets metric thresholds, as its shadow profile
-- **THEN** pumi loads the level with the shadow settings and does not refuse it under MTR-005
+- **THEN** form31 loads the level with the shadow settings and does not refuse it under MTR-005
 
 #### Scenario: No shadow profile
 - **WHEN** a lock names no shadow profile
-- **THEN** pumi loads the level with no shadow settings
+- **THEN** form31 loads the level with no shadow settings
 
 ### Requirement: [SHD-002] Each gate decision has a shadow decision
 When the lock names a shadow profile, each decision of a gate of the schema SHALL be followed in the same append, after its `warning.raised` if it has one, by a `decision.made` with `MODE_SHADOW`: the same action, plan, policy set digest and log head, decided with the same policies and the facts as of the same position under the shadow profile's settings, caused by the real decision. No other decision SHALL get one.
@@ -55,7 +55,7 @@ When the lock names a shadow profile, each decision of a gate of the schema SHAL
 - **THEN** the log holds only the enforced decision and its warning, as before
 
 ### Requirement: [SHD-003] A shadow decision changes nothing
-A shadow decision SHALL NOT change what Pumi does: no transition, retry, escalation or merge SHALL follow from it, it SHALL raise no warning and count toward no warnings cap, `pumi override` SHALL NOT take it for a gate's denial, and the merge decision that Pumi publishes, with its `Pumi-Mode: enforced`, SHALL be the enforced decision alone.
+A shadow decision SHALL NOT change what Form 31 does: no transition, retry, escalation or merge SHALL follow from it, it SHALL raise no warning and count toward no warnings cap, `f31 override` SHALL NOT take it for a gate's denial, and the merge decision that Form 31 publishes, with its `Form31-Mode: enforced`, SHALL be the enforced decision alone.
 
 #### Scenario: Only the shadow denies
 - **WHEN** a gate's enforced decision allows a plan's tree and its shadow decision denies it
@@ -66,12 +66,12 @@ A shadow decision SHALL NOT change what Pumi does: no transition, retry, escalat
 - **THEN** no `warning.raised` is appended for the shadow decision, and the open warnings are what they were
 
 #### Scenario: Override of a gate only the shadow denied
-- **WHEN** a person runs `pumi override` for a gate of a plan whose only denial of that gate is a shadow decision
-- **THEN** pumi refuses it, because the gate has not denied the plan
+- **WHEN** a person runs `f31 override` for a gate of a plan whose only denial of that gate is a shadow decision
+- **THEN** form31 refuses it, because the gate has not denied the plan
 
 #### Scenario: The published merge decision
 - **WHEN** a plan of a lock with a shadow profile merges
-- **THEN** the git note and the merge message name the enforced merge decision, with `Pumi-Mode: enforced`
+- **THEN** the git note and the merge message name the enforced merge decision, with `Form31-Mode: enforced`
 
 ### Requirement: [SHD-004] A shadow decision that lacks a fact is not evaluated
 A shadow decision that would deny while a fact that its action declares is missing SHALL be recorded with the outcome `OUTCOME_NOT_EVALUATED` and the names of the missing facts in `missing_facts`, instead of a deny, because the real run did not produce what it needed. A shadow decision that allows without such a fact SHALL be recorded as an allow, since it did not need it.
@@ -117,17 +117,17 @@ No agent run, check, measurement or judge SHALL run for the shadow profile alone
 - **WHEN** the same plan is played to its merge once with a lock that names no shadow profile and once with a lock whose shadow profile has other reviewers, thresholds, outside checks, responses and parallelism
 - **THEN** both runs request the same invocations with the same documents and fire the same transitions, and only the second log holds decisions with `MODE_SHADOW`, one after each gate decision
 
-### Requirement: [SHD-008] Pumi's own runs compare with the public default
-Pumi's own lock SHALL name the profile `default` of the public set as its shadow profile, beside the profile `self-development` of Pumi's own set, so that Pumi's own runs record what the public default rules would have decided. The own level's shadow settings SHALL be those of the public `default`, and the `pumi report` of a plan played with them SHALL show both profiles' decisions, counted once per attempt of each gate (change-report RPT-007), the plan's stops and its metrics.
+### Requirement: [SHD-008] Form 31's own runs compare with the public default
+Form 31's own lock SHALL name the profile `default` of the public set as its shadow profile, beside the profile `self-development` of Form 31's own set, so that Form 31's own runs record what the public default rules would have decided. The own level's shadow settings SHALL be those of the public `default`, and the `f31 report` of a plan played with them SHALL show both profiles' decisions, counted once per attempt of each gate (change-report RPT-007), the plan's stops and its metrics.
 
-#### Scenario: Pumi's own lock
-- **WHEN** pumi reads the level of `.pumi/pumi.txtpb`
-- **THEN** the lock chooses `self-development` of the set `pumi` and names `default` of the set `public` as its shadow profile, and the level has shadow settings
+#### Scenario: Form 31's own lock
+- **WHEN** form31 reads the level of `.form31/form31.txtpb`
+- **THEN** the lock chooses `self-development` of the set `form31` and names `default` of the set `public` as its shadow profile, and the level has shadow settings
 
 #### Scenario: The shadow settings are the public default's
-- **WHEN** pumi reads the level of `.pumi/pumi.txtpb` and the level of a lock that chooses the profile `default` of the public set it pins
+- **WHEN** form31 reads the level of `.form31/form31.txtpb` and the level of a lock that chooses the profile `default` of the public set it pins
 - **THEN** the shadow settings of the first are the settings of the second
 
 #### Scenario: The report of a run compared with the public default
-- **WHEN** a plan is played to its merge with the own level's shadow settings, waiting once for its approval, and `pumi report --json` reads its log
+- **WHEN** a plan is played to its merge with the own level's shadow settings, waiting once for its approval, and `f31 report --json` reads its log
 - **THEN** for each gate that the log decides, the report's counts of agreements, disagreements and not evaluated add up to the gate's enforced outcomes, one per attempt, and equal the log's shadow decisions compared once per attempt by RPT-007's rules; it lists a stop of the cause approval, and its tokens and attempts are those of the log

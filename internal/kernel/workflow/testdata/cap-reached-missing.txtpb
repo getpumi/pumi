@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: The Pumi Authors
+# SPDX-FileCopyrightText: The Form 31 Authors
 
 # A small valid workflow: plan, review the plan, finish. Every active state
 # is inside "active", so cancel.requested reaches "cancelled" from any of
@@ -12,7 +12,7 @@ states {
   name: "active"
   wait {}
   transitions {
-    trigger { event: "dev.getpumi.cancel.requested" }
+    trigger { event: "dev.form31.cancel.requested" }
     target: "cancelled"
     action: "cancel"
   }
@@ -26,7 +26,7 @@ states {
     kind: KIND_HARNESS
     model_role: "frontier"
     task: "plan"
-    output_message: "pumi.workflow.v1alpha1.PlanningOutput"
+    output_message: "form31.workflow.v1alpha1.PlanningOutput"
   }
   transitions {
     trigger { result {} }
@@ -65,12 +65,12 @@ states {
   parent: "active"
   wait {}
   transitions {
-    trigger { event: "dev.getpumi.escalation.resolved" }
+    trigger { event: "dev.form31.escalation.resolved" }
     target: "planning"
     action: "resume"
   }
   transitions {
-    trigger { event: "dev.getpumi.escalation.resolved" }
+    trigger { event: "dev.form31.escalation.resolved" }
     target: "planning-escalated"
     action: "escalate"
   }
@@ -85,7 +85,7 @@ states {
     kind: KIND_HARNESS
     model_role: "frontier"
     task: "review-plan"
-    output_message: "pumi.workflow.v1alpha1.SecondOpinion"
+    output_message: "form31.workflow.v1alpha1.SecondOpinion"
   }
   transitions {
     trigger { result {} }
@@ -134,22 +134,22 @@ states {
   parent: "active"
   wait {}
   transitions {
-    trigger { event: "dev.getpumi.override.recorded" }
+    trigger { event: "dev.form31.override.recorded" }
     target: "done"
     action: "planReview"
   }
   transitions {
-    trigger { event: "dev.getpumi.override.recorded" }
+    trigger { event: "dev.form31.override.recorded" }
     target: "review-escalated"
     action: "escalate"
   }
   transitions {
-    trigger { event: "dev.getpumi.escalation.resolved" }
+    trigger { event: "dev.form31.escalation.resolved" }
     target: "planning"
     action: "resume"
   }
   transitions {
-    trigger { event: "dev.getpumi.escalation.resolved" }
+    trigger { event: "dev.form31.escalation.resolved" }
     target: "review-escalated"
     action: "escalate"
   }

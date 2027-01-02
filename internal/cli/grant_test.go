@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package cli
 
@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"getpumi.dev/pumi/api/events"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
+	"form31.dev/form31/api/events"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
 )
 
 // grantWorkflow is a workflow with a granting state, a planning state and a
@@ -47,7 +47,7 @@ func grantLog(t *testing.T, requests ...*eventsv1alpha1.GrantRequested) *fakeLog
 	return f
 }
 
-// grantRun runs pumi grant with args on log and returns its output and error.
+// grantRun runs f31 grant with args on log and returns its output and error.
 func grantRun(t *testing.T, log *fakeLog, args ...string) (string, error) {
 	t.Helper()
 	var out, stderr bytes.Buffer
@@ -87,7 +87,7 @@ func TestAYesAllowsTheOpenRequestOfThePlan(t *testing.T) {
 	t.Parallel()
 	f := grantLog(t, grantRequest([3]string{"make license", "checks licenses", "3.2"}))
 	if out, err := grantRun(t, f, "p1", "yes", "it", "is", "needed"); err != nil {
-		t.Fatalf("pumi grant p1 yes: %v\n%s", err, out)
+		t.Fatalf("f31 grant p1 yes: %v\n%s", err, out)
 	}
 	data, subjects := appendedEvents(t, f)
 	want := &eventsv1alpha1.GrantAllowed{Plan: "p1", Request: "event-2", Person: "person@example.com", Reason: "it is needed"}
@@ -114,7 +114,7 @@ func TestAYesNeedsNoReason(t *testing.T) {
 	t.Parallel()
 	f := grantLog(t, grantRequest([3]string{"make license", "r", "3.2"}))
 	if out, err := grantRun(t, f, "p1", "yes"); err != nil {
-		t.Fatalf("pumi grant p1 yes: %v\n%s", err, out)
+		t.Fatalf("f31 grant p1 yes: %v\n%s", err, out)
 	}
 	if data, _ := appendedEvents(t, f); len(data) != 1 {
 		t.Errorf("the person appended %d events, want 1", len(data))
@@ -126,7 +126,7 @@ func TestANoRefusesTheOpenRequestWithTheReason(t *testing.T) {
 	t.Parallel()
 	f := grantLog(t, grantRequest([3]string{"make license", "checks licenses", "3.2"}))
 	if out, err := grantRun(t, f, "p1", "no", "make", "license", "is", "not", "needed", "for", "a", "schema", "change"); err != nil {
-		t.Fatalf("pumi grant p1 no: %v\n%s", err, out)
+		t.Fatalf("f31 grant p1 no: %v\n%s", err, out)
 	}
 	data, _ := appendedEvents(t, f)
 	want := &eventsv1alpha1.GrantRefused{Plan: "p1", Request: "event-2", Person: "person@example.com", Reason: "make license is not needed for a schema change"}
@@ -142,7 +142,7 @@ func TestANoWithoutAReasonFailsAndAppendsNothing(t *testing.T) {
 	for _, args := range [][]string{{"p1", "no"}, {"p1", "no", "  "}} {
 		_, err := grantRun(t, f, args...)
 		if err == nil || !strings.Contains(err.Error(), "reason") {
-			t.Errorf("pumi grant %v = %v, want an error that asks for a reason", args, err)
+			t.Errorf("f31 grant %v = %v, want an error that asks for a reason", args, err)
 		}
 	}
 	if data, _ := appendedEvents(t, f); len(data) != 0 {
@@ -162,7 +162,7 @@ func TestAPlanWithNoOpenRequestFailsAndAppendsNothing(t *testing.T) {
 		for _, answer := range []string{"yes", "no"} {
 			_, err := grantRun(t, f, "p1", answer, "because")
 			if err == nil || !strings.Contains(err.Error(), "p1 has no open grant request") {
-				t.Errorf("%s: pumi grant p1 %s = %v, want an error that says p1 has no open grant request", name, answer, err)
+				t.Errorf("%s: f31 grant p1 %s = %v, want an error that says p1 has no open grant request", name, answer, err)
 			}
 		}
 		if data, _ := appendedEvents(t, f); len(data) != 0 {
@@ -170,7 +170,7 @@ func TestAPlanWithNoOpenRequestFailsAndAppendsNothing(t *testing.T) {
 		}
 	}
 	if _, err := grantRun(t, grantLog(t), "p9", "yes"); err == nil || !strings.Contains(err.Error(), "no plan p9") {
-		t.Errorf("pumi grant p9 yes = %v, want an error that the log has no plan p9", err)
+		t.Errorf("f31 grant p9 yes = %v, want an error that the log has no plan p9", err)
 	}
 }
 
@@ -179,10 +179,10 @@ func TestAnAnswerIsYesOrNo(t *testing.T) {
 	t.Parallel()
 	f := grantLog(t, grantRequest([3]string{"make license", "r", "3.2"}))
 	if _, err := grantRun(t, f, "p1", "maybe"); err == nil || !strings.Contains(err.Error(), "yes or no") {
-		t.Errorf("pumi grant p1 maybe = %v, want an error that the answer is yes or no", err)
+		t.Errorf("f31 grant p1 maybe = %v, want an error that the answer is yes or no", err)
 	}
 	if _, err := grantRun(t, f, "p1"); err == nil {
-		t.Error("pumi grant p1 succeeded with no answer")
+		t.Error("f31 grant p1 succeeded with no answer")
 	}
 }
 
@@ -196,7 +196,7 @@ func TestAnOlderRequestIsNotOpenWhenTheLastIsAnswered(t *testing.T) {
 	f.add(events.New(&eventsv1alpha1.GrantRefused{Plan: "p1", Request: "event-3", Person: "someone", Reason: "no"}, f.next()))
 	_, err := grantRun(t, f, "p1", "yes")
 	if err == nil || !strings.Contains(err.Error(), "p1 has no open grant request") {
-		t.Errorf("pumi grant p1 yes = %v, want an error that p1 has no open grant request: only the last request may be answered (decision 0365)", err)
+		t.Errorf("f31 grant p1 yes = %v, want an error that p1 has no open grant request: only the last request may be answered (decision 0365)", err)
 	}
 	if data, _ := appendedEvents(t, f); len(data) != 0 {
 		t.Errorf("the person appended %v, want nothing", data)
@@ -216,11 +216,11 @@ func TestStatusShowsTheOpenRequestAndHowToAnswerIt(t *testing.T) {
 		"Grant request: p1",
 		"- `make license`: reason: checks licenses; task: `3.2`",
 		"- `make pins`: no reason given; no task named",
-		"`pumi grant p1 yes`",
-		"`pumi grant p1 no <reason>`",
+		"`f31 grant p1 yes`",
+		"`f31 grant p1 no <reason>`",
 	} {
 		if !strings.Contains(out, want) {
-			t.Errorf("pumi status wrote\n%s\nwant it to hold %q", out, want)
+			t.Errorf("f31 status wrote\n%s\nwant it to hold %q", out, want)
 		}
 	}
 }
@@ -244,15 +244,15 @@ func TestStatusShowsAnAgentsRequestWithTheRunTheRoleAndTheState(t *testing.T) {
 		"Grant request: p1",
 		"p1/7", "implementer", "implementing", "stopped to ask",
 		"- `make license`: reason: the change adds a module; task: `3.1`",
-		"`pumi grant p1 yes`",
-		"`pumi grant p1 no <reason>`",
+		"`f31 grant p1 yes`",
+		"`f31 grant p1 no <reason>`",
 	} {
 		if !strings.Contains(out, want) {
-			t.Errorf("pumi status wrote\n%s\nwant it to hold %q", out, want)
+			t.Errorf("f31 status wrote\n%s\nwant it to hold %q", out, want)
 		}
 	}
 	if strings.Contains(out, "beyond the project's limit") {
-		t.Errorf("pumi status describes an agent's request as the commands of a plan:\n%s", out)
+		t.Errorf("f31 status describes an agent's request as the commands of a plan:\n%s", out)
 	}
 }
 
@@ -264,9 +264,9 @@ func TestStatusShowsTheRequestOfARefinementPlan(t *testing.T) {
 	f.add(events.New(agentRequest("r1", "r1/1", "refinement-checker", "check"), f.next()))
 	f.add(events.New(&eventsv1alpha1.TransitionFired{Plan: "r1", FromState: "check", ToState: "check-asking", Trigger: "asked"}, f.next()))
 	out := statusRunWith(t, f, fakeView{workflow: grantWorkflow, refinement: refinementWorkflow})
-	for _, want := range []string{"Grant request: r1", "r1/1", "refinement-checker", "`pumi grant r1 yes`"} {
+	for _, want := range []string{"Grant request: r1", "r1/1", "refinement-checker", "`f31 grant r1 yes`"} {
 		if !strings.Contains(out, want) {
-			t.Errorf("pumi status wrote\n%s\nwant it to hold %q", out, want)
+			t.Errorf("f31 status wrote\n%s\nwant it to hold %q", out, want)
 		}
 	}
 }
@@ -293,7 +293,7 @@ func TestStatusLeavesOutTheRequestOfAFinishedRefinementPlan(t *testing.T) {
 	f.add(events.New(&eventsv1alpha1.TransitionFired{Plan: "r1", FromState: "check-asking", ToState: "refined", Trigger: "result"}, f.next()))
 	out := statusRunWith(t, f, fakeView{workflow: grantWorkflow, refinement: refinement})
 	if strings.Contains(out, "Grant request: r1") {
-		t.Errorf("pumi status wrote\n%s\nwith the request of r1, which is in a final state", out)
+		t.Errorf("f31 status wrote\n%s\nwith the request of r1, which is in a final state", out)
 	}
 }
 
@@ -302,7 +302,7 @@ func TestAYesAnswersTheRequestOfAnAgentRun(t *testing.T) {
 	t.Parallel()
 	f := grantLog(t, agentRequest("p1", "p1/7", "implementer", "implementing"))
 	if out, err := grantRun(t, f, "p1", "yes"); err != nil {
-		t.Fatalf("pumi grant p1 yes: %v\n%s", err, out)
+		t.Fatalf("f31 grant p1 yes: %v\n%s", err, out)
 	}
 	data, _ := appendedEvents(t, f)
 	want := &eventsv1alpha1.GrantAllowed{Plan: "p1", Request: "event-2", Person: "person@example.com"}
@@ -311,7 +311,7 @@ func TestAYesAnswersTheRequestOfAnAgentRun(t *testing.T) {
 	}
 	_, err := grantRun(t, grantLog(t, agentRequest("p1", "p1/7", "implementer", "implementing")), "p1", "no")
 	if err == nil || !strings.Contains(err.Error(), "the agent is told") {
-		t.Errorf("pumi grant p1 no = %v, want an error that a no needs a reason because the agent is told it", err)
+		t.Errorf("f31 grant p1 no = %v, want an error that a no needs a reason because the agent is told it", err)
 	}
 }
 
@@ -334,7 +334,7 @@ var exceptionWorkflow = &workflowv1alpha1.Workflow{
 func licenseRequest() *harnessv1alpha1.ExceptionRequest {
 	return &harnessv1alpha1.ExceptionRequest{
 		Kind: harnessv1alpha1.ExceptionRequest_KIND_LICENSE_EXCEPTION, Rule: "0078", Reason: "the module is MPL-2.0", Task: "3.1",
-		Entries: []*harnessv1alpha1.ExceptionRequest_Entry{{Path: ".pumi/license-exceptions.json", Content: "{\"mpl\":true}\n"}},
+		Entries: []*harnessv1alpha1.ExceptionRequest_Entry{{Path: ".form31/license-exceptions.json", Content: "{\"mpl\":true}\n"}},
 	}
 }
 
@@ -350,11 +350,11 @@ func exceptionLog(t *testing.T, req *harnessv1alpha1.ExceptionRequest, state str
 	}, f.next()))
 	f.add(events.New(&eventsv1alpha1.ArbitrationRuled{Plan: "p1", Matter: "event-2", Tree: "tree-7", Disputed: "p1/7", ForWork: true, Reason: "the policy allows it"}, f.next()))
 	f.add(events.New(&eventsv1alpha1.TransitionFired{Plan: "p1", FromState: "request-ruling", ToState: state, Trigger: "result"}, f.next()))
-	f.add(events.New(&eventsv1alpha1.EscalationRaised{Plan: "p1", Question: "An arbitration granted a license exception: pumi grant p1 yes."}, f.next()))
+	f.add(events.New(&eventsv1alpha1.EscalationRaised{Plan: "p1", Question: "An arbitration granted a license exception: f31 grant p1 yes."}, f.next()))
 	return f
 }
 
-// approvalRun runs pumi grant with args on log, with a wiring whose tree of the
+// approvalRun runs f31 grant with args on log, with a wiring whose tree of the
 // entries is tree-entries, and returns the tree and entries it was asked for,
 // the output and the error.
 func approvalRun(t *testing.T, log *fakeLog, command string, args ...string) (asked []any, out string, err error) {
@@ -381,10 +381,10 @@ func TestARequestInArbitrationIsNoOpenGrantRequest(t *testing.T) {
 	// state is named.
 	f.add(events.New(&eventsv1alpha1.TransitionFired{Plan: "p1", FromState: "implementing", ToState: "argue-the-request", Trigger: "asked", Action: "arbitrate"}, f.next()))
 	if _, err := grantRun(t, f, "p1", "yes"); err == nil || !strings.Contains(err.Error(), "p1 has no open grant request") {
-		t.Errorf("pumi grant p1 yes = %v, want an error that says p1 has no open grant request", err)
+		t.Errorf("f31 grant p1 yes = %v, want an error that says p1 has no open grant request", err)
 	}
 	if out := statusRun(t, f, exceptionWorkflow); strings.Contains(out, "Grant request") {
-		t.Errorf("pumi status wrote\n%s\nwant no grant request of a request in arbitration", out)
+		t.Errorf("f31 status wrote\n%s\nwant no grant request of a request in arbitration", out)
 	}
 	if data, _ := appendedEvents(t, f); len(data) != 0 {
 		t.Errorf("the person appended %v, want nothing", data)
@@ -396,18 +396,18 @@ func TestAYesToAnExceptionPutsTheEntriesInThePlansTree(t *testing.T) {
 	t.Parallel()
 	f := exceptionLog(t, licenseRequest(), "exception-approving")
 	out := statusRun(t, f, exceptionWorkflow)
-	if !strings.Contains(out, "An arbitration granted a license exception: pumi grant p1 yes.") {
-		t.Errorf("pumi status wrote\n%s\nwant it to show the question of the approval", out)
+	if !strings.Contains(out, "An arbitration granted a license exception: f31 grant p1 yes.") {
+		t.Errorf("f31 status wrote\n%s\nwant it to show the question of the approval", out)
 	}
 	asked, out, err := approvalRun(t, f, "grant", "p1", "yes")
 	if err != nil {
-		t.Fatalf("pumi grant p1 yes: %v\n%s", err, out)
+		t.Fatalf("f31 grant p1 yes: %v\n%s", err, out)
 	}
 	var entries []*harnessv1alpha1.ExceptionRequest_Entry
 	if len(asked) == 2 {
 		entries, _ = asked[1].([]*harnessv1alpha1.ExceptionRequest_Entry)
 	}
-	if len(asked) != 2 || asked[0] != "tree-7" || len(entries) != 1 || entries[0].GetPath() != ".pumi/license-exceptions.json" {
+	if len(asked) != 2 || asked[0] != "tree-7" || len(entries) != 1 || entries[0].GetPath() != ".form31/license-exceptions.json" {
 		t.Errorf("the wiring was asked for %v, want the request's tree tree-7 and its entry", asked)
 	}
 	data, _ := appendedEvents(t, f)
@@ -416,7 +416,7 @@ func TestAYesToAnExceptionPutsTheEntriesInThePlansTree(t *testing.T) {
 	}
 	got, ok := data[0].(*eventsv1alpha1.EscalationResolved)
 	if !ok || got.GetEscalation() != "event-5" || got.GetPerson() != "person@example.com" || got.GetTree() != "tree-entries" ||
-		len(got.GetTreeChanges()) != 1 || got.GetTreeChanges()[0].GetPath() != ".pumi/license-exceptions.json" || got.GetTreeChanges()[0].GetObject() != "object-1" {
+		len(got.GetTreeChanges()) != 1 || got.GetTreeChanges()[0].GetPath() != ".form31/license-exceptions.json" || got.GetTreeChanges()[0].GetObject() != "object-1" {
 		t.Errorf("the person appended %v, want the answer to event-5 with tree-entries and the entry's change", data[0])
 	}
 }
@@ -426,11 +426,11 @@ func TestANoToAnExceptionCarriesTheReasonAndNoTree(t *testing.T) {
 	t.Parallel()
 	f := exceptionLog(t, licenseRequest(), "exception-approving")
 	if _, _, err := approvalRun(t, f, "grant", "p1", "no"); err == nil || !strings.Contains(err.Error(), "reason") {
-		t.Errorf("pumi grant p1 no = %v, want an error that asks for a reason", err)
+		t.Errorf("f31 grant p1 no = %v, want an error that asks for a reason", err)
 	}
 	asked, out, err := approvalRun(t, f, "grant", "p1", "no", "use", "the", "existing", "module")
 	if err != nil {
-		t.Fatalf("pumi grant p1 no: %v\n%s", err, out)
+		t.Fatalf("f31 grant p1 no: %v\n%s", err, out)
 	}
 	if asked != nil {
 		t.Errorf("the wiring was asked for a tree %v for a no", asked)
@@ -457,11 +457,11 @@ func TestStatusListsTheGrantedExceptionsOfAPlanThatAwaitsApproval(t *testing.T) 
 	out := statusRun(t, f, exceptionWorkflow)
 	for _, want := range []string{"Granted exceptions: p1", "deferral", "`0092`", "the Windows build", "the policy allows it"} {
 		if !strings.Contains(out, want) {
-			t.Errorf("pumi status wrote\n%s\nwant it to hold %q", out, want)
+			t.Errorf("f31 status wrote\n%s\nwant it to hold %q", out, want)
 		}
 	}
 	if strings.Contains(out, "Granted exceptions: p2") {
-		t.Errorf("pumi status lists granted exceptions of p2:\n%s", out)
+		t.Errorf("f31 status lists granted exceptions of p2:\n%s", out)
 	}
 	// An answer to another escalation of the plan does not grant the
 	// exception that waits for a person's yes.
@@ -469,12 +469,12 @@ func TestStatusListsTheGrantedExceptionsOfAPlanThatAwaitsApproval(t *testing.T) 
 	h.add(events.New(&eventsv1alpha1.EscalationResolved{Escalation: "event-1", Person: "person@example.com", Tree: "tree-other"}, h.next()))
 	h.add(events.New(&eventsv1alpha1.TransitionFired{Plan: "p1", FromState: "exception-approving", ToState: "awaiting-approval", Trigger: "result"}, h.next()))
 	if out := statusRun(t, h, exceptionWorkflow); strings.Contains(out, "Granted exceptions") {
-		t.Errorf("pumi status wrote\n%s\nwant no exception granted by an answer to another escalation", out)
+		t.Errorf("f31 status wrote\n%s\nwant no exception granted by an answer to another escalation", out)
 	}
 	// A plan that does not await approval lists none.
 	g := exceptionLog(t, deferral, "implementing")
 	if out := statusRun(t, g, exceptionWorkflow); strings.Contains(out, "Granted exceptions") {
-		t.Errorf("pumi status wrote\n%s\nwant no granted exceptions of a plan that is not in awaiting-approval", out)
+		t.Errorf("f31 status wrote\n%s\nwant no granted exceptions of a plan that is not in awaiting-approval", out)
 	}
 }
 
@@ -484,7 +484,7 @@ func TestStatusShowsNoRequestOnceItIsAnswered(t *testing.T) {
 	f := grantLog(t, grantRequest([3]string{"make license", "r", "3.2"}))
 	f.add(events.New(&eventsv1alpha1.GrantRefused{Plan: "p1", Request: "event-2", Person: "someone", Reason: "no"}, f.next()))
 	if out := statusRun(t, f, grantWorkflow); strings.Contains(out, "Grant request") || strings.Contains(out, "make license") {
-		t.Errorf("pumi status wrote\n%s\nwant no grant request of an answered request", out)
+		t.Errorf("f31 status wrote\n%s\nwant no grant request of an answered request", out)
 	}
 }
 
@@ -494,7 +494,7 @@ func TestStatusShowsNoRequestOfAFinalPlan(t *testing.T) {
 	f := grantLog(t, grantRequest([3]string{"make license", "r", "3.2"}))
 	f.add(events.New(&eventsv1alpha1.TransitionFired{Plan: "p1", FromState: "granting", ToState: "done", Trigger: "cancel"}, f.next()))
 	if out := statusRun(t, f, grantWorkflow); strings.Contains(out, "Grant request") {
-		t.Errorf("pumi status wrote\n%s\nwant no grant request of a plan in a final state", out)
+		t.Errorf("f31 status wrote\n%s\nwant no grant request of a plan in a final state", out)
 	}
 }
 
@@ -506,9 +506,9 @@ func TestAPersonAnswersTheApprovalAgainAfterADeniedResume(t *testing.T) {
 	f.add(events.New(&eventsv1alpha1.TransitionFired{
 		Plan: "p1", FromState: "exception-approving", ToState: "exception-approving", Trigger: events.TypeEscalationResolved,
 	}, f.next()))
-	f.add(events.New(&eventsv1alpha1.EscalationRaised{Plan: "p1", Question: "An arbitration granted a license exception: pumi grant p1 yes."}, f.next()))
+	f.add(events.New(&eventsv1alpha1.EscalationRaised{Plan: "p1", Question: "An arbitration granted a license exception: f31 grant p1 yes."}, f.next()))
 	if _, out, err := approvalRun(t, f, "grant", "p1", "yes"); err != nil {
-		t.Fatalf("pumi grant p1 yes after a denied resume: %v\n%s", err, out)
+		t.Fatalf("f31 grant p1 yes after a denied resume: %v\n%s", err, out)
 	}
 	data, _ := appendedEvents(t, f)
 	if got, ok := data[len(data)-1].(*eventsv1alpha1.EscalationResolved); !ok || got.GetEscalation() != "event-8" {

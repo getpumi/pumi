@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package controlplane
 
@@ -13,13 +13,13 @@ import (
 	"connectrpc.com/connect/v2"
 	"google.golang.org/protobuf/proto"
 
-	"getpumi.dev/pumi/api/events"
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
-	"getpumi.dev/pumi/api/policy"
-	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
-	"getpumi.dev/pumi/internal/controlplane/projections"
+	"form31.dev/form31/api/events"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	factsv1alpha1 "form31.dev/form31/api/gen/form31/facts/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
+	"form31.dev/form31/api/policy"
+	"form31.dev/form31/internal/controlplane/embeddedlog"
+	"form31.dev/form31/internal/controlplane/projections"
 )
 
 // specService returns a service with the public set's policies, whose spec
@@ -109,9 +109,9 @@ func TestAWarnedGateLetsTheWorkGoOn(t *testing.T) {
 		t.Fatalf("the log has %d warnings, want 1", len(ids))
 	}
 	w := warnings[ids[0]]
-	if w.GetGate() != "spec" || w.GetPlan() != "plan-a" || w.GetTree() != "tree-1" || w.GetProject() != "pumi" ||
+	if w.GetGate() != "spec" || w.GetPlan() != "plan-a" || w.GetTree() != "tree-1" || w.GetProject() != "form31" ||
 		w.GetDecision() != decisionID(t, s) || w.GetMessage() == "" {
-		t.Errorf("the warning is %v, want the spec gate, plan-a, tree-1, the project pumi, the decision and a message", w)
+		t.Errorf("the warning is %v, want the spec gate, plan-a, tree-1, the project form31, the decision and a message", w)
 	}
 	// The message says what the gate warns about: the gate's own fact that
 	// its policy did not pass, and not the facts every gate reads.
@@ -163,7 +163,7 @@ func TestOnlyAWarnedGateThatTheCheckFailsRecordsAWarning(t *testing.T) {
 // raise appends a warning of the spec gate for plan-b and returns its id.
 func raise(t *testing.T, s *Service) string {
 	t.Helper()
-	e, err := events.New(&eventsv1alpha1.WarningRaised{Gate: "spec", Tree: "tree-b", Message: "m", Project: "pumi", Plan: "plan-b"},
+	e, err := events.New(&eventsv1alpha1.WarningRaised{Gate: "spec", Tree: "tree-b", Message: "m", Project: "form31", Plan: "plan-b"},
 		events.Attributes{ID: newID(), Source: source, Subject: "plan-b", Tenant: embeddedlog.Tenant})
 	if err != nil {
 		t.Fatal(err)

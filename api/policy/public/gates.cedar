@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 // The policies of the settable gates, in the public policy set that each
 // release bundles (decisions 0037 and 0299, choose-how-strict LVL-001). The
 // control plane decides with them after the core invariants and the core
@@ -9,8 +9,8 @@
 // overrode the door gate for the tree (decisions 0318, 0327 and 0139).
 @id("gate.door")
 permit (
-  principal is Pumi::Kernel,
-  action == Pumi::Action::"door",
+  principal is Form31::Kernel,
+  action == Form31::Action::"door",
   resource
 )
 when { context.narrativesValid || context.overrides.contains("door") };
@@ -20,8 +20,8 @@ when { context.narrativesValid || context.overrides.contains("door") };
 // for the tree (decisions 0139, 0277 and 0300).
 @id("gate.spec")
 permit (
-  principal is Pumi::Kernel,
-  action == Pumi::Action::"spec",
+  principal is Form31::Kernel,
+  action == Form31::Action::"spec",
   resource
 )
 when { context.specValid || context.overrides.contains("spec") };
@@ -38,8 +38,8 @@ when { context.specValid || context.overrides.contains("spec") };
 // setting (judge-from-another-maker MKR-005 to MKR-007).
 @id("gate.planReview")
 permit (
-  principal is Pumi::Kernel,
-  action == Pumi::Action::"planReview",
+  principal is Form31::Kernel,
+  action == Form31::Action::"planReview",
   resource
 )
 when
@@ -71,8 +71,8 @@ when
 @id("gate.planReview.sameMaker")
 @response("warn")
 permit (
-  principal is Pumi::Kernel,
-  action == Pumi::Action::"planReview",
+  principal is Form31::Kernel,
+  action == Form31::Action::"planReview",
   resource
 )
 when
@@ -96,8 +96,8 @@ when
 // decision, and a person decided.
 @id("gate.planReview.override")
 permit (
-  principal is Pumi::Kernel,
-  action == Pumi::Action::"planReview",
+  principal is Form31::Kernel,
+  action == Form31::Action::"planReview",
   resource
 )
 when { context.overrides.contains("planReview") };
@@ -113,7 +113,7 @@ when { context.overrides.contains("planReview") };
 @id("gate.planReview.changes")
 forbid (
   principal,
-  action == Pumi::Action::"planReview",
+  action == Form31::Action::"planReview",
   resource
 )
 when
@@ -134,9 +134,9 @@ unless { context.overrides.contains("planReview") };
 forbid (
   principal,
   action in
-    [Pumi::Action::"planReview",
-     Pumi::Action::"ambiguity",
-     Pumi::Action::"conformance"],
+    [Form31::Action::"planReview",
+     Form31::Action::"ambiguity",
+     Form31::Action::"conformance"],
   resource
 )
 when
@@ -144,18 +144,19 @@ when
   context has arbitration &&
   context.arbitration.tree == resource.tree &&
   (!context.arbitration.forWork || !context.arbitration.decisions.isEmpty()) &&
-  ((action == Pumi::Action::"planReview" &&
+  ((action == Form31::Action::"planReview" &&
     !(context has planReview && context has planChanges)) ||
-   (action == Pumi::Action::"ambiguity" && !(context has ambiguityOpinions)) ||
-   (action == Pumi::Action::"conformance" && !(context has conformanceAudit)))
+   (action == Form31::Action::"ambiguity" &&
+    !(context has ambiguityOpinions)) ||
+   (action == Form31::Action::"conformance" && !(context has conformanceAudit)))
 }
 unless
 {
-  (action == Pumi::Action::"planReview" &&
+  (action == Form31::Action::"planReview" &&
    context.overrides.contains("planReview")) ||
-  (action == Pumi::Action::"ambiguity" &&
+  (action == Form31::Action::"ambiguity" &&
    context.overrides.contains("ambiguity")) ||
-  (action == Pumi::Action::"conformance" &&
+  (action == Form31::Action::"conformance" &&
    context.overrides.contains("conformance"))
 };
 
@@ -168,7 +169,7 @@ unless
 @id("gate.planReview.retry")
 forbid (
   principal,
-  action == Pumi::Action::"retry",
+  action == Form31::Action::"retry",
   resource
 )
 when { context has planReview && context.planReview.fail == 0 };
@@ -179,7 +180,7 @@ when { context has planReview && context.planReview.fail == 0 };
 @id("gate.planReview.retry-decision")
 forbid (
   principal,
-  action == Pumi::Action::"retry",
+  action == Form31::Action::"retry",
   resource
 )
 when { context has planChanges && !context.planChanges.decisions.isEmpty() };
@@ -195,8 +196,8 @@ when { context has planChanges && !context.planChanges.decisions.isEmpty() };
 // MKR-006).
 @id("gate.ambiguity")
 permit (
-  principal is Pumi::Kernel,
-  action == Pumi::Action::"ambiguity",
+  principal is Form31::Kernel,
+  action == Form31::Action::"ambiguity",
   resource
 )
 when
@@ -215,8 +216,8 @@ when
 @id("gate.ambiguity.sameMaker")
 @response("warn")
 permit (
-  principal is Pumi::Kernel,
-  action == Pumi::Action::"ambiguity",
+  principal is Form31::Kernel,
+  action == Form31::Action::"ambiguity",
   resource
 )
 when
@@ -237,8 +238,8 @@ when
 // MKR-007).
 @id("gate.conformance")
 permit (
-  principal is Pumi::Kernel,
-  action == Pumi::Action::"conformance",
+  principal is Form31::Kernel,
+  action == Form31::Action::"conformance",
   resource
 )
 when
@@ -267,8 +268,8 @@ when
 @id("gate.conformance.sameMaker")
 @response("warn")
 permit (
-  principal is Pumi::Kernel,
-  action == Pumi::Action::"conformance",
+  principal is Form31::Kernel,
+  action == Form31::Action::"conformance",
   resource
 )
 when
@@ -292,7 +293,7 @@ when
 @id("gate.conformance.retry")
 forbid (
   principal,
-  action == Pumi::Action::"retry",
+  action == Form31::Action::"retry",
   resource
 )
 when { context has conformanceAudit && context.conformanceAudit.fail == 0 };
@@ -302,8 +303,8 @@ when { context has conformanceAudit && context.conformanceAudit.fail == 0 };
 // with no findings (decisions 0322 and 0323).
 @id("gate.refinementCheck")
 permit (
-  principal is Pumi::Kernel,
-  action == Pumi::Action::"refinementCheck",
+  principal is Form31::Kernel,
+  action == Form31::Action::"refinementCheck",
   resource
 )
 when { context has refinementCheck && context.refinementCheck.pass };
@@ -313,8 +314,8 @@ when { context has refinementCheck && context.refinementCheck.pass };
 // refinementCheck fact need not be there.
 @id("gate.refinementCheck.override")
 permit (
-  principal is Pumi::Kernel,
-  action == Pumi::Action::"refinementCheck",
+  principal is Form31::Kernel,
+  action == Form31::Action::"refinementCheck",
   resource
 )
 when { context.overrides.contains("refinementCheck") };
@@ -326,20 +327,20 @@ when { context.overrides.contains("refinementCheck") };
 // apply to it, as to a cancel.
 @id("gate.refinementCheck.sendBack")
 permit (
-  principal is Pumi::Kernel,
-  action == Pumi::Action::"sendBack",
+  principal is Form31::Kernel,
+  action == Form31::Action::"sendBack",
   resource
 )
 when { context.refinementCheck.sendBack };
 
 // The confirmation gate: the kernel may move a refinement plan from
 // confirming to refined when a person approved the tree its decisions are
-// keyed to, which pumi confirm records with the plans it adds (decisions
+// keyed to, which f31 confirm records with the plans it adds (decisions
 // 0342 and 0345).
 @id("gate.confirmation")
 permit (
-  principal is Pumi::Kernel,
-  action == Pumi::Action::"confirmation",
+  principal is Form31::Kernel,
+  action == Form31::Action::"confirmation",
   resource
 )
 when { !context.approvedBy.isEmpty() };
@@ -350,8 +351,8 @@ when { !context.approvedBy.isEmpty() };
 // that the check does report.
 @id("gate.scope")
 permit (
-  principal is Pumi::Kernel,
-  action == Pumi::Action::"scope",
+  principal is Form31::Kernel,
+  action == Form31::Action::"scope",
   resource
 )
 when { context.pathsOutside.isEmpty() };
@@ -363,8 +364,8 @@ when { context.pathsOutside.isEmpty() };
 // the metrics that are over.
 @id("gate.budgets")
 permit (
-  principal is Pumi::Kernel,
-  action == Pumi::Action::"budgets",
+  principal is Form31::Kernel,
+  action == Form31::Action::"budgets",
   resource
 )
 when
@@ -380,7 +381,7 @@ when
 @id("gate.budgets.unmeasured")
 forbid (
   principal,
-  action == Pumi::Action::"budgets",
+  action == Form31::Action::"budgets",
   resource
 )
 when { !context.metricsChecked.isEmpty() && !(context has budgetsBreached) };
@@ -390,8 +391,8 @@ when { !context.metricsChecked.isEmpty() && !(context has budgetsBreached) };
 // override and approval policies below decide a commit that is not.
 @id("gate.dco")
 permit (
-  principal is Pumi::Kernel,
-  action == Pumi::Action::"dco",
+  principal is Form31::Kernel,
+  action == Form31::Action::"dco",
   resource
 )
 when { context.dcoSigned };
@@ -401,8 +402,8 @@ when { context.dcoSigned };
 // 0140). A level that requires none passes it.
 @id("gate.outsideChecks")
 permit (
-  principal is Pumi::Kernel,
-  action == Pumi::Action::"outsideChecks",
+  principal is Form31::Kernel,
+  action == Form31::Action::"outsideChecks",
   resource
 )
 when
@@ -419,8 +420,8 @@ when
 @id("gate.outsideChecks.warned")
 @response("warn")
 permit (
-  principal is Pumi::Kernel,
-  action == Pumi::Action::"outsideChecks",
+  principal is Form31::Kernel,
+  action == Form31::Action::"outsideChecks",
   resource
 )
 when
@@ -435,8 +436,8 @@ when
 // approval back, so a tree whose last answers are rejections is denied.
 @id("gate.mergeApproval")
 permit (
-  principal is Pumi::Kernel,
-  action == Pumi::Action::"mergeApproval",
+  principal is Form31::Kernel,
+  action == Form31::Action::"mergeApproval",
   resource
 )
 when { !context.approvedBy.isEmpty() };
@@ -452,19 +453,19 @@ when { !context.approvedBy.isEmpty() };
 @id("gate.warn")
 @response("warn")
 permit (
-  principal is Pumi::Kernel,
+  principal is Form31::Kernel,
   action in
-    [Pumi::Action::"door",
-     Pumi::Action::"spec",
-     Pumi::Action::"planReview",
-     Pumi::Action::"refinementCheck",
-     Pumi::Action::"ambiguity",
-     Pumi::Action::"scope",
-     Pumi::Action::"budgets",
-     Pumi::Action::"conformance",
-     Pumi::Action::"dco",
-     Pumi::Action::"outsideChecks",
-     Pumi::Action::"mergeApproval"],
+    [Form31::Action::"door",
+     Form31::Action::"spec",
+     Form31::Action::"planReview",
+     Form31::Action::"refinementCheck",
+     Form31::Action::"ambiguity",
+     Form31::Action::"scope",
+     Form31::Action::"budgets",
+     Form31::Action::"conformance",
+     Form31::Action::"dco",
+     Form31::Action::"outsideChecks",
+     Form31::Action::"mergeApproval"],
   resource
 )
 when
@@ -475,30 +476,30 @@ when
 // plan review and refinement check gates have theirs above.
 @id("gate.override")
 permit (
-  principal is Pumi::Kernel,
+  principal is Form31::Kernel,
   action in
-    [Pumi::Action::"ambiguity",
-     Pumi::Action::"scope",
-     Pumi::Action::"budgets",
-     Pumi::Action::"conformance",
-     Pumi::Action::"dco",
-     Pumi::Action::"outsideChecks",
-     Pumi::Action::"mergeApproval"],
+    [Form31::Action::"ambiguity",
+     Form31::Action::"scope",
+     Form31::Action::"budgets",
+     Form31::Action::"conformance",
+     Form31::Action::"dco",
+     Form31::Action::"outsideChecks",
+     Form31::Action::"mergeApproval"],
   resource
 )
 when
 {
-  (action == Pumi::Action::"ambiguity" &&
+  (action == Form31::Action::"ambiguity" &&
    context.overrides.contains("ambiguity")) ||
-  (action == Pumi::Action::"scope" && context.overrides.contains("scope")) ||
-  (action == Pumi::Action::"budgets" &&
+  (action == Form31::Action::"scope" && context.overrides.contains("scope")) ||
+  (action == Form31::Action::"budgets" &&
    context.overrides.contains("budgets")) ||
-  (action == Pumi::Action::"conformance" &&
+  (action == Form31::Action::"conformance" &&
    context.overrides.contains("conformance")) ||
-  (action == Pumi::Action::"dco" && context.overrides.contains("dco")) ||
-  (action == Pumi::Action::"outsideChecks" &&
+  (action == Form31::Action::"dco" && context.overrides.contains("dco")) ||
+  (action == Form31::Action::"outsideChecks" &&
    context.overrides.contains("outsideChecks")) ||
-  (action == Pumi::Action::"mergeApproval" &&
+  (action == Form31::Action::"mergeApproval" &&
    context.overrides.contains("mergeApproval"))
 };
 
@@ -510,39 +511,39 @@ when
 forbid (
   principal,
   action in
-    [Pumi::Action::"door",
-     Pumi::Action::"spec",
-     Pumi::Action::"planReview",
-     Pumi::Action::"refinementCheck",
-     Pumi::Action::"ambiguity",
-     Pumi::Action::"scope",
-     Pumi::Action::"budgets",
-     Pumi::Action::"conformance",
-     Pumi::Action::"dco",
-     Pumi::Action::"outsideChecks",
-     Pumi::Action::"mergeApproval"],
+    [Form31::Action::"door",
+     Form31::Action::"spec",
+     Form31::Action::"planReview",
+     Form31::Action::"refinementCheck",
+     Form31::Action::"ambiguity",
+     Form31::Action::"scope",
+     Form31::Action::"budgets",
+     Form31::Action::"conformance",
+     Form31::Action::"dco",
+     Form31::Action::"outsideChecks",
+     Form31::Action::"mergeApproval"],
   resource
 )
 when { context.approvalRequired && context.approvedBy.isEmpty() }
 unless
 {
-  (action == Pumi::Action::"door" && context.overrides.contains("door")) ||
-  (action == Pumi::Action::"spec" && context.overrides.contains("spec")) ||
-  (action == Pumi::Action::"planReview" &&
+  (action == Form31::Action::"door" && context.overrides.contains("door")) ||
+  (action == Form31::Action::"spec" && context.overrides.contains("spec")) ||
+  (action == Form31::Action::"planReview" &&
    context.overrides.contains("planReview")) ||
-  (action == Pumi::Action::"refinementCheck" &&
+  (action == Form31::Action::"refinementCheck" &&
    context.overrides.contains("refinementCheck")) ||
-  (action == Pumi::Action::"ambiguity" &&
+  (action == Form31::Action::"ambiguity" &&
    context.overrides.contains("ambiguity")) ||
-  (action == Pumi::Action::"scope" && context.overrides.contains("scope")) ||
-  (action == Pumi::Action::"budgets" &&
+  (action == Form31::Action::"scope" && context.overrides.contains("scope")) ||
+  (action == Form31::Action::"budgets" &&
    context.overrides.contains("budgets")) ||
-  (action == Pumi::Action::"conformance" &&
+  (action == Form31::Action::"conformance" &&
    context.overrides.contains("conformance")) ||
-  (action == Pumi::Action::"dco" && context.overrides.contains("dco")) ||
-  (action == Pumi::Action::"outsideChecks" &&
+  (action == Form31::Action::"dco" && context.overrides.contains("dco")) ||
+  (action == Form31::Action::"outsideChecks" &&
    context.overrides.contains("outsideChecks")) ||
-  (action == Pumi::Action::"mergeApproval" &&
+  (action == Form31::Action::"mergeApproval" &&
    context.overrides.contains("mergeApproval"))
 };
 
@@ -555,7 +556,7 @@ unless
 @id("gate.approval.retry")
 forbid (
   principal,
-  action == Pumi::Action::"retry",
+  action == Form31::Action::"retry",
   resource
 )
 when

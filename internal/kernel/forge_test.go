@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package kernel
 
@@ -7,13 +7,13 @@ import (
 	"context"
 	"testing"
 
-	"getpumi.dev/pumi/api/events"
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
-	"getpumi.dev/pumi/internal/kernel/firstworkflow"
-	"getpumi.dev/pumi/internal/shared"
+	"form31.dev/form31/api/events"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	runnerv1alpha1 "form31.dev/form31/api/gen/form31/runner/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
+	"form31.dev/form31/internal/kernel/firstworkflow"
+	"form31.dev/form31/internal/shared"
 )
 
 // TestTheDocumentOfTheMergeNamesTheHeadCommitAndTheTrunk: the document of the
@@ -46,7 +46,7 @@ func TestTheDocumentOfTheMergeNamesTheHeadCommitAndTheTrunk(t *testing.T) {
 }
 
 // pushKernel returns a kernel of the first workflow with the trunk main, whose
-// head commits have the text that pumi writes, and the plan a1, added and
+// head commits have the text that f31 writes, and the plan a1, added and
 // started, with the client c.
 func pushKernel(t *testing.T, c *scriptClient) (*kernel, *planRun) {
 	t.Helper()
@@ -94,8 +94,8 @@ func pushBody(before, summary, tree string) string {
 	if summary != "" {
 		message += summary + "\n\n"
 	}
-	section := "## Merge commit message\n\n```\n" + message + "Reviewed-by: <set at merge>\nPumi-Decision: <set at merge>\nPumi-Tree: " + tree +
-		"\nPumi-Log-Head: <set at merge>\nPumi-Mode: enforced\nPumi-Kernel: v1\n```"
+	section := "## Merge commit message\n\n```\n" + message + "Reviewed-by: <set at merge>\nForm31-Decision: <set at merge>\nForm31-Tree: " + tree +
+		"\nForm31-Log-Head: <set at merge>\nForm31-Mode: enforced\nForm31-Kernel: v1\n```"
 	if before == "" {
 		return section
 	}
@@ -103,7 +103,7 @@ func pushBody(before, summary, tree string) string {
 }
 
 // checkPush fails the test unless action pushes the head commit of tree of the
-// plan a1 to pumi/a1 with the title Adds X and the body that starts with
+// plan a1 to form31/a1 with the title Adds X and the body that starts with
 // before and shows the merge message with the summary.
 func checkPush(t *testing.T, action *harnessv1alpha1.ForgeAction, tree, before, summary string) {
 	t.Helper()
@@ -114,8 +114,8 @@ func checkPush(t *testing.T, action *harnessv1alpha1.ForgeAction, tree, before, 
 	if head := action.GetHeadCommit(); head.GetName() != "head-"+tree || head.GetText() == "" {
 		t.Errorf("the push has the head commit %v, want the plan's head commit of %s", head, tree)
 	}
-	if got := action.GetBranch(); got != "pumi/a1" {
-		t.Errorf("the push has the branch %q, want pumi/a1", got)
+	if got := action.GetBranch(); got != "form31/a1" {
+		t.Errorf("the push has the branch %q, want form31/a1", got)
 	}
 	if got := action.GetTitle(); got != "Adds X" {
 		t.Errorf("the push has the title %q, want Adds X", got)

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package runner
 
@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"getpumi.dev/pumi/api/events"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
+	"form31.dev/form31/api/events"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	runnerv1alpha1 "form31.dev/form31/api/gen/form31/runner/v1alpha1"
 )
 
 // reviewsFixture returns a fixture whose invocation is a read of the reviews of
@@ -25,7 +25,7 @@ func reviewsFixture(t *testing.T, out string, rejects bool) *fixture {
 	f.withForge(t)
 	f.cfg.Forge.Reviewers = map[string]string{"octo": "octo@example.com"}
 	f.externalAction()
-	f.doc.OutputMessage = "pumi.forge.v1alpha1.Reviews"
+	f.doc.OutputMessage = "form31.forge.v1alpha1.Reviews"
 	f.doc.ForgeAction = &harnessv1alpha1.ForgeAction{
 		Kind: harnessv1alpha1.ForgeAction_KIND_REVIEWS, HeadCommit: &harnessv1alpha1.Commit{Name: "h2"}, Trunk: "main",
 	}
@@ -145,7 +145,7 @@ func TestAReadWithAWrongReviewFails(t *testing.T) {
 func TestACommentWithNoIDFails(t *testing.T) {
 	t.Parallel()
 	f := reviewsFixture(t, `{}`, false)
-	f.doc.OutputMessage = "pumi.forge.v1alpha1.CommentPosted"
+	f.doc.OutputMessage = "form31.forge.v1alpha1.CommentPosted"
 	f.doc.ForgeAction.Kind = harnessv1alpha1.ForgeAction_KIND_COMMENT
 	f.checkFailsWithNothing(t, "no id")
 }

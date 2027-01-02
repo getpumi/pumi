@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package kernel
 
@@ -11,15 +11,15 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"getpumi.dev/pumi/api/events"
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
-	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
-	"getpumi.dev/pumi/internal/kernel/firstworkflow"
-	"getpumi.dev/pumi/internal/shared"
+	"form31.dev/form31/api/events"
+	configv1alpha1 "form31.dev/form31/api/gen/form31/config/v1alpha1"
+	controlplanev1alpha1 "form31.dev/form31/api/gen/form31/controlplane/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	runnerv1alpha1 "form31.dev/form31/api/gen/form31/runner/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
+	"form31.dev/form31/internal/kernel/firstworkflow"
+	"form31.dev/form31/internal/shared"
 )
 
 // logClient is a control plane that keeps the log in memory, with the
@@ -239,7 +239,7 @@ func TestTheReviewsAreReadWhileThePlanAwaitsApproval(t *testing.T) {
 	read := run.last()
 	action := read.GetForgeAction()
 	want, _ := run.k.cfg.Workflow.Task("read-reviews")
-	if read.GetOutputMessage() != "pumi.forge.v1alpha1.Reviews" || read.GetInput().GetTask() != want ||
+	if read.GetOutputMessage() != "form31.forge.v1alpha1.Reviews" || read.GetInput().GetTask() != want ||
 		read.GetComponent().GetKind() != harnessv1alpha1.Component_KIND_EXTERNAL_ACTION ||
 		action.GetKind() != harnessv1alpha1.ForgeAction_KIND_REVIEWS || action.GetHeadCommit().GetName() != "head-t1" ||
 		action.GetTrunk() != "main" || read.GetRejections().GetPlan() != "a1" {
@@ -443,7 +443,7 @@ func TestTheCommentsToTriageGoToThePlanner(t *testing.T) {
 			t.Errorf("the task holds %q", no)
 		}
 	}
-	if doc.GetModelRole() != "planner" || doc.GetOutputMessage() != "pumi.workflow.v1alpha1.FollowUpProposals" || doc.GetRejections() != nil {
+	if doc.GetModelRole() != "planner" || doc.GetOutputMessage() != "form31.workflow.v1alpha1.FollowUpProposals" || doc.GetRejections() != nil {
 		t.Errorf("the run is %v", doc)
 	}
 
@@ -615,12 +615,12 @@ func TestTheFollowUpCommentMentionsNobody(t *testing.T) {
 	t.Parallel()
 	run, invocation := proposingRun(t)
 	run.finish(invocation, `{"proposals":[{"comment":"r2","kind":"KIND_NOTHING","reason":"@ana said so"},`+
-		`{"comment":"c2","kind":"KIND_ISSUE","title":"Ask @getpumi/core","text":"cc @octo-cat, (@bob) and x@y.dev; keep `+"`@ana`"+`","reason":"@ana"}]}`,
+		`{"comment":"c2","kind":"KIND_ISSUE","title":"Ask @form31/core","text":"cc @octo-cat, (@bob) and x@y.dev; keep `+"`@ana`"+`","reason":"@ana"}]}`,
 		"t9", eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED)
 	run.drain()
 	body := run.last().GetForgeAction().GetBody()
-	checkHolds(t, body, "`@ana` said so", "Ask `@getpumi/core`", "cc `@octo-cat`, (`@bob`) and x@y.dev; keep `@ana`", "Why: `@ana`")
-	for _, bare := range []string{" @ana", " @octo-cat", "(@bob", " @getpumi"} {
+	checkHolds(t, body, "`@ana` said so", "Ask `@form31/core`", "cc `@octo-cat`, (`@bob`) and x@y.dev; keep `@ana`", "Why: `@ana`")
+	for _, bare := range []string{" @ana", " @octo-cat", "(@bob", " @form31"} {
 		if strings.Contains(body, bare) {
 			t.Errorf("the body mentions %q:\n%s", bare, body)
 		}
@@ -631,15 +631,15 @@ func TestTheFollowUpCommentMentionsNobody(t *testing.T) {
 func TestAMentionInsideACodeSpanStaysAsItIs(t *testing.T) {
 	t.Parallel()
 	for in, want := range map[string]string{
-		"`see @x`":           "`see @x`",
-		"a `b` @c `d @e`":    "a `b` `@c` `d @e`",
-		"``a ` @b`` @c":      "``a ` @b`` `@c`",
-		"x ` @a":             "x \\` `@a`",
-		"@a`c`":              "`@a` `c`",
-		"`a` `` @b":          "`a` \\`\\` `@b`",
-		"`b`@c":              "`b` `@c`",
-		"@a, (@b) x@y.dev":   "`@a`, (`@b`) x@y.dev",
-		"ask @getpumi/core.": "ask `@getpumi/core`.",
+		"`see @x`":          "`see @x`",
+		"a `b` @c `d @e`":   "a `b` `@c` `d @e`",
+		"``a ` @b`` @c":     "``a ` @b`` `@c`",
+		"x ` @a":            "x \\` `@a`",
+		"@a`c`":             "`@a` `c`",
+		"`a` `` @b":         "`a` \\`\\` `@b`",
+		"`b`@c":             "`b` `@c`",
+		"@a, (@b) x@y.dev":  "`@a`, (`@b`) x@y.dev",
+		"ask @form31/core.": "ask `@form31/core`.",
 	} {
 		if got := quietMentions(in); got != want {
 			t.Errorf("quietMentions(%q) = %q, want %q", in, got, want)

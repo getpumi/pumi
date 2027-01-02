@@ -52,7 +52,7 @@ When the check sends an epic back, the refinement plan SHALL end in the final st
 - **THEN** the refinement plan ends as sent back, no other plan is added, and a person can read the findings
 
 #### Scenario: A person reads the findings
-- **WHEN** the check of a refinement plan has reported its verdict and a person runs `pumi status`
+- **WHEN** the check of a refinement plan has reported its verdict and a person runs `f31 status`
 - **THEN** the output shows the verdict and, for each finding, its kind, each part it quotes with where the part is from, and what a plan could not do, followed by the notes for planning
 
 ### Requirement: [NCK-006] What the check reads
@@ -63,7 +63,7 @@ The check SHALL run as an agent invocation in the gate role under the model role
 - **THEN** the plan's first invocation asks for the model role `refinement-checker` in the gate role, and its task holds the epic narrative, the background and each sub-narrative with its parts, and not the text of the extra section
 
 #### Scenario: A configuration with no model for the check
-- **WHEN** a person runs `pumi run` with a configuration that neither lists the model role `refinement-checker` nor sets a default role
+- **WHEN** a person runs `f31 run` with a configuration that neither lists the model role `refinement-checker` nor sets a default role
 - **THEN** the command refuses the configuration and names the model role `refinement-checker` in its reason
 
 ### Requirement: [NCK-007] A send-back that holds

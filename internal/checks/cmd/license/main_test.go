@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package main
 
@@ -27,11 +27,11 @@ func newRepo(t *testing.T, exceptions string) {
 	t.Setenv("GOFLAGS", "")
 	t.Chdir(t.TempDir())
 	for name, src := range map[string]string{
-		"go.mod":                         "module example.com/core\n\ngo 1.24\n",
-		"cmd/core/main.go":               "package main\n\nfunc main() {}\n",
-		".pumi/licenses.json":            policy,
-		".pumi/license-exceptions.json":  exceptions,
-		".devcontainer/install-tools.sh": string(script),
+		"go.mod":                          "module example.com/core\n\ngo 1.24\n",
+		"cmd/core/main.go":                "package main\n\nfunc main() {}\n",
+		".form31/licenses.json":           policy,
+		".form31/license-exceptions.json": exceptions,
+		".devcontainer/install-tools.sh":  string(script),
 	} {
 		if err := os.MkdirAll(filepath.Dir(name), 0o750); err != nil {
 			t.Fatal(err)
@@ -104,7 +104,7 @@ func TestRunFailsAndWritesNoNotices(t *testing.T) {
 	if want := "license: example.com/gone: has an exception, but no binary includes the module; remove the exception\n"; !strings.HasSuffix(stdout.String(), want) {
 		t.Errorf("run() wrote stdout %q, want it to end with %q", stdout.String(), want)
 	}
-	if want := "license: findings against .pumi/licenses.json and .pumi/license-exceptions.json: 1\n"; stderr.String() != want {
+	if want := "license: findings against .form31/licenses.json and .form31/license-exceptions.json: 1\n"; stderr.String() != want {
 		t.Errorf("run() wrote stderr %q, want %q", stderr.String(), want)
 	}
 	if _, err := os.Stat("THIRD_PARTY_NOTICES"); !os.IsNotExist(err) {
@@ -130,7 +130,7 @@ func TestRunRejectsArguments(t *testing.T) {
 // directory of the test process (decision 0587).
 func TestRunReportsAnError(t *testing.T) {
 	newRepo(t, `{"exceptions": []}`)
-	if err := os.Remove(".pumi/licenses.json"); err != nil {
+	if err := os.Remove(".form31/licenses.json"); err != nil {
 		t.Fatal(err)
 	}
 	var stdout, stderr bytes.Buffer

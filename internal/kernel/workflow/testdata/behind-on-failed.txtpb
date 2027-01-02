@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: The Pumi Authors
+# SPDX-FileCopyrightText: The Form 31 Authors
 
 # "reading" reads the head state and has a transition for a head that is behind
 # on failed, not on result (trunk-update UPD-008).
@@ -13,7 +13,7 @@ states {
     role: ROLE_AGENT
     kind: KIND_EXTERNAL_ACTION
     task: "plan"
-    output_message: "pumi.facts.v1alpha1.HeadState"
+    output_message: "form31.facts.v1alpha1.HeadState"
     forge_action: KIND_HEAD_STATE
   }
   transitions {

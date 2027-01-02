@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package runner
 
@@ -10,9 +10,9 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"getpumi.dev/pumi/api/events"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	"form31.dev/form31/api/events"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
 )
 
 // headStateFixture returns a fixture whose invocation is a read of the head
@@ -24,7 +24,7 @@ func headStateFixture(t *testing.T, commit string) *fixture {
 	setFake(t, fakeAdapterOutput, `{"change":"1","value":{"commit":"`+commit+`","tree":"t","upToDate":true}}`)
 	f.withForge(t)
 	f.externalAction()
-	f.doc.OutputMessage = "pumi.facts.v1alpha1.HeadState"
+	f.doc.OutputMessage = "form31.facts.v1alpha1.HeadState"
 	f.doc.ForgeAction = &harnessv1alpha1.ForgeAction{
 		Kind: harnessv1alpha1.ForgeAction_KIND_HEAD_STATE, HeadCommit: &harnessv1alpha1.Commit{Name: "h2"}, Trunk: "main",
 	}
@@ -74,7 +74,7 @@ func TestTheResultOfAnAgentRunNamesItsHarness(t *testing.T) {
 }
 
 // mergeMessage is the merge message of the merges of these tests.
-const mergeMessage = "Plan a1\n\nSummary.\n\nSigned-off-by: J <j@example.com>\nPumi-Decision: d1"
+const mergeMessage = "Plan a1\n\nSummary.\n\nSigned-off-by: J <j@example.com>\nForm31-Decision: d1"
 
 // mergeFixture returns a fixture whose invocation is a merge with mergeMessage,
 // which the fake forge adapter answers with out.
@@ -95,7 +95,7 @@ func mergeFixture(t *testing.T, out string) *fixture {
 // Verifies: AMG-008
 func TestAMergeIsReportedAsMergePerformed(t *testing.T) {
 	t.Parallel()
-	f := mergeFixture(t, `{"commit":"m","trailers":[{"key":"Signed-off-by","value":"J <j@example.com>"},{"key":"Pumi-Decision","value":"d1"}]}`)
+	f := mergeFixture(t, `{"commit":"m","trailers":[{"key":"Signed-off-by","value":"J <j@example.com>"},{"key":"Form31-Decision","value":"d1"}]}`)
 	report := f.runOne(t)
 	if report.GetOutcome() != eventsv1alpha1.InvocationFinished_OUTCOME_SUCCEEDED || len(report.GetEvents()) != 1 {
 		t.Fatalf("the report is %v with the events %v, want succeeded with one; the log is\n%s", report.GetOutcome(), report.GetEvents(), f.service.log())
@@ -110,7 +110,7 @@ func TestAMergeIsReportedAsMergePerformed(t *testing.T) {
 		t.Fatalf("the report holds %v, want the runner's merge.performed about plan-1/1", e)
 	}
 	want := &eventsv1alpha1.MergePerformed{Commit: "m", Trailers: []*eventsv1alpha1.MergePerformed_Trailer{
-		{Key: "Signed-off-by", Value: "J <j@example.com>"}, {Key: "Pumi-Decision", Value: "d1"},
+		{Key: "Signed-off-by", Value: "J <j@example.com>"}, {Key: "Form31-Decision", Value: "d1"},
 	}}
 	if !proto.Equal(&got, want) {
 		t.Errorf("merge.performed is %v, want %v", &got, want)
@@ -125,12 +125,12 @@ func TestAMergeIsReportedAsMergePerformed(t *testing.T) {
 func TestAMergeWithNoCommitOrOtherTrailersFails(t *testing.T) {
 	t.Parallel()
 	const signed = `{"key":"Signed-off-by","value":"J <j@example.com>"}`
-	const decision = `{"key":"Pumi-Decision","value":"d1"}`
+	const decision = `{"key":"Form31-Decision","value":"d1"}`
 	for name, tc := range map[string]struct{ out, why string }{
 		"no commit":                 {`{"trailers":[` + signed + `,` + decision + `]}`, "no merge commit"},
-		"without Pumi-Decision":     {`{"commit":"m","trailers":[` + signed + `]}`, "trailers"},
+		"without Form31-Decision":   {`{"commit":"m","trailers":[` + signed + `]}`, "trailers"},
 		"in another order":          {`{"commit":"m","trailers":[` + decision + `,` + signed + `]}`, "trailers"},
-		"with another value":        {`{"commit":"m","trailers":[` + signed + `,{"key":"Pumi-Decision","value":"d2"}]}`, "trailers"},
+		"with another value":        {`{"commit":"m","trailers":[` + signed + `,{"key":"Form31-Decision","value":"d2"}]}`, "trailers"},
 		"with a trailer of its own": {`{"commit":"m","trailers":[` + signed + `,` + decision + `,` + decision + `]}`, "trailers"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -177,10 +177,10 @@ func checkAskedTheMergeStatus(t *testing.T, f *fixture, log string) {
 	sent := sentInvocation(t, strings.ReplaceAll(log, "plan-1/1: ", ""))
 	action := sent.GetForge().GetAction()
 	if action.GetKind() != harnessv1alpha1.ForgeAction_KIND_MERGE_STATUS || action.GetMergeMessage() != mergeMessage ||
-		action.GetHeadCommit().GetName() != "c" || sent.GetOutputSchema().GetMessage() != "pumi.forge.v1alpha1.MergeStatus" {
+		action.GetHeadCommit().GetName() != "c" || sent.GetOutputSchema().GetMessage() != "form31.forge.v1alpha1.MergeStatus" {
 		t.Errorf("the forge adapter got %v, want the merge status of the merge's head commit and message", sent)
 	}
-	if f.doc.GetForgeAction().GetKind() != harnessv1alpha1.ForgeAction_KIND_MERGE || f.doc.GetOutputMessage() != "pumi.events.v1alpha1.MergePerformed" {
+	if f.doc.GetForgeAction().GetKind() != harnessv1alpha1.ForgeAction_KIND_MERGE || f.doc.GetOutputMessage() != "form31.events.v1alpha1.MergePerformed" {
 		t.Errorf("MergeStatus changed the document it was given: %v", f.doc)
 	}
 	if len(f.service.reports) != 0 {

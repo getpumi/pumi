@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package projections_test
 
@@ -10,19 +10,19 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
-	"getpumi.dev/pumi/internal/controlplane/projections"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	factsv1alpha1 "form31.dev/form31/api/gen/form31/facts/v1alpha1"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
+	"form31.dev/form31/internal/controlplane/projections"
 )
 
 // implementing is the output message of an implementing invocation.
-const implementing = "pumi.workflow.v1alpha1.ImplementationOutput"
+const implementing = "form31.workflow.v1alpha1.ImplementationOutput"
 
 // specCheckMessage is the output message of a check program, which is not
 // work.
-const specCheckMessage = "pumi.workflow.v1alpha1.SpecCheckOutput"
+const specCheckMessage = "form31.workflow.v1alpha1.SpecCheckOutput"
 
 // madeBy returns an invocation.result event of invocation whose result
 // recorded the maker, with the structured output out, written as its protojson

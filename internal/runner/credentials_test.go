@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package runner
 
@@ -13,8 +13,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
 )
 
 // providerValue is the value of a provider's API key in these tests, which
@@ -30,14 +30,14 @@ var providerVariables atomic.Int64
 // providerVariable returns a new name for the variable of a provider's API
 // key, so that tests that run in parallel do not share one (decision 0587).
 func providerVariable() string {
-	return fmt.Sprintf("PUMI_TEST_PROVIDER_VARIABLE_%d", providerVariables.Add(1))
+	return fmt.Sprintf("FORM31_TEST_PROVIDER_VARIABLE_%d", providerVariables.Add(1))
 }
 
 // withProviderKey gives the runner the environment of the test process as it
 // is now, with two providers' API keys added: one under the variable name,
 // which the fake adapter in a forge token mode logs whether it has, and one
 // under a second name, which the fake must not have either. It names both
-// variables in CredentialVariables, as pumi run does for two adapters on the
+// variables in CredentialVariables, as f31 run does for two adapters on the
 // API key path. A test that also has a forge calls withForge first, which sets
 // the token's variable in the test process.
 func (f *fixture) withProviderKey(t *testing.T, name string) {
@@ -195,7 +195,7 @@ func (row credentialRow) gitCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	// An alias that starts with ! runs in a shell with git's environment.
-	got, err := g.run(exec.CommandContext(t.Context(), "git", "-c", "alias.pumienv=!env", "pumienv"), "", "", nil)
+	got, err := g.run(exec.CommandContext(t.Context(), "git", "-c", "alias.form31env=!env", "form31env"), "", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,7 +204,7 @@ func (row credentialRow) gitCommands(t *testing.T) {
 	if _, err := ws.run(exec.CommandContext(t.Context(), "git", "init", "--quiet", "--template="), false, nil); err != nil {
 		t.Fatal(err)
 	}
-	inWorkspace, err := ws.run(exec.CommandContext(t.Context(), "git", "-c", "alias.pumienv=!env", "pumienv"), false, nil)
+	inWorkspace, err := ws.run(exec.CommandContext(t.Context(), "git", "-c", "alias.form31env=!env", "form31env"), false, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -224,7 +224,7 @@ func (row credentialRow) gitCommands(t *testing.T) {
 // TestTheLogMasksAProviderAPIKey: an adapter that writes the value of a
 // provider's API key and the forge's token to its standard error, having got
 // them some other way, leaves only the mask in the batches, in the output that
-// pumi run prints and in the stored full log.
+// f31 run prints and in the stored full log.
 //
 // Verifies: CST-002, decision 0232 (the runner masks every credential value it holds)
 func TestTheLogMasksAProviderAPIKey(t *testing.T) {
@@ -234,8 +234,8 @@ func TestTheLogMasksAProviderAPIKey(t *testing.T) {
 	f.withProviderKey(t, providerVariable())
 	// The fake logs the value of the variable that fakeForgeVariable names;
 	// here that is a fake setting of its own that holds both values.
-	setFake(t, "PUMI_TEST_ECHOED_VALUE", providerValue+" and "+forgeValue)
-	setFake(t, fakeForgeVariable, "PUMI_TEST_ECHOED_VALUE")
+	setFake(t, "FORM31_TEST_ECHOED_VALUE", providerValue+" and "+forgeValue)
+	setFake(t, fakeForgeVariable, "FORM31_TEST_ECHOED_VALUE")
 	out := &syncBuffer{}
 	f.cfg.Output = out
 	report := f.runOne(t)
@@ -259,8 +259,8 @@ func TestMergeStatusMasksAProviderAPIKey(t *testing.T) {
 	f.withForge(t)
 	f.externalAction()
 	f.withProviderKey(t, providerVariable())
-	setFake(t, "PUMI_TEST_ECHOED_VALUE", providerValue)
-	setFake(t, fakeForgeVariable, "PUMI_TEST_ECHOED_VALUE")
+	setFake(t, "FORM31_TEST_ECHOED_VALUE", providerValue)
+	setFake(t, fakeForgeVariable, "FORM31_TEST_ECHOED_VALUE")
 	out := &syncBuffer{}
 	f.cfg.Output = out
 	if _, _, err := MergeStatus(t.Context(), f.cfg, f.doc); err != nil {
@@ -289,7 +289,7 @@ func TestEveryValueOfACredentialIsHeld(t *testing.T) {
 // has no key, into a structured output, one that holds it only as JSON
 // escapes, and the path of an output file.
 const (
-	providerKeyValue     = "PUMI_TEST_PROVIDER_KEY_VALUE"
+	providerKeyValue     = "FORM31_TEST_PROVIDER_KEY_VALUE"
 	providerKeyMode      = "provider key in output"
 	providerKeyEscaped   = "provider key in output as escapes"
 	providerKeyFileModes = "provider key in an output file's path"

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package events
 
@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -47,7 +47,7 @@ func TestTypesAreTheV1Types(t *testing.T) {
 	t.Parallel()
 	want := []string{}
 	for _, name := range v1Types {
-		want = append(want, "dev.getpumi."+name)
+		want = append(want, "dev.form31."+name)
 	}
 	slices.Sort(want)
 	if got := Types(); !slices.Equal(got, want) {
@@ -63,7 +63,7 @@ func TestTypesAreTheV1Types(t *testing.T) {
 // Verifies: SPD-002, ARB-016
 func TestOnlyTheControlPlaneRecordsUsage(t *testing.T) {
 	t.Parallel()
-	const typ = "dev.getpumi.usage.recorded"
+	const typ = "dev.form31.usage.recorded"
 	if got, want := Appenders(typ), []Appender{AppenderControlPlane}; !slices.Equal(got, want) {
 		t.Errorf("Appenders(usage.recorded) = %q, want %q", got, want)
 	}
@@ -72,8 +72,8 @@ func TestOnlyTheControlPlaneRecordsUsage(t *testing.T) {
 		t.Fatal(err)
 	}
 	md := data.ProtoReflect().Descriptor()
-	if md.FullName() != "pumi.events.v1alpha1.UsageRecorded" {
-		t.Errorf("the data of usage.recorded is %s, want pumi.events.v1alpha1.UsageRecorded", md.FullName())
+	if md.FullName() != "form31.events.v1alpha1.UsageRecorded" {
+		t.Errorf("the data of usage.recorded is %s, want form31.events.v1alpha1.UsageRecorded", md.FullName())
 	}
 	got := []string{}
 	for i := range md.Fields().Len() {
@@ -97,8 +97,8 @@ func TestOnlyTheKernelRulesAnArbitration(t *testing.T) {
 		t.Fatal(err)
 	}
 	md := data.ProtoReflect().Descriptor()
-	if md.FullName() != "pumi.events.v1alpha1.ArbitrationRuled" {
-		t.Errorf("the data of arbitration.ruled is %s, want pumi.events.v1alpha1.ArbitrationRuled", md.FullName())
+	if md.FullName() != "form31.events.v1alpha1.ArbitrationRuled" {
+		t.Errorf("the data of arbitration.ruled is %s, want form31.events.v1alpha1.ArbitrationRuled", md.FullName())
 	}
 	got := []string{}
 	for i := range md.Fields().Len() {
@@ -125,8 +125,8 @@ func TestOnlyTheKernelRequestsAnException(t *testing.T) {
 		t.Fatal(err)
 	}
 	md := data.ProtoReflect().Descriptor()
-	if md.FullName() != "pumi.events.v1alpha1.ExceptionRequested" {
-		t.Errorf("the data of exception.requested is %s, want pumi.events.v1alpha1.ExceptionRequested", md.FullName())
+	if md.FullName() != "form31.events.v1alpha1.ExceptionRequested" {
+		t.Errorf("the data of exception.requested is %s, want form31.events.v1alpha1.ExceptionRequested", md.FullName())
 	}
 	got := []string{}
 	for i := range md.Fields().Len() {
@@ -155,8 +155,8 @@ func TestOnlyAPersonReversesARuling(t *testing.T) {
 		t.Fatal(err)
 	}
 	md := data.ProtoReflect().Descriptor()
-	if md.FullName() != "pumi.events.v1alpha1.RulingReversed" {
-		t.Errorf("the data of ruling.reversed is %s, want pumi.events.v1alpha1.RulingReversed", md.FullName())
+	if md.FullName() != "form31.events.v1alpha1.RulingReversed" {
+		t.Errorf("the data of ruling.reversed is %s, want form31.events.v1alpha1.RulingReversed", md.FullName())
 	}
 	got := []string{}
 	for i := range md.Fields().Len() {
@@ -226,11 +226,11 @@ func constantValue(t *testing.T, name string, expr ast.Expr) string {
 }
 
 // dataMessages returns the full names of the top-level messages of the
-// pumi.events.v1alpha1 package other than Basis, sorted.
+// form31.events.v1alpha1 package other than Basis, sorted.
 func dataMessages(t *testing.T) []string {
 	t.Helper()
 	names := []string{}
-	protoregistry.GlobalFiles.RangeFilesByPackage("pumi.events.v1alpha1", func(fd protoreflect.FileDescriptor) bool {
+	protoregistry.GlobalFiles.RangeFilesByPackage("form31.events.v1alpha1", func(fd protoreflect.FileDescriptor) bool {
 		for i := range fd.Messages().Len() {
 			if m := fd.Messages().Get(i); m.Name() != "Basis" {
 				names = append(names, string(m.FullName()))
@@ -239,7 +239,7 @@ func dataMessages(t *testing.T) []string {
 		return true
 	})
 	if len(names) == 0 {
-		t.Fatal("no messages registered for package pumi.events.v1alpha1")
+		t.Fatal("no messages registered for package form31.events.v1alpha1")
 	}
 	slices.Sort(names)
 	return names
@@ -268,7 +268,7 @@ func TestEveryTypeHasDataAndEveryDataHasAType(t *testing.T) {
 	}
 	slices.Sort(mapped)
 	if want := dataMessages(t); !slices.Equal(mapped, want) {
-		t.Errorf("messages of the types = %q, want the data messages of pumi.events.v1alpha1 = %q", mapped, want)
+		t.Errorf("messages of the types = %q, want the data messages of form31.events.v1alpha1 = %q", mapped, want)
 	}
 }
 
@@ -286,7 +286,7 @@ func TestExtensionNames(t *testing.T) {
 			t.Errorf("extension name %q is not 1 to 20 lower-case letters and digits", name)
 		}
 	}
-	// A prerelease version 0.y.z until Pumi is stable, from 0.1.0 (decision 0334).
+	// A prerelease version 0.y.z until Form 31 is stable, from 0.1.0 (decision 0334).
 	if SchemaVersion != "0.1.0" {
 		t.Errorf("SchemaVersion = %q, want 0.1.0", SchemaVersion)
 	}
@@ -375,7 +375,7 @@ func TestNewRefuses(t *testing.T) {
 		{"no source", &eventsv1alpha1.PlanAdded{}, func(a *Attributes) { a.Source = "" }, "source"},
 		{"bad prevhash", &eventsv1alpha1.PlanAdded{}, func(a *Attributes) { a.PrevHash = "sha256:AB" }, "prevhash"},
 		{"no data", nil, func(*Attributes) {}, "data"},
-		{"not event data", &eventsv1alpha1.Basis{}, func(*Attributes) {}, "pumi.events.v1alpha1.Basis"},
+		{"not event data", &eventsv1alpha1.Basis{}, func(*Attributes) {}, "form31.events.v1alpha1.Basis"},
 		{"other message", durationpb.New(0), func(*Attributes) {}, "google.protobuf.Duration"},
 	}
 	for _, tt := range tests {
@@ -422,7 +422,7 @@ func TestValidateRefuses(t *testing.T) {
 		{"spec version", func(e *cloudeventsv1.CloudEvent) { e.SpecVersion = "0.3" }, "spec version"},
 		{"no id", func(e *cloudeventsv1.CloudEvent) { e.Id = "" }, "id"},
 		{"no source", func(e *cloudeventsv1.CloudEvent) { e.Source = "" }, "source"},
-		{"unknown type", func(e *cloudeventsv1.CloudEvent) { e.Type = "dev.getpumi.plan.removed" }, "dev.getpumi.plan.removed"},
+		{"unknown type", func(e *cloudeventsv1.CloudEvent) { e.Type = "dev.form31.plan.removed" }, "dev.form31.plan.removed"},
 		{"no tenant", func(e *cloudeventsv1.CloudEvent) { delete(e.Attributes, ExtensionTenant) }, "tenant"},
 		{"empty tenant", func(e *cloudeventsv1.CloudEvent) { e.Attributes[ExtensionTenant] = str("") }, "tenant"},
 		{"tenant not a string", func(e *cloudeventsv1.CloudEvent) { e.Attributes[ExtensionTenant] = integer }, "tenant"},
@@ -442,7 +442,7 @@ func TestValidateRefuses(t *testing.T) {
 			e.Attributes[ExtensionSchemaVersion] = str("0.2.0")
 		}, "schemaversion"},
 		{"data type URL of another host", func(e *cloudeventsv1.CloudEvent) {
-			e.GetProtoData().TypeUrl = "example.com/pumi.events.v1alpha1.PlanAdded"
+			e.GetProtoData().TypeUrl = "example.com/form31.events.v1alpha1.PlanAdded"
 		}, "type URL"},
 		{"corrupt data", func(e *cloudeventsv1.CloudEvent) { e.GetProtoData().Value = []byte{0xff, 0xff} }, "data"},
 		{"override without a reason", func(e *cloudeventsv1.CloudEvent) {
@@ -458,7 +458,7 @@ func TestValidateRefuses(t *testing.T) {
 		}, "protobuf data"},
 		{"data of another type", func(e *cloudeventsv1.CloudEvent) {
 			e.Data = &cloudeventsv1.CloudEvent_ProtoData{ProtoData: other}
-		}, "pumi.events.v1alpha1.TrunkUnattested"},
+		}, "form31.events.v1alpha1.TrunkUnattested"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -497,7 +497,7 @@ func TestValidatePassesOptionalCloudEventsAttributes(t *testing.T) {
 		Attr: &cloudeventsv1.CloudEvent_CloudEventAttributeValue_CeTimestamp{CeTimestamp: timestamppb.Now()},
 	}
 	e.Attributes["datacontenttype"] = str("application/protobuf")
-	e.Attributes["dataschema"] = str("https://getpumi.dev/schema")
+	e.Attributes["dataschema"] = str("https://form31.dev/schema")
 	e.Attributes[ExtensionSchemaVersion] = str("0.1.4")
 	if err := Validate(e); err != nil {
 		t.Errorf("Validate() = %v", err)

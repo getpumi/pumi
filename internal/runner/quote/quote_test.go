@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package quote_test
 
@@ -12,11 +12,11 @@ import (
 	"testing"
 	"time"
 
-	"getpumi.dev/pumi/internal/runner/quote"
-	"getpumi.dev/pumi/internal/runner/quote/golang"
-	"getpumi.dev/pumi/internal/runner/quote/lines"
-	"getpumi.dev/pumi/internal/runner/quote/markdown"
-	"getpumi.dev/pumi/internal/runner/quote/unit"
+	"form31.dev/form31/internal/runner/quote"
+	"form31.dev/form31/internal/runner/quote/golang"
+	"form31.dev/form31/internal/runner/quote/lines"
+	"form31.dev/form31/internal/runner/quote/markdown"
+	"form31.dev/form31/internal/runner/quote/unit"
 )
 
 const goSource = `package p
@@ -159,10 +159,10 @@ func TestAQuoteResolvesOneUnitOrARunOfSiblings(t *testing.T) {
 // Verifies: QIX-003
 func TestTheFirstMatchingGlobChoosesTheParser(t *testing.T) {
 	t.Parallel()
-	sql := quote.Parser{Name: ".pumi/parsers/sql.wasm", Module: []byte("x")}
+	sql := quote.Parser{Name: ".form31/parsers/sql.wasm", Module: []byte("x")}
 	p := quote.NewParsers([]quote.Rule{{Glob: "*.sql", Parser: sql}, {Glob: "docs/*.md", Parser: quote.Builtin("lines")}})
 	for path, want := range map[string]string{
-		"db/a.sql": ".pumi/parsers/sql.wasm", "a.go": "go", "x/README.md": "markdown", "docs/a.md": "lines", "Makefile": "lines",
+		"db/a.sql": ".form31/parsers/sql.wasm", "a.go": "go", "x/README.md": "markdown", "docs/a.md": "lines", "Makefile": "lines",
 	} {
 		if got := p.For(path).Name; got != want {
 			t.Errorf("the parser of %s is %s, want %s", path, got, want)

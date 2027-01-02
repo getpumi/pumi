@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package shared
 
@@ -7,7 +7,7 @@ import (
 	"maps"
 	"slices"
 
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
 )
 
 // Rejections follows the answers about the trees of one plan, in order: which
@@ -17,11 +17,11 @@ import (
 // count: it neither takes an approval back nor sends the plan back (decision
 // 0572). A rejection that counts also gives the plan's gates fresh attempts
 // (decision 0684). The kernel, the projections of approved.by and attempts and
-// pumi report all follow the answers with it, so that they say the same.
+// f31 report all follow the answers with it, so that they say the same.
 //
 // The kernel also counts a read as cancelled when it gives up on a read whose
 // lease ended with no result, which appends no event, so the projections and
-// pumi report cannot see it. A read is an external action, which the control
+// f31 report cannot see it. A read is an external action, which the control
 // plane grants only once and whose report it refuses once the lease has ended,
 // so such a read reports no rejection that could tell them apart.
 type Rejections struct {

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: The Pumi Authors
+# SPDX-FileCopyrightText: The Form 31 Authors
 
 # The commands that developers, agents and CI run (decision 0088).
 
@@ -9,7 +9,7 @@
 # "-test.shuffle <seed>" when a test fails. Run "make test SHUFFLE=<seed>" to
 # repeat that order.
 SHUFFLE ?= on
-# The golden cases of cmd/pumi replay each run from every write position, so
+# The golden cases of cmd/f31 replay each run from every write position, so
 # that package takes more than go test's default 10 minutes on CI's runners.
 TEST_FLAGS := -race -shuffle=$(SHUFFLE) -count=1 -timeout=30m
 # A program built with -race sleeps one second when it exits while it has more
@@ -24,9 +24,9 @@ TEST_RUNS := test-core test-api test-api-older test-conformance test-conformance
 
 # GO_OLDER is the older supported Go release, on which the api and
 # conformance modules are also tested (decisions 0085, 0117 and 0244). The
-# devcontainer image sets PUMI_GO_OLDER and has that toolchain in its module
+# devcontainer image sets FORM31_GO_OLDER and has that toolchain in its module
 # cache.
-GO_OLDER ?= $(PUMI_GO_OLDER)
+GO_OLDER ?= $(FORM31_GO_OLDER)
 
 # IMAGE is the repository in the GitHub container registry that holds the
 # devcontainer images (decision 0113).
@@ -45,8 +45,8 @@ BASE ?=
 # the working tree's in buf breaking (decision 0090). CI sets it to the first
 # parent of the commit it checks. Not given, it is origin/main, or, where
 # origin/main does not resolve, as in the workspace of an agent run, the
-# plan's base tree at refs/pumi/base (decision 0483).
-AGAINST ?= $(if $(shell git rev-parse --quiet --verify 'origin/main^{commit}' 2>/dev/null),origin/main,refs/pumi/base)
+# plan's base tree at refs/form31/base (decision 0483).
+AGAINST ?= $(if $(shell git rev-parse --quiet --verify 'origin/main^{commit}' 2>/dev/null),origin/main,refs/form31/base)
 
 # BUF runs the pinned buf (decision 0086).
 BUF := go tool -modfile=tools/buf.mod buf
@@ -106,14 +106,14 @@ spdx:
 	go run ./internal/checks/cmd/spdx $(if $(BASE),"$(BASE)")
 
 # imports runs the import graph check (decision 0108) with the rules and the
-# third-party allowlists in .pumi/imports.json, and reports the third-party
+# third-party allowlists in .form31/imports.json, and reports the third-party
 # modules that each binary links.
 imports:
 	go run ./internal/checks/cmd/imports
 
 # license runs the dependency license check (decisions 0075 to 0078) on the
 # modules that the six binaries include and on the Go standard library, with
-# the pinned Trivy and the policy and exceptions in .pumi/.
+# the pinned Trivy and the policy and exceptions in .form31/.
 license:
 	go run ./internal/checks/cmd/license
 

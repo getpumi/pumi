@@ -1,0 +1,581 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: The Form 31 Authors
+
+syntax = "proto3";
+
+package form31.workflow.v1alpha1;
+
+import "form31/facts/v1alpha1/code.proto";
+import "form31/harness/v1alpha1/evidence.proto";
+import "form31/harness/v1alpha1/harness.proto";
+
+// PlanningOutput is the structured output of the planning stage of the first
+// workflow (decision 0171): the plan, the paths it will change, and any open
+// questions, each with the agent's own answer. The questions.open fact is
+// projected from it.
+message PlanningOutput {
+  // Question is one open question.
+  message Question {
+    // The id of the question, unique in the output, by which the second
+    // opinion answers it.
+    string id = 1;
+    // The question.
+    string text = 2;
+    // The agent's own answer.
+    string agent_answer = 3;
+  }
+
+  // NoTest is one requirement of the plan's change that the plan gives no
+  // test, with the reason (decision 0295).
+  message NoTest {
+    // The requirement's ID, such as BLS-001 (decision 0274).
+    string requirement_id = 1;
+    // Why the requirement has no test, and how it is verified instead.
+    string reason = 2;
+  }
+
+  // Change is one change that the plan made to its rough definition of done
+  // or to its background (decisions 0304, 0321 and 0326). Plan review says
+  // whether it agrees with each, by its id.
+  message Change {
+    // Part is the part of the plan that a change changes.
+    enum Part {
+      PART_UNSPECIFIED = 0;
+      // The plan's rough definition of done.
+      PART_DEFINITION_OF_DONE = 1;
+      // The plan's background.
+      PART_BACKGROUND = 2;
+    }
+
+    // The id of the change, unique in the output, by which plan review's
+    // agreements name it.
+    string id = 1;
+    // The part that the change changes. The kernel treats an unspecified
+    // part as the background, and plan review judges the change.
+    Part part = 2;
+    // What the change is.
+    string change = 3;
+    // Why the plan makes it.
+    string reason = 4;
+    // The number of the decision, such as 0277, when the change is to a
+    // decision that a person already made (decision 0326); empty otherwise.
+    string decision = 5;
+  }
+
+  // Command is one command that the plan's work needs beyond the project's
+  // check commands, in the prefix form of decision 0248, with the reason it
+  // is needed and the task of the change's tasks.md that uses it (decision
+  // 0356).
+  message Command {
+    // The command, such as "go test ./internal/kernel/...".
+    string command = 1;
+    // Why the work needs it.
+    string reason = 2;
+    // The task of the change's tasks.md that uses it, such as "2.1".
+    string task = 3;
+  }
+
+  // The plan, as Markdown.
+  string plan = 1;
+  // The paths the plan will change, as patterns relative to the root of the
+  // repository. The scope gate reads the changed paths outside them
+  // (paths.outside, decision 0136).
+  repeated string declared_paths = 2;
+  // The open questions. With none, the plan goes to plan review; with any,
+  // to a second opinion.
+  repeated Question questions = 3;
+  // The requirements that the plan gives no test, each with the reason.
+  // The kernel adds the reasons to the coverage report before the
+  // conformance audit, which judges each of them (decision 0295).
+  repeated NoTest no_test = 4;
+  // The plan's changes to its rough definition of done and to its
+  // background, each listed once. A change goes on only when plan review
+  // agrees with it, and the list is shown to the person at the plan's
+  // approval (decisions 0304, 0321 and 0326).
+  repeated Change changes = 5;
+  // The commands the plan's work needs beyond the project's checks, each
+  // with its reason and the task that uses it (decision 0356). A command
+  // beyond the project's ceiling goes to a person before plan review; plan
+  // review fails a command with no reason, one that no task uses and one
+  // broader than needed.
+  repeated Command commands = 6;
+  // The commands the run stopped to ask for, each with its reason and the
+  // task it serves (decision 0357). An output that lists any is a request,
+  // and the rest of the output is only as far as the work got.
+  repeated form31.harness.v1alpha1.CommandRequest command_requests = 7;
+  // The tasks of the change's tasks.md that only a person may do, because
+  // they change protected paths or paths that no agent may write. After
+  // implementing, the plan waits for a person to do them before the checks
+  // (decision 0470).
+  repeated TaskForAPerson tasks_for_a_person = 8;
+  // The exception the run stopped to ask for (requirement EXC-001, decision
+  // 0434). An output that has one is a request, and the rest of it is only as
+  // far as the work got.
+  form31.harness.v1alpha1.ExceptionRequest exception_request = 9;
+  // One line that says what the change does, which is the first line of the
+  // plan's head commit, and so the pull request's title and the merge commit's
+  // first line; plan review judges it (merge-message MSG-001 and MSG-002,
+  // decision 0590).
+  string title = 10;
+
+  // TaskForAPerson is one task that only a person may do.
+  message TaskForAPerson {
+    // The task of the change's tasks.md, such as "5.1".
+    string task = 1;
+    // What the task does, in one line.
+    string text = 2;
+  }
+}
+
+// PlanReviewOutput is the structured output of the plan review stage of the
+// first workflow (decisions 0326 and 0333): the verdict on the plan, with its
+// reason, and whether plan review agrees with each change that the planning
+// output lists. The plan.review and plan.changes facts are projected from it.
+message PlanReviewOutput {
+  // Verdict is the verdict on the plan.
+  enum Verdict {
+    VERDICT_UNSPECIFIED = 0;
+    // The plan passes review.
+    VERDICT_PASS = 1;
+    // The plan fails review.
+    VERDICT_FAIL = 2;
+  }
+
+  // Agreement is plan review's answer on one listed change.
+  message Agreement {
+    // The id of the change in the planning output.
+    string change_id = 1;
+    // Whether plan review agrees with the change.
+    bool agrees = 2;
+    // Why.
+    string reason = 3;
+    // The proof of the answer. An agreement with none does not agree
+    // (decision 0425).
+    repeated form31.harness.v1alpha1.Evidence evidence = 4;
+  }
+
+  // The verdict.
+  Verdict verdict = 1;
+  // The reason for the verdict.
+  string reason = 2;
+  // The answer on each listed change. A change with no agreement, or one
+  // whose agrees is false, counts as one plan review does not agree with.
+  repeated Agreement agreements = 3;
+  // The commands the run stopped to ask for, each with its reason and the
+  // task it serves (decision 0357). An output that lists any is a request,
+  // and the rest of the output is only as far as the work got.
+  repeated form31.harness.v1alpha1.CommandRequest command_requests = 4;
+  // The exception the run stopped to ask for (requirement EXC-001, decision
+  // 0434).
+  form31.harness.v1alpha1.ExceptionRequest exception_request = 6;
+  // The points that plan review judged, each with its proof (decisions 0423
+  // to 0425).
+  repeated form31.harness.v1alpha1.Point points = 5;
+}
+
+// RefinementCheckOutput is the structured output of the check of a refinement
+// plan (decisions 0317, 0322 and 0323): the verdict on the handed-over epic's
+// narratives, the findings of a send-back with their evidence, and the notes
+// for planning. The refinement.check fact is projected from it.
+message RefinementCheckOutput {
+  // Verdict is the verdict on the epic.
+  enum Verdict {
+    VERDICT_UNSPECIFIED = 0;
+    // The sub-narratives belong to the epic narrative and together tell all
+    // of it.
+    VERDICT_PASS = 1;
+    // The epic goes back to the people who groomed it.
+    VERDICT_SEND_BACK = 2;
+  }
+
+  // Quote is a quoted part of the handoff document. The check gives the unit,
+  // or a first and a last unit, from `form31-quote index --handoff`; the runner
+  // resolves them and writes the part, the sub-narrative, the text and the
+  // parser (decision 0608).
+  message Quote {
+    // Part is the part of the handoff document that a quote is from.
+    enum Part {
+      PART_UNSPECIFIED = 0;
+      // The epic narrative.
+      PART_EPIC_NARRATIVE = 1;
+      // The background.
+      PART_BACKGROUND = 2;
+      // The narrative of a sub-narrative.
+      PART_SUB_NARRATIVE = 3;
+      // The rough definition of done of a sub-narrative.
+      PART_DONE_WHEN = 4;
+      // The Intended difference: paragraph of a sub-narrative.
+      PART_INTENDED_DIFFERENCE = 5;
+    }
+
+    // The part that the quote is from. Form 31 writes it.
+    Part part = 1;
+    // The title of the sub-narrative, for a part of a sub-narrative; empty
+    // for the epic narrative and the background. Form 31 writes it.
+    string sub_narrative = 2;
+    // The quoted text. Form 31 writes it.
+    string text = 3;
+    // The ID of the unit, or of the first unit of a run, that the quote
+    // names.
+    string unit = 4;
+    // The ID of the last unit of a run, a sibling after unit, or empty for
+    // one unit.
+    string last_unit = 5;
+    // The parser that indexed the document, markdown. Form 31 writes it.
+    string parser = 6;
+    // The SHA-256 of the parser's module, in hex. Form 31 writes it.
+    string parser_sha256 = 7;
+  }
+
+  // Finding is one reason to send the epic back, with its evidence.
+  message Finding {
+    // Kind is the reason (decision 0322).
+    enum Kind {
+      KIND_UNSPECIFIED = 0;
+      // A sub-narrative contradicts the epic narrative.
+      KIND_CONTRADICTION = 1;
+      // No sub-narrative serves a part of the epic narrative's purpose.
+      KIND_GAP = 2;
+      // A sub-narrative serves a goal that the epic narrative does not have.
+      KIND_OUTSIDE_GOAL = 3;
+    }
+
+    // The reason.
+    Kind kind = 1;
+    // The parts of the handoff document that the finding quotes.
+    repeated Quote quotes = 2;
+    // What a plan could not do because of the quoted parts.
+    string plan_could_not = 3;
+  }
+
+  // The verdict.
+  Verdict verdict = 1;
+  // The reason for the verdict.
+  string reason = 2;
+  // The findings of a send-back. A pass has none.
+  repeated Finding findings = 3;
+  // Everything else the check noticed, for the planning of the epic's plans.
+  // The notes never change the verdict (requirement NCK-003).
+  repeated string notes = 4;
+  // The commands the run stopped to ask for, each with its reason and the
+  // task it serves (decision 0357). An output that lists any is a request,
+  // and the rest of the output is only as far as the work got.
+  repeated form31.harness.v1alpha1.CommandRequest command_requests = 5;
+  // The exception the run stopped to ask for (requirement EXC-001, decision
+  // 0434).
+  form31.harness.v1alpha1.ExceptionRequest exception_request = 7;
+  // The points that the check judged, each with its proof (decisions 0423 to
+  // 0425).
+  repeated form31.harness.v1alpha1.Point points = 6;
+}
+
+// SecondOpinion is the structured output of the second opinion stage of the
+// first workflow (decision 0171): an independent answer to each open
+// question of the planning output.
+message SecondOpinion {
+  // Answer is the answer to one question.
+  message Answer {
+    // The id of the question in the planning output.
+    string question_id = 1;
+    // The answer.
+    string answer = 2;
+    // Whether the answer agrees with the planning agent's own answer to the
+    // question. Form 31 no longer reads it: the compare run decides agreement
+    // (requirement BSO-001, decision 0432).
+    bool agrees = 3;
+    // The proof of the answer, which the compare run reads beside the
+    // answer (requirement BSO-004, decision 0425).
+    repeated form31.harness.v1alpha1.Evidence evidence = 4;
+  }
+
+  // The answers, one for each question.
+  repeated Answer answers = 1;
+  // The commands the run stopped to ask for, each with its reason and the
+  // task it serves (decision 0357). An output that lists any is a request,
+  // and the rest of the output is only as far as the work got.
+  repeated form31.harness.v1alpha1.CommandRequest command_requests = 2;
+  // The points that the second opinion judged, each with its proof
+  // (decisions 0423 to 0425).
+  repeated form31.harness.v1alpha1.Point points = 3;
+  // The exception the run stopped to ask for (requirement EXC-001, decision
+  // 0434).
+  form31.harness.v1alpha1.ExceptionRequest exception_request = 4;
+}
+
+// AnswerComparison is the structured output of the compare run of the first
+// workflow (requirement BSO-005, decision 0432): for each open question,
+// whether the planning agent's answer and the second opinion's agree. It is a
+// judge's output.
+message AnswerComparison {
+  // Comparison is the comparison of the two answers to one question.
+  message Comparison {
+    // The id of the question in the planning output.
+    string question_id = 1;
+    // Whether the two answers say the same in substance. An agreement with no
+    // evidence does not agree (decision 0425).
+    bool agree = 2;
+    // Why.
+    string reason = 3;
+    // The proof of the comparison.
+    repeated form31.harness.v1alpha1.Evidence evidence = 4;
+  }
+
+  // The comparisons, one for each question.
+  repeated Comparison comparisons = 1;
+  // The commands the run stopped to ask for, each with its reason and the
+  // task it serves (decision 0357). An output that lists any is a request,
+  // and the rest of the output is only as far as the work got.
+  repeated form31.harness.v1alpha1.CommandRequest command_requests = 2;
+  // The points that the compare run judged, each with its proof (decisions
+  // 0423 to 0425).
+  repeated form31.harness.v1alpha1.Point points = 3;
+  // The exception the run stopped to ask for (requirement EXC-001, decision
+  // 0434).
+  form31.harness.v1alpha1.ExceptionRequest exception_request = 4;
+}
+
+// ArbitrationCase is the structured output of the advocate of an arbitration
+// (requirement ARB-002, decisions 0426 to 0428): the case that the disputed
+// work should pass.
+message ArbitrationCase {
+  // What the advocate argues, as Markdown.
+  string claim = 1;
+  // The points of the case, each with its proof. Form 31 runs each command of the
+  // proof again (requirement ARB-004, decision 0427).
+  repeated form31.harness.v1alpha1.Point points = 2;
+}
+
+// ArbitrationChallenge is the structured output of the challenger of an
+// arbitration (requirement ARB-002, decisions 0426 to 0428): the holes in the
+// advocate's case.
+message ArbitrationChallenge {
+  // What the challenge comes to, as Markdown.
+  string summary = 1;
+  // The points of the challenge, each with its proof. Form 31 runs each command
+  // of the proof again (requirement ARB-004, decision 0427).
+  repeated form31.harness.v1alpha1.Point points = 2;
+}
+
+// ArbitrationRuling is the structured output of the arbitrator of an
+// arbitration (requirement ARB-002, decisions 0426 to 0428): the ruling for or
+// against the disputed work. It is a judge's output (requirement ARB-005).
+message ArbitrationRuling {
+  // Ruling is whom the arbitrator rules for.
+  enum Ruling {
+    RULING_UNSPECIFIED = 0;
+    // The work passes.
+    RULING_FOR_THE_WORK = 1;
+    // The work does not pass.
+    RULING_AGAINST_THE_WORK = 2;
+  }
+
+  // The ruling. An unspecified one is no ruling.
+  Ruling ruling = 1;
+  // The reason for the ruling.
+  string reason = 2;
+  // The points that the arbitrator judged, each with its proof, as every
+  // judge gives them (decisions 0423 to 0425).
+  repeated form31.harness.v1alpha1.Point points = 3;
+}
+
+// RefiningOutput is the structured output of the writing of a refinement
+// plan (decisions 0342 and 0344): the plans whose OpenSpec changes the agent
+// wrote, one for each sub-narrative of the handoff document, in the order
+// it proposes, with the dependencies it proposes. A person confirms or
+// changes the order with f31 confirm, which adds the plans.
+message RefiningOutput {
+  // Plan is one proposed plan.
+  message Plan {
+    // The plan's name, which is the name of its change in
+    // openspec/changes/ of the result tree (decision 0283).
+    string plan = 1;
+    // The title of the sub-narrative that the change is written from.
+    string title = 2;
+    // The proposed plans that this one depends on.
+    repeated string depends_on = 3;
+    // Why the plan has its place in the order.
+    string reason = 4;
+  }
+
+  // The proposed plans, in the proposed order.
+  repeated Plan plans = 1;
+  // Why the sub-narratives are split and ordered in this way.
+  string reason = 2;
+  // The commands the run stopped to ask for, each with its reason and the
+  // task it serves (decision 0357). An output that lists any is a request,
+  // and the rest of the output is only as far as the work got.
+  repeated form31.harness.v1alpha1.CommandRequest command_requests = 3;
+  // The exception the run stopped to ask for (requirement EXC-001, decision
+  // 0434).
+  form31.harness.v1alpha1.ExceptionRequest exception_request = 4;
+}
+
+// ImplementationOutput is the structured output of the implementing stage
+// of the first workflow (decision 0171). The code change is the workspace
+// itself, whose tree the runner computes (decision 0160), so the output
+// only describes it.
+message ImplementationOutput {
+  // What the change does and why, as Markdown, for the people who review
+  // it.
+  string summary = 1;
+  // The commands the run stopped to ask for, each with its reason and the
+  // task it serves (decision 0357). An output that lists any is a request,
+  // and the rest of the output is only as far as the work got.
+  repeated form31.harness.v1alpha1.CommandRequest command_requests = 2;
+  // The exception the run stopped to ask for (requirement EXC-001, decision
+  // 0434). An output that has one is a request, and the rest of it is only as
+  // far as the work got.
+  form31.harness.v1alpha1.ExceptionRequest exception_request = 3;
+  // The follow-up work that is outside the change's scope, never work that
+  // the change needs to be correct, tested and passing its checks, which is
+  // part of the change (decision 0092). The kernel lists the follow-ups of
+  // the plan's last implementation output that asks for nothing in the pull
+  // request, under `## Proposed follow-up` (pull-request PUL-003).
+  repeated FollowUp follow_ups = 4;
+  // The stop of a run that cannot report the change (decision 0631): a
+  // question for a person, or what is left of a change that the run knows is
+  // not finished. An output that has one is a request, and the rest of it is
+  // only as far as the work got, so its summary and follow-ups are not used.
+  Stop stop = 5;
+}
+
+// Stop is why an implementing run stopped without reporting the change
+// (decision 0631). It holds one of its fields; a stop that holds both asks the
+// question, and the escalation also says what is left.
+message Stop {
+  // The question for a person, which the plan does not answer and which
+  // changes what the run would build, such as whether the plan may change a
+  // path outside its declared paths. The plan escalates to a person at once.
+  string question = 1;
+  // What is left of the change, which the run knows is not finished, such as
+  // a test that still fails or a task that is not done. The run failed, and
+  // its retry continues from its tree (decision 0348).
+  string left = 2;
+}
+
+// FollowUp is one piece of work outside a change's scope, such as another
+// topic or an unrelated defect found along the way. It is never work that the
+// change needs to be correct, tested and passing its checks, which is not
+// deferred (decision 0092). The kernel lists the follow-ups of the plan's last
+// implementation output that asks for nothing in the pull request, under
+// `## Proposed follow-up` (pull-request PUL-003).
+message FollowUp {
+  // The work outside the change's scope.
+  string work = 1;
+  // Why it is outside the change's scope.
+  string reason = 2;
+}
+
+// FollowUpProposals is the structured output of the run that proposes a
+// follow-up for each comment of a pull request's reviews that asked for no
+// change (review-comments RVW-010).
+message FollowUpProposals {
+  // Proposal is what the run proposes for one comment.
+  message Proposal {
+    // Kind is what is proposed.
+    enum Kind {
+      KIND_UNSPECIFIED = 0;
+      // Nothing.
+      KIND_NOTHING = 1;
+      // An issue.
+      KIND_ISSUE = 2;
+      // A documentation change.
+      KIND_DOCUMENTATION = 3;
+    }
+
+    // The id of the comment, as the task lists it.
+    string comment = 1;
+    // What is proposed.
+    Kind kind = 2;
+    // The title of an issue or a documentation change.
+    string title = 3;
+    // Its text.
+    string text = 4;
+    // Why.
+    string reason = 5;
+  }
+
+  // The proposals, one for each comment.
+  repeated Proposal proposals = 1;
+}
+
+// CheckingOutput is the structured output of the checking stage of the
+// first workflow (decision 0171): the facts that VERIFY, the path checks,
+// and DCO produce, which the scope and DCO gates and the merge read. The
+// budgets gate's fact is not here: the metrics adapter's report gives it
+// (metrics MTR-007).
+message CheckingOutput {
+  // verify.passed.
+  form31.facts.v1alpha1.VerifyPassed verify_passed = 1;
+  // paths.protected.
+  form31.facts.v1alpha1.PathsProtected paths_protected = 2;
+  // paths.outside. form31-checks gives it, as paths_outside.
+  form31.facts.v1alpha1.PathsOutside paths_outside = 3;
+  // budgets.breached. form31-checks does not give it: Form 31 computes it from
+  // the metrics adapter's report and the level's thresholds.
+  form31.facts.v1alpha1.BudgetsBreached budgets_breached = 4;
+  // dco.signed. form31-checks gives it for the task check-dco.
+  form31.facts.v1alpha1.DcoSigned dco_signed = 5;
+  // The findings of a check that failed VERIFY or found a protected path,
+  // which the kernel adds to the next implementing task.
+  repeated string findings = 6;
+}
+
+// SpecCheckOutput is the structured output of the spec check of the first
+// workflow (decisions 0277 and 0279): spec.valid and the narratives of the
+// plan's change and of the capabilities it touches, which the kernel adds
+// to the tasks of the second opinion, plan review and the conformance
+// audit. Its spec_valid is the spec.valid fact, which the state reported as
+// its whole output before (decision 0272). The check's findings go to its
+// log (decision 0277) and, when spec_valid is false, also to findings
+// (decision 0331), which the kernel can read and the log of a check it
+// cannot.
+message SpecCheckOutput {
+  // spec.valid.
+  form31.facts.v1alpha1.SpecValid spec_valid = 1;
+  // The narrative of the plan's change (decision 0271).
+  string change_narrative = 2;
+  // The narratives of the capabilities that the change touches, by the
+  // capability's name.
+  map<string, string> capability_narratives = 3;
+  // The findings of the check when spec_valid is false, one each, which the
+  // kernel adds to the next planning invocation's task (decision 0331). An
+  // adapter that does not fill it leaves it empty.
+  repeated string findings = 4;
+}
+
+// NarrativesCheckOutput is the structured output of the door check of the
+// first workflow (decisions 0318 and 0327): narratives.valid and the
+// narratives of the plan's change and of the capabilities it touches, which
+// the kernel adds to the tasks of the invocations that ask for them. Its
+// narratives_valid is the narratives.valid fact.
+message NarrativesCheckOutput {
+  // narratives.valid.
+  form31.facts.v1alpha1.NarrativesValid narratives_valid = 1;
+  // The narrative of the plan's change (decision 0271).
+  string change_narrative = 2;
+  // The narratives of the capabilities that the change touches, by the
+  // capability's name.
+  map<string, string> capability_narratives = 3;
+}
+
+// CoverageReport is the coverage of the requirements of the plan's change
+// (decision 0280), which the kernel adds to the task of the conformance
+// audit. It is not a fact.
+message CoverageReport {
+  // Requirement is one requirement that the change adds or modifies.
+  message Requirement {
+    // The requirement's ID, such as BLS-001 (decision 0274).
+    string id = 1;
+    // The test files, relative to the root of the repository, whose
+    // Verifies: line names the ID.
+    repeated string test_files = 2;
+    // The reason the plan gives for having no test for the requirement;
+    // empty when it gives none.
+    string no_test_reason = 3;
+  }
+
+  // The requirements that the change adds or modifies, each once. A
+  // removed or only renamed requirement is not listed.
+  repeated Requirement requirements = 1;
+}

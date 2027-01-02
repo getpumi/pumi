@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package cli
 
 import (
 	"testing"
 
-	"getpumi.dev/pumi/api/events"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
+	"form31.dev/form31/api/events"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	runnerv1alpha1 "form31.dev/form31/api/gen/form31/runner/v1alpha1"
 )
 
-// TestTheTreeOfAProposingRunIsNotThePlans: the plan's tree, which pumi branch
+// TestTheTreeOfAProposingRunIsNotThePlans: the plan's tree, which f31 branch
 // writes, is not the tree of a run that proposes follow-ups.
 //
 // Verifies: RVW-010
@@ -21,8 +21,8 @@ func TestTheTreeOfAProposingRunIsNotThePlans(t *testing.T) {
 	f := &fakeLog{t: t}
 	f.add(events.New(&eventsv1alpha1.PlanAdded{Plan: "a1", Track: "t"}, f.next()))
 	for invocation, run := range []struct{ id, output, tree string }{
-		{"a1/1", "pumi.workflow.v1alpha1.ImplementationOutput", "tree-1"},
-		{"a1/2", "pumi.workflow.v1alpha1.FollowUpProposals", "tree-9"},
+		{"a1/1", "form31.workflow.v1alpha1.ImplementationOutput", "tree-1"},
+		{"a1/2", "form31.workflow.v1alpha1.FollowUpProposals", "tree-9"},
 	} {
 		req, err := events.InvocationRequested("a1", &runnerv1alpha1.Invocation{
 			Invocation: run.id, IdempotencyKey: run.id, Role: harnessv1alpha1.Role_ROLE_AGENT,

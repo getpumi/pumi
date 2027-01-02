@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package embeddedlog
 
@@ -23,14 +23,14 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
-	"getpumi.dev/pumi/api/events"
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
+	"form31.dev/form31/api/events"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
 )
 
 // Tenant is the tenant of every event in the embedded log (decision 0157).
 const Tenant = "local"
 
-// The files in the pumi directory (decision 0157).
+// The files in the f31 directory (decision 0157).
 const (
 	logName  = "log.jsonl"
 	headName = "head"
@@ -43,7 +43,7 @@ const (
 
 // Log is the open event log of one clone. Its methods are safe for
 // concurrent use. While it is open, the process holds the lock on
-// pumi/lock, and no other Log of the same clone can be opened.
+// form31/lock, and no other Log of the same clone can be opened.
 type Log struct {
 	dir string
 	// root confines the Log's file access to dir.
@@ -90,8 +90,8 @@ type Log struct {
 // Option is a setting of Open and DirOf.
 type Option func(*Log)
 
-// Holder makes Open record what holds the log, such as "pumi run" or "the Pumi
-// service", and the process id, in pumi/holder once it has the lock, so that a
+// Holder makes Open record what holds the log, such as "f31 run" or "the Form 31
+// service", and the process id, in form31/holder once it has the lock, so that a
 // process that the lock refuses can say who holds the log (requirement SVC-006,
 // decision 0190). An Open with no Holder removes the record of an earlier
 // holder instead.
@@ -141,13 +141,13 @@ func (e heldError) Is(target error) bool { return target == ErrHeld }
 // holds the log and its process id when the holder file says so. A process that
 // took the lock a moment ago may not have replaced the record of the last holder
 // yet.
-func refused(root *os.Root, pumi string) error {
+func refused(root *os.Root, form31 string) error {
 	b, err := root.ReadFile(holderName)
 	var rec holderRecord
 	if err == nil && json.Unmarshal(b, &rec) == nil && rec.What != "" {
-		return heldError(fmt.Sprintf("the event log in %s is in use by %s, process %d", pumi, rec.What, rec.PID))
+		return heldError(fmt.Sprintf("the event log in %s is in use by %s, process %d", form31, rec.What, rec.PID))
 	}
-	return heldError(fmt.Sprintf("the event log in %s is in use by another pumi process, or by another open of it in this one", pumi))
+	return heldError(fmt.Sprintf("the event log in %s is in use by another f31 process, or by another open of it in this one", form31))
 }
 
 // Environ makes the git command of Open and DirOf that finds the clone's git
@@ -176,7 +176,7 @@ type record struct {
 }
 
 // Open opens the event log of the git clone that dir is in: the files in
-// pumi/ under the clone's common git directory, which every worktree of
+// form31/ under the clone's common git directory, which every worktree of
 // the clone shares. It creates them when they do not exist. It fails at
 // once when another Log of the clone is open, in this process or in
 // another. The time that an append writes in each event is the system's, unless
@@ -184,7 +184,7 @@ type record struct {
 //
 // Open reads the whole log: it drops the lines after the committed head,
 // which an append that never returned wrote, and stops with an error that
-// names the line when a committed line does not parse as a Pumi event, does
+// names the line when a committed line does not parse as a Form 31 event, does
 // not chain to the line before it, or does not match the head. It never
 // repairs the log.
 func Open(ctx context.Context, dir string, opts ...Option) (*Log, error) {
@@ -193,11 +193,11 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Log, error) {
 	if err != nil {
 		return nil, err
 	}
-	pumi := filepath.Join(common, "pumi")
-	if err := os.MkdirAll(pumi, 0o750); err != nil {
+	form31 := filepath.Join(common, "form31")
+	if err := os.MkdirAll(form31, 0o750); err != nil {
 		return nil, fmt.Errorf("creating the event log directory: %w", err)
 	}
-	root, err := os.OpenRoot(pumi)
+	root, err := os.OpenRoot(form31)
 	if err != nil {
 		return nil, fmt.Errorf("opening the event log directory: %w", err)
 	}
@@ -210,11 +210,11 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Log, error) {
 		_ = lock.Close()
 		defer func() { _ = root.Close() }()
 		if errors.Is(err, errLocked) {
-			return nil, refused(root, pumi)
+			return nil, refused(root, form31)
 		}
-		return nil, fmt.Errorf("locking %s: %w", filepath.Join(pumi, lockName), err)
+		return nil, fmt.Errorf("locking %s: %w", filepath.Join(form31, lockName), err)
 	}
-	l.dir, l.root, l.lock = pumi, root, lock
+	l.dir, l.root, l.lock = form31, root, lock
 	if err := l.recordHolder(); err != nil {
 		_ = l.release()
 		return nil, err
@@ -226,8 +226,8 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Log, error) {
 	return l, nil
 }
 
-// DirOf returns the pumi directory of the clone that dir is in, which
-// holds its log, without opening the log: the directory pumi in the
+// DirOf returns the f31 directory of the clone that dir is in, which
+// holds its log, without opening the log: the directory f31 in the
 // clone's common git directory (decision 0157). Of the options only Environ
 // matters to it.
 func DirOf(ctx context.Context, dir string, opts ...Option) (string, error) {
@@ -235,7 +235,7 @@ func DirOf(ctx context.Context, dir string, opts ...Option) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(common, "pumi"), nil
+	return filepath.Join(common, "form31"), nil
 }
 
 // settingsOf returns a Log that holds the settings of opts and nothing else.
@@ -268,7 +268,7 @@ func commonDir(ctx context.Context, dir string, env []string) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
-// Dir returns the pumi directory that holds the log.
+// Dir returns the f31 directory that holds the log.
 func (l *Log) Dir() string {
 	return l.dir
 }

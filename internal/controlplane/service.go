@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package controlplane
 
@@ -12,16 +12,16 @@ import (
 	"connectrpc.com/connect/v2/connectproto"
 	"google.golang.org/protobuf/proto"
 
-	"getpumi.dev/pumi/api/events"
-	"getpumi.dev/pumi/api/facts"
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
-	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	"getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1/runnerv1alpha1connect"
-	"getpumi.dev/pumi/api/policy"
-	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
-	"getpumi.dev/pumi/internal/controlplane/projections"
+	"form31.dev/form31/api/events"
+	"form31.dev/form31/api/facts"
+	controlplanev1alpha1 "form31.dev/form31/api/gen/form31/controlplane/v1alpha1"
+	"form31.dev/form31/api/gen/form31/controlplane/v1alpha1/controlplanev1alpha1connect"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	"form31.dev/form31/api/gen/form31/runner/v1alpha1/runnerv1alpha1connect"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
+	"form31.dev/form31/api/policy"
+	"form31.dev/form31/internal/controlplane/embeddedlog"
+	"form31.dev/form31/internal/controlplane/projections"
 )
 
 // Caller is the kind of a caller of the control plane from outside it
@@ -233,7 +233,7 @@ func (h *handler) Append(ctx context.Context, req *controlplanev1alpha1.AppendRe
 
 // checkEvents checks the events of an append and returns copies of them
 // with the caller's tenant. It refuses an append with no events or with an
-// event that is not a valid Pumi event, with invalid argument, and an event
+// event that is not a valid Form 31 event, with invalid argument, and an event
 // whose type the caller may not append, with permission denied. The log
 // writes prevhash.
 func (h *handler) checkEvents(evs []*cloudeventsv1.CloudEvent) ([]*cloudeventsv1.CloudEvent, error) {
@@ -260,7 +260,7 @@ func (h *handler) checkEvents(evs []*cloudeventsv1.CloudEvent) ([]*cloudeventsv1
 
 // withTenant returns a copy of original, event i of a request, with the
 // caller's tenant and no prevhash, which the log writes. It refuses an
-// empty event and one that is not a valid Pumi event, with invalid
+// empty event and one that is not a valid Form 31 event, with invalid
 // argument.
 func withTenant(i int, original *cloudeventsv1.CloudEvent, tenant string) (*cloudeventsv1.CloudEvent, error) {
 	if original == nil {

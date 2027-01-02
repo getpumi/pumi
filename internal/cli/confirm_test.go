@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package cli
 
@@ -14,16 +14,16 @@ import (
 	"testing"
 	"time"
 
-	"getpumi.dev/pumi/api/events"
-	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
+	"form31.dev/form31/api/events"
+	controlplanev1alpha1 "form31.dev/form31/api/gen/form31/controlplane/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	runnerv1alpha1 "form31.dev/form31/api/gen/form31/runner/v1alpha1"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
 )
 
-// refinementWorkflow is the part of the refinement workflow that pumi
-// status and pumi confirm read: the state of the confirmation gate.
+// refinementWorkflow is the part of the refinement workflow that form31
+// status and f31 confirm read: the state of the confirmation gate.
 var refinementWorkflow = &workflowv1alpha1.Workflow{
 	Initial: "check",
 	States: []*workflowv1alpha1.State{
@@ -35,11 +35,11 @@ var refinementWorkflow = &workflowv1alpha1.Workflow{
 }
 
 // confirmHandoff is the handoff document of the refinement plan refine-e of
-// the tests of pumi confirm: two sub-narratives, the second with an
+// the tests of f31 confirm: two sub-narratives, the second with an
 // intended difference.
 func confirmHandoff() *eventsv1alpha1.PlanAdded_Handoff {
 	return &eventsv1alpha1.PlanAdded_Handoff{
-		Document: "# E\n", EpicNarrative: "A person confirms\nthe order.", Background: "Grooming happens outside Pumi.",
+		Document: "# E\n", EpicNarrative: "A person confirms\nthe order.", Background: "Grooming happens outside Form 31.",
 		SubNarratives: []*eventsv1alpha1.PlanAdded_SubNarrative{
 			{Title: "Start plans", Narrative: "Plans start\nat once.", DoneWhen: "A plan starts."},
 			{Title: "Order plans", Narrative: "Plans run in order.", DoneWhen: "The order is kept.", IntendedDifference: "Order is loose."},
@@ -95,9 +95,9 @@ func writtenTree() map[string]string {
 	line := "Agreed by person@example.com on 2026-11-30."
 	return map[string]string{
 		"openspec/changes/start-plans/proposal.md": proposalOf("Plans start at\nonce.", "", line),
-		"openspec/changes/start-plans/design.md":   "## Background\n\nGrooming happens outside Pumi.\n\n## Done when\n\nA plan starts.\n",
+		"openspec/changes/start-plans/design.md":   "## Background\n\nGrooming happens outside Form 31.\n\n## Done when\n\nA plan starts.\n",
 		"openspec/changes/order-plans/proposal.md": proposalOf("Plans run in order.", "Order is loose.", line),
-		"openspec/changes/order-plans/design.md":   "## Background\n\nGrooming happens outside Pumi.\n\n## Done when\n\nThe order is kept.\n",
+		"openspec/changes/order-plans/design.md":   "## Background\n\nGrooming happens outside Form 31.\n\n## Done when\n\nThe order is kept.\n",
 	}
 }
 
@@ -123,7 +123,7 @@ func confirmLog(t *testing.T, state string, plans []proposed) *fakeLog {
 		Invocation: "refine-e/2", IdempotencyKey: "refine-e/2", Role: harnessv1alpha1.Role_ROLE_AGENT,
 		Component:     &harnessv1alpha1.Component{Kind: harnessv1alpha1.Component_KIND_AGENT_RUN},
 		Input:         &harnessv1alpha1.Input{Tree: "tree-1", BaseTree: "tree-0"},
-		OutputMessage: "pumi.workflow.v1alpha1.RefiningOutput",
+		OutputMessage: "form31.workflow.v1alpha1.RefiningOutput",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -141,7 +141,7 @@ func confirmLog(t *testing.T, state string, plans []proposed) *fakeLog {
 	return f
 }
 
-// confirmRun runs pumi confirm with args on log, whose result tree tree-2
+// confirmRun runs f31 confirm with args on log, whose result tree tree-2
 // holds files, and returns its output and error.
 func confirmRun(t *testing.T, log *fakeLog, files map[string]string, args ...string) (string, error) {
 	t.Helper()
@@ -163,14 +163,14 @@ func confirmRunAs(t *testing.T, log *fakeLog, files map[string]string, gitUser f
 		},
 		ReadFile: func(_ context.Context, tree, path string) ([]byte, bool, error) {
 			if tree != "tree-2" {
-				t.Errorf("pumi confirm read %s of the tree %s, want the result tree tree-2", path, tree)
+				t.Errorf("f31 confirm read %s of the tree %s, want the result tree tree-2", path, tree)
 			}
 			text, ok := files[path]
 			return []byte(text), ok, nil
 		},
 		ChangeTree: func(_ context.Context, tree, folder string) (string, bool, error) {
 			if tree != "tree-2" {
-				t.Errorf("pumi confirm took the change folder %s of the tree %s, want the result tree tree-2", folder, tree)
+				t.Errorf("f31 confirm took the change folder %s of the tree %s, want the result tree tree-2", folder, tree)
 			}
 			for path := range files {
 				if strings.HasPrefix(path, folder+"/") {
@@ -191,7 +191,7 @@ func confirmRunAs(t *testing.T, log *fakeLog, files map[string]string, gitUser f
 func appended(t *testing.T, log *fakeLog) ([]any, *controlplanev1alpha1.AppendRequest) {
 	t.Helper()
 	if len(log.appends) != 1 {
-		t.Fatalf("pumi confirm made %d appends, want one", len(log.appends))
+		t.Fatalf("f31 confirm made %d appends, want one", len(log.appends))
 	}
 	var out []any
 	for _, e := range log.appends[0].GetEvents() {
@@ -224,11 +224,11 @@ func TestConfirmAddsTheProposedPlansWithTheApprovalInOneAppend(t *testing.T) {
 	log := confirmLog(t, "confirming", defaultProposal())
 	out, err := confirmRun(t, log, writtenTree(), "refine-e")
 	if err != nil {
-		t.Fatalf("pumi confirm: %v", err)
+		t.Fatalf("f31 confirm: %v", err)
 	}
 	data, req := appended(t, log)
 	if len(data) != 3 {
-		t.Fatalf("pumi confirm appended %d events, want the approval and two plans", len(data))
+		t.Fatalf("f31 confirm appended %d events, want the approval and two plans", len(data))
 	}
 	approval, ok := data[0].(*eventsv1alpha1.ApprovalRecorded)
 	if !ok || approval.GetPerson() != "person@example.com" || approval.GetTree() != "tree-1" ||
@@ -248,14 +248,14 @@ func TestConfirmAddsTheProposedPlansWithTheApprovalInOneAppend(t *testing.T) {
 			t.Errorf("event %d is %v, want %v", i+2, data[i+1], want)
 		}
 	}
-	// The append holds only while the refinement plan is where pumi confirm
+	// The append holds only while the refinement plan is where f31 confirm
 	// read it.
 	if c := req.GetConditions(); len(c) != 1 || c[0].GetSubject() != "refine-e" || c[0].GetVersion() != log.versionOf("refine-e") {
 		t.Errorf("the conditions are %v, want refine-e at its version %d", c, log.versionOf("refine-e"))
 	}
 	for _, want := range []string{"refine-e", "start-plans", "order-plans"} {
 		if !strings.Contains(out, want) {
-			t.Errorf("pumi confirm wrote %q, want it to name %s", out, want)
+			t.Errorf("f31 confirm wrote %q, want it to name %s", out, want)
 		}
 	}
 }
@@ -267,7 +267,7 @@ func TestConfirmAddsThePlansInThePersonsOrder(t *testing.T) {
 	// in the proposal's order.
 	log := confirmLog(t, "confirming", defaultProposal())
 	if _, err := confirmRun(t, log, writtenTree(), "--depends-on", "order-plans=", "refine-e"); err != nil {
-		t.Fatalf("pumi confirm: %v", err)
+		t.Fatalf("f31 confirm: %v", err)
 	}
 	data, _ := appended(t, log)
 	for i, name := range []string{"start-plans", "order-plans"} {
@@ -280,7 +280,7 @@ func TestConfirmAddsThePlansInThePersonsOrder(t *testing.T) {
 	// added first, in dependency order.
 	log = confirmLog(t, "confirming", defaultProposal())
 	if _, err := confirmRun(t, log, writtenTree(), "--depends-on", "order-plans=", "--depends-on", "start-plans=order-plans", "refine-e"); err != nil {
-		t.Fatalf("pumi confirm: %v", err)
+		t.Fatalf("f31 confirm: %v", err)
 	}
 	data, _ = appended(t, log)
 	if first, second := planAddedAt(t, data, 1), planAddedAt(t, data, 2); first.GetPlan() != "order-plans" ||
@@ -340,7 +340,7 @@ func TestConfirmRefusesAndAppendsNothing(t *testing.T) {
 			with("openspec/changes/start-plans/proposal.md", "## Narrative\n\nPlans start at once.\n\nAgreed by person@example.com on 2026-11-30.\n"),
 			[]string{"refine-e"}, "start-plans"},
 		{"no rough definition of done", "confirming", defaultProposal(),
-			with("openspec/changes/start-plans/design.md", "## Background\n\nGrooming happens outside Pumi.\n"), []string{"refine-e"}, "start-plans"},
+			with("openspec/changes/start-plans/design.md", "## Background\n\nGrooming happens outside Form 31.\n"), []string{"refine-e"}, "start-plans"},
 		{"no background", "confirming", defaultProposal(),
 			with("openspec/changes/start-plans/design.md", "## Done when\n\nA plan starts.\n"), []string{"refine-e"}, "start-plans"},
 	}
@@ -350,10 +350,10 @@ func TestConfirmRefusesAndAppendsNothing(t *testing.T) {
 			log := confirmLog(t, tt.state, tt.plans)
 			_, err := confirmRun(t, log, tt.files, tt.args...)
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
-				t.Errorf("pumi confirm = %v, want an error that names %q", err, tt.want)
+				t.Errorf("f31 confirm = %v, want an error that names %q", err, tt.want)
 			}
 			if len(log.appends) != 0 {
-				t.Errorf("pumi confirm appended %v", log.appends)
+				t.Errorf("f31 confirm appended %v", log.appends)
 			}
 		})
 	}
@@ -381,15 +381,15 @@ func TestConfirmRefusesAChangeWithoutWhyOrWhatChanges(t *testing.T) {
 			log := confirmLog(t, "confirming", defaultProposal())
 			_, err := confirmRun(t, log, files, "refine-e")
 			if err == nil {
-				t.Fatalf("pumi confirm succeeded, want an error that names %q", tt.want)
+				t.Fatalf("f31 confirm succeeded, want an error that names %q", tt.want)
 			}
 			for _, w := range tt.want {
 				if !strings.Contains(err.Error(), w) {
-					t.Errorf("pumi confirm = %v, want an error that names %q", err, w)
+					t.Errorf("f31 confirm = %v, want an error that names %q", err, w)
 				}
 			}
 			if len(log.appends) != 0 {
-				t.Errorf("pumi confirm appended %v", log.appends)
+				t.Errorf("f31 confirm appended %v", log.appends)
 			}
 		})
 	}
@@ -405,10 +405,10 @@ func TestConfirmAcceptsAWhyOfAnyLength(t *testing.T) {
 		"\n  "+strings.Repeat("w", 5000)+"  \n", "- A change.")
 	log := confirmLog(t, "confirming", defaultProposal())
 	if _, err := confirmRun(t, log, files, "refine-e"); err != nil {
-		t.Fatalf("pumi confirm: %v", err)
+		t.Fatalf("f31 confirm: %v", err)
 	}
 	if data, _ := appended(t, log); len(data) != 3 {
-		t.Errorf("pumi confirm appended %d events, want the approval and two plans", len(data))
+		t.Errorf("f31 confirm appended %d events, want the approval and two plans", len(data))
 	}
 }
 
@@ -427,20 +427,20 @@ func TestStatusShowsTheProposalOfARefinementPlanThatWaitsForConfirmation(t *test
 		"- order-plans: Order plans",
 		"  Depends on: start-plans",
 		"  Reason: It needs started plans.",
-		"Confirm them with: pumi confirm refine-e",
+		"Confirm them with: f31 confirm refine-e",
 		"",
 	}, "\n")
 	if !strings.Contains(out, want) {
-		t.Errorf("pumi status wrote\n%s\nwant it to hold\n%s", out, want)
+		t.Errorf("f31 status wrote\n%s\nwant it to hold\n%s", out, want)
 	}
 	// Before the writing reports, there is no proposal to show.
 	log = confirmLog(t, "refining", defaultProposal())
 	if out := statusRunWith(t, log, fakeView{workflow: approvalWorkflow, refinement: refinementWorkflow}); strings.Contains(out, "Proposed plans") {
-		t.Errorf("pumi status shows a proposal for a plan that does not wait for confirmation:\n%s", out)
+		t.Errorf("f31 status shows a proposal for a plan that does not wait for confirmation:\n%s", out)
 	}
 }
 
-// statusRunWith runs pumi status on log with the view view, and returns its
+// statusRunWith runs f31 status on log with the view view, and returns its
 // output.
 func statusRunWith(t *testing.T, log *fakeLog, view fakeView) string {
 	t.Helper()
@@ -452,7 +452,7 @@ func statusRunWith(t *testing.T, log *fakeLog, view fakeView) string {
 		},
 	})
 	if err != nil {
-		t.Fatalf("pumi status: %v; %s", err, stderr.String())
+		t.Fatalf("f31 status: %v; %s", err, stderr.String())
 	}
 	return out.String()
 }
@@ -476,7 +476,7 @@ func TestRefineKeepsTheUTCDateOfTheHandover(t *testing.T) {
 		Now: func() time.Time { return now },
 	})
 	if err != nil {
-		t.Fatalf("pumi refine: %v; %s", err, stderr.String())
+		t.Fatalf("f31 refine: %v; %s", err, stderr.String())
 	}
 	data, _ := appended(t, log)
 	if got := planAddedAt(t, data, 0).GetHandoff().GetHandedOverOn(); got != "2026-11-30" {

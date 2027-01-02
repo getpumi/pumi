@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package cli
 
@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"getpumi.dev/pumi/api/events"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	"form31.dev/form31/api/events"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
 )
 
 // rowOf returns the line of the plans' table of out that starts with plan.
@@ -20,12 +20,12 @@ func rowOf(t *testing.T, out, plan string) []string {
 			return fields
 		}
 	}
-	t.Fatalf("pumi status wrote no line for the plan %s:\n%s", plan, out)
+	t.Fatalf("f31 status wrote no line for the plan %s:\n%s", plan, out)
 	return nil
 }
 
 // TestStatusShowsTheCauseOfAnOpenWait: for a plan whose last transition.fired
-// has a wait cause, pumi status shows the cause in words and the time of that
+// has a wait cause, f31 status shows the cause in words and the time of that
 // event; it shows no cause for a plan that runs, and none for a plan whose wait
 // ended at a later transition.fired.
 //
@@ -68,7 +68,7 @@ func TestStatusShowsTheCauseOfAnOpenWait(t *testing.T) {
 }
 
 // TestStatusShowsTheCauseAloneForAnEventWithNoTime: for a plan whose last
-// transition.fired has a wait cause and no time, pumi status shows the cause in
+// transition.fired has a wait cause and no time, f31 status shows the cause in
 // words alone, with no time.
 //
 // Verifies: WAI-005
@@ -92,7 +92,7 @@ func TestStatusShowsTheCauseAloneForAnEventWithNoTime(t *testing.T) {
 	}
 }
 
-// TestStatusNamesEveryCauseInWords: pumi status names each wait cause in words.
+// TestStatusNamesEveryCauseInWords: f31 status names each wait cause in words.
 //
 // Verifies: WAI-005
 func TestStatusNamesEveryCauseInWords(t *testing.T) {

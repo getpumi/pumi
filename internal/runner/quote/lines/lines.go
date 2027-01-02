@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 // Package lines splits any text into the runs of lines that are not blank,
 // then each line: the parser of a file type with no other parser
@@ -9,7 +9,7 @@ package lines
 import (
 	"strings"
 
-	"getpumi.dev/pumi/internal/runner/quote/unit"
+	"form31.dev/form31/internal/runner/quote/unit"
 )
 
 // Line is one line of a text: the offset of its first byte and of the byte

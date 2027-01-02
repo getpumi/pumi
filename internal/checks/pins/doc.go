@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 // Package pins is the pin report (decision 0115). It reads the pins that
 // Dependabot does not update, or does not update together, and asks the Go
@@ -14,7 +14,7 @@
 //     release.
 //   - Go: the go and toolchain lines of the go.mod files of the core, api
 //     and conformance modules, the golang base image in
-//     .devcontainer/Dockerfile and the older release in its PUMI_GO_OLDER
+//     .devcontainer/Dockerfile and the older release in its FORM31_GO_OLDER
 //     (decision 0085). The proxy lists the Go releases as
 //     versions of the module golang.org/toolchain.
 //   - Each tool module file tools/*.mod: the modules that provide its tool

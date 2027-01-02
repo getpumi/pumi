@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package kernel
 
@@ -8,9 +8,9 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"getpumi.dev/pumi/api/events"
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	"form31.dev/form31/api/events"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
 )
 
 // leaseEvent returns the event of the lease data about invocation, as the
@@ -75,7 +75,7 @@ func TestALostAgentRunRunsAgain(t *testing.T) {
 			t.Fatalf("the kernel fired %v, want the retry of implementing on in-doubt with lost_run", fired)
 		}
 	})
-	t.Run("the lease ended while pumi ran", func(t *testing.T) {
+	t.Run("the lease ended while f31 ran", func(t *testing.T) {
 		t.Parallel()
 		fired := firedOf(t, lostRun(t, "implementing", false))
 		if len(fired) != 1 || fired[0].GetTrigger() != InDoubt || fired[0].GetLostRun() {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package workflow
 
@@ -8,10 +8,10 @@ import (
 	"fmt"
 	"strings"
 
-	"getpumi.dev/pumi/api/events"
+	"form31.dev/form31/api/events"
 
-	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
+	configv1alpha1 "form31.dev/form31/api/gen/form31/config/v1alpha1"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
 	"github.com/qmuntal/stateless"
 )
 
@@ -40,7 +40,7 @@ type firing struct {
 func (f firing) String() string { return f.label }
 
 // firingOf returns the internal trigger of tr. Its label is the trigger,
-// with an event type shortened by its dev.getpumi. prefix, and the Cedar
+// with an event type shortened by its dev.form31. prefix, and the Cedar
 // action, such as "result / advance", followed by the archive steps it
 // holds under when it lists any, such as "[after_implementing]".
 func firingOf(tr Transition) firing {

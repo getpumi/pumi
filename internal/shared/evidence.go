@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package shared
 
@@ -11,9 +11,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
 )
 
 // JudgeOutputs are the full names of the output messages of the judges: plan
@@ -83,7 +83,7 @@ func VerdictFails(fail, pass bool, points []*harnessv1alpha1.Point) bool {
 
 // Agrees reports whether an agreement of plan review or a comparison of the
 // compare run agrees: it says so and gives evidence (decisions 0425 and 0432,
-// requirements EVD-006 and BSO-005). Pumi does not read a second opinion's
+// requirements EVD-006 and BSO-005). Form 31 does not read a second opinion's
 // agrees (BSO-001).
 func Agrees(agrees bool, evidence []*harnessv1alpha1.Evidence) bool {
 	return agrees && len(evidence) > 0

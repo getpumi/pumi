@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package api
 
@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
+	configv1alpha1 "form31.dev/form31/api/gen/form31/config/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	factsv1alpha1 "form31.dev/form31/api/gen/form31/facts/v1alpha1"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/encoding/prototext"
 	"google.golang.org/protobuf/proto"
@@ -41,13 +41,13 @@ func oneofFieldNames(o protoreflect.OneofDescriptor) []string {
 func TestWorkflowHasANameAVersionAnInitialStateAndStates(t *testing.T) {
 	t.Parallel()
 	wf := (&workflowv1alpha1.Workflow{}).ProtoReflect().Descriptor()
-	if got, want := string(wf.FullName()), "pumi.workflow.v1alpha1.Workflow"; got != want {
+	if got, want := string(wf.FullName()), "form31.workflow.v1alpha1.Workflow"; got != want {
 		t.Errorf("the workflow message is %s, want %s (decision 0167)", got, want)
 	}
 	if got, want := fieldNames(wf), []string{"initial", "name", "states", "version"}; !slices.Equal(got, want) {
 		t.Errorf("Workflow has %q, want %q (decision 0168)", got, want)
 	}
-	if states := fieldOf(t, wf, "states"); !states.IsList() || states.Message().FullName() != "pumi.workflow.v1alpha1.State" {
+	if states := fieldOf(t, wf, "states"); !states.IsList() || states.Message().FullName() != "form31.workflow.v1alpha1.State" {
 		t.Errorf("Workflow.states is not a list of State")
 	}
 	for _, name := range []string{"name", "version", "initial"} {
@@ -73,7 +73,7 @@ func TestAStateHasANameAParentAGateAnEntryAndOrderedTransitions(t *testing.T) {
 	if got, want := oneofFieldNames(entry), []string{"final", "invoke", "wait"}; !slices.Equal(got, want) || entry.IsSynthetic() {
 		t.Errorf("State's entry is one of %q, want exactly one of %q (decision 0168)", got, want)
 	}
-	if tr := fieldOf(t, st, "transitions"); !tr.IsList() || tr.Message().FullName() != "pumi.workflow.v1alpha1.Transition" {
+	if tr := fieldOf(t, st, "transitions"); !tr.IsList() || tr.Message().FullName() != "form31.workflow.v1alpha1.Transition" {
 		t.Errorf("State.transitions is not a list of Transition, which keeps the file's order (decision 0169)")
 	}
 }
@@ -115,8 +115,8 @@ func TestAnInvokeEntryNamesTheRoleTheKindTheTaskTheOutputMessageTheModelRoleTheC
 func TestAnInvokeEntryNamesTheForgeAction(t *testing.T) {
 	t.Parallel()
 	inv := (&workflowv1alpha1.Invoke{}).ProtoReflect().Descriptor()
-	if f := fieldOf(t, inv, "forge_action"); f.Number() != 16 || f.Enum() == nil || f.Enum().FullName() != "pumi.harness.v1alpha1.ForgeAction.Kind" {
-		t.Error("Invoke.forge_action is not a pumi.harness.v1alpha1.ForgeAction.Kind with the number 16")
+	if f := fieldOf(t, inv, "forge_action"); f.Number() != 16 || f.Enum() == nil || f.Enum().FullName() != "form31.harness.v1alpha1.ForgeAction.Kind" {
+		t.Error("Invoke.forge_action is not a form31.harness.v1alpha1.ForgeAction.Kind with the number 16")
 	}
 }
 
@@ -154,10 +154,10 @@ func TestATransitionHasATriggerATargetAnActionAndTheArchiveStepsItHoldsUnder(t *
 	if got, want := fieldNames(tr), []string{"action", "archive_steps", "behind", "checks_pending", "conflict", "replan", "requester", "reversal", "target", "triage", "trigger"}; !slices.Equal(got, want) {
 		t.Fatalf("Transition has %q, want %q (decisions 0168, 0296 and 0632)", got, want)
 	}
-	if f := fieldOf(t, tr, "archive_steps"); !f.IsList() || f.Enum() == nil || f.Enum().FullName() != "pumi.config.v1alpha1.Project.ArchiveStep" {
+	if f := fieldOf(t, tr, "archive_steps"); !f.IsList() || f.Enum() == nil || f.Enum().FullName() != "form31.config.v1alpha1.Project.ArchiveStep" {
 		t.Errorf("Transition.archive_steps is not a list of the project's archive steps (decision 0296)")
 	}
-	if f := fieldOf(t, tr, "trigger"); f.Message() == nil || f.Message().FullName() != "pumi.workflow.v1alpha1.Trigger" {
+	if f := fieldOf(t, tr, "trigger"); f.Message() == nil || f.Message().FullName() != "form31.workflow.v1alpha1.Trigger" {
 		t.Errorf("Transition.trigger is not a Trigger")
 	}
 	for _, name := range []string{"target", "action"} {
@@ -204,7 +204,7 @@ states {
     role: ROLE_AGENT
     kind: KIND_HARNESS
     task: "plan"
-    output_message: "pumi.workflow.v1alpha1.PlanningOutput"
+    output_message: "form31.workflow.v1alpha1.PlanningOutput"
   }
   transitions {
     trigger { result {} }
@@ -223,7 +223,7 @@ states {
     action: "planReview"
   }
   transitions {
-    trigger { event: "dev.getpumi.approval.recorded" }
+    trigger { event: "dev.form31.approval.recorded" }
     target: "merged"
     action: "mergeApproval"
   }
@@ -244,7 +244,7 @@ func TestTheSampleWorkflowParsesFromTextFormat(t *testing.T) {
 		t.Fatalf("the sample has %d states, want 4", got)
 	}
 	planning := wf.GetStates()[1]
-	if planning.GetInvoke().GetOutputMessage() != "pumi.workflow.v1alpha1.PlanningOutput" || planning.GetParent() != "active" {
+	if planning.GetInvoke().GetOutputMessage() != "form31.workflow.v1alpha1.PlanningOutput" || planning.GetParent() != "active" {
 		t.Errorf("planning parsed as %v", planning)
 	}
 	review := wf.GetStates()[2]
@@ -262,7 +262,7 @@ func TestTheSampleWorkflowParsesFromTextFormat(t *testing.T) {
 			triggers = append(triggers, "other")
 		}
 	}
-	if want := []string{"entered", "dev.getpumi.approval.recorded"}; !slices.Equal(triggers, want) {
+	if want := []string{"entered", "dev.form31.approval.recorded"}; !slices.Equal(triggers, want) {
 		t.Errorf("plan review's triggers are %q, want %q in the file's order", triggers, want)
 	}
 	if wf.GetStates()[3].GetFinal() == nil {
@@ -362,7 +362,7 @@ func TestTheSecondOpinionAnswersEachQuestion(t *testing.T) {
 // Verifies: BSO-005
 func TestTheAnswerComparison(t *testing.T) {
 	t.Parallel()
-	const name = "pumi.workflow.v1alpha1.AnswerComparison"
+	const name = "form31.workflow.v1alpha1.AnswerComparison"
 	mt, schema, err := Output(name)
 	if err != nil {
 		t.Fatalf("Output(%q): %v", name, err)
@@ -382,12 +382,12 @@ func TestTheAnswerComparison(t *testing.T) {
 		t.Errorf("AnswerComparison.Comparison.agree is not a bool")
 	}
 	e := fieldOf(t, c.Message(), "evidence")
-	if !e.IsList() || e.Message() == nil || e.Message().FullName() != "pumi.harness.v1alpha1.Evidence" {
-		t.Errorf("AnswerComparison.Comparison.evidence is not a list of pumi.harness.v1alpha1.Evidence")
+	if !e.IsList() || e.Message() == nil || e.Message().FullName() != "form31.harness.v1alpha1.Evidence" {
+		t.Errorf("AnswerComparison.Comparison.evidence is not a list of form31.harness.v1alpha1.Evidence")
 	}
 	p := fieldOf(t, out, "points")
-	if !p.IsList() || p.Message() == nil || p.Message().FullName() != "pumi.harness.v1alpha1.Point" {
-		t.Errorf("AnswerComparison.points is not a list of pumi.harness.v1alpha1.Point")
+	if !p.IsList() || p.Message() == nil || p.Message().FullName() != "form31.harness.v1alpha1.Point" {
+		t.Errorf("AnswerComparison.points is not a list of form31.harness.v1alpha1.Point")
 	}
 	if !bundleHasProperty(t, name, schema, "points") {
 		t.Errorf("the JSON Schema of %s has no property points", name)
@@ -430,7 +430,7 @@ func TestTheWorkflowSchemaHasBehindAndConflict(t *testing.T) {
 // Verifies: UPD-002, UPD-003
 func TestTheUpdateOutputHasTheTrunkCommitTreeAndConflicts(t *testing.T) {
 	t.Parallel()
-	mt, schema, err := Output("pumi.forge.v1alpha1.Update")
+	mt, schema, err := Output("form31.forge.v1alpha1.Update")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -441,7 +441,7 @@ func TestTheUpdateOutputHasTheTrunkCommitTreeAndConflicts(t *testing.T) {
 	if got, want := fieldNames(conflict), []string{"in_base", "in_plan", "in_trunk", "markers", "path"}; !slices.Equal(got, want) {
 		t.Errorf("Update.Conflict has %q, want %q", got, want)
 	}
-	if !bundleHasProperty(t, "pumi.forge.v1alpha1.Update", schema, "trunkCommit") {
+	if !bundleHasProperty(t, "form31.forge.v1alpha1.Update", schema, "trunkCommit") {
 		t.Errorf("the JSON Schema of Update has no property trunkCommit")
 	}
 }
@@ -475,9 +475,9 @@ func TestTheReviewSchema(t *testing.T) {
 		t.Errorf("LineComment has %q, want %q", got, want)
 	}
 	for name, fields := range map[string][]string{
-		"pumi.forge.v1alpha1.Reviews":              {"head_commit", "pull_request", "reviews"},
-		"pumi.forge.v1alpha1.CommentPosted":        {"id", "url"},
-		"pumi.workflow.v1alpha1.FollowUpProposals": {"proposals"},
+		"form31.forge.v1alpha1.Reviews":              {"head_commit", "pull_request", "reviews"},
+		"form31.forge.v1alpha1.CommentPosted":        {"id", "url"},
+		"form31.workflow.v1alpha1.FollowUpProposals": {"proposals"},
 	} {
 		mt, _, err := Output(name)
 		if err != nil {
@@ -502,9 +502,9 @@ func TestTheWorkflowSchemaHasReversals(t *testing.T) {
 func TestTheArbitrationOutputs(t *testing.T) {
 	t.Parallel()
 	for name, fields := range map[string][]string{
-		"pumi.workflow.v1alpha1.ArbitrationCase":      {"claim", "points"},
-		"pumi.workflow.v1alpha1.ArbitrationChallenge": {"points", "summary"},
-		"pumi.workflow.v1alpha1.ArbitrationRuling":    {"points", "reason", "ruling"},
+		"form31.workflow.v1alpha1.ArbitrationCase":      {"claim", "points"},
+		"form31.workflow.v1alpha1.ArbitrationChallenge": {"points", "summary"},
+		"form31.workflow.v1alpha1.ArbitrationRuling":    {"points", "reason", "ruling"},
 	} {
 		mt, schema, err := Output(name)
 		if err != nil {
@@ -515,8 +515,8 @@ func TestTheArbitrationOutputs(t *testing.T) {
 			t.Errorf("%s has %q, want %q", name, got, fields)
 		}
 		f := fieldOf(t, mt.Descriptor(), "points")
-		if !f.IsList() || f.Message() == nil || f.Message().FullName() != "pumi.harness.v1alpha1.Point" {
-			t.Errorf("%s.points is not a list of pumi.harness.v1alpha1.Point", name)
+		if !f.IsList() || f.Message() == nil || f.Message().FullName() != "form31.harness.v1alpha1.Point" {
+			t.Errorf("%s.points is not a list of form31.harness.v1alpha1.Point", name)
 		}
 		if !bundleHasProperty(t, name, schema, "points") {
 			t.Errorf("the JSON Schema of %s has no property points", name)

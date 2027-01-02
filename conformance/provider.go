@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package conformance
 
@@ -210,8 +210,8 @@ func (p *provider) holdFirst() bool {
 }
 
 // toolCallMark matches the id that the fake provider gives a tool call of
-// the answer to step k: pumi_k_i, for its i-th tool call.
-var toolCallMark = regexp.MustCompile(`pumi_([0-9]+)_[0-9]+`)
+// the answer to step k: form31_k_i, for its i-th tool call.
+var toolCallMark = regexp.MustCompile(`form31_([0-9]+)_[0-9]+`)
 
 // next returns the index of the scripted turn that answers a call with
 // body: one after the highest step whose tool calls the body holds, which
@@ -290,9 +290,9 @@ func answerOf(model string, t Turn, k int) answer {
 	if k >= 0 {
 		mark = strconv.Itoa(k)
 	}
-	a := answer{model: model, id: "pumi_" + mark, turn: t}
+	a := answer{model: model, id: "form31_" + mark, turn: t}
 	for i := range t.Calls {
-		a.ids = append(a.ids, "pumi_"+mark+"_"+strconv.Itoa(i))
+		a.ids = append(a.ids, "form31_"+mark+"_"+strconv.Itoa(i))
 	}
 	return a
 }
@@ -338,7 +338,7 @@ func newRecorder() *recorder {
 		r.mu.Lock()
 		r.paths = append(r.paths, req.URL.Path)
 		r.mu.Unlock()
-		_, _ = io.WriteString(w, "pumi conformance\n")
+		_, _ = io.WriteString(w, "f31 conformance\n")
 	}))
 	return r
 }

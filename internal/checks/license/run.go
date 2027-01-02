@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package license
 
@@ -15,8 +15,8 @@ import (
 
 // The files that Run reads, relative to the root of the core module.
 const (
-	PolicyPath     = ".pumi/licenses.json"
-	ExceptionsPath = ".pumi/license-exceptions.json"
+	PolicyPath     = ".form31/licenses.json"
+	ExceptionsPath = ".form31/license-exceptions.json"
 	// InstallScript pins the Trivy version (decision 0086).
 	InstallScript = ".devcontainer/install-tools.sh"
 )
@@ -28,7 +28,7 @@ type Result struct {
 }
 
 // Run runs the license check on the core module at root. It reads the policy
-// and the exceptions from .pumi/, lists the modules that the binaries
+// and the exceptions from .form31/, lists the modules that the binaries
 // include, lets the pinned Trivy detect their licenses and the license of
 // the Go standard library, and evaluates them. It fails when the Trivy on the
 // PATH is not the version that install-tools.sh pins.
@@ -49,7 +49,7 @@ func Run(ctx context.Context, root string) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	cacheDir, err := os.MkdirTemp("", "pumi-license-trivy-")
+	cacheDir, err := os.MkdirTemp("", "form31-license-trivy-")
 	if err != nil {
 		return nil, err
 	}

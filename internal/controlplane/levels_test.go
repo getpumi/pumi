@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package controlplane
 
@@ -7,10 +7,10 @@ import (
 	"slices"
 	"testing"
 
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
-	"getpumi.dev/pumi/api/policy"
-	"getpumi.dev/pumi/internal/controlplane/projections"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	factsv1alpha1 "form31.dev/form31/api/gen/form31/facts/v1alpha1"
+	"form31.dev/form31/api/policy"
+	"form31.dev/form31/internal/controlplane/projections"
 )
 
 // TestWithNoPinnedSetTheSpecGateDenies: the control plane adds no gate
@@ -94,8 +94,8 @@ func TestTheDigestCoversTheLock(t *testing.T) {
 	t.Parallel()
 	files := Config{Policies: []PolicyFile{{Name: "public/gates.cedar", Text: "x"}}}
 	strict, loose := files, files
-	strict.Lock = PolicyFile{Name: "pumi.lock.txtpb", Text: `profile: "strict"`}
-	loose.Lock = PolicyFile{Name: "pumi.lock.txtpb", Text: `profile: "loose"`}
+	strict.Lock = PolicyFile{Name: "form31.lock.txtpb", Text: `profile: "strict"`}
+	loose.Lock = PolicyFile{Name: "form31.lock.txtpb", Text: `profile: "loose"`}
 	if Digest(strict) == Digest(loose) {
 		t.Error("two locks that choose different profiles give the same digest")
 	}
@@ -155,10 +155,10 @@ func TestAProjectSetsForbidDeniesTheSpecGate(t *testing.T) {
 	s.cfg.Policies = append(publicPolicies(t), PolicyFile{Name: "own/forbid.cedar", Text: `@id("own.no-spec")
 forbid (
   principal,
-  action == Pumi::Action::"spec",
+  action == Form31::Action::"spec",
   resource
 )
-when { resource in Pumi::Project::"pumi" };
+when { resource in Form31::Project::"form31" };
 `})
 	d, err := NewDecider(policy.Schema, policyFiles(s.cfg)...)
 	if err != nil {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 // Package refinement holds the refinement workflow, which the refinement
 // plan of a handed-over epic runs in place of the workflow of the
@@ -12,7 +12,7 @@ package refinement
 import (
 	"embed"
 
-	"getpumi.dev/pumi/internal/kernel/workflow"
+	"form31.dev/form31/internal/kernel/workflow"
 )
 
 // File is the name of the workflow file among the embedded files.

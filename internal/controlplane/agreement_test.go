@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package controlplane
 
@@ -16,7 +16,7 @@ import (
 
 	cedartypes "github.com/cedar-policy/cedar-go/types"
 
-	"getpumi.dev/pumi/api/policy"
+	"form31.dev/form31/api/policy"
 )
 
 // repoRoot is the repository root, seen from this package's directory.

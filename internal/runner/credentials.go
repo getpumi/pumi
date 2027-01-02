@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package runner
 
@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
@@ -62,7 +62,7 @@ func (c Config) environFor(forgeAdapter bool) []string {
 
 // GitEnviron returns the environment of a git command: the runner's, without
 // any credential, since a repository's configuration, a workspace's above all,
-// is the agent's to write. The runner's own git commands run with it, and pumi
+// is the agent's to write. The runner's own git commands run with it, and form31
 // run gives it to its own (requirements CST-002 and CST-003).
 func (c Config) GitEnviron() []string {
 	return c.environFor(false)

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 // Package attestation is the trunk check: it says, from the repository alone,
-// which commits of the trunk's first-parent history Pumi attests, with the
+// which commits of the trunk's first-parent history Form 31 attests, with the
 // decision that allowed each, evaluated again (trunk-check TRK-001 to
 // TRK-004).
 package attestation
@@ -18,27 +18,27 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"getpumi.dev/pumi/api/events"
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	attestationv1alpha1 "getpumi.dev/pumi/api/gen/pumi/attestation/v1alpha1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	"getpumi.dev/pumi/internal/controlplane"
-	"getpumi.dev/pumi/internal/shared"
+	"form31.dev/form31/api/events"
+	attestationv1alpha1 "form31.dev/form31/api/gen/form31/attestation/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
+	"form31.dev/form31/internal/controlplane"
+	"form31.dev/form31/internal/shared"
 )
 
 // The refs of the repository that the trunk check reads.
 const (
-	startRef = "refs/pumi/start"
-	notesRef = "refs/notes/pumi"
+	startRef = "refs/form31/start"
+	notesRef = "refs/notes/form31"
 )
 
 // The trailers of the attestation of a merge commit.
 const (
-	decisionTrailer = "Pumi-Decision"
-	treeTrailer     = "Pumi-Tree"
-	logHeadTrailer  = "Pumi-Log-Head"
-	modeTrailer     = "Pumi-Mode"
-	kernelTrailer   = "Pumi-Kernel"
+	decisionTrailer = "Form31-Decision"
+	treeTrailer     = "Form31-Tree"
+	logHeadTrailer  = "Form31-Log-Head"
+	modeTrailer     = "Form31-Mode"
+	kernelTrailer   = "Form31-Kernel"
 )
 
 // Commit is a commit of the trunk's first-parent history.
@@ -51,7 +51,7 @@ type Commit struct {
 	Message string
 	// Tree is its tree.
 	Tree string
-	// Note is its note in refs/notes/pumi, or nil when it has none.
+	// Note is its note in refs/notes/form31, or nil when it has none.
 	Note []byte
 }
 
@@ -59,7 +59,7 @@ type Commit struct {
 type Repository interface {
 	// Trunk returns the trunk branch's name and head commit.
 	Trunk(ctx context.Context) (name, head string, err error)
-	// Start returns the commit that refs/pumi/start names, or "" when the
+	// Start returns the commit that refs/form31/start names, or "" when the
 	// repository has no such ref.
 	Start(ctx context.Context) (string, error)
 	// History returns the trunk's first-parent history from head, newest
@@ -119,7 +119,7 @@ func Check(ctx context.Context, repo Repository, logDecisions map[string]*cloude
 	for i, commit := range history[:end] {
 		out := &attestationv1alpha1.TrunkReport_Commit{Commit: commit.Name, Date: timestamppb.New(commit.Date)}
 		if i >= at {
-			out.Status = attestationv1alpha1.TrunkReport_Commit_STATUS_BEFORE_PUMI
+			out.Status = attestationv1alpha1.TrunkReport_Commit_STATUS_BEFORE_FORM31
 		} else if err := c.judge(ctx, i, out); err != nil {
 			return nil, err
 		}
@@ -136,8 +136,8 @@ func count(report *attestationv1alpha1.TrunkReport, status attestationv1alpha1.T
 		report.Attested++
 	case attestationv1alpha1.TrunkReport_Commit_STATUS_UNATTESTED:
 		report.Unattested++
-	case attestationv1alpha1.TrunkReport_Commit_STATUS_BEFORE_PUMI:
-		report.BeforePumi++
+	case attestationv1alpha1.TrunkReport_Commit_STATUS_BEFORE_FORM31:
+		report.BeforeForm31++
 	case attestationv1alpha1.TrunkReport_Commit_STATUS_UNSPECIFIED:
 	}
 }
@@ -184,7 +184,7 @@ func (r reason) Error() string { return string(r) }
 
 func unattested(format string, args ...any) reason { return reason(fmt.Sprintf(format, args...)) }
 
-// attested returns the Pumi-Decision of the commit at index i when it is
+// attested returns the Form31-Decision of the commit at index i when it is
 // attested, and a reason of the first part of the attestation that fails when
 // it is not (trunk-check TRK-003).
 func (c *checker) attested(ctx context.Context, i int) (string, error) {
@@ -207,7 +207,7 @@ func (c *checker) attested(ctx context.Context, i int) (string, error) {
 	return trailers[decisionTrailer], c.allowedAgain(ctx, i, made, trailers[treeTrailer])
 }
 
-// attestationTrailers returns the five Pumi- trailers of the message's trailer
+// attestationTrailers returns the five Form 31- trailers of the message's trailer
 // block, by key.
 func attestationTrailers(message string) (map[string]string, error) {
 	trailers := map[string]string{}
@@ -252,8 +252,8 @@ func decisionOf(e *cloudeventsv1.CloudEvent, trailers map[string]string) (*event
 	if err := e.GetProtoData().UnmarshalTo(made); err != nil {
 		return nil, unattested("its published event %s does not hold a decision.made: %v", e.GetId(), err)
 	}
-	// Pumi writes every decision with its mode, so a decision with none is
-	// not one that Pumi published.
+	// Form 31 writes every decision with its mode, so a decision with none is
+	// not one that Form 31 published.
 	var mode string
 	switch made.GetMode() {
 	case eventsv1alpha1.DecisionMade_MODE_ENFORCED:

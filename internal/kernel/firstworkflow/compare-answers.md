@@ -1,6 +1,6 @@
 <!--
 SPDX-License-Identifier: Apache-2.0
-SPDX-FileCopyrightText: The Pumi Authors
+SPDX-FileCopyrightText: The Form 31 Authors
 -->
 Compare the planning agent's answer with the second opinion's answer to each open question of the planning output. The input lists each question, in a section titled "The answers to compare", with its id, its text, the planning agent's answer and the second opinion's answer, with its evidence, or says that the second opinion gave none.
 

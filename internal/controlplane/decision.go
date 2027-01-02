@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package controlplane
 
@@ -22,13 +22,13 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/known/anypb"
 
-	"getpumi.dev/pumi/api/events"
-	"getpumi.dev/pumi/api/facts"
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	"getpumi.dev/pumi/api/policy"
-	"getpumi.dev/pumi/internal/controlplane/embeddedlog"
-	"getpumi.dev/pumi/internal/controlplane/projections"
+	"form31.dev/form31/api/events"
+	"form31.dev/form31/api/facts"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
+	"form31.dev/form31/api/policy"
+	"form31.dev/form31/internal/controlplane/embeddedlog"
+	"form31.dev/form31/internal/controlplane/projections"
 )
 
 // source is the source attribute of the events that the control plane
@@ -54,16 +54,16 @@ func (p principal) entity() cedar.Entity {
 	case CallerKernel:
 	case CallerPerson:
 		return cedar.Entity{
-			UID:        cedar.NewEntityUID("Pumi::Person", cedar.String(p.id)),
+			UID:        cedar.NewEntityUID("Form31::Person", cedar.String(p.id)),
 			Attributes: cedar.NewRecord(cedar.RecordMap{"roles": stringSet(p.roles)}),
 		}
 	case CallerRunner:
 		return cedar.Entity{
-			UID:        cedar.NewEntityUID("Pumi::Runner", cedar.String(p.id)),
+			UID:        cedar.NewEntityUID("Form31::Runner", cedar.String(p.id)),
 			Attributes: cedar.NewRecord(cedar.RecordMap{"role": cedar.String(p.role)}),
 		}
 	}
-	return cedar.Entity{UID: cedar.NewEntityUID("Pumi::Kernel", cedar.String(p.id))}
+	return cedar.Entity{UID: cedar.NewEntityUID("Form31::Kernel", cedar.String(p.id))}
 }
 
 // question is what one decision is about: the action, by its name in the
@@ -299,7 +299,7 @@ func (s *Service) knows(action string) bool {
 
 // actionUID returns the Cedar UID of the action named action.
 func actionUID(action string) cedar.EntityUID {
-	return cedar.NewEntityUID("Pumi::Action", cedar.String(action))
+	return cedar.NewEntityUID("Form31::Action", cedar.String(action))
 }
 
 // decide decides q for p with the log as of the position at, whose line
@@ -668,11 +668,11 @@ func contextOf(attrs []string, catalog map[string]facts.Fact, settings map[strin
 func (s *Service) request(p principal, q question, keys projections.Keys, context cedar.Record) Request {
 	pe := p.entity()
 	project := cedar.Entity{
-		UID:        cedar.NewEntityUID("Pumi::Project", cedar.String(s.cfg.Project.Name)),
+		UID:        cedar.NewEntityUID("Form31::Project", cedar.String(s.cfg.Project.Name)),
 		Attributes: cedar.NewRecord(cedar.RecordMap{"protectedPaths": stringSet(s.cfg.Project.ProtectedPaths)}),
 	}
 	plan := cedar.Entity{
-		UID:        cedar.NewEntityUID("Pumi::Plan", cedar.String(q.plan)),
+		UID:        cedar.NewEntityUID("Form31::Plan", cedar.String(q.plan)),
 		Parents:    cedar.NewEntityUIDSet(project.UID),
 		Attributes: cedar.NewRecord(cedar.RecordMap{"tree": cedar.String(keys.HeadTree)}),
 	}

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package controlplane
 
@@ -35,7 +35,7 @@ type inProcess struct {
 // with a deadline is made as a streaming one. A unary call without a deadline
 // keeps the direct way, on which a cancel of ctx does not stop it either, and a
 // streaming call needs no change. Response headers and trailers may be missing
-// after a unary call that is made as a streaming one; Pumi uses none.
+// after a unary call that is made as a streaming one; Form 31 uses none.
 func (t inProcess) NewClientStream(ctx context.Context, spec connect.Spec) (connect.ClientStream, error) {
 	if _, ok := ctx.Deadline(); !ok {
 		return t.calls.NewClientStream(ctx, spec)

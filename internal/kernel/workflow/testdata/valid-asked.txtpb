@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: The Pumi Authors
+# SPDX-FileCopyrightText: The Form 31 Authors
 
 # The valid workflow whose planning state, which starts a harness, has a
 # transition on asked and a wait state of its own (decision 0357). Its review
@@ -12,7 +12,7 @@ states {
   name: "active"
   wait {}
   transitions {
-    trigger { event: "dev.getpumi.cancel.requested" }
+    trigger { event: "dev.form31.cancel.requested" }
     target: "cancelled"
     action: "cancel"
   }
@@ -26,7 +26,7 @@ states {
     kind: KIND_HARNESS
     model_role: "frontier"
     task: "plan"
-    output_message: "pumi.workflow.v1alpha1.PlanningOutput"
+    output_message: "form31.workflow.v1alpha1.PlanningOutput"
   }
   transitions {
     trigger { asked {} }
@@ -80,22 +80,22 @@ states {
   parent: "active"
   wait {}
   transitions {
-    trigger { event: "dev.getpumi.grant.allowed" }
+    trigger { event: "dev.form31.grant.allowed" }
     target: "planning"
     action: "resume"
   }
   transitions {
-    trigger { event: "dev.getpumi.grant.allowed" }
+    trigger { event: "dev.form31.grant.allowed" }
     target: "planning-asking"
     action: "escalate"
   }
   transitions {
-    trigger { event: "dev.getpumi.grant.refused" }
+    trigger { event: "dev.form31.grant.refused" }
     target: "planning"
     action: "resume"
   }
   transitions {
-    trigger { event: "dev.getpumi.grant.refused" }
+    trigger { event: "dev.form31.grant.refused" }
     target: "planning-asking"
     action: "escalate"
   }
@@ -106,12 +106,12 @@ states {
   parent: "active"
   wait {}
   transitions {
-    trigger { event: "dev.getpumi.escalation.resolved" }
+    trigger { event: "dev.form31.escalation.resolved" }
     target: "planning"
     action: "resume"
   }
   transitions {
-    trigger { event: "dev.getpumi.escalation.resolved" }
+    trigger { event: "dev.form31.escalation.resolved" }
     target: "planning-escalated"
     action: "escalate"
   }
@@ -125,7 +125,7 @@ states {
     kind: KIND_HARNESS
     model_role: "frontier"
     task: "review-plan"
-    output_message: "pumi.workflow.v1alpha1.SecondOpinion"
+    output_message: "form31.workflow.v1alpha1.SecondOpinion"
   }
   transitions {
     trigger { result {} }
@@ -169,12 +169,12 @@ states {
   parent: "active"
   wait {}
   transitions {
-    trigger { event: "dev.getpumi.escalation.resolved" }
+    trigger { event: "dev.form31.escalation.resolved" }
     target: "planning"
     action: "resume"
   }
   transitions {
-    trigger { event: "dev.getpumi.escalation.resolved" }
+    trigger { event: "dev.form31.escalation.resolved" }
     target: "review-escalated"
     action: "escalate"
   }

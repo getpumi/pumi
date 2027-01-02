@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 // Package dco is the Developer Certificate of Origin check (decision 0070). It
 // checks each commit of a pull request, merge commits included, for a
 // Signed-off-by line whose name and email match the commit author. When the
-// author is one of the agent identities listed in .pumi/agent-identities.json
+// author is one of the agent identities listed in .form31/agent-identities.json
 // (decisions 0081, 0083 and 0112), the commit needs a Signed-off-by line from a
 // person instead.
 package dco
@@ -18,10 +18,10 @@ import (
 	"os/exec"
 	"strings"
 
-	"getpumi.dev/pumi/internal/shared"
+	"form31.dev/form31/internal/shared"
 )
 
-// Identity is one agent identity from .pumi/agent-identities.json. Adding one
+// Identity is one agent identity from .form31/agent-identities.json. Adding one
 // loosens the gate and is reviewed as such (decision 0083).
 type Identity struct {
 	Name   string `json:"name"`

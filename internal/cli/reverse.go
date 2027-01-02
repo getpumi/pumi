@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package cli
 
@@ -9,16 +9,16 @@ import (
 	"io"
 	"strings"
 
-	"getpumi.dev/pumi/api/events"
-	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
-	"getpumi.dev/pumi/internal/shared"
+	"form31.dev/form31/api/events"
+	controlplanev1alpha1 "form31.dev/form31/api/gen/form31/controlplane/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
+	"form31.dev/form31/internal/shared"
 )
 
 // This file holds what a person sees and does of the rulings of a plan at final
-// approval: the list that pumi status writes, and pumi reverse, which reverses a
+// approval: the list that f31 status writes, and f31 reverse, which reverses a
 // ruling with a reason (requirements RVS-001, RVS-002 and RVS-007, decision
 // 0429).
 
@@ -118,7 +118,7 @@ func writeRulings(w io.Writer, plans []*plan, wf *workflowv1alpha1.Workflow, ini
 		for _, r := range p.rulings {
 			_, _ = fmt.Fprintln(w, p.rulingLine(r))
 		}
-		_, _ = fmt.Fprintf(w, "Reverse a ruling with `pumi reverse %s <ruling> <reason>`.\n", p.name)
+		_, _ = fmt.Fprintf(w, "Reverse a ruling with `f31 reverse %s <ruling> <reason>`.\n", p.name)
 	}
 }
 
@@ -140,7 +140,7 @@ func (p *plan) rulingLine(r *ruling) string {
 	return line
 }
 
-// reverseWiring is what pumi reverse needs of the wiring: the tree of the plan's
+// reverseWiring is what f31 reverse needs of the wiring: the tree of the plan's
 // tree with the entries of an exception in place (requirement RVS-007).
 type reverseWiring struct {
 	// entriesTree is the wiring's Env.EntriesTree.
@@ -149,7 +149,7 @@ type reverseWiring struct {
 
 // reverse appends the ruling.reversed of the ruling of the plan with the reason,
 // on the plan's current tree, which is the input tree of its last invocation:
-// pumi reverse <plan> <ruling> <reason>... For a ruling against an exception with
+// f31 reverse <plan> <ruling> <reason>... For a ruling against an exception with
 // entries it carries the tree of the plan's tree with each entry's content at its
 // path, and each path with its object. It refuses, and appends nothing, an empty
 // reason, a plan that the log does not have or that is not in a state of the merge

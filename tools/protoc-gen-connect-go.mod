@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
-module getpumi.dev/pumi/tools/protoc-gen-connect-go
+module form31.dev/form31/tools/protoc-gen-connect-go
 
 go 1.27.0
 

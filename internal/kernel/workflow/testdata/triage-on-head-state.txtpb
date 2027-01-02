@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: The Pumi Authors
+# SPDX-FileCopyrightText: The Form 31 Authors
 
 # "reading" reads the head state, not the reviews, and has a transition marked
 # triage (review-comments RVW-012).
@@ -13,7 +13,7 @@ states {
     role: ROLE_AGENT
     kind: KIND_EXTERNAL_ACTION
     task: "plan"
-    output_message: "pumi.facts.v1alpha1.HeadState"
+    output_message: "form31.facts.v1alpha1.HeadState"
     forge_action: KIND_HEAD_STATE
   }
   transitions {

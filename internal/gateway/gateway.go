@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package gateway
 
@@ -21,7 +21,7 @@ import (
 	"sync"
 	"time"
 
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
 )
 
 // InvocationHeader is the header in which a harness sends the invocation
@@ -29,7 +29,7 @@ import (
 // there; when the gateway holds the API key, the harness may instead send
 // the token as its API key, in X-Api-Key or as a bearer token (decision
 // 0225).
-const InvocationHeader = "X-Pumi-Token"
+const InvocationHeader = "X-Form31-Token"
 
 // ErrUnknownToken is returned for a token that the gateway did not open or
 // has closed.
@@ -325,7 +325,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/v1/responses" || strings.HasPrefix(r.URL.Path, "/v1/responses/") {
 			api = ResponsesAPI
 		}
-		refuse(w, api, http.StatusUnauthorized, "authentication_error", "the call has no valid Pumi invocation token")
+		refuse(w, api, http.StatusUnauthorized, "authentication_error", "the call has no valid Form 31 invocation token")
 		return
 	}
 	counted, ok := g.route(w, r, s)
@@ -339,7 +339,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequest))
 	if err != nil {
 		g.log.Info("gateway could not read a call", "invocation", s.invocation, "error", err.Error())
-		refuse(w, s.api, http.StatusRequestEntityTooLarge, "request_too_large", "the Pumi model gateway could not read the call")
+		refuse(w, s.api, http.StatusRequestEntityTooLarge, "request_too_large", "the Form 31 model gateway could not read the call")
 		return
 	}
 	c := g.newCall(w, r, s, body)
@@ -350,7 +350,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	r.ContentLength = int64(len(c.body))
 	if m, ok := Price(c.model); !ok || m.API != s.api {
 		g.log.Info("gateway refused a call to a model the price table does not list for its API", "invocation", s.invocation, "model", c.model, "api", string(s.api), "prices", PricesVersion)
-		refuse(w, s.api, http.StatusBadRequest, "invalid_request_error", fmt.Sprintf("the Pumi model gateway's price table (version %s) does not list the model %q for the %s API", PricesVersion, c.model, s.api))
+		refuse(w, s.api, http.StatusBadRequest, "invalid_request_error", fmt.Sprintf("the Form 31 model gateway's price table (version %s) does not list the model %q for the %s API", PricesVersion, c.model, s.api))
 		return
 	}
 	if g.refuseAtCap(s) {
@@ -371,7 +371,7 @@ func (g *Gateway) newCall(w http.ResponseWriter, r *http.Request, s *session, bo
 	if s.api == ResponsesAPI && readable {
 		if background(plain) {
 			g.log.Info("gateway refused a background response, which it cannot count", "invocation", s.invocation)
-			refuse(w, s.api, http.StatusBadRequest, "invalid_request_error", "the Pumi model gateway does not pass background responses through, because it cannot count them")
+			refuse(w, s.api, http.StatusBadRequest, "invalid_request_error", "the Form 31 model gateway does not pass background responses through, because it cannot count them")
 			return nil
 		}
 		c.longCache = longCacheWrites(plain)
@@ -387,7 +387,7 @@ func (g *Gateway) newCall(w http.ResponseWriter, r *http.Request, s *session, bo
 	sent, err := withModel(plain, role.Model)
 	if err != nil {
 		g.log.Info("gateway could not set the model of a call", "invocation", s.invocation, "error", err.Error())
-		refuse(w, s.api, http.StatusBadRequest, "invalid_request_error", "the Pumi model gateway could not set the model of the call")
+		refuse(w, s.api, http.StatusBadRequest, "invalid_request_error", "the Form 31 model gateway could not set the model of the call")
 		return nil
 	}
 	c.model, c.role, c.fallback, c.body = role.Model, named, role.Fallback, sent
@@ -405,7 +405,7 @@ func (g *Gateway) route(w http.ResponseWriter, r *http.Request, s *session) (cou
 	if s.api == MessagesAPI {
 		if path == "/v1/messages/batches" || strings.HasPrefix(path, "/v1/messages/batches/") {
 			g.log.Info("gateway refused a batch, which it cannot count", "invocation", s.invocation, "path", path)
-			refuse(w, s.api, http.StatusNotFound, "not_found_error", "the Pumi model gateway does not pass batches through, because it cannot count them")
+			refuse(w, s.api, http.StatusNotFound, "not_found_error", "the Form 31 model gateway does not pass batches through, because it cannot count them")
 			return false, false
 		}
 		return r.Method == http.MethodPost && path == "/v1/messages", true
@@ -417,7 +417,7 @@ func (g *Gateway) route(w http.ResponseWriter, r *http.Request, s *session) (cou
 		return false, true
 	}
 	g.log.Info("gateway refused a request of the Responses API that it does not pass through", "invocation", s.invocation, "method", r.Method, "path", path)
-	refuse(w, s.api, http.StatusNotFound, "invalid_request_error", fmt.Sprintf("the Pumi model gateway does not pass %s %s through, because it cannot count it; it passes POST /v1/responses and GET /v1/models", r.Method, path))
+	refuse(w, s.api, http.StatusNotFound, "invalid_request_error", fmt.Sprintf("the Form 31 model gateway does not pass %s %s through, because it cannot count it; it passes POST /v1/responses and GET /v1/models", r.Method, path))
 	return false, false
 }
 
@@ -586,7 +586,7 @@ func (g *Gateway) proxyError(w http.ResponseWriter, r *http.Request, err error) 
 	if s := g.callSession(r); s != nil {
 		api = s.api
 	}
-	refuse(w, api, http.StatusBadGateway, "api_error", "the Pumi model gateway could not reach the provider")
+	refuse(w, api, http.StatusBadGateway, "api_error", "the Form 31 model gateway could not reach the provider")
 }
 
 // errorBody is an error in the form of the API: Anthropic's, or OpenAI's,

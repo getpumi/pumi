@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package policy
 
@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"getpumi.dev/pumi/api/facts"
+	"form31.dev/form31/api/facts"
 )
 
 func TestSchemaIsEmbedded(t *testing.T) {
@@ -17,8 +17,8 @@ func TestSchemaIsEmbedded(t *testing.T) {
 	if !strings.HasPrefix(Schema, "// SPDX-License-Identifier: Apache-2.0\n") {
 		t.Errorf("Schema does not start with the SPDX lines: %.80q", Schema)
 	}
-	if !strings.Contains(Schema, "namespace Pumi {") {
-		t.Error("Schema has no Pumi namespace")
+	if !strings.Contains(Schema, "namespace Form31 {") {
+		t.Error("Schema has no Form 31 namespace")
 	}
 }
 

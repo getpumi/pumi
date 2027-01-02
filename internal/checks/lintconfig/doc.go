@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 // Package lintconfig has no code of its own. Its tests run golangci-lint with
 // the repository's .golangci.yml on the fixtures in testdata, to show that the

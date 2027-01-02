@@ -114,7 +114,7 @@ The update of the trunk SHALL fail when the update's trunk commit or tree is not
 - **THEN** the conflict has no markers and git cat-file is not asked for that path
 
 ### Requirement: [GRD-008] Evidence and quotes are checked only where they apply
-Only an agent run's output SHALL have its evidence checked, so a check whose output is a judge's message SHALL have no evidence check. Only a side of an arbitration SHALL have its reruns recorded. A run granted pumi-quote SHALL fail when the runner has no pumi-quote program, and a quote of a handoff line labelled `Done when:` SHALL hold the text without the label.
+Only an agent run's output SHALL have its evidence checked, so a check whose output is a judge's message SHALL have no evidence check. Only a side of an arbitration SHALL have its reruns recorded. A run granted form31-quote SHALL fail when the runner has no form31-quote program, and a quote of a handoff line labelled `Done when:` SHALL hold the text without the label.
 
 #### Scenario: A check with a judge's output
 - **WHEN** a check succeeds with an output whose message is a judge's
@@ -124,8 +124,8 @@ Only an agent run's output SHALL have its evidence checked, so a check whose out
 - **WHEN** a judge that is not a side of an arbitration cites a command that is run again
 - **THEN** the evidence check counts the command and records no rerun
 
-#### Scenario: pumi-quote without its program
-- **WHEN** a run is granted pumi-quote and the configuration names no pumi-quote program
+#### Scenario: form31-quote without its program
+- **WHEN** a run is granted form31-quote and the configuration names no form31-quote program
 - **THEN** the invocation fails with a reason that says so
 
 #### Scenario: A labelled line

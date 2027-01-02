@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package controlplane_test
 
@@ -17,11 +17,11 @@ import (
 
 	"connectrpc.com/connect/v2"
 
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
-	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
-	"getpumi.dev/pumi/internal/controlplane"
-	"getpumi.dev/pumi/internal/controlplane/conformance"
+	controlplanev1alpha1 "form31.dev/form31/api/gen/form31/controlplane/v1alpha1"
+	"form31.dev/form31/api/gen/form31/controlplane/v1alpha1/controlplanev1alpha1connect"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
+	"form31.dev/form31/internal/controlplane"
+	"form31.dev/form31/internal/controlplane/conformance"
 )
 
 // serveSocket serves server on a new Unix socket until the test ends, and
@@ -50,7 +50,7 @@ func serveSocket(t *testing.T, server *connect.Server) string {
 var sockets atomic.Int64
 
 // TestConformanceOverASocket runs the conformance suite against the
-// embedded control plane over the Unix socket that pumi run serves
+// embedded control plane over the Unix socket that f31 run serves
 // (decision 0206).
 func TestConformanceOverASocket(t *testing.T) {
 	t.Parallel()
@@ -90,7 +90,7 @@ func personServer(t *testing.T) *connect.Server {
 }
 
 // TestTheSocketIsOnlyForItsUser: the socket's file can be read and written
-// only by the user who runs pumi (decision 0206).
+// only by the user who runs f31 (decision 0206).
 func TestTheSocketIsOnlyForItsUser(t *testing.T) {
 	t.Parallel()
 	path := serveSocket(t, personServer(t))
@@ -147,7 +147,7 @@ func TestASocketLeftByAnEndedRunIsReplaced(t *testing.T) {
 }
 
 // TestACallWithNoServerIsUnavailable: with no run serving the socket, a
-// call fails with CodeUnavailable, which the pumi commands read as no run.
+// call fails with CodeUnavailable, which the f31 commands read as no run.
 func TestACallWithNoServerIsUnavailable(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "socket")
@@ -177,7 +177,7 @@ func (largeQuery) Query(context.Context, *controlplanev1alpha1.QueryRequest) (*c
 	}}}, nil
 }
 
-// TestAClientOverTheSocketReadsALargeAnswer: the pumi commands read the log
+// TestAClientOverTheSocketReadsALargeAnswer: the f31 commands read the log
 // of a run over the socket, and a plan's log grows past four MiB, so a client
 // from SocketClient reads an answer of any size.
 func TestAClientOverTheSocketReadsALargeAnswer(t *testing.T) {

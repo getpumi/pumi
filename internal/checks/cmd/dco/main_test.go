@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package main
 
@@ -34,7 +34,7 @@ func git(t *testing.T, asAgent bool, message string, cmd *exec.Cmd) {
 
 // newRepo makes a repository in a new working directory with a base commit on
 // main and a branch topic that has the given commits, and writes identities
-// to .pumi/agent-identities.json unless it is empty. Each commit is made by
+// to .form31/agent-identities.json unless it is empty. Each commit is made by
 // Claude when its message starts with "agent:".
 func newRepo(t *testing.T, identities string, messages ...string) {
 	t.Helper()
@@ -50,10 +50,10 @@ func newRepo(t *testing.T, identities string, messages ...string) {
 	if identities == "" {
 		return
 	}
-	if err := os.Mkdir(".pumi", 0o750); err != nil {
+	if err := os.Mkdir(".form31", 0o750); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(".pumi", "agent-identities.json"), []byte(identities), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(".form31", "agent-identities.json"), []byte(identities), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -114,8 +114,8 @@ func TestRunReportsErrors(t *testing.T) {
 		{"two ranges", identities, []string{"main..topic", "main..topic"}, "usage: dco <base>..<head>\n"},
 		{"no commits", identities, []string{"topic..main"}, `dco: the range "topic..main" has no commits` + "\n"},
 		{"bad range", identities, []string{"nonsense..topic"}, "dco: git log: "},
-		{"no identities file", "", []string{"main..topic"}, "dco: open .pumi/agent-identities.json: "},
-		{"bad identities file", `{"identities": [], "x": 1}`, []string{"main..topic"}, `dco: .pumi/agent-identities.json: json: unknown field "x"` + "\n"},
+		{"no identities file", "", []string{"main..topic"}, "dco: open .form31/agent-identities.json: "},
+		{"bad identities file", `{"identities": [], "x": 1}`, []string{"main..topic"}, `dco: .form31/agent-identities.json: json: unknown field "x"` + "\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package kernel
 
@@ -11,15 +11,15 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"getpumi.dev/pumi/api/events"
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	configv1alpha1 "getpumi.dev/pumi/api/gen/pumi/config/v1alpha1"
-	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
-	"getpumi.dev/pumi/internal/kernel/workflow"
+	"form31.dev/form31/api/events"
+	configv1alpha1 "form31.dev/form31/api/gen/form31/config/v1alpha1"
+	controlplanev1alpha1 "form31.dev/form31/api/gen/form31/controlplane/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	runnerv1alpha1 "form31.dev/form31/api/gen/form31/runner/v1alpha1"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
+	"form31.dev/form31/internal/kernel/workflow"
 )
 
 // budgetsHeading is the heading of the section that the budgets gate's
@@ -49,7 +49,7 @@ func TestTheBudgetsStatesRequestACheckOfTheMetricsProgramWithTheThresholds(t *te
 		if doc.GetComponent().GetName() != "metrics" || doc.GetComponent().GetKind() != harnessv1alpha1.Component_KIND_CHECK {
 			t.Errorf("the request of %s is for %v, want a check of the component metrics", state, doc.GetComponent())
 		}
-		if doc.GetOutputMessage() != "pumi.metrics.v1alpha1.Report" || doc.GetInput().GetTree() != inputTree {
+		if doc.GetOutputMessage() != "form31.metrics.v1alpha1.Report" || doc.GetInput().GetTree() != inputTree {
 			t.Errorf("the request of %s has the output %q and the tree %q, want the report and the plan's tree", state, doc.GetOutputMessage(), doc.GetInput().GetTree())
 		}
 		if !maps.Equal(doc.GetMetricThresholds(), levelThresholds) {
@@ -394,7 +394,7 @@ states {
     kind: KIND_CHECK
     component: "metrics"
     task: "measure"
-    output_message: "pumi.metrics.v1alpha1.Report"
+    output_message: "form31.metrics.v1alpha1.Report"
     metric_thresholds: true
   }
   transitions {

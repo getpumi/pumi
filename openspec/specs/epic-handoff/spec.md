@@ -2,7 +2,7 @@
 
 ## Purpose
 
-People groom an epic outside Pumi and hand it over as one document. Pumi accepts only a complete document, keeps it, and starts the epic's track with its refinement, so the story the people agreed on is what Pumi works from.
+People groom an epic outside Form 31 and hand it over as one document. Form 31 accepts only a complete document, keeps it, and starts the epic's track with its refinement, so the story the people agreed on is what Form 31 works from.
 
 Agreed by Michael on 2026-11-28.
 
@@ -13,32 +13,32 @@ The handoff document SHALL be a Markdown file with a `## Epic narrative` section
 
 #### Scenario: A complete document
 - **WHEN** a Markdown file holds the three sections, with two sub-narratives that each have a `Done when:` paragraph, and one more section of its own
-- **THEN** Pumi reads it as complete and keeps the extra section
+- **THEN** Form 31 reads it as complete and keeps the extra section
 
 ### Requirement: [HND-002] Refusing a document that is missing a part
-`pumi refine <file>` SHALL refuse a document that is missing a part, name the part in its reason, and SHALL then append nothing to the log.
+`f31 refine <file>` SHALL refuse a document that is missing a part, name the part in its reason, and SHALL then append nothing to the log.
 
 #### Scenario: A sub-narrative with no rough definition of done
-- **WHEN** a person runs `pumi refine` on a document in which one sub-narrative has no rough definition of done
+- **WHEN** a person runs `f31 refine` on a document in which one sub-narrative has no rough definition of done
 - **THEN** the command refuses it, names that sub-narrative in the reason, and the log is unchanged
 
 #### Scenario: A document with no background
-- **WHEN** a person runs `pumi refine` on a document that has no `## Background` section
+- **WHEN** a person runs `f31 refine` on a document that has no `## Background` section
 - **THEN** the command refuses it, names the background in the reason, and the log is unchanged
 
 #### Scenario: A document with no sub-narratives
-- **WHEN** a person runs `pumi refine` on a document whose `## Sub-narratives` section holds no `### <title>` heading
+- **WHEN** a person runs `f31 refine` on a document whose `## Sub-narratives` section holds no `### <title>` heading
 - **THEN** the command refuses it, names the sub-narratives in the reason, and the log is unchanged
 
 ### Requirement: [HND-003] A complete document starts a track
-For a complete document, `pumi refine` SHALL keep the document in the log, as a person, and add a new track whose first plan is the refinement plan, which runs the refinement workflow. The track SHALL be the one that `--track` names, or else the file's base name without `.md`, and the plan SHALL be `refine-<track>`. A track that already has a plan SHALL be refused, with nothing appended. It SHALL commit nothing to the repository.
+For a complete document, `f31 refine` SHALL keep the document in the log, as a person, and add a new track whose first plan is the refinement plan, which runs the refinement workflow. The track SHALL be the one that `--track` names, or else the file's base name without `.md`, and the plan SHALL be `refine-<track>`. A track that already has a plan SHALL be refused, with nothing appended. It SHALL commit nothing to the repository.
 
 #### Scenario: Handing over a complete document
 - **WHEN** a person hands over a complete document
 - **THEN** the log holds the document and a new track with one refinement plan, and the repository has no new commit
 
 #### Scenario: Naming the track
-- **WHEN** a person runs `pumi refine` on the complete document `epic-15.md` with no `--track`
+- **WHEN** a person runs `f31 refine` on the complete document `epic-15.md` with no `--track`
 - **THEN** the new track is `epic-15` and its plan is `refine-epic-15`
 
 #### Scenario: A track that already has a plan
@@ -65,7 +65,7 @@ The refinement workflow SHALL start in the check of the narratives, go on to `re
 - **THEN** the plan is in `refined`, and it has not merged
 
 ### Requirement: [HND-005] A refinement plan starts at once
-The refinement workflow SHALL have no door state, since `pumi refine` is its door, and a refinement plan SHALL start as soon as it is added.
+The refinement workflow SHALL have no door state, since `f31 refine` is its door, and a refinement plan SHALL start as soon as it is added.
 
 #### Scenario: No door check before the check
 - **WHEN** a person hands over a complete document

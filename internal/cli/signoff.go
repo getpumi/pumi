@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package cli
 
@@ -11,7 +11,7 @@ import (
 	"strings"
 )
 
-// signoffFlag is the flag --signoff of pumi add and pumi confirm: the plans
+// signoffFlag is the flag --signoff of f31 add and f31 confirm: the plans
 // that the command adds are signed off by the clone's git user (merge gates
 // MRG-002).
 type signoffFlag struct {

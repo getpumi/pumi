@@ -27,11 +27,11 @@ When the runner copies objects from one repository to another, with git pack-obj
 When the runner reads a file of a commit, as it reads a project's parser module from the plan's base commit (quote-index QIX-003), it SHALL fail with an error that names the commit when the repository holds no commit of that name. Only a commit that the repository holds and that has no file at the path SHALL give no file.
 
 #### Scenario: A base commit that the repository lacks
-- **WHEN** a judge's run has a base commit that the project's repository does not hold and the configuration maps `*.mod` to `.pumi/mod.wasm`
+- **WHEN** a judge's run has a base commit that the project's repository does not hold and the configuration maps `*.mod` to `.form31/mod.wasm`
 - **THEN** the run fails with an error that names the base commit, and no quote is resolved without its parser module
 
 #### Scenario: A commit that lacks the file
-- **WHEN** the runner reads `.pumi/mod.wasm` of a commit that the repository holds and that has no such file
+- **WHEN** the runner reads `.form31/mod.wasm` of a commit that the repository holds and that has no such file
 - **THEN** it gives no file and no error, so every file the module would index is one that cannot be indexed
 
 #### Scenario: A name that is not a commit
@@ -39,7 +39,7 @@ When the runner reads a file of a commit, as it reads a project's parser module 
 - **THEN** it fails with an error that names it
 
 #### Scenario: A path with a space
-- **WHEN** the runner reads the file `.pumi/my parser.wasm` of a commit that holds it
+- **WHEN** the runner reads the file `.form31/my parser.wasm` of a commit that holds it
 - **THEN** it gives the file's content
 
 ### Requirement: [RGT-003] A conflicting path with a space is read like any other

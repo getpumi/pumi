@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package cli
 
@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"getpumi.dev/pumi/api/events"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	"form31.dev/form31/api/events"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
 )
 
 // deferral is a deferral that an implementing run asked for.
@@ -67,18 +67,18 @@ func TestStatusListsEveryRulingOfAPlanThatAwaitsFinalApproval(t *testing.T) {
 		"Rulings: p1",
 		"- " + l.planReviewRuling + ": the gate `planReview`, for the work, from other makers; reason: the plan is sound",
 		"- " + l.deferralRuling + ": the request for the deferral, rule `0092`, deferred work: the Windows build, for the work, not from other makers; reason: no runner exists",
-		"Reverse a ruling with `pumi reverse p1 <ruling> <reason>`.",
+		"Reverse a ruling with `f31 reverse p1 <ruling> <reason>`.",
 		"",
 		"Rulings: p2",
 		"- none",
-		"Reverse a ruling with `pumi reverse p2 <ruling> <reason>`.",
+		"Reverse a ruling with `f31 reverse p2 <ruling> <reason>`.",
 		"",
 	}, "\n")
 	if !strings.Contains(out, want) {
-		t.Errorf("pumi status wrote\n%s\nwant it to hold\n%s", out, want)
+		t.Errorf("f31 status wrote\n%s\nwant it to hold\n%s", out, want)
 	}
 	if strings.Contains(out, "Rulings: p3") || strings.Contains(out, "FOO-002") {
-		t.Errorf("pumi status lists the rulings of a plan that does not await approval:\n%s", out)
+		t.Errorf("f31 status lists the rulings of a plan that does not await approval:\n%s", out)
 	}
 }
 
@@ -102,15 +102,15 @@ func TestStatusListsTheRulingsOfACommandRequestAndAReversedRuling(t *testing.T) 
 		"- " + l.planReviewRuling + ": the gate `planReview`, for the work, from other makers; reason: the plan is sound; reversed by michael@example.com: the plan misses FOO-002",
 	} {
 		if !strings.Contains(out, want) {
-			t.Errorf("pumi status wrote\n%s\nwant it to hold %q", out, want)
+			t.Errorf("f31 status wrote\n%s\nwant it to hold %q", out, want)
 		}
 	}
 	if n := strings.Count(out, "reversed by"); n != 1 {
-		t.Errorf("pumi status says %d rulings were reversed, want 1:\n%s", n, out)
+		t.Errorf("f31 status says %d rulings were reversed, want 1:\n%s", n, out)
 	}
 }
 
-// reverseRun runs pumi reverse with args on log, with a wiring whose tree of the
+// reverseRun runs f31 reverse with args on log, with a wiring whose tree of the
 // entries is tree-entries, and returns the tree and entries it was asked for,
 // the output and the error.
 func reverseRun(t *testing.T, log *fakeLog, args ...string) (asked []any, out string, err error) {
@@ -124,7 +124,7 @@ func TestAPersonReversesARulingWithAReasonOnThePlansTree(t *testing.T) {
 	l := newRulingLog(t)
 	_, out, err := reverseRun(t, l.fakeLog, "p1", l.planReviewRuling, "the", "plan\nmisses", "FOO-002")
 	if err != nil {
-		t.Fatalf("pumi reverse: %v\n%s", err, out)
+		t.Fatalf("f31 reverse: %v\n%s", err, out)
 	}
 	data, subjects := appendedEvents(t, l.fakeLog)
 	want := &eventsv1alpha1.RulingReversed{
@@ -137,7 +137,7 @@ func TestAPersonReversesARulingWithAReasonOnThePlansTree(t *testing.T) {
 		t.Errorf("the person appended %v with the subjects %v, want %v for p1", data, subjects, want)
 	}
 	if !strings.Contains(out, l.planReviewRuling) {
-		t.Errorf("pumi reverse wrote %q, want it to name the ruling", out)
+		t.Errorf("f31 reverse wrote %q, want it to name the ruling", out)
 	}
 }
 
@@ -163,10 +163,10 @@ func TestAReversalThatIsRefusedAppendsNothing(t *testing.T) {
 			before := len(l.appends)
 			_, _, err := reverseRun(t, l.fakeLog, tc.args...)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Errorf("pumi reverse %v = %v, want an error that holds %q", tc.args, err, tc.want)
+				t.Errorf("f31 reverse %v = %v, want an error that holds %q", tc.args, err, tc.want)
 			}
 			if len(l.appends) != before {
-				t.Errorf("pumi reverse %v appended %d events, want none", tc.args, len(l.appends)-before)
+				t.Errorf("f31 reverse %v appended %d events, want none", tc.args, len(l.appends)-before)
 			}
 		})
 	}
@@ -180,10 +180,10 @@ func TestARulingForAnExceptionWithEntriesIsNotReversed(t *testing.T) {
 	before := len(f.appends)
 	_, _, err := reverseRun(t, f, "p1", "event-3", "why")
 	if err == nil || !strings.Contains(err.Error(), "own answer") {
-		t.Errorf("pumi reverse = %v, want an error that says a person's own answer decided it", err)
+		t.Errorf("f31 reverse = %v, want an error that says a person's own answer decided it", err)
 	}
 	if len(f.appends) != before {
-		t.Errorf("pumi reverse appended %d events, want none", len(f.appends)-before)
+		t.Errorf("f31 reverse appended %d events, want none", len(f.appends)-before)
 	}
 }
 
@@ -201,19 +201,19 @@ func TestAReversalOfARulingAgainstAnExceptionWithEntriesCarriesTheEntriesTree(t 
 	f.add(events.New(&eventsv1alpha1.TransitionFired{Plan: "p1", FromState: "request-ruling", ToState: "awaiting-approval", Trigger: "result"}, f.next()))
 	asked, out, err := reverseRun(t, f, "p1", ruling, "the module is needed")
 	if err != nil {
-		t.Fatalf("pumi reverse: %v\n%s", err, out)
+		t.Fatalf("f31 reverse: %v\n%s", err, out)
 	}
 	var entries []*harnessv1alpha1.ExceptionRequest_Entry
 	if len(asked) == 2 {
 		entries, _ = asked[1].([]*harnessv1alpha1.ExceptionRequest_Entry)
 	}
-	if len(asked) != 2 || asked[0] != "tree-9" || len(entries) != 1 || entries[0].GetPath() != ".pumi/license-exceptions.json" {
+	if len(asked) != 2 || asked[0] != "tree-9" || len(entries) != 1 || entries[0].GetPath() != ".form31/license-exceptions.json" {
 		t.Errorf("the wiring was asked for %v, want the plan's tree tree-9 and the entry", asked)
 	}
 	data, _ := appendedEvents(t, f)
 	got, ok := data[0].(*eventsv1alpha1.RulingReversed)
 	if len(data) != 1 || !ok || got.GetRuling() != ruling || got.GetTree() != "tree-9" || got.GetEntriesTree() != "tree-entries" ||
-		len(got.GetTreeChanges()) != 1 || got.GetTreeChanges()[0].GetPath() != ".pumi/license-exceptions.json" || got.GetTreeChanges()[0].GetObject() != "object-1" {
+		len(got.GetTreeChanges()) != 1 || got.GetTreeChanges()[0].GetPath() != ".form31/license-exceptions.json" || got.GetTreeChanges()[0].GetObject() != "object-1" {
 		t.Errorf("the person appended %v, want a reversal on tree-9 with tree-entries and the entry's change", data)
 	}
 }
@@ -229,9 +229,9 @@ func TestARulingReversedOnAnEarlierTreeIsReversedAgain(t *testing.T) {
 	l.add(events.New(&eventsv1alpha1.RulingReversed{Plan: "p1", Ruling: l.deferralRuling, Person: "someone", Reason: "no", Tree: "tree-8"}, l.next()))
 	before := len(l.appends)
 	if _, out, err := reverseRun(t, l.fakeLog, "p1", l.deferralRuling, "why"); err != nil {
-		t.Fatalf("pumi reverse of a ruling reversed on tree-8, with tree-9 waiting: %v\n%s", err, out)
+		t.Fatalf("f31 reverse of a ruling reversed on tree-8, with tree-9 waiting: %v\n%s", err, out)
 	}
 	if n := len(l.appends) - before; n != 1 {
-		t.Errorf("pumi reverse appended %d events, want one", n)
+		t.Errorf("f31 reverse appended %d events, want one", n)
 	}
 }

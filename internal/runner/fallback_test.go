@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package runner
 
@@ -11,10 +11,10 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
-	"getpumi.dev/pumi/api/events"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
+	"form31.dev/form31/api/events"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	runnerv1alpha1 "form31.dev/form31/api/gen/form31/runner/v1alpha1"
 )
 
 // The tests of the fallback of a model role to another adapter, which is
@@ -139,7 +139,7 @@ func TestALimitSwitchesTheRoleToItsFallback(t *testing.T) {
 	// The note is written before the fallback's adapter starts, so it says that
 	// the runner tries the fallback and that the role switches when it starts.
 	if !strings.Contains(log, runnerPrefix+"the model role frontier tries its fallback, the model "+fallbackModel+" on the adapter "+fallbackAdapterName) ||
-		!strings.Contains(log, "the role switches to its fallback, and stays on it until pumi role reset frontier, only when the fallback's adapter starts") {
+		!strings.Contains(log, "the role switches to its fallback, and stays on it until f31 role reset frontier, only when the fallback's adapter starts") {
 		t.Errorf("the log does not say that the runner tries the fallback and the role switches only when it starts; it is\n%s", log)
 	}
 	if got := f.changed(t, report.GetResult().GetTree()); !slices.Equal(got, []string{"internal/runner/b.go"}) {
@@ -358,8 +358,8 @@ func TestASwitchedRoleWithNoFallbackFailsTheInvocation(t *testing.T) {
 	}
 	f.checkNotStarted(t)
 	log := f.service.log()
-	if !strings.Contains(log, "pumi role reset frontier") || !strings.Contains(log, `the model role "frontier" is on its fallback`) {
-		t.Errorf("the log does not name the role and pumi role reset; it is\n%s", log)
+	if !strings.Contains(log, "f31 role reset frontier") || !strings.Contains(log, `the model role "frontier" is on its fallback`) {
+		t.Errorf("the log does not name the role and f31 role reset; it is\n%s", log)
 	}
 }
 

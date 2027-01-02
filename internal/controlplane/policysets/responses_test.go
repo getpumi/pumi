@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package policysets
 
@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"getpumi.dev/pumi/api/policy"
+	"form31.dev/form31/api/policy"
 )
 
 // lockOfDefault is a lock that pins the bundled public set and chooses its
@@ -16,7 +16,7 @@ import (
 func lockOfDefault(t *testing.T) files {
 	t.Helper()
 	version, digest := publicPin(t)
-	return files{"pumi.lock.txtpb": fmt.Sprintf(`profile: "default"
+	return files{"form31.lock.txtpb": fmt.Sprintf(`profile: "default"
 profile_set: "public"
 sets { name: "public" version: %q digest: %q }
 `, version, digest)}

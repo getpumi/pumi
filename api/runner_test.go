@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package api
 
@@ -7,20 +7,20 @@ import (
 	"slices"
 	"testing"
 
-	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
-	"getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1/runnerv1alpha1connect"
+	controlplanev1alpha1 "form31.dev/form31/api/gen/form31/controlplane/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	runnerv1alpha1 "form31.dev/form31/api/gen/form31/runner/v1alpha1"
+	"form31.dev/form31/api/gen/form31/runner/v1alpha1/runnerv1alpha1connect"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 // runnerService is the descriptor of RunnerService.
 func runnerService(t *testing.T) protoreflect.ServiceDescriptor {
 	t.Helper()
-	svc := runnerv1alpha1.File_pumi_runner_v1alpha1_runner_proto.Services().ByName("RunnerService")
+	svc := runnerv1alpha1.File_form31_runner_v1alpha1_runner_proto.Services().ByName("RunnerService")
 	if svc == nil {
-		t.Fatal("pumi.runner.v1alpha1 has no RunnerService")
+		t.Fatal("form31.runner.v1alpha1 has no RunnerService")
 	}
 	if got, want := string(svc.FullName()), runnerv1alpha1connect.RunnerServiceName; got != want {
 		t.Fatalf("the service is %s, but the Connect code serves %s", got, want)
@@ -85,7 +85,7 @@ func TestClaimStatesTheProtocolVersions(t *testing.T) {
 	if fieldOf(t, out, "protocol_version").Message() != versions.Message() {
 		t.Error("ClaimResponse.protocol_version is not a ProtocolVersion")
 	}
-	if fieldOf(t, out, "invocation").Message().FullName() != "pumi.runner.v1alpha1.Invocation" {
+	if fieldOf(t, out, "invocation").Message().FullName() != "form31.runner.v1alpha1.Invocation" {
 		t.Error("ClaimResponse.invocation is not the invocation document")
 	}
 	if fieldOf(t, out, "lease_number").Kind() != protoreflect.Int64Kind {
@@ -122,8 +122,8 @@ func TestHeartbeatCarriesTheUsageSoFar(t *testing.T) {
 	in := runnerService(t).Methods().ByName("Heartbeat").Input()
 	f := fieldOf(t, in, "usage")
 	if f.Number() != 3 || f.IsList() || !f.HasPresence() || f.Message() == nil ||
-		f.Message().FullName() != "pumi.events.v1alpha1.InvocationResult.Usage" {
-		t.Error("HeartbeatRequest.usage is not a pumi.events.v1alpha1.InvocationResult.Usage with the number 3 and presence")
+		f.Message().FullName() != "form31.events.v1alpha1.InvocationResult.Usage" {
+		t.Error("HeartbeatRequest.usage is not a form31.events.v1alpha1.InvocationResult.Usage with the number 3 and presence")
 	}
 }
 
@@ -156,7 +156,7 @@ func TestTheInvocationResultCarriesTheRefusals(t *testing.T) {
 	result := (&eventsv1alpha1.InvocationResult{}).ProtoReflect().Descriptor()
 	f := fieldOf(t, result, "refusals")
 	if !f.IsList() || f.Message() != (&harnessv1alpha1.Refusal{}).ProtoReflect().Descriptor() {
-		t.Error("InvocationResult.refusals is not a list of pumi.harness.v1alpha1.Refusal (decision 0249)")
+		t.Error("InvocationResult.refusals is not a list of form31.harness.v1alpha1.Refusal (decision 0249)")
 	}
 }
 
@@ -177,22 +177,22 @@ func TestTheInvocationResultCarriesTheEvidenceCheck(t *testing.T) {
 		t.Error("InvocationResult.model is not a string with the number 10")
 	}
 	check := fieldOf(t, result, "evidence_check").Message()
-	if check == nil || check.FullName() != "pumi.events.v1alpha1.InvocationResult.EvidenceCheck" {
-		t.Fatal("InvocationResult.evidence_check is not a pumi.events.v1alpha1.InvocationResult.EvidenceCheck")
+	if check == nil || check.FullName() != "form31.events.v1alpha1.InvocationResult.EvidenceCheck" {
+		t.Fatal("InvocationResult.evidence_check is not a form31.events.v1alpha1.InvocationResult.EvidenceCheck")
 	}
 	if got, want := fieldNames(check), []string{"commands", "problems", "quotes", "reruns"}; !slices.Equal(got, want) {
 		t.Errorf("EvidenceCheck has %q, want %q", got, want)
 	}
 	reruns := fieldOf(t, check, "reruns")
-	if !reruns.IsList() || reruns.Message() == nil || reruns.Message().FullName() != "pumi.events.v1alpha1.InvocationResult.EvidenceCheck.Rerun" {
+	if !reruns.IsList() || reruns.Message() == nil || reruns.Message().FullName() != "form31.events.v1alpha1.InvocationResult.EvidenceCheck.Rerun" {
 		t.Fatal("EvidenceCheck.reruns is not a list of EvidenceCheck.Rerun")
 	}
 	if got, want := fieldNames(reruns.Message()), []string{"claimed_exit_status", "command", "exit_status", "output"}; !slices.Equal(got, want) {
 		t.Errorf("EvidenceCheck.Rerun has %q, want %q", got, want)
 	}
 	doc := (&runnerv1alpha1.Invocation{}).ProtoReflect().Descriptor()
-	if m := fieldOf(t, doc, "handoff").Message(); m == nil || m.FullName() != "pumi.events.v1alpha1.PlanAdded.Handoff" {
-		t.Error("Invocation.handoff is not a pumi.events.v1alpha1.PlanAdded.Handoff")
+	if m := fieldOf(t, doc, "handoff").Message(); m == nil || m.FullName() != "form31.events.v1alpha1.PlanAdded.Handoff" {
+		t.Error("Invocation.handoff is not a form31.events.v1alpha1.PlanAdded.Handoff")
 	}
 }
 
@@ -227,8 +227,8 @@ func TestTheInvocationDocumentHasEveryFieldOf0024(t *testing.T) {
 		t.Errorf("the invocation document has %q, want %q (decisions 0024, 0233, 0282, 0316, 0328, 0396 and 0443)", got, want)
 	}
 	// Verifies: FRG-001
-	if f := doc.Fields().ByName("forge_action"); f == nil || f.Number() != 19 || f.Message() == nil || f.Message().FullName() != "pumi.harness.v1alpha1.ForgeAction" {
-		t.Errorf("Invocation.forge_action is not a pumi.harness.v1alpha1.ForgeAction with the number 19")
+	if f := doc.Fields().ByName("forge_action"); f == nil || f.Number() != 19 || f.Message() == nil || f.Message().FullName() != "form31.harness.v1alpha1.ForgeAction" {
+		t.Errorf("Invocation.forge_action is not a form31.harness.v1alpha1.ForgeAction with the number 19")
 	}
 	if f := fieldOf(t, doc, "fixed_paths"); !f.IsList() || f.Kind() != protoreflect.StringKind || f.Number() != 15 {
 		t.Errorf("Invocation.fixed_paths is not a list of strings with the number 15 (decision 0328)")
@@ -247,7 +247,7 @@ func TestTheInvocationDocumentHasEveryFieldOf0024(t *testing.T) {
 	if got := fieldNames(fieldOf(t, doc, "input").Message()); !slices.Equal(got, []string{"base_tree", "head_commit", "project_checks", "repo", "task", "tree"}) {
 		t.Errorf("Input has %q, want repo, tree, base_tree, task, project_checks and head_commit (decisions 0285, 0316, 0377 and 0402)", got)
 	}
-	if f := fieldOf(t, fieldOf(t, doc, "input").Message(), "project_checks"); f.Number() != 5 || f.Message().FullName() != "pumi.harness.v1alpha1.ProjectChecks" {
+	if f := fieldOf(t, fieldOf(t, doc, "input").Message(), "project_checks"); f.Number() != 5 || f.Message().FullName() != "form31.harness.v1alpha1.ProjectChecks" {
 		t.Errorf("Input.project_checks is not the message ProjectChecks with the number 5 (decision 0377)")
 	}
 	if got := fieldNames(fieldOf(t, doc, "budget").Message()); !slices.Equal(got, []string{"cost_microdollars", "seconds", "tokens"}) {
@@ -257,6 +257,6 @@ func TestTheInvocationDocumentHasEveryFieldOf0024(t *testing.T) {
 		t.Error("credential_handles is not a list of strings")
 	}
 	if fieldOf(t, doc, "capabilities").Message() != (&harnessv1alpha1.Capabilities{}).ProtoReflect().Descriptor() {
-		t.Error("the document's capabilities are not the capability list of pumi.harness.v1alpha1 (decision 0159)")
+		t.Error("the document's capabilities are not the capability list of form31.harness.v1alpha1 (decision 0159)")
 	}
 }

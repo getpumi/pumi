@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 // The core invariants of decision 0142. Each is a forbid policy, and a
 // forbid overrides any permit (decision 0013), so no profile or lower policy
 // set can loosen them. They read only facts from machines or people, never
@@ -9,7 +9,7 @@
 @id("invariant.verify")
 forbid (
   principal,
-  action in [Pumi::Action::"merge", Pumi::Action::"checks"],
+  action in [Form31::Action::"merge", Form31::Action::"checks"],
   resource
 )
 unless { context.verifyPassed };
@@ -18,7 +18,7 @@ unless { context.verifyPassed };
 @id("invariant.protected-paths")
 forbid (
   principal,
-  action in [Pumi::Action::"merge", Pumi::Action::"checks"],
+  action in [Form31::Action::"merge", Form31::Action::"checks"],
   resource
 )
 unless { context.pathsProtected.isEmpty() };
@@ -28,7 +28,7 @@ unless { context.pathsProtected.isEmpty() };
 @id("invariant.approved-head")
 forbid (
   principal,
-  action == Pumi::Action::"merge",
+  action == Form31::Action::"merge",
   resource
 )
 unless
@@ -45,25 +45,25 @@ unless
 forbid (
   principal,
   action in
-    [Pumi::Action::"door",
-     Pumi::Action::"spec",
-     Pumi::Action::"planReview",
-     Pumi::Action::"refinementCheck",
-     Pumi::Action::"ambiguity",
-     Pumi::Action::"scope",
-     Pumi::Action::"budgets",
-     Pumi::Action::"conformance",
-     Pumi::Action::"dco",
-     Pumi::Action::"outsideChecks",
-     Pumi::Action::"mergeApproval",
-     Pumi::Action::"checks",
-     Pumi::Action::"merge",
-     Pumi::Action::"retry",
-     Pumi::Action::"advance",
-     Pumi::Action::"resume",
-     Pumi::Action::"arbitrate",
-     Pumi::Action::"rework",
-     Pumi::Action::"reverse"],
+    [Form31::Action::"door",
+     Form31::Action::"spec",
+     Form31::Action::"planReview",
+     Form31::Action::"refinementCheck",
+     Form31::Action::"ambiguity",
+     Form31::Action::"scope",
+     Form31::Action::"budgets",
+     Form31::Action::"conformance",
+     Form31::Action::"dco",
+     Form31::Action::"outsideChecks",
+     Form31::Action::"mergeApproval",
+     Form31::Action::"checks",
+     Form31::Action::"merge",
+     Form31::Action::"retry",
+     Form31::Action::"advance",
+     Form31::Action::"resume",
+     Form31::Action::"arbitrate",
+     Form31::Action::"rework",
+     Form31::Action::"reverse"],
   resource
 )
 when
@@ -77,25 +77,25 @@ when
 @id("invariant.verdicts-by-gate-role")
 forbid (
   principal,
-  action == Pumi::Action::"writeVerdict",
+  action == Form31::Action::"writeVerdict",
   resource
 )
-unless { principal is Pumi::Runner && principal.role == "gate" };
+unless { principal is Form31::Runner && principal.role == "gate" };
 
 // Only a person or a runner rejects.
 @id("invariant.people-reject")
 forbid (
   principal,
-  action == Pumi::Action::"reject",
+  action == Form31::Action::"reject",
   resource
 )
-unless { principal is Pumi::Person || principal is Pumi::Runner };
+unless { principal is Form31::Person || principal is Form31::Runner };
 
 // Only a person approves or overrides.
 @id("invariant.people-decide")
 forbid (
   principal,
-  action in [Pumi::Action::"approve", Pumi::Action::"override"],
+  action in [Form31::Action::"approve", Form31::Action::"override"],
   resource
 )
-unless { principal is Pumi::Person };
+unless { principal is Form31::Person };

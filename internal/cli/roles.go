@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package cli
 
@@ -11,9 +11,9 @@ import (
 	"slices"
 	"text/tabwriter"
 
-	"getpumi.dev/pumi/api/events"
-	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	"form31.dev/form31/api/events"
+	controlplanev1alpha1 "form31.dev/form31/api/gen/form31/controlplane/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
 )
 
 // switchedRoles returns the last switch of each model role that is on its
@@ -62,7 +62,7 @@ func writeSwitchedRoles(w io.Writer, switched []*eventsv1alpha1.ModelRoleSwitche
 	if err := tw.Flush(); err != nil {
 		return err
 	}
-	_, err := fmt.Fprintln(w, "pumi role reset <role> switches a model role back.")
+	_, err := fmt.Fprintln(w, "f31 role reset <role> switches a model role back.")
 	return err
 }
 

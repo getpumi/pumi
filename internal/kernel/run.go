@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package kernel
 
@@ -15,19 +15,19 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	"getpumi.dev/pumi/api/events"
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	attestationv1alpha1 "getpumi.dev/pumi/api/gen/pumi/attestation/v1alpha1"
-	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
-	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
-	forgev1alpha1 "getpumi.dev/pumi/api/gen/pumi/forge/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	runnerv1alpha1 "getpumi.dev/pumi/api/gen/pumi/runner/v1alpha1"
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
-	"getpumi.dev/pumi/internal/kernel/workflow"
-	"getpumi.dev/pumi/internal/shared"
+	"form31.dev/form31/api/events"
+	attestationv1alpha1 "form31.dev/form31/api/gen/form31/attestation/v1alpha1"
+	controlplanev1alpha1 "form31.dev/form31/api/gen/form31/controlplane/v1alpha1"
+	"form31.dev/form31/api/gen/form31/controlplane/v1alpha1/controlplanev1alpha1connect"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	factsv1alpha1 "form31.dev/form31/api/gen/form31/facts/v1alpha1"
+	forgev1alpha1 "form31.dev/form31/api/gen/form31/forge/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	runnerv1alpha1 "form31.dev/form31/api/gen/form31/runner/v1alpha1"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
+	"form31.dev/form31/internal/kernel/workflow"
+	"form31.dev/form31/internal/shared"
 )
 
 // Source is the source attribute of the events that the kernel appends
@@ -90,7 +90,7 @@ type Config struct {
 	// action happened (decision 0202). The forge adapter of epic E11 gives
 	// the first answer; the golden cases give a fake one.
 	Resolve func(ctx context.Context, invocation *runnerv1alpha1.Invocation) (happened bool, commit string, err error)
-	// KernelVersion is the version of the kernel, which the Pumi-Kernel trailer
+	// KernelVersion is the version of the kernel, which the Form31-Kernel trailer
 	// of a merge names (approved-merge AMG-004).
 	KernelVersion string
 	// Idle, when set, is called each time the kernel has handled every
@@ -135,7 +135,7 @@ type Config struct {
 	// step changed in a push and a merge (merge-message MSG-004). Without it
 	// they name none.
 	ChangedPaths func(ctx context.Context, from, to string) ([]string, error)
-	// Identities holds, by person, the name and address that Pumi publishes for
+	// Identities holds, by person, the name and address that Form 31 publishes for
 	// the person in the Reviewed-by trailer of a merge (merge-message MSG-006).
 	Identities map[string]string
 	// Reviewers holds, by gate, the reviewers setting of the profile: how many
@@ -305,7 +305,7 @@ type kernel struct {
 	positionOf map[string]uint64
 	// last is the position of the last event the kernel has handled.
 	last uint64
-	// merges holds the Pumi-Decision of each merge.performed by its commit,
+	// merges holds the Form31-Decision of each merge.performed by its commit,
 	// and recorded the commits that a trunk.unattested of the log names.
 	// live is set once the kernel has handled the log it started on,
 	// after which a merge.performed runs the trunk check.
@@ -2268,7 +2268,7 @@ func (r *planRun) transition(ctx context.Context, e *cloudeventsv1.CloudEvent, t
 }
 
 // runsLostAgain reports whether the transition t on trigger runs again an agent
-// run that a stop of Pumi cut off, which uses no attempt (requirement SVC-008). A
+// run that a stop of Form 31 cut off, which uses no attempt (requirement SVC-008). A
 // forge action that runs again uses one.
 func (r *planRun) runsLostAgain(trigger string, t workflow.Transition) bool {
 	return trigger == InDoubt && t.Action == "retry" && t.Target == r.state && r.k.processEnded[r.invocation] &&
@@ -2460,7 +2460,7 @@ func (r *planRun) requestOn(ctx context.Context, state string, inv *workflowv1al
 	}
 	// The base tree is the plan's tree, which a check such as the archive
 	// step reads from the workspace's .git (decision 0285), and the base
-	// commit its trunk commit, the parent of pumi branch (decision 0313).
+	// commit its trunk commit, the parent of f31 branch (decision 0313).
 	doc.Input.BaseTree, doc.BaseCommit = r.tree, r.commit
 	doc.Input.Task = task
 	if err := r.askedInput(ctx, doc, inv); err != nil {
@@ -2499,7 +2499,7 @@ func (r *planRun) requestedEvent(state string, inv *workflowv1alpha1.Invoke, doc
 
 // askedInput sets what only an invocation of a state that asks for it gets, so
 // that an adapter that does not know a field never receives it: the project's
-// checks (decision 0377), the level's thresholds, which Pumi compares the
+// checks (decision 0377), the level's thresholds, which Form 31 compares the
 // report to (metrics MTR-004 and MTR-006), the handoff document, which stays
 // in the runner's document (requirement EVD-010), the plan's head commit of
 // the input tree (merge gates MRG-004), and the forge action of an external
@@ -2529,7 +2529,7 @@ func (r *planRun) askedInput(ctx context.Context, doc *runnerv1alpha1.Invocation
 
 // branchPrefix starts the name of the branch that a plan is pushed to, before
 // the plan's name (pull-request PUL-002).
-const branchPrefix = "pumi/"
+const branchPrefix = "form31/"
 
 // forgeAction sets the forge action of the document of an external action: the
 // state's kind of action, the plan's head commit of the input tree, on which
@@ -2710,7 +2710,7 @@ func (r *planRun) prepareAgent(ctx context.Context, doc *runnerv1alpha1.Invocati
 	// The commands that a person granted to the model role after its run asked
 	// come last, for the rest of the plan (decision 0357).
 	r.grantRole(doc, inv.GetModelRole())
-	// Every judge and every side of an arbitration may run pumi-quote,
+	// Every judge and every side of an arbitration may run form31-quote,
 	// whatever the configuration grants (quote-index QIX-005, decision 0603).
 	if GetsQuoteCommands(r.states[state]) {
 		grantQuote(doc)
@@ -2765,10 +2765,10 @@ func (r *planRun) capabilitiesOf(modelRole string) (*harnessv1alpha1.Capabilitie
 // and the section on what the run may do, from caps, the capabilities of the
 // run's document, and the fixed paths, which says how to ask for a command
 // when canAsk is true (decisions 0250, 0354, 0355 and 0357). Then come, when
-// the run is a judge (decision 0445), the section with Pumi's judging rules
+// the run is a judge (decision 0445), the section with Form 31's judging rules
 // and, when the project has rules of its own, the section with them (JRL-001
 // and JRL-003, decisions 0422 and 0449). Then comes, when tree is the tree
-// that the archive step left, the section on what Pumi put in the tree
+// that the archive step left, the section on what Form 31 put in the tree
 // (SEE-003, decision 0441), then the sections that the state asks for or
 // that the plan's state calls for, each with its decision in the body below,
 // and last, when earlier is not nil, the section on the earlier work of that
@@ -2782,14 +2782,14 @@ func (r *planRun) agentTask(ctx context.Context, task string, state *workflowv1a
 	// Every agent run is told what it may do, from the capabilities of the
 	// document that the runner gives the adapter (decision 0354).
 	section += "\n" + limitsSection(caps, fixed, ask)
-	// Every judge gets Pumi's judging rules and then the project's, before the
+	// Every judge gets Form 31's judging rules and then the project's, before the
 	// sections that depend on the state, so that no workflow or project can
 	// leave them out (JRL-001 and JRL-003, decisions 0422, 0445 and 0449).
 	if isJudge(state) {
 		section += "\n" + judgingSections(r.k.cfg.Project.JudgingRules)
 	}
 	// An agent run of any role on the tree that the archive step left is told
-	// that Pumi archived the change (SEE-003, decision 0441).
+	// that Form 31 archived the change (SEE-003, decision 0441).
 	if archived, ok := r.archivedSection(tree); ok {
 		section += "\n" + archived
 	}
@@ -3024,7 +3024,7 @@ func (r *planRun) append(ctx context.Context, evs []*cloudeventsv1.CloudEvent) e
 // the invocation was requested, its last lease ended and it has no result:
 // it is in doubt and may have run (decisions 0191 and 0199). An invocation
 // that no runner claimed has not run, and one whose lease is current may
-// still report, so neither is in doubt; a lease that is current when pumi
+// still report, so neither is in doubt; a lease that is current when form31
 // starts again gets its full timeout and expires if no runner renews it.
 //
 // A check in doubt runs again: the control plane grants it again, so the

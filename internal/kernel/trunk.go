@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package kernel
 
@@ -10,19 +10,19 @@ import (
 	"maps"
 	"slices"
 
-	"getpumi.dev/pumi/api/events"
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	attestationv1alpha1 "getpumi.dev/pumi/api/gen/pumi/attestation/v1alpha1"
-	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
+	"form31.dev/form31/api/events"
+	attestationv1alpha1 "form31.dev/form31/api/gen/form31/attestation/v1alpha1"
+	controlplanev1alpha1 "form31.dev/form31/api/gen/form31/controlplane/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
 )
 
-// pumiDecision is the trailer of a merge commit that names the decision.made
+// form31Decision is the trailer of a merge commit that names the decision.made
 // that allowed it.
-const pumiDecision = "Pumi-Decision"
+const form31Decision = "Form31-Decision"
 
 // indexTrunk records what the trunk check needs of the log: the decision that
-// the Pumi-Decision of each merge.performed names, by commit, and the commits
+// the Form31-Decision of each merge.performed names, by commit, and the commits
 // that a trunk.unattested names (trunk-check TRK-007 and TRK-009).
 func (k *kernel) indexTrunk(e *cloudeventsv1.CloudEvent) {
 	var merged eventsv1alpha1.MergePerformed
@@ -30,7 +30,7 @@ func (k *kernel) indexTrunk(e *cloudeventsv1.CloudEvent) {
 	switch {
 	case e.GetProtoData().MessageIs(&merged) && unpack(e, &merged) == nil:
 		for _, t := range merged.GetTrailers() {
-			if t.GetKey() == pumiDecision {
+			if t.GetKey() == form31Decision {
 				k.merges[merged.GetCommit()] = t.GetValue()
 			}
 		}

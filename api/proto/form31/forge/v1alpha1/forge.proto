@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: The Form 31 Authors
+
+syntax = "proto3";
+
+// The output messages of the forge adapter's actions that no event or fact
+// holds (forge-adapter FRG-001). The actions are form31.harness.v1alpha1's
+// ForgeAction, and the head state and the merge answer with
+// form31.facts.v1alpha1.HeadState and form31.events.v1alpha1.MergePerformed; the
+// update answers with Update, the reviews with Reviews and the comment with
+// CommentPosted.
+package form31.forge.v1alpha1;
+
+import "form31/events/v1alpha1/forge.proto";
+import "form31/events/v1alpha1/people.proto";
+
+// Reviews is the output of reviews: every review of the pull request of the
+// head commit (forge-adapter FRG-001).
+message Reviews {
+  // Review is one review.
+  message Review {
+    // State is the state of a review.
+    enum State {
+      STATE_UNSPECIFIED = 0;
+      STATE_CHANGES_REQUESTED = 1;
+      STATE_COMMENTED = 2;
+      STATE_APPROVED = 3;
+      STATE_DISMISSED = 4;
+    }
+
+    // The forge's id of the review.
+    string id = 1;
+    // The login of its author.
+    string login = 2;
+    // The state.
+    State state = 3;
+    // The body.
+    string body = 4;
+    // The commit that the review is of.
+    string commit = 5;
+    // The line comments.
+    repeated form31.events.v1alpha1.ApprovalRecorded.LineComment comments = 6;
+    // The review's web URL.
+    string url = 7;
+  }
+
+  // The head commit.
+  string head_commit = 1;
+  // The forge's number of the change.
+  string pull_request = 2;
+  // The reviews.
+  repeated Review reviews = 3;
+}
+
+// CommentPosted is the output of a comment: the comment on the pull request.
+message CommentPosted {
+  // The forge's id of the comment.
+  string id = 1;
+  // The comment's web URL.
+  string url = 2;
+}
+
+// PullRequest is the output of a push: the pull request of the branch.
+message PullRequest {
+  // The forge's number of the change.
+  string id = 1;
+  // The pull request's web URL.
+  string url = 2;
+  // The branch.
+  string branch = 3;
+  // The head commit that was pushed to the branch.
+  string head_commit = 4;
+}
+
+// CheckResults is the output of check results: what the forge has for the
+// head commit.
+message CheckResults {
+  // The head commit.
+  string head_commit = 1;
+  // The result of each check, by its name.
+  repeated form31.events.v1alpha1.CheckIngested results = 2;
+}
+
+// MergeStatus is the output of merge status: whether the merge happened.
+message MergeStatus {
+  // Whether the pull request of the head commit is merged.
+  bool merged = 1;
+  // The merge commit, when it is merged.
+  string commit = 2;
+}
+
+// Update is the output of an update: the trunk's head commit, which the
+// adapter fetched into the workspace's repository, and the paths that conflict
+// when the runner merges it into the head commit (trunk-update UPD-002,
+// UPD-003).
+message Update {
+  // Conflict is a path that conflicts in the merge of the trunk commit into
+  // the head commit.
+  message Conflict {
+    // The path.
+    string path = 1;
+    // Whether the merged tree's file at the path holds conflict markers.
+    bool markers = 2;
+    // Whether the merge's base holds the path (git's stage 1).
+    bool in_base = 3;
+    // Whether the plan's head commit holds the path (git's stage 2).
+    bool in_plan = 4;
+    // Whether the trunk commit holds the path (git's stage 3).
+    bool in_trunk = 5;
+  }
+
+  // The trunk's head commit. The adapter reports it.
+  string trunk_commit = 1;
+  // The tree of the trunk commit. The adapter reports it.
+  string trunk_tree = 2;
+  // The paths that conflict in the merge of the trunk commit into the head
+  // commit. The runner sets them; the adapter leaves them empty.
+  repeated Conflict conflicts = 3;
+}

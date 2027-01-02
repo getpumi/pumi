@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: The Pumi Authors
+# SPDX-FileCopyrightText: The Form 31 Authors
 
 # "planning" starts a harness and sets forge_action, which only a state that
 # starts an external action sets (forge-adapter FRG-003).
@@ -14,7 +14,7 @@ states {
     kind: KIND_HARNESS
     model_role: "frontier"
     task: "plan"
-    output_message: "pumi.workflow.v1alpha1.PlanningOutput"
+    output_message: "form31.workflow.v1alpha1.PlanningOutput"
     forge_action: KIND_PUSH
   }
   transitions {

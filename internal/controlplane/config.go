@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package controlplane
 
@@ -11,10 +11,10 @@ import (
 
 	"github.com/cedar-policy/cedar-go"
 
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
-	"getpumi.dev/pumi/api/policy"
-	"getpumi.dev/pumi/internal/controlplane/blobstore"
-	"getpumi.dev/pumi/internal/controlplane/projections"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
+	"form31.dev/form31/api/policy"
+	"form31.dev/form31/internal/controlplane/blobstore"
+	"form31.dev/form31/internal/controlplane/projections"
 )
 
 // Config is how the wiring sets up the embedded control plane: the
@@ -81,7 +81,7 @@ type Config struct {
 	// ExtraProjections are projections of facts of the catalog that no
 	// projection of the projections package gives. New refuses one for a fact
 	// that a registered projection gives or that the catalog does not have.
-	// The wiring of pumi gives none; tests give fixed facts with them.
+	// The wiring of f31 gives none; tests give fixed facts with them.
 	ExtraProjections []projections.Projection
 }
 

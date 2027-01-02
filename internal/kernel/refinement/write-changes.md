@@ -1,6 +1,6 @@
 <!--
 SPDX-License-Identifier: Apache-2.0
-SPDX-FileCopyrightText: The Pumi Authors
+SPDX-FileCopyrightText: The Form 31 Authors
 -->
 Turn a groomed epic into plans. The check of its narratives passed: each sub-narrative belongs to the epic narrative, and together they tell all of it. The input gives the epic narrative, the background, and each sub-narrative with its title, its narrative, its rough definition of done and its `Intended difference:` paragraph, or none. It also gives the track, the person who handed the document over, and the agreement line of the changes.
 

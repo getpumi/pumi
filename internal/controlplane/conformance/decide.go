@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package conformance
 
@@ -10,14 +10,14 @@ import (
 	"connectrpc.com/connect/v2"
 	"google.golang.org/protobuf/proto"
 
-	"getpumi.dev/pumi/api/events"
-	cloudeventsv1 "getpumi.dev/pumi/api/gen/io/cloudevents/v1"
-	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	factsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/facts/v1alpha1"
+	"form31.dev/form31/api/events"
+	controlplanev1alpha1 "form31.dev/form31/api/gen/form31/controlplane/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	factsv1alpha1 "form31.dev/form31/api/gen/form31/facts/v1alpha1"
+	cloudeventsv1 "form31.dev/form31/api/gen/io/cloudevents/v1"
 )
 
-// fired returns a dev.getpumi.transition.fired event of plan into the
+// fired returns a dev.form31.transition.fired event of plan into the
 // state of gate.
 func fired(t *testing.T, plan, gate string) *cloudeventsv1.CloudEvent {
 	t.Helper()
@@ -143,8 +143,8 @@ func aMissingFactDenies(t *testing.T, c Clients) {
 	d, e := decisionAt(t, c, res.GetPosition())
 	checkRecorded(t, d, e, eventsv1alpha1.DecisionMade_OUTCOME_DENY)
 	empty := map[string]bool{
-		"pumi.facts.v1alpha1.ApprovedBy": true, "pumi.facts.v1alpha1.Attempts": true, "pumi.facts.v1alpha1.Overrides": true,
-		"pumi.facts.v1alpha1.QuestionsOpen": true, "pumi.facts.v1alpha1.Usage": true, "pumi.facts.v1alpha1.WarningsOpen": true,
+		"form31.facts.v1alpha1.ApprovedBy": true, "form31.facts.v1alpha1.Attempts": true, "form31.facts.v1alpha1.Overrides": true,
+		"form31.facts.v1alpha1.QuestionsOpen": true, "form31.facts.v1alpha1.Usage": true, "form31.facts.v1alpha1.WarningsOpen": true,
 	}
 	for _, f := range d.GetBasis().GetFacts() {
 		if name := string(f.MessageName()); !empty[name] {
@@ -334,7 +334,7 @@ func aFreshlyAddedPlanMayMove(t *testing.T, c Clients) {
 	}
 	_, d := decideFor(t, c, "spec", "plan-f", keys)
 	wantFacts(t, d, &factsv1alpha1.Attempts{Plan: "plan-f", Gate: "spec"}, &factsv1alpha1.Overrides{Plan: "plan-f", Tree: "tree-1"},
-		&factsv1alpha1.WarningsOpen{Project: "pumi"}, &factsv1alpha1.Usage{Plan: "plan-f", Value: &factsv1alpha1.Usage_Totals{}})
+		&factsv1alpha1.WarningsOpen{Project: "form31"}, &factsv1alpha1.Usage{Plan: "plan-f", Value: &factsv1alpha1.Usage_Totals{}})
 	mustAppend(t, c, Kernel, []*cloudeventsv1.CloudEvent{fired(t, "plan-f", "planReview")})
 	res, d := decideFor(t, c, "retry", "plan-f", keys)
 	if res.GetOutcome() != eventsv1alpha1.DecisionMade_OUTCOME_ALLOW {

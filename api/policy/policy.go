@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package policy
 
@@ -10,9 +10,9 @@ import (
 	"sync"
 )
 
-// Schema is the Cedar schema, pumi.cedarschema.
+// Schema is the Cedar schema, form31.cedarschema.
 //
-//go:embed pumi.cedarschema
+//go:embed form31.cedarschema
 var Schema string
 
 // Invariants are the core invariants of decision 0142, invariants.cedar.
@@ -122,7 +122,7 @@ func Settings() []Setting {
 		{"maxAttempts", "Long", "The attempts a gate gets before it escalates to a person, set for each gate; a retry reads the setting of the gate it retries (decisions 0044 and 0169)."},
 		{"metricsChecked", "Set<String>", "The names of the metrics the level checks, the keys of the profile's metric thresholds (metrics MTR-004 and MTR-008)."},
 		{"otherMaker", "String", "Whether the plan review, ambiguity and conformance gates need a verdict from a maker other than the judged work's, off, enforce or warn, set for each of the three gates; off when the profile gives none (judge-from-another-maker MKR-001, MKR-005 and MKR-006)."},
-		{"outsideChecksEnforced", "Set<String>", "The required outside checks whose response is enforce: checks Pumi does not run that must pass on the head commit (decision 0140)."},
+		{"outsideChecksEnforced", "Set<String>", "The required outside checks whose response is enforce: checks Form 31 does not run that must pass on the head commit (decision 0140)."},
 		{"outsideChecksWarned", "Set<String>", "The required outside checks whose response is warn (decision 0140)."},
 		{"response", "String", "What a settable gate does when its own policy does not pass the tree, enforce or warn, set for each gate; enforce when the profile gives none (warn-instead-of-stop WRN-001)."},
 		{"reviewers", "Long", "The independent passing verdicts a model-judgment gate needs (decision 0138)."},
@@ -132,7 +132,7 @@ func Settings() []Setting {
 }
 
 // actionDecl matches the declaration of an action in the schema, which
-// pumi.cedarschema writes one to a line as "action <name> appliesTo {".
+// form31.cedarschema writes one to a line as "action <name> appliesTo {".
 var actionDecl = regexp.MustCompile(`(?m)^\s*action\s+([A-Za-z_][A-Za-z0-9_]*)\s+appliesTo\b`)
 
 // Actions returns the names of the actions that the schema declares,

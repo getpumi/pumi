@@ -18,7 +18,7 @@ After implementing, the kernel SHALL move a plan into the wait for its tasks for
 
 #### Scenario: A plan with tasks for a person
 - **WHEN** a plan whose last planning output lists two tasks for a person finishes implementing
-- **THEN** it enters the wait, and the question lists both tasks and the command `pumi answer --tree <commit> <plan> <answer>`
+- **THEN** it enters the wait, and the question lists both tasks and the command `f31 answer --tree <commit> <plan> <answer>`
 
 #### Scenario: A plan with none
 - **WHEN** a plan whose last planning output lists no task for a person finishes implementing
@@ -29,15 +29,15 @@ After implementing, the kernel SHALL move a plan into the wait for its tasks for
 - **THEN** the plan stays in the wait
 
 ### Requirement: [PRS-003] The person's answer brings the tree
-`pumi answer --tree <commit>` SHALL be refused unless the plan waits for its tasks for a person. Otherwise the answer SHALL carry the commit's tree and each path whose object differs from the plan's last tree, with its object there, all zeros for a deleted path. The kernel SHALL take that tree as the plan's tree, also after a restart, and SHALL take no tree from an answer to another escalation.
+`f31 answer --tree <commit>` SHALL be refused unless the plan waits for its tasks for a person. Otherwise the answer SHALL carry the commit's tree and each path whose object differs from the plan's last tree, with its object there, all zeros for a deleted path. The kernel SHALL take that tree as the plan's tree, also after a restart, and SHALL take no tree from an answer to another escalation.
 
 #### Scenario: An answer with a tree
-- **WHEN** a person answers the wait with `--tree` and a commit that changes `.pumi/pumi.txtpb`
+- **WHEN** a person answers the wait with `--tree` and a commit that changes `.form31/form31.txtpb`
 - **THEN** the answer carries the commit's tree and the path with its object, and the checks start from that tree
 
 #### Scenario: A tree where the plan does not wait for it
 - **WHEN** a person answers another escalation with `--tree`
-- **THEN** pumi answer refuses it and appends nothing
+- **THEN** f31 answer refuses it and appends nothing
 
 ### Requirement: [PRS-004] The checks are given the person's changes
 The kernel SHALL give the check program the paths and objects of the person's answer with the plan's checks.
@@ -50,7 +50,7 @@ The kernel SHALL give the check program the paths and objects of the person's an
 The check program SHALL leave out of the protected paths and out of the paths outside the declared paths each changed path whose object in the plan's tree is the object that the person's answer gave it, a deletion included. A path whose object differs from the person's SHALL be checked as before.
 
 #### Scenario: A person's change to a protected path
-- **WHEN** the plan's tree changes `.pumi/pumi.txtpb` with the object of the person's answer
+- **WHEN** the plan's tree changes `.form31/form31.txtpb` with the object of the person's answer
 - **THEN** the check program reports neither a protected path nor a path outside the declared paths for it
 
 #### Scenario: A later change by an agent

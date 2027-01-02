@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package router
 
@@ -15,8 +15,8 @@ import (
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
 
-	servicev1alpha1 "getpumi.dev/pumi/api/gen/pumi/service/v1alpha1"
-	"getpumi.dev/pumi/api/gen/pumi/service/v1alpha1/servicev1alpha1connect"
+	servicev1alpha1 "form31.dev/form31/api/gen/form31/service/v1alpha1"
+	"form31.dev/form31/api/gen/form31/service/v1alpha1/servicev1alpha1connect"
 )
 
 // The client of the service's API that the person's commands use.
@@ -69,11 +69,11 @@ func Client(address, token string) *connect.Client {
 	return connect.NewClient(connecthttp.NewTransport(httpClient, "http://"+address))
 }
 
-// runsWait is how long Runs waits for an answer, which a program other than Pumi
+// runsWait is how long Runs waits for an answer, which a program other than Form 31
 // at the address may never give.
 const runsWait = 5 * time.Second
 
-// Runs reports whether a Pumi service answers at address.
+// Runs reports whether a Form 31 service answers at address.
 func Runs(ctx context.Context, address string) bool {
 	ctx, cancel := context.WithTimeout(ctx, runsWait)
 	defer cancel()

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package cli
 
@@ -9,15 +9,15 @@ import (
 	"io"
 	"strings"
 
-	"getpumi.dev/pumi/api/events"
-	controlplanev1alpha1 "getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
-	workflowv1alpha1 "getpumi.dev/pumi/api/gen/pumi/workflow/v1alpha1"
+	"form31.dev/form31/api/events"
+	controlplanev1alpha1 "form31.dev/form31/api/gen/form31/controlplane/v1alpha1"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
+	workflowv1alpha1 "form31.dev/form31/api/gen/form31/workflow/v1alpha1"
 )
 
 // This file holds a person's answer to a plan's request for the commands
-// beyond the project's limit: pumi grant (decisions 0356 and 0361,
+// beyond the project's limit: f31 grant (decisions 0356 and 0361,
 // requirements PGR-005 and PGR-006).
 
 // requestOfGrant is a grant.requested of a plan: its event id, its commands,
@@ -46,7 +46,7 @@ func openGrant(grants []*requestOfGrant, answered map[string]bool) *requestOfGra
 	return grants[len(grants)-1]
 }
 
-// grantWiring is what pumi grant needs of the wiring: the tree of a request's tree
+// grantWiring is what f31 grant needs of the wiring: the tree of a request's tree
 // with the entries of an exception in place (requirement EXC-011).
 type grantWiring struct {
 	// entriesTree is the wiring's Env.EntriesTree.
@@ -54,7 +54,7 @@ type grantWiring struct {
 }
 
 // grantAnswer appends the person's grant.allowed or grant.refused for the
-// plan's open grant request: pumi grant <plan> yes [reason] and pumi grant
+// plan's open grant request: f31 grant <plan> yes [reason] and f31 grant
 // <plan> no <reason>. For a plan that waits for the approval of an exception, it
 // appends the escalation.resolved of the approval instead (requirements EXC-011
 // and EXC-012). It refuses an answer that is not yes or no, a no with no
@@ -135,7 +135,7 @@ func writeGrantRequests(w io.Writer, plans []*plan, wf, refinement *workflowv1al
 		for _, c := range p.grant.commands {
 			_, _ = fmt.Fprintln(w, grantItem(c))
 		}
-		_, _ = fmt.Fprintf(w, "Answer with `pumi grant %[1]s yes` or `pumi grant %[1]s no <reason>`.\n", p.name)
+		_, _ = fmt.Fprintf(w, "Answer with `f31 grant %[1]s yes` or `f31 grant %[1]s no <reason>`.\n", p.name)
 	}
 }
 

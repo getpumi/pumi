@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package main
 
@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"getpumi.dev/pumi/internal/checks/imports"
+	"form31.dev/form31/internal/checks/imports"
 )
 
 const config = `{
@@ -27,7 +27,7 @@ const config = `{
 }`
 
 // newModule writes a small core module, with its api and conformance
-// modules and .pumi/imports.json, to a temporary directory and makes it the working
+// modules and .form31/imports.json, to a temporary directory and makes it the working
 // directory. The kernel imports the runner when broken is true.
 func newModule(t *testing.T, broken bool) {
 	t.Helper()
@@ -49,7 +49,7 @@ func newModule(t *testing.T, broken bool) {
 		"internal/shared/shared.go":  "package shared\n\nimport _ \"example.com/core/api\"\n",
 		"internal/checks/c/c.go":     "package c\n",
 		"cmd/core/main.go":           "package main\n\nimport (\n\t_ \"example.com/core/internal/kernel\"\n\t_ \"example.com/core/internal/runner\"\n)\n\nfunc main() {}\n",
-		".pumi/imports.json":         config,
+		".form31/imports.json":       config,
 	} {
 		if err := os.MkdirAll(filepath.Dir(name), 0o750); err != nil {
 			t.Fatal(err)
@@ -93,7 +93,7 @@ func TestRunFailsABrokenRule(t *testing.T) {
 	if got := stdout.String(); got != want {
 		t.Errorf("run() wrote stdout %q, want %q", got, want)
 	}
-	if got, want := stderr.String(), "imports: findings against the rules of .pumi/imports.json: 1\n"; got != want {
+	if got, want := stderr.String(), "imports: findings against the rules of .form31/imports.json: 1\n"; got != want {
 		t.Errorf("run() wrote stderr %q, want %q", got, want)
 	}
 }
@@ -103,15 +103,15 @@ func TestRunFailsABrokenRule(t *testing.T) {
 // directory of the test process (decision 0587).
 func TestRunFailsWithoutAConfiguration(t *testing.T) {
 	newModule(t, false)
-	if err := os.Remove(".pumi/imports.json"); err != nil {
+	if err := os.Remove(".form31/imports.json"); err != nil {
 		t.Fatal(err)
 	}
 	var stdout, stderr bytes.Buffer
 	if code := run(nil, &stdout, &stderr); code != 2 {
 		t.Errorf("run() = %d, want 2", code)
 	}
-	if !strings.HasPrefix(stderr.String(), "imports: open .pumi/imports.json: ") {
-		t.Errorf("run() wrote stderr %q, want an error about .pumi/imports.json", stderr.String())
+	if !strings.HasPrefix(stderr.String(), "imports: open .form31/imports.json: ") {
+		t.Errorf("run() wrote stderr %q, want an error about .form31/imports.json", stderr.String())
 	}
 }
 
@@ -120,14 +120,14 @@ func TestRunFailsWithoutAConfiguration(t *testing.T) {
 // directory of the test process (decision 0587).
 func TestRunFailsOnABadConfiguration(t *testing.T) {
 	newModule(t, false)
-	if err := os.WriteFile(".pumi/imports.json", []byte(strings.Replace(config, `"path": "api"`, `"path": ""`, 1)), 0o600); err != nil {
+	if err := os.WriteFile(".form31/imports.json", []byte(strings.Replace(config, `"path": "api"`, `"path": ""`, 1)), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var stdout, stderr bytes.Buffer
 	if code := run(nil, &stdout, &stderr); code != 2 {
 		t.Errorf("run() = %d, want 2", code)
 	}
-	if got, want := stderr.String(), "imports: .pumi/imports.json: \"api.path\" is empty\n"; got != want {
+	if got, want := stderr.String(), "imports: .form31/imports.json: \"api.path\" is empty\n"; got != want {
 		t.Errorf("run() wrote stderr %q, want %q", got, want)
 	}
 }
@@ -147,7 +147,7 @@ func TestRunRejectsArguments(t *testing.T) {
 }
 
 // TestRunPassesTheRepository runs the check on this repository with its
-// .pumi/imports.json, as make imports does.
+// .form31/imports.json, as make imports does.
 //
 // It runs alone, not in parallel: the check program reads the repository from
 // its working directory, as make runs it, so the test changes the working
@@ -158,12 +158,12 @@ func TestRunPassesTheRepository(t *testing.T) {
 	if code := run(nil, &stdout, &stderr); code != 0 {
 		t.Errorf("run() = %d, want 0; stdout: %s; stderr: %s", code, stdout.String(), stderr.String())
 	}
-	want := regexp.MustCompile(`\Aimports: cmd/pumi: third-party modules: \d+ direct.*\n` +
-		`imports: cmd/pumi-checks: .*\n` +
-		`imports: cmd/pumi-gateway: .*\n` +
-		`imports: cmd/pumi-kernel: .*\n` +
-		`imports: cmd/pumi-runner: .*\n` +
-		`imports: cmd/pumi-server: .*\n` +
+	want := regexp.MustCompile(`\Aimports: cmd/f31: third-party modules: \d+ direct.*\n` +
+		`imports: cmd/form31-checks: .*\n` +
+		`imports: cmd/form31-gateway: .*\n` +
+		`imports: cmd/form31-kernel: .*\n` +
+		`imports: cmd/form31-runner: .*\n` +
+		`imports: cmd/form31-server: .*\n` +
 		`imports: packages checked: \d+, none fails\n\z`)
 	if !want.MatchString(stdout.String()) {
 		t.Errorf("run() wrote stdout %q, want it to match %s", stdout.String(), want)

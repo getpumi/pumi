@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: The Pumi Authors
+// SPDX-FileCopyrightText: The Form 31 Authors
 
 package cli
 
@@ -11,13 +11,13 @@ import (
 	"strings"
 	"testing"
 
-	"getpumi.dev/pumi/api/events"
-	"getpumi.dev/pumi/api/gen/pumi/controlplane/v1alpha1/controlplanev1alpha1connect"
-	eventsv1alpha1 "getpumi.dev/pumi/api/gen/pumi/events/v1alpha1"
-	harnessv1alpha1 "getpumi.dev/pumi/api/gen/pumi/harness/v1alpha1"
+	"form31.dev/form31/api/events"
+	"form31.dev/form31/api/gen/form31/controlplane/v1alpha1/controlplanev1alpha1connect"
+	eventsv1alpha1 "form31.dev/form31/api/gen/form31/events/v1alpha1"
+	harnessv1alpha1 "form31.dev/form31/api/gen/form31/harness/v1alpha1"
 )
 
-// The tests of the sign-off, of pumi ingest and of the sign-off that pumi
+// The tests of the sign-off, of f31 ingest and of the sign-off that form31
 // branch passes on (merge gates MRG-002, MRG-006 and MRG-011).
 
 // gitUserOf returns the wiring of a clone whose git user is name and email.
@@ -77,16 +77,16 @@ func TestAddRecordsTheGitUsersSignOffOnlyWithTheFlag(t *testing.T) {
 	} {
 		log := &fakeLog{t: t}
 		if out, err := gatesRun(t, log, ann, tc.args...); err != nil {
-			t.Fatalf("pumi %v: %v\n%s", tc.args, err, out)
+			t.Fatalf("f31 %v: %v\n%s", tc.args, err, out)
 		}
 		plans := appendedPlans(t, log)
 		if len(plans) != 1 || plans[0].GetPlan() != "p" || plans[0].GetSignedOffBy() != tc.want {
-			t.Errorf("pumi %v appended %v, want the plan p with the sign-off %q", tc.args, plans, tc.want)
+			t.Errorf("f31 %v appended %v, want the plan p with the sign-off %q", tc.args, plans, tc.want)
 		}
 	}
 }
 
-// addRun runs pumi add with args on log, with a ChangeTree that finds the
+// addRun runs f31 add with args on log, with a ChangeTree that finds the
 // folder openspec/changes/p only in the commit local-commit.
 func addRun(t *testing.T, log *fakeLog, args ...string) (string, error) {
 	t.Helper()
@@ -110,11 +110,11 @@ func TestAddRecordsTheChangeOfACommit(t *testing.T) {
 	} {
 		log := &fakeLog{t: t}
 		if out, err := addRun(t, log, tc.args...); err != nil {
-			t.Fatalf("pumi add %v: %v\n%s", tc.args, err, out)
+			t.Fatalf("f31 add %v: %v\n%s", tc.args, err, out)
 		}
 		plans := appendedPlans(t, log)
 		if len(plans) != 1 || plans[0].GetPlan() != "p" || plans[0].GetChangeTree() != tc.want {
-			t.Errorf("pumi add %v appended %v, want the plan p with the change tree %q", tc.args, plans, tc.want)
+			t.Errorf("f31 add %v appended %v, want the plan p with the change tree %q", tc.args, plans, tc.want)
 		}
 	}
 }
@@ -125,10 +125,10 @@ func TestAddRefusesACommitWithoutTheChangeFolder(t *testing.T) {
 	log := &fakeLog{t: t}
 	out, err := addRun(t, log, "--track", "t", "--change", "other-commit", "p")
 	if err == nil || !strings.Contains(err.Error(), "other-commit") || !strings.Contains(err.Error(), "openspec/changes/p") {
-		t.Errorf("pumi add --change other-commit = %v, want an error that names the commit and the folder\n%s", err, out)
+		t.Errorf("f31 add --change other-commit = %v, want an error that names the commit and the folder\n%s", err, out)
 	}
 	if len(log.appends) != 0 {
-		t.Errorf("pumi add --change other-commit appended %v, want nothing", log.appends)
+		t.Errorf("f31 add --change other-commit appended %v, want nothing", log.appends)
 	}
 }
 
@@ -137,11 +137,11 @@ func TestAddWithoutTheFlagDoesNotReadTheGitUser(t *testing.T) {
 	t.Parallel()
 	log := &fakeLog{t: t}
 	readUser := func(context.Context) (string, string, error) {
-		t.Error("pumi add read the git user without --signoff")
+		t.Error("f31 add read the git user without --signoff")
 		return "", "", nil
 	}
 	if out, err := gatesRun(t, log, readUser, "add", "--track", "t", "p"); err != nil {
-		t.Fatalf("pumi add: %v\n%s", err, out)
+		t.Fatalf("f31 add: %v\n%s", err, out)
 	}
 }
 
@@ -157,15 +157,15 @@ func TestConfirmRecordsTheGitUsersSignOffInEachPlan(t *testing.T) {
 	} {
 		log := confirmLog(t, "confirming", defaultProposal())
 		if out, err := confirmRunAs(t, log, writtenTree(), ann, tc.args...); err != nil {
-			t.Fatalf("pumi confirm %v: %v\n%s", tc.args, err, out)
+			t.Fatalf("f31 confirm %v: %v\n%s", tc.args, err, out)
 		}
 		plans := appendedPlans(t, log)
 		if len(plans) != 2 {
-			t.Fatalf("pumi confirm %v appended %d plans, want two", tc.args, len(plans))
+			t.Fatalf("f31 confirm %v appended %d plans, want two", tc.args, len(plans))
 		}
 		for _, p := range plans {
 			if p.GetSignedOffBy() != tc.want {
-				t.Errorf("pumi confirm %v added %s with the sign-off %q, want %q", tc.args, p.GetPlan(), p.GetSignedOffBy(), tc.want)
+				t.Errorf("f31 confirm %v added %s with the sign-off %q, want %q", tc.args, p.GetPlan(), p.GetSignedOffBy(), tc.want)
 			}
 		}
 	}
@@ -192,17 +192,17 @@ func TestASignOffIsRefusedWhenTheGitUserLacksANameOrAnEmail(t *testing.T) {
 			log := &fakeLog{t: t}
 			out, err := gatesRun(t, log, tc.user, "add", "--track", "t", "--signoff", "p")
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Errorf("pumi add --signoff = %v, want an error that says %q\n%s", err, tc.want, out)
+				t.Errorf("f31 add --signoff = %v, want an error that says %q\n%s", err, tc.want, out)
 			}
 			if len(log.appends) != 0 {
-				t.Errorf("pumi add --signoff appended %v, want nothing", log.appends)
+				t.Errorf("f31 add --signoff appended %v, want nothing", log.appends)
 			}
 			log = confirmLog(t, "confirming", defaultProposal())
 			if _, err := confirmRunAs(t, log, writtenTree(), tc.user, "--signoff", "refine-e"); err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Errorf("pumi confirm --signoff = %v, want an error that says %q", err, tc.want)
+				t.Errorf("f31 confirm --signoff = %v, want an error that says %q", err, tc.want)
 			}
 			if len(log.appends) != 0 {
-				t.Errorf("pumi confirm --signoff appended %v, want nothing", log.appends)
+				t.Errorf("f31 confirm --signoff appended %v, want nothing", log.appends)
 			}
 		})
 	}
@@ -214,7 +214,7 @@ func TestASignOffNeedsTheWiringToReadTheGitUser(t *testing.T) {
 	log := &fakeLog{t: t}
 	out, err := gatesRun(t, log, nil, "add", "--track", "t", "--signoff", "p")
 	if err == nil || len(log.appends) != 0 {
-		t.Errorf("pumi add --signoff with no wiring = %v and %d appends, want an error and none\n%s", err, len(log.appends), out)
+		t.Errorf("f31 add --signoff with no wiring = %v and %d appends, want an error and none\n%s", err, len(log.appends), out)
 	}
 }
 
@@ -291,11 +291,11 @@ func TestIngestAppendsTheResultOfACheckAsThePerson(t *testing.T) {
 			t.Parallel()
 			log := decidedLog(t)
 			if out, err := gatesRun(t, log, nil, "ingest", commit, "ci", arg); err != nil {
-				t.Fatalf("pumi ingest %s ci %s: %v\n%s", commit, arg, err, out)
+				t.Fatalf("f31 ingest %s ci %s: %v\n%s", commit, arg, err, out)
 			}
 			data, subjects := ingested(t, log)
 			if len(data) != 1 || data[0].GetCommit() != commit || data[0].GetCheck() != "ci" || data[0].GetResult() != want {
-				t.Fatalf("pumi ingest appended %v, want the check ci for %s with %v", data, commit, want)
+				t.Fatalf("f31 ingest appended %v, want the check ci for %s with %v", data, commit, want)
 			}
 			if subjects[0] != "p" {
 				t.Errorf("the check.ingested is about %q, want the plan p, whose DCO check was requested with the commit", subjects[0])
@@ -326,10 +326,10 @@ func TestIngestRefusesWhatItCannotTake(t *testing.T) {
 			log := decidedLog(t)
 			out, err := gatesRun(t, log, nil, append([]string{"ingest"}, tc.args...)...)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Errorf("pumi ingest %v = %v, want an error that says %q\n%s", tc.args, err, tc.want, out)
+				t.Errorf("f31 ingest %v = %v, want an error that says %q\n%s", tc.args, err, tc.want, out)
 			}
 			if len(log.appends) != 0 {
-				t.Errorf("pumi ingest %v appended %v, want nothing", tc.args, log.appends)
+				t.Errorf("f31 ingest %v appended %v, want nothing", tc.args, log.appends)
 			}
 		})
 	}
@@ -341,10 +341,10 @@ func TestIngestTakesACommitOf64Digits(t *testing.T) {
 	long := strings.Repeat("0f", 32)
 	log := dcoLog(t, long)
 	if out, err := gatesRun(t, log, nil, "ingest", long, "ci", "passed"); err != nil {
-		t.Fatalf("pumi ingest: %v\n%s", err, out)
+		t.Fatalf("f31 ingest: %v\n%s", err, out)
 	}
 	if data, _ := ingested(t, log); len(data) != 1 || data[0].GetCommit() != long {
-		t.Errorf("pumi ingest appended %v, want one result for %s", data, long)
+		t.Errorf("f31 ingest appended %v, want one result for %s", data, long)
 	}
 }
 
@@ -363,17 +363,17 @@ func signedLog(t *testing.T) *fakeLog {
 // Verifies: MRG-011
 func TestBranchPassesThePlanItsTrackAndItsSignOffToTheWiring(t *testing.T) {
 	t.Parallel()
-	b, out, err := branchRun(t, signedLog(t), "p", "pumi/p")
+	b, out, err := branchRun(t, signedLog(t), "p", "form31/p")
 	if err != nil {
-		t.Fatalf("pumi branch p pumi/p: %v\n%s", err, out)
+		t.Fatalf("f31 branch p form31/p: %v\n%s", err, out)
 	}
-	want := Branch{Name: "pumi/p", Plan: "p", Track: "t", SignedOffBy: "Ann <ann@example.com>", Tree: "tree-1", Parent: "commit-0", Title: "Plan p"}
+	want := Branch{Name: "form31/p", Plan: "p", Track: "t", SignedOffBy: "Ann <ann@example.com>", Tree: "tree-1", Parent: "commit-0", Title: "Plan p"}
 	if b == nil || *b != want {
-		t.Fatalf("pumi branch asked for %+v, want %+v", b, want)
+		t.Fatalf("f31 branch asked for %+v, want %+v", b, want)
 	}
-	for _, s := range []string{"commit-1", "pumi/p", "p/1"} {
+	for _, s := range []string{"commit-1", "form31/p", "p/1"} {
 		if !strings.Contains(out, s) {
-			t.Errorf("pumi branch wrote %q, want a line that names %s", out, s)
+			t.Errorf("f31 branch wrote %q, want a line that names %s", out, s)
 		}
 	}
 }
@@ -381,12 +381,12 @@ func TestBranchPassesThePlanItsTrackAndItsSignOffToTheWiring(t *testing.T) {
 // Verifies: MRG-011
 func TestBranchPassesNoSignOffForAPlanWithNone(t *testing.T) {
 	t.Parallel()
-	b, out, err := branchRun(t, planLog(t, "commit-7"), "p", "pumi/p")
+	b, out, err := branchRun(t, planLog(t, "commit-7"), "p", "form31/p")
 	if err != nil {
-		t.Fatalf("pumi branch p pumi/p: %v\n%s", err, out)
+		t.Fatalf("f31 branch p form31/p: %v\n%s", err, out)
 	}
-	if want := (Branch{Name: "pumi/p", Plan: "p", Track: "t", Tree: "tree-1", Parent: "commit-7", Title: "Plan p"}); b == nil || *b != want {
-		t.Errorf("pumi branch asked for %+v, want %+v, with no sign-off", b, want)
+	if want := (Branch{Name: "form31/p", Plan: "p", Track: "t", Tree: "tree-1", Parent: "commit-7", Title: "Plan p"}); b == nil || *b != want {
+		t.Errorf("f31 branch asked for %+v, want %+v, with no sign-off", b, want)
 	}
 }
 
@@ -421,12 +421,12 @@ func TestBranchGivesTheWiringThePlansTitle(t *testing.T) {
 			for i, out := range tc.outputs {
 				planningRun(t, log, fmt.Sprintf("p/%d", i+2), out)
 			}
-			b, out, err := branchRun(t, log, "p", "pumi/p")
+			b, out, err := branchRun(t, log, "p", "form31/p")
 			if err != nil {
-				t.Fatalf("pumi branch p pumi/p: %v\n%s", err, out)
+				t.Fatalf("f31 branch p form31/p: %v\n%s", err, out)
 			}
 			if b == nil || b.Title != tc.want {
-				t.Errorf("pumi branch asked for %+v, want the title %q", b, tc.want)
+				t.Errorf("f31 branch asked for %+v, want the title %q", b, tc.want)
 			}
 		})
 	}
@@ -452,7 +452,7 @@ func updateRun(t *testing.T, f *fakeLog, inv, commit, tree string, outcome event
 
 // TestBranchTakesTheBaseOfTheLastUpdate: after a trunk update that succeeded,
 // the kernel writes the plan's head commit on the update's trunk commit, and
-// so does pumi branch. An update that did not succeed moves no base.
+// so does f31 branch. An update that did not succeed moves no base.
 //
 // Verifies: MRG-011
 func TestBranchTakesTheBaseOfTheLastUpdate(t *testing.T) {
@@ -477,12 +477,12 @@ func TestBranchTakesTheBaseOfTheLastUpdate(t *testing.T) {
 			for i, u := range tc.updates {
 				updateRun(t, log, fmt.Sprintf("p/%d", i+2), u.commit, "tree-2", u.outcome)
 			}
-			b, out, err := branchRun(t, log, "p", "pumi/p")
+			b, out, err := branchRun(t, log, "p", "form31/p")
 			if err != nil {
-				t.Fatalf("pumi branch p pumi/p: %v\n%s", err, out)
+				t.Fatalf("f31 branch p form31/p: %v\n%s", err, out)
 			}
 			if b == nil || b.Parent != tc.want || !strings.Contains(out, "with the parent "+tc.want) {
-				t.Errorf("pumi branch asked for %+v and wrote %q, want the parent %s", b, out, tc.want)
+				t.Errorf("f31 branch asked for %+v and wrote %q, want the parent %s", b, out, tc.want)
 			}
 		})
 	}
@@ -514,10 +514,10 @@ func TestAddRefusesALineBreakInThePlanOrTrack(t *testing.T) {
 		log := &fakeLog{t: t}
 		out, err := gatesRun(t, log, ann, args...)
 		if err == nil || !strings.Contains(err.Error(), "line break") {
-			t.Errorf("pumi %q: %v\n%s, want an error that names the line break", args, err, out)
+			t.Errorf("f31 %q: %v\n%s, want an error that names the line break", args, err, out)
 		}
 		if len(log.appends) != 0 {
-			t.Errorf("pumi %q appended %v, want nothing", args, log.appends)
+			t.Errorf("f31 %q appended %v, want nothing", args, log.appends)
 		}
 	}
 }
@@ -531,10 +531,10 @@ func TestAddWithAChangeRefusesAPlanThatIsNotAChangeName(t *testing.T) {
 		log := &fakeLog{t: t}
 		out, err := gatesRunWith(t, log, ann, found, "add", "--track", "t", "--change", "local-commit", name)
 		if err == nil || !strings.Contains(err.Error(), "change name") {
-			t.Errorf("pumi add --change local-commit %q = %v, want an error that the plan is not a change name\n%s", name, err, out)
+			t.Errorf("f31 add --change local-commit %q = %v, want an error that the plan is not a change name\n%s", name, err, out)
 		}
 		if len(log.appends) != 0 {
-			t.Errorf("pumi add --change local-commit %q appended %v, want nothing", name, log.appends)
+			t.Errorf("f31 add --change local-commit %q appended %v, want nothing", name, log.appends)
 		}
 	}
 }
@@ -548,6 +548,6 @@ func TestAddWithAChangeReportsTheErrorOfReadingTheClone(t *testing.T) {
 	}
 	out, err := gatesRunWith(t, log, ann, broken, "add", "--track", "t", "--change", "local-commit", "p")
 	if err == nil || !strings.Contains(err.Error(), "git cat-file: broken") || len(log.appends) != 0 {
-		t.Errorf("pumi add --change with a failing read = %v, appended %v, want the read's error and nothing appended\n%s", err, log.appends, out)
+		t.Errorf("f31 add --change with a failing read = %v, appended %v, want the read's error and nothing appended\n%s", err, log.appends, out)
 	}
 }
